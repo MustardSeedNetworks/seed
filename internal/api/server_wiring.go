@@ -58,7 +58,7 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies *TrustedPro
 			"event", "auth.setup.code_failed", "error", err)
 	}
 	s.setupCodes = codes
-	rec, err := newRecoveryState(dataDir)
+	rec, err := newRecovery(dataDir)
 	if err != nil {
 		logging.GetLogger().Error("Password recovery unavailable", "event", "auth.recovery.unavailable", "error", err)
 	}

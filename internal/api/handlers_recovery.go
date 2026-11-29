@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"time"
 
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
 
@@ -44,7 +43,7 @@ func (s *Server) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 		sendJSONResponse(w, logger, http.StatusOK, RecoveryStatusResponse{Active: false})
 		return
 	}
-	window, active := s.recovery.poll()
+	window, active := pollRecovery(s.recovery)
 	resp := RecoveryStatusResponse{Active: active}
 	if active {
 		resp.RemainingTime = int(time.Until(window.ExpiresAt).Seconds())
@@ -85,10 +84,8 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Recover hands its hash argument to the callback; the hash is computed
-	// inside instead, after the token matched, so it is passed empty.
-	err := s.recovery.manager.Recover(r.Context(), req.Token, "", func(ctx context.Context, _ string) error {
-		return s.applyRecovery(ctx, req.Password)
+	err := s.recovery.Recover(r.Context(), req.Token, func(ctx context.Context) error {
+		return s.applyRecovery(ctx, clientIP, req.Password)
 	})
 	if errors.Is(err, recovery.ErrLeftover) {
 		logger.WarnContext(r.Context(), "Recovery completed but the token file was not removed", "error", err)
@@ -99,7 +96,6 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	s.recovery.closeWindow()
 	s.loginRateLimiter().RecordAttempt(clientIP, true)
 	s.config.RLock()
 	username := s.config.Auth.DefaultUsername
@@ -123,6 +119,8 @@ func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, 
 	switch {
 	case errors.As(err, &rej):
 		s.writePasswordRejection(w, r, "recovery", rej)
+	case isHashBusy(err):
+		writeHashBusy(w, r)
 	case errors.Is(err, recovery.ErrMismatch), errors.Is(err, recovery.ErrNoToken),
 		errors.Is(err, recovery.ErrExpired):
 		logger.WarnContext(r.Context(), "Recovery failed - invalid or expired token",
@@ -143,7 +141,7 @@ func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, 
 // file and the in-memory credential. Every failure is returned, so the token
 // survives it. With no user row for the admin (or no user store) the config
 // hash is the only copy and there are no stored factors to clear.
-func (s *Server) applyRecovery(ctx context.Context, password string) error {
+func (s *Server) applyRecovery(ctx context.Context, client, password string) error {
 	s.config.RLock()
 	username := s.config.Auth.DefaultUsername
 	s.config.RUnlock()
@@ -151,7 +149,7 @@ func (s *Server) applyRecovery(ctx context.Context, password string) error {
 	if err := s.checkPassword(ctx, username, password); err != nil {
 		return err
 	}
-	hash, err := fndpw.Hash(password)
+	hash, err := s.hashPassword(ctx, client, password)
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
@@ -195,8 +193,8 @@ func (s *Server) handleRecoveryInstructions(w http.ResponseWriter, r *http.Reque
 			"Password recovery is not configured", "")
 		return
 	}
-	trigger := s.recovery.manager.TriggerPath()
-	token := s.recovery.tokenPath()
+	trigger := s.recovery.TriggerPath()
+	token := recoveryTokenPath(s.recovery)
 	expiry := recovery.DefaultTTL.String()
 	sendJSONResponse(w, logger, http.StatusOK, RecoveryInstructionsResponse{
 		TriggerFile: trigger,

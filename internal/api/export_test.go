@@ -276,7 +276,7 @@ func (s *Server) HandleRecoveryInstructions(w http.ResponseWriter, r *http.Reque
 func UseRecovery(t *testing.T, s *Server) string {
 	t.Helper()
 	dir := t.TempDir()
-	rec, err := newRecoveryState(dir)
+	rec, err := newRecovery(dir)
 	if err != nil {
 		t.Fatalf("recovery: %v", err)
 	}
@@ -293,7 +293,7 @@ func RequestRecoveryToken(t *testing.T, s *Server) string {
 	if err := os.WriteFile(filepath.Join(dir, "recover"), nil, 0o600); err != nil {
 		t.Fatalf("create trigger: %v", err)
 	}
-	window, active := s.recovery.poll()
+	window, active := pollRecovery(s.recovery)
 	if !active {
 		t.Fatal("trigger did not open a recovery window")
 	}

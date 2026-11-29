@@ -54,13 +54,13 @@ func TestRecoveryClearsFactorsAndEndsSessions(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	if s.recovery, err = newRecoveryState(dir); err != nil {
+	if s.recovery, err = newRecovery(dir); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(filepath.Join(dir, recoveryDirName, "recover"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	window, _ := s.recovery.poll()
+	window, _ := pollRecovery(s.recovery)
 	token, err := os.ReadFile(window.Path)
 	if err != nil {
 		t.Fatal(err)

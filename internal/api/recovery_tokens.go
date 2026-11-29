@@ -7,8 +7,6 @@ package api
 
 import (
 	"path/filepath"
-	"sync"
-	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
@@ -21,56 +19,34 @@ import (
 // dedicated: recovery judges everything under it.
 const recoveryDirName = "recovery"
 
-// recoveryState is the recovery manager plus the window it last opened, which
-// the status endpoint reports. foundation's manager keeps the token itself.
-type recoveryState struct {
-	manager *recovery.Manager
-
-	mu     sync.Mutex
-	window setupcode.Issued
-}
-
-// newRecoveryState prepares the recovery directory under dataDir, with trust
-// read from the process token like the setup code's.
-func newRecoveryState(dataDir string) (*recoveryState, error) {
+// newRecovery prepares the recovery directory under dataDir, with trust read
+// from the process token like the setup code's.
+func newRecovery(dataDir string) (*recovery.Manager, error) {
 	trust, err := credstore.ProcessTrust()
 	if err != nil {
 		return nil, err
 	}
-	manager, err := recovery.New(filepath.Join(dataDir, recoveryDirName), recovery.DefaultTTL,
+	return recovery.New(filepath.Join(dataDir, recoveryDirName), recovery.DefaultTTL,
 		recovery.Options{Trust: trust})
-	if err != nil {
-		return nil, err
-	}
-	return &recoveryState{manager: manager}, nil
 }
 
-// tokenPath is where the operator reads the token: beside the trigger, in the
-// canonical directory foundation resolved.
-func (r *recoveryState) tokenPath() string {
-	return filepath.Join(filepath.Dir(r.manager.TriggerPath()), recovery.TokenName)
+// recoveryTokenPath is where the operator reads the token: beside the
+// trigger, in the canonical directory foundation resolved.
+func recoveryTokenPath(m *recovery.Manager) string {
+	return filepath.Join(filepath.Dir(m.TriggerPath()), recovery.TokenName)
 }
 
-// poll turns a trigger file into a token and reports the open window, if any.
-func (r *recoveryState) poll() (setupcode.Issued, bool) {
-	issued, fresh, err := r.manager.Poll()
-	r.mu.Lock()
-	defer r.mu.Unlock()
+// pollRecovery turns a trigger file into a token and reports the token still
+// outstanding, if any.
+func pollRecovery(m *recovery.Manager) (setupcode.Issued, bool) {
+	issued, fresh, err := m.Poll()
 	if err != nil {
 		logging.GetLogger().Warn("Recovery trigger could not be read", "event", "auth.recovery.trigger_failed",
 			"error", err)
 	}
 	if fresh {
-		r.window = issued
 		logging.GetLogger().Info("Recovery token issued", "event", "auth.recovery.token_issued",
 			"path", issued.Path, "expires_at", issued.ExpiresAt)
 	}
-	return r.window, !r.window.ExpiresAt.IsZero() && time.Now().Before(r.window.ExpiresAt)
-}
-
-// closeWindow forgets the window once its token is spent.
-func (r *recoveryState) closeWindow() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.window = setupcode.Issued{}
+	return m.Outstanding()
 }
