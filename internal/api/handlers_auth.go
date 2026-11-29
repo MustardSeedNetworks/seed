@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -85,7 +86,11 @@ func (s *Server) handleLoginFailure(
 	localizer *i18n.Localizer,
 	account, clientIP string,
 ) {
-	logger.Warn("Login failed", "username", account, "client_ip", clientIP,
+	// Both values reach the log; strip line breaks so neither can forge a
+	// record in a text sink.
+	logAccount := strings.ReplaceAll(strings.ReplaceAll(account, "\n", " "), "\r", " ")
+	logIP := strings.ReplaceAll(strings.ReplaceAll(clientIP, "\n", " "), "\r", " ")
+	logger.Warn("Login failed", "username", logAccount, "client_ip", logIP,
 		"event", "auth.login.failed", "error", "invalid credentials")
 
 	blocked := s.loginRateLimiter().RecordAttempt(clientIP, false)
@@ -93,7 +98,7 @@ func (s *Server) handleLoginFailure(
 
 	if blocked {
 		logger.Warn("Account locked due to too many failed attempts",
-			"username", account, "client_ip", clientIP, "event", "auth.account.locked")
+			"username", logAccount, "client_ip", logIP, "event", "auth.account.locked")
 		w.Header().Set("Retry-After", strconv.Itoa(rateLimitRetryAfterSec))
 		sendJSONResponse(w, logger, http.StatusTooManyRequests, map[string]any{
 			"error": localizer.T(
