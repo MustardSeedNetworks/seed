@@ -252,9 +252,9 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 // is localized; reason is the stable machine value the UI keys on.
 type passwordRejection struct {
 	Error       string `json:"error"`
-	Reason      string `json:"reason"                 jsonschema:"enum=too_short,enum=too_long,enum=weak,enum=breached"`
+	Reason      string `json:"reason"                jsonschema:"enum=too_short,enum=too_long,enum=weak,enum=breached"`
 	Score       int    `json:"score"`
-	BreachCount int    `json:"breach_count,omitempty"`
+	BreachCount int    `json:"breachCount,omitempty"`
 }
 
 // checkPassword runs the shared password policy on a password about to be
