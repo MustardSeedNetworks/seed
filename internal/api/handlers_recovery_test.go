@@ -7,235 +7,149 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
-	"github.com/MustardSeedNetworks/seed/internal/auth"
 )
 
-// TestHandleRecoveryStatusNoManager tests recovery status when manager is not configured.
-func TestHandleRecoveryStatusNoManager(t *testing.T) {
-	server := api.NewTestServer()
-	defer server.Close()
+const recoveryPassword = "quokka lantern orbit marmalade thistle"
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/recovery/status", http.NoBody)
-	w := httptest.NewRecorder()
-
-	server.HandleRecoveryStatus(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
+func postRecovery(t *testing.T, server *api.Server, token, password string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"token": token, "password": password})
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	var resp map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("failed to unmarshal response: %v", err)
-	}
-
-	if resp["active"] != false {
-		t.Error("expected active to be false when recovery manager is not configured")
-	}
-}
-
-// TestHandleRecoveryStatusWithManager tests recovery status with a configured manager.
-func TestHandleRecoveryStatusWithManager(t *testing.T) {
-	server := api.NewTestServer()
-	defer server.Close()
-
-	// Create a temp directory for recovery files
-	tmpDir := t.TempDir()
-	recoveryManager := auth.NewRecoveryTokenManager(tmpDir)
-	server.SetRecoveryManager(recoveryManager)
-
-	// Test without trigger file
-	t.Run("no trigger file", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/recovery/status", http.NoBody)
-		w := httptest.NewRecorder()
-
-		server.HandleRecoveryStatus(w, req)
-
-		if w.Code != http.StatusOK {
-			t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
-		}
-
-		var resp map[string]any
-		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-			t.Fatalf("failed to unmarshal response: %v", err)
-		}
-
-		if resp["active"] != false {
-			t.Error("expected active to be false without trigger file")
-		}
-	})
-
-	// Test with trigger file
-	t.Run("with trigger file", func(t *testing.T) {
-		// Create trigger file
-		triggerPath := filepath.Join(tmpDir, ".recovery")
-		if err := os.WriteFile(triggerPath, []byte{}, 0o600); err != nil {
-			t.Fatalf("failed to create trigger file: %v", err)
-		}
-		defer os.Remove(triggerPath)
-
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/recovery/status", http.NoBody)
-		w := httptest.NewRecorder()
-
-		server.HandleRecoveryStatus(w, req)
-
-		if w.Code != http.StatusOK {
-			t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
-		}
-
-		var resp map[string]any
-		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-			t.Fatalf("failed to unmarshal response: %v", err)
-		}
-
-		if resp["active"] != true {
-			t.Error("expected active to be true with trigger file")
-		}
-
-		if _, ok := resp["remainingTime"]; !ok {
-			t.Error("expected remainingTime field when recovery is active")
-		}
-	})
-}
-
-// TestHandleRecoveryCompleteNoManager tests recovery complete when manager is not configured.
-func TestHandleRecoveryCompleteNoManager(t *testing.T) {
-	server := api.NewTestServer()
-	defer server.Close()
-
-	reqBody := map[string]string{
-		"token":    "some-token",
-		"password": "StrongPassword123!",
-	}
-	body, _ := json.Marshal(reqBody)
-
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/recovery/complete", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-
 	server.HandleRecoveryComplete(w, req)
-
-	if w.Code != http.StatusServiceUnavailable {
-		t.Errorf("expected status %d, got %d", http.StatusServiceUnavailable, w.Code)
-	}
+	return w
 }
 
-// TestHandleRecoveryCompleteInvalidToken tests recovery with invalid token.
-func TestHandleRecoveryCompleteInvalidToken(t *testing.T) {
-	server := api.NewTestServer()
-	defer server.Close()
-
-	// Create a temp directory for recovery files
-	tmpDir := t.TempDir()
-	recoveryManager := auth.NewRecoveryTokenManager(tmpDir)
-	server.SetRecoveryManager(recoveryManager)
-
-	// Create trigger file to generate token
-	triggerPath := filepath.Join(tmpDir, ".recovery")
-	if err := os.WriteFile(triggerPath, []byte{}, 0o600); err != nil {
-		t.Fatalf("failed to create trigger file: %v", err)
-	}
-
-	// Trigger token generation
-	recoveryManager.CheckRecoveryMode()
-
-	reqBody := map[string]string{
-		"token":    "invalid-token",
-		"password": "StrongPassword123!",
-	}
-	body, _ := json.Marshal(reqBody)
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/recovery/complete", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
+func recoveryStatus(t *testing.T, server *api.Server) api.RecoveryStatusResponse {
+	t.Helper()
 	w := httptest.NewRecorder()
-
-	server.HandleRecoveryComplete(w, req)
-
-	if w.Code != http.StatusUnauthorized {
-		t.Errorf("expected status %d, got %d", http.StatusUnauthorized, w.Code)
-	}
-}
-
-// TestHandleRecoveryInstructionsNoManager tests recovery instructions when manager is not configured.
-func TestHandleRecoveryInstructionsNoManager(t *testing.T) {
-	server := api.NewTestServer()
-	defer server.Close()
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/recovery/instructions", http.NoBody)
-	w := httptest.NewRecorder()
-
-	server.HandleRecoveryInstructions(w, req)
-
-	if w.Code != http.StatusServiceUnavailable {
-		t.Errorf("expected status %d, got %d", http.StatusServiceUnavailable, w.Code)
-	}
-}
-
-// TestHandleRecoveryInstructionsWithManager tests recovery instructions with a configured manager.
-func TestHandleRecoveryInstructionsWithManager(t *testing.T) {
-	server := api.NewTestServer()
-	defer server.Close()
-
-	// Create a temp directory for recovery files
-	tmpDir := t.TempDir()
-	recoveryManager := auth.NewRecoveryTokenManager(tmpDir)
-	server.SetRecoveryManager(recoveryManager)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/recovery/instructions", http.NoBody)
-	w := httptest.NewRecorder()
-
-	server.HandleRecoveryInstructions(w, req)
-
+	server.HandleRecoveryStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/recovery/status", http.NoBody))
 	if w.Code != http.StatusOK {
-		t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
+		t.Fatalf("status = %d", w.Code)
 	}
-
-	var resp map[string]any
+	var resp api.RecoveryStatusResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("failed to unmarshal response: %v", err)
+		t.Fatal(err)
 	}
-
-	// Verify required fields
-	expectedFields := []string{"triggerFile", "tokenFile", "expiryTime", "steps"}
-	for _, field := range expectedFields {
-		if _, ok := resp[field]; !ok {
-			t.Errorf("expected field %s in response", field)
-		}
-	}
-
-	// Verify steps is an array
-	steps, ok := resp["steps"].([]any)
-	if !ok {
-		t.Error("expected steps to be an array")
-	} else if len(steps) == 0 {
-		t.Error("expected steps array to have at least one item")
-	}
+	return resp
 }
 
-// TestHandleRecoveryCompleteInvalidJSON tests recovery with invalid JSON body.
-func TestHandleRecoveryCompleteInvalidJSON(t *testing.T) {
+func newRecoveryServer(t *testing.T) *api.Server {
+	t.Helper()
 	server := api.NewTestServer()
-	defer server.Close()
+	server.SetConfigPath(filepath.Join(t.TempDir(), "config.json"))
+	t.Cleanup(server.Close)
+	return server
+}
 
-	// Create a temp directory for recovery files
-	tmpDir := t.TempDir()
-	recoveryManager := auth.NewRecoveryTokenManager(tmpDir)
-	server.SetRecoveryManager(recoveryManager)
-
-	req := httptest.NewRequest(
-		http.MethodPost,
-		"/api/v1/recovery/complete",
-		bytes.NewReader([]byte("invalid json")),
+func TestRecoveryUnavailableWithoutItsDirectory(t *testing.T) {
+	server := newRecoveryServer(t)
+	if recoveryStatus(t, server).Active {
+		t.Error("status active with no recovery directory")
+	}
+	if w := postRecovery(t, server, "x", recoveryPassword); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("complete = %d, want 503", w.Code)
+	}
+	w := httptest.NewRecorder()
+	server.HandleRecoveryInstructions(
+		w,
+		httptest.NewRequest(http.MethodGet, "/api/v1/recovery/instructions", http.NoBody),
 	)
-	req.Header.Set("Content-Type", "application/json")
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("instructions = %d, want 503", w.Code)
+	}
+}
+
+// The trigger file opens a window; status reports it and names the token
+// file without returning the token.
+func TestRecoveryStatusFollowsTheTrigger(t *testing.T) {
+	server := newRecoveryServer(t)
+	dir := api.UseRecovery(t, server)
+	if recoveryStatus(t, server).Active {
+		t.Fatal("active before any trigger")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "recover"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resp := recoveryStatus(t, server)
+	if !resp.Active || resp.RemainingTime <= 0 || !strings.Contains(resp.Instructions, dir) {
+		t.Fatalf("status = %+v, want an active window naming %s", resp, dir)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "recover")); !os.IsNotExist(err) {
+		t.Error("trigger file not consumed")
+	}
+	token, err := os.ReadFile(filepath.Join(dir, "recovery-token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(resp.Instructions, strings.TrimSpace(string(token))) {
+		t.Error("status returned the token")
+	}
+}
+
+// The token is checked before the password: without it a weak password is
+// 401, not 400, so it never reaches the policy or the hash. A rejected
+// password keeps the token; a successful reset spends it.
+func TestRecoveryTokenIsCheckedFirstAndWorksOnce(t *testing.T) {
+	server := newRecoveryServer(t)
+	token := api.RequestRecoveryToken(t, server)
+
+	steps := []struct {
+		name     string
+		token    string
+		password string
+		want     int
+	}{
+		{"wrong token, weak password", "WRONG-WRONG-WRONG-WRONG", "password", http.StatusUnauthorized},
+		{"wrong token, strong password", "WRONG-WRONG-WRONG-WRONG", recoveryPassword, http.StatusUnauthorized},
+		{"right token, weak password", token, "Password1234!", http.StatusBadRequest},
+		{"right token, strong password", strings.ToLower(token), recoveryPassword, http.StatusOK},
+		{"spent token", token, recoveryPassword, http.StatusUnauthorized},
+	}
+	for _, step := range steps {
+		if w := postRecovery(t, server, step.token, step.password); w.Code != step.want {
+			t.Fatalf("%s: status = %d, want %d (body %s)", step.name, w.Code, step.want, w.Body.String())
+		}
+	}
+	if recoveryStatus(t, server).Active {
+		t.Error("window still open after a completed recovery")
+	}
+}
+
+func TestHandleRecoveryInstructionsNamesTheFiles(t *testing.T) {
+	server := newRecoveryServer(t)
+	dir := api.UseRecovery(t, server)
 	w := httptest.NewRecorder()
+	server.HandleRecoveryInstructions(
+		w,
+		httptest.NewRequest(http.MethodGet, "/api/v1/recovery/instructions", http.NoBody),
+	)
+	var resp api.RecoveryInstructionsResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(resp.TriggerFile) != "recover" || filepath.Base(resp.TokenFile) != "recovery-token" ||
+		filepath.Dir(resp.TriggerFile) != filepath.Dir(resp.TokenFile) ||
+		filepath.Base(filepath.Dir(resp.TokenFile)) != filepath.Base(dir) {
+		t.Errorf("instructions = %+v", resp)
+	}
+}
 
+func TestHandleRecoveryCompleteInvalidJSON(t *testing.T) {
+	server := newRecoveryServer(t)
+	api.UseRecovery(t, server)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/recovery/complete", strings.NewReader("{not json"))
+	w := httptest.NewRecorder()
 	server.HandleRecoveryComplete(w, req)
-
 	if w.Code != http.StatusBadRequest {
-		t.Errorf("expected status %d, got %d", http.StatusBadRequest, w.Code)
+		t.Errorf("status = %d, want 400", w.Code)
 	}
 }

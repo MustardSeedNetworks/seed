@@ -79,3 +79,51 @@ func TestSetupHashRunsUnderTheCaps(t *testing.T) {
 		t.Fatalf("retry with the same code: status = %d, want 200", code)
 	}
 }
+
+// Recovery hashing runs under the same caps, and a refused attempt keeps the
+// token.
+func TestRecoveryHashRunsUnderTheCaps(t *testing.T) {
+	s, _, _ := usersTestSetup(t)
+	cfg := config.DefaultConfig()
+	cfg.Auth.DefaultUsername = "admin"
+	cfg.Auth.DefaultPasswordHash = "$argon2id$claimed"
+	s.config = cfg
+	s.configPath = filepath.Join(t.TempDir(), "config.json")
+	s.passkeyCeremonies = passkey.NewStore()
+	s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
+	t.Cleanup(s.loginLimiter.Stop)
+	dir := t.TempDir()
+	var err error
+	if s.recovery, err = newRecovery(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, recoveryDirName, "recover"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	window, _ := pollRecovery(s.recovery)
+	raw, err := os.ReadFile(window.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(RecoveryCompleteRequest{
+		Token: strings.TrimSpace(string(raw)), Password: "quokka lantern orbit marmalade thistle",
+	})
+	post := func() int {
+		w := httptest.NewRecorder()
+		s.handleRecoveryComplete(
+			w,
+			httptest.NewRequest(http.MethodPost, "/api/v1/recovery/complete", bytes.NewReader(body)),
+		)
+		return w.Code
+	}
+
+	release := occupyHashSlots(t, s, "192.0.2.1")
+	if code := post(); code != http.StatusTooManyRequests {
+		release()
+		t.Fatalf("with no hashing slot: status = %d, want 429", code)
+	}
+	release()
+	if code := post(); code != http.StatusOK {
+		t.Fatalf("retry with the same token: status = %d, want 200", code)
+	}
+}

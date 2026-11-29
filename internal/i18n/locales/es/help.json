@@ -349,14 +349,14 @@
       "passwordRecovery": {
         "title": "Recuperación de Contraseña",
         "steps": {
-          "0": "Conéctese por SSH al servidor que ejecuta Seed",
-          "1": "Cree un archivo vacío llamado '.recovery' en el directorio de datos",
-          "2": "Modo usuario: touch ~/.local/share/seed/.recovery",
-          "3": "Modo sistema: sudo touch /var/lib/seed/.recovery",
-          "4": "El servidor detectará el archivo y generará un token de recuperación",
-          "5": "Lea el token desde '.recovery-token' en el mismo directorio",
-          "6": "Ingrese el token en la página de inicio de sesión junto con su nueva contraseña",
-          "7": "El token expira después de 15 minutos y es de un solo uso"
+          "0": "Conéctese por SSH al servidor donde se ejecuta Seed",
+          "1": "Cree un archivo vacío llamado 'recover' en la carpeta 'recovery' del directorio de datos",
+          "2": "Modo usuario: touch ~/.local/share/seed/recovery/recover",
+          "3": "Modo sistema: sudo touch /var/lib/seed/recovery/recover",
+          "4": "Recargue la página de recuperación; Seed escribe entonces un token de recuperación de un solo uso",
+          "5": "Lea el token de 'recovery-token' en la misma carpeta",
+          "6": "Introduzca el token en la página de inicio de sesión junto con su nueva contraseña",
+          "7": "El token caduca a los 15 minutos y sirve una sola vez. Se eliminan el inicio de sesión en dos pasos y las llaves de acceso; vuelva a registrarlos después de iniciar sesión"
         },
         "note": "Esto requiere acceso al sistema de archivos del servidor, demostrando que tiene acceso de nivel administrador a la máquina."
       }

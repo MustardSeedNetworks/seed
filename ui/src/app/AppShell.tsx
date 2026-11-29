@@ -53,9 +53,11 @@ const ProfileManagement = lazy(() =>
 interface AppShellProps {
   orchestration: AppOrchestration;
   logout: () => void;
+  /** The last sign-out could not be confirmed, so the session may be live */
+  logoutFailed?: boolean;
 }
 
-export function AppShell({ orchestration, logout }: AppShellProps): JSX.Element {
+export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps): JSX.Element {
   const navGroups = useNavGroups();
   const pages = usePages();
   const isPhone = useIsPhone();
@@ -209,6 +211,15 @@ export function AppShell({ orchestration, logout }: AppShellProps): JSX.Element 
             <ConnectionNotice status={sseStatus} onReconnect={reconnect} />
           )}
           <CapabilityWarnings capabilities={capabilities} />
+          {logoutFailed ? (
+            <div
+              role="alert"
+              data-testid="logout-error"
+              className="pad-sm body-small border border-status-error/20 bg-status-error/10 text-status-error-strong"
+            >
+              {t('errors.logoutFailed')}
+            </div>
+          ) : null}
 
           <Suspense fallback={<PageLoader />}>
             <Switch>

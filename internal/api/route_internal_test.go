@@ -23,7 +23,6 @@ func TestCSRFExemptionsArePinned(t *testing.T) {
 	t.Parallel()
 	s := newRoutePolicyServer(t)
 	want := []string{
-		APIVersionPrefix + "/auth/logout",           // idempotent session teardown
 		APIVersionPrefix + "/reporting/logs/client", // the logger runs before a token exists
 	}
 	var got []string
@@ -118,6 +117,9 @@ func TestPreSessionRoutesAreUnauthenticated(t *testing.T) {
 	want := []string{
 		APIVersionPrefix + "/auth/login",
 		APIVersionPrefix + "/auth/refresh",
+		// Logout revokes whichever cookie it is sent, so an expired access
+		// cookie cannot leave the refresh token live.
+		APIVersionPrefix + "/auth/logout",
 		APIVersionPrefix + "/auth/login/totp",
 		APIVersionPrefix + "/auth/webauthn/login/begin",
 		APIVersionPrefix + "/auth/webauthn/login/finish",

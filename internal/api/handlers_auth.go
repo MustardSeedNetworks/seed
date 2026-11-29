@@ -220,13 +220,19 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
-	// Revoke tokens to prevent reuse (ported from Stem)
-	// Extract and blacklist both access and refresh tokens
+	// Revoke whichever of the two tokens is still valid. The route is not
+	// behind the auth wrapper, so a refresh cookie alone (the access cookie
+	// expired) still ends the session; only validated tokens reach the
+	// blacklist, so an anonymous caller cannot grow it.
 	if accessToken, err := auth.GetAccessTokenFromCookie(r); err == nil && accessToken != "" {
-		s.authManager().RevokeToken(accessToken)
+		if _, validErr := s.authManager().ValidateToken(r.Context(), accessToken); validErr == nil {
+			s.authManager().RevokeToken(accessToken)
+		}
 	}
 	if refreshToken, err := auth.GetRefreshTokenFromCookie(r); err == nil && refreshToken != "" {
-		s.authManager().RevokeToken(refreshToken)
+		if _, validErr := s.authManager().ValidateRefreshToken(r.Context(), refreshToken); validErr == nil {
+			s.authManager().RevokeToken(refreshToken)
+		}
 	}
 
 	// Security audit log: user logout (fixes #697)

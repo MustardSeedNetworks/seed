@@ -350,13 +350,13 @@
         "title": "Password Recovery",
         "steps": {
           "0": "SSH into the server running Seed",
-          "1": "Create an empty file named '.recovery' in the data directory",
-          "2": "User mode: touch ~/.local/share/seed/.recovery",
-          "3": "System mode: sudo touch /var/lib/seed/.recovery",
-          "4": "The server will detect the file and generate a recovery token",
-          "5": "Read the token from '.recovery-token' in the same directory",
+          "1": "Create an empty file named 'recover' in the 'recovery' folder of the data directory",
+          "2": "User mode: touch ~/.local/share/seed/recovery/recover",
+          "3": "System mode: sudo touch /var/lib/seed/recovery/recover",
+          "4": "Reload the recovery page; Seed then writes a one-time recovery token",
+          "5": "Read the token from 'recovery-token' in the same folder",
           "6": "Enter the token on the login page along with your new password",
-          "7": "The token expires after 15 minutes and is single-use"
+          "7": "The token expires after 15 minutes and works once. Two-factor sign-in and passkeys are removed; enrol them again after signing in"
         },
         "note": "This requires filesystem access to the server, proving you have admin-level access to the machine."
       }

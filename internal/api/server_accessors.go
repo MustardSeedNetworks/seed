@@ -49,7 +49,6 @@ func (s *Server) AuthManager() *auth.Manager { return s.authMgr }
 func (s *Server) CSRFManager() *csrf.Manager { return s.csrf }
 
 // RecoveryManager returns the password recovery token manager.
-func (s *Server) RecoveryManager() *auth.RecoveryTokenManager { return s.recovery }
 
 // OAuthManager returns the OAuth manager.
 func (s *Server) OAuthManager() *oauth.Manager { return s.oauthMgr }
@@ -126,7 +125,6 @@ func (s *Server) MibDB() *mibdb.DB { return s.mibDB }
 
 func (s *Server) authManager() *auth.Manager                  { return s.authMgr }
 func (s *Server) csrfManager() *csrf.Manager                  { return s.csrf }
-func (s *Server) recoveryManager() *auth.RecoveryTokenManager { return s.recovery }
 func (s *Server) oauthManager() *oauth.Manager                { return s.oauthMgr }
 func (s *Server) trustedProxies() *TrustedProxies             { return s.proxies }
 func (s *Server) loginRateLimiter() *RateLimiter              { return s.loginLimiter }

@@ -293,16 +293,16 @@
       "title": "Restablezca su contraseña"
     },
     "newPasswordLabel": "Nueva contraseña",
-    "passwordRequirement": "Al menos 8 caracteres",
+    "passwordRequirement": "Al menos {{min}} caracteres; una frase de contraseña larga funciona mejor",
     "securityNote": "Por seguridad, debe usar un código de recuperación de un solo uso.",
     "submit": "Restablecer contraseña",
     "submitting": "Restableciendo…",
-    "subtitle": "Ingrese el token de recuperación de su gestor de contraseñas o administrador.",
+    "subtitle": "Introduzca el token de recuperación que Seed escribió en su equipo y una contraseña nueva. Se eliminan el inicio de sesión en dos pasos y las llaves de acceso, que deberá volver a registrar.",
     "timeRemaining": "Tiempo restante: {{value}}",
     "title": "Recuperación de cuenta",
     "tokenLabel": "Token de recuperación",
-    "tokenLocation": "Almacenado en su gestor de contraseñas cuando se creó la cuenta.",
-    "tokenPlaceholder": "Pegar token de recuperación"
+    "tokenLocation": "Léalo en el equipo de Seed desde",
+    "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX"
   },
   "common": {
     "cancel": "Cancelar",
@@ -355,7 +355,8 @@
       "mismatch": "Las contraseñas no coinciden"
     },
     "loadLicense": "No se pudo cargar la licencia",
-    "loadCurrentUser": "No se pudo cargar el usuario actual"
+    "loadCurrentUser": "No se pudo cargar el usuario actual",
+    "logoutFailed": "El cierre de sesión no llegó al servidor, por lo que esta sesión puede seguir activa. Compruebe la conexión y vuelva a cerrar sesión."
   },
   "health": {
     "database": "Base de datos",

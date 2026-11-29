@@ -28,7 +28,13 @@ func TestEndpointAuthentication(t *testing.T) {
 	}{
 		// Auth endpoints - should skip
 		{"Login", "POST", "/api/v1/auth/login", true, "Login endpoint needs to be public"},
-		{"Logout", "POST", "/api/v1/auth/logout", false, "Logout requires auth to know who to logout"},
+		{
+			"Logout",
+			"POST",
+			"/api/v1/auth/logout",
+			true,
+			"Logout revokes the tokens it is sent, so an expired access cookie still logs out",
+		},
 
 		// Setup endpoints - should skip
 		{"Setup Status", "GET", "/api/v1/setup/status", true, "Initial setup status check"},

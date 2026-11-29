@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -80,16 +77,8 @@ func checkSetupPersistence(t *testing.T, state string) {
 func checkRecoveryPersistence(t *testing.T, state string) {
 	t.Helper()
 	server, db, username := newPersistenceServer(t, state)
-	dir := t.TempDir()
-	recovery := auth.NewRecoveryTokenManager(dir)
-	server.SetRecoveryManager(recovery)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, ".recovery"), nil, 0o600))
-	require.True(t, recovery.CheckRecoveryMode())
-	token, err := os.ReadFile(recovery.TokenFilePath())
-	require.NoError(t, err)
-	body, err := json.Marshal(map[string]string{
-		"token": strings.TrimSpace(string(token)), "password": persistedPassword,
-	})
+	token := api.RequestRecoveryToken(t, server)
+	body, err := json.Marshal(map[string]string{"token": token, "password": persistedPassword})
 	require.NoError(t, err)
 	w := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/recovery/complete", bytes.NewReader(body))

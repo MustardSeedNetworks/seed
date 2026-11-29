@@ -3,17 +3,17 @@ package api
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"fmt"
 	"net/http"
+	"time"
 
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
+	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
-
-// Note: time package not needed - we get expiry duration from recoveryManager
 
 // RecoveryStatusResponse represents the recovery mode status.
 type RecoveryStatusResponse struct {
@@ -34,84 +34,44 @@ type RecoveryCompleteResponse struct {
 	Message string `json:"message"`
 }
 
-// handleRecoveryStatus checks if password recovery mode is active.
-// This endpoint is public (no auth required) so the login page can check status.
+// handleRecoveryStatus reports whether a recovery token is waiting. It is
+// public so the login page can ask, and asking is what turns the operator's
+// trigger file into a token.
 func (s *Server) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-
-	// Check if recovery manager is configured
-	if s.recoveryManager() == nil {
-		sendJSONResponse(w, logger, http.StatusOK, RecoveryStatusResponse{
-			Active: false,
-		})
+	if s.recovery == nil {
+		sendJSONResponse(w, logger, http.StatusOK, RecoveryStatusResponse{Active: false})
 		return
 	}
-
-	// Check if recovery mode is active (this also generates token if trigger file exists)
-	active := s.recoveryManager().CheckRecoveryMode()
-
-	resp := RecoveryStatusResponse{
-		Active: active,
-	}
-
+	window, active := pollRecovery(s.recovery)
+	resp := RecoveryStatusResponse{Active: active}
 	if active {
-		remaining := s.recoveryManager().RemainingTime()
-		resp.RemainingTime = int(remaining.Seconds())
-		resp.Instructions = "Enter the recovery token from " + s.recoveryManager().TokenFilePath()
+		resp.RemainingTime = int(time.Until(window.ExpiresAt).Seconds())
+		resp.Instructions = "Enter the recovery token from " + window.Path
 	}
-
 	sendJSONResponse(w, logger, http.StatusOK, resp)
 }
 
-// updatePasswordHash updates the password hash in config, database, and auth manager.
-// Returns the username and any error encountered.
-func (s *Server) updatePasswordHash(ctx context.Context, hash string) (string, error) {
-	// Update config with new password hash
-	s.config.Lock()
-	s.config.Auth.DefaultPasswordHash = hash
-	username := s.config.Auth.DefaultUsername
-	s.config.Unlock()
-
-	// Config is the primary storage; a failed user-store write is logged only.
-	if updateErr := s.identityUsers.UpdatePassword(ctx, username, hash); updateErr != nil &&
-		!errors.Is(updateErr, users.ErrUnavailable) {
-		logging.FromContext(ctx).
-			WarnContext(ctx, "Failed to update user in database during recovery", "error", updateErr)
-	}
-
-	// Update auth manager (invalidates all existing tokens)
-	s.authManager().UpdatePasswordHash(ctx, hash)
-
-	// Save config to disk
-	if saveErr := s.config.Save(s.configPath); saveErr != nil {
-		return username, saveErr
-	}
-
-	return username, nil
-}
-
-// handleRecoveryComplete processes password recovery with a valid token.
-// Requires a valid recovery token that was written to the filesystem.
+// handleRecoveryComplete resets the admin password with a recovery token. The
+// token is checked first, in constant time; only a caller holding it reaches
+// the password policy and the Argon2 hash. The write then replaces the
+// password, clears the admin's TOTP (enrolled or staged) and passkeys, and
+// ends every session, and the token is spent only when that write succeeded.
 func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 	clientIP := s.getClientIP(r)
 
-	// Check if recovery manager is configured
-	if s.recoveryManager() == nil {
-		logger.WarnContext(r.Context(), "Recovery attempt but recovery manager not configured",
-			"client_ip", clientIP,
-			"event", "auth.recovery.not_configured")
+	if s.recovery == nil {
+		logger.WarnContext(r.Context(), "Recovery attempt but recovery is not available",
+			"client_ip", clientIP, "event", "auth.recovery.not_configured")
 		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable, ErrCodeInternal,
 			"Password recovery is not available", "")
 		return
 	}
-
-	// Check rate limiting for recovery attempts
 	if s.loginRateLimiter().IsBlocked(clientIP) {
 		logger.WarnContext(r.Context(), "Recovery blocked due to rate limiting",
-			"client_ip", clientIP,
-			"event", "auth.recovery.blocked")
+			"client_ip", clientIP, "event", "auth.recovery.blocked")
 		w.Header().Set("Retry-After", "900")
 		sendErrorResponseWithDetails(w, logger, http.StatusTooManyRequests, ErrCodeRateLimit,
 			"Too many attempts. Please try again later.", "")
@@ -124,69 +84,96 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Validate the recovery token
-	if !s.recoveryManager().ValidateAndConsume(req.Token) {
-		logger.WarnContext(r.Context(), "Recovery failed - invalid or expired token",
-			"client_ip", clientIP,
-			"event", "auth.recovery.invalid_token")
-
-		// Record failed attempt for rate limiting
-		s.loginRateLimiter().RecordAttempt(clientIP, false)
-
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized, ErrCodeUnauthorized,
-			"Invalid or expired recovery token", "")
-		return
+	err := s.recovery.Recover(r.Context(), req.Token, func(ctx context.Context) error {
+		return s.applyRecovery(ctx, clientIP, req.Password)
+	})
+	if errors.Is(err, recovery.ErrLeftover) {
+		logger.WarnContext(r.Context(), "Recovery completed but the token file was not removed", "error", err)
+		err = nil
 	}
-
-	s.applyRecoveredPassword(w, r, logger, localizer, clientIP, req.Password)
-}
-
-// applyRecoveredPassword enforces the password policy, hashes + persists the
-// new password, cleans up recovery state, and emits the audit log. Split out
-// of handleRecoveryComplete to keep that handler under the funlen budget.
-func (s *Server) applyRecoveredPassword(
-	w http.ResponseWriter,
-	r *http.Request,
-	logger *slog.Logger,
-	localizer *i18n.Localizer,
-	clientIP, password string,
-) {
-	if !s.enforcePassword(w, r, "recovery", s.config.Auth.DefaultUsername, password) {
-		return
-	}
-
-	hash, err := fndpw.Hash(password)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to hash password during recovery", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			localizer.T("errors.api.internalError"), "")
+		s.respondRecoveryFailure(w, r, err)
 		return
 	}
 
-	username, err := s.updatePasswordHash(r.Context(), hash)
-	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to save config after recovery", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			localizer.T("errors.config.failedToSave"), "")
-		return
-	}
-
-	s.recoveryManager().Cleanup()
-	// A ceremony begun before the reset must not complete after it.
-	s.passkeyCeremonies.Clear()
 	s.loginRateLimiter().RecordAttempt(clientIP, true)
-
-	logger.InfoContext(r.Context(), "Password recovery completed successfully",
-		"client_ip", clientIP,
-		"username", username,
-		"event", "password_change",
-		"result", "accepted",
-		"source", "recovery")
+	s.config.RLock()
+	username := s.config.Auth.DefaultUsername
+	s.config.RUnlock()
+	logger.InfoContext(r.Context(), "Password recovery completed; second factors cleared and sessions ended",
+		"client_ip", clientIP, "username", username,
+		"event", "password_change", "result", "accepted", "source", "recovery")
 
 	sendJSONResponse(w, logger, http.StatusOK, RecoveryCompleteResponse{
 		Success: true,
-		Message: "Password has been reset. All existing sessions have been invalidated.",
+		Message: "Password has been reset. Two-factor sign-in and passkeys were removed; " +
+			"enrol them again after signing in. All existing sessions have been signed out.",
 	})
+}
+
+// respondRecoveryFailure maps a failed Recover to its response.
+func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, err error) {
+	logger := logging.FromContext(r.Context())
+	clientIP := s.getClientIP(r)
+	var rej *passwordpolicy.Rejection
+	switch {
+	case errors.As(err, &rej):
+		s.writePasswordRejection(w, r, "recovery", rej)
+	case isHashBusy(err):
+		writeHashBusy(w, r)
+	case errors.Is(err, recovery.ErrMismatch), errors.Is(err, recovery.ErrNoToken),
+		errors.Is(err, recovery.ErrExpired):
+		logger.WarnContext(r.Context(), "Recovery failed - invalid or expired token",
+			"client_ip", clientIP, "event", "auth.recovery.invalid_token")
+		s.loginRateLimiter().RecordAttempt(clientIP, false)
+		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized, ErrCodeUnauthorized,
+			"Invalid or expired recovery token", "")
+	default:
+		logger.ErrorContext(r.Context(), "Password recovery failed", "error", err)
+		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
+			i18n.FromRequest(r).T("errors.config.failedToSave"), "")
+	}
+}
+
+// applyRecovery is the write Recover runs while it holds the token: policy,
+// hash, then the user store in one transaction (hash, no TOTP, no passkeys, no
+// lockout, a bumped token version that ends every session), then the config
+// file and the in-memory credential. Every failure is returned, so the token
+// survives it. With no user row for the admin (or no user store) the config
+// hash is the only copy and there are no stored factors to clear.
+func (s *Server) applyRecovery(ctx context.Context, client, password string) error {
+	s.config.RLock()
+	username := s.config.Auth.DefaultUsername
+	s.config.RUnlock()
+
+	if err := s.checkPassword(ctx, username, password); err != nil {
+		return err
+	}
+	hash, err := s.hashPassword(ctx, client, password)
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+	if s.identityMFA.Available() {
+		resetErr := s.identityMFA.ResetCredentials(ctx, username, hash)
+		if resetErr != nil && !errors.Is(resetErr, users.ErrUserNotFound) {
+			return fmt.Errorf("reset admin credentials: %w", resetErr)
+		}
+	}
+
+	s.config.Lock()
+	previous := s.config.Auth.DefaultPasswordHash
+	s.config.Auth.DefaultPasswordHash = hash
+	s.config.Unlock() // Save takes its own read lock (#783, #815).
+	if err = s.config.Save(s.configPath); err != nil {
+		s.config.Lock()
+		s.config.Auth.DefaultPasswordHash = previous
+		s.config.Unlock()
+		return fmt.Errorf("save config: %w", err)
+	}
+	s.authManager().SetPasswordHash(hash)
+	// A passkey ceremony begun before the reset must not complete after it.
+	s.passkeyCeremonies.Clear()
+	return nil
 }
 
 // RecoveryInstructionsResponse provides instructions for starting recovery.
@@ -201,26 +188,25 @@ type RecoveryInstructionsResponse struct {
 // This is a public endpoint that provides information without exposing secrets.
 func (s *Server) handleRecoveryInstructions(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-
-	if s.recoveryManager() == nil {
+	if s.recovery == nil {
 		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable, ErrCodeInternal,
 			"Password recovery is not configured", "")
 		return
 	}
-
-	expiryDuration := s.recoveryManager().TokenExpiryDuration()
-	resp := RecoveryInstructionsResponse{
-		TriggerFile: s.recoveryManager().TriggerFilePath(),
-		TokenFile:   s.recoveryManager().TokenFilePath(),
-		ExpiryTime:  expiryDuration.String(),
+	trigger := s.recovery.TriggerPath()
+	token := recoveryTokenPath(s.recovery)
+	expiry := recovery.DefaultTTL.String()
+	sendJSONResponse(w, logger, http.StatusOK, RecoveryInstructionsResponse{
+		TriggerFile: trigger,
+		TokenFile:   token,
+		ExpiryTime:  expiry,
 		Steps: []string{
 			"1. SSH into the server",
-			"2. Create the trigger file: touch " + s.recoveryManager().TriggerFilePath(),
-			"3. Wait a moment, then read the token: cat " + s.recoveryManager().TokenFilePath(),
-			"4. Return to this page and enter the token with your new password",
-			"5. The token expires after " + expiryDuration.String(),
+			"2. Create the trigger file: touch " + trigger,
+			"3. Reload this page, then read the token: cat " + token,
+			"4. Enter the token here with your new password",
+			"5. The token expires after " + expiry + " and works once",
+			"6. Two-factor sign-in and passkeys are removed; enrol them again after signing in",
 		},
-	}
-
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	})
 }

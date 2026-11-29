@@ -77,8 +77,13 @@ interface UseAuthReturn {
    * the one-time mfaToken and a TOTP code for a real session.
    */
   completeSecondFactor: (mfaToken: string, code: string) => Promise<boolean>;
-  /** Logout and clear authentication state */
-  logout: () => void;
+  /**
+   * Logout. The session is shown as signed out only after the server revoked
+   * it; when it cannot be confirmed, the session stays and logoutFailed is set.
+   */
+  logout: () => Promise<void>;
+  /** True when the last logout could not be confirmed by the server */
+  logoutFailed: boolean;
   /** Expire the session with an optional message (clears state, shows error) */
   expireSession: (message?: string) => void;
   /** Refresh the access token (for SSE/WebSocket reconnection). Returns new token or null. */
@@ -173,6 +178,7 @@ export function useAuth(): UseAuthReturn {
   });
   const [isLoading, setIsLoading] = useState(true); // Start as loading while checking session
   const [error, setError] = useState<string | null>(null);
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const [connected, setConnected] = useState(false);
   const pollingIntervalRef = useRef<number | null>(null);
   // Guards the mount-time /api/v1/status probe from clobbering an explicit
@@ -393,52 +399,47 @@ export function useAuth(): UseAuthReturn {
     return true;
   };
 
-  const logout = () => {
+  const logout = async (): Promise<void> => {
     const currentUsername = state.username;
+    const post = (path: string): Promise<Response | null> =>
+      fetch(`${API_BASE}${path}`, { method: 'POST', credentials: 'include' }).catch(
+        (err: unknown) => {
+          logger.error(LogComponents.AUTH, 'Logout request failed', err, { endpoint: path });
+          return null;
+        },
+      );
 
-    // Clear any polling intervals
+    // The server revokes the refresh token it is sent even when the access
+    // cookie has expired. A 401 here means neither token was accepted, so
+    // refresh once and retry; anything else that is not a success leaves the
+    // session possibly live, and the user is told rather than shown a
+    // signed-out screen over a session that still works.
+    let response = await post('/api/v1/auth/logout');
+    if (response?.status === 401) {
+      await post('/api/v1/auth/refresh');
+      response = await post('/api/v1/auth/logout');
+    }
+    if (!response?.ok) {
+      logger.warn(LogComponents.AUTH, 'Logout could not be confirmed', {
+        status: response?.status,
+        username: currentUsername,
+      });
+      setLogoutFailed(true);
+      return;
+    }
+
     if (pollingIntervalRef.current !== null) {
       clearInterval(pollingIntervalRef.current);
       pollingIntervalRef.current = null;
     }
-
-    // Clear in-memory state immediately
-    setState({
-      isAuthenticated: false,
-      token: null,
-      username: null,
-    });
+    setLogoutFailed(false);
+    setState({ isAuthenticated: false, token: null, username: null });
     setConnected(false);
-
-    // Clear cached CSRF token
     clearCSRFToken();
-
-    // Synchronously clear any legacy auth keys from localStorage.
-    // clearLegacyStorage() also runs on mount; doing it here on logout
-    // closes the race where a user reads localStorage immediately after
-    // logout (before the login page mounts and re-runs the cleanup) and
-    // still sees stale tokens — exactly what the auth-complete E2E
-    // "should clear session data from storage on logout" was asserting.
+    // Clear legacy auth keys synchronously on logout as well as on mount, so a
+    // read straight after logout never sees stale tokens.
     clearLegacyStorage();
-
-    // Call logout endpoint to clear httpOnly cookies
-    fetch(`${API_BASE}/api/v1/auth/logout`, {
-      method: 'POST',
-      credentials: 'include', // Send cookies to be cleared
-    })
-      .then(() => {
-        logger.info(LogComponents.AUTH, 'User logged out successfully', {
-          username: currentUsername,
-        });
-      })
-      .catch((err) => {
-        // fixes #678 - added error logging for logout failures
-        logger.error(LogComponents.AUTH, 'Logout API call failed', err, {
-          endpoint: '/api/v1/auth/logout',
-          username: currentUsername,
-        });
-        // Local state already cleared, so continue
-      });
+    logger.info(LogComponents.AUTH, 'User logged out successfully', { username: currentUsername });
   };
 
   /**
@@ -505,6 +506,7 @@ export function useAuth(): UseAuthReturn {
     login,
     completeSecondFactor,
     logout,
+    logoutFailed,
     expireSession,
     refreshToken,
     isLoading,
