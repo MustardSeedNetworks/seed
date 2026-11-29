@@ -275,6 +275,16 @@ func loadAndConfigureConfig(configPath string) *config.Config {
 	ensureJWTSecret(cfg, configPath)
 	ensureCredentialKeyring(cfg, configPath)
 
+	retired, retireErr := retireLegacyDefault(cfg, func() error { return cfg.Save(configPath) })
+	if retireErr != nil {
+		fmt.Fprintf(os.Stderr, "Fatal: %v\n", retireErr)
+		os.Exit(1)
+	}
+	if retired {
+		fmt.Fprintln(os.Stderr, legacyDefaultNotice)
+		err = config.ErrInsecureCredentials
+	}
+
 	if errors.Is(err, config.ErrInsecureCredentials) {
 		fmt.Fprintln(
 			os.Stderr,

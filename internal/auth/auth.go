@@ -375,6 +375,18 @@ func IsDefaultPasswordHash(hash string) bool {
 	return hash == "" || hash == SetupModePlaceholder
 }
 
+// legacyDefaultPassword is the password early releases shipped as the admin
+// default. No install may keep it as a live credential.
+const legacyDefaultPassword = "seed"
+
+// IsLegacyDefaultHash reports whether hash verifies the old default password.
+// It runs Argon2, so it is called once per stored hash at startup, never on a
+// request path.
+func IsLegacyDefaultHash(hash string) bool {
+	matched, err := fndpw.Verify(hash, legacyDefaultPassword)
+	return err == nil && matched
+}
+
 // Stop gracefully shuts down the auth manager and its cleanup goroutines.
 func (m *Manager) Stop() {
 	if m.blacklist != nil {

@@ -14,6 +14,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/database"
@@ -233,4 +234,30 @@ func (a dbMFAAdapter) WebAuthnCredentialOwner(ctx context.Context, credentialID 
 
 func (a dbMFAAdapter) UpdateWebAuthnCredential(ctx context.Context, credentialID, record []byte) error {
 	return a.db().UpdateWebAuthnCredential(ctx, credentialID, record)
+}
+
+// RetireLegacyDefaultPasswords finds users whose stored hash still verifies
+// the old default password and resets them to an unusable password, clearing
+// their second factors and sessions in the same write. It runs once at startup
+// (one Argon2 per user) and returns the usernames it retired.
+func RetireLegacyDefaultPasswords(ctx context.Context, persist *Persistence) ([]string, error) {
+	db := persist.handle()
+	if db == nil {
+		return nil, nil
+	}
+	all, err := db.ListUsers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	var retired []string
+	for _, u := range all {
+		if !auth.IsLegacyDefaultHash(u.PasswordHash) {
+			continue
+		}
+		if err = db.ResetCredentials(ctx, u.Username, auth.SetupModePlaceholder); err != nil {
+			return retired, fmt.Errorf("retire %s: %w", u.Username, err)
+		}
+		retired = append(retired, u.Username)
+	}
+	return retired, nil
 }
