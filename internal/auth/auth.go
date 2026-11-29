@@ -250,7 +250,7 @@ func (m *Manager) authenticateWithUserStore(
 	locked, err := userStore.IsLocked(ctx, username)
 	if err != nil {
 		logging.GetLogger().
-			WarnContext(ctx, "Failed to check user lock status", "username", username, "error", err)
+			WarnContext(ctx, "Failed to check user lock status", "error", err)
 	}
 	if locked {
 		return "", ErrInvalidCredentials

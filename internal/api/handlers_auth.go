@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -66,14 +67,25 @@ func (s *Server) handleLoginRateLimited(
 	return true
 }
 
+// knownAccount returns username when it names an existing account and ""
+// otherwise. People type passwords into the username field, so an unverified
+// name from a failed login is never logged (fleet rule).
+func (s *Server) knownAccount(ctx context.Context, username string) string {
+	if _, err := s.identityUsers.Get(ctx, username); err == nil {
+		return username
+	}
+	return ""
+}
+
 // handleLoginFailure handles a failed login attempt including rate limiting.
+// account is the submitted username only when it named an existing account.
 func (s *Server) handleLoginFailure(
 	w http.ResponseWriter,
 	logger *slog.Logger,
 	localizer *i18n.Localizer,
-	username, clientIP string,
+	account, clientIP string,
 ) {
-	logger.Warn("Login failed", "username", username, "client_ip", clientIP,
+	logger.Warn("Login failed", "username", account, "client_ip", clientIP,
 		"event", "auth.login.failed", "error", "invalid credentials")
 
 	blocked := s.loginRateLimiter().RecordAttempt(clientIP, false)
@@ -81,7 +93,7 @@ func (s *Server) handleLoginFailure(
 
 	if blocked {
 		logger.Warn("Account locked due to too many failed attempts",
-			"username", username, "client_ip", clientIP, "event", "auth.account.locked")
+			"username", account, "client_ip", clientIP, "event", "auth.account.locked")
 		w.Header().Set("Retry-After", strconv.Itoa(rateLimitRetryAfterSec))
 		sendJSONResponse(w, logger, http.StatusTooManyRequests, map[string]any{
 			"error": localizer.T(
@@ -140,7 +152,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// the real access token — the client must then post the TOTP code
 	// to /api/v1/auth/login/totp to complete the login.
 	if err := s.authManager().VerifyPasswordOnly(r.Context(), req.Username, req.Password); err != nil {
-		s.handleLoginFailure(w, logger, localizer, req.Username, clientIP)
+		s.handleLoginFailure(w, logger, localizer, s.knownAccount(r.Context(), req.Username), clientIP)
 		return
 	}
 	s.loginRateLimiter().RecordAttempt(clientIP, true)
