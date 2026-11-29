@@ -24,6 +24,11 @@ type Store interface {
 	ListWebAuthnCredentials(ctx context.Context, userID int64) ([]WebAuthnCredential, error)
 	WebAuthnCredentialOwner(ctx context.Context, credentialID []byte) (username string, err error)
 	UpdateWebAuthnCredential(ctx context.Context, credentialID, record []byte) error
+	// ResetCredentials replaces the password hash and clears every second
+	// factor (TOTP enrolled or staged, all passkeys), the lockout and existing
+	// sessions in one durable write. Setup on an existing admin and recovery
+	// use it; returns users.ErrUserNotFound for an unknown name.
+	ResetCredentials(ctx context.Context, username, hash string) error
 }
 
 // ErrCredentialNotFound is returned when a WebAuthn credential lookup

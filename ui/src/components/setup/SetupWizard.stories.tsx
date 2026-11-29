@@ -28,7 +28,7 @@ const meta: Meta<typeof SetupWizard> = {
   title: 'Setup/SetupWizard',
   component: SetupWizard,
   args: {
-    setupTokenFile: '/var/lib/seed/.setup-token',
+    setupTokenFile: '/var/lib/seed/setup/setup-code',
   },
   parameters: {
     layout: 'fullscreen',

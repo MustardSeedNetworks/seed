@@ -418,21 +418,21 @@ func TestSetupCmdFlagsRegistration(t *testing.T) {
 
 	var setupCmd *cobra.Command
 	for _, cmd := range state.rootCmd.Commands() {
-		if cmd.Use == "setup-wizard" {
+		if cmd.Use == "setup" {
 			setupCmd = cmd
 			break
 		}
 	}
 
 	if setupCmd == nil {
-		t.Fatal("setup-wizard command not found")
+		t.Fatal("setup command not found")
 	}
 
-	expectedFlags := []string{"generate-password", "json", "reset-jwt"}
+	expectedFlags := []string{"generate-password", "password-stdin", "json"}
 	for _, flag := range expectedFlags {
 		f := setupCmd.Flags().Lookup(flag)
 		if f == nil {
-			t.Errorf("setup-wizard command should have --%s flag", flag)
+			t.Errorf("setup command should have --%s flag", flag)
 		}
 	}
 }

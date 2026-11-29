@@ -1,0 +1,171 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/instance"
+	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
+
+	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+)
+
+const headlessPassphrase = "quokka lantern orbit marmalade thistle"
+
+// headlessInstall writes an install for setupHeadless: a config with the
+// given hash whose database lives beside it.
+func headlessInstall(t *testing.T, hash string) (string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "seed.json")
+	dbPath := filepath.Join(dir, "seed.db")
+	cfg := config.DefaultConfig()
+	cfg.Auth.DefaultUsername = "admin"
+	cfg.Auth.DefaultPasswordHash = hash
+	cfg.Database.Path = dbPath
+	if err := cfg.Save(configPath); err != nil {
+		t.Fatal(err)
+	}
+	return configPath, dbPath
+}
+
+func TestSetupHeadless(t *testing.T) {
+	claimed, err := fndpw.Hash("an existing operator passphrase here")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name     string
+		hash     string
+		generate bool
+		stdin    string
+		wantErr  error
+	}{
+		{name: "generated password", hash: auth.SetupModePlaceholder, generate: true},
+		{name: "password from stdin", hash: "", stdin: headlessPassphrase + "\n"},
+		{
+			name:    "weak stdin password is refused",
+			hash:    "",
+			stdin:   "Password1234!\n",
+			wantErr: passwordpolicy.ErrTooWeak,
+		},
+		{name: "empty stdin is refused", hash: "", stdin: "", wantErr: nil},
+		{name: "claimed install is refused", hash: claimed, generate: true, wantErr: errAlreadySetUp},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			configPath, dbPath := headlessInstall(t, tt.hash)
+			creds, setupErr := setupHeadless(t.Context(), configPath, tt.generate, strings.NewReader(tt.stdin))
+			cfg, loadErr := config.Load(configPath)
+			if loadErr != nil {
+				t.Fatal(loadErr)
+			}
+			if tt.wantErr != nil || (!tt.generate && tt.stdin == "") {
+				assertSetupRefused(t, setupErr, tt.wantErr, cfg.Auth.DefaultPasswordHash, tt.hash)
+				return
+			}
+			if setupErr != nil {
+				t.Fatalf("setupHeadless: %v", setupErr)
+			}
+			password := strings.TrimSuffix(tt.stdin, "\n")
+			if tt.generate {
+				password = creds.Password
+			} else if creds.Password != "" {
+				t.Error("a stdin password was echoed back")
+			}
+			assertAdminPassword(t, cfg.Auth.DefaultPasswordHash, dbPath, password)
+		})
+	}
+}
+
+func assertSetupRefused(t *testing.T, err, want error, gotHash, wantHash string) {
+	t.Helper()
+	if err == nil || (want != nil && !errors.Is(err, want)) {
+		t.Fatalf("err = %v, want %v", err, want)
+	}
+	if gotHash != wantHash {
+		t.Error("a refused setup changed the config hash")
+	}
+}
+
+func assertAdminPassword(t *testing.T, configHash, dbPath, password string) {
+	t.Helper()
+	if ok, _ := fndpw.Verify(configHash, password); !ok {
+		t.Error("config hash does not verify the password")
+	}
+	db, err := database.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	admin, err := db.GetUser(t.Context(), "admin")
+	if err != nil {
+		t.Fatalf("admin not in the user store: %v", err)
+	}
+	if ok, _ := fndpw.Verify(admin.PasswordHash, password); !ok || admin.Role != roles.Admin {
+		t.Errorf("stored admin does not verify or is not admin: %+v", admin)
+	}
+}
+
+// After a config reset over a kept database, headless setup resets the
+// existing admin: new password, no TOTP, no passkeys.
+func TestSetupHeadlessResetsAnExistingAdmin(t *testing.T) {
+	configPath, dbPath := headlessInstall(t, "")
+	db, err := database.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	admin, err := db.CreateUser(ctx, "admin", "old-hash", roles.Admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.SetTOTPSecret(ctx, "admin", "JBSWY3DPEHPK3PXP"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.AddWebAuthnCredential(ctx, admin.ID,
+		mfa.WebAuthnCredential{CredentialID: []byte("old"), Record: []byte("{}")}); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+
+	if _, err = setupHeadless(ctx, configPath, false, strings.NewReader(headlessPassphrase)); err != nil {
+		t.Fatalf("setupHeadless: %v", err)
+	}
+
+	db, err = database.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if secret, _, _ := db.GetTOTP(ctx, "admin"); secret != "" {
+		t.Error("TOTP survived headless setup")
+	}
+	if creds, _ := db.ListWebAuthnCredentials(ctx, admin.ID); len(creds) != 0 {
+		t.Errorf("passkeys survived headless setup: %d", len(creds))
+	}
+}
+
+// The instance lock is held for the write, so setup refuses while a daemon
+// (or another setup) holds it.
+func TestSetupHeadlessRefusesWhileLocked(t *testing.T) {
+	configPath, _ := headlessInstall(t, "")
+	lock, err := instance.Acquire(filepath.Dir(configPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = lock.Release() })
+
+	_, err = setupHeadless(t.Context(), configPath, true, os.Stdin)
+	if _, held := errors.AsType[*instance.HeldError](err); !held || exitCodeFor(err) != exitRefused {
+		t.Fatalf("err = %v (exit %d), want a refused HeldError", err, exitCodeFor(err))
+	}
+}

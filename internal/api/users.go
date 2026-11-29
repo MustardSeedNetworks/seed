@@ -169,7 +169,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 			"role must be one of: admin, operator, viewer")
 		return
 	}
-	if !s.checkPassword(w, r, "user_create", req.Username, req.Password) {
+	if !s.enforcePassword(w, r, "user_create", req.Username, req.Password) {
 		return
 	}
 
@@ -303,7 +303,7 @@ func passwordSource(r *http.Request, target string) string {
 func (s *Server) applyPasswordUpdate(
 	w http.ResponseWriter, r *http.Request, target, password string,
 ) bool {
-	if !s.checkPassword(w, r, passwordSource(r, target), target, password) {
+	if !s.enforcePassword(w, r, passwordSource(r, target), target, password) {
 		return false
 	}
 	hash, err := fndpw.Hash(password)

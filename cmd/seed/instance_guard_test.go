@@ -46,7 +46,7 @@ func TestDaemonOwnedCommandsRefuseWhileServeHoldsTheLock(t *testing.T) {
 	}{
 		{"reset-config", []string{"reset-config", "--force"}, "seed serve"},
 		{"credentials", []string{"credentials"}, "/api/v1/setup/status"},
-		{"setup-wizard", []string{"setup-wizard", "--generate-password"}, "/api/v1/setup/complete"},
+		{"setup", []string{"setup", "--generate-password"}, "/api/v1/setup/complete"},
 		{"license activate", []string{"license", "activate", "-k", "AAAA"}, "seed serve"},
 		{"license trial", []string{"license", "trial"}, "seed serve"},
 		{"license deactivate", []string{"license", "deactivate"}, "seed serve"},

@@ -312,6 +312,17 @@ func (m *Manager) authenticateInMemory(
 	return m.GenerateToken(ctx, username)
 }
 
+// SetPasswordHash replaces the in-memory hash, the credential when no user
+// store is wired, and invalidates every token minted before it. Unlike
+// UpdatePasswordHash it does not write the user store: the caller already
+// made that write and handled its error.
+func (m *Manager) SetPasswordHash(hash string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.passwordHash = hash
+	m.tokenVersion++
+}
+
 // UpdatePasswordHash updates the auth manager's password hash at runtime.
 // This is used when the password is changed via the setup wizard or settings.
 // Also increments token version to invalidate all existing tokens (fixes #520, #525).
@@ -357,24 +368,11 @@ func (m *Manager) UpdatePasswordHashForUser(ctx context.Context, username, hash 
 	return nil
 }
 
-// IsDefaultPasswordHash checks if the given hash matches the default "seed" password.
-// This is used to detect if credentials have been changed from the insecure default.
+// IsDefaultPasswordHash reports whether hash marks an unclaimed install: empty
+// or the setup placeholder. It does no hashing, so the unauthenticated
+// setup-status and SSO paths that ask it cost nothing.
 func IsDefaultPasswordHash(hash string) bool {
-	// Check empty hash (initial setup needed)
-	if hash == "" {
-		return true
-	}
-
-	// Check setup mode placeholder
-	if hash == SetupModePlaceholder {
-		return true
-	}
-
-	if matched, err := fndpw.Verify(hash, "seed"); err == nil && matched {
-		return true
-	}
-
-	return false
+	return hash == "" || hash == SetupModePlaceholder
 }
 
 // Stop gracefully shuts down the auth manager and its cleanup goroutines.

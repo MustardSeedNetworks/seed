@@ -131,10 +131,7 @@ func mustNewServer(deps api.Deps) *api.Server {
 
 // initializeDatabase opens and configures the SQLite database.
 func initializeDatabase(cfg *config.Config) *app.Persistence {
-	dbPath := cfg.Database.Path
-	if dbPath == "" {
-		dbPath = filepath.FromSlash(paths.DefaultDatabaseFile)
-	}
+	dbPath := databasePath(cfg)
 
 	db, err := database.OpenWithAutoRebuild(dbPath)
 	if err != nil {

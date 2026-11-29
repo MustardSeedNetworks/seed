@@ -129,7 +129,7 @@ func TestInitCommands(t *testing.T) {
 		"license",
 		"reset-config",
 		"serve",
-		"setup-wizard",
+		"setup",
 		"uninstall",
 		"validate-config",
 		"version",

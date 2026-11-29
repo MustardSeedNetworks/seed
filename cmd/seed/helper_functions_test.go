@@ -5,62 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
-
-	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
-
-func TestGeneratePasswordAndHashValid(t *testing.T) {
-	password, hash, err := generatePasswordAndHash()
-	if err != nil {
-		t.Fatalf("generatePasswordAndHash failed: %v", err)
-	}
-
-	if password == "" {
-		t.Error("Generated password should not be empty")
-	}
-
-	if hash == "" {
-		t.Error("Generated hash should not be empty")
-	}
-
-	// A generated password must pass the policy every typed one faces.
-	if _, policyErr := auth.CheckPassword(t.Context(), password, []string{"admin"}); policyErr != nil {
-		t.Errorf("generated password rejected by policy: %v", policyErr)
-	}
-
-	// Hash should be different from password
-	if password == hash {
-		t.Error("Hash should be different from password")
-	}
-}
-
-func TestGeneratePasswordAndHashVerifiable(t *testing.T) {
-	password, hash, err := generatePasswordAndHash()
-	if err != nil {
-		t.Fatalf("generatePasswordAndHash failed: %v", err)
-	}
-
-	// Verify the password matches the hash (Argon2id post-Wave 2).
-	matched, verifyErr := fndpw.Verify(hash, password)
-	if verifyErr != nil {
-		t.Errorf("VerifyPassword returned error: %v", verifyErr)
-	}
-	if !matched {
-		t.Error("Password should verify against its hash")
-	}
-
-	// Wrong password should not match.
-	wrongMatched, wrongVerifyErr := fndpw.Verify(hash, "wrongpassword")
-	if wrongVerifyErr != nil {
-		t.Errorf("VerifyPassword on wrong password returned error: %v", wrongVerifyErr)
-	}
-	if wrongMatched {
-		t.Error("Wrong password should not verify against hash")
-	}
-}
 
 func TestEnsureConfigDirCreatesNestedDirectories(t *testing.T) {
 	tmpDir := t.TempDir()

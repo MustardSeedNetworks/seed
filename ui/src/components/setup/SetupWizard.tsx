@@ -308,6 +308,7 @@ export function SetupWizard({
                         type={showPassword ? 'text' : 'password'}
                         required={true}
                         minLength={12}
+                        data-testid="setup-password"
                         {...register('password')}
                         className="pr-10"
                         placeholder={t('password.placeholder')}
@@ -345,6 +346,7 @@ export function SetupWizard({
                       {...control}
                       type={showPassword ? 'text' : 'password'}
                       required={true}
+                      data-testid="setup-confirm-password"
                       {...register('confirmPassword')}
                       placeholder={t('password.confirm.placeholder')}
                     />
@@ -371,6 +373,7 @@ export function SetupWizard({
             <div
               role="alert"
               aria-live="assertive"
+              data-testid="setup-error"
               className={cn(
                 spacing.margin.bottom.content,
                 'pad-sm bg-status-error/10 border border-status-error/20',
@@ -384,6 +387,7 @@ export function SetupWizard({
 
           <button
             type="submit"
+            data-testid="setup-submit"
             disabled={isSubmitting}
             className={cn(button.base, button.variant.primary, button.size.md, 'w-full')}
           >

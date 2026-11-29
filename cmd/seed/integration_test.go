@@ -26,7 +26,7 @@ func TestFullCLIInitialization(t *testing.T) {
 		"license":         false,
 		"reset-config":    false,
 		"serve":           false,
-		"setup-wizard":    false,
+		"setup":           false,
 		"uninstall":       false,
 		"validate-config": false,
 		"version":         false,

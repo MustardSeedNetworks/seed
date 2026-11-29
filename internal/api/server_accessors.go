@@ -126,7 +126,6 @@ func (s *Server) MibDB() *mibdb.DB { return s.mibDB }
 
 func (s *Server) authManager() *auth.Manager                  { return s.authMgr }
 func (s *Server) csrfManager() *csrf.Manager                  { return s.csrf }
-func (s *Server) setupTokenManager() *SetupTokenManager       { return s.setupToken }
 func (s *Server) recoveryManager() *auth.RecoveryTokenManager { return s.recovery }
 func (s *Server) oauthManager() *oauth.Manager                { return s.oauthMgr }
 func (s *Server) trustedProxies() *TrustedProxies             { return s.proxies }

@@ -14,9 +14,8 @@ import (
 // (#1242): seed never ships a usable default password. A fresh install carries
 // either an empty hash or the setup placeholder; both MUST be flagged as
 // needing setup AND authenticate no password, so an operator is forced through
-// the wizard. The legacy "seed" default must also be flagged so an old install
-// that still carries it is detected and rotated. Mirrors the same guarantee
-// stem (TestFirstRun_PlaceholderHashRejectsAllPasswords) and niac make.
+// the setup code. Mirrors the same guarantee stem
+// (TestFirstRun_PlaceholderHashRejectsAllPasswords) and niac make.
 func TestFirstRun_NoUsableDefaultPassword(t *testing.T) {
 	t.Parallel()
 
@@ -25,16 +24,6 @@ func TestFirstRun_NoUsableDefaultPassword(t *testing.T) {
 		if !auth.IsDefaultPasswordHash(hash) {
 			t.Errorf("IsDefaultPasswordHash(%q) = false, want true (fresh install must require setup)", hash)
 		}
-	}
-
-	// The legacy "seed" default must be detected too, so an old install that
-	// still carries it is caught and rotated rather than silently accepted.
-	seedHash, err := fndpw.Hash("seed")
-	if err != nil {
-		t.Fatalf("fndpw.Hash(seed): %v", err)
-	}
-	if !auth.IsDefaultPasswordHash(seedHash) {
-		t.Error("IsDefaultPasswordHash(hash of \"seed\") = false, want true — legacy default not detected")
 	}
 
 	// 2. No usable default: neither the empty hash nor the setup placeholder may

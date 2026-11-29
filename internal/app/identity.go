@@ -197,6 +197,10 @@ type dbMFAAdapter struct {
 
 func (a dbMFAAdapter) Available() bool { return a.db() != nil }
 
+func (a dbMFAAdapter) ResetCredentials(ctx context.Context, username, hash string) error {
+	return a.db().ResetCredentials(ctx, username, hash)
+}
+
 func (a dbMFAAdapter) SetTOTPSecret(ctx context.Context, username, secret string) error {
 	return a.db().SetTOTPSecret(ctx, username, secret)
 }

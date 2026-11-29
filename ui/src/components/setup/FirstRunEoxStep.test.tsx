@@ -174,12 +174,12 @@ describe('SetupWizard — EoX question after the SNMP step', () => {
         onComplete={onComplete}
         onLogin={vi.fn(async () => ({ status: 'ok' }) as const)}
         username="admin"
-        setupTokenFile="/var/lib/seed/.setup-token"
+        setupTokenFile="/var/lib/seed/setup/setup-code"
       />,
     );
 
     for (const [label, value] of [
-      ['Setup token*', 't-1'],
+      ['Setup code*', 't-1'],
       ['Password*', password],
       ['Confirm Password*', password],
     ] as const) {

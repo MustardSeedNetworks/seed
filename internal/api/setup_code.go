@@ -1,0 +1,54 @@
+package api
+
+// The first-run setup code proves the caller can read the host's data
+// directory. foundation's setupcode writes it to a 0600 file in a private
+// directory of its own and never sends it over HTTP: setup/status answers any
+// network peer, so a code served there would let whoever reached the port
+// first claim admin. A cross-site form cannot read the file either.
+
+import (
+	"path/filepath"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
+
+	"github.com/MustardSeedNetworks/seed/internal/logging"
+)
+
+// setupCodeDir is the setup code's directory under the data directory.
+// setupcode judges everything under its directory, so it gets its own.
+const setupCodeDir = "setup"
+
+// newSetupCodes prepares the setup-code manager under dataDir. The directory
+// trust comes from the process token, so the service (LocalSystem) and a
+// foreground run as a user are judged the way each actually runs.
+func newSetupCodes(dataDir string) (*setupcode.Manager, error) {
+	trust, err := credstore.ProcessTrust()
+	if err != nil {
+		return nil, err
+	}
+	return setupcode.New(filepath.Join(dataDir, setupCodeDir), setupcode.DefaultTTL,
+		setupcode.Options{Trust: trust})
+}
+
+// ensureSetupCode issues a setup code unless one is still outstanding, and
+// logs where the operator reads it. A code expires after
+// setupcode.DefaultTTL; the next setup-status request issues a fresh one, so
+// an expired code never needs a restart. Without the manager or the file,
+// setup cannot complete, which is logged rather than ending the daemon.
+func (s *Server) ensureSetupCode() {
+	if s.setupCodes == nil {
+		return
+	}
+	if _, live := s.setupCodes.Outstanding(); live {
+		return
+	}
+	issued, err := s.setupCodes.Issue()
+	if err != nil {
+		logging.GetLogger().Error("Failed to write the setup code; setup cannot complete",
+			"event", "auth.setup.code_failed", "error", err)
+		return
+	}
+	logging.GetLogger().Info("Setup pending: enter the setup code from this file in the setup wizard",
+		"event", "auth.setup.code_issued", "path", issued.Path, "expires_at", issued.ExpiresAt)
+}

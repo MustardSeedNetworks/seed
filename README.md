@@ -131,7 +131,7 @@ the Location Services prompt for Seed Wi-Fi Helper when it appears. See
 On Windows, extract the `.zip` and run `install.ps1` from an elevated
 PowerShell. It installs `seed.exe` to `C:\Program Files\Seed` and registers
 the service, and the service keeps its config, database, logs, certificates
-and setup token under `C:\ProgramData\Seed`, readable only by SYSTEM and
+and setup code under `C:\ProgramData\Seed`, readable only by SYSTEM and
 Administrators. `install.ps1` stops without changing anything if that
 directory already exists and is owned by someone else or contains a link. The
 firewall rule for port 8443 covers the Domain and Private profiles only.
@@ -139,12 +139,19 @@ firewall rule for port 8443 covers the Domain and Private profiles only.
 ### First run
 
 1. Open `https://<device-ip>:8443` (accept the self-signed cert).
-2. On the seed host, copy the one-time setup token the daemon wrote at
-   startup: `sudo cat /var/lib/seed/.setup-token` for the system service
+2. On the seed host, copy the one-time setup code the daemon wrote at
+   startup: `sudo cat /var/lib/seed/setup/setup-code` for the system service
    (the wizard shows the exact path). Only someone who can read that file
-   can finish setup.
-3. Walk the first-run setup wizard: paste the token and create the admin
-   password — there is no shipped default password.
+   can finish setup. A code expires after 15 minutes; reloading the wizard
+   writes a new one.
+3. Walk the first-run setup wizard: paste the code and create the admin
+   password — there is no shipped default password. Passwords need at least
+   12 characters and must not be easy to guess; a long passphrase works best.
+
+For a headless install, set the password from the shell instead, with
+`seed serve` stopped: `seed setup --generate-password` prints a random
+password once, and `seed setup --password-stdin` reads one from standard
+input. Both refuse an install that is already set up.
 
 ### First-time TLS trust setup (optional)
 

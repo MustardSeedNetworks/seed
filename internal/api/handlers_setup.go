@@ -4,11 +4,10 @@ package api
 // the operator-initiated creation of the bootstrap admin.
 
 import (
+	"context"
 	"errors"
-	"log/slog"
+	"fmt"
 	"net/http"
-	"strings"
-	"time"
 
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -25,8 +25,8 @@ type SetupStatusResponse struct {
 	NeedsSetup        bool   `json:"needsSetup"`
 	SuggestedPassword string `json:"suggestedPassword,omitempty"`
 	Username          string `json:"username"` // Fixes #768 - provide username from config
-	// SetupTokenFile is where the operator reads the token setup/complete
-	// requires. The token itself is never returned here.
+	// SetupTokenFile is where the operator reads the setup code setup/complete
+	// requires. The code itself is never returned here.
 	SetupTokenFile string `json:"setupTokenFile,omitempty"`
 }
 
@@ -38,35 +38,26 @@ func (s *Server) setupRequired() bool {
 }
 
 // handleSetupStatus checks if initial setup is required (fixes #544 - split from handlers.go).
+// While setup is pending it makes sure a setup code is outstanding, so an
+// expired code is replaced by asking again rather than by a restart.
 func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-
-	// Check if using default password
 	needsSetup := s.setupRequired()
 
-	// Security fix #891: Check if setup mode has timed out
-	if needsSetup && !s.setupModeStartTime.IsZero() {
-		setupDuration := time.Since(s.setupModeStartTime)
-		if setupDuration > setupModeTimeoutMin*time.Minute {
-			logger.WarnContext(r.Context(), "Setup mode has expired", "event", "auth.setup.expired",
-				"elapsed_minutes", setupDuration.Minutes())
-			sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeSetupExpired,
-				"Setup mode has expired. Please restart the server to try again.", "")
-			return
-		}
-	}
-
-	resp := SetupStatusResponse{
-		NeedsSetup: needsSetup,
-		Username:   s.config.Auth.DefaultUsername, // Fixes #768 - provide username from config
-	}
+	s.config.RLock()
+	resp := SetupStatusResponse{NeedsSetup: needsSetup, Username: s.config.Auth.DefaultUsername}
+	s.config.RUnlock()
 
 	if needsSetup {
-		suggestedPassword, err := setupcode.GeneratePassword()
-		if err == nil {
-			resp.SuggestedPassword = suggestedPassword
+		if suggested, err := setupcode.GeneratePassword(); err == nil {
+			resp.SuggestedPassword = suggested
 		}
-		resp.SetupTokenFile = s.setupTokenManager().FilePath()
+		s.ensureSetupCode()
+		if s.setupCodes != nil {
+			if issued, live := s.setupCodes.Outstanding(); live {
+				resp.SetupTokenFile = issued.Path
+			}
+		}
 	}
 
 	sendJSONResponse(w, logger, http.StatusOK, resp)
@@ -75,7 +66,7 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 // SetupCompleteRequest represents the setup completion request.
 type SetupCompleteRequest struct {
 	Password   string `json:"password"   validate:"required,min=8"`
-	SetupToken string `json:"setupToken" validate:"required"` // Security fix #724, #758
+	SetupToken string `json:"setupToken" validate:"required"` // the setup code from the 0600 file
 }
 
 // SetupCompleteResponse acknowledges that the admin password is set.
@@ -83,169 +74,143 @@ type SetupCompleteResponse struct {
 	Status string `json:"status" jsonschema:"enum=success"`
 }
 
-func ensurePostMethod(
-	w http.ResponseWriter,
-	r *http.Request,
-	logger *slog.Logger,
-	localizer *i18n.Localizer,
-) bool {
-	if r.Method == http.MethodPost {
-		return true
-	}
+// errAlreadyClaimed is the claim's answer when another request finished
+// setup first.
+var errAlreadyClaimed = errors.New("setup already completed")
 
-	sendErrorResponseWithDetails(
-		w,
-		logger,
-		http.StatusMethodNotAllowed,
-		ErrCodeMethodNotAllowed,
-		localizer.T("errors.api.methodNotAllowed"),
-		"",
-	) // fixes #694, #699
-	return false
-}
-
-func (s *Server) ensureSetupCompletionAllowed(
-	w http.ResponseWriter,
-	logger *slog.Logger,
-	_ *i18n.Localizer,
-	clientIP string,
-) bool {
-	// Security: Only allow setup when password is still the default (fixes #758, #724)
-	// This prevents unauthenticated password reset after initial setup
-	if !auth.IsDefaultPasswordHash(s.config.Auth.DefaultPasswordHash) {
-		logger.Warn("Setup complete attempted after initial setup already done",
-			"client_ip", clientIP,
-			"event", "auth.setup.blocked")
-		sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeForbidden,
-			"Setup has already been completed. Use authenticated password change instead.", "")
-		return false
-	}
-
-	// Security fix #891: Check if setup mode has timed out
-	if !s.setupModeStartTime.IsZero() {
-		setupDuration := time.Since(s.setupModeStartTime)
-		if setupDuration > setupModeTimeoutMin*time.Minute {
-			logger.Warn("Setup completion attempted after timeout",
-				"client_ip", clientIP,
-				"elapsed_minutes", setupDuration.Minutes(),
-				"event", "auth.setup.timeout_complete_blocked")
-			sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeSetupExpired,
-				"Setup mode has expired. Please restart the server to try again.", "")
-			return false
-		}
-	}
-
-	return true
-}
-
-func decodeSetupCompleteRequest(
-	w http.ResponseWriter,
-	r *http.Request,
-	logger *slog.Logger,
-	localizer *i18n.Localizer,
-) (SetupCompleteRequest, bool) {
-	var req SetupCompleteRequest
-	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeAuth, logger, localizer) {
-		return SetupCompleteRequest{}, false
-	}
-
-	return req, true
-}
-
-func (s *Server) ensureValidSetupToken(
-	w http.ResponseWriter,
-	logger *slog.Logger,
-	clientIP string,
-	token string,
-) bool {
-	// The token proves the caller can read the host's data directory, so a
-	// network peer or a cross-site form cannot complete setup (#724, #758).
-	if s.setupTokenManager().Validate(strings.TrimSpace(token)) {
-		return true
-	}
-
-	logger.Warn("Setup complete attempted with invalid token",
-		"client_ip", clientIP,
-		"event", "auth.setup.invalid_token")
-	sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeForbidden,
-		"Invalid setup token. Copy it from "+s.setupTokenManager().FilePath()+" and try again.", "")
-	return false
-}
-
-// handleSetupComplete completes initial setup by setting admin password (fixes #544 - split from handlers.go).
-// Security fix #758, #724: Requires valid setup token and only allows when setup is actually needed.
+// handleSetupComplete sets the bootstrap admin's password. The setup code is
+// checked first, in constant time, and only a caller holding it reaches the
+// password policy and the Argon2 hash, so an unauthenticated peer cannot make
+// the daemon hash anything. A rejected password leaves the code valid.
 func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 	clientIP := s.getClientIP(r)
 
-	if !ensurePostMethod(w, r, logger, localizer) {
+	if r.Method != http.MethodPost {
+		sendErrorResponseWithDetails(w, logger, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed,
+			localizer.T("errors.api.methodNotAllowed"), "")
+		return
+	}
+	if !s.setupRequired() {
+		logger.WarnContext(r.Context(), "Setup complete attempted after initial setup already done",
+			"client_ip", clientIP, "event", "auth.setup.blocked")
+		sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeForbidden,
+			"Setup has already been completed. Use authenticated password change instead.", "")
+		return
+	}
+	var req SetupCompleteRequest
+	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeAuth, logger, localizer) {
+		return
+	}
+	if s.setupCodes == nil {
+		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable, ErrCodeServiceUnavail,
+			"Setup is unavailable: the setup code could not be written. Check the daemon log.", "")
 		return
 	}
 
-	if !s.ensureSetupCompletionAllowed(w, logger, localizer, clientIP) {
-		return
+	err := s.setupCodes.Redeem(r.Context(), req.SetupToken, func(ctx context.Context) error {
+		return s.claimAdmin(ctx, req.Password)
+	})
+	if errors.Is(err, setupcode.ErrLeftover) {
+		logger.WarnContext(r.Context(), "Setup completed but the setup code file was not removed", "error", err)
+		err = nil
 	}
-
-	req, ok := decodeSetupCompleteRequest(w, r, logger, localizer)
-	if !ok {
-		return
-	}
-
-	if !s.ensureValidSetupToken(w, logger, clientIP, req.SetupToken) {
-		return
-	}
-
-	username := s.config.Auth.DefaultUsername
-	if !s.checkPassword(w, r, "setup", username, req.Password) {
-		return
-	}
-
-	hash, err := fndpw.Hash(req.Password)
 	if err != nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			localizer.T("errors.api.internalError"), "")
+		s.respondSetupFailure(w, r, err)
 		return
 	}
 
-	// Update config with new password hash
-	// NOTE: Must unlock before Save() - Save() acquires RLock internally (fixes #783, #815)
-	s.config.Lock()
-	s.config.Auth.DefaultPasswordHash = hash
-	s.config.Unlock() // Explicit unlock before Save() to prevent deadlock
-
-	// Create the admin user, or update its password when it already exists.
-	// With no user store the config hash below stays the only copy.
-	if _, createErr := s.identityUsers.Create(r.Context(), username, hash, "admin"); createErr != nil &&
-		!errors.Is(createErr, users.ErrUnavailable) {
-		if updateErr := s.identityUsers.UpdatePassword(r.Context(), username, hash); updateErr != nil {
-			logger.ErrorContext(r.Context(), "Failed to update user in database", "error", updateErr)
-		}
-	}
-
-	// Update auth manager (also updates database via UserStore if set)
-	s.authManager().UpdatePasswordHash(r.Context(), hash)
-
-	// Save config to disk
-	if saveErr := s.config.Save(s.configPath); saveErr != nil {
-		logger.ErrorContext(r.Context(), "Failed to save config after setup", "error", saveErr)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			localizer.T("errors.config.failedToSave"), "")
-		return
-	}
-
-	if consumeErr := s.setupTokenManager().Consume(); consumeErr != nil {
-		logger.WarnContext(r.Context(), "Failed to remove setup token file", "error", consumeErr)
-	}
-
-	// Security audit log: initial setup completed (fixes #697)
-	logger.InfoContext(r.Context(), "Initial setup completed - admin password changed",
-		"client_ip", clientIP,
-		"event", "password_change",
-		"result", "accepted",
-		"setup", true)
-
+	logger.InfoContext(r.Context(), "Initial setup completed - admin password set",
+		"client_ip", clientIP, "event", "password_change", "result", "accepted", "setup", true)
 	sendJSONResponse(w, logger, http.StatusOK, SetupCompleteResponse{Status: statusSuccess})
+}
+
+// respondSetupFailure maps a failed redeem to its response.
+func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err error) {
+	logger := logging.FromContext(r.Context())
+	clientIP := s.getClientIP(r)
+	var rej *passwordpolicy.Rejection
+	switch {
+	case errors.As(err, &rej):
+		s.writePasswordRejection(w, r, "setup", rej)
+	case errors.Is(err, setupcode.ErrExpired):
+		logger.WarnContext(r.Context(), "Setup complete attempted with an expired code", "client_ip", clientIP,
+			"event", "auth.setup.code_expired")
+		sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeSetupExpired,
+			"The setup code has expired. Reload this page for a new code, then copy it from the file.", "")
+	case errors.Is(err, setupcode.ErrMismatch), errors.Is(err, setupcode.ErrNoCode):
+		logger.WarnContext(r.Context(), "Setup complete attempted with an invalid code", "client_ip", clientIP,
+			"event", "auth.setup.invalid_token")
+		sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeForbidden,
+			"Invalid setup code. Copy it from the file named on this page and try again.", "")
+	case errors.Is(err, errAlreadyClaimed):
+		sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeForbidden,
+			"Setup has already been completed. Use authenticated password change instead.", "")
+	default:
+		logger.ErrorContext(r.Context(), "Setup failed", "error", err)
+		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
+			i18n.FromRequest(r).T("errors.config.failedToSave"), "")
+	}
+}
+
+// claimAdmin is the claiming write setupcode.Redeem runs while it holds the
+// code: policy, hash, the user store, then the config file. Every failure is
+// returned, so the code is spent only when the admin really exists. The user
+// store write comes first and is idempotent (create, or reset an existing
+// admin), so a config save that fails can be retried with the same code.
+func (s *Server) claimAdmin(ctx context.Context, password string) error {
+	if !s.setupRequired() {
+		return errAlreadyClaimed
+	}
+	s.config.RLock()
+	username := s.config.Auth.DefaultUsername
+	s.config.RUnlock()
+
+	if err := s.checkPassword(ctx, username, password); err != nil {
+		return err
+	}
+	hash, err := fndpw.Hash(password)
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+	if err = s.storeAdmin(ctx, username, hash); err != nil {
+		return err
+	}
+
+	s.config.Lock()
+	previous := s.config.Auth.DefaultPasswordHash
+	s.config.Auth.DefaultPasswordHash = hash
+	s.config.Unlock() // Save takes its own read lock (#783, #815).
+	if err = s.config.Save(s.configPath); err != nil {
+		s.config.Lock()
+		s.config.Auth.DefaultPasswordHash = previous
+		s.config.Unlock()
+		return fmt.Errorf("save config: %w", err)
+	}
+	s.authManager().SetPasswordHash(hash)
+	return nil
+}
+
+// storeAdmin creates the bootstrap admin, or, when the user store already has
+// one (a config reset over a kept database), replaces its password and clears
+// its second factors and sessions in one write: the new owner proved control
+// of the host and must not inherit the old owner's factors. With no user store
+// the config hash is the only copy.
+func (s *Server) storeAdmin(ctx context.Context, username, hash string) error {
+	_, err := s.identityUsers.Create(ctx, username, hash, roles.Admin)
+	switch {
+	case err == nil, errors.Is(err, users.ErrUnavailable):
+		return nil
+	case errors.Is(err, users.ErrUserExists):
+		if resetErr := s.identityMFA.ResetCredentials(ctx, username, hash); resetErr != nil {
+			return fmt.Errorf("reset existing admin: %w", resetErr)
+		}
+		s.passkeyCeremonies.Clear()
+		return nil
+	default:
+		return fmt.Errorf("create admin: %w", err)
+	}
 }
 
 // passwordRejection is the 400 body for a password the policy refused. error
@@ -258,30 +223,46 @@ type passwordRejection struct {
 }
 
 // checkPassword runs the shared password policy on a password about to be
-// stored and writes the 400 when it is refused. source labels the audit log
-// (setup, recovery, user_create, user_change, admin_reset). Returns true when
-// the password may be stored.
-func (s *Server) checkPassword(
-	w http.ResponseWriter, r *http.Request, source, username, password string,
-) bool {
-	ctx := r.Context()
-	logger := logging.FromContext(ctx)
+// stored. A refusal is a *passwordpolicy.Rejection.
+func (s *Server) checkPassword(ctx context.Context, username, password string) error {
 	result, err := auth.CheckPassword(ctx, password, []string{username})
 	if result.BreachErr != nil {
-		logger.WarnContext(ctx, "HIBP breach check failed; password not checked against the corpus",
+		logging.FromContext(ctx).WarnContext(ctx,
+			"HIBP breach check failed; password not checked against the corpus",
 			"error", result.BreachErr, "event", "auth.password.hibp_unreachable")
 	}
+	return err
+}
+
+// enforcePassword is checkPassword for a handler that has nothing to redeem
+// first: it writes the 400 itself. source labels the audit log (recovery,
+// user_create, user_change, admin_reset). Returns true when the password may
+// be stored.
+func (s *Server) enforcePassword(
+	w http.ResponseWriter, r *http.Request, source, username, password string,
+) bool {
+	err := s.checkPassword(r.Context(), username, password)
 	if err == nil {
 		return true
 	}
-
 	var rej *passwordpolicy.Rejection
 	if !errors.As(err, &rej) {
-		logger.ErrorContext(ctx, "Password policy failed", "error", err)
+		logger := logging.FromContext(r.Context())
+		logger.ErrorContext(r.Context(), "Password policy failed", "error", err)
 		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
 			i18n.FromRequest(r).T("errors.api.internalError"), "")
 		return false
 	}
+	s.writePasswordRejection(w, r, source, rej)
+	return false
+}
+
+// writePasswordRejection writes the 400 for a refused password and logs it.
+func (s *Server) writePasswordRejection(
+	w http.ResponseWriter, r *http.Request, source string, rej *passwordpolicy.Rejection,
+) {
+	ctx := r.Context()
+	logger := logging.FromContext(ctx)
 	reason, key, data := rejectionText(rej)
 	logger.WarnContext(ctx, "Password change rejected by policy",
 		"client_ip", s.getClientIP(r),
@@ -298,7 +279,6 @@ func (s *Server) checkPassword(
 		Score:       rej.Score,
 		BreachCount: rej.BreachCount,
 	})
-	return false
 }
 
 // rejectionText maps a policy rejection to its wire reason and i18n key.
