@@ -37,8 +37,16 @@ const AppShell = lazy(() => import('./app/AppShell').then((m) => ({ default: m.A
  */
 function App(): JSX.Element {
   const { t } = useTranslation('common');
-  const { isAuthenticated, login, completeSecondFactor, logout, expireSession, isLoading, error } =
-    useAuth();
+  const {
+    isAuthenticated,
+    login,
+    completeSecondFactor,
+    logout,
+    logoutFailed,
+    expireSession,
+    isLoading,
+    error,
+  } = useAuth();
 
   // Setup wizard state (extracted to hook #889)
   const { needsSetup, suggestedPassword, setupUsername, setupTokenFile, completeSetup } =
@@ -101,7 +109,13 @@ function App(): JSX.Element {
       />
     );
   } else {
-    content = <AppShell orchestration={orchestration} logout={logout} />;
+    content = (
+      <AppShell
+        orchestration={orchestration}
+        logout={() => void logout()}
+        logoutFailed={logoutFailed}
+      />
+    );
   }
 
   // RoleProvider/LicenseProvider live here — not in main.tsx wrapping <App>

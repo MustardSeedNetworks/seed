@@ -12645,12 +12645,6 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/LogoutResponse'
                     description: Signed out; the session's tokens are revoked and its cookies cleared.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
                 "405":
                     content:
                         application/json:
@@ -12669,6 +12663,7 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
+            security: []
     /api/v1/auth/mfa/status:
         get:
             operationId: getApiV1AuthMfaStatus

@@ -328,7 +328,7 @@ describe('useAuth', () => {
     mockFetch.mockResolvedValueOnce({ ok: true });
 
     await act(async () => {
-      result.current.logout();
+      await result.current.logout();
     });
 
     expect(result.current.isAuthenticated).toBe(false);
@@ -346,7 +346,7 @@ describe('useAuth', () => {
     mockFetch.mockResolvedValueOnce({ ok: true });
 
     await act(async () => {
-      result.current.logout();
+      await result.current.logout();
     });
 
     // Should have called logout endpoint with credentials
@@ -361,22 +361,54 @@ describe('useAuth', () => {
     });
   });
 
-  it('logout handles backend error gracefully', async () => {
+  it('logout that cannot reach the server keeps the session and warns', async () => {
     mockFetch.mockResolvedValueOnce({ ok: true });
-
     const { result } = renderHook(() => useAuth());
-
     await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
 
-    // Mock logout failure
     mockFetch.mockRejectedValueOnce(new Error('Network error'));
-
     await act(async () => {
-      result.current.logout();
+      await result.current.logout();
     });
 
-    // Should still clear local state
+    expect(result.current.isAuthenticated).toBe(true);
+    expect(result.current.logoutFailed).toBe(true);
+  });
+
+  it('logout refreshes and retries once after a 401', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true });
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: false, status: 401 }) // logout
+      .mockResolvedValueOnce({ ok: true, status: 200 }) // refresh
+      .mockResolvedValueOnce({ ok: true, status: 200 }); // logout retry
+    await act(async () => {
+      await result.current.logout();
+    });
+
+    const paths = mockFetch.mock.calls.slice(-3).map((c) => c[0]);
+    expect(paths).toEqual(['/api/v1/auth/logout', '/api/v1/auth/refresh', '/api/v1/auth/logout']);
     expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.logoutFailed).toBe(false);
+  });
+
+  it('logout still refused after the retry keeps the session and warns', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true });
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: false, status: 401 })
+      .mockResolvedValueOnce({ ok: false, status: 401 })
+      .mockResolvedValueOnce({ ok: false, status: 401 });
+    await act(async () => {
+      await result.current.logout();
+    });
+
+    expect(result.current.isAuthenticated).toBe(true);
+    expect(result.current.logoutFailed).toBe(true);
   });
 
   describe('login request timeout', () => {

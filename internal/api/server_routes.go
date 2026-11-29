@@ -234,11 +234,13 @@ func (s *Server) setupCoreRoutes() {
 			MaxBodyBytes: authBody,
 		},
 		{
+			// Not behind the auth wrapper: an expired access cookie must not
+			// stop logout from revoking the refresh token. The handler revokes
+			// only tokens it validates.
 			Path:         APIVersionPrefix + "/auth/logout",
 			Handler:      s.handleLogout,
 			Methods:      post,
 			MaxBodyBytes: authBody,
-			Auth:         true,
 		},
 		{
 			Path:         APIVersionPrefix + "/auth/refresh",

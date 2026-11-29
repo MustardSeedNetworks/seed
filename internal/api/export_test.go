@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -270,9 +271,37 @@ func (s *Server) HandleRecoveryInstructions(w http.ResponseWriter, r *http.Reque
 	s.handleRecoveryInstructions(w, r)
 }
 
-// SetRecoveryManager sets the server's recovery manager for testing.
-func (s *Server) SetRecoveryManager(rm *auth.RecoveryTokenManager) {
-	s.recovery = rm
+// UseRecovery gives s a recovery directory under a test directory and
+// returns that directory.
+func UseRecovery(t *testing.T, s *Server) string {
+	t.Helper()
+	dir := t.TempDir()
+	rec, err := newRecoveryState(dir)
+	if err != nil {
+		t.Fatalf("recovery: %v", err)
+	}
+	s.recovery = rec
+	return filepath.Join(dir, recoveryDirName)
+}
+
+// RequestRecoveryToken creates the trigger in s's recovery directory, polls it
+// the way the status endpoint does, and returns the token as the operator
+// reads it from the file.
+func RequestRecoveryToken(t *testing.T, s *Server) string {
+	t.Helper()
+	dir := UseRecovery(t, s)
+	if err := os.WriteFile(filepath.Join(dir, "recover"), nil, 0o600); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+	window, active := s.recovery.poll()
+	if !active {
+		t.Fatal("trigger did not open a recovery window")
+	}
+	raw, err := os.ReadFile(window.Path)
+	if err != nil {
+		t.Fatalf("read recovery token: %v", err)
+	}
+	return strings.TrimSpace(string(raw))
 }
 
 // HandleSettings exports handleSettings for testing.

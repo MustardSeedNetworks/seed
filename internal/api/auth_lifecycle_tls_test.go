@@ -373,3 +373,36 @@ func (s *tlsSession) setCookies(t *testing.T, cookies []*http.Cookie) {
 	t.Helper()
 	s.client.Jar.SetCookies(s.jarURL(t), cookies)
 }
+
+// Logout must revoke the refresh token even after the access cookie has
+// expired: a browser that sends only the refresh cookie still ends the
+// session, and that refresh cookie is refused afterwards.
+func TestLogoutWithOnlyARefreshCookieRevokesIt(t *testing.T) {
+	s := newTLSSession(t)
+	s.stepLogin(t)
+
+	var refresh *http.Cookie
+	for _, c := range s.cookies(t) {
+		if c.Name == "seed_refresh" {
+			refresh = c
+		}
+	}
+	if refresh == nil {
+		t.Fatal("login set no refresh cookie")
+	}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.client.Jar = jar
+	s.setCookies(t, []*http.Cookie{{Name: refresh.Name, Value: refresh.Value}})
+
+	if status, body := s.do(t, http.MethodPost, "/api/v1/auth/logout", nil, ""); status != http.StatusOK {
+		t.Fatalf("POST /auth/logout with only the refresh cookie = %d, want 200: %s", status, body)
+	}
+
+	s.setCookies(t, []*http.Cookie{{Name: refresh.Name, Value: refresh.Value}})
+	if status, body := s.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, ""); status != http.StatusUnauthorized {
+		t.Errorf("POST /auth/refresh with the logged-out refresh cookie = %d, want 401: %s", status, body)
+	}
+}

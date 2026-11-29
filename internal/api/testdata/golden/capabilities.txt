@@ -32,7 +32,7 @@ body:
     "rateLimited": false
   },
   {
-    "auth": true,
+    "auth": false,
     "csrf": false,
     "maxBodyBytes": 1024,
     "methods": [

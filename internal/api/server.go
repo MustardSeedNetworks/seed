@@ -155,7 +155,7 @@ type Server struct {
 	csrf       *csrf.Manager
 	setupCodes *setupcode.Manager // nil when its directory could not be prepared
 	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
-	recovery   *auth.RecoveryTokenManager
+	recovery   *recoveryState     // nil when its directory could not be prepared
 	oauthMgr   *oauth.Manager
 	proxies    *TrustedProxies
 	// passkeys is nil until the HTTPS listener binds, and stays nil when the

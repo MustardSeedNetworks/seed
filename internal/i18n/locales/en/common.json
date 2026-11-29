@@ -293,16 +293,16 @@
       "title": "Reset your password"
     },
     "newPasswordLabel": "New password",
-    "passwordRequirement": "At least 8 characters",
+    "passwordRequirement": "At least {{min}} characters; a long passphrase works best",
     "securityNote": "For security, you must use a one-time recovery code.",
     "submit": "Reset password",
     "submitting": "Resetting…",
-    "subtitle": "Enter the recovery token from your password manager or admin.",
+    "subtitle": "Enter the recovery token Seed wrote on its host and a new password. Two-factor sign-in and passkeys are removed and must be enrolled again.",
     "timeRemaining": "Time remaining: {{value}}",
     "title": "Account recovery",
     "tokenLabel": "Recovery token",
-    "tokenLocation": "Stored in your password manager when the account was created.",
-    "tokenPlaceholder": "Paste recovery token"
+    "tokenLocation": "Read it on the Seed host from",
+    "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX"
   },
   "common": {
     "cancel": "Cancel",
@@ -355,7 +355,8 @@
       "mismatch": "Passwords do not match"
     },
     "loadLicense": "Failed to load license",
-    "loadCurrentUser": "Failed to load current user"
+    "loadCurrentUser": "Failed to load current user",
+    "logoutFailed": "Sign-out did not reach the server, so this session may still be active. Check the connection and sign out again."
   },
   "health": {
     "database": "Database",
