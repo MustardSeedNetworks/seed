@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -169,11 +168,15 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 			"role must be one of: admin, operator, viewer")
 		return
 	}
-	if !s.checkPassword(w, r, "user_create", req.Username, req.Password) {
+	if !s.enforcePassword(w, r, "user_create", req.Username, req.Password) {
 		return
 	}
 
-	hash, err := fndpw.Hash(req.Password)
+	hash, err := s.hashPassword(r.Context(), s.getClientIP(r), req.Password)
+	if isHashBusy(err) {
+		writeHashBusy(w, r)
+		return
+	}
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to hash password")
 		return
@@ -303,10 +306,14 @@ func passwordSource(r *http.Request, target string) string {
 func (s *Server) applyPasswordUpdate(
 	w http.ResponseWriter, r *http.Request, target, password string,
 ) bool {
-	if !s.checkPassword(w, r, passwordSource(r, target), target, password) {
+	if !s.enforcePassword(w, r, passwordSource(r, target), target, password) {
 		return false
 	}
-	hash, err := fndpw.Hash(password)
+	hash, err := s.hashPassword(r.Context(), s.getClientIP(r), password)
+	if isHashBusy(err) {
+		writeHashBusy(w, r)
+		return false
+	}
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to hash password")
 		return false

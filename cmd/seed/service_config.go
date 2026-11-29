@@ -9,6 +9,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
@@ -43,6 +44,13 @@ func loadAndConfigureConfigForService(configPath string, opts securedir.Options)
 		}
 	}
 
+	retired, retireErr := retireLegacyDefault(cfg, func() error { return savePrivateConfig(cfg, configPath, opts) })
+	if retireErr != nil {
+		return nil, retireErr
+	}
+	if retired {
+		logging.GetLogger().Warn(legacyDefaultNotice, "event", "auth.password.legacy_default_retired")
+	}
 	if errors.Is(err, config.ErrInsecureCredentials) {
 		cfg.Auth.DefaultPasswordHash = auth.SetupModePlaceholder
 	}

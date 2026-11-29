@@ -278,6 +278,16 @@ func loadAndConfigureConfig(configPath string) *config.Config {
 	ensureJWTSecret(cfg, configPath)
 	ensureCredentialKeyring(cfg, configPath)
 
+	retired, retireErr := retireLegacyDefault(cfg, func() error { return cfg.Save(configPath) })
+	if retireErr != nil {
+		fmt.Fprintf(os.Stderr, "Fatal: %v\n", retireErr)
+		os.Exit(1)
+	}
+	if retired {
+		fmt.Fprintln(os.Stderr, legacyDefaultNotice)
+		err = config.ErrInsecureCredentials
+	}
+
 	if errors.Is(err, config.ErrInsecureCredentials) {
 		fmt.Fprintln(
 			os.Stderr,
@@ -521,8 +531,8 @@ func printSetupBanner(w io.Writer, port int) {
 ║                                                                  ║
 ║    %s://localhost:%-42d ║
 ║                                                                  ║
-║  The wizard first asks for the one-time setup token Seed         ║
-║  writes to .setup-token in its data directory; the startup       ║
+║  The wizard first asks for the one-time setup code Seed          ║
+║  writes to setup/setup-code in its data directory; the startup   ║
 ║  log names the file. Then set your admin password.               ║
 ║                                                                  ║
 ╚══════════════════════════════════════════════════════════════════╝

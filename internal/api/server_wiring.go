@@ -38,7 +38,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
 )
 
-// initAuthSecurity wires the auth manager, CSRF manager, setup-token and
+// initAuthSecurity wires the auth manager, CSRF manager, setup-code and
 // recovery-token managers, the optional WebAuthn manager, and the
 // login/endpoint rate limiters. Split out of NewServer to keep it under the
 // funlen limit; kept as one helper since these all share the "auth surface"
@@ -50,8 +50,14 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies *TrustedPro
 		cfg.Auth.DefaultPasswordHash,
 	)
 	s.csrf = csrf.NewManager()
+	s.hashGuard = newHashGuard()
 	dataDir := paths.Resolve(paths.ModeAuto).DataDir
-	s.setupToken = NewSetupTokenManager(dataDir)
+	codes, err := newSetupCodes(dataDir)
+	if err != nil {
+		logging.GetLogger().Error("Setup codes unavailable; first-run setup cannot complete",
+			"event", "auth.setup.code_failed", "error", err)
+	}
+	s.setupCodes = codes
 	s.recovery = auth.NewRecoveryTokenManager(dataDir)
 	s.proxies = trustedProxies
 

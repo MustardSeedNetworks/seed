@@ -1,0 +1,81 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+
+	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/config"
+)
+
+// occupyHashSlots holds every hashing slot one client may use until the
+// returned release runs.
+func occupyHashSlots(t *testing.T, s *Server, client string) func() {
+	t.Helper()
+	hold := make(chan struct{})
+	var started, done sync.WaitGroup
+	for range hashesPerClient {
+		started.Add(1)
+		done.Go(func() {
+			_ = s.hashGuard.Hash(t.Context(), client, func() error {
+				started.Done()
+				<-hold
+				return nil
+			})
+		})
+	}
+	started.Wait()
+	return func() { close(hold); done.Wait() }
+}
+
+// Setup hashing runs under the login caps: with no slot free for the caller
+// it answers 429 without hashing, and the code survives for a retry.
+func TestSetupHashRunsUnderTheCaps(t *testing.T) {
+	s, _, _ := usersTestSetup(t)
+	cfg := config.DefaultConfig()
+	cfg.Auth.DefaultUsername = "admin"
+	cfg.Auth.DefaultPasswordHash = auth.SetupModePlaceholder
+	s.config = cfg
+	s.configPath = filepath.Join(t.TempDir(), "config.json")
+	s.passkeyCeremonies = passkey.NewStore()
+	codes, err := newSetupCodes(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.setupCodes = codes
+	issued, err := codes.Issue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(issued.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(SetupCompleteRequest{
+		Password: "quokka lantern orbit marmalade thistle", SetupToken: strings.TrimSpace(string(raw)),
+	})
+	post := func() int {
+		w := httptest.NewRecorder()
+		s.handleSetupComplete(w, httptest.NewRequest(http.MethodPost, "/api/v1/setup/complete", bytes.NewReader(body)))
+		return w.Code
+	}
+
+	release := occupyHashSlots(t, s, "192.0.2.1") // httptest's RemoteAddr
+	if code := post(); code != http.StatusTooManyRequests {
+		release()
+		t.Fatalf("with no hashing slot: status = %d, want 429", code)
+	}
+	release()
+	if code := post(); code != http.StatusOK {
+		t.Fatalf("retry with the same code: status = %d, want 200", code)
+	}
+}

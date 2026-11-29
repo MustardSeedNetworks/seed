@@ -151,7 +151,7 @@ func (s *Server) applyRecoveredPassword(
 	localizer *i18n.Localizer,
 	clientIP, password string,
 ) {
-	if !s.checkPassword(w, r, "recovery", s.config.Auth.DefaultUsername, password) {
+	if !s.enforcePassword(w, r, "recovery", s.config.Auth.DefaultUsername, password) {
 		return
 	}
 

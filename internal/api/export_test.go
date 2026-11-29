@@ -246,6 +246,7 @@ func (s *Server) withRouteDeps(t *testing.T) {
 	t.Helper()
 	s.authMgr = auth.NewManager("", "", "")
 	s.csrf = csrf.NewManager()
+	s.hashGuard = newHashGuard()
 	s.endpointLimiter = NewEndpointRateLimiter(DefaultEndpointRateLimitConfig())
 	t.Cleanup(func() {
 		s.authMgr.Stop()
@@ -457,17 +458,29 @@ func ExportHostRoutesVia(
 	return hostRoutesVia(iface, read)
 }
 
-// IssueSetupToken issues s's setup token into a test directory and returns it
+// UseSetupCodes gives s a setup-code manager in a test directory, with no
+// code issued yet.
+func UseSetupCodes(t *testing.T, s *Server) {
+	t.Helper()
+	codes, err := newSetupCodes(t.TempDir())
+	if err != nil {
+		t.Fatalf("setup codes: %v", err)
+	}
+	s.setupCodes = codes
+}
+
+// IssueSetupToken issues s's setup code into a test directory and returns it
 // as the operator reads it from the file.
 func IssueSetupToken(t *testing.T, s *Server) string {
 	t.Helper()
-	s.setupToken = NewSetupTokenManager(t.TempDir())
-	if err := s.setupToken.Issue(); err != nil {
-		t.Fatalf("issue setup token: %v", err)
-	}
-	raw, err := os.ReadFile(s.setupToken.FilePath())
+	UseSetupCodes(t, s)
+	issued, err := s.setupCodes.Issue()
 	if err != nil {
-		t.Fatalf("read setup token: %v", err)
+		t.Fatalf("issue setup code: %v", err)
+	}
+	raw, err := os.ReadFile(issued.Path)
+	if err != nil {
+		t.Fatalf("read setup code: %v", err)
 	}
 	return strings.TrimSpace(string(raw))
 }

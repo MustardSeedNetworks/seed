@@ -16,6 +16,9 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/testutil"
 )
 
+// strongSetupPassword passes the policy.
+const strongSetupPassword = "quokka lantern orbit marmalade thistle"
+
 func newSetupPendingServer(t *testing.T) *api.Server {
 	t.Helper()
 	cfg := testutil.NewConfigBuilder().
@@ -68,14 +71,14 @@ func TestSetupStatusNeverReturnsTheToken(t *testing.T) {
 }
 
 func TestSetupCompleteRequiresTheFileToken(t *testing.T) {
-	const password = "MySecure123!Pass"
+	password := strongSetupPassword
 	tests := []struct {
 		name  string
 		issue bool
 		token func(issued string) string
 		want  int
 	}{
-		{"no token issued", false, func(string) string { return "anything" }, http.StatusForbidden},
+		{"no code issued", false, func(string) string { return "anything" }, http.StatusForbidden},
 		{"wrong token", true, func(string) string { return "not-the-token" }, http.StatusForbidden},
 		{"token from the file", true, func(issued string) string { return issued }, http.StatusOK},
 		{"token pasted with its newline", true, func(issued string) string { return issued + "\n" }, http.StatusOK},
@@ -86,6 +89,8 @@ func TestSetupCompleteRequiresTheFileToken(t *testing.T) {
 			issued := ""
 			if tt.issue {
 				issued = api.IssueSetupToken(t, server)
+			} else {
+				api.UseSetupCodes(t, server)
 			}
 			if w := postSetupComplete(t, server, password, tt.token(issued)); w.Code != tt.want {
 				t.Fatalf("status = %d, want %d (body %s)", w.Code, tt.want, w.Body.String())
@@ -103,7 +108,7 @@ func TestSetupTokenOutlivesAPolicyRejection(t *testing.T) {
 	if w := postSetupComplete(t, server, "password", token); w.Code != http.StatusBadRequest {
 		t.Fatalf("weak password: status = %d, want 400 (body %s)", w.Code, w.Body.String())
 	}
-	if w := postSetupComplete(t, server, "MySecure123!Pass", token); w.Code != http.StatusOK {
+	if w := postSetupComplete(t, server, strongSetupPassword, token); w.Code != http.StatusOK {
 		t.Fatalf("retry with the same token: status = %d, want 200 (body %s)", w.Code, w.Body.String())
 	}
 
@@ -118,42 +123,96 @@ func TestSetupTokenOutlivesAPolicyRejection(t *testing.T) {
 	}
 }
 
-func TestSetupTokenFileIsOwnerOnly(t *testing.T) {
+// setupStatus returns the decoded setup status.
+func setupStatus(t *testing.T, server *api.Server) api.SetupStatusResponse {
+	t.Helper()
+	w := httptest.NewRecorder()
+	server.HandleSetupStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/setup/status", http.NoBody))
+	var resp api.SetupStatusResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	return resp
+}
+
+// The code file is owner-only in an owner-only directory of its own, and a
+// completed setup removes it.
+func TestSetupCodeFileIsOwnerOnly(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Windows has no POSIX mode bits; the data directory's ACL protects the file")
+		t.Skip("Windows has no POSIX mode bits; securedir checks the ACL instead")
 	}
-	dir := t.TempDir()
-	manager := api.NewSetupTokenManager(dir)
-	// A leftover file with a looser mode must not keep it.
-	if err := os.WriteFile(manager.FilePath(), []byte("stale\n"), 0o644); err != nil {
-		t.Fatal(err)
+	server := newSetupPendingServer(t)
+	code := api.IssueSetupToken(t, server)
+	path := setupStatus(t, server).SetupTokenFile
+
+	for p, want := range map[string]os.FileMode{path: 0o600, filepath.Dir(path): 0o700} {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mode := info.Mode().Perm(); mode != want {
+			t.Errorf("%s mode = %o, want %o", p, mode, want)
+		}
 	}
 
-	if err := manager.Issue(); err != nil {
-		t.Fatalf("issue: %v", err)
+	if w := postSetupComplete(t, server, strongSetupPassword, code); w.Code != http.StatusOK {
+		t.Fatalf("complete: status = %d (body %s)", w.Code, w.Body.String())
 	}
-	info, err := os.Stat(manager.FilePath())
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("code file still present after setup: %v", err)
+	}
+	if w := postSetupComplete(t, server, strongSetupPassword, code); w.Code != http.StatusForbidden {
+		t.Errorf("reused code: status = %d, want 403", w.Code)
+	}
+}
+
+// The code is checked before the password: a caller without it gets 403 for
+// a weak password too, so it never reaches the policy or the Argon2 hash.
+func TestSetupCodeIsCheckedBeforeThePassword(t *testing.T) {
+	server := newSetupPendingServer(t)
+	api.IssueSetupToken(t, server)
+	for _, password := range []string{"password", strongSetupPassword} {
+		if w := postSetupComplete(t, server, password, "WRONG-WRONG-WRONG-WRONG"); w.Code != http.StatusForbidden {
+			t.Errorf("password %q with a wrong code: status = %d, want 403 (body %s)",
+				password, w.Code, w.Body.String())
+		}
+	}
+}
+
+// Setup status reissues a code when none is outstanding, so a daemon whose
+// code was used up or expired never needs a restart to be claimed.
+func TestSetupStatusIssuesACodeWhenNoneIsOutstanding(t *testing.T) {
+	server := newSetupPendingServer(t)
+	api.UseSetupCodes(t, server)
+	path := setupStatus(t, server).SetupTokenFile
+	if path == "" {
+		t.Fatal("setup status named no code file")
+	}
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mode := info.Mode().Perm(); mode != 0o600 {
-		t.Errorf("token file mode = %o, want 600", mode)
+	if w := postSetupComplete(t, server, strongSetupPassword, strings.ToLower(string(raw))); w.Code != http.StatusOK {
+		t.Fatalf("code as copied (lower case, newline): status = %d (body %s)", w.Code, w.Body.String())
 	}
-	raw, err := os.ReadFile(manager.FilePath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !manager.Validate(strings.TrimSpace(string(raw))) {
-		t.Error("the token in the file does not validate")
-	}
+}
 
-	if consumeErr := manager.Consume(); consumeErr != nil {
-		t.Fatalf("consume: %v", consumeErr)
+// Two requests racing with the same code: exactly one claims.
+func TestSetupCodeClaimsOnce(t *testing.T) {
+	server := newSetupPendingServer(t)
+	code := api.IssueSetupToken(t, server)
+	codes := make(chan int, 2)
+	for range 2 {
+		go func() { codes <- postSetupComplete(t, server, strongSetupPassword, code).Code }()
 	}
-	if _, statErr := os.Stat(manager.FilePath()); !os.IsNotExist(statErr) {
-		t.Errorf("token file still present after Consume: %v", statErr)
+	got := []int{<-codes, <-codes}
+	ok := 0
+	for _, c := range got {
+		if c == http.StatusOK {
+			ok++
+		}
 	}
-	if manager.Validate(strings.TrimSpace(string(raw))) {
-		t.Error("a consumed token still validates")
+	if ok != 1 {
+		t.Fatalf("statuses = %v, want exactly one 200", got)
 	}
 }

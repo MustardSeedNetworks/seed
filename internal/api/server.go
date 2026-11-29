@@ -18,7 +18,9 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/foundation/pkg/lockout"
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/inbox"
@@ -111,10 +113,6 @@ const (
 
 	// serverIdleTimeoutSec is the HTTP server idle connection timeout in seconds.
 	serverIdleTimeoutSec = 60
-
-	// setupModeTimeoutMin is how long setup mode remains active (security fix #891).
-	// After this duration, setup is disabled and server restart is required.
-	setupModeTimeoutMin = 15
 )
 
 // API versioning constants (fixes #887).
@@ -155,7 +153,8 @@ type Server struct {
 	// --- Auth & security services ---
 	authMgr    *auth.Manager
 	csrf       *csrf.Manager
-	setupToken *SetupTokenManager
+	setupCodes *setupcode.Manager // nil when its directory could not be prepared
+	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
 	recovery   *auth.RecoveryTokenManager
 	oauthMgr   *oauth.Manager
 	proxies    *TrustedProxies
@@ -271,7 +270,6 @@ type Server struct {
 	// Runtime state
 	icmpAvailable      bool                        // Whether raw ICMP sockets are available
 	startTime          time.Time                   // Application start time for uptime tracking (fixes #540)
-	setupModeStartTime time.Time                   // Security fix #891: Track when setup mode started
 	background         *BackgroundComponents       // Long-lived components with background lifecycle (report scheduler)
 	health             *system.Collector           // Host health sampler; owns the CPU sampler and process cache
 	wifiQueries        *troubleshooting.Queries    // Wi-Fi visibility read use-case (ADR-0020)
@@ -410,10 +408,8 @@ func NewServer(d Deps) (*Server, error) {
 
 	s.initDatabaseDependentServices()
 
-	// Security fix #891: Record setup mode start time
 	if auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash) {
-		s.setupModeStartTime = time.Now()
-		s.issueSetupToken()
+		s.ensureSetupCode()
 	}
 
 	// Set up link state change callback

@@ -24,7 +24,7 @@ const (
 	insteadOfResetConfig = "Stop seed serve before resetting its config, " +
 		"or change settings through the running daemon at PUT /api/v1/settings."
 	insteadOfCredentials = "Ask the running daemon instead: GET /api/v1/setup/status."
-	insteadOfSetupWizard = "Complete setup through the running daemon instead: POST /api/v1/setup/complete."
+	insteadOfSetup       = "Complete setup through the running daemon instead: POST /api/v1/setup/complete."
 	insteadOfLicense     = "Stop seed serve before changing the license: the running daemon " +
 		"holds its activation state in memory and would not see the change."
 )

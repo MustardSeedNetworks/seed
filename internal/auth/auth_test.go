@@ -293,34 +293,25 @@ func TestMiddleware(t *testing.T) {
 }
 
 func TestIsDefaultPasswordHash(t *testing.T) {
-	// Generate a hash for "seed" - should be detected as default
-	seedHash, err := fndpw.Hash("seed")
+	secureHash, err := fndpw.Hash("quokka lantern orbit marmalade thistle")
 	if err != nil {
 		t.Fatalf("failed to hash password: %v", err)
 	}
-
-	if !auth.IsDefaultPasswordHash(seedHash) {
-		t.Error("expected hash of 'seed' to be detected as default")
+	tests := []struct {
+		name string
+		hash string
+		want bool
+	}{
+		{"empty hash is unclaimed", "", true},
+		{"setup placeholder is unclaimed", auth.SetupModePlaceholder, true},
+		{"a real hash is claimed", secureHash, false},
 	}
-
-	// Generate a hash for a different password - should NOT be detected
-	secureHash, err := fndpw.Hash("SecurePassword123")
-	if err != nil {
-		t.Fatalf("failed to hash password: %v", err)
-	}
-
-	if auth.IsDefaultPasswordHash(secureHash) {
-		t.Error("expected secure password hash to NOT be detected as default")
-	}
-
-	// Empty hash should be detected as default (triggers setup wizard)
-	if !auth.IsDefaultPasswordHash("") {
-		t.Error("empty hash should be detected as default (setup required)")
-	}
-
-	// Setup placeholder should be detected as default
-	if !auth.IsDefaultPasswordHash(auth.SetupModePlaceholder) {
-		t.Error("setup placeholder should be detected as default")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := auth.IsDefaultPasswordHash(tt.hash); got != tt.want {
+				t.Errorf("IsDefaultPasswordHash = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

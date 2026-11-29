@@ -1,0 +1,91 @@
+import { expect, test } from '@playwright/test';
+import { disableAnimations, TEST_CREDENTIALS } from './helpers/auth';
+
+/**
+ * First run with the setup code (AUTHB-SEED), against the E2E daemon.
+ *
+ * Global setup already claimed the shared daemon through the real setup code
+ * (helpers/sign-in.ts reads the file the daemon names and posts it), so this
+ * spec stands in for a fresh install with two routes: setup status says setup
+ * is needed and names the code file, and setup completion answers the way the
+ * daemon does for a wrong code, a weak password and a good pair. The sign-in
+ * that follows is the daemon's own.
+ */
+
+const CODE_FILE = '/var/lib/seed/setup/setup-code';
+const CODE = 'ABCDE-FGHJK-LMNPQ-RSTUV';
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+test('setup takes the code from the host file, then signs in', async ({ page }) => {
+  await disableAnimations(page);
+  await page.route(/\/api\/v1\/setup\/status$/, (route) =>
+    route.fulfill({
+      json: { needsSetup: true, username: TEST_CREDENTIALS.username, setupTokenFile: CODE_FILE },
+    }),
+  );
+  const posted: { password: string; setupToken: string }[] = [];
+  await page.route(/\/api\/v1\/setup\/complete$/, async (route) => {
+    const body = route.request().postDataJSON() as { password: string; setupToken: string };
+    posted.push(body);
+    if (body.setupToken !== CODE) {
+      await route.fulfill({
+        status: 403,
+        json: {
+          error: 'Invalid setup code. Copy it from the file named on this page and try again.',
+        },
+      });
+      return;
+    }
+    if (body.password !== TEST_CREDENTIALS.password) {
+      await route.fulfill({
+        status: 400,
+        json: {
+          error: 'This password is too easy to guess. Use a longer passphrase of unrelated words.',
+          reason: 'weak',
+          score: 1,
+        },
+      });
+      return;
+    }
+    await route.fulfill({ json: { status: 'success' } });
+  });
+
+  // The EoX question reads as unanswered on a fresh install.
+  await page.route(/\/api\/v1\/lifecycle\/feed$/, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: {
+            choice: 'unanswered',
+            endpoint: '',
+            tokenUrl: '',
+            clientId: '',
+            hasClientSecret: false,
+            fetched: 0,
+          },
+        })
+      : route.continue(),
+  );
+
+  await page.goto('/');
+  await expect(page.getByText(CODE_FILE)).toBeVisible();
+
+  const submit = async (code: string, password: string): Promise<void> => {
+    await page.getByTestId('setup-token').fill(code);
+    await page.getByTestId('setup-password').fill(password);
+    await page.getByTestId('setup-confirm-password').fill(password);
+    await page.getByTestId('setup-submit').click();
+  };
+
+  await submit('WRONG-WRONG-WRONG-WRONG', TEST_CREDENTIALS.password);
+  await expect(page.getByTestId('setup-error')).toContainText('Invalid setup code');
+
+  await submit(CODE, 'Password1234!');
+  await expect(page.getByTestId('setup-error')).toContainText('too easy to guess');
+
+  await submit(CODE, TEST_CREDENTIALS.password);
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await expect(page.getByTestId('setup-eox-step')).toBeVisible();
+
+  expect(posted.map((p) => p.setupToken)).toEqual(['WRONG-WRONG-WRONG-WRONG', CODE, CODE]);
+});

@@ -236,3 +236,51 @@ func (db *DB) UpdateWebAuthnCredential(ctx context.Context, credentialID, record
 	}
 	return nil
 }
+
+// ResetCredentials replaces username's password hash and clears every second
+// factor in one transaction: the TOTP secret (enrolled or staged, both live in
+// the same column), every passkey, and the lockout counters. It bumps
+// token_version, so every access and refresh token issued before it stops
+// validating. Setup on an existing admin and password recovery both use it:
+// whoever proved control of the host gets the password and must enrol their
+// factors again, never inherit someone else's (owner decision 2026-11-28).
+func (db *DB) ResetCredentials(ctx context.Context, username, passwordHash string) error {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return errors.New("database is closed")
+	}
+
+	tx, err := db.writeConn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("reset credentials: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var userID int64
+	scanErr := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE username = ?`, username).Scan(&userID)
+	if errors.Is(scanErr, sql.ErrNoRows) {
+		return users.ErrUserNotFound
+	}
+	if scanErr != nil {
+		return fmt.Errorf("reset credentials: look up user: %w", scanErr)
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	if _, err = tx.ExecContext(ctx, `
+		UPDATE users
+		SET password_hash = ?, totp_secret = NULL, totp_enabled = 0,
+		    failed_attempts = 0, locked_until = NULL,
+		    token_version = token_version + 1, updated_at = ?
+		WHERE id = ?
+	`, passwordHash, now, userID); err != nil {
+		return fmt.Errorf("reset credentials: update user: %w", err)
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM webauthn_credentials WHERE user_id = ?`, userID); err != nil {
+		return fmt.Errorf("reset credentials: delete passkeys: %w", err)
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("reset credentials: commit: %w", err)
+	}
+	return nil
+}
