@@ -27,8 +27,6 @@ var (
 	ErrInvalidToken = errors.New("invalid token")
 	// ErrTokenExpired is returned when the JWT token has expired.
 	ErrTokenExpired = errors.New("token expired")
-	// ErrWeakPassword is returned when a password doesn't meet strength requirements.
-	ErrWeakPassword = errors.New("password does not meet strength requirements")
 )
 
 // SetupModePlaceholder is a placeholder hash used during initial setup.
@@ -252,7 +250,7 @@ func (m *Manager) authenticateWithUserStore(
 	locked, err := userStore.IsLocked(ctx, username)
 	if err != nil {
 		logging.GetLogger().
-			WarnContext(ctx, "Failed to check user lock status", "username", username, "error", err)
+			WarnContext(ctx, "Failed to check user lock status", "error", err)
 	}
 	if locked {
 		return "", ErrInvalidCredentials

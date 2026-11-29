@@ -120,8 +120,9 @@
   },
   "password": {
     "tooShort": "La contraseña debe tener al menos {{min}} caracteres",
+    "tooLong": "La contraseña debe tener como máximo {{max}} bytes",
     "mismatch": "Las contraseñas no coinciden",
-    "weak": "La contraseña no cumple los requisitos de seguridad",
+    "weak": "Esta contraseña es demasiado fácil de adivinar. Usa una frase de contraseña más larga con palabras no relacionadas.",
     "breached": "Esta contraseña aparece en filtraciones de datos conocidas. Elige otra."
   },
   "recovery": {

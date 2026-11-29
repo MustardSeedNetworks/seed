@@ -126,11 +126,6 @@ func GetCommandTimeoutSeconds() int {
 	return commandTimeoutSeconds
 }
 
-// GetDefaultPasswordLength returns the default password length constant.
-func GetDefaultPasswordLength() int {
-	return defaultPasswordLength
-}
-
 // GetRedactedValue returns the redacted value constant.
 func GetRedactedValue() string {
 	return redactedValue

@@ -7,6 +7,7 @@ import (
 
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 
+	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
@@ -25,13 +26,9 @@ func TestGeneratePasswordAndHashValid(t *testing.T) {
 		t.Error("Generated hash should not be empty")
 	}
 
-	// Password should be at least defaultPasswordLength
-	if len(password) < GetDefaultPasswordLength() {
-		t.Errorf(
-			"Password length should be at least %d, got %d",
-			GetDefaultPasswordLength(),
-			len(password),
-		)
+	// A generated password must pass the policy every typed one faces.
+	if _, policyErr := auth.CheckPassword(t.Context(), password, []string{"admin"}); policyErr != nil {
+		t.Errorf("generated password rejected by policy: %v", policyErr)
 	}
 
 	// Hash should be different from password

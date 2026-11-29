@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"regexp"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -194,14 +195,8 @@ func (s *Server) handleDeviceConfigPushApply(w http.ResponseWriter, r *http.Requ
 	}
 	if auth.IsAPITokenAuth(r.Context()) {
 		// A token's credential scope is what is short, hence reason=scope.
-		logging.FromContext(r.Context()).WarnContext(r.Context(), "Forbidden: a token cannot apply a push",
-			"event", "auth.forbidden",
-			"reason", "scope",
-			"username", usernameFromContext(r),
-			"client_ip", GetClientIP(r),
-			"path", singleLogLine(r.URL.Path),
-			"method", r.Method,
-		)
+		authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
+			authlog.ReasonScope, GetClientIP(r), usernameFromContext(r))
 		writeError(w, r, http.StatusForbidden, ErrCodeForbidden,
 			"A personal access token cannot apply a configuration push; sign in to apply")
 		return

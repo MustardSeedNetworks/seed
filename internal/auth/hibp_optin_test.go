@@ -37,9 +37,11 @@ func breachRequestCount(t *testing.T, value string) int32 {
 	t.Cleanup(server.Close)
 	t.Cleanup(auth.SetHIBPEndpointForTest(server.URL + "/"))
 	configureBreachCheck(t, value)
-	breached, count, err := auth.CheckPasswordBreached(t.Context(), "offline-test-passphrase")
-	if err != nil || breached || count != 0 {
-		t.Fatalf("unexpected result: %v, %d, %v", breached, count, err)
+	// The server answers 200 with no entries, so an opted-in lookup finds
+	// nothing and the password is accepted either way; only the request
+	// count tells the two apart.
+	if _, err := auth.CheckPassword(t.Context(), strongPassphrase, nil); err != nil {
+		t.Fatalf("CheckPassword: %v", err)
 	}
 	return requests.Load()
 }

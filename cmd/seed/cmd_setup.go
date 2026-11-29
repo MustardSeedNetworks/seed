@@ -9,15 +9,11 @@ import (
 	"github.com/spf13/cobra"
 
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
-)
-
-const (
-	// defaultPasswordLength is the number of characters for auto-generated secure passwords.
-	defaultPasswordLength = 20
 )
 
 func initSetupCmd(state *cliState) {
@@ -69,7 +65,7 @@ type setupCredentials struct {
 
 // generatePasswordAndHash creates a secure password and returns it with its hash.
 func generatePasswordAndHash() (string, string, error) {
-	password, err := auth.GenerateSecurePassword(defaultPasswordLength)
+	password, err := setupcode.GeneratePassword()
 	if err != nil {
 		return "", "", fmt.Errorf("generating password: %w", err)
 	}

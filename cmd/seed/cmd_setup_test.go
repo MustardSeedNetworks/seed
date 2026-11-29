@@ -145,15 +145,6 @@ func TestEnsureConfigDirExistingDirectory(t *testing.T) {
 	}
 }
 
-func TestDefaultPasswordLengthConstant(t *testing.T) {
-	if defaultPasswordLength <= 0 {
-		t.Error("defaultPasswordLength should be positive")
-	}
-	if defaultPasswordLength < 16 {
-		t.Error("defaultPasswordLength should be at least 16 for security")
-	}
-}
-
 func TestOutputCredentialsJSON(t *testing.T) {
 	creds := setupCredentials{
 		Username: "admin",

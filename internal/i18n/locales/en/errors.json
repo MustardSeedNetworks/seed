@@ -120,8 +120,9 @@
   },
   "password": {
     "tooShort": "Password must be at least {{min}} characters",
+    "tooLong": "Password must be at most {{max}} bytes",
     "mismatch": "Passwords do not match",
-    "weak": "Password does not meet strength requirements",
+    "weak": "This password is too easy to guess. Use a longer passphrase of unrelated words.",
     "breached": "This password has appeared in known data breaches. Choose a different one."
   },
   "recovery": {

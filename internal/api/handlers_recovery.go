@@ -8,7 +8,6 @@ import (
 
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 
-	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -152,13 +151,7 @@ func (s *Server) applyRecoveredPassword(
 	localizer *i18n.Localizer,
 	clientIP, password string,
 ) {
-	policyResult, policyErr := auth.EnforcePasswordPolicy(
-		r.Context(),
-		password,
-		[]string{s.config.Auth.DefaultUsername},
-	)
-	if policyErr != nil {
-		s.respondPolicyRejection(w, logger, localizer, clientIP, "recovery", policyResult)
+	if !s.checkPassword(w, r, "recovery", s.config.Auth.DefaultUsername, password) {
 		return
 	}
 

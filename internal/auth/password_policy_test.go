@@ -1,110 +1,122 @@
 package auth_test
 
-// Wave 2 / task #86 — combined password policy (class + zxcvbn + HIBP).
-
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 )
 
+// strongPassphrase scores 4 and carries no character classes beyond lower
+// case and spaces, so accepting it proves the class rule is gone.
+const strongPassphrase = "quokka lantern orbit marmalade thistle"
+
 // hibpAlwaysClean returns a server that says "no match" for everything.
 func hibpAlwaysClean(t *testing.T) *httptest.Server {
 	t.Helper()
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("User-Agent") == "" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		// A single padding-style row that won't match any real password.
 		_, _ = w.Write([]byte("0000000000000000000000000000000000A:0\r\n"))
 	}))
+	t.Cleanup(srv.Close)
+	return srv
 }
 
-func TestEnforcePasswordPolicy_AcceptsStrongPassword(t *testing.T) {
-	srv := hibpAlwaysClean(t)
-	defer srv.Close()
-	defer auth.SetHIBPEndpointForTest(srv.URL + "/")()
-	t.Setenv("SEED_ENABLE_HIBP", "1")
-
-	result, err := auth.EnforcePasswordPolicy(
-		context.Background(),
-		"correct-horse-battery-staple-9!Quokka",
-		[]string{"admin"},
-	)
-	if err != nil {
-		t.Fatalf("expected accept, got error %v (reason=%s detail=%s)",
-			err, result.Reason, result.Message)
+func TestCheckPassword(t *testing.T) {
+	breachedPassword := "Tr0ub4dor&3-Long-Enough-And-Strong-2026!"
+	tests := []struct {
+		name        string
+		password    string
+		hibp        string // "", "clean", "breached", "down"
+		wantReason  error
+		wantChecked bool
+		wantBreach  int
+	}{
+		{name: "passphrase without classes is accepted", password: strongPassphrase},
+		{name: "too short", password: "Aa1!short", wantReason: passwordpolicy.ErrTooShort},
+		{
+			name:       "over the hash limit",
+			password:   strings.Repeat("x", fndpw.MaxBytes+1),
+			wantReason: passwordpolicy.ErrTooLong,
+		},
+		{
+			name:       "classes do not rescue a guessable password",
+			password:   "Password1234!",
+			wantReason: passwordpolicy.ErrTooWeak,
+		},
+		{name: "built from the username", password: "adminadminadmin2", wantReason: passwordpolicy.ErrTooWeak},
+		{name: "breach lookup is off by default", password: breachedPassword, hibp: "breached-disabled"},
+		{name: "opted-in lookup finds nothing", password: strongPassphrase, hibp: "clean", wantChecked: true},
+		{
+			name: "opted-in lookup rejects a breached password", password: breachedPassword, hibp: "breached",
+			wantReason: passwordpolicy.ErrBreached, wantChecked: true, wantBreach: 12345,
+		},
+		{name: "unreachable HIBP never rejects", password: strongPassphrase, hibp: "down"},
 	}
-	if !result.Accepted {
-		t.Errorf("expected Accepted=true; result=%+v", result)
-	}
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			useHIBP(t, tt.hibp, breachedPassword)
 
-func TestEnforcePasswordPolicy_RejectsOnClassRule(t *testing.T) {
-	// "short" fails length+class — should NOT even reach zxcvbn/HIBP.
-	defer auth.SetHIBPEndpointForTest("http://127.0.0.1:1/")()
-	t.Setenv("SEED_ENABLE_HIBP", "1")
-
-	result, err := auth.EnforcePasswordPolicy(
-		context.Background(),
-		"short",
-		[]string{"admin"},
-	)
-	if !errors.Is(err, auth.ErrPasswordRejected) {
-		t.Fatalf("expected ErrPasswordRejected, got %v", err)
-	}
-	if result.Reason != auth.PasswordRejectClassRule {
-		t.Errorf("expected reason=class_rule, got %q", result.Reason)
-	}
-}
-
-func TestEnforcePasswordPolicy_RejectsOnWeakScore(t *testing.T) {
-	srv := hibpAlwaysClean(t)
-	defer srv.Close()
-	defer auth.SetHIBPEndpointForTest(srv.URL + "/")()
-	t.Setenv("SEED_ENABLE_HIBP", "1")
-
-	// Long enough to pass length+class but a well-known weak base.
-	result, err := auth.EnforcePasswordPolicy(
-		context.Background(),
-		"Password1234!",
-		[]string{"admin"},
-	)
-	if !errors.Is(err, auth.ErrPasswordRejected) {
-		t.Fatalf("expected ErrPasswordRejected, got %v (score=%d)",
-			err, result.Strength.Score)
-	}
-	if result.Reason != auth.PasswordRejectWeakScore {
-		t.Errorf("expected reason=weak_score, got %q (score=%d)",
-			result.Reason, result.Strength.Score)
+			res, err := auth.CheckPassword(t.Context(), tt.password, []string{"admin"})
+			if tt.wantReason == nil {
+				if err != nil {
+					t.Fatalf("CheckPassword: %v (score %d)", err, res.Score)
+				}
+			} else if !errors.Is(err, tt.wantReason) {
+				t.Fatalf("CheckPassword error = %v, want %v (score %d)", err, tt.wantReason, res.Score)
+			}
+			if res.BreachChecked != tt.wantChecked {
+				t.Errorf("BreachChecked = %v, want %v", res.BreachChecked, tt.wantChecked)
+			}
+			if tt.hibp == "down" && res.BreachErr == nil {
+				t.Error("BreachErr = nil, want the lookup failure recorded")
+			}
+			assertBreach(t, res, err, tt.hibp, tt.wantChecked, tt.wantBreach)
+		})
 	}
 }
 
-func TestEnforcePasswordPolicy_RejectsOnBreached(t *testing.T) {
-	// Use the real "password" with a server that responds to its
-	// specific suffix — reusing the helper from hibp_test.go.
-	srv := hibpServer(t, "Tr0ub4dor&3-Long-Enough-And-Strong-2026!", 12345)
-	defer srv.Close()
-	defer auth.SetHIBPEndpointForTest(srv.URL + "/")()
-	t.Setenv("SEED_ENABLE_HIBP", "1")
+// useHIBP points the checker at a test double: "clean" finds nothing,
+// "breached" knows breachedPassword, "breached-disabled" knows it but leaves
+// the opt-in off, and "down" is a closed port. Empty means no setup.
+func useHIBP(t *testing.T, mode, breachedPassword string) {
+	t.Helper()
+	switch mode {
+	case "clean":
+		t.Cleanup(auth.SetHIBPEndpointForTest(hibpAlwaysClean(t).URL + "/"))
+	case "breached", "breached-disabled":
+		srv := hibpServer(t, breachedPassword, 12345)
+		t.Cleanup(srv.Close)
+		t.Cleanup(auth.SetHIBPEndpointForTest(srv.URL + "/"))
+	case "down":
+		t.Cleanup(auth.SetHIBPEndpointForTest("http://127.0.0.1:1/"))
+	default:
+		return
+	}
+	if mode != "breached-disabled" {
+		t.Setenv("SEED_ENABLE_HIBP", "1")
+	}
+}
 
-	result, err := auth.EnforcePasswordPolicy(
-		context.Background(),
-		"Tr0ub4dor&3-Long-Enough-And-Strong-2026!",
-		[]string{"admin"},
-	)
-	if !errors.Is(err, auth.ErrPasswordRejected) {
-		t.Fatalf("expected ErrPasswordRejected, got %v (score=%d)", err, result.Strength.Score)
+func assertBreach(t *testing.T, res passwordpolicy.Result, err error, mode string, wantChecked bool, wantCount int) {
+	t.Helper()
+	if res.BreachChecked != wantChecked {
+		t.Errorf("BreachChecked = %v, want %v", res.BreachChecked, wantChecked)
 	}
-	if result.Reason != auth.PasswordRejectBreached {
-		t.Errorf("expected reason=breached, got %q", result.Reason)
+	if mode == "down" && res.BreachErr == nil {
+		t.Error("BreachErr = nil, want the lookup failure recorded")
 	}
-	if result.BreachCount != 12345 {
-		t.Errorf("expected BreachCount=12345, got %d", result.BreachCount)
+	var rej *passwordpolicy.Rejection
+	if errors.As(err, &rej) && rej.BreachCount != wantCount {
+		t.Errorf("BreachCount = %d, want %d", rej.BreachCount, wantCount)
 	}
 }

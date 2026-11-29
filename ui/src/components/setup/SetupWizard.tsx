@@ -25,21 +25,11 @@ import { type SubmitHandler, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import type { LoginOutcome } from '../../hooks/useAuth';
 import { LogComponents, logger } from '../../lib/logger';
-import { evaluatePassword, type PasswordRule } from '../../lib/passwordPolicy';
 import { SetupWizardSchema, type SetupWizardValues } from '../../schemas/auth';
 import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
 import { RadioGroup } from '../../shared/RadioGroup';
-import {
-  button,
-  card,
-  cn,
-  icon as iconTokens,
-  layout,
-  radius,
-  spacing,
-  status as statusColor,
-} from '../../styles/theme';
+import { button, card, cn, icon as iconTokens, layout, radius, spacing } from '../../styles/theme';
 import { FirstRunEoxStep } from './FirstRunEoxStep';
 import { FirstRunSnmpStep } from './FirstRunSnmpStep';
 import { SetupSsoOptions } from './SetupSsoOptions';
@@ -96,7 +86,6 @@ export function SetupWizard({
   const {
     register,
     handleSubmit,
-    watch,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<SetupWizardValues>({
@@ -104,8 +93,6 @@ export function SetupWizard({
     defaultValues: { setupToken: '', password: '', confirmPassword: '' },
     mode: 'onBlur',
   });
-
-  const password = watch('password');
 
   // Update password fields when switching to generated mode
   useEffect(() => {
@@ -137,27 +124,11 @@ export function SetupWizard({
     setSubmitError(null);
   };
 
-  // The submitted value is named apart from the watched `password` above it.
-  // They hold the same string, but a shadow here means the three uses below
-  // silently read whichever binding won, which is the sort of thing that only
-  // stays correct by luck.
   const onSubmit: SubmitHandler<SetupWizardValues> = async ({
     setupToken,
     password: submittedPassword,
   }) => {
     setSubmitError(null);
-
-    // Fixes #723: enforce complexity rules, not just length. The
-    // resolver only checks length + confirmation match; the policy
-    // evaluator gates submit on the broader rule set.
-    const policy = evaluatePassword(submittedPassword);
-    if (!policy.valid) {
-      setSubmitError(t('errors.passwordTooShort'));
-      logger.warn(LogComponents.SETUP, 'Setup rejected - password policy not met', {
-        failedRules: policy.rules.filter((r) => !r.ok).map((r) => r.id),
-      });
-      return;
-    }
 
     logger.info(LogComponents.SETUP, 'Setup submission started', { username });
 
@@ -360,27 +331,6 @@ export function SetupWizard({
                     </div>
                   )}
                 </FormField>
-                {/* Fixes #723: live complexity-rule checklist so the user
-                    can see exactly which constraints they still need to meet. */}
-                {password.length > 0 ? (
-                  <ul
-                    aria-label={t('password.rulesLabel')}
-                    className={cn('caption stack-xs', spacing.margin.top.inline)}
-                  >
-                    {evaluatePassword(password).rules.map((rule: PasswordRule) => (
-                      <li
-                        key={rule.id}
-                        className={cn(
-                          'flex items-center gap-compact',
-                          rule.ok ? statusColor.text.success : 'text-text-muted',
-                        )}
-                      >
-                        <span aria-hidden="true">{rule.ok ? '✓' : '○'}</span>
-                        <span>{t(`password.rules.${rule.id}`)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
               </div>
 
               <div className={spacing.margin.bottom.section}>
