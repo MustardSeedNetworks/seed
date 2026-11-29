@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.288.2](https://github.com/MustardSeedNetworks/seed/compare/v0.288.1...v0.288.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **auth:** one password policy for every path, SSO never bootstraps admin ([#3924](https://github.com/MustardSeedNetworks/seed/issues/3924)) ([fb67c31](https://github.com/MustardSeedNetworks/seed/commit/fb67c31a117d94f02d2193495297ce5a79f90e07))
+
+
+### Code Refactoring
+
+* **config:** remove auth.session_timeout ([#3929](https://github.com/MustardSeedNetworks/seed/issues/3929)) ([94b8b07](https://github.com/MustardSeedNetworks/seed/commit/94b8b071446a40c60f3f82f8de0d8198d3c556e9))
+
 ## [0.288.1](https://github.com/MustardSeedNetworks/seed/compare/v0.288.0...v0.288.1) (2026-11-28)
 
 
