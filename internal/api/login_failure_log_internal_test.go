@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -38,21 +39,32 @@ func TestFailedLoginNeverLogsAnUnknownUsername(t *testing.T) {
 				t.Fatalf("status = %d, want 401", code)
 			}
 
-			found, failed := false, false
-			for _, r := range records {
-				if bytes.Contains([]byte(fmt.Sprint(r)), []byte(tt.username)) {
-					found = true
-				}
-				if r["event"] == "auth.login.failed" {
-					failed = true
-				}
-			}
-			if !failed {
+			if !logHasEvent(records, "auth.login.failed") {
 				t.Fatalf("no auth.login.failed record in %v", records)
 			}
+			found := logMentions(records, tt.username)
 			if found != tt.wantInLog {
 				t.Errorf("username in log = %v, want %v; records %v", found, tt.wantInLog, records)
 			}
 		})
 	}
+}
+
+func logHasEvent(records []map[string]any, event string) bool {
+	for _, r := range records {
+		if r["event"] == event {
+			return true
+		}
+	}
+	return false
+}
+
+// logMentions reports whether text appears anywhere in any record.
+func logMentions(records []map[string]any, text string) bool {
+	for _, r := range records {
+		if strings.Contains(fmt.Sprint(r), text) {
+			return true
+		}
+	}
+	return false
 }
