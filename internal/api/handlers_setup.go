@@ -11,6 +11,8 @@ import (
 	"time"
 
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -60,7 +62,7 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if needsSetup {
-		suggestedPassword, err := auth.GenerateSecurePassword(suggestedPasswordLength)
+		suggestedPassword, err := setupcode.GeneratePassword()
 		if err == nil {
 			resp.SuggestedPassword = suggestedPassword
 		}
@@ -194,16 +196,8 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Enforce full password policy: length+class, zxcvbn strength,
-	// HIBP breach corpus. (Wave 2 / task #86.)
 	username := s.config.Auth.DefaultUsername
-	policyResult, policyErr := auth.EnforcePasswordPolicy(
-		r.Context(),
-		req.Password,
-		[]string{username},
-	)
-	if policyErr != nil {
-		s.respondPolicyRejection(w, logger, localizer, clientIP, "setup", policyResult)
+	if !s.checkPassword(w, r, "setup", username, req.Password) {
 		return
 	}
 
@@ -254,38 +248,69 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	sendJSONResponse(w, logger, http.StatusOK, SetupCompleteResponse{Status: statusSuccess})
 }
 
-// respondPolicyRejection translates a PasswordPolicyResult into a
-// 400 response and emits a structured password_change audit log.
-// Used by both setup completion and recovery completion.
-func (s *Server) respondPolicyRejection(
-	w http.ResponseWriter,
-	logger *slog.Logger,
-	localizer *i18n.Localizer,
-	clientIP, source string,
-	result auth.PasswordPolicyResult,
-) {
-	logger.Warn("Password change rejected by policy",
-		"client_ip", clientIP,
-		"event", "password_change",
-		"result", "rejected",
-		"reject_reason", string(result.Reason),
-		"source", source,
-		"score", result.Strength.Score,
-		"breach_count", result.BreachCount,
-		"detail", result.Message)
+// passwordRejection is the 400 body for a password the policy refused. error
+// is localized; reason is the stable machine value the UI keys on.
+type passwordRejection struct {
+	Error       string `json:"error"`
+	Reason      string `json:"reason"                 jsonschema:"enum=too_short,enum=too_long,enum=weak,enum=breached"`
+	Score       int    `json:"score"`
+	BreachCount int    `json:"breach_count,omitempty"`
+}
 
-	i18nKey := "errors.password.weak"
-	if result.Reason == auth.PasswordRejectBreached {
-		i18nKey = "errors.password.breached"
+// checkPassword runs the shared password policy on a password about to be
+// stored and writes the 400 when it is refused. source labels the audit log
+// (setup, recovery, user_create, user_change, admin_reset). Returns true when
+// the password may be stored.
+func (s *Server) checkPassword(
+	w http.ResponseWriter, r *http.Request, source, username, password string,
+) bool {
+	ctx := r.Context()
+	logger := logging.FromContext(ctx)
+	result, err := auth.CheckPassword(ctx, password, []string{username})
+	if result.BreachErr != nil {
+		logger.WarnContext(ctx, "HIBP breach check failed; password not checked against the corpus",
+			"error", result.BreachErr, "event", "auth.password.hibp_unreachable")
+	}
+	if err == nil {
+		return true
 	}
 
-	sendJSONResponse(w, logger, http.StatusBadRequest, map[string]any{
-		"error":        localizer.T(i18nKey),
-		"reason":       string(result.Reason),
-		"detail":       result.Message,
-		"score":        result.Strength.Score,
-		statusWarning:  result.Strength.Warning,
-		"suggestions":  result.Strength.Suggestions,
-		"breach_count": result.BreachCount,
+	var rej *passwordpolicy.Rejection
+	if !errors.As(err, &rej) {
+		logger.ErrorContext(ctx, "Password policy failed", "error", err)
+		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
+			i18n.FromRequest(r).T("errors.api.internalError"), "")
+		return false
+	}
+	reason, key, data := rejectionText(rej)
+	logger.WarnContext(ctx, "Password change rejected by policy",
+		"client_ip", s.getClientIP(r),
+		"event", "password_change",
+		"result", "rejected",
+		"reject_reason", reason,
+		"source", source,
+		"score", rej.Score,
+		"breach_count", rej.BreachCount)
+
+	sendJSONResponse(w, logger, http.StatusBadRequest, passwordRejection{
+		Error:       i18n.FromRequest(r).TWithData(key, data),
+		Reason:      reason,
+		Score:       rej.Score,
+		BreachCount: rej.BreachCount,
 	})
+	return false
+}
+
+// rejectionText maps a policy rejection to its wire reason and i18n key.
+func rejectionText(rej *passwordpolicy.Rejection) (string, string, map[string]any) {
+	switch {
+	case errors.Is(rej, passwordpolicy.ErrTooShort):
+		return "too_short", "errors.password.tooShort", map[string]any{"min": passwordpolicy.MinLength}
+	case errors.Is(rej, passwordpolicy.ErrTooLong):
+		return "too_long", "errors.password.tooLong", map[string]any{"max": fndpw.MaxBytes}
+	case errors.Is(rej, passwordpolicy.ErrBreached):
+		return "breached", "errors.password.breached", nil
+	default:
+		return "weak", "errors.password.weak", nil
+	}
 }

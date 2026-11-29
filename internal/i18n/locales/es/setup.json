@@ -25,16 +25,8 @@
       "saveWarning": "¡Guarde esta contraseña en un lugar seguro antes de continuar!"
     },
     "label": "Contraseña",
-    "minLength": "Mínimo 12 caracteres, incluyendo mayúsculas, minúsculas, números y caracteres especiales.",
+    "minLength": "Al menos 12 caracteres. Una frase de contraseña larga con palabras no relacionadas funciona mejor; se rechazan las contraseñas comunes o fáciles de adivinar.",
     "placeholder": "Ingrese la contraseña de administrador",
-    "rulesLabel": "Requisitos de la contraseña",
-    "rules": {
-      "length": "Al menos 12 caracteres",
-      "uppercase": "Contiene una letra mayúscula (A-Z)",
-      "lowercase": "Contiene una letra minúscula (a-z)",
-      "number": "Contiene un número (0-9)",
-      "special": "Contiene un carácter especial (!@#$…)"
-    },
     "confirm": {
       "label": "Confirmar Contraseña",
       "placeholder": "Confirme su contraseña"
@@ -46,7 +38,6 @@
     "completeSetup": "Completar Configuración"
   },
   "errors": {
-    "passwordTooShort": "La contraseña debe tener al menos 12 caracteres y contener mayúsculas, minúsculas, números y caracteres especiales.",
     "setupFailed": "Error al completar la configuración",
     "loginFailed": "Configuración completada pero el inicio de sesión falló. Por favor, inicie sesión manualmente.",
     "networkError": "Error de red. Por favor, intente de nuevo."

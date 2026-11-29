@@ -194,14 +194,16 @@ func TestHandleSetupComplete(t *testing.T) {
 			expectError:    true,
 		},
 		{
-			name:           "weak password - no uppercase",
-			password:       "mysecure123!pass",
-			expectedStatus: http.StatusBadRequest,
-			expectError:    true,
+			// NIST 800-63B: no composition rule, so a long lower-case
+			// passphrase is accepted on its score.
+			name:           "passphrase without character classes",
+			password:       "quokka lantern orbit marmalade thistle",
+			expectedStatus: http.StatusOK,
+			expectError:    false,
 		},
 		{
-			name:           "weak password - no special char",
-			password:       "MySecure123Pass",
+			name:           "character classes do not rescue a guessable password",
+			password:       "Password1234!",
 			expectedStatus: http.StatusBadRequest,
 			expectError:    true,
 		},

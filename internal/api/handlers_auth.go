@@ -15,9 +15,6 @@ import (
 
 // Authentication constants.
 const (
-	// suggestedPasswordLength is the length of auto-generated suggested passwords.
-	suggestedPasswordLength = 16
-
 	// rateLimitRetryAfterSec is the Retry-After header value in seconds for rate-limited requests.
 	rateLimitRetryAfterSec = 900
 )

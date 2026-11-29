@@ -1,19 +1,18 @@
 // hibp.go — Have-I-Been-Pwned breach-corpus check for package auth.
 //
-// CheckPasswordBreached uses HIBP's k-anonymity range API: the client
+// hibpChecker uses HIBP's k-anonymity range API: the client
 // SHA-1s the password, sends the first five hex characters of the
 // digest to https://api.pwnedpasswords.com/range/{prefix}, and scans
 // the response for the remaining 35 characters. The plaintext password
 // is never transmitted.
 //
 // This check is offline by default. Only SEED_ENABLE_HIBP=1 permits
-// an outbound request. Otherwise it returns (false, 0, nil), which
-// means the breach corpus was not checked, not that a password is safe.
+// an outbound request; otherwise no checker is passed to passwordpolicy and
+// the result reports the corpus as not checked.
 //
-// Network failures (timeout, DNS, closed port, non-2xx) are
-// intentionally non-fatal: they log a WARN and return (false, 0, nil)
-// so a temporary HIBP outage cannot lock operators out of password
-// rotation.
+// Network failures (timeout, DNS, closed port, non-2xx) are returned as
+// errors; passwordpolicy records them on the result and never rejects, so a
+// temporary HIBP outage cannot lock operators out of password rotation.
 
 package auth
 
@@ -29,8 +28,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // HIBP integration constants.
@@ -48,7 +45,7 @@ const (
 )
 
 // hibpEnvEndpoint is the environment variable name tests use to point
-// CheckPasswordBreached at a [httptest.Server] instead of the public
+// the checker at a [httptest.Server] instead of the public
 // HIBP endpoint. Empty / unset means "use the public endpoint".
 const hibpEnvEndpoint = "SEED_HIBP_ENDPOINT_TEST"
 
@@ -69,32 +66,21 @@ func hibpClient() *http.Client {
 	return &http.Client{Timeout: hibpRequestTimeout}
 }
 
-// CheckPasswordBreached returns whether the given password appears in
-// the HIBP breach corpus, along with the number of times it has been
-// seen (0 when the suffix is not in the response or when the check is
-// disabled).
-//
-// Returns (false, 0, nil) — never an error — unless SEED_ENABLE_HIBP=1
-// or when the network call fails for any reason. This is deliberate:
-// HIBP unreachability must not block legitimate password rotations on
-// air-gapped or restricted-egress deployments.
-func CheckPasswordBreached(ctx context.Context, password string) (bool, int, error) {
-	if hibpDisabled() {
-		return false, 0, nil
-	}
+// hibpChecker is the passwordpolicy.BreachChecker backed by the HIBP range
+// API. breachChecker hands it out only after the operator opted in.
+type hibpChecker struct{}
 
-	prefix, suffix := sha1PrefixAndSuffix(password)
-	body, fetchErr := fetchHIBPRange(ctx, prefix)
-	if fetchErr != nil {
-		logging.FromContext(ctx).
-			WarnContext(ctx, "HIBP breach check failed; treating as not-breached",
-				"error", fetchErr,
-				"event", "auth.password.hibp_unreachable")
-		return false, 0, nil
+// Count returns how many times the HIBP corpus has seen candidate. A failed
+// lookup is an error, which passwordpolicy records without rejecting: HIBP
+// being unreachable must not block a password change on a restricted-egress
+// deployment.
+func (hibpChecker) Count(ctx context.Context, candidate string) (int, error) {
+	prefix, suffix := sha1PrefixAndSuffix(candidate)
+	body, err := fetchHIBPRange(ctx, prefix)
+	if err != nil {
+		return 0, err
 	}
-
-	count := scanHIBPResponse(body, suffix)
-	return count > 0, count, nil
+	return scanHIBPResponse(body, suffix), nil
 }
 
 // hibpDisabled rejects every configuration except explicit opt-in.

@@ -6,11 +6,6 @@ import (
 	"time"
 )
 
-// ExportRandomChar exports randomChar for testing.
-func ExportRandomChar(chars string) (byte, error) {
-	return randomChar(chars)
-}
-
 // SetHIBPEndpointForTest swaps the HIBP endpoint URL (used to point at
 // a [httptest.Server]) via the SEED_HIBP_ENDPOINT_TEST environment
 // variable. Returns a restore function the test should defer.
@@ -28,11 +23,6 @@ func SetHIBPEndpointForTest(url string) func() {
 		}
 		_ = os.Unsetenv(hibpEnvEndpoint)
 	}
-}
-
-// ExportRandomInt exports randomInt for testing.
-func ExportRandomInt(n int) (int, error) {
-	return randomInt(n)
 }
 
 // ExportCryptoRandRead exports cryptoRandRead for testing.

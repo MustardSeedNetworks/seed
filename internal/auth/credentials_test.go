@@ -53,31 +53,6 @@ func TestAuthenticateCredentials(t *testing.T) {
 	}
 }
 
-// TestValidatePasswordStrengthMaxBytes keeps the strength rule's upper
-// bound at the most foundation will hash, so an oversize password is a
-// 400 at set time rather than a hashing failure.
-func TestValidatePasswordStrengthMaxBytes(t *testing.T) {
-	tests := []struct {
-		name    string
-		length  int
-		wantErr bool
-	}{
-		{"at the limit", fndpw.MaxBytes, false},
-		{"one byte over", fndpw.MaxBytes + 1, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			candidate := "Aa1!" + strings.Repeat("x", tt.length-4)
-			if err := auth.ValidatePasswordStrength(candidate); (err != nil) != tt.wantErr {
-				t.Fatalf("ValidatePasswordStrength(%d bytes) = %v, wantErr %v", tt.length, err, tt.wantErr)
-			}
-			if _, err := fndpw.Hash(candidate); (err != nil) != tt.wantErr {
-				t.Fatalf("Hash(%d bytes) = %v, wantErr %v", tt.length, err, tt.wantErr)
-			}
-		})
-	}
-}
-
 func assertLogin(t *testing.T, m *auth.Manager, password string, wantOK bool) {
 	t.Helper()
 	ctx := context.Background()

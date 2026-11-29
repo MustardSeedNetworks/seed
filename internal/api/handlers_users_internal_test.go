@@ -452,8 +452,8 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 	}
 }
 
-// weakPassword passes the length-and-class rule but is a zxcvbn dictionary
-// pattern, so only the full policy rejects it.
+// weakPassword has every character class but is a zxcvbn dictionary pattern,
+// so only the score rejects it.
 const weakPassword = "Password1234!"
 
 func TestUserCreate_RejectsWeakPassword(t *testing.T) {
@@ -469,6 +469,10 @@ func TestUserCreate_RejectsWeakPassword(t *testing.T) {
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", w.Code, w.Body.String())
+	}
+	var rej passwordRejection
+	if err := json.Unmarshal(w.Body.Bytes(), &rej); err != nil || rej.Reason != "weak" {
+		t.Errorf("rejection = %+v (%v), want reason weak", rej, err)
 	}
 	if _, err := s.identityUsers.Get(t.Context(), "operator1"); err == nil {
 		t.Error("weak-password create persisted the user")
@@ -486,7 +490,13 @@ func TestUserPasswordChange_PolicyApplies(t *testing.T) {
 	}{
 		{"self change rejects weak", "operator1", weakPassword, http.StatusBadRequest},
 		{"admin reset rejects weak", "admin", weakPassword, http.StatusBadRequest},
-		{"self change rejects class-rule failure", "operator1", "short", http.StatusBadRequest},
+		{"self change rejects too short", "operator1", "short", http.StatusBadRequest},
+		{
+			"passphrase without classes is accepted",
+			"operator1",
+			"quokka lantern orbit marmalade thistle",
+			http.StatusOK,
+		},
 		{"self change accepts strong", "operator1", strong, http.StatusOK},
 		{"admin reset accepts strong", "admin", strong, http.StatusOK},
 	}

@@ -18,10 +18,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -169,7 +169,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 			"role must be one of: admin, operator, viewer")
 		return
 	}
-	if !s.enforcePasswordPolicy(w, r, "user_create", req.Username, req.Password) {
+	if !s.checkPassword(w, r, "user_create", req.Username, req.Password) {
 		return
 	}
 
@@ -298,27 +298,12 @@ func passwordSource(r *http.Request, target string) string {
 	return "admin_reset"
 }
 
-// enforcePasswordPolicy runs the shared password policy (class rule, zxcvbn,
-// opt-in HIBP) that setup and recovery also use. Returns false after writing
-// the rejection response.
-func (s *Server) enforcePasswordPolicy(
-	w http.ResponseWriter, r *http.Request, source, username, password string,
-) bool {
-	result, err := auth.EnforcePasswordPolicy(r.Context(), password, []string{username})
-	if err == nil {
-		return true
-	}
-	s.respondPolicyRejection(w, logging.FromContext(r.Context()), i18n.FromRequest(r),
-		s.getClientIP(r), source, result)
-	return false
-}
-
 // applyPasswordUpdate validates strength, hashes, and persists via the
 // use-case. Returns false (and writes the error response) on any failure.
 func (s *Server) applyPasswordUpdate(
 	w http.ResponseWriter, r *http.Request, target, password string,
 ) bool {
-	if !s.enforcePasswordPolicy(w, r, passwordSource(r, target), target, password) {
+	if !s.checkPassword(w, r, passwordSource(r, target), target, password) {
 		return false
 	}
 	hash, err := fndpw.Hash(password)
@@ -505,11 +490,9 @@ func (s *Server) callerIsAdmin(r *http.Request) bool {
 //
 // Denials emit structured `event=auth.unauthorized` / `event=auth.forbidden`
 // records (#1257) so SIEM pipelines across seed/stem/niac can filter
-// authorization failures uniformly. The forbidden record carries reason=role,
-// against niac's reason=scope, so one rule matches both and a detection can
-// still split on mechanism. The rest mirrors what niac emits: required
-// role/scope, actual role (if resolved), client IP, request path + method, and
-// the caller username.
+// authorization failures uniformly. The forbidden record comes from
+// foundation's authlog with reason=role, against niac's reason=scope, so one
+// rule matches both and a detection can still split on mechanism.
 func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole string) bool {
 	role, ok := s.callerRole(r)
 	if !ok {
@@ -525,20 +508,11 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 		return false
 	}
 	if roleRank(role) < roleRank(minRole) {
-		logging.FromContext(r.Context()).WarnContext(r.Context(),
-			"Forbidden: insufficient role",
-			"event", "auth.forbidden",
-			// niac emits reason=scope on the same event; seed's denial is
-			// role-based. One SIEM rule filters event=auth.forbidden across the
-			// fleet, and reason splits the mechanism when a detection needs to.
-			"reason", "role",
-			"required_role", minRole,
-			"actual_role", role,
-			"username", usernameFromContext(r),
-			"client_ip", GetClientIP(r),
-			"path", r.URL.Path,
-			"method", r.Method,
-		)
+		// authlog fixes the fleet record (event=auth.forbidden, reason, client
+		// IP, path, method, username); the roles ride along as extra attributes.
+		authlog.Forbidden(r.Context(),
+			logging.FromContext(r.Context()).With("required_role", minRole, "actual_role", role),
+			r, authlog.ReasonRole, GetClientIP(r), usernameFromContext(r))
 		writeError(w, r, http.StatusForbidden, ErrCodeForbidden, minRole+" role required")
 		return false
 	}

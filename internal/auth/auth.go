@@ -27,8 +27,6 @@ var (
 	ErrInvalidToken = errors.New("invalid token")
 	// ErrTokenExpired is returned when the JWT token has expired.
 	ErrTokenExpired = errors.New("token expired")
-	// ErrWeakPassword is returned when a password doesn't meet strength requirements.
-	ErrWeakPassword = errors.New("password does not meet strength requirements")
 )
 
 // SetupModePlaceholder is a placeholder hash used during initial setup.

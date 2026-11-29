@@ -42,12 +42,6 @@ func TestAllConstantsHaveValidValues(t *testing.T) {
 			maxValue: 120,
 		},
 		{
-			name:     "defaultPasswordLength",
-			value:    GetDefaultPasswordLength(),
-			minValue: 16,
-			maxValue: 64,
-		},
-		{
 			name:     "expectedLinuxReleaseParts",
 			value:    GetExpectedLinuxReleaseParts(),
 			minValue: 2,
@@ -217,20 +211,5 @@ func TestBufferSizesAreReasonable(t *testing.T) {
 	// Log buffer should handle burst of log entries
 	if logBuffer < 500 {
 		t.Errorf("logBroadcasterBufferSize (%d) should be at least 500 for burst handling", logBuffer)
-	}
-}
-
-func TestPasswordLengthMeetsSecurity(t *testing.T) {
-	pwdLen := GetDefaultPasswordLength()
-
-	// NIST recommends at least 8 characters, but for auto-generated passwords
-	// we should use much longer
-	if pwdLen < 16 {
-		t.Errorf("defaultPasswordLength (%d) should be at least 16 for security", pwdLen)
-	}
-
-	// But not excessively long that it causes issues
-	if pwdLen > 64 {
-		t.Errorf("defaultPasswordLength (%d) should not exceed 64", pwdLen)
 	}
 }
