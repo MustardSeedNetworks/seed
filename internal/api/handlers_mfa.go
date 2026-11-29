@@ -334,7 +334,9 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.authManager().VerifyPasswordOnly(r.Context(), username, req.Password); err != nil {
+	if err := s.hashGuard.Hash(r.Context(), s.getClientIP(r), func() error {
+		return s.authManager().VerifyPasswordOnly(r.Context(), username, req.Password)
+	}); err != nil {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_password")
 		sendReauthRejected(w, logger, ErrCodePasswordInvalid, localizer.T("errors.auth.invalidCredentials"))

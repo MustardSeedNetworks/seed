@@ -130,6 +130,7 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 		cfg.Auth.DefaultPasswordHash,
 	)
 	s.csrf = csrf.NewManager()
+	s.hashGuard = newHashGuard()
 	// setupCodes stays nil: a test that exercises setup calls UseSetupCodes
 	// or IssueSetupToken, which point it at the test's own directory.
 	s.proxies = NewTrustedProxies("") // Empty for testing

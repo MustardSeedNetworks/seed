@@ -246,6 +246,7 @@ func (s *Server) withRouteDeps(t *testing.T) {
 	t.Helper()
 	s.authMgr = auth.NewManager("", "", "")
 	s.csrf = csrf.NewManager()
+	s.hashGuard = newHashGuard()
 	s.endpointLimiter = NewEndpointRateLimiter(DefaultEndpointRateLimitConfig())
 	t.Cleanup(func() {
 		s.authMgr.Stop()

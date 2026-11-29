@@ -110,7 +110,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := s.setupCodes.Redeem(r.Context(), req.SetupToken, func(ctx context.Context) error {
-		return s.claimAdmin(ctx, req.Password)
+		return s.claimAdmin(ctx, clientIP, req.Password)
 	})
 	if errors.Is(err, setupcode.ErrLeftover) {
 		logger.WarnContext(r.Context(), "Setup completed but the setup code file was not removed", "error", err)
@@ -134,6 +134,8 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 	switch {
 	case errors.As(err, &rej):
 		s.writePasswordRejection(w, r, "setup", rej)
+	case isHashBusy(err):
+		writeHashBusy(w, r)
 	case errors.Is(err, setupcode.ErrExpired):
 		logger.WarnContext(r.Context(), "Setup complete attempted with an expired code", "client_ip", clientIP,
 			"event", "auth.setup.code_expired")
@@ -159,7 +161,7 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 // returned, so the code is spent only when the admin really exists. The user
 // store write comes first and is idempotent (create, or reset an existing
 // admin), so a config save that fails can be retried with the same code.
-func (s *Server) claimAdmin(ctx context.Context, password string) error {
+func (s *Server) claimAdmin(ctx context.Context, client, password string) error {
 	if !s.setupRequired() {
 		return errAlreadyClaimed
 	}
@@ -170,7 +172,7 @@ func (s *Server) claimAdmin(ctx context.Context, password string) error {
 	if err := s.checkPassword(ctx, username, password); err != nil {
 		return err
 	}
-	hash, err := fndpw.Hash(password)
+	hash, err := s.hashPassword(ctx, client, password)
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}

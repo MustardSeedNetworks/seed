@@ -50,6 +50,7 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies *TrustedPro
 		cfg.Auth.DefaultPasswordHash,
 	)
 	s.csrf = csrf.NewManager()
+	s.hashGuard = newHashGuard()
 	dataDir := paths.Resolve(paths.ModeAuto).DataDir
 	codes, err := newSetupCodes(dataDir)
 	if err != nil {

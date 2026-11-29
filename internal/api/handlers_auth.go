@@ -156,7 +156,16 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// enrolled. If it is, hand back an MFA-pending token instead of
 	// the real access token — the client must then post the TOTP code
 	// to /api/v1/auth/login/totp to complete the login.
-	if err := s.authManager().VerifyPasswordOnly(r.Context(), req.Username, req.Password); err != nil {
+	// The Argon2 check runs under the same hashing caps as setup and
+	// recovery, before any username is looked at.
+	verifyErr := s.hashGuard.Hash(r.Context(), clientIP, func() error {
+		return s.authManager().VerifyPasswordOnly(r.Context(), req.Username, req.Password)
+	})
+	if isHashBusy(verifyErr) {
+		writeHashBusy(w, r)
+		return
+	}
+	if verifyErr != nil {
 		s.handleLoginFailure(w, logger, localizer, s.knownAccount(r.Context(), req.Username), clientIP)
 		return
 	}

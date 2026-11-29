@@ -18,6 +18,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/foundation/pkg/lockout"
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
 	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
@@ -153,6 +154,7 @@ type Server struct {
 	authMgr    *auth.Manager
 	csrf       *csrf.Manager
 	setupCodes *setupcode.Manager // nil when its directory could not be prepared
+	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
 	recovery   *auth.RecoveryTokenManager
 	oauthMgr   *oauth.Manager
 	proxies    *TrustedProxies
