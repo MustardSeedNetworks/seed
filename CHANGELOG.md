@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.289.0](https://github.com/MustardSeedNetworks/seed/compare/v0.288.2...v0.289.0) (2026-11-29)
+
+
+### Features
+
+* **auth:** claim first run with the shared setup code ([#3933](https://github.com/MustardSeedNetworks/seed/issues/3933)) ([13e73f2](https://github.com/MustardSeedNetworks/seed/commit/13e73f23790746f9451ffa35dc4b7779ad36c0d9))
+* **auth:** recover with the shared recovery token, revoke refresh on logout ([#3935](https://github.com/MustardSeedNetworks/seed/issues/3935)) ([fc75d4f](https://github.com/MustardSeedNetworks/seed/commit/fc75d4fc928e8b9e85fa4ea43087109dfaf8d0e5))
+
 ## [0.288.2](https://github.com/MustardSeedNetworks/seed/compare/v0.288.1...v0.288.2) (2026-11-29)
 
 
