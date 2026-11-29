@@ -131,7 +131,10 @@ func mustNewServer(deps api.Deps) *api.Server {
 
 // initializeDatabase opens and configures the SQLite database.
 func initializeDatabase(cfg *config.Config) *app.Persistence {
-	dbPath := databasePath(cfg)
+	dbPath := cfg.Database.Path
+	if dbPath == "" {
+		dbPath = filepath.FromSlash(paths.DefaultDatabaseFile)
+	}
 
 	db, err := database.OpenWithAutoRebuild(dbPath)
 	if err != nil {
@@ -528,8 +531,8 @@ func printSetupBanner(w io.Writer, port int) {
 ║                                                                  ║
 ║    %s://localhost:%-42d ║
 ║                                                                  ║
-║  The wizard first asks for the one-time setup token Seed         ║
-║  writes to .setup-token in its data directory; the startup       ║
+║  The wizard first asks for the one-time setup code Seed          ║
+║  writes to setup/setup-code in its data directory; the startup   ║
 ║  log names the file. Then set your admin password.               ║
 ║                                                                  ║
 ╚══════════════════════════════════════════════════════════════════╝

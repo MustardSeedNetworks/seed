@@ -69,3 +69,26 @@ func assertRetiredOnDisk(t *testing.T, path, original string, retired bool) {
 		t.Error(`"seed" still logs in after retirement`)
 	}
 }
+
+// The service load path retires the old default and persists setup mode.
+func TestServiceConfigLoadRetiresLegacyDefault(t *testing.T) {
+	legacy, err := fndpw.Hash("seed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(privateTempDir(t), "seed.json")
+	cfg := config.DefaultConfig()
+	cfg.Auth.DefaultPasswordHash = legacy
+	cfg.Auth.JWTSecret = auth.GenerateJWTSecret()
+	if err = cfg.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := loadAndConfigureConfigForService(path, testDirOptions(t))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !auth.IsDefaultPasswordHash(loaded.Auth.DefaultPasswordHash) {
+		t.Error("loaded config is not in setup mode")
+	}
+	assertRetiredOnDisk(t, path, legacy, true)
+}

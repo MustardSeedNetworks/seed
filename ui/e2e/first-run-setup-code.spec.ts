@@ -51,6 +51,22 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
     await route.fulfill({ json: { status: 'success' } });
   });
 
+  // The EoX question reads as unanswered on a fresh install.
+  await page.route(/\/api\/v1\/lifecycle\/feed$/, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: {
+            choice: 'unanswered',
+            endpoint: '',
+            tokenUrl: '',
+            clientId: '',
+            hasClientSecret: false,
+            fetched: 0,
+          },
+        })
+      : route.continue(),
+  );
+
   await page.goto('/');
   await expect(page.getByText(CODE_FILE)).toBeVisible();
 

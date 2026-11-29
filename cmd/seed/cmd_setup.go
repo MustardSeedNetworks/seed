@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -20,7 +21,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
-	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 // errAlreadySetUp refuses headless setup on a claimed install. Setup is for
@@ -58,6 +58,7 @@ password. Run it while seed serve is stopped.`,
 	setupCmd.Flags().Bool("generate-password", false, "Generate a random password and print it once")
 	setupCmd.Flags().Bool("password-stdin", false, "Read the password from the first line of standard input")
 	setupCmd.Flags().Bool("json", false, "Output the result as JSON")
+	addWorkDirFlag(setupCmd)
 	setupCmd.MarkFlagsMutuallyExclusive("generate-password", "password-stdin")
 	setupCmd.MarkFlagsOneRequired("generate-password", "password-stdin")
 	state.rootCmd.AddCommand(setupCmd)
@@ -123,8 +124,13 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
 	if err != nil {
 		return err
 	}
-	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto)
-	creds, err := setupHeadless(cmd.Context(), configPath, generate, cmd.InOrStdin())
+	// The database is resolved the way the daemon resolves it (relative to
+	// its working directory), so the admin lands in the file serve opens.
+	l, err := resolveLayout(state, cmd)
+	if err != nil {
+		return err
+	}
+	creds, err := setupHeadless(cmd.Context(), l.ConfigPath, l.DBPath, generate, cmd.InOrStdin())
 	if err != nil {
 		if errors.Is(err, errAlreadySetUp) {
 			return withExitCode(exitRefused, err)
@@ -140,7 +146,9 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
 // kept database, the existing admin is reset with its factors cleared); and
 // only then is the config hash written, the write that marks the install
 // claimed.
-func setupHeadless(ctx context.Context, configPath string, generate bool, stdin io.Reader) (setupCredentials, error) {
+func setupHeadless(
+	ctx context.Context, configPath, dbPath string, generate bool, stdin io.Reader,
+) (setupCredentials, error) {
 	lock, err := instance.Acquire(lockDir(configPath))
 	if err != nil {
 		if held, ok := errors.AsType[*instance.HeldError](err); ok {
@@ -153,6 +161,9 @@ func setupHeadless(ctx context.Context, configPath string, generate bool, stdin 
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		return setupCredentials{}, fmt.Errorf("loading config: %w", err)
+	}
+	if _, err = retireLegacyDefault(cfg, func() error { return cfg.Save(configPath) }); err != nil {
+		return setupCredentials{}, err
 	}
 	if !auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash) {
 		return setupCredentials{}, errAlreadySetUp
@@ -170,7 +181,7 @@ func setupHeadless(ctx context.Context, configPath string, generate bool, stdin 
 	if err != nil {
 		return setupCredentials{}, fmt.Errorf("hashing password: %w", err)
 	}
-	if err = storeSetupAdmin(ctx, databasePath(cfg), creds.Username, hash); err != nil {
+	if err = storeSetupAdmin(ctx, dbPath, creds.Username, hash); err != nil {
 		return setupCredentials{}, err
 	}
 
@@ -199,8 +210,14 @@ func readSetupPassword(generate bool, stdin io.Reader) (string, error) {
 
 // storeSetupAdmin writes the admin to the user store the daemon will open:
 // create it, or reset an existing admin's password and clear its factors and
-// sessions in one transaction.
+// sessions in one transaction. With no database file yet it writes nothing:
+// the daemon creates the admin from the config on its first start, and the
+// CLI does not create a database the service account might not be able to
+// open.
 func storeSetupAdmin(ctx context.Context, dbPath, username, hash string) error {
+	if _, err := os.Stat(dbPath); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	db, err := database.Open(dbPath)
 	if err != nil {
 		return fmt.Errorf("opening database %s: %w", dbPath, err)
@@ -215,12 +232,4 @@ func storeSetupAdmin(ctx context.Context, dbPath, username, hash string) error {
 		return fmt.Errorf("storing admin %s: %w", username, err)
 	}
 	return nil
-}
-
-// databasePath is the SQLite file seed serve opens for cfg.
-func databasePath(cfg *config.Config) string {
-	if cfg.Database.Path != "" {
-		return cfg.Database.Path
-	}
-	return filepath.FromSlash(paths.DefaultDatabaseFile)
 }

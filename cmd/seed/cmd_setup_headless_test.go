@@ -34,11 +34,20 @@ func headlessInstall(t *testing.T, hash string) (string, string) {
 	if err := cfg.Save(configPath); err != nil {
 		t.Fatal(err)
 	}
+	db, err := database.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
 	return configPath, dbPath
 }
 
 func TestSetupHeadless(t *testing.T) {
 	claimed, err := fndpw.Hash("an existing operator passphrase here")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := fndpw.Hash("seed")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,11 +68,12 @@ func TestSetupHeadless(t *testing.T) {
 		},
 		{name: "empty stdin is refused", hash: "", stdin: "", wantErr: nil},
 		{name: "claimed install is refused", hash: claimed, generate: true, wantErr: errAlreadySetUp},
+		{name: "old default password counts as unclaimed", hash: legacy, generate: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			configPath, dbPath := headlessInstall(t, tt.hash)
-			creds, setupErr := setupHeadless(t.Context(), configPath, tt.generate, strings.NewReader(tt.stdin))
+			creds, setupErr := setupHeadless(t.Context(), configPath, dbPath, tt.generate, strings.NewReader(tt.stdin))
 			cfg, loadErr := config.Load(configPath)
 			if loadErr != nil {
 				t.Fatal(loadErr)
@@ -137,7 +147,7 @@ func TestSetupHeadlessResetsAnExistingAdmin(t *testing.T) {
 	}
 	_ = db.Close()
 
-	if _, err = setupHeadless(ctx, configPath, false, strings.NewReader(headlessPassphrase)); err != nil {
+	if _, err = setupHeadless(ctx, configPath, dbPath, false, strings.NewReader(headlessPassphrase)); err != nil {
 		t.Fatalf("setupHeadless: %v", err)
 	}
 
@@ -157,15 +167,35 @@ func TestSetupHeadlessResetsAnExistingAdmin(t *testing.T) {
 // The instance lock is held for the write, so setup refuses while a daemon
 // (or another setup) holds it.
 func TestSetupHeadlessRefusesWhileLocked(t *testing.T) {
-	configPath, _ := headlessInstall(t, "")
+	configPath, dbPath := headlessInstall(t, "")
 	lock, err := instance.Acquire(filepath.Dir(configPath))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = lock.Release() })
 
-	_, err = setupHeadless(t.Context(), configPath, true, os.Stdin)
+	_, err = setupHeadless(t.Context(), configPath, dbPath, true, os.Stdin)
 	if _, held := errors.AsType[*instance.HeldError](err); !held || exitCodeFor(err) != exitRefused {
 		t.Fatalf("err = %v (exit %d), want a refused HeldError", err, exitCodeFor(err))
+	}
+}
+
+// With no database yet, headless setup writes only the config and leaves the
+// database for the daemon to create; it never creates one itself.
+func TestSetupHeadlessLeavesAMissingDatabaseToTheDaemon(t *testing.T) {
+	configPath, _ := headlessInstall(t, "")
+	missing := filepath.Join(t.TempDir(), "not-yet.db")
+	if _, err := setupHeadless(t.Context(), configPath, missing, true, os.Stdin); err != nil {
+		t.Fatalf("setupHeadless: %v", err)
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Errorf("setup created the database: %v", err)
+	}
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash) {
+		t.Error("config still unclaimed")
 	}
 }
