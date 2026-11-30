@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/api"
 )
 
@@ -142,7 +144,7 @@ func TestDecodeJSONStrict_ResponseIsValidJSON(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil {
 		t.Fatalf("error response is not valid JSON: %v\n  body: %s", err, w.Body.String())
 	}
-	if envelope["code"] != api.ErrCodeValidation {
-		t.Errorf("expected code=%s, got %v", api.ErrCodeValidation, envelope["code"])
+	if envelope["code"] != apierr.InvalidInput {
+		t.Errorf("expected code=%s, got %v", apierr.InvalidInput, envelope["code"])
 	}
 }

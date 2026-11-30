@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 )
 
 // TestDHCPLeaseRejectsAnUnknownInterface pins that a name this host does not
@@ -25,12 +27,12 @@ func TestDHCPLeaseRejectsAnUnknownInterface(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("status %d, want 400", rec.Code)
 	}
-	var resp ErrorResponse
+	var resp apierr.Body
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("error body is not JSON: %v", err)
 	}
-	if resp.Error != "Interface not found" {
-		t.Errorf("error message = %q, want %q", resp.Error, "Interface not found")
+	if resp.Message != "Interface not found" {
+		t.Errorf("error message = %q, want %q", resp.Message, "Interface not found")
 	}
 }
 

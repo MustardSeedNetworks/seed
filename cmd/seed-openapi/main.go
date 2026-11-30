@@ -30,6 +30,7 @@ import (
 	"github.com/invopop/jsonschema"
 	"gopkg.in/yaml.v3"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route/openapi"
 
@@ -261,7 +262,7 @@ func checkRefs(doc []byte) error {
 	return fmt.Errorf("references name no component schema: %s", strings.Join(dangling, ", "))
 }
 
-// errorSchema renders api.ErrorResponse — the envelope every writeError call
+// errorSchema renders apierr.Body — the fleet error shape every writeErr call
 // and every Registrar refusal produces — reflected from the Go type so the
 // document cannot describe fields the daemon does not send.
 func errorSchema() (map[string]any, error) {
@@ -272,7 +273,7 @@ func errorSchema() (map[string]any, error) {
 	}
 	// Round-trip through JSON so yaml.Marshal walks plain maps rather than the
 	// reflector's ordered-map types.
-	data, err := json.Marshal(reflector.Reflect(&api.ErrorResponse{}))
+	data, err := json.Marshal(reflector.Reflect(&apierr.Body{}))
 	if err != nil {
 		return nil, fmt.Errorf("marshalling the error schema: %w", err)
 	}

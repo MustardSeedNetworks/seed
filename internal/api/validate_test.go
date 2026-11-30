@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 )
@@ -58,8 +60,8 @@ func TestValidateStruct_MissingRequired(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
 		t.Fatalf("error response not valid JSON: %v", err)
 	}
-	if env["code"] != api.ErrCodeValidation {
-		t.Errorf("expected code=%s, got %v", api.ErrCodeValidation, env["code"])
+	if env["code"] != apierr.InvalidInput {
+		t.Errorf("expected code=%s, got %v", apierr.InvalidInput, env["code"])
 	}
 	if !strings.Contains(env["details"].(string), "name") {
 		t.Errorf("details should mention `name`: %v", env["details"])

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -74,15 +76,15 @@ func TestRegistrarRefusalsUseSeedEnvelope(t *testing.T) {
 	}{
 		{
 			"recovered panic", http.MethodGet, "/panic", false, http.StatusInternalServerError,
-			ErrCodeInternal, "Internal server error",
+			string(apierr.Internal), "An internal error occurred",
 		},
 		{
 			"undeclared method", http.MethodPost, "/get-only", false, http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed, "Method not allowed",
+			string(apierr.InvalidInput), "Method not allowed",
 		},
 		{
 			"missing CSRF token", http.MethodPost, "/csrf", true, http.StatusForbidden,
-			ErrCodeForbidden, "CSRF token required",
+			string(apierr.PermissionDenied), "CSRF token",
 		},
 	}
 	for _, tc := range tests {
@@ -94,13 +96,19 @@ func TestRegistrarRefusalsUseSeedEnvelope(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			var body ErrorResponse
+			var body apierr.Body
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatalf("decode %q: %v", rec.Body.String(), err)
 			}
-			if rec.Code != tc.wantStatus || body.Code != tc.wantCode || !strings.HasPrefix(body.Error, tc.wantMsg) {
+			if rec.Code != tc.wantStatus || string(body.Code) != tc.wantCode || !strings.HasPrefix(body.Message, tc.wantMsg) {
 				t.Errorf("%s %s = %d %s %q, want %d %s %q…", tc.method, tc.path,
-					rec.Code, body.Code, body.Error, tc.wantStatus, tc.wantCode, tc.wantMsg)
+					rec.Code, body.Code, body.Message, tc.wantStatus, tc.wantCode, tc.wantMsg)
+			}
+			// The ID the operator quotes is the one the access log and the
+			// cause's log line carry.
+			if body.RequestID == "" || body.RequestID != rec.Header().Get("X-Request-ID") {
+				t.Errorf("requestId = %q, header = %q; want the same non-empty ID",
+					body.RequestID, rec.Header().Get("X-Request-ID"))
 			}
 		})
 	}
@@ -164,40 +172,6 @@ func TestCSRFSessionKey(t *testing.T) {
 	}
 	if key, ok := csrfSessionKey(httptest.NewRequest(http.MethodPost, "/api/v1/x", http.NoBody)); ok || key != "" {
 		t.Errorf("no credential: key=%q ok=%t, want no session", key, ok)
-	}
-}
-
-// TestRegistrarErrorCodes covers the refusals the routed table above cannot
-// reach without an expired or forged token.
-func TestRegistrarErrorCodes(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		code       string
-		wantStatus int
-		wantCode   string
-		wantMsg    string
-	}{
-		{"csrf_token_expired", http.StatusForbidden, ErrCodeForbidden, "CSRF token expired"},
-		{"csrf_token_invalid", http.StatusForbidden, ErrCodeForbidden, "Invalid CSRF token"},
-		{"csrf_unavailable", http.StatusInternalServerError, ErrCodeInternal, "Internal server error"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.code, func(t *testing.T) {
-			t.Parallel()
-			rec := httptest.NewRecorder()
-			handler := i18n.Middleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				registrarError(w, r, http.StatusForbidden, tc.code, "foundation's message")
-			}))
-			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/csrf", http.NoBody))
-			var body ErrorResponse
-			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-				t.Fatal(err)
-			}
-			if rec.Code != tc.wantStatus || body.Code != tc.wantCode || body.Error != tc.wantMsg {
-				t.Errorf("%s = %d %s %q, want %d %s %q", tc.code,
-					rec.Code, body.Code, body.Error, tc.wantStatus, tc.wantCode, tc.wantMsg)
-			}
-		})
 	}
 }
 

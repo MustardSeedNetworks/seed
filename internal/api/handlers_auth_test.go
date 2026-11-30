@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -287,14 +289,14 @@ func TestHandleSetupCompleteSaveFailure(t *testing.T) {
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500 (body %s)", w.Code, w.Body.String())
 	}
-	var resp api.ErrorResponse
+	var resp apierr.Body
 	dec := json.NewDecoder(w.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if resp.Code != api.ErrCodeInternal || resp.Error == "" {
-		t.Errorf("error body = %+v, want code %s and a message", resp, api.ErrCodeInternal)
+	if resp.Code != apierr.Internal || resp.Message == "" {
+		t.Errorf("error body = %+v, want code %s and a message", resp, apierr.Internal)
 	}
 }
 
