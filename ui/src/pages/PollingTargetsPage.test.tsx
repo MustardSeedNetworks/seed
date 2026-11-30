@@ -103,7 +103,7 @@ describe('PollingTargetsPage — list + detail', () => {
   it('shows the selected target detail, including its collector chain', async () => {
     await userEvent.click(screen.getByTestId('target-row-healthy'));
 
-    expect(screen.getByText('Selected target')).toBeTruthy();
+    expect(screen.getByText('Selected device')).toBeTruthy();
     expect(screen.getByText('sys_info')).toBeTruthy();
     expect(screen.getByText('if_table')).toBeTruthy();
   });
@@ -137,7 +137,7 @@ describe('PollingTargetsPage — list + detail', () => {
     await userEvent.click(screen.getByTestId('target-delete'));
 
     const dialog = await screen.findByTestId('confirm-dialog');
-    expect(dialog).toHaveTextContent('Delete polling target "acc-sw-12"?');
+    expect(dialog).toHaveTextContent('Delete device "acc-sw-12"?');
     expect(mockRemove).not.toHaveBeenCalled();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -195,7 +195,7 @@ describe('PollingTargetsPage — viewer gating', () => {
     renderAs('viewer');
     await userEvent.click(screen.getByTestId('target-row-healthy'));
 
-    expect(screen.getByText('Selected target')).toBeTruthy();
+    expect(screen.getByText('Selected device')).toBeTruthy();
     expect(screen.getByText('sys_info')).toBeTruthy();
   });
 

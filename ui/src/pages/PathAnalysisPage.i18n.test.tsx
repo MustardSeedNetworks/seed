@@ -42,31 +42,39 @@ vi.mock('../hooks/useEngineScan', () => ({
   }),
 }));
 vi.mock('../hooks/useEnginePhase', () => ({ useEnginePhase: () => ({ phase: '' }) }));
+vi.mock('../hooks/usePacketCapture', () => ({
+  usePacketCapture: () => ({ state: { phase: 'idle' }, start: vi.fn(), stop: vi.fn() }),
+}));
 vi.mock('../hooks/useNetworkDiscoveryAutoScan', () => ({
   useNetworkDiscoveryAutoScan: () => ({ handleDeepScan: vi.fn() }),
 }));
 
-const context = {
-  loading: false,
-  isWifi: false,
-  cards: { gateway: { gateway: '192.0.2.1' }, dns: { servers: ['192.0.2.53'] }, wifi: null },
-  cardSettings: { networkDiscovery: { enabled: true } },
-  networkDiscovery: null,
-  scanError: false,
-  triggerDeviceScan: vi.fn(),
-  registerTraceHopHandler: vi.fn(() => () => undefined),
-  registerPathMonitorHandler: vi.fn(() => () => undefined),
-} as unknown as AppContextValue;
+function context(overrides: Record<string, unknown> = {}): AppContextValue {
+  return {
+    loading: false,
+    isWifi: false,
+    currentInterface: 'en0',
+    cards: { gateway: { gateway: '192.0.2.1' }, dns: { servers: ['192.0.2.53'] }, wifi: null },
+    cardSettings: { networkDiscovery: { enabled: true } },
+    networkDiscovery: null,
+    scanError: false,
+    triggerDeviceScan: vi.fn(),
+    registerTraceHopHandler: vi.fn(() => () => undefined),
+    registerPathMonitorHandler: vi.fn(() => () => undefined),
+    openSettings: vi.fn(),
+    ...overrides,
+  } as unknown as AppContextValue;
+}
 
 const { PathAnalysisPage } = await import('./PathAnalysisPage');
 
-async function renderIn(language: string): Promise<void> {
+async function renderIn(language: string, ctx: AppContextValue = context()): Promise<void> {
   await i18n.changeLanguage(language);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <ProfileProvider>
-        <AppContext.Provider value={context}>
+        <AppContext.Provider value={ctx}>
           <PathAnalysisPage />
         </AppContext.Provider>
       </ProfileProvider>
@@ -82,6 +90,37 @@ beforeEach(() => {
 afterEach(async () => {
   vi.clearAllMocks();
   await i18n.changeLanguage('en');
+});
+
+// Discovery and packet capture moved here from Connectivity (2026-11-30).
+// Neither is a Pro feature, so they render outside the path-analysis gate:
+// the last time discovery's only mount sat behind it, an install that had
+// scanned correctly showed the operator nothing (#2674).
+describe('PathAnalysisPage — discovery and capture', () => {
+  it('shows both on a tier without path analysis, beside the pitch', async () => {
+    await renderIn('en');
+
+    expect(screen.getByTestId('gated-preview')).toBeVisible();
+    expect(screen.getByTestId('discovery-scan-button')).toBeVisible();
+    expect(screen.getByTestId('discovery-empty-discovering')).toBeVisible();
+    expect(screen.getByText('Packet capture')).toBeVisible();
+  });
+
+  it('shows discovery on a wireless interface too', async () => {
+    await renderIn('en', context({ isWifi: true }));
+
+    expect(screen.getByTestId('discovery-scan-button')).toBeVisible();
+  });
+
+  it('says discovery is off here rather than reporting an empty network', async () => {
+    await renderIn(
+      'en',
+      context({ cardSettings: { networkDiscovery: { enabled: false, autoRunOnLink: false } } }),
+    );
+
+    expect(screen.getByTestId('discovery-empty-off')).toBeVisible();
+    expect(screen.getByTestId('discovery-open-options')).toBeVisible();
+  });
 });
 
 describe('PathAnalysisPage — real locale copy', () => {

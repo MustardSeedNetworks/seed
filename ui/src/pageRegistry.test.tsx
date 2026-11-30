@@ -29,18 +29,18 @@ describe('page registry translations', () => {
     unmount();
   });
 
-  // This used to assert that `/network` was the one page with an eyebrow and
-  // that the eyebrow read "Diagnostics" — which is precisely the defect #2645
-  // reports, since the rail files `/network` under Live Telemetry. The eyebrow
-  // is no longer authored per page: it is the label of the group the page
-  // declares, so every page has one and none can contradict the rail.
+  // This used to assert that `/network` was the one page with a hand-written
+  // eyebrow, naming a group the rail did not file it under — precisely the
+  // defect #2645 reports. The eyebrow is no longer authored per page: it is
+  // the label of the group the page declares, so every page has one and none
+  // can contradict the rail.
   it('gives every page its declared group label as the eyebrow', () => {
     const { result } = renderHook(() => usePages());
 
     expect(result.current.every((page) => page.eyebrow.length > 0)).toBe(true);
     const network = result.current.find((page) => page.path === '/network');
-    expect(network?.group).toBe('liveTelemetry');
-    expect(network?.eyebrow).toBe('Live Telemetry');
+    expect(network?.group).toBe('thisDevice');
+    expect(network?.eyebrow).toBe('This device');
   });
 });
 
@@ -76,7 +76,7 @@ describe('rail <-> header label agreement', () => {
     expect(byPath.get('/topology')).toBe('Topología');
     // Wi-Fi is a standard term and reads the same in every locale.
     expect(byPath.get('/wifi')).toBe('Wi-Fi');
-    expect(rail[0]?.label).toBe('Telemetría en vivo');
+    expect(rail[0]?.label).toBe('Resumen');
   });
 });
 

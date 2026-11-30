@@ -26,23 +26,19 @@ describe('navGroups <-> pageRegistry parity', () => {
   });
 
   // The grouping is declared once, on the page (pageRegistry's `group`), and
-  // the rail must file the route under that same heading. Before #2645 the two
-  // disagreed silently: `/network` sat under Live Telemetry in the rail while
-  // its page printed an eyebrow of "Diagnostics". The eyebrow is now the
-  // group's own label, so this assertion is what keeps the rail honest —
-  // without it, moving a route between rail groups would leave its eyebrow
-  // (and so its page) claiming the old one.
+  // the rail must file the route under that same group. Before #2645 the two
+  // disagreed silently: `/network` sat under one rail heading while its page
+  // printed the kicker of another. The kicker is now the group's own label, so
+  // this assertion is what keeps the rail honest.
   it('files every route under the group its page declares', () => {
-    const groupLabels = renderHook(() => useTranslation('pages')).result.current.t;
     const mismatched = navGroups.flatMap((group) =>
       group.items
         .map((item) => {
           const page = pages.find((candidate) => candidate.path === item.path);
           if (!page) return undefined;
-          const declared = groupLabels(`groups.${page.group}`);
-          return group.label === declared
+          return group.group === page.group
             ? undefined
-            : `${item.path}: rail says "${group.label}", page declares "${declared}"`;
+            : `${item.path}: rail says "${group.group}", page declares "${page.group}"`;
         })
         .filter((entry): entry is string => entry !== undefined),
     );
@@ -58,5 +54,64 @@ describe('navGroups <-> pageRegistry parity', () => {
     for (const page of pages) {
       expect(page.eyebrow, `${page.path} eyebrow`).toBe(groupLabels(`groups.${page.group}`));
     }
+  });
+
+  it('labels each rail group with the same string the kicker uses', () => {
+    const groupLabels = renderHook(() => useTranslation('pages')).result.current.t;
+    for (const group of navGroups) {
+      expect(group.label, group.group).toBe(groupLabels(`groups.${group.group}`));
+    }
+  });
+});
+
+// The owner-approved rail (2026-11-30): the event feed sits up top, what this
+// box sees comes before the tests it runs, the NMS half splits into the
+// devices Seed polls and what it monitors across them, and Logs is last.
+describe('rail layout', () => {
+  const navGroups = renderHook(() => useNavGroups()).result.current;
+
+  it('orders groups and routes as approved', () => {
+    expect(navGroups.map((group) => [group.group, group.items.map((item) => item.path)])).toEqual([
+      ['overview', ['/dashboard', '/alerts']],
+      ['thisDevice', ['/link', '/network', '/wifi']],
+      ['tests', ['/path', '/performance', '/security']],
+      ['devices', ['/polling-targets', '/device-configs', '/lifecycle']],
+      ['networkMonitoring', ['/topology', '/interfaces', '/flows', '/ip-sla', '/ipam']],
+      ['reports', ['/reports']],
+      ['system', ['/logs']],
+    ]);
+  });
+
+  it('names the groups and the renamed routes', () => {
+    expect(navGroups.map((group) => group.label)).toEqual([
+      'Overview',
+      'This device',
+      'Tests',
+      'Devices',
+      'Network monitoring',
+      'Results & reports',
+      'System',
+    ]);
+    const label = new Map(
+      navGroups.flatMap((group) => group.items.map((item) => [item.path, item.label] as const)),
+    );
+    expect(label.get('/network')).toBe('Connectivity');
+    expect(label.get('/path')).toBe('Discover & Trace');
+    expect(label.get('/polling-targets')).toBe('Devices');
+    expect(label.get('/ipam')).toBe('IP address usage');
+    expect(label.get('/logs')).toBe('Logs');
+  });
+
+  // A heading over a single item repeats the item; Reports goes without one.
+  // System keeps its heading: it anchors Logs above the rail footer.
+  it('drops the heading only over the lone Reports item', () => {
+    expect(navGroups.filter((group) => group.hideHeading).map((group) => group.group)).toEqual([
+      'reports',
+    ]);
+  });
+
+  it('no longer routes device groups on their own page', () => {
+    const paths = navGroups.flatMap((group) => group.items.map((item) => item.path));
+    expect(paths).not.toContain('/device-groups');
   });
 });

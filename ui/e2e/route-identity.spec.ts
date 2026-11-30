@@ -2,8 +2,8 @@
  * route-identity.spec.ts — a route names itself the same way everywhere.
  *
  * Navigation labels used to be defined in three places and disagree (#2645):
- * the locale file gave `/network` an eyebrow of "Diagnostics" while the rail
- * filed it under Live Telemetry; `Breadcrumbs.tsx` hard-coded a label map that
+ * the locale file gave `/network` an eyebrow naming one group while the rail
+ * filed it under another; `Breadcrumbs.tsx` hard-coded a label map that
  * knew nine of the eleven routes, so `/polling-targets` fell through to a
  * de-slugged segment and read "Polling Targets" over an H1 of "Polling
  * targets"; and `document.title` was never set per route at all, so every tab,
@@ -26,25 +26,25 @@ import { AUTH_STORAGE_STATE, disableAnimations, sidebarSettingsButton } from './
  * map was missing are exactly the ones worth asserting.
  */
 const PAGES = [
-  { path: '/link', label: 'Link' },
-  { path: '/network', label: 'Network' },
-  { path: '/path', label: 'Path Analysis' },
-  { path: '/wifi', label: 'Wi-Fi' },
-  { path: '/security', label: 'Security' },
-  { path: '/performance', label: 'Performance' },
-  { path: '/reports', label: 'Reports' },
-  { path: '/logs', label: 'Logs' },
-  { path: '/polling-targets', label: 'Polling targets' },
-  { path: '/device-groups', label: 'Device groups' },
-  { path: '/ipam', label: 'IP addresses' },
-  { path: '/lifecycle', label: 'Hardware lifecycle' },
-  { path: '/ip-sla', label: 'IP SLA' },
-  { path: '/topology', label: 'Topology' },
-  { path: '/interfaces', label: 'Interfaces' },
-  { path: '/device-configs', label: 'Device configs' },
-  { path: '/flows', label: 'Flows' },
-  { path: '/alerts', label: 'Alerts' },
-  { path: '/dashboard', label: 'Dashboard' },
+  { path: '/dashboard', label: 'Dashboard', group: 'Overview' },
+  { path: '/alerts', label: 'Alerts', group: 'Overview' },
+  { path: '/link', label: 'Link', group: 'This device' },
+  { path: '/network', label: 'Connectivity', group: 'This device' },
+  { path: '/wifi', label: 'Wi-Fi', group: 'This device' },
+  { path: '/path', label: 'Discover & Trace', group: 'Tests' },
+  { path: '/performance', label: 'Performance', group: 'Tests' },
+  { path: '/security', label: 'Security', group: 'Tests' },
+  // The group shares the page's name, so the crumb is not repeated.
+  { path: '/polling-targets', label: 'Devices', group: null },
+  { path: '/device-configs', label: 'Device configs', group: 'Devices' },
+  { path: '/lifecycle', label: 'Hardware lifecycle', group: 'Devices' },
+  { path: '/topology', label: 'Topology', group: 'Network monitoring' },
+  { path: '/interfaces', label: 'Interfaces', group: 'Network monitoring' },
+  { path: '/flows', label: 'Flows', group: 'Network monitoring' },
+  { path: '/ip-sla', label: 'IP SLA', group: 'Network monitoring' },
+  { path: '/ipam', label: 'IP address usage', group: 'Network monitoring' },
+  { path: '/reports', label: 'Reports', group: 'Results & reports' },
+  { path: '/logs', label: 'Logs', group: 'System' },
 ];
 
 test.use({ storageState: AUTH_STORAGE_STATE });
@@ -69,7 +69,7 @@ test.describe('a route names itself the same way everywhere', () => {
   // running between them; it restores the empty identity when it is done.
   test.describe.configure({ mode: 'serial' });
 
-  for (const { path, label } of PAGES) {
+  for (const { path, label, group } of PAGES) {
     test(`${path} titles the tab and the breadcrumb with its own label`, async ({ page }) => {
       await disableAnimations(page);
       await page.goto(path, { waitUntil: 'domcontentloaded' });
@@ -83,10 +83,17 @@ test.describe('a route names itself the same way everywhere', () => {
 
       // The breadcrumb's last crumb is the current page, and it has to be the
       // same string as the label — not a de-slugged URL segment.
-      const crumb = page.getByRole('navigation', { name: 'Breadcrumb' }).getByText(label, {
-        exact: true,
-      });
-      await expect(crumb).toBeVisible();
+      const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+      await expect(crumbs.getByRole('listitem')).toHaveText(
+        group === null ? ['Home', label] : ['Home', group, label],
+      );
+      await expect(crumbs.getByText(label, { exact: true })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      // The kicker over the title and the middle crumb are the same string:
+      // the rail group the route sits under.
+      await expect(page.getByTestId('page-header-eyebrow')).toHaveText(group ?? label);
     });
   }
 
@@ -115,7 +122,7 @@ test.describe('a route names itself the same way everywhere', () => {
       // route reads it back from the server.
       await page.goto('/network', { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('page-header-title')).toBeVisible({ timeout: 20000 });
-      await expect(page).toHaveTitle('Network · Seed');
+      await expect(page).toHaveTitle('Connectivity · Seed');
       await expect(page.getByTestId('rail-device-name')).toHaveText('seed-idf-3b');
       const settings = await page.request.get('/api/v1/settings');
       expect(await settings.json()).toMatchObject({
@@ -139,14 +146,14 @@ test.describe('a route names itself the same way everywhere', () => {
   test('the eyebrow over the title is the rail group the route sits in', async ({ page }) => {
     await disableAnimations(page);
 
-    // /network is the case #2645 names: its eyebrow read "Diagnostics" while
-    // the rail filed it under Live Telemetry.
+    // /network is the case #2645 names: its eyebrow named one group while
+    // the rail filed it under another.
     await page.goto('/network', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('page-header-title')).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId('page-header-eyebrow')).toHaveText('Live Telemetry');
+    await expect(page.getByTestId('page-header-eyebrow')).toHaveText('This device');
 
-    await page.goto('/wifi', { waitUntil: 'domcontentloaded' });
+    await page.goto('/path', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('page-header-title')).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId('page-header-eyebrow')).toHaveText('Diagnostics');
+    await expect(page.getByTestId('page-header-eyebrow')).toHaveText('Tests');
   });
 });

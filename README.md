@@ -97,7 +97,7 @@ credential in the vault. First-run setup offers to store one read community
 after the admin password is set — the field is empty, no community is
 suggested, and skipping it leaves the vault as it was. `seed platform` prints
 the same list for the machine it runs on, and the interval is a slider in
-Settings → Discovery.
+Settings → Network & Discovery.
 
 ### Install + run
 

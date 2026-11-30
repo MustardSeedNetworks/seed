@@ -16,7 +16,7 @@
     "cable": "Cable Test",
     "wifi": "Wi-Fi Status",
     "wifiTroubleshooting": "Wi-Fi Troubleshooting",
-    "network": "Network & DHCP",
+    "network": "Connectivity",
     "gateway": "Gateway",
     "dns": "DNS Tests",
     "performance": "Performance Tests",
@@ -28,13 +28,13 @@
     "troubleshooting": "Troubleshooting",
     "howTo": "How-To Guides",
     "glossary": "Glossary",
-    "path": "Path Analysis",
+    "path": "Discover & Trace",
     "reports": "Reports",
     "logs": "Logs",
     "alerts": "Alerts",
-    "pollingTargets": "Polling Targets",
+    "pollingTargets": "Devices",
     "deviceGroups": "Device Groups",
-    "ipam": "IP Addresses",
+    "ipam": "IP Address Usage",
     "lifecycle": "Hardware Lifecycle",
     "ipSla": "IP SLA",
     "topology": "Topology",
@@ -579,7 +579,7 @@
       }
     },
     "path": {
-      "description": "Trace the route to a destination and inspect devices discovered on the local network. Missing replies are not proof that every intermediate device is offline.",
+      "description": "Find the devices on this segment, capture packets on an interface, and trace the route to a destination. Discovery and packet capture work on every tier; the trace tools need Pro. Missing replies are not proof that every intermediate device is offline.",
       "terms": {
         "hop": {
           "term": "Hop",
@@ -643,15 +643,15 @@
       }
     },
     "pollingTargets": {
-      "description": "Add, edit or remove devices monitored over SNMP. A new target starts on the next polling cycle. Discovered devices and links feed Topology; observed changes can raise alerts.",
+      "description": "Add, edit or remove devices monitored over SNMP. A new device starts on the next polling cycle. Discovered devices and links feed Topology; observed changes can raise alerts. The Groups tab keeps named sets of these devices.",
       "terms": {
         "target": {
-          "term": "Target",
+          "term": "Device",
           "description": "A device address that Seed polls at a recurring interval."
         },
         "collectors": {
           "term": "Collector chain",
-          "description": "Collectors read supported system, interface, LLDP, ARP and forwarding-table data from a target."
+          "description": "Collectors read supported system, interface, LLDP, ARP and forwarding-table data from a device."
         },
         "snmp": {
           "term": "SNMP",
@@ -659,20 +659,20 @@
         },
         "walk": {
           "term": "Browse MIB",
-          "description": "Walk one subtree of the selected target, by numeric OID or MIB object name, to read every object under it. A walk returns at most 500 objects and says when it stopped there."
+          "description": "Walk one subtree of the selected device, by numeric OID or MIB object name, to read every object under it. A walk returns at most 500 objects and says when it stopped there."
         }
       }
     },
     "deviceGroups": {
-      "description": "Keep named sets of polling targets. An alert rule or a scheduled report scoped to a group covers only its members, as they stand when it runs. A group in use by a rule or report cannot be deleted until that rule or report is changed.",
+      "description": "On the Devices page, the Groups tab keeps named sets of devices. An alert rule or a scheduled report scoped to a group covers only its members, as they stand when it runs. A group in use by a rule or report cannot be deleted until that rule or report is changed.",
       "terms": {
         "member": {
           "term": "Member",
-          "description": "A polling target in the group. A target can belong to any number of groups."
+          "description": "A device in the group. A device can belong to any number of groups."
         },
         "scope": {
           "term": "Scope",
-          "description": "Limiting an alert rule or a report to one group's members. Without a group, they cover every target."
+          "description": "Limiting an alert rule or a report to one group's members. Without a group, they cover every device."
         }
       }
     },
@@ -733,7 +733,7 @@
       }
     },
     "interfaces": {
-      "description": "Compare every interface your polling targets report. Seed rates each interface from two consecutive polls and lists the highest error rate first. Sort by any rate column to find the busiest or noisiest ports. Select an interface to chart its traffic and errors over the last hour, day or week. A break in the line means no poll was rated then.",
+      "description": "Compare every interface your polled devices report. Seed rates each interface from two consecutive polls and lists the highest error rate first. Sort by any rate column to find the busiest or noisiest ports. Select an interface to chart its traffic and errors over the last hour, day or week. A break in the line means no poll was rated then.",
       "terms": {
         "errors": {
           "term": "Errors",

@@ -190,7 +190,6 @@ for (const route of [
   '/reports',
   '/logs',
   '/polling-targets',
-  '/device-groups',
   '/ipam',
   '/lifecycle',
   '/ip-sla',
@@ -293,7 +292,7 @@ test('viewer settings retain disabled controls and a reachable reason', async ({
   );
   await page.goto('/network');
   await sidebarSettingsButton(page).click();
-  await page.getByRole('tab', { name: 'Discovery' }).click();
+  await page.getByRole('tab', { name: 'Network & Discovery' }).click();
   const section = page.getByTestId('discovery-settings-section');
   await section.getByRole('button').first().click();
   const fieldset = section.locator('fieldset[disabled]').first();

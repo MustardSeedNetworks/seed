@@ -162,14 +162,14 @@ test.describe('promotion over a NIAC link', () => {
     const name = 'hand-added-v2c';
     await page.goto('/polling-targets');
     await page.getByTestId('target-add').click();
-    const dialog = page.getByRole('dialog', { name: 'Add polling target' });
+    const dialog = page.getByRole('dialog', { name: 'Add device' });
     await dialog.getByLabel('Name', { exact: true }).fill(name);
     await dialog.getByLabel('IP address', { exact: true }).fill(agentIPs[0] ?? '');
     await dialog.getByLabel(/^SNMP version/).selectOption('v2c');
     await dialog
       .getByLabel('Credential', { exact: true })
       .selectOption({ label: 'discovery-first-run' });
-    await dialog.getByRole('button', { name: 'Add target' }).click();
+    await dialog.getByRole('button', { name: 'Add device' }).click();
     await expect(dialog).toBeHidden();
 
     const added = (await pollingTargets(page.request)).find((t) => t.name === name);

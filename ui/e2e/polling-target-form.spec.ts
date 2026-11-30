@@ -17,7 +17,7 @@ test('opens, tabs through every control in order, and escapes by keyboard', asyn
   await add.focus();
   await page.keyboard.press('Enter');
 
-  const dialog = page.getByRole('dialog', { name: 'Add polling target' });
+  const dialog = page.getByRole('dialog', { name: 'Add device' });
   await expect(dialog).toBeVisible();
   // The credential select is disabled until the vault list answers, and a
   // disabled control is skipped by Tab.
@@ -32,7 +32,7 @@ test('opens, tabs through every control in order, and escapes by keyboard', asyn
     dialog.getByLabel(/^Poll interval/),
     dialog.getByRole('checkbox'),
     dialog.getByRole('button', { name: 'Cancel' }),
-    dialog.getByRole('button', { name: 'Add target' }),
+    dialog.getByRole('button', { name: 'Add device' }),
   ];
   await expect(close).toBeFocused();
   for (const control of rest) {
@@ -58,7 +58,7 @@ test('takes mouse clicks on its own controls', async ({ page }) => {
   await page.goto('/polling-targets');
   await page.getByTestId('target-add').click();
 
-  const dialog = page.getByRole('dialog', { name: 'Add polling target' });
+  const dialog = page.getByRole('dialog', { name: 'Add device' });
   await expect(dialog).toBeVisible();
   // Under the scrim bug the click never lands: Playwright reports the scrim
   // intercepting pointer events until the action times out.

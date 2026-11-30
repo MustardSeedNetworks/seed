@@ -104,6 +104,7 @@ const VIEWER_SECTIONS = [
   'Single Sign-On',
   'Network Interfaces',
   'Configuration Backups',
+  'Profiles',
 ];
 
 /** Every tab's section headers, gathered by visiting each tab in turn. */
@@ -125,7 +126,7 @@ describe('SettingsDrawer — viewer gating', () => {
     renderDrawer();
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'Network' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Network & Discovery' })).toBeInTheDocument();
     });
 
     expect(screen.queryByTestId('settings-viewer-notice')).not.toBeInTheDocument();
@@ -140,14 +141,14 @@ describe('SettingsDrawer — viewer gating', () => {
     renderDrawer();
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'Network' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Network & Discovery' })).toBeInTheDocument();
     });
 
     // The all-write sections carry the badge on the header itself; the ones
     // with a read of their own gate per control and are covered by
     // sections/settings-sections.rolegate.test.tsx.
     sectionHeaders();
-    fireEvent.click(screen.getByRole('tab', { name: 'Network' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
     expect(screen.getAllByText(/read-only/i).length).toBeGreaterThan(0);
   });
 
@@ -156,7 +157,7 @@ describe('SettingsDrawer — viewer gating', () => {
     renderDrawer();
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'Network' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Network & Discovery' })).toBeInTheDocument();
     });
 
     expect(sectionHeaders()).not.toContain('User Management');
@@ -167,7 +168,7 @@ describe('SettingsDrawer — viewer gating', () => {
     renderDrawer();
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'Network' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Network & Discovery' })).toBeInTheDocument();
     });
 
     const headers = sectionHeaders();
@@ -178,5 +179,38 @@ describe('SettingsDrawer — viewer gating', () => {
       fireEvent.click(tab);
       expect(screen.queryByText(/read-only/i)).not.toBeInTheDocument();
     }
+  });
+});
+
+// The owner-approved tab set (2026-11-30): Network and Discovery are one tab,
+// Profiles is a section of General, Alerts is named for what it configures
+// (delivery, not the feed), Access is Account, and About is last.
+describe('SettingsDrawer — tab layout', () => {
+  it('lists the tabs in the approved order', async () => {
+    asUser('operator');
+    renderDrawer();
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'General' })).toBeInTheDocument();
+    });
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'General',
+      'Network & Discovery',
+      'Tests',
+      'Alert delivery',
+      'Account',
+      'About',
+    ]);
+  });
+
+  it('keeps Profiles on General and Discovery with Network', async () => {
+    asUser('operator');
+    renderDrawer();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profiles-settings-section')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
+    expect(screen.getByTestId('discovery-settings-section')).toBeInTheDocument();
   });
 });

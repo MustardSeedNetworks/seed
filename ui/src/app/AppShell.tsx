@@ -336,7 +336,15 @@ function PageWithHeader({
         kicker={page.eyebrow}
         title={page.label}
         subtitle={page.description}
-        breadcrumbs={[{ label: t('accessibility.home'), href: '/' }, { label: page.label }]}
+        // Home, then the rail group the page sits under (the same string as
+        // the kicker), then the page. Groups have no page of their own, so
+        // the middle crumb is text, not a link; Devices under Devices would
+        // only say the same word twice, so a group named like its page is left out.
+        breadcrumbs={[
+          { label: t('accessibility.home'), href: '/' },
+          ...(page.eyebrow === page.label ? [] : [{ label: page.eyebrow }]),
+          { label: page.label },
+        ]}
         breadcrumbsLabel={t('accessibility.breadcrumb')}
         renderBreadcrumbLink={renderBreadcrumbLink}
         // On a phone the run control is a labelled button here rather than a

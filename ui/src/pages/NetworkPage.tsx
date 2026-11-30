@@ -5,8 +5,6 @@ import { GatewayCard } from '../components/cards/GatewayCard';
 import { MulticastListenCard } from '../components/cards/MulticastListenCard';
 import { NeighbourCacheCard } from '../components/cards/NeighbourCacheCard';
 import { NetworkCard } from '../components/cards/NetworkCard';
-import { NetworkDiscoveryCard } from '../components/cards/NetworkDiscoveryCard';
-import { PacketCaptureCard } from '../components/cards/PacketCaptureCard';
 import { PublicIpCard } from '../components/cards/PublicIpCard';
 import { SwitchCard } from '../components/cards/SwitchCard';
 import { useAppContext } from '../contexts/AppContext';
@@ -15,26 +13,16 @@ import { StatusRollup } from '../ui/StatusRollup';
 import { networkRollup } from './networkRollup';
 
 /**
- * Network — Card grid, with the rollup it already had.
+ * Connectivity — Card grid, with the rollup it already had.
  *
  * Converted with the archetype so the one card that is conditional here says
  * why it is missing: switch and VLAN discovery reads the wire, and a wireless
- * interface has no port to ask.
+ * interface has no port to ask. Discovery and packet capture are runs the
+ * operator starts, so they live on Discover & Trace with the other tests.
  */
 export function NetworkPage() {
   const { t } = useTranslation('pages');
-  const {
-    cards,
-    loading,
-    isWifi,
-    currentInterface,
-    displayOptions,
-    cardSettings,
-    networkDiscovery,
-    scanError,
-    triggerDeviceScan,
-    openSettings,
-  } = useAppContext();
+  const { cards, loading, isWifi, currentInterface, displayOptions } = useAppContext();
 
   /* Overview opens with the rollup. The question this page answers is whether
      the upstream link is healthy, and five cards each reporting their own
@@ -78,20 +66,6 @@ export function NetworkPage() {
             <PublicIpCard data={cards.publicip} loading={loading} />
           </>
         )}
-        {/* What discovery found on this segment. Until #2674 the list had no
-            home on a routed page at all — its only mount was Path Analysis,
-            behind the Pro feature gate — so a fresh install that had scanned
-            correctly still showed the operator nothing here. */}
-        <NetworkDiscoveryCard
-          data={networkDiscovery}
-          loading={loading}
-          scanError={scanError}
-          onScan={triggerDeviceScan}
-          discoveryEnabled={cardSettings.networkDiscovery.enabled}
-          onOpenSettings={openSettings}
-        />
-        {/* Capturing is wired and wireless alike, so it is not in the Wi-Fi wait. */}
-        <PacketCaptureCard defaultInterface={currentInterface} />
         <CardSlot
           present={!isWifi}
           absence={{

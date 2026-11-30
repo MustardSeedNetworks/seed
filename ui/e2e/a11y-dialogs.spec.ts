@@ -46,7 +46,7 @@ const DIALOGS: Dialog[] = [
   },
   {
     name: 'discovery table',
-    route: '/network',
+    route: '/path',
     prepare: async (page) => page.getByTestId('discovery-card-maximize'),
     dialog: byTestId('discovery-modal'),
   },
@@ -57,13 +57,14 @@ const DIALOGS: Dialog[] = [
     dialog: byTestId('log-viewer-modal'),
   },
   {
-    // "Manage profiles" is a button on Settings' Profiles tab; the drawer stays
-    // open under the manager, so focus returns to that button.
+    // "Manage profiles" is a button in the Profiles section of Settings >
+    // General; the drawer stays open under the manager, so focus returns to it.
     name: 'profile manager',
     route: '/link',
     prepare: async (page) => {
       await page.getByTestId('rail-settings').click();
-      await page.getByRole('tab', { name: 'Profiles' }).click();
+      await page.getByRole('tab', { name: 'General' }).click();
+      await page.getByTestId('profiles-settings-section').getByRole('button').first().click();
       return page.getByTestId('settings-profile-manage');
     },
     returnTo: (page) => page.getByTestId('settings-profile-manage'),
@@ -146,7 +147,8 @@ test('the profile editor passes axe and returns focus to the profile manager', a
   await page.goto('/link');
   await expect(page.getByTestId('page-header-title')).toBeVisible();
   await page.getByTestId('rail-settings').click();
-  await page.getByRole('tab', { name: 'Profiles' }).click();
+  await page.getByRole('tab', { name: 'General' }).click();
+  await page.getByTestId('profiles-settings-section').getByRole('button').first().click();
   await page.getByTestId('settings-profile-manage').click();
   const create = page.getByTestId('profile-create');
   await create.focus();
@@ -209,7 +211,7 @@ test('the vulnerability details pass axe and return focus to the CVE badge', asy
     route.fulfill({ json: findings }),
   );
 
-  await page.goto('/network');
+  await page.goto('/path');
   await expect(page.getByTestId('page-header-title')).toBeVisible();
   await page.getByTestId('discovery-card-maximize').focus();
   await page.keyboard.press('Enter');
@@ -247,7 +249,7 @@ test('Rescan keeps keyboard focus while its scan runs', async ({ page }) => {
   await page.route('**/api/v1/security/devices/status', (route) =>
     route.fulfill({ json: { scanning: true } }),
   );
-  await page.goto('/network');
+  await page.goto('/path');
   await expect(page.getByTestId('page-header-title')).toBeVisible();
   await page.getByTestId('discovery-card-maximize').focus();
   await page.keyboard.press('Enter');

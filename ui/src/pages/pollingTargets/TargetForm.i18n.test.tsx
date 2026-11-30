@@ -39,7 +39,7 @@ describe('TargetForm — Spanish, with no English left behind', () => {
   it('titles and labels the create dialog', () => {
     renderForm('create');
 
-    expect(screen.getByRole('heading', { name: 'Agregar destino de sondeo' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Agregar dispositivo' })).toBeVisible();
     for (const label of [
       'Nombre',
       'Dirección IP',
@@ -53,7 +53,7 @@ describe('TargetForm — Spanish, with no English left behind', () => {
       ).toBeVisible();
     }
     for (const english of [
-      'Add polling target',
+      'Add device',
       'Name',
       'IP address',
       'SNMP version',
@@ -64,8 +64,8 @@ describe('TargetForm — Spanish, with no English left behind', () => {
     }
     expect(screen.getByRole('button', { name: 'Cerrar' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Agregar destino' })).toBeVisible();
-    for (const english of ['Close modal', 'Cancel', 'Add target']) {
+    expect(screen.getByRole('button', { name: 'Agregar dispositivo' })).toBeVisible();
+    for (const english of ['Close modal', 'Cancel', 'Add device']) {
       expect(screen.queryByRole('button', { name: english })).toBeNull();
     }
   });
@@ -73,9 +73,9 @@ describe('TargetForm — Spanish, with no English left behind', () => {
   it('titles the edit dialog and its save button', () => {
     renderForm('edit');
 
-    expect(screen.getByRole('heading', { name: 'Editar destino de sondeo' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Editar dispositivo' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
-    expect(screen.queryByText('Edit polling target')).toBeNull();
+    expect(screen.queryByText('Edit device')).toBeNull();
     expect(screen.queryByText('Save changes')).toBeNull();
   });
 

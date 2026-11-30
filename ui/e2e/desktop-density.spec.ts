@@ -42,7 +42,6 @@ const ROUTES = [
   '/reports',
   '/logs',
   '/polling-targets',
-  '/device-groups',
   '/ipam',
   '/lifecycle',
   '/ip-sla',

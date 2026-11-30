@@ -12,11 +12,14 @@
  * function too (M1, #1452). The botanical names survive as the module accent
  * colour (`module-*` tokens) and in marketing; they are not sidebar headers.
  *
- * Grouping is by user intent:
- *   - Live Telemetry — real-time connection state + throughput.
- *   - Diagnostics    — on-demand investigations (path / Wi-Fi / security).
- *   - Monitoring     — NMS: SNMP/LLDP/CDP topology, alerting, polling.
- *   - Reporting      — outputs (reports, logs).
+ * Grouping is by user intent (owner-approved layout, 2026-11-30):
+ *   - Overview           — the dashboard and the alert feed, first.
+ *   - This device        — what Seed's own port sees: link, connectivity, Wi-Fi.
+ *   - Tests              — on-demand runs: discover & trace, performance, security.
+ *   - Devices            — the SNMP devices Seed polls, their configs and lifecycle.
+ *   - Network monitoring — what polling shows across them.
+ *   - Results & reports  — reports; one item, so the rail shows no heading.
+ *   - System             — logs, last, above the rail footer.
  *
  * Every routable page in pageRegistry must appear here so it is reachable
  * from the sidebar; navGroups.test.ts asserts that parity (guards H3 drift).
@@ -34,7 +37,6 @@ import {
   ArrowLeftRight,
   BarChart3,
   Bell,
-  Boxes,
   CalendarClock,
   EthernetPort,
   FileDiff,
@@ -51,13 +53,20 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { NavGroupKey } from './pageRegistry';
 import type { SidebarNavGroup } from './ui/Sidebar';
 
-export function useNavGroups(): SidebarNavGroup[] {
+/** A rail group that also names its registry group, so tests can hold the two together. */
+export interface SeedNavGroup extends SidebarNavGroup {
+  group: NavGroupKey;
+}
+
+export function useNavGroups(): SeedNavGroup[] {
   const { t } = useTranslation('pages');
   return [
     {
-      label: t('groups.liveTelemetry'),
+      group: 'overview',
+      label: t('groups.overview'),
       items: [
         {
           path: '/dashboard',
@@ -65,6 +74,13 @@ export function useNavGroups(): SidebarNavGroup[] {
           icon: LayoutDashboard,
           accent: 'text-module-telemetry',
         },
+        { path: '/alerts', label: t('alerts.label'), icon: Bell },
+      ],
+    },
+    {
+      group: 'thisDevice',
+      label: t('groups.thisDevice'),
+      items: [
         { path: '/link', label: t('link.label'), icon: Network, accent: 'text-module-telemetry' },
         {
           path: '/network',
@@ -72,19 +88,20 @@ export function useNavGroups(): SidebarNavGroup[] {
           icon: Server,
           accent: 'text-module-telemetry',
         },
+        { path: '/wifi', label: t('wifi.label'), icon: Wifi, accent: 'text-module-wifi' },
+      ],
+    },
+    {
+      group: 'tests',
+      label: t('groups.tests'),
+      items: [
+        { path: '/path', label: t('path.label'), icon: Route, accent: 'text-module-path' },
         {
           path: '/performance',
           label: t('performance.label'),
           icon: Activity,
           accent: 'text-module-telemetry',
         },
-      ],
-    },
-    {
-      label: t('groups.diagnostics'),
-      items: [
-        { path: '/path', label: t('path.label'), icon: Route, accent: 'text-module-path' },
-        { path: '/wifi', label: t('wifi.label'), icon: Wifi, accent: 'text-module-wifi' },
         {
           path: '/security',
           label: t('security.label'),
@@ -95,22 +112,29 @@ export function useNavGroups(): SidebarNavGroup[] {
     },
     {
       // NMS pages have no botanical module; they keep the neutral colouring.
-      label: t('groups.monitoring'),
+      group: 'devices',
+      label: t('groups.devices'),
       items: [
-        { path: '/topology', label: t('topology.label'), icon: Share2 },
-        { path: '/interfaces', label: t('interfaces.label'), icon: EthernetPort },
-        { path: '/device-configs', label: t('deviceConfigs.label'), icon: FileDiff },
-        { path: '/flows', label: t('flows.label'), icon: ArrowLeftRight },
-        { path: '/alerts', label: t('alerts.label'), icon: Bell },
         { path: '/polling-targets', label: t('pollingTargets.label'), icon: Target },
-        { path: '/device-groups', label: t('deviceGroups.label'), icon: Boxes },
-        { path: '/ipam', label: t('ipam.label'), icon: Grid3X3 },
+        { path: '/device-configs', label: t('deviceConfigs.label'), icon: FileDiff },
         { path: '/lifecycle', label: t('lifecycle.label'), icon: CalendarClock },
-        { path: '/ip-sla', label: t('ipSla.label'), icon: Timer },
       ],
     },
     {
-      label: t('groups.reporting'),
+      group: 'networkMonitoring',
+      label: t('groups.networkMonitoring'),
+      items: [
+        { path: '/topology', label: t('topology.label'), icon: Share2 },
+        { path: '/interfaces', label: t('interfaces.label'), icon: EthernetPort },
+        { path: '/flows', label: t('flows.label'), icon: ArrowLeftRight },
+        { path: '/ip-sla', label: t('ipSla.label'), icon: Timer },
+        { path: '/ipam', label: t('ipam.label'), icon: Grid3X3 },
+      ],
+    },
+    {
+      group: 'reports',
+      label: t('groups.reports'),
+      hideHeading: true,
       items: [
         {
           path: '/reports',
@@ -118,13 +142,12 @@ export function useNavGroups(): SidebarNavGroup[] {
           icon: BarChart3,
           accent: 'text-module-reporting',
         },
-        {
-          path: '/logs',
-          label: t('logs.label'),
-          icon: ScrollText,
-          accent: 'text-module-reporting',
-        },
       ],
+    },
+    {
+      group: 'system',
+      label: t('groups.system'),
+      items: [{ path: '/logs', label: t('logs.label'), icon: ScrollText }],
     },
   ];
 }

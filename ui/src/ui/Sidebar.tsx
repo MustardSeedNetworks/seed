@@ -44,6 +44,12 @@ export interface SidebarNavItem {
 export interface SidebarNavGroup {
   label: string;
   items: SidebarNavItem[];
+  /**
+   * Leave the heading out of the rail. A heading over a single item only
+   * repeats it; the group still has a label for the page kicker and the
+   * command palette.
+   */
+  hideHeading?: boolean;
 }
 
 /** What the rail footer needs from the product; the layout adds collapse, mark and variant. */
@@ -195,8 +201,11 @@ function SidebarBody({
       <nav className="flex-1 overflow-y-auto py-4 px-cell stack-xl">
         {groups.map((group, groupIndex) => (
           <div key={group.label || `nav-group-${String(groupIndex)}`}>
-            {!collapsed && group.label ? (
-              <h3 className="section-title font-semibold px-3 mb-2">
+            {!collapsed && group.label && !group.hideHeading ? (
+              <h3
+                data-testid="sidebar-group-heading"
+                className="section-title font-semibold px-3 mb-2"
+              >
                 {translateLabel(group.label)}
               </h3>
             ) : null}

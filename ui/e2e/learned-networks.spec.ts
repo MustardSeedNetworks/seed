@@ -69,7 +69,7 @@ test.describe('Learned network prompt', () => {
         response.request().method() === 'GET' &&
         response.url().endsWith('/api/v1/security/devices/subnets/pending'),
     );
-    await page.goto('/network');
+    await page.goto('/path');
 
     const answered = await asked;
     expect(answered.status()).toBe(200);
@@ -79,7 +79,7 @@ test.describe('Learned network prompt', () => {
 
   test('an operator adds one network and dismisses the other', async ({ page }) => {
     const decisions = await offer(page);
-    await page.goto('/network');
+    await page.goto('/path');
 
     const notice = page.getByTestId('learned-networks');
     await expect(notice).toBeVisible({ timeout: 10000 });
@@ -122,7 +122,7 @@ test.describe('Learned network prompt', () => {
       }
     });
 
-    await page.goto('/network');
+    await page.goto('/path');
     await expect(page.getByTestId('discovery-scan-button').first()).toBeVisible({ timeout: 10000 });
 
     await expect(page.getByTestId('learned-networks')).toHaveCount(0);
@@ -132,7 +132,7 @@ test.describe('Learned network prompt', () => {
   test('fits a 390 px phone with both actions in reach', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await offer(page);
-    await page.goto('/network');
+    await page.goto('/path');
 
     const notice = page.getByTestId('learned-networks');
     await expect(notice).toBeVisible({ timeout: 10000 });

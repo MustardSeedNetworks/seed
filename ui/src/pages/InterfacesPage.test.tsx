@@ -95,7 +95,7 @@ describe('InterfacesPage states', () => {
   it('points an empty estate at polling targets', () => {
     render(<InterfacesPage />);
     const empty = screen.getByTestId('interfaces-empty');
-    expect(within(empty).getByRole('link', { name: 'Add a polling target' })).toHaveAttribute(
+    expect(within(empty).getByRole('link', { name: 'Add a device' })).toHaveAttribute(
       'href',
       '/polling-targets',
     );
