@@ -4,7 +4,7 @@
 // to confine writes to. A feature that owns a whole directory (a backup
 // directory, a CA trust-anchor directory) should scope an [os.Root] to that
 // directory directly rather than using this package — see
-// internal/config's BackupManager and internal/truststore for that pattern.
+// internal/config's BackupManager for that pattern.
 package fsutil
 
 import (
