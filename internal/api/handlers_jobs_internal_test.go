@@ -440,7 +440,7 @@ func TestHandleJobsEventsRequiresFlusher(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/jobs/events", nil)
 	pw := &plainWriter{}
 	srv.handleJobsEvents(pw, r)
-	if pw.status != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500 when streaming unsupported", pw.status)
+	if pw.status != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422 when streaming unsupported (a buffering proxy the operator can fix)", pw.status)
 	}
 }

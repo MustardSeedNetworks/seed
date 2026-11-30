@@ -101,7 +101,7 @@ func TestWiFiScanResponseShape(t *testing.T) {
 		{
 			name:  "no scanner",
 			radio: noScanRadio{},
-			want:  `{"interface":"wlan0","available":false,"networks":[],"error":"WiFi scanner not initialized"}`,
+			want:  `{"interface":"wlan0","available":false,"networks":[],"error":"The Wi-Fi scanner did not start with the service.","remediation":"The service log from startup names the reason; fix it, then restart the service."}`,
 		},
 	}
 	for _, tt := range tests {
@@ -142,7 +142,7 @@ func TestWiFiChannelGraphUnavailableHasNoData(t *testing.T) {
 	t.Parallel()
 	s := &Server{wifiManagement: troubleshooting.NewManagement(noScanRadio{}, nil, fixedWiFiInterface("wlan0"))}
 	w := serve(t, s.handleWiFiChannelGraph, "/api/v1/wifi/wifi/channel-graph")
-	require.JSONEq(t, `{"interface":"wlan0","available":false,"error":"WiFi scanner not initialized"}`,
+	require.JSONEq(t, `{"interface":"wlan0","available":false,"error":"The Wi-Fi scanner did not start with the service.","remediation":"The service log from startup names the reason; fix it, then restart the service."}`,
 		w.Body.String())
 }
 

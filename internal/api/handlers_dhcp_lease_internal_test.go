@@ -31,9 +31,9 @@ func TestDHCPLeaseRejectsAnUnknownInterface(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("error body is not JSON: %v", err)
 	}
-	if resp.Code != apierr.InterfaceNotFound || resp.Message != "Interface not found" ||
+	if resp.Code != apierr.InterfaceNotFound || resp.Message == "" ||
 		resp.Hint == "" || resp.Field != "interface" {
-		t.Errorf("error body = %+v, want interface_not_found / Interface not found with a hint and field", resp)
+		t.Errorf("error body = %+v, want interface_not_found with a message, hint and field", resp)
 	}
 }
 

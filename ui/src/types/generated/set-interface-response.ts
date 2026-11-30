@@ -11,4 +11,5 @@ export interface SetInterfaceResponse {
   isWireless: boolean;
   type: string;
   warning?: string;
+  warningHint?: string;
 }

@@ -77,7 +77,8 @@ func TestSetInterfaceResponseShape(t *testing.T) {
 			name:   "down",
 			mutate: func(m map[string]*netif.InterfaceInfo) { m["wlan0"].Up = false },
 			want: `{"status":"ok","interface":"wlan0","isWireless":false,"type":"wifi",` +
-				`"warning":"Selected interface is currently down"}`,
+				`"warning":"wlan0 is down, so tests on it will fail until it has a link.",` +
+				`"warningHint":"Connect the cable or enable the interface, then refresh the page."}`,
 		},
 	}
 	for _, tt := range tests {

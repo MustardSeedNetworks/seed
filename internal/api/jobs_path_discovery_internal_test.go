@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -180,7 +181,7 @@ func TestMultiPathKindReportsAnUnsupportedPlatform(t *testing.T) {
 	trace := &fakeFlowTrace{traceErr: discovery.ErrMultiPathUnsupported}
 	runner, id := submitPathDiscovery(t, trace, &fakePathMTU{}, multiPathJobKind, `{"destination":"203.0.113.1"}`)
 	j := waitForState(t, runner, id, jobs.StateFailed)
-	if j.Err != discovery.ErrMultiPathUnsupported.Error() {
+	if !strings.Contains(j.Err, discovery.ErrMultiPathUnsupported.Error()) {
 		t.Fatalf("Err = %q, want %q", j.Err, discovery.ErrMultiPathUnsupported)
 	}
 	if trace.calls != 1 {
@@ -227,7 +228,7 @@ func TestPathMTUKindReportsTheSetupError(t *testing.T) {
 
 	measure := &fakePathMTU{err: discovery.ErrPMTUDUnsupported}
 	runner, id := submitPathDiscovery(t, &fakeFlowTrace{}, measure, pathMTUJobKind, `{"destination":"203.0.113.1"}`)
-	if j := waitForState(t, runner, id, jobs.StateFailed); j.Err != discovery.ErrPMTUDUnsupported.Error() {
+	if j := waitForState(t, runner, id, jobs.StateFailed); !strings.Contains(j.Err, discovery.ErrPMTUDUnsupported.Error()) {
 		t.Fatalf("Err = %q, want %q", j.Err, discovery.ErrPMTUDUnsupported)
 	}
 }

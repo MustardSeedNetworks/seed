@@ -161,8 +161,8 @@ func TestSetupCodeFileIsOwnerOnly(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("code file still present after setup: %v", err)
 	}
-	if w := postSetupComplete(t, server, strongSetupPassword, code); w.Code != http.StatusForbidden {
-		t.Errorf("reused code: status = %d, want 403", w.Code)
+	if w := postSetupComplete(t, server, strongSetupPassword, code); w.Code != http.StatusConflict {
+		t.Errorf("reused code: status = %d, want 409 (setup already completed)", w.Code)
 	}
 }
 

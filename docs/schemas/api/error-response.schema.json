@@ -1,28 +1,38 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/error-response.schema.json",
-  "$ref": "#/$defs/ErrorResponse",
+  "$ref": "#/$defs/Body",
   "$defs": {
-    "ErrorResponse": {
+    "Body": {
       "properties": {
-        "error": {
-          "type": "string"
-        },
         "code": {
           "type": "string"
         },
-        "details": {
+        "message": {
           "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "retryAfter": {
+          "type": "integer"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "error",
-        "code"
+        "code",
+        "message",
+        "requestId"
       ]
     }
   },
-  "title": "ErrorResponse",
-  "description": "ErrorResponse — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+  "title": "Body",
+  "description": "Body — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
 }
