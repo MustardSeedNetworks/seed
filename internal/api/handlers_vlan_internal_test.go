@@ -61,8 +61,8 @@ func TestHandleVLANInterface_RefusesUnsupportedPlatformsUpFront(t *testing.T) {
 
 			w := vlanRequest(t, s, tt.method)
 
-			if w.Code != http.StatusNotImplemented {
-				t.Errorf("status = %d, want 501: %s", w.Code, w.Body.String())
+			if w.Code != http.StatusUnprocessableEntity {
+				t.Errorf("status = %d, want 422: %s", w.Code, w.Body.String())
 			}
 		})
 	}
@@ -86,8 +86,8 @@ func TestHandleVLANInterface_MapsUnsupportedFromTheAttempt(t *testing.T) {
 
 			w := vlanRequest(t, s, tt.method)
 
-			if w.Code != http.StatusNotImplemented {
-				t.Errorf("status = %d, want 501: %s", w.Code, w.Body.String())
+			if w.Code != http.StatusUnprocessableEntity {
+				t.Errorf("status = %d, want 422: %s", w.Code, w.Body.String())
 			}
 		})
 	}

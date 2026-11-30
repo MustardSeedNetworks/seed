@@ -60,11 +60,11 @@ func TestValidateStruct_MissingRequired(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
 		t.Fatalf("error response not valid JSON: %v", err)
 	}
-	if env["code"] != apierr.InvalidInput {
-		t.Errorf("expected code=%s, got %v", apierr.InvalidInput, env["code"])
+	if env["code"] != string(apierr.InvalidInput) || env["field"] != "name" {
+		t.Errorf("expected code=%s on field name, got %v / %v", apierr.InvalidInput, env["code"], env["field"])
 	}
-	if !strings.Contains(env["details"].(string), "name") {
-		t.Errorf("details should mention `name`: %v", env["details"])
+	if hint, _ := env["hint"].(string); !strings.Contains(hint, "name") {
+		t.Errorf("hint should name the field `name`: %v", env["hint"])
 	}
 }
 

@@ -875,6 +875,26 @@ components:
                 - scanTime
                 - scanDurationMs
             type: object
+        Body:
+            additionalProperties: false
+            properties:
+                code:
+                    type: string
+                field:
+                    type: string
+                hint:
+                    type: string
+                message:
+                    type: string
+                requestId:
+                    type: string
+                retryAfter:
+                    type: integer
+            required:
+                - code
+                - message
+                - requestId
+            type: object
         BrowseResult:
             additionalProperties: false
             properties:
@@ -2109,6 +2129,12 @@ components:
                     type: integer
                 interface:
                     type: string
+                lastError:
+                    type: string
+                lastErrorCode:
+                    type: string
+                lastErrorHint:
+                    type: string
                 lastScan:
                     format: date-time
                     type: string
@@ -2932,26 +2958,20 @@ components:
             properties:
                 code:
                     type: string
-                details:
+                field:
                     type: string
-                error:
+                hint:
                     type: string
+                message:
+                    type: string
+                requestId:
+                    type: string
+                retryAfter:
+                    type: integer
             required:
-                - error
                 - code
-            type: object
-        ErrorResponse:
-            additionalProperties: false
-            properties:
-                code:
-                    type: string
-                details:
-                    type: string
-                error:
-                    type: string
-            required:
-                - error
-                - code
+                - message
+                - requestId
             type: object
         EscalationLadder:
             additionalProperties: false
@@ -3132,26 +3152,6 @@ components:
                 - success
                 - baseUrl
                 - totalTimeMs
-            type: object
-        FeatureGateResponse:
-            additionalProperties: false
-            properties:
-                code:
-                    type: string
-                currentTier:
-                    type: string
-                error:
-                    type: string
-                requiredFeature:
-                    type: string
-                upgradeMessage:
-                    type: string
-            required:
-                - error
-                - code
-                - requiredFeature
-                - currentTier
-                - upgradeMessage
             type: object
         FileShareEndpoint:
             additionalProperties: false
@@ -5218,6 +5218,10 @@ components:
             additionalProperties: false
             properties:
                 error:
+                    type: string
+                errorCode:
+                    type: string
+                errorHint:
                     type: string
                 id:
                     type: string
@@ -9263,6 +9267,8 @@ components:
                 type:
                     type: string
                 warning:
+                    type: string
+                warningHint:
                     type: string
             required:
                 - status

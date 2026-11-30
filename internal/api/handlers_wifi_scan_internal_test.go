@@ -50,7 +50,7 @@ func TestWiFiScanHandlersScanTheNamedRadio(t *testing.T) {
 			name:      "wired interface is refused",
 			query:     "?interface=eth0",
 			wantCode:  http.StatusOK,
-			wantError: "eth0 is not a Wi-Fi adapter. Choose a Wi-Fi adapter to scan.",
+			wantError: "eth0 is not a Wi-Fi adapter.",
 		},
 		{name: "malformed name", query: "?interface=wlan0%3Brm", wantCode: http.StatusBadRequest},
 	}

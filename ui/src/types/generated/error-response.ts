@@ -5,8 +5,11 @@
  * after Go DTO changes). The schema source of truth lives at
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
-export interface ErrorResponse {
-  error: string;
+export interface Body {
   code: string;
-  details?: string;
+  message: string;
+  hint?: string;
+  field?: string;
+  requestId: string;
+  retryAfter?: number;
 }

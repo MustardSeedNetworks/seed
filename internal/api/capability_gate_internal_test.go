@@ -1,16 +1,17 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/seed/internal/capabilities"
 )
 
 // #750's point is that the three refusals must not be confused: 403 means you
-// may not, 422 means your licence does not include it, 501 means this operating
+// may not, a licence refusal names the tier and its upgrade command, and a platform gap says this operating
 // system cannot and no amount of privilege or money changes that here. An
 // operator sent to the wrong remedy loses an afternoon.
 func TestRequirePlatformRefusesWithNotImplemented(t *testing.T) {
@@ -30,12 +31,14 @@ func TestRequirePlatformRefusesWithNotImplemented(t *testing.T) {
 	if server.requirePlatform(recorder, request, unsupported) {
 		t.Error("requirePlatform allowed a capability no platform supports")
 	}
-	if recorder.Code != http.StatusNotImplemented {
-		t.Errorf("status = %d, want %d — a platform gap is not a 403 or a 422",
-			recorder.Code, http.StatusNotImplemented)
+	// A platform gap is a precondition the operator can act on (run Seed
+	// where the feature works), not a role or licence refusal.
+	var body apierr.Body
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(recorder.Body.String(), "NOT_IMPLEMENTED") {
-		t.Errorf("body does not carry the not-implemented code: %s", recorder.Body.String())
+	if recorder.Code != http.StatusUnprocessableEntity || body.Code != apierr.Precondition || body.Hint == "" {
+		t.Errorf("refusal = %d %+v, want 422 precondition with a hint", recorder.Code, body)
 	}
 }
 

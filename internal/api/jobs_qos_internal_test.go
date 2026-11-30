@@ -146,7 +146,7 @@ func TestQoSKindsReportTheirError(t *testing.T) {
 	t.Parallel()
 
 	runner, id := submitQoS(t, &fakeQoS{err: qos.ErrTarget}, qosSendJobKind, `{"target":"239.1.1.1","port":5004}`)
-	if j := waitForState(t, runner, id, jobs.StateFailed); j.Err != qos.ErrTarget.Error() {
+	if j := waitForState(t, runner, id, jobs.StateFailed); !strings.Contains(j.Err, qos.ErrTarget.Error()) {
 		t.Fatalf("Err = %q, want %q", j.Err, qos.ErrTarget)
 	}
 }

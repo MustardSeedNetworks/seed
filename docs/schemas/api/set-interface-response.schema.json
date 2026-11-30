@@ -22,6 +22,9 @@
         },
         "warning": {
           "type": "string"
+        },
+        "warningHint": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

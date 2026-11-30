@@ -115,7 +115,7 @@ func TestMulticastListenKindReportsTheListenError(t *testing.T) {
 	fake := &fakeMulticastListen{err: multicast.ErrNotMulticast}
 	runner, id := submitMulticastListen(t, fake, `{"group":"10.0.0.1","port":5004,"interface":"en0"}`)
 	j := waitForState(t, runner, id, jobs.StateFailed)
-	if j.Err != multicast.ErrNotMulticast.Error() {
+	if !strings.Contains(j.Err, multicast.ErrNotMulticast.Error()) {
 		t.Fatalf("Err = %q, want %q", j.Err, multicast.ErrNotMulticast)
 	}
 }
@@ -246,7 +246,7 @@ func TestMulticastObserveKindReportsTheObserveError(t *testing.T) {
 	fake := &fakeMulticastObserve{err: multicast.ErrInterfaceRequired}
 	runner, id := submitMulticastObserve(t, fake, `{"interface":"en0"}`)
 	j := waitForState(t, runner, id, jobs.StateFailed)
-	if j.Err != multicast.ErrInterfaceRequired.Error() {
+	if !strings.Contains(j.Err, multicast.ErrInterfaceRequired.Error()) {
 		t.Fatalf("Err = %q, want %q", j.Err, multicast.ErrInterfaceRequired)
 	}
 }
