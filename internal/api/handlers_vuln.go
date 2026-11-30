@@ -137,9 +137,7 @@ func (s *Server) handleVulnerabilityResults(w http.ResponseWriter, r *http.Reque
 	logger := logging.FromContext(r.Context())
 
 	if s.vulnScanner() == nil {
-		sendJSONResponse(w, logger, http.StatusServiceUnavailable, map[string]string{
-			"error": "Vulnerability scanner not enabled",
-		})
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.vulnerability.scannerNotEnabled", "errors.vulnerability.scannerNotEnabledHint"))
 		return
 	}
 
@@ -172,27 +170,26 @@ func (s *Server) handleDeviceVulnerabilities(w http.ResponseWriter, r *http.Requ
 	localizer := i18n.FromRequest(r)
 
 	if s.vulnScanner() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.vulnerability.scannerNotEnabled"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.vulnerability.scannerNotEnabled", "errors.vulnerability.scannerNotEnabledHint"))
 		return
 	}
 
 	ip := r.URL.Query().Get("ip")
 	if ip == "" {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.vulnerability.missingIpParam"), "")) // fixes #694
+		writeErr(w, r, apierr.Invalid("ip", localizer.T("errors.vulnerability.missingIpParam"), localizer.T("errors.vulnerability.invalidIpHint")))
 		return
 	}
 
 	// Validate IP address
 	if !validation.IsValidIP(ip) {
-		/* APIERR-REVIEW details: ip code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.vulnerability.invalidIp"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.vulnerability.invalidIp", "errors.vulnerability.invalidIpHint").WithField("ip"))
 		return
 	}
 
 	result := s.vulnScanner().GetDeviceVulnerabilities(ip)
 	if result == nil {
-		sendJSONResponse(w, logger, http.StatusNotFound, map[string]string{
-			"error": "No vulnerability data for device",
-		})
+		writeErr(w, r, apierr.New(apierr.NotFound, "Seed has no vulnerability results for that device yet.",
+			"Run a full discovery scan with vulnerability checks on, then open the device again."))
 		return
 	}
 
@@ -254,14 +251,13 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		if settings.ClearNVDAPIKey && settings.NVDAPIKey != "" {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.vulnerability.keyAndClear"), ""))
+			writeErr(w, r, apierr.Invalid("apiKey", localizer.T("errors.vulnerability.keyAndClear"), localizer.T("errors.vulnerability.keyAndClearHint")))
 			return
 		}
 
 		err := s.securitySettings.UpdateVuln(securitysettings.VulnUpdate(settings))
 		if err != nil {
-			logger.ErrorContext(r.Context(), "Failed to save vulnerability config", "error", err)
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToSave"), ""))
+			writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 			return
 		}
 

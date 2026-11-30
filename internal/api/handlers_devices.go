@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	discoverysettings "github.com/MustardSeedNetworks/seed/internal/discovery/settings"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/pipeline/publicip"
 )
@@ -46,13 +46,13 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if s.deviceDiscovery() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Device discovery not available", "")) // fixes #694, #699
+		writeErr(w, r, errDeviceDiscoveryNotRunning())
 		return
 	}
 
 	sendJSONResponse(w, logger, http.StatusOK, DevicesResponse{
 		Devices: s.deviceDiscovery().GetDevices(),
-		Status:  DeviceDiscoveryStatusResponse(*s.deviceDiscovery().GetStatus()),
+		Status:  s.deviceScanStatus(),
 	})
 }
 
@@ -67,7 +67,7 @@ type DeviceScanResponse struct {
 func (s *Server) handleDevicesScan(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.deviceDiscovery() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Device discovery not available", "")) // fixes #694, #699
+		writeErr(w, r, errDeviceDiscoveryNotRunning())
 		return
 	}
 
@@ -86,6 +86,7 @@ func (s *Server) handleDevicesScan(w http.ResponseWriter, r *http.Request) {
 	// WithoutCancel inherits logging values from the request context but
 	// detaches lifecycle so the scan outlives the HTTP request — users
 	// shouldn't be able to kill an in-flight scan by closing their tab.
+	s.lastDeviceScanFailure.Store(nil)
 	go func(reqCtx context.Context) {
 		bgLogger := logging.FromContext(reqCtx)
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(reqCtx), deviceScanTimeoutMin*time.Minute)
@@ -102,7 +103,12 @@ func (s *Server) handleDevicesScan(w http.ResponseWriter, r *http.Request) {
 		}()
 
 		if err := s.deviceDiscovery().Scan(ctx); err != nil {
-			bgLogger.ErrorContext(reqCtx, "Device scan error", "error", err)
+			failure := deviceScanFailure(err)
+			s.lastDeviceScanFailure.Store(failure)
+			bgLogger.ErrorContext(reqCtx, "Device scan failed",
+				"event", "devices.scan.failed", "code", string(failure.Code), "error", err)
+		} else {
+			s.lastDeviceScanFailure.Store(nil)
 		}
 
 		// Auto-scan for vulnerabilities if enabled
@@ -157,18 +163,52 @@ func (s *Server) postScanVulnerabilityCheck(logger *slog.Logger) {
 }
 
 // DeviceDiscoveryStatusResponse is GET /security/devices/status: the device
-// registry's status served as it is, named for the API.
-type DeviceDiscoveryStatusResponse discovery.Status
+// registry's status, plus why the last background scan failed when it did
+// (the fleet error shape: what happened, its code, the next step).
+type DeviceDiscoveryStatusResponse struct {
+	discovery.Status
+
+	LastError     string `json:"lastError,omitempty"`
+	LastErrorCode string `json:"lastErrorCode,omitempty"`
+	LastErrorHint string `json:"lastErrorHint,omitempty"`
+}
+
+// deviceScanStatus is the registry status with the last scan's failure.
+func (s *Server) deviceScanStatus() DeviceDiscoveryStatusResponse {
+	resp := DeviceDiscoveryStatusResponse{Status: *s.deviceDiscovery().GetStatus()}
+	if f := s.lastDeviceScanFailure.Load(); f != nil {
+		resp.LastError, resp.LastErrorCode, resp.LastErrorHint = f.Message, string(f.Code), f.Hint
+	}
+	return resp
+}
+
+// deviceScanFailure is what a failed background device scan tells the
+// operator: the classified OS condition (no raw-socket privilege for ARP, the
+// interface gone) or an internal fault pointing at the log.
+func deviceScanFailure(err error) *apierr.Error {
+	if e := classify.Cause(err); e != nil {
+		return e
+	}
+	return apierr.Wrap(err, apierr.Internal, "The device scan stopped on an error before it finished.",
+		"Start the scan again. If it fails again, the service log has the cause under event=devices.scan.failed.")
+}
+
+// errDeviceDiscoveryNotRunning is the degraded state with no device scanner.
+func errDeviceDiscoveryNotRunning() *apierr.Error {
+	return apierr.New(apierr.Unavailable,
+		"Device discovery is not running: the device scanner did not start with the service.",
+		"The service log from startup names the reason (often no raw-socket privilege); fix it, then restart the service.")
+}
 
 // handleDevicesStatus returns the current device discovery status (fixes #702 - uses r.Context()).
 func (s *Server) handleDevicesStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.deviceDiscovery() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Device discovery not available", "")) // fixes #694, #699
+		writeErr(w, r, errDeviceDiscoveryNotRunning())
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, DeviceDiscoveryStatusResponse(*s.deviceDiscovery().GetStatus()))
+	sendJSONResponse(w, logger, http.StatusOK, s.deviceScanStatus())
 }
 
 // NetworkDiscoverySettingsResponse represents network discovery settings.
@@ -246,7 +286,6 @@ func (s *Server) getDevicesSettings(w http.ResponseWriter, r *http.Request) {
 // the service, and map a bad preset to 400 and a store or reload error to 500.
 func (s *Server) updateDevicesSettings(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 	r.Body = http.MaxBytesReader(w, r.Body, MaxBodySizeJSON)
 
 	var req NetworkDiscoverySettingsResponse
@@ -256,12 +295,11 @@ func (s *Server) updateDevicesSettings(w http.ResponseWriter, r *http.Request) {
 
 	err := s.discoverySettings.Update(requestToDiscoveryUpdate(req))
 	if errors.Is(err, discoverysettings.ErrInvalidPortPreset) {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Invalid port-scan preset", ""))
+		writeErr(w, r, apierr.Invalid("portScanPreset", "That port-scan preset does not exist.", "Choose common, secure, insecure or custom.").WithCause(err))
 		return
 	}
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to save discovery settings", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.settings.saveFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
 
@@ -351,7 +389,9 @@ type PublicIPResponse publicip.Result
 func (s *Server) handlePublicIP(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.publicipChecker() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Public IP checker not available", "")) // fixes #694, #699
+		writeErr(w, r, apierr.New(apierr.Unavailable,
+			"The public IP check is not running: it did not start with the service.",
+			"The service log from startup names the reason; fix it, then restart the service."))
 		return
 	}
 

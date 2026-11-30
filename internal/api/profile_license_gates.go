@@ -53,7 +53,8 @@ func (s *Server) enforceMultiClientGate(w http.ResponseWriter, r *http.Request) 
 	}
 
 	localizer := i18n.FromRequest(r)
-	/* APIERR-REVIEW code: "TIER_TOO_LOW" status: http.StatusPaymentRequired */ writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.multiClientRequired"), ""))
+	writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.multiClientRequired"),
+		localizer.TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"})))
 	return false
 }
 
@@ -104,7 +105,8 @@ func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Reques
 	}
 
 	localizer := i18n.FromRequest(r)
-	/* APIERR-REVIEW code: "TIER_TOO_LOW" status: http.StatusPaymentRequired */ writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.multiInterfaceRequired"), ""))
+	writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.multiInterfaceRequired"),
+		localizer.TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"})))
 	return false
 }
 

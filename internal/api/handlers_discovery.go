@@ -4,8 +4,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
@@ -73,10 +71,9 @@ type DiscoveryNeighborInfo struct {
 // Response: 200 OK with DiscoveryResponse containing neighbors array.
 func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if s.discoveryService() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.discovery.managerUnavailable"), "")) // fixes #694
+		writeErr(w, r, errEngineUnavailable())
 		return
 	}
 
@@ -145,8 +142,7 @@ func (s *Server) setDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
 	// discovery-settings use-case (fixes #759 race, #783 save deadlock, #735
 	// save-error surfacing — all owned by the service now).
 	if err := s.discoverySettings.SetOptions(req); err != nil {
-		logger.ErrorContext(r.Context(), "Failed to apply discovery options", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.discovery.failedToApplyOptions"), ""))
+		writeErr(w, r, osErr(r, err, "errors.discovery.failedToApplyOptions"))
 		return
 	}
 
