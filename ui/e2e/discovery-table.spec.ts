@@ -57,7 +57,7 @@ async function openWithDevices(page: Page, count: number, width: number): Promis
   );
   await disableAnimations(page);
   await page.setViewportSize({ width, height: 900 });
-  await page.goto('/network');
+  await page.goto('/path');
   // From the keyboard, not a click: the cards above this one load real daemon
   // data while Playwright scrolls down to it, and a click at the button's
   // position a moment earlier opened nothing on a loaded WebKit (#2922).

@@ -2,15 +2,14 @@ import { expect, test } from '@playwright/test';
 import { skipSetupWizard } from './helpers/auth';
 
 /**
- * Path Analysis Page (/path) E2E
+ * Discover & Trace (/path) E2E
  *
- * Covers the roots module's discovery surface:
  * - Page renders with the proper heading
- * - PathDiscoveryCard slot is present
- * - NetworkDiscoveryCard slot is present when enabled in cardSettings
+ * - Discovery and packet capture render on every tier, outside the
+ *   path-analysis gate
  */
 
-test.describe('Path Analysis Page', () => {
+test.describe('Discover & Trace page', () => {
   test.beforeEach(async ({ page }) => {
     await skipSetupWizard(page);
     await page.goto('/path');
@@ -19,9 +18,15 @@ test.describe('Path Analysis Page', () => {
     });
   });
 
-  test('should render the page header with Path Analysis title', async ({ page }) => {
+  test('should render the page header with the Discover & Trace title', async ({ page }) => {
     await expect(page.getByTestId('page-header-title')).toBeVisible();
     await expect(page.getByTestId('page-header-description')).toBeVisible();
+  });
+
+  test('carries discovery and packet capture', async ({ page }) => {
+    await expect(page.getByTestId('page-header-title')).toHaveText('Discover & Trace');
+    await expect(page.getByTestId('discovery-scan-button').first()).toBeVisible();
+    await expect(page.getByTestId('packet-capture')).toBeVisible();
   });
 
   test('should land on the /path route', async ({ page }) => {

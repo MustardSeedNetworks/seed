@@ -2,8 +2,8 @@ import { type APIRequestContext, expect, test } from '@playwright/test';
 import { skipSetupWizard } from './helpers/auth';
 
 /**
- * Device groups (UI-SEED-25), against the E2E daemon: an operator builds a
- * group from a polling target, and after a reload the group, its member and
+ * Device groups (UI-SEED-25), the Groups tab on Devices, against the E2E
+ * daemon: an operator builds a group from a device, and after a reload the group, its member and
  * the member's tick in the edit form are what the daemon stored. Then the
  * group is deleted from the page.
  *
@@ -19,10 +19,7 @@ async function csrf(request: APIRequestContext): Promise<Record<string, string>>
   return { 'X-CSRF-Token': token };
 }
 
-test('an operator groups a polling target and the membership round-trips', async ({
-  page,
-  request,
-}) => {
+test('an operator groups a device and the membership round-trips', async ({ page, request }) => {
   const suffix = Date.now().toString(36);
   const targetName = `e2e-group-member-${suffix}`;
   const groupName = `E2E group ${suffix}`;
@@ -36,7 +33,7 @@ test('an operator groups a polling target and the membership round-trips', async
 
   try {
     await skipSetupWizard(page);
-    await page.goto('/device-groups');
+    await page.goto('/polling-targets?tab=groups');
     const add = page.getByTestId('group-add');
     await expect(add).toBeEnabled({ timeout: 10000 });
     await add.click();

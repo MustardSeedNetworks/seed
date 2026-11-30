@@ -15,7 +15,6 @@ import {
   ArrowLeftRight,
   BarChart3,
   Bell,
-  Boxes,
   CalendarClock,
   EthernetPort,
   FileDiff,
@@ -54,11 +53,8 @@ const ReportsPage = lazy(() =>
   import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })),
 );
 const LogsPage = lazy(() => import('./pages/LogsPage').then((m) => ({ default: m.LogsPage })));
-const PollingTargetsPage = lazy(() =>
-  import('./pages/PollingTargetsPage').then((m) => ({ default: m.PollingTargetsPage })),
-);
-const DeviceGroupsPage = lazy(() =>
-  import('./pages/DeviceGroupsPage').then((m) => ({ default: m.DeviceGroupsPage })),
+const DevicesPage = lazy(() =>
+  import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })),
 );
 const IpamPage = lazy(() => import('./pages/IpamPage').then((m) => ({ default: m.IpamPage })));
 const LifecyclePage = lazy(() =>
@@ -124,7 +120,6 @@ type PageI18nKey =
   | 'reports'
   | 'logs'
   | 'pollingTargets'
-  | 'deviceGroups'
   | 'ipam'
   | 'lifecycle'
   | 'ipSla'
@@ -139,10 +134,17 @@ type PageI18nKey =
  * group here and nowhere else: the rail reads it (navGroups.ts), and the
  * page's eyebrow is the group's own label, so the kicker over a page title
  * cannot contradict the heading the rail files it under. Before this,
- * `network` carried a hand-written eyebrow of "Diagnostics" while the rail
- * filed it under Live Telemetry (#2645).
+ * `network` carried a hand-written eyebrow naming one group while the rail
+ * filed it under another (#2645).
  */
-export type NavGroupKey = 'liveTelemetry' | 'diagnostics' | 'monitoring' | 'reporting';
+export type NavGroupKey =
+  | 'overview'
+  | 'thisDevice'
+  | 'tests'
+  | 'devices'
+  | 'networkMonitoring'
+  | 'reports'
+  | 'system';
 
 /**
  * PageDef is the static, language-agnostic definition. The matching
@@ -163,7 +165,7 @@ interface PageDef {
 const staticPages: PageDef[] = [
   {
     path: '/dashboard',
-    group: 'liveTelemetry',
+    group: 'overview',
     i18nKey: 'dashboard',
     icon: LayoutDashboard,
     iconColorClass: 'text-module-telemetry',
@@ -172,7 +174,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/link',
-    group: 'liveTelemetry',
+    group: 'thisDevice',
     i18nKey: 'link',
     icon: Network,
     iconColorClass: 'text-module-telemetry',
@@ -181,7 +183,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/network',
-    group: 'liveTelemetry',
+    group: 'thisDevice',
     i18nKey: 'network',
     icon: Server,
     iconColorClass: 'text-module-telemetry',
@@ -190,7 +192,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/path',
-    group: 'diagnostics',
+    group: 'tests',
     i18nKey: 'path',
     icon: Route,
     iconColorClass: 'text-module-path',
@@ -199,7 +201,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/wifi',
-    group: 'diagnostics',
+    group: 'thisDevice',
     i18nKey: 'wifi',
     icon: Wifi,
     iconColorClass: 'text-module-wifi',
@@ -208,7 +210,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/security',
-    group: 'diagnostics',
+    group: 'tests',
     i18nKey: 'security',
     icon: Shield,
     iconColorClass: 'text-module-security',
@@ -217,7 +219,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/performance',
-    group: 'liveTelemetry',
+    group: 'tests',
     i18nKey: 'performance',
     icon: Activity,
     component: PerformancePage,
@@ -225,7 +227,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/reports',
-    group: 'reporting',
+    group: 'reports',
     i18nKey: 'reports',
     icon: BarChart3,
     iconColorClass: 'text-module-reporting',
@@ -234,7 +236,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/logs',
-    group: 'reporting',
+    group: 'system',
     i18nKey: 'logs',
     icon: ScrollText,
     iconColorClass: 'text-module-reporting',
@@ -243,25 +245,16 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/polling-targets',
-    group: 'monitoring',
+    group: 'devices',
     i18nKey: 'pollingTargets',
     icon: ServerCog,
     iconColorClass: 'text-module-security',
-    component: PollingTargetsPage,
+    component: DevicesPage,
     help: 'pollingTargets',
   },
   {
-    path: '/device-groups',
-    group: 'monitoring',
-    i18nKey: 'deviceGroups',
-    icon: Boxes,
-    iconColorClass: 'text-module-security',
-    component: DeviceGroupsPage,
-    help: 'deviceGroups',
-  },
-  {
     path: '/ipam',
-    group: 'monitoring',
+    group: 'networkMonitoring',
     i18nKey: 'ipam',
     icon: Grid3X3,
     iconColorClass: 'text-module-security',
@@ -270,7 +263,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/lifecycle',
-    group: 'monitoring',
+    group: 'devices',
     i18nKey: 'lifecycle',
     icon: CalendarClock,
     iconColorClass: 'text-module-security',
@@ -279,7 +272,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/ip-sla',
-    group: 'monitoring',
+    group: 'networkMonitoring',
     i18nKey: 'ipSla',
     icon: Timer,
     iconColorClass: 'text-module-security',
@@ -288,7 +281,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/topology',
-    group: 'monitoring',
+    group: 'networkMonitoring',
     i18nKey: 'topology',
     icon: Network,
     iconColorClass: 'text-module-security',
@@ -297,7 +290,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/interfaces',
-    group: 'monitoring',
+    group: 'networkMonitoring',
     i18nKey: 'interfaces',
     icon: EthernetPort,
     iconColorClass: 'text-module-security',
@@ -306,7 +299,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/device-configs',
-    group: 'monitoring',
+    group: 'devices',
     i18nKey: 'deviceConfigs',
     icon: FileDiff,
     iconColorClass: 'text-module-security',
@@ -315,7 +308,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/flows',
-    group: 'monitoring',
+    group: 'networkMonitoring',
     i18nKey: 'flows',
     icon: ArrowLeftRight,
     iconColorClass: 'text-module-security',
@@ -324,7 +317,7 @@ const staticPages: PageDef[] = [
   },
   {
     path: '/alerts',
-    group: 'monitoring',
+    group: 'overview',
     i18nKey: 'alerts',
     icon: Bell,
     iconColorClass: 'text-module-security',
@@ -345,8 +338,8 @@ export function usePages(): PageConfig[] {
     label: t(`${p.i18nKey}.label`),
     group: p.group,
     // The eyebrow IS the group's label, not a second string a page can get
-    // wrong: `network` used to declare "Diagnostics" while the rail filed it
-    // under Live Telemetry (#2645). One key, one answer.
+    // wrong: `network` used to declare one group while the rail filed it
+    // under another (#2645). One key, one answer.
     eyebrow: t(`groups.${p.group}`),
     title: t(`${p.i18nKey}.title`),
     description: t(`${p.i18nKey}.description`),

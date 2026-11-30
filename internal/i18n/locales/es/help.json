@@ -16,7 +16,7 @@
     "cable": "Prueba de cable",
     "wifi": "Estado Wi-Fi",
     "wifiTroubleshooting": "Solución de problemas de Wi-Fi",
-    "network": "Red y DHCP",
+    "network": "Conectividad",
     "gateway": "Puerta de enlace",
     "dns": "Pruebas DNS",
     "performance": "Pruebas de rendimiento",
@@ -28,13 +28,13 @@
     "troubleshooting": "Solución de problemas",
     "howTo": "Guías prácticas",
     "glossary": "Glosario",
-    "path": "Análisis de ruta",
+    "path": "Descubrir y trazar",
     "reports": "Informes",
     "logs": "Logs",
     "alerts": "Alertas",
-    "pollingTargets": "Objetivos de sondeo",
+    "pollingTargets": "Dispositivos",
     "deviceGroups": "Grupos de dispositivos",
-    "ipam": "Direcciones IP",
+    "ipam": "Uso de direcciones IP",
     "lifecycle": "Ciclo de vida del hardware",
     "ipSla": "IP SLA",
     "topology": "Topología",
@@ -579,7 +579,7 @@
       }
     },
     "path": {
-      "description": "Trace la ruta hasta un destino e inspeccione los dispositivos descubiertos en la red local. La ausencia de respuestas no demuestra que todos los dispositivos intermedios estén desconectados.",
+      "description": "Encuentre los dispositivos de este segmento, capture paquetes en una interfaz y trace la ruta hasta un destino. El descubrimiento y la captura de paquetes funcionan en todos los niveles; las herramientas de trazado requieren Pro. La ausencia de respuestas no demuestra que todos los dispositivos intermedios estén desconectados.",
       "terms": {
         "hop": {
           "term": "Salto",
@@ -643,15 +643,15 @@
       }
     },
     "pollingTargets": {
-      "description": "Añada, edite o elimine dispositivos supervisados por SNMP. Un destino nuevo comienza en el siguiente ciclo de sondeo. Los dispositivos y enlaces descubiertos alimentan Topología; los cambios observados pueden generar alertas.",
+      "description": "Añada, edite o elimine dispositivos supervisados por SNMP. Un dispositivo nuevo comienza en el siguiente ciclo de sondeo. Los dispositivos y enlaces descubiertos alimentan Topología; los cambios observados pueden generar alertas. La pestaña Grupos guarda conjuntos con nombre de estos dispositivos.",
       "terms": {
         "target": {
-          "term": "Destino",
+          "term": "Dispositivo",
           "description": "Una dirección de dispositivo que Seed sondea periódicamente."
         },
         "collectors": {
           "term": "Cadena de recolectores",
-          "description": "Los recolectores leen los datos compatibles del sistema, interfaces, LLDP, ARP y tabla de reenvío de un destino."
+          "description": "Los recolectores leen los datos compatibles del sistema, interfaces, LLDP, ARP y tabla de reenvío de un dispositivo."
         },
         "snmp": {
           "term": "SNMP",
@@ -659,20 +659,20 @@
         },
         "walk": {
           "term": "Explorar MIB",
-          "description": "Recorra un subárbol del destino seleccionado, por OID numérico o nombre de objeto MIB, para leer cada objeto que contiene. Un recorrido devuelve como máximo 500 objetos e indica cuándo se detuvo ahí."
+          "description": "Recorra un subárbol del dispositivo seleccionado, por OID numérico o nombre de objeto MIB, para leer cada objeto que contiene. Un recorrido devuelve como máximo 500 objetos e indica cuándo se detuvo ahí."
         }
       }
     },
     "deviceGroups": {
-      "description": "Mantenga conjuntos con nombre de destinos de sondeo. Una regla de alerta o un informe programado limitado a un grupo cubre solo sus miembros, tal como estén al ejecutarse. Un grupo en uso por una regla o un informe no se puede eliminar hasta cambiar esa regla o ese informe.",
+      "description": "En la página Dispositivos, la pestaña Grupos guarda conjuntos con nombre de dispositivos. Una regla de alerta o un informe programado limitado a un grupo cubre solo sus miembros, tal como estén al ejecutarse. Un grupo en uso por una regla o un informe no se puede eliminar hasta cambiar esa regla o ese informe.",
       "terms": {
         "member": {
           "term": "Miembro",
-          "description": "Un destino de sondeo del grupo. Un destino puede pertenecer a cualquier número de grupos."
+          "description": "Un dispositivo del grupo. Un dispositivo puede pertenecer a cualquier número de grupos."
         },
         "scope": {
           "term": "Ámbito",
-          "description": "Limitar una regla de alerta o un informe a los miembros de un grupo. Sin grupo, cubren todos los destinos."
+          "description": "Limitar una regla de alerta o un informe a los miembros de un grupo. Sin grupo, cubren todos los dispositivos."
         }
       }
     },
@@ -733,7 +733,7 @@
       }
     },
     "interfaces": {
-      "description": "Compare todas las interfaces que informan sus destinos de sondeo. Seed calcula la tasa de cada interfaz a partir de dos sondeos consecutivos y muestra primero la tasa de errores más alta. Ordene por cualquier columna de tasa para encontrar los puertos más cargados o con más problemas. Seleccione una interfaz para ver su tráfico y sus errores en la última hora, día o semana. Un corte en la línea indica que entonces no hubo ningún sondeo con tasa.",
+      "description": "Compare todas las interfaces que informan sus dispositivos sondeados. Seed calcula la tasa de cada interfaz a partir de dos sondeos consecutivos y muestra primero la tasa de errores más alta. Ordene por cualquier columna de tasa para encontrar los puertos más cargados o con más problemas. Seleccione una interfaz para ver su tráfico y sus errores en la última hora, día o semana. Un corte en la línea indica que entonces no hubo ningún sondeo con tasa.",
       "terms": {
         "errors": {
           "term": "Errores",

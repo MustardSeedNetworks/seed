@@ -18,25 +18,24 @@ import { AUTH_STORAGE_STATE, disableAnimations } from './helpers/auth';
 
 /** Every `pageRegistry` route, in sidebar order. */
 const ROUTES = [
+  '/dashboard',
+  '/alerts',
   '/link',
   '/network',
-  '/path',
   '/wifi',
-  '/security',
+  '/path',
   '/performance',
-  '/reports',
-  '/logs',
+  '/security',
   '/polling-targets',
-  '/device-groups',
-  '/ipam',
+  '/device-configs',
   '/lifecycle',
-  '/ip-sla',
   '/topology',
   '/interfaces',
-  '/device-configs',
   '/flows',
-  '/alerts',
-  '/dashboard',
+  '/ip-sla',
+  '/ipam',
+  '/reports',
+  '/logs',
 ];
 
 /** Rate-limited routes a page mount used to call (server_routes.go `rateLimited`). */

@@ -20,6 +20,7 @@ export const upstreamSections: HelpSection[] = [
     titleKey: 'sections.network',
     icon: <Network className={ICON} />,
     keywords: [
+      'connectivity',
       'network',
       'dhcp',
       'lease',
@@ -122,24 +123,6 @@ export const upstreamSections: HelpSection[] = [
           {
             term: 'cards:switch.title',
             description: 'content.cardHelp.SwitchCard.description',
-          },
-        ],
-      },
-      {
-        kind: 'terms',
-        items: [
-          {
-            term: 'cards:discovery.title',
-            description: 'content.cardHelp.NetworkDiscoveryCard.description',
-          },
-        ],
-      },
-      {
-        kind: 'terms',
-        items: [
-          {
-            term: 'cards:packetCapture.title',
-            description: 'content.cardHelp.PacketCaptureCard.description',
           },
         ],
       },

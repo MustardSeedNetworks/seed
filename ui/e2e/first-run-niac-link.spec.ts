@@ -14,8 +14,8 @@ import { type APIRequestContext, expect, type Page, test } from '@playwright/tes
  * The 90 s budget is the row's acceptance and is measured from daemon start,
  * so the time global setup spends signing in counts against it.
  *
- * The daemon's inventory is checked before any page loads. Network and
- * Security POST a scan of their own on mount (seed#2691), and that scan alone
+ * The daemon's inventory is checked before any page loads. Discover & Trace
+ * and Security POST a scan of their own on mount (seed#2691), and that scan alone
  * finds every device on an install whose discovery methods are all off, so an
  * assertion made only through the pages cannot tell a working default from a
  * broken one.
@@ -76,12 +76,14 @@ async function expectEveryDeviceListed(page: Page, route: string): Promise<void>
 test.describe('first run over a NIAC link', () => {
   test.setTimeout(ACCEPTANCE_MS + 30_000);
 
-  test('Network and Security list every scenario device within 90 s of start', async ({ page }) => {
+  test('Discover & Trace and Security list every scenario device within 90 s of start', async ({
+    page,
+  }) => {
     expect(Number.isFinite(startedAt)).toBe(true);
     expect(expectedIPs.length).toBeGreaterThan(0);
 
     await expectDaemonFoundEveryDevice(page.request);
-    await expectEveryDeviceListed(page, '/network');
+    await expectEveryDeviceListed(page, '/path');
     await expectEveryDeviceListed(page, '/security');
 
     const elapsed = Date.now() - startedAt;

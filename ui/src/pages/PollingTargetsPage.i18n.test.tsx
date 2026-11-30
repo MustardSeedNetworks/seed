@@ -95,14 +95,14 @@ describe('PollingTargetsPage — real locale copy', () => {
   it('renders the English count, filters and detail', async () => {
     await renderIn('en');
 
-    expect(screen.getByText('2 targets')).toBeVisible();
-    expect(screen.getByRole('searchbox', { name: 'Filter polling targets' })).toBeVisible();
-    expect(screen.getByPlaceholderText('Filter 2 targets')).toBeVisible();
+    expect(screen.getByText('2 devices')).toBeVisible();
+    expect(screen.getByRole('searchbox', { name: 'Filter devices' })).toBeVisible();
+    expect(screen.getByPlaceholderText('Filter 2 devices')).toBeVisible();
     expect(screen.getByRole('button', { name: /All/ })).toBeVisible();
     expect(screen.getByRole('button', { name: /Failing/ })).toBeVisible();
     expect(screen.getByRole('button', { name: /Paused/ })).toBeVisible();
 
-    expect(screen.getByText('Selected target')).toBeVisible();
+    expect(screen.getByText('Selected device')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeVisible();
     for (const label of ['Poll interval', 'Enabled', 'Last poll', 'Last status']) {
@@ -121,19 +121,17 @@ describe('PollingTargetsPage — real locale copy', () => {
       </RoleProvider>,
     );
 
-    expect(screen.getByText('0 targets')).toBeVisible();
-    expect(
-      screen.getByText('No polling targets yet. Add one to start polling a device.'),
-    ).toBeVisible();
-    expect(screen.getByText('Add a target to see its polling detail here.')).toBeVisible();
+    expect(screen.getByText('0 devices')).toBeVisible();
+    expect(screen.getByText('No devices yet. Add one to start polling it.')).toBeVisible();
+    expect(screen.getByText('Add a device to see its polling detail here.')).toBeVisible();
   });
 
   it('renders Spanish under es, with no English left behind', async () => {
     await renderIn('es');
 
     for (const english of [
-      '2 targets',
-      'Selected target',
+      '2 devices',
+      'Selected device',
       'Poll interval',
       'Enabled',
       'Last poll',
@@ -145,14 +143,14 @@ describe('PollingTargetsPage — real locale copy', () => {
     ]) {
       expect(screen.queryByText(english)).toBeNull();
     }
-    expect(screen.queryByPlaceholderText('Filter 2 targets')).toBeNull();
-    expect(screen.queryByRole('searchbox', { name: 'Filter polling targets' })).toBeNull();
-    for (const english of ['Edit', 'Delete', 'Test target']) {
+    expect(screen.queryByPlaceholderText('Filter 2 devices')).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: 'Filter devices' })).toBeNull();
+    for (const english of ['Edit', 'Delete', 'Test device']) {
       expect(screen.queryByRole('button', { name: english })).toBeNull();
     }
 
-    expect(screen.getByText('2 destinos')).toBeVisible();
-    expect(screen.getByText('Destino seleccionado')).toBeVisible();
+    expect(screen.getByText('2 dispositivos')).toBeVisible();
+    expect(screen.getByText('Dispositivo seleccionado')).toBeVisible();
     expect(screen.getByText('Intervalo de sondeo')).toBeVisible();
     expect(screen.getByText('Sondeo normal')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Editar' })).toBeVisible();
@@ -168,7 +166,7 @@ describe('PollingTargetsPage — real locale copy', () => {
     // Never polled, so never answered either: last poll and last success.
     expect(screen.getAllByText('Nunca')).toHaveLength(2);
     expect(screen.getByText('Último sondeo correcto')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Probar destino' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Probar dispositivo' })).toBeVisible();
   });
 
   it('leaves protocol names and collector ids alone under es', async () => {

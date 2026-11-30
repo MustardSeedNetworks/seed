@@ -44,7 +44,7 @@ test.describe('Settings', () => {
   });
 
   test('should display Discovery settings section', async ({ page }) => {
-    await page.getByRole('tab', { name: 'Discovery' }).click();
+    await page.getByRole('tab', { name: 'Network & Discovery' }).click();
     await expect(page.getByTestId('discovery-settings-section')).toBeVisible();
   });
 

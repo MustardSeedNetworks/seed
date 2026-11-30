@@ -25,37 +25,15 @@ vi.mock('../hooks/useNeighbourCache', () => ({
   useNeighbourCache: () => ({ entries: [], loading: false, error: null, refresh: vi.fn() }),
 }));
 
-// NetworkDiscoveryCard mounts the jobs-spine hooks; the global EventSource
-// stub is an arrow function and so cannot be `new`-ed, the same blocker
-// documented in NetworkDiscoveryCard.test.tsx.
-vi.mock('../hooks/useEngineScan', () => ({
-  useEngineScan: () => ({
-    running: false,
-    status: { state: 'idle', jobId: '', percentComplete: 0, error: null },
-    startScan: vi.fn().mockResolvedValue(undefined),
-    cancelScan: vi.fn().mockResolvedValue(undefined),
-  }),
-}));
-
-// PacketCaptureCard and MulticastListenCard gate their forms on the role and
-// mount the job stream, the same EventSource blocker as useEngineScan above.
+// MulticastListenCard gates its form on the role and mounts the job stream;
+// the global EventSource stub is an arrow function and cannot be `new`-ed.
 vi.mock('../contexts/RoleContext', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useRole: () => ({ canWrite: true, role: 'admin', loading: false }),
 }));
 
-vi.mock('../hooks/usePacketCapture', () => ({
-  usePacketCapture: () => ({ state: { phase: 'idle' }, start: vi.fn(), stop: vi.fn() }),
-}));
-
 vi.mock('../hooks/useMulticastListen', () => ({
   useMulticastListen: () => ({ state: { phase: 'idle' }, start: vi.fn(), stop: vi.fn() }),
-}));
-
-vi.mock('../hooks/useEnginePhase', () => ({ useEnginePhase: () => ({ phase: '' }) }));
-
-vi.mock('../hooks/useNetworkDiscoveryAutoScan', () => ({
-  useNetworkDiscoveryAutoScan: () => ({ handleDeepScan: vi.fn().mockResolvedValue(undefined) }),
 }));
 
 const cards = {
@@ -110,12 +88,6 @@ function context(overrides: Record<string, unknown> = {}): AppContextValue {
     currentInterface: 'en0',
     displayOptions: { showPublicIp: true },
     cards,
-    // The discovered-device list moved onto this page with #2674.
-    cardSettings: { networkDiscovery: { enabled: true, autoRunOnLink: true } },
-    networkDiscovery: null,
-    scanError: false,
-    triggerDeviceScan: vi.fn(),
-    openSettings: vi.fn(),
     ...overrides,
   } as unknown as AppContextValue;
 }
@@ -147,25 +119,12 @@ afterEach(async () => {
 const notTheTooltip = { ignore: '[role="tooltip"], script, style' } as const;
 
 describe('NetworkPage — real locale copy', () => {
-  /* #2674: the discovered-device list had no home on a routed page — its only
-     mount was Path Analysis, behind the Pro feature gate — so an install that
-     scanned correctly still showed the operator nothing here, and a page that
-     found nothing could not say which of the three reasons applied. */
-  it('carries the discovered-device list, and says it is still sweeping', async () => {
+  // Discovery and packet capture moved to Discover & Trace (2026-11-30).
+  it('leaves discovery and capture to Discover & Trace', async () => {
     await renderIn('en');
 
-    expect(screen.getByTestId('discovery-scan-button')).toBeVisible();
-    expect(screen.getByTestId('discovery-empty-discovering')).toBeVisible();
-  });
-
-  it('says discovery is off here rather than reporting an empty network', async () => {
-    await renderIn(
-      'en',
-      context({ cardSettings: { networkDiscovery: { enabled: false, autoRunOnLink: false } } }),
-    );
-
-    expect(screen.getByTestId('discovery-empty-off')).toBeVisible();
-    expect(screen.getByTestId('discovery-open-options')).toBeVisible();
+    expect(screen.queryByTestId('discovery-scan-button')).toBeNull();
+    expect(screen.queryByText('Packet capture')).toBeNull();
   });
 
   it('answers the page question in English when the link is healthy', async () => {

@@ -3,8 +3,8 @@
  * SettingsDrawer Component
  *
  * Purpose: Master settings configuration panel managing all application settings.
- * Renders the sections as SettingsTabs inside a RightDrawer (General, Network, Tests,
- * Discovery, Alerts, Access, About) with persistent storage.
+ * Renders the sections as SettingsTabs inside a RightDrawer (General, Network &
+ * Discovery, Tests, Alert delivery, Account, About) with persistent storage.
  *
  * Key Features:
  * - Multi-section settings: Appearance, Discovery, Network, Performance, Health, DNS, WiFi, SNMP, Thresholds
@@ -26,16 +26,7 @@
  * State: All settings state, save status, validation errors, iperf3 suggestions
  */
 
-import {
-  Bell,
-  Gauge,
-  Info,
-  KeyRound,
-  Network,
-  Radar,
-  SlidersHorizontal,
-  Users,
-} from 'lucide-react';
+import { Bell, Gauge, Info, KeyRound, Network, SlidersHorizontal } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -92,15 +83,7 @@ import {
   INLINE_DEFAULT_LINK_SETTINGS,
 } from './settingsDrawerNormalizer';
 
-type SettingsTabId =
-  | 'general'
-  | 'profiles'
-  | 'network'
-  | 'tests'
-  | 'discovery'
-  | 'alerts'
-  | 'access'
-  | 'about';
+type SettingsTabId = 'general' | 'network' | 'tests' | 'alerts' | 'account' | 'about';
 
 const TAB_ICON = 'h-4 w-4';
 
@@ -110,7 +93,7 @@ interface SettingsDrawerProps {
   version?: string;
   /** Whether currently viewing WiFi mode (shows WiFi settings instead of Link/Cable). */
   isWifi?: boolean;
-  /** Opens the profile manager from the Profiles tab. */
+  /** Opens the profile manager from the Profiles section on General. */
   onManageProfiles: () => void;
 }
 
@@ -127,12 +110,10 @@ export function SettingsDrawer({
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
   const tabs = [
     { id: 'general', label: t('tabs.general'), icon: <SlidersHorizontal className={TAB_ICON} /> },
-    { id: 'profiles', label: t('tabs.profiles'), icon: <Users className={TAB_ICON} /> },
     { id: 'network', label: t('tabs.network'), icon: <Network className={TAB_ICON} /> },
     { id: 'tests', label: t('tabs.tests'), icon: <Gauge className={TAB_ICON} /> },
-    { id: 'discovery', label: t('tabs.discovery'), icon: <Radar className={TAB_ICON} /> },
     { id: 'alerts', label: t('tabs.alerts'), icon: <Bell className={TAB_ICON} /> },
-    { id: 'access', label: t('tabs.access'), icon: <KeyRound className={TAB_ICON} /> },
+    { id: 'account', label: t('tabs.account'), icon: <KeyRound className={TAB_ICON} /> },
     { id: 'about', label: t('tabs.about'), icon: <Info className={TAB_ICON} /> },
   ] as const;
 
@@ -437,11 +418,11 @@ export function SettingsDrawer({
               }
             />
 
+            <ProfilesSettings onManage={onManageProfiles} />
+
             <ConfigBackupsSection />
           </>
         );
-      case 'profiles':
-        return <ProfilesSettings onManage={onManageProfiles} />;
       case 'network':
         return (
           <>
@@ -482,6 +463,37 @@ export function SettingsDrawer({
             ) : null}
 
             <InterfacesSettings />
+
+            <DiscoverySettings
+              networkDiscoverySettings={networkDiscoverySettings}
+              setNetworkDiscoverySettings={editNetworkDiscoverySettings}
+              networkDiscoveryStatus={networkDiscoveryStatus}
+              subnets={subnets}
+              subnetsStatus={subnetsStatus}
+              newSubnetCidr={newSubnetCidr}
+              setNewSubnetCidr={setNewSubnetCidr}
+              newSubnetName={newSubnetName}
+              setNewSubnetName={setNewSubnetName}
+              subnetError={subnetError}
+              setSubnetError={setSubnetError}
+              addSubnet={addSubnet}
+              toggleSubnet={toggleSubnet}
+              deleteSubnet={deleteSubnet}
+              snmpSettings={snmpSettings}
+              setSnmpSettings={editSnmpSettings}
+              snmpStatus={snmpStatus}
+              cardSettings={cardSettings}
+              updateCardSettings={updateCardSettings}
+            />
+
+            <VulnerabilitySettings
+              settings={vulnSettings}
+              setSettings={editVulnSettings}
+              status={vulnStatus}
+            />
+
+            {/* Guest-network isolation audit target list (#1004). */}
+            <GuestNetworkAuditSettings />
           </>
         );
       case 'tests':
@@ -524,41 +536,6 @@ export function SettingsDrawer({
             />
           </>
         );
-      case 'discovery':
-        return (
-          <>
-            <DiscoverySettings
-              networkDiscoverySettings={networkDiscoverySettings}
-              setNetworkDiscoverySettings={editNetworkDiscoverySettings}
-              networkDiscoveryStatus={networkDiscoveryStatus}
-              subnets={subnets}
-              subnetsStatus={subnetsStatus}
-              newSubnetCidr={newSubnetCidr}
-              setNewSubnetCidr={setNewSubnetCidr}
-              newSubnetName={newSubnetName}
-              setNewSubnetName={setNewSubnetName}
-              subnetError={subnetError}
-              setSubnetError={setSubnetError}
-              addSubnet={addSubnet}
-              toggleSubnet={toggleSubnet}
-              deleteSubnet={deleteSubnet}
-              snmpSettings={snmpSettings}
-              setSnmpSettings={editSnmpSettings}
-              snmpStatus={snmpStatus}
-              cardSettings={cardSettings}
-              updateCardSettings={updateCardSettings}
-            />
-
-            <VulnerabilitySettings
-              settings={vulnSettings}
-              setSettings={editVulnSettings}
-              status={vulnStatus}
-            />
-
-            {/* Guest-network isolation audit target list (#1004). */}
-            <GuestNetworkAuditSettings />
-          </>
-        );
       case 'alerts':
         return (
           <>
@@ -569,7 +546,7 @@ export function SettingsDrawer({
             <AlertEscalationSettings />
           </>
         );
-      case 'access':
+      case 'account':
         return (
           <>
             <ApiTokensSettings />

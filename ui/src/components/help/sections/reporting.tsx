@@ -33,7 +33,21 @@ export const reportingSections: HelpSection[] = [
     id: 'path',
     titleKey: 'sections.path',
     icon: <Route className={ICON} />,
-    keywords: ['path', 'traceroute', 'route', 'hops', 'arp', 'l2', 'l3', 'gateway'],
+    keywords: [
+      'discover',
+      'trace',
+      'path',
+      'traceroute',
+      'route',
+      'hops',
+      'arp',
+      'l2',
+      'l3',
+      'gateway',
+      'discovery',
+      'packet capture',
+      'pcap',
+    ],
     blocks: [
       {
         kind: 'paragraph',
@@ -99,6 +113,15 @@ export const reportingSections: HelpSection[] = [
           {
             term: 'cards:discovery.title',
             description: 'content.cardHelp.NetworkDiscoveryCard.description',
+          },
+        ],
+      },
+      {
+        kind: 'terms',
+        items: [
+          {
+            term: 'cards:packetCapture.title',
+            description: 'content.cardHelp.PacketCaptureCard.description',
           },
         ],
       },

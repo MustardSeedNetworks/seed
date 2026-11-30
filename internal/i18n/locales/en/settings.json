@@ -641,12 +641,10 @@
   "tabs": {
     "label": "Settings sections",
     "general": "General",
-    "network": "Network",
+    "network": "Network & Discovery",
     "tests": "Tests",
-    "discovery": "Discovery",
-    "alerts": "Alerts",
-    "access": "Access",
-    "about": "About",
-    "profiles": "Profiles"
+    "alerts": "Alert delivery",
+    "account": "Account",
+    "about": "About"
   }
 }

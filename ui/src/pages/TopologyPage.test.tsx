@@ -358,7 +358,7 @@ describe('TopologyPage — degraded backends', () => {
     render(<TopologyPage />);
 
     expect(screen.getByText('No nodes yet')).toBeTruthy();
-    expect(screen.getByText('Add a polling target and wait a poll cycle.')).toBeTruthy();
+    expect(screen.getByText('Add a device and wait a poll cycle.')).toBeTruthy();
   });
 
   it('surfaces a detail error rather than rendering a blank panel', async () => {

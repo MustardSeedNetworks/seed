@@ -641,12 +641,10 @@
   "tabs": {
     "label": "Secciones de ajustes",
     "general": "General",
-    "network": "Red",
+    "network": "Red y descubrimiento",
     "tests": "Pruebas",
-    "discovery": "Descubrimiento",
-    "alerts": "Alertas",
-    "access": "Acceso",
-    "about": "Acerca de",
-    "profiles": "Perfiles"
+    "alerts": "Entrega de alertas",
+    "account": "Cuenta",
+    "about": "Acerca de"
   }
 }

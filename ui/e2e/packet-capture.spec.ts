@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { skipSetupWizard } from './helpers/auth';
 
 /**
- * Packet capture card on /network (#326, #239), against the E2E daemon.
+ * Packet capture card on Discover & Trace, /path (#326, #239), against the E2E daemon.
  *
  * The daemon runs on lo, so the capture records the browser's own traffic to
  * it and the summary has something real to tally.
@@ -21,9 +21,9 @@ import { skipSetupWizard } from './helpers/auth';
 // pcapgo writes the classic microsecond header, little-endian.
 const PCAP_MAGIC = 'd4c3b2a1';
 
-async function openNetwork(page: Page): Promise<void> {
+async function openDiscoverAndTrace(page: Page): Promise<void> {
   await skipSetupWizard(page);
-  await page.goto('/network');
+  await page.goto('/path');
   await expect(page.getByTestId('packet-capture')).toBeVisible({ timeout: 10000 });
 }
 
@@ -39,7 +39,7 @@ test.describe('Packet capture card', () => {
       }
     });
 
-    await openNetwork(page);
+    await openDiscoverAndTrace(page);
 
     await expect(page.getByTestId('packet-capture-read-only')).toBeVisible();
     await expect(page.getByTestId('packet-capture-start')).toHaveCount(0);
@@ -50,7 +50,7 @@ test.describe('Packet capture card', () => {
   test('an operator captures on lo, stops, reads the summary and downloads the file', async ({
     page,
   }) => {
-    await openNetwork(page);
+    await openDiscoverAndTrace(page);
     const card = page.getByTestId('packet-capture');
 
     await page.getByTestId('packet-capture-interface').fill('lo');

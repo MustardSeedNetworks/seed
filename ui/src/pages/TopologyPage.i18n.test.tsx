@@ -153,7 +153,7 @@ describe('TopologyPage — real locale copy', () => {
 
     expect(screen.getByText('0 nodes')).toBeVisible();
     expect(screen.getByText('No nodes yet')).toBeVisible();
-    expect(screen.getByText('Add a polling target and wait a poll cycle.')).toBeVisible();
+    expect(screen.getByText('Add a device and wait a poll cycle.')).toBeVisible();
   });
 
   it('renders Spanish under es, with no English left behind', async () => {
