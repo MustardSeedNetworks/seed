@@ -42,11 +42,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 )
 
@@ -102,7 +105,12 @@ type Job struct {
 	State    State
 	Progress float64 // fraction in [0,1]
 	Result   any     // set on success; nil otherwise
-	Err      string  // failure detail; empty unless State is failed
+	// Err, ErrCode and ErrHint are set only when State is failed: what
+	// happened, its closed-set code (foundation apierr, ADR-0006) and the
+	// operator's next step. The cause behind them is logged, never stored.
+	Err     string
+	ErrCode string
+	ErrHint string
 }
 
 // JobEvent is the domain fact published on every state change. It carries a
@@ -393,8 +401,9 @@ func (r *Runner) finish(e *entry, result any, err error) {
 	case e.cancelled:
 		e.job.State = StateCancelled
 	default:
+		f := r.failure(e.job, err)
 		e.job.State = StateFailed
-		e.job.Err = err.Error()
+		e.job.Err, e.job.ErrCode, e.job.ErrHint = f.Message, string(f.Code), f.Hint
 	}
 	e.completedAt = time.Now()
 	r.active--
@@ -403,6 +412,31 @@ func (r *Runner) finish(e *entry, result any, err error) {
 
 	r.bus.Publish(JobEvent{Job: snap})
 	r.persist(snap)
+}
+
+// failure is what a failed job tells the operator, and the one place its
+// cause is logged. A handler that returns an *apierr.Error has already said
+// what happened and what to do; an operating-system condition (no raw-socket
+// privilege, interface gone, no route) gets its classified next step. Any
+// other error keeps its text: job kinds refuse their parameters with plain
+// errors written for the operator ("target must be a unicast IP address"),
+// and dropping that text would hide the reason. Those kinds move to
+// *apierr.Error one by one; until then the hint names the job ID to quote.
+func (r *Runner) failure(j Job, err error) *apierr.Error {
+	f := classify.Cause(err)
+	if f == nil {
+		f = apierr.Wrap(err, apierr.Internal,
+			"The "+j.Kind+" job failed: "+err.Error()+".",
+			"Correct what the message names and start it again. If it fails again, report it with job ID "+
+				j.ID+"; the service log has the cause.")
+	}
+	level := slog.LevelWarn
+	if f.Code.HTTPStatus() >= http.StatusInternalServerError {
+		level = slog.LevelError
+	}
+	r.logger.Log(context.Background(), level, "job failed",
+		"event", "job.failed", "job", j.ID, "kind", j.Kind, "code", string(f.Code), "error", err)
+	return f
 }
 
 // transition mutates a job's state under the lock and publishes the new fact.

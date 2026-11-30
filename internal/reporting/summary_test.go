@@ -465,7 +465,8 @@ func TestSummaryRejectsFormatsItDoesNotRender(t *testing.T) {
 	eventually(t, func() bool {
 		r, getErr := gen.GetReport(context.Background(), created.ID)
 		return getErr == nil && r.Status == reporting.StatusFailed &&
-			strings.Contains(r.Error, "unsupported format for a summary")
+			strings.Contains(r.Error, "cannot be rendered as csv") &&
+			strings.Contains(r.Error, "PDF or JSON")
 	})
 }
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -195,13 +196,13 @@ func (s *GeneratorService) generateReport(ctx context.Context, report *Report) {
 
 	content, err := generate(ctx, report)
 	if err != nil {
-		s.failReport(ctx, report, err.Error())
+		s.failReport(ctx, report, fmt.Errorf("rendering report: %w", err))
 		return
 	}
 
 	// Save to file
 	if saveErr := s.saveReportFile(report, content); saveErr != nil {
-		s.failReport(ctx, report, fmt.Sprintf("save failed: %v", saveErr))
+		s.failReport(ctx, report, fmt.Errorf("saving report file: %w", saveErr))
 		return
 	}
 
@@ -277,12 +278,27 @@ func (s *GeneratorService) saveReportFile(report *Report, content []byte) error 
 	return nil
 }
 
-func (s *GeneratorService) failReport(ctx context.Context, report *Report, errMsg string) {
+// failReport records a generation that failed. The cause is logged, never
+// stored: Error is what the operator reads in the report list, so it says what
+// happened and the next step (a report directory the service cannot write
+// names the directory and how to check it).
+func (s *GeneratorService) failReport(ctx context.Context, report *Report, cause error) {
+	logging.FromContext(ctx).ErrorContext(ctx, "report generation failed",
+		"event", "report.generate.failed", "report_id", report.ID, "error", cause)
+
+	text := "The report could not be generated. Generate it again; if it fails again, the service log has " +
+		"the cause under event=report.generate.failed, report_id=" + report.ID + "."
+	// An *apierr.Error is already written for the operator; classify returns
+	// it unchanged.
+	if e := classify.Cause(cause); e != nil {
+		text = "The report could not be generated: " + e.Message + " " + e.Hint
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	report.Status = StatusFailed
-	report.Error = errMsg
+	report.Error = text
 	s.updateReport(ctx, report)
 }
 

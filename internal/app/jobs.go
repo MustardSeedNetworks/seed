@@ -42,6 +42,8 @@ func (s *JobStore) Save(ctx context.Context, j jobs.Job) error {
 		State:     string(j.State),
 		Progress:  j.Progress,
 		Error:     j.Err,
+		ErrorCode: j.ErrCode,
+		ErrorHint: j.ErrHint,
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
@@ -75,6 +77,8 @@ func (s *JobStore) Load(ctx context.Context, id string) (jobs.Job, bool, error) 
 		State:    jobs.State(rec.State),
 		Progress: rec.Progress,
 		Err:      rec.Error,
+		ErrCode:  rec.ErrorCode,
+		ErrHint:  rec.ErrorHint,
 	}
 	if rec.ResultJSON != "" {
 		j.Result = json.RawMessage(rec.ResultJSON)

@@ -84,7 +84,11 @@ type JobResponse struct {
 	State    string  `json:"state"`
 	Progress float64 `json:"progress"`
 	Result   any     `json:"result,omitempty"`
-	Err      string  `json:"error,omitempty"`
+	// Err, ErrCode and ErrHint describe a failed job in the fleet error
+	// shape: what happened, its closed-set code and the next step.
+	Err     string `json:"error,omitempty"`
+	ErrCode string `json:"errorCode,omitempty"`
+	ErrHint string `json:"errorHint,omitempty"`
 }
 
 // toJobResponse maps a domain job snapshot to its transport view.
@@ -96,6 +100,8 @@ func toJobResponse(j jobs.Job) JobResponse {
 		Progress: j.Progress,
 		Result:   j.Result,
 		Err:      j.Err,
+		ErrCode:  j.ErrCode,
+		ErrHint:  j.ErrHint,
 	}
 }
 
