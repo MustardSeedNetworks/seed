@@ -66,29 +66,25 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 
 	switch err := s.settingsManagement.Update(updates, parseIfMatch(r)); {
 	case errors.Is(err, management.ErrConflict):
-		writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.settings.conflict"), ""))
+		writeErr(w, r, localErr(r, apierr.Precondition, "errors.settings.conflict", "errors.settings.conflictHint"))
 		return
 	case errors.Is(err, management.ErrValidation):
 		// The service's reasons name a field and never a value, so they go to
 		// the operator rather than only to the log: a setting refused without
 		// a reason is indistinguishable from one that was accepted and does
 		// nothing, which is the failure #2606 had to make visible elsewhere.
-		logger.WarnContext(ctx, "Invalid settings format", "error", err)
-		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.settings.invalid"),
+			localizer.TWithData("errors.api.reasonHint", map[string]any{"reason": err.Error()})).WithCause(err))
 		return
 	case err != nil:
-		logger.ErrorContext(ctx, "Failed to save config", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to save config", ""))
+		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
 
 	// Also persist settings to the active profile (fixes #781). The use-case is a
 	// no-op when no database/profile is wired (ADR-0016 phase 3).
 	if err := s.settingsStore.SaveToActiveProfile(ctx); err != nil {
-		logger.ErrorContext(ctx, "Failed to save settings to profile", "error", err)
-		sendJSONResponse(w, logger, http.StatusInternalServerError, map[string]string{
-			"error": "Failed to save settings",
-		})
+		writeErr(w, r, internalErr(r, err, "errors.settings.profileSaveFailed"))
 		return
 	}
 
@@ -130,18 +126,17 @@ func (s *Server) updateLinkSettings(w http.ResponseWriter, r *http.Request) {
 	// Validate + persist via the settings use-case; an invalid mode is a 400.
 	if err := s.settingsManagement.UpdateLink(updates); err != nil {
 		if errors.Is(err, management.ErrValidation) {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "Invalid mode value", ""))
+			writeErr(w, r, apierr.Invalid("mode", "The link mode is not one Seed supports.",
+				"Choose auto, or a fixed speed and duplex from the list.").WithCause(err))
 			return
 		}
-		logger.ErrorContext(ctx, "Failed to save link settings", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to save link settings", ""))
+		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
 
 	// Persist to the active profile (ADR-0016 phase 3; no-op without a db).
 	if err := s.settingsStore.SaveToActiveProfile(ctx); err != nil {
-		logger.ErrorContext(ctx, "Failed to save link settings to profile", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to save link settings", ""))
+		writeErr(w, r, internalErr(r, err, "errors.settings.profileSaveFailed"))
 		return
 	}
 
@@ -186,15 +181,13 @@ func (s *Server) updateCableTestSettings(w http.ResponseWriter, r *http.Request)
 
 	// Persist via the settings use-case, then to the active profile.
 	if err := s.settingsManagement.UpdateCableTest(updates); err != nil {
-		logger.ErrorContext(ctx, "Failed to save cable test settings", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to save cable test settings", ""))
+		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
 
 	// Persist to the active profile (ADR-0016 phase 3; no-op without a db).
 	if err := s.settingsStore.SaveToActiveProfile(ctx); err != nil {
-		logger.ErrorContext(ctx, "Failed to save cable test settings to profile", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to save cable test settings", ""))
+		writeErr(w, r, internalErr(r, err, "errors.settings.profileSaveFailed"))
 		return
 	}
 

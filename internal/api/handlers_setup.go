@@ -96,7 +96,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	if !s.setupRequired() {
 		logger.WarnContext(r.Context(), "Setup complete attempted after initial setup already done",
 			"client_ip", clientIP, "event", "auth.setup.blocked")
-		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Setup has already been completed. Use authenticated password change instead.", ""))
+		writeErr(w, r, errSetupDone())
 		return
 	}
 	var req SetupCompleteRequest
@@ -104,7 +104,9 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.setupCodes == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Setup is unavailable: the setup code could not be written. Check the daemon log.", ""))
+		writeErr(w, r, apierr.New(apierr.Unavailable,
+			"Setup is unavailable: the service could not write the one-time setup code.",
+			"The service log from startup names why. Fix it and restart the service, or claim the install from a shell with `seed setup --generate-password`."))
 		return
 	}
 
@@ -125,6 +127,12 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	sendJSONResponse(w, logger, http.StatusOK, SetupCompleteResponse{Status: statusSuccess})
 }
 
+// errSetupDone refuses a second claim: the install already has its admin.
+func errSetupDone() *apierr.Error {
+	return apierr.New(apierr.Conflict, "Setup has already been completed.",
+		"Sign in with the admin account and change the password under Settings > Users.")
+}
+
 // respondSetupFailure maps a failed redeem to its response.
 func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err error) {
 	logger := logging.FromContext(r.Context())
@@ -138,16 +146,18 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 	case errors.Is(err, setupcode.ErrExpired):
 		logger.WarnContext(r.Context(), "Setup complete attempted with an expired code", "client_ip", clientIP,
 			"event", "auth.setup.code_expired")
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.PermissionDenied, "The setup code has expired. Reload this page for a new code, then copy it from the file.", ""))
+		writeErr(w, r, apierr.Wrap(err, apierr.Precondition,
+			"The setup code has expired; each code lasts 15 minutes.",
+			"Reload this page to get a new code, then copy it from the file the page names."))
 	case errors.Is(err, setupcode.ErrMismatch), errors.Is(err, setupcode.ErrNoCode):
 		logger.WarnContext(r.Context(), "Setup complete attempted with an invalid code", "client_ip", clientIP,
 			"event", "auth.setup.invalid_token")
-		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Invalid setup code. Copy it from the file named on this page and try again.", ""))
+		writeErr(w, r, apierr.New(apierr.PermissionDenied, "The setup code does not match.",
+			"Copy the code again from the file named on this page; it changes every time the page issues a new one."))
 	case errors.Is(err, errAlreadyClaimed):
-		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Setup has already been completed. Use authenticated password change instead.", ""))
+		writeErr(w, r, errSetupDone())
 	default:
-		logger.ErrorContext(r.Context(), "Setup failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.config.failedToSave"), ""))
+		writeErr(w, r, osErr(r, err, "errors.setup.claimFailed"))
 	}
 }
 
@@ -210,15 +220,6 @@ func (s *Server) storeAdmin(ctx context.Context, username, hash string) error {
 	}
 }
 
-// passwordRejection is the 400 body for a password the policy refused. error
-// is localized; reason is the stable machine value the UI keys on.
-type passwordRejection struct {
-	Error       string `json:"error"`
-	Reason      string `json:"reason"                jsonschema:"enum=too_short,enum=too_long,enum=weak,enum=breached"`
-	Score       int    `json:"score"`
-	BreachCount int    `json:"breachCount,omitempty"`
-}
-
 // checkPassword runs the shared password policy on a password about to be
 // stored. A refusal is a *passwordpolicy.Rejection.
 func (s *Server) checkPassword(ctx context.Context, username, password string) error {
@@ -244,16 +245,15 @@ func (s *Server) enforcePassword(
 	}
 	var rej *passwordpolicy.Rejection
 	if !errors.As(err, &rej) {
-		logger := logging.FromContext(r.Context())
-		logger.ErrorContext(r.Context(), "Password policy failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.api.internalError"), ""))
+		writeErr(w, r, internalErr(r, err, "errors.password.checkFailed"))
 		return false
 	}
 	s.writePasswordRejection(w, r, source, rej)
 	return false
 }
 
-// writePasswordRejection writes the 400 for a refused password and logs it.
+// writePasswordRejection writes the 400 for a refused password (invalid input
+// on the password field, with how to pick one that passes) and logs why.
 func (s *Server) writePasswordRejection(
 	w http.ResponseWriter, r *http.Request, source string, rej *passwordpolicy.Rejection,
 ) {
@@ -269,12 +269,8 @@ func (s *Server) writePasswordRejection(
 		"score", rej.Score,
 		"breach_count", rej.BreachCount)
 
-	sendJSONResponse(w, logger, http.StatusBadRequest, passwordRejection{
-		Error:       i18n.FromRequest(r).TWithData(key, data),
-		Reason:      reason,
-		Score:       rej.Score,
-		BreachCount: rej.BreachCount,
-	})
+	loc := i18n.FromRequest(r)
+	writeErr(w, r, apierr.Invalid("password", loc.TWithData(key, data), loc.TWithData(key+"Hint", data)))
 }
 
 // rejectionText maps a policy rejection to its wire reason and i18n key.

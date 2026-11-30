@@ -251,7 +251,7 @@ func (s *Server) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request
 	if !requirePost(w, r, logger, localizer) {
 		return
 	}
-	if s.handleLoginRateLimited(w, logger, localizer, s.getClientIP(r)) {
+	if s.handleLoginRateLimited(w, r, logger, localizer, s.getClientIP(r)) {
 		return
 	}
 	if s.passkeys == nil {
@@ -280,7 +280,7 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	clientIP := s.getClientIP(r)
-	if s.handleLoginRateLimited(w, logger, localizer, clientIP) {
+	if s.handleLoginRateLimited(w, r, logger, localizer, clientIP) {
 		return
 	}
 	if s.passkeys == nil {
