@@ -13,7 +13,6 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	discoverysettings "github.com/MustardSeedNetworks/seed/internal/discovery/settings"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -153,7 +152,7 @@ func (s *Server) updateDevicesSubnet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteDevicesSubnet(w http.ResponseWriter, r *http.Request) {
 	cidr := r.URL.Query().Get("cidr")
 	if cidr == "" {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "CIDR parameter required", ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "CIDR parameter required", "Pass the subnet as `?cidr=192.0.2.0/24`.").WithField("cidr"))
 		return
 	}
 	s.writeSubnetResult(w, r, s.discoverySettings.DeleteSubnet(cidr), "Subnet deleted")
@@ -168,18 +167,17 @@ func (s *Server) writeSubnetResult(
 	logger := logging.FromContext(r.Context())
 	switch {
 	case errors.Is(err, discoverysettings.ErrInvalidCIDR):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Invalid CIDR format", ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Invalid CIDR format", "Use CIDR notation such as `192.0.2.0/24`.").WithField("cidr"))
 	case errors.Is(err, discoverysettings.ErrSubnetExists):
-		writeErr(w, r, apierr.New(apierr.Conflict, "Subnet already exists", ""))
+		writeErr(w, r, apierr.New(apierr.Conflict, "Subnet already exists", "Edit the existing subnet, or enter a different range.").WithField("cidr"))
 	case errors.Is(err, discoverysettings.ErrInvalidDecision):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Decision must be added or dismissed", ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Decision must be added or dismissed", "Send `added` or `dismissed` as the decision.").WithField("decision"))
 	case errors.Is(err, discoverysettings.ErrNotLearned):
-		writeErr(w, r, apierr.New(apierr.Conflict, "Subnet was not learned", ""))
+		writeErr(w, r, apierr.New(apierr.Conflict, "Subnet was not learned, so it cannot be added or dismissed", "Only automatically discovered subnets can be decided on; refresh the learned subnet list and retry."))
 	case errors.Is(err, discoverysettings.ErrSubnetNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, "Subnet not found", ""))
+		writeErr(w, r, apierr.New(apierr.NotFound, "Subnet not found", "Refresh the subnet list; the subnet may already have been removed."))
 	case err != nil:
-		logger.ErrorContext(r.Context(), "Failed to save subnet change", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.settings.saveFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 	default:
 		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: successMsg,

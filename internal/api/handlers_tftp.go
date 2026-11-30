@@ -86,7 +86,8 @@ func (s *Server) initTFTP() {
 
 func (s *Server) handleTFTPSession(w http.ResponseWriter, r *http.Request) {
 	if s.tftp.sessions == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "TFTP is unavailable", ""))
+		writeErr(w, r, apierr.New(apierr.Unavailable, "TFTP is not available in this service.",
+			"The service log from startup names why; fix it, then restart the service."))
 		return
 	}
 	switch r.Method {
@@ -95,7 +96,8 @@ func (s *Server) handleTFTPSession(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		stopping := s.tftp.sessions.Status()
 		if err := s.tftp.sessions.Stop(); err != nil {
-			writeErr(w, r, apierr.New(apierr.Conflict, err.Error(), ""))
+			writeErr(w, r, apierr.Wrap(err, apierr.Conflict, "No TFTP session is running, so there is nothing to stop.",
+				"Nothing needs stopping; `GET /api/v1/tftp/session` shows the current state."))
 			return
 		}
 		s.auditTFTP(r.Context(), tftp.AuditEvent{
@@ -118,12 +120,12 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := validation.ValidateInterface(in.Interface); err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The interface name is not valid: "+err.Error(), "Name an interface from the interface list.").WithField("interface"))
 		return
 	}
 	allowFrom, err := parseTFTPAllowFrom(in.AllowFrom)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The allowFrom list is not valid: "+err.Error(), "List IPv4 prefixes such as `192.0.2.0/24`.").WithField("allowFrom"))
 		return
 	}
 	status, err := s.tftp.sessions.Start(tftp.Options{
@@ -133,18 +135,18 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, tftp.ErrRunning):
-		writeErr(w, r, apierr.New(apierr.Conflict, err.Error(), ""))
+		writeErr(w, r, apierr.Wrap(err, apierr.Conflict, "A TFTP session is already running.",
+			"Stop it with `DELETE /api/v1/tftp/session`, then start a new one."))
 		return
 	case errors.Is(err, tftp.ErrNoInterface), errors.Is(err, tftp.ErrNoIPv4):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
+		writeErr(w, r, apierr.Wrap(err, apierr.InvalidInput, "TFTP cannot use that interface: it is missing or has no IPv4 address.",
+			"Pick an interface that is up and has an IPv4 address.").WithField("interface"))
 		return
 	case errors.Is(err, tftp.ErrBind):
-		logging.FromContext(r.Context()).WarnContext(r.Context(), "tftp bind failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "UDP port 69 on that interface is in use or not permitted", ""))
+		writeErr(w, r, osErrMsg(r, err, "TFTP could not bind UDP port 69 on that interface"))
 		return
 	case err != nil:
-		logging.FromContext(r.Context()).ErrorContext(r.Context(), "tftp start failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "TFTP could not start", ""))
+		writeErr(w, r, osErrMsg(r, err, "TFTP could not start"))
 		return
 	}
 	s.auditTFTP(r.Context(), tftp.AuditEvent{

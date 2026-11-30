@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
@@ -153,15 +154,15 @@ func (s *Server) handleTCPProbe(w http.ResponseWriter, r *http.Request) {
 
 	ip, err := resolveTargetIP(req.Target)
 	if err != nil {
-		logger.WarnContext(r.Context(), "Invalid target", "error", err, "target", req.Target)
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.invalidTarget"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.tools.invalidTarget", "errors.tools.invalidTargetHint").
+			WithField("target").WithCause(err))
 		return
 	}
 
 	ports, err := validateTCPProbePorts(&req)
 	if err != nil {
-		logger.WarnContext(r.Context(), "Port validation failed", "error", err)
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.portCount"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.tools.portCount", "errors.tools.portCountHint").
+			WithField("ports").WithCause(err))
 		return
 	}
 
@@ -174,8 +175,7 @@ func (s *Server) handleTCPProbe(w http.ResponseWriter, r *http.Request) {
 	// Create prober
 	prober, err := fingerprint.NewTCPProber(timeout)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to create TCP prober", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.tools.failedToCreateProber"), ""))
+		writeErr(w, r, osErr(r, err, "errors.tools.failedToCreateProber"))
 		return
 	}
 	defer func() { _ = prober.Close() }()
@@ -214,13 +214,15 @@ func (s *Server) handleTraceroute(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if errMsg := validateTracerouteTarget(req.Target); errMsg != "" {
-		/* APIERR-REVIEW details: errMsg code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.invalidTarget"), "")) // fixes #694
+		writeErr(w, r, apierr.Invalid("target", localizer.T("errors.tools.invalidTarget"), localizer.TWithData("errors.api.reasonHint",
+			map[string]any{"reason": strings.TrimSuffix(errMsg, ".")})))
 		return
 	}
 
 	protocol, maxHops, timeout, port, errMsg := parseTracerouteParams(&req)
 	if errMsg != "" {
-		/* APIERR-REVIEW details: errMsg code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.invalidTarget"), "")) // fixes #694
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.invalidTraceroute"), localizer.TWithData("errors.api.reasonHint",
+			map[string]any{"reason": strings.TrimSuffix(errMsg, ".")})))
 		return
 	}
 
@@ -349,16 +351,15 @@ func (s *Server) handlePortScan(w http.ResponseWriter, r *http.Request) {
 
 	// Validate target
 	if err := validation.ValidateServerAddress(req.Target); err != nil {
-		logger.WarnContext(r.Context(), "Invalid target", "error", err, "target", req.Target)
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.invalidTarget"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.tools.invalidTarget", "errors.tools.invalidTargetHint").
+			WithField("target").WithCause(err))
 		return
 	}
 
 	// Create scanner
 	scanner, err := fingerprint.NewPortScanner(portScanTimeoutSec * time.Second)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to create port scanner", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.tools.failedToCreateScanner"), ""))
+		writeErr(w, r, osErr(r, err, "errors.tools.failedToCreateScanner"))
 		return
 	}
 	defer func() { _ = scanner.Close() }()
@@ -412,7 +413,7 @@ func (s *Server) handleAdvancedFingerprint(w http.ResponseWriter, r *http.Reques
 	}
 
 	if req.IP == "" {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.ipRequired"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.tools.ipRequired", "errors.tools.ipRequiredHint").WithField("ip"))
 		return
 	}
 

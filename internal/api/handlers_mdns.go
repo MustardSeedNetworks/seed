@@ -18,7 +18,6 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery/bonjour"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -29,7 +28,6 @@ const bonjourWindowParam = "window"
 // handleBonjourBrowse serves GET /api/v1/discovery/bonjour.
 func (s *Server) handleBonjourBrowse(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if r.Method != http.MethodGet {
 		writeMethodNotAllowed(w, r)
@@ -38,7 +36,8 @@ func (s *Server) handleBonjourBrowse(w http.ResponseWriter, r *http.Request) {
 
 	window, err := bonjourWindow(r)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.mdns.invalidWindow"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.mdns.invalidWindow",
+			"errors.mdns.invalidWindowHint").WithField(bonjourWindowParam).WithCause(err))
 		return
 	}
 
@@ -50,10 +49,8 @@ func (s *Server) handleBonjourBrowse(w http.ResponseWriter, r *http.Request) {
 	result, err := browser.Browse(r.Context())
 	if err != nil {
 		// Joining the multicast group is the failure a technician will
-		// actually hit — a down interface, or a name that does not exist —
-		// so it is reported as unavailable rather than as a server fault.
-		logger.WarnContext(r.Context(), "bonjour browse failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.mdns.browseUnavailable"), ""))
+		// actually hit: a down interface or a name that does not exist.
+		writeErr(w, r, osErr(r, err, "errors.mdns.browseUnavailable"))
 		return
 	}
 

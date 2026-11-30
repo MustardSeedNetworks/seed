@@ -13,7 +13,6 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/speedtest"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -63,17 +62,16 @@ type SpeedtestStatusResponse struct {
 // Poll /telemetry/speedtest/status for results.
 func (s *Server) handleSpeedtest(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if s.speedtestTester() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.health.speedtestNotAvailable"), ""))
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.health.speedtestNotAvailable", "errors.service.notAvailableHint"))
 		return
 	}
 
 	// Check if already running
 	status := s.speedtestTester().GetStatus()
 	if status.Running {
-		writeErr(w, r, apierr.New(apierr.Conflict, localizer.T("errors.health.speedtestInProgress"), ""))
+		writeErr(w, r, localErr(r, apierr.Conflict, "errors.health.speedtestInProgress", "errors.health.speedtestInProgressHint"))
 		return
 	}
 
@@ -100,10 +98,9 @@ func (s *Server) handleSpeedtest(w http.ResponseWriter, r *http.Request) {
 // handleSpeedtestStatus returns the current speedtest status.
 func (s *Server) handleSpeedtestStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if s.speedtestTester() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.health.speedtestNotAvailable"), ""))
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.health.speedtestNotAvailable", "errors.service.notAvailableHint"))
 		return
 	}
 

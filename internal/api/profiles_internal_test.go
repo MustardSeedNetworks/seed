@@ -105,7 +105,7 @@ func TestProfilesUseCaseAdapterCRUD(t *testing.T) {
 }
 
 // TestProfileOptimisticConcurrencyHTTP exercises the Phase-5 ETag/If-Match flow
-// through the handlers: GET emits an ETag, a stale If-Match yields 412, and the
+// through the handlers: GET emits an ETag, a stale If-Match yields 422, and the
 // current ETag updates and returns a fresh ETag.
 func TestProfileOptimisticConcurrencyHTTP(t *testing.T) {
 	s, db := newProfilesTestServer(t)
@@ -128,16 +128,16 @@ func TestProfileOptimisticConcurrencyHTTP(t *testing.T) {
 
 	body := `{"name":"renamed","config":{"x":1}}`
 
-	// A stale If-Match is rejected with 412 and the row is untouched.
+	// A stale If-Match is rejected with 422 and the row is untouched.
 	staleRec := httptest.NewRecorder()
 	staleReq := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body))
 	staleReq.Header.Set("If-Match", `"999999"`) // a row_version that cannot match
 	s.handleUpdateProfile(staleRec, staleReq, "p1")
-	if staleRec.Code != http.StatusPreconditionFailed {
-		t.Fatalf("stale If-Match status = %d, want 412", staleRec.Code)
+	if staleRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("stale If-Match status = %d, want 422", staleRec.Code)
 	}
 	if cur, _ := db.Profiles().Get(ctx, "p1"); cur.Name != "orig" {
-		t.Fatalf("row should be unchanged after 412, got name=%q", cur.Name)
+		t.Fatalf("row should be unchanged after 422, got name=%q", cur.Name)
 	}
 
 	// The current ETag succeeds and returns a fresh ETag.

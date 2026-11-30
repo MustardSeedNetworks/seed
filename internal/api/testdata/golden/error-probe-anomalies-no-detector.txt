@@ -1,6 +1,8 @@
 status: 503
 body:
 {
-  "code": "SERVICE_UNAVAILABLE",
-  "error": "Anomaly detection service not available"
+  "code": "unavailable",
+  "hint": "The service log from startup names why the database did not open; fix that, then restart the service.",
+  "message": "The health-check anomaly store is not open, so anomalies cannot be read.",
+  "requestId": "\u003cvolatile\u003e"
 }

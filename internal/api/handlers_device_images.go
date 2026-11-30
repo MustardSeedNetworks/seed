@@ -151,7 +151,7 @@ func (s *Server) listDeviceImages(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeviceImageByID(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("imageId")
 	if !deviceImageIDPattern.MatchString(id) {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Missing or invalid image id", ""))
+		writeErr(w, r, errBadImageID())
 		return
 	}
 	clientID, ok := s.deviceImageCaller(w, r)
@@ -169,7 +169,7 @@ func (s *Server) handleDeviceImageByID(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeviceImageStage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("imageId")
 	if !deviceImageIDPattern.MatchString(id) {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Missing or invalid image id", ""))
+		writeErr(w, r, errBadImageID())
 		return
 	}
 	clientID, ok := s.deviceConfigPushCaller(w, r)
@@ -181,7 +181,8 @@ func (s *Server) handleDeviceImageStage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !deviceConfigTargetIDPattern.MatchString(in.TargetID) {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "targetId is required", ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "targetId is required",
+			"Send the ID of the device to stage the image on.").WithField("targetId"))
 		return
 	}
 	req := deviceconfig.StageRequest{
@@ -216,16 +217,24 @@ func (s *Server) deviceImageCaller(w http.ResponseWriter, r *http.Request) (stri
 	return clientID, true
 }
 
+func errBadImageID() *apierr.Error {
+	return apierr.New(apierr.InvalidInput, "Missing or invalid image id",
+		"Use an image ID returned by the image list.").WithField("imageId")
+}
+
 func writeDeviceImageError(w http.ResponseWriter, r *http.Request, err error) {
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The image is too large", ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The image is too large",
+			"Upload a smaller image file."))
 	case errors.Is(err, deviceconfig.ErrImageExists):
-		writeErr(w, r, apierr.New(apierr.Conflict, "An image with this name already exists; delete it first", ""))
+		writeErr(w, r, apierr.New(apierr.Conflict, "An image with this name already exists",
+			"Delete the existing image first, or upload this one under a different name."))
 	default:
 		if mismatch, ok := errors.AsType[deviceconfig.ImageHashMismatchError](err); ok {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, mismatch.Error(), ""))
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "The uploaded image does not match its vendor hash",
+				mismatch.Error()+"."))
 			return
 		}
 		writeDeviceConfigError(w, r, err)

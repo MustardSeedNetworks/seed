@@ -20,7 +20,6 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/ifstats"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/sla"
@@ -118,16 +117,14 @@ func (s *Server) ipSLARoutes() []route.Route {
 // handleIPSLAOperations serves GET /api/v1/ip-sla/operations.
 func (s *Server) handleIPSLAOperations(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	ops, err := s.ipSLA.List(r.Context())
 	if errors.Is(err, sla.ErrUnavailable) {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.ipSla.storeUnavailable"), ""))
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.ipSla.storeUnavailable", "errors.service.notAvailableHint"))
 		return
 	}
 	if err != nil {
-		logger.ErrorContext(r.Context(), "list ip-sla operations failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.ipSla.readFailed"), ""))
+		writeErr(w, r, internalErr(r, err, "errors.ipSla.readFailed"))
 		return
 	}
 
@@ -164,7 +161,6 @@ func (s *Server) handleIPSLAOperations(w http.ResponseWriter, r *http.Request) {
 // points.
 func (s *Server) handleIPSLAHistory(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 	params := r.URL.Query()
 
 	target := params.Get("target")
@@ -174,18 +170,17 @@ func (s *Server) handleIPSLAHistory(w http.ResponseWriter, r *http.Request) {
 		rng = ifstats.RangeDay
 	}
 	if target == "" || indexErr != nil || index < 1 || rng.Duration() == 0 {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.ipSla.invalidHistoryQuery"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.ipSla.invalidHistoryQuery", "errors.ipSla.invalidHistoryQueryHint"))
 		return
 	}
 
 	h, err := s.ipSLA.History(r.Context(), target, index, rng, time.Now().UTC())
 	if errors.Is(err, sla.ErrUnavailable) {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.ipSla.storeUnavailable"), ""))
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.ipSla.storeUnavailable", "errors.service.notAvailableHint"))
 		return
 	}
 	if err != nil {
-		logger.ErrorContext(r.Context(), "read ip-sla history failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.ipSla.readFailed"), ""))
+		writeErr(w, r, internalErr(r, err, "errors.ipSla.readFailed"))
 		return
 	}
 

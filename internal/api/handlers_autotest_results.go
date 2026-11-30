@@ -108,7 +108,8 @@ func (s *Server) handleAutotestResultExport(w http.ResponseWriter, r *http.Reque
 		}
 		contentType = "application/pdf"
 	default:
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "format must be json, csv or pdf", ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The export format is not supported",
+			"Use `?format=json`, `?format=csv` or `?format=pdf`.").WithField("format"))
 		return
 	}
 	rep, ok := s.autotestResult(w, r)
@@ -147,15 +148,18 @@ func (s *Server) handleAutotestResultImport(w http.ResponseWriter, r *http.Reque
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodySizeJSON))
 	if err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "Request body too large", ""))
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "The AutoTest export is too large to import",
+				"Import one AutoTest JSON export per request; split a larger batch into separate files."))
 			return
 		}
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Request body could not be read", ""))
+		writeErr(w, r, apierr.Wrap(err, apierr.InvalidInput, "The AutoTest export could not be read from the request",
+			"Send the JSON file as the request body and retry; the upload was probably interrupted."))
 		return
 	}
 	rep, err := autotest.ParseRecord(data)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Not an AutoTest JSON export: "+err.Error(), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The file is not an AutoTest JSON export",
+			"The file was rejected: "+err.Error()+". Import the unmodified JSON file exported from AutoTest."))
 		return
 	}
 	if err = s.autotestResults.Insert(r.Context(), rep); err != nil {
@@ -185,13 +189,14 @@ func (s *Server) autotestResult(w http.ResponseWriter, r *http.Request) (*autote
 func writeAutotestResultError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, autotest.ErrNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, "AutoTest result not found", ""))
+		writeErr(w, r, apierr.New(apierr.NotFound, "AutoTest result not found",
+			"List the stored results and pick one that exists; it may have been deleted."))
 	case errors.Is(err, autotest.ErrExists):
-		writeErr(w, r, apierr.New(apierr.Conflict, "This AutoTest result is already stored", ""))
+		writeErr(w, r, apierr.New(apierr.Conflict, "This AutoTest result is already stored",
+			"Open the stored result, or delete it first and import the file again."))
 	case errors.Is(err, autotest.ErrUnavailable):
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Database not initialized", ""))
+		writeErr(w, r, errDBNotOpen("AutoTest results are unavailable because the database is not open"))
 	default:
-		logging.FromContext(r.Context()).ErrorContext(r.Context(), "autotest result request failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "AutoTest result request failed", ""))
+		writeErr(w, r, internalErrMsg(r, err, "The AutoTest result request failed"))
 	}
 }

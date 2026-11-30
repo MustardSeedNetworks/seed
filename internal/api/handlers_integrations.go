@@ -165,12 +165,12 @@ func (s *Server) serveIntegrationSettings(
 			ClearAPIKey: in.ClearAPIKey,
 		})
 		if errors.Is(err, outbound.ErrInvalidSettings) {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
+			writeErr(w, r, apierr.New(apierr.InvalidInput, i18n.FromRequest(r).T("errors.integrations.invalidSettings"),
+				i18n.FromRequest(r).TWithData("errors.integrations.invalidSettingsHint", map[string]any{"reason": err.Error()})).WithCause(err))
 			return
 		}
 		if err != nil {
-			logger.ErrorContext(r.Context(), "Failed to save vendor API settings", "integration", vendor, "error", err)
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.settings.saveFailed"), ""))
+			writeErr(w, r, internalErr(r, err, "errors.settings.saveFailed"))
 			return
 		}
 		// Update accepted only "on" or "off", so a bool records the whole answer

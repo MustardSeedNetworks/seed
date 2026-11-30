@@ -80,14 +80,14 @@ func spaHandler(fsys http.FileSystem) http.Handler {
 
 		f, err := openSPAFile(fsys, path)
 		if err != nil {
-			writeErr(w, r, apierr.New(apierr.NotFound, "Not found", ""))
+			writeErr(w, r, apierr.New(apierr.NotFound, "That page does not exist in the web interface", "Check the address, or open the interface from its root URL."))
 			return
 		}
 		defer func() { _ = f.Close() }()
 
 		stat, err := f.Stat()
 		if err != nil {
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Internal Server Error", ""))
+			writeErr(w, r, internalErrMsg(r, err, "A web interface file could not be read"))
 			return
 		}
 
@@ -95,7 +95,7 @@ func spaHandler(fsys http.FileSystem) http.Handler {
 		if stat.IsDir() {
 			result, dirErr := handleDirectoryRequest(fsys, f, path)
 			if dirErr != nil {
-				writeErr(w, r, apierr.New(apierr.NotFound, "Not found", ""))
+				writeErr(w, r, apierr.New(apierr.NotFound, "That page does not exist in the web interface", "Check the address, or open the interface from its root URL."))
 				return
 			}
 			defer func() { _ = result.file.Close() }()
@@ -105,7 +105,7 @@ func spaHandler(fsys http.FileSystem) http.Handler {
 
 		rs, ok := f.(io.ReadSeeker)
 		if !ok {
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Internal Server Error", ""))
+			writeErr(w, r, internalErrMsg(r, err, "A web interface file could not be read"))
 			return
 		}
 		http.ServeContent(w, r, stat.Name(), stat.ModTime(), rs)

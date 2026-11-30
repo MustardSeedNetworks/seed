@@ -17,7 +17,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	discoverysettings "github.com/MustardSeedNetworks/seed/internal/discovery/settings"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/ipam"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -105,7 +104,7 @@ func (s *Server) handleIPAMSubnets(w http.ResponseWriter, r *http.Request) {
 	}
 	inUse, err := s.ipamAddressesInUse(r.Context(), devices)
 	if err != nil {
-		writeTopologyError(w, r, err, "Failed to read ARP bindings")
+		writeTopologyError(w, r, err, "The ARP bindings needed to count addresses in use could not be read.")
 		return
 	}
 
@@ -162,14 +161,16 @@ func (s *Server) handleIPAMScopes(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case errors.Is(err, ipam.ErrInvalidScope):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "A DHCP scope is two IPv4 addresses, start first", ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The DHCP scope is not two valid IPv4 addresses with the start first.",
+			"Send `start` and `end` as IPv4 addresses with `start` the lower one, for example `10.0.0.100` and `10.0.0.200`."))
 	case errors.Is(err, discoverysettings.ErrScopeOverlaps):
-		writeErr(w, r, apierr.New(apierr.Conflict, "DHCP scope overlaps another", ""))
+		writeErr(w, r, apierr.New(apierr.Conflict, "The DHCP scope overlaps one already defined.",
+			"Change the range so it does not overlap, or delete the existing scope first."))
 	case errors.Is(err, discoverysettings.ErrScopeNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, "DHCP scope not found", ""))
+		writeErr(w, r, apierr.New(apierr.NotFound, "No DHCP scope starts at that address.",
+			"Check the `start` address against the scopes listed under `Settings > Discovery`.").WithField("start"))
 	case err != nil:
-		logger.ErrorContext(r.Context(), "Failed to save DHCP scope change", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.settings.saveFailed"), ""))
+		writeErr(w, r, internalErr(r, err, "errors.settings.saveFailed"))
 	default:
 		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: successMsg,

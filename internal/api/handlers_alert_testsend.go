@@ -12,9 +12,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// ErrCodeDeliveryFailed is a receiver that refused or could not be reached.
-const ErrCodeDeliveryFailed = "DELIVERY_FAILED"
-
 // AlertTestSendRequest names the saved receiver to test.
 type AlertTestSendRequest struct {
 	Channel alerts.Channel `json:"channel" jsonschema:"enum=email,enum=syslog,enum=trap,enum=webhook"`
@@ -40,7 +37,8 @@ func (s *Server) handleAlertTestSend(w http.ResponseWriter, r *http.Request) {
 
 	var req AlertTestSendRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "body must be {\"channel\": \"email\" | \"syslog\" | \"trap\" | \"webhook\"}", ""))
+		writeErr(w, r, apierr.Wrap(err, apierr.InvalidInput, "The request body is not valid JSON for a test alert.",
+			"Send `{\"channel\": \"email\"}` with `email`, `syslog`, `trap` or `webhook` as the channel."))
 		return
 	}
 	// Resolve to the package constant so nothing the caller sent reaches the
@@ -56,11 +54,13 @@ func (s *Server) handleAlertTestSend(w http.ResponseWriter, r *http.Request) {
 	case alerts.ChannelWebhook:
 		channel = alerts.ChannelWebhook
 	default:
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "channel must be \"email\", \"syslog\", \"trap\" or \"webhook\"", ""))
+		writeErr(w, r, apierr.Invalid("channel", "The alert channel is not one seed delivers through.",
+			"Use `email`, `syslog`, `trap` or `webhook`."))
 		return
 	}
 	if s.alertDelivery == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "alert delivery is not running", ""))
+		writeErr(w, r, apierr.New(apierr.Unavailable, "Alert delivery is not running, so no test alert can be sent.",
+			"The service log from startup names why; fix it, then restart the service."))
 		return
 	}
 
@@ -69,9 +69,10 @@ func (s *Server) handleAlertTestSend(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		sendJSONResponse(w, logger, http.StatusOK, AlertTestSendResponse{Channel: channel, Sent: true})
 	case errors.Is(err, alertdelivery.ErrNotConfigured):
-		writeErr(w, r, apierr.New(apierr.Conflict, err.Error(), ""))
+		writeErr(w, r, apierr.New(apierr.Precondition, "The "+string(channel)+" channel has no receiver configured, so no test alert was sent.",
+			"Configure a receiver for the channel under `Settings > Alerts`, then send the test again.").WithCause(err))
 	default:
-		logger.WarnContext(ctx, "alert test send failed", "channel", channel, "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unreachable, err.Error(), ""))
+		writeErr(w, r, apierr.Wrap(err, apierr.Unreachable, "The test alert could not be delivered through the "+string(channel)+" channel.",
+			"The receiver's answer: "+err.Error()+". Check its address and credentials under `Settings > Alerts`, then send the test again."))
 	}
 }

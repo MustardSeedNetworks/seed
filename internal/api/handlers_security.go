@@ -113,23 +113,24 @@ func (s *Server) handleRogueDHCPAction(
 
 	switch strings.ToLower(req.Action) {
 	case "start":
-		s.handleRogueDHCPStart(w, logger, &resp)
+		s.handleRogueDHCPStart(w, r, logger, &resp)
 	case "stop":
-		s.handleRogueDHCPStop(w, logger, &resp)
+		s.handleRogueDHCPStop(w, r, logger, &resp)
 	default:
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.api.invalidAction"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.api.invalidAction", "errors.api.invalidActionHint").WithField("action"))
 	}
 }
 
 // handleRogueDHCPStart starts the rogue DHCP detector.
 func (s *Server) handleRogueDHCPStart(
 	w http.ResponseWriter,
+	r *http.Request,
 	logger *slog.Logger,
 	resp *RogueDHCPResponse,
 ) {
 	if !s.securitySettings.RogueEnabled() {
-		resp.Error = "Rogue DHCP detection is disabled in configuration"
-		sendJSONResponse(w, logger, http.StatusBadRequest, *resp)
+		writeErr(w, r, apierr.New(apierr.Precondition, "Rogue DHCP detection is turned off, so it cannot be started.",
+			"Turn it on under Settings > Security, then start it again."))
 		return
 	}
 	if s.rogueDetector().IsRunning() {
@@ -139,9 +140,7 @@ func (s *Server) handleRogueDHCPStart(
 		return
 	}
 	if err := s.rogueDetector().Start(); err != nil {
-		logger.Error("Failed to start rogue DHCP detector", "error", err)
-		resp.Error = "internal server error"
-		sendJSONResponse(w, logger, http.StatusInternalServerError, *resp)
+		writeErr(w, r, osErrMsg(r, err, "The rogue DHCP detector could not start"))
 		return
 	}
 	resp.Running = true
@@ -152,6 +151,7 @@ func (s *Server) handleRogueDHCPStart(
 // handleRogueDHCPStop stops the rogue DHCP detector.
 func (s *Server) handleRogueDHCPStop(
 	w http.ResponseWriter,
+	r *http.Request,
 	logger *slog.Logger,
 	resp *RogueDHCPResponse,
 ) {
@@ -162,9 +162,7 @@ func (s *Server) handleRogueDHCPStop(
 		return
 	}
 	if err := s.rogueDetector().Stop(); err != nil {
-		logger.Error("Failed to stop rogue DHCP detector", "error", err)
-		resp.Error = "internal server error"
-		sendJSONResponse(w, logger, http.StatusInternalServerError, *resp)
+		writeErr(w, r, internalErrMsg(r, err, "The rogue DHCP detector could not stop"))
 		return
 	}
 	resp.Running = false
@@ -216,8 +214,7 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 			AlertOnDetection: req.AlertOnDetection,
 		})
 		if err != nil {
-			logger.ErrorContext(r.Context(), "Failed to save rogue DHCP config", "error", err)
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToSave"), ""))
+			writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 			return
 		}
 		sendJSONResponse(w, logger, http.StatusOK, rogueViewToResponse(s.securitySettings.RogueDHCP()))
@@ -271,10 +268,9 @@ type GatewayResponse struct {
 // handleGateway performs gateway ping testing and returns results.
 func (s *Server) handleGateway(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if s.gatewayTester() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.security.gatewayTesterUnavailable"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.security.gatewayTesterUnavailable", "errors.service.notAvailableHint")) // fixes #694
 		return
 	}
 
@@ -384,8 +380,7 @@ func (s *Server) updateSNMPSettings(w http.ResponseWriter, r *http.Request) {
 
 	switch err := s.securitySettings.UpdateSNMP(snmpRequestToUpdate(req)); {
 	case err != nil:
-		logger.ErrorContext(r.Context(), "Failed to save SNMP settings", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToSave"), ""))
+		writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 	default:
 		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: "SNMP settings updated",

@@ -67,14 +67,14 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 	if s.recovery == nil {
 		logger.WarnContext(r.Context(), "Recovery attempt but recovery is not available",
 			"client_ip", clientIP, "event", "auth.recovery.not_configured")
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Password recovery is not available", ""))
+		writeErr(w, r, apierr.New(apierr.Unavailable, "Password recovery is not available", i18n.FromRequest(r).T("errors.service.notAvailableHint")))
 		return
 	}
 	if s.loginRateLimiter().IsBlocked(clientIP) {
 		logger.WarnContext(r.Context(), "Recovery blocked due to rate limiting",
 			"client_ip", clientIP, "event", "auth.recovery.blocked")
-		w.Header().Set("Retry-After", "900")
-		writeErr(w, r, apierr.New(apierr.RateLimited, "Too many attempts. Please try again later.", ""))
+		writeErr(w, r, apierr.New(apierr.RateLimited, "Too many recovery attempts from this address.",
+			"Wait 15 minutes, then try again with the recovery token.").WithRetryAfter(15*time.Minute))
 		return
 	}
 
@@ -126,10 +126,10 @@ func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, 
 		logger.WarnContext(r.Context(), "Recovery failed - invalid or expired token",
 			"client_ip", clientIP, "event", "auth.recovery.invalid_token")
 		s.loginRateLimiter().RecordAttempt(clientIP, false)
-		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or expired recovery token", ""))
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or expired recovery token",
+			"Generate a new recovery token with the recovery command on the host, then try again."))
 	default:
-		logger.ErrorContext(r.Context(), "Password recovery failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.config.failedToSave"), ""))
+		writeErr(w, r, internalErr(r, err, "errors.recovery.failed"))
 	}
 }
 
@@ -187,7 +187,7 @@ type RecoveryInstructionsResponse struct {
 func (s *Server) handleRecoveryInstructions(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.recovery == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Password recovery is not configured", ""))
+		writeErr(w, r, apierr.New(apierr.Unavailable, "Password recovery is not configured", i18n.FromRequest(r).T("errors.service.notAvailableHint")))
 		return
 	}
 	trigger := s.recovery.TriggerPath()

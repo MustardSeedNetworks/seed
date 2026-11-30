@@ -93,9 +93,7 @@ func TestUserCreate_RequiresPro(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.handleUsers(w, req)
 
-	if w.Code != http.StatusPaymentRequired {
-		t.Errorf("status = %d, want 402; body=%s", w.Code, w.Body.String())
-	}
+	requireToolsErr(t, w, toolsErrCase{"free tier", http.StatusUnprocessableEntity, apierr.Precondition, "", "Pro"})
 }
 
 func TestUserCreate_Success(t *testing.T) {
@@ -181,9 +179,7 @@ func TestUserDelete_RefusesSelfDelete(t *testing.T) {
 	req := newAuthedRequest(http.MethodDelete, APIVersionPrefix+"/users/admin", nil, "admin")
 	w := httptest.NewRecorder()
 	routed(userPath, s.handleUserByName)(w, req)
-	if w.Code != http.StatusConflict {
-		t.Errorf("status = %d, want 409 SELF_DELETE; body=%s", w.Code, w.Body.String())
-	}
+	requireToolsErr(t, w, toolsErrCase{"self delete", http.StatusConflict, apierr.Conflict, "", "signed in"})
 }
 
 func TestUserList_AdminOnly(t *testing.T) {
@@ -361,7 +357,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 		path     string
 		body     string
 		wantCode int
-		wantErr  string
+		wantErr  apierr.Code
 	}{
 		{
 			"create existing",
@@ -369,7 +365,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users",
 			`{"username":"admin","password":"GoodPassw0rd!ABC"}`,
 			http.StatusConflict,
-			"USER_EXISTS",
+			apierr.Conflict,
 		},
 		{
 			"get missing",
@@ -409,7 +405,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/admin",
 			`{"role":"operator"}`,
 			http.StatusConflict,
-			"LAST_ADMIN",
+			apierr.Conflict,
 		},
 		{
 			"delete missing",
@@ -441,14 +437,15 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			if w.Code != tc.wantCode {
 				t.Fatalf("status = %d, want %d; body=%s", w.Code, tc.wantCode, w.Body.String())
 			}
-			var got struct {
-				Code string `json:"code"`
-			}
+			var got apierr.Body
 			if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
 				t.Fatalf("decode: %v", err)
 			}
 			if got.Code != tc.wantErr {
 				t.Errorf("error code = %q, want %q", got.Code, tc.wantErr)
+			}
+			if got.Hint == "" {
+				t.Errorf("hint empty; body=%s", w.Body.String())
 			}
 		})
 	}

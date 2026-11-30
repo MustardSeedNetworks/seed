@@ -27,6 +27,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 	"github.com/MustardSeedNetworks/seed/internal/license"
@@ -36,6 +37,9 @@ import (
 // APITokenPrefix is the visible prefix that distinguishes a Seed
 // personal-access token from a JWT or other Bearer value.
 const APITokenPrefix = "sd_pat_"
+
+// patRejectedHint is the next step for every refused personal-access token.
+const patRejectedHint = "Check the token was copied in full, or mint a new one and send it as `Authorization: Bearer <token>`."
 
 // apiTokenIDLength is the random byte count for token IDs (16 bytes →
 // 32 hex chars). Small enough to be friendly, large enough to avoid
@@ -188,7 +192,7 @@ func (s *Server) handleAPITokens(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 	username := usernameFromContext(r)
 	if username == "" {
-		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", ""))
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", i18n.FromRequest(r).T("errors.auth.unauthorizedHint")))
 		return
 	}
 
@@ -198,11 +202,11 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "`name` is required", ""))
+		writeErr(w, r, apierr.Invalid("name", "`name` is required", "Give the token a short label, such as `ci-pipeline`, and resend."))
 		return
 	}
 	if len(req.Name) > apiTokenNameMaxLen {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "`name` must be 64 characters or fewer", ""))
+		writeErr(w, r, apierr.Invalid("name", "`name` must be 64 characters or fewer", "Shorten the label to 64 characters or fewer and resend."))
 		return
 	}
 
@@ -213,19 +217,19 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 	req.Scope = strings.TrimSpace(req.Scope)
 	if req.Scope != "" {
 		if !roles.IsValid(req.Scope) {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "`scope` must be one of viewer, operator, admin", ""))
+			writeErr(w, r, apierr.Invalid("scope", "`scope` must be one of viewer, operator, admin", "Use `viewer`, `operator` or `admin`, or omit `scope` to give the token your own role."))
 			return
 		}
 		ownerRole, ok := s.callerRole(r)
 		if !ok || roleRank(req.Scope) > roleRank(ownerRole) {
-			writeErr(w, r, apierr.New(apierr.PermissionDenied, "`scope` may not exceed your own role", ""))
+			writeErr(w, r, apierr.New(apierr.PermissionDenied, "`scope` may not exceed your own role", "Choose a scope at or below your own role, or ask an admin to mint a token with the wider scope.").WithField("scope"))
 			return
 		}
 	}
 
 	id, secret, mintErr := mintTokenMaterial()
 	if mintErr != nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to generate token material", ""))
+		writeErr(w, r, internalErrMsg(r, mintErr, "The token could not be generated."))
 		return
 	}
 	plaintext := APITokenPrefix + secret
@@ -242,14 +246,12 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 	if insertErr := s.identityTokens.Mint(r.Context(), rec); insertErr != nil {
 		switch {
 		case errors.Is(insertErr, tokens.ErrMintingNotAllowed):
-			/* APIERR-REVIEW code: "TIER_TOO_LOW" status: http.StatusPaymentRequired */ writeErr(w, r, apierr.New(apierr.Precondition, "API token minting requires the Pro tier. "+
-				"Start a Pro trial with `seed license trial` or activate a Pro key.", ""))
+			writeErr(w, r, apierr.New(apierr.Precondition, "API token minting requires the Pro tier.",
+				i18n.FromRequest(r).TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"})))
 		case errors.Is(insertErr, tokens.ErrUnavailable):
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "API token storage is not available", ""))
+			writeErr(w, r, apierr.New(apierr.Unavailable, "API token storage is not available", i18n.FromRequest(r).T("errors.service.notAvailableHint")))
 		default:
-			logger := logging.FromContext(r.Context())
-			logger.ErrorContext(r.Context(), "failed to insert api token", "error", insertErr)
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to persist token", ""))
+			writeErr(w, r, internalErrMsg(r, insertErr, "The token could not be saved."))
 		}
 		return
 	}
@@ -267,13 +269,13 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAPITokenList(w http.ResponseWriter, r *http.Request) {
 	username := usernameFromContext(r)
 	if username == "" {
-		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", ""))
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", i18n.FromRequest(r).T("errors.auth.unauthorizedHint")))
 		return
 	}
 
 	rows, err := s.identityTokens.List(r.Context(), username)
 	if err != nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to list tokens", ""))
+		writeErr(w, r, internalErrMsg(r, err, "Your API tokens could not be listed."))
 		return
 	}
 	out := make([]TokenListItem, 0, len(rows))
@@ -294,18 +296,19 @@ func (s *Server) handleAPITokenList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAPITokenRevoke(w http.ResponseWriter, r *http.Request) {
 	username := usernameFromContext(r)
 	if username == "" {
-		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", ""))
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", i18n.FromRequest(r).T("errors.auth.unauthorizedHint")))
 		return
 	}
 
 	if err := s.identityTokens.Revoke(r.Context(), r.PathValue("tokenId"), username); err != nil {
 		switch {
 		case errors.Is(err, tokens.ErrUnavailable):
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "API token storage is not available", ""))
+			writeErr(w, r, apierr.New(apierr.Unavailable, "API token storage is not available", i18n.FromRequest(r).T("errors.service.notAvailableHint")))
 		case errors.Is(err, sql.ErrNoRows):
-			writeErr(w, r, apierr.New(apierr.NotFound, "Token not found or already revoked", ""))
+			writeErr(w, r, apierr.New(apierr.NotFound, "Token not found or already revoked",
+				"List your tokens to see which are still active; a revoked token cannot be used again, so mint a new one if you need it."))
 		default:
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to revoke token", ""))
+			writeErr(w, r, internalErrMsg(r, err, "The token could not be revoked."))
 		}
 		return
 	}
@@ -376,7 +379,7 @@ func apiTokenMiddleware(
 		}
 		rec, ok := pats.Resolve(r.Context(), hashAPIToken(token))
 		if !ok {
-			writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or revoked API token", ""))
+			writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or revoked API token", patRejectedHint))
 			return
 		}
 		// A PAT's tenancy is its owner's, resolved now rather than stored on
@@ -393,7 +396,7 @@ func apiTokenMiddleware(
 				"method", r.Method,
 				"error", clientErr,
 			)
-			writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or revoked API token", ""))
+			writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or revoked API token", patRejectedHint))
 			return
 		}
 		ctx := logging.WithUserID(r.Context(), rec.OwnerUsername)

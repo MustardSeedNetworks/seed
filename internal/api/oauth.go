@@ -102,7 +102,7 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 	// Get provider from query parameter
 	providerName := r.URL.Query().Get("provider")
 	if providerName == "" {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Missing provider parameter", ""))
+		writeErr(w, r, apierr.Invalid("provider", "Missing provider parameter", "Add `?provider=<name>` using a provider listed on the sign-in page."))
 		return
 	}
 
@@ -113,15 +113,15 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 			"provider", providerName,
 			"client_ip", s.getClientIP(r),
 			"error", err)
-		writeErr(w, r, apierr.New(apierr.InvalidInput, fmt.Sprintf("Invalid provider: %s", providerName), ""))
+		writeErr(w, r, apierr.Invalid("provider", fmt.Sprintf("Invalid provider: %s", providerName),
+			"Use a provider listed on the sign-in page, or ask an admin to configure single sign-on."))
 		return
 	}
 
 	// Generate CSRF state token
 	state, err := oauth.GenerateState()
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to generate OAuth state", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to initiate OAuth", ""))
+		writeErr(w, r, internalErrMsg(r, err, "Single sign-on could not be started."))
 		return
 	}
 
@@ -167,7 +167,7 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 			"url_prefix",
 			authURL[:min(urlLogPrefixLen, len(authURL))],
 		)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "invalid OAuth redirect", ""))
+		writeErr(w, r, internalErrMsg(r, nil, "Single sign-on could not be started: the provider redirect failed its safety check."))
 		return
 	}
 	//nolint:gosec // G710: authURL is verified to start with provider.Config.Endpoint.AuthURL (hardcoded at provider construction) above; gosec taint analysis can't follow the prefix check

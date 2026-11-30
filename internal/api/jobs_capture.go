@@ -20,7 +20,6 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/packetcapture"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
@@ -84,28 +83,24 @@ func (s *Server) handleCaptureDownload(w http.ResponseWriter, r *http.Request) {
 	if !s.requireRole(w, r, roles.Operator) {
 		return
 	}
-	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	id := r.PathValue("captureId")
 	f, err := s.captures.Open(id)
 	switch {
 	case errors.Is(err, packetcapture.ErrNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.capture.notFound"), ""))
+		writeErr(w, r, localErr(r, apierr.NotFound, "errors.capture.notFound", "errors.capture.notFoundHint"))
 		return
 	case errors.Is(err, packetcapture.ErrInProgress):
-		writeErr(w, r, apierr.New(apierr.Conflict, localizer.T("errors.capture.inProgress"), ""))
+		writeErr(w, r, localErr(r, apierr.Conflict, "errors.capture.inProgress", "errors.capture.inProgressHint"))
 		return
 	case err != nil:
-		logger.ErrorContext(r.Context(), "Failed to open capture", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.capture.readFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.capture.readFailed"))
 		return
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to stat capture", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.capture.readFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.capture.readFailed"))
 		return
 	}
 

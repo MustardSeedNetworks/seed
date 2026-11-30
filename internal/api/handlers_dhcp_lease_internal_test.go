@@ -24,15 +24,16 @@ func TestDHCPLeaseRejectsAnUnknownInterface(t *testing.T) {
 
 	s.handleDHCPLease(rec, req)
 
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("status %d, want 400", rec.Code)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("status %d, want 404", rec.Code)
 	}
 	var resp apierr.Body
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("error body is not JSON: %v", err)
 	}
-	if resp.Message != "Interface not found" {
-		t.Errorf("error message = %q, want %q", resp.Message, "Interface not found")
+	if resp.Code != apierr.InterfaceNotFound || resp.Message != "Interface not found" ||
+		resp.Hint == "" || resp.Field != "interface" {
+		t.Errorf("error body = %+v, want interface_not_found / Interface not found with a hint and field", resp)
 	}
 }
 

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
@@ -167,14 +169,15 @@ func TestHandlePollingTargetWalk_Refusals(t *testing.T) {
 			target: func(t *testing.T, db *database.DB, _ *polling.Target) string {
 				return seedTarget(t, db, "no-credential").ID
 			},
-			body: `{"oid":"system"}`, want: http.StatusConflict, message: "references no credentials",
+			body: `{"oid":"system"}`, want: http.StatusUnprocessableEntity, message: "no usable SNMP credentials",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, db, walkable := newWalkTestServer(t)
 			rec := postWalk(t, s, tt.target(t, db, walkable), tt.body)
-			if rec.Code != tt.want || !strings.Contains(rec.Body.String(), tt.message) {
+			if rec.Code != tt.want || !strings.Contains(rec.Body.String(), tt.message) ||
+				decodeToolsErr(t, rec).Hint == "" {
 				t.Errorf(
 					"status = %d body = %s; want %d containing %q",
 					rec.Code,
@@ -193,9 +196,7 @@ func TestHandlePollingTargetWalk_UnavailableWithoutKeyring(t *testing.T) {
 
 	rec := postWalk(t, s, target.ID, `{"oid":"system"}`)
 
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("status = %d, want 503; body=%s", rec.Code, rec.Body.String())
-	}
+	requireToolsErr(t, rec, toolsErrCase{"no keyring", http.StatusServiceUnavailable, apierr.Unavailable, "", "restart the service"})
 }
 
 func TestWalkValue(t *testing.T) {

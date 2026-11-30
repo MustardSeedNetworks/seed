@@ -64,10 +64,10 @@ func (s *Server) handleCable(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if s.cableTester() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
+		writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
 			"errors.service.notAvailable",
 			map[string]any{"service": "Cable tester"},
-		), ""))
+		), localizer.T("errors.service.notAvailableHint")))
 		return
 	}
 

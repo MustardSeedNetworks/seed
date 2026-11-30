@@ -109,20 +109,18 @@ type IPSettingsResponse struct {
 // handleIPConfig returns IP configuration for the specified or current interface.
 // Accepts optional query parameter: ?interface=eth0.
 func (s *Server) handleIPConfig(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 
 	if s.netManager() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
+		writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
 			"errors.service.notAvailable",
 			map[string]any{"service": "Network manager"},
-		), "")) // fixes #694
+		), localizer.T("errors.service.notAvailableHint")))
 		return
 	}
 
 	if err := s.netManager().RefreshInterfaces(); err != nil {
-		logger.ErrorContext(r.Context(), "Failed to refresh interfaces", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.refreshFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.network.refreshFailed"))
 		return
 	}
 
@@ -131,8 +129,8 @@ func (s *Server) handleIPConfig(w http.ResponseWriter, r *http.Request) {
 
 	ifaceInfo, err := s.netManager().GetInterface(currentIface)
 	if err != nil {
-		logger.WarnContext(r.Context(), "Interface not found", "error", err, "interface", currentIface)
-		writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.network.interfaceNotFound"), ""))
+		writeErr(w, r, localErr(r, apierr.InterfaceNotFound, "errors.network.interfaceNotFound",
+			"errors.network.interfaceNotFoundHint").WithField("interface").WithCause(err))
 		return
 	}
 
@@ -219,7 +217,7 @@ func (s *Server) handleIPSettingsPut(
 		Address: req.Address, Netmask: req.Netmask, Gateway: req.Gateway, DNS: req.DNS,
 	})
 	if err != nil {
-		s.writeIPApplyError(w, r, logger, localizer, err)
+		s.writeIPApplyError(w, r, localizer, err)
 		return
 	}
 
@@ -229,34 +227,31 @@ func (s *Server) handleIPSettingsPut(
 	})
 }
 
-// writeIPApplyError maps an IPService.Apply sentinel to the pre-strangle HTTP
-// response (status + localized message).
+// writeIPApplyError maps an IPService.Apply sentinel to a localized apierr
+// response naming the failed step and its next step.
 func (s *Server) writeIPApplyError(
 	w http.ResponseWriter,
 	r *http.Request,
-	logger *slog.Logger,
 	localizer *i18n.Localizer,
 	err error,
 ) {
 	switch {
 	case errors.Is(err, ipconfig.ErrInvalidMode):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.network.invalidMode"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.network.invalidMode", "errors.network.invalidModeHint").WithField("mode"))
 	case errors.Is(err, ipconfig.ErrInvalidConfig):
 		// Rejected before anything was applied, so it is the request that is
 		// wrong, not the server. The reason names the offending field and is
 		// the only way the operator learns which one (#50).
-		/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.network.invalidConfig"), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.network.invalidConfig"),
+			localizer.TWithData("errors.api.reasonHint", map[string]any{"reason": err.Error()})))
 	case errors.Is(err, ipconfig.ErrStaticConfig):
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.staticConfigFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.network.staticConfigFailed"))
 	case errors.Is(err, ipconfig.ErrDHCPConfig):
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.dhcpConfigFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.network.dhcpConfigFailed"))
 	case errors.Is(err, ipconfig.ErrSave):
-		logger.ErrorContext(r.Context(), "Failed to save config", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToSave"), ""))
+		writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 	default: // ErrRefresh
-		logger.ErrorContext(r.Context(), "Failed to refresh interfaces", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.refreshFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.network.refreshFailed"))
 	}
 }
 

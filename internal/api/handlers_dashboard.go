@@ -56,7 +56,7 @@ func (s *Server) handleMyDashboard(w http.ResponseWriter, r *http.Request) {
 
 	caller := usernameFromContext(r)
 	if caller == "" {
-		writeErr(w, r, apierr.New(apierr.Unauthenticated, t.T("errors.auth.unauthorized"), ""))
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
 
@@ -87,19 +87,18 @@ func (s *Server) handleMyDashboard(w http.ResponseWriter, r *http.Request) {
 // sendDashboardError maps a layout-store error onto the response. A refused
 // layout carries its reason in details: it is our own text naming the widget.
 func (s *Server) sendDashboardError(w http.ResponseWriter, r *http.Request, err error, failedMsg string) {
-	logger := logging.FromContext(r.Context())
 	t := i18n.FromRequest(r)
 
 	switch {
 	case errors.Is(err, users.ErrInvalidDashboard):
-		/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, t.T("errors.dashboard.invalidLayout"), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, t.T("errors.dashboard.invalidLayout"),
+			t.TWithData("errors.api.reasonHint", map[string]any{"reason": err.Error()})).WithField("widgets"))
 	case errors.Is(err, users.ErrUnavailable):
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, t.T("errors.dashboard.storeUnavailable"), ""))
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.dashboard.storeUnavailable", "errors.service.notAvailableHint"))
 	case errors.Is(err, users.ErrUserNotFound):
 		// A valid token for a deleted account: the caller no longer exists.
-		writeErr(w, r, apierr.New(apierr.Unauthenticated, t.T("errors.auth.unauthorized"), ""))
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 	default:
-		logger.ErrorContext(r.Context(), "dashboard store failed", "event", "dashboard.failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, failedMsg, ""))
+		writeErr(w, r, internalErrMsg(r, err, failedMsg))
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/gosnmp/gosnmp"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
@@ -48,12 +49,12 @@ func TestAlertTestSendAnswersWithTheReceiversReason(t *testing.T) {
 	manager := alertdelivery.NewManager(nil, nil, slog.New(slog.DiscardHandler))
 	defer manager.Stop(context.Background())
 
-	send := func(s *Server, body string) (int, map[string]any) {
+	send := func(s *Server, body string) (int, apierr.Body) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/settings/alerts/test", strings.NewReader(body))
 		w := httptest.NewRecorder()
 		s.handleAlertTestSend(w, req)
-		var decoded map[string]any
+		var decoded apierr.Body
 		if err := json.NewDecoder(w.Body).Decode(&decoded); err != nil {
 			t.Fatalf("decode response: %v", err)
 		}
@@ -62,25 +63,25 @@ func TestAlertTestSendAnswersWithTheReceiversReason(t *testing.T) {
 
 	s := &Server{alertDelivery: manager}
 
-	if code, body := send(s, `{"channel":"webhook"}`); code != http.StatusConflict ||
-		!strings.Contains(body["error"].(string), "no receiver is configured") {
-		t.Errorf("no receiver: %d %v, want 409 naming the missing receiver", code, body)
+	if code, body := send(s, `{"channel":"webhook"}`); code != http.StatusUnprocessableEntity ||
+		body.Code != apierr.Precondition || !strings.Contains(body.Message, "no receiver configured") || body.Hint == "" {
+		t.Errorf("no receiver: %d %+v, want 422 naming the missing receiver with a hint", code, body)
 	}
 
 	manager.ApplyWebhook(alertdelivery.WebhookConfig{URL: receiver.URL, Secret: "s3cret"})
-	if code, body := send(s, `{"channel":"webhook"}`); code != http.StatusOK || body["sent"] != true {
-		t.Errorf("working receiver: %d %v, want 200 sent", code, body)
+	if code, body := send(s, `{"channel":"webhook"}`); code != http.StatusOK || body.Message != "" {
+		t.Errorf("working receiver: %d %+v, want 200 sent", code, body)
 	}
 
 	status = http.StatusUnauthorized
 	if code, body := send(s, `{"channel":"webhook"}`); code != http.StatusBadGateway ||
-		body["code"] != ErrCodeDeliveryFailed || !strings.Contains(body["error"].(string), "receiver answered 401") {
-		t.Errorf("refusing receiver: %d %v, want 502 carrying the receiver's answer", code, body)
+		body.Code != apierr.Unreachable || !strings.Contains(body.Hint, "receiver answered 401") {
+		t.Errorf("refusing receiver: %d %+v, want 502 carrying the receiver's answer", code, body)
 	}
 
 	for _, bad := range []string{`{"channel":"pager"}`, `not json`} {
-		if code, _ := send(s, bad); code != http.StatusBadRequest {
-			t.Errorf("body %s: status %d, want 400", bad, code)
+		if code, body := send(s, bad); code != http.StatusBadRequest || body.Code != apierr.InvalidInput || body.Hint == "" {
+			t.Errorf("body %s: status %d %+v, want 400 invalid_input with a hint", bad, code, body)
 		}
 	}
 

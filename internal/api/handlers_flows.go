@@ -9,7 +9,6 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/flows"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -134,7 +133,6 @@ func (s *Server) handleFlowTopConversations(w http.ResponseWriter, r *http.Reque
 // flowTopQuery parses ?range=, ?by= and ?limit=, or writes the rejection and
 // reports false.
 func (s *Server) flowTopQuery(w http.ResponseWriter, r *http.Request) (flowTopQuery, bool) {
-	localizer := i18n.FromRequest(r)
 	params := r.URL.Query()
 
 	by := flows.RankBytes
@@ -143,7 +141,7 @@ func (s *Server) flowTopQuery(w http.ResponseWriter, r *http.Request) (flowTopQu
 	case string(flows.RankPackets):
 		by = flows.RankPackets
 	default:
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.flows.invalidRank"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.flows.invalidRank", "errors.flows.invalidRankHint").WithField("by"))
 		return flowTopQuery{}, false
 	}
 
@@ -151,7 +149,7 @@ func (s *Server) flowTopQuery(w http.ResponseWriter, r *http.Request) (flowTopQu
 	if raw := params.Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > maxFlowTopLimit {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.flows.invalidLimit"), ""))
+			writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.flows.invalidLimit", "errors.flows.invalidLimitHint").WithField("limit"))
 			return flowTopQuery{}, false
 		}
 		limit = n
@@ -191,7 +189,5 @@ func flowTierFor(w historyWindow) flows.Tier {
 }
 
 func flowReadFailed(w http.ResponseWriter, r *http.Request, err error) {
-	logger := logging.FromContext(r.Context())
-	logger.ErrorContext(r.Context(), "Failed to read flows", "error", err)
-	/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.flows.readFailed"), ""))
+	writeErr(w, r, internalErr(r, err, "errors.flows.readFailed"))
 }
