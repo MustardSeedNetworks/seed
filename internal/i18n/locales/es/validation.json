@@ -31,7 +31,8 @@
     "required": "nombre de interfaz es requerido",
     "tooLong": "nombre de interfaz demasiado largo (máx 16 caracteres)",
     "invalid": "nombre de interfaz inválido: debe contener solo caracteres alfanuméricos, guiones y guiones bajos",
-    "defaultRequired": "interfaz predeterminada es requerida"
+    "defaultRequired": "interfaz predeterminada es requerida",
+    "requiredHint": "Indique una interfaz de la lista de interfaces o seleccione primero una interfaz activa."
   },
   "server": {
     "addressRequired": "dirección del servidor es requerida",

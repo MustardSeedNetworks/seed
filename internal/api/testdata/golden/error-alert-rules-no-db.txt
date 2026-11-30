@@ -1,6 +1,8 @@
 status: 503
 body:
 {
-  "code": "SERVICE_UNAVAILABLE",
-  "error": "Database not initialized"
+  "code": "unavailable",
+  "hint": "The service log from startup names why the database did not open; fix that, then restart the service.",
+  "message": "Alert rules are unavailable: the database is not open",
+  "requestId": "\u003cvolatile\u003e"
 }
