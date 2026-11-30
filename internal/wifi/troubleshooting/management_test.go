@@ -3,6 +3,7 @@ package troubleshooting_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
@@ -159,7 +160,7 @@ func TestScanRequestedInterface(t *testing.T) {
 		{
 			name:      "wired interface",
 			requested: "eth0",
-			wantErr:   "eth0 is not a Wi-Fi adapter. Choose a Wi-Fi adapter to scan.",
+			wantErr:   "eth0 is not a Wi-Fi adapter.",
 		},
 	}
 	for _, tc := range tests {
@@ -186,26 +187,51 @@ func TestScanDegrades(t *testing.T) {
 		hw        *fakeHardware
 		wantAvail bool
 		wantErr   string
+		wantHint  string
 	}{
 		{
-			name:    "no scanner",
-			hw:      &fakeHardware{scannerAvail: false},
-			wantErr: "WiFi scanner not initialized",
+			name:     "no scanner",
+			hw:       &fakeHardware{scannerAvail: false},
+			wantErr:  "The Wi-Fi scanner did not start with the service.",
+			wantHint: "restart the service",
 		},
 		{
-			name:    "configured interface is not wireless",
-			hw:      &fakeHardware{scannerAvail: true},
-			wantErr: "No wireless adapter available. Connect a WiFi adapter to scan networks.",
+			name:     "configured interface is not wireless",
+			hw:       &fakeHardware{scannerAvail: true},
+			wantErr:  "This host has no Wi-Fi adapter to scan with.",
+			wantHint: "Connect a Wi-Fi adapter",
 		},
 		{
-			name: "scan failure",
+			name: "unrecognised scan failure",
 			hw: &fakeHardware{
 				scannerAvail: true,
 				radios:       []string{"wlan0"},
 				scanErr:      errors.New("boom"),
 			},
 			wantAvail: true,
-			wantErr:   "Wi-Fi scan failed. Check permissions and interface availability.",
+			wantErr:   "The Wi-Fi scan on wlan0 failed.",
+			wantHint:  "event=wifi.scan.failed",
+		},
+		{
+			name: "no privilege is classified",
+			hw: &fakeHardware{
+				scannerAvail: true,
+				radios:       []string{"wlan0"},
+				scanErr:      errors.New("scan wlan0: operation not permitted"),
+			},
+			wantAvail: true,
+			wantErr:   "The Wi-Fi scan on wlan0 failed: The service does not have the privilege to open the network interface.",
+		},
+		{
+			name: "adapter gone",
+			hw: &fakeHardware{
+				scannerAvail: true,
+				radios:       []string{"wlan0"},
+				scanErr:      errors.New("scan wlan0: no such device"),
+			},
+			wantAvail: true,
+			wantErr:   "The Wi-Fi scan on wlan0 failed: The network interface does not exist on this host.",
+			wantHint:  "List the interfaces",
 		},
 	}
 	for _, tc := range tests {
@@ -220,6 +246,9 @@ func TestScanDegrades(t *testing.T) {
 			}
 			if got.Error != tc.wantErr {
 				t.Errorf("error = %q, want %q", got.Error, tc.wantErr)
+			}
+			if got.Remediation == "" || !strings.Contains(got.Remediation, tc.wantHint) {
+				t.Errorf("remediation = %q, want it to contain %q", got.Remediation, tc.wantHint)
 			}
 			if got.Networks == nil {
 				t.Error("networks is nil, want non-nil empty slice")

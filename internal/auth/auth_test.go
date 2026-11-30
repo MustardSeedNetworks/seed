@@ -627,8 +627,8 @@ func TestMiddlewareExpiredToken(t *testing.T) {
 
 	// API returns JSON error responses
 	body := rec.Body.String()
-	if !strings.Contains(body, "Token expired") {
-		t.Errorf("expected body to contain 'Token expired', got %q", body)
+	if !strings.Contains(body, "Your session has expired.") {
+		t.Errorf("expected body to contain the expiry message, got %q", body)
 	}
 }
 
