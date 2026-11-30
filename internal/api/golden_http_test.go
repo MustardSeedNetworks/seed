@@ -132,7 +132,7 @@ func assertErrorShape(t *testing.T, body []byte) {
 		Code  string `json:"code"`
 	}
 	if err := json.Unmarshal(body, &resp); err != nil || resp.Error == "" || resp.Code == "" {
-		t.Errorf("error body is not ErrorResponse: %q", body)
+		t.Errorf("error body is not apierr.Body: %q", body)
 	}
 }
 

@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
@@ -375,7 +377,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/ghost",
 			"",
 			http.StatusNotFound,
-			ErrCodeNotFound,
+			apierr.NotFound,
 		},
 		{
 			"password missing",
@@ -383,7 +385,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/ghost",
 			`{"password":"GoodPassw0rd!ABC"}`,
 			http.StatusNotFound,
-			ErrCodeNotFound,
+			apierr.NotFound,
 		},
 		{
 			"role missing",
@@ -391,7 +393,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/ghost",
 			`{"role":"operator"}`,
 			http.StatusNotFound,
-			ErrCodeNotFound,
+			apierr.NotFound,
 		},
 		{
 			"deactivate missing",
@@ -399,7 +401,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/ghost",
 			`{"isActive":false}`,
 			http.StatusNotFound,
-			ErrCodeNotFound,
+			apierr.NotFound,
 		},
 		{
 			"demote last admin",
@@ -415,7 +417,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/ghost",
 			"",
 			http.StatusNotFound,
-			ErrCodeNotFound,
+			apierr.NotFound,
 		},
 	}
 	for _, tc := range tests {

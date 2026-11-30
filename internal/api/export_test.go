@@ -349,16 +349,6 @@ func ExportSendJSONResponse(w http.ResponseWriter, logger *slog.Logger, status i
 	sendJSONResponse(w, logger, status, data)
 }
 
-// ExportSendErrorResponseWithDetails exposes sendErrorResponseWithDetails for testing.
-func ExportSendErrorResponseWithDetails(
-	w http.ResponseWriter,
-	logger *slog.Logger,
-	status int,
-	code, message, details string,
-) {
-	sendErrorResponseWithDetails(w, logger, status, code, message, details)
-}
-
 // ExportDecodeJSONStrict exposes decodeJSONStrict for testing.
 func ExportDecodeJSONStrict(w http.ResponseWriter, r *http.Request, dst any, maxSize int64) bool {
 	return decodeJSONStrict(w, r, dst, maxSize)

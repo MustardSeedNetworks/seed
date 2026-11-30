@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/assert"
@@ -152,10 +154,10 @@ func codeNow(t *testing.T, secret string) string {
 func assertReauthRejected(t *testing.T, w *httptest.ResponseRecorder, code string) {
 	t.Helper()
 	require.Equal(t, http.StatusForbidden, w.Code, "body: %s", w.Body.String())
-	var body api.ErrorResponse
+	var body apierr.Body
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 	assert.Equal(t, code, body.Code)
-	assert.NotEmpty(t, body.Error)
+	assert.NotEmpty(t, body.Message)
 }
 
 // TestTOTPEnrollmentFlow covers setup → verify → login-with-totp.
@@ -220,7 +222,7 @@ func TestTOTPVerify_WrongCode(t *testing.T) {
 
 	w = f.post(t, "/api/v1/auth/totp/verify",
 		map[string]string{"code": "000000"}, f.token)
-	assertReauthRejected(t, w, api.ErrCodeInvalidMFACode)
+	assertReauthRejected(t, w, apierr.InvalidInput)
 
 	_, enabled, err := f.db.GetTOTP(context.Background(), "admin")
 	require.NoError(t, err)
@@ -280,7 +282,7 @@ func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 		"password": "WRONG",
 		"code":     codeNow(t, setup.Secret),
 	}, f.token)
-	assertReauthRejected(t, w, api.ErrCodePasswordInvalid)
+	assertReauthRejected(t, w, apierr.InvalidInput)
 	_, enabled, _ := f.db.GetTOTP(context.Background(), "admin")
 	assert.True(t, enabled)
 
@@ -288,7 +290,7 @@ func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 		"password": testUserPassword,
 		"code":     "000000",
 	}, f.token)
-	assertReauthRejected(t, w, api.ErrCodeInvalidMFACode)
+	assertReauthRejected(t, w, apierr.InvalidInput)
 	_, enabled, _ = f.db.GetTOTP(context.Background(), "admin")
 	assert.True(t, enabled)
 
