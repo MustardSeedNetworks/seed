@@ -236,7 +236,7 @@ func TestHandlerRejectsAbsentParams(t *testing.T) {
 // Path monitoring is sold at Pro with the one-shot trace (path_analysis). It
 // arrives through POST /jobs, which every tier reaches, so the kind is the
 // boundary: without it a Free install ran a continuous traceroute that /path
-// refuses with 402.
+// refuses with 422.
 func TestPathMonitorKindRequiresPathAnalysis(t *testing.T) {
 	t.Parallel()
 
@@ -270,12 +270,12 @@ func TestPathMonitorKindRequiresPathAnalysis(t *testing.T) {
 
 func assertPathAnalysisGate(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
-	if w.Code != http.StatusPaymentRequired {
-		t.Fatalf("status = %d, want 402; body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422; body=%s", w.Code, w.Body.String())
 	}
-	var gate FeatureGateResponse
+	var gate featureGate
 	if err := json.NewDecoder(w.Body).Decode(&gate); err != nil {
-		t.Fatalf("decode 402 body: %v", err)
+		t.Fatalf("decode 422 body: %v", err)
 	}
 	if gate.RequiredFeature != pathAnalysisFeature {
 		t.Errorf("requiredFeature = %q, want %q", gate.RequiredFeature, pathAnalysisFeature)

@@ -307,7 +307,7 @@ func TestDeviceConfigPushRefusalsAreA400(t *testing.T) {
 }
 
 // TestDeviceConfigPushNeedsAdminAndPro drives the push routes through the
-// real chain: below Pro they answer 402, and at Pro an operator holding a
+// real chain: below Pro they answer 422, and at Pro an operator holding a
 // valid CSRF token is refused by the role gate.
 func TestDeviceConfigPushNeedsAdminAndPro(t *testing.T) {
 	t.Parallel()
@@ -340,9 +340,9 @@ func TestDeviceConfigPushNeedsAdminAndPro(t *testing.T) {
 		return rec
 	}
 	for _, tc := range routes {
-		if rec := call(tc.method, tc.path); rec.Code != http.StatusPaymentRequired ||
+		if rec := call(tc.method, tc.path); rec.Code != http.StatusUnprocessableEntity ||
 			!strings.Contains(rec.Body.String(), configPushFeature) {
-			t.Errorf("Free %s %s: %d %s, want 402 naming %s", tc.method, tc.path, rec.Code, rec.Body.String(),
+			t.Errorf("Free %s %s: %d %s, want 422 naming %s", tc.method, tc.path, rec.Code, rec.Body.String(),
 				configPushFeature)
 		}
 	}

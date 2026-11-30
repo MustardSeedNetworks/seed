@@ -244,7 +244,7 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 
 	// multi_client gate: Free/Starter may keep their bootstrap profile,
 	// but a SECOND (or later) profile requires Pro. Checked before body
-	// decode so we return 402 without scanning the request payload.
+	// decode so we return 422 without scanning the request payload.
 	if !s.enforceMultiClientGate(w, r) {
 		return
 	}
@@ -316,7 +316,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 
-	// multi_interface gate (seed#1192): done before the DB read so a 402
+	// multi_interface gate (seed#1192): done before the DB read so a 422
 	// short-circuits without a wasted query.
 	if req.Config != nil && !s.enforceMultiInterfaceGate(w, r, req.Config) {
 		return

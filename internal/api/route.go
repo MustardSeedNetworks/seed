@@ -80,7 +80,7 @@ func (s *Server) scopeGate(scope string) route.Middleware {
 	}
 }
 
-// featureGate is the Route.Feature hook: the route answers 402 unless the
+// featureGate is the Route.Feature hook: the route answers 422 unless the
 // active licence includes feature.
 func (s *Server) featureGate(feature string) route.Middleware {
 	return func(next http.Handler) http.Handler {

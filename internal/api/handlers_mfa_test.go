@@ -150,14 +150,16 @@ func codeNow(t *testing.T, secret string) string {
 }
 
 // assertReauthRejected checks a wrong factor on an authenticated MFA route:
-// 403 with the code naming the factor, never 401 (#2731).
-func assertReauthRejected(t *testing.T, w *httptest.ResponseRecorder, code string) {
+// invalid input whose field names the factor, never 401 (#2731).
+func assertReauthRejected(t *testing.T, w *httptest.ResponseRecorder, field string) {
 	t.Helper()
-	require.Equal(t, http.StatusForbidden, w.Code, "body: %s", w.Body.String())
+	require.Equal(t, http.StatusBadRequest, w.Code, "body: %s", w.Body.String())
 	var body apierr.Body
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
-	assert.Equal(t, code, body.Code)
+	assert.Equal(t, apierr.InvalidInput, body.Code)
+	assert.Equal(t, field, body.Field)
 	assert.NotEmpty(t, body.Message)
+	assert.NotEmpty(t, body.Hint)
 }
 
 // TestTOTPEnrollmentFlow covers setup → verify → login-with-totp.
@@ -222,7 +224,7 @@ func TestTOTPVerify_WrongCode(t *testing.T) {
 
 	w = f.post(t, "/api/v1/auth/totp/verify",
 		map[string]string{"code": "000000"}, f.token)
-	assertReauthRejected(t, w, apierr.InvalidInput)
+	assertReauthRejected(t, w, "code")
 
 	_, enabled, err := f.db.GetTOTP(context.Background(), "admin")
 	require.NoError(t, err)
@@ -282,7 +284,7 @@ func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 		"password": "WRONG",
 		"code":     codeNow(t, setup.Secret),
 	}, f.token)
-	assertReauthRejected(t, w, apierr.InvalidInput)
+	assertReauthRejected(t, w, "password")
 	_, enabled, _ := f.db.GetTOTP(context.Background(), "admin")
 	assert.True(t, enabled)
 
@@ -290,7 +292,7 @@ func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 		"password": testUserPassword,
 		"code":     "000000",
 	}, f.token)
-	assertReauthRejected(t, w, apierr.InvalidInput)
+	assertReauthRejected(t, w, "code")
 	_, enabled, _ = f.db.GetTOTP(context.Background(), "admin")
 	assert.True(t, enabled)
 

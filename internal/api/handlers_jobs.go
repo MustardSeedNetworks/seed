@@ -56,7 +56,7 @@ const (
 
 // jobKindFeature names the licence feature a paid job kind is sold under.
 // POST /jobs is one route for every kind, so the route gate cannot tell them
-// apart and the handler answers the 402 itself, as the reports handler does for
+// apart and the handler answers the 422 itself, as the reports handler does for
 // a PDF.
 func jobKindFeature(kind string) (string, bool) {
 	switch kind {

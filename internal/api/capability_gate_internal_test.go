@@ -10,7 +10,7 @@ import (
 )
 
 // #750's point is that the three refusals must not be confused: 403 means you
-// may not, 402 means your licence does not include it, 501 means this operating
+// may not, 422 means your licence does not include it, 501 means this operating
 // system cannot and no amount of privilege or money changes that here. An
 // operator sent to the wrong remedy loses an afternoon.
 func TestRequirePlatformRefusesWithNotImplemented(t *testing.T) {
@@ -31,7 +31,7 @@ func TestRequirePlatformRefusesWithNotImplemented(t *testing.T) {
 		t.Error("requirePlatform allowed a capability no platform supports")
 	}
 	if recorder.Code != http.StatusNotImplemented {
-		t.Errorf("status = %d, want %d — a platform gap is not a 403 or a 402",
+		t.Errorf("status = %d, want %d — a platform gap is not a 403 or a 422",
 			recorder.Code, http.StatusNotImplemented)
 	}
 	if !strings.Contains(recorder.Body.String(), "NOT_IMPLEMENTED") {
