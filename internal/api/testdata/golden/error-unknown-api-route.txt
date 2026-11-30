@@ -1,6 +1,8 @@
 status: 404
 body:
 {
-  "code": "NOT_FOUND",
-  "error": "Not found"
+  "code": "not_found",
+  "hint": "Check the address, or open the interface from its root URL.",
+  "message": "That page does not exist in the web interface",
+  "requestId": "\u003cvolatile\u003e"
 }
