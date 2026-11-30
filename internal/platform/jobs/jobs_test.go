@@ -3,11 +3,14 @@ package jobs_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
@@ -131,23 +134,55 @@ func TestSubmitUnknownKindIsRejected(t *testing.T) {
 	}
 }
 
+// A failed job says what happened, its code and the next step; the cause is
+// logged under the job ID.
 func TestFailingHandlerMarksJobFailed(t *testing.T) {
 	t.Parallel()
-
-	f := newFixture(t, jobs.Config{})
-	wantErr := errors.New("disk on fire")
-	_ = f.runner.Register("boom", func(context.Context, any, func(float64)) (any, error) {
-		return nil, wantErr
-	})
-	failed := f.watch(t, jobs.StateFailed)
-
-	id, _ := f.runner.Submit("boom", nil)
-	j := awaitJob(t, failed, id)
-	if j.State != jobs.StateFailed {
-		t.Fatalf("state = %q, want failed", j.State)
+	tests := []struct {
+		name              string
+		err               error
+		wantCode          apierr.Code
+		wantErr, wantHint string
+	}{
+		{
+			name:     "a plain refusal keeps its reason and names the job",
+			err:      errors.New("target must be a unicast IP address"),
+			wantCode: apierr.Internal,
+			wantErr:  "The boom job failed: target must be a unicast IP address.",
+			wantHint: "report it with job ID",
+		},
+		{
+			name:     "a handler's operator error is kept as it is",
+			err:      fmt.Errorf("scan: %w", apierr.New(apierr.Precondition, "Pick an interface.", "Choose one under Settings.")),
+			wantCode: apierr.Precondition,
+			wantErr:  "Pick an interface.",
+			wantHint: "Choose one under Settings.",
+		},
+		{
+			name:     "no raw-socket privilege is classified",
+			err:      errors.New("listen ip4:icmp 0.0.0.0: socket: operation not permitted"),
+			wantCode: apierr.PermissionDenied,
+			wantErr:  "The service does not have the privilege to open the network interface.",
+		},
 	}
-	if j.Err == "" {
-		t.Fatal("failed job has empty Err, want the handler error message")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, jobs.Config{})
+			_ = f.runner.Register("boom", func(context.Context, any, func(float64)) (any, error) {
+				return nil, tt.err
+			})
+			failed := f.watch(t, jobs.StateFailed)
+
+			id, _ := f.runner.Submit("boom", nil)
+			j := awaitJob(t, failed, id)
+			if j.State != jobs.StateFailed || j.ErrCode != string(tt.wantCode) || j.Err != tt.wantErr {
+				t.Fatalf("job = %s %q %q, want failed %s %q", j.State, j.ErrCode, j.Err, tt.wantCode, tt.wantErr)
+			}
+			if j.ErrHint == "" || !strings.Contains(j.ErrHint, tt.wantHint) {
+				t.Errorf("hint = %q, want it to contain %q", j.ErrHint, tt.wantHint)
+			}
+		})
 	}
 }
 

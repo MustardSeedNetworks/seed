@@ -59,8 +59,8 @@ func (s *GeneratorService) ExportSaveReportFile(report *Report, content []byte) 
 }
 
 // ExportFailReport exposes the failReport method for testing.
-func (s *GeneratorService) ExportFailReport(ctx context.Context, report *Report, errMsg string) {
-	s.failReport(ctx, report, errMsg)
+func (s *GeneratorService) ExportFailReport(ctx context.Context, report *Report, cause error) {
+	s.failReport(ctx, report, cause)
 }
 
 // ExportSaveReport exposes the saveReport method for testing.

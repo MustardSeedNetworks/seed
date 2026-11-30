@@ -899,7 +899,7 @@ CREATE TABLE jobs (
 	created_at   TEXT NOT NULL,
 	updated_at   TEXT NOT NULL,
 	completed_at TEXT
-, client_id TEXT) STRICT;
+, client_id TEXT, error_code TEXT, error_hint TEXT) STRICT;
 
 -- table: listener_events
 CREATE TABLE listener_events (
