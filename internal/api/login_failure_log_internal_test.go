@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 )
 
 // People type passwords into the username field. A failed login logs the
@@ -67,4 +69,57 @@ func logMentions(records []map[string]any, text string) bool {
 		}
 	}
 	return false
+}
+
+// Sign-in never tells an attacker whether an account exists. The lockout is
+// per client address, not per account, so a wrong password for a real account
+// and any password for an unknown name answer byte for byte the same (the
+// request ID aside), before the pause and during it; and the pause is
+// rate_limited with when to retry, never "invalid credentials".
+func TestLoginFailuresDoNotRevealAccounts(t *testing.T) {
+	s, _, _ := usersTestSetup(t)
+	s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
+	t.Cleanup(func() { s.loginLimiter.Stop() })
+
+	login := func(username string) (int, http.Header, apierr.Body) {
+		body, _ := json.Marshal(LoginRequest{Username: username, Password: "wrong password entirely"})
+		w := httptest.NewRecorder()
+		s.handleLogin(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(body)))
+		var resp apierr.Body
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode %q: %v", w.Body.String(), err)
+		}
+		resp.RequestID = ""
+		return w.Code, w.Header(), resp
+	}
+
+	// A fresh limiter per comparison keeps both sides at the same count.
+	compare := func(phase string, paused bool, wantStatus int, wantCode apierr.Code) {
+		t.Helper()
+		realStatus, realHeader, real := login("admin")
+		s.loginLimiter.Stop()
+		s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
+		if paused {
+			for range DefaultRateLimitConfig().MaxAttempts {
+				login("admin")
+			}
+		}
+		ghostStatus, ghostHeader, ghost := login("no-such-account")
+		if realStatus != wantStatus || real.Code != wantCode || real.Hint == "" {
+			t.Errorf("%s: real account = %d %+v, want %d %s with a hint", phase, realStatus, real, wantStatus, wantCode)
+		}
+		if realStatus != ghostStatus || real != ghost ||
+			realHeader.Get("Retry-After") != ghostHeader.Get("Retry-After") {
+			t.Errorf("%s: real account %d %+v (Retry-After %q) differs from unknown name %d %+v (Retry-After %q)",
+				phase, realStatus, real, realHeader.Get("Retry-After"),
+				ghostStatus, ghost, ghostHeader.Get("Retry-After"))
+		}
+	}
+
+	compare("first failure", false, http.StatusUnauthorized, apierr.Unauthenticated)
+
+	for range DefaultRateLimitConfig().MaxAttempts {
+		login("admin")
+	}
+	compare("paused", true, http.StatusTooManyRequests, apierr.RateLimited)
 }
