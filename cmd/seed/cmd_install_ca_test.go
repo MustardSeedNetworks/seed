@@ -5,16 +5,22 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
+	"fmt"
+	"io/fs"
 	"math/big"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
 )
 
 // writeFixtureCert generates a self-signed PEM cert in a tempdir and
@@ -48,8 +54,7 @@ func writeFixtureCert(t *testing.T) (string, string) {
 	if writeErr := os.WriteFile(path, buf.Bytes(), 0o600); writeErr != nil {
 		t.Fatalf("write cert: %v", writeErr)
 	}
-	sum := sha256.Sum256(der)
-	return path, formatColonHex(sum[:])
+	return path, truststore.Fingerprint(mustParseCert(t, der))
 }
 
 func TestInstallCACmdRegistered(t *testing.T) {
@@ -84,82 +89,215 @@ func TestInstallCAHelpRuns(t *testing.T) {
 	}
 }
 
-func TestResolveCertPath_OK(t *testing.T) {
-	t.Parallel()
-	path, _ := writeFixtureCert(t)
-	got, err := resolveCertPath(path)
+func mustParseCert(t *testing.T, der []byte) *x509.Certificate {
+	t.Helper()
+	cert, err := x509.ParseCertificate(der)
 	if err != nil {
-		t.Fatalf("resolveCertPath(%q): %v", path, err)
+		t.Fatalf("parse certificate: %v", err)
 	}
-	if !filepath.IsAbs(got) {
-		t.Errorf("expected absolute path, got %q", got)
-	}
+	return cert
 }
 
-func TestResolveCertPath_Missing(t *testing.T) {
-	t.Parallel()
-	_, err := resolveCertPath(filepath.Join(t.TempDir(), "missing.crt"))
-	if err == nil {
-		t.Fatal("expected error for missing path, got nil")
-	}
-	if !strings.Contains(err.Error(), "Start seed once") {
-		t.Errorf("expected hint about starting seed, got: %v", err)
-	}
-}
-
-func TestResolveCertPath_Empty(t *testing.T) {
-	t.Parallel()
-	_, err := resolveCertPath("")
-	if err == nil {
-		t.Fatal("expected error for empty path, got nil")
-	}
-}
-
-func TestCertFingerprintMatchesSha256(t *testing.T) {
-	t.Parallel()
+// The fingerprint install-ca prints for --cert is the SHA-256 of that file's
+// certificate, whatever directory the command runs from.
+func TestInstallCAPrintFingerprintFromAnyDirectory(t *testing.T) {
 	path, want := writeFixtureCert(t)
-	got, err := certFingerprint(path)
+	t.Chdir(t.TempDir())
+
+	var out bytes.Buffer
+	if err := truststore.PrintFingerprint(&out, caOptions(path)); err != nil {
+		t.Fatalf("PrintFingerprint: %v", err)
+	}
+	if got := strings.TrimSpace(out.String()); got != want {
+		t.Errorf("fingerprint = %s, want %s", got, want)
+	}
+}
+
+// install-ca runs as root and makes what it finds a trusted root CA, so a
+// certs/server.crt in the directory it happens to run from must never be the
+// file it picks: the daemon may use the working directory, install-ca may not.
+func TestCertLocatorNeverTrustsTheWorkingDirectory(t *testing.T) {
+	planted, _ := writeFixtureCert(t)
+	cwd := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(cwd, "certs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(planted)
 	if err != nil {
-		t.Fatalf("certFingerprint: %v", err)
+		t.Fatal(err)
 	}
-	if got != want {
-		t.Errorf("certFingerprint mismatch:\n  got  %s\n  want %s", got, want)
+	if err = os.WriteFile(filepath.Join(cwd, "certs", "server.crt"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cwd)
+	inCwd, err := filepath.Abs(filepath.Join("certs", "server.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found, findErr := certLocator("").Find()
+	if findErr == nil && found.CertPath == inCwd {
+		t.Fatalf("install-ca would trust %s from the working directory", inCwd)
+	}
+	for _, tried := range found.Tried {
+		if tried == inCwd {
+			t.Errorf("install-ca looked in the working directory: %s", tried)
+		}
+	}
+
+	// The daemon, by contrast, keeps using a pair it generated where it runs
+	// when no service is installed on this host.
+	skipIfServiceInstalled(t)
+	if got := certLocator("").Resolve(); got.CertPath != inCwd {
+		t.Errorf("daemon cert = %s, want %s", got.CertPath, inCwd)
 	}
 }
 
-func TestFormatColonHexUppercase(t *testing.T) {
+// Both the daemon and install-ca look in the installed service's directory
+// for this OS, named as internal/paths names it.
+func TestCertLocatorCandidatesAreTheServiceDirectory(t *testing.T) {
+	want := map[string]string{
+		"linux":  "/var/lib/seed/certs",
+		"darwin": "/usr/local/seed/certs",
+	}
+	got := certLocator("").Candidates
+	if runtime.GOOS == "windows" {
+		if len(got) != 1 || !strings.HasSuffix(got[0], `\Seed\certs`) {
+			t.Fatalf("candidates = %v, want %%ProgramData%%\\Seed\\certs", got)
+		}
+		return
+	}
+	if dir, ok := want[runtime.GOOS]; ok && (len(got) != 1 || got[0] != dir) {
+		t.Fatalf("candidates = %v, want [%s]", got, dir)
+	}
+}
+
+func TestServiceStartHint(t *testing.T) {
 	t.Parallel()
-	got := formatColonHex([]byte{0x00, 0x0f, 0xff, 0xab})
-	const want = "00:0F:FF:AB"
-	if got != want {
-		t.Errorf("formatColonHex = %q, want %q", got, want)
+	for _, tt := range []struct{ goos, want string }{
+		{"linux", "`sudo systemctl start seed`"},
+		{"darwin", "`sudo launchctl kickstart system/com.seed`"},
+		{"windows", "`Start-Service SeedNetworkDiagnostics`"},
+		{"freebsd", "`sudo systemctl start seed`"},
+	} {
+		if got := serviceStartHint(tt.goos); !strings.Contains(got, tt.want) {
+			t.Errorf("serviceStartHint(%s) = %q, want it to contain %q", tt.goos, got, tt.want)
+		}
 	}
 }
 
-func TestInstallCAFlagsDefaults(t *testing.T) {
-	flags := installCAFlags{}
-	if flags.certPath != "" {
-		t.Errorf("certPath default should be empty in zero value, got %q", flags.certPath)
+// With no certificate anywhere, the error names every path tried and the
+// next step, and never the working directory.
+func TestInstallCANotFoundNamesWhereItLooked(t *testing.T) {
+	skipIfServiceInstalled(t)
+	t.Chdir(t.TempDir())
+	err := truststore.PrintFingerprint(&bytes.Buffer{}, caOptions(""))
+	if err == nil {
+		t.Fatal("PrintFingerprint found a certificate on a host with none")
 	}
-	if flags.uninstall {
-		t.Error("uninstall default should be false")
-	}
-	if flags.printFingerprint {
-		t.Error("printFingerprint default should be false")
-	}
-}
-
-func TestInstallCATimeoutPositive(t *testing.T) {
-	if installCATimeoutSeconds <= 0 {
-		t.Error("installCATimeoutSeconds should be positive")
+	for _, want := range []string{"no certificate found", "Next:", "--cert"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
 	}
 }
 
-func TestDefaultCertPathConstant(t *testing.T) {
-	if defaultCertPath == "" {
-		t.Error("defaultCertPath should be non-empty")
+// skipIfServiceInstalled skips a test that assumes no seed service on this
+// host: an installed service's directory, readable or not, takes precedence.
+func skipIfServiceInstalled(t *testing.T) {
+	t.Helper()
+	for _, dir := range certLocator("").Candidates {
+		if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+			t.Skipf("a seed service directory exists on this host (%s)", dir)
+		}
 	}
-	if !strings.HasSuffix(defaultCertPath, ".crt") {
-		t.Errorf("defaultCertPath should end in .crt, got %q", defaultCertPath)
+}
+
+// The daemon serves from the installed service's directory whenever that
+// directory exists, even before the service has generated a certificate or
+// when this account cannot read it; only a host with no install falls back to
+// the working directory.
+func TestDaemonCertDir(t *testing.T) {
+	withCert := func(t *testing.T) string {
+		t.Helper()
+		dir := t.TempDir()
+		cert, _ := writeFixtureCert(t)
+		data, err := os.ReadFile(cert)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(dir, httpserver.DefaultCertFileName), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	cases := []struct {
+		name      string
+		candidate func(t *testing.T) string
+		wantCwd   bool
+	}{
+		{"installed with a certificate", withCert, false},
+		{"installed, no certificate yet", func(t *testing.T) string { return t.TempDir() }, false},
+		{"not installed", func(t *testing.T) string { return filepath.Join(t.TempDir(), "absent") }, true},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			candidate := tt.candidate(t)
+			cwd := t.TempDir()
+			t.Chdir(cwd)
+			want := candidate
+			if tt.wantCwd {
+				abs, err := filepath.Abs("certs")
+				if err != nil {
+					t.Fatal(err)
+				}
+				want = abs
+			}
+			got, err := daemonCertDir(httpserver.Locator{Candidates: []string{candidate}}, runtime.GOOS)
+			if err != nil {
+				t.Fatalf("daemonCertDir: %v", err)
+			}
+			if got != want {
+				t.Errorf("daemonCertDir = %s, want %s", got, want)
+			}
+		})
+	}
+}
+
+// A daemon that cannot read the installed directory tells the operator which
+// path and what to run, instead of a bare wrapped error.
+func TestStartupFailureClassifiesPathPermission(t *testing.T) {
+	t.Parallel()
+	err := fmt.Errorf("https server: %w",
+		&fs.PathError{Op: "open", Path: "/var/lib/seed/certs/server.key", Err: fs.ErrPermission})
+	got := startupFailure(err).Error()
+	for _, want := range []string{"/var/lib/seed/certs/server.key", "permission denied", "Next step:"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("startupFailure = %q, want it to contain %q", got, want)
+		}
+	}
+}
+
+// A hand-run daemon that cannot read the installed directory stops with the
+// directory and the next step instead of minting a certificate where it runs.
+func TestDaemonCertDirUnreadableInstall(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a Unix account that directory permissions apply to")
+	}
+	installed := t.TempDir()
+	if err := os.Chmod(installed, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(installed, 0o700) })
+	t.Chdir(t.TempDir())
+
+	_, err := daemonCertDir(httpserver.Locator{Candidates: []string{installed}}, "linux")
+	if err == nil {
+		t.Fatal("daemonCertDir fell back to the working directory")
+	}
+	for _, want := range []string{installed, "cannot read", "Next step:", "`sudo systemctl start seed`"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
 	}
 }

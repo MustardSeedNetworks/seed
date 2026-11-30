@@ -162,6 +162,13 @@ the browser warning, install that certificate into your OS trust store:
 sudo seed install-ca
 ```
 
+It finds the installed service's certificate from any directory
+(`/var/lib/seed/certs/server.crt` on Linux, `/usr/local/seed/certs/server.crt`
+on macOS, `%ProgramData%\Seed\certs\server.crt` on Windows) and never trusts
+a certificate from the directory you run it in; pass `--cert` to trust another
+file. A `seed serve` run by hand on a host where the service is installed
+uses that same directory.
+
 This adds seed's root certificate to the macOS Keychain, the Linux system
 CA bundle (Debian/Ubuntu via `update-ca-certificates`, RHEL/Fedora via
 `update-ca-trust`), or the Windows Certificate Store. After the install
@@ -170,8 +177,8 @@ it against what your browser shows ("View certificate → Details →
 Fingerprints") and against the value served at `/__version`:
 
 ```bash
-seed install-ca --print-fingerprint
-curl -k https://localhost:8443/__version | jq -r .tlsFingerprint
+sudo seed install-ca --print-fingerprint
+curl -sk https://localhost:8443/__version | jq -r .tlsFingerprint
 ```
 
 The two values must match.
