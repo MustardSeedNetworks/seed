@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -30,28 +32,20 @@ type GuestAuditReport guestaudit.Report
 // GuestAuditValidationError becomes a 400 with the field-specific i18n message and
 // the offending value as detail; anything else is a 500 save failure.
 func (s *Server) writeGuestAuditError(w http.ResponseWriter, r *http.Request, err error) {
-	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 
 	if vErr, ok := errors.AsType[secsettings.GuestAuditValidationError](err); ok {
-		msgKey := "errors.guestAudit.invalidTarget"
-		detail := vErr.Value
 		if vErr.Kind == "port" {
-			msgKey = "errors.guestAudit.invalidPort"
-			detail = ""
+			writeErr(w, r, apierr.Invalid("port", localizer.T("errors.guestAudit.invalidPort"), "").WithCause(err))
+			return
 		}
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusBadRequest, ErrCodeValidation,
-			localizer.T(msgKey), detail,
-		)
+		writeErr(w, r, apierr.Invalid("target",
+			localizer.T("errors.guestAudit.invalidTarget"),
+			localizer.TWithData("errors.guestAudit.invalidTargetHint", map[string]any{"value": vErr.Value})).WithCause(err))
 		return
 	}
 
-	logger.ErrorContext(r.Context(), "Failed to save guest-audit settings", "error", err)
-	sendErrorResponseWithDetails(
-		w, logger, http.StatusInternalServerError, ErrCodeInternal,
-		localizer.T("errors.config.failedToSave"), "",
-	)
+	writeErr(w, r, internalErr(r, err, "errors.config.failedToSave"))
 }
 
 // handleGuestAuditSettings returns or updates the configured target list.
@@ -83,14 +77,7 @@ func (s *Server) handleGuestAuditSettings(w http.ResponseWriter, r *http.Request
 		)
 
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		)
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -102,25 +89,11 @@ func (s *Server) handleGuestAuditRun(w http.ResponseWriter, r *http.Request) {
 
 	cfg := s.securitySettings.GuestAudit()
 	if !cfg.Enabled {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.guestAudit.notEnabled"),
-			"",
-		)
+		writeErr(w, r, localErr(r, apierr.Precondition, "errors.guestAudit.notEnabled", "errors.guestAudit.notEnabledHint"))
 		return
 	}
 	if len(cfg.Targets) == 0 {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			localizer.T("errors.guestAudit.noTargets"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.guestAudit.noTargets"), localizer.T("errors.guestAudit.notEnabledHint")))
 		return
 	}
 
@@ -137,15 +110,7 @@ func (s *Server) handleGuestAuditRun(w http.ResponseWriter, r *http.Request) {
 		Ports:   cfg.Ports,
 	})
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Guest audit run failed", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.guestAudit.runFailed"),
-			"",
-		)
+		writeErr(w, r, osErr(r, err, "errors.guestAudit.runFailed"))
 		return
 	}
 

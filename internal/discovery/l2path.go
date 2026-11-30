@@ -63,6 +63,15 @@ func NewL2PathBuilder(
 	}
 }
 
+// The reasons BuildPath finds no switch path. Both mean the discovery data
+// lacks what an L2 path needs, which a discovery scan with SNMP fills in.
+var (
+	// ErrL2DeviceUnknown is an endpoint that is not in the discovery registry.
+	ErrL2DeviceUnknown = errors.New("device not discovered")
+	// ErrL2NoNeighbours is a source with no LLDP/CDP neighbour leading to a switch.
+	ErrL2NoNeighbours = errors.New("no LLDP/CDP neighbour path")
+)
+
 // BuildPath traces the Layer 2 path from source to destination.
 // Algorithm:
 //  1. Find the first-hop switch using LLDP/CDP neighbor data from source device
@@ -84,10 +93,10 @@ func (b *L2PathBuilder) BuildPath(
 	destDevice := b.deviceDiscovery.GetDeviceByIP(destIP)
 
 	if sourceDevice == nil {
-		return nil, fmt.Errorf("source device not found: %s", sourceIP)
+		return nil, fmt.Errorf("source %s: %w", sourceIP, ErrL2DeviceUnknown)
 	}
 	if destDevice == nil {
-		return nil, fmt.Errorf("destination device not found: %s", destIP)
+		return nil, fmt.Errorf("destination %s: %w", destIP, ErrL2DeviceUnknown)
 	}
 
 	logging.GetLogger().DebugContext(ctx, "Building L2 path",
@@ -99,7 +108,7 @@ func (b *L2PathBuilder) BuildPath(
 	// Find the first-hop switch from source device's LLDP/CDP neighbors
 	firstHop := b.findFirstHop(sourceDevice)
 	if firstHop == nil {
-		return nil, errors.New("no first-hop switch found for source device")
+		return nil, fmt.Errorf("no first-hop switch for %s: %w", sourceIP, ErrL2NoNeighbours)
 	}
 
 	// Build the path hop by hop
@@ -141,7 +150,7 @@ func (b *L2PathBuilder) BuildPath(
 	}
 
 	if len(result.Hops) == 0 {
-		return nil, errors.New("unable to build L2 path - no hops found")
+		return nil, fmt.Errorf("no hops from %s: %w", sourceIP, ErrL2NoNeighbours)
 	}
 
 	return result, nil

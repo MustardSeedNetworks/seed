@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -119,27 +121,13 @@ func (s *Server) handleSSOUpdate(w http.ResponseWriter, r *http.Request) {
 	s.config.Unlock()
 
 	if !found {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusNotFound,
-			ErrCodeNotFound,
-			"Provider not found",
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.NotFound, "Provider not found", ""))
 		return
 	}
 
 	if err := s.config.Save(s.configPath); err != nil {
 		logger.ErrorContext(r.Context(), "Failed to save SSO config", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			"Failed to save configuration",
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to save configuration", ""))
 		return
 	}
 

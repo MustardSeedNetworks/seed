@@ -24,14 +24,7 @@ type BuildVersionResponse struct {
 func (s *Server) handleBuildVersion(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if r.Method != http.MethodGet {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			"Method not allowed",
-			"",
-		)
+		writeMethodNotAllowed(w, r)
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, BuildVersionResponse{

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/gateway"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -89,10 +91,7 @@ func (s *Server) handleRogueDHCP(w http.ResponseWriter, r *http.Request) {
 		s.handleRogueDHCPAction(w, r, logger, localizer)
 
 	default:
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"), "",
-		)
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -118,10 +117,7 @@ func (s *Server) handleRogueDHCPAction(
 	case "stop":
 		s.handleRogueDHCPStop(w, logger, &resp)
 	default:
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusBadRequest, ErrCodeBadRequest,
-			localizer.T("errors.api.invalidAction"), "",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.api.invalidAction"), ""))
 	}
 }
 
@@ -179,13 +175,9 @@ func (s *Server) handleRogueDHCPStop(
 // handleRogueDHCPServers returns the detected DHCP servers.
 func (s *Server) handleRogueDHCPServers(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if r.Method != http.MethodGet {
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"), "",
-		)
+		writeMethodNotAllowed(w, r)
 		return
 	}
 
@@ -225,15 +217,13 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 		})
 		if err != nil {
 			logger.ErrorContext(r.Context(), "Failed to save rogue DHCP config", "error", err)
-			sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-				ErrCodeInternal, localizer.T("errors.config.failedToSave"), "")
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToSave"), ""))
 			return
 		}
 		sendJSONResponse(w, logger, http.StatusOK, rogueViewToResponse(s.securitySettings.RogueDHCP()))
 
 	default:
-		sendErrorResponseWithDetails(w, logger, http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed, localizer.T("errors.api.methodNotAllowed"), "")
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -284,14 +274,7 @@ func (s *Server) handleGateway(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if s.gatewayTester() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.security.gatewayTesterUnavailable"),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.security.gatewayTesterUnavailable"), "")) // fixes #694
 		return
 	}
 
@@ -372,8 +355,6 @@ type SNMPSettingsResponse struct {
 
 // handleSNMPSettings handles GET/PUT for SNMP settings.
 func (s *Server) handleSNMPSettings(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	switch r.Method {
 	case http.MethodGet:
@@ -381,14 +362,7 @@ func (s *Server) handleSNMPSettings(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		s.updateSNMPSettings(w, r)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		) // fixes #694
+		writeMethodNotAllowed(w, r) // fixes #694
 	}
 }
 
@@ -411,8 +385,7 @@ func (s *Server) updateSNMPSettings(w http.ResponseWriter, r *http.Request) {
 	switch err := s.securitySettings.UpdateSNMP(snmpRequestToUpdate(req)); {
 	case err != nil:
 		logger.ErrorContext(r.Context(), "Failed to save SNMP settings", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.config.failedToSave"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToSave"), ""))
 	default:
 		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: "SNMP settings updated",

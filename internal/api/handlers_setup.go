@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
 	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
@@ -88,15 +90,13 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	clientIP := s.getClientIP(r)
 
 	if r.Method != http.MethodPost {
-		sendErrorResponseWithDetails(w, logger, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"), "")
+		writeMethodNotAllowed(w, r)
 		return
 	}
 	if !s.setupRequired() {
 		logger.WarnContext(r.Context(), "Setup complete attempted after initial setup already done",
 			"client_ip", clientIP, "event", "auth.setup.blocked")
-		sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeForbidden,
-			"Setup has already been completed. Use authenticated password change instead.", "")
+		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Setup has already been completed. Use authenticated password change instead.", ""))
 		return
 	}
 	var req SetupCompleteRequest
@@ -104,8 +104,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.setupCodes == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable, ErrCodeServiceUnavail,
-			"Setup is unavailable: the setup code could not be written. Check the daemon log.", "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Setup is unavailable: the setup code could not be written. Check the daemon log.", ""))
 		return
 	}
 
@@ -139,20 +138,16 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 	case errors.Is(err, setupcode.ErrExpired):
 		logger.WarnContext(r.Context(), "Setup complete attempted with an expired code", "client_ip", clientIP,
 			"event", "auth.setup.code_expired")
-		sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeSetupExpired,
-			"The setup code has expired. Reload this page for a new code, then copy it from the file.", "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.PermissionDenied, "The setup code has expired. Reload this page for a new code, then copy it from the file.", ""))
 	case errors.Is(err, setupcode.ErrMismatch), errors.Is(err, setupcode.ErrNoCode):
 		logger.WarnContext(r.Context(), "Setup complete attempted with an invalid code", "client_ip", clientIP,
 			"event", "auth.setup.invalid_token")
-		sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeForbidden,
-			"Invalid setup code. Copy it from the file named on this page and try again.", "")
+		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Invalid setup code. Copy it from the file named on this page and try again.", ""))
 	case errors.Is(err, errAlreadyClaimed):
-		sendErrorResponseWithDetails(w, logger, http.StatusForbidden, ErrCodeForbidden,
-			"Setup has already been completed. Use authenticated password change instead.", "")
+		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Setup has already been completed. Use authenticated password change instead.", ""))
 	default:
 		logger.ErrorContext(r.Context(), "Setup failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			i18n.FromRequest(r).T("errors.config.failedToSave"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.config.failedToSave"), ""))
 	}
 }
 
@@ -251,8 +246,7 @@ func (s *Server) enforcePassword(
 	if !errors.As(err, &rej) {
 		logger := logging.FromContext(r.Context())
 		logger.ErrorContext(r.Context(), "Password policy failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			i18n.FromRequest(r).T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.api.internalError"), ""))
 		return false
 	}
 	s.writePasswordRejection(w, r, source, rej)

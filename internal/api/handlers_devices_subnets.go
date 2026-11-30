@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -45,7 +47,6 @@ type SubnetDecisionRequest struct {
 
 // handleDevicesSubnets handles GET/POST/DELETE for target networks (fixes #702 - uses r.Context()).
 func (s *Server) handleDevicesSubnets(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
 	switch r.Method {
 	case http.MethodGet:
 		s.getDevicesSubnets(w, r)
@@ -56,14 +57,7 @@ func (s *Server) handleDevicesSubnets(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		s.deleteDevicesSubnet(w, r)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			"Method not allowed",
-			"",
-		) // fixes #694, #699
+		writeMethodNotAllowed(w, r) // fixes #694, #699
 	}
 }
 
@@ -157,12 +151,9 @@ func (s *Server) updateDevicesSubnet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteDevicesSubnet(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
 	cidr := r.URL.Query().Get("cidr")
 	if cidr == "" {
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusBadRequest, ErrCodeBadRequest, "CIDR parameter required", "",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "CIDR parameter required", ""))
 		return
 	}
 	s.writeSubnetResult(w, r, s.discoverySettings.DeleteSubnet(cidr), "Subnet deleted")
@@ -177,26 +168,18 @@ func (s *Server) writeSubnetResult(
 	logger := logging.FromContext(r.Context())
 	switch {
 	case errors.Is(err, discoverysettings.ErrInvalidCIDR):
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusBadRequest, ErrCodeBadRequest, "Invalid CIDR format", "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Invalid CIDR format", ""))
 	case errors.Is(err, discoverysettings.ErrSubnetExists):
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusConflict, ErrCodeConflict, "Subnet already exists", "")
+		writeErr(w, r, apierr.New(apierr.Conflict, "Subnet already exists", ""))
 	case errors.Is(err, discoverysettings.ErrInvalidDecision):
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusBadRequest, ErrCodeBadRequest,
-			"Decision must be added or dismissed", "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Decision must be added or dismissed", ""))
 	case errors.Is(err, discoverysettings.ErrNotLearned):
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusConflict, ErrCodeConflict, "Subnet was not learned", "")
+		writeErr(w, r, apierr.New(apierr.Conflict, "Subnet was not learned", ""))
 	case errors.Is(err, discoverysettings.ErrSubnetNotFound):
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusNotFound, ErrCodeNotFound, "Subnet not found", "")
+		writeErr(w, r, apierr.New(apierr.NotFound, "Subnet not found", ""))
 	case err != nil:
 		logger.ErrorContext(r.Context(), "Failed to save subnet change", "error", err)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			i18n.FromRequest(r).T("errors.settings.saveFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.settings.saveFailed"), ""))
 	default:
 		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: successMsg,

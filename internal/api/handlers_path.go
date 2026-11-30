@@ -1,11 +1,17 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -233,10 +239,12 @@ func toPortInfo(port *discovery.PortInfo) *PortInfo {
 // Rate limiting: Recommended (can be resource-intensive)
 //
 // Error responses:
-//   - 400: Invalid request (missing required fields)
-//   - 404: Source or destination device not found
-//   - 500: Path discovery failed
-//   - 503: Required services not available
+//   - 400: invalid input, including a destination name that does not resolve
+//   - 403: no raw-socket privilege for the traceroute (with the platform's fix)
+//   - 404: a device not discovered, or no LLDP/CDP neighbours for a switch path
+//   - 422: no local address to start a path from "self"
+//   - 502: no route to the destination, or it did not answer
+//   - 503: device discovery not running
 func (s *Server) handlePath(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
@@ -246,27 +254,14 @@ func (s *Server) handlePath(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate request
 	if req.Source == "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			"Source is required",
-			"",
-		)
+		writeErr(w, r, apierr.Invalid("source", "Choose where the path starts.",
+			"Pick a source device, or `self` for this host."))
 		return
 	}
 	if req.Destination == "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			"Destination is required",
-			"",
-		)
+		writeErr(w, r, apierr.Invalid("destination", "Choose where the path ends.",
+			"Enter the destination's IP address or host name."))
 		return
 	}
 	if req.Method == "" {
@@ -276,59 +271,64 @@ func (s *Server) handlePath(w http.ResponseWriter, r *http.Request) {
 		req.Protocol = "icmp" // Default to ICMP traceroute
 	}
 
-	// Validate method
 	if req.Method != PathMethodL2 && req.Method != PathMethodL3 && req.Method != PathMethodBoth {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			"Method must be 'l2', 'l3', or 'both'",
-			"",
-		)
+		writeErr(w, r, apierr.Invalid("method", "The path method must be l2, l3 or both.",
+			"Send `l2` for the switch path, `l3` for the routed path, or `both`."))
 		return
 	}
 
-	// Create context with timeout
 	ctx, cancel := context.WithTimeout(r.Context(), pathDiscoveryTimeoutMin*time.Minute)
 	defer cancel()
 
-	response := s.performPathDiscovery(ctx, w, req, logger)
-	if response == nil {
-		// Error already sent
+	if err := resolvePathDestination(ctx, req.Destination); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+
+	response, err := s.performPathDiscovery(ctx, req, logger)
+	if err != nil {
+		writeErr(w, r, err)
 		return
 	}
 
 	sendJSONResponse(w, logger, http.StatusOK, response)
 }
 
-// performPathDiscovery executes the path discovery based on the requested method.
+// resolvePathDestination fails fast, as the operator's mistake it usually is,
+// when the destination is a name that does not resolve: otherwise the trace
+// runs to its timeout and reports a generic failure.
+func resolvePathDestination(ctx context.Context, destination string) error {
+	if net.ParseIP(destination) != nil {
+		return nil
+	}
+	if _, err := net.DefaultResolver.LookupHost(ctx, destination); err != nil {
+		return apierr.Invalid("destination",
+			fmt.Sprintf("%s does not resolve to an address.", destination),
+			"Check the spelling, or enter the destination's IP address. The DNS tool on the Tools page shows what the name resolves to.").
+			WithCause(err)
+	}
+	return nil
+}
+
+// performPathDiscovery runs the requested traces. With method both, one
+// trace failing is not a failure: the other's result is returned and the
+// failed one is logged. The returned error is already actionable.
 func (s *Server) performPathDiscovery(
 	ctx context.Context,
-	w http.ResponseWriter,
 	req PathRequest,
 	logger *slog.Logger,
-) *PathResponse {
+) (*PathResponse, error) {
 	response := &PathResponse{}
+	var l3Err, l2Err error
 
-	// Perform L3 traceroute if requested
 	if req.Method == PathMethodL3 || req.Method == PathMethodBoth {
 		l3Path := s.performL3Trace(ctx, req)
 		if l3Path.Error != "" {
-			logger.WarnContext(ctx, "L3 traceroute failed", "error", l3Path.Error)
-			// Don't fail the entire request if only L3 fails and L2 was also requested
+			l3Err = l3TraceFailure(req.Destination, l3Path.Error)
 			if req.Method == PathMethodL3 {
-				logger.ErrorContext(ctx, "L3 traceroute failed", "error_details", l3Path.Error)
-				sendErrorResponseWithDetails(
-					w,
-					logger,
-					http.StatusInternalServerError,
-					ErrCodeInternal,
-					"L3 traceroute failed",
-					"",
-				)
-				return nil
+				return nil, l3Err
 			}
+			logger.WarnContext(ctx, "L3 traceroute failed; returning the L2 path only", "error", l3Path.Error)
 		}
 		// The registry alone carries no SNMP data; the service attaches it.
 		var devices []*discovery.DiscoveredDevice
@@ -338,43 +338,68 @@ func (s *Server) performPathDiscovery(
 		response.L3Path = toTracerouteResult(l3Path, devices)
 	}
 
-	// Perform L2 path discovery if requested
 	if req.Method == PathMethodL2 || req.Method == PathMethodBoth {
 		l2Path, err := s.performL2Trace(ctx, req)
 		if err != nil {
-			logger.WarnContext(ctx, "L2 path discovery failed", "error", err)
-			// Don't fail the entire request if only L2 fails and L3 was also requested
+			l2Err = l2TraceFailure(req, err)
 			if req.Method == PathMethodL2 {
-				logger.ErrorContext(ctx, "L2 path discovery failed", "error", err)
-				sendErrorResponseWithDetails(
-					w,
-					logger,
-					http.StatusInternalServerError,
-					ErrCodeInternal,
-					"L2 path discovery failed",
-					"",
-				)
-				return nil
+				return nil, l2Err
 			}
+			logger.WarnContext(ctx, "L2 path discovery failed; returning the L3 path only", "error", err)
 		} else {
 			response.L2Path = toL2PathResult(l2Path)
 		}
 	}
 
-	// Check if we got any results
 	if response.L3Path == nil && response.L2Path == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			"Path discovery failed for all methods",
-			"",
-		)
-		return nil
+		return nil, cmp.Or(l3Err, l2Err)
 	}
+	return response, nil
+}
 
-	return response
+// l3TraceFailure turns a traceroute's error text into what the operator can
+// act on: no raw-socket privilege, no route, a timeout, each with this
+// platform's next step.
+func l3TraceFailure(destination, text string) *apierr.Error {
+	cause := errors.New(text)
+	if e := classify.Cause(cause); e != nil {
+		return e
+	}
+	return apierr.Wrap(cause, apierr.Internal,
+		fmt.Sprintf("The traceroute to %s stopped on an error inside Seed.", destination),
+		"Retry once. If it fails again, report it with the request ID shown here; the service log has the cause.")
+}
+
+// l2TraceFailure says why no switch path could be built. The usual reason is
+// missing LLDP/CDP data, which a discovery scan with SNMP fills in.
+func l2TraceFailure(req PathRequest, err error) *apierr.Error {
+	const scanHint = "Run a discovery scan with SNMP enabled so Seed learns the switches and their " +
+		"LLDP/CDP neighbours, then trace again. Switches without LLDP or CDP cannot appear in an L2 path."
+	switch {
+	case errors.Is(err, errDeviceDiscoveryUnavailable):
+		return apierr.Wrap(err, apierr.Unavailable,
+			"Switch-path tracing is not running: device discovery did not start with the service.",
+			"The service log from startup names the reason; fix it, then restart the service.")
+	case errors.Is(err, errNoLocalAddress):
+		return apierr.Wrap(err, apierr.Precondition,
+			"Seed has no IPv4 address on its monitored interface, so it cannot start a path from itself.",
+			"Connect the monitored interface or pick another source device.").WithField("source")
+	case errors.Is(err, discovery.ErrL2DeviceUnknown):
+		return apierr.Wrap(err, apierr.NotFound,
+			fmt.Sprintf("Seed has not discovered %s or %s on this network.", req.Source, req.Destination),
+			scanHint)
+	case errors.Is(err, discovery.ErrL2NoNeighbours):
+		return apierr.Wrap(err, apierr.NotFound,
+			"No LLDP or CDP neighbour links the source to a switch, so there is no switch path to show.",
+			scanHint)
+	}
+	// An SNMP walk to a switch that timed out or had no route.
+	if e := classify.Cause(err); e != nil {
+		return e
+	}
+	return apierr.Wrap(err, apierr.Internal,
+		"The switch-path trace stopped on an error inside Seed.",
+		"Retry once. If it fails again, report it with the request ID shown here; the service log has the cause.")
 }
 
 // TraceHopMessage is the WebSocket message for streaming traceroute hops.
@@ -430,13 +455,19 @@ func (s *Server) performL3Trace(ctx context.Context, req PathRequest) *discovery
 	}
 }
 
+// The reasons performL2Trace fails before it reaches the path builder.
+var (
+	errDeviceDiscoveryUnavailable = errors.New("device discovery not available")
+	errNoLocalAddress             = errors.New("cannot determine local IP address")
+)
+
 // performL2Trace performs Layer 2 path discovery using LLDP/CDP.
 func (s *Server) performL2Trace(
 	ctx context.Context,
 	req PathRequest,
 ) (*discovery.L2PathResult, error) {
 	if s.deviceDiscovery() == nil {
-		return nil, errors.New("device discovery not available")
+		return nil, errDeviceDiscoveryUnavailable
 	}
 
 	// Resolve "self" to local IP if specified
@@ -444,7 +475,7 @@ func (s *Server) performL2Trace(
 	if sourceIP == "self" {
 		_, localIP := s.deviceDiscovery().GetSubnetInfo()
 		if localIP == "" {
-			return nil, errors.New("cannot determine local IP address")
+			return nil, errNoLocalAddress
 		}
 		sourceIP = localIP
 	}

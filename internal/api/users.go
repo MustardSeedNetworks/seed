@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -80,7 +82,7 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		s.handleUserCreate(w, r)
 	default:
-		writeError(w, r, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed, "Method not allowed")
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -95,7 +97,7 @@ func (s *Server) handleUserByName(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		s.handleUserDelete(w, r, username)
 	default:
-		writeError(w, r, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed, "Method not allowed")
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -106,7 +108,7 @@ func (s *Server) handleUserByName(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCurrentUser(w http.ResponseWriter, r *http.Request) {
 	caller := usernameFromContext(r)
 	if caller == "" {
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized, "Authentication required")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", ""))
 		return
 	}
 	s.handleUserGet(w, r, caller)
@@ -119,11 +121,11 @@ func (s *Server) handleUsersList(w http.ResponseWriter, r *http.Request) {
 	list, err := s.identityUsers.List(r.Context())
 	if err != nil {
 		if errors.Is(err, users.ErrUnavailable) {
-			writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "User store unavailable")
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "User store unavailable", ""))
 			return
 		}
 		logging.FromContext(r.Context()).ErrorContext(r.Context(), "list users failed", "error", err)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to list users")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to list users", ""))
 		return
 	}
 	resp := make([]UserResponse, 0, len(list))
@@ -139,13 +141,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	// Pro gate — Free + Starter are single-admin only.
 	if !s.licenseAllowsMultiUser() {
-		writeError(
-			w,
-			r,
-			http.StatusPaymentRequired,
-			"TIER_TOO_LOW",
-			"Adding additional users requires the Pro tier. Activate a Pro key or start a trial with `seed license trial`.",
-		)
+		/* APIERR-REVIEW code: "TIER_TOO_LOW" status: http.StatusPaymentRequired */ writeErr(w, r, apierr.New(apierr.Precondition, "Adding additional users requires the Pro tier. Activate a Pro key or start a trial with `seed license trial`.", ""))
 		return
 	}
 
@@ -160,12 +156,11 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := validateUsername(req.Username); err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
 		return
 	}
 	if !roles.IsValid(req.Role) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation,
-			"role must be one of: admin, operator, viewer")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "role must be one of: admin, operator, viewer", ""))
 		return
 	}
 	if !s.enforcePassword(w, r, "user_create", req.Username, req.Password) {
@@ -178,7 +173,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to hash password")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to hash password", ""))
 		return
 	}
 
@@ -186,12 +181,12 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, users.ErrUnavailable):
-			writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "User store unavailable")
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "User store unavailable", ""))
 		case errors.Is(err, users.ErrUserExists):
-			writeError(w, r, http.StatusConflict, "USER_EXISTS", "Username already in use")
+			/* APIERR-REVIEW code: "USER_EXISTS" status: http.StatusConflict */ writeErr(w, r, apierr.New(apierr.Conflict, "Username already in use", ""))
 		default:
 			logging.FromContext(r.Context()).ErrorContext(r.Context(), "create user failed", "error", err)
-			writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to create user")
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to create user", ""))
 		}
 		return
 	}
@@ -206,23 +201,23 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUserGet(w http.ResponseWriter, r *http.Request, target string) {
 	caller := usernameFromContext(r)
 	if caller == "" {
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized, "Authentication required")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", ""))
 		return
 	}
 	// Self-read is always allowed; everyone else needs admin.
 	if caller != target && !s.callerIsAdmin(r) {
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden, "Admin role required")
+		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Admin role required", ""))
 		return
 	}
 	user, err := s.identityUsers.Get(r.Context(), target)
 	if err != nil {
 		switch {
 		case errors.Is(err, users.ErrUnavailable):
-			writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "User store unavailable")
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "User store unavailable", ""))
 		case errors.Is(err, users.ErrUserNotFound):
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "User not found")
+			writeErr(w, r, apierr.New(apierr.NotFound, "User not found", ""))
 		default:
-			writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to fetch user")
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to fetch user", ""))
 		}
 		return
 	}
@@ -232,7 +227,7 @@ func (s *Server) handleUserGet(w http.ResponseWriter, r *http.Request, target st
 func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target string) {
 	caller := usernameFromContext(r)
 	if caller == "" {
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized, "Authentication required")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", ""))
 		return
 	}
 
@@ -248,7 +243,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 	// partial-update confusion when the store is nil.
 	if _, checkErr := s.identityUsers.Get(r.Context(), target); checkErr != nil {
 		if errors.Is(checkErr, users.ErrUnavailable) {
-			writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "User store unavailable")
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "User store unavailable", ""))
 			return
 		}
 		// ErrUserNotFound and other errors propagate from the mutation helpers below.
@@ -266,7 +261,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 
 	updated, err := s.identityUsers.Get(r.Context(), target)
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to reload user")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to reload user", ""))
 		return
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "user updated",
@@ -281,12 +276,11 @@ func (s *Server) checkUserUpdateAuthorization(
 	w http.ResponseWriter, r *http.Request, caller, target string, req *UpdateUserRequest,
 ) bool {
 	if caller != target && !s.callerIsAdmin(r) {
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden, "Admin role required")
+		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Admin role required", ""))
 		return false
 	}
 	if caller == target && !s.callerIsAdmin(r) && (req.Role != "" || req.IsActive != nil) {
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden,
-			"Only an administrator can change role or active state")
+		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Only an administrator can change role or active state", ""))
 		return false
 	}
 	return true
@@ -315,15 +309,15 @@ func (s *Server) applyPasswordUpdate(
 		return false
 	}
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to hash password")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to hash password", ""))
 		return false
 	}
 	if updErr := s.identityUsers.UpdatePassword(r.Context(), target, hash); updErr != nil {
 		if errors.Is(updErr, users.ErrUserNotFound) {
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "User not found")
+			writeErr(w, r, apierr.New(apierr.NotFound, "User not found", ""))
 			return false
 		}
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to update password")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to update password", ""))
 		return false
 	}
 	return true
@@ -333,8 +327,7 @@ func (s *Server) applyRoleUpdate(
 	w http.ResponseWriter, r *http.Request, target, role string,
 ) bool {
 	if !roles.IsValid(role) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation,
-			"role must be one of: admin, operator, viewer")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "role must be one of: admin, operator, viewer", ""))
 		return false
 	}
 	err := s.identityUsers.UpdateRole(r.Context(), target, role)
@@ -343,11 +336,11 @@ func (s *Server) applyRoleUpdate(
 	}
 	switch {
 	case errors.Is(err, users.ErrUserNotFound):
-		writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "User not found")
+		writeErr(w, r, apierr.New(apierr.NotFound, "User not found", ""))
 	case errors.Is(err, users.ErrLastAdmin):
-		writeError(w, r, http.StatusConflict, "LAST_ADMIN", "Cannot demote the last administrator")
+		/* APIERR-REVIEW code: "LAST_ADMIN" status: http.StatusConflict */ writeErr(w, r, apierr.New(apierr.Conflict, "Cannot demote the last administrator", ""))
 	default:
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to update role")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to update role", ""))
 	}
 	return false
 }
@@ -356,16 +349,15 @@ func (s *Server) applyDeactivation(
 	w http.ResponseWriter, r *http.Request, caller, target string,
 ) bool {
 	if caller == target {
-		writeError(w, r, http.StatusConflict, "SELF_DEACTIVATE",
-			"You cannot deactivate your own account")
+		/* APIERR-REVIEW code: "SELF_DEACTIVATE" status: http.StatusConflict */ writeErr(w, r, apierr.New(apierr.Conflict, "You cannot deactivate your own account", ""))
 		return false
 	}
 	if err := s.identityUsers.Deactivate(r.Context(), target); err != nil {
 		if errors.Is(err, users.ErrUserNotFound) {
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "User not found")
+			writeErr(w, r, apierr.New(apierr.NotFound, "User not found", ""))
 			return false
 		}
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to deactivate user")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to deactivate user", ""))
 		return false
 	}
 	return true
@@ -377,20 +369,19 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target
 	}
 	caller := usernameFromContext(r)
 	if caller == target {
-		writeError(w, r, http.StatusConflict, "SELF_DELETE", "You cannot delete your own account")
+		/* APIERR-REVIEW code: "SELF_DELETE" status: http.StatusConflict */ writeErr(w, r, apierr.New(apierr.Conflict, "You cannot delete your own account", ""))
 		return
 	}
 	if err := s.identityUsers.Delete(r.Context(), target); err != nil {
 		switch {
 		case errors.Is(err, users.ErrUnavailable):
-			writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "User store unavailable")
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "User store unavailable", ""))
 		case errors.Is(err, users.ErrUserNotFound):
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "User not found")
+			writeErr(w, r, apierr.New(apierr.NotFound, "User not found", ""))
 		case errors.Is(err, users.ErrLastAdmin):
-			writeError(w, r, http.StatusConflict, "LAST_ADMIN",
-				"Cannot delete the last administrator")
+			/* APIERR-REVIEW code: "LAST_ADMIN" status: http.StatusConflict */ writeErr(w, r, apierr.New(apierr.Conflict, "Cannot delete the last administrator", ""))
 		default:
-			writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to delete user")
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to delete user", ""))
 		}
 		return
 	}
@@ -404,11 +395,11 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target
 func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 	caller := usernameFromContext(r)
 	if caller == "" {
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized, "Authentication required")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", ""))
 		return false
 	}
 	if !s.callerIsAdmin(r) {
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden, "Admin role required")
+		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Admin role required", ""))
 		return false
 	}
 	return true
@@ -511,7 +502,7 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 			"path", r.URL.Path,
 			"method", r.Method,
 		)
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized, "Authentication required")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", ""))
 		return false
 	}
 	if roleRank(role) < roleRank(minRole) {
@@ -520,7 +511,7 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 		authlog.Forbidden(r.Context(),
 			logging.FromContext(r.Context()).With("required_role", minRole, "actual_role", role),
 			r, authlog.ReasonRole, GetClientIP(r), usernameFromContext(r))
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden, minRole+" role required")
+		writeErr(w, r, apierr.New(apierr.PermissionDenied, minRole+" role required", ""))
 		return false
 	}
 	return true

@@ -30,6 +30,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -314,7 +316,7 @@ func (s *Server) handleWMIRun(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, id := range in.TargetIDs {
 		if !wmiTargetIDPattern.MatchString(id) {
-			writeError(w, r, http.StatusBadRequest, ErrCodeValidation, "targetIds holds an invalid inventory target id")
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "targetIds holds an invalid inventory target id", ""))
 			return
 		}
 	}
@@ -394,18 +396,16 @@ func writeWMIError(w http.ResponseWriter, r *http.Request, err error) {
 	var ve wmi.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, ve.Msg)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, ve.Msg, ""))
 	case errors.Is(err, wmi.ErrNotFound):
-		writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "Not found")
+		writeErr(w, r, apierr.New(apierr.NotFound, "Not found", ""))
 	case errors.Is(err, wmi.ErrUnavailable):
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail,
-			"Windows inventory store unavailable")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Windows inventory store unavailable", ""))
 	default:
 		logging.FromContext(r.Context()).ErrorContext(r.Context(),
 			"Windows inventory request failed", "error",
 			strings.ReplaceAll(strings.ReplaceAll(err.Error(), "\n", " "), "\r", " "))
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal,
-			"Failed to process Windows inventory request")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to process Windows inventory request", ""))
 	}
 }
 

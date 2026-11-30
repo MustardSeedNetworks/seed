@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/indicators"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -38,8 +40,7 @@ func (s *Server) handleFlowIndicators(w http.ResponseWriter, r *http.Request) {
 		}
 		list, err := indicators.New(req.Indicators)
 		if err != nil {
-			sendErrorResponseWithDetails(w, logger, http.StatusBadRequest, ErrCodeValidation,
-				localizer.T("errors.flows.invalidIndicators"), err.Error())
+			/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.flows.invalidIndicators"), ""))
 			return
 		}
 		if setErr := s.flows.SetIndicators(r.Context(), list); setErr != nil {
@@ -60,6 +61,5 @@ func (s *Server) handleFlowIndicators(w http.ResponseWriter, r *http.Request) {
 func flowIndicatorsFailed(w http.ResponseWriter, r *http.Request, err error) {
 	logger := logging.FromContext(r.Context())
 	logger.ErrorContext(r.Context(), "Failed to access threat indicators", "error", err)
-	sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-		ErrCodeInternal, i18n.FromRequest(r).T("errors.flows.indicatorsFailed"), "")
+	/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.flows.indicatorsFailed"), ""))
 }

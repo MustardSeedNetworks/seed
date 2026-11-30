@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
 
@@ -65,16 +67,14 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 	if s.recovery == nil {
 		logger.WarnContext(r.Context(), "Recovery attempt but recovery is not available",
 			"client_ip", clientIP, "event", "auth.recovery.not_configured")
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable, ErrCodeInternal,
-			"Password recovery is not available", "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Password recovery is not available", ""))
 		return
 	}
 	if s.loginRateLimiter().IsBlocked(clientIP) {
 		logger.WarnContext(r.Context(), "Recovery blocked due to rate limiting",
 			"client_ip", clientIP, "event", "auth.recovery.blocked")
 		w.Header().Set("Retry-After", "900")
-		sendErrorResponseWithDetails(w, logger, http.StatusTooManyRequests, ErrCodeRateLimit,
-			"Too many attempts. Please try again later.", "")
+		writeErr(w, r, apierr.New(apierr.RateLimited, "Too many attempts. Please try again later.", ""))
 		return
 	}
 
@@ -126,12 +126,10 @@ func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, 
 		logger.WarnContext(r.Context(), "Recovery failed - invalid or expired token",
 			"client_ip", clientIP, "event", "auth.recovery.invalid_token")
 		s.loginRateLimiter().RecordAttempt(clientIP, false)
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized, ErrCodeUnauthorized,
-			"Invalid or expired recovery token", "")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or expired recovery token", ""))
 	default:
 		logger.ErrorContext(r.Context(), "Password recovery failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			i18n.FromRequest(r).T("errors.config.failedToSave"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.config.failedToSave"), ""))
 	}
 }
 
@@ -189,8 +187,7 @@ type RecoveryInstructionsResponse struct {
 func (s *Server) handleRecoveryInstructions(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.recovery == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable, ErrCodeInternal,
-			"Password recovery is not configured", "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Password recovery is not configured", ""))
 		return
 	}
 	trigger := s.recovery.TriggerPath()

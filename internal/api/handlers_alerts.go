@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/invopop/jsonschema"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
@@ -91,7 +93,7 @@ func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 
 	opts, parseErr := parseAlertListOptions(r)
 	if parseErr != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, parseErr.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, parseErr.Error(), ""))
 		return
 	}
 	alerts, err := s.alertInbox.List(r.Context(), opts)
@@ -149,7 +151,7 @@ func (s *Server) handleAlertResolve(w http.ResponseWriter, r *http.Request) {
 func alertIDFromPath(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("alertId"), 10, 64)
 	if err != nil || id <= 0 {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "Alert id must be a positive integer")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Alert id must be a positive integer", ""))
 		return 0, false
 	}
 	return id, true
@@ -159,10 +161,10 @@ func alertIDFromPath(w http.ResponseWriter, r *http.Request) (int64, bool) {
 // → 503 (the prior "Database not initialized"), anything else → 500 with genericMsg.
 func writeAlertError(w http.ResponseWriter, r *http.Request, err error, genericMsg string) {
 	if errors.Is(err, inbox.ErrUnavailable) {
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Database not initialized", ""))
 		return
 	}
-	writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, genericMsg)
+	/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, genericMsg, ""))
 }
 
 // usernameFromRequest pulls the authenticated user that the apiTokenMiddleware

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -131,19 +133,16 @@ func (s *Server) handleLifecycleEoX(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodySizeEoXImport))
 		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-			sendErrorResponseWithDetails(w, logger, http.StatusRequestEntityTooLarge,
-				ErrCodeValidation, "Request body too large", "")
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "Request body too large", ""))
 			return
 		}
 		if err != nil {
-			sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-				ErrCodeValidation, "Invalid request body", "")
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "Invalid request body", ""))
 			return
 		}
 		table, err := lifecycle.ParseCiscoEoX(data)
 		if err != nil {
-			sendErrorResponseWithDetails(w, logger, http.StatusBadRequest, ErrCodeValidation,
-				"Not a usable Cisco EoX response", err.Error())
+			/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, "Not a usable Cisco EoX response", ""))
 			return
 		}
 		if setErr := s.lifecycleEoX.SetEoX(r.Context(), table); setErr != nil {
@@ -181,7 +180,7 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 			ClearClientSecret: in.ClearClientSecret,
 		})
 		if errors.Is(err, lifecycle.ErrInvalidFeed) {
-			writeError(w, r, http.StatusBadRequest, ErrCodeValidation, err.Error())
+			writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
 			return
 		}
 		if err != nil {
@@ -317,6 +316,5 @@ func lifecycleDevices(
 func lifecycleFailed(w http.ResponseWriter, r *http.Request, err error) {
 	logger := logging.FromContext(r.Context())
 	logger.ErrorContext(r.Context(), "Failed to access EoX data", "error", err)
-	sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-		ErrCodeInternal, i18n.FromRequest(r).T("errors.settings.saveFailed"), "")
+	/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.settings.saveFailed"), ""))
 }

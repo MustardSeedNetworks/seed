@@ -23,6 +23,8 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/deviceconfig"
@@ -149,7 +151,7 @@ func (s *Server) listDeviceImages(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeviceImageByID(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("imageId")
 	if !deviceImageIDPattern.MatchString(id) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "Missing or invalid image id")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Missing or invalid image id", ""))
 		return
 	}
 	clientID, ok := s.deviceImageCaller(w, r)
@@ -167,7 +169,7 @@ func (s *Server) handleDeviceImageByID(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeviceImageStage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("imageId")
 	if !deviceImageIDPattern.MatchString(id) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "Missing or invalid image id")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Missing or invalid image id", ""))
 		return
 	}
 	clientID, ok := s.deviceConfigPushCaller(w, r)
@@ -179,7 +181,7 @@ func (s *Server) handleDeviceImageStage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !deviceConfigTargetIDPattern.MatchString(in.TargetID) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, "targetId is required")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "targetId is required", ""))
 		return
 	}
 	req := deviceconfig.StageRequest{
@@ -218,13 +220,12 @@ func writeDeviceImageError(w http.ResponseWriter, r *http.Request, err error) {
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):
-		writeError(w, r, http.StatusRequestEntityTooLarge, ErrCodeValidation, "The image is too large")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The image is too large", ""))
 	case errors.Is(err, deviceconfig.ErrImageExists):
-		writeError(w, r, http.StatusConflict, ErrCodeConflict,
-			"An image with this name already exists; delete it first")
+		writeErr(w, r, apierr.New(apierr.Conflict, "An image with this name already exists; delete it first", ""))
 	default:
 		if mismatch, ok := errors.AsType[deviceconfig.ImageHashMismatchError](err); ok {
-			writeError(w, r, http.StatusBadRequest, ErrCodeValidation, mismatch.Error())
+			writeErr(w, r, apierr.New(apierr.InvalidInput, mismatch.Error(), ""))
 			return
 		}
 		writeDeviceConfigError(w, r, err)

@@ -21,13 +21,14 @@ package api
 import (
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/capabilities"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
-	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// requirePlatform reports whether the capability works here, and writes a 501
-// naming it when it does not.
+// requirePlatform reports whether the capability works here, and writes a
+// precondition failure naming it when it does not.
 //
 // Returns true when the caller should continue. The note carried in the
 // response is the one internal/capabilities holds, so the API, the UI banner
@@ -39,7 +40,6 @@ func (s *Server) requirePlatform(
 		return true
 	}
 
-	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 
 	var detail string
@@ -51,14 +51,12 @@ func (s *Server) requirePlatform(
 		}
 	}
 
-	sendErrorResponseWithDetails(
-		w,
-		logger,
-		http.StatusNotImplemented,
-		ErrCodeNotImplemented,
-		localizer.T("errors.platform.capabilityUnsupported"),
-		detail,
-	)
+	// The capability's own note is the next step: what this platform lacks
+	// and where the feature does work.
+	if detail == "" {
+		detail = localizer.T("errors.platform.capabilityUnsupportedHint")
+	}
+	writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.platform.capabilityUnsupported"), detail))
 
 	return false
 }

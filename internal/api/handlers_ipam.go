@@ -9,6 +9,8 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
@@ -160,18 +162,14 @@ func (s *Server) handleIPAMScopes(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case errors.Is(err, ipam.ErrInvalidScope):
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest, ErrCodeBadRequest,
-			"A DHCP scope is two IPv4 addresses, start first", "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "A DHCP scope is two IPv4 addresses, start first", ""))
 	case errors.Is(err, discoverysettings.ErrScopeOverlaps):
-		sendErrorResponseWithDetails(w, logger, http.StatusConflict, ErrCodeConflict,
-			"DHCP scope overlaps another", "")
+		writeErr(w, r, apierr.New(apierr.Conflict, "DHCP scope overlaps another", ""))
 	case errors.Is(err, discoverysettings.ErrScopeNotFound):
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound, ErrCodeNotFound,
-			"DHCP scope not found", "")
+		writeErr(w, r, apierr.New(apierr.NotFound, "DHCP scope not found", ""))
 	case err != nil:
 		logger.ErrorContext(r.Context(), "Failed to save DHCP scope change", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			i18n.FromRequest(r).T("errors.settings.saveFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.settings.saveFailed"), ""))
 	default:
 		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: successMsg,

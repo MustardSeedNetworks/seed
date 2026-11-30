@@ -24,6 +24,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -84,7 +86,7 @@ func (s *Server) initTFTP() {
 
 func (s *Server) handleTFTPSession(w http.ResponseWriter, r *http.Request) {
 	if s.tftp.sessions == nil {
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "TFTP is unavailable")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "TFTP is unavailable", ""))
 		return
 	}
 	switch r.Method {
@@ -93,7 +95,7 @@ func (s *Server) handleTFTPSession(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		stopping := s.tftp.sessions.Status()
 		if err := s.tftp.sessions.Stop(); err != nil {
-			writeError(w, r, http.StatusConflict, ErrCodeConflict, err.Error())
+			writeErr(w, r, apierr.New(apierr.Conflict, err.Error(), ""))
 			return
 		}
 		s.auditTFTP(r.Context(), tftp.AuditEvent{
@@ -116,12 +118,12 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := validation.ValidateInterface(in.Interface); err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
 		return
 	}
 	allowFrom, err := parseTFTPAllowFrom(in.AllowFrom)
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
 		return
 	}
 	status, err := s.tftp.sessions.Start(tftp.Options{
@@ -131,19 +133,18 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, tftp.ErrRunning):
-		writeError(w, r, http.StatusConflict, ErrCodeConflict, err.Error())
+		writeErr(w, r, apierr.New(apierr.Conflict, err.Error(), ""))
 		return
 	case errors.Is(err, tftp.ErrNoInterface), errors.Is(err, tftp.ErrNoIPv4):
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
 		return
 	case errors.Is(err, tftp.ErrBind):
 		logging.FromContext(r.Context()).WarnContext(r.Context(), "tftp bind failed", "error", err)
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail,
-			"UDP port 69 on that interface is in use or not permitted")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "UDP port 69 on that interface is in use or not permitted", ""))
 		return
 	case err != nil:
 		logging.FromContext(r.Context()).ErrorContext(r.Context(), "tftp start failed", "error", err)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "TFTP could not start")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "TFTP could not start", ""))
 		return
 	}
 	s.auditTFTP(r.Context(), tftp.AuditEvent{

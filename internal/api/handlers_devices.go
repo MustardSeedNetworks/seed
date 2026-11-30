@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	discoverysettings "github.com/MustardSeedNetworks/seed/internal/discovery/settings"
@@ -39,26 +41,12 @@ type DevicesResponse struct {
 func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if r.Method != http.MethodGet {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			"Method not allowed",
-			"",
-		) // fixes #694, #699
+		writeMethodNotAllowed(w, r) // fixes #694, #699
 		return
 	}
 
 	if s.deviceDiscovery() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			"Device discovery not available",
-			"",
-		) // fixes #694, #699
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Device discovery not available", "")) // fixes #694, #699
 		return
 	}
 
@@ -79,14 +67,7 @@ type DeviceScanResponse struct {
 func (s *Server) handleDevicesScan(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.deviceDiscovery() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			"Device discovery not available",
-			"",
-		) // fixes #694, #699
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Device discovery not available", "")) // fixes #694, #699
 		return
 	}
 
@@ -183,14 +164,7 @@ type DeviceDiscoveryStatusResponse discovery.Status
 func (s *Server) handleDevicesStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.deviceDiscovery() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			"Device discovery not available",
-			"",
-		) // fixes #694, #699
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Device discovery not available", "")) // fixes #694, #699
 		return
 	}
 
@@ -249,21 +223,13 @@ type FingerprintingResponse struct {
 
 // handleDevicesSettings handles GET/PUT for network discovery settings (fixes #702 - uses r.Context()).
 func (s *Server) handleDevicesSettings(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
 	switch r.Method {
 	case http.MethodGet:
 		s.getDevicesSettings(w, r)
 	case http.MethodPut:
 		s.updateDevicesSettings(w, r)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			"Method not allowed",
-			"",
-		) // fixes #694, #699
+		writeMethodNotAllowed(w, r) // fixes #694, #699
 	}
 }
 
@@ -290,16 +256,12 @@ func (s *Server) updateDevicesSettings(w http.ResponseWriter, r *http.Request) {
 
 	err := s.discoverySettings.Update(requestToDiscoveryUpdate(req))
 	if errors.Is(err, discoverysettings.ErrInvalidPortPreset) {
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusBadRequest, ErrCodeBadRequest, "Invalid port-scan preset", "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Invalid port-scan preset", ""))
 		return
 	}
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to save discovery settings", "error", err)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			localizer.T("errors.settings.saveFailed"), "",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.settings.saveFailed"), ""))
 		return
 	}
 
@@ -389,14 +351,7 @@ type PublicIPResponse publicip.Result
 func (s *Server) handlePublicIP(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.publicipChecker() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			"Public IP checker not available",
-			"",
-		) // fixes #694, #699
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Public IP checker not available", "")) // fixes #694, #699
 		return
 	}
 
@@ -412,13 +367,6 @@ func (s *Server) handlePublicIP(w http.ResponseWriter, r *http.Request) {
 		sendJSONResponse(w, logger, http.StatusOK, (*PublicIPResponse)(result))
 
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			"Method not allowed",
-			"",
-		) // fixes #694, #699
+		writeMethodNotAllowed(w, r) // fixes #694, #699
 	}
 }

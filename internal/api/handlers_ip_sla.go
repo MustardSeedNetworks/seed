@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -120,14 +122,12 @@ func (s *Server) handleIPSLAOperations(w http.ResponseWriter, r *http.Request) {
 
 	ops, err := s.ipSLA.List(r.Context())
 	if errors.Is(err, sla.ErrUnavailable) {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.ipSla.storeUnavailable"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.ipSla.storeUnavailable"), ""))
 		return
 	}
 	if err != nil {
 		logger.ErrorContext(r.Context(), "list ip-sla operations failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.ipSla.readFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.ipSla.readFailed"), ""))
 		return
 	}
 
@@ -174,21 +174,18 @@ func (s *Server) handleIPSLAHistory(w http.ResponseWriter, r *http.Request) {
 		rng = ifstats.RangeDay
 	}
 	if target == "" || indexErr != nil || index < 1 || rng.Duration() == 0 {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, localizer.T("errors.ipSla.invalidHistoryQuery"), "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.ipSla.invalidHistoryQuery"), ""))
 		return
 	}
 
 	h, err := s.ipSLA.History(r.Context(), target, index, rng, time.Now().UTC())
 	if errors.Is(err, sla.ErrUnavailable) {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.ipSla.storeUnavailable"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.ipSla.storeUnavailable"), ""))
 		return
 	}
 	if err != nil {
 		logger.ErrorContext(r.Context(), "read ip-sla history failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.ipSla.readFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.ipSla.readFailed"), ""))
 		return
 	}
 

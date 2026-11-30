@@ -17,6 +17,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/devicegroups"
@@ -223,7 +225,7 @@ func (s *Server) ownGroup(w http.ResponseWriter, r *http.Request, groupID string
 	}
 	if _, err := s.deviceGroups.Get(r.Context(), clientID, groupID); err != nil {
 		if errors.Is(err, devicegroups.ErrNotFound) {
-			writeError(w, r, http.StatusBadRequest, ErrCodeValidation, "groupId does not name a device group")
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "groupId does not name a device group", ""))
 			return false
 		}
 		writeDeviceGroupError(w, r, err)
@@ -234,24 +236,23 @@ func (s *Server) ownGroup(w http.ResponseWriter, r *http.Request, groupID string
 
 func writeDeviceGroupError(w http.ResponseWriter, r *http.Request, err error) {
 	if ve, ok := errors.AsType[*devicegroups.ValidationError](err); ok {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, ve.Msg)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, ve.Msg, ""))
 		return
 	}
 	switch {
 	case errors.Is(err, devicegroups.ErrNotFound):
-		writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "Device group not found")
+		writeErr(w, r, apierr.New(apierr.NotFound, "Device group not found", ""))
 	case errors.Is(err, devicegroups.ErrUnknownMember):
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, "A member is not one of your polling targets")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "A member is not one of your polling targets", ""))
 	case errors.Is(err, devicegroups.ErrNameTaken):
-		writeError(w, r, http.StatusConflict, ErrCodeConflict, "A device group with this name already exists")
+		writeErr(w, r, apierr.New(apierr.Conflict, "A device group with this name already exists", ""))
 	case errors.Is(err, devicegroups.ErrInUse):
-		writeError(w, r, http.StatusConflict, ErrCodeConflict,
-			"An alert rule or scheduled report is scoped to this device group; change or delete it first")
+		writeErr(w, r, apierr.New(apierr.Conflict, "An alert rule or scheduled report is scoped to this device group; change or delete it first", ""))
 	case errors.Is(err, devicegroups.ErrUnavailable):
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Database not initialized", ""))
 	default:
 		logging.FromContext(r.Context()).ErrorContext(r.Context(), "device group request failed", "error", err)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Device group request failed")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Device group request failed", ""))
 	}
 }
 

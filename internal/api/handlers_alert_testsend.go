@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -38,8 +40,7 @@ func (s *Server) handleAlertTestSend(w http.ResponseWriter, r *http.Request) {
 
 	var req AlertTestSendRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, "body must be {\"channel\": \"email\" | \"syslog\" | \"trap\" | \"webhook\"}", "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "body must be {\"channel\": \"email\" | \"syslog\" | \"trap\" | \"webhook\"}", ""))
 		return
 	}
 	// Resolve to the package constant so nothing the caller sent reaches the
@@ -55,13 +56,11 @@ func (s *Server) handleAlertTestSend(w http.ResponseWriter, r *http.Request) {
 	case alerts.ChannelWebhook:
 		channel = alerts.ChannelWebhook
 	default:
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, "channel must be \"email\", \"syslog\", \"trap\" or \"webhook\"", "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "channel must be \"email\", \"syslog\", \"trap\" or \"webhook\"", ""))
 		return
 	}
 	if s.alertDelivery == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, "alert delivery is not running", "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "alert delivery is not running", ""))
 		return
 	}
 
@@ -70,11 +69,9 @@ func (s *Server) handleAlertTestSend(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		sendJSONResponse(w, logger, http.StatusOK, AlertTestSendResponse{Channel: channel, Sent: true})
 	case errors.Is(err, alertdelivery.ErrNotConfigured):
-		sendErrorResponseWithDetails(w, logger, http.StatusConflict,
-			ErrCodeConflict, err.Error(), "")
+		writeErr(w, r, apierr.New(apierr.Conflict, err.Error(), ""))
 	default:
 		logger.WarnContext(ctx, "alert test send failed", "channel", channel, "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusBadGateway,
-			ErrCodeDeliveryFailed, err.Error(), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unreachable, err.Error(), ""))
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -111,30 +113,16 @@ func (s *Server) handleIPConfig(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if s.netManager() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.TWithData(
-				"errors.service.notAvailable",
-				map[string]any{"service": "Network manager"},
-			),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
+			"errors.service.notAvailable",
+			map[string]any{"service": "Network manager"},
+		), "")) // fixes #694
 		return
 	}
 
 	if err := s.netManager().RefreshInterfaces(); err != nil {
 		logger.ErrorContext(r.Context(), "Failed to refresh interfaces", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.network.refreshFailed"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.refreshFailed"), ""))
 		return
 	}
 
@@ -144,14 +132,7 @@ func (s *Server) handleIPConfig(w http.ResponseWriter, r *http.Request) {
 	ifaceInfo, err := s.netManager().GetInterface(currentIface)
 	if err != nil {
 		logger.WarnContext(r.Context(), "Interface not found", "error", err, "interface", currentIface)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusNotFound,
-			ErrCodeNotFound,
-			localizer.T("errors.network.interfaceNotFound"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.network.interfaceNotFound"), ""))
 		return
 	}
 
@@ -204,14 +185,7 @@ func (s *Server) handleIPSettings(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		s.handleIPSettingsPut(w, r, logger, localizer)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		) // fixes #694
+		writeMethodNotAllowed(w, r) // fixes #694
 	}
 }
 
@@ -266,28 +240,23 @@ func (s *Server) writeIPApplyError(
 ) {
 	switch {
 	case errors.Is(err, ipconfig.ErrInvalidMode):
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, localizer.T("errors.network.invalidMode"), "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.network.invalidMode"), ""))
 	case errors.Is(err, ipconfig.ErrInvalidConfig):
 		// Rejected before anything was applied, so it is the request that is
 		// wrong, not the server. The reason names the offending field and is
 		// the only way the operator learns which one (#50).
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, localizer.T("errors.network.invalidConfig"), err.Error())
+		/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.network.invalidConfig"), ""))
 	case errors.Is(err, ipconfig.ErrStaticConfig):
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.network.staticConfigFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.staticConfigFailed"), ""))
 	case errors.Is(err, ipconfig.ErrDHCPConfig):
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.network.dhcpConfigFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.dhcpConfigFailed"), ""))
 	case errors.Is(err, ipconfig.ErrSave):
 		logger.ErrorContext(r.Context(), "Failed to save config", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.config.failedToSave"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToSave"), ""))
 	default: // ErrRefresh
 		logger.ErrorContext(r.Context(), "Failed to refresh interfaces", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.network.refreshFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.refreshFailed"), ""))
 	}
 }
 

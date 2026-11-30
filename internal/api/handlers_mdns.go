@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/discovery/bonjour"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -30,15 +32,13 @@ func (s *Server) handleBonjourBrowse(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if r.Method != http.MethodGet {
-		sendErrorResponseWithDetails(w, logger, http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed, localizer.T("errors.api.methodNotAllowed"), "")
+		writeMethodNotAllowed(w, r)
 		return
 	}
 
 	window, err := bonjourWindow(r)
 	if err != nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, localizer.T("errors.mdns.invalidWindow"), "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.mdns.invalidWindow"), ""))
 		return
 	}
 
@@ -53,8 +53,7 @@ func (s *Server) handleBonjourBrowse(w http.ResponseWriter, r *http.Request) {
 		// actually hit — a down interface, or a name that does not exist —
 		// so it is reported as unavailable rather than as a server fault.
 		logger.WarnContext(r.Context(), "bonjour browse failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.mdns.browseUnavailable"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.mdns.browseUnavailable"), ""))
 		return
 	}
 

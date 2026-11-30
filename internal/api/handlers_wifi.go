@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/validation"
@@ -124,14 +126,7 @@ func (s *Server) handleWiFiSettings(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		s.updateWiFiSettings(w, r, logger, localizer)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		)
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -157,14 +152,7 @@ func (s *Server) updateWiFiSettings(
 
 	if err := s.wifiManagement.UpdateInterface(req.Interface); err != nil {
 		logger.ErrorContext(r.Context(), "Failed to save config", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.config.failedToSave"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToSave"), ""))
 		return
 	}
 
@@ -180,33 +168,18 @@ func (s *Server) updateWiFiSettings(
 
 // handleWiFi returns Wi-Fi information for the current interface.
 func (s *Server) handleWiFi(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 
 	if r.Method != http.MethodGet {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		)
+		writeMethodNotAllowed(w, r)
 		return
 	}
 
 	if s.wifiManager() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.TWithData(
-				"errors.service.notAvailable",
-				map[string]any{"service": "Wi-Fi manager"},
-			),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
+			"errors.service.notAvailable",
+			map[string]any{"service": "Wi-Fi manager"},
+		), ""))
 		return
 	}
 
@@ -261,8 +234,7 @@ func wifiScanInterface(w http.ResponseWriter, r *http.Request) (string, bool) {
 		logger := logging.FromContext(r.Context())
 		// Log err, not the name, which arrives straight from the query (CWE-117).
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, i18n.FromRequest(r).T("errors.network.invalidInterface"), "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, i18n.FromRequest(r).T("errors.network.invalidInterface"), ""))
 		return "", false
 	}
 	return iface, true
@@ -315,39 +287,18 @@ func (s *Server) handleWiFiConnect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.SSID == "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			"SSID is required",
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "SSID is required", ""))
 		return
 	}
 
 	result, err := s.wifiManagement.Connect(req.SSID, req.Password)
 	switch {
 	case errors.Is(err, troubleshooting.ErrRadioUnavailable):
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			"WiFi manager not available",
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "WiFi manager not available", ""))
 		return
 	case err != nil:
 		logger.ErrorContext(r.Context(), "WiFi connection failed", "error", err, "ssid", req.SSID)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			"Connection failed",
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Connection failed", ""))
 		return
 	}
 
@@ -362,25 +313,11 @@ func (s *Server) handleWiFiDisconnect(w http.ResponseWriter, r *http.Request) {
 	result, err := s.wifiManagement.Disconnect()
 	switch {
 	case errors.Is(err, troubleshooting.ErrRadioUnavailable):
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			"WiFi manager not available",
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "WiFi manager not available", ""))
 		return
 	case err != nil:
 		logger.ErrorContext(r.Context(), "WiFi disconnection failed", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			"Disconnection failed",
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Disconnection failed", ""))
 		return
 	}
 
@@ -417,41 +354,20 @@ func (s *Server) handleWiFiForgetNetwork(w http.ResponseWriter, r *http.Request)
 	logger := logging.FromContext(r.Context())
 
 	if s.wifiManager() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			"WiFi manager not available",
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "WiFi manager not available", ""))
 		return
 	}
 
 	// Get SSID from query parameter
 	ssid := r.URL.Query().Get("ssid")
 	if ssid == "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			"SSID is required",
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "SSID is required", ""))
 		return
 	}
 
 	if err := s.wifiManager().ForgetNetwork(ssid); err != nil {
 		logger.ErrorContext(r.Context(), "Failed to forget network", "error", err, "ssid", ssid)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			err.Error(),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, err.Error(), ""))
 		return
 	}
 

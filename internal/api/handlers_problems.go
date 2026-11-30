@@ -7,8 +7,9 @@ package api
 
 import (
 	"errors"
-	"log/slog"
 	"net/http"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/problems"
@@ -38,9 +39,10 @@ type ProblemScanResponse struct {
 }
 
 // writeProblemsUnavailable writes the pre-strangle 503 for an absent detector.
-func writeProblemsUnavailable(w http.ResponseWriter, logger *slog.Logger) {
-	sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-		ErrCodeServiceUnavail, "Problem detector not available", "")
+func writeProblemsUnavailable(w http.ResponseWriter, r *http.Request) {
+	writeErr(w, r, apierr.New(apierr.Unavailable,
+		"Problem detection is not running: the detector did not start with the service.",
+		"The service log from startup names the reason; fix it, then restart the service."))
 }
 
 // handleNetworkProblems returns current network problems.
@@ -55,7 +57,7 @@ func (s *Server) handleNetworkProblems(w http.ResponseWriter, r *http.Request) {
 
 	active, err := s.networkProblems.Active()
 	if err != nil {
-		writeProblemsUnavailable(w, logger)
+		writeProblemsUnavailable(w, r)
 		return
 	}
 
@@ -79,12 +81,11 @@ func (s *Server) handleProblemScan(w http.ResponseWriter, r *http.Request) {
 	result, err := s.networkProblems.Scan(r.Context())
 	if err != nil {
 		if errors.Is(err, problems.ErrUnavailable) {
-			writeProblemsUnavailable(w, logger)
+			writeProblemsUnavailable(w, r)
 			return
 		}
 		logger.ErrorContext(r.Context(), "Problem scan failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, "Problem scan failed: "+err.Error(), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Problem scan failed: "+err.Error(), ""))
 		return
 	}
 
@@ -107,7 +108,7 @@ func (s *Server) handleProblemThresholds(w http.ResponseWriter, r *http.Request)
 	localizer := i18n.FromRequest(r)
 
 	if !s.networkProblems.Available() {
-		writeProblemsUnavailable(w, logger)
+		writeProblemsUnavailable(w, r)
 		return
 	}
 
@@ -115,7 +116,7 @@ func (s *Server) handleProblemThresholds(w http.ResponseWriter, r *http.Request)
 	case http.MethodGet:
 		thresholds, err := s.networkProblems.Thresholds()
 		if err != nil {
-			writeProblemsUnavailable(w, logger)
+			writeProblemsUnavailable(w, r)
 			return
 		}
 		sendJSONResponse(w, logger, http.StatusOK, thresholds)
@@ -126,7 +127,7 @@ func (s *Server) handleProblemThresholds(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		if err := s.networkProblems.SetThresholds(thresholds); err != nil {
-			writeProblemsUnavailable(w, logger)
+			writeProblemsUnavailable(w, r)
 			return
 		}
 		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
@@ -135,7 +136,6 @@ func (s *Server) handleProblemThresholds(w http.ResponseWriter, r *http.Request)
 		})
 
 	default:
-		sendErrorResponseWithDetails(w, logger, http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed, localizer.T("errors.api.methodNotAllowed"), "")
+		writeMethodNotAllowed(w, r)
 	}
 }

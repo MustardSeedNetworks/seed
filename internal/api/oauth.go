@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	ssosync "github.com/MustardSeedNetworks/seed/internal/identity/oauth"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -100,14 +102,7 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 	// Get provider from query parameter
 	providerName := r.URL.Query().Get("provider")
 	if providerName == "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			"Missing provider parameter",
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Missing provider parameter", ""))
 		return
 	}
 
@@ -118,14 +113,7 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 			"provider", providerName,
 			"client_ip", s.getClientIP(r),
 			"error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			fmt.Sprintf("Invalid provider: %s", providerName),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, fmt.Sprintf("Invalid provider: %s", providerName), ""))
 		return
 	}
 
@@ -133,14 +121,7 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 	state, err := oauth.GenerateState()
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to generate OAuth state", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			"Failed to initiate OAuth",
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to initiate OAuth", ""))
 		return
 	}
 
@@ -186,7 +167,7 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 			"url_prefix",
 			authURL[:min(urlLogPrefixLen, len(authURL))],
 		)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "invalid OAuth redirect")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "invalid OAuth redirect", ""))
 		return
 	}
 	//nolint:gosec // G710: authURL is verified to start with provider.Config.Endpoint.AuthURL (hardcoded at provider construction) above; gosec taint analysis can't follow the prefix check

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -51,14 +53,7 @@ func (s *Server) enforceMultiClientGate(w http.ResponseWriter, r *http.Request) 
 	}
 
 	localizer := i18n.FromRequest(r)
-	sendErrorResponseWithDetails(
-		w,
-		logger,
-		http.StatusPaymentRequired,
-		"TIER_TOO_LOW",
-		localizer.T("errors.profile.multiClientRequired"),
-		"",
-	)
+	/* APIERR-REVIEW code: "TIER_TOO_LOW" status: http.StatusPaymentRequired */ writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.multiClientRequired"), ""))
 	return false
 }
 
@@ -109,14 +104,7 @@ func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Reques
 	}
 
 	localizer := i18n.FromRequest(r)
-	sendErrorResponseWithDetails(
-		w,
-		logger,
-		http.StatusPaymentRequired,
-		"TIER_TOO_LOW",
-		localizer.T("errors.profile.multiInterfaceRequired"),
-		"",
-	)
+	/* APIERR-REVIEW code: "TIER_TOO_LOW" status: http.StatusPaymentRequired */ writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.multiInterfaceRequired"), ""))
 	return false
 }
 

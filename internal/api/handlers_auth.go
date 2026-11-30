@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -178,8 +180,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 				GenerateMFAPendingToken(r.Context(), req.Username)
 			if err != nil {
 				logger.ErrorContext(r.Context(), "Failed to generate MFA pending token", "error", err)
-				sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-					ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+				/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), ""))
 				return
 			}
 			logger.InfoContext(r.Context(), "Login awaiting second factor",
@@ -205,8 +206,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	accessToken, err := s.generateAndSetLoginTokens(w, r, req.Username)
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to generate tokens", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 
@@ -346,28 +346,14 @@ func (s *Server) handleCSRFToken(w http.ResponseWriter, r *http.Request) {
 	sessionID := auth.GetSessionIDFromRequest(r)
 	if sessionID == "" {
 		logger.WarnContext(r.Context(), "CSRF token request without valid session")
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusUnauthorized,
-			ErrCodeUnauthorized,
-			localizer.T("errors.auth.invalidCredentials"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, localizer.T("errors.auth.invalidCredentials"), ""))
 		return
 	}
 
 	token, err := s.csrfManager().GetOrCreate(sessionID)
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to resolve CSRF token", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.api.internalError"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 

@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"path/filepath"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/packetcapture"
@@ -89,25 +91,21 @@ func (s *Server) handleCaptureDownload(w http.ResponseWriter, r *http.Request) {
 	f, err := s.captures.Open(id)
 	switch {
 	case errors.Is(err, packetcapture.ErrNotFound):
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-			ErrCodeNotFound, localizer.T("errors.capture.notFound"), "")
+		writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.capture.notFound"), ""))
 		return
 	case errors.Is(err, packetcapture.ErrInProgress):
-		sendErrorResponseWithDetails(w, logger, http.StatusConflict,
-			ErrCodeConflict, localizer.T("errors.capture.inProgress"), "")
+		writeErr(w, r, apierr.New(apierr.Conflict, localizer.T("errors.capture.inProgress"), ""))
 		return
 	case err != nil:
 		logger.ErrorContext(r.Context(), "Failed to open capture", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.capture.readFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.capture.readFailed"), ""))
 		return
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to stat capture", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.capture.readFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.capture.readFailed"), ""))
 		return
 	}
 

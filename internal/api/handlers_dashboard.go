@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -54,8 +56,7 @@ func (s *Server) handleMyDashboard(w http.ResponseWriter, r *http.Request) {
 
 	caller := usernameFromContext(r)
 	if caller == "" {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, t.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, t.T("errors.auth.unauthorized"), ""))
 		return
 	}
 
@@ -91,18 +92,14 @@ func (s *Server) sendDashboardError(w http.ResponseWriter, r *http.Request, err 
 
 	switch {
 	case errors.Is(err, users.ErrInvalidDashboard):
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, t.T("errors.dashboard.invalidLayout"), err.Error())
+		/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, t.T("errors.dashboard.invalidLayout"), ""))
 	case errors.Is(err, users.ErrUnavailable):
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, t.T("errors.dashboard.storeUnavailable"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, t.T("errors.dashboard.storeUnavailable"), ""))
 	case errors.Is(err, users.ErrUserNotFound):
 		// A valid token for a deleted account: the caller no longer exists.
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, t.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, t.T("errors.auth.unauthorized"), ""))
 	default:
 		logger.ErrorContext(r.Context(), "dashboard store failed", "event", "dashboard.failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, failedMsg, "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, failedMsg, ""))
 	}
 }

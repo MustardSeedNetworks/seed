@@ -8,8 +8,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
-	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // securityHeadersMiddleware adds security headers to all responses.
@@ -52,17 +53,9 @@ func corsMiddleware(next http.Handler) http.Handler {
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusForbidden)
 			} else {
-				logger := logging.FromContext(r.Context())
 				localizer := i18n.FromRequest(r)
 				message := localizer.T("errors.security.nullOriginForbidden")
-				sendErrorResponseWithDetails(
-					w,
-					logger,
-					http.StatusForbidden,
-					ErrCodeForbidden,
-					message,
-					"",
-				) // fixes #694
+				writeErr(w, r, apierr.New(apierr.PermissionDenied, message, "")) // fixes #694
 			}
 			return
 		}

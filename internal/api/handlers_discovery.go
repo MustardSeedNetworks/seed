@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
@@ -74,14 +76,7 @@ func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if s.discoveryService() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.discovery.managerUnavailable"),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.discovery.managerUnavailable"), "")) // fixes #694
 		return
 	}
 
@@ -121,8 +116,6 @@ type DiscoveryOptionsResponse struct {
 
 // handleDiscoveryOptions handles GET/PUT for the discovery options.
 func (s *Server) handleDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	switch r.Method {
 	case http.MethodGet:
@@ -130,14 +123,7 @@ func (s *Server) handleDiscoveryOptions(w http.ResponseWriter, r *http.Request) 
 	case http.MethodPut:
 		s.setDiscoveryOptions(w, r)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		) // fixes #694
+		writeMethodNotAllowed(w, r) // fixes #694
 	}
 }
 
@@ -160,14 +146,7 @@ func (s *Server) setDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
 	// save-error surfacing — all owned by the service now).
 	if err := s.discoverySettings.SetOptions(req); err != nil {
 		logger.ErrorContext(r.Context(), "Failed to apply discovery options", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.discovery.failedToApplyOptions"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.discovery.failedToApplyOptions"), ""))
 		return
 	}
 

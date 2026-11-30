@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/fingerprint"
@@ -152,28 +154,14 @@ func (s *Server) handleTCPProbe(w http.ResponseWriter, r *http.Request) {
 	ip, err := resolveTargetIP(req.Target)
 	if err != nil {
 		logger.WarnContext(r.Context(), "Invalid target", "error", err, "target", req.Target)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.tools.invalidTarget"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.invalidTarget"), ""))
 		return
 	}
 
 	ports, err := validateTCPProbePorts(&req)
 	if err != nil {
 		logger.WarnContext(r.Context(), "Port validation failed", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.tools.portCount"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.portCount"), ""))
 		return
 	}
 
@@ -187,14 +175,7 @@ func (s *Server) handleTCPProbe(w http.ResponseWriter, r *http.Request) {
 	prober, err := fingerprint.NewTCPProber(timeout)
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to create TCP prober", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.tools.failedToCreateProber"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.tools.failedToCreateProber"), ""))
 		return
 	}
 	defer func() { _ = prober.Close() }()
@@ -233,27 +214,13 @@ func (s *Server) handleTraceroute(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if errMsg := validateTracerouteTarget(req.Target); errMsg != "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.tools.invalidTarget"),
-			errMsg,
-		) // fixes #694
+		/* APIERR-REVIEW details: errMsg code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.invalidTarget"), "")) // fixes #694
 		return
 	}
 
 	protocol, maxHops, timeout, port, errMsg := parseTracerouteParams(&req)
 	if errMsg != "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.tools.invalidTarget"),
-			errMsg,
-		) // fixes #694
+		/* APIERR-REVIEW details: errMsg code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.invalidTarget"), "")) // fixes #694
 		return
 	}
 
@@ -383,14 +350,7 @@ func (s *Server) handlePortScan(w http.ResponseWriter, r *http.Request) {
 	// Validate target
 	if err := validation.ValidateServerAddress(req.Target); err != nil {
 		logger.WarnContext(r.Context(), "Invalid target", "error", err, "target", req.Target)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.tools.invalidTarget"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.invalidTarget"), ""))
 		return
 	}
 
@@ -398,14 +358,7 @@ func (s *Server) handlePortScan(w http.ResponseWriter, r *http.Request) {
 	scanner, err := fingerprint.NewPortScanner(portScanTimeoutSec * time.Second)
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to create port scanner", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.tools.failedToCreateScanner"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.tools.failedToCreateScanner"), ""))
 		return
 	}
 	defer func() { _ = scanner.Close() }()
@@ -459,14 +412,7 @@ func (s *Server) handleAdvancedFingerprint(w http.ResponseWriter, r *http.Reques
 	}
 
 	if req.IP == "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.tools.ipRequired"),
-			"",
-		) // fixes #694
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.ipRequired"), "")) // fixes #694
 		return
 	}
 

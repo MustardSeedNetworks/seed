@@ -6,8 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
-	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // decodeJSONStrict reads and validates JSON from r.Body into dst. It applies
@@ -32,38 +33,19 @@ func decodeJSONStrict(w http.ResponseWriter, r *http.Request, dst any, maxSize i
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(dst); err != nil {
-		logger := logging.FromContext(r.Context())
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			sendErrorResponseWithDetails(
-				w, logger,
-				http.StatusRequestEntityTooLarge,
-				ErrCodeValidation,
-				"Request body too large",
-				"",
-			)
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "The request body is larger than this endpoint accepts.", "Send a smaller request; split a large import into parts."))
 			return false
 		}
 		// Don't leak json parser internals to clients.
-		sendErrorResponseWithDetails(
-			w, logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			"Invalid JSON in request body",
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The request body is not valid JSON for this endpoint.", "Send a JSON object with only the fields this endpoint documents (see `/__capabilities` or the API reference)."))
 		return false
 	}
 
 	// Reject "smuggled" data after the top-level JSON object — multiple
 	// concatenated payloads, trailing garbage, etc.
 	if decoder.More() {
-		sendErrorResponseWithDetails(
-			w, logging.FromContext(r.Context()),
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			"Unexpected trailing data after JSON object",
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The request body has data after its JSON object.", "Send exactly one JSON object."))
 		return false
 	}
 
@@ -133,24 +115,15 @@ func decodeJSONStrictLocalizedWith(
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(dst); err != nil {
-		status := http.StatusBadRequest
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			status = http.StatusRequestEntityTooLarge
-		}
 		attrs := append([]any{"error", err}, extraAttrs...)
 		logger.WarnContext(r.Context(), "Invalid request body", attrs...)
-		sendErrorResponseWithDetails(
-			w, logger, status, ErrCodeBadRequest, localizer.T(invalidRequestBodyKey), "",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T(invalidRequestBodyKey), localizer.T("errors.api.invalidRequestBodyHint")))
 		return false
 	}
 
 	if decoder.More() {
 		logger.WarnContext(r.Context(), "Unexpected trailing data after JSON object", extraAttrs...)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, localizer.T(invalidRequestBodyKey), "",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T(invalidRequestBodyKey), localizer.T("errors.api.invalidRequestBodyHint")))
 		return false
 	}
 
