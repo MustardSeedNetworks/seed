@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.289.2](https://github.com/MustardSeedNetworks/seed/compare/v0.289.1...v0.289.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-query to v5.108.3 ([#3939](https://github.com/MustardSeedNetworks/seed/issues/3939)) ([31d3973](https://github.com/MustardSeedNetworks/seed/commit/31d397336f8323c1f6603a749a566b1b95a52bee))
+* **deps:** update dependency @tanstack/react-virtual to v3.14.28 ([#3941](https://github.com/MustardSeedNetworks/seed/issues/3941)) ([5063a4d](https://github.com/MustardSeedNetworks/seed/commit/5063a4d6ebca036273d7c69e0f84410ada3248c1))
+
 ## [0.289.1](https://github.com/MustardSeedNetworks/seed/compare/v0.289.0...v0.289.1) (2026-11-29)
 
 
