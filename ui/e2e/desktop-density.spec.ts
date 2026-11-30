@@ -42,6 +42,8 @@ const ROUTES = [
   '/reports',
   '/logs',
   '/polling-targets',
+  // The Groups tab on Devices: its own body, reached only by this link.
+  '/polling-targets?tab=groups',
   '/ipam',
   '/lifecycle',
   '/ip-sla',

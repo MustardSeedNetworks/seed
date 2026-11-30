@@ -44,6 +44,7 @@ const PAGES = [
   { name: 'reports', path: '/reports' },
   { name: 'logs', path: '/logs' },
   { name: 'polling-targets', path: '/polling-targets' },
+  { name: 'device-groups', path: '/polling-targets?tab=groups' },
   { name: 'ipam', path: '/ipam' },
   { name: 'lifecycle', path: '/lifecycle' },
   { name: 'ip-sla', path: '/ip-sla' },
