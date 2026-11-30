@@ -6,6 +6,8 @@ package api
 import (
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/phy"
@@ -128,24 +130,16 @@ func (s *Server) handleLink(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if s.netManager() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.TWithData(
-				"errors.service.notAvailable",
-				map[string]any{"service": "Network manager"},
-			),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
+			"errors.service.notAvailable",
+			map[string]any{"service": "Network manager"},
+		), ""))
 		return
 	}
 
 	if err := s.netManager().RefreshInterfaces(); err != nil {
 		logger.ErrorContext(r.Context(), "Failed to refresh interfaces", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.network.refreshFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.refreshFailed"), ""))
 		return
 	}
 
@@ -153,8 +147,7 @@ func (s *Server) handleLink(w http.ResponseWriter, r *http.Request) {
 	ifaceInfo, err := s.netManager().GetInterface(currentIface)
 	if err != nil {
 		logger.WarnContext(r.Context(), "Interface not found", "error", err, "interface", currentIface)
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-			ErrCodeNotFound, localizer.T("errors.network.interfaceNotFound"), "")
+		writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.network.interfaceNotFound"), ""))
 		return
 	}
 

@@ -40,6 +40,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -280,16 +282,14 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 	// Validate authentication via httpOnly cookie
 	token, source := auth.GetTokenFromRequest(r)
 	if token == "" {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized, ErrCodeUnauthorized,
-			localizer.T("errors.auth.noToken"), "")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, localizer.T("errors.auth.noToken"), ""))
 		return
 	}
 
 	claims, err := s.authManager().ValidateToken(r.Context(), token)
 	if err != nil {
 		logger.WarnContext(r.Context(), "SSE auth failed", "error", err, "source", source)
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized, ErrCodeUnauthorized,
-			localizer.T("errors.auth.invalidToken"), "")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, localizer.T("errors.auth.invalidToken"), ""))
 		return
 	}
 
@@ -298,8 +298,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 	// Check if the client supports SSE (streaming)
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			"Streaming not supported", "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Streaming not supported", ""))
 		return
 	}
 

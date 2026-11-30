@@ -26,6 +26,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/invopop/jsonschema"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -38,11 +40,11 @@ import (
 func writeTopologyError(w http.ResponseWriter, r *http.Request, err error, genericMsg string) {
 	switch {
 	case errors.Is(err, topology.ErrUnavailable):
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Database not initialized", ""))
 	case errors.Is(err, topology.ErrNodeNotFound):
-		writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "Node not found")
+		writeErr(w, r, apierr.New(apierr.NotFound, "Node not found", ""))
 	default:
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, genericMsg)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, genericMsg, ""))
 	}
 }
 
@@ -171,7 +173,7 @@ func (s *Server) handleTopologyNodes(w http.ResponseWriter, r *http.Request) {
 
 	opts, parseErr := parseTopologyListOptions(r)
 	if parseErr != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, parseErr.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, parseErr.Error(), ""))
 		return
 	}
 
@@ -244,7 +246,7 @@ func (s *Server) handleTopologyARP(w http.ResponseWriter, r *http.Request) {
 	if sinceRaw := q.Get("since"); sinceRaw != "" {
 		t, err := time.Parse(time.RFC3339, sinceRaw)
 		if err != nil {
-			writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "invalid 'since' (expect RFC3339)")
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "invalid 'since' (expect RFC3339)", ""))
 			return
 		}
 		opts.Since = t
@@ -252,7 +254,7 @@ func (s *Server) handleTopologyARP(w http.ResponseWriter, r *http.Request) {
 	if limitRaw := q.Get("limit"); limitRaw != "" {
 		n, err := strconv.Atoi(limitRaw)
 		if err != nil || n < 1 {
-			writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "invalid 'limit' (positive integer)")
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "invalid 'limit' (positive integer)", ""))
 			return
 		}
 		if n > topologyMaxLimit {

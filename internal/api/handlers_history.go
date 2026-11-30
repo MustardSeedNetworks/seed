@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/history"
@@ -96,8 +98,7 @@ func (s *Server) handleProbeHistory(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to read probe history", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.history.readFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.history.readFailed"), ""))
 		return
 	}
 
@@ -130,8 +131,7 @@ func (s *Server) handleAnomalyHistory(w http.ResponseWriter, r *http.Request) {
 		window.Source == historySourceRaw)
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to read anomaly history", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.history.readFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.history.readFailed"), ""))
 		return
 	}
 
@@ -155,9 +155,7 @@ func (s *Server) historyWindow(
 	if raw := r.URL.Query().Get("range"); raw != "" {
 		parsed, err := parseHistoryRange(raw)
 		if err != nil {
-			sendErrorResponseWithDetails(w, logging.FromContext(r.Context()),
-				http.StatusBadRequest, ErrCodeValidation,
-				i18n.FromRequest(r).T("errors.history.invalidRange"), "")
+			writeErr(w, r, apierr.New(apierr.InvalidInput, i18n.FromRequest(r).T("errors.history.invalidRange"), ""))
 			return historyWindow{}, false
 		}
 		requested = parsed

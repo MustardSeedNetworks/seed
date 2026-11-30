@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
@@ -168,15 +170,13 @@ func (s *Server) handleWebAuthnRegisterBegin(w http.ResponseWriter, r *http.Requ
 	}
 	username := usernameFromContext(r)
 	if username == "" || s.passkeys == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, localizer.T("errors.auth.unauthorized"), ""))
 		return
 	}
 	user, _, err := s.loadPasskeyUser(r.Context(), username)
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to load passkey user", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 	opts, session, err := s.passkeys.BeginRegistration(user)
@@ -185,8 +185,7 @@ func (s *Server) handleWebAuthnRegisterBegin(w http.ResponseWriter, r *http.Requ
 	}
 	if err != nil {
 		logger.ErrorContext(r.Context(), "WebAuthn begin registration failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 	logger.InfoContext(r.Context(), "WebAuthn registration started",
@@ -204,29 +203,25 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 	}
 	username := usernameFromContext(r)
 	if username == "" || s.passkeys == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, localizer.T("errors.auth.unauthorized"), ""))
 		return
 	}
 	user, dbUser, err := s.loadPasskeyUser(r.Context(), username)
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to load passkey user", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 	session, ok := s.takePasskeyCeremony(w, r, passkey.Registration, string(user.handle))
 	if !ok {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, localizer.T("errors.mfa.sessionExpired"), "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.mfa.sessionExpired"), ""))
 		return
 	}
 	credential, err := s.passkeys.FinishRegistration(user, session, r)
 	if err != nil {
 		logger.WarnContext(r.Context(), "WebAuthn finish registration failed", "error", err,
 			"event", "webauthn_register", "username", username, "result", "rejected")
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, localizer.T("errors.mfa.registrationFailed"), "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.mfa.registrationFailed"), ""))
 		return
 	}
 	record, err := passkey.MarshalCredential(*credential)
@@ -237,8 +232,7 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 	}
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to persist WebAuthn credential", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 	logger.InfoContext(r.Context(), "WebAuthn credential registered",
@@ -265,8 +259,7 @@ func (s *Server) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if s.passkeys == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 	opts, session, err := s.passkeys.BeginLogin()
@@ -276,8 +269,7 @@ func (s *Server) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		// The ceremony store is bounded; a full one is a transient refusal.
 		logger.WarnContext(r.Context(), "WebAuthn begin login failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, newWebAuthnRequestOptions(opts))
@@ -296,14 +288,12 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if s.passkeys == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 	session, ok := s.takePasskeyCeremony(w, r, passkey.Login, "")
 	if !ok {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, localizer.T("errors.mfa.sessionExpired"), "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.mfa.sessionExpired"), ""))
 		return
 	}
 
@@ -327,8 +317,7 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		recordMFAAuditEvent(r, username, "webauthn", "rejected")
 		s.loginRateLimiter().RecordAttempt(clientIP, false)
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.mfa.assertionFailed"), "")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, localizer.T("errors.mfa.assertionFailed"), ""))
 		return
 	}
 
@@ -348,8 +337,7 @@ func (s *Server) completeWebAuthnLogin(
 		logger.ErrorContext(r.Context(), "Failed to update WebAuthn credential",
 			"error", err, "username", username)
 		recordMFAAuditEvent(r, username, "webauthn", "rejected")
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 
@@ -361,8 +349,7 @@ func (s *Server) completeWebAuthnLogin(
 	accessToken, tokenErr := s.generateAndSetLoginTokens(w, r, username)
 	if tokenErr != nil {
 		logger.ErrorContext(r.Context(), "Failed to generate tokens after WebAuthn login", "error", tokenErr)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 

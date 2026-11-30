@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
@@ -170,40 +172,19 @@ func (s *Server) handleDeviceVulnerabilities(w http.ResponseWriter, r *http.Requ
 	localizer := i18n.FromRequest(r)
 
 	if s.vulnScanner() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.vulnerability.scannerNotEnabled"),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.vulnerability.scannerNotEnabled"), "")) // fixes #694
 		return
 	}
 
 	ip := r.URL.Query().Get("ip")
 	if ip == "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.vulnerability.missingIpParam"),
-			"",
-		) // fixes #694
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.vulnerability.missingIpParam"), "")) // fixes #694
 		return
 	}
 
 	// Validate IP address
 	if !validation.IsValidIP(ip) {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.vulnerability.invalidIp"),
-			ip,
-		) // fixes #694
+		/* APIERR-REVIEW details: ip code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.vulnerability.invalidIp"), "")) // fixes #694
 		return
 	}
 
@@ -273,34 +254,21 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		if settings.ClearNVDAPIKey && settings.NVDAPIKey != "" {
-			sendErrorResponseWithDetails(
-				w, logger, http.StatusBadRequest, ErrCodeValidation,
-				localizer.T("errors.vulnerability.keyAndClear"), "",
-			)
+			writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.vulnerability.keyAndClear"), ""))
 			return
 		}
 
 		err := s.securitySettings.UpdateVuln(securitysettings.VulnUpdate(settings))
 		if err != nil {
 			logger.ErrorContext(r.Context(), "Failed to save vulnerability config", "error", err)
-			sendErrorResponseWithDetails(
-				w, logger, http.StatusInternalServerError, ErrCodeInternal,
-				localizer.T("errors.config.failedToSave"), "",
-			)
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToSave"), ""))
 			return
 		}
 
 		sendJSONResponse(w, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		) // fixes #694
+		writeMethodNotAllowed(w, r) // fixes #694
 	}
 }
 

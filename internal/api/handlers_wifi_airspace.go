@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/airspace"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/visibility"
@@ -74,7 +76,7 @@ func withholdClients(resp *WiFiAirspaceResponse) {
 func (s *Server) handleWiFiAnomalies(w http.ResponseWriter, r *http.Request) {
 	res, err := s.wifiQueries.Anomalies(r.Context())
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to read Wi-Fi anomalies")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to read Wi-Fi anomalies", ""))
 		return
 	}
 	sendJSONResponse(w, nil, http.StatusOK, WiFiAnomaliesResponse{Anomalies: res.Anomalies, Status: res.Status})

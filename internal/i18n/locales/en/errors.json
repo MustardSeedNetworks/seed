@@ -82,7 +82,8 @@
     "notFound": "Not found",
     "rateLimitExceeded": "Rate limit exceeded. Please try again later.",
     "internalError": "Internal server error",
-    "invalidAction": "Action must be 'start' or 'stop'"
+    "invalidAction": "Action must be 'start' or 'stop'",
+    "internalHint": "Retry once. If it fails again, report it with the request ID shown here; the service log has the cause under that ID."
   },
   "service": {
     "notAvailable": "{{service}} not available",

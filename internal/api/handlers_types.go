@@ -11,18 +11,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// ============================================================================
-// Standardized API Error Responses
-// ============================================================================
-
-// ErrorResponse represents a standardized error response for the API.
-// This ensures consistent error formats across all endpoints.
-type ErrorResponse struct {
-	Error   string `json:"error"`             // Human-readable error message
-	Code    string `json:"code"`              // Machine-readable error code
-	Details string `json:"details,omitempty"` // Additional details (optional)
-}
-
 // StatusMessageResponse is the body of an acknowledgement-only success: the
 // write happened and there is nothing else to return.
 type StatusMessageResponse struct {
@@ -36,25 +24,6 @@ type StatusUpdatedResponse struct {
 	Status string `json:"status" jsonschema:"enum=updated"`
 }
 
-// Common error codes for consistent API responses.
-const (
-	ErrCodeBadRequest       = "BAD_REQUEST"
-	ErrCodeUnauthorized     = "UNAUTHORIZED"
-	ErrCodeForbidden        = "FORBIDDEN"
-	ErrCodeNotFound         = "NOT_FOUND"
-	ErrCodeConflict         = "CONFLICT"
-	ErrCodePreconditionFail = "PRECONDITION_FAILED"
-	ErrCodeMethodNotAllowed = "METHOD_NOT_ALLOWED"
-	ErrCodeInternal         = "INTERNAL_ERROR"
-	ErrCodeServiceUnavail   = "SERVICE_UNAVAILABLE"
-	ErrCodeNotImplemented   = "NOT_IMPLEMENTED"
-	ErrCodeValidation       = "VALIDATION_ERROR"
-	ErrCodeRateLimit        = "RATE_LIMIT_EXCEEDED"
-	ErrCodeSetupExpired     = "SETUP_EXPIRED" // Security fix #891: Setup mode timeout
-	ErrCodePasswordInvalid  = "INVALID_PASSWORD"
-	ErrCodeInvalidMFACode   = "INVALID_MFA_CODE"
-)
-
 // Buffer size constants for log reading.
 const (
 	// maxLineBufferBytes is the maximum line buffer size for scanning log files (1 MB).
@@ -66,38 +35,6 @@ const (
 	// bytesPerKB is the number of bytes per kilobyte for buffer size calculations.
 	bytesPerKB = 1024
 )
-
-// sendErrorResponseWithDetails sends a standardized JSON error response with additional details.
-// Use this for all error responses to ensure consistency across the API (fixes #694).
-func sendErrorResponseWithDetails(
-	w http.ResponseWriter,
-	logger *slog.Logger,
-	status int,
-	code, message, details string,
-) {
-	resp := ErrorResponse{
-		Error:   message,
-		Code:    code,
-		Details: details,
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(resp); err != nil {
-		if logger != nil {
-			logger.Error("Error encoding error response", "error", err)
-		} else {
-			logging.GetLogger().Error("Error encoding error response (no logger context)", "error", err)
-		}
-	}
-}
-
-// writeError sends ErrorResponse, the API's one error shape, using the
-// request's logger. Every 4xx/5xx in this package goes through it or
-// sendErrorResponseWithDetails; scripts/check-error-shape.sh bans the
-// plain-text writers.
-func writeError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
-	sendErrorResponseWithDetails(w, logging.FromContext(r.Context()), status, code, message, "")
-}
 
 // sendJSONResponse is a helper to send JSON responses and handle encoding errors.
 // Used across all handler files (fixes #544 - shared utilities).

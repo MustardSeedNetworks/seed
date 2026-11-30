@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/config/backups"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -47,14 +49,7 @@ func (s *Server) handleConfigBackups(w http.ResponseWriter, r *http.Request) {
 	backupList, err := s.configBackups.List()
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to list backups", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.api.internalError"),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), "")) // fixes #694
 		return
 	}
 
@@ -69,14 +64,7 @@ func (s *Server) handleConfigBackupCreate(w http.ResponseWriter, r *http.Request
 	backup, err := s.configBackups.Create()
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to create backup", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.config.failedToCreateBackup"),
-			"",
-		) // fixes #694, #H7
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToCreateBackup"), "")) // fixes #694, #H7
 		return
 	}
 
@@ -101,14 +89,7 @@ func (s *Server) handleConfigRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.BackupName == "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.config.backupNameRequired"),
-			"",
-		) // fixes #694
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.config.backupNameRequired"), "")) // fixes #694
 		return
 	}
 
@@ -118,10 +99,7 @@ func (s *Server) handleConfigRestore(w http.ResponseWriter, r *http.Request) {
 			msgKey = "errors.config.failedToReloadAfterRestore"
 		}
 		logger.ErrorContext(r.Context(), "Failed to restore backup", "error", err, "backup_name", req.BackupName)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			localizer.T(msgKey), "",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T(msgKey), ""))
 		return
 	}
 
@@ -147,28 +125,14 @@ func (s *Server) handleConfigBackupDelete(w http.ResponseWriter, r *http.Request
 
 	backupName := r.URL.Query().Get("name")
 	if backupName == "" {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.config.nameParamRequired"),
-			"",
-		) // fixes #694
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.config.nameParamRequired"), "")) // fixes #694
 		return
 	}
 
 	// Prevent path traversal attacks (fixes #683)
 	// Only allow alphanumeric, dash, underscore, and dot characters
 	if !regexp.MustCompile(`^[a-zA-Z0-9._-]+$`).MatchString(backupName) {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.config.invalidBackupName"),
-			"",
-		) // fixes #694
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.config.invalidBackupName"), "")) // fixes #694
 		return
 	}
 	// Strip any directory components as additional safety measure
@@ -176,14 +140,7 @@ func (s *Server) handleConfigBackupDelete(w http.ResponseWriter, r *http.Request
 
 	if err := s.configBackups.Delete(backupName); err != nil {
 		logger.ErrorContext(r.Context(), "Failed to delete backup", "error", err, "backup_name", backupName)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.config.failedToDeleteBackup"),
-			"",
-		) // fixes #694, #H7
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToDeleteBackup"), "")) // fixes #694, #H7
 		return
 	}
 

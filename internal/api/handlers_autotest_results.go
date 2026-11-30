@@ -18,6 +18,8 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/google/uuid"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
@@ -106,7 +108,7 @@ func (s *Server) handleAutotestResultExport(w http.ResponseWriter, r *http.Reque
 		}
 		contentType = "application/pdf"
 	default:
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, "format must be json, csv or pdf")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "format must be json, csv or pdf", ""))
 		return
 	}
 	rep, ok := s.autotestResult(w, r)
@@ -145,15 +147,15 @@ func (s *Server) handleAutotestResultImport(w http.ResponseWriter, r *http.Reque
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodySizeJSON))
 	if err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			writeError(w, r, http.StatusRequestEntityTooLarge, ErrCodeValidation, "Request body too large")
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "Request body too large", ""))
 			return
 		}
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, "Request body could not be read")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Request body could not be read", ""))
 		return
 	}
 	rep, err := autotest.ParseRecord(data)
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, "Not an AutoTest JSON export: "+err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Not an AutoTest JSON export: "+err.Error(), ""))
 		return
 	}
 	if err = s.autotestResults.Insert(r.Context(), rep); err != nil {
@@ -183,13 +185,13 @@ func (s *Server) autotestResult(w http.ResponseWriter, r *http.Request) (*autote
 func writeAutotestResultError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, autotest.ErrNotFound):
-		writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "AutoTest result not found")
+		writeErr(w, r, apierr.New(apierr.NotFound, "AutoTest result not found", ""))
 	case errors.Is(err, autotest.ErrExists):
-		writeError(w, r, http.StatusConflict, ErrCodeConflict, "This AutoTest result is already stored")
+		writeErr(w, r, apierr.New(apierr.Conflict, "This AutoTest result is already stored", ""))
 	case errors.Is(err, autotest.ErrUnavailable):
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Database not initialized", ""))
 	default:
 		logging.FromContext(r.Context()).ErrorContext(r.Context(), "autotest result request failed", "error", err)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "AutoTest result request failed")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "AutoTest result request failed", ""))
 	}
 }

@@ -31,6 +31,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
@@ -90,7 +92,7 @@ func (s *Server) handlePollingTargets(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		s.createPollingTarget(w, r)
 	default:
-		writeError(w, r, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed, "Method not allowed")
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -106,7 +108,7 @@ func (s *Server) handlePollingTargetByID(w http.ResponseWriter, r *http.Request)
 	case http.MethodDelete:
 		s.deletePollingTarget(w, r, id)
 	default:
-		writeError(w, r, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed, "Method not allowed")
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -123,8 +125,7 @@ func (s *Server) callerClient(w http.ResponseWriter, r *http.Request) (string, b
 			"Request carries no client claim",
 			"event", "auth.unauthorized",
 		)
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized,
-			"Authentication required")
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", ""))
 		return "", false
 	}
 	return clientID, true
@@ -171,7 +172,7 @@ func (s *Server) createPollingTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	in, err := decodePollingTargetInput(r)
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
 		return
 	}
 	if feature, unlicensed := s.unlicensedCollectorFeature(in.CollectorChain); unlicensed {
@@ -201,7 +202,7 @@ func (s *Server) updatePollingTarget(w http.ResponseWriter, r *http.Request, id 
 	}
 	in, err := decodePollingTargetInput(r)
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
 		return
 	}
 	if feature, unlicensed := s.unlicensedCollectorFeature(in.CollectorChain); unlicensed {
@@ -254,13 +255,13 @@ func (s *Server) handlePollingTargetPoll(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if s.snmpPoller == nil {
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, snmppoller.ErrNotRunning.Error())
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, snmppoller.ErrNotRunning.Error(), ""))
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), pollNowTimeout)
 	defer cancel()
 	if pollErr := s.snmpPoller.PollNow(ctx, target); pollErr != nil {
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, pollErr.Error())
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, pollErr.Error(), ""))
 		return
 	}
 	polled, err := s.pollingTargets.Get(r.Context(), clientID, id)
@@ -279,13 +280,13 @@ func writePollingError(w http.ResponseWriter, r *http.Request, err error, generi
 	var ve targets.ValidationError
 	switch {
 	case errors.Is(err, targets.ErrUnavailable):
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Database not initialized", ""))
 	case errors.Is(err, targets.ErrNotFound):
-		writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "Target not found")
+		writeErr(w, r, apierr.New(apierr.NotFound, "Target not found", ""))
 	case errors.As(err, &ve):
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, ve.Msg)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, ve.Msg, ""))
 	default:
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, genericMsg)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, genericMsg, ""))
 	}
 }
 

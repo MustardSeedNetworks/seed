@@ -17,6 +17,8 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -249,20 +251,14 @@ func (s *Server) handleHealthChecks(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if r.Method != http.MethodGet {
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"), "",
-		)
+		writeMethodNotAllowed(w, r)
 		return
 	}
 
 	probes, err := s.healthCheckProbes(r.Context())
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to load health-check probes", "error", err)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			localizer.T("errors.settings.loadFailed"), "",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.settings.loadFailed"), ""))
 		return
 	}
 

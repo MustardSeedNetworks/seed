@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	logquery "github.com/MustardSeedNetworks/seed/internal/logs/query"
@@ -120,14 +122,7 @@ func (s *Server) handleClientLogs(w http.ResponseWriter, r *http.Request) {
 
 	broadcaster := logging.GetBroadcaster()
 	if broadcaster == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.logs.notInitialized"),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.logs.notInitialized"), "")) // fixes #694
 		return
 	}
 
@@ -202,14 +197,8 @@ func (s *Server) handleLogsQuery(w http.ResponseWriter, r *http.Request) {
 	res, err := s.logQuery.Query(r.Context(), params)
 	if err != nil {
 		// The only error is ErrNoSource (neither store nor buffer available).
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.logs.notInitialized"),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */
+		writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.logs.notInitialized"), "")) // fixes #694
 		return
 	}
 
@@ -229,14 +218,7 @@ func (s *Server) handleLogsStats(w http.ResponseWriter, r *http.Request) {
 
 	broadcaster := logging.GetBroadcaster()
 	if broadcaster == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.logs.notInitialized"),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.logs.notInitialized"), "")) // fixes #694
 		return
 	}
 
@@ -284,14 +266,7 @@ func (s *Server) handleLogsRecent(w http.ResponseWriter, r *http.Request) {
 
 	broadcaster := logging.GetBroadcaster()
 	if broadcaster == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.logs.notInitialized"),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.logs.notInitialized"), "")) // fixes #694
 		return
 	}
 

@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -100,14 +102,12 @@ func (s *Server) handleInterfaceStats(w http.ResponseWriter, r *http.Request) {
 
 	ifaces, err := s.interfaceStats.List(r.Context())
 	if errors.Is(err, ifstats.ErrUnavailable) {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.interfaceStats.storeUnavailable"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.interfaceStats.storeUnavailable"), ""))
 		return
 	}
 	if err != nil {
 		logger.ErrorContext(r.Context(), "list interface stats failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.interfaceStats.readFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.interfaceStats.readFailed"), ""))
 		return
 	}
 
@@ -146,21 +146,18 @@ func (s *Server) handleInterfaceHistory(w http.ResponseWriter, r *http.Request) 
 		rng = ifstats.RangeDay
 	}
 	if target == "" || indexErr != nil || rng.Duration() == 0 {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, localizer.T("errors.interfaceStats.invalidHistoryQuery"), "")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.interfaceStats.invalidHistoryQuery"), ""))
 		return
 	}
 
 	h, err := s.interfaceStats.History(r.Context(), target, uint32(ifIndex), rng, time.Now().UTC())
 	if errors.Is(err, ifstats.ErrUnavailable) {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.interfaceStats.storeUnavailable"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.interfaceStats.storeUnavailable"), ""))
 		return
 	}
 	if err != nil {
 		logger.ErrorContext(r.Context(), "read interface history failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.interfaceStats.readFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.interfaceStats.readFailed"), ""))
 		return
 	}
 

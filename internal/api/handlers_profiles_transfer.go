@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/profiles/catalog"
@@ -39,14 +41,11 @@ func (s *Server) handleDuplicateProfile(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		switch {
 		case errors.Is(err, catalog.ErrNotFound):
-			sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-				ErrCodeNotFound, localizer.T("errors.profile.notFound"), "") // fixes #694
+			writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.profile.notFound"), "")) // fixes #694
 		case errors.Is(err, catalog.ErrNameExists):
-			sendErrorResponseWithDetails(w, logger, http.StatusConflict,
-				ErrCodeConflict, localizer.T("errors.profile.nameExists"), "") // fixes #694
+			writeErr(w, r, apierr.New(apierr.Conflict, localizer.T("errors.profile.nameExists"), "")) // fixes #694
 		default:
-			sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-				ErrCodeInternal, localizer.T("errors.profile.duplicateFailed"), "") // fixes #694, #H7
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.duplicateFailed"), "")) // fixes #694, #H7
 		}
 		return
 	}
@@ -60,8 +59,7 @@ func (s *Server) handleImportProfiles(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if !s.profiles.Available() {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.profile.dbNotAvailable"), "") // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.profile.dbNotAvailable"), "")) // fixes #694
 		return
 	}
 
@@ -101,16 +99,14 @@ func (s *Server) handleExportProfiles(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if !s.profiles.Available() {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.profile.dbNotAvailable"), "") // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.profile.dbNotAvailable"), "")) // fixes #694
 		return
 	}
 
 	profiles, err := s.profiles.List(r.Context())
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to list profiles", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.profile.listFailed"), "") // fixes #694, #H7
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.listFailed"), "")) // fixes #694, #H7
 		return
 	}
 

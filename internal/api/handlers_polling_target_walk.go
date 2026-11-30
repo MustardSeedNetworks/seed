@@ -17,6 +17,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/mibdb"
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
@@ -75,23 +77,21 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, "invalid JSON body: "+err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "invalid JSON body: "+err.Error(), ""))
 		return
 	}
 	limit, err := walkLimit(req.Limit)
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
 		return
 	}
 	if s.mibDB == nil || s.snmpBrowser == nil {
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail,
-			"SNMP browsing is not available: no MIB database or credential keyring")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "SNMP browsing is not available: no MIB database or credential keyring", ""))
 		return
 	}
 	root, err := s.mibDB.ResolveOIDName(strings.TrimSpace(req.OID))
 	if err != nil || !numericOID.MatchString(root) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation,
-			"'oid' must be a numeric OID or a known MIB object name")
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "'oid' must be a numeric OID or a known MIB object name", ""))
 		return
 	}
 	target, err := s.pollingTargets.Get(r.Context(), clientID, r.PathValue("targetId"))
@@ -105,7 +105,7 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 	vbs, truncated, err := s.snmpBrowser.Walk(ctx, target, root, limit)
 	switch {
 	case errors.Is(err, snmppoller.ErrCredentialsUnresolved):
-		writeError(w, r, http.StatusConflict, ErrCodeConflict, err.Error())
+		writeErr(w, r, apierr.New(apierr.Conflict, err.Error(), ""))
 		return
 	case err != nil:
 		logger.WarnContext(r.Context(), "snmp walk failed",
@@ -113,7 +113,7 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 			"oid", singleLogLine(root),
 			"error", singleLogLine(err.Error()),
 		)
-		writeError(w, r, http.StatusBadGateway, ErrCodeSNMPFailed, err.Error())
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unreachable, err.Error(), ""))
 		return
 	}
 
@@ -126,7 +126,7 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 			row.Name, row.Instance = entry.Name, instance
 		case !errors.Is(lookupErr, mibdb.ErrNotFound):
 			logger.ErrorContext(r.Context(), "mib lookup failed", "error", lookupErr)
-			writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "MIB lookup failed")
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "MIB lookup failed", ""))
 			return
 		}
 		rows = append(rows, row)

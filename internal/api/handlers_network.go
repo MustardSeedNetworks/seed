@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
@@ -135,30 +137,16 @@ func (s *Server) handleInterfaces(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if s.netManager() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.TWithData(
-				"errors.service.notAvailable",
-				map[string]any{"service": "Network manager"},
-			),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
+			"errors.service.notAvailable",
+			map[string]any{"service": "Network manager"},
+		), "")) // fixes #694
 		return
 	}
 
 	if err := s.netManager().RefreshInterfaces(); err != nil {
 		logger.ErrorContext(r.Context(), "Failed to refresh interfaces", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.network.refreshFailed"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.refreshFailed"), ""))
 		return
 	}
 
@@ -267,17 +255,10 @@ func (s *Server) handleInterface(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if s.netManager() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.TWithData(
-				"errors.service.notAvailable",
-				map[string]any{"service": "Network manager"},
-			),
-			"",
-		) // fixes #694
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
+			"errors.service.notAvailable",
+			map[string]any{"service": "Network manager"},
+		), "")) // fixes #694
 		return
 	}
 
@@ -287,14 +268,7 @@ func (s *Server) handleInterface(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		s.handlePutInterface(w, r, logger, localizer)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		) // fixes #694
+		writeMethodNotAllowed(w, r) // fixes #694
 	}
 }
 
@@ -346,14 +320,7 @@ func (s *Server) handlePutInterface(
 	ifaceInfo, err := s.netManager().GetInterface(req.Interface)
 	if err != nil {
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err, "interface", req.Interface)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			localizer.T("errors.network.invalidInterface"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.network.invalidInterface"), ""))
 		return
 	}
 
@@ -365,14 +332,7 @@ func (s *Server) handlePutInterface(
 
 	if setErr := s.netManager().SetCurrentInterface(req.Interface); setErr != nil {
 		logger.WarnContext(r.Context(), "Failed to set interface", "error", setErr, "interface", req.Interface)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			localizer.T("errors.network.invalidInterface"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.network.invalidInterface"), ""))
 		return
 	}
 
@@ -435,14 +395,7 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 	// Validate MTU value
 	if err := validation.ValidateMTU(req.MTU); err != nil {
 		logger.WarnContext(r.Context(), "Invalid MTU value", "error", err, "mtu", req.MTU)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.mtu.invalidRange"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.mtu.invalidRange"), ""))
 		return
 	}
 
@@ -451,14 +404,7 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 	iface, err := s.networkIP.SetMTU(req.Interface, req.MTU)
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to set MTU", "error", err, "interface", iface, "mtu", req.MTU)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.api.internalError"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), ""))
 		return
 	}
 

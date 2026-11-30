@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/iperf"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -184,14 +186,7 @@ func (s *Server) handleIperfClient(w http.ResponseWriter, r *http.Request) {
 
 	if err := validateIperfClientRequest(&req); err != nil {
 		logger.WarnContext(r.Context(), "iPerf validation failed", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.health.iperfValidationFailed"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.health.iperfValidationFailed"), ""))
 		return
 	}
 
@@ -274,14 +269,7 @@ func (s *Server) handleIperfServer(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if r.Method != http.MethodPost {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		)
+		writeMethodNotAllowed(w, r)
 		return
 	}
 
@@ -298,38 +286,17 @@ func (s *Server) handleIperfServer(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := s.iperfManager().StartServer(port); err != nil {
 			logger.ErrorContext(r.Context(), "Failed to start iPerf server", "error", err)
-			sendErrorResponseWithDetails(
-				w,
-				logger,
-				http.StatusInternalServerError,
-				ErrCodeInternal,
-				localizer.T("errors.health.iperfServerStartFailed"),
-				"",
-			)
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.health.iperfServerStartFailed"), ""))
 			return
 		}
 	case "stop":
 		if err := s.iperfManager().StopServer(); err != nil {
 			logger.ErrorContext(r.Context(), "Failed to stop iPerf server", "error", err)
-			sendErrorResponseWithDetails(
-				w,
-				logger,
-				http.StatusInternalServerError,
-				ErrCodeInternal,
-				localizer.T("errors.health.iperfServerStopFailed"),
-				"",
-			)
+			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.health.iperfServerStopFailed"), ""))
 			return
 		}
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			localizer.T("errors.api.invalidAction"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.api.invalidAction"), ""))
 		return
 	}
 
@@ -350,14 +317,7 @@ func (s *Server) handleIperfSuggestions(w http.ResponseWriter, r *http.Request) 
 	localizer := i18n.FromRequest(r)
 
 	if s.deviceDiscovery() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.discovery.managerUnavailable"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.discovery.managerUnavailable"), ""))
 		return
 	}
 

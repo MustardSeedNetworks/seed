@@ -82,7 +82,8 @@
     "notFound": "No encontrado",
     "rateLimitExceeded": "Límite de solicitudes excedido. Intente más tarde.",
     "internalError": "Error interno del servidor",
-    "invalidAction": "La acción debe ser 'start' o 'stop'"
+    "invalidAction": "La acción debe ser 'start' o 'stop'",
+    "internalHint": "Vuelva a intentarlo una vez. Si vuelve a fallar, notifíquelo con el ID de solicitud que se muestra aquí; el registro del servicio contiene la causa con ese ID."
   },
   "service": {
     "notAvailable": "{{service}} no disponible",

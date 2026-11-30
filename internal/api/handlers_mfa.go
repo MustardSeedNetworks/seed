@@ -29,6 +29,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -120,12 +122,13 @@ func (s *mfaAttemptStore) Reset() {
 }
 
 // sendReauthRejected answers a wrong password or code on a route that
-// already holds a valid session (TOTP verify and disable). It is a 403, not a
-// 401: the client reads 401 as an expired session, refreshes, replays the
-// request (spending a second attempt against mfaAttempts) and then signs the
-// user out over a typo (#2731). The code tells the UI which factor was wrong.
-func sendReauthRejected(w http.ResponseWriter, logger *slog.Logger, code, message string) {
-	sendErrorResponseWithDetails(w, logger, http.StatusForbidden, code, message, "")
+// already holds a valid session (TOTP verify and disable). It is invalid
+// input, never a 401: the client reads 401 as an expired session, refreshes,
+// replays the request (spending a second attempt against mfaAttempts) and then
+// signs the user out over a typo (#2731). field tells the UI which factor was
+// wrong ("password" or "code").
+func sendReauthRejected(w http.ResponseWriter, r *http.Request, field, message, hint string) {
+	writeErr(w, r, apierr.Invalid(field, message, hint))
 }
 
 // mfaAttempts is a package-level singleton used by all MFA handlers.
@@ -141,8 +144,7 @@ func requirePost(
 	if r.Method == http.MethodPost {
 		return true
 	}
-	sendErrorResponseWithDetails(w, logger, http.StatusMethodNotAllowed,
-		ErrCodeMethodNotAllowed, localizer.T("errors.api.methodNotAllowed"), "")
+	writeMethodNotAllowed(w, r)
 	return false
 }
 
@@ -199,23 +201,18 @@ func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 
 	username := usernameFromContext(r)
 	if username == "" || !s.identityMFA.Available() {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
 
 	setup, err := auth.GenerateTOTPSecret(username, "Seed")
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to generate TOTP secret", "error", err, "event", "mfa_setup")
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, err, "errors.mfa.setupFailed"))
 		return
 	}
 
 	if storeErr := s.identityMFA.SetTOTPSecret(r.Context(), username, setup.Secret); storeErr != nil {
-		logger.ErrorContext(r.Context(), "Failed to persist TOTP secret", "error", storeErr, "event", "mfa_setup")
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, storeErr, "errors.mfa.setupFailed"))
 		return
 	}
 
@@ -246,15 +243,13 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	username := usernameFromContext(r)
 	if username == "" || !s.identityMFA.Available() {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
 
 	if !mfaAttempts.Allow(username) {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rate_limited")
-		sendErrorResponseWithDetails(w, logger, http.StatusTooManyRequests,
-			ErrCodeRateLimit, localizer.T("errors.api.rateLimitExceeded"), "")
+		writeErr(w, r, localErr(r, apierr.RateLimited, "errors.mfa.tooManyAttempts", "errors.mfa.tooManyAttemptsHint").WithRetryAfter(mfaCodeAttemptWindow))
 		return
 	}
 
@@ -267,8 +262,7 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 	secret, _, getErr := s.identityMFA.GetTOTP(r.Context(), username)
 	if getErr != nil || secret == "" {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "no_secret")
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, localizer.T("errors.mfa.notEnrolled"), "")
+		writeErr(w, r, localErr(r, apierr.Precondition, "errors.mfa.notEnrolled", "errors.mfa.notEnrolledHint"))
 		return
 	}
 
@@ -276,14 +270,12 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 	if err != nil || !valid {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rejected")
-		sendReauthRejected(w, logger, ErrCodeInvalidMFACode, localizer.T("errors.mfa.invalidCode"))
+		sendReauthRejected(w, r, "code", localizer.T("errors.mfa.invalidCode"), localizer.T("errors.mfa.invalidCodeHint"))
 		return
 	}
 
 	if enableErr := s.identityMFA.EnableTOTP(r.Context(), username); enableErr != nil {
-		logger.ErrorContext(r.Context(), "Failed to enable TOTP", "error", enableErr, "event", "mfa_setup")
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, enableErr, "errors.mfa.enableFailed"))
 		return
 	}
 
@@ -316,15 +308,13 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	}
 	username := usernameFromContext(r)
 	if username == "" || !s.identityMFA.Available() {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
 
 	if !mfaAttempts.Allow(username) {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rate_limited")
-		sendErrorResponseWithDetails(w, logger, http.StatusTooManyRequests,
-			ErrCodeRateLimit, localizer.T("errors.api.rateLimitExceeded"), "")
+		writeErr(w, r, localErr(r, apierr.RateLimited, "errors.mfa.tooManyAttempts", "errors.mfa.tooManyAttemptsHint").WithRetryAfter(mfaCodeAttemptWindow))
 		return
 	}
 
@@ -339,28 +329,25 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	}); err != nil {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_password")
-		sendReauthRejected(w, logger, ErrCodePasswordInvalid, localizer.T("errors.auth.invalidCredentials"))
+		sendReauthRejected(w, r, "password", localizer.T("errors.mfa.wrongPassword"), localizer.T("errors.mfa.wrongPasswordHint"))
 		return
 	}
 	secret, enabled, getErr := s.identityMFA.GetTOTP(r.Context(), username)
 	if getErr != nil || !enabled || secret == "" {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "not_enrolled")
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, localizer.T("errors.mfa.notEnrolled"), "")
+		writeErr(w, r, localErr(r, apierr.Precondition, "errors.mfa.notEnrolled", "errors.mfa.notEnrolledHint"))
 		return
 	}
 	valid, err := auth.VerifyTOTP(secret, req.Code)
 	if err != nil || !valid {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_code")
-		sendReauthRejected(w, logger, ErrCodeInvalidMFACode, localizer.T("errors.mfa.invalidCode"))
+		sendReauthRejected(w, r, "code", localizer.T("errors.mfa.invalidCode"), localizer.T("errors.mfa.invalidCodeHint"))
 		return
 	}
 
 	if disableErr := s.identityMFA.DisableTOTP(r.Context(), username); disableErr != nil {
-		logger.ErrorContext(r.Context(), "Failed to disable TOTP", "error", disableErr, "event", "mfa_disable")
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, disableErr, "errors.mfa.disableFailed"))
 		return
 	}
 	recordMFAAuditEvent(r, username, mfaFactorTOTP, mfaStatusDisabled)
@@ -405,37 +392,32 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	username, err := s.authManager().ValidateMFAPendingToken(req.MFAToken)
 	if err != nil {
 		recordMFAAuditEvent(r, "", mfaFactorTOTP, "bad_mfa_token")
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.mfa.invalidToken"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.mfa.invalidToken", "errors.mfa.signInAgainHint"))
 		return
 	}
 
 	if !mfaAttempts.Allow(username) {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rate_limited")
-		sendErrorResponseWithDetails(w, logger, http.StatusTooManyRequests,
-			ErrCodeRateLimit, localizer.T("errors.api.rateLimitExceeded"), "")
+		writeErr(w, r, localErr(r, apierr.RateLimited, "errors.mfa.tooManyAttempts", "errors.mfa.tooManyAttemptsHint").WithRetryAfter(mfaCodeAttemptWindow))
 		return
 	}
 
 	if !s.identityMFA.Available() {
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.mfa.storeUnavailable", "errors.service.notAvailableHint"))
 		return
 	}
 
 	secret, enabled, getErr := s.identityMFA.GetTOTP(r.Context(), username)
 	if getErr != nil || !enabled || secret == "" {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "not_enrolled")
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.mfa.notEnrolled"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.mfa.notEnrolled", "errors.mfa.signInAgainHint"))
 		return
 	}
 	valid, vErr := auth.VerifyTOTP(secret, req.Code)
 	if vErr != nil || !valid {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rejected")
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.mfa.invalidCode"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.mfa.invalidCode", "errors.mfa.invalidCodeHint").WithField("code"))
 		return
 	}
 
@@ -445,9 +427,7 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 
 	accessToken, tokenErr := s.generateAndSetLoginTokens(w, r, username)
 	if tokenErr != nil {
-		logger.ErrorContext(r.Context(), "Failed to generate tokens after MFA", "error", tokenErr)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, tokenErr, "errors.auth.sessionCreateFailed"))
 		return
 	}
 
@@ -471,12 +451,10 @@ type MFAStatusResponse struct {
 // handleMFAStatus returns a compact MFA enrolment summary for the UI.
 func (s *Server) handleMFAStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	username := usernameFromContext(r)
 	if username == "" || !s.identityMFA.Available() {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
 	_, totpEnabled, _ := s.identityMFA.GetTOTP(r.Context(), username)

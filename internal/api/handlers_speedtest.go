@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/speedtest"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -64,28 +66,14 @@ func (s *Server) handleSpeedtest(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if s.speedtestTester() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.health.speedtestNotAvailable"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.health.speedtestNotAvailable"), ""))
 		return
 	}
 
 	// Check if already running
 	status := s.speedtestTester().GetStatus()
 	if status.Running {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusConflict,
-			ErrCodeConflict,
-			localizer.T("errors.health.speedtestInProgress"),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.Conflict, localizer.T("errors.health.speedtestInProgress"), ""))
 		return
 	}
 
@@ -115,14 +103,7 @@ func (s *Server) handleSpeedtestStatus(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if s.speedtestTester() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.health.speedtestNotAvailable"),
-			"",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.health.speedtestNotAvailable"), ""))
 		return
 	}
 

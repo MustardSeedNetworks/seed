@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
@@ -80,9 +82,7 @@ func (s *Server) reportScheduler(
 	r *http.Request,
 ) (*reporting.SchedulerService, bool) {
 	if s.background == nil || s.background.Reporting == nil {
-		sendErrorResponseWithDetails(w, logging.FromContext(r.Context()),
-			http.StatusServiceUnavailable, ErrCodeServiceUnavail,
-			i18n.FromRequest(r).T("errors.reports.unavailable"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, i18n.FromRequest(r).T("errors.reports.unavailable"), ""))
 		return nil, false
 	}
 	return s.background.Reporting.Scheduler(), true
@@ -207,15 +207,12 @@ func (s *Server) sendScheduleError(w http.ResponseWriter, r *http.Request, err e
 
 	switch {
 	case errors.Is(err, reporting.ErrInvalidSchedule):
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, t.T("errors.reports.invalidSchedule"), err.Error())
+		/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, t.T("errors.reports.invalidSchedule"), ""))
 	case errors.Is(err, reporting.ErrScheduleNotFound):
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-			ErrCodeNotFound, t.T("errors.reports.scheduleNotFound"), "")
+		writeErr(w, r, apierr.New(apierr.NotFound, t.T("errors.reports.scheduleNotFound"), ""))
 	default:
 		logger.ErrorContext(r.Context(), "saving report schedule failed",
 			"event", "report.schedule.failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, t.T("errors.reports.scheduleSaveFailed"), "")
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, t.T("errors.reports.scheduleSaveFailed"), ""))
 	}
 }

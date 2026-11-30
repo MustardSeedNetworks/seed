@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/lockout"
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 )
@@ -61,13 +63,7 @@ func (s *Server) hashPassword(ctx context.Context, client, password string) (str
 // writeHashBusy answers a request refused because no hashing slot was free.
 func writeHashBusy(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Retry-After", strconv.Itoa(hashBusyRetry))
-	writeError(
-		w,
-		r,
-		http.StatusTooManyRequests,
-		ErrCodeRateLimit,
-		"Too many password operations in progress; retry shortly",
-	)
+	writeErr(w, r, apierr.New(apierr.RateLimited, "Too many password operations in progress; retry shortly", ""))
 }
 
 // isHashBusy reports whether err is the hashing caps refusing a slot.

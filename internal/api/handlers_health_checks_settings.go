@@ -8,6 +8,8 @@ package api
 import (
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	healthsettings "github.com/MustardSeedNetworks/seed/internal/health/settings"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -16,8 +18,6 @@ import (
 
 // handleHealthChecksSettings handles GET/PUT for health check settings.
 func (s *Server) handleHealthChecksSettings(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	switch r.Method {
 	case http.MethodGet:
@@ -25,14 +25,7 @@ func (s *Server) handleHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 	case http.MethodPut:
 		s.updateHealthChecksSettings(w, r)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		)
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -224,10 +217,7 @@ func (s *Server) getHealthChecksSettings(w http.ResponseWriter, r *http.Request)
 	st, err := s.healthSettings.Get(r.Context())
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to load health-check settings", "error", err)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			i18n.FromRequest(r).T("errors.settings.loadFailed"), "",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.settings.loadFailed"), ""))
 		return
 	}
 
@@ -445,10 +435,7 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 	})
 	if err != nil {
 		logger.ErrorContext(r.Context(), "Failed to save health-checks settings", "error", err)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			localizer.T("errors.settings.saveFailed"), "",
-		)
+		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.settings.saveFailed"), ""))
 		return
 	}
 
