@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.290.0](https://github.com/MustardSeedNetworks/seed/compare/v0.289.2...v0.290.0) (2026-11-30)
+
+
+### Features
+
+* **ui:** regroup the rail and Settings tabs (menu decision 2026-11-30) ([#3943](https://github.com/MustardSeedNetworks/seed/issues/3943)) ([c105bf8](https://github.com/MustardSeedNetworks/seed/commit/c105bf8a787a0d7eac4f2dad8e470f4224a0d9e3)), closes [#3942](https://github.com/MustardSeedNetworks/seed/issues/3942)
+
+
+### Bug Fixes
+
+* **deps:** update dependency lucide-react to v1.78.0 ([#3944](https://github.com/MustardSeedNetworks/seed/issues/3944)) ([80e3394](https://github.com/MustardSeedNetworks/seed/commit/80e3394e9a4ab1b15a386a05e1212404d9e6254e))
+
 ## [0.289.2](https://github.com/MustardSeedNetworks/seed/compare/v0.289.1...v0.289.2) (2026-11-30)
 
 
