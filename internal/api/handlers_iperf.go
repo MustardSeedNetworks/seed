@@ -185,8 +185,8 @@ func (s *Server) handleIperfClient(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := validateIperfClientRequest(&req); err != nil {
-		logger.WarnContext(r.Context(), "iPerf validation failed", "error", err)
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.health.iperfValidationFailed"), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.health.iperfValidationFailed"),
+			localizer.TWithData("errors.health.iperfValidationHint", map[string]any{"reason": err.Error()})).WithCause(err))
 		return
 	}
 
@@ -285,18 +285,16 @@ func (s *Server) handleIperfServer(w http.ResponseWriter, r *http.Request) {
 			port = 5201
 		}
 		if err := s.iperfManager().StartServer(port); err != nil {
-			logger.ErrorContext(r.Context(), "Failed to start iPerf server", "error", err)
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.health.iperfServerStartFailed"), ""))
+			writeErr(w, r, osErr(r, err, "errors.health.iperfServerStartFailed"))
 			return
 		}
 	case "stop":
 		if err := s.iperfManager().StopServer(); err != nil {
-			logger.ErrorContext(r.Context(), "Failed to stop iPerf server", "error", err)
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.health.iperfServerStopFailed"), ""))
+			writeErr(w, r, osErr(r, err, "errors.health.iperfServerStopFailed"))
 			return
 		}
 	default:
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.api.invalidAction"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.api.invalidAction", "errors.api.invalidActionHint").WithField("action"))
 		return
 	}
 
@@ -314,10 +312,9 @@ func (s *Server) handleIperfServerStatus(w http.ResponseWriter, r *http.Request)
 // handleIperfSuggestions returns discovered devices that respond on the iperf port.
 func (s *Server) handleIperfSuggestions(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if s.deviceDiscovery() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.discovery.managerUnavailable"), ""))
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.discovery.managerUnavailable", "errors.service.notAvailableHint"))
 		return
 	}
 

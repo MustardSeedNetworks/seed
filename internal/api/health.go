@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/health/monitoring"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -35,10 +33,10 @@ func (s *Server) handleHealthCheckAnomalies(w http.ResponseWriter, r *http.Reque
 	result, err := s.healthMonitoring.Anomalies(r.Context(), r.URL.Query().Get("endpoint"))
 	switch {
 	case errors.Is(err, monitoring.ErrUnavailable):
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Anomaly detection service not available", ""))
+		writeErr(w, r, errDBNotOpen("The health-check anomaly store is not open, so anomalies cannot be read."))
 		return
 	case err != nil:
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to read anomalies", ""))
+		writeErr(w, r, internalErrMsg(r, err, "The health-check anomalies could not be read from the database."))
 		return
 	}
 

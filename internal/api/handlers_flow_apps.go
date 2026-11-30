@@ -76,7 +76,8 @@ func (s *Server) handleAppSignatures(w http.ResponseWriter, r *http.Request) {
 		}
 		table, err := appid.New(req.Signatures)
 		if err != nil {
-			/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.flows.invalidSignatures"), ""))
+			writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.flows.invalidSignatures"),
+				localizer.TWithData("errors.api.reasonHint", map[string]any{"reason": err.Error()})).WithField("signatures"))
 			return
 		}
 		if setErr := s.flows.SetAppSignatures(r.Context(), table); setErr != nil {
@@ -108,7 +109,5 @@ func (s *Server) handleAppSignatures(w http.ResponseWriter, r *http.Request) {
 }
 
 func appSignaturesFailed(w http.ResponseWriter, r *http.Request, err error) {
-	logger := logging.FromContext(r.Context())
-	logger.ErrorContext(r.Context(), "Failed to access application signatures", "error", err)
-	/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.flows.signaturesFailed"), ""))
+	writeErr(w, r, internalErr(r, err, "errors.flows.signaturesFailed"))
 }

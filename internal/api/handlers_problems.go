@@ -84,8 +84,7 @@ func (s *Server) handleProblemScan(w http.ResponseWriter, r *http.Request) {
 			writeProblemsUnavailable(w, r)
 			return
 		}
-		logger.ErrorContext(r.Context(), "Problem scan failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Problem scan failed: "+err.Error(), ""))
+		writeErr(w, r, internalErrMsg(r, err, "The problem scan failed"))
 		return
 	}
 

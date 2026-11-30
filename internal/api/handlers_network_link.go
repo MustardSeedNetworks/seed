@@ -126,28 +126,26 @@ func addPhyInfo(resp *LinkResponse, iface string) {
 // handleLink returns link status for the specified or current interface.
 // Accepts optional query parameter: ?interface=eth0.
 func (s *Server) handleLink(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 
 	if s.netManager() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
+		writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
 			"errors.service.notAvailable",
 			map[string]any{"service": "Network manager"},
-		), ""))
+		), localizer.T("errors.network.serviceNotAvailableHint")))
 		return
 	}
 
 	if err := s.netManager().RefreshInterfaces(); err != nil {
-		logger.ErrorContext(r.Context(), "Failed to refresh interfaces", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.refreshFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.network.refreshFailed"))
 		return
 	}
 
 	currentIface := s.getInterfaceFromRequest(r)
 	ifaceInfo, err := s.netManager().GetInterface(currentIface)
 	if err != nil {
-		logger.WarnContext(r.Context(), "Interface not found", "error", err, "interface", currentIface)
-		writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.network.interfaceNotFound"), ""))
+		writeErr(w, r, localErr(r, apierr.InterfaceNotFound, "errors.network.interfaceNotFound",
+			"errors.network.interfaceNotFoundHint").WithField("interface").WithCause(err))
 		return
 	}
 

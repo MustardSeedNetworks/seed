@@ -41,11 +41,11 @@ func (s *Server) handleDuplicateProfile(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		switch {
 		case errors.Is(err, catalog.ErrNotFound):
-			writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.profile.notFound"), "")) // fixes #694
+			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint")) // fixes #694
 		case errors.Is(err, catalog.ErrNameExists):
-			writeErr(w, r, apierr.New(apierr.Conflict, localizer.T("errors.profile.nameExists"), "")) // fixes #694
+			writeErr(w, r, localErr(r, apierr.Conflict, "errors.profile.nameExists", "errors.profile.nameExistsHint").WithField("name")) // fixes #694
 		default:
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.duplicateFailed"), "")) // fixes #694, #H7
+			writeErr(w, r, internalErr(r, err, "errors.profile.duplicateFailed")) // fixes #694, #H7
 		}
 		return
 	}
@@ -59,7 +59,7 @@ func (s *Server) handleImportProfiles(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if !s.profiles.Available() {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.profile.dbNotAvailable"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint")) // fixes #694
 		return
 	}
 
@@ -96,17 +96,15 @@ func (s *Server) handleImportProfiles(w http.ResponseWriter, r *http.Request) {
 // handleExportProfiles exports all profiles to JSON.
 func (s *Server) handleExportProfiles(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if !s.profiles.Available() {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.profile.dbNotAvailable"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint")) // fixes #694
 		return
 	}
 
 	profiles, err := s.profiles.List(r.Context())
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to list profiles", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.listFailed"), "")) // fixes #694, #H7
+		writeErr(w, r, internalErr(r, err, "errors.profile.listFailed")) // fixes #694, #H7
 		return
 	}
 

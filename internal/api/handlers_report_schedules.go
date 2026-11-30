@@ -82,7 +82,7 @@ func (s *Server) reportScheduler(
 	r *http.Request,
 ) (*reporting.SchedulerService, bool) {
 	if s.background == nil || s.background.Reporting == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, i18n.FromRequest(r).T("errors.reports.unavailable"), ""))
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.reports.unavailable", "errors.service.notAvailableHint"))
 		return nil, false
 	}
 	return s.background.Reporting.Scheduler(), true
@@ -202,17 +202,15 @@ func (req *ReportScheduleRequest) toScheduledReport(id string) *reporting.Schedu
 // error carries its reason in details: it is our own text naming the field,
 // and the editor needs it to say what to fix.
 func (s *Server) sendScheduleError(w http.ResponseWriter, r *http.Request, err error) {
-	logger := logging.FromContext(r.Context())
 	t := i18n.FromRequest(r)
 
 	switch {
 	case errors.Is(err, reporting.ErrInvalidSchedule):
-		/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, t.T("errors.reports.invalidSchedule"), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, t.T("errors.reports.invalidSchedule"),
+			t.TWithData("errors.api.reasonHint", map[string]any{"reason": err.Error()})))
 	case errors.Is(err, reporting.ErrScheduleNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, t.T("errors.reports.scheduleNotFound"), ""))
+		writeErr(w, r, localErr(r, apierr.NotFound, "errors.reports.scheduleNotFound", "errors.reports.scheduleNotFoundHint"))
 	default:
-		logger.ErrorContext(r.Context(), "saving report schedule failed",
-			"event", "report.schedule.failed", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, t.T("errors.reports.scheduleSaveFailed"), ""))
+		writeErr(w, r, internalErr(r, err, "errors.reports.scheduleSaveFailed"))
 	}
 }

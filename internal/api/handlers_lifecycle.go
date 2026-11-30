@@ -15,7 +15,6 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/lifecycle"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -133,16 +132,19 @@ func (s *Server) handleLifecycleEoX(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodySizeEoXImport))
 		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "Request body too large", ""))
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "The EoX response is too large to import",
+				"Download the EoX response for fewer products and import it again."))
 			return
 		}
 		if err != nil {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "Invalid request body", ""))
+			writeErr(w, r, apierr.Wrap(err, apierr.InvalidInput, "The EoX response could not be read from the request",
+				"Send the file as the request body and retry; the upload was probably interrupted."))
 			return
 		}
 		table, err := lifecycle.ParseCiscoEoX(data)
 		if err != nil {
-			/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, "Not a usable Cisco EoX response", ""))
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "Not a usable Cisco EoX response",
+				"The file was rejected: "+err.Error()+". Upload the response exactly as the Cisco EoX API returned it."))
 			return
 		}
 		if setErr := s.lifecycleEoX.SetEoX(r.Context(), table); setErr != nil {
@@ -180,7 +182,8 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 			ClearClientSecret: in.ClearClientSecret,
 		})
 		if errors.Is(err, lifecycle.ErrInvalidFeed) {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "The hardware lifecycle feed settings were not accepted",
+				err.Error()+". Correct the setting and resend."))
 			return
 		}
 		if err != nil {
@@ -314,7 +317,5 @@ func lifecycleDevices(
 }
 
 func lifecycleFailed(w http.ResponseWriter, r *http.Request, err error) {
-	logger := logging.FromContext(r.Context())
-	logger.ErrorContext(r.Context(), "Failed to access EoX data", "error", err)
-	/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.settings.saveFailed"), ""))
+	writeErr(w, r, internalErrMsg(r, err, "The hardware lifecycle data could not be read or saved"))
 }

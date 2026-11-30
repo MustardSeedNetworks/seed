@@ -72,8 +72,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 
 	data, err := s.exportService.Build(r.Context(), s.getInterfaceFromRequest(r), version.GetVersion())
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to refresh interfaces", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to refresh interfaces", ""))
+		writeErr(w, r, osErrMsg(r, err, "The network interfaces could not be read to build the export."))
 		return
 	}
 
@@ -102,7 +101,8 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	// stamps the validated identity on the request context.
 
 	if s.logPath == "" {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Log path not configured", "")) // fixes #694, #699
+		writeErr(w, r, apierr.New(apierr.Unavailable, "The daemon was started without a log file, so there is no log to read.",
+			"Restart the service; the startup output names the log file it writes. If this repeats, set `logging.file` in the configuration."))
 		return
 	}
 
@@ -120,8 +120,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	const maxBytes int64 = 500 * 1024 // limit read size to 500KB
 	lines, err := readLastLines(s.logPath, maxBytes, maxLines)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to read log file", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to read log file", ""))
+		writeErr(w, r, osErrMsg(r, err, "The log file could not be read."))
 		return
 	}
 
@@ -172,8 +171,7 @@ func (s *Server) handleSystemHealth(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	health, err := s.health.Health()
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to get system health", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to get system health. Check server logs for details.", ""))
+		writeErr(w, r, osErrMsg(r, err, "The host's resource usage could not be read."))
 		return
 	}
 

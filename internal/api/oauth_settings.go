@@ -121,13 +121,12 @@ func (s *Server) handleSSOUpdate(w http.ResponseWriter, r *http.Request) {
 	s.config.Unlock()
 
 	if !found {
-		writeErr(w, r, apierr.New(apierr.NotFound, "Provider not found", ""))
+		writeErr(w, r, apierr.New(apierr.NotFound, "Provider not found", "Name a provider listed under Settings > Single sign-on."))
 		return
 	}
 
 	if err := s.config.Save(s.configPath); err != nil {
-		logger.ErrorContext(r.Context(), "Failed to save SSO config", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "Failed to save configuration", ""))
+		writeErr(w, r, osErrMsg(r, err, "The single sign-on settings could not be saved to the configuration file"))
 		return
 	}
 

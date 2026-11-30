@@ -9,7 +9,6 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -98,7 +97,6 @@ func buildDNSResponse(result *dns.TestResult, iface string) DNSResponse {
 // handleDNS performs DNS testing and returns results.
 func (s *Server) handleDNS(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if r.Method != http.MethodGet {
 		writeMethodNotAllowed(w, r)
@@ -106,7 +104,7 @@ func (s *Server) handleDNS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if s.dnsTester() == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.health.dnsNotAvailable"), ""))
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.health.dnsNotAvailable", "errors.service.notAvailableHint"))
 		return
 	}
 

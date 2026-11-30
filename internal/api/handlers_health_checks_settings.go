@@ -8,8 +8,6 @@ package api
 import (
 	"net/http"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	healthsettings "github.com/MustardSeedNetworks/seed/internal/health/settings"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -216,8 +214,7 @@ func (s *Server) getHealthChecksSettings(w http.ResponseWriter, r *http.Request)
 
 	st, err := s.healthSettings.Get(r.Context())
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to load health-check settings", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.settings.loadFailed"), ""))
+		writeErr(w, r, internalErr(r, err, "errors.settings.loadFailed"))
 		return
 	}
 
@@ -434,8 +431,7 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 		IperfAutoRunOnLink:     req.Iperf.AutoRunOnLink,
 	})
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to save health-checks settings", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.settings.saveFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
 

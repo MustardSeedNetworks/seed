@@ -85,7 +85,7 @@ func (s *Server) profileStoreAvailable(w http.ResponseWriter, r *http.Request) b
 	if s.profiles.Available() {
 		return true
 	}
-	/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, i18n.FromRequest(r).T("errors.profile.dbNotAvailable"), "")) // fixes #694
+	writeErr(w, r, localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint"))
 	return false
 }
 
@@ -147,7 +147,7 @@ func (s *Server) handleUpdateProfileSettings(w http.ResponseWriter, r *http.Requ
 
 	merged, err := mergeProfileSettings(current.ConfigJSON, settings)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.profile.invalidConfig"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.profile.invalidConfig", "errors.profile.invalidConfigHint").WithField("config").WithCause(err))
 		return
 	}
 
@@ -193,40 +193,36 @@ func mergeProfileSettings(configJSON string, settings json.RawMessage) (string, 
 
 // sendProfileLookupError maps a Get failure onto a response.
 func (s *Server) sendProfileLookupError(w http.ResponseWriter, r *http.Request, err error) {
-	localizer := i18n.FromRequest(r)
 
 	if errors.Is(err, catalog.ErrNotFound) {
-		writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.profile.notFound"), ""))
+		writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
 		return
 	}
-	/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.getFailed"), ""))
+	writeErr(w, r, internalErr(r, err, "errors.profile.getFailed"))
 }
 
 // sendProfileUpdateError maps an Update failure onto a response.
 func (s *Server) sendProfileUpdateError(w http.ResponseWriter, r *http.Request, err error) {
-	localizer := i18n.FromRequest(r)
 
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.profile.notFound"), ""))
+		writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
 	case errors.Is(err, catalog.ErrNameExists):
-		writeErr(w, r, apierr.New(apierr.Conflict, localizer.T("errors.profile.nameExists"), ""))
+		writeErr(w, r, localErr(r, apierr.Conflict, "errors.profile.nameExists", "errors.profile.nameExistsHint"))
 	case errors.Is(err, catalog.ErrConflict):
-		writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.conflict"), ""))
+		writeErr(w, r, localErr(r, apierr.Precondition, "errors.profile.conflict", "errors.profile.conflictHint"))
 	default:
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.updateFailed"), ""))
+		writeErr(w, r, internalErr(r, err, "errors.profile.updateFailed"))
 	}
 }
 
 // handleListProfiles returns all profiles.
 func (s *Server) handleListProfiles(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	profiles, err := s.profiles.List(r.Context())
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to list profiles", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.listFailed"), "")) // fixes #694, #H7
+		writeErr(w, r, internalErr(r, err, "errors.profile.listFailed"))
 		return
 	}
 
@@ -261,7 +257,7 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 	// Preserve the pre-strangle ordering: empty-name 400 fires before the
 	// multi_interface gate so the message is stable for an empty over-cap body.
 	if req.Name == "" {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.profile.nameRequired"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.profile.nameRequired", "errors.profile.nameRequiredHint").WithField("name"))
 		return
 	}
 
@@ -280,12 +276,11 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, catalog.ErrNameRequired):
-			writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.profile.nameRequired"), ""))
+			writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.profile.nameRequired", "errors.profile.nameRequiredHint").WithField("name"))
 		case errors.Is(err, catalog.ErrNameExists):
-			writeErr(w, r, apierr.New(apierr.Conflict, localizer.T("errors.profile.nameExists"), "")) // fixes #694
+			writeErr(w, r, localErr(r, apierr.Conflict, "errors.profile.nameExists", "errors.profile.nameExistsHint"))
 		default:
-			logger.ErrorContext(r.Context(), "Failed to create profile", "error", err, "profile_name", req.Name)
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.createFailed"), "")) // fixes #694, #H7
+			writeErr(w, r, internalErr(r, err, "errors.profile.createFailed"))
 		}
 		return
 	}
@@ -296,15 +291,14 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 // handleGetProfile returns a single profile by ID.
 func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request, id string) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	profile, err := s.profiles.Get(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, catalog.ErrNotFound) {
-			writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.profile.notFound"), "")) // fixes #694
+			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
 			return
 		}
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.getFailed"), "")) // fixes #694, #H7
+		writeErr(w, r, internalErr(r, err, "errors.profile.getFailed"))
 		return
 	}
 
@@ -345,13 +339,13 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, id 
 	if err != nil {
 		switch {
 		case errors.Is(err, catalog.ErrNotFound):
-			writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.profile.notFound"), "")) // fixes #694
+			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
 		case errors.Is(err, catalog.ErrNameExists):
-			writeErr(w, r, apierr.New(apierr.Conflict, localizer.T("errors.profile.nameExists"), "")) // fixes #694
+			writeErr(w, r, localErr(r, apierr.Conflict, "errors.profile.nameExists", "errors.profile.nameExistsHint"))
 		case errors.Is(err, catalog.ErrConflict):
-			writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.conflict"), ""))
+			writeErr(w, r, localErr(r, apierr.Precondition, "errors.profile.conflict", "errors.profile.conflictHint"))
 		default:
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.updateFailed"), "")) // fixes #694, #H7
+			writeErr(w, r, internalErr(r, err, "errors.profile.updateFailed"))
 		}
 		return
 	}
@@ -382,7 +376,6 @@ func parseIfMatch(r *http.Request) string {
 // handleDeleteProfile deletes a profile.
 func (s *Server) handleDeleteProfile(w http.ResponseWriter, r *http.Request, id string) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	err := s.profiles.Delete(r.Context(), id)
 	switch {
@@ -392,23 +385,22 @@ func (s *Server) handleDeleteProfile(w http.ResponseWriter, r *http.Request, id 
 			Message: "Profile deleted successfully",
 		})
 	case errors.Is(err, catalog.ErrNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.profile.notFound"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
 	case errors.Is(err, catalog.ErrDeleteDefault):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.profile.cannotDeleteDefault"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Precondition, "errors.profile.cannotDeleteDefault", "errors.profile.cannotDeleteDefaultHint"))
 	case errors.Is(err, catalog.ErrDeleteActive):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.profile.cannotDeleteActive"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Precondition, "errors.profile.cannotDeleteActive", "errors.profile.cannotDeleteActiveHint"))
 	default:
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.deleteFailed"), "")) // fixes #694, #H7
+		writeErr(w, r, internalErr(r, err, "errors.profile.deleteFailed"))
 	}
 }
 
 // handleActiveProfile returns the currently active profile.
 func (s *Server) handleActiveProfile(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if !s.profiles.Available() {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.profile.dbNotAvailable"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint"))
 		return
 	}
 
@@ -416,15 +408,15 @@ func (s *Server) handleActiveProfile(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, catalog.ErrNoActiveOrDefault):
-			writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.profile.noActiveOrDefault"), "")) // fixes #694
+			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.noActiveOrDefault", "errors.profile.noActiveOrDefaultHint"))
 		case errors.Is(err, catalog.ErrActiveNotFound):
-			writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.profile.activeNotFound"), "")) // fixes #694
+			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.activeNotFound", "errors.profile.activeNotFoundHint"))
 		case errors.Is(err, catalog.ErrDefaultLookup):
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.getDefaultFailed"), "")) // fixes #694, #H7
+			writeErr(w, r, internalErr(r, err, "errors.profile.getDefaultFailed"))
 		case errors.Is(err, catalog.ErrActiveLookup):
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.getActiveFailed"), "")) // fixes #694, #H7
+			writeErr(w, r, internalErr(r, err, "errors.profile.getActiveFailed"))
 		default:
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.getFailed"), "")) // fixes #694, #H7
+			writeErr(w, r, internalErr(r, err, "errors.profile.getFailed"))
 		}
 		return
 	}
@@ -439,7 +431,7 @@ func (s *Server) handleSetActiveProfile(w http.ResponseWriter, r *http.Request) 
 	localizer := i18n.FromRequest(r)
 
 	if !s.profiles.Available() {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.profile.dbNotAvailable"), ""))
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint"))
 		return
 	}
 
@@ -456,14 +448,13 @@ func (s *Server) handleSetActiveProfile(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		switch {
 		case errors.Is(err, catalog.ErrIDRequired):
-			writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.profile.idRequired"), "")) // fixes #694
+			writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.profile.idRequired", "errors.profile.idRequiredHint").WithField("profileId"))
 		case errors.Is(err, catalog.ErrNotFound):
-			writeErr(w, r, apierr.New(apierr.NotFound, localizer.T("errors.profile.notFound"), "")) // fixes #694
+			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
 		case errors.Is(err, catalog.ErrConfigApply):
-			logger.ErrorContext(r.Context(), "Failed to save config after profile switch", "error", err)
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToSave"), ""))
+			writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 		default:
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.profile.setActiveFailed"), "")) // fixes #694, #H7
+			writeErr(w, r, internalErr(r, err, "errors.profile.setActiveFailed"))
 		}
 		return
 	}

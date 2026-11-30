@@ -77,21 +77,24 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "invalid JSON body: "+err.Error(), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The request body is not valid JSON for an SNMP walk.",
+			err.Error()+". Correct it and resend."))
 		return
 	}
 	limit, err := walkLimit(req.Limit)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
+		writeErr(w, r, apierr.Invalid("limit", "The walk limit is out of range.", err.Error()+". Correct it and resend."))
 		return
 	}
 	if s.mibDB == nil || s.snmpBrowser == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "SNMP browsing is not available: no MIB database or credential keyring", ""))
+		writeErr(w, r, apierr.New(apierr.Unavailable, "SNMP browsing is not available: the MIB database or the credential keyring is not loaded.",
+			"The service log from startup names why; fix it, then restart the service."))
 		return
 	}
 	root, err := s.mibDB.ResolveOIDName(strings.TrimSpace(req.OID))
 	if err != nil || !numericOID.MatchString(root) {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "'oid' must be a numeric OID or a known MIB object name", ""))
+		writeErr(w, r, apierr.Invalid("oid", "The OID to walk is not a numeric OID or a known MIB object name.",
+			"Send a dotted OID such as `1.3.6.1.2.1.2.2` or a loaded MIB name such as `ifTable`."))
 		return
 	}
 	target, err := s.pollingTargets.Get(r.Context(), clientID, r.PathValue("targetId"))
@@ -105,15 +108,16 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 	vbs, truncated, err := s.snmpBrowser.Walk(ctx, target, root, limit)
 	switch {
 	case errors.Is(err, snmppoller.ErrCredentialsUnresolved):
-		writeErr(w, r, apierr.New(apierr.Conflict, err.Error(), ""))
+		writeErr(w, r, apierr.New(apierr.Precondition, "The polling target has no usable SNMP credentials, so it was not walked.",
+			"Add or re-enter the target's SNMP credentials in `Settings > Polling`, then retry.").WithCause(err))
 		return
 	case err != nil:
 		logger.WarnContext(r.Context(), "snmp walk failed",
 			"target_id", target.ID,
 			"oid", singleLogLine(root),
-			"error", singleLogLine(err.Error()),
 		)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unreachable, err.Error(), ""))
+		writeErr(w, r, apierr.Wrap(err, apierr.Unreachable, "The SNMP walk of the polling target failed: the device did not answer or refused the request.",
+			"Check the target's address, SNMP version and credentials, and that UDP 161 is reachable from seed, then retry."))
 		return
 	}
 
@@ -125,8 +129,7 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 		case lookupErr == nil:
 			row.Name, row.Instance = entry.Name, instance
 		case !errors.Is(lookupErr, mibdb.ErrNotFound):
-			logger.ErrorContext(r.Context(), "mib lookup failed", "error", lookupErr)
-			/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, "MIB lookup failed", ""))
+			writeErr(w, r, internalErrMsg(r, lookupErr, "The walk returned rows but a MIB name lookup failed."))
 			return
 		}
 		rows = append(rows, row)

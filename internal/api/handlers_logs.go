@@ -122,7 +122,7 @@ func (s *Server) handleClientLogs(w http.ResponseWriter, r *http.Request) {
 
 	broadcaster := logging.GetBroadcaster()
 	if broadcaster == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.logs.notInitialized"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.logs.notInitialized", "errors.service.notAvailableHint"))
 		return
 	}
 
@@ -190,15 +190,13 @@ func parseLogQueryParams(r *http.Request) logquery.Params {
 // memory buffer fallback" decision and filtering/pagination.
 func (s *Server) handleLogsQuery(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	params := parseLogQueryParams(r)
 
 	res, err := s.logQuery.Query(r.Context(), params)
 	if err != nil {
 		// The only error is ErrNoSource (neither store nor buffer available).
-		/* APIERR-REVIEW */
-		writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.logs.notInitialized"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.logs.notInitialized", "errors.service.notAvailableHint"))
 		return
 	}
 
@@ -214,11 +212,10 @@ func (s *Server) handleLogsQuery(w http.ResponseWriter, r *http.Request) {
 // GET /api/logs/stats (fixes #703).
 func (s *Server) handleLogsStats(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	broadcaster := logging.GetBroadcaster()
 	if broadcaster == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.logs.notInitialized"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.logs.notInitialized", "errors.service.notAvailableHint"))
 		return
 	}
 
@@ -262,11 +259,10 @@ func (s *Server) handleLogsStats(w http.ResponseWriter, r *http.Request) {
 // GET /api/logs/recent?limit=100 (fixes #703).
 func (s *Server) handleLogsRecent(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	broadcaster := logging.GetBroadcaster()
 	if broadcaster == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, localizer.T("errors.logs.notInitialized"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.logs.notInitialized", "errors.service.notAvailableHint"))
 		return
 	}
 

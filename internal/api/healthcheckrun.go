@@ -17,10 +17,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-
 	"github.com/MustardSeedNetworks/seed/internal/config"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 	"github.com/MustardSeedNetworks/seed/internal/probe/checkers"
@@ -248,7 +245,6 @@ type runProbeResult struct {
 // raises and clears the same anomalies a scheduled run would (ADR-0025 §1).
 func (s *Server) handleHealthChecks(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if r.Method != http.MethodGet {
 		writeMethodNotAllowed(w, r)
@@ -257,8 +253,7 @@ func (s *Server) handleHealthChecks(w http.ResponseWriter, r *http.Request) {
 
 	probes, err := s.healthCheckProbes(r.Context())
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to load health-check probes", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.settings.loadFailed"), ""))
+		writeErr(w, r, internalErr(r, err, "errors.settings.loadFailed"))
 		return
 	}
 

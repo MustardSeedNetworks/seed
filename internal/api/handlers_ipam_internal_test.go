@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
@@ -126,12 +127,14 @@ func TestDHCPScopeExhaustionAlerts(t *testing.T) {
 		)
 		return w
 	}
-	require.Equal(t, http.StatusBadRequest,
-		scopes(http.MethodPost, "", `{"start":"10.44.20.109","end":"10.44.20.100"}`).Code)
+	requireToolsErr(t, scopes(http.MethodPost, "", `{"start":"10.44.20.109","end":"10.44.20.100"}`),
+		toolsErrCase{"reversed scope", http.StatusBadRequest, apierr.InvalidInput, "", "IPv4"})
 	require.Equal(t, http.StatusOK,
 		scopes(http.MethodPost, "", `{"name":"Lobby","start":"10.44.20.100","end":"10.44.20.109"}`).Code)
-	require.Equal(t, http.StatusConflict,
-		scopes(http.MethodPost, "", `{"start":"10.44.20.109","end":"10.44.20.120"}`).Code)
+	requireToolsErr(t, scopes(http.MethodPost, "", `{"start":"10.44.20.109","end":"10.44.20.120"}`),
+		toolsErrCase{"overlap", http.StatusConflict, apierr.Conflict, "", "overlaps"})
+	requireToolsErr(t, scopes(http.MethodDelete, "?start=10.9.9.9", ""),
+		toolsErrCase{"unknown scope", http.StatusNotFound, apierr.NotFound, "start", ""})
 
 	devices := make([]*discovery.DiscoveredDevice, 0, 10)
 	for host := 100; host <= 108; host++ {

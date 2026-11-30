@@ -18,7 +18,6 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/capabilities"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 )
@@ -35,7 +34,6 @@ type DriverStatsResponse struct {
 // handleDriverStats serves GET /api/v1/telemetry/interface/driver-stats.
 func (s *Server) handleDriverStats(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if !s.requirePlatform(w, r, capabilities.DriverStatistics) {
 		return
@@ -60,17 +58,15 @@ func (s *Server) handleDriverStats(w http.ResponseWriter, r *http.Request) {
 	// exactly what this guards against.
 	iface, err := net.InterfaceByName(name)
 	if err != nil {
-		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.network.invalidInterface"), ""))
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.network.invalidInterface",
+			"errors.network.invalidInterfaceHint").WithField("interface").WithCause(err))
 
 		return
 	}
 
 	raw, err := netif.DriverStats(iface.Name)
 	if err != nil {
-		logger.WarnContext(r.Context(), "Failed to read driver statistics",
-			"interface", iface.Name, "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.network.driverStatsFailed"), ""))
+		writeErr(w, r, osErr(r, err, "errors.network.driverStatsFailed"))
 
 		return
 	}

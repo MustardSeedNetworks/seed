@@ -125,7 +125,7 @@ func (s *Server) callerClient(w http.ResponseWriter, r *http.Request) (string, b
 			"Request carries no client claim",
 			"event", "auth.unauthorized",
 		)
-		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", ""))
+		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", "Sign in again, then retry."))
 		return "", false
 	}
 	return clientID, true
@@ -139,7 +139,6 @@ func (s *Server) listPollingTargets(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := s.pollingTargets.ListAll(r.Context(), clientID)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "list polling_targets failed", "error", err)
 		writePollingError(w, r, err, "Failed to list polling targets")
 		return
 	}
@@ -157,7 +156,6 @@ func (s *Server) getPollingTarget(w http.ResponseWriter, r *http.Request, id str
 	}
 	target, err := s.pollingTargets.Get(r.Context(), clientID, id)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "get polling_target failed", "id", id, "error", err)
 		writePollingError(w, r, err, "Failed to load target")
 		return
 	}
@@ -172,7 +170,7 @@ func (s *Server) createPollingTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	in, err := decodePollingTargetInput(r)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The polling target is not valid: "+err.Error(), "Correct the target and resend it."))
 		return
 	}
 	if feature, unlicensed := s.unlicensedCollectorFeature(in.CollectorChain); unlicensed {
@@ -185,7 +183,6 @@ func (s *Server) createPollingTarget(w http.ResponseWriter, r *http.Request) {
 			s.sendFeatureGate(w, r, "estate_polling")
 			return
 		}
-		logger.ErrorContext(r.Context(), "create polling_target failed", "error", createErr)
 		writePollingError(w, r, createErr, "Failed to create target")
 		return
 	}
@@ -202,7 +199,7 @@ func (s *Server) updatePollingTarget(w http.ResponseWriter, r *http.Request, id 
 	}
 	in, err := decodePollingTargetInput(r)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, err.Error(), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The polling target is not valid: "+err.Error(), "Correct the target and resend it."))
 		return
 	}
 	if feature, unlicensed := s.unlicensedCollectorFeature(in.CollectorChain); unlicensed {
@@ -211,7 +208,6 @@ func (s *Server) updatePollingTarget(w http.ResponseWriter, r *http.Request, id 
 	}
 	current, updErr := s.pollingTargets.Update(r.Context(), clientID, inputToTarget(in, id, clientID))
 	if updErr != nil {
-		logger.ErrorContext(r.Context(), "update polling_target failed", "id", id, "error", updErr)
 		writePollingError(w, r, updErr, "Failed to update target")
 		return
 	}
@@ -220,13 +216,11 @@ func (s *Server) updatePollingTarget(w http.ResponseWriter, r *http.Request, id 
 }
 
 func (s *Server) deletePollingTarget(w http.ResponseWriter, r *http.Request, id string) {
-	logger := logging.FromContext(r.Context())
 	clientID, ok := s.callerClient(w, r)
 	if !ok {
 		return
 	}
 	if err := s.pollingTargets.Delete(r.Context(), clientID, id); err != nil {
-		logger.ErrorContext(r.Context(), "delete polling_target failed", "id", id, "error", err)
 		writePollingError(w, r, err, "Failed to delete target")
 		return
 	}
@@ -255,22 +249,31 @@ func (s *Server) handlePollingTargetPoll(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if s.snmpPoller == nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, snmppoller.ErrNotRunning.Error(), ""))
+		writeErr(w, r, pollerNotRunningErr(nil))
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), pollNowTimeout)
 	defer cancel()
 	if pollErr := s.snmpPoller.PollNow(ctx, target); pollErr != nil {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, pollErr.Error(), ""))
+		if errors.Is(pollErr, snmppoller.ErrNotRunning) {
+			writeErr(w, r, pollerNotRunningErr(pollErr))
+			return
+		}
+		writeErr(w, r, apierr.Wrap(pollErr, apierr.Unreachable, "The target did not answer the poll.",
+			"Check the address, SNMP version and credentials on the target, and that the device is reachable from this host."))
 		return
 	}
 	polled, err := s.pollingTargets.Get(r.Context(), clientID, id)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "re-read polling_target after poll failed", "id", id, "error", err)
 		writePollingError(w, r, err, "Failed to load target")
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, encodePollingTarget(polled))
+}
+
+func pollerNotRunningErr(cause error) *apierr.Error {
+	return apierr.Wrap(cause, apierr.Unavailable, "The SNMP poller is not running, so the target cannot be polled now.",
+		"The service log from startup names why; fix it, then restart the service.")
 }
 
 // writePollingError maps a polling-targets use-case error to its HTTP status: the
@@ -280,13 +283,13 @@ func writePollingError(w http.ResponseWriter, r *http.Request, err error, generi
 	var ve targets.ValidationError
 	switch {
 	case errors.Is(err, targets.ErrUnavailable):
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Database not initialized", ""))
+		writeErr(w, r, errDBNotOpen("Polling targets are unavailable: the database is not open"))
 	case errors.Is(err, targets.ErrNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, "Target not found", ""))
+		writeErr(w, r, apierr.New(apierr.NotFound, "Target not found", "Check the id against the polling targets list; the target may have been deleted."))
 	case errors.As(err, &ve):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, ve.Msg, ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The polling target is not valid: "+ve.Msg, "Correct the target and resend it."))
 	default:
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, genericMsg, ""))
+		writeErr(w, r, internalErrMsg(r, err, genericMsg))
 	}
 }
 

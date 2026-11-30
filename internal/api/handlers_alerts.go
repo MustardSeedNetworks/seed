@@ -93,7 +93,7 @@ func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 
 	opts, parseErr := parseAlertListOptions(r)
 	if parseErr != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, parseErr.Error(), ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The alert list filter is not valid: "+parseErr.Error(), "Correct the query parameter and resend."))
 		return
 	}
 	alerts, err := s.alertInbox.List(r.Context(), opts)
@@ -151,7 +151,7 @@ func (s *Server) handleAlertResolve(w http.ResponseWriter, r *http.Request) {
 func alertIDFromPath(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("alertId"), 10, 64)
 	if err != nil || id <= 0 {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Alert id must be a positive integer", ""))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "Alert id must be a positive integer", "Use the id of an alert from the alert list.").WithField("alertId"))
 		return 0, false
 	}
 	return id, true
@@ -161,10 +161,10 @@ func alertIDFromPath(w http.ResponseWriter, r *http.Request) (int64, bool) {
 // → 503 (the prior "Database not initialized"), anything else → 500 with genericMsg.
 func writeAlertError(w http.ResponseWriter, r *http.Request, err error, genericMsg string) {
 	if errors.Is(err, inbox.ErrUnavailable) {
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Unavailable, "Database not initialized", ""))
+		writeErr(w, r, errDBNotOpen("Alerts are unavailable: the database is not open"))
 		return
 	}
-	/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, genericMsg, ""))
+	writeErr(w, r, internalErrMsg(r, err, genericMsg))
 }
 
 // usernameFromRequest pulls the authenticated user that the apiTokenMiddleware

@@ -44,12 +44,10 @@ type ConfigBackupResponse struct {
 // handleConfigBackups handles GET /api/config/backups - list all backups.
 func (s *Server) handleConfigBackups(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	backupList, err := s.configBackups.List()
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to list backups", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.api.internalError"), "")) // fixes #694
+		writeErr(w, r, osErr(r, err, "errors.config.failedToListBackups"))
 		return
 	}
 
@@ -59,12 +57,10 @@ func (s *Server) handleConfigBackups(w http.ResponseWriter, r *http.Request) {
 // handleConfigBackupCreate handles POST /api/config/backup - create a new backup.
 func (s *Server) handleConfigBackupCreate(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	backup, err := s.configBackups.Create()
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to create backup", "error", err)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToCreateBackup"), "")) // fixes #694, #H7
+		writeErr(w, r, osErr(r, err, "errors.config.failedToCreateBackup"))
 		return
 	}
 
@@ -89,7 +85,8 @@ func (s *Server) handleConfigRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.BackupName == "" {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.config.backupNameRequired"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.config.backupNameRequired",
+			"errors.config.backupNameRequiredHint").WithField("backupName"))
 		return
 	}
 
@@ -98,8 +95,7 @@ func (s *Server) handleConfigRestore(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, backups.ErrReloadFailed) {
 			msgKey = "errors.config.failedToReloadAfterRestore"
 		}
-		logger.ErrorContext(r.Context(), "Failed to restore backup", "error", err, "backup_name", req.BackupName)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T(msgKey), ""))
+		writeErr(w, r, osErr(r, err, msgKey))
 		return
 	}
 
@@ -121,26 +117,26 @@ func (s *Server) handleConfigRestore(w http.ResponseWriter, r *http.Request) {
 // handleConfigBackupDelete handles DELETE /api/config/backup - delete a backup.
 func (s *Server) handleConfigBackupDelete(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	backupName := r.URL.Query().Get("name")
 	if backupName == "" {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.config.nameParamRequired"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.config.nameParamRequired",
+			"errors.config.nameParamRequiredHint").WithField("name"))
 		return
 	}
 
 	// Prevent path traversal attacks (fixes #683)
 	// Only allow alphanumeric, dash, underscore, and dot characters
 	if !regexp.MustCompile(`^[a-zA-Z0-9._-]+$`).MatchString(backupName) {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.config.invalidBackupName"), "")) // fixes #694
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.config.invalidBackupName",
+			"errors.config.invalidBackupNameHint").WithField("name"))
 		return
 	}
 	// Strip any directory components as additional safety measure
 	backupName = filepath.Base(backupName)
 
 	if err := s.configBackups.Delete(backupName); err != nil {
-		logger.ErrorContext(r.Context(), "Failed to delete backup", "error", err, "backup_name", backupName)
-		/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, localizer.T("errors.config.failedToDeleteBackup"), "")) // fixes #694, #H7
+		writeErr(w, r, osErr(r, err, "errors.config.failedToDeleteBackup"))
 		return
 	}
 

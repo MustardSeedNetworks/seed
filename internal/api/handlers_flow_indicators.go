@@ -40,7 +40,8 @@ func (s *Server) handleFlowIndicators(w http.ResponseWriter, r *http.Request) {
 		}
 		list, err := indicators.New(req.Indicators)
 		if err != nil {
-			/* APIERR-REVIEW details: err.Error() code: ErrCodeValidation */ writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.flows.invalidIndicators"), ""))
+			writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.flows.invalidIndicators"),
+				localizer.TWithData("errors.api.reasonHint", map[string]any{"reason": err.Error()})).WithField("indicators"))
 			return
 		}
 		if setErr := s.flows.SetIndicators(r.Context(), list); setErr != nil {
@@ -59,7 +60,5 @@ func (s *Server) handleFlowIndicators(w http.ResponseWriter, r *http.Request) {
 }
 
 func flowIndicatorsFailed(w http.ResponseWriter, r *http.Request, err error) {
-	logger := logging.FromContext(r.Context())
-	logger.ErrorContext(r.Context(), "Failed to access threat indicators", "error", err)
-	/* APIERR-REVIEW */ writeErr(w, r, apierr.New(apierr.Internal, i18n.FromRequest(r).T("errors.flows.indicatorsFailed"), ""))
+	writeErr(w, r, internalErr(r, err, "errors.flows.indicatorsFailed"))
 }
