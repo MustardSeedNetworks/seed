@@ -1,41 +1,27 @@
-// middleware.go carries the HTTP authentication middleware for package auth,
-// its token-extraction helpers, and the JSON error shape shared with the CSRF
-// middleware in csrf.go.
+// middleware.go carries the HTTP authentication middleware for package auth
+// and its token-extraction helpers.
 
 package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// errCodeUnauthorized is the code of the auth middleware's refusals (matches
-// api.ErrCodeUnauthorized).
-const errCodeUnauthorized = "UNAUTHORIZED"
+// signInHint is the next step for every refusal of this middleware: the
+// session is missing or no longer valid, and signing in mints a new one.
+const signInHint = "Sign in again, then retry."
 
-// authErrorResponse represents a standardized error response for auth middleware.
-type authErrorResponse struct {
-	Error   string `json:"error"`
-	Code    string `json:"code"`
-	Details string `json:"details,omitempty"`
-}
-
-// sendUnauthorized sends the auth middleware's 401 in the API error schema.
-func sendUnauthorized(w http.ResponseWriter, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusUnauthorized)
-	resp := authErrorResponse{
-		Error: message,
-		Code:  errCodeUnauthorized,
-	}
-	if err := json.NewEncoder(w).Encode(resp); err != nil {
-		logging.GetLogger().Error("Failed to encode auth error response", "error", err)
-	}
+// sendUnauthorized writes the middleware's 401 in the fleet error shape
+// (foundation apierr); cause, when set, is logged under the request ID.
+func sendUnauthorized(w http.ResponseWriter, r *http.Request, message string, cause error) {
+	apierr.Write(w, r, logging.GetLogger(), apierr.Wrap(cause, apierr.Unauthenticated, message, signInHint))
 }
 
 // extractTokenFromSubprotocol extracts the JWT token from WebSocket subprotocol header.
@@ -89,12 +75,12 @@ func extractTokenFromRequest(r *http.Request) string {
 }
 
 // handleTokenValidationError sends the appropriate error response for token validation failures.
-func handleTokenValidationError(w http.ResponseWriter, err error) {
+func handleTokenValidationError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, ErrTokenExpired) {
-		sendUnauthorized(w, "Token expired")
+		sendUnauthorized(w, r, "Your session has expired.", err)
 		return
 	}
-	sendUnauthorized(w, "Invalid token")
+	sendUnauthorized(w, r, "Your session is not valid.", err)
 }
 
 // patAuthKey marks a request already authenticated by the personal-access-token
@@ -133,20 +119,20 @@ func (m *Manager) Middleware(next http.Handler) http.Handler {
 		// Extract token from request (WebSocket subprotocol or cookie/header)
 		tokenString := extractTokenFromRequest(r)
 		if tokenString == "" {
-			sendUnauthorized(w, "Unauthorized")
+			sendUnauthorized(w, r, "You are not signed in.", nil)
 			return
 		}
 
 		// Validate the token
 		claims, err := m.ValidateToken(r.Context(), tokenString)
 		if err != nil {
-			handleTokenValidationError(w, err)
+			handleTokenValidationError(w, r, err)
 			return
 		}
 
 		// Validate username claim exists and is not empty (fixes #711)
 		if claims.Username == "" {
-			sendUnauthorized(w, "Invalid token: missing username claim")
+			sendUnauthorized(w, r, "Your session is not valid: it names no account.", nil)
 			return
 		}
 
