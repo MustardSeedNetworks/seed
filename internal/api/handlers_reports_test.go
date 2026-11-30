@@ -79,7 +79,7 @@ func reportsTestServerOn(t *testing.T, cfg *config.Config, configPath string, db
 	})
 
 	// Reports are gated on export_csv_json, which is Starter+. A test server
-	// comes up on Free, so the routes would answer 402 before the handler ran.
+	// comes up on Free, so the routes would answer 422 before the handler ran.
 	// The trial grants the feature; that the gate is enforced at all is
 	// asserted separately by TestReports_FeatureGatedOnFreeTier.
 	// Reports are gated on export_csv_json (Starter+) and a test server comes
@@ -133,7 +133,7 @@ func TestReports_FeatureGatedOnFreeTier(t *testing.T) {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := reportsDo(t, s, tc.method, tc.path, "")
 
-			assert.Equal(t, http.StatusPaymentRequired, rec.Code, "body: %s", rec.Body.String())
+			assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, "body: %s", rec.Body.String())
 			assert.Contains(t, rec.Body.String(), "export_csv_json")
 		})
 	}

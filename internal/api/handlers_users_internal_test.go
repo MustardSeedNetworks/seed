@@ -469,9 +469,10 @@ func TestUserCreate_RejectsWeakPassword(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", w.Code, w.Body.String())
 	}
-	var rej passwordRejection
-	if err := json.Unmarshal(w.Body.Bytes(), &rej); err != nil || rej.Reason != "weak" {
-		t.Errorf("rejection = %+v (%v), want reason weak", rej, err)
+	var rej apierr.Body
+	if err := json.Unmarshal(w.Body.Bytes(), &rej); err != nil || rej.Code != apierr.InvalidInput ||
+		rej.Field != "password" || rej.Hint == "" {
+		t.Errorf("rejection = %+v (%v), want invalid_input on password with a hint", rej, err)
 	}
 	if _, err := s.identityUsers.Get(t.Context(), "operator1"); err == nil {
 		t.Error("weak-password create persisted the user")

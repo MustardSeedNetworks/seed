@@ -9,12 +9,13 @@ package api
 // gated here and the matrix in HARDWARE.md cannot disagree about whether a
 // platform supports something.
 //
-// Deliberately a different refusal from the two it sits beside:
+// Deliberately a different refusal from the two it sits beside, told apart by
+// message and hint (the closed code set has no 501, ADR-0006):
 //
-//	403  role      — you may not
-//	402  tier      — your licence does not include it
-//	501  platform  — this operating system cannot, and no amount of
-//	                 privilege or money changes that here
+//	403 permission_denied — you may not
+//	422 precondition      — your licence does not include it
+//	422 precondition      — this operating system cannot, and no amount of
+//	                        privilege or money changes that here
 //
 // Three remedies. Returning the wrong one sends an operator somewhere useless.
 

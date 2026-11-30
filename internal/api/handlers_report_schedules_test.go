@@ -65,7 +65,7 @@ func TestReportSchedules_ProOnly(t *testing.T) {
 				rec := reportsDo(t, s, req.method, req.path, req.body)
 				assert.Equal(
 					t,
-					http.StatusPaymentRequired,
+					http.StatusUnprocessableEntity,
 					rec.Code,
 					"%s %s: %s",
 					req.method,

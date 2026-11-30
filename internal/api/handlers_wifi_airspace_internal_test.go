@@ -183,7 +183,7 @@ func TestWiFiVisibilityTiers(t *testing.T) {
 		{
 			name:       "free is refused the analysis",
 			activate:   func(*testing.T, *license.Manager) {},
-			wantStatus: http.StatusPaymentRequired,
+			wantStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "starter sees the airspace without its clients",

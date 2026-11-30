@@ -246,19 +246,19 @@ func TestQoSKindsRequireDSCPVerification(t *testing.T) {
 				}
 				return
 			}
-			if w.Code != http.StatusPaymentRequired {
-				t.Fatalf("status = %d, want 402; body=%s", w.Code, w.Body.String())
+			if w.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d, want 422; body=%s", w.Code, w.Body.String())
 			}
-			var gate FeatureGateResponse
+			var gate featureGate
 			if err := json.NewDecoder(w.Body).Decode(&gate); err != nil {
-				t.Fatalf("decode 402 body: %v", err)
+				t.Fatalf("decode 422 body: %v", err)
 			}
 			if gate.RequiredFeature != dscpVerificationFeature {
 				t.Errorf("requiredFeature = %q, want %q", gate.RequiredFeature, dscpVerificationFeature)
 			}
 			// Location is set only once Submit has created the job.
 			if loc := w.Header().Get("Location"); loc != "" {
-				t.Errorf("refused with 402 but created %s", loc)
+				t.Errorf("refused with 422 but created %s", loc)
 			}
 		})
 	}

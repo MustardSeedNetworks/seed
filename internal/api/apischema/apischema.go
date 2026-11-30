@@ -103,7 +103,6 @@ func Targets() []Target {
 		{&api.SetupStatusResponse{}, "setup-status-response.schema.json"},
 		{&api.LicenseStatusResponse{}, "license-status-response.schema.json"},
 		{&apierr.Body{}, "error-response.schema.json"},
-		{&api.FeatureGateResponse{}, "feature-gate-response.schema.json"},
 		{&api.RecoveryStatusResponse{}, "recovery-status-response.schema.json"},
 		{&api.RecoveryInstructionsResponse{}, "recovery-instructions-response.schema.json"},
 		{&api.RecoveryCompleteResponse{}, "recovery-complete-response.schema.json"},

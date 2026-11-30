@@ -182,7 +182,7 @@ func (s *Server) setupTelemetryRoutes() {
 		// #175's bounded history read surface. Reads only, so no role gate;
 		// the window each licence tier can answer is resolved per request
 		// from the retention horizons rather than gated as a feature, so a
-		// Free deployment gets its 7 days rather than a 402.
+		// Free deployment gets its 7 days rather than a 422.
 		{
 			Path:    APIVersionPrefix + "/history/probes/{probeId}",
 			Handler: s.handleProbeHistory,

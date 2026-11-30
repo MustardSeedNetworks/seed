@@ -201,7 +201,7 @@ func (s *Server) setupAPITokenRoutes() {
 		{Path: APIVersionPrefix + "/license", Handler: s.handleLicenseStatus, Methods: get, Auth: true},
 		// Users CRUD (#1191): the literal /users/me out-ranks /users/{username}.
 		// POST /users is admin-only AND Pro-gated, enforced inside the handler so the
-		// response carries the right 403/402 FeatureGateResponse.
+		// response carries the right role or licence refusal.
 		{Path: APIVersionPrefix + "/users/me", Handler: s.handleCurrentUser, Methods: get, Auth: true},
 		{Path: APIVersionPrefix + "/users", Handler: s.handleUsers, Methods: getPost, Auth: true, CSRF: true},
 		{
@@ -519,7 +519,7 @@ func (s *Server) setupCoreRoutes() {
 		},
 		// SSO update is Pro-gated (requireFeature "sso", #1198) AND operator-gated.
 		// NORMALIZATION (ADR-0002): the registry composes canonical order
-		// requireFeature(writeGated(h)) — a viewer on Free now receives 402
+		// requireFeature(writeGated(h)) — a viewer on Free now receives 422
 		// (feature) where the prior hand-wrapped writeGated(requireFeature(...))
 		// returned 403 (role) first. Operators and Pro tiers are unaffected.
 		{
@@ -537,7 +537,7 @@ func (s *Server) setupCoreRoutes() {
 
 // setupPathRoutes registers path-analysis routes.
 // Both endpoints are gated on the `path_analysis` feature (Pro tier);
-// Free / Starter receive 402 with an upgrade hint. The rate-limit
+// Free / Starter receive 422 with an upgrade hint. The rate-limit
 // middleware still wraps traceroute so abuse remains capped even for
 // trial users.
 func (s *Server) setupPathRoutes() {

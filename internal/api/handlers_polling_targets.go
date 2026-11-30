@@ -16,7 +16,7 @@ package api
 // List is read-only; the mutating routes go through writeGated so
 // only operator+ roles can add/edit/remove devices to poll. A create past
 // the licence's target limit, or a chain naming a Pro collector below Pro,
-// is a 402 (polling_entitlements.go).
+// is a 422 (polling_entitlements.go).
 //
 // Every route is scoped to the client on the caller's session claim
 // (internal/auth/client_context.go). There is no ?client_id filter and no

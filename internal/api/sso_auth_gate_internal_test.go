@@ -55,7 +55,7 @@ func ssoGateServer(t *testing.T) *Server {
 	t.Cleanup(s.Close)
 
 	// /sso/update is Pro-gated as well as operator-gated, and ADR-0002 composes
-	// requireFeature(writeGated(h)): on Free the feature gate answers 402 before
+	// requireFeature(writeGated(h)): on Free the feature gate answers 422 before
 	// the role gate is reached, so a Free fixture cannot tell a working role gate
 	// from a broken one. A trial licenses the feature and leaves the role gate as
 	// the only thing under test.

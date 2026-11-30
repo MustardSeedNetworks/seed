@@ -14,7 +14,7 @@ import (
 )
 
 // enforceMultiClientGate returns true if the request may proceed and writes a
-// 402 + returns false when the operator has reached the Free/Starter 1-profile
+// 422 + returns false when the operator has reached the Free/Starter 1-profile
 // cap and lacks the `multi_client` feature. The first profile (bootstrap) is
 // always allowed so a fresh install is functional on any tier; this gate fires
 // only when creating a 2nd or later profile.
@@ -70,7 +70,7 @@ type profileInterfaceShape struct {
 }
 
 // enforceMultiInterfaceGate returns true if the request may proceed and writes a
-// 402 + returns false when the profile's interface block exceeds 1 ethernet + 1
+// 422 + returns false when the profile's interface block exceeds 1 ethernet + 1
 // wifi without the `multi_interface` feature.
 func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Request, rawConfig json.RawMessage) bool {
 	logger := logging.FromContext(r.Context())

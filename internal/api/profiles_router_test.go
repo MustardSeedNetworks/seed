@@ -223,7 +223,7 @@ func (f *profileRouterFixture) createFirstProfile(t *testing.T) string {
 const profileTestDescription = "written by the router test"
 
 // routed reports whether a status means the request reached its handler. A 404
-// or a 405 is what the prefix bug produced; anything else -- including a 402
+// or a 405 is what the prefix bug produced; anything else -- including a 422
 // from the licence gate -- means the router did its job.
 func routed(status int) bool {
 	return status != http.StatusNotFound && status != http.StatusMethodNotAllowed
