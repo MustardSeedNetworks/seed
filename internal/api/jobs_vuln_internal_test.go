@@ -7,8 +7,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
@@ -19,7 +21,9 @@ type fakeVulnScanService struct {
 	devices []*discovery.DiscoveredDevice
 	results []*discovery.DeviceVulnerabilities
 	scanErr error
-	gate    chan struct{} // if non-nil, each ScanDevice waits for one token (or ctx)
+	// failIP, when set, fails only the device at that address.
+	failIP string
+	gate   chan struct{} // if non-nil, each ScanDevice waits for one token (or ctx)
 }
 
 func (f *fakeVulnScanService) Devices(targetIP string) []*discovery.DiscoveredDevice {
@@ -44,7 +48,7 @@ func (f *fakeVulnScanService) ScanDevice(
 			return nil, ctx.Err()
 		}
 	}
-	if f.scanErr != nil {
+	if f.scanErr != nil && (f.failIP == "" || f.failIP == device.IP) {
 		return nil, f.scanErr
 	}
 	return &discovery.DeviceVulnerabilities{DeviceIP: device.IP}, nil
@@ -235,9 +239,11 @@ func TestVulnScanKindCountsPerDeviceFailures(t *testing.T) {
 	t.Parallel()
 
 	_, runner := newJobsTestServer(t, jobs.Config{})
-	// Every device errors (but not via cancellation), so the scan completes with
-	// a non-zero failed count rather than failing the whole job.
-	fake := &fakeVulnScanService{devices: devicesAt("10.0.0.1", "10.0.0.2"), scanErr: errors.New("offline")}
+	// One device errors (not via cancellation): the scan still succeeds and
+	// reports the failure in its count.
+	fake := &fakeVulnScanService{
+		devices: devicesAt("10.0.0.1", "10.0.0.2"), scanErr: errors.New("offline"), failIP: "10.0.0.2",
+	}
 	_ = runner.Register(vulnScanJobKind, newVulnScanHandler(func() vulnScanService { return fake }))
 
 	id, _ := runner.Submit(vulnScanJobKind, nil)
@@ -247,26 +253,66 @@ func TestVulnScanKindCountsPerDeviceFailures(t *testing.T) {
 	})
 	j, _ := runner.Get(id)
 	res := j.Result.(VulnScanJobResult)
-	if res.Failed != 2 || res.Scanned != 0 {
-		t.Fatalf("result = %+v, want failed 2 / scanned 0", res)
+	if res.Failed != 1 || res.Scanned != 1 {
+		t.Fatalf("result = %+v, want failed 1 / scanned 1", res)
 	}
 }
 
-func TestVulnScanKindNoDevices(t *testing.T) {
+// A scan that scanned nothing failed: every device erroring, or no device to
+// scan, is a failed job that says why and what to do, never a success.
+func TestVulnScanKindFailsWhenNothingWasScanned(t *testing.T) {
 	t.Parallel()
+	tests := []struct {
+		name     string
+		fake     *fakeVulnScanService
+		params   any
+		wantCode apierr.Code
+		wantErr  string
+	}{
+		{
+			name:     "every device fails",
+			fake:     &fakeVulnScanService{devices: devicesAt("10.0.0.1", "10.0.0.2"), scanErr: errors.New("offline")},
+			wantCode: apierr.Unreachable,
+			wantErr:  "None of the 2 devices could be scanned.",
+		},
+		{
+			name: "every device refuses for lack of privilege",
+			fake: &fakeVulnScanService{
+				devices: devicesAt("10.0.0.1"), scanErr: errors.New("socket: operation not permitted"),
+			},
+			wantCode: apierr.PermissionDenied,
+			wantErr:  "None of the 1 devices could be scanned: The service does not have the privilege",
+		},
+		{
+			name:     "no devices discovered",
+			fake:     &fakeVulnScanService{},
+			wantCode: apierr.Precondition,
+			wantErr:  "No devices have been discovered yet",
+		},
+		{
+			name:     "requested device not discovered",
+			fake:     &fakeVulnScanService{devices: devicesAt("10.0.0.1")},
+			params:   json.RawMessage(`{"ip":"10.0.0.9"}`),
+			wantCode: apierr.NotFound,
+			wantErr:  "Seed has not discovered a device at 10.0.0.9",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, runner := newJobsTestServer(t, jobs.Config{})
+			_ = runner.Register(vulnScanJobKind, newVulnScanHandler(func() vulnScanService { return tt.fake }))
 
-	_, runner := newJobsTestServer(t, jobs.Config{})
-	fake := &fakeVulnScanService{} // no devices
-	_ = runner.Register(vulnScanJobKind, newVulnScanHandler(func() vulnScanService { return fake }))
-
-	id, _ := runner.Submit(vulnScanJobKind, nil)
-	waitFor(t, "job succeeded with no devices", func() bool {
-		j, ok := runner.Get(id)
-		return ok && j.State == jobs.StateSucceeded
-	})
-	j, _ := runner.Get(id)
-	if res := j.Result.(VulnScanJobResult); res.Scanned != 0 || res.Count != 0 {
-		t.Fatalf("result = %+v, want empty", res)
+			id, _ := runner.Submit(vulnScanJobKind, tt.params)
+			waitFor(t, "job failed", func() bool {
+				j, ok := runner.Get(id)
+				return ok && j.State == jobs.StateFailed
+			})
+			j, _ := runner.Get(id)
+			if j.ErrCode != string(tt.wantCode) || !strings.HasPrefix(j.Err, tt.wantErr) || j.ErrHint == "" {
+				t.Fatalf("job = %s %q hint %q, want %s %q… with a hint", j.ErrCode, j.Err, j.ErrHint, tt.wantCode, tt.wantErr)
+			}
+		})
 	}
 }
 

@@ -179,7 +179,7 @@ func runLicenseActivate(cmd *cobra.Command) {
 
 	res := mgr.Activate(key)
 	if !res.Success {
-		fmt.Fprintf(os.Stderr, "Activation failed: %s\n", res.Message)
+		fmt.Fprintln(os.Stderr, activationFailure("Activation", res))
 		os.Exit(1)
 	}
 	_, _ = fmt.Fprintln(os.Stdout, res.Message)
@@ -206,8 +206,18 @@ func runLicenseTrial(_ *cliState) {
 	}
 	res := mgr.StartTrial()
 	if !res.Success {
-		fmt.Fprintf(os.Stderr, "Trial failed: %s\n", res.Message)
+		fmt.Fprintln(os.Stderr, activationFailure("Trial", res))
 		os.Exit(1)
 	}
 	_, _ = fmt.Fprintln(os.Stdout, res.Message)
+}
+
+// activationFailure is what a refused key or trial prints: why (foundation's
+// typed reason, as its message) and the next step when there is one.
+func activationFailure(action string, res *license.ActivationResult) string {
+	out := action + " failed: " + res.Message
+	if res.Hint != "" {
+		out += "\nNext step: " + res.Hint
+	}
+	return out
 }
