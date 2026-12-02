@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.290.3](https://github.com/MustardSeedNetworks/seed/compare/v0.290.2...v0.290.3) (2026-12-02)
+
+
+### Miscellaneous
+
+* **deps:** update dependency fast-uri to v4.2.4 ([#3956](https://github.com/MustardSeedNetworks/seed/issues/3956)) ([78fbf50](https://github.com/MustardSeedNetworks/seed/commit/78fbf50b66ca306d6947825f495397af45fae522))
+* **deps:** update github actions ([#3958](https://github.com/MustardSeedNetworks/seed/issues/3958)) ([d4db7d7](https://github.com/MustardSeedNetworks/seed/commit/d4db7d7e4de99caace74338b400f1ad9c4320738))
+
 ## [0.290.2](https://github.com/MustardSeedNetworks/seed/compare/v0.290.1...v0.290.2) (2026-12-01)
 
 
