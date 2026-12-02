@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.290.4](https://github.com/MustardSeedNetworks/seed/compare/v0.290.3...v0.290.4) (2026-12-02)
+
+
+### Miscellaneous
+
+* **deps:** update dependency rollup-plugin-visualizer to v7.3.0 ([#3959](https://github.com/MustardSeedNetworks/seed/issues/3959)) ([dc1dba3](https://github.com/MustardSeedNetworks/seed/commit/dc1dba3b8ede0ae82a6ee07c92561dc498aa1c43))
+
 ## [0.290.3](https://github.com/MustardSeedNetworks/seed/compare/v0.290.2...v0.290.3) (2026-12-02)
 
 
