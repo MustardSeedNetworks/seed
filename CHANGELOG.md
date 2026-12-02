@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.290.7](https://github.com/MustardSeedNetworks/seed/compare/v0.290.6...v0.290.7) (2026-12-02)
+
+
+### Miscellaneous
+
+* **deps:** lock file maintenance ([#3966](https://github.com/MustardSeedNetworks/seed/issues/3966)) ([9d4604b](https://github.com/MustardSeedNetworks/seed/commit/9d4604b75d965690878444feece2e40a2ef00a3d))
+
 ## [0.290.6](https://github.com/MustardSeedNetworks/seed/compare/v0.290.5...v0.290.6) (2026-12-02)
 
 
