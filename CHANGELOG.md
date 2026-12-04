@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.290.9](https://github.com/MustardSeedNetworks/seed/compare/v0.290.8...v0.290.9) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dependency immer to v11.2.13 ([#3973](https://github.com/MustardSeedNetworks/seed/issues/3973)) ([ac251fe](https://github.com/MustardSeedNetworks/seed/commit/ac251fe0eb628599aae8709ce78a74d73ba79f8a))
+
+
+### Miscellaneous
+
+* **deps:** update dependency postcss to v8.5.34 ([#3975](https://github.com/MustardSeedNetworks/seed/issues/3975)) ([c9615ed](https://github.com/MustardSeedNetworks/seed/commit/c9615ed30e698fc58a28bf601a7667bb069dfb22))
+
 ## [0.290.8](https://github.com/MustardSeedNetworks/seed/compare/v0.290.7...v0.290.8) (2026-12-03)
 
 
