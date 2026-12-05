@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.290.11](https://github.com/MustardSeedNetworks/seed/compare/v0.290.10...v0.290.11) (2026-12-05)
+
+
+### Miscellaneous
+
+* **deps:** update dependency @babel/core to v7.29.16 ([#3978](https://github.com/MustardSeedNetworks/seed/issues/3978)) ([81f5753](https://github.com/MustardSeedNetworks/seed/commit/81f575330627f68abe99b3a71f56259a59fb100a))
+* **deps:** update dependency @rolldown/plugin-babel to v0.3.2 ([#3980](https://github.com/MustardSeedNetworks/seed/issues/3980)) ([a4bad71](https://github.com/MustardSeedNetworks/seed/commit/a4bad715153e4292cb257b89aec5e4437394a39d))
+
 ## [0.290.10](https://github.com/MustardSeedNetworks/seed/compare/v0.290.9...v0.290.10) (2026-12-04)
 
 
