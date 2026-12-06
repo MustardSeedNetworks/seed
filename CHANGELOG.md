@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.290.13](https://github.com/MustardSeedNetworks/seed/compare/v0.290.12...v0.290.13) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deps:** update dependency lucide-react to v1.84.0 ([#3986](https://github.com/MustardSeedNetworks/seed/issues/3986)) ([6e4fa91](https://github.com/MustardSeedNetworks/seed/commit/6e4fa91cf532e5a1db805e30adba18b8784acecf))
+
+
+### Miscellaneous
+
+* **deps:** update commitlint monorepo to v21.3.0 ([#3984](https://github.com/MustardSeedNetworks/seed/issues/3984)) ([b52f3d5](https://github.com/MustardSeedNetworks/seed/commit/b52f3d5be3b3604cec5f0b2a76dcb2a1b6adfc65))
+
 ## [0.290.12](https://github.com/MustardSeedNetworks/seed/compare/v0.290.11...v0.290.12) (2026-12-05)
 
 
