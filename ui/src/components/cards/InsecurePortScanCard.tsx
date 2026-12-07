@@ -1,5 +1,6 @@
 import { Button } from '../../shared/Button';
 import { Tooltip } from '../../shared/Tooltip';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Info } from '../ui/Icons';
 /**
  * InsecurePortScanCard — the on-demand insecure-port audit (#347).
@@ -121,7 +122,7 @@ export function InsecurePortScanCard(): JSX.Element {
     if (!trimmed) {
       return;
     }
-    scan(trimmed).catch(() => undefined);
+    void scan(trimmed);
   };
 
   const risks = riskTexts(t as unknown as (key: string) => string);
@@ -192,7 +193,7 @@ export function InsecurePortScanCard(): JSX.Element {
           {scanning ? t('insecurePorts.scanning') : t('insecurePorts.scan')}
         </Button>
 
-        {error ? <p className="caption text-status-error">{error}</p> : null}
+        <ApiActionError error={error} onRetry={run} data-testid="insecure-ports-action-error" />
         {result?.error ? <p className="caption text-status-error">{result.error}</p> : null}
 
         {scanned && openPorts.length === 0 && !result?.error ? (

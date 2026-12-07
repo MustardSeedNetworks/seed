@@ -5,13 +5,15 @@
  * the rail footer's account menu, then a Settings tab of its own.
  */
 import { Users } from 'lucide-react';
-import type { JSX } from 'react';
+import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProfileContext } from '../../../contexts/profileContext';
+import type { ActionErrorValue } from '../../../shared/ActionError';
 import { Button } from '../../../shared/Button';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { RadioGroup } from '../../../shared/RadioGroup';
 import { icon as iconTokens, layout } from '../../../styles/theme';
+import { ApiActionError } from '../../ui/ApiActionError';
 
 interface ProfilesSettingsProps {
   /** Opens the profile manager (create, edit, delete). */
@@ -21,6 +23,16 @@ interface ProfilesSettingsProps {
 export function ProfilesSettings({ onManage }: ProfilesSettingsProps): JSX.Element {
   const { t } = useTranslation();
   const { profiles, activeProfile, switchProfile, isLoading } = useProfileContext();
+  // The refusal stays until the operator picks again; the active profile is
+  // unchanged, so the radio already shows which one is still in force.
+  const [switchError, setSwitchError] = useState<ActionErrorValue | null>(null);
+  const onSwitch = async (id: string): Promise<void> => {
+    setSwitchError(null);
+    const result = await switchProfile(id);
+    if (!result.ok) {
+      setSwitchError(result.error);
+    }
+  };
 
   return (
     <CollapsibleSection
@@ -42,7 +54,7 @@ export function ProfilesSettings({ onManage }: ProfilesSettingsProps): JSX.Eleme
             label={t('profile.switch')}
             value={activeProfile?.id ?? ''}
             onValueChange={(id): void => {
-              void switchProfile(id);
+              void onSwitch(id);
             }}
             options={profiles.map((profile) => ({
               value: profile.id,
@@ -51,6 +63,7 @@ export function ProfilesSettings({ onManage }: ProfilesSettingsProps): JSX.Eleme
             }))}
           />
         )}
+        <ApiActionError error={switchError} data-testid="profiles-switch-action-error" />
         <Button variant="secondary" onClick={onManage} data-testid="settings-profile-manage">
           {t('labels.manageProfiles')}
         </Button>
