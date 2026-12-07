@@ -251,8 +251,12 @@ func (s *Server) writeIPApplyError(
 		// Rejected before anything was applied, so it is the request that is
 		// wrong, not the server. The reason names the offending field and is
 		// the only way the operator learns which one (#50).
-		writeErr(w, r, apierr.New(apierr.InvalidInput, withReason(localizer, "errors.network.invalidConfig", err.Error()),
-			localizer.T("errors.api.correctAndResendHint")))
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.InvalidInput, withReason(localizer, "errors.network.invalidConfig", err.Error()),
+				localizer.T("errors.api.correctAndResendHint")),
+		)
 	case errors.Is(err, ipconfig.ErrStaticConfig):
 		writeErr(w, r, osErr(r, err, "errors.network.staticConfigFailed"))
 	case errors.Is(err, ipconfig.ErrDHCPConfig):
