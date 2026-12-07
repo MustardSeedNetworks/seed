@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.290.14](https://github.com/MustardSeedNetworks/seed/compare/v0.290.13...v0.290.14) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-virtual to v3.14.29 ([#3987](https://github.com/MustardSeedNetworks/seed/issues/3987)) ([9358460](https://github.com/MustardSeedNetworks/seed/commit/93584602f53f94561e148256c584768f95431dd9))
+* **deps:** update dependency immer to v11.2.14 ([#3989](https://github.com/MustardSeedNetworks/seed/issues/3989)) ([8f94cf1](https://github.com/MustardSeedNetworks/seed/commit/8f94cf1a0ce37d1530341c96e439fa5b4232180d))
+
 ## [0.290.13](https://github.com/MustardSeedNetworks/seed/compare/v0.290.12...v0.290.13) (2026-12-06)
 
 
