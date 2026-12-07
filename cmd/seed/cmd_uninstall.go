@@ -14,8 +14,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
-
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
@@ -279,7 +277,7 @@ func runUninstall(cmd *cobra.Command, _ []string, _ *cliState) {
 
 	stopAndDisableService(ctx, mode)
 	if mode == paths.ModeSystem {
-		untrustCertificate(ctx, "")
+		untrustCertificate(ctx)
 	}
 
 	if removeErr := removeServiceFile(ctx, mode); removeErr != nil {
@@ -296,12 +294,11 @@ func runUninstall(cmd *cobra.Command, _ []string, _ *cliState) {
 	printUninstallComplete(p, flags.purge)
 }
 
-// untrustCertificate removes the trust `seed install-ca` may have added for
-// the installed service's certificate, before the binary and the certificate
-// go. certFile names the file when the caller knows it ("" to locate it). A
-// certificate that was never trusted is not an error worth stopping for.
-func untrustCertificate(ctx context.Context, certFile string) {
-	if err := truststore.UninstallCA(ctx, io.Discard, caOptions(certFile)); err != nil {
+// untrustCertificate removes the trust `seed install-ca` added, the recorded
+// certificate first, before the binary and the certificate go. A certificate
+// that was never trusted is not an error worth stopping for.
+func untrustCertificate(ctx context.Context) {
+	if err := uninstallRecorded(ctx, io.Discard, caOptions("")); err != nil {
 		fmt.Fprintf(os.Stdout, "Seed's certificate was not removed from the trust store (%v)\n", err)
 		return
 	}

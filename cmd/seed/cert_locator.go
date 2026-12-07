@@ -26,10 +26,13 @@ func certLocator(certFile string) httpserver.Locator {
 		CertFile: certFile,
 		// The installed service's directory: the systemd and launchd working
 		// directory on Unix, %ProgramData%\Seed (internal/paths) on Windows.
-		Candidates: httpserver.ServiceCertDirs(httpserver.ServiceDirNames{
-			Darwin: "seed", Linux: "seed", Windows: "Seed",
-		}),
+		Candidates: httpserver.ServiceCertDirs(serviceDirNames()),
 	}
+}
+
+// serviceDirNames names the installed service's directory on each OS.
+func serviceDirNames() httpserver.ServiceDirNames {
+	return httpserver.ServiceDirNames{Darwin: "seed", Linux: "seed", Windows: "Seed"}
 }
 
 // daemonCertDir is the certificate directory the daemon serves from. It is

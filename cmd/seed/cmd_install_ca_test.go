@@ -21,6 +21,8 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
 	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
+
+	api "github.com/MustardSeedNetworks/seed/internal/api"
 )
 
 // writeFixtureCert generates a self-signed PEM cert in a tempdir and
@@ -299,5 +301,36 @@ func TestDaemonCertDirUnreadableInstall(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)
 		}
+	}
+}
+
+// install-ca trusts exactly the certificate seed's listener generates for this
+// host and refuses any other, so the options it passes foundation must be the
+// listener's own: a certificate generated with them passes the trust-anchor
+// check, a look-alike self-signed CA does not.
+func TestInstallCATrustsOnlySeedsGeneratedCertificate(t *testing.T) {
+	dir := t.TempDir()
+	certPath := filepath.Join(dir, httpserver.DefaultCertFileName)
+	generated, err := httpserver.EnsureCertificate(nil, certPath,
+		filepath.Join(dir, httpserver.DefaultKeyFileName), api.SelfSignedCertOptions())
+	if err != nil {
+		t.Fatalf("EnsureCertificate: %v", err)
+	}
+	own := mustParseCert(t, generated.Certificate[0])
+	if err = httpserver.CheckTrustAnchor(own, caOptions("").Cert); err != nil {
+		t.Errorf("seed's own certificate is refused: %v", err)
+	}
+
+	foreign, _ := writeFixtureCert(t)
+	data, err := os.ReadFile(foreign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		t.Fatal("fixture is not PEM")
+	}
+	if err = httpserver.CheckTrustAnchor(mustParseCert(t, block.Bytes), caOptions("").Cert); err == nil {
+		t.Error("a self-signed CA that is not seed's passes the trust-anchor check")
 	}
 }

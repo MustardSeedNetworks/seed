@@ -2,12 +2,17 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
 	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
 	"github.com/spf13/cobra"
+
+	api "github.com/MustardSeedNetworks/seed/internal/api"
 )
 
 // installCACommandName is the cobra subcommand name, shared by registration
@@ -94,15 +99,86 @@ func parseInstallCAFlags(cmd *cobra.Command) (installCAFlags, error) {
 }
 
 // caOptions is seed's policy for foundation's install-ca: the shared
-// certificate locator, the command that makes the service generate its
-// certificate, and the port the verification command names.
+// certificate locator, exactly the certificate the listener generates (so
+// install-ca trusts nothing else), the command that makes the service
+// generate it, and the port the verification command names.
 func caOptions(certFile string) truststore.CAOptions {
 	return truststore.CAOptions{
 		Product:   "seed",
 		Locator:   certLocator(certFile),
 		StartHint: serviceStartHint(runtime.GOOS),
 		Port:      defaultHTTPSPort,
+		Cert:      api.SelfSignedCertOptions(),
 	}
+}
+
+// trustRecord is where install-ca remembers the certificate it trusted: a
+// root-only directory, never beside the certificate, so uninstall removes
+// what was trusted even after the daemon has replaced its pair.
+func trustRecord() truststore.Record {
+	return truststore.Record{Dir: truststore.RecordDir(serviceDirNames())}
+}
+
+// installAndRecord trusts the located certificate and records it. A record
+// that cannot be written does not undo the trust; it is reported, and
+// uninstall then falls back to the certificate the daemon serves.
+func installAndRecord(ctx context.Context, w, errOut io.Writer, opts truststore.CAOptions) error {
+	loc, err := opts.Locator.Find()
+	if err != nil {
+		// InstallCA words the same failure with its next step.
+		return truststore.InstallCA(ctx, w, opts)
+	}
+	pem, readErr := os.ReadFile(loc.CertPath)
+	if err = truststore.InstallCA(ctx, w, opts); err != nil {
+		return err
+	}
+	if readErr == nil {
+		readErr = trustRecord().Write(pem)
+	}
+	if readErr != nil {
+		fmt.Fprintf(
+			errOut,
+			"Warning: the certificate is trusted, but seed could not record it for uninstall (%v).\n",
+			readErr,
+		)
+	}
+	return nil
+}
+
+// uninstallRecorded removes the certificate install-ca recorded, which is the
+// one the trust store holds even if the daemon has since replaced its pair.
+// The record is accepted only if it is exactly seed's certificate for this
+// host; without a record (a trust from before records existed) it removes the
+// certificate the daemon serves. Each removal is an exact SHA-256 match.
+func uninstallRecorded(ctx context.Context, w io.Writer, opts truststore.CAOptions) error {
+	record := trustRecord()
+	pem, _, found, err := record.Read(func(cert *x509.Certificate) error {
+		return httpserver.CheckTrustAnchor(cert, opts.Cert)
+	})
+	if err != nil {
+		return err
+	}
+	if !found {
+		return truststore.UninstallCA(ctx, w, opts)
+	}
+	tmp, err := os.CreateTemp("", "seed-trusted-*.crt")
+	if err != nil {
+		return fmt.Errorf("stage the recorded certificate: %w", err)
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_, err = tmp.Write(pem)
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("stage the recorded certificate: %w", err)
+	}
+	recorded := opts
+	recorded.Locator = httpserver.Locator{CertFile: tmp.Name()}
+	if err = truststore.UninstallCA(ctx, w, recorded); err != nil {
+		return err
+	}
+	return record.Remove()
 }
 
 // defaultHTTPSPort is the port the verification command names; the daemon
@@ -131,9 +207,9 @@ func runInstallCA(cmd *cobra.Command, _ []string, _ *cliState) {
 		case flags.printFingerprint:
 			err = truststore.PrintFingerprint(os.Stdout, opts)
 		case flags.uninstall:
-			err = truststore.UninstallCA(context.Background(), os.Stdout, opts)
+			err = uninstallRecorded(context.Background(), os.Stdout, opts)
 		default:
-			err = truststore.InstallCA(context.Background(), os.Stdout, opts)
+			err = installAndRecord(context.Background(), os.Stdout, os.Stderr, opts)
 		}
 	}
 	if err != nil {
