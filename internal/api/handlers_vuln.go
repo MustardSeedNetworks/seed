@@ -111,9 +111,8 @@ func (s *Server) handleVulnerabilityStatus(w http.ResponseWriter, r *http.Reques
 	logger := logging.FromContext(r.Context())
 
 	if s.vulnScanner() == nil {
-		sendJSONResponse(w, logger, http.StatusServiceUnavailable, map[string]any{
-			jsonKeyEnabled: false,
-		})
+		// Not enabled is a state to show, not a failure.
+		sendJSONResponse(w, logger, http.StatusOK, VulnerabilityStatusResponse{Enabled: false})
 		return
 	}
 

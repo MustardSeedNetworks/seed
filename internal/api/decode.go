@@ -98,7 +98,7 @@ const invalidRequestBodyKey = "errors.api.invalidRequestBody"
 // decodeJSONStrictLocalized is the i18n-preserving variant of
 // decodeJSONStrict. Same strictness (MaxBytesReader, DisallowUnknownFields,
 // trailing-data guard) but on failure writes a localized 4xx response
-// using localizer.T(invalidRequestBodyKey) and the ErrCodeBadRequest code,
+// using localizer.T(invalidRequestBodyKey) as invalid_input,
 // and logs a WARN with "Invalid request body" — matching the contract of
 // the scattered bare-decode call sites this helper is meant to replace.
 //

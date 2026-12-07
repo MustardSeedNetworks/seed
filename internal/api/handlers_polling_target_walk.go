@@ -24,10 +24,6 @@ import (
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 )
 
-// ErrCodeSNMPFailed is a walk the device did not complete: no answer, a wrong
-// community, or an agent error.
-const ErrCodeSNMPFailed = "SNMP_FAILED"
-
 const (
 	walkDefaultLimit = 500
 	walkMaxLimit     = 5000
