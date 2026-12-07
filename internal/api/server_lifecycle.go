@@ -190,9 +190,10 @@ func (s *Server) SetBoundPortObserver(observe func(int)) {
 // [Deps.CertDir] is unset.
 const selfSignedCertDir = paths.DefaultCertDir
 
-// selfSignedCertOptions describes the generated certificate. It is its own CA,
+// SelfSignedCertOptions describes the generated certificate, for the listener
+// and for install-ca, which trusts only exactly this certificate. It is its own CA,
 // so `seed install-ca` can put the same file in the OS trust store.
-func selfSignedCertOptions() httpserver.CertOptions {
+func SelfSignedCertOptions() httpserver.CertOptions {
 	return httpserver.CertOptions{
 		CommonName: "The Seed Self-Signed",
 		DNSNames:   []string{"localhost", "seed.local"},
@@ -215,7 +216,7 @@ func (s *Server) startHTTPS() error {
 		CertFile: certFile,
 		KeyFile:  keyFile,
 		CertDir:  s.certDir,
-		Cert:     selfSignedCertOptions(),
+		Cert:     SelfSignedCertOptions(),
 		Logger:   logging.GetLogger(),
 	})
 	if listenErr != nil {
