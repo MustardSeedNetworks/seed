@@ -6,8 +6,8 @@ name: Merge Queue Ejection
 # run, is in the reusable workflow's header.
 
 on:
-  pull_request:
-    types: [dequeued]
+  merge_group:
+    types: [destroyed]
 
 permissions: {}
 
@@ -16,4 +16,4 @@ jobs:
     permissions:
       issues: write
       pull-requests: write
-    uses: MustardSeedNetworks/.github/.github/workflows/merge-queue-ejection.yml@e8fc863e01646ea076b89cc47a6ed55de00c9d3c # .github#156, untagged
+    uses: MustardSeedNetworks/.github/.github/workflows/merge-queue-ejection.yml@70ccae02b21288227425b530ae472cb62912e270 # .github#358, untagged
