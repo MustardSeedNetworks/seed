@@ -214,8 +214,9 @@ func rawInform(
 	}
 	decoder := &gosnmp.GoSNMP{
 		Version: gosnmp.Version3, SecurityModel: gosnmp.UserSecurityModel,
-		SecurityParameters: &gosnmp.UsmSecurityParameters{}, TrapSecurityParametersTable: table,
+		SecurityParameters: &gosnmp.UsmSecurityParameters{},
 	}
+	decoder.SetTrapSecurityParametersTable(table)
 	reply, err := decoder.UnmarshalTrap(buf[:n], true)
 	if err != nil {
 		t.Fatalf("Seed's reply does not authenticate under %s: %v", cred.Username, err)
