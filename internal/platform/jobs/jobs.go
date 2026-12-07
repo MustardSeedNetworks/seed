@@ -50,6 +50,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 )
@@ -436,7 +437,7 @@ func (r *Runner) failure(j Job, err error) *apierr.Error {
 		level = slog.LevelError
 	}
 	r.logger.Log(context.Background(), level, "job failed",
-		"event", "job.failed", "job", j.ID, "kind", j.Kind, "code", string(f.Code), "error", err)
+		"event", "job.failed", "job", j.ID, "kind", j.Kind, "code", string(f.Code), "error", logsafe.Err(err))
 	return f
 }
 

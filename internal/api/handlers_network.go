@@ -10,6 +10,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -345,7 +346,8 @@ func (s *Server) handlePutInterface(
 	if s.discoveryService() != nil {
 		if discErr := s.discoveryService().SetInterface(req.Interface); discErr != nil {
 			logger.WarnContext(r.Context(), "Discovery could not move to the selected interface",
-				"event", "network.interface.discovery_failed", "interface", req.Interface, "error", discErr)
+				"event", "network.interface.discovery_failed",
+				"interface", logsafe.String(req.Interface), "error", logsafe.Err(discErr))
 			warning = localizer.TWithData(
 				"errors.network.discoveryNotMoved",
 				map[string]any{"interface": req.Interface},

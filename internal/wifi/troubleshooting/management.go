@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
@@ -223,7 +224,8 @@ func (m *Management) Disconnect() (*wifi.ConnectionResult, error) {
 // condition (no privilege, adapter gone, adapter busy). The cause is logged,
 // because the result is a 200 with no request-scoped error writer to log it.
 func scanFailure(iface string, err error) ScanResult {
-	logging.GetLogger().Warn("Wi-Fi scan failed", "event", "wifi.scan.failed", "interface", iface, "error", err)
+	logging.GetLogger().Warn("Wi-Fi scan failed", "event", "wifi.scan.failed",
+		"interface", logsafe.String(iface), "error", logsafe.Err(err))
 	res := ScanResult{
 		Interface: iface,
 		Available: true,

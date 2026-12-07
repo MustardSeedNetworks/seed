@@ -12,6 +12,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -347,7 +348,8 @@ func (s *Server) performPathDiscovery(
 			if req.Method == PathMethodL2 {
 				return nil, l2Err
 			}
-			logger.WarnContext(ctx, "L2 path discovery failed; returning the L3 path only", "error", err)
+			logger.WarnContext(ctx, "L2 path discovery failed; returning the L3 path only",
+				"error", logsafe.Err(err))
 		} else {
 			response.L2Path = toL2PathResult(l2Path)
 		}
