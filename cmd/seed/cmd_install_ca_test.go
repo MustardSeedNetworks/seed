@@ -334,3 +334,22 @@ func TestInstallCATrustsOnlySeedsGeneratedCertificate(t *testing.T) {
 		t.Error("a self-signed CA that is not seed's passes the trust-anchor check")
 	}
 }
+
+// install-ca and uninstall share one record of what was trusted, kept out of
+// the certificate directory the service account owns, so uninstall removes
+// only the root install-ca trusted.
+func TestInstallCARecordsWhatItTrusts(t *testing.T) {
+	opts := caOptions("")
+	want := truststore.RecordDir(serviceDirNames())
+	if opts.Record.Dir != want {
+		t.Fatalf("Record.Dir = %q, want %q", opts.Record.Dir, want)
+	}
+	if want == "" {
+		t.Skip("no trust record directory on " + runtime.GOOS)
+	}
+	for _, dir := range httpserver.ServiceCertDirs(serviceDirNames()) {
+		if rel, err := filepath.Rel(dir, want); err == nil && !strings.HasPrefix(rel, "..") {
+			t.Errorf("record %s is inside the certificate directory %s", want, dir)
+		}
+	}
+}
