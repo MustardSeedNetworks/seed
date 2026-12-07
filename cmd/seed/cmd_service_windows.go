@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
 	"github.com/MustardSeedNetworks/foundation/pkg/instance"
 	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 	"github.com/kardianos/service"
@@ -457,8 +456,7 @@ func uninstallWindowsService() {
 		os.Exit(1)
 	}
 
-	untrustCertificate(context.Background(),
-		filepath.Join(paths.Resolve(paths.ModeSystem).CertDir, httpserver.DefaultCertFileName))
+	untrustCertificate(context.Background())
 	fmt.Fprintln(os.Stdout, "Service uninstalled successfully.")
 }
 
