@@ -1,0 +1,32 @@
+#!/bin/bash
+#
+# Post-install script for the optional "Trust Seed's certificate on this Mac"
+# choice. It runs after the Seed package, whose postinstall starts the service;
+# the service writes /usr/local/seed/certs/server.crt on its first start, so
+# wait for it, then trust it with install-ca. A failure never fails the
+# install: Seed works without it, and the log says how to do it by hand.
+
+INSTALL_DIR="/usr/local/seed"
+CERT="$INSTALL_DIR/certs/server.crt"
+
+log() {
+    /usr/bin/logger -t "seed-installer" "$1"
+    echo "$1"
+}
+
+for _ in $(seq 1 30); do
+    [ -f "$CERT" ] && break
+    sleep 1
+done
+
+if [ ! -f "$CERT" ]; then
+    log "Seed's certificate did not appear at $CERT; trust it later with: sudo $INSTALL_DIR/seed install-ca"
+    exit 0
+fi
+
+if "$INSTALL_DIR/seed" install-ca; then
+    log "Trusted Seed's certificate in the System keychain"
+else
+    log "Could not trust Seed's certificate; run: sudo $INSTALL_DIR/seed install-ca"
+fi
+exit 0

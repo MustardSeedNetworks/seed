@@ -75,6 +75,10 @@ Commands:
   Status:     sudo systemctl status seed
   Stop:       sudo systemctl stop seed
 
+To let your browser open Seed without a security warning, trust its
+certificate on this machine (it is limited to Seed's own names):
+  sudo seed install-ca
+
 EOF
 
 # When we did not open the firewall, tell the operator how (only if one is active).

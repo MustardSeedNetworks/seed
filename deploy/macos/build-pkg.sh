@@ -177,6 +177,18 @@ pkgbuild \
     --install-location "/" \
     "$BUILD_DIR/seed-component.pkg"
 
+# The optional trust choice is a payload-free package whose postinstall runs
+# install-ca once the service has written its certificate.
+mkdir -p "$BUILD_DIR/trust-scripts"
+cp "$SCRIPT_DIR/trust-scripts/postinstall" "$BUILD_DIR/trust-scripts/"
+chmod 755 "$BUILD_DIR/trust-scripts/postinstall"
+pkgbuild \
+    --nopayload \
+    --identifier "$PKG_ID.trust.pkg" \
+    --version "$VERSION" \
+    --scripts "$BUILD_DIR/trust-scripts" \
+    "$BUILD_DIR/seed-trust.pkg"
+
 # Create distribution.xml with version substituted
 sed "s/__VERSION__/$VERSION/g" "$SCRIPT_DIR/distribution.xml" > "$BUILD_DIR/distribution.xml"
 

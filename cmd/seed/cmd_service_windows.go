@@ -456,6 +456,7 @@ func uninstallWindowsService() {
 		os.Exit(1)
 	}
 
+	untrustCertificate(context.Background())
 	fmt.Fprintln(os.Stdout, "Service uninstalled successfully.")
 }
 

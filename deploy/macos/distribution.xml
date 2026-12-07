@@ -3,7 +3,7 @@
     <title>Seed - Network Diagnostic Tool</title>
     <organization>com.mustardseednetworks</organization>
     <domains enable_localSystem="true"/>
-    <options customize="never" require-scripts="true" rootVolumeOnly="true" hostArchitectures="arm64"/>
+    <options customize="allow" require-scripts="true" rootVolumeOnly="true" hostArchitectures="arm64"/>
 
     <!-- Minimum macOS version (Monterey 12.0 or later) -->
     <os-version min="12.0"/>
@@ -20,9 +20,14 @@
     <!-- Package reference -->
     <pkg-ref id="com.seed.pkg"/>
 
+    <pkg-ref id="com.seed.trust.pkg"/>
+
+    <!-- The trust choice is listed after Seed so it installs after the
+         service has started and written its certificate. -->
     <choices-outline>
         <line choice="default">
             <line choice="com.seed.pkg"/>
+            <line choice="com.seed.trust"/>
         </line>
     </choices-outline>
 
@@ -32,6 +37,19 @@
         <pkg-ref id="com.seed.pkg"/>
     </choice>
 
+    <!-- Optional and pre-selected: the installer offers to trust Seed's
+         self-signed certificate (owner requirement 2026-11-30). The
+         certificate is name-constrained to Seed's own names. -->
+    <choice id="com.seed.trust"
+            title="Trust Seed's certificate on this Mac"
+            description="Lets your browser open Seed without a security warning."
+            start_selected="true"
+            start_enabled="true"
+            start_visible="true">
+        <pkg-ref id="com.seed.trust.pkg"/>
+    </choice>
+
     <pkg-ref id="com.seed.pkg" version="__VERSION__" onConclusion="none">seed-component.pkg</pkg-ref>
+    <pkg-ref id="com.seed.trust.pkg" version="__VERSION__" onConclusion="none">seed-trust.pkg</pkg-ref>
 
 </installer-gui-script>

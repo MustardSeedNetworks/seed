@@ -155,8 +155,16 @@ input. Both refuse an install that is already set up.
 
 ### First-time TLS trust setup (optional)
 
-Seed serves its UI over HTTPS with a self-signed certificate. To eliminate
-the browser warning, install that certificate into your OS trust store:
+Seed serves its UI over HTTPS with a self-signed certificate. Its name
+constraints limit it to Seed's own names (`localhost`, `seed.local` and the
+loopback addresses), so trusting it lets your browser open Seed without a
+security warning and vouches for nothing else.
+
+The installers offer this: the macOS package has a pre-selected "Trust Seed's
+certificate on this Mac" choice under Customize, and `install.ps1` on Windows
+asks (default yes; `-TrustCertificate:$false` skips it). The Linux packages do
+not change the trust store themselves; they print the command. Uninstalling
+removes the trust. To do it by hand:
 
 ```bash
 sudo seed install-ca
