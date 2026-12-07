@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.291.0](https://github.com/MustardSeedNetworks/seed/compare/v0.290.17...v0.291.0) (2026-12-07)
+
+
+### Features
+
+* **install-ca:** trust the installed cert from any directory, offered at install ([#3949](https://github.com/MustardSeedNetworks/seed/issues/3949)) ([b076c2e](https://github.com/MustardSeedNetworks/seed/commit/b076c2efe46a75f49383893d0167077adbd829ee))
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-virtual to v3.14.31 ([#3996](https://github.com/MustardSeedNetworks/seed/issues/3996)) ([8a96c36](https://github.com/MustardSeedNetworks/seed/commit/8a96c3656d6f80e21f6cece5c443d4d77344d647))
+
 ## [0.290.17](https://github.com/MustardSeedNetworks/seed/compare/v0.290.16...v0.290.17) (2026-12-07)
 
 
