@@ -75,8 +75,8 @@ func validateStruct(
 // struct-name prefix stripped ("LoginRequest.username" becomes "username").
 func fieldPath(fe validator.FieldError) string {
 	ns := fe.Namespace()
-	if idx := strings.IndexByte(ns, '.'); idx >= 0 {
-		return ns[idx+1:]
+	if _, after, ok := strings.Cut(ns, "."); ok {
+		return after
 	}
 	return ns
 }

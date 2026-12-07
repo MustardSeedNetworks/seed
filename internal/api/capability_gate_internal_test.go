@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/capabilities"
 )
 

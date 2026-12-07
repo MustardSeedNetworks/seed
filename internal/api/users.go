@@ -215,8 +215,11 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, users.ErrUnavailable):
 			writeErr(w, r, errUserStoreUnavailable())
 		case errors.Is(err, users.ErrUserExists):
-			writeErr(w, r, apierr.New(apierr.Conflict, "A user named \""+req.Username+"\" already exists.",
-				"Choose a different username, or edit the existing account in `Settings > Users`.").WithField("username"))
+			writeErr(w, r, apierr.New(
+				apierr.Conflict,
+				"A user named \""+req.Username+"\" already exists.",
+				"Choose a different username, or edit the existing account in `Settings > Users`.",
+			).WithField("username"))
 		default:
 			writeErr(w, r, internalErrMsg(r, err, "The user could not be created in the user store."))
 		}
@@ -293,7 +296,11 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 
 	updated, err := s.identityUsers.Get(r.Context(), target)
 	if err != nil {
-		writeErr(w, r, internalErrMsg(r, err, "The account was updated but could not be read back from the user store."))
+		writeErr(
+			w,
+			r,
+			internalErrMsg(r, err, "The account was updated but could not be read back from the user store."),
+		)
 		return
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "user updated",
@@ -370,8 +377,13 @@ func (s *Server) applyRoleUpdate(
 	case errors.Is(err, users.ErrUserNotFound):
 		writeErr(w, r, errUserNotFound(target))
 	case errors.Is(err, users.ErrLastAdmin):
-		writeErr(w, r, apierr.New(apierr.Conflict, "The last administrator cannot be demoted, or seed would have no one able to manage it.",
-			"Promote another user to `admin` first, then change this role.").WithField("role"))
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.Conflict, "The last administrator cannot be demoted, or seed would have no one able to manage it.",
+				"Promote another user to `admin` first, then change this role.").
+				WithField("role"),
+		)
 	default:
 		writeErr(w, r, internalErrMsg(r, err, "The new role could not be saved to the user store."))
 	}
@@ -414,8 +426,15 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target
 		case errors.Is(err, users.ErrUserNotFound):
 			writeErr(w, r, errUserNotFound(target))
 		case errors.Is(err, users.ErrLastAdmin):
-			writeErr(w, r, apierr.New(apierr.Conflict, "The last administrator cannot be deleted, or seed would have no one able to manage it.",
-				"Promote another user to `admin` first, then delete this account."))
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.Conflict,
+					"The last administrator cannot be deleted, or seed would have no one able to manage it.",
+					"Promote another user to `admin` first, then delete this account.",
+				),
+			)
 		default:
 			writeErr(w, r, internalErrMsg(r, err, "The account could not be deleted from the user store."))
 		}

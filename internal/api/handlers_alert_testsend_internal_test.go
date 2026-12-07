@@ -80,7 +80,11 @@ func TestAlertTestSendAnswersWithTheReceiversReason(t *testing.T) {
 	}
 
 	for _, bad := range []string{`{"channel":"pager"}`, `not json`} {
-		if code, body := send(s, bad); code != http.StatusBadRequest || body.Code != apierr.InvalidInput || body.Hint == "" {
+		if code, body := send(
+			s,
+			bad,
+		); code != http.StatusBadRequest || body.Code != apierr.InvalidInput ||
+			body.Hint == "" {
 			t.Errorf("body %s: status %d %+v, want 400 invalid_input with a hint", bad, code, body)
 		}
 	}

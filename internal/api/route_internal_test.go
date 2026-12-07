@@ -100,7 +100,8 @@ func TestRegistrarRefusalsUseSeedEnvelope(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatalf("decode %q: %v", rec.Body.String(), err)
 			}
-			if rec.Code != tc.wantStatus || string(body.Code) != tc.wantCode || !strings.HasPrefix(body.Message, tc.wantMsg) {
+			if rec.Code != tc.wantStatus || string(body.Code) != tc.wantCode ||
+				!strings.HasPrefix(body.Message, tc.wantMsg) {
 				t.Errorf("%s %s = %d %s %q, want %d %s %q…", tc.method, tc.path,
 					rec.Code, body.Code, body.Message, tc.wantStatus, tc.wantCode, tc.wantMsg)
 			}

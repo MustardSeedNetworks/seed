@@ -196,7 +196,7 @@ describe('LifecyclePage', () => {
     [400, 'That file is not a Cisco EoX API response.'],
     [413, 'That file is larger than 8 MB.'],
   ])('words a %i refusal', async (status, wording) => {
-    refusal = new ApiError(status, { error: 'server reason' }, undefined, null);
+    refusal = new ApiError(status, { code: 'invalid_input', message: 'server reason' }, null);
     const user = userEvent.setup();
     renderPage();
     await importFile(user, eoxFile('{"EOXRecord": []}'));

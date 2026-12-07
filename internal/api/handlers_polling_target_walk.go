@@ -83,12 +83,23 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 	}
 	limit, err := walkLimit(req.Limit)
 	if err != nil {
-		writeErr(w, r, apierr.Invalid("limit", "The walk limit is out of range.", err.Error()+". Correct it and resend."))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid("limit", "The walk limit is out of range.", err.Error()+". Correct it and resend."),
+		)
 		return
 	}
 	if s.mibDB == nil || s.snmpBrowser == nil {
-		writeErr(w, r, apierr.New(apierr.Unavailable, "SNMP browsing is not available: the MIB database or the credential keyring is not loaded.",
-			"The service log from startup names why; fix it, then restart the service."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.Unavailable,
+				"SNMP browsing is not available: the MIB database or the credential keyring is not loaded.",
+				"The service log from startup names why; fix it, then restart the service.",
+			),
+		)
 		return
 	}
 	root, err := s.mibDB.ResolveOIDName(strings.TrimSpace(req.OID))
@@ -108,16 +119,28 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 	vbs, truncated, err := s.snmpBrowser.Walk(ctx, target, root, limit)
 	switch {
 	case errors.Is(err, snmppoller.ErrCredentialsUnresolved):
-		writeErr(w, r, apierr.New(apierr.Precondition, "The polling target has no usable SNMP credentials, so it was not walked.",
-			"Add or re-enter the target's SNMP credentials in `Settings > Polling`, then retry.").WithCause(err))
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.Precondition, "The polling target has no usable SNMP credentials, so it was not walked.",
+				"Add or re-enter the target's SNMP credentials in `Settings > Polling`, then retry.").WithCause(err),
+		)
 		return
 	case err != nil:
 		logger.WarnContext(r.Context(), "snmp walk failed",
 			"target_id", target.ID,
 			"oid", singleLogLine(root),
 		)
-		writeErr(w, r, apierr.Wrap(err, apierr.Unreachable, "The SNMP walk of the polling target failed: the device did not answer or refused the request.",
-			"Check the target's address, SNMP version and credentials, and that UDP 161 is reachable from seed, then retry."))
+		writeErr(
+			w,
+			r,
+			apierr.Wrap(
+				err,
+				apierr.Unreachable,
+				"The SNMP walk of the polling target failed: the device did not answer or refused the request.",
+				"Check the target's address, SNMP version and credentials, and that UDP 161 is reachable from seed, then retry.",
+			),
+		)
 		return
 	}
 

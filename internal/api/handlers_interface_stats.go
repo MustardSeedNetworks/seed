@@ -100,7 +100,16 @@ func (s *Server) handleInterfaceStats(w http.ResponseWriter, r *http.Request) {
 
 	ifaces, err := s.interfaceStats.List(r.Context())
 	if errors.Is(err, ifstats.ErrUnavailable) {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.interfaceStats.storeUnavailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.interfaceStats.storeUnavailable",
+				"errors.service.notAvailableHint",
+			),
+		)
 		return
 	}
 	if err != nil {
@@ -142,13 +151,31 @@ func (s *Server) handleInterfaceHistory(w http.ResponseWriter, r *http.Request) 
 		rng = ifstats.RangeDay
 	}
 	if target == "" || indexErr != nil || rng.Duration() == 0 {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.interfaceStats.invalidHistoryQuery", "errors.interfaceStats.invalidHistoryQueryHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.interfaceStats.invalidHistoryQuery",
+				"errors.interfaceStats.invalidHistoryQueryHint",
+			),
+		)
 		return
 	}
 
 	h, err := s.interfaceStats.History(r.Context(), target, uint32(ifIndex), rng, time.Now().UTC())
 	if errors.Is(err, ifstats.ErrUnavailable) {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.interfaceStats.storeUnavailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.interfaceStats.storeUnavailable",
+				"errors.service.notAvailableHint",
+			),
+		)
 		return
 	}
 	if err != nil {

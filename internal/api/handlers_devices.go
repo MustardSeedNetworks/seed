@@ -195,9 +195,11 @@ func deviceScanFailure(err error) *apierr.Error {
 
 // errDeviceDiscoveryNotRunning is the degraded state with no device scanner.
 func errDeviceDiscoveryNotRunning() *apierr.Error {
-	return apierr.New(apierr.Unavailable,
+	return apierr.New(
+		apierr.Unavailable,
 		"Device discovery is not running: the device scanner did not start with the service.",
-		"The service log from startup names the reason (often no raw-socket privilege); fix it, then restart the service.")
+		"The service log from startup names the reason (often no raw-socket privilege); fix it, then restart the service.",
+	)
 }
 
 // handleDevicesStatus returns the current device discovery status (fixes #702 - uses r.Context()).
@@ -295,7 +297,12 @@ func (s *Server) updateDevicesSettings(w http.ResponseWriter, r *http.Request) {
 
 	err := s.discoverySettings.Update(requestToDiscoveryUpdate(req))
 	if errors.Is(err, discoverysettings.ErrInvalidPortPreset) {
-		writeErr(w, r, apierr.Invalid("portScanPreset", "That port-scan preset does not exist.", "Choose common, secure, insecure or custom.").WithCause(err))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid("portScanPreset", "That port-scan preset does not exist.", "Choose common, secure, insecure or custom.").
+				WithCause(err),
+		)
 		return
 	}
 	if err != nil {

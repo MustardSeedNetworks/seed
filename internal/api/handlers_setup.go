@@ -104,9 +104,11 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.setupCodes == nil {
-		writeErr(w, r, apierr.New(apierr.Unavailable,
+		writeErr(w, r, apierr.New(
+			apierr.Unavailable,
 			"Setup is unavailable: the service could not write the one-time setup code.",
-			"The service log from startup names why. Fix it and restart the service, or claim the install from a shell with `seed setup --generate-password`."))
+			"The service log from startup names why. Fix it and restart the service, or claim the install from a shell with `seed setup --generate-password`.",
+		))
 		return
 	}
 

@@ -196,7 +196,11 @@ func TestHandlePollingTargetWalk_UnavailableWithoutKeyring(t *testing.T) {
 
 	rec := postWalk(t, s, target.ID, `{"oid":"system"}`)
 
-	requireToolsErr(t, rec, toolsErrCase{"no keyring", http.StatusServiceUnavailable, apierr.Unavailable, "", "restart the service"})
+	requireToolsErr(
+		t,
+		rec,
+		toolsErrCase{"no keyring", http.StatusServiceUnavailable, apierr.Unavailable, "", "restart the service"},
+	)
 }
 
 func TestWalkValue(t *testing.T) {

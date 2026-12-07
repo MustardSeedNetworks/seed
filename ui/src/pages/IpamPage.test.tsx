@@ -226,7 +226,7 @@ describe('IpamPage', () => {
     [400, 'A DHCP scope is two IPv4 addresses, the first one lower.'],
     [409, 'This range overlaps another DHCP scope.'],
   ])('words a %i refusal and keeps the form open', async (status, wording) => {
-    refusal = new ApiError(status, { error: 'server reason' }, undefined, null);
+    refusal = new ApiError(status, { code: 'invalid_input', message: 'server reason' }, null);
     const user = userEvent.setup();
     renderPage();
     await openAddForm(user);

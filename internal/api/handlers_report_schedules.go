@@ -207,9 +207,13 @@ func (s *Server) sendScheduleError(w http.ResponseWriter, r *http.Request, err e
 	switch {
 	case errors.Is(err, reporting.ErrInvalidSchedule):
 		writeErr(w, r, apierr.New(apierr.InvalidInput, t.T("errors.reports.invalidSchedule"),
-			t.TWithData("errors.api.reasonHint", map[string]any{"reason": err.Error()})))
+			t.TWithData("errors.api.reasonHint", map[string]any{reasonParam: err.Error()})))
 	case errors.Is(err, reporting.ErrScheduleNotFound):
-		writeErr(w, r, localErr(r, apierr.NotFound, "errors.reports.scheduleNotFound", "errors.reports.scheduleNotFoundHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.NotFound, "errors.reports.scheduleNotFound", "errors.reports.scheduleNotFoundHint"),
+		)
 	default:
 		writeErr(w, r, internalErr(r, err, "errors.reports.scheduleSaveFailed"))
 	}

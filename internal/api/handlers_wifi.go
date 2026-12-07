@@ -169,7 +169,6 @@ func (s *Server) updateWiFiSettings(
 
 // handleWiFi returns Wi-Fi information for the current interface.
 func (s *Server) handleWiFi(w http.ResponseWriter, r *http.Request) {
-
 	if r.Method != http.MethodGet {
 		writeMethodNotAllowed(w, r)
 		return
@@ -231,7 +230,16 @@ func wifiScanInterface(w http.ResponseWriter, r *http.Request) (string, bool) {
 		logger := logging.FromContext(r.Context())
 		// Log err, not the name, which arrives straight from the query (CWE-117).
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.network.invalidInterface", "errors.network.invalidInterfaceHint").WithField("interface"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.network.invalidInterface",
+				"errors.network.invalidInterfaceHint",
+			).WithField("interface"),
+		)
 		return "", false
 	}
 	return iface, true
@@ -284,7 +292,11 @@ func (s *Server) handleWiFiConnect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.SSID == "" {
-		writeErr(w, r, apierr.Invalid("ssid", "Choose a Wi-Fi network.", "Pick the network name (SSID) from the scan list."))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid("ssid", "Choose a Wi-Fi network.", "Pick the network name (SSID) from the scan list."),
+		)
 		return
 	}
 
@@ -360,7 +372,11 @@ func (s *Server) handleWiFiForgetNetwork(w http.ResponseWriter, r *http.Request)
 	// Get SSID from query parameter
 	ssid := r.URL.Query().Get("ssid")
 	if ssid == "" {
-		writeErr(w, r, apierr.Invalid("ssid", "Choose a Wi-Fi network.", "Pick the network name (SSID) from the scan list."))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid("ssid", "Choose a Wi-Fi network.", "Pick the network name (SSID) from the scan list."),
+		)
 		return
 	}
 

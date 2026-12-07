@@ -147,7 +147,17 @@ func (s *Server) handleUpdateProfileSettings(w http.ResponseWriter, r *http.Requ
 
 	merged, err := mergeProfileSettings(current.ConfigJSON, settings)
 	if err != nil {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.profile.invalidConfig", "errors.profile.invalidConfigHint").WithField("config").WithCause(err))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.profile.invalidConfig",
+				"errors.profile.invalidConfigHint",
+			).WithField("config").
+				WithCause(err),
+		)
 		return
 	}
 
@@ -193,7 +203,6 @@ func mergeProfileSettings(configJSON string, settings json.RawMessage) (string, 
 
 // sendProfileLookupError maps a Get failure onto a response.
 func (s *Server) sendProfileLookupError(w http.ResponseWriter, r *http.Request, err error) {
-
 	if errors.Is(err, catalog.ErrNotFound) {
 		writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
 		return
@@ -203,7 +212,6 @@ func (s *Server) sendProfileLookupError(w http.ResponseWriter, r *http.Request, 
 
 // sendProfileUpdateError maps an Update failure onto a response.
 func (s *Server) sendProfileUpdateError(w http.ResponseWriter, r *http.Request, err error) {
-
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
 		writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
@@ -257,7 +265,16 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 	// Preserve the pre-strangle ordering: empty-name 400 fires before the
 	// multi_interface gate so the message is stable for an empty over-cap body.
 	if req.Name == "" {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.profile.nameRequired", "errors.profile.nameRequiredHint").WithField("name"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.profile.nameRequired",
+				"errors.profile.nameRequiredHint",
+			).WithField("name"),
+		)
 		return
 	}
 
@@ -276,7 +293,16 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, catalog.ErrNameRequired):
-			writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.profile.nameRequired", "errors.profile.nameRequiredHint").WithField("name"))
+			writeErr(
+				w,
+				r,
+				localErr(
+					r,
+					apierr.InvalidInput,
+					"errors.profile.nameRequired",
+					"errors.profile.nameRequiredHint",
+				).WithField("name"),
+			)
 		case errors.Is(err, catalog.ErrNameExists):
 			writeErr(w, r, localErr(r, apierr.Conflict, "errors.profile.nameExists", "errors.profile.nameExistsHint"))
 		default:
@@ -387,9 +413,27 @@ func (s *Server) handleDeleteProfile(w http.ResponseWriter, r *http.Request, id 
 	case errors.Is(err, catalog.ErrNotFound):
 		writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
 	case errors.Is(err, catalog.ErrDeleteDefault):
-		writeErr(w, r, localErr(r, apierr.Precondition, "errors.profile.cannotDeleteDefault", "errors.profile.cannotDeleteDefaultHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Precondition,
+				"errors.profile.cannotDeleteDefault",
+				"errors.profile.cannotDeleteDefaultHint",
+			),
+		)
 	case errors.Is(err, catalog.ErrDeleteActive):
-		writeErr(w, r, localErr(r, apierr.Precondition, "errors.profile.cannotDeleteActive", "errors.profile.cannotDeleteActiveHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Precondition,
+				"errors.profile.cannotDeleteActive",
+				"errors.profile.cannotDeleteActiveHint",
+			),
+		)
 	default:
 		writeErr(w, r, internalErr(r, err, "errors.profile.deleteFailed"))
 	}
@@ -400,7 +444,11 @@ func (s *Server) handleActiveProfile(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
 	if !s.profiles.Available() {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 
@@ -408,9 +456,22 @@ func (s *Server) handleActiveProfile(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, catalog.ErrNoActiveOrDefault):
-			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.noActiveOrDefault", "errors.profile.noActiveOrDefaultHint"))
+			writeErr(
+				w,
+				r,
+				localErr(
+					r,
+					apierr.NotFound,
+					"errors.profile.noActiveOrDefault",
+					"errors.profile.noActiveOrDefaultHint",
+				),
+			)
 		case errors.Is(err, catalog.ErrActiveNotFound):
-			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.activeNotFound", "errors.profile.activeNotFoundHint"))
+			writeErr(
+				w,
+				r,
+				localErr(r, apierr.NotFound, "errors.profile.activeNotFound", "errors.profile.activeNotFoundHint"),
+			)
 		case errors.Is(err, catalog.ErrDefaultLookup):
 			writeErr(w, r, internalErr(r, err, "errors.profile.getDefaultFailed"))
 		case errors.Is(err, catalog.ErrActiveLookup):
@@ -431,7 +492,11 @@ func (s *Server) handleSetActiveProfile(w http.ResponseWriter, r *http.Request) 
 	localizer := i18n.FromRequest(r)
 
 	if !s.profiles.Available() {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 
@@ -448,7 +513,16 @@ func (s *Server) handleSetActiveProfile(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		switch {
 		case errors.Is(err, catalog.ErrIDRequired):
-			writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.profile.idRequired", "errors.profile.idRequiredHint").WithField("profileId"))
+			writeErr(
+				w,
+				r,
+				localErr(
+					r,
+					apierr.InvalidInput,
+					"errors.profile.idRequired",
+					"errors.profile.idRequiredHint",
+				).WithField("profileId"),
+			)
 		case errors.Is(err, catalog.ErrNotFound):
 			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
 		case errors.Is(err, catalog.ErrConfigApply):

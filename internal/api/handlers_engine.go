@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
@@ -128,9 +127,12 @@ func writeEngineScanError(w http.ResponseWriter, r *http.Request, scanName strin
 			writeErr(w, r, e)
 			return
 		}
-		writeErr(w, r, apierr.Wrap(err, apierr.Internal,
+		writeErr(w, r, apierr.Wrap(
+			err,
+			apierr.Internal,
 			fmt.Sprintf("The %s stopped on an internal error before it finished.", scanName),
-			"Retry the scan. If it fails again, report it with the request ID shown here; the service log has the cause."))
+			"Retry the scan. If it fails again, report it with the request ID shown here; the service log has the cause.",
+		))
 	}
 }
 
@@ -244,13 +246,10 @@ func scanOptsFromRequest(req EngineScanRequest) *discovery.ScanOptions {
 
 // parseEngineScanOpts decodes and validates the optional scan body, applying
 // the same IDS-risk + custom-port guards as the engine-scan job. On a bad or
-// unacknowledged request it writes the error response (428 for the IDS gate,
-// 400 otherwise) and returns ok=false. An empty body yields a quick scan.
-func parseEngineScanOpts(
-	w http.ResponseWriter,
-	r *http.Request,
-	logger *slog.Logger,
-) (*discovery.ScanOptions, bool) {
+// unacknowledged request it writes the error response (a precondition for the
+// IDS gate, invalid input otherwise) and returns ok=false. An empty body yields
+// a quick scan.
+func parseEngineScanOpts(w http.ResponseWriter, r *http.Request) (*discovery.ScanOptions, bool) {
 	if r.ContentLength <= 0 {
 		return discovery.DefaultQuickScanOpts(), true
 	}
@@ -264,9 +263,12 @@ func parseEngineScanOpts(
 	acknowledged := r.Header.Get("X-Acknowledge-Ids-Risk") == "true"
 	if err := validateEngineScanConfig(req, acknowledged); err != nil {
 		if errors.Is(err, errIDsRiskUnacknowledged) {
-			writeErr(w, r, apierr.Wrap(err, apierr.Precondition,
+			writeErr(w, r, apierr.Wrap(
+				err,
+				apierr.Precondition,
 				"A comprehensive port scan can trip IDS/IPS alerts, and the risk was not acknowledged.",
-				"Acknowledge the IDS/IPS risk in the scan options (the `X-Acknowledge-Ids-Risk: true` header on the API), or choose a lighter intensity."))
+				"Acknowledge the IDS/IPS risk in the scan options (the `X-Acknowledge-Ids-Risk: true` header on the API), or choose a lighter intensity.",
+			))
 			return nil, false
 		}
 		writeErr(w, r, apierr.Invalid("portScanCustomPorts", err.Error(),
@@ -302,7 +304,7 @@ func (s *Server) handleEngineScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	opts, ok := parseEngineScanOpts(w, r, logger)
+	opts, ok := parseEngineScanOpts(w, r)
 	if !ok {
 		return
 	}
@@ -462,7 +464,11 @@ func (s *Server) handleEngineEvents(w http.ResponseWriter, r *http.Request) {
 	// Check if SSE is supported
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeErr(w, r, localErr(r, apierr.Precondition, "errors.sse.streamingUnsupported", "errors.sse.streamingUnsupportedHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Precondition, "errors.sse.streamingUnsupported", "errors.sse.streamingUnsupportedHint"),
+		)
 		return
 	}
 

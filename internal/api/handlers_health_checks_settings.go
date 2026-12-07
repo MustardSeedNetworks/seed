@@ -16,7 +16,6 @@ import (
 
 // handleHealthChecksSettings handles GET/PUT for health check settings.
 func (s *Server) handleHealthChecksSettings(w http.ResponseWriter, r *http.Request) {
-
 	switch r.Method {
 	case http.MethodGet:
 		s.getHealthChecksSettings(w, r)

@@ -31,21 +31,37 @@ func TestPathTraceFailures(t *testing.T) {
 		wantField  string
 		wantInHint string
 	}{
-		{"traceroute without raw-socket privilege",
+		{
+			"traceroute without raw-socket privilege",
 			l3TraceFailure("10.0.0.9", "listen ip4:icmp 0.0.0.0: socket: operation not permitted"),
-			apierr.PermissionDenied, "", ""},
-		{"traceroute with no route", l3TraceFailure("10.0.0.9", "sendto: no route to host"), apierr.Unreachable, "", ""},
-		{"traceroute fails some other way", l3TraceFailure("10.0.0.9", "unexpected tracer state"),
-			apierr.Internal, "", "request ID"},
-		{"endpoint not discovered",
+			apierr.PermissionDenied, "", "",
+		},
+		{
+			"traceroute with no route",
+			l3TraceFailure("10.0.0.9", "sendto: no route to host"),
+			apierr.Unreachable,
+			"",
+			"",
+		},
+		{
+			"traceroute fails some other way", l3TraceFailure("10.0.0.9", "unexpected tracer state"),
+			apierr.Internal, "", "request ID",
+		},
+		{
+			"endpoint not discovered",
 			l2TraceFailure(req, fmt.Errorf("destination 10.0.0.9: %w", discovery.ErrL2DeviceUnknown)),
-			apierr.NotFound, "", "discovery scan with SNMP"},
-		{"no LLDP/CDP neighbours",
+			apierr.NotFound, "", "discovery scan with SNMP",
+		},
+		{
+			"no LLDP/CDP neighbours",
 			l2TraceFailure(req, fmt.Errorf("no first-hop switch: %w", discovery.ErrL2NoNeighbours)),
-			apierr.NotFound, "", "LLDP/CDP"},
+			apierr.NotFound, "", "LLDP/CDP",
+		},
 		{"no local address for self", l2TraceFailure(req, errNoLocalAddress), apierr.Precondition, "source", ""},
-		{"device discovery not running", l2TraceFailure(req, errDeviceDiscoveryUnavailable),
-			apierr.Unavailable, "", "restart the service"},
+		{
+			"device discovery not running", l2TraceFailure(req, errDeviceDiscoveryUnavailable),
+			apierr.Unavailable, "", "restart the service",
+		},
 		{"switch walk timed out", l2TraceFailure(req, errors.New("walk timed out")), apierr.Unreachable, "", ""},
 	}
 	for _, tt := range tests {
@@ -55,7 +71,12 @@ func TestPathTraceFailures(t *testing.T) {
 				t.Fatalf("got %s, want %s: %v", tt.err.Code, tt.wantCode, tt.err)
 			}
 			if tt.err.Message == "" || tt.err.Hint == "" || !strings.Contains(tt.err.Hint, tt.wantInHint) {
-				t.Errorf("message %q hint %q, want both, the hint containing %q", tt.err.Message, tt.err.Hint, tt.wantInHint)
+				t.Errorf(
+					"message %q hint %q, want both, the hint containing %q",
+					tt.err.Message,
+					tt.err.Hint,
+					tt.wantInHint,
+				)
 			}
 			if tt.err.Field != tt.wantField {
 				t.Errorf("field = %q, want %q", tt.err.Field, tt.wantField)

@@ -96,7 +96,15 @@ func (s *Server) handleDeviceCredentials(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleDeviceCredentialByID(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("credentialId")
 	if !validCredentialID(id) {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Missing or invalid credential id", "Use an id from the device credentials list."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"Missing or invalid credential id",
+				"Use an id from the device credentials list.",
+			),
+		)
 		return
 	}
 	switch r.Method {
@@ -166,7 +174,15 @@ func (s *Server) saveDeviceCredential(w http.ResponseWriter, r *http.Request, id
 
 	var in DeviceCredentialRequest
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The request body is not valid JSON.", "Send a JSON object with the credential fields."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The request body is not valid JSON.",
+				"Send a JSON object with the credential fields.",
+			),
+		)
 		return
 	}
 	// A blank id on POST means create; the repository generates it, so a
@@ -235,11 +251,35 @@ func writeCredentialError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &ve):
 		writeErr(w, r, apierr.New(apierr.InvalidInput, ve.Msg, "Correct the request as described and send it again."))
 	case errors.Is(err, credentials.ErrNotFound), errors.Is(err, polling.ErrCredentialsNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, "Credential not found", "Refresh the credentials list; it may have been deleted."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.NotFound,
+				"Credential not found",
+				"Refresh the credentials list; it may have been deleted.",
+			),
+		)
 	case errors.Is(err, credentials.ErrInUse):
-		writeErr(w, r, apierr.New(apierr.Conflict, "Credential is still referenced by a polling, backup or inventory target.", "Point those targets at another credential or delete them, then delete this credential."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.Conflict,
+				"Credential is still referenced by a polling, backup or inventory target.",
+				"Point those targets at another credential or delete them, then delete this credential.",
+			),
+		)
 	case errors.Is(err, credentials.ErrUnavailable):
-		writeErr(w, r, apierr.New(apierr.Unavailable, "Credential store unavailable", i18n.FromRequest(r).T("errors.service.notAvailableHint")))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.Unavailable,
+				"Credential store unavailable",
+				i18n.FromRequest(r).T("errors.service.notAvailableHint"),
+			),
+		)
 	default:
 		writeErr(w, r, internalErrMsg(r, err, "The credential request failed."))
 	}

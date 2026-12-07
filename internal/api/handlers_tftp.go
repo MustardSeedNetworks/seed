@@ -120,12 +120,22 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := validation.ValidateInterface(in.Interface); err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The interface name is not valid: "+err.Error(), "Name an interface from the interface list.").WithField("interface"))
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.InvalidInput, "The interface name is not valid: "+err.Error(), "Name an interface from the interface list.").
+				WithField("interface"),
+		)
 		return
 	}
 	allowFrom, err := parseTFTPAllowFrom(in.AllowFrom)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The allowFrom list is not valid: "+err.Error(), "List IPv4 prefixes such as `192.0.2.0/24`.").WithField("allowFrom"))
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.InvalidInput, "The allowFrom list is not valid: "+err.Error(), "List IPv4 prefixes such as `192.0.2.0/24`.").
+				WithField("allowFrom"),
+		)
 		return
 	}
 	status, err := s.tftp.sessions.Start(tftp.Options{
@@ -139,8 +149,13 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 			"Stop it with `DELETE /api/v1/tftp/session`, then start a new one."))
 		return
 	case errors.Is(err, tftp.ErrNoInterface), errors.Is(err, tftp.ErrNoIPv4):
-		writeErr(w, r, apierr.Wrap(err, apierr.InvalidInput, "TFTP cannot use that interface: it is missing or has no IPv4 address.",
-			"Pick an interface that is up and has an IPv4 address.").WithField("interface"))
+		writeErr(
+			w,
+			r,
+			apierr.Wrap(err, apierr.InvalidInput, "TFTP cannot use that interface: it is missing or has no IPv4 address.",
+				"Pick an interface that is up and has an IPv4 address.").
+				WithField("interface"),
+		)
 		return
 	case errors.Is(err, tftp.ErrBind):
 		writeErr(w, r, osErrMsg(r, err, "TFTP could not bind UDP port 69 on that interface"))

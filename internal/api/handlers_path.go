@@ -302,9 +302,11 @@ func resolvePathDestination(ctx context.Context, destination string) error {
 		return nil
 	}
 	if _, err := net.DefaultResolver.LookupHost(ctx, destination); err != nil {
-		return apierr.Invalid("destination",
+		return apierr.Invalid(
+			"destination",
 			fmt.Sprintf("%s does not resolve to an address.", destination),
-			"Check the spelling, or enter the destination's IP address. The DNS tool on the Tools page shows what the name resolves to.").
+			"Check the spelling, or enter the destination's IP address. The DNS tool on the Tools page shows what the name resolves to.",
+		).
 			WithCause(err)
 	}
 	return nil

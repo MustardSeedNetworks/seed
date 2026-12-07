@@ -237,13 +237,22 @@ func (s *Server) writeIPApplyError(
 ) {
 	switch {
 	case errors.Is(err, ipconfig.ErrInvalidMode):
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.network.invalidMode", "errors.network.invalidModeHint").WithField("mode"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.network.invalidMode",
+				"errors.network.invalidModeHint",
+			).WithField("mode"),
+		)
 	case errors.Is(err, ipconfig.ErrInvalidConfig):
 		// Rejected before anything was applied, so it is the request that is
 		// wrong, not the server. The reason names the offending field and is
 		// the only way the operator learns which one (#50).
 		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.network.invalidConfig"),
-			localizer.TWithData("errors.api.reasonHint", map[string]any{"reason": err.Error()})))
+			localizer.TWithData("errors.api.reasonHint", map[string]any{reasonParam: err.Error()})))
 	case errors.Is(err, ipconfig.ErrStaticConfig):
 		writeErr(w, r, osErr(r, err, "errors.network.staticConfigFailed"))
 	case errors.Is(err, ipconfig.ErrDHCPConfig):

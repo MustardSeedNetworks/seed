@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 )
@@ -126,7 +127,9 @@ type featureGate struct {
 	CurrentTier     string
 }
 
-var featureGateMessage = regexp.MustCompile("^The `([^`]+)` feature is not included in this install's (\\S+) licence\\.$")
+var featureGateMessage = regexp.MustCompile(
+	"^The `([^`]+)` feature is not included in this install's (\\S+) licence\\.$",
+)
 
 func (g *featureGate) UnmarshalJSON(raw []byte) error {
 	if err := json.Unmarshal(raw, &g.Body); err != nil {

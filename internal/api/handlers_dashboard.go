@@ -92,9 +92,13 @@ func (s *Server) sendDashboardError(w http.ResponseWriter, r *http.Request, err 
 	switch {
 	case errors.Is(err, users.ErrInvalidDashboard):
 		writeErr(w, r, apierr.New(apierr.InvalidInput, t.T("errors.dashboard.invalidLayout"),
-			t.TWithData("errors.api.reasonHint", map[string]any{"reason": err.Error()})).WithField("widgets"))
+			t.TWithData("errors.api.reasonHint", map[string]any{reasonParam: err.Error()})).WithField("widgets"))
 	case errors.Is(err, users.ErrUnavailable):
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.dashboard.storeUnavailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.dashboard.storeUnavailable", "errors.service.notAvailableHint"),
+		)
 	case errors.Is(err, users.ErrUserNotFound):
 		// A valid token for a deleted account: the caller no longer exists.
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))

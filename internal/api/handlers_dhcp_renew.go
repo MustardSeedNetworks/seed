@@ -42,7 +42,11 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if !s.renewSupported() {
-		writeErr(w, r, localErr(r, apierr.Precondition, "errors.dhcp.renewNotSupported", "errors.dhcp.renewNotSupportedHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Precondition, "errors.dhcp.renewNotSupported", "errors.dhcp.renewNotSupportedHint"),
+		)
 
 		return
 	}
@@ -52,7 +56,15 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Interface == "" {
-		writeErr(w, r, apierr.Invalid("interface", localizer.T("errors.dhcp.interfaceRequired"), localizer.T("errors.network.invalidInterfaceHint")))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"interface",
+				localizer.T("errors.dhcp.interfaceRequired"),
+				localizer.T("errors.network.invalidInterfaceHint"),
+			),
+		)
 
 		return
 	}
@@ -64,7 +76,15 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 	// reintroduce exactly what this guards against.
 	if err := validation.ValidateInterface(req.Interface); err != nil {
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
-		writeErr(w, r, apierr.Invalid("interface", localizer.T("errors.network.invalidInterface"), localizer.T("errors.network.invalidInterfaceHint")))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"interface",
+				localizer.T("errors.network.invalidInterface"),
+				localizer.T("errors.network.invalidInterfaceHint"),
+			),
+		)
 
 		return
 	}

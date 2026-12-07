@@ -225,7 +225,15 @@ func (s *Server) ownGroup(w http.ResponseWriter, r *http.Request, groupID string
 	}
 	if _, err := s.deviceGroups.Get(r.Context(), clientID, groupID); err != nil {
 		if errors.Is(err, devicegroups.ErrNotFound) {
-			writeErr(w, r, apierr.Invalid("groupId", "groupId does not name a device group", "Use an id from the device groups list, or omit `groupId`."))
+			writeErr(
+				w,
+				r,
+				apierr.Invalid(
+					"groupId",
+					"groupId does not name a device group",
+					"Use an id from the device groups list, or omit `groupId`.",
+				),
+			)
 			return false
 		}
 		writeDeviceGroupError(w, r, err)
@@ -241,13 +249,42 @@ func writeDeviceGroupError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	switch {
 	case errors.Is(err, devicegroups.ErrNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, "Device group not found", "Refresh the device groups list; it may have been deleted."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.NotFound,
+				"Device group not found",
+				"Refresh the device groups list; it may have been deleted.",
+			),
+		)
 	case errors.Is(err, devicegroups.ErrUnknownMember):
-		writeErr(w, r, apierr.Invalid("members", "A member is not one of your polling targets", "Add the device as a polling target first, or remove it from `members`."))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"members",
+				"A member is not one of your polling targets",
+				"Add the device as a polling target first, or remove it from `members`.",
+			),
+		)
 	case errors.Is(err, devicegroups.ErrNameTaken):
-		writeErr(w, r, apierr.New(apierr.Conflict, "A device group with this name already exists", "Choose a different `name`.").WithField("name"))
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.Conflict, "A device group with this name already exists", "Choose a different `name`.").
+				WithField("name"),
+		)
 	case errors.Is(err, devicegroups.ErrInUse):
-		writeErr(w, r, apierr.New(apierr.Conflict, "An alert rule or scheduled report is scoped to this device group.", "Change or delete that alert rule or scheduled report, then delete the group."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.Conflict,
+				"An alert rule or scheduled report is scoped to this device group.",
+				"Change or delete that alert rule or scheduled report, then delete the group.",
+			),
+		)
 	case errors.Is(err, devicegroups.ErrUnavailable):
 		writeErr(w, r, errDBNotOpen("Device groups are unavailable: the database is not open"))
 	default:

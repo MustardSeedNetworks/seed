@@ -85,7 +85,12 @@ func (s *Server) handleAlertRules(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAlertRuleByID(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("ruleId"), 10, 64)
 	if err != nil || id <= 0 {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Rule id must be a positive integer", "Use the id of a rule from the alert rules list.").WithField("ruleId"))
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.InvalidInput, "Rule id must be a positive integer", "Use the id of a rule from the alert rules list.").
+				WithField("ruleId"),
+		)
 		return
 	}
 	switch r.Method {
@@ -127,7 +132,15 @@ func (s *Server) getAlertRule(w http.ResponseWriter, r *http.Request, id int64) 
 	rule, err := s.alertRules.Get(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, rules.ErrNotFound) {
-			writeErr(w, r, apierr.New(apierr.NotFound, "Rule not found", "Check the id against the alert rules list; the rule may have been deleted."))
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.NotFound,
+					"Rule not found",
+					"Check the id against the alert rules list; the rule may have been deleted.",
+				),
+			)
 			return
 		}
 		writeErr(w, r, internalErrMsg(r, err, "The alert rule could not be loaded"))
@@ -144,7 +157,15 @@ func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
 	}
 	in, err := decodeAlertRuleInput(r)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The alert rule is not valid: "+err.Error(), "Correct the rule and resend it."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The alert rule is not valid: "+err.Error(),
+				"Correct the rule and resend it.",
+			),
+		)
 		return
 	}
 	if !s.ownGroup(w, r, in.GroupID) {
@@ -153,7 +174,15 @@ func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
 	rule, createErr := s.alertRules.Create(r.Context(), inputToRule(in))
 	if createErr != nil {
 		if ve, ok := errors.AsType[*rules.ValidationError](createErr); ok {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "The alert rule is not valid: "+ve.Msg, "Correct the rule and resend it."))
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.InvalidInput,
+					"The alert rule is not valid: "+ve.Msg,
+					"Correct the rule and resend it.",
+				),
+			)
 			return
 		}
 		writeErr(w, r, internalErrMsg(r, createErr, "The alert rule could not be created"))
@@ -171,7 +200,15 @@ func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request, id int6
 	}
 	in, err := decodeAlertRuleInput(r)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The alert rule is not valid: "+err.Error(), "Correct the rule and resend it."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The alert rule is not valid: "+err.Error(),
+				"Correct the rule and resend it.",
+			),
+		)
 		return
 	}
 	if !s.ownGroup(w, r, in.GroupID) {
@@ -182,11 +219,27 @@ func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request, id int6
 	rule, updateErr := s.alertRules.Update(r.Context(), id, inputToRule(in))
 	if updateErr != nil {
 		if errors.Is(updateErr, rules.ErrNotFound) {
-			writeErr(w, r, apierr.New(apierr.NotFound, "Rule not found", "Check the id against the alert rules list; the rule may have been deleted."))
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.NotFound,
+					"Rule not found",
+					"Check the id against the alert rules list; the rule may have been deleted.",
+				),
+			)
 			return
 		}
 		if ve, ok := errors.AsType[*rules.ValidationError](updateErr); ok {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "The alert rule is not valid: "+ve.Msg, "Correct the rule and resend it."))
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.InvalidInput,
+					"The alert rule is not valid: "+ve.Msg,
+					"Correct the rule and resend it.",
+				),
+			)
 			return
 		}
 		writeErr(w, r, internalErrMsg(r, updateErr, "The alert rule could not be updated"))
@@ -202,7 +255,15 @@ func (s *Server) deleteAlertRule(w http.ResponseWriter, r *http.Request, id int6
 	}
 	if err := s.alertRules.Delete(r.Context(), id); err != nil {
 		if errors.Is(err, rules.ErrNotFound) {
-			writeErr(w, r, apierr.New(apierr.NotFound, "Rule not found", "Check the id against the alert rules list; the rule may have been deleted."))
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.NotFound,
+					"Rule not found",
+					"Check the id against the alert rules list; the rule may have been deleted.",
+				),
+			)
 			return
 		}
 		writeErr(w, r, internalErrMsg(r, err, "The alert rule could not be deleted"))

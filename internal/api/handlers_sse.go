@@ -296,7 +296,11 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 	// Check if the client supports SSE (streaming)
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeErr(w, r, localErr(r, apierr.Precondition, "errors.sse.streamingUnsupported", "errors.sse.streamingUnsupportedHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Precondition, "errors.sse.streamingUnsupported", "errors.sse.streamingUnsupportedHint"),
+		)
 		return
 	}
 

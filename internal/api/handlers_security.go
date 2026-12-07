@@ -117,7 +117,16 @@ func (s *Server) handleRogueDHCPAction(
 	case "stop":
 		s.handleRogueDHCPStop(w, r, logger, &resp)
 	default:
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.api.invalidAction", "errors.api.invalidActionHint").WithField("action"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.api.invalidAction",
+				"errors.api.invalidActionHint",
+			).WithField("action"),
+		)
 	}
 }
 
@@ -270,7 +279,16 @@ func (s *Server) handleGateway(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
 	if s.gatewayTester() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.security.gatewayTesterUnavailable", "errors.service.notAvailableHint")) // fixes #694
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.security.gatewayTesterUnavailable",
+				"errors.service.notAvailableHint",
+			),
+		) // fixes #694
 		return
 	}
 
@@ -351,7 +369,6 @@ type SNMPSettingsResponse struct {
 
 // handleSNMPSettings handles GET/PUT for SNMP settings.
 func (s *Server) handleSNMPSettings(w http.ResponseWriter, r *http.Request) {
-
 	switch r.Method {
 	case http.MethodGet:
 		s.getSNMPSettings(w, r)

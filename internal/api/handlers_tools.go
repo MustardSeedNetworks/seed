@@ -214,15 +214,31 @@ func (s *Server) handleTraceroute(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if errMsg := validateTracerouteTarget(req.Target); errMsg != "" {
-		writeErr(w, r, apierr.Invalid("target", localizer.T("errors.tools.invalidTarget"), localizer.TWithData("errors.api.reasonHint",
-			map[string]any{"reason": strings.TrimSuffix(errMsg, ".")})))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"target",
+				localizer.T("errors.tools.invalidTarget"),
+				localizer.TWithData("errors.api.reasonHint",
+					map[string]any{reasonParam: strings.TrimSuffix(errMsg, ".")}),
+			),
+		)
 		return
 	}
 
 	protocol, maxHops, timeout, port, errMsg := parseTracerouteParams(&req)
 	if errMsg != "" {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.tools.invalidTraceroute"), localizer.TWithData("errors.api.reasonHint",
-			map[string]any{"reason": strings.TrimSuffix(errMsg, ".")})))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				localizer.T("errors.tools.invalidTraceroute"),
+				localizer.TWithData("errors.api.reasonHint",
+					map[string]any{reasonParam: strings.TrimSuffix(errMsg, ".")}),
+			),
+		)
 		return
 	}
 
@@ -413,7 +429,11 @@ func (s *Server) handleAdvancedFingerprint(w http.ResponseWriter, r *http.Reques
 	}
 
 	if req.IP == "" {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.tools.ipRequired", "errors.tools.ipRequiredHint").WithField("ip"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.InvalidInput, "errors.tools.ipRequired", "errors.tools.ipRequiredHint").WithField("ip"),
+		)
 		return
 	}
 

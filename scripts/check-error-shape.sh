@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # check-error-shape.sh — one error contract for the HTTP API (#2749).
 #
-# Every 4xx/5xx from internal/api carries the JSON ErrorResponse
-# ({"error", "code", "details"}) written by writeError or
-# sendErrorResponseWithDetails. net/http's plain-text writers reply
+# Every 4xx/5xx from internal/api carries the fleet error shape
+# (foundation apierr: {code, message, hint, requestId}) written by writeErr.
+# net/http's plain-text writers reply
 # with text/plain bodies that the UI's ApiError cannot parse, so a
 # single call reintroduces a second error shape. This gate bans them
 # in production code; tests may still use them to fake upstreams.
@@ -19,8 +19,8 @@ hits="$(grep -rnE '\bhttp\.(Error|NotFound)\(' internal/api --include='*.go' |
 	grep -v '_test\.go:' || true)"
 
 if [[ -n "$hits" ]]; then
-	echo "❌ plain-text error writers in internal/api (use writeError):"
+	echo "❌ plain-text error writers in internal/api (use writeErr):"
 	echo "$hits"
 	exit 1
 fi
-echo "✓ every internal/api error uses the JSON ErrorResponse"
+echo "✓ every internal/api error uses the apierr error shape"

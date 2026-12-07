@@ -50,6 +50,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
+
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 )
 

@@ -185,8 +185,14 @@ func (s *Server) handleIperfClient(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := validateIperfClientRequest(&req); err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.health.iperfValidationFailed"),
-			localizer.TWithData("errors.health.iperfValidationHint", map[string]any{"reason": err.Error()})).WithCause(err))
+		writeErr(w, r, apierr.New(
+			apierr.InvalidInput,
+			localizer.T("errors.health.iperfValidationFailed"),
+			localizer.TWithData(
+				"errors.health.iperfValidationHint",
+				map[string]any{reasonParam: err.Error()},
+			),
+		).WithCause(err))
 		return
 	}
 
@@ -294,7 +300,16 @@ func (s *Server) handleIperfServer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	default:
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.api.invalidAction", "errors.api.invalidActionHint").WithField("action"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.api.invalidAction",
+				"errors.api.invalidActionHint",
+			).WithField("action"),
+		)
 		return
 	}
 
@@ -314,7 +329,11 @@ func (s *Server) handleIperfSuggestions(w http.ResponseWriter, r *http.Request) 
 	logger := logging.FromContext(r.Context())
 
 	if s.deviceDiscovery() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.discovery.managerUnavailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.discovery.managerUnavailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 

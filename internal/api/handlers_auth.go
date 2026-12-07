@@ -54,7 +54,7 @@ func (s *Server) handleLoginRateLimited(
 	if !s.loginRateLimiter().IsBlocked(clientIP) {
 		return false
 	}
-	logger.Warn(
+	logger.WarnContext(r.Context(),
 		"Login blocked due to rate limiting",
 		"client_ip",
 		clientIP,
@@ -88,14 +88,14 @@ func (s *Server) handleLoginFailure(
 	// record in a text sink.
 	logAccount := strings.ReplaceAll(strings.ReplaceAll(account, "\n", " "), "\r", " ")
 	logIP := strings.ReplaceAll(strings.ReplaceAll(clientIP, "\n", " "), "\r", " ")
-	logger.Warn("Login failed", "username", logAccount, "client_ip", logIP,
+	logger.WarnContext(r.Context(), "Login failed", "username", logAccount, "client_ip", logIP,
 		"event", "auth.login.failed", "error", "invalid credentials")
 
 	blocked := s.loginRateLimiter().RecordAttempt(clientIP, false)
 	remaining := s.loginRateLimiter().RemainingAttempts(clientIP)
 
 	if blocked {
-		logger.Warn("Account locked due to too many failed attempts",
+		logger.WarnContext(r.Context(), "Account locked due to too many failed attempts",
 			"username", logAccount, "client_ip", logIP, "event", "auth.account.locked")
 		writeErr(w, r, signInPaused(localizer, "errors.auth.accountLocked"))
 		return
@@ -286,7 +286,11 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 			"client_ip", clientIP,
 			"event", "auth.refresh.failed",
 			"error", "token not found")
-		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.refreshNotFound", "errors.auth.unauthorizedHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unauthenticated, "errors.auth.refreshNotFound", "errors.auth.unauthorizedHint"),
+		)
 		return
 	}
 

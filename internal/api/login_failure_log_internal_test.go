@@ -96,7 +96,7 @@ func TestLoginFailuresDoNotRevealAccounts(t *testing.T) {
 	// A fresh limiter per comparison keeps both sides at the same count.
 	compare := func(phase string, paused bool, wantStatus int, wantCode apierr.Code) {
 		t.Helper()
-		realStatus, realHeader, real := login("admin")
+		realStatus, realHeader, known := login("admin")
 		s.loginLimiter.Stop()
 		s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
 		if paused {
@@ -105,13 +105,20 @@ func TestLoginFailuresDoNotRevealAccounts(t *testing.T) {
 			}
 		}
 		ghostStatus, ghostHeader, ghost := login("no-such-account")
-		if realStatus != wantStatus || real.Code != wantCode || real.Hint == "" {
-			t.Errorf("%s: real account = %d %+v, want %d %s with a hint", phase, realStatus, real, wantStatus, wantCode)
+		if realStatus != wantStatus || known.Code != wantCode || known.Hint == "" {
+			t.Errorf(
+				"%s: real account = %d %+v, want %d %s with a hint",
+				phase,
+				realStatus,
+				known,
+				wantStatus,
+				wantCode,
+			)
 		}
-		if realStatus != ghostStatus || real != ghost ||
+		if realStatus != ghostStatus || known != ghost ||
 			realHeader.Get("Retry-After") != ghostHeader.Get("Retry-After") {
 			t.Errorf("%s: real account %d %+v (Retry-After %q) differs from unknown name %d %+v (Retry-After %q)",
-				phase, realStatus, real, realHeader.Get("Retry-After"),
+				phase, realStatus, known, realHeader.Get("Retry-After"),
 				ghostStatus, ghost, ghostHeader.Get("Retry-After"))
 		}
 	}

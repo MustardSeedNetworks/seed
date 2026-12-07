@@ -35,8 +35,8 @@ vi.mock('../../lib/webauthn', () => ({
 const enrolled = { totpEnabled: true, webauthnEnabled: false, webauthnCredentialCount: 0 };
 const notEnrolled = { totpEnabled: false, webauthnEnabled: false, webauthnCredentialCount: 0 };
 
-function rejected(code: string): ApiError {
-  return new ApiError(403, { error: 'server copy', code }, undefined, undefined);
+function rejected(field: string): ApiError {
+  return new ApiError(400, { code: 'invalid_input', message: 'server copy', field }, undefined);
 }
 
 async function submitDisable(password: string, code: string): Promise<void> {
@@ -91,13 +91,13 @@ describe('MfaCard TOTP disable', () => {
   });
 
   it.each([
-    ['INVALID_PASSWORD', 'en', 'Wrong password. TOTP is still on.'],
-    ['INVALID_MFA_CODE', 'en', 'Wrong or expired code. Try the next one.'],
-    ['INVALID_PASSWORD', 'es', 'Contraseña incorrecta. TOTP sigue activado.'],
-    ['INVALID_MFA_CODE', 'es', 'Código incorrecto o expirado. Pruebe con el siguiente.'],
-  ])('names a rejected %s in %s and leaves TOTP on', async (code, language, message) => {
+    ['password', 'en', 'Wrong password. TOTP is still on.'],
+    ['code', 'en', 'Wrong or expired code. Try the next one.'],
+    ['password', 'es', 'Contraseña incorrecta. TOTP sigue activado.'],
+    ['code', 'es', 'Código incorrecto o expirado. Pruebe con el siguiente.'],
+  ])('names a rejected %s in %s and leaves TOTP on', async (field, language, message) => {
     await i18n.changeLanguage(language);
-    mockPost.mockRejectedValue(rejected(code));
+    mockPost.mockRejectedValue(rejected(field));
     render(<MfaCard />);
 
     await submitDisable('hunter2-long', '123456');

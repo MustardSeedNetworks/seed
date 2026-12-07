@@ -101,8 +101,15 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	// stamps the validated identity on the request context.
 
 	if s.logPath == "" {
-		writeErr(w, r, apierr.New(apierr.Unavailable, "The daemon was started without a log file, so there is no log to read.",
-			"Restart the service; the startup output names the log file it writes. If this repeats, set `logging.file` in the configuration."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.Unavailable,
+				"The daemon was started without a log file, so there is no log to read.",
+				"Restart the service; the startup output names the log file it writes. If this repeats, set `logging.file` in the configuration.",
+			),
+		)
 		return
 	}
 

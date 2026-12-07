@@ -80,7 +80,15 @@ func spaHandler(fsys http.FileSystem) http.Handler {
 
 		f, err := openSPAFile(fsys, path)
 		if err != nil {
-			writeErr(w, r, apierr.New(apierr.NotFound, "That page does not exist in the web interface", "Check the address, or open the interface from its root URL."))
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.NotFound,
+					"That page does not exist in the web interface",
+					"Check the address, or open the interface from its root URL.",
+				),
+			)
 			return
 		}
 		defer func() { _ = f.Close() }()
@@ -95,7 +103,15 @@ func spaHandler(fsys http.FileSystem) http.Handler {
 		if stat.IsDir() {
 			result, dirErr := handleDirectoryRequest(fsys, f, path)
 			if dirErr != nil {
-				writeErr(w, r, apierr.New(apierr.NotFound, "That page does not exist in the web interface", "Check the address, or open the interface from its root URL."))
+				writeErr(
+					w,
+					r,
+					apierr.New(
+						apierr.NotFound,
+						"That page does not exist in the web interface",
+						"Check the address, or open the interface from its root URL.",
+					),
+				)
 				return
 			}
 			defer func() { _ = result.file.Close() }()

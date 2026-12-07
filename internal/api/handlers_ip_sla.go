@@ -120,7 +120,11 @@ func (s *Server) handleIPSLAOperations(w http.ResponseWriter, r *http.Request) {
 
 	ops, err := s.ipSLA.List(r.Context())
 	if errors.Is(err, sla.ErrUnavailable) {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.ipSla.storeUnavailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.ipSla.storeUnavailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 	if err != nil {
@@ -170,13 +174,26 @@ func (s *Server) handleIPSLAHistory(w http.ResponseWriter, r *http.Request) {
 		rng = ifstats.RangeDay
 	}
 	if target == "" || indexErr != nil || index < 1 || rng.Duration() == 0 {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.ipSla.invalidHistoryQuery", "errors.ipSla.invalidHistoryQueryHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.ipSla.invalidHistoryQuery",
+				"errors.ipSla.invalidHistoryQueryHint",
+			),
+		)
 		return
 	}
 
 	h, err := s.ipSLA.History(r.Context(), target, index, rng, time.Now().UTC())
 	if errors.Is(err, sla.ErrUnavailable) {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.ipSla.storeUnavailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.ipSla.storeUnavailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 	if err != nil {

@@ -76,8 +76,14 @@ func (s *Server) handleAppSignatures(w http.ResponseWriter, r *http.Request) {
 		}
 		table, err := appid.New(req.Signatures)
 		if err != nil {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.flows.invalidSignatures"),
-				localizer.TWithData("errors.api.reasonHint", map[string]any{"reason": err.Error()})).WithField("signatures"))
+			writeErr(w, r, apierr.New(
+				apierr.InvalidInput,
+				localizer.T("errors.flows.invalidSignatures"),
+				localizer.TWithData(
+					"errors.api.reasonHint",
+					map[string]any{reasonParam: err.Error()},
+				),
+			).WithField("signatures"))
 			return
 		}
 		if setErr := s.flows.SetAppSignatures(r.Context(), table); setErr != nil {

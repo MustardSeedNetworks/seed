@@ -434,19 +434,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			} else {
 				routed(userPath, s.handleUserByName)(w, req)
 			}
-			if w.Code != tc.wantCode {
-				t.Fatalf("status = %d, want %d; body=%s", w.Code, tc.wantCode, w.Body.String())
-			}
-			var got apierr.Body
-			if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
-				t.Fatalf("decode: %v", err)
-			}
-			if got.Code != tc.wantErr {
-				t.Errorf("error code = %q, want %q", got.Code, tc.wantErr)
-			}
-			if got.Hint == "" {
-				t.Errorf("hint empty; body=%s", w.Body.String())
-			}
+			assertUserRefusal(t, w, tc.wantCode, tc.wantErr)
 		})
 	}
 }
@@ -531,5 +519,21 @@ func TestUserPasswordChange_PolicyApplies(t *testing.T) {
 				t.Errorf("hash changed = %v with status %d", changed, w.Code)
 			}
 		})
+	}
+}
+
+// assertUserRefusal checks a refused user request: the status, its closed-set
+// code and a next step.
+func assertUserRefusal(t *testing.T, w *httptest.ResponseRecorder, wantStatus int, wantCode apierr.Code) {
+	t.Helper()
+	if w.Code != wantStatus {
+		t.Fatalf("status = %d, want %d; body=%s", w.Code, wantStatus, w.Body.String())
+	}
+	var got apierr.Body
+	if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.Code != wantCode || got.Hint == "" {
+		t.Errorf("refusal = %+v, want %s with a hint", got, wantCode)
 	}
 }

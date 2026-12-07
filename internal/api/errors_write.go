@@ -15,6 +15,10 @@ import (
 // response carries.
 const internalHintKey = "errors.api.internalHint"
 
+// reasonParam is the placeholder a hint key such as errors.api.reasonHint
+// fills with a refusal's operator-written reason.
+const reasonParam = "reason"
+
 // writeErr writes err in the fleet's one error shape (foundation apierr,
 // ADR-0006): {code, message, hint, field, requestId, retryAfter}, with the
 // status the code maps to. apierr logs the failure and its cause under the

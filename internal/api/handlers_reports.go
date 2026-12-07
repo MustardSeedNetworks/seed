@@ -131,11 +131,24 @@ func (s *Server) handleReportGenerate(w http.ResponseWriter, r *http.Request) {
 	reportType := reporting.ReportType(req.Type)
 	format := reporting.ExportFormat(req.Format)
 	if !reporting.IsValidReportType(reportType) || !reporting.IsValidExportFormat(format) {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.reports.invalidRequest", "errors.reports.invalidRequestHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.InvalidInput, "errors.reports.invalidRequest", "errors.reports.invalidRequestHint"),
+		)
 		return
 	}
 	if req.GroupID != "" && reportType != reporting.ReportTypeCapacity && reportType != reporting.ReportTypeSummary {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.reports.groupUnsupported", "errors.reports.groupUnsupportedHint").WithField("groupId"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.reports.groupUnsupported",
+				"errors.reports.groupUnsupportedHint",
+			).WithField("groupId"),
+		)
 		return
 	}
 
@@ -309,10 +322,18 @@ func (s *Server) downloadReport(
 		// A report that is still generating has no file yet, which is a
 		// different answer from one whose file is missing.
 		if report.Status != reporting.StatusComplete {
-			writeErr(w, r, localErr(r, apierr.Conflict, "errors.reports.notReady", "errors.reports.notReadyHint").WithCause(err))
+			writeErr(
+				w,
+				r,
+				localErr(r, apierr.Conflict, "errors.reports.notReady", "errors.reports.notReadyHint").WithCause(err),
+			)
 			return
 		}
-		writeErr(w, r, localErr(r, apierr.NotFound, "errors.reports.fileMissing", "errors.reports.fileMissingHint").WithCause(err))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.NotFound, "errors.reports.fileMissing", "errors.reports.fileMissingHint").WithCause(err),
+		)
 		return
 	}
 	defer func() { _ = body.Close() }()

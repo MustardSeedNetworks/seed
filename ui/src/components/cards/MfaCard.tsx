@@ -56,19 +56,18 @@ export function MfaCard(): JSX.Element {
   const [password, setPassword] = useState<string>('');
   const [disableCode, setDisableCode] = useState<string>('');
 
-  // A wrong factor names itself with a code, so the reason reads in the UI's
+  // A wrong factor names itself with its field, so the reason reads in the UI's
   // language rather than the browser's Accept-Language the server answered in.
   const failureText = (err: unknown): string => {
     if (err instanceof ApiError) {
-      switch (err.code) {
-        case 'INVALID_PASSWORD':
-          return t('mfa.wrongPassword');
-        case 'INVALID_MFA_CODE':
-          return t('mfa.wrongCode');
-        case 'RATE_LIMIT_EXCEEDED':
-          return t('mfa.tooManyAttempts');
-        default:
-          break;
+      if (err.code === 'rate_limited') {
+        return t('mfa.tooManyAttempts');
+      }
+      if (err.code === 'invalid_input' && err.field === 'password') {
+        return t('mfa.wrongPassword');
+      }
+      if (err.code === 'invalid_input' && err.field === 'code') {
+        return t('mfa.wrongCode');
       }
     }
     return (err as Error).message;

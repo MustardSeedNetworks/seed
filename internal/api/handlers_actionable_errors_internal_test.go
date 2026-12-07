@@ -48,15 +48,16 @@ func requireActionable(t *testing.T, rec *httptest.ResponseRecorder, c errCase) 
 
 func TestWriteSubnetResultFailures(t *testing.T) {
 	cases := []struct {
-		err error
 		errCase
+
+		err error
 	}{
-		{discoverysettings.ErrInvalidCIDR, errCase{"invalid cidr", 400, apierr.InvalidInput, "cidr", ""}},
-		{discoverysettings.ErrSubnetExists, errCase{"exists", 409, apierr.Conflict, "cidr", ""}},
-		{discoverysettings.ErrInvalidDecision, errCase{"decision", 400, apierr.InvalidInput, "decision", ""}},
-		{discoverysettings.ErrNotLearned, errCase{"not learned", 409, apierr.Conflict, "", ""}},
-		{discoverysettings.ErrSubnetNotFound, errCase{"missing", 404, apierr.NotFound, "", ""}},
-		{errors.New("disk full"), errCase{"save", 500, apierr.Internal, "", ""}},
+		{errCase{"invalid cidr", 400, apierr.InvalidInput, "cidr", ""}, discoverysettings.ErrInvalidCIDR},
+		{errCase{"exists", 409, apierr.Conflict, "cidr", ""}, discoverysettings.ErrSubnetExists},
+		{errCase{"decision", 400, apierr.InvalidInput, "decision", ""}, discoverysettings.ErrInvalidDecision},
+		{errCase{"not learned", 409, apierr.Conflict, "", ""}, discoverysettings.ErrNotLearned},
+		{errCase{"missing", 404, apierr.NotFound, "", ""}, discoverysettings.ErrSubnetNotFound},
+		{errCase{"save", 500, apierr.Internal, "", ""}, errors.New("disk full")},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -70,18 +71,27 @@ func TestWriteSubnetResultFailures(t *testing.T) {
 
 func TestWritePollingErrorFailures(t *testing.T) {
 	cases := []struct {
-		err error
 		errCase
+
+		err error
 	}{
-		{targets.ErrUnavailable, errCase{"store", 503, apierr.Unavailable, "", ""}},
-		{targets.ErrNotFound, errCase{"missing", 404, apierr.NotFound, "", ""}},
-		{targets.ValidationError{Msg: "'name' required"}, errCase{"invalid", 400, apierr.InvalidInput, "", "'name' required"}},
-		{errors.New("sql: broken"), errCase{"internal", 500, apierr.Internal, "", ""}},
+		{errCase{"store", 503, apierr.Unavailable, "", ""}, targets.ErrUnavailable},
+		{errCase{"missing", 404, apierr.NotFound, "", ""}, targets.ErrNotFound},
+		{
+			errCase{"invalid", 400, apierr.InvalidInput, "", "'name' required"},
+			targets.ValidationError{Msg: "'name' required"},
+		},
+		{errCase{"internal", 500, apierr.Internal, "", ""}, errors.New("sql: broken")},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			writePollingError(rec, httptest.NewRequest(http.MethodGet, "/x", http.NoBody), c.err, "Target could not be loaded")
+			writePollingError(
+				rec,
+				httptest.NewRequest(http.MethodGet, "/x", http.NoBody),
+				c.err,
+				"Target could not be loaded",
+			)
 			requireActionable(t, rec, c.errCase)
 			require.NotContains(t, rec.Body.String(), "sql: broken")
 		})
@@ -90,13 +100,14 @@ func TestWritePollingErrorFailures(t *testing.T) {
 
 func TestWriteWMIErrorFailures(t *testing.T) {
 	cases := []struct {
-		err error
 		errCase
+
+		err error
 	}{
-		{wmi.ValidationError{Msg: "host required"}, errCase{"invalid", 400, apierr.InvalidInput, "", "host required"}},
-		{wmi.ErrNotFound, errCase{"missing", 404, apierr.NotFound, "", ""}},
-		{wmi.ErrUnavailable, errCase{"store", 503, apierr.Unavailable, "", ""}},
-		{errors.New("sql: broken"), errCase{"internal", 500, apierr.Internal, "", ""}},
+		{errCase{"invalid", 400, apierr.InvalidInput, "", "host required"}, wmi.ValidationError{Msg: "host required"}},
+		{errCase{"missing", 404, apierr.NotFound, "", ""}, wmi.ErrNotFound},
+		{errCase{"store", 503, apierr.Unavailable, "", ""}, wmi.ErrUnavailable},
+		{errCase{"internal", 500, apierr.Internal, "", ""}, errors.New("sql: broken")},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -110,16 +121,22 @@ func TestWriteWMIErrorFailures(t *testing.T) {
 
 func TestWriteAlertErrorFailures(t *testing.T) {
 	cases := []struct {
-		err error
 		errCase
+
+		err error
 	}{
-		{inbox.ErrUnavailable, errCase{"store", 503, apierr.Unavailable, "", ""}},
-		{errors.New("sql: broken"), errCase{"internal", 500, apierr.Internal, "", ""}},
+		{errCase{"store", 503, apierr.Unavailable, "", ""}, inbox.ErrUnavailable},
+		{errCase{"internal", 500, apierr.Internal, "", ""}, errors.New("sql: broken")},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			writeAlertError(rec, httptest.NewRequest(http.MethodGet, "/x", http.NoBody), c.err, "Alert could not be read")
+			writeAlertError(
+				rec,
+				httptest.NewRequest(http.MethodGet, "/x", http.NoBody),
+				c.err,
+				"Alert could not be read",
+			)
 			requireActionable(t, rec, c.errCase)
 			require.NotContains(t, rec.Body.String(), "sql: broken")
 		})

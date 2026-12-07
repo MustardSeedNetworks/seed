@@ -40,7 +40,7 @@ type InterfaceSelectionResponse struct {
 // SetInterfaceResponse is the PUT /api/v1/interface body. Warning is set when
 // the newly selected interface is down.
 type SetInterfaceResponse struct {
-	Status     string `json:"status"            jsonschema:"enum=ok"`
+	Status     string `json:"status"     jsonschema:"enum=ok"`
 	Interface  string `json:"interface"`
 	IsWireless bool   `json:"isWireless"`
 	Type       string `json:"type"`
@@ -137,9 +137,12 @@ func toInterfaceInfos(ifaces []*netif.InterfaceInfo) []InterfaceInfo {
 }
 
 func (s *Server) handleInterfaces(w http.ResponseWriter, r *http.Request) {
-
 	if s.netManager() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.network.managerUnavailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.network.managerUnavailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 
@@ -253,7 +256,11 @@ func (s *Server) handleInterface(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if s.netManager() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.network.managerUnavailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.network.managerUnavailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 
@@ -339,7 +346,10 @@ func (s *Server) handlePutInterface(
 		if discErr := s.discoveryService().SetInterface(req.Interface); discErr != nil {
 			logger.WarnContext(r.Context(), "Discovery could not move to the selected interface",
 				"event", "network.interface.discovery_failed", "interface", req.Interface, "error", discErr)
-			warning = localizer.TWithData("errors.network.discoveryNotMoved", map[string]any{"interface": req.Interface})
+			warning = localizer.TWithData(
+				"errors.network.discoveryNotMoved",
+				map[string]any{"interface": req.Interface},
+			)
 			warningHint = localizer.T("errors.network.discoveryNotMovedHint")
 			if e := classify.Cause(discErr); e != nil {
 				warning += " " + e.Message
@@ -400,7 +410,11 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 	// Validate MTU value
 	if err := validation.ValidateMTU(req.MTU); err != nil {
 		logger.WarnContext(r.Context(), "Invalid MTU value", "error", err, "mtu", req.MTU)
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.mtu.invalidRange", "errors.mtu.invalidRangeHint").WithField("mtu"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.InvalidInput, "errors.mtu.invalidRange", "errors.mtu.invalidRangeHint").WithField("mtu"),
+		)
 		return
 	}
 

@@ -91,7 +91,11 @@ type VulnFindingStatusRequest struct {
 func (s *Server) handleVulnFindings(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.persistence() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.vulnerability.storeUnavailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.vulnerability.storeUnavailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 
@@ -103,17 +107,44 @@ func (s *Server) handleVulnFindings(w http.ResponseWriter, r *http.Request) {
 	if status := q.Get("status"); status != "" {
 		opts.Status = vulntriage.Status(status)
 		if !opts.Status.Valid() {
-			writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.vulnerability.invalidStatus", "errors.vulnerability.invalidStatusHint").WithField("status"))
+			writeErr(
+				w,
+				r,
+				localErr(
+					r,
+					apierr.InvalidInput,
+					"errors.vulnerability.invalidStatus",
+					"errors.vulnerability.invalidStatusHint",
+				).WithField("status"),
+			)
 			return
 		}
 	}
 	var ok bool
 	if opts.Limit, ok = vulnQueryInt(q.Get("limit"), vulnFindingsDefaultLimit, 1, vulnFindingsMaxLimit); !ok {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.vulnerability.invalidPaging", "errors.vulnerability.invalidPagingHint").WithField("limit"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.vulnerability.invalidPaging",
+				"errors.vulnerability.invalidPagingHint",
+			).WithField("limit"),
+		)
 		return
 	}
 	if opts.Offset, ok = vulnQueryInt(q.Get("offset"), 0, 0, -1); !ok {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.vulnerability.invalidPaging", "errors.vulnerability.invalidPagingHint").WithField("offset"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.vulnerability.invalidPaging",
+				"errors.vulnerability.invalidPagingHint",
+			).WithField("offset"),
+		)
 		return
 	}
 
@@ -139,14 +170,26 @@ func (s *Server) handleVulnFindings(w http.ResponseWriter, r *http.Request) {
 // vulnFindingID reads the {findingId} path value. A malformed id names no
 // finding, and the store must be there to look it up.
 func (s *Server) vulnFindingID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-
 	id, err := strconv.ParseInt(r.PathValue("findingId"), 10, 64)
 	if err != nil || id <= 0 {
-		writeErr(w, r, localErr(r, apierr.NotFound, "errors.vulnerability.findingNotFound", "errors.vulnerability.findingNotFoundHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.NotFound,
+				"errors.vulnerability.findingNotFound",
+				"errors.vulnerability.findingNotFoundHint",
+			),
+		)
 		return 0, false
 	}
 	if s.persistence() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.vulnerability.storeUnavailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.vulnerability.storeUnavailable", "errors.service.notAvailableHint"),
+		)
 		return 0, false
 	}
 	return id, true
@@ -175,15 +218,60 @@ func (s *Server) handleVulnFindingStatus(w http.ResponseWriter, r *http.Request)
 			"event", "vuln.status", "id", id, "status", req.Status, "actor", actor)
 		sendJSONResponse(w, logger, http.StatusOK, VulnFindingStatusResponse{ID: id, Status: req.Status})
 	case errors.Is(err, vulntriage.ErrInvalidStatus):
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.vulnerability.invalidStatus", "errors.vulnerability.invalidStatusHint").WithField("status"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.vulnerability.invalidStatus",
+				"errors.vulnerability.invalidStatusHint",
+			).WithField("status"),
+		)
 	case errors.Is(err, vulntriage.ErrReasonTooLong):
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.vulnerability.reasonTooLong", "errors.vulnerability.reasonTooLongHint").WithField("reason"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.vulnerability.reasonTooLong",
+				"errors.vulnerability.reasonTooLongHint",
+			).WithField("reason"),
+		)
 	case errors.Is(err, vulntriage.ErrFindingNotFound):
-		writeErr(w, r, localErr(r, apierr.NotFound, "errors.vulnerability.findingNotFound", "errors.vulnerability.findingNotFoundHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.NotFound,
+				"errors.vulnerability.findingNotFound",
+				"errors.vulnerability.findingNotFoundHint",
+			),
+		)
 	case errors.Is(err, vulntriage.ErrReasonRequired):
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.vulnerability.reasonRequired", "errors.vulnerability.reasonRequiredHint").WithField("reason"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.vulnerability.reasonRequired",
+				"errors.vulnerability.reasonRequiredHint",
+			).WithField("reason"),
+		)
 	case errors.Is(err, vulntriage.ErrTransition):
-		writeErr(w, r, localErr(r, apierr.Conflict, "errors.vulnerability.transitionRefused", "errors.vulnerability.transitionRefusedHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Conflict,
+				"errors.vulnerability.transitionRefused",
+				"errors.vulnerability.transitionRefusedHint",
+			),
+		)
 	default:
 		writeErr(w, r, internalErr(r, err, "errors.vulnerability.writeFailed"))
 	}
@@ -200,7 +288,16 @@ func (s *Server) handleVulnFindingHistory(w http.ResponseWriter, r *http.Request
 	}
 	changes, err := s.vulnTriage.History(r.Context(), id)
 	if errors.Is(err, vulntriage.ErrFindingNotFound) {
-		writeErr(w, r, localErr(r, apierr.NotFound, "errors.vulnerability.findingNotFound", "errors.vulnerability.findingNotFoundHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.NotFound,
+				"errors.vulnerability.findingNotFound",
+				"errors.vulnerability.findingNotFoundHint",
+			),
+		)
 		return
 	}
 	if err != nil {

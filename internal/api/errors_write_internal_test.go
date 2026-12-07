@@ -93,7 +93,11 @@ func TestErrorHelpers(t *testing.T) {
 		{
 			name: "osErr: address in use",
 			build: func(r *http.Request) error {
-				return osErr(r, errors.New("listen udp :69: bind: address already in use"), "errors.network.refreshFailed")
+				return osErr(
+					r,
+					errors.New("listen udp :69: bind: address already in use"),
+					"errors.network.refreshFailed",
+				)
 			},
 			wantStatus: http.StatusConflict,
 			wantCode:   apierr.AddressConflict,

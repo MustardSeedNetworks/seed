@@ -15,6 +15,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
+
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/vuln"
@@ -77,28 +78,10 @@ func newVulnScanHandler(newSvc func() vulnScanService) jobs.Handler {
 			return nil, noVulnScanTargets(p.IP)
 		}
 
-		var result VulnScanJobResult
-		var firstErr error
-		for i, device := range devices {
-			if cerr := ctx.Err(); cerr != nil {
-				return nil, cerr
-			}
-			if _, scanErr := svc.ScanDevice(ctx, device); scanErr != nil {
-				// A cancelled scan unwinds the job; any other per-device error is
-				// counted and the scan continues.
-				if cerr := ctx.Err(); cerr != nil {
-					return nil, cerr
-				}
-				result.Failed++
-				if firstErr == nil {
-					firstErr = scanErr
-				}
-			} else {
-				result.Scanned++
-			}
-			report(float64(i+1) / float64(total))
+		result, firstErr, err := scanVulnDevices(ctx, svc, devices, report)
+		if err != nil {
+			return nil, err
 		}
-
 		if result.Scanned == 0 {
 			return nil, allVulnScansFailed(total, firstErr)
 		}
@@ -107,6 +90,33 @@ func newVulnScanHandler(newSvc func() vulnScanService) jobs.Handler {
 		result.Count = len(result.Results)
 		return result, nil
 	}
+}
+
+// scanVulnDevices scans each device in turn, counting per-device failures and
+// keeping the first one's cause. Only a cancelled context stops it early.
+func scanVulnDevices(
+	ctx context.Context, svc vulnScanService, devices []*discovery.DiscoveredDevice, report func(float64),
+) (VulnScanJobResult, error, error) {
+	var result VulnScanJobResult
+	var firstErr error
+	for i, device := range devices {
+		if cerr := ctx.Err(); cerr != nil {
+			return result, nil, cerr
+		}
+		if _, scanErr := svc.ScanDevice(ctx, device); scanErr != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return result, nil, cerr
+			}
+			result.Failed++
+			if firstErr == nil {
+				firstErr = scanErr
+			}
+		} else {
+			result.Scanned++
+		}
+		report(float64(i+1) / float64(len(devices)))
+	}
+	return result, firstErr, nil
 }
 
 // noVulnScanTargets is a scan with nothing to scan: no device discovered, or
@@ -128,9 +138,12 @@ func allVulnScansFailed(total int, first error) *apierr.Error {
 		return apierr.Wrap(first, e.Code,
 			fmt.Sprintf("None of the %d devices could be scanned: %s", total, e.Message), e.Hint)
 	}
-	return apierr.Wrap(first, apierr.Unreachable,
+	return apierr.Wrap(
+		first,
+		apierr.Unreachable,
 		fmt.Sprintf("None of the %d devices could be scanned.", total),
-		"Check that the devices are up and reachable from this host, then scan again. The service log has each device's cause.")
+		"Check that the devices are up and reachable from this host, then scan again. The service log has each device's cause.",
+	)
 }
 
 // decodeVulnScanParams parses the optional job params; absent params scan all

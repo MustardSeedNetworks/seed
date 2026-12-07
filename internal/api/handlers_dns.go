@@ -104,7 +104,11 @@ func (s *Server) handleDNS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if s.dnsTester() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.health.dnsNotAvailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.health.dnsNotAvailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 

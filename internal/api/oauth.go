@@ -102,7 +102,15 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 	// Get provider from query parameter
 	providerName := r.URL.Query().Get("provider")
 	if providerName == "" {
-		writeErr(w, r, apierr.Invalid("provider", "Missing provider parameter", "Add `?provider=<name>` using a provider listed on the sign-in page."))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"provider",
+				"Missing provider parameter",
+				"Add `?provider=<name>` using a provider listed on the sign-in page.",
+			),
+		)
 		return
 	}
 
@@ -167,7 +175,15 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 			"url_prefix",
 			authURL[:min(urlLogPrefixLen, len(authURL))],
 		)
-		writeErr(w, r, internalErrMsg(r, nil, "Single sign-on could not be started: the provider redirect failed its safety check."))
+		writeErr(
+			w,
+			r,
+			internalErrMsg(
+				r,
+				nil,
+				"Single sign-on could not be started: the provider redirect failed its safety check.",
+			),
+		)
 		return
 	}
 	//nolint:gosec // G710: authURL is verified to start with provider.Config.Endpoint.AuthURL (hardcoded at provider construction) above; gosec taint analysis can't follow the prefix check

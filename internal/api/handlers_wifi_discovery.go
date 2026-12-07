@@ -237,9 +237,11 @@ func (s *Server) handleWiFiDiscoveryScan(w http.ResponseWriter, r *http.Request)
 // respondWiFiDiscoveryUnavailable emits the shared 503 for the enhanced Wi-Fi
 // discovery handlers when no bridge is wired.
 func (s *Server) respondWiFiDiscoveryUnavailable(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, r, apierr.New(apierr.Unavailable,
+	writeErr(w, r, apierr.New(
+		apierr.Unavailable,
 		"Wi-Fi discovery is not running: no Wi-Fi scanner was set up when the service started.",
-		"Check that this host has a Wi-Fi adapter (on macOS, that the Seed Wi-Fi helper is installed), then restart the service."))
+		"Check that this host has a Wi-Fi adapter (on macOS, that the Seed Wi-Fi helper is installed), then restart the service.",
+	))
 }
 
 // toWiFiDiscoveryScanResponse maps a Wi-Fi scan result to the API wire shape.

@@ -150,7 +150,16 @@ func (s *Server) historyWindow(
 	if raw := r.URL.Query().Get("range"); raw != "" {
 		parsed, err := parseHistoryRange(raw)
 		if err != nil {
-			writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.history.invalidRange", "errors.history.invalidRangeHint").WithField("range"))
+			writeErr(
+				w,
+				r,
+				localErr(
+					r,
+					apierr.InvalidInput,
+					"errors.history.invalidRange",
+					"errors.history.invalidRangeHint",
+				).WithField("range"),
+			)
 			return historyWindow{}, false
 		}
 		requested = parsed

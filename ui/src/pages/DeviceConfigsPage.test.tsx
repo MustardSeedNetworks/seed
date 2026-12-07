@@ -117,7 +117,7 @@ vi.mock('../api/client', async (importOriginal) => {
           return diff;
         }
         // The target's first configuration has nothing before it.
-        throw new actual.ApiError(404, { error: 'Not found' }, undefined, null);
+        throw new actual.ApiError(404, { code: 'not_found', message: 'Not found' }, null);
       },
       post: async (path: string, body?: unknown): Promise<unknown> => {
         writes.push({ method: 'POST', path, body });

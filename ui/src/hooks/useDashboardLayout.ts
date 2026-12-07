@@ -12,7 +12,7 @@ const dashboardEndpoint = '/api/v1/users/me/dashboard';
 
 function reason(err: unknown): string {
   if (err instanceof ApiError) {
-    return err.details || err.message;
+    return err.hint ? `${err.message} ${err.hint}` : err.message;
   }
   return err instanceof Error ? err.message : String(err);
 }

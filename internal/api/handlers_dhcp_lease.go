@@ -83,7 +83,16 @@ func (s *Server) handleDHCPLease(w http.ResponseWriter, r *http.Request) {
 		iface = s.netManager().GetCurrentInterface()
 	}
 	if iface == "" {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "validation.interface.required", "validation.interface.requiredHint").WithField("interface"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"validation.interface.required",
+				"validation.interface.requiredHint",
+			).WithField("interface"),
+		)
 		return
 	}
 	// The name reaches a platform command as an argv element, so there is no
@@ -93,7 +102,16 @@ func (s *Server) handleDHCPLease(w http.ResponseWriter, r *http.Request) {
 	if !hostHasInterface(iface) {
 		logger.WarnContext(r.Context(), "DHCP lease requested for an unknown interface",
 			"event", "dhcp.lease.unknown_interface")
-		writeErr(w, r, localErr(r, apierr.InterfaceNotFound, "errors.network.interfaceNotFound", "errors.network.interfaceNotFoundHint").WithField("interface"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InterfaceNotFound,
+				"errors.network.interfaceNotFound",
+				"errors.network.interfaceNotFoundHint",
+			).WithField("interface"),
+		)
 		return
 	}
 

@@ -93,7 +93,15 @@ func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 
 	opts, parseErr := parseAlertListOptions(r)
 	if parseErr != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The alert list filter is not valid: "+parseErr.Error(), "Correct the query parameter and resend."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The alert list filter is not valid: "+parseErr.Error(),
+				"Correct the query parameter and resend.",
+			),
+		)
 		return
 	}
 	alerts, err := s.alertInbox.List(r.Context(), opts)
@@ -151,7 +159,12 @@ func (s *Server) handleAlertResolve(w http.ResponseWriter, r *http.Request) {
 func alertIDFromPath(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("alertId"), 10, 64)
 	if err != nil || id <= 0 {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Alert id must be a positive integer", "Use the id of an alert from the alert list.").WithField("alertId"))
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.InvalidInput, "Alert id must be a positive integer", "Use the id of an alert from the alert list.").
+				WithField("alertId"),
+		)
 		return 0, false
 	}
 	return id, true

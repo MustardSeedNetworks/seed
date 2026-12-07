@@ -121,7 +121,15 @@ func (s *Server) handleSSOUpdate(w http.ResponseWriter, r *http.Request) {
 	s.config.Unlock()
 
 	if !found {
-		writeErr(w, r, apierr.New(apierr.NotFound, "Provider not found", "Name a provider listed under Settings > Single sign-on."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.NotFound,
+				"Provider not found",
+				"Name a provider listed under Settings > Single sign-on.",
+			),
+		)
 		return
 	}
 

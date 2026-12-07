@@ -136,8 +136,12 @@ func (s *Server) handleDeviceConfigTargetPush(w http.ResponseWriter, r *http.Req
 			return
 		}
 		if in.CredentialsID == "" {
-			writeErr(w, r, apierr.Invalid("credentialsId", "A push needs the id of the credentials to use, and none was sent.",
-				"Send `credentialsId` naming a stored device credential."))
+			writeErr(
+				w,
+				r,
+				apierr.Invalid("credentialsId", "A push needs the id of the credentials to use, and none was sent.",
+					"Send `credentialsId` naming a stored device credential."),
+			)
 			return
 		}
 		credentialsID = in.CredentialsID
@@ -169,8 +173,15 @@ func (s *Server) handleDeviceConfigPushes(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !deviceConfigTargetIDPattern.MatchString(in.TargetID) {
-		writeErr(w, r, apierr.Invalid("targetId", "A push plan needs the id of the backup target it applies to, and none valid was sent.",
-			"Send `targetId` naming a backup target listed under `Settings > Device backups`."))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"targetId",
+				"A push plan needs the id of the backup target it applies to, and none valid was sent.",
+				"Send `targetId` naming a backup target listed under `Settings > Device backups`.",
+			),
+		)
 		return
 	}
 	req := deviceconfig.PlanRequest{

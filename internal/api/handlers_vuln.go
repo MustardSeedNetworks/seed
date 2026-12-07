@@ -137,7 +137,16 @@ func (s *Server) handleVulnerabilityResults(w http.ResponseWriter, r *http.Reque
 	logger := logging.FromContext(r.Context())
 
 	if s.vulnScanner() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.vulnerability.scannerNotEnabled", "errors.vulnerability.scannerNotEnabledHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.vulnerability.scannerNotEnabled",
+				"errors.vulnerability.scannerNotEnabledHint",
+			),
+		)
 		return
 	}
 
@@ -170,19 +179,45 @@ func (s *Server) handleDeviceVulnerabilities(w http.ResponseWriter, r *http.Requ
 	localizer := i18n.FromRequest(r)
 
 	if s.vulnScanner() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.vulnerability.scannerNotEnabled", "errors.vulnerability.scannerNotEnabledHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.vulnerability.scannerNotEnabled",
+				"errors.vulnerability.scannerNotEnabledHint",
+			),
+		)
 		return
 	}
 
 	ip := r.URL.Query().Get("ip")
 	if ip == "" {
-		writeErr(w, r, apierr.Invalid("ip", localizer.T("errors.vulnerability.missingIpParam"), localizer.T("errors.vulnerability.invalidIpHint")))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"ip",
+				localizer.T("errors.vulnerability.missingIpParam"),
+				localizer.T("errors.vulnerability.invalidIpHint"),
+			),
+		)
 		return
 	}
 
 	// Validate IP address
 	if !validation.IsValidIP(ip) {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.vulnerability.invalidIp", "errors.vulnerability.invalidIpHint").WithField("ip"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.vulnerability.invalidIp",
+				"errors.vulnerability.invalidIpHint",
+			).WithField("ip"),
+		)
 		return
 	}
 
@@ -251,7 +286,15 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		if settings.ClearNVDAPIKey && settings.NVDAPIKey != "" {
-			writeErr(w, r, apierr.Invalid("apiKey", localizer.T("errors.vulnerability.keyAndClear"), localizer.T("errors.vulnerability.keyAndClearHint")))
+			writeErr(
+				w,
+				r,
+				apierr.Invalid(
+					"apiKey",
+					localizer.T("errors.vulnerability.keyAndClear"),
+					localizer.T("errors.vulnerability.keyAndClearHint"),
+				),
+			)
 			return
 		}
 

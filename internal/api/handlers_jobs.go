@@ -105,6 +105,27 @@ func toJobResponse(j jobs.Job) JobResponse {
 	}
 }
 
+// routedKindRefusal refuses a kind that has its own route. A configuration
+// backup, a push plan or a Windows inventory run belongs to the caller's
+// client, which this tenant-blind route cannot carry.
+func routedKindRefusal(kind string) *apierr.Error {
+	var what, next string
+	switch kind {
+	case deviceConfigJobKind:
+		what, next = "Configuration backups do not start", "Start one with POST `"+deviceConfigRunPath+"`."
+	case deviceConfigPushPlanJobKind:
+		what, next = "Configuration pushes are not planned", "Plan one with POST `"+deviceConfigPushesPath+"`."
+	case deviceConfigPushApplyJobKind:
+		what, next = "Configuration pushes are not applied",
+			"Apply one with POST `"+deviceConfigPushesPath+"/{planId}/apply`."
+	case wmiJobKind:
+		what, next = "Windows inventory runs do not start", "Start one with POST `"+wmiRunsPath+"`."
+	default:
+		return nil
+	}
+	return apierr.Invalid("kind", what+" through the jobs endpoint.", next)
+}
+
 // handleJobs is the /jobs collection handler: POST creates a job. The mutating
 // method is operator-gated by writeGated at registration.
 func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
@@ -119,24 +140,19 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Kind == "" {
-		writeErr(w, r, apierr.Invalid("kind", "The job needs a kind.", "Update the client: it must name the kind of job to start."))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"kind",
+				"The job needs a kind.",
+				"Update the client: it must name the kind of job to start.",
+			),
+		)
 		return
 	}
-	// A configuration backup, a push plan or a Windows inventory run belongs
-	// to the caller's client, which this tenant-blind route cannot carry; each
-	// has its own route.
-	switch req.Kind {
-	case deviceConfigJobKind:
-		writeErr(w, r, apierr.Invalid("kind", "Configuration backups do not start through the jobs endpoint.", "Start one with POST `"+deviceConfigRunPath+"`."))
-		return
-	case deviceConfigPushPlanJobKind:
-		writeErr(w, r, apierr.Invalid("kind", "Configuration pushes are not planned through the jobs endpoint.", "Plan one with POST `"+deviceConfigPushesPath+"`."))
-		return
-	case deviceConfigPushApplyJobKind:
-		writeErr(w, r, apierr.Invalid("kind", "Configuration pushes are not applied through the jobs endpoint.", "Apply one with POST `"+deviceConfigPushesPath+"/{planId}/apply`."))
-		return
-	case wmiJobKind:
-		writeErr(w, r, apierr.Invalid("kind", "Windows inventory runs do not start through the jobs endpoint.", "Start one with POST `"+wmiRunsPath+"`."))
+	if refusal := routedKindRefusal(req.Kind); refusal != nil {
+		writeErr(w, r, refusal)
 		return
 	}
 	if feature, ok := jobKindFeature(req.Kind); ok && !s.hasFeature(feature) {
@@ -150,7 +166,15 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 	if key != "" {
 		switch res := s.jobIdempotency().check(r.Context(), key, req); res.kind {
 		case idemConflict:
-			writeErr(w, r, apierr.New(apierr.Conflict, "That Idempotency-Key was already used for a job with different parameters.", "Send a new Idempotency-Key for a different job, or resend the original parameters to get the original job."))
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.Conflict,
+					"That Idempotency-Key was already used for a job with different parameters.",
+					"Send a new Idempotency-Key for a different job, or resend the original parameters to get the original job.",
+				),
+			)
 			return
 		case idemHit:
 			if j, ok := s.jobsRunner().Get(res.id); ok {
@@ -233,7 +257,11 @@ func (s *Server) handleJobsEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeErr(w, r, localErr(r, apierr.Precondition, "errors.sse.streamingUnsupported", "errors.sse.streamingUnsupportedHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Precondition, "errors.sse.streamingUnsupported", "errors.sse.streamingUnsupportedHint"),
+		)
 		return
 	}
 
@@ -354,8 +382,12 @@ func (s *Server) submitClientJob(
 func writeJobError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, jobs.ErrUnknownKind):
-		writeErr(w, r, apierr.Wrap(err, apierr.InvalidInput,
-			"Seed does not know that kind of job.", "Update the client: it asked for a job kind this version does not run.").
+		writeErr(w, r, apierr.Wrap(
+			err,
+			apierr.InvalidInput,
+			"Seed does not know that kind of job.",
+			"Update the client: it asked for a job kind this version does not run.",
+		).
 			WithField("kind"))
 	case errors.Is(err, jobs.ErrAtCapacity):
 		writeErr(w, r, apierr.Wrap(err, apierr.Unavailable,

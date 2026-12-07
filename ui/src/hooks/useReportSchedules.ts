@@ -131,10 +131,10 @@ export function scheduleRequest(draft: ScheduleDraft): ReportScheduleRequest {
   };
 }
 
-/** The server's reason for a refusal: details names the field when it has one. */
+/** The server's reason for a refusal and, when it has one, its next step. */
 function refusalReason(err: unknown): string {
   if (err instanceof ApiError) {
-    return err.details || err.message;
+    return err.hint ? `${err.message} ${err.hint}` : err.message;
   }
   return err instanceof Error ? err.message : String(err);
 }

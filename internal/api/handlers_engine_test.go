@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 )
 

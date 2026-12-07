@@ -165,7 +165,15 @@ func (s *Server) handleDeviceConfigTargetByID(w http.ResponseWriter, r *http.Req
 	rest := strings.TrimPrefix(r.URL.Path, deviceConfigTargetsPathPrefix)
 	id, hostKey := strings.CutSuffix(rest, hostKeySuffix)
 	if !deviceConfigTargetIDPattern.MatchString(id) || (hostKey && r.Method == http.MethodGet) {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Missing or invalid backup target id", "Use a target id returned by the backup targets list."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"Missing or invalid backup target id",
+				"Use a target id returned by the backup targets list.",
+			),
+		)
 		return
 	}
 	clientID, ok := s.deviceConfigCaller(w, r)
@@ -251,7 +259,15 @@ func (s *Server) handleDeviceConfigRun(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, id := range in.TargetIDs {
 		if !deviceConfigTargetIDPattern.MatchString(id) {
-			writeErr(w, r, apierr.Invalid("targetIds", "targetIds holds an invalid backup target id", "Use only ids returned by the backup targets list."))
+			writeErr(
+				w,
+				r,
+				apierr.Invalid(
+					"targetIds",
+					"targetIds holds an invalid backup target id",
+					"Use only ids returned by the backup targets list.",
+				),
+			)
 			return
 		}
 	}
@@ -291,14 +307,30 @@ func deviceConfigListQuery(w http.ResponseWriter, r *http.Request) (string, int,
 	q := r.URL.Query()
 	targetID := q.Get("targetId")
 	if !deviceConfigTargetIDPattern.MatchString(targetID) {
-		writeErr(w, r, apierr.Invalid("targetId", "targetId is required", "Add `?targetId=<id>` with an id from the backup targets list."))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"targetId",
+				"targetId is required",
+				"Add `?targetId=<id>` with an id from the backup targets list.",
+			),
+		)
 		return "", 0, false
 	}
 	limit := deviceConfigListDefault
 	if raw := q.Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > deviceConfigListMax {
-			writeErr(w, r, apierr.Invalid("limit", fmt.Sprintf("limit must be between 1 and %d", deviceConfigListMax), "Send a whole number in that range, or omit `limit` for the default."))
+			writeErr(
+				w,
+				r,
+				apierr.Invalid(
+					"limit",
+					fmt.Sprintf("limit must be between 1 and %d", deviceConfigListMax),
+					"Send a whole number in that range, or omit `limit` for the default.",
+				),
+			)
 			return "", 0, false
 		}
 		limit = n
@@ -312,7 +344,15 @@ func (s *Server) handleDeviceConfigBackupByID(w http.ResponseWriter, r *http.Req
 	}
 	id, diff := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, deviceConfigsPathPrefix), diffSuffix)
 	if !deviceConfigBackupIDPattern.MatchString(id) {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "Missing or invalid backup id", "Use a backup id returned by the backups list."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"Missing or invalid backup id",
+				"Use a backup id returned by the backups list.",
+			),
+		)
 		return
 	}
 	clientID, ok := s.deviceConfigCaller(w, r)
@@ -370,11 +410,35 @@ func writeDeviceConfigError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &ve):
 		writeErr(w, r, apierr.New(apierr.InvalidInput, ve.Msg, "Correct the request as described and send it again."))
 	case errors.Is(err, deviceconfig.ErrNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, "The backup target or backup was not found.", "Refresh the list; it may have been deleted. Use an id the list returns."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.NotFound,
+				"The backup target or backup was not found.",
+				"Refresh the list; it may have been deleted. Use an id the list returns.",
+			),
+		)
 	case errors.Is(err, deviceconfig.ErrPlanSpent):
-		writeErr(w, r, apierr.New(apierr.Conflict, "The push plan was already applied or has expired.", "Plan the push again and apply the new plan."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.Conflict,
+				"The push plan was already applied or has expired.",
+				"Plan the push again and apply the new plan.",
+			),
+		)
 	case errors.Is(err, deviceconfig.ErrUnavailable):
-		writeErr(w, r, apierr.New(apierr.Unavailable, "Configuration backup store unavailable", i18n.FromRequest(r).T("errors.service.notAvailableHint")))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.Unavailable,
+				"Configuration backup store unavailable",
+				i18n.FromRequest(r).T("errors.service.notAvailableHint"),
+			),
+		)
 	default:
 		writeErr(w, r, internalErrMsg(r, err, "The configuration backup request failed."))
 	}

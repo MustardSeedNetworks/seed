@@ -61,8 +61,12 @@ func (s *Server) hashPassword(ctx context.Context, client, password string) (str
 
 // writeHashBusy answers a request refused because no hashing slot was free.
 func writeHashBusy(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, r, apierr.New(apierr.RateLimited, "Too many password operations are in progress, so this one was not started.",
-		"Wait a few seconds and try again.").WithRetryAfter(hashBusyRetry))
+	writeErr(
+		w,
+		r,
+		apierr.New(apierr.RateLimited, "Too many password operations are in progress, so this one was not started.",
+			"Wait a few seconds and try again.").WithRetryAfter(hashBusyRetry),
+	)
 }
 
 // isHashBusy reports whether err is the hashing caps refusing a slot.

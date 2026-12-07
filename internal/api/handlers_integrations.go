@@ -165,8 +165,12 @@ func (s *Server) serveIntegrationSettings(
 			ClearAPIKey: in.ClearAPIKey,
 		})
 		if errors.Is(err, outbound.ErrInvalidSettings) {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, i18n.FromRequest(r).T("errors.integrations.invalidSettings"),
-				i18n.FromRequest(r).TWithData("errors.integrations.invalidSettingsHint", map[string]any{"reason": err.Error()})).WithCause(err))
+			writeErr(w, r, apierr.New(
+				apierr.InvalidInput,
+				i18n.FromRequest(r).T("errors.integrations.invalidSettings"),
+				i18n.FromRequest(r).
+					TWithData("errors.integrations.invalidSettingsHint", map[string]any{reasonParam: err.Error()}),
+			).WithCause(err))
 			return
 		}
 		if err != nil {

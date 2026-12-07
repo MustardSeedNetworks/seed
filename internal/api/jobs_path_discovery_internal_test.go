@@ -228,7 +228,15 @@ func TestPathMTUKindReportsTheSetupError(t *testing.T) {
 
 	measure := &fakePathMTU{err: discovery.ErrPMTUDUnsupported}
 	runner, id := submitPathDiscovery(t, &fakeFlowTrace{}, measure, pathMTUJobKind, `{"destination":"203.0.113.1"}`)
-	if j := waitForState(t, runner, id, jobs.StateFailed); !strings.Contains(j.Err, discovery.ErrPMTUDUnsupported.Error()) {
+	if j := waitForState(
+		t,
+		runner,
+		id,
+		jobs.StateFailed,
+	); !strings.Contains(
+		j.Err,
+		discovery.ErrPMTUDUnsupported.Error(),
+	) {
 		t.Fatalf("Err = %q, want %q", j.Err, discovery.ErrPMTUDUnsupported)
 	}
 }

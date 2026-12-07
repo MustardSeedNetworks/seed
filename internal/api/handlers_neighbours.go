@@ -45,7 +45,16 @@ func (s *Server) handleNeighbourCache(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
 	if s.discoveryService() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.discovery.managerUnavailable", "errors.discovery.managerUnavailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.discovery.managerUnavailable",
+				"errors.discovery.managerUnavailableHint",
+			),
+		)
 
 		return
 	}

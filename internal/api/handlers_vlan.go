@@ -52,7 +52,6 @@ type VLANInterfaceResponse struct {
 
 // handleVLAN returns VLAN information for the current interface.
 func (s *Server) handleVLAN(w http.ResponseWriter, r *http.Request) {
-
 	if s.vlanManager() == nil {
 		writeErr(w, r, apierr.New(apierr.Unavailable,
 			"VLAN management is not running: the VLAN manager did not start with the service.",
@@ -140,7 +139,11 @@ func (s *Server) parseVLANRequest(
 	// Validate VLAN ID
 	if err := validation.ValidateVLANID(req.VlanID); err != nil {
 		logger.WarnContext(r.Context(), "Invalid VLAN ID", "error", err, "vlanID", req.VlanID)
-		writeErr(w, r, apierr.Invalid("vlanId", localizer.T("errors.vlan.invalidId"), localizer.T("errors.vlan.invalidIdHint")))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid("vlanId", localizer.T("errors.vlan.invalidId"), localizer.T("errors.vlan.invalidIdHint")),
+		)
 		return "", 0, false
 	}
 
@@ -153,7 +156,15 @@ func (s *Server) parseVLANRequest(
 	// Validate interface name
 	if err := validation.ValidateInterface(iface); err != nil {
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err, "interface", iface)
-		writeErr(w, r, apierr.Invalid("interface", localizer.T("errors.network.invalidInterface"), localizer.T("errors.network.invalidInterfaceHint")))
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"interface",
+				localizer.T("errors.network.invalidInterface"),
+				localizer.T("errors.network.invalidInterfaceHint"),
+			),
+		)
 		return "", 0, false
 	}
 

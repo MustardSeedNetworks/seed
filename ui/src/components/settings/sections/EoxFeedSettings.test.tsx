@@ -121,8 +121,10 @@ describe('EoxFeedSettings', () => {
   it('shows the server refusal and keeps the draft', async () => {
     refusal = new ApiError(
       400,
-      { error: 'invalid EoX feed settings: the Cisco EoX API needs a client ID and secret' },
-      undefined,
+      {
+        code: 'invalid_input',
+        message: 'invalid EoX feed settings: the Cisco EoX API needs a client ID and secret',
+      },
       null,
     );
     const user = userEvent.setup();

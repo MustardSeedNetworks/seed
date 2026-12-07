@@ -45,40 +45,69 @@ func TestToolHandlerFailuresAreActionable(t *testing.T) {
 	t.Parallel()
 	s := &Server{}
 	cases := []struct {
+		toolsErrCase
+
 		name    string
 		method  string
 		handler http.HandlerFunc
 		body    string
-		toolsErrCase
 	}{
-		{"tcp probe bad target", http.MethodPost, s.handleTCPProbe, `{"target":"bad host!","port":80}`,
-			toolsErrCase{"", 400, apierr.InvalidInput, "target", ""}},
-		{"tcp probe no ports", http.MethodPost, s.handleTCPProbe, `{"target":"192.0.2.10"}`,
-			toolsErrCase{"", 400, apierr.InvalidInput, "ports", ""}},
-		{"traceroute no target", http.MethodPost, s.handleTraceroute, `{"target":""}`,
-			toolsErrCase{"", 400, apierr.InvalidInput, "target", ""}},
-		{"traceroute bad protocol", http.MethodPost, s.handleTraceroute, `{"target":"192.0.2.10","protocol":"gre"}`,
-			toolsErrCase{"", 400, apierr.InvalidInput, "", ""}},
-		{"port scan bad target", http.MethodPost, s.handlePortScan, `{"target":"bad host!"}`,
-			toolsErrCase{"", 400, apierr.InvalidInput, "target", ""}},
-		{"fingerprint no ip", http.MethodPost, s.handleAdvancedFingerprint, `{"ip":""}`,
-			toolsErrCase{"", 400, apierr.InvalidInput, "ip", ""}},
-		{"iperf client no server", http.MethodPost, s.handleIperfClient, `{"server":""}`,
-			toolsErrCase{"", 400, apierr.InvalidInput, "", ""}},
-		{"iperf server bad action", http.MethodPost, s.handleIperfServer, `{"action":"pause"}`,
-			toolsErrCase{"", 400, apierr.InvalidInput, "action", "start"}},
-		{"iperf suggestions without discovery", http.MethodGet, s.handleIperfSuggestions, "",
-			toolsErrCase{"", 503, apierr.Unavailable, "", ""}},
-		{"alert test bad body", http.MethodPost, s.handleAlertTestSend, `not json`,
-			toolsErrCase{"", 400, apierr.InvalidInput, "", "channel"}},
-		{"alert test bad channel", http.MethodPost, s.handleAlertTestSend, `{"channel":"pager"}`,
-			toolsErrCase{"", 400, apierr.InvalidInput, "channel", ""}},
-		{"alert test delivery not running", http.MethodPost, s.handleAlertTestSend, `{"channel":"email"}`,
-			toolsErrCase{"", 503, apierr.Unavailable, "", "restart the service"}},
-		{"logs without a log file", http.MethodGet, s.handleLogs, "",
-			toolsErrCase{"", 503, apierr.Unavailable, "", "logging.file"}},
-		{"link without a network manager", http.MethodGet, s.handleLink, "",
-			toolsErrCase{"", 503, apierr.Unavailable, "", ""}},
+		{
+			toolsErrCase{"", 400, apierr.InvalidInput, "target", ""},
+			"tcp probe bad target", http.MethodPost, s.handleTCPProbe, `{"target":"bad host!","port":80}`,
+		},
+		{
+			toolsErrCase{"", 400, apierr.InvalidInput, "ports", ""},
+			"tcp probe no ports", http.MethodPost, s.handleTCPProbe, `{"target":"192.0.2.10"}`,
+		},
+		{
+			toolsErrCase{"", 400, apierr.InvalidInput, "target", ""},
+			"traceroute no target", http.MethodPost, s.handleTraceroute, `{"target":""}`,
+		},
+		{
+			toolsErrCase{"", 400, apierr.InvalidInput, "", ""},
+			"traceroute bad protocol", http.MethodPost, s.handleTraceroute, `{"target":"192.0.2.10","protocol":"gre"}`,
+		},
+		{
+			toolsErrCase{"", 400, apierr.InvalidInput, "target", ""},
+			"port scan bad target", http.MethodPost, s.handlePortScan, `{"target":"bad host!"}`,
+		},
+		{
+			toolsErrCase{"", 400, apierr.InvalidInput, "ip", ""},
+			"fingerprint no ip", http.MethodPost, s.handleAdvancedFingerprint, `{"ip":""}`,
+		},
+		{
+			toolsErrCase{"", 400, apierr.InvalidInput, "", ""},
+			"iperf client no server", http.MethodPost, s.handleIperfClient, `{"server":""}`,
+		},
+		{
+			toolsErrCase{"", 400, apierr.InvalidInput, "action", "start"},
+			"iperf server bad action", http.MethodPost, s.handleIperfServer, `{"action":"pause"}`,
+		},
+		{
+			toolsErrCase{"", 503, apierr.Unavailable, "", ""},
+			"iperf suggestions without discovery", http.MethodGet, s.handleIperfSuggestions, "",
+		},
+		{
+			toolsErrCase{"", 400, apierr.InvalidInput, "", "channel"},
+			"alert test bad body", http.MethodPost, s.handleAlertTestSend, `not json`,
+		},
+		{
+			toolsErrCase{"", 400, apierr.InvalidInput, "channel", ""},
+			"alert test bad channel", http.MethodPost, s.handleAlertTestSend, `{"channel":"pager"}`,
+		},
+		{
+			toolsErrCase{"", 503, apierr.Unavailable, "", "restart the service"},
+			"alert test delivery not running", http.MethodPost, s.handleAlertTestSend, `{"channel":"email"}`,
+		},
+		{
+			toolsErrCase{"", 503, apierr.Unavailable, "", "logging.file"},
+			"logs without a log file", http.MethodGet, s.handleLogs, "",
+		},
+		{
+			toolsErrCase{"", 503, apierr.Unavailable, "", ""},
+			"link without a network manager", http.MethodGet, s.handleLink, "",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -93,12 +122,13 @@ func TestToolHandlerFailuresAreActionable(t *testing.T) {
 func TestWriteTopologyErrorBranches(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		err error
 		toolsErrCase
+
+		err error
 	}{
-		{topology.ErrUnavailable, toolsErrCase{"unwired", 503, apierr.Unavailable, "", "database"}},
-		{topology.ErrNodeNotFound, toolsErrCase{"missing", 404, apierr.NotFound, "", ""}},
-		{http.ErrAbortHandler, toolsErrCase{"other", 500, apierr.Internal, "", "could not be read"}},
+		{toolsErrCase{"unwired", 503, apierr.Unavailable, "", "database"}, topology.ErrUnavailable},
+		{toolsErrCase{"missing", 404, apierr.NotFound, "", ""}, topology.ErrNodeNotFound},
+		{toolsErrCase{"other", 500, apierr.Internal, "", "could not be read"}, http.ErrAbortHandler},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

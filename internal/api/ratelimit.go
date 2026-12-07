@@ -529,7 +529,15 @@ func (erl *EndpointRateLimiter) RateLimitMiddleware(next http.Handler) http.Hand
 
 		if !erl.Allow(ip) {
 			localizer := i18n.FromRequest(r)
-			writeErr(w, r, apierr.New(apierr.RateLimited, localizer.T("errors.api.rateLimitExceeded"), localizer.T("errors.api.rateLimitExceededHint")))
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.RateLimited,
+					localizer.T("errors.api.rateLimitExceeded"),
+					localizer.T("errors.api.rateLimitExceededHint"),
+				),
+			)
 			return
 		}
 

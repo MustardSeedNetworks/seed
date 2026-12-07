@@ -64,14 +64,22 @@ func (s *Server) handleSpeedtest(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
 	if s.speedtestTester() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.health.speedtestNotAvailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.health.speedtestNotAvailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 
 	// Check if already running
 	status := s.speedtestTester().GetStatus()
 	if status.Running {
-		writeErr(w, r, localErr(r, apierr.Conflict, "errors.health.speedtestInProgress", "errors.health.speedtestInProgressHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Conflict, "errors.health.speedtestInProgress", "errors.health.speedtestInProgressHint"),
+		)
 		return
 	}
 
@@ -100,7 +108,11 @@ func (s *Server) handleSpeedtestStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
 	if s.speedtestTester() == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.health.speedtestNotAvailable", "errors.service.notAvailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.health.speedtestNotAvailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 

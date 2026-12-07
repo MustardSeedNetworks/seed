@@ -143,8 +143,11 @@ func (s *Server) handleLifecycleEoX(w http.ResponseWriter, r *http.Request) {
 		}
 		table, err := lifecycle.ParseCiscoEoX(data)
 		if err != nil {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "Not a usable Cisco EoX response",
-				"The file was rejected: "+err.Error()+". Upload the response exactly as the Cisco EoX API returned it."))
+			writeErr(w, r, apierr.New(
+				apierr.InvalidInput,
+				"Not a usable Cisco EoX response",
+				"The file was rejected: "+err.Error()+". Upload the response exactly as the Cisco EoX API returned it.",
+			))
 			return
 		}
 		if setErr := s.lifecycleEoX.SetEoX(r.Context(), table); setErr != nil {

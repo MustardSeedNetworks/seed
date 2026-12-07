@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
@@ -310,7 +311,14 @@ func TestVulnScanKindFailsWhenNothingWasScanned(t *testing.T) {
 			})
 			j, _ := runner.Get(id)
 			if j.ErrCode != string(tt.wantCode) || !strings.HasPrefix(j.Err, tt.wantErr) || j.ErrHint == "" {
-				t.Fatalf("job = %s %q hint %q, want %s %q… with a hint", j.ErrCode, j.Err, j.ErrHint, tt.wantCode, tt.wantErr)
+				t.Fatalf(
+					"job = %s %q hint %q, want %s %q… with a hint",
+					j.ErrCode,
+					j.Err,
+					j.ErrHint,
+					tt.wantCode,
+					tt.wantErr,
+				)
 			}
 		})
 	}

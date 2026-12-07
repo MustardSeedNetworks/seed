@@ -55,42 +55,80 @@ func TestDomainErrorWritersAreActionable(t *testing.T) {
 		err   error
 		want  sessionWant
 	}{
-		{"group invalid", writeDeviceGroupError, &devicegroups.ValidationError{Msg: "name is required"},
-			sessionWant{http.StatusBadRequest, apierr.InvalidInput, ""}},
-		{"group missing", writeDeviceGroupError, devicegroups.ErrNotFound,
-			sessionWant{http.StatusNotFound, apierr.NotFound, ""}},
-		{"group member", writeDeviceGroupError, devicegroups.ErrUnknownMember,
-			sessionWant{http.StatusBadRequest, apierr.InvalidInput, "members"}},
-		{"group name taken", writeDeviceGroupError, devicegroups.ErrNameTaken,
-			sessionWant{http.StatusConflict, apierr.Conflict, "name"}},
-		{"group in use", writeDeviceGroupError, devicegroups.ErrInUse,
-			sessionWant{http.StatusConflict, apierr.Conflict, ""}},
-		{"group db closed", writeDeviceGroupError, devicegroups.ErrUnavailable,
-			sessionWant{http.StatusServiceUnavailable, apierr.Unavailable, ""}},
-		{"group internal", writeDeviceGroupError, errors.New("disk on fire"),
-			sessionWant{http.StatusInternalServerError, apierr.Internal, ""}},
-		{"credential invalid", writeCredentialError, credentials.ValidationError{Msg: "name is required"},
-			sessionWant{http.StatusBadRequest, apierr.InvalidInput, ""}},
-		{"credential missing", writeCredentialError, credentials.ErrNotFound,
-			sessionWant{http.StatusNotFound, apierr.NotFound, ""}},
-		{"credential referenced", writeCredentialError, credentials.ErrInUse,
-			sessionWant{http.StatusConflict, apierr.Conflict, ""}},
-		{"credential unavailable", writeCredentialError, credentials.ErrUnavailable,
-			sessionWant{http.StatusServiceUnavailable, apierr.Unavailable, ""}},
-		{"credential unknown to poller", writeCredentialError, polling.ErrCredentialsNotFound,
-			sessionWant{http.StatusNotFound, apierr.NotFound, ""}},
-		{"credential internal", writeCredentialError, errors.New("boom"),
-			sessionWant{http.StatusInternalServerError, apierr.Internal, ""}},
-		{"backup invalid", writeDeviceConfigError, deviceconfig.ValidationError{Msg: "host is required"},
-			sessionWant{http.StatusBadRequest, apierr.InvalidInput, ""}},
-		{"backup missing", writeDeviceConfigError, deviceconfig.ErrNotFound,
-			sessionWant{http.StatusNotFound, apierr.NotFound, ""}},
-		{"backup plan spent", writeDeviceConfigError, deviceconfig.ErrPlanSpent,
-			sessionWant{http.StatusConflict, apierr.Conflict, ""}},
-		{"backup unavailable", writeDeviceConfigError, deviceconfig.ErrUnavailable,
-			sessionWant{http.StatusServiceUnavailable, apierr.Unavailable, ""}},
-		{"backup internal", writeDeviceConfigError, errors.New("boom"),
-			sessionWant{http.StatusInternalServerError, apierr.Internal, ""}},
+		{
+			"group invalid", writeDeviceGroupError, &devicegroups.ValidationError{Msg: "name is required"},
+			sessionWant{http.StatusBadRequest, apierr.InvalidInput, ""},
+		},
+		{
+			"group missing", writeDeviceGroupError, devicegroups.ErrNotFound,
+			sessionWant{http.StatusNotFound, apierr.NotFound, ""},
+		},
+		{
+			"group member", writeDeviceGroupError, devicegroups.ErrUnknownMember,
+			sessionWant{http.StatusBadRequest, apierr.InvalidInput, "members"},
+		},
+		{
+			"group name taken", writeDeviceGroupError, devicegroups.ErrNameTaken,
+			sessionWant{http.StatusConflict, apierr.Conflict, "name"},
+		},
+		{
+			"group in use", writeDeviceGroupError, devicegroups.ErrInUse,
+			sessionWant{http.StatusConflict, apierr.Conflict, ""},
+		},
+		{
+			"group db closed", writeDeviceGroupError, devicegroups.ErrUnavailable,
+			sessionWant{http.StatusServiceUnavailable, apierr.Unavailable, ""},
+		},
+		{
+			"group internal", writeDeviceGroupError, errors.New("disk on fire"),
+			sessionWant{http.StatusInternalServerError, apierr.Internal, ""},
+		},
+		{
+			"credential invalid", writeCredentialError,
+			credentials.ValidationError{Msg: "name is required"},
+			sessionWant{http.StatusBadRequest, apierr.InvalidInput, ""},
+		},
+		{
+			"credential missing", writeCredentialError, credentials.ErrNotFound,
+			sessionWant{http.StatusNotFound, apierr.NotFound, ""},
+		},
+		{
+			"credential referenced", writeCredentialError, credentials.ErrInUse,
+			sessionWant{http.StatusConflict, apierr.Conflict, ""},
+		},
+		{
+			"credential unavailable", writeCredentialError, credentials.ErrUnavailable,
+			sessionWant{http.StatusServiceUnavailable, apierr.Unavailable, ""},
+		},
+		{
+			"credential unknown to poller", writeCredentialError, polling.ErrCredentialsNotFound,
+			sessionWant{http.StatusNotFound, apierr.NotFound, ""},
+		},
+		{
+			"credential internal", writeCredentialError, errors.New("boom"),
+			sessionWant{http.StatusInternalServerError, apierr.Internal, ""},
+		},
+		{
+			"backup invalid", writeDeviceConfigError,
+			deviceconfig.ValidationError{Msg: "host is required"},
+			sessionWant{http.StatusBadRequest, apierr.InvalidInput, ""},
+		},
+		{
+			"backup missing", writeDeviceConfigError, deviceconfig.ErrNotFound,
+			sessionWant{http.StatusNotFound, apierr.NotFound, ""},
+		},
+		{
+			"backup plan spent", writeDeviceConfigError, deviceconfig.ErrPlanSpent,
+			sessionWant{http.StatusConflict, apierr.Conflict, ""},
+		},
+		{
+			"backup unavailable", writeDeviceConfigError, deviceconfig.ErrUnavailable,
+			sessionWant{http.StatusServiceUnavailable, apierr.Unavailable, ""},
+		},
+		{
+			"backup internal", writeDeviceConfigError, errors.New("boom"),
+			sessionWant{http.StatusInternalServerError, apierr.Internal, ""},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -137,7 +175,11 @@ func TestMintTokenInputErrorsNameTheField(t *testing.T) {
 		want sessionWant
 	}{
 		{"blank name", `{"name":"  "}`, sessionWant{http.StatusBadRequest, apierr.InvalidInput, "name"}},
-		{"long name", `{"name":"` + strings.Repeat("a", 65) + `"}`, sessionWant{http.StatusBadRequest, apierr.InvalidInput, "name"}},
+		{
+			"long name",
+			`{"name":"` + strings.Repeat("a", 65) + `"}`,
+			sessionWant{http.StatusBadRequest, apierr.InvalidInput, "name"},
+		},
 		{"bad scope", `{"name":"ci","scope":"root"}`, sessionWant{http.StatusBadRequest, apierr.InvalidInput, "scope"}},
 	}
 	for _, tc := range cases {

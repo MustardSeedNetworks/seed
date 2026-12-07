@@ -164,8 +164,7 @@ func (s *Server) loadPasskeyUser(ctx context.Context, username string) (*passkey
 // browser should pass to navigator.credentials.create().
 func (s *Server) handleWebAuthnRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
-	if !requirePost(w, r, logger, localizer) {
+	if !requirePost(w, r) {
 		return
 	}
 	username := usernameFromContext(r)
@@ -195,8 +194,7 @@ func (s *Server) handleWebAuthnRegisterBegin(w http.ResponseWriter, r *http.Requ
 // persists the new credential to webauthn_credentials.
 func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
-	if !requirePost(w, r, logger, localizer) {
+	if !requirePost(w, r) {
 		return
 	}
 	username := usernameFromContext(r)
@@ -218,7 +216,11 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		logger.WarnContext(r.Context(), "WebAuthn finish registration failed", "error", err,
 			"event", "webauthn_register", "username", username, "result", "rejected")
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.mfa.registrationFailed", "errors.mfa.registrationFailedHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.InvalidInput, "errors.mfa.registrationFailed", "errors.mfa.registrationFailedHint"),
+		)
 		return
 	}
 	record, err := passkey.MarshalCredential(*credential)
@@ -248,14 +250,18 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 func (s *Server) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
-	if !requirePost(w, r, logger, localizer) {
+	if !requirePost(w, r) {
 		return
 	}
 	if s.handleLoginRateLimited(w, r, logger, localizer, s.getClientIP(r)) {
 		return
 	}
 	if s.passkeys == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.mfa.passkeyUnavailable", "errors.mfa.passkeyUnavailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.mfa.passkeyUnavailable", "errors.mfa.passkeyUnavailableHint"),
+		)
 		return
 	}
 	opts, session, err := s.passkeys.BeginLogin()
@@ -276,7 +282,7 @@ func (s *Server) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request
 func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
-	if !requirePost(w, r, logger, localizer) {
+	if !requirePost(w, r) {
 		return
 	}
 	clientIP := s.getClientIP(r)
@@ -284,7 +290,11 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if s.passkeys == nil {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.mfa.passkeyUnavailable", "errors.mfa.passkeyUnavailableHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.mfa.passkeyUnavailable", "errors.mfa.passkeyUnavailableHint"),
+		)
 		return
 	}
 	session, ok := s.takePasskeyCeremony(w, r, passkey.Login, "")
@@ -313,7 +323,11 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		recordMFAAuditEvent(r, username, "webauthn", "rejected")
 		s.loginRateLimiter().RecordAttempt(clientIP, false)
-		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.mfa.assertionFailed", "errors.mfa.assertionFailedHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unauthenticated, "errors.mfa.assertionFailed", "errors.mfa.assertionFailedHint"),
+		)
 		return
 	}
 

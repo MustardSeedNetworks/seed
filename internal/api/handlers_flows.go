@@ -141,7 +141,16 @@ func (s *Server) flowTopQuery(w http.ResponseWriter, r *http.Request) (flowTopQu
 	case string(flows.RankPackets):
 		by = flows.RankPackets
 	default:
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.flows.invalidRank", "errors.flows.invalidRankHint").WithField("by"))
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.flows.invalidRank",
+				"errors.flows.invalidRankHint",
+			).WithField("by"),
+		)
 		return flowTopQuery{}, false
 	}
 
@@ -149,7 +158,16 @@ func (s *Server) flowTopQuery(w http.ResponseWriter, r *http.Request) (flowTopQu
 	if raw := params.Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > maxFlowTopLimit {
-			writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.flows.invalidLimit", "errors.flows.invalidLimitHint").WithField("limit"))
+			writeErr(
+				w,
+				r,
+				localErr(
+					r,
+					apierr.InvalidInput,
+					"errors.flows.invalidLimit",
+					"errors.flows.invalidLimitHint",
+				).WithField("limit"),
+			)
 			return flowTopQuery{}, false
 		}
 		limit = n

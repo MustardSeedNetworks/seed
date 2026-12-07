@@ -170,7 +170,15 @@ func (s *Server) createPollingTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	in, err := decodePollingTargetInput(r)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The polling target is not valid: "+err.Error(), "Correct the target and resend it."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The polling target is not valid: "+err.Error(),
+				"Correct the target and resend it.",
+			),
+		)
 		return
 	}
 	if feature, unlicensed := s.unlicensedCollectorFeature(in.CollectorChain); unlicensed {
@@ -199,7 +207,15 @@ func (s *Server) updatePollingTarget(w http.ResponseWriter, r *http.Request, id 
 	}
 	in, err := decodePollingTargetInput(r)
 	if err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The polling target is not valid: "+err.Error(), "Correct the target and resend it."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The polling target is not valid: "+err.Error(),
+				"Correct the target and resend it.",
+			),
+		)
 		return
 	}
 	if feature, unlicensed := s.unlicensedCollectorFeature(in.CollectorChain); unlicensed {
@@ -259,8 +275,12 @@ func (s *Server) handlePollingTargetPoll(w http.ResponseWriter, r *http.Request)
 			writeErr(w, r, pollerNotRunningErr(pollErr))
 			return
 		}
-		writeErr(w, r, apierr.Wrap(pollErr, apierr.Unreachable, "The target did not answer the poll.",
-			"Check the address, SNMP version and credentials on the target, and that the device is reachable from this host."))
+		writeErr(w, r, apierr.Wrap(
+			pollErr,
+			apierr.Unreachable,
+			"The target did not answer the poll.",
+			"Check the address, SNMP version and credentials on the target, and that the device is reachable from this host.",
+		))
 		return
 	}
 	polled, err := s.pollingTargets.Get(r.Context(), clientID, id)
@@ -285,9 +305,25 @@ func writePollingError(w http.ResponseWriter, r *http.Request, err error, generi
 	case errors.Is(err, targets.ErrUnavailable):
 		writeErr(w, r, errDBNotOpen("Polling targets are unavailable: the database is not open"))
 	case errors.Is(err, targets.ErrNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, "Target not found", "Check the id against the polling targets list; the target may have been deleted."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.NotFound,
+				"Target not found",
+				"Check the id against the polling targets list; the target may have been deleted.",
+			),
+		)
 	case errors.As(err, &ve):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The polling target is not valid: "+ve.Msg, "Correct the target and resend it."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The polling target is not valid: "+ve.Msg,
+				"Correct the target and resend it.",
+			),
+		)
 	default:
 		writeErr(w, r, internalErrMsg(r, err, genericMsg))
 	}

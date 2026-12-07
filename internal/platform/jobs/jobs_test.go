@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
@@ -152,8 +153,11 @@ func TestFailingHandlerMarksJobFailed(t *testing.T) {
 			wantHint: "report it with job ID",
 		},
 		{
-			name:     "a handler's operator error is kept as it is",
-			err:      fmt.Errorf("scan: %w", apierr.New(apierr.Precondition, "Pick an interface.", "Choose one under Settings.")),
+			name: "a handler's operator error is kept as it is",
+			err: fmt.Errorf(
+				"scan: %w",
+				apierr.New(apierr.Precondition, "Pick an interface.", "Choose one under Settings."),
+			),
 			wantCode: apierr.Precondition,
 			wantErr:  "Pick an interface.",
 			wantHint: "Choose one under Settings.",

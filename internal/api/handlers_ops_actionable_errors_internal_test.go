@@ -56,12 +56,42 @@ func TestProfileErrorMapping(t *testing.T) {
 		err  error
 		want opsWantErr
 	}{
-		{"lookup not found", s.sendProfileLookupError, catalog.ErrNotFound, opsWantErr{http.StatusNotFound, apierr.NotFound, ""}},
-		{"lookup fault", s.sendProfileLookupError, errors.New("disk"), opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
-		{"update not found", s.sendProfileUpdateError, catalog.ErrNotFound, opsWantErr{http.StatusNotFound, apierr.NotFound, ""}},
-		{"update name exists", s.sendProfileUpdateError, catalog.ErrNameExists, opsWantErr{http.StatusConflict, apierr.Conflict, ""}},
-		{"update stale", s.sendProfileUpdateError, catalog.ErrConflict, opsWantErr{http.StatusUnprocessableEntity, apierr.Precondition, ""}},
-		{"update fault", s.sendProfileUpdateError, errors.New("disk"), opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
+		{
+			"lookup not found",
+			s.sendProfileLookupError,
+			catalog.ErrNotFound,
+			opsWantErr{http.StatusNotFound, apierr.NotFound, ""},
+		},
+		{
+			"lookup fault",
+			s.sendProfileLookupError,
+			errors.New("disk"),
+			opsWantErr{http.StatusInternalServerError, apierr.Internal, ""},
+		},
+		{
+			"update not found",
+			s.sendProfileUpdateError,
+			catalog.ErrNotFound,
+			opsWantErr{http.StatusNotFound, apierr.NotFound, ""},
+		},
+		{
+			"update name exists",
+			s.sendProfileUpdateError,
+			catalog.ErrNameExists,
+			opsWantErr{http.StatusConflict, apierr.Conflict, ""},
+		},
+		{
+			"update stale",
+			s.sendProfileUpdateError,
+			catalog.ErrConflict,
+			opsWantErr{http.StatusUnprocessableEntity, apierr.Precondition, ""},
+		},
+		{
+			"update fault",
+			s.sendProfileUpdateError,
+			errors.New("disk"),
+			opsWantErr{http.StatusInternalServerError, apierr.Internal, ""},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -80,7 +110,11 @@ func TestIPApplyErrorMapping(t *testing.T) {
 		want opsWantErr
 	}{
 		{"bad mode", ipconfig.ErrInvalidMode, opsWantErr{http.StatusBadRequest, apierr.InvalidInput, "mode"}},
-		{"bad config", errors.Join(ipconfig.ErrInvalidConfig, errors.New("address is not an IPv4 address")), opsWantErr{http.StatusBadRequest, apierr.InvalidInput, ""}},
+		{
+			"bad config",
+			errors.Join(ipconfig.ErrInvalidConfig, errors.New("address is not an IPv4 address")),
+			opsWantErr{http.StatusBadRequest, apierr.InvalidInput, ""},
+		},
 		{"static fault", ipconfig.ErrStaticConfig, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
 		{"dhcp fault", ipconfig.ErrDHCPConfig, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
 		{"save fault", ipconfig.ErrSave, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
@@ -124,7 +158,11 @@ func TestDeviceImageErrorMapping(t *testing.T) {
 	}{
 		{"too large", &http.MaxBytesError{Limit: 1}, opsWantErr{http.StatusBadRequest, apierr.InvalidInput, ""}},
 		{"duplicate", deviceconfig.ErrImageExists, opsWantErr{http.StatusConflict, apierr.Conflict, ""}},
-		{"hash mismatch", deviceconfig.ImageHashMismatchError{Digest: "sha-256"}, opsWantErr{http.StatusBadRequest, apierr.InvalidInput, ""}},
+		{
+			"hash mismatch",
+			deviceconfig.ImageHashMismatchError{Digest: "sha-256"},
+			opsWantErr{http.StatusBadRequest, apierr.InvalidInput, ""},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -150,7 +188,12 @@ func TestDashboardErrorMapping(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			s.sendDashboardError(w, httptest.NewRequest(http.MethodGet, "/", http.NoBody), tc.err, "Failed to read your dashboard")
+			s.sendDashboardError(
+				w,
+				httptest.NewRequest(http.MethodGet, "/", http.NoBody),
+				tc.err,
+				"Failed to read your dashboard",
+			)
 			requireOpsActionable(t, w, tc.want)
 		})
 	}

@@ -161,8 +161,15 @@ func (s *Server) handleIPAMScopes(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case errors.Is(err, ipam.ErrInvalidScope):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The DHCP scope is not two valid IPv4 addresses with the start first.",
-			"Send `start` and `end` as IPv4 addresses with `start` the lower one, for example `10.0.0.100` and `10.0.0.200`."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The DHCP scope is not two valid IPv4 addresses with the start first.",
+				"Send `start` and `end` as IPv4 addresses with `start` the lower one, for example `10.0.0.100` and `10.0.0.200`.",
+			),
+		)
 	case errors.Is(err, discoverysettings.ErrScopeOverlaps):
 		writeErr(w, r, apierr.New(apierr.Conflict, "The DHCP scope overlaps one already defined.",
 			"Change the range so it does not overlap, or delete the existing scope first."))

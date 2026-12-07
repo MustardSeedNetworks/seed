@@ -41,9 +41,22 @@ func (s *Server) handleDuplicateProfile(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		switch {
 		case errors.Is(err, catalog.ErrNotFound):
-			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint")) // fixes #694
+			writeErr(
+				w,
+				r,
+				localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"),
+			) // fixes #694
 		case errors.Is(err, catalog.ErrNameExists):
-			writeErr(w, r, localErr(r, apierr.Conflict, "errors.profile.nameExists", "errors.profile.nameExistsHint").WithField("name")) // fixes #694
+			writeErr(
+				w,
+				r,
+				localErr(
+					r,
+					apierr.Conflict,
+					"errors.profile.nameExists",
+					"errors.profile.nameExistsHint",
+				).WithField("name"),
+			) // fixes #694
 		default:
 			writeErr(w, r, internalErr(r, err, "errors.profile.duplicateFailed")) // fixes #694, #H7
 		}
@@ -59,7 +72,11 @@ func (s *Server) handleImportProfiles(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if !s.profiles.Available() {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint")) // fixes #694
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint"),
+		) // fixes #694
 		return
 	}
 
@@ -98,7 +115,11 @@ func (s *Server) handleExportProfiles(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
 	if !s.profiles.Available() {
-		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint")) // fixes #694
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.profile.dbNotAvailable", "errors.service.notAvailableHint"),
+		) // fixes #694
 		return
 	}
 

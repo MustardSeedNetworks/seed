@@ -316,7 +316,12 @@ func (s *Server) handleWMIRun(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, id := range in.TargetIDs {
 		if !wmiTargetIDPattern.MatchString(id) {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "targetIds holds an invalid inventory target id", "Use target ids from the Windows inventory targets list.").WithField("targetIds"))
+			writeErr(
+				w,
+				r,
+				apierr.New(apierr.InvalidInput, "targetIds holds an invalid inventory target id", "Use target ids from the Windows inventory targets list.").
+					WithField("targetIds"),
+			)
 			return
 		}
 	}
@@ -396,9 +401,25 @@ func writeWMIError(w http.ResponseWriter, r *http.Request, err error) {
 	var ve wmi.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The Windows inventory request is not valid: "+ve.Msg, "Correct the request and resend it."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The Windows inventory request is not valid: "+ve.Msg,
+				"Correct the request and resend it.",
+			),
+		)
 	case errors.Is(err, wmi.ErrNotFound):
-		writeErr(w, r, apierr.New(apierr.NotFound, "Windows inventory target or result not found", "Check the target id against the inventory targets list; run a collection first if none has completed."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.NotFound,
+				"Windows inventory target or result not found",
+				"Check the target id against the inventory targets list; run a collection first if none has completed.",
+			),
+		)
 	case errors.Is(err, wmi.ErrUnavailable):
 		writeErr(w, r, errDBNotOpen("Windows inventory is unavailable: the database is not open"))
 	default:

@@ -39,9 +39,14 @@ func (s *Server) writeGuestAuditError(w http.ResponseWriter, r *http.Request, er
 			writeErr(w, r, apierr.Invalid("port", localizer.T("errors.guestAudit.invalidPort"), "").WithCause(err))
 			return
 		}
-		writeErr(w, r, apierr.Invalid("target",
+		writeErr(w, r, apierr.Invalid(
+			"target",
 			localizer.T("errors.guestAudit.invalidTarget"),
-			localizer.TWithData("errors.guestAudit.invalidTargetHint", map[string]any{"value": vErr.Value})).WithCause(err))
+			localizer.TWithData(
+				"errors.guestAudit.invalidTargetHint",
+				map[string]any{"value": vErr.Value},
+			),
+		).WithCause(err))
 		return
 	}
 
@@ -89,11 +94,23 @@ func (s *Server) handleGuestAuditRun(w http.ResponseWriter, r *http.Request) {
 
 	cfg := s.securitySettings.GuestAudit()
 	if !cfg.Enabled {
-		writeErr(w, r, localErr(r, apierr.Precondition, "errors.guestAudit.notEnabled", "errors.guestAudit.notEnabledHint"))
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Precondition, "errors.guestAudit.notEnabled", "errors.guestAudit.notEnabledHint"),
+		)
 		return
 	}
 	if len(cfg.Targets) == 0 {
-		writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.guestAudit.noTargets"), localizer.T("errors.guestAudit.notEnabledHint")))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.Precondition,
+				localizer.T("errors.guestAudit.noTargets"),
+				localizer.T("errors.guestAudit.notEnabledHint"),
+			),
+		)
 		return
 	}
 

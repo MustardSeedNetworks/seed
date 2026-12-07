@@ -69,10 +69,23 @@ func (s *Server) handleAlertTestSend(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		sendJSONResponse(w, logger, http.StatusOK, AlertTestSendResponse{Channel: channel, Sent: true})
 	case errors.Is(err, alertdelivery.ErrNotConfigured):
-		writeErr(w, r, apierr.New(apierr.Precondition, "The "+string(channel)+" channel has no receiver configured, so no test alert was sent.",
-			"Configure a receiver for the channel under `Settings > Alerts`, then send the test again.").WithCause(err))
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.Precondition, "The "+string(channel)+" channel has no receiver configured, so no test alert was sent.",
+				"Configure a receiver for the channel under `Settings > Alerts`, then send the test again.").
+				WithCause(err),
+		)
 	default:
-		writeErr(w, r, apierr.Wrap(err, apierr.Unreachable, "The test alert could not be delivered through the "+string(channel)+" channel.",
-			"The receiver's answer: "+err.Error()+". Check its address and credentials under `Settings > Alerts`, then send the test again."))
+		writeErr(
+			w,
+			r,
+			apierr.Wrap(
+				err,
+				apierr.Unreachable,
+				"The test alert could not be delivered through the "+string(channel)+" channel.",
+				"The receiver's answer: "+err.Error()+". Check its address and credentials under `Settings > Alerts`, then send the test again.",
+			),
+		)
 	}
 }

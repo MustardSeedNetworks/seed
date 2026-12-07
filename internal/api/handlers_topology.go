@@ -174,7 +174,15 @@ func (s *Server) handleTopologyNodes(w http.ResponseWriter, r *http.Request) {
 
 	opts, parseErr := parseTopologyListOptions(r)
 	if parseErr != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The topology node filter is not valid.", parseErr.Error()+". Correct it and resend."))
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The topology node filter is not valid.",
+				parseErr.Error()+". Correct it and resend.",
+			),
+		)
 		return
 	}
 

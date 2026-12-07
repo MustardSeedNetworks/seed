@@ -113,7 +113,6 @@ type DiscoveryOptionsResponse struct {
 
 // handleDiscoveryOptions handles GET/PUT for the discovery options.
 func (s *Server) handleDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
-
 	switch r.Method {
 	case http.MethodGet:
 		s.getDiscoveryOptions(w, r)
