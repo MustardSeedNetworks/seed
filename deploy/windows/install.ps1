@@ -192,7 +192,8 @@ if ($LASTEXITCODE -ne 0) {
 
 if ($null -eq $TrustCertificate) {
     $Answer = Read-Host "Trust Seed's certificate on this PC? Lets your browser open Seed without a security warning. [Y/n]"
-    $TrustCertificate = $Answer -notmatch '^\s*[nN]'
+    # [string] so a $null or multi-line answer from a redirected console is one value.
+    $TrustCertificate = -not ([string]$Answer -match '^\s*[nN]')
 }
 if ($TrustCertificate) {
     # The service writes its certificate on first start; give it a moment.
