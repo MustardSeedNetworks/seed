@@ -921,7 +921,7 @@ jobs:
   # of .github@main (a canonical change there reaches this repo only when this
   # pin moves).
   ci-conformance:
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@8ba0f06d1f6ac78cd2b19c2ec22af92cb3c38459 # .github#315, untagged
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@12b1d8f7a26d606e4d5b5cb9eb7bab8d095bfcfc # .github#356 (ActionError, actionable-errors), untagged
     permissions:
       contents: read
       id-token: write
@@ -1190,7 +1190,7 @@ jobs:
       # ci-conformance verifies the same set; this step fails the i18n job's
       # run early and names the drifted file.
       - name: Verify shared UI copies
-        uses: MustardSeedNetworks/.github/.github/actions/ui-shared-verify@8ba0f06d1f6ac78cd2b19c2ec22af92cb3c38459 # .github#315, untagged
+        uses: MustardSeedNetworks/.github/.github/actions/ui-shared-verify@12b1d8f7a26d606e4d5b5cb9eb7bab8d095bfcfc # .github#356 (ActionError, actionable-errors), untagged
 
   # ===========================================================================
   # Documentation Checks
@@ -1567,6 +1567,21 @@ jobs:
       rail-testid: sidebar-desktop
       primary-action-testid: fab-run-all-tests
 
+  # Actionable errors (owner 2026-11-30, foundation ADR-0006): no empty or
+  # opaque catch, String(err) or toast-only failure in the UI, and no Go 5xx
+  # written without its cause logged. Strict: a new finding fails the build.
+  actionable-errors:
+    needs: [changes]
+    if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.ci_infra == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: MustardSeedNetworks/.github/.github/workflows/actionable-errors.yml@12b1d8f7a26d606e4d5b5cb9eb7bab8d095bfcfc # .github#356, untagged
+    with:
+      ui-dir: ui/src
+      go-dir: internal
+      strict: true
+
   # Fails the build on any open High/Critical CodeQL alert on the default
   # branch. The CodeQL job itself reports success when the *analysis* succeeds,
   # regardless of what it found, so without this a repository can carry open
@@ -1627,6 +1642,7 @@ jobs:
       - e2e
       - iperf3
       - phone-width
+      - actionable-errors
       - codeql-alert-gate
     # Run when an upstream failed, and stay skipped when the run was
     # cancelled. always() would still execute, see the cancelled upstreams,

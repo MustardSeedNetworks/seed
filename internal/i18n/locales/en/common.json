@@ -416,5 +416,12 @@
     "reconnecting": "Connection lost; trying again.",
     "disconnected": "The seed daemon cannot be reached.",
     "degraded": "Reachable, but part of it is failing or slow."
+  },
+  "actionError": {
+    "nextStep": "Next step:",
+    "requestId": "Request ID",
+    "copy": "Copy",
+    "copied": "Copied",
+    "retry": "Try again"
   }
 }
