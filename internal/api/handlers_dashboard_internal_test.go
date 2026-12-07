@@ -92,8 +92,8 @@ func TestMyDashboard_Refusals(t *testing.T) {
 			if code != tc.wantCode {
 				t.Fatalf("status = %d, want %d", code, tc.wantCode)
 			}
-			if tc.wantDetails != "" && !strings.Contains(errResp.Hint, tc.wantDetails) {
-				t.Errorf("details = %q, want it to contain %q", errResp.Hint, tc.wantDetails)
+			if tc.wantDetails != "" && !strings.Contains(errResp.Message, tc.wantDetails) {
+				t.Errorf("message = %q, want it to contain %q", errResp.Message, tc.wantDetails)
 			}
 		})
 	}

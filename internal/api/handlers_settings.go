@@ -73,8 +73,8 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		// the operator rather than only to the log: a setting refused without
 		// a reason is indistinguishable from one that was accepted and does
 		// nothing, which is the failure #2606 had to make visible elsewhere.
-		writeErr(w, r, apierr.New(apierr.InvalidInput, localizer.T("errors.settings.invalid"),
-			localizer.TWithData("errors.api.reasonHint", map[string]any{reasonParam: err.Error()})).WithCause(err))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, withReason(localizer, "errors.settings.invalid", err.Error()),
+			localizer.T("errors.api.correctAndResendHint")).WithCause(err))
 		return
 	case err != nil:
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))

@@ -187,11 +187,8 @@ func (s *Server) handleIperfClient(w http.ResponseWriter, r *http.Request) {
 	if err := validateIperfClientRequest(&req); err != nil {
 		writeErr(w, r, apierr.New(
 			apierr.InvalidInput,
-			localizer.T("errors.health.iperfValidationFailed"),
-			localizer.TWithData(
-				"errors.health.iperfValidationHint",
-				map[string]any{reasonParam: err.Error()},
-			),
+			withReason(localizer, "errors.health.iperfValidationFailed", err.Error()),
+			localizer.T("errors.api.correctAndResendHint"),
 		).WithCause(err))
 		return
 	}

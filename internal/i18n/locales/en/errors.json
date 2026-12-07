@@ -124,9 +124,9 @@
     "invalidAction": "Action must be 'start' or 'stop'",
     "internalHint": "Retry once. If it fails again, report it with the request ID shown here; the service log has the cause under that ID.",
     "invalidActionHint": "Send `start` or `stop` as the action.",
-    "reasonHint": "{{reason}}. Correct it and resend.",
     "invalidRequestBodyHint": "Send a JSON object with only the fields this endpoint documents.",
-    "rateLimitExceededHint": "Wait a few minutes, then retry; this kind of request is limited per address."
+    "rateLimitExceededHint": "Wait a few minutes, then retry; this kind of request is limited per address.",
+    "correctAndResendHint": "Correct it and send it again."
   },
   "service": {
     "notAvailable": "{{service}} not available",
@@ -362,7 +362,6 @@
     "iperfValidationFailed": "Invalid iperf3 test settings",
     "speedtestInProgress": "A speed test is already running",
     "speedtestNotAvailable": "The speed test is not available",
-    "iperfValidationHint": "{{reason}}. Correct it and resend.",
     "speedtestInProgressHint": "Wait for the running speed test to finish, then start a new one."
   },
   "logs": {
@@ -403,8 +402,7 @@
     "saveFailed": "Failed to save your dashboard"
   },
   "integrations": {
-    "invalidSettings": "The integration settings are not valid.",
-    "invalidSettingsHint": "{{reason}}. Correct it in `Settings > Integrations` and save again."
+    "invalidSettings": "The integration settings are not valid."
   },
   "sse": {
     "streamingUnsupported": "The live event stream cannot be opened because the connection does not support streaming.",

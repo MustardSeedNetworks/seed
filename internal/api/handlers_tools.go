@@ -219,9 +219,8 @@ func (s *Server) handleTraceroute(w http.ResponseWriter, r *http.Request) {
 			r,
 			apierr.Invalid(
 				"target",
-				localizer.T("errors.tools.invalidTarget"),
-				localizer.TWithData("errors.api.reasonHint",
-					map[string]any{reasonParam: strings.TrimSuffix(errMsg, ".")}),
+				withReason(localizer, "errors.tools.invalidTarget", strings.TrimSuffix(errMsg, ".")),
+				localizer.T("errors.api.correctAndResendHint"),
 			),
 		)
 		return
@@ -234,9 +233,8 @@ func (s *Server) handleTraceroute(w http.ResponseWriter, r *http.Request) {
 			r,
 			apierr.New(
 				apierr.InvalidInput,
-				localizer.T("errors.tools.invalidTraceroute"),
-				localizer.TWithData("errors.api.reasonHint",
-					map[string]any{reasonParam: strings.TrimSuffix(errMsg, ".")}),
+				withReason(localizer, "errors.tools.invalidTraceroute", strings.TrimSuffix(errMsg, ".")),
+				localizer.T("errors.api.correctAndResendHint"),
 			),
 		)
 		return

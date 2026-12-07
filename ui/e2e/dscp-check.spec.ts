@@ -96,7 +96,7 @@ test.describe('DSCP check card', () => {
       ),
       page.getByTestId('dscp-check-start').click(),
     ]);
-    expect(start.status()).toBe(402);
+    expect(start.status()).toBe(422);
     await expect(page.getByTestId('dscp-check')).toHaveAttribute('data-phase', 'failed');
     await expect(page.getByTestId('dscp-check-result')).toHaveCount(0);
   });

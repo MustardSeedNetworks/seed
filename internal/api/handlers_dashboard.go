@@ -91,8 +91,8 @@ func (s *Server) sendDashboardError(w http.ResponseWriter, r *http.Request, err 
 
 	switch {
 	case errors.Is(err, users.ErrInvalidDashboard):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, t.T("errors.dashboard.invalidLayout"),
-			t.TWithData("errors.api.reasonHint", map[string]any{reasonParam: err.Error()})).WithField("widgets"))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, withReason(t, "errors.dashboard.invalidLayout", err.Error()),
+			t.T("errors.api.correctAndResendHint")).WithField("widgets"))
 	case errors.Is(err, users.ErrUnavailable):
 		writeErr(
 			w,

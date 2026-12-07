@@ -206,8 +206,8 @@ func (s *Server) sendScheduleError(w http.ResponseWriter, r *http.Request, err e
 
 	switch {
 	case errors.Is(err, reporting.ErrInvalidSchedule):
-		writeErr(w, r, apierr.New(apierr.InvalidInput, t.T("errors.reports.invalidSchedule"),
-			t.TWithData("errors.api.reasonHint", map[string]any{reasonParam: err.Error()})))
+		writeErr(w, r, apierr.New(apierr.InvalidInput, withReason(t, "errors.reports.invalidSchedule", err.Error()),
+			t.T("errors.api.correctAndResendHint")))
 	case errors.Is(err, reporting.ErrScheduleNotFound):
 		writeErr(
 			w,

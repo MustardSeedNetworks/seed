@@ -42,11 +42,8 @@ func (s *Server) handleFlowIndicators(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			writeErr(w, r, apierr.New(
 				apierr.InvalidInput,
-				localizer.T("errors.flows.invalidIndicators"),
-				localizer.TWithData(
-					"errors.api.reasonHint",
-					map[string]any{reasonParam: err.Error()},
-				),
+				withReason(localizer, "errors.flows.invalidIndicators", err.Error()),
+				localizer.T("errors.api.correctAndResendHint"),
 			).WithField("indicators"))
 			return
 		}

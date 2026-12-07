@@ -124,9 +124,9 @@
     "invalidAction": "La acción debe ser 'start' o 'stop'",
     "internalHint": "Vuelva a intentarlo una vez. Si vuelve a fallar, notifíquelo con el ID de solicitud que se muestra aquí; el registro del servicio contiene la causa con ese ID.",
     "invalidActionHint": "Envíe `start` o `stop` como acción.",
-    "reasonHint": "{{reason}}. Corríjalo y vuelva a enviar.",
     "invalidRequestBodyHint": "Envíe un objeto JSON solo con los campos que documenta este punto de acceso.",
-    "rateLimitExceededHint": "Espere unos minutos y vuelva a intentarlo; este tipo de solicitud está limitado por dirección."
+    "rateLimitExceededHint": "Espere unos minutos y vuelva a intentarlo; este tipo de solicitud está limitado por dirección.",
+    "correctAndResendHint": "Corríjalo y vuelva a enviarlo."
   },
   "service": {
     "notAvailable": "{{service}} no disponible",
@@ -362,7 +362,6 @@
     "iperfValidationFailed": "Configuración de la prueba iperf3 no válida",
     "speedtestInProgress": "Ya hay una prueba de velocidad en curso",
     "speedtestNotAvailable": "La prueba de velocidad no está disponible",
-    "iperfValidationHint": "{{reason}}. Corríjalo y vuelva a enviarlo.",
     "speedtestInProgressHint": "Espere a que termine la prueba de velocidad en curso y después inicie otra."
   },
   "logs": {
@@ -403,8 +402,7 @@
     "saveFailed": "No se pudo guardar su panel"
   },
   "integrations": {
-    "invalidSettings": "La configuración de la integración no es válida.",
-    "invalidSettingsHint": "{{reason}}. Corríjalo en `Ajustes > Integraciones` y guarde de nuevo."
+    "invalidSettings": "La configuración de la integración no es válida."
   },
   "sse": {
     "streamingUnsupported": "No se puede abrir el flujo de eventos en vivo porque la conexión no admite transmisión.",

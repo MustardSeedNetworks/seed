@@ -15,6 +15,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/lifecycle"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -185,8 +186,9 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 			ClearClientSecret: in.ClearClientSecret,
 		})
 		if errors.Is(err, lifecycle.ErrInvalidFeed) {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "The hardware lifecycle feed settings were not accepted",
-				err.Error()+". Correct the setting and resend."))
+			writeErr(w, r, apierr.New(apierr.InvalidInput,
+				"The hardware lifecycle feed settings were not accepted: "+err.Error()+".",
+				i18n.FromRequest(r).T("errors.api.correctAndResendHint")))
 			return
 		}
 		if err != nil {

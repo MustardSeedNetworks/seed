@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
@@ -14,10 +15,6 @@ import (
 // from the request: the cause is in the service log under the request ID the
 // response carries.
 const internalHintKey = "errors.api.internalHint"
-
-// reasonParam is the placeholder a hint key such as errors.api.reasonHint
-// fills with a refusal's operator-written reason.
-const reasonParam = "reason"
 
 // writeErr writes err in the fleet's one error shape (foundation apierr,
 // ADR-0006): {code, message, hint, field, requestId, retryAfter}, with the
@@ -92,4 +89,12 @@ func osErrMsg(r *http.Request, cause error, message string) *apierr.Error {
 func writeMethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 	apierr.ErrorFunc(logging.GetLogger())(w, r, http.StatusMethodNotAllowed, "method_not_allowed",
 		i18n.FromRequest(r).T("errors.api.methodNotAllowed"))
+}
+
+// withReason is a refusal's message: what was refused (messageKey) and why,
+// in the operator-written reason the validator returned ("at least one
+// recipient is required"). The reason belongs in the message, the "why";
+// the hint stays the next step.
+func withReason(loc *i18n.Localizer, messageKey, reason string) string {
+	return strings.TrimSuffix(loc.T(messageKey), ".") + ": " + strings.TrimSuffix(reason, ".") + "."
 }

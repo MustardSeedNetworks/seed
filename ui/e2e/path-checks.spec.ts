@@ -71,7 +71,7 @@ test.describe('Path checks', () => {
       ),
       page.getByTestId('multi-path-start').click(),
     ]);
-    expect(start.status()).toBe(402);
+    expect(start.status()).toBe(422);
     await expect(page.getByTestId('multi-path')).toHaveAttribute('data-phase', 'failed');
     await expect(page.getByTestId('multi-path-result')).toHaveCount(0);
   });
