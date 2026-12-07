@@ -34,7 +34,11 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-  args: { profiles: [], activeProfile: null, onSwitch: async () => true },
+  args: {
+    profiles: [],
+    activeProfile: null,
+    onSwitch: async () => ({ ok: true, value: undefined }),
+  },
   render: () => {
     const [active, setActive] = useState<Profile | null>(profiles.at(0) ?? null);
     return (
@@ -44,7 +48,7 @@ export const Default: Story = {
         onSwitch={async (id) => {
           const next = profiles.find((p) => p.id === id) ?? null;
           setActive(next);
-          return true;
+          return { ok: true, value: undefined } as const;
         }}
         onManageClick={() => {}}
       />
@@ -53,24 +57,34 @@ export const Default: Story = {
 };
 
 export const Loading: Story = {
-  args: { profiles: [], activeProfile: null, onSwitch: async () => true, loading: true },
+  args: {
+    profiles: [],
+    activeProfile: null,
+    onSwitch: async () => ({ ok: true, value: undefined }),
+    loading: true,
+  },
   render: () => (
     <ProfileSelector
       profiles={profiles}
       activeProfile={profiles.at(0) ?? null}
-      onSwitch={async () => true}
+      onSwitch={async () => ({ ok: true, value: undefined })}
       loading={true}
     />
   ),
 };
 
 export const Disabled: Story = {
-  args: { profiles: [], activeProfile: null, onSwitch: async () => true, disabled: true },
+  args: {
+    profiles: [],
+    activeProfile: null,
+    onSwitch: async () => ({ ok: true, value: undefined }),
+    disabled: true,
+  },
   render: () => (
     <ProfileSelector
       profiles={profiles}
       activeProfile={profiles.at(0) ?? null}
-      onSwitch={async () => true}
+      onSwitch={async () => ({ ok: true, value: undefined })}
       disabled={true}
     />
   ),

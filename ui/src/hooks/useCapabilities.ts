@@ -99,7 +99,7 @@ export function useCapabilities(isAuthenticated: boolean): UseCapabilitiesResult
     if (!isAuthenticated) {
       return;
     }
-    fetchCapabilities().catch(() => undefined);
+    void fetchCapabilities();
   }, [isAuthenticated, fetchCapabilities]);
 
   return {

@@ -10,8 +10,12 @@
  * job's result — not in `cancelled`.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useRef, useState } from 'react';
+import { jobFailure } from '../lib/jobFailure';
 import { cancelJob, getJob, submitJob } from '../lib/jobsClient';
+import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { JobResponse } from '../types/generated/job-response';
 import type { PathMonitorRequest } from '../types/generated/path-monitor-request';
 import type { PathMonitorUpdate } from '../types/generated/path-monitor-update';
@@ -36,7 +40,7 @@ export type PathMonitorState =
     }
   | { phase: 'stopping'; jobId: string; target: string; snapshot?: PathMonitorUpdate }
   | { phase: 'stopped'; snapshot: PathMonitorUpdate }
-  | { phase: 'failed'; error: string; snapshot?: PathMonitorUpdate };
+  | { phase: 'failed'; error: ActionErrorValue; snapshot?: PathMonitorUpdate };
 
 export interface UsePathMonitorReturn {
   state: PathMonitorState;
@@ -55,10 +59,6 @@ export function isPathMonitorUpdate(value: unknown): value is PathMonitorUpdate 
     typeof (value as { rounds?: unknown }).rounds === 'number' &&
     Array.isArray((value as { hops?: unknown }).hops)
   );
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function latestSnapshot(state: PathMonitorState): PathMonitorUpdate | undefined {
@@ -97,7 +97,11 @@ export function usePathMonitor(
         setState((prev) =>
           isPathMonitorUpdate(job.result)
             ? { phase: 'stopped', snapshot: job.result }
-            : { phase: 'failed', error: '', snapshot: latestSnapshot(prev) },
+            : {
+                phase: 'failed',
+                error: jobFailure({ ...job, state: 'failed' }),
+                snapshot: latestSnapshot(prev),
+              },
         );
         return;
       case 'failed':
@@ -105,7 +109,7 @@ export function usePathMonitor(
         jobIdRef.current = '';
         setState((prev) => ({
           phase: 'failed',
-          error: job.error ?? '',
+          error: jobFailure(job),
           snapshot: latestSnapshot(prev),
         }));
         return;
@@ -127,8 +131,10 @@ export function usePathMonitor(
     }
     try {
       apply(await getJob(jobId));
-    } catch {
-      // The next stream event or re-sync will bring the job's state.
+    } catch (err) {
+      // Not an action the operator took; the next stream event or re-sync will
+      // bring the job's state.
+      logger.error(LogComponents.APP, `Re-reading job ${jobId} failed`, err);
     }
   };
 
@@ -149,7 +155,7 @@ export function usePathMonitor(
       apply(job);
     } catch (err) {
       jobIdRef.current = '';
-      setState({ phase: 'failed', error: errorMessage(err) });
+      setState({ phase: 'failed', error: toApiError(err) });
       return;
     }
     // A monitor refused by its handler has already ended by now.
@@ -169,8 +175,9 @@ export function usePathMonitor(
     }));
     try {
       apply(await cancelJob(jobId));
-    } catch {
+    } catch (err) {
       // The monitor is still running, so the operator can try again.
+      logger.error(LogComponents.APP, `Stopping job ${jobId} failed`, err);
       setState((prev) => ({
         phase: 'running',
         jobId,
@@ -188,7 +195,9 @@ export function usePathMonitor(
       const jobId = jobIdRef.current;
       if (jobId) {
         jobIdRef.current = '';
-        void cancelJob(jobId).catch(() => undefined);
+        cancelJob(jobId).catch((err: unknown) => {
+          logger.error(LogComponents.APP, `Stopping job ${jobId} on leave failed`, err);
+        });
       }
     },
     [],

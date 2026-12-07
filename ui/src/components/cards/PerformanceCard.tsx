@@ -46,6 +46,7 @@ import {
 } from '../../styles/theme';
 import type { IperfClientRequest } from '../../types/generated/iperf-client-request';
 import type { ServerStatus } from '../../types/generated/iperf-server-status';
+import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { Gauge } from '../ui/Icons';
 import { ProgressRing, PulsingDot, SpeedGauge } from '../ui/SpeedGauge';
 
@@ -167,10 +168,21 @@ export function PerformanceCard({
     }
   };
 
+  const speedtestAction = useApiActionError([runSpeedtestEnabled]);
+  const iperfAction = useApiActionError([
+    runIperfEnabled,
+    iperfSettings.server,
+    iperfSettings.port,
+    iperfSettings.protocol,
+    iperfSettings.direction,
+    iperfSettings.duration,
+  ]);
+  const speedtestError = speedtestAction.error;
+  const iperfError = iperfAction.error;
+
   // Speedtest state
   const [speedtestStatus, setSpeedtestStatus] = useState<SpeedtestStatus | null>(null);
   const [speedtestResult, setSpeedtestResult] = useState<SpeedtestData | null>(null);
-  const [speedtestError, setSpeedtestError] = useState<string | null>(null);
   const [speedtestRunning, setSpeedtestRunning] = useState(false);
 
   // iperf3 state
@@ -178,7 +190,6 @@ export function PerformanceCard({
   const [iperfClientStatus, setIperfClientStatus] = useState<IperfClientStatus | null>(null);
   const [iperfResult, setIperfResult] = useState<IperfResult | null>(null);
   const [iperfServerStatus, setIperfServerStatus] = useState<ServerStatus | null>(null);
-  const [iperfError, setIperfError] = useState<string | null>(null);
   const [iperfClientRunning, setIperfClientRunning] = useState(false);
 
   // Fetch initial status
@@ -230,9 +241,7 @@ export function PerformanceCard({
         logger.error(LogComponents.SPEEDTEST, 'Failed to fetch performance status', err);
       }
     };
-    fetchStatus().catch(() => {
-      // Error already logged in fetchStatus
-    });
+    void fetchStatus();
   }, []);
 
   useIperfServerSync({
@@ -249,7 +258,7 @@ export function PerformanceCard({
     }
 
     const interval = setInterval((): void => {
-      (async (): Promise<void> => {
+      void (async (): Promise<void> => {
         try {
           const res = await fetch('/api/v1/telemetry/speedtest/status', {
             credentials: 'include',
@@ -269,9 +278,7 @@ export function PerformanceCard({
         } catch (err) {
           logger.error(LogComponents.SPEEDTEST, 'Failed to poll speedtest status', err);
         }
-      })().catch(() => {
-        // Error already logged
-      });
+      })();
     }, 300);
 
     return (): void => clearInterval(interval);
@@ -284,7 +291,7 @@ export function PerformanceCard({
     }
 
     const interval = setInterval((): void => {
-      (async (): Promise<void> => {
+      void (async (): Promise<void> => {
         try {
           const res = await fetch('/api/v1/telemetry/iperf/client/status', {
             credentials: 'include',
@@ -304,9 +311,7 @@ export function PerformanceCard({
         } catch (err) {
           logger.error(LogComponents.IPERF, 'Failed to poll iperf status', err);
         }
-      })().catch(() => {
-        // Error already logged
-      });
+      })();
     }, 1000);
 
     return (): void => clearInterval(interval);
@@ -314,11 +319,11 @@ export function PerformanceCard({
 
   const runSpeedtest = async () => {
     if (!runSpeedtestEnabled) {
-      setSpeedtestError(t('performance.testsDisabled'));
+      speedtestAction.setError({ message: t('performance.testsDisabled') });
       return;
     }
 
-    setSpeedtestError(null);
+    speedtestAction.clear();
     setSpeedtestRunning(true);
     setSpeedtestStatus({
       running: true,
@@ -328,10 +333,8 @@ export function PerformanceCard({
       currentUpload: 0,
     });
 
-    try {
-      await api.post('/api/v1/telemetry/speedtest');
-    } catch (err) {
-      setSpeedtestError(err instanceof Error ? err.message : t('performance.speedtestFailed'));
+    const result = await speedtestAction.run(() => api.post('/api/v1/telemetry/speedtest'));
+    if (!result.ok) {
       setSpeedtestStatus({
         running: false,
         phase: 'idle',
@@ -345,21 +348,21 @@ export function PerformanceCard({
 
   const runIperfClient = async () => {
     if (!runIperfEnabled) {
-      setIperfError(t('performance.testsDisabled'));
+      iperfAction.setError({ message: t('performance.testsDisabled') });
       return;
     }
 
     if (!iperfSettings.server) {
-      setIperfError(t('performance.serverNotConfigured'));
+      iperfAction.setError({ message: t('performance.serverNotConfigured') });
       return;
     }
 
-    setIperfError(null);
+    iperfAction.clear();
     setIperfClientRunning(true);
     setIperfClientStatus({ running: true, phase: 'connecting', progress: 0 });
 
-    try {
-      await api.post('/api/v1/telemetry/iperf/client', {
+    const result = await iperfAction.run(() =>
+      api.post('/api/v1/telemetry/iperf/client', {
         server: iperfSettings.server,
         port: iperfSettings.port,
         protocol: iperfSettings.protocol,
@@ -367,9 +370,9 @@ export function PerformanceCard({
         reverse: iperfSettings.direction === 'download',
         duration: iperfSettings.duration,
         parallel: 1,
-      } satisfies IperfClientRequest);
-    } catch (err) {
-      setIperfError(err instanceof Error ? err.message : t('performance.iperfFailed'));
+      } satisfies IperfClientRequest),
+    );
+    if (!result.ok) {
       setIperfClientStatus({ running: false, phase: 'idle', progress: 0 });
       setIperfClientRunning(false);
     }
@@ -380,17 +383,13 @@ export function PerformanceCard({
   useTestRunSignal((): void => {
     // Run speedtest if enabled
     if (runSpeedtestEnabled && !speedtestRunning) {
-      runSpeedtest().catch(() => {
-        // Error handled in runSpeedtest
-      });
+      void runSpeedtest();
     }
     // Run iperf client test if enabled and configured
     if (runIperfEnabled && !iperfClientRunning && iperfSettings.server && iperfInfo?.installed) {
       // Delay slightly so tests don't all hammer at once
       setTimeout((): void => {
-        runIperfClient().catch(() => {
-          // Error handled in runIperfClient
-        });
+        void runIperfClient();
       }, 500);
     }
   });
@@ -502,7 +501,11 @@ export function PerformanceCard({
           </p>
         )}
 
-        {speedtestError ? <p className="body-small text-status-error">{speedtestError}</p> : null}
+        <ApiActionError
+          error={speedtestError}
+          onRetry={(): void => void runSpeedtest()}
+          data-testid="speedtest-action-error"
+        />
 
         <CardDivider />
 
@@ -670,7 +673,11 @@ export function PerformanceCard({
               </div>
             ) : null}
 
-            {iperfError ? <p className="body-small text-status-error">{iperfError}</p> : null}
+            <ApiActionError
+              error={iperfError}
+              onRetry={(): void => void runIperfClient()}
+              data-testid="iperf-action-error"
+            />
 
             {/* Server status indicator (if enabled) */}
             {iperfSettings.enableServer ? (

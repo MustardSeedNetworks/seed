@@ -57,7 +57,7 @@ function context(overrides: Record<string, unknown> = {}): AppContextValue {
     cards: { gateway: { gateway: '192.0.2.1' }, dns: { servers: ['192.0.2.53'] }, wifi: null },
     cardSettings: { networkDiscovery: { enabled: true } },
     networkDiscovery: null,
-    scanError: false,
+    scanError: null,
     triggerDeviceScan: vi.fn(),
     registerTraceHopHandler: vi.fn(() => () => undefined),
     registerPathMonitorHandler: vi.fn(() => () => undefined),

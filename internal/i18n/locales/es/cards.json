@@ -65,7 +65,6 @@
     "emptyDiscovering": "Detectando dispositivos en este segmento…",
     "emptyNone": "El último barrido terminó y no encontró ningún dispositivo en este segmento.",
     "openOptions": "Opciones de detección",
-    "scanError": "El escaneo falló. Inténtelo de nuevo.",
     "localNetwork": "Red local",
     "extendedNetworks": "Redes extendidas",
     "routers": "Enrutadores",
@@ -335,8 +334,6 @@
     "iperfNotInstalled": "iperf3 no instalado. Instálelo para habilitar pruebas de velocidad LAN.",
     "testsDisabled": "Las pruebas de rendimiento están deshabilitadas en Ajustes",
     "serverNotConfigured": "Servidor no configurado",
-    "speedtestFailed": "Error en Speedtest",
-    "iperfFailed": "Error en prueba iPerf",
     "phaseReady": "Listo",
     "phaseFindingServer": "Buscando servidor...",
     "phaseTestingLatency": "Probando latency...",
@@ -426,8 +423,7 @@
       "memoryHigh": "Considere ampliar la memoria del sistema o cerrar aplicaciones que consuman mucha memoria",
       "diskCritical": "Crítico: borre los archivos temporales y archive los datos antiguos de inmediato",
       "diskHigh": "Borre los archivos temporales, elimine aplicaciones sin usar o archive los datos antiguos"
-    },
-    "loadFailed": "No se pudo cargar el estado del sistema"
+    }
   },
   "switch": {
     "title": "Switch más cercano",
@@ -479,8 +475,7 @@
     "title": "Anomalías activas",
     "subtitle": "Detectadas por la monitorización activa",
     "anomalies": "Anomalías",
-    "detected": "detectadas",
-    "loadFailed": "No se pudieron cargar las anomalías"
+    "detected": "detectadas"
   },
   "guestAudit": {
     "title": "Auditoría de red de invitados",
@@ -541,8 +536,7 @@
     "tracing": "Trazando ruta...",
     "tracingHops": "Trazando... {{count}} saltos",
     "trunk": "Trunk",
-    "port": "Puerto",
-    "failed": "El descubrimiento de ruta falló"
+    "port": "Puerto"
   },
   "bluetooth": {
     "title": "Bluetooth",
@@ -595,7 +589,6 @@
     "generate": "Generar",
     "empty": "Aún no hay informes. Genera uno para empezar.",
     "status": "Estado",
-    "error": "Error",
     "download": "Descargar",
     "delete": "Eliminar"
   },
@@ -738,7 +731,6 @@
     "stopping": "Deteniendo…",
     "stopFailed": "La escucha no se detuvo. Inténtelo de nuevo.",
     "readOnly": "Iniciar una escucha requiere el rol de operador.",
-    "failed": "La escucha no se ejecutó.",
     "totals_one": "{{count}} paquete, {{bytes}} en {{seconds}} s ({{rate}}/s) para {{group}} puerto {{port}} en {{interface}}",
     "totals_other": "{{count}} paquetes, {{bytes}} en {{seconds}} s ({{rate}}/s) para {{group}} puerto {{port}} en {{interface}}",
     "silent": "No llegó nada. El emisor está en silencio o la red no reenvía este grupo hasta aquí: revise el IGMP o MLD snooping y el enrutamiento multicast.",
@@ -786,7 +778,6 @@
     "stopping": "Deteniendo…",
     "stopFailed": "La comprobación no se detuvo. Inténtelo de nuevo.",
     "readOnly": "Ejecutar una comprobación DSCP requiere el rol de operador.",
-    "failed": "La comprobación no se ejecutó.",
     "pass": "Correcto: todas las clases llegaron con la marca con la que se enviaron.",
     "fail_one": "Fallo: {{count}} de {{total}} clases se cambió o se perdió por el camino.",
     "fail_other": "Fallo: {{count}} de {{total}} clases se cambiaron o se perdieron por el camino.",
@@ -830,7 +821,6 @@
     "stopping": "Deteniendo…",
     "stopFailed": "La captura no se detuvo. Inténtelo de nuevo.",
     "readOnly": "Iniciar y descargar una captura requiere el rol de operador: una captura puede contener contraseñas enviadas sin cifrar.",
-    "failed": "La captura no se ejecutó.",
     "totals_one": "{{count}} paquete, {{bytes}} en {{seconds}} s en {{interface}}",
     "totals_other": "{{count}} paquetes, {{bytes}} en {{seconds}} s en {{interface}}",
     "stopReason": {
@@ -869,7 +859,6 @@
     "stopFailed": "El monitor no se detuvo. Inténtelo de nuevo.",
     "linkDown": "Se detuvo porque el enlace se cayó.",
     "readOnly": "Iniciar un monitor de ruta requiere el rol de operador.",
-    "failed": "El monitor no se ejecutó.",
     "rounds_one": "{{count}} ronda a {{target}}",
     "rounds_other": "{{count}} rondas a {{target}}",
     "empty": "Ningún salto ha respondido todavía.",
@@ -898,7 +887,6 @@
     "description": "Traza un destino varias veces, cada una como un flujo distinto, para encontrar rutas balanceadas que una sola traza no ve.",
     "start": "Buscar rutas",
     "running": "Trazando las rutas a {{target}}…",
-    "failed": "La comprobación multirruta no se ejecutó.",
     "noRoute_one": "Ningún salto respondió en {{count}} traza.",
     "noRoute_other": "Ningún salto respondió en {{count}} trazas.",
     "oneRoute_one": "Una ruta a {{target}} en {{count}} traza.",
@@ -914,7 +902,6 @@
     "description": "Encuentra el paquete más grande que llega a un destino sin fragmentarse.",
     "start": "Buscar la MTU",
     "running": "Midiendo la MTU de la ruta a {{target}}…",
-    "failed": "La comprobación de MTU de la ruta no se ejecutó.",
     "atLeast": "Al menos {{mtu}}",
     "bytes": "bytes",
     "verdict": {

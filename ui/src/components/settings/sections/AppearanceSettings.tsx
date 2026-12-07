@@ -30,11 +30,13 @@ import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import i18n, { languages } from '../../../i18n';
 import { accessibleNameIncluding } from '../../../lib/accessibleName';
+import { LogComponents, logger } from '../../../lib/logger';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { FormField } from '../../../shared/FormField';
 import { SegmentedControl } from '../../../shared/SegmentedControl';
 import { Select } from '../../../shared/Select';
 import { cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
+import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { Palette } from '../../ui/Icons';
 
 interface AppearanceSettingsProps {
@@ -74,8 +76,18 @@ export function AppearanceSettings({
     ? detectedLanguage
     : 'en';
 
+  // Stays until the language changes, so a failed switch is still explained
+  // when the operator looks back at the select.
+  const languageAction = useApiActionError([currentLanguage]);
+
   const handleLanguageChange = (langCode: string): void => {
-    i18n.changeLanguage(langCode).catch(() => undefined);
+    i18n.changeLanguage(langCode).catch((err: unknown) => {
+      logger.error(LogComponents.UI, 'Language change failed', err, { langCode });
+      languageAction.setError({
+        message: t('appearance.languageFailed'),
+        hint: t('appearance.languageFailedHint'),
+      });
+    });
   };
 
   return (
@@ -115,6 +127,7 @@ export function AppearanceSettings({
             />
           )}
         </FormField>
+        <ApiActionError error={languageAction.error} data-testid="language-action-error" />
 
         <FormField label={t('appearance.measurementUnits')}>
           {(control) => (

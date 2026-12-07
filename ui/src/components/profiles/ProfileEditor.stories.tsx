@@ -25,7 +25,7 @@ type Story = StoryObj<typeof meta>;
 export const Create: Story = {
   args: {
     profile: null,
-    onSave: async () => {},
+    onSave: async () => null,
     onCancel: () => {},
     isLoading: false,
   },
@@ -34,7 +34,7 @@ export const Create: Story = {
 export const Edit: Story = {
   args: {
     profile: sampleProfile,
-    onSave: async () => {},
+    onSave: async () => null,
     onCancel: () => {},
     isLoading: false,
   },

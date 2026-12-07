@@ -422,6 +422,8 @@
     "requestId": "Request ID",
     "copy": "Copy",
     "copied": "Copied",
-    "retry": "Try again"
+    "retry": "Try again",
+    "jobFailed": "The job failed.",
+    "jobFailedHint": "Run it again. If it fails again, the service log holds the cause."
   }
 }

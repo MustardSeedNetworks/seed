@@ -9,6 +9,7 @@
 
 import { useEffect, useState } from 'react';
 import { checkSetupStatus } from '../components/setup/setupApi';
+import { LogComponents, logger } from '../lib/logger';
 
 interface UseSetupStateReturn {
   /** Whether the system needs initial setup (null = loading) */
@@ -50,7 +51,11 @@ export function useSetupState(): UseSetupStateReturn {
           setSetupTokenFile(status.setupTokenFile);
         }
       })
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        // checkSetupStatus handles its own failures; reaching here is a bug in
+        // the state updates above, and needsSetup stays null.
+        logger.error(LogComponents.SETUP, 'Setup status handling failed', err);
+      });
   }, []);
 
   // Mark setup as complete

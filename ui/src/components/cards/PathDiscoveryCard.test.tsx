@@ -11,6 +11,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '../../api/client';
 import i18n from '../../i18n';
 import type { PathResponse } from '../../types';
 import { PathDiscoveryCard } from './PathDiscoveryCard';
@@ -69,5 +70,52 @@ describe('PathDiscoveryCard', () => {
     expect(screen.getByPlaceholderText(i18n.t('cards:pathDiscovery.enterTarget'))).toHaveValue(
       '9.9.9.9',
     );
+  });
+
+  it('shows why a trace failed, keeps it across a rerender and clears it when the target changes', async () => {
+    const user = userEvent.setup();
+    api.post.mockRejectedValue(
+      new ApiError(
+        400,
+        {
+          code: 'invalid_input',
+          message: 'Could not resolve nowhere.invalid.',
+          hint: 'Check the spelling.',
+          field: 'destination',
+          requestId: 'R-path',
+        },
+        null,
+      ),
+    );
+    const { rerender } = render(<PathDiscoveryCard />);
+    const input = screen.getByPlaceholderText(i18n.t('cards:pathDiscovery.enterTarget'));
+    await user.type(input, 'nowhere.invalid');
+    await user.click(screen.getByRole('button', { name: i18n.t('cards:pathDiscovery.trace') }));
+
+    const error = await screen.findByTestId('path-action-error');
+    expect(error).toHaveTextContent('Could not resolve nowhere.invalid.');
+    expect(error).toHaveTextContent('Check the spelling.');
+    expect(error).toHaveTextContent('R-path');
+
+    rerender(<PathDiscoveryCard />);
+    expect(screen.getByTestId('path-action-error')).toHaveTextContent('R-path');
+
+    await user.type(input, 'x');
+    expect(screen.queryByTestId('path-action-error')).not.toBeInTheDocument();
+  });
+
+  it('shows the failure of a quick target next to the new field value', async () => {
+    const user = userEvent.setup();
+    api.post.mockRejectedValue(
+      new ApiError(
+        403,
+        { code: 'permission_denied', message: 'Raw sockets need privilege.', requestId: 'R-raw' },
+        null,
+      ),
+    );
+    render(<PathDiscoveryCard dnsServer="9.9.9.9" />);
+    await user.click(screen.getByRole('button', { name: i18n.t('cards:pathDiscovery.dns') }));
+
+    expect(await screen.findByTestId('path-action-error')).toHaveTextContent('R-raw');
   });
 });

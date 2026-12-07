@@ -52,7 +52,9 @@
     "unitSae": "SAE (feet)",
     "unitMetric": "Metric (meters)",
     "switchToDark": "Switch to dark theme",
-    "switchToLight": "Switch to light theme"
+    "switchToLight": "Switch to light theme",
+    "languageFailed": "The language could not be changed.",
+    "languageFailedHint": "The language files did not load. Check the connection to the service and pick the language again."
   },
   "network": {
     "title": "Network Configuration",
@@ -93,7 +95,6 @@
       "invalidRange": "MTU must be 68-9000",
       "setSuccess": "MTU set to {{value}}",
       "setFailed": "Failed to set MTU",
-      "networkError": "Network error",
       "description": "Standard: 1500, Jumbo frames: up to 9000. Requires root."
     },
     "closeSettings": "Close settings",
@@ -362,12 +363,7 @@
     "cancel": "Cancel",
     "restoreTooltip": "Restore configuration from this backup",
     "deleteTooltip": "Permanently delete this backup",
-    "description": "Backups are created automatically before config changes. Max 10 kept.",
-    "fetchError": "Failed to load backups",
-    "createError": "Failed to create backup",
-    "restoreError": "Failed to restore backup",
-    "deleteError": "Failed to delete backup",
-    "networkError": "Network error"
+    "description": "Backups are created automatically before config changes. Max 10 kept."
   },
   "export": {
     "title": "Export",

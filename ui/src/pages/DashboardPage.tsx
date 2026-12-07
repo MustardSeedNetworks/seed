@@ -9,9 +9,10 @@
  */
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ApiActionError } from '../components/ui/ApiActionError';
 import { ChevronDown, ChevronUp, LayoutDashboard, Plus, X } from '../components/ui/Icons';
 import { useDashboardLayout } from '../hooks/useDashboardLayout';
-import { Alert } from '../shared/Alert';
+import type { ActionErrorValue } from '../shared/ActionError';
 import { Button } from '../shared/Button';
 import { Card } from '../shared/Card';
 import { EmptyState } from '../shared/EmptyState';
@@ -32,7 +33,7 @@ import {
 interface EditorProps {
   draft: DashboardWidgetId[];
   saving: boolean;
-  saveError: string | null;
+  saveError: ActionErrorValue | null;
   onChange: (draft: DashboardWidgetId[]) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -125,11 +126,7 @@ function DashboardEditor({
           </Button>
         </div>
       )}
-      {saveError === null ? null : (
-        <div data-testid="dashboard-save-error">
-          <Alert tone="error">{t('dashboard.saveFailed', { reason: saveError })}</Alert>
-        </div>
-      )}
+      <ApiActionError error={saveError} onRetry={onSave} data-testid="dashboard-save-error" />
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" loading={saving} onClick={onSave} data-testid="dashboard-save">
           {t('dashboard.save')}
@@ -155,7 +152,7 @@ export function DashboardPage(): JSX.Element {
   // Non-null while customizing: the unsaved layout the grid previews.
   const [draft, setDraft] = useState<DashboardWidgetId[] | null>(null);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<ActionErrorValue | null>(null);
 
   if (layout === null) {
     return error === null ? (
@@ -164,9 +161,7 @@ export function DashboardPage(): JSX.Element {
         <Skeleton className="h-32 w-full" />
       </div>
     ) : (
-      <div data-testid="dashboard-error">
-        <Alert tone="error">{t('dashboard.loadFailed', { reason: error })}</Alert>
-      </div>
+      <ApiActionError error={error} data-testid="dashboard-error" />
     );
   }
 
@@ -200,9 +195,12 @@ export function DashboardPage(): JSX.Element {
           draft={draft}
           saving={saving}
           saveError={saveError}
-          onChange={setDraft}
+          onChange={(next): void => {
+            setDraft(next);
+            setSaveError(null);
+          }}
           onSave={(): void => {
-            saveDraft(draft).catch(() => undefined);
+            void saveDraft(draft);
           }}
           onCancel={(): void => {
             setDraft(null);

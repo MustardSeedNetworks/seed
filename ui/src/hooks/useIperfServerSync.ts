@@ -12,6 +12,7 @@
  * this replaces leave the #2389 baseline.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useRef } from 'react';
 import { api } from '../api';
 import { useRole } from '../contexts/RoleContext';
@@ -57,9 +58,7 @@ export function useIperfServerSync({
 
     if (initialSyncDone.current && !enableServer) {
       // The setting was turned off after the initial sync: stop, no read first.
-      manageServer(false, serverPort).catch(() => {
-        // Already logged.
-      });
+      void manageServer(false, serverPort);
       return;
     }
 
@@ -69,18 +68,19 @@ export function useIperfServerSync({
         if (enableServer !== status.running) {
           await manageServer(enableServer, serverPort);
         }
-      } catch {
+      } catch (err) {
         // The status read failed, so the listener's state is unknown. Starting
         // is idempotent on the server side; stopping something that may not be
         // running is not worth a blind write.
+        logger.warn(LogComponents.IPERF, 'Failed to read iperf server status', {
+          error: toApiError(err).message,
+        });
         if (enableServer) {
           await manageServer(true, serverPort);
         }
       }
       initialSyncDone.current = true;
     };
-    sync().catch(() => {
-      // Already logged.
-    });
+    void sync();
   }, [canWrite, installed, enableServer, serverPort, manageServer]);
 }

@@ -40,7 +40,7 @@ test.describe('Authentication', () => {
     // callback, so this screen accused a first-time visitor of an expiry;
     // and it printed "Default: admin / seed", a password the mandatory
     // first-run setup makes impossible. Both are gone.
-    await expect(page.getByTestId('login-error')).toHaveCount(0);
+    await expect(page.getByTestId('login-action-error')).toHaveCount(0);
     await expect(page.getByText(/admin \/ seed/i)).toHaveCount(0);
   });
 

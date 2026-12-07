@@ -181,7 +181,12 @@ export const NetworkError: Story = {
 export const SetupCompleteLoginFailed: Story = {
   args: {
     onComplete: noop,
-    onLogin: async () => ({ status: 'error' }) as const,
+    onLogin: async () =>
+      ({
+        status: 'error',
+        reason: 'unavailable',
+        error: { message: 'The server did not respond.' },
+      }) as const,
   },
 };
 

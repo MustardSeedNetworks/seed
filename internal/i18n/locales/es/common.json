@@ -422,6 +422,8 @@
     "requestId": "ID de solicitud",
     "copy": "Copiar",
     "copied": "Copiado",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "jobFailed": "El trabajo falló.",
+    "jobFailedHint": "Vuelva a ejecutarlo. Si falla de nuevo, el registro del servicio contiene la causa."
   }
 }

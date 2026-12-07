@@ -168,10 +168,7 @@ describe('MultiPathCard', () => {
     await run('nowhere.invalid');
     act(() => jobs.onJob(job('failed', { error: 'lookup nowhere.invalid: no such host' })));
 
-    expect(screen.getByTestId('multi-path-failed')).toHaveTextContent(
-      'The multi-path check did not run.',
-    );
-    expect(screen.getByTestId('multi-path-error-detail')).toHaveTextContent('no such host');
+    expect(screen.getByTestId('multi-path-action-error')).toHaveTextContent('no such host');
     expect(screen.queryByTestId('multi-path-result')).not.toBeInTheDocument();
   });
 });

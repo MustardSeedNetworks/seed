@@ -7,8 +7,10 @@
  * Extracted from App.tsx to reduce component complexity (#889).
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useState } from 'react';
 import { api } from '../api';
+import { LogComponents, logger } from '../lib/logger';
 import type { WiFiChannelGraphResponse } from '../types/generated/wifi-channel-graph-response';
 
 interface UseChannelGraphProps {
@@ -52,11 +54,14 @@ export function useChannelGraph({
           `/api/v1/wifi/wifi/channel-graph?interface=${currentInterface}`,
         ),
       );
-    } catch {
+    } catch (err) {
+      logger.error(LogComponents.WIFI, 'Failed to fetch channel graph', err);
+      const failure = toApiError(err);
       setChannelGraphData({
         interface: currentInterface,
         available: false,
-        error: 'Failed to fetch channel data',
+        error: failure.message,
+        ...(failure.hint ? { remediation: failure.hint } : {}),
       });
     }
     setChannelGraphLoading(false);

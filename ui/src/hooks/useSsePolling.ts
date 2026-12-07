@@ -21,6 +21,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { LogComponents, logger } from '../lib/logger';
 import type { SseConnectionStatus } from './useSse';
 
 /** Polling intervals configuration */
@@ -37,6 +38,11 @@ const pollingIntervals = {
   /** Number of backoff steps before resetting */
   backoffMaxAttempts: 5,
 } as const;
+
+/** Background refreshes are not operator actions: a failure is logged, and the next poll retries. */
+function logPollFailure(what: string): (err: unknown) => void {
+  return (err) => logger.error(LogComponents.NETWORK, `Background refresh of ${what} failed`, err);
+}
 
 /** Fetcher functions that can be called during polling */
 interface PollingFetchers {
@@ -111,10 +117,10 @@ export function useSsePolling({
       // SSE provides real-time updates, no need for aggressive polling
       // Still poll some endpoints that aren't broadcast via SSE
       const slowInterval: ReturnType<typeof setInterval> = setInterval(() => {
-        fetchInterfaces().catch(() => undefined);
-        fetchWifiData().catch(() => undefined); // WiFi details not broadcast via SSE
-        fetchCableData().catch(() => undefined); // Cable test not broadcast via SSE
-        fetchChannelGraphData().catch(() => undefined); // Channel graph data for WiFi visualization
+        fetchInterfaces().catch(logPollFailure('Interfaces'));
+        fetchWifiData().catch(logPollFailure('WifiData')); // WiFi details not broadcast via SSE
+        fetchCableData().catch(logPollFailure('CableData')); // Cable test not broadcast via SSE
+        fetchChannelGraphData().catch(logPollFailure('ChannelGraphData')); // Channel graph data for WiFi visualization
       }, pollingIntervals.sseConnectedInterval);
 
       return (): void => clearInterval(slowInterval);
@@ -126,13 +132,13 @@ export function useSsePolling({
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
     const poll = (): void => {
-      fetchLinkData().catch(() => undefined);
-      fetchIpConfig().catch(() => undefined);
-      fetchDiscoveryData().catch(() => undefined);
-      fetchDnsData().catch(() => undefined);
-      fetchGatewayData().catch(() => undefined);
-      fetchVlanData().catch(() => undefined);
-      fetchWifiData().catch(() => undefined);
+      fetchLinkData().catch(logPollFailure('LinkData'));
+      fetchIpConfig().catch(logPollFailure('IpConfig'));
+      fetchDiscoveryData().catch(logPollFailure('DiscoveryData'));
+      fetchDnsData().catch(logPollFailure('DnsData'));
+      fetchGatewayData().catch(logPollFailure('GatewayData'));
+      fetchVlanData().catch(logPollFailure('VlanData'));
+      fetchWifiData().catch(logPollFailure('WifiData'));
 
       // Schedule next poll with exponential backoff
       const delay = Math.min(

@@ -18,6 +18,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useSettingsDrawerSavers } from './useSettingsDrawerSavers';
 
+const { ApiError } = await vi.importActual<typeof import('../api/client')>('../api/client');
+
 const mockPut = vi.fn<(path: string, body?: unknown) => Promise<unknown>>();
 
 vi.mock('../api', () => ({
@@ -28,35 +30,43 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function setup(): {
+const FIXED = {
+  thresholds: { gateway: { good: 1, warning: 2 } } as never,
+  testsSettings: {} as never,
+  testsSettingsChangedRef: createRef<boolean>() as never,
+  wifiSettings: {} as never,
+  linkSettings: { mode: 'auto', availableModes: [] } as never,
+  cableTestSettings: { enabled: true } as never,
+  networkDiscoverySettings: {} as never,
+  snmpSettings: {} as never,
+};
+
+function setup(thresholds: unknown = FIXED.thresholds): {
   result: { current: ReturnType<typeof useSettingsDrawerSavers> };
   statuses: string[];
+  rerender: (thresholds: unknown) => void;
 } {
   const statuses: string[] = [];
   const record = (status: string): void => {
     statuses.push(status);
   };
-  const { result } = renderHook(() =>
-    useSettingsDrawerSavers({
-      thresholds: { gateway: { good: 1, warning: 2 } } as never,
-      setThresholdsStatus: record as never,
-      testsSettings: {} as never,
-      setTestsStatus: record as never,
-      testsSettingsChangedRef: createRef<boolean>() as never,
-      wifiSettings: {} as never,
-      setWifiStatus: record as never,
-      linkSettings: { mode: 'auto', availableModes: [] } as never,
-      setLinkStatus: record as never,
-      cableTestSettings: { enabled: true } as never,
-      setCableTestStatus: record as never,
-      networkDiscoverySettings: {} as never,
-      setNetworkDiscoveryStatus: record as never,
-      snmpSettings: {} as never,
-      setSnmpStatus: record as never,
-    }),
+  const { result, rerender } = renderHook(
+    ({ current }: { current: unknown }) =>
+      useSettingsDrawerSavers({
+        ...FIXED,
+        thresholds: current as never,
+        setThresholdsStatus: record as never,
+        setTestsStatus: record as never,
+        setWifiStatus: record as never,
+        setLinkStatus: record as never,
+        setCableTestStatus: record as never,
+        setNetworkDiscoveryStatus: record as never,
+        setSnmpStatus: record as never,
+      }),
+    { initialProps: { current: thresholds } },
   );
 
-  return { result, statuses };
+  return { result, statuses, rerender: (next) => rerender({ current: next }) };
 }
 
 describe('useSettingsDrawerSavers', () => {
@@ -90,14 +100,27 @@ describe('useSettingsDrawerSavers', () => {
   });
 
   it('reports error rather than saved when the write is refused', async () => {
-    mockPut.mockRejectedValue(new Error('API error: 403: CSRF token required'));
-    const { result, statuses } = setup();
+    mockPut.mockRejectedValue(
+      new ApiError(403, { code: 'precondition', message: 'M', hint: 'H', requestId: 'R' }, null),
+    );
+    const { result, statuses, rerender } = setup();
 
     await act(async () => {
       await result.current.saveThresholds();
     });
 
-    expect(statuses).toContain('error');
     expect(statuses).not.toContain('saved');
+    expect(result.current.errors.thresholds).toMatchObject({
+      message: 'M',
+      hint: 'H',
+      requestId: 'R',
+    });
+    expect(result.current.errors.link).toBeNull();
+
+    rerender(FIXED.thresholds);
+    expect(result.current.errors.thresholds).toMatchObject({ message: 'M' });
+
+    rerender({ gateway: { good: 5, warning: 9 } });
+    expect(result.current.errors.thresholds).toBeNull();
   });
 });

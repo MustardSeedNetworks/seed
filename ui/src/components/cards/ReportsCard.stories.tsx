@@ -138,7 +138,7 @@ export const ReadOnlyViewer: Story = {
 export const ErrorState: Story = {
   args: {
     reports: [],
-    error: 'reports request failed (402)',
+    error: { message: 'reports request failed (402)' },
     onGenerate: fn(),
   },
   play: async ({ canvasElement }) => {

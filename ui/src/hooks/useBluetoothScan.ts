@@ -15,8 +15,11 @@
  * Bluetooth / BLE / RSSI / GATT / UUID are protocol nouns (Do-Not-Translate).
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useRef, useState } from 'react';
+import { jobFailure } from '../lib/jobFailure';
 import { cancelJob, submitJob } from '../lib/jobsClient';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type {
   BluetoothDevice,
   BluetoothDiscoveryStats,
@@ -34,7 +37,7 @@ export interface BluetoothScanStatus {
   jobId: string;
   /** 0 while running, 100 on completion (scan reports no intermediate progress). */
   percentComplete: number;
-  error: string | null;
+  error: ActionErrorValue | null;
 }
 
 export interface UseBluetoothScanReturn {
@@ -81,7 +84,7 @@ function statusFromJob(job: JobResponse): BluetoothScanStatus {
     jobId: job.id,
     // The scan emits no intermediate progress; show 100 only once complete.
     percentComplete: state === 'complete' ? 100 : 0,
-    error: job.error ?? null,
+    error: state === 'failed' ? jobFailure(job) : null,
   };
 }
 
@@ -140,7 +143,7 @@ export function useBluetoothScan(): UseBluetoothScanReturn {
         state: 'failed',
         jobId: '',
         percentComplete: 0,
-        error: err instanceof Error ? err.message : 'Failed to start scan',
+        error: toApiError(err),
       });
       throw err;
     }
@@ -155,7 +158,7 @@ export function useBluetoothScan(): UseBluetoothScanReturn {
       await cancelJob(id);
       setStatus((prev) => ({ ...prev, state: 'canceled' }));
     } catch (err) {
-      const error = err instanceof Error ? err.message : 'Failed to cancel scan';
+      const error = toApiError(err);
       setStatus((prev) => ({ ...prev, error }));
       throw err;
     }

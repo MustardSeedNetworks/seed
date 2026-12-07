@@ -4,6 +4,7 @@
  * Provides API functions for the initial setup process.
  */
 
+import { describeThrown, LogComponents, logger } from '../../lib/logger';
 import type { SetupStatusResponse } from '../../types/generated/setup-status-response';
 
 export type { SetupStatusResponse };
@@ -26,8 +27,9 @@ export async function checkSetupStatus(): Promise<SetupStatusResponse> {
     if (response.ok) {
       return response.json() as Promise<SetupStatusResponse>;
     }
-  } catch {
+  } catch (err) {
     // If we can't reach the API, assume setup is complete
+    logger.warn(LogComponents.SETUP, 'Setup status unreachable', { error: describeThrown(err) });
   }
   return { needsSetup: false, username: '' };
 }

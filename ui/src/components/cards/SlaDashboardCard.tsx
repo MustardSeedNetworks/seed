@@ -20,28 +20,25 @@
  * State: Fetches the active anomaly count, updates periodically
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { Shield } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { api } from '../../api';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
+import type { ActionErrorValue } from '../../shared/ActionError';
 import { Card } from '../../shared/Card';
 import { cn, icon as iconTokens, radius, spacing, status as statusColor } from '../../styles/theme';
 import type { ProbeAnomaliesResponse } from '../../types/generated/probe-anomalies-response';
+import { ApiActionError } from '../ui/ApiActionError';
 
 interface SLADashboardCardProps {
   className?: string;
 }
 
-/** The active anomaly count, or null when the server answered non-2xx. */
-async function fetchActiveAnomalyCount(): Promise<number | null> {
-  const res = await fetch('/api/v1/telemetry/probes/anomalies', {
-    credentials: 'include',
-  });
-  if (!res.ok) {
-    return null;
-  }
-  const data: ProbeAnomaliesResponse = await res.json();
+async function fetchActiveAnomalyCount(): Promise<number> {
+  const data = await api.get<ProbeAnomaliesResponse>('/api/v1/telemetry/probes/anomalies');
   return data.activeCount;
 }
 
@@ -50,7 +47,7 @@ export function SLADashboardCard({ className }: SLADashboardCardProps): React.Re
   const statusLabel = useCardStatusLabel();
   const [anomalyCount, setAnomalyCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
 
   // A promise chain, not try/finally: the React Compiler cannot lower a
   // finally clause and would skip the whole component.
@@ -59,21 +56,19 @@ export function SLADashboardCard({ className }: SLADashboardCardProps): React.Re
     setError(null);
     return fetchActiveAnomalyCount()
       .then((count) => {
-        if (count !== null) {
-          setAnomalyCount(count);
-        }
+        setAnomalyCount(count);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : t('slaDashboard.loadFailed'));
+        setError(toApiError(err));
       })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    fetchData().catch(() => undefined);
+    void fetchData();
     // Refresh every 60 seconds
     const interval = setInterval(() => {
-      fetchData().catch(() => undefined);
+      void fetchData();
     }, 60000);
     return (): void => clearInterval(interval);
   }, [fetchData]);
@@ -105,9 +100,12 @@ export function SLADashboardCard({ className }: SLADashboardCardProps): React.Re
           <div className="h-16 bg-surface-hover rounded-lg" />
         </div>
       ) : null}
-      {error ? (
-        <div className={cn('text-center text-status-error', spacing.pad.default)}>{error}</div>
-      ) : null}
+      <ApiActionError
+        error={error}
+        onRetry={(): void => void fetchData()}
+        className={spacing.pad.default}
+        data-testid="sla-action-error"
+      />
       {loading || error ? null : (
         <div className={cn('stack-lg', spacing.pad.default)}>
           <div>

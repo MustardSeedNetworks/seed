@@ -7,15 +7,21 @@
  */
 import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
+import type { ActionErrorValue } from '../../shared/ActionError';
 import { Button } from '../../shared/Button';
 import { Card, CardDivider, CardRow } from '../../shared/Card';
 import { cn, spacing } from '../../styles/theme';
 import type { ReportInfo } from '../../types/generated/reports-response';
+import { ApiActionError } from '../ui/ApiActionError';
 
 export interface ReportsCardProps {
   reports: ReportInfo[];
   loading?: boolean;
-  error?: string | null;
+  /** Why the list could not be loaded. */
+  error?: ActionErrorValue | null;
+  /** Why the last generate or delete failed. */
+  actionError?: ActionErrorValue | null;
+  onRetryLoad?: () => void;
   /** Undefined for a viewer: generate and delete are operator-gated. */
   onGenerate?: () => void;
   onDelete?: (id: string) => void;
@@ -25,7 +31,11 @@ export interface ReportsCardProps {
 /** Report statuses the backend can report. */
 const terminalStatuses = new Set(['complete', 'failed']);
 
-function cardStatus(reports: ReportInfo[], loading: boolean, error: string | null): CardStatus {
+function cardStatus(
+  reports: ReportInfo[],
+  loading: boolean,
+  error: ActionErrorValue | null,
+): CardStatus {
   if (loading) {
     return 'loading';
   }
@@ -42,13 +52,15 @@ export function ReportsCard({
   reports,
   loading = false,
   error = null,
+  actionError = null,
+  onRetryLoad,
   onGenerate,
   onDelete,
   generating = false,
 }: ReportsCardProps): React.ReactElement {
   const { t } = useTranslation('cards');
   const statusLabel = useCardStatusLabel();
-  const status = cardStatus(reports, loading, error);
+  const status = cardStatus(reports, loading, error ?? actionError);
 
   return (
     <Card
@@ -69,7 +81,8 @@ export function ReportsCard({
         ) : undefined
       }
     >
-      {error ? <p className="text-status-error text-sm">{error}</p> : null}
+      <ApiActionError error={error} onRetry={onRetryLoad} data-testid="reports-load-error" />
+      <ApiActionError error={actionError} onRetry={onGenerate} data-testid="report-action-error" />
 
       {!error && reports.length === 0 && !loading ? (
         <p className={cn('caption', spacing.margin.top.inline)}>{t('reports.empty')}</p>
@@ -80,7 +93,12 @@ export function ReportsCard({
           {index > 0 ? <CardDivider /> : null}
           <CardRow label={report.name} value={report.format.toUpperCase()} />
           <CardRow label={t('reports.status')} value={report.status} />
-          {report.error ? <CardRow label={t('reports.error')} value={report.error} /> : null}
+          {report.error ? (
+            <ApiActionError
+              error={{ message: report.error }}
+              data-testid={`report-failed-${report.id}`}
+            />
+          ) : null}
           <div className={cn('flex gap-compact', spacing.margin.top.inline)}>
             {/* A report that has not finished has no file to fetch yet. */}
             {report.status === 'complete' ? (

@@ -8,8 +8,12 @@
  * ends in `succeeded` with a partial result, not in `cancelled`.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useRef, useState } from 'react';
+import { jobFailure } from '../lib/jobFailure';
 import { cancelJob, getJob, submitJob } from '../lib/jobsClient';
+import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { JobResponse } from '../types/generated/job-response';
 import { useJobEvents } from './useJobEvents';
 
@@ -23,16 +27,12 @@ export type BoundedJobState<Result> =
   | { phase: 'running'; jobId: string; stopFailed?: boolean }
   | { phase: 'stopping'; jobId: string }
   | { phase: 'finished'; result: Result }
-  | { phase: 'failed'; error: string };
+  | { phase: 'failed'; error: ActionErrorValue };
 
 export interface UseBoundedJobReturn<Request, Result> {
   state: BoundedJobState<Result>;
   start: (request: Request) => Promise<void>;
   stop: () => Promise<void>;
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 export function useBoundedJob<Request, Result>(
@@ -52,13 +52,13 @@ export function useBoundedJob<Request, Result>(
         setState(
           isResult(job.result)
             ? { phase: 'finished', result: job.result }
-            : { phase: 'failed', error: '' },
+            : { phase: 'failed', error: jobFailure({ ...job, state: 'failed' }) },
         );
         return;
       case 'failed':
       case 'cancelled':
         jobIdRef.current = '';
-        setState({ phase: 'failed', error: job.error ?? '' });
+        setState({ phase: 'failed', error: jobFailure(job) });
         return;
       default:
         setState((prev) =>
@@ -77,8 +77,10 @@ export function useBoundedJob<Request, Result>(
     }
     try {
       apply(await getJob(jobId));
-    } catch {
-      // The next stream event or re-sync will bring the job's state.
+    } catch (err) {
+      // Not an action the operator took; the next stream event or re-sync will
+      // bring the job's state.
+      logger.error(LogComponents.APP, `Re-reading job ${jobId} failed`, err);
     }
   };
 
@@ -98,7 +100,7 @@ export function useBoundedJob<Request, Result>(
       apply(job);
     } catch (err) {
       jobIdRef.current = '';
-      setState({ phase: 'failed', error: errorMessage(err) });
+      setState({ phase: 'failed', error: toApiError(err) });
       return;
     }
     // A job that ends within the POST's round trip has already published
@@ -115,8 +117,9 @@ export function useBoundedJob<Request, Result>(
     try {
       // A job that ended as the stop was sent answers with its end.
       apply(await cancelJob(jobId));
-    } catch {
+    } catch (err) {
       // The job is still running, so the operator can try again.
+      logger.error(LogComponents.APP, `Stopping job ${jobId} failed`, err);
       setState({ phase: 'running', jobId, stopFailed: true });
     }
   };

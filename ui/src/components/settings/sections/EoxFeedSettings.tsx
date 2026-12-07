@@ -14,18 +14,20 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLifecycleFeed } from '../../../hooks/useLifecycleFeed';
+import { LogComponents, logger } from '../../../lib/logger';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
+import { ApiActionError } from '../../ui/ApiActionError';
 import { CalendarClock } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 import { EoxFeedFields } from './EoxFeedFields';
 
 export function EoxFeedSettings(): JSX.Element {
-  const { stored, draft, setDraft, status, error, save } = useLifecycleFeed();
+  const { stored, draft, setDraft, status, error, failure, save } = useLifecycleFeed();
   const { t } = useTranslation('settings');
   // Before a load there is nothing to save, so an error then is the load's.
-  const errorText =
-    error !== '' && stored === null ? t('eoxFeed.loadFailed', { reason: error }) : error;
+  const loadErrorText =
+    error !== '' && stored === null ? t('eoxFeed.loadFailed', { reason: error }) : '';
 
   return (
     <CollapsibleSection
@@ -33,7 +35,7 @@ export function EoxFeedSettings(): JSX.Element {
         <div className={layout.inline.default}>
           <CalendarClock className={iconTokens.size.sm} />
           <span>{t('sections.eoxFeed')}</span>
-          <AutoSaveIndicator status={status} />
+          <AutoSaveIndicator status={status === 'error' ? 'idle' : status} />
         </div>
       }
       defaultOpen={false}
@@ -67,11 +69,16 @@ export function EoxFeedSettings(): JSX.Element {
           </p>
         ) : null}
 
-        {errorText === '' ? null : (
-          <p role="alert" data-testid="eox-feed-error" className="body-small text-status-error">
-            {errorText}
+        {loadErrorText === '' ? null : (
+          <p
+            role="alert"
+            data-testid="eox-feed-load-error"
+            className="body-small text-status-error"
+          >
+            {loadErrorText}
           </p>
         )}
+        <ApiActionError error={failure} data-testid="eox-feed-error" />
 
         <div className={layout.inline.default}>
           <button
@@ -79,7 +86,9 @@ export function EoxFeedSettings(): JSX.Element {
             data-testid="eox-feed-save"
             disabled={stored === null || status === 'saving'}
             onClick={(): void => {
-              save().catch(() => undefined);
+              save().catch((err: unknown) => {
+                logger.error(LogComponents.CONFIG, 'Unexpected EoX feed save failure', err);
+              });
             }}
             className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
           >

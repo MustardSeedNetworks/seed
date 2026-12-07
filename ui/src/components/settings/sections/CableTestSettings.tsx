@@ -18,12 +18,15 @@ import { Info } from '../../ui/Icons';
  * State: Manages cable test configuration settings
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import type { TFunction } from 'i18next';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
 import { useRole } from '../../../contexts/RoleContext';
+import { LogComponents, logger } from '../../../lib/logger';
+import type { ActionErrorValue } from '../../../shared/ActionError';
 import { Checkbox } from '../../../shared/Checkbox';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import {
@@ -38,6 +41,7 @@ import type {
   CableTestSettings as CableTestSettingsType,
   SaveStatus,
 } from '../../../types/settings';
+import { ApiActionError } from '../../ui/ApiActionError';
 import { Cable } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 
@@ -86,6 +90,10 @@ function tdrSupportFromCapabilities(
   };
 }
 
+const logUnexpected = (err: unknown): void => {
+  logger.error(LogComponents.CABLE, 'Unexpected cable test support failure', err);
+};
+
 /**
  * Settings section for cable test (TDR) configuration.
  */
@@ -100,21 +108,24 @@ export function CableTestSettings({
   const { canWrite } = useRole();
   const [tdrSupport, setTdrSupport] = useState<TdrSupportStatus | null>(null);
   const [checkingSupport, setCheckingSupport] = useState(false);
+  const [supportError, setSupportError] = useState<ActionErrorValue | null>(null);
 
   // Check TDR support on mount
   const checkTdrSupport = async (): Promise<void> => {
     setCheckingSupport(true);
+    setSupportError(null);
     try {
       const status = await api.get<{ capabilities?: CapabilityEntry[] }>('/api/v1/status');
       setTdrSupport(tdrSupportFromCapabilities(status.capabilities, t));
-    } catch {
-      setTdrSupport({ supported: false, message: t('errors:network.networkError') });
+    } catch (err) {
+      setTdrSupport({ supported: false });
+      setSupportError(toApiError(err));
     }
     setCheckingSupport(false);
   };
 
   useEffect((): void => {
-    checkTdrSupport().catch(() => undefined);
+    checkTdrSupport().catch(logUnexpected);
   }, [checkTdrSupport]);
 
   // Helper functions to avoid nested ternaries
@@ -169,7 +180,7 @@ export function CableTestSettings({
             <button
               type="button"
               onClick={(): void => {
-                checkTdrSupport().catch(() => undefined);
+                checkTdrSupport().catch(logUnexpected);
               }}
               disabled={checkingSupport}
               className="caption text-text-muted hover:text-text-primary"
@@ -187,6 +198,11 @@ export function CableTestSettings({
               {tdrSupport.message}
             </p>
           ) : null}
+          <ApiActionError
+            error={supportError}
+            onRetry={checkTdrSupport}
+            data-testid="cable-support-action-error"
+          />
         </div>
 
         {/* Enable Cable Test Card */}

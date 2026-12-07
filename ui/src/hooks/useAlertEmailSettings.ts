@@ -13,7 +13,9 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { SettingsResponse } from '../types/generated/settings-response';
 import type { SaveStatus } from '../types/settings';
 
@@ -43,7 +45,7 @@ interface UseAlertEmailSettingsResult {
   setEmail: React.Dispatch<React.SetStateAction<AlertEmailSettings>>;
   status: SaveStatus;
   /** The server's reason when a save was refused, for display. */
-  error: string;
+  error: ActionErrorValue | null;
   save: () => Promise<void>;
 }
 
@@ -69,7 +71,7 @@ export function parseRecipients(to: string): string[] {
 export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
   const [email, setEmail] = useState<AlertEmailSettings>(EMPTY_ALERT_EMAIL);
   const [status, setStatus] = useState<SaveStatus>('idle');
-  const [error, setError] = useState('');
+  const action = useApiActionError([email]);
 
   const load = async (): Promise<void> => {
     await api
@@ -95,7 +97,6 @@ export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
 
   const save = async (): Promise<void> => {
     setStatus('saving');
-    setError('');
     const payload: {
       host: string;
       port: number;
@@ -116,34 +117,35 @@ export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
     if (email.password !== '') {
       payload.password = email.password;
     }
-    await api
-      .put('/api/v1/settings', { alerts: { email: payload } })
-      .then(() => {
-        setStatus('saved');
-        // The password has left the browser; drop it so a later save does not
-        // resend it. The server keeps a password only beside a username on a
-        // configured relay.
-        setEmail((current) => ({
-          ...current,
-          password: '',
-          passwordSet:
-            payload.host !== '' &&
-            payload.username !== '' &&
-            (current.password !== '' || current.passwordSet),
-        }));
-        setTimeout(() => setStatus('idle'), 2000);
-      })
-      .catch((err: unknown) => {
-        setStatus('error');
-        setError(err instanceof Error ? err.message : '');
-      });
+    const result = await action.run(() =>
+      api.put('/api/v1/settings', { alerts: { email: payload } }),
+    );
+    if (!result.ok) {
+      setStatus('idle');
+      return;
+    }
+    setStatus('saved');
+    // The password has left the browser; drop it so a later save does not
+    // resend it. The server keeps a password only beside a username on a
+    // configured relay.
+    setEmail((current) => ({
+      ...current,
+      password: '',
+      passwordSet:
+        payload.host !== '' &&
+        payload.username !== '' &&
+        (current.password !== '' || current.passwordSet),
+    }));
+    setTimeout(() => setStatus('idle'), 2000);
   };
 
   // Loaded on mount, like the other explicit-save sections: it has nothing to
   // synchronise with the drawer's auto-saving ones.
   useEffect((): void => {
-    load().catch(() => undefined);
+    load().catch((err: unknown) => {
+      logger.error(LogComponents.CONFIG, 'Unexpected alert settings failure', err);
+    });
   }, [load]);
 
-  return { email, setEmail, status, error, save };
+  return { email, setEmail, status, error: action.error, save };
 }

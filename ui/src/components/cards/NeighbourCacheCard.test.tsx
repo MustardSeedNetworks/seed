@@ -9,11 +9,15 @@
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
 
 import { NeighbourCacheCard } from './NeighbourCacheCard';
 
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
-vi.mock('../../api/client', () => ({ api: { get: (p: string): Promise<unknown> => mockGet(p) } }));
+vi.mock('../../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/client')>()),
+  api: { get: (p: string): Promise<unknown> => mockGet(p) },
+}));
 vi.mock('../../api', () => ({ api: { get: (p: string): Promise<unknown> => mockGet(p) } }));
 
 beforeEach(() => {
@@ -86,10 +90,24 @@ describe('NeighbourCacheCard', () => {
   });
 
   it('surfaces a read failure instead of showing an empty cache', async () => {
-    mockGet.mockRejectedValue(new Error('permission denied'));
+    mockGet.mockRejectedValue(
+      new ApiError(
+        403,
+        {
+          code: 'permission_denied',
+          message: 'permission denied',
+          hint: 'Run as root.',
+          requestId: 'R-nb',
+        },
+        null,
+      ),
+    );
     render(<NeighbourCacheCard />);
 
-    expect(await screen.findByText('permission denied')).toBeInTheDocument();
+    const error = await screen.findByTestId('neighbours-action-error');
+    expect(error).toHaveTextContent('permission denied');
+    expect(error).toHaveTextContent('Run as root.');
+    expect(error).toHaveTextContent('R-nb');
   });
 
   it('filters the entries from the search box and says when none match', async () => {

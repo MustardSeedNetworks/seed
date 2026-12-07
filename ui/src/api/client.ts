@@ -32,6 +32,7 @@ import {
   apiErrorFromBody,
   type ApiError as FleetApiError,
 } from '@mustardseednetworks/auth-ui/errors';
+import { describeThrown, LogComponents, logger } from '../lib/logger';
 
 // API base URL - can be overridden via VITE_API_BASE environment variable
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
@@ -192,7 +193,10 @@ async function refreshAccessToken(): Promise<boolean> {
         csrfToken = null;
       }
       return response.ok;
-    } catch {
+    } catch (err) {
+      logger.warn(LogComponents.AUTH, 'Token refresh request failed', {
+        error: describeThrown(err),
+      });
       return false;
     }
   })();
@@ -229,7 +233,8 @@ function fetchCsrfToken(): Promise<string | null> {
         return csrfToken;
       }
       return null;
-    } catch {
+    } catch (err) {
+      logger.warn(LogComponents.AUTH, 'CSRF token request failed', { error: describeThrown(err) });
       return null;
     } finally {
       csrfFetchPromise = null;

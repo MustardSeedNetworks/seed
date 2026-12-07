@@ -17,9 +17,11 @@
  * ```
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { DeviceDiscoveryStatusResponse } from '../types/generated/device-discovery-status-response';
 import type { DevicesResponse } from '../types/generated/devices-response';
 import type { DiscoveredDevice } from '../types/generated/engine-discovery-response';
@@ -155,13 +157,13 @@ export function useDiscoveredDevices(autoRefresh: boolean = false): {
   groupedDevices: GroupedDevices;
   status: DeviceDiscoveryStatusResponse | null;
   isLoading: boolean;
-  error: string | null;
+  error: ActionErrorValue | null;
   refresh: () => Promise<void>;
 } {
   const [devices, setDevices] = useState<DiscoveredDevice[]>([]);
   const [status, setStatus] = useState<DeviceDiscoveryStatusResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
 
   /**
    * Fetches discovered devices from the API.
@@ -177,8 +179,7 @@ export function useDiscoveredDevices(autoRefresh: boolean = false): {
         setStatus(data.status);
       })
       .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : 'Failed to fetch discovered devices';
-        setError(message);
+        setError(toApiError(err));
         logger.error(LogComponents.DEVICES, 'Failed to fetch discovered devices', err, {
           endpoint: '/api/v1/security/devices',
         });
@@ -196,7 +197,9 @@ export function useDiscoveredDevices(autoRefresh: boolean = false): {
 
   // Initial fetch
   useEffect(() => {
-    fetchDevices().catch(() => undefined);
+    fetchDevices().catch((err: unknown) => {
+      logger.error(LogComponents.DEVICES, 'Device list fetch failed unexpectedly', err);
+    });
   }, [fetchDevices]);
 
   // Auto-refresh if enabled
@@ -206,7 +209,9 @@ export function useDiscoveredDevices(autoRefresh: boolean = false): {
     }
 
     const interval: ReturnType<typeof setInterval> = setInterval(() => {
-      fetchDevices().catch(() => undefined);
+      fetchDevices().catch((err: unknown) => {
+        logger.error(LogComponents.DEVICES, 'Device list refresh failed unexpectedly', err);
+      });
     }, 10000); // Refresh every 10 seconds
 
     return (): void => clearInterval(interval);

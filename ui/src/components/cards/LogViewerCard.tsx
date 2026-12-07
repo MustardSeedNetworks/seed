@@ -22,6 +22,7 @@ import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLa
 import { useLogs } from '../../hooks/useLogs';
 import { Card, CardDivider, CardRow, CardValue } from '../../shared/Card';
 import { cn, icon as iconTokens, radius, spacing, status as statusColor } from '../../styles/theme';
+import { ApiActionError } from '../ui/ApiActionError';
 import { AlertCircle, AlertTriangle, FileText, Maximize2 } from '../ui/Icons';
 import { LogViewerModal } from './LogViewerModal';
 
@@ -91,7 +92,7 @@ export function LogViewerCard({ className = '' }: LogViewerCardProps): JSX.Eleme
         statusLabel={statusLabel('error')}
         className={className}
       >
-        <CardValue value={error} size="md" />
+        <ApiActionError error={error} data-testid="logs-action-error" />
       </Card>
     );
   }

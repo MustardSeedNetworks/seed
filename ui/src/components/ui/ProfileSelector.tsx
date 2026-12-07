@@ -19,13 +19,15 @@ import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { accessibleNameIncluding } from '../../lib/accessibleName';
+import type { ActionResult } from '../../shared/useActionError';
 import { cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 import type { Profile } from '../../types/profile';
+import { ApiActionError, useApiActionError } from './ApiActionError';
 
 interface ProfileSelectorProps {
   profiles: Profile[];
   activeProfile: Profile | null;
-  onSwitch: (profileId: string) => Promise<boolean>;
+  onSwitch: (profileId: string) => Promise<ActionResult<void>>;
   onManageClick?: () => void;
   disabled?: boolean;
   loading?: boolean;
@@ -44,6 +46,8 @@ export function ProfileSelector({
   const [switching, setSwitching] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  // Stays until another profile is picked or the active one changes.
+  const switchAction = useApiActionError([activeProfile?.id]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -81,10 +85,12 @@ export function ProfileSelector({
     }
 
     setSwitching(true);
-    const success = await onSwitch(id).finally(() => setSwitching(false));
-    if (success) {
+    const result = await onSwitch(id).finally(() => setSwitching(false));
+    if (result.ok) {
       setIsOpen(false);
       buttonRef.current?.focus();
+    } else {
+      switchAction.setError(result.error);
     }
   };
 
@@ -202,6 +208,8 @@ export function ProfileSelector({
           role="listbox"
           aria-label={t('accessibility.profileList')}
         >
+          <ApiActionError error={switchAction.error} data-testid="profile-switch-action-error" />
+
           {/* Profiles section */}
           {profiles.length > 0 && (
             <div>
@@ -216,7 +224,7 @@ export function ProfileSelector({
                     type="button"
                     key={profile.id}
                     onClick={(): void => {
-                      selectProfile(profile.id).catch(() => undefined);
+                      void selectProfile(profile.id);
                     }}
                     disabled={switching}
                     className={cn(

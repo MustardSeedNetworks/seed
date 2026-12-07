@@ -23,12 +23,14 @@ import {
   stageDraft,
   useAlertEscalationSettings,
 } from '../../../hooks/useAlertEscalationSettings';
+import { LogComponents, logger } from '../../../lib/logger';
 import { Checkbox } from '../../../shared/Checkbox';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { FormField } from '../../../shared/FormField';
 import { Input } from '../../../shared/Input';
 import { Tooltip } from '../../../shared/Tooltip';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
+import { ApiActionError } from '../../ui/ApiActionError';
 import { Bell } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 
@@ -42,6 +44,10 @@ function toSeconds(minutes: string): number {
 function toMinutes(seconds: number): string {
   return seconds === 0 ? '' : String(seconds / 60);
 }
+
+const logUnexpected = (err: unknown): void => {
+  logger.error(LogComponents.CONFIG, 'Unexpected alert settings failure', err);
+};
 
 export function AlertEscalationSettings(): JSX.Element {
   const { ladders, setLadders, ruleOptions, status, error, save } = useAlertEscalationSettings();
@@ -259,11 +265,7 @@ export function AlertEscalationSettings(): JSX.Element {
           </fieldset>
         ))}
 
-        {error === '' ? null : (
-          <p data-testid="escalation-error" className="body-small text-status-error">
-            {error}
-          </p>
-        )}
+        <ApiActionError error={error} data-testid="alert-escalation-action-error" />
 
         <div className={layout.inline.default}>
           <Tooltip text={readOnlyReason}>
@@ -289,7 +291,7 @@ export function AlertEscalationSettings(): JSX.Element {
               data-testid="escalation-save"
               disabled={!canWrite || status === 'saving'}
               onClick={(): void => {
-                save().catch(() => undefined);
+                save().catch(logUnexpected);
               }}
               className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
             >

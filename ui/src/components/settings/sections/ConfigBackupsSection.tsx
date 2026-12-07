@@ -22,19 +22,21 @@ import { Tooltip } from '../../../shared/Tooltip';
  * State: backups list, loading states, error messages
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
 import { useRole } from '../../../contexts/RoleContext';
 import { formatBytes } from '../../../lib/format';
+import { LogComponents, logger } from '../../../lib/logger';
+import type { ActionErrorValue } from '../../../shared/ActionError';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { button, cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
 import type { BackupInfo } from '../../../types/generated/backup-list-response';
+import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 
 export type { BackupInfo };
-
-const API_BASE: string = import.meta.env.VITE_API_BASE || '';
 
 interface ConfigVersion {
   current: number;
@@ -42,10 +44,9 @@ interface ConfigVersion {
   needsMigration: boolean;
 }
 
-async function readBackups(res: Response): Promise<BackupInfo[]> {
-  const data = (await res.json()) as { backups?: BackupInfo[] };
-  return data.backups ?? [];
-}
+const logUnexpected = (err: unknown): void => {
+  logger.error(LogComponents.CONFIG, 'Unexpected config backup failure', err);
+};
 
 /**
  * Settings section for configuration backup and restore.
@@ -56,74 +57,61 @@ export function ConfigBackupsSection(): React.ReactElement {
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [version, setVersion] = useState<ConfigVersion | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<ActionErrorValue | null>(null);
   const [restoreConfirm, setRestoreConfirm] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const action = useApiActionError([backups, restoreConfirm]);
 
-  const fetchBackups = async (): Promise<void> => {
+  // Explicit memo: the effect below must not re-run when `action` changes.
+  const fetchBackups = useCallback(async (): Promise<void> => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const [backupsRes, versionRes] = await Promise.all([
-        fetch(`${API_BASE}/api/v1/config/backups`, { credentials: 'include' }),
-        fetch(`${API_BASE}/api/v1/config/version`, { credentials: 'include' }),
+        api.get<{ backups?: BackupInfo[] }>('/api/v1/config/backups'),
+        api.get<ConfigVersion>('/api/v1/config/version'),
       ]);
-
-      if (backupsRes.ok) {
-        setBackups(await readBackups(backupsRes));
-      } else {
-        setError(t('configBackups.fetchError'));
-      }
-
-      if (versionRes.ok) {
-        setVersion(await versionRes.json());
-      }
-    } catch {
-      setError(t('configBackups.networkError'));
+      setBackups(backupsRes.backups ?? []);
+      setVersion(versionRes);
+    } catch (err) {
+      setLoadError(toApiError(err));
     }
     setLoading(false);
-  };
+  }, []);
 
   useEffect((): void => {
-    fetchBackups().catch(() => undefined);
+    fetchBackups().catch((err: unknown) => {
+      logger.error(LogComponents.CONFIG, 'Unexpected failure loading config backups', err);
+    });
   }, [fetchBackups]);
 
   const createBackup = async (): Promise<void> => {
     setActionLoading('create');
-    setError(null);
-    try {
-      await api.post('/api/v1/config/backup');
+    const result = await action.run(() => api.post('/api/v1/config/backup'));
+    if (result.ok) {
       await fetchBackups();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('configBackups.createError'));
     }
     setActionLoading(null);
   };
 
   const restoreBackup = async (backupName: string): Promise<void> => {
     setActionLoading(backupName);
-    setError(null);
-    try {
-      await api.post('/api/v1/config/restore', { backupName });
+    const result = await action.run(() => api.post('/api/v1/config/restore', { backupName }));
+    if (result.ok) {
       setRestoreConfirm(null);
       // Reload page to apply restored config
       window.location.reload();
-    } catch (err) {
-      // The client carries the server's own message, which the raw branch
-      // used to read out of the body itself.
-      setError(err instanceof Error ? err.message : t('configBackups.restoreError'));
     }
     setActionLoading(null);
   };
 
   const deleteBackup = async (backupName: string): Promise<void> => {
     setActionLoading(backupName);
-    setError(null);
-    try {
-      await api.delete(`/api/v1/config/backup/delete?name=${encodeURIComponent(backupName)}`);
+    const result = await action.run(() =>
+      api.delete(`/api/v1/config/backup/delete?name=${encodeURIComponent(backupName)}`),
+    );
+    if (result.ok) {
       await fetchBackups();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('configBackups.deleteError'));
     }
     setActionLoading(null);
   };
@@ -174,7 +162,7 @@ export function ConfigBackupsSection(): React.ReactElement {
                     <button
                       type="button"
                       onClick={(): void => {
-                        restoreBackup(backup.name).catch(() => undefined);
+                        restoreBackup(backup.name).catch(logUnexpected);
                       }}
                       disabled={!!actionLoading}
                       className={cn(
@@ -220,7 +208,7 @@ export function ConfigBackupsSection(): React.ReactElement {
                       <button
                         type="button"
                         onClick={(): void => {
-                          deleteBackup(backup.name).catch(() => undefined);
+                          deleteBackup(backup.name).catch(logUnexpected);
                         }}
                         disabled={!!actionLoading}
                         className={cn(
@@ -293,7 +281,7 @@ export function ConfigBackupsSection(): React.ReactElement {
         <button
           type="button"
           onClick={(): void => {
-            createBackup().catch(() => undefined);
+            createBackup().catch(logUnexpected);
           }}
           disabled={actionLoading === 'create'}
           className={cn(
@@ -329,8 +317,12 @@ export function ConfigBackupsSection(): React.ReactElement {
           )}
         </button>
 
-        {/* Error Message */}
-        {error ? <p className="caption text-status-error">{error}</p> : null}
+        <ApiActionError
+          error={loadError}
+          onRetry={fetchBackups}
+          data-testid="config-backups-load-error"
+        />
+        <ApiActionError error={action.error} data-testid="config-backups-action-error" />
 
         {/* Backups List */}
         {renderBackupsContent()}

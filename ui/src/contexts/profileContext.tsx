@@ -40,7 +40,6 @@ import {
   useVulnerabilitySettings,
   useWifiSettings,
 } from '../stores/profileStore';
-import type { ProfileImportResponse } from '../types/generated/profile-import-response';
 import type {
   AppearanceConfig,
   CableTestConfig,
@@ -51,10 +50,7 @@ import type {
   LinkConfig,
   NetworkDiscoveryConfig,
   Profile,
-  ProfileExportResponse,
-  ProfileImportRequest,
   ProfileInterfaceSelection,
-  ProfileRequest,
   ProfileSettings,
   ProfileThresholdsConfig,
   SnmpConfig,
@@ -63,7 +59,7 @@ import type {
   VulnerabilityConfig,
   WiFiSettingsConfig,
 } from '../types/profile';
-import { useProfileApi } from './useProfileApi';
+import { type ProfileApi, useProfileApi } from './useProfileApi';
 import { useProfileInterfaces } from './useProfileInterfaces';
 import { useProfileSettingsUpdates } from './useProfileSettingsUpdates';
 
@@ -105,20 +101,20 @@ export interface ProfileContextValue {
   refreshActiveProfile: () => Promise<void>;
 
   // CRUD operations
-  createProfile: (profile: ProfileRequest) => Promise<Profile | null>;
-  updateProfile: (id: string, profile: ProfileRequest) => Promise<Profile | null>;
-  deleteProfile: (id: string) => Promise<boolean>;
+  createProfile: ProfileApi['createProfile'];
+  updateProfile: ProfileApi['updateProfile'];
+  deleteProfile: ProfileApi['deleteProfile'];
 
   // Profile switching
-  switchProfile: (profileId: string) => Promise<boolean>;
+  switchProfile: ProfileApi['switchProfile'];
 
   // Duplication
-  duplicateProfile: (id: string, newName?: string) => Promise<Profile | null>;
+  duplicateProfile: ProfileApi['duplicateProfile'];
 
   // Import/Export
-  importProfiles: (request: ProfileImportRequest) => Promise<ProfileImportResponse | null>;
-  exportProfiles: () => Promise<ProfileExportResponse | null>;
-  downloadProfiles: () => Promise<boolean>;
+  importProfiles: ProfileApi['importProfiles'];
+  exportProfiles: ProfileApi['exportProfiles'];
+  downloadProfiles: ProfileApi['downloadProfiles'];
 
   // Settings update methods - auto-save to active profile with debounce
   // Order matches Settings Drawer UI for consistency

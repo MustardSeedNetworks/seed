@@ -3,31 +3,28 @@
  * layout (UI-SEED-22). Every role may arrange their own dashboard; the path
  * names no user, so one user's save never touches another's.
  */
+
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useState } from 'react';
-import { ApiError, api } from '../api';
+import { api } from '../api';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { DashboardLayout } from '../types/generated/dashboard-layout';
 import type { DashboardLayoutRequest } from '../types/generated/dashboard-layout-request';
 
 const dashboardEndpoint = '/api/v1/users/me/dashboard';
 
-function reason(err: unknown): string {
-  if (err instanceof ApiError) {
-    return err.hint ? `${err.message} ${err.hint}` : err.message;
-  }
-  return err instanceof Error ? err.message : String(err);
-}
-
 export interface UseDashboardLayoutResult {
   /** The stored layout, or null until the read settles. */
   layout: DashboardLayout | null;
-  error: string | null;
-  /** Replaces the stored layout; resolves to the refusal reason, or null. */
-  save: (widgets: string[]) => Promise<string | null>;
+  /** Why the stored layout could not be read. */
+  error: ActionErrorValue | null;
+  /** Replaces the stored layout; resolves to the refusal, or null. */
+  save: (widgets: string[]) => Promise<ActionErrorValue | null>;
 }
 
 export function useDashboardLayout(): UseDashboardLayoutResult {
   const [layout, setLayout] = useState<DashboardLayout | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,7 +37,7 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(reason(err));
+          setError(toApiError(err));
         }
       });
     return (): void => {
@@ -48,12 +45,12 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
     };
   }, []);
 
-  const save = async (widgets: string[]): Promise<string | null> => {
+  const save = async (widgets: string[]): Promise<ActionErrorValue | null> => {
     const body: DashboardLayoutRequest = { widgets };
     try {
       setLayout(await api.put<DashboardLayout>(dashboardEndpoint, body));
     } catch (err) {
-      return reason(err);
+      return toApiError(err);
     }
     setError(null);
     return null;

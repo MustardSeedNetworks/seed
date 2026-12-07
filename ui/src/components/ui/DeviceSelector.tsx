@@ -31,6 +31,7 @@ import {
   useDiscoveredDevices,
 } from '../../hooks/useDiscoveredDevices';
 import { accessibleNameIncluding } from '../../lib/accessibleName';
+import { LogComponents, logger } from '../../lib/logger';
 import { Input } from '../../shared/Input';
 import { SearchInput } from '../../shared/SearchInput';
 import { cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
@@ -46,6 +47,7 @@ import {
   Server,
   Smartphone,
 } from '../ui/Icons';
+import { ApiActionError } from './ApiActionError';
 
 interface DeviceGroup {
   label: string;
@@ -167,7 +169,12 @@ export function DeviceSelector({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const manualInputRef = useRef<HTMLInputElement>(null);
 
-  const { devices, groupedDevices, isLoading, error } = useDiscoveredDevices();
+  const { devices, groupedDevices, isLoading, error, refresh } = useDiscoveredDevices();
+  const retryLoad = (): void => {
+    refresh().catch((err: unknown) => {
+      logger.error(LogComponents.DEVICES, 'Device list refresh failed unexpectedly', err);
+    });
+  };
 
   // Find selected device
   const selectedDevice = devices.find((d) => d.ip === value);
@@ -417,11 +424,11 @@ export function DeviceSelector({
           {/* Device groups */}
           {manualEntry ? null : (
             <div className="max-h-96 overflow-y-auto">
-              {error ? (
-                <div className={cn(spacing.pad.default, 'text-center text-status-error')}>
-                  <span className="caption">{error}</span>
-                </div>
-              ) : null}
+              <ApiActionError
+                error={error}
+                onRetry={retryLoad}
+                data-testid="device-selector-action-error"
+              />
 
               {!error && filteredGroups.length === 0 && !isLoading ? (
                 <div className={cn(spacing.pad.default, 'text-center')}>

@@ -13,7 +13,9 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { AlertListResponse } from '../types/generated/alert-list-response';
 import type {
   EscalationLadder,
@@ -76,7 +78,7 @@ interface UseAlertEscalationSettingsResult {
   ruleOptions: string[];
   status: SaveStatus;
   /** The server's reason when a save was refused, for display. */
-  error: string;
+  error: ActionErrorValue | null;
   save: () => Promise<void>;
 }
 
@@ -84,7 +86,7 @@ export function useAlertEscalationSettings(): UseAlertEscalationSettingsResult {
   const [ladders, setLadders] = useState<EscalationLadderDraft[]>([]);
   const [ruleOptions, setRuleOptions] = useState<string[]>([]);
   const [status, setStatus] = useState<SaveStatus>('idle');
-  const [error, setError] = useState('');
+  const action = useApiActionError([ladders]);
 
   const load = async (): Promise<void> => {
     await Promise.all([
@@ -113,27 +115,25 @@ export function useAlertEscalationSettings(): UseAlertEscalationSettingsResult {
 
   const save = async (): Promise<void> => {
     setStatus('saving');
-    setError('');
     const escalations: EscalationLadder[] = ladders.map(({ rule, stages, repeatSeconds }) => ({
       rule: rule.trim(),
       stages: stages.map(({ afterSeconds, channels }) => ({ afterSeconds, channels })),
       repeatSeconds,
     }));
-    await api
-      .put('/api/v1/settings', { alerts: { escalations } })
-      .then(() => {
-        setStatus('saved');
-        setTimeout(() => setStatus('idle'), 2000);
-      })
-      .catch((err: unknown) => {
-        setStatus('error');
-        setError(err instanceof Error ? err.message : '');
-      });
+    const result = await action.run(() => api.put('/api/v1/settings', { alerts: { escalations } }));
+    if (!result.ok) {
+      setStatus('idle');
+      return;
+    }
+    setStatus('saved');
+    setTimeout(() => setStatus('idle'), 2000);
   };
 
   useEffect((): void => {
-    load().catch(() => undefined);
+    load().catch((err: unknown) => {
+      logger.error(LogComponents.CONFIG, 'Unexpected alert settings failure', err);
+    });
   }, [load]);
 
-  return { ladders, setLadders, ruleOptions, status, error, save };
+  return { ladders, setLadders, ruleOptions, status, error: action.error, save };
 }

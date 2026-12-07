@@ -21,15 +21,8 @@ import { api } from '../../api';
 import { LogComponents, logger } from '../../lib/logger';
 import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
-import {
-  button,
-  card,
-  cn,
-  layout,
-  radius,
-  spacing,
-  status as statusColor,
-} from '../../styles/theme';
+import { button, card, cn, layout, spacing } from '../../styles/theme';
+import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 
 interface FirstRunSnmpStepProps {
   /** Leaves setup — called once the operator has saved or skipped. */
@@ -44,7 +37,8 @@ const CREDENTIAL_NAME = 'discovery-first-run';
 export function FirstRunSnmpStep({ onDone }: FirstRunSnmpStepProps): React.JSX.Element {
   const { t } = useTranslation('setup');
   const [community, setCommunity] = useState('');
-  const [saveError, setSaveError] = useState<string | null>(null);
+  // Stays until the community is edited, so the reason is readable while fixing it.
+  const saveAction = useApiActionError([community]);
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async (): Promise<void> => {
@@ -54,22 +48,24 @@ export function FirstRunSnmpStep({ onDone }: FirstRunSnmpStepProps): React.JSX.E
       return;
     }
 
-    setSaveError(null);
     setIsSaving(true);
-    try {
-      await api.post('/api/v1/device-credentials', {
+    const result = await saveAction.run(() =>
+      api.post('/api/v1/device-credentials', {
         name: CREDENTIAL_NAME,
         community: trimmed,
-      });
-      logger.info(LogComponents.SETUP, 'First-run SNMP credential saved');
-      onDone();
-    } catch (err) {
+      }),
+    );
+    setIsSaving(false);
+    if (!result.ok) {
       // The secret never reaches the log line, only that the save failed.
-      logger.error(LogComponents.SETUP, 'First-run SNMP credential save failed', err);
-      setSaveError(t('snmp.errors.saveFailed'));
-    } finally {
-      setIsSaving(false);
+      logger.error(LogComponents.SETUP, 'First-run SNMP credential save failed', null, {
+        code: result.error.code,
+        requestId: result.error.requestId,
+      });
+      return;
     }
+    logger.info(LogComponents.SETUP, 'First-run SNMP credential saved');
+    onDone();
   };
 
   return (
@@ -99,21 +95,14 @@ export function FirstRunSnmpStep({ onDone }: FirstRunSnmpStepProps): React.JSX.E
             </FormField>
           </div>
 
-          {saveError ? (
-            <div
-              role="alert"
-              aria-live="assertive"
-              className={cn(
-                spacing.margin.bottom.content,
-                'pad-sm bg-status-error/10 border border-status-error/20',
-                radius.md,
-                statusColor.text.error,
-                'body-small',
-              )}
-            >
-              {saveError}
-            </div>
-          ) : null}
+          <ApiActionError
+            error={saveAction.error}
+            onRetry={(): void => {
+              void handleSave();
+            }}
+            className={spacing.margin.bottom.content}
+            data-testid="setup-snmp-action-error"
+          />
 
           <div className="stack-sm">
             <button

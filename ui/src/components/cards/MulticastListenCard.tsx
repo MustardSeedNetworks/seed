@@ -22,11 +22,11 @@ import {
   useMulticastListen,
 } from '../../hooks/useMulticastListen';
 import { formatBytes } from '../../lib/format';
-import { Alert } from '../../shared/Alert';
 import { Button } from '../../shared/Button';
 import { Card } from '../../shared/Card';
 import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Tv } from '../ui/Icons';
 import { SummaryTable } from './SummaryTable';
 
@@ -223,17 +223,7 @@ export function MulticastListenCard({
         )}
 
         {state.phase === 'failed' ? (
-          <Alert tone="error" size="sm" data-testid="multicast-listen-failed">
-            <p className="font-medium">{t('multicastListen.failed')}</p>
-            {state.error ? (
-              <p
-                className="figure mt-1 break-words text-text-secondary"
-                data-testid="multicast-listen-error-detail"
-              >
-                {state.error}
-              </p>
-            ) : null}
-          </Alert>
+          <ApiActionError error={state.error} data-testid="multicast-listen-action-error" />
         ) : null}
 
         {state.phase === 'finished' ? <ListenSummary result={state.result} /> : null}

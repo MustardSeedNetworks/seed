@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/client';
 import type { JobResponse } from '../types/generated/job-response';
 import { useEngineScan } from './useEngineScan';
 
@@ -86,13 +87,23 @@ describe('useEngineScan', () => {
   });
 
   it('surfaces a failed submit', async () => {
-    vi.mocked(submitJob).mockRejectedValueOnce(new Error('at capacity'));
+    vi.mocked(submitJob).mockRejectedValueOnce(
+      new ApiError(
+        503,
+        { code: 'unavailable', message: 'at capacity', hint: 'Try later.', requestId: 'R1' },
+        null,
+      ),
+    );
     const { result } = renderHook(() => useEngineScan());
 
-    await expect(result.current.startScan()).rejects.toThrow('at capacity');
+    await expect(result.current.startScan()).rejects.toMatchObject({ message: 'at capacity' });
     await waitFor(() => {
       expect(result.current.status.state).toBe('failed');
-      expect(result.current.status.error).toBe('at capacity');
+      expect(result.current.status.error).toMatchObject({
+        message: 'at capacity',
+        hint: 'Try later.',
+        requestId: 'R1',
+      });
     });
   });
 
@@ -118,5 +129,31 @@ describe('useEngineScan', () => {
       await result.current.cancelScan();
     });
     expect(cancelJob).not.toHaveBeenCalled();
+  });
+});
+
+describe('useEngineScan failed job', () => {
+  it('carries the job error, next step and code', async () => {
+    vi.mocked(submitJob).mockResolvedValueOnce(queuedJob);
+    const { result } = renderHook(() => useEngineScan());
+    await act(async () => {
+      await result.current.startScan();
+    });
+
+    act(() => {
+      must(jobEventCb)({
+        ...queuedJob,
+        state: 'failed',
+        error: 'No interface.',
+        errorHint: 'Connect a cable.',
+        errorCode: 'precondition',
+      });
+    });
+
+    expect(result.current.status.error).toEqual({
+      message: 'No interface.',
+      hint: 'Connect a cable.',
+      code: 'precondition',
+    });
   });
 });

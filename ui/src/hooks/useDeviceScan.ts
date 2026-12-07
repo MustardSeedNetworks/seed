@@ -8,10 +8,12 @@
  * run and show its outcome.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useRef, useState } from 'react';
 import { api, SessionExpiredError } from '../api';
 import type { NetworkDiscoveryData } from '../components/cards/NetworkDiscoveryCard';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { DeviceDiscoveryStatusResponse } from '../types/generated/device-discovery-status-response';
 
 interface UseDeviceScanArgs {
@@ -24,14 +26,15 @@ interface UseDeviceScanArgs {
 interface UseDeviceScanReturn {
   triggerDeviceScan: () => Promise<void>;
   /**
-   * Whether the most recent scan attempt failed, so the card can show it
-   * instead of silently reverting to its previous contents (#2394). Not set
+   * Why the most recent scan failed (the POST's error, or the status poll's
+   * lastError/lastErrorCode/lastErrorHint for a background failure), so the
+   * card can show it instead of looking finished and empty (#2394). Not set
    * for a session-expiry 401: that is already handled by the global
    * session-expired flow (api client's onSessionExpired callback), and a
    * second, generic error here would be redundant noise on a card that is
    * about to unmount.
    */
-  scanError: boolean;
+  scanError: ActionErrorValue | null;
 }
 
 export function useDeviceScan({
@@ -40,7 +43,7 @@ export function useDeviceScan({
 }: UseDeviceScanArgs): UseDeviceScanReturn {
   const scanPollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const scanTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [scanError, setScanError] = useState(false);
+  const [scanError, setScanError] = useState<ActionErrorValue | null>(null);
 
   const triggerDeviceScan = async () => {
     try {
@@ -55,7 +58,7 @@ export function useDeviceScan({
       }
 
       // A fresh attempt supersedes whatever error the last one left behind.
-      setScanError(false);
+      setScanError(null);
 
       // Update status to show scanning
       setNetworkDiscovery((prev) =>
@@ -80,10 +83,18 @@ export function useDeviceScan({
               clearInterval(scanPollIntervalRef.current);
               scanPollIntervalRef.current = null;
             }
+            if (status.lastError) {
+              setScanError({
+                message: status.lastError,
+                ...(status.lastErrorHint ? { hint: status.lastErrorHint } : {}),
+                ...(status.lastErrorCode ? { code: status.lastErrorCode } : {}),
+              });
+            }
             await fetchNetworkDiscovery();
           }
-        } catch {
-          // Status check failed, keep polling
+        } catch (pollErr) {
+          // A status check the operator did not start; the next tick retries.
+          logger.error(LogComponents.DEVICES, 'Device scan status check failed', pollErr);
         }
       }, 1000);
 
@@ -105,7 +116,7 @@ export function useDeviceScan({
           : null,
       );
       if (!(err instanceof SessionExpiredError)) {
-        setScanError(true);
+        setScanError(toApiError(err));
       }
     }
   };

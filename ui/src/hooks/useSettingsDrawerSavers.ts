@@ -8,9 +8,10 @@
  */
 
 import type React from 'react';
-import { useCallback } from 'react';
 import { api } from '../api';
 import { normalizeTestsSettingsForSave } from '../components/settings/settingsDrawerNormalizer';
+import { useApiActionError } from '../components/ui/ApiActionError';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { ThresholdSettings } from '../types/generated/settings-response';
 import type {
   CableTestSettings as CableTestSettingsType,
@@ -48,6 +49,16 @@ interface UseSettingsDrawerSaversResult {
   saveCableTestSettings: () => Promise<void>;
   saveNetworkDiscoverySettings: () => Promise<void>;
   saveSnmpSettings: () => Promise<void>;
+  /** The failed save's error per section, kept until that section's inputs change. */
+  errors: {
+    thresholds: ActionErrorValue | null;
+    tests: ActionErrorValue | null;
+    wifi: ActionErrorValue | null;
+    link: ActionErrorValue | null;
+    cable: ActionErrorValue | null;
+    networkDiscovery: ActionErrorValue | null;
+    snmp: ActionErrorValue | null;
+  };
 }
 
 export function useSettingsDrawerSavers({
@@ -67,90 +78,106 @@ export function useSettingsDrawerSavers({
   snmpSettings,
   setSnmpStatus,
 }: UseSettingsDrawerSaversArgs): UseSettingsDrawerSaversResult {
-  // Kept: these memos are the only hooks here, so the compiler would not
-  // treat this function as a hook and would leave it uncompiled.
+  const thresholdsAction = useApiActionError([thresholds]);
+  const testsAction = useApiActionError([testsSettings]);
+  const wifiAction = useApiActionError([wifiSettings.interface]);
+  const linkAction = useApiActionError([linkSettings]);
+  const cableAction = useApiActionError([cableTestSettings]);
+  const networkDiscoveryAction = useApiActionError([networkDiscoverySettings]);
+  const snmpAction = useApiActionError([snmpSettings]);
 
-  const saveThresholds = useCallback(async () => {
+  const saveThresholds = async (): Promise<void> => {
     setThresholdsStatus('saving');
-    try {
-      await api.put('/api/v1/settings', { thresholds });
+    const result = await thresholdsAction.run(() => api.put('/api/v1/settings', { thresholds }));
+    if (result.ok) {
       setThresholdsStatus('saved');
       setTimeout(() => setThresholdsStatus('idle'), 2000);
-    } catch {
-      setThresholdsStatus('error');
+    } else {
+      setThresholdsStatus('idle');
     }
-  }, [thresholds, setThresholdsStatus]);
+  };
 
-  const saveTestsSettings = useCallback(async () => {
+  const saveTestsSettings = async (): Promise<void> => {
     setTestsStatus('saving');
-    try {
-      const payload = normalizeTestsSettingsForSave(testsSettings);
-      await api.put('/api/v1/telemetry/probes/settings', payload);
+    const result = await testsAction.run(() =>
+      api.put('/api/v1/telemetry/probes/settings', normalizeTestsSettingsForSave(testsSettings)),
+    );
+    if (result.ok) {
       setTestsStatus('saved');
       setTimeout(() => setTestsStatus('idle'), 2000);
       testsSettingsChangedRef.current = true;
-    } catch {
-      setTestsStatus('error');
+    } else {
+      setTestsStatus('idle');
     }
-  }, [testsSettings, setTestsStatus, testsSettingsChangedRef]);
+  };
 
-  const saveWifiSettings = useCallback(async () => {
+  const saveWifiSettings = async (): Promise<void> => {
     setWifiStatus('saving');
-    try {
-      await api.put('/api/v1/wifi/wifi/settings', { interface: wifiSettings.interface });
+    const result = await wifiAction.run(() =>
+      api.put('/api/v1/wifi/wifi/settings', { interface: wifiSettings.interface }),
+    );
+    if (result.ok) {
       setWifiStatus('saved');
       setTimeout(() => setWifiStatus('idle'), 2000);
-    } catch {
-      setWifiStatus('error');
+    } else {
+      setWifiStatus('idle');
     }
-  }, [wifiSettings.interface, setWifiStatus]);
+  };
 
-  const saveLinkSettings = useCallback(async () => {
+  const saveLinkSettings = async (): Promise<void> => {
     setLinkStatus('saving');
-    try {
-      await api.put('/api/v1/settings/link', {
+    const result = await linkAction.run(() =>
+      api.put('/api/v1/settings/link', {
         mode: linkSettings.mode,
         availableModes: linkSettings.availableModes,
-      });
+      }),
+    );
+    if (result.ok) {
       setLinkStatus('saved');
       setTimeout(() => setLinkStatus('idle'), 2000);
-    } catch {
-      setLinkStatus('error');
+    } else {
+      setLinkStatus('idle');
     }
-  }, [linkSettings, setLinkStatus]);
+  };
 
-  const saveCableTestSettings = useCallback(async () => {
+  const saveCableTestSettings = async (): Promise<void> => {
     setCableTestStatus('saving');
-    try {
-      await api.put('/api/v1/settings/cable', { enabled: cableTestSettings.enabled });
+    const result = await cableAction.run(() =>
+      api.put('/api/v1/settings/cable', { enabled: cableTestSettings.enabled }),
+    );
+    if (result.ok) {
       setCableTestStatus('saved');
       setTimeout(() => setCableTestStatus('idle'), 2000);
-    } catch {
-      setCableTestStatus('error');
+    } else {
+      setCableTestStatus('idle');
     }
-  }, [cableTestSettings, setCableTestStatus]);
+  };
 
-  const saveNetworkDiscoverySettings = useCallback(async () => {
+  const saveNetworkDiscoverySettings = async (): Promise<void> => {
     setNetworkDiscoveryStatus('saving');
-    try {
-      await api.put('/api/v1/security/devices/settings', networkDiscoverySettings);
+    const result = await networkDiscoveryAction.run(() =>
+      api.put('/api/v1/security/devices/settings', networkDiscoverySettings),
+    );
+    if (result.ok) {
       setNetworkDiscoveryStatus('saved');
       setTimeout(() => setNetworkDiscoveryStatus('idle'), 2000);
-    } catch {
-      setNetworkDiscoveryStatus('error');
+    } else {
+      setNetworkDiscoveryStatus('idle');
     }
-  }, [networkDiscoverySettings, setNetworkDiscoveryStatus]);
+  };
 
-  const saveSnmpSettings = useCallback(async () => {
+  const saveSnmpSettings = async (): Promise<void> => {
     setSnmpStatus('saving');
-    try {
-      await api.put('/api/v1/telemetry/snmp/settings', snmpSettings);
+    const result = await snmpAction.run(() =>
+      api.put('/api/v1/telemetry/snmp/settings', snmpSettings),
+    );
+    if (result.ok) {
       setSnmpStatus('saved');
       setTimeout(() => setSnmpStatus('idle'), 2000);
-    } catch {
-      setSnmpStatus('error');
+    } else {
+      setSnmpStatus('idle');
     }
-  }, [snmpSettings, setSnmpStatus]);
+  };
 
   return {
     saveThresholds,
@@ -160,5 +187,14 @@ export function useSettingsDrawerSavers({
     saveCableTestSettings,
     saveNetworkDiscoverySettings,
     saveSnmpSettings,
+    errors: {
+      thresholds: thresholdsAction.error,
+      tests: testsAction.error,
+      wifi: wifiAction.error,
+      link: linkAction.error,
+      cable: cableAction.error,
+      networkDiscovery: networkDiscoveryAction.error,
+      snmp: snmpAction.error,
+    },
   };
 }

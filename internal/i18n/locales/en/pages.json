@@ -64,8 +64,6 @@
     "save": "Save",
     "cancel": "Cancel",
     "reset": "Restore default",
-    "saveFailed": "Not saved: {{reason}}",
-    "loadFailed": "Could not load your dashboard: {{reason}}",
     "widget": {
       "link": "Link",
       "network": "Network",

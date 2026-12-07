@@ -78,10 +78,10 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
   };
 
   await submit('WRONG-WRONG-WRONG-WRONG', TEST_CREDENTIALS.password);
-  await expect(page.getByTestId('setup-error')).toContainText('Invalid setup code');
+  await expect(page.getByTestId('setup-action-error')).toContainText('Invalid setup code');
 
   await submit(CODE, 'Password1234!');
-  await expect(page.getByTestId('setup-error')).toContainText('too easy to guess');
+  await expect(page.getByTestId('setup-action-error')).toContainText('too easy to guess');
 
   await submit(CODE, TEST_CREDENTIALS.password);
   await page.getByRole('button', { name: 'Skip for now' }).click();

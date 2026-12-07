@@ -10,6 +10,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
 
 import i18n from '../../i18n';
 import type { JobResponse } from '../../types/generated/job-response';
@@ -261,7 +262,7 @@ describe('DscpCheckCard', () => {
     expect(screen.getByTestId('dscp-check-silent')).toHaveTextContent(
       'No probes reached port 45400.',
     );
-    expect(screen.queryByTestId('dscp-check-failed')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dscp-check-action-error')).not.toBeInTheDocument();
   });
 
   it('does not call a listen that cannot read markings a failure', async () => {
@@ -333,13 +334,27 @@ describe('DscpCheckCard', () => {
 
   it('shows a refused start with the reason the daemon gave', async () => {
     render(<DscpCheckCard defaultInterface="eth0" />);
-    jobs.submitJob.mockRejectedValue(new Error('Payment Required'));
+    jobs.submitJob.mockRejectedValue(
+      new ApiError(
+        403,
+        {
+          code: 'permission_denied',
+          message: 'Payment Required',
+          hint: 'Ask an admin.',
+          requestId: 'R-start',
+        },
+        null,
+      ),
+    );
     await userEvent.click(screen.getByTestId('dscp-check-start'));
 
     await waitFor(() => {
       expect(screen.getByTestId('dscp-check')).toHaveAttribute('data-phase', 'failed');
     });
-    expect(screen.getByTestId('dscp-check-error-detail')).toHaveTextContent('Payment Required');
+    const error = screen.getByTestId('dscp-check-action-error');
+    expect(error).toHaveTextContent('Payment Required');
+    expect(error).toHaveTextContent('Ask an admin.');
+    expect(error).toHaveTextContent('R-start');
   });
 
   it('renders Spanish under es', async () => {

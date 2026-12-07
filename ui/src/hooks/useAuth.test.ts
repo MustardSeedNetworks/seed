@@ -57,6 +57,14 @@ Object.defineProperty(window, 'localStorage', {
 // Mock fetch. The cast belongs on the assignment, not the binding: annotating
 // the binding hides vi.fn()'s mock methods from every call site below.
 const mockFetch = vi.fn();
+
+/** A real non-2xx Response carrying the server's {code, message, hint, requestId} body. */
+function jsonFailure(status: number, body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
 global.fetch = mockFetch as unknown as typeof fetch;
 
 describe('useAuth', () => {
@@ -240,19 +248,66 @@ describe('useAuth', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      status: 401,
-    });
+    mockFetch.mockResolvedValueOnce(
+      jsonFailure(401, {
+        code: 'unauthenticated',
+        message: 'The username or password is wrong.',
+        hint: 'Check both and try again.',
+        requestId: 'req-1',
+      }),
+    );
 
-    let loginResult = false;
+    let outcome: LoginOutcome | undefined;
     await act(async () => {
-      loginResult = (await result.current.login('admin', 'wrongpassword')).status === 'ok';
+      outcome = await result.current.login('admin', 'wrongpassword');
     });
 
-    expect(loginResult).toBe(false);
     expect(result.current.isAuthenticated).toBe(false);
-    expect(result.current.error).toBeTruthy();
+    expect(outcome).toMatchObject({
+      status: 'error',
+      reason: 'invalid-credentials',
+      error: { message: 'The username or password is wrong.', requestId: 'req-1' },
+    });
+  });
+
+  it.each([
+    [429, 'rate_limited', 'rate-limited'],
+    [500, 'internal', 'unavailable'],
+    [503, 'unavailable', 'unavailable'],
+  ] as const)('login maps a %i (%s) to the %s reason', async (status, code, reason) => {
+    mockFetch.mockResolvedValueOnce({ ok: false }); // Initial status check
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    mockFetch.mockResolvedValueOnce(
+      jsonFailure(status, { code, message: 'M', hint: 'Try again in 5 minutes.', requestId: 'R' }),
+    );
+    let outcome: LoginOutcome | undefined;
+    await act(async () => {
+      outcome = await result.current.login('admin', 'pw');
+    });
+
+    expect(outcome).toMatchObject({
+      status: 'error',
+      reason,
+      error: { message: 'M', hint: 'Try again in 5 minutes.', requestId: 'R' },
+    });
+  });
+
+  it('login reads a proxy HTML 502 as unavailable, not as bad credentials', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false }); // Initial status check
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    mockFetch.mockResolvedValueOnce(
+      new Response('<html>Bad Gateway</html>', { status: 502, statusText: 'Bad Gateway' }),
+    );
+    let outcome: LoginOutcome | undefined;
+    await act(async () => {
+      outcome = await result.current.login('admin', 'pw');
+    });
+
+    expect(outcome).toMatchObject({ status: 'error', reason: 'unavailable' });
   });
 
   it('login handles network error', async () => {
@@ -262,15 +317,14 @@ describe('useAuth', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    mockFetch.mockRejectedValueOnce(new Error('Network error'));
+    mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
-    let loginResult = false;
+    let outcome: LoginOutcome | undefined;
     await act(async () => {
-      loginResult = (await result.current.login('admin', 'password')).status === 'ok';
+      outcome = await result.current.login('admin', 'password');
     });
 
-    expect(loginResult).toBe(false);
-    expect(result.current.error).toBe('Network error');
+    expect(outcome).toMatchObject({ status: 'error', reason: 'unavailable' });
   });
 
   it('login sets isLoading during request', async () => {
@@ -366,7 +420,7 @@ describe('useAuth', () => {
     const { result } = renderHook(() => useAuth());
     await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
 
-    mockFetch.mockRejectedValueOnce(new Error('Network error'));
+    mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await act(async () => {
       await result.current.logout();
     });
@@ -449,7 +503,6 @@ describe('useAuth', () => {
       // form the operator cannot retry is the defect this guards.
       expect(result.current.isLoading).toBe(false);
       expect(result.current.isAuthenticated).toBe(false);
-      expect(result.current.error).toBe('Failed to fetch');
     });
 
     // The deadline copy is NOT asserted here. It used to be, by hand-building
@@ -465,13 +518,16 @@ describe('useAuth', () => {
       const { result } = renderHook(() => useAuth());
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-      mockFetch.mockResolvedValueOnce({ ok: false, status: 401 });
+      mockFetch.mockResolvedValueOnce(
+        jsonFailure(401, { code: 'unauthenticated', message: 'Wrong.' }),
+      );
 
+      let outcome: LoginOutcome | undefined;
       await act(async () => {
-        await result.current.login('admin', 'wrong');
+        outcome = await result.current.login('admin', 'wrong');
       });
 
-      expect(result.current.error).toBe('Invalid credentials');
+      expect(outcome).toMatchObject({ status: 'error', error: { message: 'Wrong.' } });
     });
   });
 });

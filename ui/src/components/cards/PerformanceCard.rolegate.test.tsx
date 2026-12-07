@@ -81,6 +81,7 @@ function renderAs(role: CurrentUser['role']): void {
 beforeEach(() => {
   mockGet.mockReset();
   mockPost.mockReset();
+  mockPost.mockResolvedValue({ running: true, port: 5201, pid: 1 });
   stubStatusEndpoints();
 });
 

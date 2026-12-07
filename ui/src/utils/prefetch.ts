@@ -8,6 +8,8 @@
  * Safe to call with any path — unknown paths no-op.
  */
 
+import { describeThrown, LogComponents, logger } from '../lib/logger';
+
 type PrefetchFn = () => Promise<unknown>;
 
 const ROUTE_PREFETCH_MAP: Record<string, PrefetchFn[]> = {
@@ -26,8 +28,12 @@ export function prefetchRoute(path: string): void {
 
   const run = (): void => {
     for (const fn of fetchers) {
-      fn().catch(() => {
-        // Silently ignore prefetch failures
+      fn().catch((err: unknown) => {
+        // A failed prefetch only costs the speed-up; the route loads on navigation.
+        logger.warn(LogComponents.UI, 'Route prefetch failed', {
+          path,
+          error: describeThrown(err),
+        });
       });
     }
   };

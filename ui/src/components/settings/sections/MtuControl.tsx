@@ -20,10 +20,12 @@ import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
+import { LogComponents, logger } from '../../../lib/logger';
 import { Input } from '../../../shared/Input';
 import { button, cn, layout, radius, status as statusColor } from '../../../styles/theme';
 import type { SetMTURequest } from '../../../types/generated/set-mtu';
 import type { SetMTUResponse } from '../../../types/generated/set-mtu-response';
+import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 
 export function MtuControl(): React.ReactElement {
   const { t } = useTranslation('settings');
@@ -33,6 +35,7 @@ export function MtuControl(): React.ReactElement {
     text: string;
     isError: boolean;
   } | null>(null);
+  const action = useApiActionError([mtu]);
 
   const handleApply = async (): Promise<void> => {
     const mtuVal = Number.parseInt(mtu, 10);
@@ -42,24 +45,14 @@ export function MtuControl(): React.ReactElement {
     }
     setLoading(true);
     setMessage(null);
-    try {
-      await api.post<SetMTUResponse>('/api/v1/network/mtu', {
-        mtu: mtuVal,
-      } satisfies SetMTURequest);
-      setMessage({
-        text: t('network.mtuControl.setSuccess', { value: mtuVal }),
-        isError: false,
-      });
-    } catch (err) {
-      // The client carries the server's own message, which the raw branch
-      // used to read out of the body itself.
-      setMessage({
-        text: err instanceof Error ? err.message : t('network.mtuControl.networkError'),
-        isError: true,
-      });
-    }
+    const result = await action.run(() =>
+      api.post<SetMTUResponse>('/api/v1/network/mtu', { mtu: mtuVal } satisfies SetMTURequest),
+    );
     setLoading(false);
-    setTimeout((): void => setMessage(null), 3000);
+    if (result.ok) {
+      setMessage({ text: t('network.mtuControl.setSuccess', { value: mtuVal }), isError: false });
+      setTimeout((): void => setMessage(null), 3000);
+    }
   };
 
   return (
@@ -79,7 +72,9 @@ export function MtuControl(): React.ReactElement {
         <button
           type="button"
           onClick={(): void => {
-            handleApply().catch(() => undefined);
+            handleApply().catch((err: unknown) => {
+              logger.error(LogComponents.NETWORK, 'Unexpected MTU apply failure', err);
+            });
           }}
           disabled={loading}
           className={cn(
@@ -102,6 +97,7 @@ export function MtuControl(): React.ReactElement {
           {message.text}
         </p>
       ) : null}
+      <ApiActionError error={action.error} data-testid="mtu-action-error" />
       <p className="caption">{t('network.mtuControl.description')}</p>
     </div>
   );

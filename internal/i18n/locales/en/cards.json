@@ -65,7 +65,6 @@
     "emptyDiscovering": "Discovering devices on this segment…",
     "emptyNone": "The last sweep finished and found no devices on this segment.",
     "openOptions": "Discovery options",
-    "scanError": "The scan failed. Try again.",
     "localNetwork": "Local Network",
     "extendedNetworks": "Extended Networks",
     "routers": "Routers",
@@ -335,8 +334,6 @@
     "iperfNotInstalled": "iperf3 not installed. Install it to enable LAN speed tests.",
     "testsDisabled": "Performance tests are disabled in Settings",
     "serverNotConfigured": "Server not configured",
-    "speedtestFailed": "Speedtest failed",
-    "iperfFailed": "iPerf test failed",
     "phaseReady": "Ready",
     "phaseFindingServer": "Finding server...",
     "phaseTestingLatency": "Testing latency...",
@@ -426,8 +423,7 @@
       "memoryHigh": "Consider increasing system memory or closing memory-intensive applications",
       "diskCritical": "Critical: Clear temporary files and archive old data immediately",
       "diskHigh": "Clear temporary files, remove unused applications, or archive old data"
-    },
-    "loadFailed": "Failed to load system health"
+    }
   },
   "switch": {
     "title": "Nearest Switch",
@@ -479,8 +475,7 @@
     "title": "Active Anomalies",
     "subtitle": "Detected by active monitoring",
     "anomalies": "Anomalies",
-    "detected": "detected",
-    "loadFailed": "Failed to load anomalies"
+    "detected": "detected"
   },
   "guestAudit": {
     "title": "Guest Network Audit",
@@ -541,8 +536,7 @@
     "tracing": "Tracing path...",
     "tracingHops": "Tracing... {{count}} hops",
     "trunk": "Trunk",
-    "port": "Port",
-    "failed": "Path discovery failed"
+    "port": "Port"
   },
   "bluetooth": {
     "title": "Bluetooth",
@@ -595,7 +589,6 @@
     "generate": "Generate",
     "empty": "No reports yet. Generate one to get started.",
     "status": "Status",
-    "error": "Error",
     "download": "Download",
     "delete": "Delete"
   },
@@ -738,7 +731,6 @@
     "stopping": "Stopping…",
     "stopFailed": "The listen did not stop. Try again.",
     "readOnly": "Starting a listen needs the operator role.",
-    "failed": "The listen did not run.",
     "totals_one": "{{count}} packet, {{bytes}} in {{seconds}} s ({{rate}}/s) for {{group}} port {{port}} on {{interface}}",
     "totals_other": "{{count}} packets, {{bytes}} in {{seconds}} s ({{rate}}/s) for {{group}} port {{port}} on {{interface}}",
     "silent": "Nothing arrived. The sender is silent, or the network is not forwarding this group here: check IGMP or MLD snooping and multicast routing.",
@@ -786,7 +778,6 @@
     "stopping": "Stopping…",
     "stopFailed": "The check did not stop. Try again.",
     "readOnly": "Running a DSCP check needs the operator role.",
-    "failed": "The check did not run.",
     "pass": "Pass: every class arrived with the marking it was sent with.",
     "fail_one": "Fail: {{count}} of {{total}} classes was changed or lost on the way.",
     "fail_other": "Fail: {{count}} of {{total}} classes were changed or lost on the way.",
@@ -830,7 +821,6 @@
     "stopping": "Stopping…",
     "stopFailed": "The capture did not stop. Try again.",
     "readOnly": "Starting and downloading a capture need the operator role: a capture can hold passwords sent in the clear.",
-    "failed": "The capture did not run.",
     "totals_one": "{{count}} packet, {{bytes}} in {{seconds}} s on {{interface}}",
     "totals_other": "{{count}} packets, {{bytes}} in {{seconds}} s on {{interface}}",
     "stopReason": {
@@ -869,7 +859,6 @@
     "stopFailed": "The monitor did not stop. Try again.",
     "linkDown": "Stopped because the link went down.",
     "readOnly": "Starting a path monitor needs the operator role.",
-    "failed": "The monitor did not run.",
     "rounds_one": "{{count}} round to {{target}}",
     "rounds_other": "{{count}} rounds to {{target}}",
     "empty": "No hop has answered yet.",
@@ -898,7 +887,6 @@
     "description": "Trace a destination several times, each as a different flow, to find load-balanced routes that a single trace misses.",
     "start": "Find routes",
     "running": "Tracing the routes to {{target}}…",
-    "failed": "The multi-path check did not run.",
     "noRoute_one": "No hop answered in {{count}} trace.",
     "noRoute_other": "No hop answered in {{count}} traces.",
     "oneRoute_one": "One route to {{target}} in {{count}} trace.",
@@ -914,7 +902,6 @@
     "description": "Find the largest packet that reaches a destination without being fragmented.",
     "start": "Find path MTU",
     "running": "Measuring the path MTU to {{target}}…",
-    "failed": "The path MTU check did not run.",
     "atLeast": "At least {{mtu}}",
     "bytes": "bytes",
     "verdict": {

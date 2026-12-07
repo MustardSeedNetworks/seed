@@ -30,7 +30,9 @@ import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
+import { LogComponents, logger } from '../../lib/logger';
 import { PathDiscoverySchema } from '../../schemas/auth';
+import type { ActionErrorValue } from '../../shared/ActionError';
 import { Card, CardDivider, CardValue } from '../../shared/Card';
 import { Input } from '../../shared/Input';
 import { Select } from '../../shared/Select';
@@ -44,6 +46,7 @@ import {
   status as statusColor,
 } from '../../styles/theme';
 import type { PathResponse, TracerouteHop } from '../../types';
+import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { Route } from '../ui/Icons';
 import { PathTimeline } from './PathDiscoveryTimeline';
 import { formatRtt, getMaxRtt } from './pathDiscoveryHelpers';
@@ -69,7 +72,7 @@ interface PathDiscoveryCardProps {
 /** The card status from the worst hop of the last trace. */
 function pathCardStatus(
   loading: boolean,
-  error: string | null,
+  error: ActionErrorValue | null,
   result: PathResponse | null,
 ): CardStatus {
   if (loading) {
@@ -120,7 +123,9 @@ export function PathDiscoveryCard({
   };
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PathResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The failure stays until the target, protocol or port changes.
+  const action = useApiActionError([target, protocol, port]);
+  const { error } = action;
   const [expandedL2Hop, setExpandedL2Hop] = useState<number | null>(null);
 
   // Streaming hops received via WebSocket (accumulates as trace progresses)
@@ -165,7 +170,6 @@ export function PathDiscoveryCard({
     }
 
     setLoading(true);
-    setError(null);
     setResult(null);
     setExpandedL2Hop(null);
     setStreamingHops([]); // Clear streaming hops
@@ -174,57 +178,57 @@ export function PathDiscoveryCard({
 
     // A promise chain, not try/finally: the React Compiler cannot lower
     // a finally clause and would skip the whole component.
-    return api
-      .post<PathResponse>('/api/v1/path/path', {
-        source: 'self',
-        destination: traceTarget.trim(),
-        method: 'both', // Always do both L2+L3
-        protocol,
-        port: protocol !== 'icmp' ? port : undefined,
-      })
-      .then((data) => {
-        setResult(data);
-        setStreamingHops([]); // Clear streaming hops now that we have full result
-        activeTraceRef.current = null;
-      })
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : t('pathDiscovery.failed'));
+    return action
+      .run(() =>
+        api.post<PathResponse>('/api/v1/path/path', {
+          source: 'self',
+          destination: traceTarget.trim(),
+          method: 'both', // Always do both L2+L3
+          protocol,
+          port: protocol !== 'icmp' ? port : undefined,
+        }),
+      )
+      .then((outcome) => {
+        if (outcome.ok) {
+          setResult(outcome.value);
+          setStreamingHops([]); // Clear streaming hops now that we have full result
+        }
         activeTraceRef.current = null;
       })
       .finally(() => setLoading(false));
   };
 
-  const onSubmit = ({ target: traceTarget }: { target: string }): void => {
-    runTrace(traceTarget).catch(() => {
-      // Error handled in runTrace
+  const traceInBackground = (traceTarget: string): void => {
+    runTrace(traceTarget).catch((err: unknown) => {
+      logger.error(LogComponents.NETWORK, 'Path trace failed unexpectedly', err);
     });
   };
 
-  // Quick target handlers
+  const onSubmit = ({ target: traceTarget }: { target: string }): void => {
+    traceInBackground(traceTarget);
+  };
+
+  // A quick target fills the field first and traces on the next render, so the
+  // failure is recorded against the new field value and stays visible.
+  const [queuedTarget, setQueuedTarget] = useState<string | null>(null);
+  useEffect(() => {
+    if (queuedTarget === null) {
+      return;
+    }
+    setQueuedTarget(null);
+    traceInBackground(queuedTarget);
+  }, [queuedTarget, traceInBackground]);
+  const traceQuick = (quickTarget: string): void => {
+    setTarget(quickTarget);
+    setQueuedTarget(quickTarget);
+  };
   const traceGateway = (): void => {
     if (gateway) {
-      setTarget(gateway);
-      runTrace(gateway).catch(() => {
-        // Error handled in runTrace
-      });
+      traceQuick(gateway);
     }
   };
-
-  const traceDns = (): void => {
-    const dns = dnsServer || '8.8.8.8';
-    setTarget(dns);
-    runTrace(dns).catch(() => {
-      // Error handled in runTrace
-    });
-  };
-
-  const traceInternet = (): void => {
-    const internetTarget = '8.8.8.8';
-    setTarget(internetTarget);
-    runTrace(internetTarget).catch(() => {
-      // Error handled in runTrace
-    });
-  };
+  const traceDns = (): void => traceQuick(dnsServer || '8.8.8.8');
+  const traceInternet = (): void => traceQuick('8.8.8.8');
 
   // Export as JSON
   const exportJson = () => {
@@ -475,11 +479,13 @@ export function PathDiscoveryCard({
         </div>
       ) : null}
       {/* Error State */}
-      {error && !loading ? (
-        <div className={cn(spacing.pad.sm, statusColor.bg.errorSoft, radius.default)}>
-          <span className="body-small text-status-error">{error}</span>
-        </div>
-      ) : null}
+      {loading ? null : (
+        <ApiActionError
+          error={error}
+          onRetry={(): void => traceInBackground(target)}
+          data-testid="path-action-error"
+        />
+      )}
       {/* Results */}
       {result && !loading ? (
         <div className="stack-md">
@@ -535,9 +541,7 @@ export function PathDiscoveryCard({
             <button
               type="button"
               onClick={(): void => {
-                runTrace(target).catch(() => {
-                  // Error handled in runTrace
-                });
+                traceInBackground(target);
               }}
               disabled={loading}
               className={cn(
