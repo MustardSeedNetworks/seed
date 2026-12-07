@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.290.15](https://github.com/MustardSeedNetworks/seed/compare/v0.290.14...v0.290.15) (2026-12-07)
+
+
+### Miscellaneous
+
+* **deps:** update dependency brace-expansion to v5.1.2 ([#3990](https://github.com/MustardSeedNetworks/seed/issues/3990)) ([48591ba](https://github.com/MustardSeedNetworks/seed/commit/48591ba306c83dfde4434a36a2e44711a02b639f))
+
 ## [0.290.14](https://github.com/MustardSeedNetworks/seed/compare/v0.290.13...v0.290.14) (2026-12-07)
 
 
