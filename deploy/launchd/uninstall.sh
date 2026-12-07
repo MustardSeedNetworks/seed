@@ -102,6 +102,14 @@ if pgrep -f "/usr/local/seed/seed" > /dev/null 2>&1; then
     sleep 1
 fi
 
+# The installer offers to trust Seed's certificate; remove that trust while
+# the binary and the certificate are still here. Nothing to do if it was
+# never trusted.
+if [ -x /usr/local/seed/seed ] && [ -f /usr/local/seed/certs/server.crt ]; then
+    /usr/local/seed/seed install-ca --uninstall >/dev/null 2>&1 &&
+        log_info "Removed Seed's certificate from the System keychain" || true
+fi
+
 # Step 2: Remove launchd plist
 log_step "2/3 Removing launchd configuration..."
 # The Wi-Fi helper runs as a per-user LaunchAgent, so it has to be booted out

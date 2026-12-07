@@ -9,9 +9,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
 	"github.com/MustardSeedNetworks/foundation/pkg/instance"
 	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 	"github.com/kardianos/service"
@@ -69,7 +71,13 @@ func (p *seedProgram) Start(_ service.Service) error {
 	if chdirErr := os.Chdir(sp.Root); chdirErr != nil {
 		return fmt.Errorf("enter service directory: %w", chdirErr)
 	}
-	p.certDir = sp.CertDir
+	// The same locator install-ca reads; its installed candidate is this
+	// directory, and FirstRun keeps the first start out of System32.
+	certs := certLocator("")
+	certs.FirstRun = sp.CertDir
+	if p.certDir, err = daemonCertDir(certs, runtime.GOOS); err != nil {
+		return err
+	}
 	p.configPath = paths.ResolveConfigPath(p.state.cfgFile, paths.ModeSystem)
 	if sameConfigPath(p.configPath, system.ConfigFile) {
 		p.configPath = sp.ConfigFile
@@ -449,6 +457,8 @@ func uninstallWindowsService() {
 		os.Exit(1)
 	}
 
+	untrustCertificate(context.Background(),
+		filepath.Join(paths.Resolve(paths.ModeSystem).CertDir, httpserver.DefaultCertFileName))
 	fmt.Fprintln(os.Stdout, "Service uninstalled successfully.")
 }
 

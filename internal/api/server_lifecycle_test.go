@@ -5,6 +5,7 @@ import (
 	"encoding/pem"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
@@ -12,7 +13,9 @@ import (
 
 // TestEnsureSelfSignedCertIsCAEligible verifies the generated self-signed
 // cert carries IsCA=true and KeyUsageCertSign so it can be installed into
-// the OS trust store by `seed install-ca`.
+// the OS trust store by `seed install-ca`, and that it can vouch for nothing
+// but Seed once it is: critical name constraints limited to its own names and
+// the loopback addresses, and a zero path length.
 func TestEnsureSelfSignedCertIsCAEligible(t *testing.T) {
 	// The pair is written to "certs/" relative to CWD. Use a temp
 	// directory so the test does not litter the repo and runs hermetically.
@@ -52,6 +55,16 @@ func TestEnsureSelfSignedCertIsCAEligible(t *testing.T) {
 	}
 	if cert.KeyUsage&x509.KeyUsageDigitalSignature == 0 {
 		t.Error("expected KeyUsageDigitalSignature to remain set for TLS handshake")
+	}
+	if !cert.PermittedDNSDomainsCritical || !slices.Equal(cert.PermittedDNSDomains, cert.DNSNames) {
+		t.Errorf("DNS constraints = %v (critical %t), want exactly the SANs %v",
+			cert.PermittedDNSDomains, cert.PermittedDNSDomainsCritical, cert.DNSNames)
+	}
+	if len(cert.PermittedIPRanges) != len(cert.IPAddresses) {
+		t.Errorf("IP constraints = %v, want one per SAN address %v", cert.PermittedIPRanges, cert.IPAddresses)
+	}
+	if !cert.MaxPathLenZero {
+		t.Error("expected a zero path length so a trusted copy cannot sign another CA")
 	}
 	// Self-signed: Subject must equal Issuer (DER-encoded comparison).
 	if string(cert.RawSubject) != string(cert.RawIssuer) {

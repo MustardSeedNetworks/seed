@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.291.1](https://github.com/MustardSeedNetworks/seed/compare/v0.291.0...v0.291.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **ci:** run the merge-queue ejection guard on merge_group ([#4001](https://github.com/MustardSeedNetworks/seed/issues/4001)) ([0c9e3c9](https://github.com/MustardSeedNetworks/seed/commit/0c9e3c99c96b5f16b34f4f10553cef210e070711)), closes [#3999](https://github.com/MustardSeedNetworks/seed/issues/3999)
+
+
+### Miscellaneous
+
+* **deps:** lock file maintenance ([#3972](https://github.com/MustardSeedNetworks/seed/issues/3972)) ([b62672a](https://github.com/MustardSeedNetworks/seed/commit/b62672a6b1cd64c554f7466ba1088563e1c3020e))
+
+## [0.291.0](https://github.com/MustardSeedNetworks/seed/compare/v0.290.17...v0.291.0) (2026-12-07)
+
+
+### Features
+
+* **install-ca:** trust the installed cert from any directory, offered at install ([#3949](https://github.com/MustardSeedNetworks/seed/issues/3949)) ([b076c2e](https://github.com/MustardSeedNetworks/seed/commit/b076c2efe46a75f49383893d0167077adbd829ee))
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-virtual to v3.14.31 ([#3996](https://github.com/MustardSeedNetworks/seed/issues/3996)) ([8a96c36](https://github.com/MustardSeedNetworks/seed/commit/8a96c3656d6f80e21f6cece5c443d4d77344d647))
+
 ## [0.290.17](https://github.com/MustardSeedNetworks/seed/compare/v0.290.16...v0.290.17) (2026-12-07)
 
 

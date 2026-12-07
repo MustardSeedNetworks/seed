@@ -151,6 +151,8 @@ func TestServeHoldsTheLockAndPublishesItsPort(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a real daemon; -short skips it")
 	}
+	// An installed service's certificate directory is the daemon's, by design.
+	skipIfServiceInstalled(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("the built binary is seed.exe there and the daemon's signal handling differs")
 	}
