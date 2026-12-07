@@ -17,6 +17,12 @@ case "${1:-}" in
     *) exit 0 ;;
 esac
 
+# Remove the trust `sudo seed install-ca` may have added, while the binary and
+# its certificate are still installed. Not trusted is not an error.
+if [ -x /usr/bin/seed ] && [ -f /var/lib/seed/certs/server.crt ]; then
+    /usr/bin/seed install-ca --uninstall >/dev/null 2>&1 || true
+fi
+
 if command -v systemctl >/dev/null 2>&1; then
     if systemctl is-active --quiet seed.service 2>/dev/null; then
         systemctl stop seed.service || true

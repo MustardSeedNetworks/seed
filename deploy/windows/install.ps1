@@ -1,5 +1,14 @@
 # Seed - Windows Installation Script
 # Run as Administrator from an extracted Seed Windows archive.
+#
+# The installer offers to trust Seed's self-signed certificate so a browser
+# opens Seed without a security warning; the answer defaults to yes (the
+# console form of a pre-checked box). -TrustCertificate:$false skips it, and
+# either value skips the question for an unattended install.
+
+param(
+    [Nullable[bool]]$TrustCertificate = $null
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -181,6 +190,28 @@ if ($LASTEXITCODE -ne 0) {
     exit $ExitCode
 }
 
+if ($null -eq $TrustCertificate) {
+    $Answer = Read-Host "Trust Seed's certificate on this PC? Lets your browser open Seed without a security warning. [Y/n]"
+    # [string] so a $null or multi-line answer from a redirected console is one value.
+    $TrustCertificate = -not ([string]$Answer -match '^\s*[nN]')
+}
+if ($TrustCertificate) {
+    # The service writes its certificate on first start; give it a moment.
+    $Cert = Join-Path $DataDir "certs\server.crt"
+    for ($i = 0; $i -lt 30 -and -not (Test-Path -LiteralPath $Cert); $i++) {
+        Start-Sleep -Seconds 1
+    }
+    # The installer knows the file it just created, so it names it: a
+    # discovered candidate is held to an ownership check the SYSTEM-only
+    # service key cannot pass from an administrator's console (foundation#324).
+    & $InstalledBinary install-ca --cert $Cert
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "Seed's certificate was not trusted. Trust it later from an elevated prompt with: seed install-ca"
+    }
+} else {
+    Write-Host "  To trust Seed's certificate later, run from an elevated prompt: seed install-ca"
+}
+
 Write-Host ""
 Write-Host "Installation complete!" -ForegroundColor Green
 Write-Host "  Web UI: https://localhost:8443"
@@ -191,3 +222,6 @@ Write-Host "Commands:"
 Write-Host "  seed service status   - Check service status"
 Write-Host "  seed service stop     - Stop service"
 Write-Host "  seed service start    - Start service"
+
+# A declined or failed trust step must not fail the install.
+exit 0

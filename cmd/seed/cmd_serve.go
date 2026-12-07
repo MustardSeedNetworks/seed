@@ -8,11 +8,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
 	"github.com/MustardSeedNetworks/foundation/pkg/instance"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
@@ -66,6 +68,12 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) {
 	// Resolve config path using paths package
 	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto)
 
+	certDir, certErr := daemonCertDir(certLocator(""), runtime.GOOS)
+	if certErr != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", certErr)
+		os.Exit(1)
+	}
+
 	// Take the single-instance lock before anything is opened. A second daemon
 	// on the same install does NOT collide on the port — the +1..+9 fallback
 	// (#69) hands it a neighbour — so it would otherwise open the same config
@@ -103,6 +111,7 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) {
 		Config:         cfg,
 		ConfigPath:     configPath,
 		LogPath:        logPath,
+		CertDir:        certDir,
 		NetManager:     netMgr,
 		ICMPAvailable:  icmpAvailable,
 		TrustedProxies: proxies,
@@ -492,6 +501,7 @@ func runServerWithShutdown(server *api.Server, cfg *config.Config, components *a
 	case err := <-serverErrors:
 		if err != nil {
 			logging.GetLogger().Error("Server error", "error", err)
+			fmt.Fprintf(os.Stderr, "Error: %v\n", startupFailure(err))
 			os.Exit(1)
 		}
 	case sig := <-sigChan:
@@ -538,4 +548,14 @@ func printSetupBanner(w io.Writer, port int) {
 ╚══════════════════════════════════════════════════════════════════╝
 `
 	fmt.Fprintf(w, banner, "https", port)
+}
+
+// startupFailure is what the operator reads when the daemon cannot serve: the
+// classified cause and its next step (port in use, a certificate directory it
+// cannot read) when there is one, the error itself otherwise.
+func startupFailure(err error) error {
+	if e := classify.Cause(err); e != nil {
+		return e
+	}
+	return err
 }
