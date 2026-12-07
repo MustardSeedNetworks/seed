@@ -50,7 +50,7 @@ test.describe('MFA TOTP', () => {
     await page.getByTestId('mfa-disable-confirm').click();
 
     // The refusal is reported on the card and the session survives it.
-    await expect(page.getByTestId('mfa-error')).toHaveText(
+    await expect(page.getByTestId('mfa-action-error')).toContainText(
       'Wrong or expired code. Try the next one.',
     );
     await expect(page.getByTestId('mfa-disable-form')).toBeVisible();

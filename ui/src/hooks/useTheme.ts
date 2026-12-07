@@ -37,6 +37,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import { describeThrown, LogComponents, logger } from '../lib/logger';
 
 /** Theme mode options */
 export type Theme = 'light' | 'dark' | 'system';
@@ -138,8 +139,11 @@ export function initThemeFromStorage(): void {
 function setTheme(newTheme: Theme): void {
   try {
     localStorage.setItem(STORAGE_KEY, newTheme);
-  } catch {
+  } catch (err) {
     // Storage blocked: the choice still applies for this page's lifetime.
+    logger.warn(LogComponents.UI, 'Theme choice could not be saved', {
+      error: describeThrown(err),
+    });
   }
   commit(newTheme);
 }

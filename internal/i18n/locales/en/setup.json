@@ -38,9 +38,7 @@
     "completeSetup": "Complete Setup"
   },
   "errors": {
-    "setupFailed": "Failed to complete setup",
-    "loginFailed": "Setup complete but login failed. Please log in manually.",
-    "networkError": "Network error. Please try again."
+    "loginFailed": "Setup is complete, but signing in with the new password failed."
   },
   "snmp": {
     "title": "Let discovery identify what it finds",
@@ -53,9 +51,6 @@
       "save": "Save and continue",
       "saving": "Saving...",
       "skip": "Skip for now"
-    },
-    "errors": {
-      "saveFailed": "The credential could not be saved. Try again, or skip and add it in Settings."
     }
   },
   "eox": {
@@ -66,9 +61,6 @@
       "save": "Save and continue",
       "saving": "Saving...",
       "skip": "Skip for now"
-    },
-    "errors": {
-      "saveFailed": "The answer could not be saved: {{reason}}"
     }
   }
 }

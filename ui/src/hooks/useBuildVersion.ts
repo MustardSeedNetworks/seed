@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchBuildVersionBody } from '../api/buildVersion';
+import { describeThrown, LogComponents, logger } from '../lib/logger';
 
 /**
  * Build metadata served by the daemon's unauthenticated /__version endpoint.
@@ -48,8 +49,13 @@ export function useBuildVersion(): BuildVersion {
           setData(body);
         }
       })
-      .catch(() => {
-        // FALLBACK is already in state.
+      .catch((err: unknown) => {
+        // FALLBACK is already in state; an abort on unmount is expected.
+        if (!controller.signal.aborted) {
+          logger.warn(LogComponents.SYSTEM, 'Build version unavailable', {
+            error: describeThrown(err),
+          });
+        }
       });
     return () => controller.abort();
   }, []);

@@ -25,6 +25,7 @@ const put = vi.fn((_path: string, body: { widgets: string[] }): Promise<Dashboar
           code: 'invalid_input',
           message: 'That dashboard layout cannot be saved',
           hint: store.refuse,
+          requestId: 'req-dash-1',
         },
         null,
       ),
@@ -134,16 +135,23 @@ describe('DashboardPage', () => {
   it('keeps the draft and says why when the server refuses it', async () => {
     store.refuse = 'widget 2 repeats widget 1';
     const user = userEvent.setup();
-    render(<DashboardPage />);
+    const view = render(<DashboardPage />);
     await user.click(await screen.findByTestId('dashboard-customize'));
     await user.click(screen.getByTestId('dashboard-remove-dns'));
     await user.click(screen.getByTestId('dashboard-save'));
 
-    expect(await screen.findByTestId('dashboard-save-error')).toHaveTextContent(
-      'Not saved: That dashboard layout cannot be saved widget 2 repeats widget 1',
-    );
+    const error = await screen.findByTestId('dashboard-save-error');
+    expect(error).toHaveTextContent('That dashboard layout cannot be saved');
+    expect(error).toHaveTextContent('widget 2 repeats widget 1');
+    expect(error).toHaveTextContent('req-dash-1');
     expect(screen.getByTestId('dashboard-editor')).toBeInTheDocument();
     expect(shown()).toEqual(['link', 'gateway', 'network']);
+
+    view.rerender(<DashboardPage />);
+    expect(screen.getByTestId('dashboard-save-error')).toHaveTextContent('req-dash-1');
+
+    await user.click(screen.getByTestId('dashboard-remove-link'));
+    expect(screen.queryByTestId('dashboard-save-error')).toBeNull();
   });
 
   it('restores the default into the draft', async () => {

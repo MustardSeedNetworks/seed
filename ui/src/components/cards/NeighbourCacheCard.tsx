@@ -16,17 +16,24 @@ import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useNeighbourCache } from '../../hooks/useNeighbourCache';
 import { useTableLabels } from '../../hooks/useTableLabels';
+import { LogComponents, logger } from '../../lib/logger';
 import { Button } from '../../shared/Button';
 import { Card } from '../../shared/Card';
 import { DataTable, type DataTableColumn } from '../../shared/DataTable';
 import { EmptyState } from '../../shared/EmptyState';
 import { SearchInput } from '../../shared/SearchInput';
 import type { NeighbourEntry } from '../../types/generated/neighbour-cache-response';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Network } from '../ui/Icons';
 
 export function NeighbourCacheCard(): JSX.Element {
   const { t } = useTranslation(['cards', 'common']);
   const { entries, loading, error, refresh } = useNeighbourCache();
+  const retry = (): void => {
+    refresh().catch((err: unknown) => {
+      logger.error(LogComponents.NETWORK, 'Refresh failed unexpectedly', err);
+    });
+  };
   const statusLabel = useCardStatusLabel();
   const [filter, setFilter] = useState('');
   const labels = useTableLabels<NeighbourEntry>({ loading: t('neighbours.title') });
@@ -105,7 +112,7 @@ export function NeighbourCacheCard(): JSX.Element {
       <div className="stack-sm">
         <p className="caption text-text-muted">{t('neighbours.description')}</p>
 
-        {error ? <p className="caption text-status-error">{error}</p> : null}
+        <ApiActionError error={error} onRetry={retry} data-testid="neighbours-action-error" />
 
         {!loading && !error && entries.length === 0 ? (
           <p className="caption text-text-muted">{t('neighbours.empty')}</p>
@@ -132,15 +139,7 @@ export function NeighbourCacheCard(): JSX.Element {
           </>
         ) : null}
 
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={(): void => {
-            refresh().catch(() => undefined);
-          }}
-          loading={loading}
-          className="self-start"
-        >
+        <Button variant="ghost" size="sm" onClick={retry} loading={loading} className="self-start">
           {t('neighbours.refresh')}
         </Button>
       </div>

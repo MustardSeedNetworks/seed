@@ -16,6 +16,7 @@ import {
 } from '../../hooks/useLogs';
 import { compareUtf16 } from '../../lib/compareUtf16';
 import { button, cn, layout, radius, spacing } from '../../styles/theme';
+import { ApiActionError } from '../ui/ApiActionError';
 
 interface LogViewerModalProps {
   isOpen: boolean;
@@ -617,7 +618,7 @@ export function LogViewerModal({ isOpen, onClose }: LogViewerModalProps): React.
         ) : null}
 
         {/* Error state */}
-        {error ? <div className={cn('text-center text-status-error py-8')}>{error}</div> : null}
+        <ApiActionError error={error} data-testid="logs-action-error" />
 
         {/* Empty state */}
         {logs.length === 0 && !isLoading ? (

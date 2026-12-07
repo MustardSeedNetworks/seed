@@ -10,6 +10,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
 
 import i18n from '../../i18n';
 import type { JobResponse } from '../../types/generated/job-response';
@@ -178,7 +179,7 @@ describe('MulticastListenCard', () => {
 
     expect(screen.getByTestId('multicast-listen-silent')).toHaveTextContent(/IGMP or MLD snooping/);
     expect(screen.queryByTestId('multicast-listen-sources')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('multicast-listen-failed')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('multicast-listen-action-error')).not.toBeInTheDocument();
     expect(screen.getByTestId('multicast-listen')).toHaveAttribute('data-phase', 'finished');
   });
 
@@ -204,8 +205,7 @@ describe('MulticastListenCard', () => {
       }),
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('The listen did not run.');
-    expect(screen.getByTestId('multicast-listen-error-detail')).toHaveTextContent(
+    expect(screen.getByTestId('multicast-listen-action-error')).toHaveTextContent(
       'lo does not support multicast',
     );
     expect(screen.queryByTestId('multicast-listen-result')).not.toBeInTheDocument();
@@ -215,14 +215,28 @@ describe('MulticastListenCard', () => {
     render(<MulticastListenCard defaultInterface="eth0" />);
     await userEvent.type(screen.getByTestId('multicast-listen-group'), '239.1.1.1');
     await userEvent.type(screen.getByTestId('multicast-listen-port'), '5000');
-    jobs.submitJob.mockRejectedValue(new Error('Forbidden'));
+    jobs.submitJob.mockRejectedValue(
+      new ApiError(
+        403,
+        {
+          code: 'permission_denied',
+          message: 'Forbidden',
+          hint: 'Ask an admin.',
+          requestId: 'R-start',
+        },
+        null,
+      ),
+    );
 
     await userEvent.click(screen.getByTestId('multicast-listen-start'));
 
     await waitFor(() => {
       expect(screen.getByTestId('multicast-listen')).toHaveAttribute('data-phase', 'failed');
     });
-    expect(screen.getByTestId('multicast-listen-error-detail')).toHaveTextContent('Forbidden');
+    const error = screen.getByTestId('multicast-listen-action-error');
+    expect(error).toHaveTextContent('Forbidden');
+    expect(error).toHaveTextContent('Ask an admin.');
+    expect(error).toHaveTextContent('R-start');
   });
 
   it('renders Spanish under es', async () => {

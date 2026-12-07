@@ -15,10 +15,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBluetoothScan } from '../../hooks/useBluetoothScan';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
-import { Alert } from '../../shared/Alert';
+import { LogComponents, logger } from '../../lib/logger';
 import { Button } from '../../shared/Button';
 import { Card, type CardStatus } from '../../shared/Card';
 import { cn, icon as iconTokens } from '../../styles/theme';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Bluetooth, Loader, Maximize2, X } from '../ui/Icons';
 import { BluetoothDeviceModal } from './BluetoothDeviceModal';
 
@@ -27,6 +28,17 @@ export function BluetoothCard(): React.ReactElement {
   const labelFor = useCardStatusLabel();
   const { running, status: scanStatus, devices, stats, startScan, cancelScan } = useBluetoothScan();
   const [isModalOpen, setIsModalOpen] = useState(false);
+  // A failed start or stop is already in scanStatus.error, shown inline.
+  const startInBackground = (): void => {
+    startScan().catch((err: unknown) => {
+      logger.error(LogComponents.DISCOVERY, 'Bluetooth scan did not start', err);
+    });
+  };
+  const cancelInBackground = (): void => {
+    cancelScan().catch((err: unknown) => {
+      logger.error(LogComponents.DISCOVERY, 'Bluetooth scan did not stop', err);
+    });
+  };
 
   const hasResult = scanStatus.state === 'complete' || devices.length > 0;
   const cardStatus: CardStatus = (() => {
@@ -85,7 +97,7 @@ export function BluetoothCard(): React.ReactElement {
               variant="secondary"
               size="xs"
               icon={<X className={iconTokens.size.xs} />}
-              onClick={() => cancelScan().catch(() => undefined)}
+              onClick={() => cancelInBackground()}
               data-testid="bluetooth-cancel-button"
               aria-label={t('bluetooth.cancel')}
               className="ml-auto"
@@ -96,18 +108,18 @@ export function BluetoothCard(): React.ReactElement {
         ) : (
           <Button
             variant="primary"
-            onClick={() => startScan().catch(() => undefined)}
+            onClick={() => startInBackground()}
             data-testid="bluetooth-scan-button"
           >
             {t('bluetooth.scanButton')}
           </Button>
         )}
 
-        {scanStatus.error ? (
-          <Alert tone="error" size="sm">
-            <span data-testid="bluetooth-error">{scanStatus.error}</span>
-          </Alert>
-        ) : null}
+        <ApiActionError
+          error={scanStatus.error}
+          onRetry={running ? undefined : startInBackground}
+          data-testid="bluetooth-action-error"
+        />
       </div>
 
       <BluetoothDeviceModal

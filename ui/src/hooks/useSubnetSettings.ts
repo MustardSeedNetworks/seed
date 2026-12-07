@@ -11,7 +11,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api';
+import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { SaveStatus, SubnetConfig } from '../types/settings';
 
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
@@ -25,6 +27,8 @@ interface UseSubnetSettingsResult {
   subnetError: string | null;
   setSubnetError: (value: string | null) => void;
   subnetsStatus: SaveStatus;
+  /** The failed add/toggle/delete, kept until the subnet inputs or list change. */
+  subnetsError: ActionErrorValue | null;
   fetchSubnets: () => Promise<void>;
   addSubnet: () => Promise<void>;
   toggleSubnet: (cidr: string, enabled: boolean) => Promise<void>;
@@ -38,6 +42,7 @@ export function useSubnetSettings(): UseSubnetSettingsResult {
   const [newSubnetName, setNewSubnetName] = useState('');
   const [subnetError, setSubnetError] = useState<string | null>(null);
   const [subnetsStatus, setSubnetsStatus] = useState<SaveStatus>('idle');
+  const action = useApiActionError([newSubnetCidr, newSubnetName, subnets]);
 
   const fetchSubnets = async (): Promise<void> => {
     await fetch(`${API_BASE}/api/v1/security/devices/subnets`, { credentials: 'include' })
@@ -62,52 +67,51 @@ export function useSubnetSettings(): UseSubnetSettingsResult {
     setSubnetError(null);
     setSubnetsStatus('saving');
 
-    await api
-      .post('/api/v1/security/devices/subnets', {
+    const result = await action.run(() =>
+      api.post('/api/v1/security/devices/subnets', {
         cidr,
         name: newSubnetName.trim() || cidr,
         enabled: true,
-      })
-      .then(async () => {
-        setNewSubnetCidr('');
-        setNewSubnetName('');
-        setSubnetsStatus('saved');
-        setTimeout(() => setSubnetsStatus('idle'), 2000);
-        await fetchSubnets();
-      })
-      .catch((err: unknown) => {
-        // The client carries the server's own message through, which is what the
-        // hand-rolled branch above used to dig out of the body.
-        setSubnetError(err instanceof Error ? err.message : 'Failed to add subnet');
-        setSubnetsStatus('error');
-      });
+      }),
+    );
+    if (!result.ok) {
+      setSubnetsStatus('idle');
+      return;
+    }
+    setNewSubnetCidr('');
+    setNewSubnetName('');
+    setSubnetsStatus('saved');
+    setTimeout(() => setSubnetsStatus('idle'), 2000);
+    await fetchSubnets();
   };
 
   const toggleSubnet = async (cidr: string, enabled: boolean): Promise<void> => {
     setSubnetsStatus('saving');
-    try {
-      await api.put('/api/v1/security/devices/subnets', { cidr, enabled });
-
-      setSubnetsStatus('saved');
-      setTimeout(() => setSubnetsStatus('idle'), 2000);
-      await fetchSubnets();
-    } catch {
-      setSubnetsStatus('error');
+    const result = await action.run(() =>
+      api.put('/api/v1/security/devices/subnets', { cidr, enabled }),
+    );
+    if (!result.ok) {
+      setSubnetsStatus('idle');
+      return;
     }
+    setSubnetsStatus('saved');
+    setTimeout(() => setSubnetsStatus('idle'), 2000);
+    await fetchSubnets();
   };
 
   const deleteSubnet = async (cidr: string): Promise<void> => {
     setSubnetsStatus('saving');
-    try {
-      // Backend expects CIDR as query parameter, not in body
-      await api.delete(`/api/v1/security/devices/subnets?cidr=${encodeURIComponent(cidr)}`);
-
-      setSubnetsStatus('saved');
-      setTimeout(() => setSubnetsStatus('idle'), 2000);
-      await fetchSubnets();
-    } catch {
-      setSubnetsStatus('error');
+    // Backend expects CIDR as query parameter, not in body
+    const result = await action.run(() =>
+      api.delete(`/api/v1/security/devices/subnets?cidr=${encodeURIComponent(cidr)}`),
+    );
+    if (!result.ok) {
+      setSubnetsStatus('idle');
+      return;
     }
+    setSubnetsStatus('saved');
+    setTimeout(() => setSubnetsStatus('idle'), 2000);
+    await fetchSubnets();
   };
 
   return {
@@ -119,6 +123,7 @@ export function useSubnetSettings(): UseSubnetSettingsResult {
     subnetError,
     setSubnetError,
     subnetsStatus,
+    subnetsError: action.error,
     fetchSubnets,
     addSubnet,
     toggleSubnet,

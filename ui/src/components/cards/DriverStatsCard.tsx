@@ -19,10 +19,11 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useDriverStats } from '../../hooks/useDriverStats';
-import { Alert } from '../../shared/Alert';
+import { LogComponents, logger } from '../../lib/logger';
 import { Button } from '../../shared/Button';
 import { Card, type CardStatus } from '../../shared/Card';
 import { cn, radius, spacing, status as statusColor } from '../../styles/theme';
+import { ApiActionError } from '../ui/ApiActionError';
 import { FeatureUnavailable } from '../ui/FeatureUnavailable';
 import { Activity } from '../ui/Icons';
 
@@ -44,6 +45,11 @@ function DriverStatsBody({ interfaceName }: DriverStatsCardProps): JSX.Element {
   const { t } = useTranslation('cards');
   const labelFor = useCardStatusLabel();
   const { counters, total, loading, error, refresh } = useDriverStats(interfaceName);
+  const retry = (): void => {
+    refresh().catch((err: unknown) => {
+      logger.error(LogComponents.NETWORK, 'Refresh failed unexpectedly', err);
+    });
+  };
 
   // Any non-zero curated counter is worth flagging: every one of them counts
   // something that should be zero on a healthy link.
@@ -70,11 +76,7 @@ function DriverStatsBody({ interfaceName }: DriverStatsCardProps): JSX.Element {
       <div className="stack-sm">
         <p className="caption text-text-muted">{t('driverStats.description')}</p>
 
-        {error ? (
-          <Alert tone="error" size="sm">
-            {error}
-          </Alert>
-        ) : null}
+        <ApiActionError error={error} onRetry={retry} data-testid="driver-stats-action-error" />
 
         {!loading && !error && counters.length === 0 ? (
           <p className="caption text-text-muted">{t('driverStats.noCounters')}</p>
@@ -114,15 +116,7 @@ function DriverStatsBody({ interfaceName }: DriverStatsCardProps): JSX.Element {
           </p>
         ) : null}
 
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={(): void => {
-            refresh().catch(() => undefined);
-          }}
-          loading={loading}
-          className="self-start"
-        >
+        <Button variant="ghost" size="sm" onClick={retry} loading={loading} className="self-start">
           {t('driverStats.refresh')}
         </Button>
       </div>

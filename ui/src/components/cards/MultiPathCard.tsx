@@ -62,7 +62,6 @@ export function MultiPathCard(): JSX.Element {
           copy={{
             start: t('multiPath.start'),
             running: (target) => t('multiPath.running', { target }),
-            failed: t('multiPath.failed'),
           }}
         />
         {state.phase === 'finished' ? <MultiPathView result={state.result} /> : null}

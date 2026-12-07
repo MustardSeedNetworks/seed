@@ -13,7 +13,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../../api';
+import { ApiError, api } from '../../api';
 import i18n from '../../i18n';
 import { SetupWizard } from './SetupWizard';
 
@@ -145,7 +145,13 @@ describe('SetupWizard — first-run SNMP community', () => {
   });
 
   it('a failed save reports the error and still lets the operator move on', async () => {
-    vi.spyOn(api, 'post').mockRejectedValue(new Error('vault unavailable'));
+    vi.spyOn(api, 'post').mockRejectedValue(
+      new ApiError(
+        503,
+        { code: 'unavailable', message: 'The vault is unavailable.', hint: 'Retry shortly.' },
+        null,
+      ),
+    );
     const user = userEvent.setup();
     const { onComplete } = renderWizard();
 
@@ -153,7 +159,9 @@ describe('SetupWizard — first-run SNMP community', () => {
     await fill(user, await screen.findByLabelText('SNMP community string'), 's3cret-ro');
     await user.click(screen.getByRole('button', { name: 'Save and continue' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/credential/i);
+    expect(await screen.findByTestId('setup-snmp-action-error')).toHaveTextContent(
+      'The vault is unavailable.',
+    );
     expect(onComplete).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Skip for now' }));

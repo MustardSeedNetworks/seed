@@ -69,7 +69,7 @@ export function usePlatformCapabilities(): PlatformCapabilities {
   };
 
   useEffect(() => {
-    refresh().catch(() => undefined);
+    void refresh();
   }, [refresh]);
 
   const levelOf = (capability: string): CapabilityLevel =>

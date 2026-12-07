@@ -31,6 +31,8 @@ vi.mock('../../../api', () => ({
 }));
 
 const { AlertEmailSettings } = await import('./AlertEmailSettings');
+const { ApiError } =
+  await vi.importActual<typeof import('../../../api/client')>('../../../api/client');
 
 const STORED = {
   host: 'smtp.example.test',
@@ -155,15 +157,28 @@ describe('AlertEmailSettings', () => {
   it("shows the server's reason when it refuses the relay", async () => {
     serve('operator', STORED);
     mockPut.mockRejectedValue(
-      new Error('invalid delivery config: at least one recipient is required'),
+      new ApiError(
+        422,
+        {
+          code: 'precondition',
+          message: 'invalid delivery config: at least one recipient is required',
+          hint: 'Add a recipient.',
+          requestId: 'req-9',
+        },
+        null,
+      ),
     );
     await open();
 
     await userEvent.click(await screen.findByTestId('alert-email-save'));
 
-    expect(await screen.findByTestId('alert-email-error')).toHaveTextContent(
-      'at least one recipient is required',
-    );
+    const failure = await screen.findByTestId('alert-email-action-error');
+    expect(failure).toHaveTextContent('at least one recipient is required');
+    expect(failure).toHaveTextContent('Add a recipient.');
+    expect(failure).toHaveTextContent('req-9');
+
+    await userEvent.type(screen.getByTestId('alert-email-host'), 'x');
+    expect(screen.queryByTestId('alert-email-action-error')).toBeNull();
   });
 
   it('is read-only for a viewer', async () => {

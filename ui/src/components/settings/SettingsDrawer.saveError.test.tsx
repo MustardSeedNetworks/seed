@@ -1,0 +1,112 @@
+/**
+ * A failed auto-save names its section: the server's message, next step and
+ * request id render beside it, stay while the inputs are unchanged, and go as
+ * soon as the operator edits the section again (UI-SEED-51).
+ */
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ProfileProvider } from '../../contexts/profileContext';
+import { RoleProvider } from '../../contexts/RoleContext';
+import { SETTINGS_RESPONSE } from '../../test/settingsResponse';
+import { SettingsDrawer } from './SettingsDrawer';
+
+const { ApiError } = await vi.importActual<typeof import('../../api/client')>('../../api/client');
+
+const SETTINGS_PATH = '/api/v1/security/devices/settings';
+
+const { mockApi, mockPut } = vi.hoisted(() => {
+  const put = vi.fn<(path: string, body: unknown) => Promise<unknown>>(() => Promise.resolve({}));
+  return {
+    mockPut: put,
+    mockApi: {
+      get: (path: string): Promise<unknown> =>
+        Promise.resolve(
+          path.includes('/users/me') ? { username: 'u', role: 'operator', isActive: true } : {},
+        ),
+      post: (): Promise<unknown> => Promise.resolve({}),
+      put: (path: string, body: unknown): Promise<unknown> => put(path, body),
+      patch: (): Promise<unknown> => Promise.resolve({}),
+      delete: (): Promise<unknown> => Promise.resolve({}),
+    },
+  };
+});
+vi.mock('../../api/client', () => ({ api: mockApi }));
+vi.mock('../../api', () => ({ api: mockApi }));
+vi.mock('../../contexts/LicenseContext', () => ({
+  useLicense: (): { status: { features: string[] } } => ({ status: { features: [] } }),
+}));
+
+async function tick(ms: number): Promise<void> {
+  await act(() => vi.advanceTimersByTimeAsync(ms));
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  mockPut.mockReset();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            url.endsWith(SETTINGS_PATH)
+              ? { timing: { rescanIntervalMs: 120_000 } }
+              : url.endsWith('/api/v1/settings')
+                ? SETTINGS_RESPONSE
+                : {},
+          ),
+          { status: 200 },
+        ),
+      ),
+    ),
+  );
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('SettingsDrawer save failures', () => {
+  it('shows the refused discovery save until the section is edited', async () => {
+    mockPut.mockRejectedValue(
+      new ApiError(422, { code: 'precondition', message: 'M', hint: 'H', requestId: 'R' }, null),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ProfileProvider>
+          <RoleProvider isAuthenticated={true}>
+            <SettingsDrawer
+              onManageProfiles={() => undefined}
+              isOpen={true}
+              onClose={(): void => undefined}
+              version="1.0.0"
+            />
+          </RoleProvider>
+        </ProfileProvider>
+      </QueryClientProvider>,
+    );
+    await tick(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
+    const section = within(screen.getByTestId('discovery-settings-section'));
+    fireEvent.click(section.getByRole('button', { name: /^Discovery/, expanded: false }));
+    await tick(0);
+
+    const rescan = screen.getByTestId('discovery-rescan-interval');
+    fireEvent.change(rescan, { target: { value: '7' } });
+    await tick(800);
+
+    const failure = screen.getByTestId('discovery-action-error');
+    expect(failure).toHaveTextContent('M');
+    expect(failure).toHaveTextContent('H');
+    expect(failure).toHaveTextContent('R');
+    await tick(5000);
+    expect(screen.getByTestId('discovery-action-error')).toBeInTheDocument();
+
+    fireEvent.change(rescan, { target: { value: '8' } });
+    expect(screen.queryByTestId('discovery-action-error')).toBeNull();
+  });
+});

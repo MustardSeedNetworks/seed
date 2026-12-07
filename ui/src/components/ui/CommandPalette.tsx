@@ -14,6 +14,7 @@ import { HelpCircle, Moon, Search, Settings as SettingsIcon, Sun } from 'lucide-
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'wouter';
+import { LogComponents, logger } from '../../lib/logger';
 import type { SidebarNavGroup } from '../../ui/Sidebar';
 
 export interface CommandPaletteAction {
@@ -128,7 +129,18 @@ export function CommandPalette({
                       handleSelect(() => {
                         const result = navigate(item.path) as void | Promise<void>;
                         if (result instanceof Promise) {
-                          result.catch(() => undefined);
+                          result.catch((err: unknown) => {
+                            // The palette has already closed; the page the
+                            // operator asked for just did not load.
+                            logger.error(
+                              LogComponents.UI,
+                              'Command palette navigation failed',
+                              err,
+                              {
+                                path: item.path,
+                              },
+                            );
+                          });
                         }
                       })
                     }

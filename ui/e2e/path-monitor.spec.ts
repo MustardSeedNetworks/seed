@@ -76,7 +76,7 @@ test.describe('Path monitor card', () => {
     expect(start.status()).toBe(422);
 
     await expect(page.getByTestId('path-monitor')).toHaveAttribute('data-phase', 'failed');
-    await expect(page.getByTestId('path-monitor-failed')).toBeVisible();
+    await expect(page.getByTestId('path-monitor-action-error')).toBeVisible();
     await expect(page.getByTestId('path-monitor-hops')).toHaveCount(0);
   });
 

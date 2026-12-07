@@ -36,7 +36,17 @@ const enrolled = { totpEnabled: true, webauthnEnabled: false, webauthnCredential
 const notEnrolled = { totpEnabled: false, webauthnEnabled: false, webauthnCredentialCount: 0 };
 
 function rejected(field: string): ApiError {
-  return new ApiError(400, { code: 'invalid_input', message: 'server copy', field }, undefined);
+  return new ApiError(
+    400,
+    {
+      code: 'invalid_input',
+      message: 'server copy',
+      field,
+      hint: 'Use the next code.',
+      requestId: 'REQ-M',
+    },
+    undefined,
+  );
 }
 
 async function submitDisable(password: string, code: string): Promise<void> {
@@ -102,13 +112,19 @@ describe('MfaCard TOTP disable', () => {
 
     await submitDisable('hunter2-long', '123456');
 
-    expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(screen.queryByText('server copy')).not.toBeInTheDocument();
+    const box = await screen.findByTestId('mfa-action-error');
+    expect(box).toHaveTextContent(message);
+    expect(box).toHaveTextContent('Use the next code.');
+    expect(box).toHaveTextContent('REQ-M');
+    expect(box).not.toHaveTextContent('server copy');
     // The form stays open for another try, with the spent code cleared, and the
     // status was not re-read: nothing changed on the server.
     expect(screen.getByTestId('mfa-disable-form')).toBeInTheDocument();
     expect(screen.getByTestId('mfa-disable-code')).toHaveValue('');
     expect(mockGet).toHaveBeenCalledTimes(1);
+    // Typing the password again changes what failed, so the reason goes.
+    await userEvent.type(screen.getByTestId('mfa-disable-password'), 'x');
+    expect(screen.queryByTestId('mfa-action-error')).not.toBeInTheDocument();
   });
 
   it('cancel closes the form and clears what was typed', async () => {

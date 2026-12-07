@@ -20,7 +20,11 @@
  * ```
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useState } from 'react';
+import { api } from '../api';
+import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 
 /** Log severity levels */
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
@@ -90,8 +94,8 @@ interface UseLogsReturn {
   setIsStreaming: (streaming: boolean) => void;
   /** Loading state */
   isLoading: boolean;
-  /** Error state */
-  error: string | null;
+  /** Why the logs could not be loaded. */
+  error: ActionErrorValue | null;
   /** Fetch logs from backend */
   fetchLogs: (limit?: number) => Promise<void>;
   /** Fetch log statistics */
@@ -169,7 +173,7 @@ export function useLogs(options: UseLogsOptions = {}): UseLogsReturn {
   const [stats, setStats] = useState<LogStats | null>(null);
   const [isStreaming, setIsStreaming] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
 
   /**
    * Add a single log entry to the state.
@@ -196,16 +200,13 @@ export function useLogs(options: UseLogsOptions = {}): UseLogsReturn {
     setIsLoading(true);
     setError(null);
 
-    await fetch(`/api/v1/reporting/logs/recent?limit=${limit}`)
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(`Failed to fetch logs: ${response.statusText}`);
-        }
-        const data = await response.json();
+    await api
+      .get<{ logs?: LogEntry[] }>(`/api/v1/reporting/logs/recent?limit=${limit}`)
+      .then((data) => {
         setAllLogs(data.logs || []);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to fetch logs');
+        setError(toApiError(err));
       });
     setIsLoading(false);
   };
@@ -214,16 +215,14 @@ export function useLogs(options: UseLogsOptions = {}): UseLogsReturn {
    * Fetch log statistics from the backend.
    */
   const fetchStats = async (): Promise<void> => {
-    await fetch('/api/v1/reporting/logs/stats')
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(`Failed to fetch stats: ${response.statusText}`);
-        }
-        setStats(await response.json());
-      })
-      .catch(() => {
-        // Silently fail to avoid infinite loops in logging system
-        // fixes #681 - removed console.error statement
+    await api
+      .get<LogStats>('/api/v1/reporting/logs/stats')
+      .then(setStats)
+      .catch((err: unknown) => {
+        // A poll the user did not start: log it, show the defaults.
+        logger.warn(LogComponents.SYSTEM, 'Failed to load log statistics', {
+          error: toApiError(err).message,
+        });
         setStats(DEFAULT_STATS);
       });
   };
@@ -253,8 +252,8 @@ export function useLogs(options: UseLogsOptions = {}): UseLogsReturn {
 
   // Fetch initial logs and stats on mount
   useEffect(() => {
-    fetchLogs().catch(() => undefined);
-    fetchStats().catch(() => undefined);
+    void fetchLogs();
+    void fetchStats();
   }, [fetchLogs, fetchStats]);
 
   // Refresh stats periodically

@@ -1,11 +1,15 @@
 import { Tooltip } from '../../../shared/Tooltip';
+
 /** Wireless interface selection, scanning and saved network configuration. */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
 import { useRole } from '../../../contexts/RoleContext';
+import { LogComponents, logger } from '../../../lib/logger';
+import type { ActionErrorValue } from '../../../shared/ActionError';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { FormField } from '../../../shared/FormField';
 import { Input } from '../../../shared/Input';
@@ -25,11 +29,13 @@ import type {
 } from '../../../types/generated/wifi-saved-networks-response';
 import type { ScannedNetwork, WiFiScanResponse } from '../../../types/generated/wifi-scan-response';
 import type { SaveStatus, WiFiSettings as WiFiSettingsType } from '../../../types/settings';
+import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { Wifi } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 
-/** The connection banner is red unless the action succeeded. */
-const failed = (text: string): { ok: boolean; text: string } => ({ ok: false, text });
+const logUnexpected = (err: unknown): void => {
+  logger.error(LogComponents.WIFI, 'Unexpected Wi-Fi settings failure', err);
+};
 
 interface WiFiSettingsProps {
   wifiSettings: WiFiSettingsType;
@@ -111,23 +117,21 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
   // State for network scanning and connection
   const [networks, setNetworks] = useState<ScannedNetwork[]>([]);
   const [scanning, setScanning] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<ActionErrorValue | null>(null);
   // connect / disconnect / forget all POST or DELETE against routes the
   // backend registers with minRole: op, so a viewer's click can only 403
   // (#1254). Disabled with a reason rather than hidden, matching the
   // API-tokens section beside it.
   const { canWrite } = useRole();
   const [connecting, setConnecting] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState<{
-    ok: boolean;
-    text: string;
-  } | null>(null);
+  const [connectionMessage, setConnectionMessage] = useState<string | null>(null);
   /** Shown on every Wi-Fi action a viewer cannot perform (#1254). */
   const readOnlyReason = t('wifi.readOnlyReason');
   const [selectedNetwork, setSelectedNetwork] = useState<ScannedNetwork | null>(null);
   const [password, setPassword] = useState('');
   const [savedNetworks, setSavedNetworks] = useState<SavedNetwork[]>([]);
   const [showPassword, setShowPassword] = useState(false);
+  const connectionAction = useApiActionError([selectedNetwork, password, savedNetworks]);
 
   // Scan for available networks
   const scanNetworks = async () => {
@@ -144,11 +148,14 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
           setNetworks(visibleNetworks);
         }
         if (response?.error) {
-          setScanError(response.error);
+          setScanError({
+            message: response.error,
+            ...(response.remediation ? { hint: response.remediation } : {}),
+          });
         }
       })
-      .catch(() => {
-        setScanError(t('errors:wifi.scanFailed'));
+      .catch((err: unknown) => {
+        setScanError(toApiError(err));
       });
     setScanning(false);
   };
@@ -162,8 +169,8 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
           setSavedNetworks(response.networks);
         }
       })
-      .catch(() => {
-        // Ignore errors for saved networks
+      .catch((err: unknown) => {
+        logger.error(LogComponents.WIFI, 'Failed to load saved Wi-Fi networks', err);
       });
   };
 
@@ -174,52 +181,48 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
     }
 
     setConnecting(true);
-    setConnectionStatus(null);
+    setConnectionMessage(null);
     const { ssid } = selectedNetwork;
-    await api
-      .post<ConnectionResult>('/api/v1/wifi/wifi/connect', { ssid, password })
-      .then((response) => {
-        if (!response?.success) {
-          setConnectionStatus(failed(response?.message || t('errors:network.connectionFailed')));
-          return;
-        }
-        setConnectionStatus({ ok: true, text: t('wifi.connectedTo', { ssid }) });
-        setSelectedNetwork(null);
-        setPassword('');
-        // Refresh saved networks
-        return loadSavedNetworks();
-      })
-      .catch(() => {
-        setConnectionStatus(failed(t('errors:network.connectionFailed')));
+    const result = await connectionAction.run(() =>
+      api.post<ConnectionResult>('/api/v1/wifi/wifi/connect', { ssid, password }),
+    );
+    if (result.ok && !result.value?.success) {
+      connectionAction.setError({
+        message: result.value?.message || t('errors:network.connectionFailed'),
       });
+    } else if (result.ok) {
+      setConnectionMessage(t('wifi.connectedTo', { ssid }));
+      setSelectedNetwork(null);
+      setPassword('');
+      await loadSavedNetworks();
+    }
     setConnecting(false);
   };
 
   // Disconnect from current network
   const disconnectNetwork = async () => {
     setConnecting(true);
-    await api
-      .post<ConnectionResult>('/api/v1/wifi/wifi/disconnect', {})
-      .then((response) => {
-        if (response?.success) {
-          setConnectionStatus({ ok: true, text: t('wifi.disconnected') });
-        } else {
-          setConnectionStatus(failed(response?.message || t('errors:wifi.disconnectFailed')));
-        }
-      })
-      .catch(() => {
-        setConnectionStatus(failed(t('errors:wifi.disconnectFailed')));
+    setConnectionMessage(null);
+    const result = await connectionAction.run(() =>
+      api.post<ConnectionResult>('/api/v1/wifi/wifi/disconnect', {}),
+    );
+    if (result.ok && !result.value?.success) {
+      connectionAction.setError({
+        message: result.value?.message || t('errors:wifi.disconnectFailed'),
       });
+    } else if (result.ok) {
+      setConnectionMessage(t('wifi.disconnected'));
+    }
     setConnecting(false);
   };
 
   // Forget a saved network
   const forgetNetwork = async (ssid: string) => {
-    try {
-      await api.delete(`/api/v1/wifi/wifi/forget?ssid=${encodeURIComponent(ssid)}`);
+    const result = await connectionAction.run(() =>
+      api.delete(`/api/v1/wifi/wifi/forget?ssid=${encodeURIComponent(ssid)}`),
+    );
+    if (result.ok) {
       await loadSavedNetworks();
-    } catch {
-      // Ignore errors
     }
   };
 
@@ -227,12 +230,12 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
   useEffect(() => {
     if (wifiSettings.isWireless) {
       // Initial load
-      loadSavedNetworks().catch(() => undefined);
-      scanNetworks().catch(() => undefined);
+      loadSavedNetworks().catch(logUnexpected);
+      scanNetworks().catch(logUnexpected);
 
       // Auto-refresh scan every 30 seconds
       const interval = setInterval(() => {
-        scanNetworks().catch(() => undefined);
+        scanNetworks().catch(logUnexpected);
       }, 30000);
 
       return (): void => clearInterval(interval);
@@ -347,7 +350,11 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                 </button>
               </div>
 
-              {scanError ? <p className="caption text-status-error mt-tight">{scanError}</p> : null}
+              <ApiActionError
+                error={scanError}
+                onRetry={scanNetworks}
+                data-testid="wifi-scan-action-error"
+              />
 
               {/* Loading state when no networks yet */}
               {networks.length === 0 && scanning && (
@@ -376,7 +383,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                       onClick={(): void => {
                         setSelectedNetwork(network);
                         setPassword('');
-                        setConnectionStatus(null);
+                        setConnectionMessage(null);
                       }}
                       className={cn(
                         'w-full text-left px-3 py-row',
@@ -443,7 +450,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                         className="pr-16"
                         onKeyDown={(e: React.KeyboardEvent): void => {
                           if (e.key === 'Enter' && password) {
-                            connectToNetwork().catch(() => undefined);
+                            connectToNetwork().catch(logUnexpected);
                           }
                         }}
                       />
@@ -482,16 +489,15 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
               ) : null}
 
               {/* Connection Status */}
-              {connectionStatus ? (
-                <p
-                  className={cn(
-                    'caption mt-inline',
-                    connectionStatus.ok ? statusColor.text.success : statusColor.text.error,
-                  )}
-                >
-                  {connectionStatus.text}
+              {connectionMessage ? (
+                <p className={cn('caption mt-inline', statusColor.text.success)}>
+                  {connectionMessage}
                 </p>
               ) : null}
+              <ApiActionError
+                error={connectionAction.error}
+                data-testid="wifi-connection-action-error"
+              />
             </div>
 
             {/* Current Connection / Disconnect */}
@@ -524,7 +530,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
               canWrite={canWrite}
               readOnlyReason={readOnlyReason}
               onForget={(ssid): void => {
-                forgetNetwork(ssid).catch(() => undefined);
+                forgetNetwork(ssid).catch(logUnexpected);
               }}
             />
           </>

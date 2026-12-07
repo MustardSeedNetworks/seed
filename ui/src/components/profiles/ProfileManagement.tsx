@@ -8,8 +8,10 @@ import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProfileContext } from '../../contexts/profileContext';
+import type { ActionErrorValue } from '../../shared/ActionError';
 import { cn, radius, spacing } from '../../styles/theme';
 import type { Profile, ProfileRequest } from '../../types/profile';
+import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { WriteGate } from '../ui/WriteGate';
 import { ProfileEditor } from './ProfileEditor';
 
@@ -41,6 +43,12 @@ export function ProfileManagement({ onClose }: ProfileManagementProps): React.Re
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  // One slot for the list's actions (clone, activate, export): they sit on
+  // different controls, so the error names itself rather than being reused
+  // by the next one; it stays until the profile set or the search changes.
+  const listAction = useApiActionError([profiles, searchQuery]);
+  const deleteAction = useApiActionError([deleteConfirm]);
+  const exportAction = useApiActionError([profiles]);
 
   // Filter profiles by search
   const query = searchQuery.toLowerCase();
@@ -63,37 +71,52 @@ export function ProfileManagement({ onClose }: ProfileManagementProps): React.Re
     setIsEditorOpen(true);
   };
 
-  const handleSave = async (data: ProfileRequest): Promise<void> => {
-    if (isCreating) {
-      const created = await createProfile(data);
-      if (created) {
-        setIsEditorOpen(false);
-      }
-    } else if (editingProfile) {
-      const updated = await updateProfile(editingProfile.id, data);
-      if (updated) {
-        setIsEditorOpen(false);
-      }
+  // The editor shows its own failure inline (ProfileEditor's onSave contract),
+  // so a failed save returns it rather than raising a second banner here.
+  const handleSave = async (data: ProfileRequest): Promise<ActionErrorValue | null> => {
+    const result = isCreating
+      ? await createProfile(data)
+      : editingProfile
+        ? await updateProfile(editingProfile.id, data)
+        : null;
+    if (result === null) {
+      return null;
     }
+    if (!result.ok) {
+      return result.error;
+    }
+    setIsEditorOpen(false);
+    return null;
   };
 
   const handleDelete = async (id: string): Promise<void> => {
-    const success = await deleteProfile(id);
-    if (success) {
+    const result = await deleteProfile(id);
+    if (result.ok) {
       setDeleteConfirm(null);
+    } else {
+      deleteAction.setError(result.error);
     }
   };
 
   const handleDuplicate = async (profile: Profile): Promise<void> => {
-    await duplicateProfile(profile.id);
+    const result = await duplicateProfile(profile.id);
+    if (!result.ok) {
+      listAction.setError(result.error);
+    }
   };
 
   const handleSetActive = async (id: string): Promise<void> => {
-    await switchProfile(id);
+    const result = await switchProfile(id);
+    if (!result.ok) {
+      listAction.setError(result.error);
+    }
   };
 
   const handleExport = async (): Promise<void> => {
-    await downloadProfiles();
+    const result = await downloadProfiles();
+    if (!result.ok) {
+      exportAction.setError(result.error);
+    }
   };
 
   return (
@@ -184,7 +207,19 @@ export function ProfileManagement({ onClose }: ProfileManagementProps): React.Re
           </div>
         </div>
 
-        {/* Error message */}
+        <ApiActionError
+          error={exportAction.error}
+          onRetry={(): void => void handleExport()}
+          className="mt-content"
+          data-testid="profile-export-action-error"
+        />
+        <ApiActionError
+          error={listAction.error}
+          className="mt-content"
+          data-testid="profile-action-error"
+        />
+
+        {/* Failure loading the list */}
         {error ? (
           <div
             className={cn(
@@ -257,12 +292,8 @@ export function ProfileManagement({ onClose }: ProfileManagementProps): React.Re
                   isActive={profile.id === activeProfile?.id}
                   onEdit={(): void => handleEdit(profile)}
                   onDelete={(): void => setDeleteConfirm(profile.id)}
-                  onDuplicate={(): void => {
-                    handleDuplicate(profile).catch(() => undefined);
-                  }}
-                  onSetActive={(): void => {
-                    handleSetActive(profile.id).catch(() => undefined);
-                  }}
+                  onDuplicate={(): void => void handleDuplicate(profile)}
+                  onSetActive={(): void => void handleSetActive(profile.id)}
                 />
               ))}
             </div>
@@ -283,15 +314,22 @@ export function ProfileManagement({ onClose }: ProfileManagementProps): React.Re
         <ConfirmDialog
           open
           title={t('profile.deleteConfirm')}
-          message={t('profile.deleteConfirmDesc', {
-            name: profiles.find((p) => p.id === deleteConfirm)?.name || '',
-          })}
+          message={
+            <>
+              {t('profile.deleteConfirmDesc', {
+                name: profiles.find((p) => p.id === deleteConfirm)?.name || '',
+              })}
+              <ApiActionError
+                error={deleteAction.error}
+                className="mt-content"
+                data-testid="profile-delete-action-error"
+              />
+            </>
+          }
           confirmLabel={t('common.delete')}
           cancelLabel={t('common.cancel')}
           closeLabel={t('common.close')}
-          onConfirm={(): void => {
-            handleDelete(deleteConfirm).catch(() => undefined);
-          }}
+          onConfirm={(): void => void handleDelete(deleteConfirm)}
           onCancel={(): void => setDeleteConfirm(null)}
           confirming={isLoading}
         />

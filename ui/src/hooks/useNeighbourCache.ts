@@ -7,10 +7,12 @@
  * MAC on the segment they are plugged into.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useState } from 'react';
 
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type {
   NeighbourCacheResponse,
   NeighbourEntry,
@@ -19,14 +21,14 @@ import type {
 interface NeighbourCache {
   entries: NeighbourEntry[];
   loading: boolean;
-  error: string | null;
+  error: ActionErrorValue | null;
   refresh: () => Promise<void>;
 }
 
 export function useNeighbourCache(): NeighbourCache {
   const [entries, setEntries] = useState<NeighbourEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
 
   const refresh = async (): Promise<void> => {
     setLoading(true);
@@ -37,15 +39,16 @@ export function useNeighbourCache(): NeighbourCache {
         setEntries(response?.entries ?? []);
       })
       .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : 'Failed to read the neighbour cache';
-        setError(message);
+        setError(toApiError(err));
         logger.error(LogComponents.DISCOVERY, 'Failed to read the neighbour cache', err);
       });
     setLoading(false);
   };
 
   useEffect(() => {
-    refresh().catch(() => undefined);
+    refresh().catch((err: unknown) => {
+      logger.error(LogComponents.NETWORK, 'Refresh failed unexpectedly', err);
+    });
   }, [refresh]);
 
   return { entries, loading, error, refresh };

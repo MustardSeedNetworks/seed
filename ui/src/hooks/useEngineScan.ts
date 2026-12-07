@@ -15,8 +15,11 @@
  * it is intentionally not surfaced here (see SEED_S4_FOLD_PLAN.md S3 fork).
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useRef, useState } from 'react';
+import { jobFailure } from '../lib/jobFailure';
 import { cancelJob, submitJob } from '../lib/jobsClient';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { EngineScanRequest } from '../types/generated/engine-scan-request';
 import type { JobResponse } from '../types/generated/job-response';
 import { useJobEvents } from './useJobEvents';
@@ -30,7 +33,8 @@ export interface EngineScanStatus {
   jobId: string;
   /** Cumulative progress, 0..100. */
   percentComplete: number;
-  error: string | null;
+  /** Why the scan failed to start, was refused, or ended failed. */
+  error: ActionErrorValue | null;
 }
 
 export interface UseEngineScanReturn {
@@ -95,7 +99,7 @@ function statusFromJob(job: JobResponse): EngineScanStatus {
     state: toScanState(job.state),
     jobId: job.id,
     percentComplete: pct(job.progress),
-    error: job.error ?? null,
+    error: job.state === 'failed' ? jobFailure(job) : null,
   };
 }
 
@@ -129,7 +133,7 @@ export function useEngineScan(): UseEngineScanReturn {
         state: 'failed',
         jobId: '',
         percentComplete: 0,
-        error: err instanceof Error ? err.message : 'Failed to start scan',
+        error: toApiError(err),
       });
       throw err;
     }
@@ -144,7 +148,7 @@ export function useEngineScan(): UseEngineScanReturn {
       await cancelJob(id);
       setStatus((prev) => ({ ...prev, state: 'canceled' }));
     } catch (err) {
-      const error = err instanceof Error ? err.message : 'Failed to cancel scan';
+      const error = toApiError(err);
       setStatus((prev) => ({ ...prev, error }));
       throw err;
     }

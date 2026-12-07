@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useRole } from '../../../contexts/RoleContext';
 import { type GuestAuditTarget, useGuestNetworkAudit } from '../../../hooks/useGuestNetworkAudit';
+import { LogComponents, logger } from '../../../lib/logger';
 import { Button } from '../../../shared/Button';
 import { Checkbox } from '../../../shared/Checkbox';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
@@ -25,6 +26,7 @@ import { FormField } from '../../../shared/FormField';
 import { Input } from '../../../shared/Input';
 import { Tooltip, type TooltipDescription } from '../../../shared/Tooltip';
 import { cn, layout, radius, spacing } from '../../../styles/theme';
+import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { Info, ShieldAlert } from '../../ui/Icons';
 
 /** The Info button that carries the read-only reason beside a disabled control. */
@@ -95,7 +97,8 @@ function isIPv4(value: string): boolean {
 export function GuestNetworkAuditSettings(): React.ReactElement {
   const { t } = useTranslation('settings');
   const { canWrite } = useRole();
-  const { settings, setSettings, saveSettings, loading, error } = useGuestNetworkAudit();
+  const { settings, setSettings, saveSettings, loading } = useGuestNetworkAudit();
+  const action = useApiActionError([settings]);
 
   const [newIp, setNewIp] = useState('');
   const [newLabel, setNewLabel] = useState('');
@@ -151,8 +154,11 @@ export function GuestNetworkAuditSettings(): React.ReactElement {
 
   const save = (): void => {
     setSaving(true);
-    saveSettings()
-      .catch(() => undefined)
+    action
+      .run(saveSettings)
+      .catch((err: unknown) => {
+        logger.error(LogComponents.CONFIG, 'Unexpected guest-audit save failure', err);
+      })
       .finally(() => setSaving(false));
   };
 
@@ -345,7 +351,7 @@ export function GuestNetworkAuditSettings(): React.ReactElement {
           </Tooltip>
         </div>
 
-        {error ? <p className="caption text-status-error">{error}</p> : null}
+        <ApiActionError error={action.error} data-testid="guest-audit-action-error" />
 
         <Tooltip text={readOnlyReason}>
           <Button

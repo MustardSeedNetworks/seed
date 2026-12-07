@@ -12,6 +12,7 @@
 
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/client';
 import type { NetworkDiscoveryData } from '../components/cards/NetworkDiscoveryCard';
 import { useDeviceScan } from './useDeviceScan';
 
@@ -53,8 +54,8 @@ const samplePrev: NetworkDiscoveryData = {
 
 describe('useDeviceScan error surfacing', () => {
   it.each([
-    ['a generic 500', new Error('boom'), true],
-    ['a network failure', new TypeError('Failed to fetch'), true],
+    ['a generic 500', new Error('boom'), 'Something went wrong in the interface.'],
+    ['a network failure', new TypeError('Failed to fetch'), 'Could not reach the server.'],
   ])(
     'sets scanError when the scan request fails with %s',
     async (_label, rejection, wantsError) => {
@@ -70,7 +71,7 @@ describe('useDeviceScan error surfacing', () => {
         await result.current.triggerDeviceScan();
       });
 
-      expect(result.current.scanError).toBe(wantsError);
+      expect(result.current.scanError?.message).toBe(wantsError);
 
       // The card must not keep showing "scanning" once the attempt has failed.
       const lastUpdater = setNetworkDiscovery.mock.calls.at(-1)?.[0] as (
@@ -93,7 +94,7 @@ describe('useDeviceScan error surfacing', () => {
       await result.current.triggerDeviceScan();
     });
 
-    expect(result.current.scanError).toBe(false);
+    expect(result.current.scanError).toBeNull();
 
     const lastUpdater = setNetworkDiscovery.mock.calls.at(-1)?.[0] as (
       prev: NetworkDiscoveryData | null,
@@ -113,7 +114,7 @@ describe('useDeviceScan error surfacing', () => {
     await act(async () => {
       await result.current.triggerDeviceScan();
     });
-    expect(result.current.scanError).toBe(true);
+    expect(result.current.scanError).not.toBeNull();
 
     mockPost.mockResolvedValueOnce(undefined);
     mockGet.mockResolvedValue({ scanning: false });
@@ -121,6 +122,53 @@ describe('useDeviceScan error surfacing', () => {
     await act(async () => {
       await result.current.triggerDeviceScan();
     });
-    expect(result.current.scanError).toBe(false);
+    expect(result.current.scanError).toBeNull();
+  });
+
+  it('carries the API error with its next step and request id', async () => {
+    mockPost.mockRejectedValueOnce(
+      new ApiError(422, { code: 'precondition', message: 'M', hint: 'H', requestId: 'R' }, null),
+    );
+    const { result } = renderHook(() =>
+      useDeviceScan({
+        fetchNetworkDiscovery: vi.fn().mockResolvedValue(undefined),
+        setNetworkDiscovery: vi.fn(),
+      }),
+    );
+
+    await act(async () => {
+      await result.current.triggerDeviceScan();
+    });
+
+    expect(result.current.scanError).toMatchObject({ message: 'M', hint: 'H', requestId: 'R' });
+  });
+
+  it('shows a background failure the status poll reports instead of finishing empty', async () => {
+    vi.useFakeTimers();
+    mockPost.mockResolvedValueOnce(undefined);
+    mockGet.mockResolvedValue({
+      scanning: false,
+      lastError: 'No usable interface.',
+      lastErrorCode: 'precondition',
+      lastErrorHint: 'Connect a cable.',
+    });
+    const { result } = renderHook(() =>
+      useDeviceScan({
+        fetchNetworkDiscovery: vi.fn().mockResolvedValue(undefined),
+        setNetworkDiscovery: vi.fn(),
+      }),
+    );
+
+    await act(async () => {
+      await result.current.triggerDeviceScan();
+      await vi.advanceTimersByTimeAsync(1100);
+    });
+    vi.useRealTimers();
+
+    expect(result.current.scanError).toEqual({
+      message: 'No usable interface.',
+      hint: 'Connect a cable.',
+      code: 'precondition',
+    });
   });
 });

@@ -21,6 +21,7 @@
 
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { LogComponents, logger } from '../lib/logger';
 
 export function useDebouncedAutoSave<T>(
   setValue: React.Dispatch<React.SetStateAction<T>>,
@@ -44,7 +45,10 @@ export function useDebouncedAutoSave<T>(
       }
       const result = saveFn();
       if (result && typeof (result as Promise<void>).catch === 'function') {
-        (result as Promise<void>).catch(() => undefined);
+        (result as Promise<void>).catch((err: unknown) => {
+          // The saveFn shows its own failure inline; this only catches a bug in it.
+          logger.error(LogComponents.CONFIG, 'Auto-save threw', err);
+        });
       }
     }, delay);
     return (): void => clearTimeout(timer);

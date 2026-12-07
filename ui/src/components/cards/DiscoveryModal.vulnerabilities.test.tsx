@@ -46,6 +46,8 @@ vi.mock('../../hooks/useVulnerabilities', () => ({
   useVulnerabilities: () => ({
     fetchDeviceVulnerabilities,
     triggerScan: vi.fn().mockResolvedValue(undefined),
+    isScanning: false,
+    scanError: null,
   }),
 }));
 

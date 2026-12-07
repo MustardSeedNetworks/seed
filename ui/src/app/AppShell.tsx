@@ -19,6 +19,7 @@ import { DaemonBanner } from '../components/app/DaemonBanner';
 import { useInterfaceSlot } from '../components/app/useInterfaceSlot';
 import { CommandPalette } from '../components/ui/CommandPalette';
 import { Fab } from '../components/ui/Fab';
+import { InterfaceNotice } from '../components/ui/InterfaceNotice';
 import { AppContext, type AppContextValue } from '../contexts/AppContext';
 import { useBuildVersion } from '../hooks/useBuildVersion';
 import { useConnectionStatus } from '../hooks/useConnectionStatus';
@@ -85,6 +86,8 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
     interfaces,
     hasWifiInterface,
     changeInterface,
+    interfaceWarning,
+    interfaceError,
     switchToInterfaceType,
     toggleTheme,
     isDark,
@@ -211,6 +214,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
             <ConnectionNotice status={sseStatus} onReconnect={reconnect} />
           )}
           <CapabilityWarnings capabilities={capabilities} />
+          <InterfaceNotice warning={interfaceWarning} error={interfaceError} />
           {logoutFailed ? (
             <div
               role="alert"

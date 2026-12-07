@@ -1,4 +1,5 @@
 import { Tooltip } from '../../../shared/Tooltip';
+import { ApiActionError } from '../../ui/ApiActionError';
 import { Info } from '../../ui/Icons';
 /**
  * AlertDeliverySettings Component
@@ -21,12 +22,17 @@ import { Info } from '../../ui/Icons';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { useAlertWebhookSettings } from '../../../hooks/useAlertWebhookSettings';
+import { LogComponents, logger } from '../../../lib/logger';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { FormField } from '../../../shared/FormField';
 import { Input } from '../../../shared/Input';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
 import { Bell } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
+
+const logUnexpected = (err: unknown): void => {
+  logger.error(LogComponents.CONFIG, 'Unexpected alert settings failure', err);
+};
 
 export function AlertDeliverySettings() {
   const { webhook, setWebhook, status, error, saveWebhook } = useAlertWebhookSettings();
@@ -139,11 +145,7 @@ export function AlertDeliverySettings() {
           )}
         </FormField>
 
-        {error === '' ? null : (
-          <p data-testid="alert-webhook-error" className="body-small text-status-error">
-            {error}
-          </p>
-        )}
+        <ApiActionError error={error} data-testid="alert-webhook-action-error" />
 
         <div className={layout.inline.default}>
           <Tooltip text={readOnlyReason}>
@@ -152,7 +154,7 @@ export function AlertDeliverySettings() {
               data-testid="alert-webhook-save"
               disabled={!canWrite || status === 'saving'}
               onClick={(): void => {
-                saveWebhook().catch(() => undefined);
+                saveWebhook().catch(logUnexpected);
               }}
               className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
             >

@@ -38,6 +38,7 @@ import { Card, type CardStatus } from '../../shared/Card';
 import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
 import { RadioGroup } from '../../shared/RadioGroup';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Gauge } from '../ui/Icons';
 import { DscpCheckResult, verdictOf } from './DscpCheckResult';
 
@@ -177,17 +178,7 @@ export function DscpCheckCard({
         )}
 
         {licensed && state.phase === 'failed' ? (
-          <Alert tone="error" size="sm" data-testid="dscp-check-failed">
-            <p className="font-medium">{t('dscpCheck.failed')}</p>
-            {state.error ? (
-              <p
-                className="mt-1 break-words font-mono text-text-secondary"
-                data-testid="dscp-check-error-detail"
-              >
-                {state.error}
-              </p>
-            ) : null}
-          </Alert>
+          <ApiActionError error={state.error} data-testid="dscp-check-action-error" />
         ) : null}
 
         {licensed && result !== null ? <DscpCheckResult result={result} /> : null}

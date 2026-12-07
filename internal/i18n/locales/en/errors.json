@@ -61,7 +61,6 @@
     "invalidConfig": "The network configuration cannot work as requested.",
     "neighbourCacheFailed": "Failed to read the neighbour cache.",
     "driverStatsFailed": "Failed to read the interface driver statistics.",
-    "ipFailed": "Error applying IP settings",
     "serviceNotAvailableHint": "The service log from startup names why the network manager did not start; fix it, then restart the service.",
     "invalidModeHint": "Set `mode` to `dhcp` or `static` and send the request again.",
     "interfaceNotFoundHint": "Pick an interface this host has (`ip -br link` on Linux, `ifconfig -l` on macOS, `Get-NetAdapter` on Windows); it may have been unplugged or renamed.",
@@ -198,7 +197,6 @@
   "wifi": {
     "notWireless": "Current interface is not a wireless adapter",
     "notConnected": "Not connected to a wireless network",
-    "scanFailed": "Failed to scan networks",
     "disconnectFailed": "Disconnect failed",
     "discoveryScanFailed": "The Wi-Fi discovery scan could not be completed."
   },
@@ -299,7 +297,6 @@
   "vulnerability": {
     "invalidApiKey": "Invalid API key",
     "keyAndClear": "Send a new NVD API key or clear the stored one, not both",
-    "validateFailed": "Failed to validate API key",
     "invalidIp": "That is not an IP address.",
     "missingIpParam": "The ip query parameter is required",
     "scannerNotEnabled": "Vulnerability scanning is not running: the scanner did not start with the service.",

@@ -36,9 +36,12 @@
  * ```
  */
 
+import type { AuthFailure } from '@mustardseednetworks/auth-ui/contracts';
+import { responseToApiError, toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useRef, useState } from 'react';
-import { beginSession, clearCSRFToken } from '../api';
+import { ApiError, beginSession, clearCSRFToken } from '../api';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { LoginResponse } from '../types/generated/login-response';
 
 /** Internal authentication state */
@@ -50,7 +53,12 @@ import type { LoginResponse } from '../types/generated/login-response';
 export type LoginOutcome =
   | { status: 'ok' }
   | { status: 'mfa-required'; mfaToken: string; username: string }
-  | { status: 'error' };
+  | { status: 'error'; error: ActionErrorValue; reason: AuthFailure['reason'] };
+
+/** SecondFactorOutcome is LoginOutcome without the "needs another step" case. */
+export type SecondFactorOutcome =
+  | { status: 'ok' }
+  | { status: 'error'; error: ActionErrorValue; reason: AuthFailure['reason'] };
 
 interface AuthState {
   isAuthenticated: boolean;
@@ -76,7 +84,7 @@ interface UseAuthReturn {
    * completeSecondFactor finishes a login that returned mfaRequired, exchanging
    * the one-time mfaToken and a TOTP code for a real session.
    */
-  completeSecondFactor: (mfaToken: string, code: string) => Promise<boolean>;
+  completeSecondFactor: (mfaToken: string, code: string) => Promise<SecondFactorOutcome>;
   /**
    * Logout. The session is shown as signed out only after the server revoked
    * it; when it cannot be confirmed, the session stays and logoutFailed is set.
@@ -90,8 +98,8 @@ interface UseAuthReturn {
   refreshToken: () => Promise<string | null>;
   /** True while login request is in progress */
   isLoading: boolean;
-  /** Error message from failed login attempt */
-  error: string | null;
+  /** Why the session ended (expiry); a failed sign-in is reported by its outcome. */
+  error: ActionErrorValue | null;
   /** Clear the login error */
   clearError: () => void;
   /** Set connected state */
@@ -126,13 +134,13 @@ const LOGIN_TIMEOUT_MS = 15_000;
 
 /**
  * postAuth sends one credential exchange and returns the parsed response.
- * A non-2xx answer rejects with `failure`, the sentence the form shows.
+ * A non-2xx answer rejects with an ApiError built from the server's own body,
+ * so a lockout, a 500 and a wrong password stay distinguishable.
  */
 async function postAuth(
   path: string,
   body: Record<string, string>,
   signal: AbortSignal,
-  failure: string,
 ): Promise<LoginResponse> {
   const response = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
@@ -146,19 +154,51 @@ async function postAuth(
     signal,
   });
   if (!response.ok) {
-    throw new Error(failure);
+    const error = await responseToApiError(response);
+    throw new ApiError(response.status, error, null);
   }
   return response.json() as Promise<LoginResponse>;
 }
 
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback;
+/**
+ * The AuthFailure reason foundation's auth-ui names for a server code. Anything
+ * the server could not answer (unavailable, internal, unreachable, network)
+ * is "unavailable": the credentials were never judged.
+ */
+export function authFailureReason(code: string): AuthFailure['reason'] {
+  switch (code) {
+    case 'unauthenticated':
+    case 'permission_denied':
+    case 'invalid_input':
+      return 'invalid-credentials';
+    case 'rate_limited':
+      return 'rate-limited';
+    default:
+      return 'unavailable';
+  }
 }
 
-function loginFailureMessage(err: unknown, deadline: AbortSignal): string {
-  return deadline.aborted
-    ? 'The server did not respond. Check the connection and try again.'
-    : errorText(err, 'Login failed');
+interface Failure {
+  status: 'error';
+  error: ActionErrorValue;
+  reason: AuthFailure['reason'];
+}
+
+/** What a rejected credential exchange reads as; the deadline outranks the thrown error. */
+function authFailure(err: unknown, deadline: AbortSignal): Failure {
+  if (deadline.aborted) {
+    return {
+      status: 'error',
+      reason: 'unavailable',
+      error: {
+        code: 'unavailable',
+        message: 'The server did not respond.',
+        hint: 'Check the connection and that the service is running, then try again.',
+      },
+    };
+  }
+  const error = toApiError(err);
+  return { status: 'error', reason: authFailureReason(error.code), error };
 }
 
 /**
@@ -177,7 +217,7 @@ export function useAuth(): UseAuthReturn {
     username: null,
   });
   const [isLoading, setIsLoading] = useState(true); // Start as loading while checking session
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [connected, setConnected] = useState(false);
   const pollingIntervalRef = useRef<number | null>(null);
@@ -208,7 +248,7 @@ export function useAuth(): UseAuthReturn {
       username: null,
     });
     setConnected(false);
-    setError(message);
+    setError({ message });
 
     logger.warn(LogComponents.AUTH, 'Session expired', { message });
   };
@@ -305,21 +345,15 @@ export function useAuth(): UseAuthReturn {
 
     let data: LoginResponse;
     try {
-      data = await postAuth(
-        '/api/v1/auth/login',
-        { username, password },
-        deadline,
-        'Invalid credentials',
-      );
+      data = await postAuth('/api/v1/auth/login', { username, password }, deadline);
     } catch (err) {
-      setError(loginFailureMessage(err, deadline));
       // fixes #678 - added structured error logging for login failures
       logger.error(LogComponents.AUTH, 'Login failed', err, {
         endpoint: '/api/v1/auth/login',
         username,
       });
       setIsLoading(false);
-      return { status: 'error' };
+      return authFailure(err, deadline);
     }
     setIsLoading(false);
 
@@ -329,8 +363,15 @@ export function useAuth(): UseAuthReturn {
     // and the account looked bricked (#2391).
     if (data.mfaRequired === true) {
       if (!data.mfaToken) {
-        setError('The server asked for a second factor but issued no token to complete it.');
-        return { status: 'error' };
+        return {
+          status: 'error',
+          reason: 'unavailable',
+          error: {
+            code: 'internal',
+            message: 'The server asked for a second factor but issued no token to complete it.',
+            hint: 'Try signing in again. If it keeps happening, report it with the request ID from the service log.',
+          },
+        };
       }
       logger.info(LogComponents.AUTH, 'Login requires a second factor', { username });
       return { status: 'mfa-required', mfaToken: data.mfaToken, username };
@@ -356,39 +397,36 @@ export function useAuth(): UseAuthReturn {
     return { status: 'ok' };
   };
 
-  const completeSecondFactor = async (mfaToken: string, code: string): Promise<boolean> => {
+  const completeSecondFactor = async (
+    mfaToken: string,
+    code: string,
+  ): Promise<SecondFactorOutcome> => {
     setIsLoading(true);
     setError(null);
 
+    const deadline = AbortSignal.timeout(LOGIN_TIMEOUT_MS);
     let data: LoginResponse;
     try {
-      data = await postAuth(
-        '/api/v1/auth/login/totp',
-        { mfaToken, code },
-        AbortSignal.timeout(LOGIN_TIMEOUT_MS),
-        'Invalid verification code',
-      );
+      data = await postAuth('/api/v1/auth/login/totp', { mfaToken, code }, deadline);
     } catch (err) {
-      setError(errorText(err, 'Verification failed'));
       logger.error(LogComponents.AUTH, 'Second factor failed', err, {
         endpoint: '/api/v1/auth/login/totp',
       });
       setIsLoading(false);
-      return false;
+      return authFailure(err, deadline);
     }
     setIsLoading(false);
 
     if (!data.token) {
-      setError('Invalid verification code');
-      logger.error(
-        LogComponents.AUTH,
-        'Second factor failed',
-        new Error('Invalid verification code'),
-        {
-          endpoint: '/api/v1/auth/login/totp',
-        },
-      );
-      return false;
+      const rejected: ActionErrorValue = {
+        code: 'unauthenticated',
+        message: 'The verification code was not accepted.',
+        hint: 'Enter the current code from your authenticator app.',
+      };
+      logger.error(LogComponents.AUTH, 'Second factor failed', new Error(rejected.message), {
+        endpoint: '/api/v1/auth/login/totp',
+      });
+      return { status: 'error', reason: 'invalid-credentials', error: rejected };
     }
 
     beginSession();
@@ -396,7 +434,7 @@ export function useAuth(): UseAuthReturn {
     setConnected(true);
     logger.info(LogComponents.AUTH, 'Second factor accepted');
 
-    return true;
+    return { status: 'ok' };
   };
 
   const logout = async (): Promise<void> => {

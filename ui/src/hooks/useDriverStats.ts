@@ -6,17 +6,19 @@
  * explanation rather than an empty table.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useState } from 'react';
 
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { CuratedCounter, DriverStatsResponse } from '../types/generated/driver-stats-response';
 
 interface DriverStats {
   counters: CuratedCounter[];
   total: number;
   loading: boolean;
-  error: string | null;
+  error: ActionErrorValue | null;
   refresh: () => Promise<void>;
 }
 
@@ -24,7 +26,7 @@ export function useDriverStats(interfaceName?: string): DriverStats {
   const [counters, setCounters] = useState<CuratedCounter[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
 
   const refresh = async (): Promise<void> => {
     setLoading(true);
@@ -37,15 +39,16 @@ export function useDriverStats(interfaceName?: string): DriverStats {
         setTotal(stats?.total ?? 0);
       })
       .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : 'Failed to read driver statistics';
-        setError(message);
+        setError(toApiError(err));
         logger.error(LogComponents.NETWORK, 'Failed to read driver statistics', err);
       });
     setLoading(false);
   };
 
   useEffect(() => {
-    refresh().catch(() => undefined);
+    refresh().catch((err: unknown) => {
+      logger.error(LogComponents.NETWORK, 'Refresh failed unexpectedly', err);
+    });
   }, [refresh]);
 
   return { counters, total, loading, error, refresh };

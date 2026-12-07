@@ -25,6 +25,7 @@ import type {
   ChannelNetwork,
   WiFiChannelGraphResponse,
 } from '../../types/generated/wifi-channel-graph-response';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Wifi } from '../ui/Icons';
 import { SimpleBaseCard } from './BaseCard';
 
@@ -438,12 +439,13 @@ export function WifiChannelGraph({
           </div>
         </>
       ) : (
-        <div data-testid="wifi-scan-error" className={spacing.stack.sm}>
-          <CardValue value={data?.error || tc('status.unavailable')} size="md" status="error" />
-          {data?.remediation ? (
-            <p className="body-small text-text-muted">{tr('wifi.detailsWithheld.remediation')}</p>
-          ) : null}
-        </div>
+        <ApiActionError
+          error={{
+            message: data?.error || tc('status.unavailable'),
+            ...(data?.remediation ? { hint: data.remediation } : {}),
+          }}
+          data-testid="wifi-scan-error"
+        />
       )}
     </SimpleBaseCard>
   );

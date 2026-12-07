@@ -16,16 +16,9 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLifecycleFeed } from '../../hooks/useLifecycleFeed';
 import { LogComponents, logger } from '../../lib/logger';
-import {
-  button,
-  card,
-  cn,
-  layout,
-  radius,
-  spacing,
-  status as statusColor,
-} from '../../styles/theme';
+import { button, card, cn, layout, spacing } from '../../styles/theme';
 import { EoxFeedFields } from '../settings/sections/EoxFeedFields';
+import { ApiActionError } from '../ui/ApiActionError';
 
 interface FirstRunEoxStepProps {
   /** Leaves setup — called once the admin has answered or skipped. */
@@ -35,7 +28,7 @@ interface FirstRunEoxStepProps {
 export function FirstRunEoxStep({ onDone }: FirstRunEoxStepProps): React.JSX.Element {
   const { t } = useTranslation('setup');
   const { t: tSettings } = useTranslation('settings');
-  const { stored, draft, setDraft, status, error, save } = useLifecycleFeed();
+  const { stored, draft, setDraft, status, error, failure, save } = useLifecycleFeed();
   const loadFailed = stored === null && error !== '';
 
   useEffect((): void => {
@@ -75,21 +68,7 @@ export function FirstRunEoxStep({ onDone }: FirstRunEoxStepProps): React.JSX.Ele
 
           <EoxFeedFields stored={stored} draft={draft} setDraft={setDraft} />
 
-          {status === 'error' ? (
-            <div
-              role="alert"
-              aria-live="assertive"
-              data-testid="setup-eox-error"
-              className={cn(
-                'pad-sm bg-status-error/10 border border-status-error/20',
-                radius.md,
-                statusColor.text.error,
-                'body-small',
-              )}
-            >
-              {t('eox.errors.saveFailed', { reason: error })}
-            </div>
-          ) : null}
+          <ApiActionError error={failure} data-testid="setup-eox-action-error" />
 
           <div className="stack-sm">
             <button

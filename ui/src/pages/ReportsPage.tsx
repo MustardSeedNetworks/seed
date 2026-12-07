@@ -20,7 +20,8 @@ import { CardGrid } from '../ui/CardGrid';
  */
 function ReportsCardContainer() {
   const { canWrite } = useRole();
-  const { reports, loading, error, generating, generate, remove } = useReports();
+  const { reports, loading, error, actionError, generating, refresh, generate, remove } =
+    useReports();
 
   // ReportsCard already documents that an absent handler means the action is
   // unavailable; nothing implemented it. POST /reports/generate and
@@ -31,6 +32,8 @@ function ReportsCardContainer() {
       reports={reports}
       loading={loading}
       error={error}
+      actionError={actionError}
+      onRetryLoad={(): void => void refresh()}
       generating={generating}
       onGenerate={canWrite ? (): void => void generate('executive', 'pdf') : undefined}
       onDelete={canWrite ? (id): void => void remove(id) : undefined}

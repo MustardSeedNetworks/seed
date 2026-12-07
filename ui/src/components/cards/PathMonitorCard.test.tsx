@@ -11,6 +11,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
 
 import type { PathMonitorUpdate } from '../../hooks/usePathMonitor';
 import i18n from '../../i18n';
@@ -221,13 +222,24 @@ describe('PathMonitorCard', () => {
 
   it('reports a refused start with the reason', async () => {
     renderCard();
-    jobs.submitJob.mockRejectedValue(new Error('job runner at capacity'));
+    jobs.submitJob.mockRejectedValue(
+      new ApiError(
+        503,
+        {
+          code: 'unavailable',
+          message: 'job runner at capacity',
+          hint: 'Try again shortly.',
+          requestId: 'R-start',
+        },
+        null,
+      ),
+    );
     await userEvent.click(screen.getByTestId('path-monitor-start'));
 
-    expect(await screen.findByTestId('path-monitor-failed')).toBeInTheDocument();
-    expect(screen.getByTestId('path-monitor-error-detail')).toHaveTextContent(
-      'job runner at capacity',
-    );
+    const error = await screen.findByTestId('path-monitor-action-error');
+    expect(error).toHaveTextContent('job runner at capacity');
+    expect(error).toHaveTextContent('Try again shortly.');
+    expect(error).toHaveTextContent('R-start');
     expect(screen.getByTestId('path-monitor-start')).toBeEnabled();
   });
 

@@ -21,6 +21,7 @@ import {
   type ScheduleFrequency,
   scheduleTime,
 } from '../../hooks/useReportSchedules';
+import type { ActionErrorValue } from '../../shared/ActionError';
 import { Button } from '../../shared/Button';
 import { Card, CardDivider, CardRow } from '../../shared/Card';
 import { Checkbox } from '../../shared/Checkbox';
@@ -29,13 +30,14 @@ import { Input } from '../../shared/Input';
 import { Select } from '../../shared/Select';
 import { cn, spacing } from '../../styles/theme';
 import type { ReportScheduleInfo } from '../../types/generated/report-schedule-info';
+import { ApiActionError } from '../ui/ApiActionError';
 
 export interface ScheduledReportsCardProps {
   schedules: ReportScheduleInfo[];
   loading?: boolean;
-  error?: string | null;
-  /** Undefined for a viewer: schedules are operator-gated. Resolves to the refusal reason. */
-  onSave?: (id: string | null, draft: ScheduleDraft) => Promise<string | null>;
+  error?: ActionErrorValue | null;
+  /** Undefined for a viewer: schedules are operator-gated. Resolves to the refusal. */
+  onSave?: (id: string | null, draft: ScheduleDraft) => Promise<ActionErrorValue | null>;
   onDelete?: (id: string) => void;
 }
 
@@ -53,7 +55,7 @@ function weekdayName(day: number, locale: string): string {
 function cardStatus(
   schedules: ReportScheduleInfo[],
   loading: boolean,
-  error: string | null,
+  error: ActionErrorValue | null,
 ): CardStatus {
   if (loading) {
     return 'loading';
@@ -66,27 +68,27 @@ function cardStatus(
 
 interface EditorProps {
   initial: ScheduleDraft;
-  onSave: (draft: ScheduleDraft) => Promise<string | null>;
+  onSave: (draft: ScheduleDraft) => Promise<ActionErrorValue | null>;
   onCancel: () => void;
 }
 
 function ScheduleEditor({ initial, onSave, onCancel }: EditorProps): JSX.Element {
   const { t, i18n } = useTranslation('cards');
   const [draft, setDraft] = useState(initial);
-  const [reason, setReason] = useState('');
+  const [refusal, setRefusal] = useState<ActionErrorValue | null>(null);
   const [saving, setSaving] = useState(false);
 
   const edit = (patch: Partial<ScheduleDraft>): void => {
     setDraft((current) => ({ ...current, ...patch }));
+    setRefusal(null);
   };
 
   const submit = async (): Promise<void> => {
     setSaving(true);
+    setRefusal(null);
     const refused = await onSave(draft);
     setSaving(false);
-    if (refused !== null) {
-      setReason(refused);
-    }
+    setRefusal(refused);
   };
 
   return (
@@ -227,11 +229,11 @@ function ScheduleEditor({ initial, onSave, onCancel }: EditorProps): JSX.Element
         onChange={(enabled): void => edit({ enabled })}
       />
 
-      {reason === '' ? null : (
-        <p data-testid="schedule-error" className="body-small text-status-error">
-          {reason}
-        </p>
-      )}
+      <ApiActionError
+        error={refusal}
+        onRetry={(): void => void submit()}
+        data-testid="schedule-error"
+      />
 
       <div className="flex gap-compact">
         <Button
@@ -240,9 +242,7 @@ function ScheduleEditor({ initial, onSave, onCancel }: EditorProps): JSX.Element
           loading={saving}
           // Nothing to send without a name, or an hour once the time is cleared.
           disabled={draft.name.trim() === '' || draft.time === ''}
-          onClick={(): void => {
-            submit().catch(() => undefined);
-          }}
+          onClick={(): void => void submit()}
           data-testid="schedule-save"
         >
           {t('reportSchedules.save')}
@@ -321,7 +321,7 @@ export function ScheduledReportsCard({
       }
     >
       <p className="caption text-text-muted">{t('reportSchedules.description')}</p>
-      {error ? <p className="text-status-error text-sm">{error}</p> : null}
+      <ApiActionError error={error} data-testid="schedules-error" />
 
       {editing?.id === null ? editor : null}
 

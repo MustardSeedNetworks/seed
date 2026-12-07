@@ -27,6 +27,12 @@ import type {
   WiFiSettings as WiFiSettingsType,
 } from '../types/settings';
 
+// Loading on open is a background refresh the user did not start; a failed
+// section keeps its defaults, and the cause goes to the structured log.
+const logLoadFailure = (section: string) => (err: unknown) => {
+  logger.error(LogComponents.CONFIG, `Failed to load ${section} on open`, err);
+};
+
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
 
 interface UseSettingsDrawerLoadersArgs {
@@ -321,16 +327,16 @@ export function useSettingsDrawerLoaders({
     if (!isOpen) {
       return;
     }
-    fetchThresholds().catch(() => undefined);
-    fetchIpSettings().catch(() => undefined);
-    fetchTestsSettings().catch(() => undefined);
-    fetchWifiSettings().catch(() => undefined);
-    fetchNetworkDiscoverySettings().catch(() => undefined);
-    fetchSnmpSettings().catch(() => undefined);
-    fetchVulnSettings().catch(() => undefined);
-    fetchLinkSettings().catch(() => undefined);
-    fetchCableTestSettings().catch(() => undefined);
-    fetchSubnets().catch(() => undefined);
+    fetchThresholds().catch(logLoadFailure('Thresholds'));
+    fetchIpSettings().catch(logLoadFailure('IpSettings'));
+    fetchTestsSettings().catch(logLoadFailure('TestsSettings'));
+    fetchWifiSettings().catch(logLoadFailure('WifiSettings'));
+    fetchNetworkDiscoverySettings().catch(logLoadFailure('NetworkDiscoverySettings'));
+    fetchSnmpSettings().catch(logLoadFailure('SnmpSettings'));
+    fetchVulnSettings().catch(logLoadFailure('VulnSettings'));
+    fetchLinkSettings().catch(logLoadFailure('LinkSettings'));
+    fetchCableTestSettings().catch(logLoadFailure('CableTestSettings'));
+    fetchSubnets().catch(logLoadFailure('Subnets'));
   }, [
     isOpen,
     fetchThresholds,
