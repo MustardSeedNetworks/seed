@@ -201,10 +201,7 @@ if ($TrustCertificate) {
     for ($i = 0; $i -lt 30 -and -not (Test-Path -LiteralPath $Cert); $i++) {
         Start-Sleep -Seconds 1
     }
-    # The installer knows the file it just created, so it names it: a
-    # discovered candidate is held to an ownership check the SYSTEM-only
-    # service key cannot pass from an administrator's console (foundation#324).
-    & $InstalledBinary install-ca --cert $Cert
+    & $InstalledBinary install-ca
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "Seed's certificate was not trusted. Trust it later from an elevated prompt with: seed install-ca"
     }

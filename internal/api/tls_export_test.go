@@ -36,7 +36,7 @@ func EnsureSelfSignedCert() (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	if _, err = httpserver.EnsureCertificate(nil, absCert, absKey, selfSignedCertOptions()); err != nil {
+	if _, err = httpserver.EnsureCertificate(nil, absCert, absKey, SelfSignedCertOptions()); err != nil {
 		return "", "", err
 	}
 	return certFile, keyFile, nil

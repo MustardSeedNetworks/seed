@@ -8,6 +8,8 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
 	"github.com/spf13/cobra"
+
+	api "github.com/MustardSeedNetworks/seed/internal/api"
 )
 
 // installCACommandName is the cobra subcommand name, shared by registration
@@ -94,15 +96,26 @@ func parseInstallCAFlags(cmd *cobra.Command) (installCAFlags, error) {
 }
 
 // caOptions is seed's policy for foundation's install-ca: the shared
-// certificate locator, the command that makes the service generate its
-// certificate, and the port the verification command names.
+// certificate locator, exactly the certificate the listener generates (so
+// install-ca trusts nothing else), the record of what it trusted (so
+// uninstall removes only that), the command that makes the service generate
+// it, and the port the verification command names.
 func caOptions(certFile string) truststore.CAOptions {
 	return truststore.CAOptions{
 		Product:   "seed",
 		Locator:   certLocator(certFile),
 		StartHint: serviceStartHint(runtime.GOOS),
 		Port:      defaultHTTPSPort,
+		Cert:      api.SelfSignedCertOptions(),
+		Record:    trustRecord(),
 	}
+}
+
+// trustRecord is where install-ca remembers the certificate it trusted: a
+// root-only directory, never beside the certificate, so uninstall removes
+// what was trusted even after the daemon has replaced its pair.
+func trustRecord() truststore.Record {
+	return truststore.Record{Dir: truststore.RecordDir(serviceDirNames())}
 }
 
 // defaultHTTPSPort is the port the verification command names; the daemon
