@@ -110,7 +110,7 @@
         "useArrayFind": "error"
       },
       "nursery": {
-        "useAwaitThenable": "off",
+        "useAwaitThenable": "error",
         "useExhaustiveSwitchCases": "error",
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
