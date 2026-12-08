@@ -56,11 +56,15 @@ plain-HTTP listener, so clients must use the https:// scheme.`,
   seed serve --config /etc/seed/seed.json
 
   # Start behind a trusted reverse proxy (CIDR list)
-  seed serve --trusted-proxies 10.0.0.0/8,192.168.1.0/24`,
+  seed serve --trusted-proxies 10.0.0.0/8,192.168.1.0/24
+
+  # Keep the certificate in a directory of your own (test and demo runs)
+  seed serve --cert-dir ./run/certs`,
 		Run: func(cmd *cobra.Command, args []string) {
 			runServe(cmd, args, state)
 		},
 	}
+	serveCmd.Flags().StringVar(&state.certDir, "cert-dir", "", certDirUsage)
 	state.rootCmd.AddCommand(serveCmd)
 }
 
@@ -68,7 +72,9 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) {
 	// Resolve config path using paths package
 	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto)
 
-	certDir, certErr := daemonCertDir(certLocator(""), runtime.GOOS)
+	locator := certLocator("")
+	locator.Dir = state.certDir
+	certDir, certErr := daemonCertDir(locator, runtime.GOOS)
 	if certErr != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", certErr)
 		os.Exit(1)

@@ -353,3 +353,39 @@ func TestInstallCARecordsWhatItTrusts(t *testing.T) {
 		}
 	}
 }
+
+// An explicit --cert-dir is the directory the daemon serves from even when the
+// service is installed: a test run keeps its own certificate and never reads,
+// or fails on, the installed root-owned directory.
+func TestDaemonCertDirFlagOverridesInstalledService(t *testing.T) {
+	installed := t.TempDir()
+	if err := os.WriteFile(filepath.Join(installed, httpserver.DefaultCertFileName), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(t.TempDir(), "certs")
+
+	got, err := daemonCertDir(httpserver.Locator{Dir: own, Candidates: []string{installed}}, runtime.GOOS)
+	if err != nil {
+		t.Fatalf("daemonCertDir: %v", err)
+	}
+	if got != own {
+		t.Errorf("daemonCertDir = %s, want %s", got, own)
+	}
+}
+
+// --cert-dir belongs to the daemon alone: install-ca keeps resolving the
+// installed service's certificate, so the flag cannot redirect what it trusts.
+func TestCertDirFlagIsLocalToServingCommands(t *testing.T) {
+	state := newCLIState()
+	initCommands(state)
+
+	if state.rootCmd.Flags().Lookup("cert-dir") == nil {
+		t.Error("root command has no --cert-dir")
+	}
+	for _, cmd := range state.rootCmd.Commands() {
+		has := cmd.Flags().Lookup("cert-dir") != nil || cmd.InheritedFlags().Lookup("cert-dir") != nil
+		if want := cmd.Name() == "serve"; has != want {
+			t.Errorf("%s: has --cert-dir = %v, want %v", cmd.Name(), has, want)
+		}
+	}
+}

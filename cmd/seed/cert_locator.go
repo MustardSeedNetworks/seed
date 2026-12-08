@@ -11,6 +11,10 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
 )
 
+// certDirUsage is the help text for the daemon's --cert-dir flag.
+const certDirUsage = "directory holding this daemon's certificate and key, instead of the installed service's " +
+	"(for a test or demo run; the directory must belong to the account running seed)"
+
 // certLocator is the one answer to "where is seed's certificate". The daemon
 // resolves its certificate directory from it and install-ca finds the file to
 // trust with it, so the two cannot name different files. certFile is
@@ -20,7 +24,10 @@ import (
 // daemon run by hand on a host where the service is installed uses the
 // service's root-owned certificate rather than minting a second one wherever
 // it was started. There is no directory environment variable: sudo drops it,
-// so install-ca would not see what the daemon saw.
+// so install-ca would not see what the daemon saw. The daemon alone takes an
+// explicit --cert-dir (Locator.Dir), which skips the installed directory; a
+// run that names its own directory, such as the E2E suite, never touches the
+// root-owned one.
 func certLocator(certFile string) httpserver.Locator {
 	return httpserver.Locator{
 		CertFile: certFile,
