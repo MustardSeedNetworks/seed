@@ -880,6 +880,10 @@ components:
             properties:
                 code:
                     type: string
+                details:
+                    items:
+                        $ref: '#/components/schemas/Detail'
+                    type: array
                 field:
                     type: string
                 hint:
@@ -947,8 +951,8 @@ components:
                 - version
                 - commit
                 - buildTime
-                - releaseTrain
                 - uiBuildHash
+                - releaseTrain
                 - tlsFingerprint
             type: object
         CDPDeviceInfo:
@@ -2081,6 +2085,16 @@ components:
                 - warnings
                 - recommendations
             type: object
+        Detail:
+            additionalProperties: false
+            properties:
+                field:
+                    type: string
+                reason:
+                    type: string
+            required:
+                - reason
+            type: object
         DeviceCredentialListResponse:
             additionalProperties: false
             properties:
@@ -2958,6 +2972,17 @@ components:
             properties:
                 code:
                     type: string
+                details:
+                    items:
+                        properties:
+                            field:
+                                type: string
+                            reason:
+                                type: string
+                        required:
+                            - reason
+                        type: object
+                    type: array
                 field:
                     type: string
                 hint:

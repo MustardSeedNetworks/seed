@@ -21,9 +21,15 @@ export async function fetchBuildVersionBody(signal: AbortSignal): Promise<unknow
   return response.json();
 }
 
-/** Resolves when the daemon answers /__version with a 2xx; rejects otherwise. */
+/**
+ * Resolves when the daemon answers /__version with a 2xx; rejects otherwise.
+ * Only the status matters, so the body is cancelled: /__version is
+ * Cache-Control: no-store, and the browser holds an unread no-store body open
+ * as an in-flight request, which keeps the page from ever going network-idle.
+ */
 export async function pingDaemon(signal: AbortSignal): Promise<void> {
   const response = await fetch(`${API_BASE}${VERSION_PATH}`, { signal });
+  await response.body?.cancel();
   if (!response.ok) {
     throw new Error(`status ${response.status}`);
   }

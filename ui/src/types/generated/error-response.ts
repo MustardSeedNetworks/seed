@@ -12,4 +12,9 @@ export interface Body {
   field?: string;
   requestId: string;
   retryAfter?: number;
+  details?: Detail[];
+}
+export interface Detail {
+  field?: string;
+  reason: string;
 }
