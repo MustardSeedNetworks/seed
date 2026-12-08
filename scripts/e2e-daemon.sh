@@ -42,6 +42,12 @@ printf '%s\n' \
 # /var/lib/seed. GitHub's runner and the dev-srv drivers both run under
 # systemd and leak INVOCATION_ID to their children, so the daemon could not
 # write its first-run setup token and setup never completed.
+#
+# --trusted-proxies loopback lets each Playwright worker present its own
+# client address in X-Forwarded-For (ui/playwright.config.ts): the per-client
+# password-hash cap is per address, and four workers on one address tripped it
+# (seed#4004). Only the suite's daemon trusts the header.
 cd "$run_dir"
 exec env -u INVOCATION_ID -u NOTIFY_SOCKET HOME="$run_dir" XDG_DATA_HOME="$run_dir/data" \
-  SEED_LOGIN_MAX_ATTEMPTS=200 "$repo_dir/seed" --config "$run_dir/config.json"
+  SEED_LOGIN_MAX_ATTEMPTS=200 "$repo_dir/seed" --config "$run_dir/config.json" \
+  --trusted-proxies 127.0.0.1,::1

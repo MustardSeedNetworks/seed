@@ -90,6 +90,16 @@ export default defineConfig({
     // auth-complete.spec.ts, setup-wizard.spec.ts) override with
     // test.use({ storageState: { cookies: [], origins: [] } }).
     storageState: AUTH_STORAGE_STATE,
+    // Each worker signs in from its own client address. The daemon lets one
+    // address hold two password hashes at once and answers a third with 429
+    // (internal/api/hash_guard.go); four workers all on loopback tripped that
+    // cap, and a login that drew the 429 waited out loginAndAwaitDashboard
+    // (seed#4004). scripts/e2e-daemon.sh trusts X-Forwarded-For from loopback
+    // only for this suite. The config is loaded in every worker process, which
+    // is where TEST_PARALLEL_INDEX is set.
+    extraHTTPHeaders: {
+      'X-Forwarded-For': `198.51.100.${10 + Number(process.env.TEST_PARALLEL_INDEX ?? 0)}`,
+    },
   },
   projects: [
     // Specs that change the shared admin account (a second factor, say) run
