@@ -8,13 +8,13 @@
 
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
 import { useRole } from '../../contexts/RoleContext';
 import type { BoundedJobState, UseBoundedJobReturn } from '../../hooks/useBoundedJob';
 import { Alert } from '../../shared/Alert';
 import { Button } from '../../shared/Button';
 import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
+import { ApiActionError } from '../ui/ApiActionError';
 
 export function isBusy<Result>(state: BoundedJobState<Result>): boolean {
   return state.phase === 'starting' || state.phase === 'running' || state.phase === 'stopping';
@@ -28,7 +28,7 @@ export function PathCheckForm<Result>({
   /** Prefix of every test id, e.g. `multi-path`. */
   testId: string;
   check: UseBoundedJobReturn<{ destination: string }, Result>;
-  copy: { start: string; running: (target: string) => string; failed: string };
+  copy: { start: string; running: (target: string) => string };
 }): JSX.Element {
   const { t } = useTranslation('cards');
   const { canWrite } = useRole();
@@ -102,17 +102,7 @@ export function PathCheckForm<Result>({
       )}
 
       {state.phase === 'failed' ? (
-        <Alert tone="error" size="sm" data-testid={`${testId}-failed`}>
-          <p className="font-medium">{copy.failed}</p>
-          {state.error ? (
-            <p
-              className="figure mt-1 break-words text-text-secondary"
-              data-testid={`${testId}-error-detail`}
-            >
-              {state.error}
-            </p>
-          ) : null}
-        </Alert>
+        <ApiActionError error={state.error} data-testid={`${testId}-action-error`} />
       ) : null}
     </>
   );

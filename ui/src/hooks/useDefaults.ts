@@ -12,7 +12,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { LogComponents, logger } from '../lib/logger';
+import { describeThrown, LogComponents, logger } from '../lib/logger';
 import type { DefaultSettings } from '../types/generated/default-settings';
 
 // ============================================================================
@@ -69,7 +69,7 @@ export function useDefaults(): UseDefaultsResult {
         }
       } catch (err) {
         if (isMountedRef.current) {
-          setError(err instanceof Error ? err : new Error(String(err)));
+          setError(err instanceof Error ? err : new Error(describeThrown(err)));
           setIsLoading(false);
         }
       }
@@ -94,7 +94,7 @@ export function useDefaults(): UseDefaultsResult {
       }
     } catch (err) {
       logger.warn(LogComponents.CONFIG, 'Failed to fetch defaults from backend', {
-        error: err instanceof Error ? err.message : String(err),
+        error: describeThrown(err),
       });
       if (isMountedRef.current) {
         setError(err instanceof Error ? err : new Error(String(err)));
@@ -113,7 +113,7 @@ export function useDefaults(): UseDefaultsResult {
 
   useEffect(() => {
     isMountedRef.current = true;
-    fetchDefaults().catch(() => undefined);
+    void fetchDefaults();
     return (): void => {
       isMountedRef.current = false;
     };

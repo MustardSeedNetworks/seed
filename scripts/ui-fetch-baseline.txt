@@ -17,16 +17,14 @@
 # goes through the api client (seed#2389). The read-only ones are the
 # remaining debt — they bypass the client 401 refresh/retry.
 
-ui/src/components/setup/setupApi.ts:25  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useAuth.ts:137  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
-ui/src/hooks/useAuth.ts:232  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useAuth.ts:405  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
-ui/src/hooks/useAuth.ts:460  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
+ui/src/components/setup/setupApi.ts:26  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useAuth.ts:145  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
+ui/src/hooks/useAuth.ts:272  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useAuth.ts:443  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
+ui/src/hooks/useAuth.ts:498  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
 ui/src/hooks/useCapabilities.ts:48  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useLogs.ts:199  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useLogs.ts:217  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useNetworkDiscoveryAutoScan.ts:57  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useNetworkDiscoveryAutoScan.ts:64  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useNetworkDiscoveryAutoScan.ts:63  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useNetworkDiscoveryAutoScan.ts:70  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:115  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:165  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:192  # read-only — bypasses the client 401 refresh/retry
@@ -39,34 +37,29 @@ ui/src/hooks/useNetworkFetchers.ts:456  # read-only — bypasses the client 401 
 ui/src/hooks/useNetworkFetchers.ts:479  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:508  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:512  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useReports.ts:36  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSettingsDrawerLoaders.ts:79  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSettingsDrawerLoaders.ts:92  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSettingsDrawerLoaders.ts:112  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSettingsDrawerLoaders.ts:173  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSettingsDrawerLoaders.ts:191  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSettingsDrawerLoaders.ts:208  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSettingsDrawerLoaders.ts:245  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSettingsDrawerLoaders.ts:262  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSettingsDrawerLoaders.ts:286  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSettingsDrawerLoaders.ts:303  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useSubnetSettings.ts:43  # read-only — bypasses the client 401 refresh/retry
-ui/src/lib/logger.ts:267  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
-ui/src/app/LoginForm.tsx:103  # read-only — bypasses the client 401 refresh/retry
-ui/src/app/LoginForm.tsx:117  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/cards/PerformanceCard.tsx:189  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/cards/PerformanceCard.tsx:202  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/cards/PerformanceCard.tsx:210  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/cards/PerformanceCard.tsx:223  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/cards/PerformanceCard.tsx:254  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSettingsDrawerLoaders.ts:85  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSettingsDrawerLoaders.ts:98  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSettingsDrawerLoaders.ts:118  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSettingsDrawerLoaders.ts:179  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSettingsDrawerLoaders.ts:197  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSettingsDrawerLoaders.ts:214  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSettingsDrawerLoaders.ts:251  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSettingsDrawerLoaders.ts:268  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSettingsDrawerLoaders.ts:292  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSettingsDrawerLoaders.ts:309  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useSubnetSettings.ts:48  # read-only — bypasses the client 401 refresh/retry
+ui/src/lib/logger.ts:305  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
+ui/src/app/LoginForm.tsx:112  # read-only — bypasses the client 401 refresh/retry
+ui/src/app/LoginForm.tsx:126  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/cards/PerformanceCard.tsx:193  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/cards/PerformanceCard.tsx:206  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/cards/PerformanceCard.tsx:214  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/cards/PerformanceCard.tsx:227  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/cards/PerformanceCard.tsx:256  # read-only — bypasses the client 401 refresh/retry
 ui/src/components/cards/PerformanceCard.tsx:289  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/cards/SlaDashboardCard.tsx:38  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/cards/SystemHealthCard.tsx:154  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/login/RecoveryForm.tsx:75  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/login/RecoveryForm.tsx:113  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
-ui/src/components/settings/sections/ConfigBackupsSection.tsx:68  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/settings/sections/ConfigBackupsSection.tsx:69  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/settings/sections/DiscoverySettings.tsx:92  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/settings/sections/VulnerabilitySettings.tsx:63  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/login/RecoveryForm.tsx:84  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/login/RecoveryForm.tsx:124  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
+ui/src/components/settings/sections/DiscoverySettings.tsx:96  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/settings/sections/VulnerabilitySettings.tsx:73  # read-only — bypasses the client 401 refresh/retry
 ui/src/components/setup/SetupSsoOptions.tsx:23  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/setup/SetupWizard.tsx:137  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
+ui/src/components/setup/SetupWizard.tsx:144  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch

@@ -14,6 +14,7 @@
  * tracked-set refs to prevent double-scanning the same device.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { COMMON_PORTS } from '../components/cards/NetworkDiscoveryCardHelpers';
@@ -26,6 +27,7 @@ import type {
 } from '../components/cards/networkDiscoveryCardTypes';
 import { submitJob } from '../lib/jobsClient';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { DiscoveryOptionsResponse } from '../types/generated/discovery-options-response';
 import type { PortScanRequest } from '../types/generated/port-scan-request';
 import type { PortScanResponse, ServiceInfo } from '../types/generated/port-scan-response';
@@ -35,12 +37,16 @@ import type { VulnerabilitySettings } from '../types/generated/vulnerability-set
 const MAX_CONCURRENT_SCANS = 3;
 
 interface UseNetworkDiscoveryAutoScanResult {
+  /** Operator-started port scan of one device (the discovery modal's button). */
   handleDeepScan: (ip: string) => Promise<void>;
+  /** Why the last operator-started port scan failed; null once a new one starts. */
+  deepScanError: ActionErrorValue | null;
 }
 
 export function useNetworkDiscoveryAutoScan(
   data: NetworkDiscoveryData | null,
 ): UseNetworkDiscoveryAutoScanResult {
+  const [deepScanError, setDeepScanError] = useState<ActionErrorValue | null>(null);
   const [scanningDevices, setScanningDevices] = useState<Set<string>>(new Set());
   const [_scanResults, setScanResults] = useState<Map<string, DeepScanResult>>(new Map());
   const [autoScanSettings, setAutoScanSettings] = useState<DiscoverySettingsForAutoScan>({
@@ -85,8 +91,8 @@ export function useNetworkDiscoveryAutoScan(
       }
     };
 
-    fetchSettings().catch(() => {
-      // Error already logged in fetchSettings
+    fetchSettings().catch((error: unknown) => {
+      logger.error(LogComponents.DISCOVERY, 'Auto-scan settings fetch failed', error);
     });
   }, []);
 
@@ -156,9 +162,12 @@ export function useNetworkDiscoveryAutoScan(
     }
   };
 
-  const handleDeepScan = async (ip: string) => {
+  // Returns the failure instead of showing it: the operator's button shows it,
+  // the automatic scans only log it.
+  const runDeepScan = async (ip: string): Promise<ActionErrorValue | null> => {
     setScanningDevices((prev) => new Set(prev).add(ip));
     const device = data?.devices.find((d) => d.ip === ip);
+    let failure: ActionErrorValue | null = null;
 
     try {
       const request: PortScanRequest = { target: ip, ports: COMMON_PORTS };
@@ -205,6 +214,7 @@ export function useNetworkDiscoveryAutoScan(
       }
     } catch (error) {
       logger.error(LogComponents.DISCOVERY, 'Deep scan failed', error);
+      failure = toApiError(error);
     }
     // Not a `finally`: the React Compiler cannot lower one, and the catch
     // above swallows every error, so this always runs.
@@ -213,6 +223,12 @@ export function useNetworkDiscoveryAutoScan(
       next.delete(ip);
       return next;
     });
+    return failure;
+  };
+
+  const handleDeepScan = async (ip: string): Promise<void> => {
+    setDeepScanError(null);
+    setDeepScanError(await runDeepScan(ip));
   };
 
   // Track devices we've already auto-scanned to avoid duplicates
@@ -259,17 +275,11 @@ export function useNetworkDiscoveryAutoScan(
     });
     for (const device of devicesToScan) {
       autoScannedDevices.current.add(device.ip);
-      handleDeepScan(device.ip).catch(() => {
-        // Errors handled in handleDeepScan
+      runDeepScan(device.ip).catch((error: unknown) => {
+        logger.error(LogComponents.DISCOVERY, 'Auto port scan failed', error);
       });
     }
-  }, [
-    data?.status,
-    data?.devices,
-    handleDeepScan,
-    scanningDevices,
-    autoScanSettings.portScanEnabled,
-  ]);
+  }, [data?.status, data?.devices, runDeepScan, scanningDevices, autoScanSettings.portScanEnabled]);
 
   // Track devices we've already queued for vuln scan to avoid duplicates
   const vulnScannedDevices = useRef<Set<string>>(new Set());
@@ -335,8 +345,8 @@ export function useNetworkDiscoveryAutoScan(
       // Marked when queued, not before: a re-run clears the pending timers and
       // must find the devices it has not reached yet (#3092).
       vulnScannedDevices.current.add(device.ip);
-      triggerVulnScan(device.ip, device).catch(() => {
-        // Errors handled in triggerVulnScan
+      triggerVulnScan(device.ip, device).catch((error: unknown) => {
+        logger.error(LogComponents.DISCOVERY, 'Auto vulnerability scan failed', error);
       });
       if (index + 1 < devicesToVulnScan.length) {
         const tid = setTimeout(() => triggerNext(index + 1), 200);
@@ -359,5 +369,5 @@ export function useNetworkDiscoveryAutoScan(
     triggerVulnScan,
   ]);
 
-  return { handleDeepScan };
+  return { handleDeepScan, deepScanError };
 }

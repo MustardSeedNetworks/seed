@@ -4,9 +4,11 @@
  * provider stays focused on assembling its context value.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
 import { getQueryClient } from '../lib/queryClient';
+import type { ActionResult } from '../shared/useActionError';
 import {
   profileKeys,
   useActiveProfileQuery,
@@ -26,17 +28,31 @@ import type {
   ProfileRequest,
 } from '../types/profile';
 
+/**
+ * Every operation settles to an ActionResult, never a bare null/false, so a
+ * caller can show the server's message, next step and request id inline.
+ */
 export interface ProfileApi {
   refreshProfiles: () => Promise<void>;
   refreshActiveProfile: () => Promise<void>;
-  createProfile: (profile: ProfileRequest) => Promise<Profile | null>;
-  updateProfile: (id: string, profile: ProfileRequest) => Promise<Profile | null>;
-  deleteProfile: (id: string) => Promise<boolean>;
-  switchProfile: (profileId: string) => Promise<boolean>;
-  duplicateProfile: (id: string, newName?: string) => Promise<Profile | null>;
-  importProfiles: (request: ProfileImportRequest) => Promise<ProfileImportResponse | null>;
-  exportProfiles: () => Promise<ProfileExportResponse | null>;
-  downloadProfiles: () => Promise<boolean>;
+  createProfile: (profile: ProfileRequest) => Promise<ActionResult<Profile>>;
+  updateProfile: (id: string, profile: ProfileRequest) => Promise<ActionResult<Profile>>;
+  deleteProfile: (id: string) => Promise<ActionResult<void>>;
+  switchProfile: (profileId: string) => Promise<ActionResult<void>>;
+  duplicateProfile: (id: string, newName?: string) => Promise<ActionResult<Profile>>;
+  importProfiles: (request: ProfileImportRequest) => Promise<ActionResult<ProfileImportResponse>>;
+  exportProfiles: () => Promise<ActionResult<ProfileExportResponse>>;
+  downloadProfiles: () => Promise<ActionResult<void>>;
+}
+
+/** Runs one profile operation, logging a failure and returning it as a value. */
+async function settle<T>(what: string, operation: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    return { ok: true, value: await operation() };
+  } catch (err) {
+    logger.error(LogComponents.PROFILES, `Failed to ${what}`, err);
+    return { ok: false, error: toApiError(err) };
+  }
 }
 
 /**
@@ -62,92 +78,52 @@ export function useProfileApi(): ProfileApi {
     await Promise.resolve(refetchActiveProfile());
   };
 
-  const createProfile = async (profile: ProfileRequest): Promise<Profile | null> => {
-    try {
-      const result = await Promise.resolve(createProfileAsync(profile));
-      return result;
-    } catch {
-      return null;
-    }
-  };
+  const createProfile = (profile: ProfileRequest): Promise<ActionResult<Profile>> =>
+    settle('create profile', () => Promise.resolve(createProfileAsync(profile)));
 
-  const updateProfile = async (id: string, profile: ProfileRequest): Promise<Profile | null> => {
-    try {
-      const result = await Promise.resolve(updateProfileAsync({ id, profile }));
-      return result;
-    } catch {
-      return null;
-    }
-  };
+  const updateProfile = (id: string, profile: ProfileRequest): Promise<ActionResult<Profile>> =>
+    settle('update profile', () => Promise.resolve(updateProfileAsync({ id, profile })));
 
-  const deleteProfile = async (id: string): Promise<boolean> => {
-    try {
-      await Promise.resolve(deleteProfileAsync(id));
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  const deleteProfile = (id: string): Promise<ActionResult<void>> =>
+    settle('delete profile', async () => {
+      await deleteProfileAsync(id);
+    });
 
-  const switchProfile = async (profileId: string): Promise<boolean> => {
-    try {
-      await Promise.resolve(switchProfileAsync(profileId));
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  const switchProfile = (profileId: string): Promise<ActionResult<void>> =>
+    settle('switch profile', async () => {
+      await switchProfileAsync(profileId);
+    });
 
-  const duplicateProfile = async (id: string, _newName?: string): Promise<Profile | null> => {
-    try {
-      const result = await Promise.resolve(duplicateProfileAsync(id));
-      return result;
-    } catch {
-      return null;
-    }
-  };
+  const duplicateProfile = (id: string, _newName?: string): Promise<ActionResult<Profile>> =>
+    settle('duplicate profile', () => Promise.resolve(duplicateProfileAsync(id)));
 
-  const importProfiles = async (
+  const importProfiles = (
     request: ProfileImportRequest,
-  ): Promise<ProfileImportResponse | null> => {
-    try {
-      const result = await Promise.resolve(importProfilesAsync(request));
-      return result;
-    } catch {
-      return null;
-    }
-  };
+  ): Promise<ActionResult<ProfileImportResponse>> =>
+    settle('import profiles', () => Promise.resolve(importProfilesAsync(request)));
 
-  const exportProfiles = async (): Promise<ProfileExportResponse | null> => {
-    try {
-      const queryClient = getQueryClient();
-      const result = await Promise.resolve(
-        queryClient.fetchQuery({
-          queryKey: [...profileKeys.all, 'export'],
-          queryFn: async () => {
-            const data = await api.get<ProfileExportResponse>('/api/v1/profiles/export');
-            return data;
-          },
-          staleTime: 0,
-        }),
-      );
+  const exportProfiles = (): Promise<ActionResult<ProfileExportResponse>> =>
+    settle('export profiles', async () => {
+      const result = await getQueryClient().fetchQuery({
+        queryKey: [...profileKeys.all, 'export'],
+        queryFn: () => api.get<ProfileExportResponse>('/api/v1/profiles/export'),
+        staleTime: 0,
+      });
       logger.info(LogComponents.PROFILES, 'Profiles exported', {
         count: result.profiles.length,
       });
       return result;
-    } catch (err) {
-      logger.error(LogComponents.PROFILES, 'Failed to export profiles', err);
-      return null;
-    }
-  };
+    });
 
-  const downloadProfiles = async (): Promise<boolean> => {
-    try {
-      const result = await exportProfiles();
-      if (!result) {
-        return false;
-      }
-      const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
+  const downloadProfiles = async (): Promise<ActionResult<void>> => {
+    const exported = await exportProfiles();
+    if (!exported.ok) {
+      return exported;
+    }
+    return settle('download profiles', async () => {
+      const blob = new Blob([JSON.stringify(exported.value, null, 2)], {
+        type: 'application/json',
+      });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -156,11 +132,7 @@ export function useProfileApi(): ProfileApi {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      return true;
-    } catch (err) {
-      logger.error(LogComponents.PROFILES, 'Failed to download profiles', err);
-      return false;
-    }
+    });
   };
 
   return {

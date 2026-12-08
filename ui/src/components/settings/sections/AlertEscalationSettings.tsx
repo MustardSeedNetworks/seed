@@ -23,12 +23,14 @@ import {
   stageDraft,
   useAlertEscalationSettings,
 } from '../../../hooks/useAlertEscalationSettings';
+import { LogComponents, logger } from '../../../lib/logger';
 import { Checkbox } from '../../../shared/Checkbox';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { FormField } from '../../../shared/FormField';
 import { Input } from '../../../shared/Input';
 import { Tooltip } from '../../../shared/Tooltip';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
+import { ApiActionError } from '../../ui/ApiActionError';
 import { Bell } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 
@@ -43,8 +45,13 @@ function toMinutes(seconds: number): string {
   return seconds === 0 ? '' : String(seconds / 60);
 }
 
+const logUnexpected = (err: unknown): void => {
+  logger.error(LogComponents.CONFIG, 'Unexpected alert settings failure', err);
+};
+
 export function AlertEscalationSettings(): JSX.Element {
-  const { ladders, setLadders, ruleOptions, status, error, save } = useAlertEscalationSettings();
+  const { ladders, setLadders, ruleOptions, status, error, loaded, loadError, save } =
+    useAlertEscalationSettings();
   const { t } = useTranslation('settings');
   const { canWrite } = useRole();
   const readOnlyReason = canWrite ? undefined : t('common.readOnly');
@@ -84,7 +91,9 @@ export function AlertEscalationSettings(): JSX.Element {
           ))}
         </datalist>
 
-        {ladders.length === 0 ? (
+        <ApiActionError error={loadError} data-testid="alert-escalation-load-error" />
+
+        {loaded && ladders.length === 0 ? (
           <p data-testid="escalation-empty" className="body-small text-text-secondary">
             {t('alertEscalation.empty')}
           </p>
@@ -259,18 +268,14 @@ export function AlertEscalationSettings(): JSX.Element {
           </fieldset>
         ))}
 
-        {error === '' ? null : (
-          <p data-testid="escalation-error" className="body-small text-status-error">
-            {error}
-          </p>
-        )}
+        <ApiActionError error={error} data-testid="alert-escalation-action-error" />
 
         <div className={layout.inline.default}>
           <Tooltip text={readOnlyReason}>
             <button
               type="button"
               data-testid="escalation-add"
-              disabled={!canWrite}
+              disabled={!canWrite || !loaded}
               onClick={(): void => {
                 setLadders((current) => [...current, newLadderDraft()]);
               }}
@@ -287,9 +292,9 @@ export function AlertEscalationSettings(): JSX.Element {
             <button
               type="button"
               data-testid="escalation-save"
-              disabled={!canWrite || status === 'saving'}
+              disabled={!canWrite || !loaded || status === 'saving'}
               onClick={(): void => {
-                save().catch(() => undefined);
+                save().catch(logUnexpected);
               }}
               className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
             >

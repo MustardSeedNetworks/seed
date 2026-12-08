@@ -17,17 +17,20 @@
  * /api/v1/auth/webauthn/* — see internal/api/handlers_mfa.go.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import type { FormEvent, JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, api } from '../../api';
+import { api } from '../../api';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { isPasskeySupported, registerPasskey } from '../../lib/webauthn';
+import type { ActionErrorValue } from '../../shared/ActionError';
 import { Button } from '../../shared/Button';
 import { Card } from '../../shared/Card';
 import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
 import { icon as iconTokens } from '../../styles/theme';
+import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { Shield } from '../ui/Icons';
 
 /** Backend response shape for GET /api/v1/auth/mfa/status. */
@@ -50,27 +53,36 @@ export function MfaCard(): JSX.Element {
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [setup, setSetup] = useState<TotpSetup | null>(null);
   const [code, setCode] = useState<string>('');
-  const [error, setError] = useState<string>('');
   const [busy, setBusy] = useState<boolean>(false);
   const [disabling, setDisabling] = useState<boolean>(false);
   const [password, setPassword] = useState<string>('');
   const [disableCode, setDisableCode] = useState<string>('');
+  // One error for the card: its actions are mutually exclusive in practice, and
+  // it stays until the operator edits the code or password or opens another
+  // step. disableCode is not an input: a refused code is cleared on purpose
+  // (it is spent), and that must not take the reason with it.
+  const action = useApiActionError([code, password, setup, disabling]);
 
   // A wrong factor names itself with its field, so the reason reads in the UI's
   // language rather than the browser's Accept-Language the server answered in.
-  const failureText = (err: unknown): string => {
-    if (err instanceof ApiError) {
-      if (err.code === 'rate_limited') {
-        return t('mfa.tooManyAttempts');
-      }
-      if (err.code === 'invalid_input' && err.field === 'password') {
-        return t('mfa.wrongPassword');
-      }
-      if (err.code === 'invalid_input' && err.field === 'code') {
-        return t('mfa.wrongCode');
-      }
+  // The server's next step and request id are kept either way.
+  const failure = (err: unknown): ActionErrorValue => {
+    const error = toApiError(err);
+    // A browser-side failure (a cancelled passkey ceremony) is not an API
+    // answer; toApiError would replace its words with a generic sentence.
+    if (error.code === 'internal' && error !== err && err instanceof Error) {
+      return { message: err.message };
     }
-    return (err as Error).message;
+    if (error.code === 'rate_limited') {
+      return { ...error, message: t('mfa.tooManyAttempts') };
+    }
+    if (error.code === 'invalid_input' && error.field === 'password') {
+      return { ...error, message: t('mfa.wrongPassword') };
+    }
+    if (error.code === 'invalid_input' && error.field === 'code') {
+      return { ...error, message: t('mfa.wrongCode') };
+    }
+    return error;
   };
 
   const refresh = async (): Promise<void> => {
@@ -78,31 +90,29 @@ export function MfaCard(): JSX.Element {
       const next = await api.get<MfaStatus>('/api/v1/auth/mfa/status');
       setStatus(next);
     } catch (err) {
-      setError((err as Error).message);
+      action.setError(failure(err));
     }
   };
 
   useEffect(() => {
-    refresh().catch(() => {
-      /* errors are surfaced through setError() in refresh */
-    });
+    void refresh();
   }, []);
 
   const startTotp = async (): Promise<void> => {
-    setError('');
+    action.clear();
     setBusy(true);
     try {
       const next = await api.post<TotpSetup>('/api/v1/auth/totp/setup', {});
       setSetup(next);
     } catch (err) {
-      setError((err as Error).message);
+      action.setError(failure(err));
     } finally {
       setBusy(false);
     }
   };
 
   const verifyTotp = async (): Promise<void> => {
-    setError('');
+    action.clear();
     setBusy(true);
     try {
       await api.post<unknown>('/api/v1/auth/totp/verify', { code });
@@ -110,7 +120,7 @@ export function MfaCard(): JSX.Element {
       setCode('');
       await refresh();
     } catch (err) {
-      setError(failureText(err));
+      action.setError(failure(err));
     } finally {
       setBusy(false);
     }
@@ -124,7 +134,7 @@ export function MfaCard(): JSX.Element {
 
   const disableTotp = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    setError('');
+    action.clear();
     setBusy(true);
     try {
       await api.post<unknown>('/api/v1/auth/totp/disable', { password, code: disableCode });
@@ -132,7 +142,7 @@ export function MfaCard(): JSX.Element {
       await refresh();
     } catch (err) {
       // The factor stays enrolled, so keep the form open for another try.
-      setError(failureText(err));
+      action.setError(failure(err));
       setDisableCode('');
     } finally {
       setBusy(false);
@@ -140,7 +150,7 @@ export function MfaCard(): JSX.Element {
   };
 
   const addPasskey = async (): Promise<void> => {
-    setError('');
+    action.clear();
     setBusy(true);
     try {
       // registerPasskey runs the whole ceremony: begin, navigator.credentials
@@ -151,7 +161,7 @@ export function MfaCard(): JSX.Element {
       await registerPasskey();
       await refresh();
     } catch (err) {
-      setError((err as Error).message);
+      action.setError(failure(err));
     } finally {
       setBusy(false);
     }
@@ -185,11 +195,7 @@ export function MfaCard(): JSX.Element {
     >
       <div className="stack-sm">
         <p className="body-small text-text-muted">{statusLine}</p>
-        {error ? (
-          <p className="body-small text-status-error" data-testid="mfa-error">
-            {error}
-          </p>
-        ) : null}
+        <ApiActionError error={action.error} data-testid="mfa-action-error" />
 
         {setup ? (
           <div className="flex flex-col items-start gap-compact">
@@ -220,7 +226,7 @@ export function MfaCard(): JSX.Element {
               disabled={busy || code.length !== 6}
               data-testid="mfa-verify-totp"
               onClick={() => {
-                verifyTotp().catch(() => undefined);
+                void verifyTotp();
               }}
             >
               {t('mfa.verifyAndEnable')}
@@ -233,7 +239,7 @@ export function MfaCard(): JSX.Element {
             className="flex flex-col items-start gap-compact"
             data-testid="mfa-disable-form"
             onSubmit={(event) => {
-              disableTotp(event).catch(() => undefined);
+              void disableTotp(event);
             }}
           >
             <p className="body-small text-text-muted">{t('mfa.disablePrompt')}</p>
@@ -282,7 +288,7 @@ export function MfaCard(): JSX.Element {
                 data-testid="mfa-disable-cancel"
                 onClick={() => {
                   closeDisable();
-                  setError('');
+                  action.clear();
                 }}
               >
                 {t('common:buttons.cancel')}
@@ -300,7 +306,7 @@ export function MfaCard(): JSX.Element {
               disabled={busy}
               data-testid="mfa-setup-totp"
               onClick={() => {
-                startTotp().catch(() => undefined);
+                void startTotp();
               }}
             >
               {t('mfa.setupTotp')}
@@ -314,7 +320,7 @@ export function MfaCard(): JSX.Element {
               disabled={busy}
               data-testid="mfa-disable-totp"
               onClick={() => {
-                setError('');
+                action.clear();
                 setDisabling(true);
               }}
             >
@@ -332,7 +338,7 @@ export function MfaCard(): JSX.Element {
             disabled={busy || !isPasskeySupported()}
             data-testid="mfa-add-passkey"
             onClick={() => {
-              addPasskey().catch(() => undefined);
+              void addPasskey();
             }}
           >
             {t('mfa.addPasskey')}

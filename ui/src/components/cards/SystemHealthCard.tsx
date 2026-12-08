@@ -26,19 +26,23 @@
  * State: Manages system health data, fetches from /api/v1/telemetry/system/health, updates periodically
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { Server } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CardStatus } from '../../hooks/useCardStatusLabel';
+import { api } from '../../api';
+import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { formatBytes } from '../../lib/format';
-import { CardDivider, CardRow } from '../../shared/Card';
+import type { ActionErrorValue } from '../../shared/ActionError';
+import { Card, CardDivider, CardRow } from '../../shared/Card';
 import { cn, icon as iconTokens, radius, spacing, status as statusColor } from '../../styles/theme';
 import type {
   Health,
   ProcessInfo,
   SystemHealthResponse,
 } from '../../types/generated/system-health-response';
+import { ApiActionError } from '../ui/ApiActionError';
 import { BaseCard } from './BaseCard';
 
 function formatUptime(seconds: number): string {
@@ -149,20 +153,9 @@ function ResourceBar({
   );
 }
 
-/** The host's resource usage, or null on a 401 (left to the session refresh). */
-async function fetchSystemHealth(): Promise<Health | null> {
-  const response = await fetch('/api/v1/telemetry/system/health', {
-    credentials: 'include',
-  });
-  if (response.status === 401) {
-    // Trigger session refresh - dispatch custom event for app-level handling
-    window.dispatchEvent(new CustomEvent('session-expired'));
-    return null;
-  }
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-  const result: SystemHealthResponse = await response.json();
+/** The host's resource usage. A 401 is the api client's session-expiry path. */
+async function fetchSystemHealth(): Promise<Health> {
+  const result = await api.get<SystemHealthResponse>('/api/v1/telemetry/system/health');
   return result.system;
 }
 
@@ -171,29 +164,28 @@ async function fetchSystemHealth(): Promise<Health | null> {
  */
 export function SystemHealthCard(): React.ReactElement {
   const { t } = useTranslation('cards');
+  const statusLabel = useCardStatusLabel();
   const [data, setData] = useState<Health | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
 
   // A promise chain, not try/finally: the React Compiler cannot lower a
   // finally clause or a throw inside try, and would skip the whole component.
   const fetchHealth = (): Promise<void> =>
     fetchSystemHealth()
       .then((health) => {
-        if (health) {
-          setData(health);
-          setError(null);
-        }
+        setData(health);
+        setError(null);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : t('system.loadFailed'));
+        setError(toApiError(err));
       })
       .finally(() => setLoading(false));
 
   useEffect(() => {
-    fetchHealth().catch(() => undefined);
+    void fetchHealth();
     const interval = setInterval(() => {
-      fetchHealth().catch(() => undefined);
+      void fetchHealth();
     }, 5000);
     return (): void => clearInterval(interval);
   }, [fetchHealth]);
@@ -203,6 +195,23 @@ export function SystemHealthCard(): React.ReactElement {
     return getResourceStatus(maxPercent);
   };
 
+  if (error !== null) {
+    return (
+      <Card
+        title={t('system.title')}
+        icon={<Server className={iconTokens.size.md} />}
+        status="error"
+        statusLabel={statusLabel('error')}
+      >
+        <ApiActionError
+          error={error}
+          onRetry={(): void => void fetchHealth()}
+          data-testid="system-health-action-error"
+        />
+      </Card>
+    );
+  }
+
   return (
     <BaseCard
       title={t('system.title')}
@@ -210,7 +219,6 @@ export function SystemHealthCard(): React.ReactElement {
       icon={<Server className={iconTokens.size.md} />}
       data={data}
       loading={loading}
-      error={error}
       getStatus={getStatus}
     >
       {(health: Health): React.ReactElement => (

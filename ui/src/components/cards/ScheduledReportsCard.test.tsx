@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ScheduleDraft } from '../../hooks/useReportSchedules';
+import type { ActionErrorValue } from '../../shared/ActionError';
 import type { ReportScheduleInfo } from '../../types/generated/report-schedule-info';
 import { ScheduledReportsCard } from './ScheduledReportsCard';
 
@@ -16,7 +17,7 @@ const weekly: ReportScheduleInfo = {
   updatedAt: '2026-10-08T00:00:00Z',
 };
 
-type SaveFn = (id: string | null, draft: ScheduleDraft) => Promise<string | null>;
+type SaveFn = (id: string | null, draft: ScheduleDraft) => Promise<ActionErrorValue | null>;
 
 describe('ScheduledReportsCard', () => {
   it('describes each schedule in words', () => {
@@ -45,7 +46,11 @@ describe('ScheduledReportsCard', () => {
   it('keeps the editor open with the server reason when a save is refused', async () => {
     const onSave = vi
       .fn<SaveFn>()
-      .mockResolvedValueOnce('invalid scheduled report: unknown timezone')
+      .mockResolvedValueOnce({
+        message: 'invalid scheduled report: unknown timezone',
+        hint: 'Use an IANA zone such as UTC.',
+        requestId: 'req-42',
+      })
       .mockResolvedValueOnce(null);
     render(<ScheduledReportsCard schedules={[]} onSave={onSave} onDelete={vi.fn()} />);
 
@@ -58,7 +63,10 @@ describe('ScheduledReportsCard', () => {
     });
     fireEvent.click(screen.getByTestId('schedule-save'));
 
-    expect(await screen.findByTestId('schedule-error')).toHaveTextContent('unknown timezone');
+    const refusal = await screen.findByTestId('schedule-error');
+    expect(refusal).toHaveTextContent('unknown timezone');
+    expect(refusal).toHaveTextContent('Use an IANA zone such as UTC.');
+    expect(refusal).toHaveTextContent('req-42');
     expect(onSave).toHaveBeenLastCalledWith(
       null,
       expect.objectContaining({ frequency: 'monthly', dayOfMonth: 28, timezone: 'Mars/Olympus' }),

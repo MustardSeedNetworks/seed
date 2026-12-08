@@ -14,6 +14,7 @@ import type { NetworkDiscoveryData } from '../components/cards/NetworkDiscoveryC
 import type { TraceHopMessage } from '../components/cards/PathDiscoveryCard';
 import type { CardState } from '../hooks/useCardState';
 import type { PathMonitorUpdate } from '../hooks/usePathMonitor';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { WiFiChannelGraphResponse } from '../types/generated/wifi-channel-graph-response';
 import type { CardSettings, DisplayOptions } from '../types/settings';
 
@@ -25,8 +26,8 @@ export interface AppContextValue {
   cardSettings: CardSettings;
   displayOptions: DisplayOptions;
   networkDiscovery: NetworkDiscoveryData | null;
-  /** Whether the most recent device scan attempt failed (#2394). */
-  scanError: boolean;
+  /** Why the most recent device scan failed, if it did (#2394). */
+  scanError: ActionErrorValue | null;
   triggerDeviceScan: () => Promise<void>;
   registerTraceHopHandler: (handler: (msg: TraceHopMessage) => void) => () => void;
   registerPathMonitorHandler: (handler: (update: PathMonitorUpdate) => void) => () => void;

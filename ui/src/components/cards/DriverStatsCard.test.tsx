@@ -10,11 +10,15 @@
 
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
 
 import { DriverStatsCard } from './DriverStatsCard';
 
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
-vi.mock('../../api/client', () => ({ api: { get: (p: string): Promise<unknown> => mockGet(p) } }));
+vi.mock('../../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/client')>()),
+  api: { get: (p: string): Promise<unknown> => mockGet(p) },
+}));
 vi.mock('../../api', () => ({ api: { get: (p: string): Promise<unknown> => mockGet(p) } }));
 
 const supported = {
@@ -115,12 +119,28 @@ describe('DriverStatsCard', () => {
     mockGet.mockImplementation((path: string) =>
       path.includes('/status')
         ? Promise.resolve({ capabilities: [supported] })
-        : Promise.reject(new Error('operation not permitted')),
+        : Promise.reject(
+            new ApiError(
+              403,
+              {
+                code: 'permission_denied',
+                message: 'operation not permitted',
+                hint: 'Run as root.',
+                requestId: 'R-drv',
+              },
+              null,
+            ),
+          ),
     );
     render(<DriverStatsCard />);
 
     await waitFor(() => {
-      expect(screen.getByText('operation not permitted')).toBeInTheDocument();
+      expect(screen.getByTestId('driver-stats-action-error')).toHaveTextContent(
+        'operation not permitted',
+      );
     });
+    const error = screen.getByTestId('driver-stats-action-error');
+    expect(error).toHaveTextContent('Run as root.');
+    expect(error).toHaveTextContent('R-drv');
   });
 });

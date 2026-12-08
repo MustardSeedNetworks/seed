@@ -33,10 +33,13 @@
  * ```
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useRef, useState } from 'react';
 import { api } from '../api';
+import { jobFailure } from '../lib/jobFailure';
 import { getJob, isTerminalJobState, submitJob } from '../lib/jobsClient';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { JobResponse } from '../types/generated/job-response';
 import type { VulnScanRequest } from '../types/generated/vuln-scan-request';
 import type { VulnerabilityStatusResponse } from '../types/generated/vulnerability-status-response';
@@ -168,23 +171,17 @@ async function fetchResults(severity?: string): Promise<DeviceVulnerabilities[]>
   }
 }
 
-async function fetchDeviceVulnerabilities(ip: string): Promise<DeviceVulnerabilities | null> {
-  try {
-    const trimmed = ip.trim();
-    if (!isValidIp(trimmed)) {
-      throw new Error('Invalid IP address');
-    }
-
-    const params = new URLSearchParams({ ip: trimmed });
-    return await api.get<DeviceVulnerabilities>(
-      `/api/v1/security/vulnerabilities/device?${params.toString()}`,
-    );
-  } catch (error) {
-    logger.error(LogComponents.VULN, 'Failed to fetch vulnerabilities for device', error, {
-      ip,
-    });
-    return null;
+/** Rejects with the API's error, which the caller shows next to the action. */
+async function fetchDeviceVulnerabilities(ip: string): Promise<DeviceVulnerabilities> {
+  const trimmed = ip.trim();
+  if (!isValidIp(trimmed)) {
+    throw new Error('Invalid IP address');
   }
+
+  const params = new URLSearchParams({ ip: trimmed });
+  return await api.get<DeviceVulnerabilities>(
+    `/api/v1/security/vulnerabilities/device?${params.toString()}`,
+  );
 }
 
 /**
@@ -196,7 +193,7 @@ async function fetchDeviceVulnerabilities(ip: string): Promise<DeviceVulnerabili
  */
 export function useVulnerabilities() {
   const [isScanning, setIsScanning] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<ActionErrorValue | null>(null);
 
   // Resolvers for submitted scans, keyed by job id, settled by the job stream.
   const waitersRef = useRef(new Map<string, (job: JobResponse) => void>());
@@ -236,7 +233,7 @@ export function useVulnerabilities() {
     setIsScanning(true);
     setScanError(null);
 
-    const scan = async (): Promise<boolean> => {
+    const scan = async (): Promise<ActionErrorValue | null> => {
       const params: VulnScanRequest = {};
       if (ip) {
         const trimmed = ip.trim();
@@ -247,18 +244,13 @@ export function useVulnerabilities() {
       }
 
       const job = await finished(await submitJob({ kind: 'vuln-scan', params }));
-      if (job.state !== 'succeeded') {
-        throw new Error(job.error ?? `Vulnerability scan ${job.state}`);
-      }
-      return true;
+      return job.state === 'succeeded' ? null : jobFailure(job);
     };
 
-    const ok = await scan().catch((error: unknown) => {
-      setScanError(error instanceof Error ? error.message : 'Unknown error');
-      return false;
-    });
+    const failure = await scan().catch((error: unknown) => toApiError(error));
+    setScanError(failure);
     setIsScanning(false);
-    return ok;
+    return failure === null;
   };
 
   return {

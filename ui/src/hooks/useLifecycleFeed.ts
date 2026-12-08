@@ -8,8 +8,11 @@
  * save keeps it.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useApiActionError } from '../components/ui/ApiActionError';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { LifecycleFeedResponse } from '../types/generated/lifecycle-feed-response';
 import type { LifecycleFeedUpdate } from '../types/generated/lifecycle-feed-update';
 import type { SaveStatus } from '../types/settings';
@@ -35,6 +38,8 @@ interface UseLifecycleFeedResult {
   status: SaveStatus;
   /** Why the load or the last save failed, for display. */
   error: string;
+  /** The last save's failure with its next step and request id, until the draft changes. */
+  failure: ActionErrorValue | null;
   /** Saves the draft; resolves true once the server has accepted it. */
   save: () => Promise<boolean>;
 }
@@ -64,6 +69,7 @@ export function useLifecycleFeed(): UseLifecycleFeedResult {
   const [draft, setDraft] = useState<FeedDraft>(EMPTY_DRAFT);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState('');
+  const action = useApiActionError([draft]);
 
   const accept = (response: LifecycleFeedResponse): void => {
     setStored(response);
@@ -74,7 +80,7 @@ export function useLifecycleFeed(): UseLifecycleFeedResult {
     api
       .get<LifecycleFeedResponse>(FEED)
       .then(accept)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+      .catch((err: unknown) => setError(toApiError(err).message));
   }, [accept]);
 
   const save = async (): Promise<boolean> => {
@@ -91,20 +97,17 @@ export function useLifecycleFeed(): UseLifecycleFeedResult {
     } else if (draft.clearClientSecret) {
       update.clearClientSecret = true;
     }
-    return api
-      .put<LifecycleFeedResponse>(FEED, update)
-      .then((response) => {
-        accept(response);
-        setStatus('saved');
-        setTimeout(() => setStatus('idle'), 2000);
-        return true;
-      })
-      .catch((err: unknown) => {
-        setStatus('error');
-        setError(err instanceof Error ? err.message : String(err));
-        return false;
-      });
+    const result = await action.run(() => api.put<LifecycleFeedResponse>(FEED, update));
+    if (!result.ok) {
+      setStatus('error');
+      setError(result.error.message);
+      return false;
+    }
+    accept(result.value);
+    setStatus('saved');
+    setTimeout(() => setStatus('idle'), 2000);
+    return true;
   };
 
-  return { stored, draft, setDraft, status, error, save };
+  return { stored, draft, setDraft, status, error, failure: action.error, save };
 }

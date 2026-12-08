@@ -8,6 +8,7 @@ import type React from 'react';
 import { type SubmitHandler, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { ProfileEditorSchema } from '../../schemas/auth';
+import type { ActionErrorValue } from '../../shared/ActionError';
 import { Button } from '../../shared/Button';
 import { Checkbox } from '../../shared/Checkbox';
 import { FormField } from '../../shared/FormField';
@@ -15,10 +16,12 @@ import { Input } from '../../shared/Input';
 import { Modal } from '../../shared/Modal';
 import { Textarea } from '../../shared/Textarea';
 import type { Profile, ProfileRequest } from '../../types/profile';
+import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 
 interface ProfileEditorProps {
   profile: Profile | null;
-  onSave: (data: ProfileRequest) => Promise<void>;
+  /** Resolves to why the save failed, or null once it succeeded. */
+  onSave: (data: ProfileRequest) => Promise<ActionErrorValue | null>;
   onCancel: () => void;
   isLoading: boolean;
 }
@@ -62,14 +65,19 @@ export function ProfileEditor({
   });
 
   const isDefault = useWatch({ control, name: 'isDefault' });
+  const [name, description, notes] = useWatch({ control, name: ['name', 'description', 'notes'] });
+  const saveAction = useApiActionError([name, description, notes, isDefault]);
 
   const onSubmit: SubmitHandler<ProfileFormFields> = async (values) => {
-    await onSave({
+    const failure = await onSave({
       name: values.name,
       description: values.description,
       isDefault: values.isDefault,
       config: { notes: values.notes },
     });
+    if (failure) {
+      saveAction.setError(failure);
+    }
   };
 
   const getButtonLabel = (): string => {
@@ -150,6 +158,8 @@ export function ProfileEditor({
             checked={isDefault}
             onChange={(checked): void => setValue('isDefault', checked, { shouldDirty: true })}
           />
+
+          <ApiActionError error={saveAction.error} data-testid="profile-editor-action-error" />
         </div>
       </form>
     </Modal>

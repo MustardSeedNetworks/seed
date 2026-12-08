@@ -2,7 +2,7 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
-import { logger } from '../../../lib/logger';
+import { LogComponents, logger } from '../../../lib/logger';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { Toggle } from '../../../shared/Toggle';
 import { Tooltip } from '../../../shared/Tooltip';
@@ -53,6 +53,10 @@ interface DiscoverySettingsProps {
  * Settings section for network discovery options and subnet management.
  * Refactored into sub-components for better maintainability.
  */
+const logUnexpected = (err: unknown): void => {
+  logger.error(LogComponents.DISCOVERY, 'Unexpected discovery status failure', err);
+};
+
 export function DiscoverySettings({
   networkDiscoverySettings,
   setNetworkDiscoverySettings,
@@ -106,9 +110,9 @@ export function DiscoverySettings({
 
   // Fetch status on mount and periodically
   useEffect((): (() => void) => {
-    fetchServiceStatus().catch(() => undefined);
+    fetchServiceStatus().catch(logUnexpected);
     const interval = setInterval((): void => {
-      fetchServiceStatus().catch(() => undefined);
+      fetchServiceStatus().catch(logUnexpected);
     }, 10000);
     return (): void => clearInterval(interval);
   }, [fetchServiceStatus]);

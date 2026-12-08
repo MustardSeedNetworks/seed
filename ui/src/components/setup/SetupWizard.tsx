@@ -18,6 +18,7 @@ import { Tooltip } from '../../shared/Tooltip';
  */
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
+import { responseToApiError } from '@mustardseednetworks/auth-ui/errors';
 import { Activity, Copy, Eye, EyeOff, Lock, Zap } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
@@ -30,6 +31,7 @@ import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
 import { RadioGroup } from '../../shared/RadioGroup';
 import { button, card, cn, icon as iconTokens, layout, radius, spacing } from '../../styles/theme';
+import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { FirstRunEoxStep } from './FirstRunEoxStep';
 import { FirstRunSnmpStep } from './FirstRunSnmpStep';
 import { SetupSsoOptions } from './SetupSsoOptions';
@@ -75,7 +77,6 @@ export function SetupWizard({
   // Default to custom password entry - more secure UX
   const [passwordMode, setPasswordMode] = useState<'generated' | 'custom'>('custom');
   const [showPassword, setShowPassword] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   // Credentials, then the optional SNMP community discovery needs to
   // identify what it finds (#2722), then the admin's EoX feed answer
@@ -87,12 +88,21 @@ export function SetupWizard({
     register,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<SetupWizardValues>({
     resolver: valibotResolver(SetupWizardSchema),
     defaultValues: { setupToken: '', password: '', confirmPassword: '' },
     mode: 'onBlur',
   });
+
+  // Kept until the token or a password is edited, so the server's reason and
+  // next step stay readable while the operator fixes what it names.
+  const submitAction = useApiActionError([
+    watch('setupToken'),
+    watch('password'),
+    watch('confirmPassword'),
+  ]);
 
   // Update password fields when switching to generated mode
   useEffect(() => {
@@ -121,55 +131,53 @@ export function SetupWizard({
       setValue('confirmPassword', '', { shouldValidate: false });
       setShowPassword(false);
     }
-    setSubmitError(null);
   };
 
   const onSubmit: SubmitHandler<SetupWizardValues> = async ({
     setupToken,
     password: submittedPassword,
   }) => {
-    setSubmitError(null);
-
     logger.info(LogComponents.SETUP, 'Setup submission started', { username });
 
-    try {
-      // Step 1: Complete setup (set password on server)
+    // Step 1: Complete setup (set password on server)
+    const completed = await submitAction.run(async () => {
       const response = await fetch(`${API_BASE}/api/v1/setup/complete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: submittedPassword, setupToken }),
       });
-
       if (!response.ok) {
-        const data = await response.json();
-        setSubmitError(data.error || t('errors.setupFailed'));
-        logger.error(LogComponents.SETUP, 'Setup complete request failed', null, {
-          status: response.status,
-          serverError: typeof data?.error === 'string' ? data.error : undefined,
-          username,
-        });
-        return;
+        throw await responseToApiError(response);
       }
-
-      logger.info(LogComponents.SETUP, 'Setup complete request succeeded', { username });
-
-      // First run cannot have a second factor enrolled yet, so anything other
-      // than a finished login is a failure here.
-      const loginSuccess = (await onLogin(username, submittedPassword)).status === 'ok';
-      if (!loginSuccess) {
-        setSubmitError(t('errors.loginFailed'));
-        logger.error(LogComponents.SETUP, 'Auto-login after setup failed', null, { username });
-        return;
-      }
-
-      logger.info(LogComponents.SETUP, 'Setup wizard completed - user logged in', { username });
-      // The session exists from here on, which is what the credential
-      // endpoint (operator+, CSRF) needs.
-      setStep('snmp');
-    } catch (err) {
-      setSubmitError(t('errors.networkError'));
-      logger.error(LogComponents.SETUP, 'Setup network error', err, { username });
+    });
+    if (!completed.ok) {
+      logger.error(LogComponents.SETUP, 'Setup complete request failed', null, {
+        code: completed.error.code,
+        requestId: completed.error.requestId,
+        username,
+      });
+      return;
     }
+
+    logger.info(LogComponents.SETUP, 'Setup complete request succeeded', { username });
+
+    // First run cannot have a second factor enrolled yet, so anything other
+    // than a finished login is a failure here.
+    const outcome = await onLogin(username, submittedPassword);
+    if (outcome.status !== 'ok') {
+      submitAction.setError(
+        outcome.status === 'error'
+          ? { ...outcome.error, message: `${t('errors.loginFailed')} ${outcome.error.message}` }
+          : { message: t('errors.loginFailed') },
+      );
+      logger.error(LogComponents.SETUP, 'Auto-login after setup failed', null, { username });
+      return;
+    }
+
+    logger.info(LogComponents.SETUP, 'Setup wizard completed - user logged in', { username });
+    // The session exists from here on, which is what the credential
+    // endpoint (operator+, CSRF) needs.
+    setStep('snmp');
   };
 
   // Cross-field error (passwords don't match) from valibot v.check().
@@ -369,21 +377,7 @@ export function SetupWizard({
               {crossFieldError.message}
             </div>
           ) : null}
-          {submitError ? (
-            <div
-              role="alert"
-              aria-live="assertive"
-              data-testid="setup-error"
-              className={cn(
-                spacing.margin.bottom.content,
-                'pad-sm bg-status-error/10 border border-status-error/20',
-                radius.md,
-                'text-status-error-strong body-small',
-              )}
-            >
-              {submitError}
-            </div>
-          ) : null}
+          <ApiActionError error={submitAction.error} data-testid="setup-action-error" />
 
           <button
             type="submit"

@@ -7,16 +7,12 @@ import { useEnginePhase } from '../../hooks/useEnginePhase';
 import { useEngineScan } from '../../hooks/useEngineScan';
 import { useNetworkDiscoveryAutoScan } from '../../hooks/useNetworkDiscoveryAutoScan';
 import { accessibleNameIncluding } from '../../lib/accessibleName';
+import { LogComponents, logger } from '../../lib/logger';
+import type { ActionErrorValue } from '../../shared/ActionError';
 import { Card, CardValue } from '../../shared/Card';
 import { Tooltip } from '../../shared/Tooltip';
-import {
-  button,
-  cn,
-  icon as iconTokens,
-  radius,
-  spacing,
-  status as statusColor,
-} from '../../styles/theme';
+import { button, cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Maximize2, RefreshCw, ScanSearch } from '../ui/Icons';
 import { DiscoveryEmptyState, discoveryPhase } from './DiscoveryEmptyState';
 import { DiscoveryModal } from './DiscoveryModal';
@@ -47,15 +43,37 @@ export type {
   SystemInfo,
 } from './networkDiscoveryCardTypes';
 
-/** ScanErrorBanner renders the failed-scan alert shared by both card states. */
-function ScanErrorBanner({ message }: { message: string }): React.ReactElement {
+/**
+ * ScanErrors renders every failed way a scan can end: the device scan
+ * (`scan-action-error`), the engine-scan job (`engine-scan-action-error`) and
+ * an operator-started port scan (`deep-scan-action-error`). Each stays until
+ * the next attempt starts.
+ */
+function ScanErrors({
+  scanError,
+  engineError,
+  deepScanError,
+  onScan,
+  onRetryEngine,
+}: {
+  scanError: ActionErrorValue | null | undefined;
+  engineError: ActionErrorValue | null;
+  deepScanError: ActionErrorValue | null;
+  onScan: (() => void) | undefined;
+  onRetryEngine: () => void;
+}): React.ReactElement | null {
+  if (!(scanError || engineError || deepScanError)) {
+    return null;
+  }
   return (
-    <div
-      className={cn(spacing.pad.sm, statusColor.bg.errorSoft, radius.md)}
-      role="alert"
-      data-testid="discovery-scan-error"
-    >
-      <span className="body-small text-status-error">{message}</span>
+    <div className={cn(spacing.margin.top.heading, 'space-y-2')}>
+      <ApiActionError error={scanError ?? null} onRetry={onScan} data-testid="scan-action-error" />
+      <ApiActionError
+        error={engineError}
+        onRetry={onRetryEngine}
+        data-testid="engine-scan-action-error"
+      />
+      <ApiActionError error={deepScanError} data-testid="deep-scan-action-error" />
     </div>
   );
 }
@@ -63,8 +81,8 @@ function ScanErrorBanner({ message }: { message: string }): React.ReactElement {
 interface NetworkDiscoveryCardProps {
   data: _NetworkDiscoveryData | null;
   loading?: boolean;
-  /** Whether the most recent scan attempt failed (#2394). */
-  scanError?: boolean;
+  /** Why the most recent scan attempt failed, if it did (#2394). */
+  scanError?: ActionErrorValue | null;
   onScan?: () => void;
   /**
    * Whether device discovery is switched on (#2674). The card renders either
@@ -94,9 +112,15 @@ export function NetworkDiscoveryCard({
   // (useEnginePhase) supplies the current phase name.
   const { running, status: scanStatus, startScan, cancelScan } = useEngineScan();
   const { phase: scanPhase } = useEnginePhase();
+  const engineError = scanStatus.error;
+  const retryEngineScan = (): void => {
+    startScan().catch((err: unknown) => {
+      logger.error(LogComponents.DISCOVERY, 'Engine scan retry failed', err);
+    });
+  };
 
   // Auto-scan + vuln-scan orchestration lives in its own hook
-  const { handleDeepScan } = useNetworkDiscoveryAutoScan(data);
+  const { handleDeepScan, deepScanError } = useNetworkDiscoveryAutoScan(data);
 
   // Full-screen modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -168,11 +192,13 @@ export function NetworkDiscoveryCard({
             {t('discovery.startScan')}
           </button>
         ) : null}
-        {scanError ? (
-          <div className={spacing.margin.top.heading}>
-            <ScanErrorBanner message={t('discovery.scanError')} />
-          </div>
-        ) : null}
+        <ScanErrors
+          scanError={scanError}
+          engineError={null}
+          deepScanError={null}
+          onScan={onScan}
+          onRetryEngine={retryEngineScan}
+        />
       </Card>
     );
   }
@@ -230,9 +256,7 @@ export function NetworkDiscoveryCard({
               // Submit an engine-scan job (name resolution + service
               // discovery at quick intensity) via the unified jobs spine.
               // The hook's default params encode the prior pipeline config.
-              startScan().catch(() => {
-                // Errors surfaced via useEngineScan status.
-              });
+              retryEngineScan();
               // Also call onScan for backwards compatibility.
               onScan?.();
             }}
@@ -275,14 +299,20 @@ export function NetworkDiscoveryCard({
         scanRunning={running}
         scanPercent={scanStatus.percentComplete}
         scanPhase={scanPhase}
-        onCancelScan={cancelScan}
+        onCancelScan={(): void => {
+          cancelScan().catch((err: unknown) => {
+            logger.error(LogComponents.DISCOVERY, 'Engine scan cancel failed', err);
+          });
+        }}
         t={t}
       />
-      {scanError ? (
-        <div className={spacing.margin.top.heading}>
-          <ScanErrorBanner message={t('discovery.scanError')} />
-        </div>
-      ) : null}
+      <ScanErrors
+        scanError={scanError}
+        engineError={engineError}
+        deepScanError={deepScanError}
+        onScan={onScan}
+        onRetryEngine={retryEngineScan}
+      />
       {deviceCount === 0 && !status.scanning && !running ? (
         <DiscoveryEmptyState
           phase={discoveryPhase(discoveryEnabled, status)}

@@ -47,7 +47,7 @@ test.describe('Alert email', () => {
     await page.getByTestId('alert-email-host').fill('smtp.example.test');
     await page.getByTestId('alert-email-from').fill('seed@example.test');
     await save(page);
-    await expect(page.getByTestId('alert-email-error')).toContainText(
+    await expect(page.getByTestId('alert-email-action-error')).toContainText(
       'at least one recipient is required',
     );
 
@@ -55,7 +55,7 @@ test.describe('Alert email', () => {
     await page.getByTestId('alert-email-password').fill('relay-password');
     await page.getByTestId('alert-email-to').fill('noc@example.test, oncall@example.test');
     await save(page);
-    await expect(page.getByTestId('alert-email-error')).toHaveCount(0);
+    await expect(page.getByTestId('alert-email-action-error')).toHaveCount(0);
 
     await openEmail(page);
     await expect(page.getByTestId('alert-email-host')).toHaveValue('smtp.example.test');
@@ -86,7 +86,7 @@ test.describe('Alert email', () => {
     // Clearing the server turns email off and takes the password with it.
     await page.getByTestId('alert-email-host').fill('');
     await save(page);
-    await expect(page.getByTestId('alert-email-error')).toHaveCount(0);
+    await expect(page.getByTestId('alert-email-action-error')).toHaveCount(0);
 
     await openEmail(page);
     await expect(page.getByTestId('alert-email-host')).toHaveValue('');

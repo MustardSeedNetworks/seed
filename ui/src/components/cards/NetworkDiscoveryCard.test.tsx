@@ -24,9 +24,10 @@
  * consumer directly, so this had not surfaced before.
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import type { ActionErrorValue } from '../../shared/ActionError';
 import { NetworkDiscoveryCard } from './NetworkDiscoveryCard';
 import type { NetworkDiscoveryData } from './networkDiscoveryCardTypes';
 
@@ -50,6 +51,7 @@ vi.mock('./LearnedNetworksNotice', () => ({ LearnedNetworksNotice: () => null })
 vi.mock('../../hooks/useNetworkDiscoveryAutoScan', () => ({
   useNetworkDiscoveryAutoScan: () => ({
     handleDeepScan: vi.fn().mockResolvedValue(undefined),
+    deepScanError: null,
   }),
 }));
 
@@ -75,33 +77,57 @@ const populatedData: NetworkDiscoveryData = {
   },
 };
 
-describe('NetworkDiscoveryCard scan error banner', () => {
-  it('renders the failed-scan alert and keeps the scan button enabled to retry', () => {
-    render(<NetworkDiscoveryCard data={populatedData} scanError={true} onScan={() => {}} />);
+const scanFailure: ActionErrorValue = {
+  message: 'Discovery needs a scan interface.',
+  hint: 'Pick one in Settings.',
+  requestId: 'req-scan-1',
+};
 
-    const banner = screen.getByTestId('discovery-scan-error');
-    expect(banner).toHaveAttribute('role', 'alert');
+describe('NetworkDiscoveryCard scan error', () => {
+  it('shows message, next step and request id, and keeps the scan button enabled to retry', () => {
+    const { rerender } = render(
+      <NetworkDiscoveryCard data={populatedData} scanError={scanFailure} onScan={() => {}} />,
+    );
+
+    const error = screen.getByTestId('scan-action-error');
+    expect(error).toHaveAttribute('role', 'alert');
+    expect(error).toHaveTextContent('Discovery needs a scan interface.');
+    expect(error).toHaveTextContent('Pick one in Settings.');
+    expect(error).toHaveTextContent('req-scan-1');
+    expect(screen.getByTestId('discovery-scan-button')).toBeEnabled();
+
+    rerender(
+      <NetworkDiscoveryCard data={populatedData} scanError={scanFailure} onScan={() => {}} />,
+    );
+    expect(screen.getByTestId('scan-action-error')).toHaveTextContent('req-scan-1');
+  });
+
+  it('retries the device scan from the error', async () => {
+    const onScan = vi.fn();
+    render(<NetworkDiscoveryCard data={populatedData} scanError={scanFailure} onScan={onScan} />);
+
+    await userEvent.click(within(screen.getByTestId('scan-action-error')).getByText('Try again'));
+
+    expect(onScan).toHaveBeenCalledOnce();
+  });
+
+  it('renders no error when the last scan did not fail', () => {
+    render(<NetworkDiscoveryCard data={populatedData} scanError={null} onScan={() => {}} />);
+
+    expect(screen.queryByTestId('scan-action-error')).not.toBeInTheDocument();
+  });
+
+  it('renders the error in the no-data state too', () => {
+    render(<NetworkDiscoveryCard data={null} scanError={scanFailure} onScan={() => {}} />);
+
+    expect(screen.getByTestId('scan-action-error')).toHaveTextContent('req-scan-1');
     expect(screen.getByTestId('discovery-scan-button')).toBeEnabled();
   });
 
-  it('renders no banner when the last scan did not fail', () => {
-    render(<NetworkDiscoveryCard data={populatedData} scanError={false} onScan={() => {}} />);
+  it('renders no error in the no-data state when there is none', () => {
+    render(<NetworkDiscoveryCard data={null} scanError={null} onScan={() => {}} />);
 
-    expect(screen.queryByTestId('discovery-scan-error')).not.toBeInTheDocument();
-  });
-
-  it('renders the failed-scan alert in the no-data state too', () => {
-    render(<NetworkDiscoveryCard data={null} scanError={true} onScan={() => {}} />);
-
-    const banner = screen.getByTestId('discovery-scan-error');
-    expect(banner).toHaveAttribute('role', 'alert');
-    expect(screen.getByTestId('discovery-scan-button')).toBeEnabled();
-  });
-
-  it('renders no banner in the no-data state when there is no error', () => {
-    render(<NetworkDiscoveryCard data={null} scanError={false} onScan={() => {}} />);
-
-    expect(screen.queryByTestId('discovery-scan-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('scan-action-error')).not.toBeInTheDocument();
   });
 });
 

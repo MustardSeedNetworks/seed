@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import type { NetworkDiscoveryData } from '../components/cards/NetworkDiscoveryCard';
+import { useApiActionError } from '../components/ui/ApiActionError';
 import { useProfileContext } from '../contexts/profileContext';
 import { useSettings } from '../contexts/useSettings';
 import { useAppDrawers } from '../hooks/useAppDrawers';
@@ -29,6 +30,7 @@ import { useSse } from '../hooks/useSse';
 import { useSsePolling } from '../hooks/useSsePolling';
 import { useTheme } from '../hooks/useTheme';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import { useTestRunSignal, useTestRunStore } from '../stores/testRunStore';
 import type { InterfaceInfo } from '../types/generated/categorized-interfaces-response';
 import type { SetInterfaceResponse } from '../types/generated/set-interface-response';
@@ -196,49 +198,59 @@ export function useAppOrchestration({ isAuthenticated }: UseAppOrchestrationArgs
   });
 
   // Change interface on backend
+  const [interfaceWarning, setInterfaceWarning] = useState<ActionErrorValue | null>(null);
+  const interfaceAction = useApiActionError([currentInterface]);
   const changeInterface = async (interfaceName: string) => {
-    try {
-      // Use api.put() which handles CSRF tokens automatically
-      const data = await api.put<SetInterfaceResponse>('/api/v1/interface', {
-        interface: interfaceName,
-      });
-      if (data) {
-        setCurrentInterface(interfaceName);
-        // Update ref immediately so fetch functions use the new interface (#754)
-        // React state updates are async, but fetch functions read from ref synchronously
-        currentInterfaceRef.current = interfaceName;
-        // Only auto-set WiFi mode if user hasn't manually selected via Ethernet/WiFi buttons
-        if (!userSetWifiModeRef.current) {
-          setIsWifi(data.isWireless);
-        }
-        // Refresh data for new interface
-        fetchLinkData().catch((): void => {
-          /* handled */
-        });
-        fetchIpConfig().catch((): void => {
-          /* handled */
-        });
-        fetchDiscoveryData().catch((): void => {
-          /* handled */
-        });
-        fetchDnsData().catch((): void => {
-          /* handled */
-        });
-        fetchGatewayData().catch((): void => {
-          /* handled */
-        });
-        fetchVlanData().catch((): void => {
-          /* handled */
-        });
-        fetchWifiData().catch((): void => {
-          /* handled */
-        });
-        fetchCableData().catch((): void => {
-          /* handled */
+    setInterfaceWarning(null);
+    // Use api.put() which handles CSRF tokens automatically
+    const result = await interfaceAction.run(() =>
+      api.put<SetInterfaceResponse>('/api/v1/interface', { interface: interfaceName }),
+    );
+    if (!result.ok) {
+      logger.error(LogComponents.NETWORK, 'Failed to change interface', result.error);
+      return;
+    }
+    const data = result.value;
+    if (data) {
+      if (data.warning) {
+        setInterfaceWarning({
+          message: data.warning,
+          ...(data.warningHint ? { hint: data.warningHint } : {}),
         });
       }
-    } catch (err) {
-      logger.error(LogComponents.NETWORK, 'Failed to change interface', err);
+      setCurrentInterface(interfaceName);
+      // Update ref immediately so fetch functions use the new interface (#754)
+      // React state updates are async, but fetch functions read from ref synchronously
+      currentInterfaceRef.current = interfaceName;
+      // Only auto-set WiFi mode if user hasn't manually selected via Ethernet/WiFi buttons
+      if (!userSetWifiModeRef.current) {
+        setIsWifi(data.isWireless);
+      }
+      // Refresh data for new interface
+      fetchLinkData().catch((): void => {
+        /* handled */
+      });
+      fetchIpConfig().catch((): void => {
+        /* handled */
+      });
+      fetchDiscoveryData().catch((): void => {
+        /* handled */
+      });
+      fetchDnsData().catch((): void => {
+        /* handled */
+      });
+      fetchGatewayData().catch((): void => {
+        /* handled */
+      });
+      fetchVlanData().catch((): void => {
+        /* handled */
+      });
+      fetchWifiData().catch((): void => {
+        /* handled */
+      });
+      fetchCableData().catch((): void => {
+        /* handled */
+      });
     }
   };
 
@@ -565,6 +577,8 @@ export function useAppOrchestration({ isAuthenticated }: UseAppOrchestrationArgs
     isWifi,
     hasWifiInterface,
     changeInterface,
+    interfaceWarning,
+    interfaceError: interfaceAction.error,
     switchToInterfaceType,
     // cards
     cards,

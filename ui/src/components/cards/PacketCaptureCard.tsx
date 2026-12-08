@@ -28,6 +28,7 @@ import { Card } from '../../shared/Card';
 import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
 import { button, cn } from '../../styles/theme';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Activity } from '../ui/Icons';
 import { SummaryTable } from './SummaryTable';
 
@@ -209,17 +210,7 @@ export function PacketCaptureCard({
         )}
 
         {state.phase === 'failed' ? (
-          <Alert tone="error" size="sm" data-testid="packet-capture-failed">
-            <p className="font-medium">{t('packetCapture.failed')}</p>
-            {state.error ? (
-              <p
-                className="figure mt-1 break-words text-text-secondary"
-                data-testid="packet-capture-error-detail"
-              >
-                {state.error}
-              </p>
-            ) : null}
-          </Alert>
+          <ApiActionError error={state.error} data-testid="packet-capture-action-error" />
         ) : null}
 
         {state.phase === 'finished' ? <CaptureSummary result={state.result} /> : null}

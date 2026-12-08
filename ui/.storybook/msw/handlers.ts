@@ -21,6 +21,7 @@ import type { DeviceCredentialListResponse } from '../../src/types/generated/dev
 import type { DiscoveryOptionsResponse } from '../../src/types/generated/discovery-options-response';
 import type { LifecycleFeedResponse } from '../../src/types/generated/lifecycle-feed-response';
 import type { VulnerabilitySettings } from '../../src/types/generated/vulnerability-settings';
+import type { VulnerabilityStatusResponse } from '../../src/types/generated/vulnerability-status-response';
 import settingsDefaults from './settings-defaults.json';
 
 /** Matches internal/api/handlers_profiles.go ProfileResponse. */
@@ -97,6 +98,47 @@ export const handlers = [
       maxConcurrent: 5,
       autoScan: false,
     }),
+  ),
+
+  // VulnerabilitySettings reads the scanner status on mount and logs a failure.
+  http.get('*/api/v1/security/vulnerabilities/status', () =>
+    HttpResponse.json<VulnerabilityStatusResponse>({
+      enabled: false,
+      scanning: false,
+      severityFilter: 'medium',
+      stats: {
+        enabled: false,
+        running: false,
+        devicesScanned: 0,
+        totalVulns: 0,
+        criticalCount: 0,
+        highCount: 0,
+        mediumCount: 0,
+        lowCount: 0,
+        activelyExploited: 0,
+        ransomwareRelated: 0,
+        lastUpdate: '',
+        cveDatabase: 'nvd',
+        kevEnabled: false,
+      },
+    }),
+  ),
+
+  // useLogs polls the statistics and logs a failure.
+  http.get('*/api/v1/reporting/logs/stats', () =>
+    HttpResponse.json({
+      totalCount: 0,
+      byLevel: {},
+      byLayer: {},
+      byComponent: {},
+      errorsLastHour: 0,
+      warningsLastHour: 0,
+    }),
+  ),
+
+  // RecoveryForm reads the recovery steps on mount and logs a failure.
+  http.get('*/api/v1/recovery/instructions', () =>
+    HttpResponse.json({ triggerFile: '', tokenFile: '', expiryTime: '', steps: [] }),
   ),
 
   // DeviceVulnerabilities — src/types/vulnerabilities.ts. An empty list is a
@@ -186,6 +228,9 @@ export const handlers = [
   http.get('*/api/v1/wifi/wifi/settings', () =>
     HttpResponse.json({ enabled: false, interface: '', scanIntervalSeconds: 0 }),
   ),
+  // WiFiSettings loads the saved networks on mount; its failure is logged as
+  // an error, which the console-error gate rightly fails on.
+  http.get('*/api/v1/wifi/wifi/saved', () => HttpResponse.json({ networks: [] })),
 
   // The rest of the settings-drawer loaders. Each is read as a slice of the
   // defaults document, which carries the same keys, so these reuse it rather

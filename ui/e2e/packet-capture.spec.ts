@@ -67,7 +67,7 @@ test.describe('Packet capture card', () => {
     // interface, so only the capture's end says whether lo opened.
     await expect(card).toHaveAttribute('data-phase', /finished|failed/, { timeout: 15000 });
     if ((await card.getAttribute('data-phase')) === 'failed') {
-      const detail = (await page.getByTestId('packet-capture-error-detail').textContent()) ?? '';
+      const detail = (await page.getByTestId('packet-capture-action-error').textContent()) ?? '';
       throw new Error(`capture on lo failed: ${detail}`);
     }
 

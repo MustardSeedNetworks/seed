@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/client';
 import type { BluetoothScanResponse } from '../types/generated/bluetooth-scan-response';
 import type { JobResponse } from '../types/generated/job-response';
 import { useBluetoothScan } from './useBluetoothScan';
@@ -181,13 +182,23 @@ describe('useBluetoothScan', () => {
   });
 
   it('surfaces a failed submit', async () => {
-    vi.mocked(submitJob).mockRejectedValueOnce(new Error('adapter busy'));
+    vi.mocked(submitJob).mockRejectedValueOnce(
+      new ApiError(
+        503,
+        { code: 'unavailable', message: 'adapter busy', hint: 'Try later.', requestId: 'R1' },
+        null,
+      ),
+    );
     const { result } = renderHook(() => useBluetoothScan());
 
-    await expect(result.current.startScan()).rejects.toThrow('adapter busy');
+    await expect(result.current.startScan()).rejects.toMatchObject({ message: 'adapter busy' });
     await waitFor(() => {
       expect(result.current.status.state).toBe('failed');
-      expect(result.current.status.error).toBe('adapter busy');
+      expect(result.current.status.error).toMatchObject({
+        message: 'adapter busy',
+        hint: 'Try later.',
+        requestId: 'R1',
+      });
     });
   });
 

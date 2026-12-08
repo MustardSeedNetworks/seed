@@ -10,6 +10,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
 
 import i18n from '../../i18n';
 import type { JobResponse } from '../../types/generated/job-response';
@@ -234,7 +235,7 @@ describe('PacketCaptureCard', () => {
     await waitFor(() => {
       expect(screen.getByTestId('packet-capture')).toHaveAttribute('data-phase', 'failed');
     });
-    expect(screen.getByTestId('packet-capture-error-detail')).toHaveTextContent(
+    expect(screen.getByTestId('packet-capture-action-error')).toHaveTextContent(
       'capture: interface went away',
     );
   });
@@ -288,7 +289,7 @@ describe('PacketCaptureCard', () => {
 
     expect(screen.getByTestId('packet-capture-empty')).toBeInTheDocument();
     expect(screen.queryByTestId('packet-capture-protocols')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('packet-capture-failed')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('packet-capture-action-error')).not.toBeInTheDocument();
     expect(screen.getByTestId('packet-capture-result')).toHaveTextContent(
       'Ran for the full duration.',
     );
@@ -301,8 +302,7 @@ describe('PacketCaptureCard', () => {
     emit(job('failed', { error: 'open eth9: no such device' }));
 
     expect(screen.getByTestId('packet-capture')).toHaveAttribute('data-phase', 'failed');
-    expect(screen.getByRole('alert')).toHaveTextContent('The capture did not run.');
-    expect(screen.getByTestId('packet-capture-error-detail')).toHaveTextContent(
+    expect(screen.getByTestId('packet-capture-action-error')).toHaveTextContent(
       'open eth9: no such device',
     );
     expect(screen.queryByTestId('packet-capture-result')).not.toBeInTheDocument();
@@ -310,14 +310,28 @@ describe('PacketCaptureCard', () => {
 
   it('says so when the start request itself is refused', async () => {
     render(<PacketCaptureCard defaultInterface="lo" />);
-    jobs.submitJob.mockRejectedValue(new Error('Forbidden'));
+    jobs.submitJob.mockRejectedValue(
+      new ApiError(
+        403,
+        {
+          code: 'permission_denied',
+          message: 'Forbidden',
+          hint: 'Ask an admin.',
+          requestId: 'R-start',
+        },
+        null,
+      ),
+    );
 
     await userEvent.click(screen.getByTestId('packet-capture-start'));
 
     await waitFor(() => {
       expect(screen.getByTestId('packet-capture')).toHaveAttribute('data-phase', 'failed');
     });
-    expect(screen.getByTestId('packet-capture-error-detail')).toHaveTextContent('Forbidden');
+    const error = screen.getByTestId('packet-capture-action-error');
+    expect(error).toHaveTextContent('Forbidden');
+    expect(error).toHaveTextContent('Ask an admin.');
+    expect(error).toHaveTextContent('R-start');
   });
 
   it('keeps running and says so when the stop is refused', async () => {

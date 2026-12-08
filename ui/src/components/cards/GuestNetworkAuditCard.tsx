@@ -19,6 +19,7 @@ import { Alert } from '../../shared/Alert';
 import { Button } from '../../shared/Button';
 import { Card, type CardStatus } from '../../shared/Card';
 import { icon as iconTokens } from '../../styles/theme';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Shield } from '../ui/Icons';
 
 export function GuestNetworkAuditCard(): JSX.Element | null {
@@ -65,7 +66,7 @@ export function GuestNetworkAuditCard(): JSX.Element | null {
               variant="primary"
               loading={running}
               onClick={(): void => {
-                runAudit().catch(() => undefined);
+                void runAudit();
               }}
             >
               {running
@@ -73,11 +74,13 @@ export function GuestNetworkAuditCard(): JSX.Element | null {
                 : t('guestAudit.runButton', { count: settings.targets.length })}
             </Button>
 
-            {error ? (
-              <Alert tone="error" size="sm">
-                {error}
-              </Alert>
-            ) : null}
+            <ApiActionError
+              error={error}
+              onRetry={(): void => {
+                void runAudit();
+              }}
+              data-testid="guest-audit-run-action-error"
+            />
 
             {report?.isolationFailed ? (
               <Alert tone="error" size="sm" title={t('guestAudit.criticalAlert')}>

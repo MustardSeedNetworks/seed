@@ -124,6 +124,8 @@ describe('EoxFeedSettings', () => {
       {
         code: 'invalid_input',
         message: 'invalid EoX feed settings: the Cisco EoX API needs a client ID and secret',
+        hint: 'Enter the client ID and secret.',
+        requestId: 'req-3',
       },
       null,
     );
@@ -132,10 +134,14 @@ describe('EoxFeedSettings', () => {
     await user.click(screen.getByTestId('eox-feed-on'));
     await user.click(screen.getByTestId('eox-feed-save'));
 
-    expect(await screen.findByTestId('eox-feed-error')).toHaveTextContent(
-      'the Cisco EoX API needs a client ID and secret',
-    );
+    const failure = await screen.findByTestId('eox-feed-error');
+    expect(failure).toHaveTextContent('the Cisco EoX API needs a client ID and secret');
+    expect(failure).toHaveTextContent('Enter the client ID and secret.');
+    expect(failure).toHaveTextContent('req-3');
     expect(screen.getByTestId('eox-feed-on')).toBeChecked();
+
+    await user.click(screen.getByTestId('eox-feed-off'));
+    expect(screen.queryByTestId('eox-feed-error')).toBeNull();
   });
 
   it('reports the last refresh', async () => {

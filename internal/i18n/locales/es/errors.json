@@ -61,7 +61,6 @@
     "invalidConfig": "La configuración de red no puede funcionar como se solicitó.",
     "neighbourCacheFailed": "No se pudo leer la caché de vecinos.",
     "driverStatsFailed": "No se pudieron leer las estadísticas del controlador de la interfaz.",
-    "ipFailed": "Error al aplicar la configuración de IP",
     "serviceNotAvailableHint": "El registro del servicio al arrancar indica por qué no se inició el gestor de red; corríjalo y reinicie el servicio.",
     "invalidModeHint": "Establezca `mode` en `dhcp` o `static` y envíe la solicitud de nuevo.",
     "interfaceNotFoundHint": "Elija una interfaz que exista en este equipo (`ip -br link` en Linux, `ifconfig -l` en macOS, `Get-NetAdapter` en Windows); puede que se haya desconectado o renombrado.",
@@ -198,7 +197,6 @@
   "wifi": {
     "notWireless": "La interfaz actual no es un adaptador inalámbrico",
     "notConnected": "No conectado a una red inalámbrica",
-    "scanFailed": "Error al buscar redes",
     "disconnectFailed": "Error al desconectar",
     "discoveryScanFailed": "No se pudo completar el análisis de detección Wi-Fi."
   },
@@ -299,7 +297,6 @@
   "vulnerability": {
     "invalidApiKey": "Clave de API inválida",
     "keyAndClear": "Envíe una nueva clave de API de NVD o borre la guardada, no ambas",
-    "validateFailed": "Error al validar la clave de API",
     "invalidIp": "Eso no es una dirección IP.",
     "missingIpParam": "Se requiere el parámetro de consulta ip",
     "scannerNotEnabled": "El análisis de vulnerabilidades no está en marcha: el escáner no se inició con el servicio.",

@@ -102,7 +102,11 @@ describe('FirstRunEoxStep', () => {
   });
 
   it('shows a refusal with its reason, stays put, and skipping still leaves', async () => {
-    refusal = new Error('a feed needs a client ID');
+    refusal = Object.assign(new Error('a feed needs a client ID'), {
+      code: 'precondition',
+      hint: 'Enter the client ID the feed gave you.',
+      requestId: 'REQ-EOX',
+    });
     const user = userEvent.setup();
     const { onDone } = renderStep();
 
@@ -110,9 +114,10 @@ describe('FirstRunEoxStep', () => {
     await user.click(screen.getByTestId('eox-feed-on'));
     await user.click(screen.getByTestId('setup-eox-save'));
 
-    expect(await screen.findByTestId('setup-eox-error')).toHaveTextContent(
-      'The answer could not be saved: a feed needs a client ID',
-    );
+    const box = await screen.findByTestId('setup-eox-action-error');
+    expect(box).toHaveTextContent('a feed needs a client ID');
+    expect(box).toHaveTextContent('Enter the client ID the feed gave you.');
+    expect(box).toHaveTextContent('REQ-EOX');
     expect(onDone).not.toHaveBeenCalled();
 
     await user.click(screen.getByTestId('setup-eox-skip'));

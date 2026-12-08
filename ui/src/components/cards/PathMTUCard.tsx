@@ -82,7 +82,6 @@ export function PathMTUCard(): JSX.Element {
           copy={{
             start: t('pathMtu.start'),
             running: (target) => t('pathMtu.running', { target }),
-            failed: t('pathMtu.failed'),
           }}
         />
         {state.phase === 'finished' ? <PathMTUView result={state.result} /> : null}

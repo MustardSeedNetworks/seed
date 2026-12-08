@@ -91,6 +91,44 @@ const logColors: Map<LogLevel, string> = new Map<LogLevel, string>([
 ]);
 
 /**
+ * The words for whatever was thrown, for a log line. Never `String(value)`:
+ * that prints `[object Object]` for an object and a stack for some errors.
+ */
+export function describeThrown(thrown: unknown): string {
+  if (thrown instanceof Error) {
+    return thrown.message;
+  }
+  if (typeof thrown === 'string') {
+    return thrown;
+  }
+  if (typeof thrown === 'object' && thrown !== null) {
+    const message: unknown = Reflect.get(thrown, 'message');
+    if (typeof message === 'string') {
+      return message;
+    }
+  }
+  return `non-error value of type ${typeof thrown}`;
+}
+
+/**
+ * warn takes either structured metadata or whatever a catch bound. A thrown
+ * value becomes `errorName`/`errorMessage` (as error() records it), never a
+ * stringified `[object Object]`.
+ */
+function warnMetadata(detail: unknown): Record<string, unknown> | undefined {
+  if (detail === undefined) {
+    return undefined;
+  }
+  if (detail instanceof Error) {
+    return { errorName: detail.name, errorMessage: detail.message };
+  }
+  if (typeof detail === 'object' && detail !== null && !Array.isArray(detail)) {
+    return Object.fromEntries(Object.entries(detail));
+  }
+  return { errorMessage: describeThrown(detail) };
+}
+
+/**
  * A 4xx is a verdict on the body, so resending it cannot help — except 429,
  * where the body is fine and only the timing was wrong.
  */
@@ -120,11 +158,11 @@ class Logger {
     // Flush on page unload
     if (typeof window !== 'undefined') {
       window.addEventListener('beforeunload', () => {
-        this.flush().catch(() => undefined);
+        void this.flush();
       });
       window.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
-          this.flush().catch(() => undefined);
+          void this.flush();
         }
       });
     }
@@ -137,7 +175,7 @@ class Logger {
     this.authenticated = isAuthenticated;
     // Flush any buffered logs when we become authenticated
     if (isAuthenticated && this.buffer.length > 0) {
-      this.flush().catch(() => undefined);
+      void this.flush();
     }
   }
 
@@ -220,7 +258,7 @@ class Logger {
     this.logToConsole(entry);
 
     if (this.buffer.length >= this.config.batchSize) {
-      this.flush().catch(() => undefined);
+      void this.flush();
     }
   }
 
@@ -229,7 +267,7 @@ class Logger {
       return;
     }
     this.flushTimer = setInterval(() => {
-      this.flush().catch(() => undefined);
+      void this.flush();
     }, this.config.flushInterval);
   }
 
@@ -289,8 +327,10 @@ class Logger {
           this.buffer.unshift(...entries);
         }
       }
-    } catch {
-      // Silently fail - don't create infinite log loops
+    } catch (err) {
+      // Not logged through this logger: a failed upload would queue another
+      // entry and loop. The console is the one sink that cannot fail the same way.
+      console.warn('[logger] client log upload failed; will retry', describeThrown(err));
       // Put entries back for next attempt if buffer isn't too full
       // Fixes #866: Hard cap at 500 entries to prevent unbounded growth
       const maxBufferSize = 500;
@@ -339,11 +379,11 @@ class Logger {
   /**
    * Log a warning message.
    */
-  warn(component: string, message: string, metadata?: Record<string, unknown>): void {
+  warn(component: string, message: string, detail?: unknown): void {
     if (!this.shouldLog('WARN')) {
       return;
     }
-    const entry = this.createEntry('WARN', component, message, metadata);
+    const entry = this.createEntry('WARN', component, message, warnMetadata(detail));
     this.addToBuffer(entry);
   }
 
@@ -374,7 +414,7 @@ class Logger {
     } else if (error !== undefined) {
       errorMeta = {
         ...errorMeta,
-        errorValue: String(error),
+        errorValue: describeThrown(error),
       };
     }
 
@@ -423,7 +463,7 @@ class Logger {
   disable(): void {
     this.config.enabled = false;
     this.stopFlushTimer();
-    this.flush().catch(() => undefined);
+    void this.flush();
   }
 }
 
@@ -449,8 +489,8 @@ class ComponentLogger {
     this.parent.info(this.component, message, metadata);
   }
 
-  warn(message: string, metadata?: Record<string, unknown>): void {
-    this.parent.warn(this.component, message, metadata);
+  warn(message: string, detail?: unknown): void {
+    this.parent.warn(this.component, message, detail);
   }
 
   error(message: string, error?: Error | unknown, metadata?: Record<string, unknown>): void {

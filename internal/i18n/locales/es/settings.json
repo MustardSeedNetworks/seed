@@ -52,7 +52,9 @@
     "unitSae": "SAE (pies)",
     "unitMetric": "Métrico (metros)",
     "switchToDark": "Cambiar al tema oscuro",
-    "switchToLight": "Cambiar al tema claro"
+    "switchToLight": "Cambiar al tema claro",
+    "languageFailed": "No se pudo cambiar el idioma.",
+    "languageFailedHint": "Los archivos de idioma no se cargaron. Compruebe la conexión con el servicio y elija el idioma de nuevo."
   },
   "network": {
     "title": "Configuración de red",
@@ -93,7 +95,6 @@
       "invalidRange": "El MTU debe ser 68-9000",
       "setSuccess": "MTU establecido en {{value}}",
       "setFailed": "Error al establecer MTU",
-      "networkError": "Error de red",
       "description": "Estándar: 1500, Jumbo frames: hasta 9000. Requiere root."
     },
     "closeSettings": "Cerrar configuración",
@@ -362,12 +363,7 @@
     "cancel": "Cancelar",
     "restoreTooltip": "Restaurar configuración desde esta copia",
     "deleteTooltip": "Eliminar permanentemente esta copia",
-    "description": "Las copias se crean automáticamente antes de cambios. Máximo 10 guardadas.",
-    "fetchError": "Error al cargar copias",
-    "createError": "Error al crear copia",
-    "restoreError": "Error al restaurar copia",
-    "deleteError": "Error al eliminar copia",
-    "networkError": "Error de red"
+    "description": "Las copias se crean automáticamente antes de cambios. Máximo 10 guardadas."
   },
   "export": {
     "title": "Exportar",

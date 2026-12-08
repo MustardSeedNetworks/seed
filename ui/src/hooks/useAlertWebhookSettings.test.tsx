@@ -12,6 +12,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAlertWebhookSettings } from './useAlertWebhookSettings';
 
+const { ApiError } = await vi.importActual<typeof import('../api/client')>('../api/client');
+
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
 const mockPut = vi.fn<(path: string, body: unknown) => Promise<unknown>>();
 
@@ -99,7 +101,18 @@ describe('useAlertWebhookSettings', () => {
   });
 
   it('surfaces the receiver’s own reason when a save is refused', async () => {
-    mockPut.mockRejectedValue(new Error('alerts.webhook.url scheme "ftp" is not http or https'));
+    mockPut.mockRejectedValue(
+      new ApiError(
+        422,
+        {
+          code: 'precondition',
+          message: 'alerts.webhook.url scheme "ftp" is not http or https',
+          hint: 'H',
+          requestId: 'R',
+        },
+        null,
+      ),
+    );
     const { result } = renderHook(() => useAlertWebhookSettings());
     act(() => {
       result.current.setWebhook({ url: 'ftp://nope', secret: 's3cret', secretSet: false });
@@ -108,9 +121,15 @@ describe('useAlertWebhookSettings', () => {
       await result.current.saveWebhook();
     });
 
-    await waitFor(() => {
-      expect(result.current.status).toBe('error');
+    expect(result.current.error).toMatchObject({
+      message: expect.stringContaining('not http or https'),
+      hint: 'H',
+      requestId: 'R',
     });
-    expect(result.current.error).toContain('not http or https');
+
+    act(() => {
+      result.current.setWebhook({ url: 'https://ok.example', secret: '', secretSet: false });
+    });
+    expect(result.current.error).toBeNull();
   });
 });

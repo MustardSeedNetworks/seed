@@ -11,6 +11,7 @@
  *   that the UI surfaces as a critical security alert.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useState } from 'react';
 import type { GuestAuditTarget } from '../types/generated/config';
 import type { GuestAuditReport } from '../types/generated/guest-audit-report';
@@ -19,6 +20,7 @@ export type { GuestAuditTarget };
 
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 
 export interface GuestAuditSettings {
   enabled: boolean;
@@ -34,7 +36,7 @@ interface UseGuestNetworkAuditResult {
   report: GuestAuditReport | null;
   loading: boolean;
   running: boolean;
-  error: string | null;
+  error: ActionErrorValue | null;
 }
 
 const DEFAULT_SETTINGS: GuestAuditSettings = {
@@ -47,7 +49,7 @@ export function useGuestNetworkAudit(): UseGuestNetworkAuditResult {
   const [report, setReport] = useState<GuestAuditReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
 
   // Initial load
   useEffect(() => {
@@ -62,9 +64,7 @@ export function useGuestNetworkAudit(): UseGuestNetworkAuditResult {
         });
       })
       .catch((err: unknown) => {
-        logger.warn(LogComponents.CONFIG, 'Failed to load guest-audit settings', {
-          error: err instanceof Error ? err.message : String(err),
-        });
+        logger.error(LogComponents.CONFIG, 'Failed to load guest-audit settings', err);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -74,8 +74,7 @@ export function useGuestNetworkAudit(): UseGuestNetworkAuditResult {
     try {
       await api.put('/api/v1/security/guest-audit/settings', settings);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to save guest-audit settings';
-      setError(msg);
+      setError(toApiError(err));
       logger.error(LogComponents.CONFIG, 'Failed to save guest-audit settings', err);
       throw err;
     }
@@ -98,8 +97,7 @@ export function useGuestNetworkAudit(): UseGuestNetworkAuditResult {
         });
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to run guest-network audit';
-      setError(msg);
+      setError(toApiError(err));
       logger.error(LogComponents.VULN, 'Failed to run guest-network audit', err);
     }
     setRunning(false);

@@ -64,8 +64,6 @@
     "save": "Guardar",
     "cancel": "Cancelar",
     "reset": "Restaurar predeterminado",
-    "saveFailed": "No se guardó: {{reason}}",
-    "loadFailed": "No se pudo cargar su panel: {{reason}}",
     "widget": {
       "link": "Enlace",
       "network": "Red",

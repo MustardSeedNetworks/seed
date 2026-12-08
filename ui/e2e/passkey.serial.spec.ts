@@ -47,7 +47,7 @@ test('enrols a passkey on the security page and signs in with it, naming no acco
   await page.goto(`${origin.origin}/security`);
   await page.getByTestId('mfa-add-passkey').click();
   expect((await finish).status(), 'register/finish refused the new passkey').toBe(200);
-  await expect(page.getByTestId('mfa-error')).toHaveCount(0);
+  await expect(page.getByTestId('mfa-action-error')).toHaveCount(0);
 
   // Sign out by dropping the session, then sign in with the passkey alone.
   await page.context().clearCookies();

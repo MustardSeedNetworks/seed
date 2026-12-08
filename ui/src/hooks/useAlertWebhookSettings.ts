@@ -14,7 +14,9 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { SettingsResponse } from '../types/generated/settings-response';
 import type { SaveStatus } from '../types/settings';
 
@@ -42,7 +44,7 @@ interface UseAlertWebhookSettingsResult {
   setWebhook: React.Dispatch<React.SetStateAction<AlertWebhookSettings>>;
   status: SaveStatus;
   /** The receiver's own reason when a save was refused, for display. */
-  error: string;
+  error: ActionErrorValue | null;
   saveWebhook: () => Promise<void>;
 }
 
@@ -55,7 +57,7 @@ export const EMPTY_ALERT_WEBHOOK: AlertWebhookSettings = {
 export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
   const [webhook, setWebhook] = useState<AlertWebhookSettings>(EMPTY_ALERT_WEBHOOK);
   const [status, setStatus] = useState<SaveStatus>('idle');
-  const [error, setError] = useState('');
+  const action = useApiActionError([webhook]);
 
   const fetchWebhook = async (): Promise<void> => {
     await api
@@ -74,7 +76,6 @@ export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
 
   const saveWebhook = async (): Promise<void> => {
     setStatus('saving');
-    setError('');
     // An untouched secret input is omitted, not sent empty: the server reads an
     // empty string as "no change", and sending one on every save would be the
     // same thing said less clearly.
@@ -82,31 +83,32 @@ export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
     if (webhook.secret !== '') {
       payload.secret = webhook.secret;
     }
-    await api
-      .put('/api/v1/settings', { alerts: { webhook: payload } })
-      .then(() => {
-        setStatus('saved');
-        // The secret has left the browser; drop it rather than keep it in state
-        // where a later save would resend it.
-        setWebhook((current) => ({
-          url: current.url,
-          secret: '',
-          secretSet: current.url !== '' && (current.secret !== '' || current.secretSet),
-        }));
-        setTimeout(() => setStatus('idle'), 2000);
-      })
-      .catch((err: unknown) => {
-        setStatus('error');
-        setError(err instanceof Error ? err.message : '');
-      });
+    const result = await action.run(() =>
+      api.put('/api/v1/settings', { alerts: { webhook: payload } }),
+    );
+    if (!result.ok) {
+      setStatus('idle');
+      return;
+    }
+    setStatus('saved');
+    // The secret has left the browser; drop it rather than keep it in state
+    // where a later save would resend it.
+    setWebhook((current) => ({
+      url: current.url,
+      secret: '',
+      secretSet: current.url !== '' && (current.secret !== '' || current.secretSet),
+    }));
+    setTimeout(() => setStatus('idle'), 2000);
   };
 
   // The section loads its own state on mount rather than joining the drawer's
   // open-time orchestration: it is the only section that does not auto-save,
   // so it has nothing to synchronise with the others.
   useEffect((): void => {
-    fetchWebhook().catch(() => undefined);
+    fetchWebhook().catch((err: unknown) => {
+      logger.error(LogComponents.CONFIG, 'Unexpected alert settings failure', err);
+    });
   }, [fetchWebhook]);
 
-  return { webhook, setWebhook, status, error, saveWebhook };
+  return { webhook, setWebhook, status, error: action.error, saveWebhook };
 }

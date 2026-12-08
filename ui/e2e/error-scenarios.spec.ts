@@ -81,7 +81,7 @@ test.describe('API Error Scenarios', () => {
     });
 
     // #2394's fix landed (useDeviceScan / NetworkDiscoveryCard now surface a
-    // failed scan via discovery-scan-error) but this test still cannot reach
+    // failed scan via scan-action-error) but this test still cannot reach
     // it live: NetworkDiscoveryCard's only mount point is /path, gated by
     // <GatedPreview feature="path_analysis"> (Pro tier -- see
     // internal/api/server_routes.go's setupPathRoutes), and the E2E suite
@@ -130,7 +130,7 @@ test.describe('API Error Scenarios', () => {
       // unscoped getByRole('alert') also matches AppShell's always-present
       // CapabilityWarnings banner in a CI container, which is why this
       // assertion could not fail before (#2394).
-      const scanError = page.getByTestId('discovery-scan-error');
+      const scanError = page.getByTestId('scan-action-error');
       await expect(scanError).toBeVisible({ timeout: 5000 });
       await expect(scanError).toHaveAttribute('role', 'alert');
 
@@ -307,7 +307,7 @@ test.describe('API Error Scenarios', () => {
       await expect(page.getByTestId('login-title')).toBeVisible({
         timeout: 10000,
       });
-      await expect(page.getByTestId('login-error')).toBeVisible();
+      await expect(page.getByTestId('login-action-error')).toBeVisible();
     });
   });
 
@@ -470,7 +470,7 @@ test.describe('Error Recovery Mechanisms', () => {
     await page.getByTestId('login-submit').click();
 
     // Should show error
-    await expect(page.getByTestId('login-error')).toBeVisible({
+    await expect(page.getByTestId('login-action-error')).toBeVisible({
       timeout: 5000,
     });
 
@@ -483,7 +483,7 @@ test.describe('Error Recovery Mechanisms', () => {
     // The login error specifically, not any alert: the dashboard legitimately
     // renders a role=alert capability-degradation banner (#2315) on a host
     // whose platform cannot do everything, which a CI container never can.
-    await expect(page.getByTestId('login-error')).toBeHidden();
+    await expect(page.getByTestId('login-action-error')).toBeHidden();
 
     // Exactly two: the failure and the retry. `toBeGreaterThan(0)` was true
     // after the first attempt alone, so it passed whether or not the retry

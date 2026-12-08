@@ -416,5 +416,14 @@
     "reconnecting": "Conexión perdida; reintentando.",
     "disconnected": "No se puede acceder al daemon de seed.",
     "degraded": "Accesible, pero una parte falla o va lenta."
+  },
+  "actionError": {
+    "nextStep": "Siguiente paso:",
+    "requestId": "ID de solicitud",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "retry": "Reintentar",
+    "jobFailed": "El trabajo falló.",
+    "jobFailedHint": "Vuelva a ejecutarlo. Si falla de nuevo, el registro del servicio contiene la causa."
   }
 }

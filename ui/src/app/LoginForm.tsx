@@ -24,8 +24,10 @@ import { useEffect, useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { RecoveryForm } from '../components/login/RecoveryForm';
-import type { LoginOutcome } from '../hooks/useAuth';
+import { ApiActionError, useApiActionError } from '../components/ui/ApiActionError';
+import type { LoginOutcome, SecondFactorOutcome } from '../hooks/useAuth';
 import { LoginSchema } from '../schemas/auth';
+import type { ActionErrorValue } from '../shared/ActionError';
 import { FormField } from '../shared/FormField';
 import { Input } from '../shared/Input';
 import { button, cn, layout, radius, spacing } from '../styles/theme';
@@ -40,9 +42,10 @@ export interface LoginFormProps {
    * form could take a password, be told a second factor is required, and have
    * nowhere to go — which is what locked accounts out (#2391).
    */
-  onSecondFactor: (mfaToken: string, code: string) => Promise<boolean>;
+  onSecondFactor: (mfaToken: string, code: string) => Promise<SecondFactorOutcome>;
   isLoading: boolean;
-  error: string | null;
+  /** Why the previous session ended (expiry), shown above the form. */
+  error: ActionErrorValue | null;
 }
 
 // Helper to extract and clear SSO error from URL
@@ -80,6 +83,7 @@ export function LoginForm({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<{ username: string; password: string }>({
     resolver: valibotResolver(LoginSchema),
@@ -88,6 +92,7 @@ export function LoginForm({
   });
   // Initialize SSO error from URL params using lazy initialization
   const [ssoError] = useState<string | null>(getAndClearSsoError);
+  const ssoActionError: ActionErrorValue | null = ssoError ? { message: ssoError } : null;
   // Fetch SSO providers to conditionally show buttons (fixes #769)
   const [ssoProviders, setSsoProviders] = useState<SsoProvider[]>([]);
   // Password recovery mode state
@@ -97,6 +102,10 @@ export function LoginForm({
   const [pendingMfa, setPendingMfa] = useState<{ mfaToken: string; username: string } | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [showRecoveryForm, setShowRecoveryForm] = useState(false);
+  // The failure stays until the credentials (or the code) change, so a lockout
+  // that says when to retry is still on screen while the operator reads it.
+  const loginAction = useApiActionError([watch('username'), watch('password')]);
+  const mfaAction = useApiActionError([pendingMfa?.mfaToken, mfaCode]);
 
   // Fetch recovery status on mount
   useEffect(() => {
@@ -134,6 +143,8 @@ export function LoginForm({
     const outcome = await onLogin(username, password);
     if (outcome.status === 'mfa-required') {
       setPendingMfa({ mfaToken: outcome.mfaToken, username: outcome.username });
+    } else if (outcome.status === 'error') {
+      loginAction.setError(outcome.error);
     }
   };
 
@@ -142,9 +153,9 @@ export function LoginForm({
     if (!pendingMfa) {
       return;
     }
-    const accepted = await onSecondFactor(pendingMfa.mfaToken, mfaCode.trim());
-    if (!accepted) {
-      setMfaCode('');
+    const outcome = await onSecondFactor(pendingMfa.mfaToken, mfaCode.trim());
+    if (outcome.status === 'error') {
+      mfaAction.setError(outcome.error);
     }
   };
 
@@ -190,11 +201,7 @@ export function LoginForm({
             )}
           </FormField>
 
-          {error ? (
-            <p role="alert" className="body-small text-status-error">
-              {error}
-            </p>
-          ) : null}
+          <ApiActionError error={mfaAction.error} data-testid="login-action-error" />
 
           <button
             type="submit"
@@ -375,23 +382,10 @@ export function LoginForm({
             )}
           </FormField>
 
-          {error || ssoError ? (
-            <div
-              role="alert"
-              aria-live="assertive"
-              // The capability-degradation banner (#2315) is also role=alert,
-              // so "the login failed" needs an identity of its own -- asserting
-              // on the role alone conflates the two.
-              data-testid="login-error"
-              className={cn(
-                'pad-sm bg-status-error/10 border border-status-error/20',
-                radius.md,
-                'text-status-error-strong body-small',
-              )}
-            >
-              {error || ssoError}
-            </div>
-          ) : null}
+          <ApiActionError
+            error={loginAction.error ?? error ?? ssoActionError}
+            data-testid="login-action-error"
+          />
 
           <button
             type="submit"

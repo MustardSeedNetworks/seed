@@ -29,6 +29,7 @@ import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
 import { cn, status as statusColor } from '../../styles/theme';
 import type { HopStats } from '../../types/generated/path-monitor-update';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Activity } from '../ui/Icons';
 import { formatRtt } from './pathDiscoveryHelpers';
 
@@ -162,17 +163,7 @@ export function PathMonitorCard({
         )}
 
         {state.phase === 'failed' ? (
-          <Alert tone="error" size="sm" data-testid="path-monitor-failed">
-            <p className="font-medium">{t('pathMonitor.failed')}</p>
-            {state.error ? (
-              <p
-                className="figure mt-1 break-words text-text-secondary"
-                data-testid="path-monitor-error-detail"
-              >
-                {state.error}
-              </p>
-            ) : null}
-          </Alert>
+          <ApiActionError error={state.error} data-testid="path-monitor-action-error" />
         ) : null}
 
         {stoppedOnLinkDown && state.phase === 'stopped' ? (

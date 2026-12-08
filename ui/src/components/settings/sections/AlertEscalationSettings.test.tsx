@@ -31,6 +31,8 @@ vi.mock('../../../api', () => ({
 }));
 
 const { AlertEscalationSettings } = await import('./AlertEscalationSettings');
+const { ApiError } =
+  await vi.importActual<typeof import('../../../api/client')>('../../../api/client');
 
 const STORED = {
   rule: 'iface.down',
@@ -169,17 +171,72 @@ describe('AlertEscalationSettings', () => {
   it("shows the server's reason when it refuses a ladder", async () => {
     serve('operator', [STORED]);
     mockPut.mockRejectedValue(
-      new Error(
-        'invalid escalation ladder: iface.down stage 1 must come at least 1m0s after the alert',
+      new ApiError(
+        422,
+        {
+          code: 'precondition',
+          message:
+            'invalid escalation ladder: iface.down stage 1 must come at least 1m0s after the alert',
+          hint: 'Lengthen the stage delay.',
+          requestId: 'req-9',
+        },
+        null,
       ),
     );
     await open();
 
     await userEvent.click(await screen.findByTestId('escalation-save'));
 
-    expect(await screen.findByTestId('escalation-error')).toHaveTextContent(
-      'iface.down stage 1 must come at least 1m0s after the alert',
+    const failure = await screen.findByTestId('alert-escalation-action-error');
+    expect(failure).toHaveTextContent('iface.down stage 1 must come at least 1m0s after the alert');
+    expect(failure).toHaveTextContent('Lengthen the stage delay.');
+    expect(failure).toHaveTextContent('req-9');
+
+    await userEvent.type(screen.getByTestId('escalation-rule-0'), 'x');
+    expect(screen.queryByTestId('alert-escalation-action-error')).toBeNull();
+  });
+
+  it('holds editing until the stored ladders arrive, so they cannot overwrite an edit', async () => {
+    let arrive: (value: unknown) => void = () => undefined;
+    serve('operator', [STORED]);
+    const served = mockGet.getMockImplementation();
+    mockGet.mockImplementation((path: string) =>
+      path === '/api/v1/settings'
+        ? new Promise((resolve) => {
+            arrive = resolve;
+          })
+        : (served?.(path) ?? Promise.resolve({})),
     );
+    await open();
+
+    await waitFor(() => expect(screen.getByTestId('escalation-add')).toBeDisabled());
+    expect(screen.queryByTestId('escalation-empty')).toBeNull();
+
+    arrive({ alerts: { escalations: [STORED] } });
+    expect(await screen.findByTestId('escalation-rule-0')).toHaveValue('iface.down');
+    expect(screen.getByTestId('escalation-add')).toBeEnabled();
+  });
+
+  it('says why the stored ladders could not be read', async () => {
+    serve('operator', []);
+    const served = mockGet.getMockImplementation();
+    mockGet.mockImplementation((path: string) =>
+      path === '/api/v1/settings'
+        ? Promise.reject(
+            new ApiError(
+              503,
+              { code: 'unavailable', message: 'The settings store is busy.' },
+              null,
+            ),
+          )
+        : (served?.(path) ?? Promise.resolve({})),
+    );
+    await open();
+
+    expect(await screen.findByTestId('alert-escalation-load-error')).toHaveTextContent(
+      'The settings store is busy.',
+    );
+    expect(screen.getByTestId('escalation-save')).toBeDisabled();
   });
 
   it('is read-only for a viewer', async () => {

@@ -53,6 +53,7 @@ import type {
   WiFiSettings as WiFiSettingsType,
 } from '../../types/settings';
 import { EMPTY_PROTOCOL_ENDPOINTS } from '../../types/settings';
+import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { RequireAdmin } from '../ui/RequireRole';
 import { SettingsDrawerFooter } from './SettingsDrawerFooter';
 import { SettingsDrawerNetworkSection } from './SettingsDrawerNetworkSection';
@@ -261,6 +262,7 @@ export function SettingsDrawer({
     subnetError,
     setSubnetError,
     subnetsStatus,
+    subnetsError,
     fetchSubnets,
     addSubnet,
     toggleSubnet,
@@ -278,8 +280,14 @@ export function SettingsDrawer({
   const [linkStatus, setLinkStatus] = useState<SaveStatus>('idle');
   const [cableTestStatus, setCableTestStatus] = useState<SaveStatus>('idle');
   const [snmpStatus, setSnmpStatus] = useState<SaveStatus>('idle');
-  const { vulnSettings, setVulnSettings, vulnStatus, fetchVulnSettings, saveVulnSettings } =
-    useVulnerabilitySettings();
+  const {
+    vulnSettings,
+    setVulnSettings,
+    vulnStatus,
+    vulnError,
+    fetchVulnSettings,
+    saveVulnSettings,
+  } = useVulnerabilitySettings();
   // Status for display, iperf comes from context (settingsStatus)
   const displayStatus = settingsStatus.display;
   const iperfStatus = settingsStatus.iperf;
@@ -321,6 +329,7 @@ export function SettingsDrawer({
     saveCableTestSettings,
     saveNetworkDiscoverySettings,
     saveSnmpSettings,
+    errors: saveErrors,
   } = useSettingsDrawerSavers({
     thresholds,
     setThresholdsStatus,
@@ -339,28 +348,28 @@ export function SettingsDrawer({
     setSnmpStatus,
   });
 
+  const ipAction = useApiActionError([ipSettings, dnsInput]);
+
   const saveIpSettings = async (): Promise<void> => {
     setSavingIp(true);
     setIpMessage(null);
-    try {
-      // Parse DNS from input
-      const dns = dnsInput
-        .split(',')
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0);
+    const dns = dnsInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
 
-      await api.put('/api/v1/telemetry/ipconfig/settings', {
+    const result = await ipAction.run(() =>
+      api.put('/api/v1/telemetry/ipconfig/settings', {
         mode: ipSettings.mode,
         address: ipSettings.address,
         netmask: ipSettings.netmask,
         gateway: ipSettings.gateway,
         dns,
-      });
+      }),
+    );
+    if (result.ok) {
       setIpMessage('IP settings applied');
       setTimeout(() => setIpMessage(null), 3000);
-    } catch (err) {
-      // The client carries the server's own message through.
-      setIpMessage(`Failed: ${err instanceof Error ? err.message : t('errors:network.ipFailed')}`);
     }
     setSavingIp(false);
   };
@@ -434,11 +443,15 @@ export function SettingsDrawer({
               updateCardSettings={updateCardSettings}
             />
 
+            <ApiActionError error={saveErrors.link} data-testid="link-action-error" />
+
             <CableTestSettings
               cableTestSettings={cableTestSettings}
               setCableTestSettings={editCableTestSettings}
               cableTestStatus={cableTestStatus}
             />
+
+            <ApiActionError error={saveErrors.cable} data-testid="cable-action-error" />
 
             <SettingsDrawerNetworkSection
               ipSettings={ipSettings}
@@ -454,12 +467,17 @@ export function SettingsDrawer({
               isValidIp={isValidIp}
             />
 
+            <ApiActionError error={ipAction.error} data-testid="ip-action-error" />
+
             {isWifi ? (
               <WiFiSettings
                 wifiSettings={wifiSettings}
                 setWifiSettings={editWifiSettings}
                 wifiStatus={wifiStatus}
               />
+            ) : null}
+            {isWifi ? (
+              <ApiActionError error={saveErrors.wifi} data-testid="wifi-action-error" />
             ) : null}
 
             <InterfacesSettings />
@@ -486,11 +504,20 @@ export function SettingsDrawer({
               updateCardSettings={updateCardSettings}
             />
 
+            <ApiActionError error={subnetsError} data-testid="subnets-action-error" />
+            <ApiActionError
+              error={saveErrors.networkDiscovery}
+              data-testid="discovery-action-error"
+            />
+            <ApiActionError error={saveErrors.snmp} data-testid="snmp-action-error" />
+
             <VulnerabilitySettings
               settings={vulnSettings}
               setSettings={editVulnSettings}
               status={vulnStatus}
             />
+
+            <ApiActionError error={vulnError} data-testid="vulnerability-action-error" />
 
             {/* Guest-network isolation audit target list (#1004). */}
             <GuestNetworkAuditSettings />
@@ -515,6 +542,8 @@ export function SettingsDrawer({
               updateCardSettings={updateCardSettings}
             />
 
+            <ApiActionError error={saveErrors.tests} data-testid="tests-action-error" />
+
             <PerformanceSettings
               testsSettings={testsSettings}
               setTestsSettings={editTestsSettings}
@@ -534,6 +563,8 @@ export function SettingsDrawer({
               setThresholds={editThresholds}
               thresholdsStatus={thresholdsStatus}
             />
+
+            <ApiActionError error={saveErrors.thresholds} data-testid="settings-action-error" />
           </>
         );
       case 'alerts':

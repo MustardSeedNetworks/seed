@@ -6,15 +6,18 @@
  */
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
+import { responseToApiError } from '@mustardseednetworks/auth-ui/errors';
 import { Eye, EyeOff, KeyRound, Lock, Timer } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { describeThrown, LogComponents, logger } from '../../lib/logger';
 import { RecoveryCompleteSchema } from '../../schemas/auth';
 import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
 import { alert, button, cn, icon, layout, radius, spacing } from '../../styles/theme';
+import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 
 // API base URL - configurable via environment variable
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
@@ -56,19 +59,25 @@ export function RecoveryForm({
   const { t: tErrors } = useTranslation('errors');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const [remainingTime, setRemainingTime] = useState(initialRemainingTime);
   const [instructions, setInstructions] = useState<RecoveryInstructions | null>(null);
 
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<RecoveryFormFields>({
     resolver: valibotResolver(RecoveryCompleteSchema),
     defaultValues: { token: '', password: '', confirmPassword: '' },
     mode: 'onBlur',
   });
+
+  const submitAction = useApiActionError([
+    watch('token'),
+    watch('password'),
+    watch('confirmPassword'),
+  ]);
 
   // Fetch recovery instructions on mount
   useEffect(() => {
@@ -79,8 +88,11 @@ export function RecoveryForm({
           setInstructions(data);
         }
       })
-      .catch(() => {
-        // Instructions are optional, don't error
+      .catch((err: unknown) => {
+        // Instructions are optional; the form works without them.
+        logger.warn(LogComponents.AUTH, 'Recovery instructions unavailable', {
+          error: describeThrown(err),
+        });
       });
   }, []);
 
@@ -108,25 +120,22 @@ export function RecoveryForm({
   };
 
   const onSubmit: SubmitHandler<RecoveryFormFields> = async ({ token, password }) => {
-    setSubmitError(null);
-    try {
+    const result = await submitAction.run(async () => {
       const response = await fetch(`${API_BASE}/api/v1/recovery/complete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: token.trim(), password }),
       });
-      const data = (await response.json()) as {
-        success?: boolean;
-        message?: string;
-        error?: string;
-      };
-      if (response.ok && data.success) {
-        onRecoveryComplete();
-      } else {
-        setSubmitError(data.message || data.error || tErrors('recovery.failed'));
+      if (!response.ok) {
+        throw await responseToApiError(response);
       }
-    } catch {
-      setSubmitError(tErrors('network.networkError'));
+      const data = (await response.json()) as { success?: boolean; message?: string };
+      if (!data.success) {
+        throw { code: 'precondition', message: data.message || tErrors('recovery.failed') };
+      }
+    });
+    if (result.ok) {
+      onRecoveryComplete();
     }
   };
 
@@ -331,12 +340,7 @@ export function RecoveryForm({
             </div>
           ) : null}
 
-          {/* Submit error (network / server) */}
-          {submitError ? (
-            <div role="alert" aria-live="assertive" className={cn(alert.base, alert.variant.error)}>
-              {submitError}
-            </div>
-          ) : null}
+          <ApiActionError error={submitAction.error} data-testid="recovery-action-error" />
 
           {/* Submit Button */}
           <button

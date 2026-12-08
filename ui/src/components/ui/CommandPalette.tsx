@@ -14,7 +14,16 @@ import { HelpCircle, Moon, Search, Settings as SettingsIcon, Sun } from 'lucide-
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'wouter';
+import { LogComponents, logger } from '../../lib/logger';
 import type { SidebarNavGroup } from '../../ui/Sidebar';
+
+// The palette has already closed when navigation fails; the page the operator
+// asked for just did not load, so the cause goes to the log.
+const logNavigationFailure =
+  (path: string) =>
+  (err: unknown): void => {
+    logger.error(LogComponents.UI, 'Command palette navigation failed', err, { path });
+  };
 
 export interface CommandPaletteAction {
   id: string;
@@ -128,7 +137,7 @@ export function CommandPalette({
                       handleSelect(() => {
                         const result = navigate(item.path) as void | Promise<void>;
                         if (result instanceof Promise) {
-                          result.catch(() => undefined);
+                          result.catch(logNavigationFailure(item.path));
                         }
                       })
                     }

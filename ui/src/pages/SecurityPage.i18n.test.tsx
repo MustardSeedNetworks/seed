@@ -88,7 +88,7 @@ function context(): AppContextValue {
     loading: false,
     cardSettings: { networkDiscovery: { enabled: true, autoRunOnLink: true } },
     networkDiscovery: null,
-    scanError: false,
+    scanError: null,
     triggerDeviceScan: vi.fn(),
     openSettings: vi.fn(),
   } as unknown as AppContextValue;

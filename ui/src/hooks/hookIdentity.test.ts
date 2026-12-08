@@ -186,12 +186,14 @@ describe('hook effects do not re-run on an unrelated re-render', () => {
   });
 
   it('useLogs fetches the log list and stats once', async () => {
+    mockGet.mockReset();
+    mockGet.mockResolvedValue({ logs: [] });
     const { rerender } = renderHook(() => useLogs());
     await settle();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(mockGet).toHaveBeenCalledTimes(2);
     rerender();
     await settle();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
   it('useSettingsDrawerLoaders loads each section once per open', async () => {

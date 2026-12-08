@@ -7,9 +7,12 @@
  * an operator. A refused schedule comes back with the reason naming the field,
  * which is returned to the editor as given.
  */
+
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useState } from 'react';
-import { ApiError, api } from '../api';
+import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { ReportScheduleInfo } from '../types/generated/report-schedule-info';
 import type { ReportScheduleRequest } from '../types/generated/report-schedule-request';
 import type { ReportSchedulesResponse } from '../types/generated/report-schedules-response';
@@ -131,27 +134,20 @@ export function scheduleRequest(draft: ScheduleDraft): ReportScheduleRequest {
   };
 }
 
-/** The server's reason for a refusal and, when it has one, its next step. */
-function refusalReason(err: unknown): string {
-  if (err instanceof ApiError) {
-    return err.hint ? `${err.message} ${err.hint}` : err.message;
-  }
-  return err instanceof Error ? err.message : String(err);
-}
-
 export interface UseReportSchedulesResult {
   schedules: ReportScheduleInfo[];
   loading: boolean;
-  error: string | null;
-  /** Creates (id null) or replaces a schedule; resolves to the refusal reason, or null. */
-  save: (id: string | null, draft: ScheduleDraft) => Promise<string | null>;
+  /** Why the list could not be loaded, or a schedule could not be deleted. */
+  error: ActionErrorValue | null;
+  /** Creates (id null) or replaces a schedule; resolves to the refusal, or null. */
+  save: (id: string | null, draft: ScheduleDraft) => Promise<ActionErrorValue | null>;
   remove: (id: string) => Promise<void>;
 }
 
 export function useReportSchedules(): UseReportSchedulesResult {
   const [schedules, setSchedules] = useState<ReportScheduleInfo[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
 
   const refresh = async (): Promise<void> => {
     await api
@@ -161,13 +157,17 @@ export function useReportSchedules(): UseReportSchedulesResult {
         setError(null);
       })
       .catch((err: unknown) => {
-        logger.error(LogComponents.EXPORT, 'Failed to load report schedules', err);
-        setError(refusalReason(err));
+        const failure = toApiError(err);
+        logger.error(LogComponents.EXPORT, 'Failed to load report schedules', failure.message);
+        setError(failure);
       });
     setLoading(false);
   };
 
-  const save = async (id: string | null, draft: ScheduleDraft): Promise<string | null> => {
+  const save = async (
+    id: string | null,
+    draft: ScheduleDraft,
+  ): Promise<ActionErrorValue | null> => {
     const body = scheduleRequest(draft);
     try {
       if (id === null) {
@@ -176,7 +176,7 @@ export function useReportSchedules(): UseReportSchedulesResult {
         await api.put(`${schedulesEndpoint}/${encodeURIComponent(id)}`, body);
       }
     } catch (err) {
-      return refusalReason(err);
+      return toApiError(err);
     }
     await refresh();
     return null;
@@ -186,15 +186,16 @@ export function useReportSchedules(): UseReportSchedulesResult {
     try {
       await api.delete(`${schedulesEndpoint}/${encodeURIComponent(id)}`);
     } catch (err) {
-      logger.error(LogComponents.EXPORT, 'Failed to delete report schedule', err);
-      setError(refusalReason(err));
+      const failure = toApiError(err);
+      logger.error(LogComponents.EXPORT, 'Failed to delete report schedule', failure.message);
+      setError(failure);
       return;
     }
     await refresh();
   };
 
   useEffect((): void => {
-    refresh().catch(() => undefined);
+    void refresh();
   }, [refresh]);
 
   return { schedules, loading, error, save, remove };

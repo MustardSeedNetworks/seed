@@ -86,11 +86,21 @@ describe('useVulnerabilities triggerScan', () => {
   });
 
   it('reports a failed scan', async () => {
-    vi.mocked(submitJob).mockResolvedValue({ ...queued, state: 'failed', error: 'no device' });
+    vi.mocked(submitJob).mockResolvedValue({
+      ...queued,
+      state: 'failed',
+      error: 'no device',
+      errorHint: 'Run discovery first.',
+      errorCode: 'not_found',
+    });
     const { result } = renderHook(() => useVulnerabilities());
 
     await expect(act(() => result.current.triggerScan('192.0.2.10'))).resolves.toBe(false);
-    expect(result.current.scanError).toBe('no device');
+    expect(result.current.scanError).toEqual({
+      message: 'no device',
+      hint: 'Run discovery first.',
+      code: 'not_found',
+    });
   });
 
   it('refuses an address before submitting anything', async () => {

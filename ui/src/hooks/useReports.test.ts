@@ -13,8 +13,9 @@
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '../api/client';
 import { useReports } from './useReports';
 
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
@@ -29,17 +30,15 @@ vi.mock('../api', () => ({
   },
 }));
 
-// refresh() still reads through fetch; stub it so the hook can mount.
-const fetchMock = vi.fn(() =>
-  Promise.resolve({ ok: true, json: () => Promise.resolve({ reports: [] }) } as Response),
-);
-vi.stubGlobal('fetch', fetchMock);
-
 afterEach(() => {
   vi.clearAllMocks();
 });
 
 describe('useReports mutations', () => {
+  beforeEach(() => {
+    mockGet.mockResolvedValue({ reports: [] });
+  });
+
   it('generates through the api client, so the CSRF token is attached', async () => {
     mockPost.mockResolvedValue({});
     const { result } = renderHook(() => useReports());
@@ -67,8 +66,10 @@ describe('useReports mutations', () => {
     expect(mockDelete).toHaveBeenCalledWith('/api/v1/reports/report-1');
   });
 
-  it('surfaces a failure instead of reporting success', async () => {
-    mockPost.mockRejectedValue(new Error('API error: 403'));
+  it('keeps the server message, next step and request id when generate is refused', async () => {
+    mockPost.mockRejectedValue(
+      new ApiError(422, { code: 'precondition', message: 'M', hint: 'H', requestId: 'R' }, null),
+    );
     const { result } = renderHook(() => useReports());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -76,7 +77,17 @@ describe('useReports mutations', () => {
       await result.current.generate('summary', 'json');
     });
 
-    expect(result.current.error).toContain('403');
+    expect(result.current.actionError).toMatchObject({ message: 'M', hint: 'H', requestId: 'R' });
     expect(result.current.generating).toBe(false);
+  });
+
+  it('reports a failed list load with the server detail', async () => {
+    mockGet.mockRejectedValue(
+      new ApiError(402, { code: 'precondition', message: 'M', hint: 'H', requestId: 'R' }, null),
+    );
+    const { result } = renderHook(() => useReports());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.error).toMatchObject({ message: 'M', hint: 'H', requestId: 'R' });
   });
 });

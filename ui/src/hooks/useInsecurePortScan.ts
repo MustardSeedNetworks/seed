@@ -10,17 +10,19 @@
  * The route is `minRole: op` and rate-limited, so the caller gates the control.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useState } from 'react';
 
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
+import type { ActionErrorValue } from '../shared/ActionError';
 import type { PortScanRequest } from '../types/generated/port-scan-request';
 import type { PortScanResponse } from '../types/generated/port-scan-response';
 
 interface InsecurePortScan {
   result: PortScanResponse | null;
   scanning: boolean;
-  error: string | null;
+  error: ActionErrorValue | null;
   scan: (target: string) => Promise<void>;
   reset: () => void;
 }
@@ -28,7 +30,7 @@ interface InsecurePortScan {
 export function useInsecurePortScan(): InsecurePortScan {
   const [result, setResult] = useState<PortScanResponse | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ActionErrorValue | null>(null);
 
   const scan = async (target: string): Promise<void> => {
     setScanning(true);
@@ -42,8 +44,7 @@ export function useInsecurePortScan(): InsecurePortScan {
       );
       setResult(scanned);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Insecure port scan failed';
-      setError(message);
+      setError(toApiError(err));
       logger.error(LogComponents.DISCOVERY, 'Insecure port scan failed', err);
     }
     setScanning(false);

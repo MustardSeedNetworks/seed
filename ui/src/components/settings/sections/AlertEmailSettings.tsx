@@ -13,6 +13,7 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { type AlertEmailTLS, useAlertEmailSettings } from '../../../hooks/useAlertEmailSettings';
+import { LogComponents, logger } from '../../../lib/logger';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { FormField } from '../../../shared/FormField';
 import { Input } from '../../../shared/Input';
@@ -20,8 +21,13 @@ import { Select } from '../../../shared/Select';
 import { Textarea } from '../../../shared/Textarea';
 import { Tooltip } from '../../../shared/Tooltip';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
+import { ApiActionError } from '../../ui/ApiActionError';
 import { Mail } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
+
+const logUnexpected = (err: unknown): void => {
+  logger.error(LogComponents.CONFIG, 'Unexpected alert settings failure', err);
+};
 
 export function AlertEmailSettings(): JSX.Element {
   const { email, setEmail, status, error, save } = useAlertEmailSettings();
@@ -179,11 +185,7 @@ export function AlertEmailSettings(): JSX.Element {
           </FormField>
         </fieldset>
 
-        {error === '' ? null : (
-          <p data-testid="alert-email-error" className="body-small text-status-error">
-            {error}
-          </p>
-        )}
+        <ApiActionError error={error} data-testid="alert-email-action-error" />
 
         <div className={layout.inline.default}>
           <Tooltip text={readOnlyReason}>
@@ -192,7 +194,7 @@ export function AlertEmailSettings(): JSX.Element {
               data-testid="alert-email-save"
               disabled={!canWrite || status === 'saving'}
               onClick={(): void => {
-                save().catch(() => undefined);
+                save().catch(logUnexpected);
               }}
               className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
             >
