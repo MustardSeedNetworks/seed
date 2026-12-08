@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.291.2](https://github.com/MustardSeedNetworks/seed/compare/v0.291.1...v0.291.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update dependency tailwind-merge to v3.7.2 ([#4008](https://github.com/MustardSeedNetworks/seed/issues/4008)) ([578636c](https://github.com/MustardSeedNetworks/seed/commit/578636cf6280d7dde5ce7075267e3557dc2df46e))
+* **install-ca:** trust only seed's own certificate and remove what was trusted ([#4002](https://github.com/MustardSeedNetworks/seed/issues/4002)) ([25c45d2](https://github.com/MustardSeedNetworks/seed/commit/25c45d260d6beb91f41982a6896fdb5fa1974941)), closes [#3946](https://github.com/MustardSeedNetworks/seed/issues/3946)
+
+
+### Tests
+
+* **e2e:** sign each Playwright worker in from its own client address ([#4006](https://github.com/MustardSeedNetworks/seed/issues/4006)) ([ec8d465](https://github.com/MustardSeedNetworks/seed/commit/ec8d465be87469c5131faaec09796824808003a8)), closes [#4004](https://github.com/MustardSeedNetworks/seed/issues/4004)
+
+
+### Miscellaneous
+
+* **deps:** lock file maintenance ([#4009](https://github.com/MustardSeedNetworks/seed/issues/4009)) ([bac6385](https://github.com/MustardSeedNetworks/seed/commit/bac6385a8e2b561a68eff9c7730a2a5a5942f3eb))
+
 ## [0.291.1](https://github.com/MustardSeedNetworks/seed/compare/v0.291.0...v0.291.1) (2026-12-07)
 
 
