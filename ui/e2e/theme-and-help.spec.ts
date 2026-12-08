@@ -282,11 +282,11 @@ test.describe('Theme Toggle and Help Modal', { tag: '@smoke' }, () => {
 
       // Selecting a section keeps the drawer open and swaps the content pane.
       const content = page.getByTestId('help-drawer-content');
-      const before = await content.innerText();
+      const before = await content.textContent();
       await select.selectOption({ index: 1 });
       await expect(drawer).toBeVisible();
       // The active section's title heads the content pane and changes on switch.
-      await expect.poll(async () => content.innerText()).not.toBe(before);
+      await expect.poll(async () => content.textContent()).not.toBe(before);
     });
 
     test('should filter help content with search functionality', async ({ page }) => {
@@ -328,10 +328,10 @@ test.describe('Theme Toggle and Help Modal', { tag: '@smoke' }, () => {
       // heading that names the open section, and prose underneath it.
       const heading = content.getByRole('heading').first();
       await expect(heading).toBeVisible();
-      expect((await heading.innerText()).trim().length).toBeGreaterThan(0);
+      expect(((await heading.textContent()) ?? '').trim().length).toBeGreaterThan(0);
 
       // And there is substantive prose, not an empty pane.
-      const text = (await content.innerText()).trim();
+      const text = ((await content.textContent()) ?? '').trim();
       expect(text.length, 'content pane should not be empty').toBeGreaterThan(100);
       expect(await content.locator('p').count()).toBeGreaterThan(0);
     });

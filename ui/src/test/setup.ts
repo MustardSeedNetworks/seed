@@ -39,6 +39,7 @@ import '@testing-library/jest-dom/vitest';
 import i18next from 'i18next';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { i18nReady } from '../i18n';
+import { compareUtf16 } from '../lib/compareUtf16';
 
 // The app fetches Spanish on first use; the suite reads both locales directly,
 // so it loads Spanish up front.
@@ -80,7 +81,7 @@ afterEach(() => {
   if (missingI18nKeys.size === 0) {
     return;
   }
-  const missed = [...missingI18nKeys].sort();
+  const missed = [...missingI18nKeys].sort(compareUtf16);
   missingI18nKeys.clear();
   throw new Error(
     `i18n key(s) did not resolve and would render raw in the UI:\n  ${missed.join('\n  ')}`,

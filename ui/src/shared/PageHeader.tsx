@@ -66,6 +66,7 @@ export function PageHeader({
   titleRef,
   className,
 }: PageHeaderProps) {
+  const hasReadout = Boolean(readout);
   return (
     <header className={cx('mb-4', className)} data-testid="page-header">
       <Breadcrumbs
@@ -118,7 +119,7 @@ export function PageHeader({
         </div>
         {readout || actions ? (
           <div className="flex flex-wrap items-center gap-2">
-            {readout ? (
+            {hasReadout ? (
               <div
                 className="figure text-sm text-text-secondary"
                 data-testid="page-header-secondary"

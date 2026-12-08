@@ -87,24 +87,28 @@ export function FormField({
   const id = requestedId ?? generatedId;
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
+  const hasHint = Boolean(hint);
+  const hasError = Boolean(error);
+  const describedBy = [hasHint ? hintId : null, hasError ? errorId : null]
+    .filter(Boolean)
+    .join(' ');
   const control =
     typeof children === 'function'
       ? children({
           id,
           'aria-describedby': describedBy || undefined,
-          'aria-invalid': error ? true : undefined,
+          'aria-invalid': hasError ? true : undefined,
           'aria-required': required ? true : undefined,
         })
       : children;
   const message = (
     <>
-      {hint ? (
+      {hasHint ? (
         <p id={hintId} className="mt-1.5 text-xs text-text-muted">
           {hint}
         </p>
       ) : null}
-      {error ? (
+      {hasError ? (
         <p
           id={errorId}
           role="alert"

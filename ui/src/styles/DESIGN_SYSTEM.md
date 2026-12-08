@@ -10,7 +10,7 @@ centralized theme tokens and component utilities.
 
 Three tiers, **one** source of truth for values, **one** derivation direction:
 
-```text
+`````text
 Primitive   Tailwind's built-in palette (green-500 = #4caf50)   ← never referenced directly in app code
    ↓ alias
 Semantic    index.css @theme + :root/.dark                      ← THE source of truth for VALUES
@@ -301,4 +301,4 @@ import { Card } from '../components/ui/Card';
 4. **Add custom classes** as the third parameter when needed
 5. **Document new patterns** if they're reused 3+ times
 6. **Keep colors semantic** - use status colors for meaning, not decoration
-````
+`````

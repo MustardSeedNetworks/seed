@@ -149,7 +149,9 @@ test('HTTP timing segments are reached with Tab, described and dismissed with Es
     await expect(page.getByRole('tooltip')).toBeVisible();
     const description = await trigger.getAttribute('aria-describedby');
     expect(description).toBeTruthy();
-    await expect(trigger).toHaveAccessibleDescription(await page.getByRole('tooltip').innerText());
+    await expect(trigger).toHaveAccessibleDescription(
+      (await page.getByRole('tooltip').textContent()) ?? '',
+    );
     await page.keyboard.press('Escape');
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await expectFocused(trigger);
