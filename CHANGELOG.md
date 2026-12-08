@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.292.0](https://github.com/MustardSeedNetworks/seed/compare/v0.291.6...v0.292.0) (2026-12-08)
+
+
+### Features
+
+* **ui:** show every failed primary action with ActionError (UI-SEED-51) ([#4014](https://github.com/MustardSeedNetworks/seed/issues/4014)) ([9a2c9a5](https://github.com/MustardSeedNetworks/seed/commit/9a2c9a56772b49edd6f7353d680f7c0f61b104ad)), closes [#3948](https://github.com/MustardSeedNetworks/seed/issues/3948)
+
+
+### Bug Fixes
+
+* **discovery:** draw sweep jitter from crypto/rand ([#4019](https://github.com/MustardSeedNetworks/seed/issues/4019)) ([7267e21](https://github.com/MustardSeedNetworks/seed/commit/7267e21764ae8361b1cc8b17dbbdd40d709b3784))
+
 ## [0.291.6](https://github.com/MustardSeedNetworks/seed/compare/v0.291.5...v0.291.6) (2026-12-08)
 
 
