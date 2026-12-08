@@ -91,20 +91,14 @@ export const GeneratedPasswordSelected: Story = {
  * Shows error message when password is less than 8 characters.
  */
 export const ValidationErrorTooShort: Story = {
-  render: () => {
-    const WIZARD_WITH_ERROR = () => {
-      return (
-        <SetupWizard
-          onComplete={() => {
-            // Handle setup completion
-          }}
-          onLogin={async () => ({ status: 'ok' }) as const}
-        />
-      );
-    };
-
-    return <WIZARD_WITH_ERROR />;
-  },
+  render: () => (
+    <SetupWizard
+      onComplete={() => {
+        // Handle setup completion
+      }}
+      onLogin={async () => ({ status: 'ok' }) as const}
+    />
+  ),
 };
 
 /**
@@ -112,20 +106,14 @@ export const ValidationErrorTooShort: Story = {
  * Shows error when password confirmation doesn't match initial password.
  */
 export const ValidationErrorMismatch: Story = {
-  render: () => {
-    const WIZARD_WITH_ERROR = () => {
-      return (
-        <SetupWizard
-          onComplete={() => {
-            // Handle setup completion
-          }}
-          onLogin={async () => ({ status: 'ok' }) as const}
-        />
-      );
-    };
-
-    return <WIZARD_WITH_ERROR />;
-  },
+  render: () => (
+    <SetupWizard
+      onComplete={() => {
+        // Handle setup completion
+      }}
+      onLogin={async () => ({ status: 'ok' }) as const}
+    />
+  ),
   parameters: {
     docs: {
       description: {
@@ -141,24 +129,18 @@ export const ValidationErrorMismatch: Story = {
  * Shows loading state while password is being set on server.
  */
 export const SubmittingSetup: Story = {
-  render: () => {
-    const WIZARD_SUBMITTING = () => {
-      return (
-        <SetupWizard
-          onComplete={() => {
-            // Handle setup completion
-          }}
-          onLogin={async () =>
-            new Promise<LoginOutcome>((resolve) => {
-              setTimeout(() => resolve({ status: 'ok' }), 3000);
-            })
-          }
-        />
-      );
-    };
-
-    return <WIZARD_SUBMITTING />;
-  },
+  render: () => (
+    <SetupWizard
+      onComplete={() => {
+        // Handle setup completion
+      }}
+      onLogin={async () =>
+        new Promise<LoginOutcome>((resolve) => {
+          setTimeout(() => resolve({ status: 'ok' }), 3000);
+        })
+      }
+    />
+  ),
 };
 
 /**
@@ -190,20 +172,14 @@ export const SetupCompleteLoginFailed: Story = {
  * Shows passwords in plain text when visibility toggle is enabled.
  */
 export const PasswordVisible: Story = {
-  render: () => {
-    const WIZARD_PASSWORD_VISIBLE = () => {
-      return (
-        <SetupWizard
-          onComplete={() => {
-            // Handle setup completion
-          }}
-          onLogin={async () => ({ status: 'ok' }) as const}
-        />
-      );
-    };
-
-    return <WIZARD_PASSWORD_VISIBLE />;
-  },
+  render: () => (
+    <SetupWizard
+      onComplete={() => {
+        // Handle setup completion
+      }}
+      onLogin={async () => ({ status: 'ok' }) as const}
+    />
+  ),
   parameters: {
     docs: {
       description: {

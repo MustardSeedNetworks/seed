@@ -8,6 +8,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type CurrentUser, RoleProvider } from '../contexts/RoleContext';
+import { compareUtf16 } from '../lib/compareUtf16';
 import type { DeviceGroupRequest } from '../types/generated/device-group-request';
 import type { DeviceGroupResponse } from '../types/generated/device-group-response';
 import type { DeviceGroupSummaryResponse } from '../types/generated/device-group-summary-response';
@@ -56,7 +57,7 @@ function save(id: string, body: DeviceGroupRequest): DeviceGroupResponse {
     id,
     name: body.name,
     description: body.description ?? '',
-    members: [...body.members].sort(),
+    members: [...body.members].sort(compareUtf16),
     createdAt: '2026-10-15T10:00:00Z',
     updatedAt: `2026-10-15T10:00:0${writes.length}Z`,
   };

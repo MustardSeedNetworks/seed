@@ -14,6 +14,7 @@ import {
   type LogLevel,
   useLogs,
 } from '../../hooks/useLogs';
+import { compareUtf16 } from '../../lib/compareUtf16';
 import { button, cn, layout, radius, spacing } from '../../styles/theme';
 
 interface LogViewerModalProps {
@@ -365,20 +366,6 @@ function LogFiltersBar({
       ) : null}
     </div>
   );
-}
-
-/**
- * UTF-16 code-unit order, the same order as `Array#sort()` with no comparator.
- * `localeCompare` would reorder mixed-case component names.
- */
-function compareUtf16(left: string, right: string): number {
-  if (left < right) {
-    return -1;
-  }
-  if (left > right) {
-    return 1;
-  }
-  return 0;
 }
 
 /**

@@ -42,6 +42,15 @@ function withQuery(node: ReactNode): ReactNode {
   return <QueryClientProvider client={client}>{node}</QueryClientProvider>;
 }
 
+function ToastTrigger(): React.JSX.Element {
+  const { addToast } = useToast();
+  return (
+    <button type="button" onClick={() => addToast('hola', 'success', 0)}>
+      go
+    </button>
+  );
+}
+
 describe('shared chrome — Spanish, with no English left behind', () => {
   it('labels the command palette, its search, its actions and the theme toggle', () => {
     // cmdk scrolls the active item into view, which jsdom does not implement.
@@ -99,17 +108,9 @@ describe('shared chrome — Spanish, with no English left behind', () => {
   });
 
   it('labels the toast region, each toast and its dismiss button', async () => {
-    function Trigger(): React.JSX.Element {
-      const { addToast } = useToast();
-      return (
-        <button type="button" onClick={() => addToast('hola', 'success', 0)}>
-          go
-        </button>
-      );
-    }
     render(
       <ToastProvider>
-        <Trigger />
+        <ToastTrigger />
       </ToastProvider>,
     );
     fireEvent.click(screen.getByText('go'));
