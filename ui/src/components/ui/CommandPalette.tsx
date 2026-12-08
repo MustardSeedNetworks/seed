@@ -17,6 +17,14 @@ import { useLocation } from 'wouter';
 import { LogComponents, logger } from '../../lib/logger';
 import type { SidebarNavGroup } from '../../ui/Sidebar';
 
+// The palette has already closed when navigation fails; the page the operator
+// asked for just did not load, so the cause goes to the log.
+const logNavigationFailure =
+  (path: string) =>
+  (err: unknown): void => {
+    logger.error(LogComponents.UI, 'Command palette navigation failed', err, { path });
+  };
+
 export interface CommandPaletteAction {
   id: string;
   label: string;
@@ -129,18 +137,7 @@ export function CommandPalette({
                       handleSelect(() => {
                         const result = navigate(item.path) as void | Promise<void>;
                         if (result instanceof Promise) {
-                          result.catch((err: unknown) => {
-                            // The palette has already closed; the page the
-                            // operator asked for just did not load.
-                            logger.error(
-                              LogComponents.UI,
-                              'Command palette navigation failed',
-                              err,
-                              {
-                                path: item.path,
-                              },
-                            );
-                          });
+                          result.catch(logNavigationFailure(item.path));
                         }
                       })
                     }

@@ -168,17 +168,10 @@ export function PerformanceCard({
     }
   };
 
+  const { server, port, protocol, direction, duration } = iperfSettings;
   const speedtestAction = useApiActionError([runSpeedtestEnabled]);
-  const iperfAction = useApiActionError([
-    runIperfEnabled,
-    iperfSettings.server,
-    iperfSettings.port,
-    iperfSettings.protocol,
-    iperfSettings.direction,
-    iperfSettings.duration,
-  ]);
-  const speedtestError = speedtestAction.error;
-  const iperfError = iperfAction.error;
+  const iperfInputs = [runIperfEnabled, server, port, protocol, direction, duration];
+  const iperfAction = useApiActionError(iperfInputs);
 
   // Speedtest state
   const [speedtestStatus, setSpeedtestStatus] = useState<SpeedtestStatus | null>(null);
@@ -352,7 +345,7 @@ export function PerformanceCard({
       return;
     }
 
-    if (!iperfSettings.server) {
+    if (!server) {
       iperfAction.setError({ message: t('performance.serverNotConfigured') });
       return;
     }
@@ -363,12 +356,12 @@ export function PerformanceCard({
 
     const result = await iperfAction.run(() =>
       api.post('/api/v1/telemetry/iperf/client', {
-        server: iperfSettings.server,
-        port: iperfSettings.port,
-        protocol: iperfSettings.protocol,
-        direction: iperfSettings.direction,
-        reverse: iperfSettings.direction === 'download',
-        duration: iperfSettings.duration,
+        server,
+        port,
+        protocol,
+        direction,
+        reverse: direction === 'download',
+        duration,
         parallel: 1,
       } satisfies IperfClientRequest),
     );
@@ -386,7 +379,7 @@ export function PerformanceCard({
       void runSpeedtest();
     }
     // Run iperf client test if enabled and configured
-    if (runIperfEnabled && !iperfClientRunning && iperfSettings.server && iperfInfo?.installed) {
+    if (runIperfEnabled && !iperfClientRunning && server && iperfInfo?.installed) {
       // Delay slightly so tests don't all hammer at once
       setTimeout((): void => {
         void runIperfClient();
@@ -408,7 +401,7 @@ export function PerformanceCard({
     if (loading || speedtestRunning || iperfClientRunning) {
       return 'loading';
     }
-    if (speedtestError || iperfError) {
+    if (speedtestAction.error || iperfAction.error) {
       return 'error';
     }
     if (speedtestResult || iperfResult) {
@@ -495,14 +488,14 @@ export function PerformanceCard({
           </div>
         ) : null}
 
-        {speedtestRunning || speedtestResult || speedtestError ? null : (
+        {speedtestRunning || speedtestResult || speedtestAction.error ? null : (
           <p className={cn('body-small', spacing.margin.bottom.inline)}>
             {t('performance.noResults')}
           </p>
         )}
 
         <ApiActionError
-          error={speedtestError}
+          error={speedtestAction.error}
           onRetry={(): void => void runSpeedtest()}
           data-testid="speedtest-action-error"
         />
@@ -674,7 +667,7 @@ export function PerformanceCard({
             ) : null}
 
             <ApiActionError
-              error={iperfError}
+              error={iperfAction.error}
               onRetry={(): void => void runIperfClient()}
               data-testid="iperf-action-error"
             />

@@ -186,6 +186,9 @@ export const handlers = [
   http.get('*/api/v1/wifi/wifi/settings', () =>
     HttpResponse.json({ enabled: false, interface: '', scanIntervalSeconds: 0 }),
   ),
+  // WiFiSettings loads the saved networks on mount; its failure is logged as
+  // an error, which the console-error gate rightly fails on.
+  http.get('*/api/v1/wifi/wifi/saved', () => HttpResponse.json({ networks: [] })),
 
   // The rest of the settings-drawer loaders. Each is read as a slice of the
   // defaults document, which carries the same keys, so these reuse it rather
