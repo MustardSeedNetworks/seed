@@ -11,6 +11,7 @@
  * runs.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useApiActionError } from '../components/ui/ApiActionError';
@@ -80,6 +81,10 @@ interface UseAlertEscalationSettingsResult {
   status: SaveStatus;
   /** The server's reason when a save was refused, for display. */
   error: ActionErrorValue | null;
+  /** The stored ladders have arrived; editing before then would be overwritten. */
+  loaded: boolean;
+  /** Why the stored ladders could not be read. */
+  loadError: ActionErrorValue | null;
   save: () => Promise<void>;
 }
 
@@ -87,15 +92,21 @@ export function useAlertEscalationSettings(): UseAlertEscalationSettingsResult {
   const [ladders, setLadders] = useState<EscalationLadderDraft[]>([]);
   const [ruleOptions, setRuleOptions] = useState<string[]>([]);
   const [status, setStatus] = useState<SaveStatus>('idle');
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<ActionErrorValue | null>(null);
   const action = useApiActionError([ladders]);
 
   const load = async (): Promise<void> => {
     await Promise.all([
       api
         .get<SettingsResponse>('/api/v1/settings')
-        .then((data) => setLadders(data.alerts.escalations.map(toDraft)))
+        .then((data) => {
+          setLadders(data.alerts.escalations.map(toDraft));
+          setLoaded(true);
+        })
         .catch((err: unknown) => {
           logger.error(LogComponents.CONFIG, 'Failed to fetch alert escalation settings', err);
+          setLoadError(toApiError(err));
         }),
       api
         .get<AlertListResponse>('/api/v1/alerts?limit=1000')
@@ -136,5 +147,5 @@ export function useAlertEscalationSettings(): UseAlertEscalationSettingsResult {
     });
   }, [load]);
 
-  return { ladders, setLadders, ruleOptions, status, error: action.error, save };
+  return { ladders, setLadders, ruleOptions, status, error: action.error, loaded, loadError, save };
 }

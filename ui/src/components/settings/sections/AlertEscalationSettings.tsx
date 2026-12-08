@@ -50,7 +50,8 @@ const logUnexpected = (err: unknown): void => {
 };
 
 export function AlertEscalationSettings(): JSX.Element {
-  const { ladders, setLadders, ruleOptions, status, error, save } = useAlertEscalationSettings();
+  const { ladders, setLadders, ruleOptions, status, error, loaded, loadError, save } =
+    useAlertEscalationSettings();
   const { t } = useTranslation('settings');
   const { canWrite } = useRole();
   const readOnlyReason = canWrite ? undefined : t('common.readOnly');
@@ -90,7 +91,9 @@ export function AlertEscalationSettings(): JSX.Element {
           ))}
         </datalist>
 
-        {ladders.length === 0 ? (
+        <ApiActionError error={loadError} data-testid="alert-escalation-load-error" />
+
+        {loaded && ladders.length === 0 ? (
           <p data-testid="escalation-empty" className="body-small text-text-secondary">
             {t('alertEscalation.empty')}
           </p>
@@ -272,7 +275,7 @@ export function AlertEscalationSettings(): JSX.Element {
             <button
               type="button"
               data-testid="escalation-add"
-              disabled={!canWrite}
+              disabled={!canWrite || !loaded}
               onClick={(): void => {
                 setLadders((current) => [...current, newLadderDraft()]);
               }}
@@ -289,7 +292,7 @@ export function AlertEscalationSettings(): JSX.Element {
             <button
               type="button"
               data-testid="escalation-save"
-              disabled={!canWrite || status === 'saving'}
+              disabled={!canWrite || !loaded || status === 'saving'}
               onClick={(): void => {
                 save().catch(logUnexpected);
               }}

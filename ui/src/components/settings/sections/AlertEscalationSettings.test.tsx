@@ -196,6 +196,49 @@ describe('AlertEscalationSettings', () => {
     expect(screen.queryByTestId('alert-escalation-action-error')).toBeNull();
   });
 
+  it('holds editing until the stored ladders arrive, so they cannot overwrite an edit', async () => {
+    let arrive: (value: unknown) => void = () => undefined;
+    serve('operator', [STORED]);
+    const served = mockGet.getMockImplementation();
+    mockGet.mockImplementation((path: string) =>
+      path === '/api/v1/settings'
+        ? new Promise((resolve) => {
+            arrive = resolve;
+          })
+        : (served?.(path) ?? Promise.resolve({})),
+    );
+    await open();
+
+    await waitFor(() => expect(screen.getByTestId('escalation-add')).toBeDisabled());
+    expect(screen.queryByTestId('escalation-empty')).toBeNull();
+
+    arrive({ alerts: { escalations: [STORED] } });
+    expect(await screen.findByTestId('escalation-rule-0')).toHaveValue('iface.down');
+    expect(screen.getByTestId('escalation-add')).toBeEnabled();
+  });
+
+  it('says why the stored ladders could not be read', async () => {
+    serve('operator', []);
+    const served = mockGet.getMockImplementation();
+    mockGet.mockImplementation((path: string) =>
+      path === '/api/v1/settings'
+        ? Promise.reject(
+            new ApiError(
+              503,
+              { code: 'unavailable', message: 'The settings store is busy.' },
+              null,
+            ),
+          )
+        : (served?.(path) ?? Promise.resolve({})),
+    );
+    await open();
+
+    expect(await screen.findByTestId('alert-escalation-load-error')).toHaveTextContent(
+      'The settings store is busy.',
+    );
+    expect(screen.getByTestId('escalation-save')).toBeDisabled();
+  });
+
   it('is read-only for a viewer', async () => {
     serve('viewer', [STORED]);
     await open();
