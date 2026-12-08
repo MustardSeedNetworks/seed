@@ -46,12 +46,12 @@ func scpSink(client *ssh.Client, path string, size int64, body io.Reader) error 
 		n, err := io.Copy(stdin, io.LimitReader(body, size))
 		switch {
 		case err != nil:
-			return fmt.Errorf("%w: scp: write to the device: %w", ErrCommand, err)
+			return scpWriteFailed(r, err)
 		case n != size:
 			return fmt.Errorf("%w: scp: the file ended after %d of %d bytes", ErrCommand, n, size)
 		}
 		if _, err = stdin.Write([]byte{0}); err != nil {
-			return fmt.Errorf("%w: scp: write to the device: %w", ErrCommand, err)
+			return scpWriteFailed(r, err)
 		}
 		return scpAck(r)
 	})
@@ -66,6 +66,21 @@ func scpAck(r *bufio.Reader) error {
 	if b == 0 {
 		return nil
 	}
+	return scpRefusal(r)
+}
+
+// scpRefusal reads the reason that follows a device's error byte.
+func scpRefusal(r *bufio.Reader) error {
 	msg, _ := r.ReadString('\n')
 	return fmt.Errorf("%w: scp: the device refused the copy: %s", ErrCommand, strings.TrimSpace(msg))
+}
+
+// scpWriteFailed reports a failed write to the device. A device that refuses
+// a copy part way sends its reason and closes the channel, so the write fails
+// with a bare EOF; the reason it sent first is the error worth returning.
+func scpWriteFailed(r *bufio.Reader, err error) error {
+	if b, readErr := r.ReadByte(); readErr == nil && b != 0 {
+		return scpRefusal(r)
+	}
+	return fmt.Errorf("%w: scp: write to the device: %w", ErrCommand, err)
 }

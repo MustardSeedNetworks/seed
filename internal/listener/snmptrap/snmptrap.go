@@ -359,11 +359,11 @@ func (l *Listener) setUsers(creds []snmp.V3Credential) {
 		levels[cred.Username] = append(levels[cred.Username], cred.MsgFlags())
 	}
 	l.decoder = &gosnmp.GoSNMP{
-		Version:                     gosnmp.Version3,
-		SecurityModel:               gosnmp.UserSecurityModel,
-		SecurityParameters:          &gosnmp.UsmSecurityParameters{},
-		TrapSecurityParametersTable: table,
+		Version:            gosnmp.Version3,
+		SecurityModel:      gosnmp.UserSecurityModel,
+		SecurityParameters: &gosnmp.UsmSecurityParameters{},
 	}
+	l.decoder.SetTrapSecurityParametersTable(table)
 	l.userLevels = levels
 }
 
