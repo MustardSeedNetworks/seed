@@ -364,7 +364,7 @@ func TestDaemonCertDirFlagOverridesInstalledService(t *testing.T) {
 	}
 	own := filepath.Join(t.TempDir(), "certs")
 
-	got, err := daemonCertDir(httpserver.Locator{Dir: own, Candidates: []string{installed}}, runtime.GOOS)
+	got, err := daemonCertDir(httpserver.Locator{Dir: own, Candidates: []string{installed}}, "darwin")
 	if err != nil {
 		t.Fatalf("daemonCertDir: %v", err)
 	}
