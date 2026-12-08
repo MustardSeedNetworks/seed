@@ -921,7 +921,7 @@ jobs:
   # of .github@main (a canonical change there reaches this repo only when this
   # pin moves).
   ci-conformance:
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@8ba0f06d1f6ac78cd2b19c2ec22af92cb3c38459 # .github#315, untagged
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@06be0f8040f252802b49666fe8bfbb8ca4db1f6b # .github#367, untagged
     permissions:
       contents: read
       id-token: write
@@ -1190,7 +1190,7 @@ jobs:
       # ci-conformance verifies the same set; this step fails the i18n job's
       # run early and names the drifted file.
       - name: Verify shared UI copies
-        uses: MustardSeedNetworks/.github/.github/actions/ui-shared-verify@8ba0f06d1f6ac78cd2b19c2ec22af92cb3c38459 # .github#315, untagged
+        uses: MustardSeedNetworks/.github/.github/actions/ui-shared-verify@06be0f8040f252802b49666fe8bfbb8ca4db1f6b # .github#367, untagged
 
   # ===========================================================================
   # Documentation Checks
