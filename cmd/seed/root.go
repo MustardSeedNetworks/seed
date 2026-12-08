@@ -18,6 +18,7 @@ const binaryName = "seed"
 type cliState struct {
 	cfgFile        string
 	trustedProxies string
+	certDir        string
 	rootCmd        *cobra.Command
 	completionCmd  *cobra.Command
 }
@@ -160,6 +161,10 @@ func initCommands(state *cliState) {
 		StringVar(&state.cfgFile, "config", "", "config file path (default: XDG config paths or configs/seed.json)")
 	state.rootCmd.PersistentFlags().
 		StringVar(&state.trustedProxies, "trusted-proxies", "", "comma-separated list of trusted proxy IPs/CIDRs for X-Forwarded-For")
+
+	// The daemon's certificate directory. Local to the commands that serve:
+	// install-ca must keep finding the installed service's certificate.
+	state.rootCmd.Flags().StringVar(&state.certDir, "cert-dir", "", certDirUsage)
 
 	// Add completion command
 	state.rootCmd.AddCommand(state.completionCmd)
