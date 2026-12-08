@@ -3,6 +3,10 @@ package troubleshooting
 import (
 	"errors"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
+
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
 )
 
@@ -111,20 +115,28 @@ func (m *Management) Scan(requestedIface string) ScanResult {
 
 	switch {
 	case !m.hw.ScannerAvailable():
-		return ScanResult{Interface: iface, Available: false, Error: "WiFi scanner not initialized", Networks: empty}
+		return ScanResult{
+			Interface:   iface,
+			Available:   false,
+			Error:       "The Wi-Fi scanner did not start with the service.",
+			Remediation: "The service log from startup names the reason; fix it, then restart the service.",
+			Networks:    empty,
+		}
 	case requestedIface != "" && !m.hw.IsWirelessInterface(iface):
 		return ScanResult{
-			Interface: iface,
-			Available: false,
-			Error:     iface + " is not a Wi-Fi adapter. Choose a Wi-Fi adapter to scan.",
-			Networks:  empty,
+			Interface:   iface,
+			Available:   false,
+			Error:       iface + " is not a Wi-Fi adapter.",
+			Remediation: "Choose a Wi-Fi adapter to scan.",
+			Networks:    empty,
 		}
 	case !m.hw.IsWirelessInterface(iface):
 		return ScanResult{
-			Interface: iface,
-			Available: false,
-			Error:     "No wireless adapter available. Connect a WiFi adapter to scan networks.",
-			Networks:  empty,
+			Interface:   iface,
+			Available:   false,
+			Error:       "This host has no Wi-Fi adapter to scan with.",
+			Remediation: "Connect a Wi-Fi adapter, then choose it under Settings > Network.",
+			Networks:    empty,
 		}
 	}
 
@@ -141,12 +153,7 @@ func (m *Management) Scan(requestedIface string) ScanResult {
 				Networks:    empty,
 			}
 		}
-		return ScanResult{
-			Interface: iface,
-			Available: true,
-			Error:     "Wi-Fi scan failed. Check permissions and interface availability.",
-			Networks:  empty,
-		}
+		return scanFailure(iface, err)
 	}
 	return ScanResult{Interface: iface, Available: true, Networks: networks}
 }
@@ -210,4 +217,26 @@ func (m *Management) Disconnect() (*wifi.ConnectionResult, error) {
 		return nil, ErrRadioUnavailable
 	}
 	return m.hw.Disconnect()
+}
+
+// scanFailure reports a scan the radio refused or could not run: what
+// happened and the next step, from the classified cause when it is an OS
+// condition (no privilege, adapter gone, adapter busy). The cause is logged,
+// because the result is a 200 with no request-scoped error writer to log it.
+func scanFailure(iface string, err error) ScanResult {
+	logging.GetLogger().Warn("Wi-Fi scan failed", "event", "wifi.scan.failed",
+		"interface", logsafe.String(iface), "error", logsafe.Err(err))
+	res := ScanResult{
+		Interface: iface,
+		Available: true,
+		Error:     "The Wi-Fi scan on " + iface + " failed.",
+		Remediation: "Check that " + iface + " is up and not in use by another scanning tool, then retry. " +
+			"The service log has the cause under event=wifi.scan.failed.",
+		Networks: []*wifi.ScannedNetwork{},
+	}
+	if e := classify.Cause(err); e != nil {
+		res.Error = "The Wi-Fi scan on " + iface + " failed: " + e.Message
+		res.Remediation = e.Hint
+	}
+	return res
 }

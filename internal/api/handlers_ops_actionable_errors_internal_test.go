@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
+	"github.com/MustardSeedNetworks/seed/internal/deviceconfig"
+	"github.com/MustardSeedNetworks/seed/internal/diagnostics/autotest"
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
+	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
+	"github.com/MustardSeedNetworks/seed/internal/profiles/catalog"
+)
+
+type opsWantErr struct {
+	status int
+	code   apierr.Code
+	field  string
+}
+
+func requireOpsActionable(t *testing.T, w *httptest.ResponseRecorder, want opsWantErr) {
+	t.Helper()
+	if w.Code != want.status {
+		t.Fatalf("status = %d, want %d; body=%s", w.Code, want.status, w.Body.String())
+	}
+	var b apierr.Body
+	if err := json.Unmarshal(w.Body.Bytes(), &b); err != nil {
+		t.Fatalf("body is not an apierr.Body: %v; body=%s", err, w.Body.String())
+	}
+	if b.Code != want.code {
+		t.Errorf("code = %q, want %q", b.Code, want.code)
+	}
+	if b.Message == "" {
+		t.Error("message is empty")
+	}
+	if b.Hint == "" {
+		t.Error("hint is empty: the operator is told nothing about the next step")
+	}
+	if b.Field != want.field {
+		t.Errorf("field = %q, want %q", b.Field, want.field)
+	}
+}
+
+func TestProfileErrorMapping(t *testing.T) {
+	s := &Server{}
+	tests := []struct {
+		name string
+		fn   func(http.ResponseWriter, *http.Request, error)
+		err  error
+		want opsWantErr
+	}{
+		{
+			"lookup not found",
+			s.sendProfileLookupError,
+			catalog.ErrNotFound,
+			opsWantErr{http.StatusNotFound, apierr.NotFound, ""},
+		},
+		{
+			"lookup fault",
+			s.sendProfileLookupError,
+			errors.New("disk"),
+			opsWantErr{http.StatusInternalServerError, apierr.Internal, ""},
+		},
+		{
+			"update not found",
+			s.sendProfileUpdateError,
+			catalog.ErrNotFound,
+			opsWantErr{http.StatusNotFound, apierr.NotFound, ""},
+		},
+		{
+			"update name exists",
+			s.sendProfileUpdateError,
+			catalog.ErrNameExists,
+			opsWantErr{http.StatusConflict, apierr.Conflict, ""},
+		},
+		{
+			"update stale",
+			s.sendProfileUpdateError,
+			catalog.ErrConflict,
+			opsWantErr{http.StatusUnprocessableEntity, apierr.Precondition, ""},
+		},
+		{
+			"update fault",
+			s.sendProfileUpdateError,
+			errors.New("disk"),
+			opsWantErr{http.StatusInternalServerError, apierr.Internal, ""},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			tc.fn(w, httptest.NewRequest(http.MethodGet, "/", http.NoBody), tc.err)
+			requireOpsActionable(t, w, tc.want)
+		})
+	}
+}
+
+func TestIPApplyErrorMapping(t *testing.T) {
+	s := &Server{}
+	tests := []struct {
+		name string
+		err  error
+		want opsWantErr
+	}{
+		{"bad mode", ipconfig.ErrInvalidMode, opsWantErr{http.StatusBadRequest, apierr.InvalidInput, "mode"}},
+		{
+			"bad config",
+			errors.Join(ipconfig.ErrInvalidConfig, errors.New("address is not an IPv4 address")),
+			opsWantErr{http.StatusBadRequest, apierr.InvalidInput, ""},
+		},
+		{"static fault", ipconfig.ErrStaticConfig, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
+		{"dhcp fault", ipconfig.ErrDHCPConfig, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
+		{"save fault", ipconfig.ErrSave, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
+		{"refresh fault", ipconfig.ErrRefresh, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPut, "/", http.NoBody)
+			w := httptest.NewRecorder()
+			s.writeIPApplyError(w, r, i18n.FromRequest(r), tc.err)
+			requireOpsActionable(t, w, tc.want)
+		})
+	}
+}
+
+func TestAutotestResultErrorMapping(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want opsWantErr
+	}{
+		{"missing", autotest.ErrNotFound, opsWantErr{http.StatusNotFound, apierr.NotFound, ""}},
+		{"duplicate", autotest.ErrExists, opsWantErr{http.StatusConflict, apierr.Conflict, ""}},
+		{"no database", autotest.ErrUnavailable, opsWantErr{http.StatusServiceUnavailable, apierr.Unavailable, ""}},
+		{"fault", errors.New("disk"), opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			writeAutotestResultError(w, httptest.NewRequest(http.MethodGet, "/", http.NoBody), tc.err)
+			requireOpsActionable(t, w, tc.want)
+		})
+	}
+}
+
+func TestDeviceImageErrorMapping(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want opsWantErr
+	}{
+		{"too large", &http.MaxBytesError{Limit: 1}, opsWantErr{http.StatusBadRequest, apierr.InvalidInput, ""}},
+		{"duplicate", deviceconfig.ErrImageExists, opsWantErr{http.StatusConflict, apierr.Conflict, ""}},
+		{
+			"hash mismatch",
+			deviceconfig.ImageHashMismatchError{Digest: "sha-256"},
+			opsWantErr{http.StatusBadRequest, apierr.InvalidInput, ""},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			writeDeviceImageError(w, httptest.NewRequest(http.MethodPost, "/", http.NoBody), tc.err)
+			requireOpsActionable(t, w, tc.want)
+		})
+	}
+}
+
+func TestDashboardErrorMapping(t *testing.T) {
+	s := &Server{}
+	tests := []struct {
+		name string
+		err  error
+		want opsWantErr
+	}{
+		{"bad layout", users.ErrInvalidDashboard, opsWantErr{http.StatusBadRequest, apierr.InvalidInput, "widgets"}},
+		{"no database", users.ErrUnavailable, opsWantErr{http.StatusServiceUnavailable, apierr.Unavailable, ""}},
+		{"deleted account", users.ErrUserNotFound, opsWantErr{http.StatusUnauthorized, apierr.Unauthenticated, ""}},
+		{"fault", errors.New("disk"), opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			s.sendDashboardError(
+				w,
+				httptest.NewRequest(http.MethodGet, "/", http.NoBody),
+				tc.err,
+				"Failed to read your dashboard",
+			)
+			requireOpsActionable(t, w, tc.want)
+		})
+	}
+}
+
+func TestInternalFaultHelpers(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	for name, fn := range map[string]func(http.ResponseWriter, *http.Request, error){
+		"lifecycle":      lifecycleFailed,
+		"flows":          flowReadFailed,
+		"flow signature": appSignaturesFailed,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			fn(w, r, errors.New("disk"))
+			requireOpsActionable(t, w, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""})
+		})
+	}
+}

@@ -61,8 +61,11 @@ test.describe('MIB browser', () => {
       route.fulfill({
         status: 400,
         json: {
-          error: "'oid' must be a numeric OID or a known MIB object name",
-          code: 'VALIDATION_ERROR',
+          code: 'invalid_input',
+          message: "'oid' must be a numeric OID or a known MIB object name",
+          hint: 'Use a numeric OID such as 1.3.6.1.2.1.1, or a MIB object name.',
+          field: 'oid',
+          requestId: 'E2E-MIB',
         },
       }),
     );
@@ -70,7 +73,7 @@ test.describe('MIB browser', () => {
     await browser.getByTestId('mib-oid').fill('notAnObjectAnyMibDefines');
     await browser.getByTestId('mib-walk').click();
     await expect(browser.getByTestId('mib-error')).toHaveText(
-      "The walk failed: API error: 400: 'oid' must be a numeric OID or a known MIB object name",
+      "The walk failed: 'oid' must be a numeric OID or a known MIB object name",
     );
   });
 

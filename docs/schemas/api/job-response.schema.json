@@ -20,6 +20,12 @@
         "result": true,
         "error": {
           "type": "string"
+        },
+        "errorCode": {
+          "type": "string"
+        },
+        "errorHint": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

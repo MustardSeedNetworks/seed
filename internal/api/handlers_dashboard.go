@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -54,8 +56,7 @@ func (s *Server) handleMyDashboard(w http.ResponseWriter, r *http.Request) {
 
 	caller := usernameFromContext(r)
 	if caller == "" {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, t.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
 
@@ -86,23 +87,22 @@ func (s *Server) handleMyDashboard(w http.ResponseWriter, r *http.Request) {
 // sendDashboardError maps a layout-store error onto the response. A refused
 // layout carries its reason in details: it is our own text naming the widget.
 func (s *Server) sendDashboardError(w http.ResponseWriter, r *http.Request, err error, failedMsg string) {
-	logger := logging.FromContext(r.Context())
 	t := i18n.FromRequest(r)
 
 	switch {
 	case errors.Is(err, users.ErrInvalidDashboard):
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, t.T("errors.dashboard.invalidLayout"), err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, withReason(t, "errors.dashboard.invalidLayout", err.Error()),
+			t.T("errors.api.correctAndResendHint")).WithField("widgets"))
 	case errors.Is(err, users.ErrUnavailable):
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, t.T("errors.dashboard.storeUnavailable"), "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.dashboard.storeUnavailable", "errors.service.notAvailableHint"),
+		)
 	case errors.Is(err, users.ErrUserNotFound):
 		// A valid token for a deleted account: the caller no longer exists.
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, t.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 	default:
-		logger.ErrorContext(r.Context(), "dashboard store failed", "event", "dashboard.failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, failedMsg, "")
+		writeErr(w, r, internalErrMsg(r, err, failedMsg))
 	}
 }

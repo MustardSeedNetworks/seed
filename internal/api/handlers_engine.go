@@ -4,12 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/devices"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -80,36 +81,58 @@ func engineResponse(snap devices.Snapshot) EngineDiscoveryResponse {
 	}
 }
 
-// writeEngineError maps a devices use-case sentinel to its pre-strangle HTTP
-// response. ErrUnavailable is the golden-pinned 503 degraded path.
-func writeEngineError(w http.ResponseWriter, logger *slog.Logger, err error) {
+// errEngineUnavailable is the degraded path: the engine was not built at
+// startup, so no discovery route can answer until the service restarts.
+func errEngineUnavailable() *apierr.Error {
+	return apierr.New(apierr.Unavailable,
+		"Device discovery is not running: the discovery engine did not start with the service.",
+		"The service log from startup names the reason; fix it, then restart the service.")
+}
+
+// errScanInProgress is a second scan requested while one runs.
+func errScanInProgress() *apierr.Error {
+	return apierr.New(apierr.Conflict,
+		"A discovery scan is already running.",
+		"Wait for it to finish; its devices appear on the Devices page as they are found.")
+}
+
+// writeEngineError maps a devices use-case sentinel to its response.
+func writeEngineError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, devices.ErrUnavailable):
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, "Discovery engine not available", "")
+		writeErr(w, r, errEngineUnavailable().WithCause(err))
 	case errors.Is(err, devices.ErrDeviceNotFound):
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-			ErrCodeNotFound, "Device not found", "")
+		writeErr(w, r, apierr.Wrap(err, apierr.NotFound,
+			"That device is not in the discovery registry.",
+			"It may have aged out; run a scan, then open it from the Devices page."))
 	default:
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, "Discovery engine error", err.Error())
+		writeErr(w, r, apierr.Wrap(err, apierr.Internal,
+			"The discovery engine could not read its device registry.",
+			"Retry once. If it fails again, report it with the request ID shown here."))
 	}
 }
 
 // writeEngineScanError maps a scan error to its response: the availability and
-// in-progress sentinels keep their dedicated status, any other failure is a 500
-// carrying the named scan and the underlying error detail.
-func writeEngineScanError(w http.ResponseWriter, logger *slog.Logger, scanName string, err error) {
+// in-progress sentinels keep their own code, an operating-system condition
+// (no raw-socket privilege, interface gone, no route) says which and what to
+// run, and anything else is an internal fault naming the scan.
+func writeEngineScanError(w http.ResponseWriter, r *http.Request, scanName string, err error) {
 	switch {
 	case errors.Is(err, devices.ErrUnavailable):
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, "Discovery engine not available", "")
+		writeErr(w, r, errEngineUnavailable().WithCause(err))
 	case errors.Is(err, devices.ErrScanInProgress):
-		sendErrorResponseWithDetails(w, logger, http.StatusConflict,
-			ErrCodeConflict, "A scan is already in progress", "")
+		writeErr(w, r, errScanInProgress().WithCause(err))
 	default:
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, scanName+" failed", err.Error())
+		if e := classify.Cause(err); e != nil {
+			writeErr(w, r, e)
+			return
+		}
+		writeErr(w, r, apierr.Wrap(
+			err,
+			apierr.Internal,
+			fmt.Sprintf("The %s stopped on an internal error before it finished.", scanName),
+			"Retry the scan. If it fails again, report it with the request ID shown here; the service log has the cause.",
+		))
 	}
 }
 
@@ -130,7 +153,7 @@ func (s *Server) handleEngineDiscovery(w http.ResponseWriter, r *http.Request) {
 
 	snap, err := s.discoveryDevices.Snapshot()
 	if err != nil {
-		writeEngineError(w, logger, err)
+		writeEngineError(w, r, err)
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, engineResponse(snap))
@@ -223,13 +246,10 @@ func scanOptsFromRequest(req EngineScanRequest) *discovery.ScanOptions {
 
 // parseEngineScanOpts decodes and validates the optional scan body, applying
 // the same IDS-risk + custom-port guards as the engine-scan job. On a bad or
-// unacknowledged request it writes the error response (428 for the IDS gate,
-// 400 otherwise) and returns ok=false. An empty body yields a quick scan.
-func parseEngineScanOpts(
-	w http.ResponseWriter,
-	r *http.Request,
-	logger *slog.Logger,
-) (*discovery.ScanOptions, bool) {
+// unacknowledged request it writes the error response (a precondition for the
+// IDS gate, invalid input otherwise) and returns ok=false. An empty body yields
+// a quick scan.
+func parseEngineScanOpts(w http.ResponseWriter, r *http.Request) (*discovery.ScanOptions, bool) {
 	if r.ContentLength <= 0 {
 		return discovery.DefaultQuickScanOpts(), true
 	}
@@ -242,11 +262,17 @@ func parseEngineScanOpts(
 	}
 	acknowledged := r.Header.Get("X-Acknowledge-Ids-Risk") == "true"
 	if err := validateEngineScanConfig(req, acknowledged); err != nil {
-		status, code := http.StatusBadRequest, ErrCodeValidation
 		if errors.Is(err, errIDsRiskUnacknowledged) {
-			status, code = http.StatusPreconditionRequired, ErrCodePreconditionFail
+			writeErr(w, r, apierr.Wrap(
+				err,
+				apierr.Precondition,
+				"A comprehensive port scan can trip IDS/IPS alerts, and the risk was not acknowledged.",
+				"Acknowledge the IDS/IPS risk in the scan options (the `X-Acknowledge-Ids-Risk: true` header on the API), or choose a lighter intensity.",
+			))
+			return nil, false
 		}
-		sendErrorResponseWithDetails(w, logger, status, code, err.Error(), "")
+		writeErr(w, r, apierr.Invalid("portScanCustomPorts", err.Error(),
+			"Use custom ports only with the custom intensity, at most 1024 of them, each from 1 to 65535."))
 		return nil, false
 	}
 	return scanOptsFromRequest(req), true
@@ -270,24 +296,22 @@ func (s *Server) handleEngineScan(w http.ResponseWriter, r *http.Request) {
 	// 503 and the in-progress 409 precede any request-validation error (the order
 	// the engine handler tests pin).
 	if !s.discoveryDevices.Available() {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, "Discovery engine not available", "")
+		writeErr(w, r, errEngineUnavailable())
 		return
 	}
 	if s.discoveryDevices.Scanning() {
-		sendErrorResponseWithDetails(w, logger, http.StatusConflict,
-			ErrCodeConflict, "A scan is already in progress", "")
+		writeErr(w, r, errScanInProgress())
 		return
 	}
 
-	opts, ok := parseEngineScanOpts(w, r, logger)
+	opts, ok := parseEngineScanOpts(w, r)
 	if !ok {
 		return
 	}
 
 	snap, err := s.discoveryDevices.Scan(r.Context(), opts)
 	if err != nil {
-		writeEngineScanError(w, logger, "Scan", err)
+		writeEngineScanError(w, r, "scan", err)
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, engineResponse(snap))
@@ -306,16 +330,9 @@ const (
 // the resulting sentinels to status.
 func (s *Server) executeScan(w http.ResponseWriter, r *http.Request, st scanType) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if r.Method != http.MethodPost {
-		sendErrorResponseWithDetails(
-			w, logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		)
+		writeMethodNotAllowed(w, r)
 		return
 	}
 
@@ -325,15 +342,15 @@ func (s *Server) executeScan(w http.ResponseWriter, r *http.Request, st scanType
 
 	switch st {
 	case scanTypeQuick:
-		scanName = "Quick scan"
+		scanName = "quick scan"
 		snap, err = s.discoveryDevices.QuickScan(r.Context())
 	case scanTypeFull:
-		scanName = "Full scan"
+		scanName = "full scan"
 		snap, err = s.discoveryDevices.FullScan(r.Context())
 	}
 
 	if err != nil {
-		writeEngineScanError(w, logger, scanName, err)
+		writeEngineScanError(w, r, scanName, err)
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, engineResponse(snap))
@@ -378,7 +395,7 @@ func (s *Server) handleEngineStats(w http.ResponseWriter, r *http.Request) {
 
 	stats, err := s.discoveryDevices.Stats()
 	if err != nil {
-		writeEngineError(w, logger, err)
+		writeEngineError(w, r, err)
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, stats)
@@ -395,7 +412,7 @@ func (s *Server) handleEngineCapabilities(w http.ResponseWriter, r *http.Request
 
 	caps, err := s.discoveryDevices.Capabilities()
 	if err != nil {
-		writeEngineError(w, logger, err)
+		writeEngineError(w, r, err)
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, caps)
@@ -414,14 +431,13 @@ func (s *Server) handleEngineDevice(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
 	if !s.discoveryDevices.Available() {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, "Discovery engine not available", "")
+		writeErr(w, r, errEngineUnavailable())
 		return
 	}
 
 	device, err := s.discoveryDevices.Device(r.PathValue("mac"))
 	if err != nil {
-		writeEngineError(w, logger, err)
+		writeEngineError(w, r, err)
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, device)
@@ -441,16 +457,18 @@ func (s *Server) handleEngineEvents(w http.ResponseWriter, r *http.Request) {
 	// Availability is checked before any SSE headers are written so the engine-nil
 	// case can still return a 503 status.
 	if !s.discoveryDevices.Available() {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, "Discovery engine not available", "")
+		writeErr(w, r, errEngineUnavailable())
 		return
 	}
 
 	// Check if SSE is supported
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, "Streaming not supported", "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Precondition, "errors.sse.streamingUnsupported", "errors.sse.streamingUnsupportedHint"),
+		)
 		return
 	}
 
@@ -469,7 +487,7 @@ func (s *Server) handleEngineEvents(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	if err != nil {
-		writeEngineError(w, logger, err)
+		writeEngineError(w, r, err)
 		return
 	}
 	defer s.discoveryDevices.Unsubscribe(id)

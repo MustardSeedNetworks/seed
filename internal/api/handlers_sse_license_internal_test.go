@@ -13,7 +13,7 @@ import (
 )
 
 // TestSSEEventsRequiresLiveTelemetry asserts the `/events` SSE route
-// returns 402 Payment Required for unlicensed callers and routes
+// returns the licence refusal (422) for unlicensed callers and routes
 // through to handleSSE for Pro-trial callers. Mirrors the canonical
 // requireFeature test pattern from TestRootsPathRequiresPro.
 //
@@ -25,17 +25,17 @@ func TestSSEEventsRequiresLiveTelemetry(t *testing.T) {
 	s, mgr, _ := apiTokenTestSetup(t)
 	s.setupRoutes()
 
-	// 1. No license → 402, requiredFeature reports the right key.
+	// 1. No license → 422, requiredFeature reports the right key.
 	req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/events", http.NoBody)
 	req = req.WithContext(auth.WithUsername(req.Context(), "alice"))
 	w := httptest.NewRecorder()
 	s.Mux().ServeHTTP(w, req)
-	if w.Code != http.StatusPaymentRequired {
-		t.Fatalf("free tier: status = %d, want 402; body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("free tier: status = %d, want 422; body=%s", w.Code, w.Body.String())
 	}
-	var body FeatureGateResponse
+	var body featureGate
 	if decErr := json.NewDecoder(w.Body).Decode(&body); decErr != nil {
-		t.Fatalf("decode 402 body: %v", decErr)
+		t.Fatalf("decode 422 body: %v", decErr)
 	}
 	if body.RequiredFeature != "live_telemetry" {
 		t.Errorf("requiredFeature = %q, want %q", body.RequiredFeature, "live_telemetry")
@@ -44,9 +44,9 @@ func TestSSEEventsRequiresLiveTelemetry(t *testing.T) {
 		t.Errorf("currentTier = %q, want %q", body.CurrentTier, license.TierFree.String())
 	}
 
-	// 2. Start trial → Pro features → no longer 402. The handler may
+	// 2. Start trial → Pro features → no longer 422. The handler may
 	//    fail downstream (no auth cookie set, no flusher in the test
-	//    recorder, etc.), but it must NOT 402 — that's the regression
+	//    recorder, etc.), but it must NOT 422 — that's the regression
 	//    guard.
 	if res := mgr.StartTrial(); !res.Success {
 		t.Fatalf("StartTrial: %s", res.Message)
@@ -55,8 +55,8 @@ func TestSSEEventsRequiresLiveTelemetry(t *testing.T) {
 	req2 = req2.WithContext(auth.WithUsername(req2.Context(), "alice"))
 	w2 := httptest.NewRecorder()
 	s.Mux().ServeHTTP(w2, req2)
-	if w2.Code == http.StatusPaymentRequired {
-		t.Errorf("trial license: status = 402 (should pass the gate); body=%s", w2.Body.String())
+	if w2.Code == http.StatusUnprocessableEntity {
+		t.Errorf("trial license: status = 422 (should pass the gate); body=%s", w2.Body.String())
 	}
 }
 
@@ -74,7 +74,7 @@ func TestDiscoveryEngineEventsStaysOpen(t *testing.T) {
 	req = req.WithContext(auth.WithUsername(req.Context(), "alice"))
 	w := httptest.NewRecorder()
 	s.Mux().ServeHTTP(w, req)
-	if w.Code == http.StatusPaymentRequired {
-		t.Errorf("discovery events should NOT be license-gated; got 402: body=%s", w.Body.String())
+	if w.Code == http.StatusUnprocessableEntity {
+		t.Errorf("discovery events should NOT be license-gated; got 422: body=%s", w.Body.String())
 	}
 }

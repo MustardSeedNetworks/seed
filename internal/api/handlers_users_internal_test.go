@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
@@ -91,9 +93,7 @@ func TestUserCreate_RequiresPro(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.handleUsers(w, req)
 
-	if w.Code != http.StatusPaymentRequired {
-		t.Errorf("status = %d, want 402; body=%s", w.Code, w.Body.String())
-	}
+	requireToolsErr(t, w, toolsErrCase{"free tier", http.StatusUnprocessableEntity, apierr.Precondition, "", "Pro"})
 }
 
 func TestUserCreate_Success(t *testing.T) {
@@ -179,9 +179,7 @@ func TestUserDelete_RefusesSelfDelete(t *testing.T) {
 	req := newAuthedRequest(http.MethodDelete, APIVersionPrefix+"/users/admin", nil, "admin")
 	w := httptest.NewRecorder()
 	routed(userPath, s.handleUserByName)(w, req)
-	if w.Code != http.StatusConflict {
-		t.Errorf("status = %d, want 409 SELF_DELETE; body=%s", w.Code, w.Body.String())
-	}
+	requireToolsErr(t, w, toolsErrCase{"self delete", http.StatusConflict, apierr.Conflict, "", "signed in"})
 }
 
 func TestUserList_AdminOnly(t *testing.T) {
@@ -359,7 +357,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 		path     string
 		body     string
 		wantCode int
-		wantErr  string
+		wantErr  apierr.Code
 	}{
 		{
 			"create existing",
@@ -367,7 +365,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users",
 			`{"username":"admin","password":"GoodPassw0rd!ABC"}`,
 			http.StatusConflict,
-			"USER_EXISTS",
+			apierr.Conflict,
 		},
 		{
 			"get missing",
@@ -375,7 +373,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/ghost",
 			"",
 			http.StatusNotFound,
-			ErrCodeNotFound,
+			apierr.NotFound,
 		},
 		{
 			"password missing",
@@ -383,7 +381,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/ghost",
 			`{"password":"GoodPassw0rd!ABC"}`,
 			http.StatusNotFound,
-			ErrCodeNotFound,
+			apierr.NotFound,
 		},
 		{
 			"role missing",
@@ -391,7 +389,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/ghost",
 			`{"role":"operator"}`,
 			http.StatusNotFound,
-			ErrCodeNotFound,
+			apierr.NotFound,
 		},
 		{
 			"deactivate missing",
@@ -399,7 +397,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/ghost",
 			`{"isActive":false}`,
 			http.StatusNotFound,
-			ErrCodeNotFound,
+			apierr.NotFound,
 		},
 		{
 			"demote last admin",
@@ -407,7 +405,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/admin",
 			`{"role":"operator"}`,
 			http.StatusConflict,
-			"LAST_ADMIN",
+			apierr.Conflict,
 		},
 		{
 			"delete missing",
@@ -415,7 +413,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			"/users/ghost",
 			"",
 			http.StatusNotFound,
-			ErrCodeNotFound,
+			apierr.NotFound,
 		},
 	}
 	for _, tc := range tests {
@@ -436,18 +434,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			} else {
 				routed(userPath, s.handleUserByName)(w, req)
 			}
-			if w.Code != tc.wantCode {
-				t.Fatalf("status = %d, want %d; body=%s", w.Code, tc.wantCode, w.Body.String())
-			}
-			var got struct {
-				Code string `json:"code"`
-			}
-			if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
-				t.Fatalf("decode: %v", err)
-			}
-			if got.Code != tc.wantErr {
-				t.Errorf("error code = %q, want %q", got.Code, tc.wantErr)
-			}
+			assertUserRefusal(t, w, tc.wantCode, tc.wantErr)
 		})
 	}
 }
@@ -470,9 +457,10 @@ func TestUserCreate_RejectsWeakPassword(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", w.Code, w.Body.String())
 	}
-	var rej passwordRejection
-	if err := json.Unmarshal(w.Body.Bytes(), &rej); err != nil || rej.Reason != "weak" {
-		t.Errorf("rejection = %+v (%v), want reason weak", rej, err)
+	var rej apierr.Body
+	if err := json.Unmarshal(w.Body.Bytes(), &rej); err != nil || rej.Code != apierr.InvalidInput ||
+		rej.Field != "password" || rej.Hint == "" {
+		t.Errorf("rejection = %+v (%v), want invalid_input on password with a hint", rej, err)
 	}
 	if _, err := s.identityUsers.Get(t.Context(), "operator1"); err == nil {
 		t.Error("weak-password create persisted the user")
@@ -531,5 +519,21 @@ func TestUserPasswordChange_PolicyApplies(t *testing.T) {
 				t.Errorf("hash changed = %v with status %d", changed, w.Code)
 			}
 		})
+	}
+}
+
+// assertUserRefusal checks a refused user request: the status, its closed-set
+// code and a next step.
+func assertUserRefusal(t *testing.T, w *httptest.ResponseRecorder, wantStatus int, wantCode apierr.Code) {
+	t.Helper()
+	if w.Code != wantStatus {
+		t.Fatalf("status = %d, want %d; body=%s", w.Code, wantStatus, w.Body.String())
+	}
+	var got apierr.Body
+	if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.Code != wantCode || got.Hint == "" {
+		t.Errorf("refusal = %+v, want %s with a hint", got, wantCode)
 	}
 }

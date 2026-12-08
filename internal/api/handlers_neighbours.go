@@ -13,7 +13,8 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -42,20 +43,25 @@ type NeighbourCacheResponse struct {
 // read. Nothing here mutates state or reaches another device.
 func (s *Server) handleNeighbourCache(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if s.discoveryService() == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeInternal, localizer.T("errors.discovery.managerUnavailable"), "")
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.discovery.managerUnavailable",
+				"errors.discovery.managerUnavailableHint",
+			),
+		)
 
 		return
 	}
 
 	entries, err := s.discoveryService().ReadNeighbourCache()
 	if err != nil {
-		logger.WarnContext(r.Context(), "Failed to read the neighbour cache", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.network.neighbourCacheFailed"), "")
+		writeErr(w, r, osErr(r, err, "errors.network.neighbourCacheFailed"))
 
 		return
 	}

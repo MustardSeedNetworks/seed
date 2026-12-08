@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
@@ -162,21 +164,17 @@ func (s *Server) loadPasskeyUser(ctx context.Context, username string) (*passkey
 // browser should pass to navigator.credentials.create().
 func (s *Server) handleWebAuthnRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
-	if !requirePost(w, r, logger, localizer) {
+	if !requirePost(w, r) {
 		return
 	}
 	username := usernameFromContext(r)
 	if username == "" || s.passkeys == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
 	user, _, err := s.loadPasskeyUser(r.Context(), username)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to load passkey user", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, err, "errors.mfa.passkeyLoadFailed"))
 		return
 	}
 	opts, session, err := s.passkeys.BeginRegistration(user)
@@ -184,9 +182,7 @@ func (s *Server) handleWebAuthnRegisterBegin(w http.ResponseWriter, r *http.Requ
 		err = s.startPasskeyCeremony(w, passkey.Registration, session, string(user.handle))
 	}
 	if err != nil {
-		logger.ErrorContext(r.Context(), "WebAuthn begin registration failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, err, "errors.mfa.passkeyBeginFailed"))
 		return
 	}
 	logger.InfoContext(r.Context(), "WebAuthn registration started",
@@ -198,35 +194,33 @@ func (s *Server) handleWebAuthnRegisterBegin(w http.ResponseWriter, r *http.Requ
 // persists the new credential to webauthn_credentials.
 func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
-	if !requirePost(w, r, logger, localizer) {
+	if !requirePost(w, r) {
 		return
 	}
 	username := usernameFromContext(r)
 	if username == "" || s.passkeys == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.auth.unauthorized"), "")
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
 	user, dbUser, err := s.loadPasskeyUser(r.Context(), username)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to load passkey user", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, err, "errors.mfa.passkeyLoadFailed"))
 		return
 	}
 	session, ok := s.takePasskeyCeremony(w, r, passkey.Registration, string(user.handle))
 	if !ok {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, localizer.T("errors.mfa.sessionExpired"), "")
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.mfa.sessionExpired", "errors.mfa.sessionExpiredHint"))
 		return
 	}
 	credential, err := s.passkeys.FinishRegistration(user, session, r)
 	if err != nil {
 		logger.WarnContext(r.Context(), "WebAuthn finish registration failed", "error", err,
 			"event", "webauthn_register", "username", username, "result", "rejected")
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, localizer.T("errors.mfa.registrationFailed"), "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.InvalidInput, "errors.mfa.registrationFailed", "errors.mfa.registrationFailedHint"),
+		)
 		return
 	}
 	record, err := passkey.MarshalCredential(*credential)
@@ -236,9 +230,7 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 		})
 	}
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to persist WebAuthn credential", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, err, "errors.mfa.passkeySaveFailed"))
 		return
 	}
 	logger.InfoContext(r.Context(), "WebAuthn credential registered",
@@ -258,15 +250,18 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 func (s *Server) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
-	if !requirePost(w, r, logger, localizer) {
+	if !requirePost(w, r) {
 		return
 	}
-	if s.handleLoginRateLimited(w, logger, localizer, s.getClientIP(r)) {
+	if s.handleLoginRateLimited(w, r, logger, localizer, s.getClientIP(r)) {
 		return
 	}
 	if s.passkeys == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.api.internalError"), "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.mfa.passkeyUnavailable", "errors.mfa.passkeyUnavailableHint"),
+		)
 		return
 	}
 	opts, session, err := s.passkeys.BeginLogin()
@@ -276,8 +271,7 @@ func (s *Server) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		// The ceremony store is bounded; a full one is a transient refusal.
 		logger.WarnContext(r.Context(), "WebAuthn begin login failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.mfa.passkeyBusy", "errors.mfa.passkeyBusyHint"))
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, newWebAuthnRequestOptions(opts))
@@ -288,22 +282,24 @@ func (s *Server) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request
 func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
-	if !requirePost(w, r, logger, localizer) {
+	if !requirePost(w, r) {
 		return
 	}
 	clientIP := s.getClientIP(r)
-	if s.handleLoginRateLimited(w, logger, localizer, clientIP) {
+	if s.handleLoginRateLimited(w, r, logger, localizer, clientIP) {
 		return
 	}
 	if s.passkeys == nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.api.internalError"), "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.mfa.passkeyUnavailable", "errors.mfa.passkeyUnavailableHint"),
+		)
 		return
 	}
 	session, ok := s.takePasskeyCeremony(w, r, passkey.Login, "")
 	if !ok {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeBadRequest, localizer.T("errors.mfa.sessionExpired"), "")
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.mfa.sessionExpired", "errors.mfa.sessionExpiredHint"))
 		return
 	}
 
@@ -327,8 +323,11 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		recordMFAAuditEvent(r, username, "webauthn", "rejected")
 		s.loginRateLimiter().RecordAttempt(clientIP, false)
-		sendErrorResponseWithDetails(w, logger, http.StatusUnauthorized,
-			ErrCodeUnauthorized, localizer.T("errors.mfa.assertionFailed"), "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unauthenticated, "errors.mfa.assertionFailed", "errors.mfa.assertionFailedHint"),
+		)
 		return
 	}
 
@@ -339,17 +338,13 @@ func (s *Server) completeWebAuthnLogin(
 	w http.ResponseWriter, r *http.Request, username string, credential *webauthn.Credential,
 ) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 	record, err := passkey.MarshalCredential(*credential)
 	if err == nil {
 		err = s.identityMFA.UpdateWebAuthnCredential(r.Context(), credential.ID, record)
 	}
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to update WebAuthn credential",
-			"error", err, "username", username)
 		recordMFAAuditEvent(r, username, "webauthn", "rejected")
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, err, "errors.mfa.passkeySignInFailed"))
 		return
 	}
 
@@ -360,9 +355,7 @@ func (s *Server) completeWebAuthnLogin(
 
 	accessToken, tokenErr := s.generateAndSetLoginTokens(w, r, username)
 	if tokenErr != nil {
-		logger.ErrorContext(r.Context(), "Failed to generate tokens after WebAuthn login", "error", tokenErr)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, tokenErr, "errors.mfa.loginSessionFailed"))
 		return
 	}
 

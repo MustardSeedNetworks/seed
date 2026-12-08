@@ -8,6 +8,10 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
@@ -37,11 +41,14 @@ type InterfaceSelectionResponse struct {
 // SetInterfaceResponse is the PUT /api/v1/interface body. Warning is set when
 // the newly selected interface is down.
 type SetInterfaceResponse struct {
-	Status     string `json:"status"            jsonschema:"enum=ok"`
+	Status     string `json:"status"     jsonschema:"enum=ok"`
 	Interface  string `json:"interface"`
 	IsWireless bool   `json:"isWireless"`
 	Type       string `json:"type"`
-	Warning    string `json:"warning,omitempty"`
+	// Warning says what will not work on the selected interface, and
+	// WarningHint what to do about it; the switch itself succeeded.
+	Warning     string `json:"warning,omitempty"`
+	WarningHint string `json:"warningHint,omitempty"`
 }
 
 // SetMTURequest represents the request to set interface MTU.
@@ -131,34 +138,17 @@ func toInterfaceInfos(ifaces []*netif.InterfaceInfo) []InterfaceInfo {
 }
 
 func (s *Server) handleInterfaces(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
-
 	if s.netManager() == nil {
-		sendErrorResponseWithDetails(
+		writeErr(
 			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.TWithData(
-				"errors.service.notAvailable",
-				map[string]any{"service": "Network manager"},
-			),
-			"",
-		) // fixes #694
+			r,
+			localErr(r, apierr.Unavailable, "errors.network.managerUnavailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 
 	if err := s.netManager().RefreshInterfaces(); err != nil {
-		logger.ErrorContext(r.Context(), "Failed to refresh interfaces", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.network.refreshFailed"),
-			"",
-		)
+		writeErr(w, r, osErr(r, err, "errors.network.refreshFailed"))
 		return
 	}
 
@@ -267,17 +257,11 @@ func (s *Server) handleInterface(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if s.netManager() == nil {
-		sendErrorResponseWithDetails(
+		writeErr(
 			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.TWithData(
-				"errors.service.notAvailable",
-				map[string]any{"service": "Network manager"},
-			),
-			"",
-		) // fixes #694
+			r,
+			localErr(r, apierr.Unavailable, "errors.network.managerUnavailable", "errors.service.notAvailableHint"),
+		)
 		return
 	}
 
@@ -287,14 +271,7 @@ func (s *Server) handleInterface(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		s.handlePutInterface(w, r, logger, localizer)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		) // fixes #694
+		writeMethodNotAllowed(w, r) // fixes #694
 	}
 }
 
@@ -345,42 +322,41 @@ func (s *Server) handlePutInterface(
 	// #756: Validate interface exists and is available
 	ifaceInfo, err := s.netManager().GetInterface(req.Interface)
 	if err != nil {
-		logger.WarnContext(r.Context(), "Invalid interface", "error", err, "interface", req.Interface)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			localizer.T("errors.network.invalidInterface"),
-			"",
-		)
+		writeErr(w, r, localErr(r, apierr.InterfaceNotFound, "errors.network.interfaceNotFound",
+			"errors.network.interfaceNotFoundHint").WithField("interface").WithCause(err))
 		return
 	}
 
-	// Warn if interface is down but allow selection (user may be preparing)
-	warning := ""
+	// A down interface may still be selected (the operator may be about to
+	// plug it in), but the response says what that means.
+	var warning, warningHint string
 	if !ifaceInfo.Up {
-		warning = "Selected interface is currently down"
+		warning = localizer.TWithData("errors.network.interfaceDown", map[string]any{"interface": req.Interface})
+		warningHint = localizer.T("errors.network.interfaceDownHint")
 	}
 
 	if setErr := s.netManager().SetCurrentInterface(req.Interface); setErr != nil {
-		logger.WarnContext(r.Context(), "Failed to set interface", "error", setErr, "interface", req.Interface)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeBadRequest,
-			localizer.T("errors.network.invalidInterface"),
-			"",
-		)
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.network.invalidInterface",
+			"errors.network.invalidInterfaceHint").WithField("interface").WithCause(setErr))
 		return
 	}
 
-	// Update unified discovery service to use new interface (handles protocol restarts)
+	// The switch stands even if discovery cannot follow it (usually no
+	// raw-socket privilege), but the operator is told why discovery stopped.
 	if s.discoveryService() != nil {
 		if discErr := s.discoveryService().SetInterface(req.Interface); discErr != nil {
-			// Log but don't fail - discovery may not work without root
-			logging.GetLogger().WarnContext(r.Context(), "Failed to set discovery interface", "error", discErr)
+			logger.WarnContext(r.Context(), "Discovery could not move to the selected interface",
+				"event", "network.interface.discovery_failed",
+				"interface", logsafe.String(req.Interface), "error", logsafe.Err(discErr))
+			warning = localizer.TWithData(
+				"errors.network.discoveryNotMoved",
+				map[string]any{"interface": req.Interface},
+			)
+			warningHint = localizer.T("errors.network.discoveryNotMovedHint")
+			if e := classify.Cause(discErr); e != nil {
+				warning += " " + e.Message
+				warningHint = e.Hint
+			}
 		}
 	}
 
@@ -414,11 +390,12 @@ func (s *Server) handlePutInterface(
 	}
 
 	sendJSONResponse(w, nil, http.StatusOK, SetInterfaceResponse{
-		Status:     "ok",
-		Interface:  req.Interface,
-		IsWireless: isWireless,
-		Type:       string(ifaceInfo.Type),
-		Warning:    warning,
+		Status:      "ok",
+		Interface:   req.Interface,
+		IsWireless:  isWireless,
+		Type:        string(ifaceInfo.Type),
+		Warning:     warning,
+		WarningHint: warningHint,
 	})
 }
 
@@ -435,13 +412,10 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 	// Validate MTU value
 	if err := validation.ValidateMTU(req.MTU); err != nil {
 		logger.WarnContext(r.Context(), "Invalid MTU value", "error", err, "mtu", req.MTU)
-		sendErrorResponseWithDetails(
+		writeErr(
 			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.mtu.invalidRange"),
-			"",
+			r,
+			localErr(r, apierr.InvalidInput, "errors.mtu.invalidRange", "errors.mtu.invalidRangeHint").WithField("mtu"),
 		)
 		return
 	}
@@ -450,15 +424,7 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 	// refreshes best-effort).
 	iface, err := s.networkIP.SetMTU(req.Interface, req.MTU)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to set MTU", "error", err, "interface", iface, "mtu", req.MTU)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.api.internalError"),
-			"",
-		)
+		writeErr(w, r, osErr(r, err, "errors.mtu.setFailed"))
 		return
 	}
 

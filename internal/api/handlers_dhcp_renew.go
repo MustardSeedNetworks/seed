@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -40,8 +42,11 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	if !s.renewSupported() {
-		sendErrorResponseWithDetails(w, logger, http.StatusNotImplemented,
-			ErrCodeNotImplemented, localizer.T("errors.dhcp.renewNotSupported"), "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Precondition, "errors.dhcp.renewNotSupported", "errors.dhcp.renewNotSupportedHint"),
+		)
 
 		return
 	}
@@ -51,8 +56,15 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Interface == "" {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, localizer.T("errors.dhcp.interfaceRequired"), "")
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"interface",
+				localizer.T("errors.dhcp.interfaceRequired"),
+				localizer.T("errors.network.invalidInterfaceHint"),
+			),
+		)
 
 		return
 	}
@@ -64,8 +76,15 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 	// reintroduce exactly what this guards against.
 	if err := validation.ValidateInterface(req.Interface); err != nil {
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, localizer.T("errors.network.invalidInterface"), "")
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"interface",
+				localizer.T("errors.network.invalidInterface"),
+				localizer.T("errors.network.invalidInterfaceHint"),
+			),
+		)
 
 		return
 	}
@@ -73,16 +92,12 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 	if err := s.renewLease(r.Context(), req.Interface); err != nil {
 		// An unsupported platform can also surface here when the managing
 		// client disappears between the check above and the attempt.
-		status, code := http.StatusInternalServerError, ErrCodeInternal
-		message := localizer.T("errors.dhcp.renewFailed")
 		if errors.Is(err, dhcp.ErrRenewUnsupported) {
-			status, code = http.StatusNotImplemented, ErrCodeNotImplemented
-			message = localizer.T("errors.dhcp.renewNotSupported")
+			writeErr(w, r, localErr(r, apierr.Precondition,
+				"errors.dhcp.renewNotSupported", "errors.dhcp.renewNotSupportedHint").WithCause(err))
+			return
 		}
-
-		logger.ErrorContext(r.Context(), "DHCP lease renewal failed",
-			"error", err, "interface", req.Interface)
-		sendErrorResponseWithDetails(w, logger, status, code, message, "")
+		writeErr(w, r, osErr(r, err, "errors.dhcp.renewFailed"))
 
 		return
 	}

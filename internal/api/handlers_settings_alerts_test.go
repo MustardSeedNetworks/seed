@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 )
@@ -43,14 +45,14 @@ func webhookBody(fields map[string]any) map[string]any {
 // (`body.error`), not the one a reader might assume.
 func errorText(t *testing.T, w *httptest.ResponseRecorder) string {
 	t.Helper()
-	var body struct {
-		Error   string `json:"error"`
-		Details string `json:"details"`
-	}
+	var body apierr.Body
 	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
 		t.Fatalf("decode error response: %v", err)
 	}
-	return body.Error
+	if body.Code != apierr.InvalidInput || body.Hint == "" {
+		t.Errorf("refusal = %+v, want invalid_input with a hint", body)
+	}
+	return body.Message + " " + body.Hint
 }
 
 func TestPutSettingsRefusesAnUndeliverableWebhookWithItsReason(t *testing.T) {

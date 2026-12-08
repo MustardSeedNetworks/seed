@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
@@ -109,9 +111,8 @@ func (s *Server) handleVulnerabilityStatus(w http.ResponseWriter, r *http.Reques
 	logger := logging.FromContext(r.Context())
 
 	if s.vulnScanner() == nil {
-		sendJSONResponse(w, logger, http.StatusServiceUnavailable, map[string]any{
-			jsonKeyEnabled: false,
-		})
+		// Not enabled is a state to show, not a failure.
+		sendJSONResponse(w, logger, http.StatusOK, VulnerabilityStatusResponse{Enabled: false})
 		return
 	}
 
@@ -135,9 +136,16 @@ func (s *Server) handleVulnerabilityResults(w http.ResponseWriter, r *http.Reque
 	logger := logging.FromContext(r.Context())
 
 	if s.vulnScanner() == nil {
-		sendJSONResponse(w, logger, http.StatusServiceUnavailable, map[string]string{
-			"error": "Vulnerability scanner not enabled",
-		})
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.vulnerability.scannerNotEnabled",
+				"errors.vulnerability.scannerNotEnabledHint",
+			),
+		)
 		return
 	}
 
@@ -170,48 +178,52 @@ func (s *Server) handleDeviceVulnerabilities(w http.ResponseWriter, r *http.Requ
 	localizer := i18n.FromRequest(r)
 
 	if s.vulnScanner() == nil {
-		sendErrorResponseWithDetails(
+		writeErr(
 			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.vulnerability.scannerNotEnabled"),
-			"",
-		) // fixes #694
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.vulnerability.scannerNotEnabled",
+				"errors.vulnerability.scannerNotEnabledHint",
+			),
+		)
 		return
 	}
 
 	ip := r.URL.Query().Get("ip")
 	if ip == "" {
-		sendErrorResponseWithDetails(
+		writeErr(
 			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.vulnerability.missingIpParam"),
-			"",
-		) // fixes #694
+			r,
+			apierr.Invalid(
+				"ip",
+				localizer.T("errors.vulnerability.missingIpParam"),
+				localizer.T("errors.vulnerability.invalidIpHint"),
+			),
+		)
 		return
 	}
 
 	// Validate IP address
 	if !validation.IsValidIP(ip) {
-		sendErrorResponseWithDetails(
+		writeErr(
 			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.vulnerability.invalidIp"),
-			ip,
-		) // fixes #694
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.vulnerability.invalidIp",
+				"errors.vulnerability.invalidIpHint",
+			).WithField("ip"),
+		)
 		return
 	}
 
 	result := s.vulnScanner().GetDeviceVulnerabilities(ip)
 	if result == nil {
-		sendJSONResponse(w, logger, http.StatusNotFound, map[string]string{
-			"error": "No vulnerability data for device",
-		})
+		writeErr(w, r, apierr.New(apierr.NotFound, "Seed has no vulnerability results for that device yet.",
+			"Run a full discovery scan with vulnerability checks on, then open the device again."))
 		return
 	}
 
@@ -273,34 +285,28 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		if settings.ClearNVDAPIKey && settings.NVDAPIKey != "" {
-			sendErrorResponseWithDetails(
-				w, logger, http.StatusBadRequest, ErrCodeValidation,
-				localizer.T("errors.vulnerability.keyAndClear"), "",
+			writeErr(
+				w,
+				r,
+				apierr.Invalid(
+					"apiKey",
+					localizer.T("errors.vulnerability.keyAndClear"),
+					localizer.T("errors.vulnerability.keyAndClearHint"),
+				),
 			)
 			return
 		}
 
 		err := s.securitySettings.UpdateVuln(securitysettings.VulnUpdate(settings))
 		if err != nil {
-			logger.ErrorContext(r.Context(), "Failed to save vulnerability config", "error", err)
-			sendErrorResponseWithDetails(
-				w, logger, http.StatusInternalServerError, ErrCodeInternal,
-				localizer.T("errors.config.failedToSave"), "",
-			)
+			writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 			return
 		}
 
 		sendJSONResponse(w, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		) // fixes #694
+		writeMethodNotAllowed(w, r) // fixes #694
 	}
 }
 

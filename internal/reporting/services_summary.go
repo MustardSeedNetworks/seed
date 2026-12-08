@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/go-pdf/fpdf"
 )
 
@@ -262,7 +263,9 @@ func (s *GeneratorService) generateSummary(ctx context.Context, report *Report) 
 		return marshalWindowedJSON(report, "summary", summary)
 	case FormatHTML, FormatCSV, FormatExcel, FormatMarkdown:
 	}
-	return nil, fmt.Errorf("unsupported format for a summary: %s", report.Format)
+	return nil, apierr.New(apierr.InvalidInput,
+		fmt.Sprintf("A network summary cannot be rendered as %s.", report.Format),
+		"Generate the summary as PDF or JSON.")
 }
 
 // marshalWindowedJSON renders a summary or forecast as JSON: the report's

@@ -18,6 +18,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/alerts/rules"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -74,7 +76,7 @@ func (s *Server) handleAlertRules(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		s.createAlertRule(w, r)
 	default:
-		writeError(w, r, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed, "Method not allowed")
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -83,7 +85,12 @@ func (s *Server) handleAlertRules(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAlertRuleByID(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("ruleId"), 10, 64)
 	if err != nil || id <= 0 {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "Rule id must be a positive integer")
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.InvalidInput, "Rule id must be a positive integer", "Use the id of a rule from the alert rules list.").
+				WithField("ruleId"),
+		)
 		return
 	}
 	switch r.Method {
@@ -94,21 +101,20 @@ func (s *Server) handleAlertRuleByID(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		s.deleteAlertRule(w, r, id)
 	default:
-		writeError(w, r, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed, "Method not allowed")
+		writeMethodNotAllowed(w, r)
 	}
 }
 
 func (s *Server) listAlertRules(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if !s.alertRules.Available() {
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		writeErr(w, r, errDBNotOpen("Alert rules are unavailable: the database is not open"))
 		return
 	}
 	enabledOnly := r.URL.Query().Get("enabled_only") == "true"
 	ruleList, err := s.alertRules.List(r.Context(), enabledOnly)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "list alert_rules failed", "error", err)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to list rules")
+		writeErr(w, r, internalErrMsg(r, err, "Alert rules could not be listed"))
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, AlertRuleListResponse{
@@ -120,17 +126,24 @@ func (s *Server) listAlertRules(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getAlertRule(w http.ResponseWriter, r *http.Request, id int64) {
 	logger := logging.FromContext(r.Context())
 	if !s.alertRules.Available() {
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		writeErr(w, r, errDBNotOpen("Alert rules are unavailable: the database is not open"))
 		return
 	}
 	rule, err := s.alertRules.Get(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, rules.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "Rule not found")
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.NotFound,
+					"Rule not found",
+					"Check the id against the alert rules list; the rule may have been deleted.",
+				),
+			)
 			return
 		}
-		logger.ErrorContext(r.Context(), "get alert_rule failed", "id", id, "error", err)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to load rule")
+		writeErr(w, r, internalErrMsg(r, err, "The alert rule could not be loaded"))
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, encodeAlertRule(rule))
@@ -139,12 +152,20 @@ func (s *Server) getAlertRule(w http.ResponseWriter, r *http.Request, id int64) 
 func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if !s.alertRules.Available() {
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		writeErr(w, r, errDBNotOpen("Alert rules are unavailable: the database is not open"))
 		return
 	}
 	in, err := decodeAlertRuleInput(r)
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, err.Error())
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The alert rule is not valid: "+err.Error(),
+				"Correct the rule and resend it.",
+			),
+		)
 		return
 	}
 	if !s.ownGroup(w, r, in.GroupID) {
@@ -153,11 +174,18 @@ func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
 	rule, createErr := s.alertRules.Create(r.Context(), inputToRule(in))
 	if createErr != nil {
 		if ve, ok := errors.AsType[*rules.ValidationError](createErr); ok {
-			writeError(w, r, http.StatusBadRequest, ErrCodeValidation, ve.Msg)
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.InvalidInput,
+					"The alert rule is not valid: "+ve.Msg,
+					"Correct the rule and resend it.",
+				),
+			)
 			return
 		}
-		logger.ErrorContext(r.Context(), "create alert_rule failed", "error", createErr)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to create rule")
+		writeErr(w, r, internalErrMsg(r, createErr, "The alert rule could not be created"))
 		return
 	}
 	w.Header().Set("Location", alertRulesPath+"/"+strconv.FormatInt(rule.ID, 10))
@@ -167,12 +195,20 @@ func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
 func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request, id int64) {
 	logger := logging.FromContext(r.Context())
 	if !s.alertRules.Available() {
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		writeErr(w, r, errDBNotOpen("Alert rules are unavailable: the database is not open"))
 		return
 	}
 	in, err := decodeAlertRuleInput(r)
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, err.Error())
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The alert rule is not valid: "+err.Error(),
+				"Correct the rule and resend it.",
+			),
+		)
 		return
 	}
 	if !s.ownGroup(w, r, in.GroupID) {
@@ -183,33 +219,54 @@ func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request, id int6
 	rule, updateErr := s.alertRules.Update(r.Context(), id, inputToRule(in))
 	if updateErr != nil {
 		if errors.Is(updateErr, rules.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "Rule not found")
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.NotFound,
+					"Rule not found",
+					"Check the id against the alert rules list; the rule may have been deleted.",
+				),
+			)
 			return
 		}
 		if ve, ok := errors.AsType[*rules.ValidationError](updateErr); ok {
-			writeError(w, r, http.StatusBadRequest, ErrCodeValidation, ve.Msg)
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.InvalidInput,
+					"The alert rule is not valid: "+ve.Msg,
+					"Correct the rule and resend it.",
+				),
+			)
 			return
 		}
-		logger.ErrorContext(r.Context(), "update alert_rule failed", "id", id, "error", updateErr)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to update rule")
+		writeErr(w, r, internalErrMsg(r, updateErr, "The alert rule could not be updated"))
 		return
 	}
 	sendJSONResponse(w, logger, http.StatusOK, encodeAlertRule(rule))
 }
 
 func (s *Server) deleteAlertRule(w http.ResponseWriter, r *http.Request, id int64) {
-	logger := logging.FromContext(r.Context())
 	if !s.alertRules.Available() {
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		writeErr(w, r, errDBNotOpen("Alert rules are unavailable: the database is not open"))
 		return
 	}
 	if err := s.alertRules.Delete(r.Context(), id); err != nil {
 		if errors.Is(err, rules.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "Rule not found")
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.NotFound,
+					"Rule not found",
+					"Check the id against the alert rules list; the rule may have been deleted.",
+				),
+			)
 			return
 		}
-		logger.ErrorContext(r.Context(), "delete alert_rule failed", "id", id, "error", err)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to delete rule")
+		writeErr(w, r, internalErrMsg(r, err, "The alert rule could not be deleted"))
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

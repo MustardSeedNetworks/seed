@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -119,27 +121,20 @@ func (s *Server) handleSSOUpdate(w http.ResponseWriter, r *http.Request) {
 	s.config.Unlock()
 
 	if !found {
-		sendErrorResponseWithDetails(
+		writeErr(
 			w,
-			logger,
-			http.StatusNotFound,
-			ErrCodeNotFound,
-			"Provider not found",
-			"",
+			r,
+			apierr.New(
+				apierr.NotFound,
+				"Provider not found",
+				"Name a provider listed under Settings > Single sign-on.",
+			),
 		)
 		return
 	}
 
 	if err := s.config.Save(s.configPath); err != nil {
-		logger.ErrorContext(r.Context(), "Failed to save SSO config", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			"Failed to save configuration",
-			"",
-		)
+		writeErr(w, r, osErrMsg(r, err, "The single sign-on settings could not be saved to the configuration file"))
 		return
 	}
 

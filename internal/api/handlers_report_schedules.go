@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
@@ -80,9 +82,7 @@ func (s *Server) reportScheduler(
 	r *http.Request,
 ) (*reporting.SchedulerService, bool) {
 	if s.background == nil || s.background.Reporting == nil {
-		sendErrorResponseWithDetails(w, logging.FromContext(r.Context()),
-			http.StatusServiceUnavailable, ErrCodeServiceUnavail,
-			i18n.FromRequest(r).T("errors.reports.unavailable"), "")
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.reports.unavailable", "errors.service.notAvailableHint"))
 		return nil, false
 	}
 	return s.background.Reporting.Scheduler(), true
@@ -202,20 +202,19 @@ func (req *ReportScheduleRequest) toScheduledReport(id string) *reporting.Schedu
 // error carries its reason in details: it is our own text naming the field,
 // and the editor needs it to say what to fix.
 func (s *Server) sendScheduleError(w http.ResponseWriter, r *http.Request, err error) {
-	logger := logging.FromContext(r.Context())
 	t := i18n.FromRequest(r)
 
 	switch {
 	case errors.Is(err, reporting.ErrInvalidSchedule):
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, t.T("errors.reports.invalidSchedule"), err.Error())
+		writeErr(w, r, apierr.New(apierr.InvalidInput, withReason(t, "errors.reports.invalidSchedule", err.Error()),
+			t.T("errors.api.correctAndResendHint")))
 	case errors.Is(err, reporting.ErrScheduleNotFound):
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-			ErrCodeNotFound, t.T("errors.reports.scheduleNotFound"), "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.NotFound, "errors.reports.scheduleNotFound", "errors.reports.scheduleNotFoundHint"),
+		)
 	default:
-		logger.ErrorContext(r.Context(), "saving report schedule failed",
-			"event", "report.schedule.failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, t.T("errors.reports.scheduleSaveFailed"), "")
+		writeErr(w, r, internalErr(r, err, "errors.reports.scheduleSaveFailed"))
 	}
 }

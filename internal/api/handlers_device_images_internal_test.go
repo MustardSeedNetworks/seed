@@ -224,7 +224,7 @@ func TestDeviceImageStageRefusals(t *testing.T) {
 	}{
 		{"bad image id", "nope", `{"targetId":"` + tgt.ID + `"}`, "invalid image id", http.StatusBadRequest},
 		{"no target", img.ID, `{}`, "targetId is required", http.StatusBadRequest},
-		{"unknown image", "dim-000000000000", `{"targetId":"` + tgt.ID + `"}`, "Not found", http.StatusNotFound},
+		{"unknown image", "dim-000000000000", `{"targetId":"` + tgt.ID + `"}`, "was not found", http.StatusNotFound},
 		{
 			"another platform", img.ID, `{"targetId":"` + tgt.ID + `"}`,
 			"the image is for cisco-ios and the target is netconf", http.StatusBadRequest,

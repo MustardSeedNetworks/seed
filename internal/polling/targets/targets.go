@@ -30,7 +30,7 @@ func (e ValidationError) Error() string { return e.Msg }
 
 // LimitError is returned when a create would take a client past the number of
 // polling targets its licence allows (the estate_polling boundary, seed#2327).
-// The handler maps it to 402 with the upgrade hint.
+// The handler maps it to 422 with the upgrade hint.
 type LimitError struct{ Limit int }
 
 func (e LimitError) Error() string {

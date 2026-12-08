@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/devicegroups"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -84,14 +86,7 @@ func (s *Server) reportGenerator(
 	r *http.Request,
 ) (*reporting.GeneratorService, bool) {
 	if s.background == nil || s.background.Reporting == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logging.FromContext(r.Context()),
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			i18n.FromRequest(r).T("errors.reports.unavailable"),
-			"",
-		)
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.reports.unavailable", "errors.reports.unavailableHint"))
 		return nil, false
 	}
 	return s.background.Reporting.Generator(), true
@@ -108,10 +103,7 @@ func (s *Server) handleReports(w http.ResponseWriter, r *http.Request) {
 
 	reports, err := gen.ListReports(r.Context())
 	if err != nil {
-		logger.ErrorContext(r.Context(), "listing reports failed",
-			"event", "report.list.failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, i18n.FromRequest(r).T("errors.reports.listFailed"), "")
+		writeErr(w, r, internalErr(r, err, "errors.reports.listFailed"))
 		return
 	}
 
@@ -139,13 +131,24 @@ func (s *Server) handleReportGenerate(w http.ResponseWriter, r *http.Request) {
 	reportType := reporting.ReportType(req.Type)
 	format := reporting.ExportFormat(req.Format)
 	if !reporting.IsValidReportType(reportType) || !reporting.IsValidExportFormat(format) {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, i18n.FromRequest(r).T("errors.reports.invalidRequest"), "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.InvalidInput, "errors.reports.invalidRequest", "errors.reports.invalidRequestHint"),
+		)
 		return
 	}
 	if req.GroupID != "" && reportType != reporting.ReportTypeCapacity && reportType != reporting.ReportTypeSummary {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, i18n.FromRequest(r).T("errors.reports.groupUnsupported"), "")
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.reports.groupUnsupported",
+				"errors.reports.groupUnsupportedHint",
+			).WithField("groupId"),
+		)
 		return
 	}
 
@@ -177,13 +180,7 @@ func (s *Server) handleReportGenerate(w http.ResponseWriter, r *http.Request) {
 
 	report, err := gen.Generate(r.Context(), reportType, format, params)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "generating report failed",
-			"event", "report.generate.failed",
-			"report_type", string(reportType),
-			"format", string(format),
-			"error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, i18n.FromRequest(r).T("errors.reports.generateFailed"), "")
+		writeErr(w, r, internalErr(r, err, "errors.reports.generateFailed"))
 		return
 	}
 
@@ -262,8 +259,7 @@ func (s *Server) handleReportDownload(w http.ResponseWriter, r *http.Request) {
 func reportPathID(w http.ResponseWriter, r *http.Request, name, msg string) (string, bool) {
 	id := r.PathValue(name)
 	if !reportIDPattern.MatchString(id) {
-		sendErrorResponseWithDetails(w, logging.FromContext(r.Context()), http.StatusBadRequest,
-			ErrCodeValidation, msg, "")
+		writeErr(w, r, apierr.Invalid(name, msg, i18n.FromRequest(r).T("errors.reports.invalidIDHint")))
 		return "", false
 	}
 	return id, true
@@ -279,8 +275,7 @@ func (s *Server) getReport(
 
 	report, err := gen.GetReport(r.Context(), id)
 	if err != nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-			ErrCodeNotFound, i18n.FromRequest(r).T("errors.reports.notFound"), "")
+		writeErr(w, r, localErr(r, apierr.NotFound, "errors.reports.notFound", "errors.reports.notFoundHint"))
 		return
 	}
 
@@ -296,8 +291,7 @@ func (s *Server) deleteReport(
 	logger := logging.FromContext(r.Context())
 
 	if err := gen.DeleteReport(r.Context(), id); err != nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-			ErrCodeNotFound, i18n.FromRequest(r).T("errors.reports.notFound"), "")
+		writeErr(w, r, localErr(r, apierr.NotFound, "errors.reports.notFound", "errors.reports.notFoundHint"))
 		return
 	}
 
@@ -319,8 +313,7 @@ func (s *Server) downloadReport(
 
 	report, err := gen.GetReport(r.Context(), id)
 	if err != nil {
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-			ErrCodeNotFound, i18n.FromRequest(r).T("errors.reports.notFound"), "")
+		writeErr(w, r, localErr(r, apierr.NotFound, "errors.reports.notFound", "errors.reports.notFoundHint"))
 		return
 	}
 
@@ -328,16 +321,19 @@ func (s *Server) downloadReport(
 	if err != nil {
 		// A report that is still generating has no file yet, which is a
 		// different answer from one whose file is missing.
-		status := http.StatusNotFound
 		if report.Status != reporting.StatusComplete {
-			status = http.StatusConflict
+			writeErr(
+				w,
+				r,
+				localErr(r, apierr.Conflict, "errors.reports.notReady", "errors.reports.notReadyHint").WithCause(err),
+			)
+			return
 		}
-		logger.WarnContext(r.Context(), "report download failed",
-			"event", "report.download.failed",
-			"status", string(report.Status),
-			"error", err)
-		sendErrorResponseWithDetails(w, logger, status,
-			ErrCodeNotFound, i18n.FromRequest(r).T("errors.reports.notReady"), "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.NotFound, "errors.reports.fileMissing", "errors.reports.fileMissingHint").WithCause(err),
+		)
 		return
 	}
 	defer func() { _ = body.Close() }()

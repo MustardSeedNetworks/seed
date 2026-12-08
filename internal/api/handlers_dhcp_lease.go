@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -81,8 +83,16 @@ func (s *Server) handleDHCPLease(w http.ResponseWriter, r *http.Request) {
 		iface = s.netManager().GetCurrentInterface()
 	}
 	if iface == "" {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, localizer.T("validation.interface.required"), "")
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"validation.interface.required",
+				"validation.interface.requiredHint",
+			).WithField("interface"),
+		)
 		return
 	}
 	// The name reaches a platform command as an argv element, so there is no
@@ -92,8 +102,16 @@ func (s *Server) handleDHCPLease(w http.ResponseWriter, r *http.Request) {
 	if !hostHasInterface(iface) {
 		logger.WarnContext(r.Context(), "DHCP lease requested for an unknown interface",
 			"event", "dhcp.lease.unknown_interface")
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, localizer.T("errors.network.interfaceNotFound"), "")
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InterfaceNotFound,
+				"errors.network.interfaceNotFound",
+				"errors.network.interfaceNotFoundHint",
+			).WithField("interface"),
+		)
 		return
 	}
 

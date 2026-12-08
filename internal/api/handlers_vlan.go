@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/vlan"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -50,17 +52,10 @@ type VLANInterfaceResponse struct {
 
 // handleVLAN returns VLAN information for the current interface.
 func (s *Server) handleVLAN(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-
 	if s.vlanManager() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			"VLAN manager not available",
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.Unavailable,
+			"VLAN management is not running: the VLAN manager did not start with the service.",
+			"The service log from startup names the reason; fix it, then restart the service."))
 		return
 	}
 
@@ -124,14 +119,7 @@ func (s *Server) handleVLANInterface(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		s.deleteVLANInterface(w, r, logger, localizer)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		)
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -151,13 +139,10 @@ func (s *Server) parseVLANRequest(
 	// Validate VLAN ID
 	if err := validation.ValidateVLANID(req.VlanID); err != nil {
 		logger.WarnContext(r.Context(), "Invalid VLAN ID", "error", err, "vlanID", req.VlanID)
-		sendErrorResponseWithDetails(
+		writeErr(
 			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.vlan.invalidId"),
-			"",
+			r,
+			apierr.Invalid("vlanId", localizer.T("errors.vlan.invalidId"), localizer.T("errors.vlan.invalidIdHint")),
 		)
 		return "", 0, false
 	}
@@ -171,13 +156,14 @@ func (s *Server) parseVLANRequest(
 	// Validate interface name
 	if err := validation.ValidateInterface(iface); err != nil {
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err, "interface", iface)
-		sendErrorResponseWithDetails(
+		writeErr(
 			w,
-			logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.network.invalidInterface"),
-			"",
+			r,
+			apierr.Invalid(
+				"interface",
+				localizer.T("errors.network.invalidInterface"),
+				localizer.T("errors.network.invalidInterfaceHint"),
+			),
 		)
 		return "", 0, false
 	}
@@ -242,28 +228,18 @@ func (s *Server) applyVLANOp(
 	}
 
 	if !s.vlanCreateSupported() {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusNotImplemented,
-			ErrCodeNotImplemented,
-			localizer.T("errors.vlan.notSupportedOnPlatform"),
-			"",
-		)
+		writeErr(w, r, localErr(r, apierr.Precondition,
+			"errors.vlan.notSupportedOnPlatform", "errors.vlan.notSupportedOnPlatformHint"))
 		return
 	}
 
 	if err := op.fn(iface, vlanID); err != nil {
-		status, code := http.StatusInternalServerError, ErrCodeInternal
-		message := localizer.T(op.failureKey)
 		if errors.Is(err, vlan.ErrUnsupported) {
-			status, code = http.StatusNotImplemented, ErrCodeNotImplemented
-			message = localizer.T("errors.vlan.notSupportedOnPlatform")
+			writeErr(w, r, localErr(r, apierr.Precondition,
+				"errors.vlan.notSupportedOnPlatform", "errors.vlan.notSupportedOnPlatformHint").WithCause(err))
+			return
 		}
-
-		logger.ErrorContext(r.Context(), op.logMsg,
-			"error", err, "interface", iface, "vlanID", vlanID)
-		sendErrorResponseWithDetails(w, logger, status, code, message, "")
+		writeErr(w, r, osErr(r, err, op.failureKey))
 		return
 	}
 

@@ -51,12 +51,12 @@ func TestReportGenerateGatesPDFOnAuditPDF(t *testing.T) {
 	}
 
 	pdf := post("pdf")
-	if pdf.Code != http.StatusPaymentRequired {
-		t.Fatalf("pdf on Starter: status = %d, want 402; body=%s", pdf.Code, pdf.Body.String())
+	if pdf.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("pdf on Starter: status = %d, want 422; body=%s", pdf.Code, pdf.Body.String())
 	}
-	var gate FeatureGateResponse
+	var gate featureGate
 	if err := json.NewDecoder(pdf.Body).Decode(&gate); err != nil {
-		t.Fatalf("decode 402 body: %v", err)
+		t.Fatalf("decode 422 body: %v", err)
 	}
 	if gate.RequiredFeature != "audit_pdf" {
 		t.Errorf("requiredFeature = %q, want %q — the route gate answered instead of the format gate",
@@ -66,7 +66,7 @@ func TestReportGenerateGatesPDFOnAuditPDF(t *testing.T) {
 	// CSV is what Starter bought. It must not be collateral damage: the
 	// generator is not wired in this fixture, so it fails further down, and the
 	// only thing asserted is that it is not refused for payment.
-	if csv := post("csv"); csv.Code == http.StatusPaymentRequired {
-		t.Errorf("csv on Starter: status = 402, want anything else; body=%s", csv.Body.String())
+	if csv := post("csv"); csv.Code == http.StatusUnprocessableEntity {
+		t.Errorf("csv on Starter: status = 422, want anything else; body=%s", csv.Body.String())
 	}
 }

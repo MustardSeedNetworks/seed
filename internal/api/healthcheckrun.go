@@ -18,7 +18,6 @@ import (
 	"sync"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 	"github.com/MustardSeedNetworks/seed/internal/probe/checkers"
@@ -246,23 +245,15 @@ type runProbeResult struct {
 // raises and clears the same anomalies a scheduled run would (ADR-0025 §1).
 func (s *Server) handleHealthChecks(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if r.Method != http.MethodGet {
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"), "",
-		)
+		writeMethodNotAllowed(w, r)
 		return
 	}
 
 	probes, err := s.healthCheckProbes(r.Context())
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to load health-check probes", "error", err)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			localizer.T("errors.settings.loadFailed"), "",
-		)
+		writeErr(w, r, internalErr(r, err, "errors.settings.loadFailed"))
 		return
 	}
 

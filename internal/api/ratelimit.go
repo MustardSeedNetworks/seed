@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -526,16 +528,16 @@ func (erl *EndpointRateLimiter) RateLimitMiddleware(next http.Handler) http.Hand
 		ip := GetClientIP(r)
 
 		if !erl.Allow(ip) {
-			logger := logging.FromContext(r.Context())
 			localizer := i18n.FromRequest(r)
-			sendErrorResponseWithDetails(
+			writeErr(
 				w,
-				logger,
-				http.StatusTooManyRequests,
-				ErrCodeRateLimit,
-				localizer.T("errors.api.rateLimitExceeded"),
-				"",
-			) // fixes #694
+				r,
+				apierr.New(
+					apierr.RateLimited,
+					localizer.T("errors.api.rateLimitExceeded"),
+					localizer.T("errors.api.rateLimitExceededHint"),
+				),
+			)
 			return
 		}
 

@@ -7,10 +7,11 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/go-playground/validator/v10"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
-	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // dtoValidator is the package-level validator instance used to enforce
@@ -44,8 +45,8 @@ func jsonFieldName(field reflect.StructField) string {
 // boundary input — strict shape via the decoder, semantic constraints
 // via the validator.
 //
-// The error response uses ErrCodeValidation and includes a `details` field
-// listing the failing field paths so clients can surface per-field hints.
+// The error is invalid_input; its hint lists the failing field paths and
+// its field names the first, so a client can point at the input.
 func validateStruct(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -53,22 +54,14 @@ func validateStruct(
 	localizer *i18n.Localizer,
 ) bool {
 	if err := dtoValidator.Struct(dto); err != nil {
-		logger := logging.FromContext(r.Context())
-		details := ""
-		if verrs, ok := errors.AsType[validator.ValidationErrors](err); ok {
-			details = formatValidationErrors(verrs)
+		e := apierr.New(apierr.InvalidInput, localizer.T("errors.validation.failed"), "").WithCause(err)
+		if verrs, ok := errors.AsType[validator.ValidationErrors](err); ok && len(verrs) > 0 {
+			// The failing field paths are the next step: they name what to fix.
+			e.Hint = localizer.TWithData("errors.validation.failedHint",
+				map[string]any{"fields": formatValidationErrors(verrs)})
+			e = e.WithField(fieldPath(verrs[0]))
 		}
-		logger.WarnContext(
-			r.Context(), "Request validation failed",
-			"path", r.URL.Path, "error", err,
-		)
-		sendErrorResponseWithDetails(
-			w, logger,
-			http.StatusBadRequest,
-			ErrCodeValidation,
-			localizer.T("errors.validation.failed"),
-			details,
-		)
+		writeErr(w, r, e)
 		return false
 	}
 	return true
@@ -78,17 +71,23 @@ func validateStruct(
 // human-readable string suitable for the `details` field of the error
 // envelope. Each line is one failing field rendered as
 // `<json-path>: <rule>` (e.g., `username: required`).
+// fieldPath is fe's path as the client sent it: validator/v10's leading
+// struct-name prefix stripped ("LoginRequest.username" becomes "username").
+func fieldPath(fe validator.FieldError) string {
+	ns := fe.Namespace()
+	if _, after, ok := strings.Cut(ns, "."); ok {
+		return after
+	}
+	return ns
+}
+
 func formatValidationErrors(verrs validator.ValidationErrors) string {
 	parts := make([]string, 0, len(verrs))
 	for _, fe := range verrs {
 		// Strip the leading struct-name prefix added by validator/v10 so
 		// the path the client sees matches the JSON they sent. Example:
 		// "LoginRequest.username" → "username".
-		ns := fe.Namespace()
-		if idx := strings.IndexByte(ns, '.'); idx >= 0 {
-			ns = ns[idx+1:]
-		}
-		parts = append(parts, fmt.Sprintf("%s: %s", ns, fe.Tag()))
+		parts = append(parts, fmt.Sprintf("%s: %s", fieldPath(fe), fe.Tag()))
 	}
 	return strings.Join(parts, "; ")
 }

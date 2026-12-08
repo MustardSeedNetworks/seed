@@ -18,9 +18,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -30,6 +33,37 @@ import (
 // for LockedUntilFuture deterministically. Currently it just delegates
 // to [time.Now]; the indirection unlocks future test fixtures.
 func timeNow() time.Time { return time.Now() }
+
+// errUserStoreUnavailable is the 503 for a user-store call made while the
+// store has no database behind it.
+func errUserStoreUnavailable() *apierr.Error {
+	return errDBNotOpen("The user store is not available, so user accounts cannot be read or changed.")
+}
+
+// errUserNotFound is the 404 for a user name no account carries.
+func errUserNotFound(target string) *apierr.Error {
+	return apierr.New(apierr.NotFound, "No user named \""+target+"\" exists.",
+		"Check the username in `Settings > Users`, then retry.").WithField("username")
+}
+
+// errAuthRequired is the 401 for a request that reached a handler with no
+// authenticated user.
+func errAuthRequired() *apierr.Error {
+	return apierr.New(apierr.Unauthenticated, "Authentication is required for this action.",
+		"Sign in, then retry.")
+}
+
+// errAdminRequired is the 403 for an action only an administrator may take.
+func errAdminRequired(message string) *apierr.Error {
+	return apierr.New(apierr.PermissionDenied, message,
+		"Ask an administrator to make the change, or sign in as one.")
+}
+
+// errInvalidRole is the 400 for a role outside the three the product defines.
+func errInvalidRole() *apierr.Error {
+	return apierr.Invalid("role", "The role is not one of the roles seed defines.",
+		"Use `admin`, `operator` or `viewer`.")
+}
 
 // usernameMinLen / usernameMaxLen mirror the DB CHECK constraint
 // added by the hardening migration.
@@ -80,7 +114,7 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		s.handleUserCreate(w, r)
 	default:
-		writeError(w, r, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed, "Method not allowed")
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -95,7 +129,7 @@ func (s *Server) handleUserByName(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		s.handleUserDelete(w, r, username)
 	default:
-		writeError(w, r, http.StatusMethodNotAllowed, ErrCodeMethodNotAllowed, "Method not allowed")
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -106,7 +140,7 @@ func (s *Server) handleUserByName(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCurrentUser(w http.ResponseWriter, r *http.Request) {
 	caller := usernameFromContext(r)
 	if caller == "" {
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized, "Authentication required")
+		writeErr(w, r, errAuthRequired())
 		return
 	}
 	s.handleUserGet(w, r, caller)
@@ -119,11 +153,10 @@ func (s *Server) handleUsersList(w http.ResponseWriter, r *http.Request) {
 	list, err := s.identityUsers.List(r.Context())
 	if err != nil {
 		if errors.Is(err, users.ErrUnavailable) {
-			writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "User store unavailable")
+			writeErr(w, r, errUserStoreUnavailable())
 			return
 		}
-		logging.FromContext(r.Context()).ErrorContext(r.Context(), "list users failed", "error", err)
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to list users")
+		writeErr(w, r, internalErrMsg(r, err, "The user list could not be read from the user store."))
 		return
 	}
 	resp := make([]UserResponse, 0, len(list))
@@ -139,13 +172,8 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	// Pro gate — Free + Starter are single-admin only.
 	if !s.licenseAllowsMultiUser() {
-		writeError(
-			w,
-			r,
-			http.StatusPaymentRequired,
-			"TIER_TOO_LOW",
-			"Adding additional users requires the Pro tier. Activate a Pro key or start a trial with `seed license trial`.",
-		)
+		writeErr(w, r, apierr.New(apierr.Precondition, "Adding more than one user requires the Pro tier.",
+			i18n.FromRequest(r).TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"})))
 		return
 	}
 
@@ -160,12 +188,11 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := validateUsername(req.Username); err != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, err.Error())
+		writeErr(w, r, apierr.Invalid("username", "The username is not valid.", err.Error()+". Correct it and resend."))
 		return
 	}
 	if !roles.IsValid(req.Role) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation,
-			"role must be one of: admin, operator, viewer")
+		writeErr(w, r, errInvalidRole())
 		return
 	}
 	if !s.enforcePassword(w, r, "user_create", req.Username, req.Password) {
@@ -178,7 +205,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to hash password")
+		writeErr(w, r, internalErrMsg(r, err, "The password could not be hashed, so the account was not changed."))
 		return
 	}
 
@@ -186,12 +213,15 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, users.ErrUnavailable):
-			writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "User store unavailable")
+			writeErr(w, r, errUserStoreUnavailable())
 		case errors.Is(err, users.ErrUserExists):
-			writeError(w, r, http.StatusConflict, "USER_EXISTS", "Username already in use")
+			writeErr(w, r, apierr.New(
+				apierr.Conflict,
+				"A user named \""+req.Username+"\" already exists.",
+				"Choose a different username, or edit the existing account in `Settings > Users`.",
+			).WithField("username"))
 		default:
-			logging.FromContext(r.Context()).ErrorContext(r.Context(), "create user failed", "error", err)
-			writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to create user")
+			writeErr(w, r, internalErrMsg(r, err, "The user could not be created in the user store."))
 		}
 		return
 	}
@@ -206,23 +236,23 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUserGet(w http.ResponseWriter, r *http.Request, target string) {
 	caller := usernameFromContext(r)
 	if caller == "" {
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized, "Authentication required")
+		writeErr(w, r, errAuthRequired())
 		return
 	}
 	// Self-read is always allowed; everyone else needs admin.
 	if caller != target && !s.callerIsAdmin(r) {
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden, "Admin role required")
+		writeErr(w, r, errAdminRequired("Only an administrator can manage other users' accounts."))
 		return
 	}
 	user, err := s.identityUsers.Get(r.Context(), target)
 	if err != nil {
 		switch {
 		case errors.Is(err, users.ErrUnavailable):
-			writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "User store unavailable")
+			writeErr(w, r, errUserStoreUnavailable())
 		case errors.Is(err, users.ErrUserNotFound):
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "User not found")
+			writeErr(w, r, errUserNotFound(target))
 		default:
-			writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to fetch user")
+			writeErr(w, r, internalErrMsg(r, err, "The user could not be read from the user store."))
 		}
 		return
 	}
@@ -232,7 +262,7 @@ func (s *Server) handleUserGet(w http.ResponseWriter, r *http.Request, target st
 func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target string) {
 	caller := usernameFromContext(r)
 	if caller == "" {
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized, "Authentication required")
+		writeErr(w, r, errAuthRequired())
 		return
 	}
 
@@ -248,7 +278,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 	// partial-update confusion when the store is nil.
 	if _, checkErr := s.identityUsers.Get(r.Context(), target); checkErr != nil {
 		if errors.Is(checkErr, users.ErrUnavailable) {
-			writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "User store unavailable")
+			writeErr(w, r, errUserStoreUnavailable())
 			return
 		}
 		// ErrUserNotFound and other errors propagate from the mutation helpers below.
@@ -266,7 +296,11 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 
 	updated, err := s.identityUsers.Get(r.Context(), target)
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to reload user")
+		writeErr(
+			w,
+			r,
+			internalErrMsg(r, err, "The account was updated but could not be read back from the user store."),
+		)
 		return
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "user updated",
@@ -281,12 +315,11 @@ func (s *Server) checkUserUpdateAuthorization(
 	w http.ResponseWriter, r *http.Request, caller, target string, req *UpdateUserRequest,
 ) bool {
 	if caller != target && !s.callerIsAdmin(r) {
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden, "Admin role required")
+		writeErr(w, r, errAdminRequired("Only an administrator can manage other users' accounts."))
 		return false
 	}
 	if caller == target && !s.callerIsAdmin(r) && (req.Role != "" || req.IsActive != nil) {
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden,
-			"Only an administrator can change role or active state")
+		writeErr(w, r, errAdminRequired("Only an administrator can change a role or deactivate an account."))
 		return false
 	}
 	return true
@@ -315,15 +348,15 @@ func (s *Server) applyPasswordUpdate(
 		return false
 	}
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to hash password")
+		writeErr(w, r, internalErrMsg(r, err, "The password could not be hashed, so the account was not changed."))
 		return false
 	}
 	if updErr := s.identityUsers.UpdatePassword(r.Context(), target, hash); updErr != nil {
 		if errors.Is(updErr, users.ErrUserNotFound) {
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "User not found")
+			writeErr(w, r, errUserNotFound(target))
 			return false
 		}
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to update password")
+		writeErr(w, r, internalErrMsg(r, updErr, "The new password could not be saved to the user store."))
 		return false
 	}
 	return true
@@ -333,8 +366,7 @@ func (s *Server) applyRoleUpdate(
 	w http.ResponseWriter, r *http.Request, target, role string,
 ) bool {
 	if !roles.IsValid(role) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation,
-			"role must be one of: admin, operator, viewer")
+		writeErr(w, r, errInvalidRole())
 		return false
 	}
 	err := s.identityUsers.UpdateRole(r.Context(), target, role)
@@ -343,11 +375,17 @@ func (s *Server) applyRoleUpdate(
 	}
 	switch {
 	case errors.Is(err, users.ErrUserNotFound):
-		writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "User not found")
+		writeErr(w, r, errUserNotFound(target))
 	case errors.Is(err, users.ErrLastAdmin):
-		writeError(w, r, http.StatusConflict, "LAST_ADMIN", "Cannot demote the last administrator")
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.Conflict, "The last administrator cannot be demoted, or seed would have no one able to manage it.",
+				"Promote another user to `admin` first, then change this role.").
+				WithField("role"),
+		)
 	default:
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to update role")
+		writeErr(w, r, internalErrMsg(r, err, "The new role could not be saved to the user store."))
 	}
 	return false
 }
@@ -356,16 +394,16 @@ func (s *Server) applyDeactivation(
 	w http.ResponseWriter, r *http.Request, caller, target string,
 ) bool {
 	if caller == target {
-		writeError(w, r, http.StatusConflict, "SELF_DEACTIVATE",
-			"You cannot deactivate your own account")
+		writeErr(w, r, apierr.New(apierr.Conflict, "You cannot deactivate the account you are signed in with.",
+			"Ask another administrator to deactivate it.").WithField("isActive"))
 		return false
 	}
 	if err := s.identityUsers.Deactivate(r.Context(), target); err != nil {
 		if errors.Is(err, users.ErrUserNotFound) {
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "User not found")
+			writeErr(w, r, errUserNotFound(target))
 			return false
 		}
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to deactivate user")
+		writeErr(w, r, internalErrMsg(r, err, "The account could not be deactivated in the user store."))
 		return false
 	}
 	return true
@@ -377,20 +415,28 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target
 	}
 	caller := usernameFromContext(r)
 	if caller == target {
-		writeError(w, r, http.StatusConflict, "SELF_DELETE", "You cannot delete your own account")
+		writeErr(w, r, apierr.New(apierr.Conflict, "You cannot delete the account you are signed in with.",
+			"Ask another administrator to delete it."))
 		return
 	}
 	if err := s.identityUsers.Delete(r.Context(), target); err != nil {
 		switch {
 		case errors.Is(err, users.ErrUnavailable):
-			writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "User store unavailable")
+			writeErr(w, r, errUserStoreUnavailable())
 		case errors.Is(err, users.ErrUserNotFound):
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "User not found")
+			writeErr(w, r, errUserNotFound(target))
 		case errors.Is(err, users.ErrLastAdmin):
-			writeError(w, r, http.StatusConflict, "LAST_ADMIN",
-				"Cannot delete the last administrator")
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.Conflict,
+					"The last administrator cannot be deleted, or seed would have no one able to manage it.",
+					"Promote another user to `admin` first, then delete this account.",
+				),
+			)
 		default:
-			writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to delete user")
+			writeErr(w, r, internalErrMsg(r, err, "The account could not be deleted from the user store."))
 		}
 		return
 	}
@@ -404,11 +450,11 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target
 func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 	caller := usernameFromContext(r)
 	if caller == "" {
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized, "Authentication required")
+		writeErr(w, r, errAuthRequired())
 		return false
 	}
 	if !s.callerIsAdmin(r) {
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden, "Admin role required")
+		writeErr(w, r, errAdminRequired("Only an administrator can manage other users' accounts."))
 		return false
 	}
 	return true
@@ -511,7 +557,7 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 			"path", r.URL.Path,
 			"method", r.Method,
 		)
-		writeError(w, r, http.StatusUnauthorized, ErrCodeUnauthorized, "Authentication required")
+		writeErr(w, r, errAuthRequired())
 		return false
 	}
 	if roleRank(role) < roleRank(minRole) {
@@ -520,7 +566,7 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 		authlog.Forbidden(r.Context(),
 			logging.FromContext(r.Context()).With("required_role", minRole, "actual_role", role),
 			r, authlog.ReasonRole, GetClientIP(r), usernameFromContext(r))
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden, minRole+" role required")
+		writeErr(w, r, errAdminRequired("This action requires the "+minRole+" role."))
 		return false
 	}
 	return true

@@ -1,6 +1,8 @@
 status: 503
 body:
 {
-  "code": "SERVICE_UNAVAILABLE",
-  "error": "Database not initialized"
+  "code": "unavailable",
+  "hint": "The service log from startup names why the database did not open; fix that, then restart the service.",
+  "message": "The topology database is not open, so topology data cannot be read.",
+  "requestId": "\u003cvolatile\u003e"
 }

@@ -55,8 +55,10 @@ vi.mock('../../api/client', async (importOriginal) => {
         if (startFails) {
           throw new actual.ApiError(
             503,
-            { error: 'UDP port 69 on that interface is in use or not permitted' },
-            undefined,
+            {
+              code: 'unavailable',
+              message: 'UDP port 69 on that interface is in use or not permitted',
+            },
             null,
           );
         }

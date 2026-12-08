@@ -96,8 +96,8 @@ func TestTFTPSessionGates(t *testing.T) {
 	start := `{"interface":"` + loopbackName(t) + `"}`
 
 	free, _ := newTFTPTestServer(t, false)
-	if rec := tftpCall(free, http.MethodPost, "admin", start); rec.Code != http.StatusPaymentRequired {
-		t.Errorf("admin POST on Free: %d, want 402 (%s)", rec.Code, rec.Body.String())
+	if rec := tftpCall(free, http.MethodPost, "admin", start); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("admin POST on Free: %d, want 422 (%s)", rec.Code, rec.Body.String())
 	}
 
 	pro, _ := newTFTPTestServer(t, true)

@@ -264,4 +264,7 @@ export interface DeviceDiscoveryStatusResponse {
   subnet: string;
   localIP: string;
   interface: string;
+  lastError?: string;
+  lastErrorCode?: string;
+  lastErrorHint?: string;
 }

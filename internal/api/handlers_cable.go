@@ -6,10 +6,11 @@ package api
 import (
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/capabilities"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/cable"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
-	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // ============================================================================
@@ -53,7 +54,6 @@ type CablePinout struct {
 // handleCable performs a cable test and returns results.
 // Accepts optional query parameter: ?standard=568A (default: 568B).
 func (s *Server) handleCable(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 
 	// TDR has no API on macOS or Windows, and on Linux it needs a driver that
@@ -64,17 +64,10 @@ func (s *Server) handleCable(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if s.cableTester() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.TWithData(
-				"errors.service.notAvailable",
-				map[string]any{"service": "Cable tester"},
-			),
-			"",
-		)
+		writeErr(w, r, apierr.New(apierr.Unavailable, localizer.TWithData(
+			"errors.service.notAvailable",
+			map[string]any{"service": "Cable tester"},
+		), localizer.T("errors.service.notAvailableHint")))
 		return
 	}
 

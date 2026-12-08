@@ -25,6 +25,8 @@ type JobRecord struct {
 	Progress    float64   `json:"progress"`
 	ResultJSON  string    `json:"resultJson,omitempty"`
 	Error       string    `json:"error,omitempty"`
+	ErrorCode   string    `json:"errorCode,omitempty"`
+	ErrorHint   string    `json:"errorHint,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 	CompletedAt time.Time `json:"completedAt,omitzero"`
@@ -60,19 +62,22 @@ func (r *JobRepository) Save(ctx context.Context, rec *JobRecord) error {
 	}
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO jobs
-		  (id, kind, client_id, state, progress, result_json, error,
+		  (id, kind, client_id, state, progress, result_json, error, error_code, error_hint,
 		   created_at, updated_at, completed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			state        = excluded.state,
 			progress     = excluded.progress,
 			result_json  = excluded.result_json,
 			error        = excluded.error,
+			error_code   = excluded.error_code,
+			error_hint   = excluded.error_hint,
 			updated_at   = excluded.updated_at,
 			completed_at = excluded.completed_at
 	`,
 		rec.ID, rec.Kind, toNullString(rec.ClientID), rec.State, rec.Progress,
 		toNullString(rec.ResultJSON), toNullString(rec.Error),
+		toNullString(rec.ErrorCode), toNullString(rec.ErrorHint),
 		rec.CreatedAt.UTC().Format(time.RFC3339Nano),
 		rec.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		toNullTime(rec.CompletedAt),
@@ -86,7 +91,7 @@ func (r *JobRepository) Save(ctx context.Context, rec *JobRecord) error {
 // Get returns the job by id, or ErrJobNotFound when absent.
 func (r *JobRepository) Get(ctx context.Context, id string) (*JobRecord, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, kind, client_id, state, progress, result_json, error,
+		SELECT id, kind, client_id, state, progress, result_json, error, error_code, error_hint,
 			created_at, updated_at, completed_at
 		FROM jobs WHERE id = ?
 	`, id)
@@ -97,7 +102,7 @@ func (r *JobRepository) Get(ctx context.Context, id string) (*JobRecord, error) 
 // GET /jobs listing and for restart recovery (find jobs left non-terminal).
 func (r *JobRepository) List(ctx context.Context) ([]*JobRecord, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, kind, client_id, state, progress, result_json, error,
+		SELECT id, kind, client_id, state, progress, result_json, error, error_code, error_hint,
 			created_at, updated_at, completed_at
 		FROM jobs ORDER BY created_at DESC
 	`)
@@ -144,9 +149,11 @@ func (r *JobRepository) MarkInterrupted(ctx context.Context) (int, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	res, err := r.db.Exec(ctx, `
 		UPDATE jobs
-		SET state = 'failed', error = ?, updated_at = ?, completed_at = ?
+		SET state = 'failed', error = ?, error_code = 'unavailable', error_hint = ?,
+			updated_at = ?, completed_at = ?
 		WHERE state IN ('queued', 'running')
-	`, "interrupted by restart", now, now)
+	`, "The job stopped because the service restarted while it ran.",
+		"Start it again.", now, now)
 	if err != nil {
 		return 0, fmt.Errorf("mark interrupted jobs: %w", err)
 	}
@@ -196,13 +203,15 @@ func scanJob(scan func(...any) error) (*JobRecord, error) {
 		clientID     sql.NullString
 		resultJSON   sql.NullString
 		errStr       sql.NullString
+		errCode      sql.NullString
+		errHint      sql.NullString
 		createdAtStr string
 		updatedAtStr string
 		completedAt  sql.NullString
 	)
 	err := scan(
 		&rec.ID, &rec.Kind, &clientID, &rec.State, &rec.Progress,
-		&resultJSON, &errStr, &createdAtStr, &updatedAtStr, &completedAt,
+		&resultJSON, &errStr, &errCode, &errHint, &createdAtStr, &updatedAtStr, &completedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrJobNotFound
@@ -215,6 +224,7 @@ func scanJob(scan func(...any) error) (*JobRecord, error) {
 	if resultJSON.Valid {
 		rec.ResultJSON = resultJSON.String
 	}
+	rec.ErrorCode, rec.ErrorHint = errCode.String, errHint.String
 	if errStr.Valid {
 		rec.Error = errStr.String
 	}

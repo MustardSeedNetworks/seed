@@ -33,16 +33,10 @@ func (s *Server) handleHealthCheckAnomalies(w http.ResponseWriter, r *http.Reque
 	result, err := s.healthMonitoring.Anomalies(r.Context(), r.URL.Query().Get("endpoint"))
 	switch {
 	case errors.Is(err, monitoring.ErrUnavailable):
-		writeError(
-			w,
-			r,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			"Anomaly detection service not available",
-		)
+		writeErr(w, r, errDBNotOpen("The health-check anomaly store is not open, so anomalies cannot be read."))
 		return
 	case err != nil:
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Failed to read anomalies")
+		writeErr(w, r, internalErrMsg(r, err, "The health-check anomalies could not be read from the database."))
 		return
 	}
 

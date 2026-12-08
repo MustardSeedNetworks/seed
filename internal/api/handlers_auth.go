@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -45,6 +46,7 @@ type LoginResponse struct {
 // handleLoginRateLimited checks and handles rate limiting, returns true if blocked.
 func (s *Server) handleLoginRateLimited(
 	w http.ResponseWriter,
+	r *http.Request,
 	logger *slog.Logger,
 	localizer *i18n.Localizer,
 	clientIP string,
@@ -52,19 +54,14 @@ func (s *Server) handleLoginRateLimited(
 	if !s.loginRateLimiter().IsBlocked(clientIP) {
 		return false
 	}
-	logger.Warn(
+	logger.WarnContext(r.Context(),
 		"Login blocked due to rate limiting",
 		"client_ip",
 		clientIP,
 		"event",
 		"auth.login.blocked",
 	)
-	w.Header().Set("Retry-After", strconv.Itoa(rateLimitRetryAfterSec))
-	sendJSONResponse(w, logger, http.StatusTooManyRequests, map[string]any{
-		"error":              localizer.T("errors.auth.tooManyAttempts"),
-		"retry_after":        rateLimitRetryAfterSec,
-		"remaining_attempts": s.loginRateLimiter().RemainingAttempts(clientIP),
-	})
+	writeErr(w, r, signInPaused(localizer, "errors.auth.tooManyAttempts"))
 	return true
 }
 
@@ -82,6 +79,7 @@ func (s *Server) knownAccount(ctx context.Context, username string) string {
 // account is the submitted username only when it named an existing account.
 func (s *Server) handleLoginFailure(
 	w http.ResponseWriter,
+	r *http.Request,
 	logger *slog.Logger,
 	localizer *i18n.Localizer,
 	account, clientIP string,
@@ -90,27 +88,38 @@ func (s *Server) handleLoginFailure(
 	// record in a text sink.
 	logAccount := strings.ReplaceAll(strings.ReplaceAll(account, "\n", " "), "\r", " ")
 	logIP := strings.ReplaceAll(strings.ReplaceAll(clientIP, "\n", " "), "\r", " ")
-	logger.Warn("Login failed", "username", logAccount, "client_ip", logIP,
+	logger.WarnContext(r.Context(), "Login failed", "username", logAccount, "client_ip", logIP,
 		"event", "auth.login.failed", "error", "invalid credentials")
 
 	blocked := s.loginRateLimiter().RecordAttempt(clientIP, false)
 	remaining := s.loginRateLimiter().RemainingAttempts(clientIP)
 
 	if blocked {
-		logger.Warn("Account locked due to too many failed attempts",
+		logger.WarnContext(r.Context(), "Account locked due to too many failed attempts",
 			"username", logAccount, "client_ip", logIP, "event", "auth.account.locked")
-		w.Header().Set("Retry-After", strconv.Itoa(rateLimitRetryAfterSec))
-		sendJSONResponse(w, logger, http.StatusTooManyRequests, map[string]any{
-			"error": localizer.T(
-				"errors.auth.accountLocked",
-			), "retry_after": rateLimitRetryAfterSec, "remaining_attempts": 0,
-		})
+		writeErr(w, r, signInPaused(localizer, "errors.auth.accountLocked"))
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusUnauthorized, map[string]any{
-		"error": localizer.T("errors.auth.invalidCredentials"), "remaining_attempts": remaining,
-	})
+	writeErr(w, r, apierr.New(apierr.Unauthenticated,
+		localizer.T("errors.auth.invalidCredentials"),
+		localizer.TWithData("errors.auth.invalidCredentialsHint", map[string]any{
+			"remaining": remaining, "minutes": rateLimitRetryAfterSec / secondsPerMinute,
+		})))
+}
+
+// secondsPerMinute turns the lockout window into the minutes a hint names.
+const secondsPerMinute = 60
+
+// signInPaused is the lockout answer: rate limited, never "invalid
+// credentials", with when to try again (ADR-0006). The limiter counts per
+// client address, not per account, so the answer is the same for a real
+// account and an unknown name and reveals neither.
+func signInPaused(localizer *i18n.Localizer, messageKey string) *apierr.Error {
+	return apierr.New(apierr.RateLimited, localizer.T(messageKey),
+		localizer.TWithData("errors.auth.signInPausedHint",
+			map[string]any{"minutes": rateLimitRetryAfterSec / secondsPerMinute})).
+		WithRetryAfter(rateLimitRetryAfterSec * time.Second)
 }
 
 // generateAndSetLoginTokens generates tokens and sets cookies, returns access token or error.
@@ -142,7 +151,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	localizer := i18n.FromRequest(r)
 
 	clientIP := s.getClientIP(r)
-	if s.handleLoginRateLimited(w, logger, localizer, clientIP) {
+	if s.handleLoginRateLimited(w, r, logger, localizer, clientIP) {
 		return
 	}
 
@@ -166,7 +175,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if verifyErr != nil {
-		s.handleLoginFailure(w, logger, localizer, s.knownAccount(r.Context(), req.Username), clientIP)
+		s.handleLoginFailure(w, r, logger, localizer, s.knownAccount(r.Context(), req.Username), clientIP)
 		return
 	}
 	s.loginRateLimiter().RecordAttempt(clientIP, true)
@@ -177,9 +186,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			mfaToken, err := s.authManager().
 				GenerateMFAPendingToken(r.Context(), req.Username)
 			if err != nil {
-				logger.ErrorContext(r.Context(), "Failed to generate MFA pending token", "error", err)
-				sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-					ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+				writeErr(w, r, internalErr(r, err, "errors.auth.sessionCreateFailed"))
 				return
 			}
 			logger.InfoContext(r.Context(), "Login awaiting second factor",
@@ -204,9 +211,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	accessToken, err := s.generateAndSetLoginTokens(w, r, req.Username)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to generate tokens", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.api.internalError"), "")
+		writeErr(w, r, internalErr(r, err, "errors.auth.sessionCreateFailed"))
 		return
 	}
 
@@ -263,7 +268,7 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 	// but limiting still blunts CPU-abuse and refresh-token-stuffing if a
 	// token ever leaks. Bail early if this IP is already blocked.
 	clientIP := s.getClientIP(r)
-	if s.handleLoginRateLimited(w, logger, localizer, clientIP) {
+	if s.handleLoginRateLimited(w, r, logger, localizer, clientIP) {
 		return
 	}
 
@@ -281,9 +286,11 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 			"client_ip", clientIP,
 			"event", "auth.refresh.failed",
 			"error", "token not found")
-		sendJSONResponse(w, logger, http.StatusUnauthorized, map[string]string{
-			"error": localizer.T("errors.auth.refreshNotFound"),
-		})
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unauthenticated, "errors.auth.refreshNotFound", "errors.auth.unauthorizedHint"),
+		)
 		return
 	}
 
@@ -302,9 +309,7 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 			"client_ip", clientIP,
 			"event", "auth.refresh.failed",
 			"error", err.Error())
-		sendJSONResponse(w, logger, http.StatusUnauthorized, map[string]string{
-			"error": localizer.T("errors.auth.expiredToken"),
-		})
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.expiredToken", "errors.auth.unauthorizedHint"))
 		return
 	}
 
@@ -340,34 +345,18 @@ type CSRFTokenResponse struct {
 // The token must be included in X-CSRF-Token header for all state-changing requests.
 func (s *Server) handleCSRFToken(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	// Get session ID from JWT (set by auth middleware)
 	sessionID := auth.GetSessionIDFromRequest(r)
 	if sessionID == "" {
 		logger.WarnContext(r.Context(), "CSRF token request without valid session")
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusUnauthorized,
-			ErrCodeUnauthorized,
-			localizer.T("errors.auth.invalidCredentials"),
-			"",
-		)
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
 
 	token, err := s.csrfManager().GetOrCreate(sessionID)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to resolve CSRF token", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.api.internalError"),
-			"",
-		)
+		writeErr(w, r, internalErr(r, err, "errors.auth.csrfFailed"))
 		return
 	}
 

@@ -27,6 +27,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 )
 
 // bodyMode controls how a route's response body participates in the snapshot.
@@ -123,16 +125,15 @@ func TestGoldenHTTP(t *testing.T) {
 	}
 }
 
-// assertErrorShape fails unless body is the API's one error shape: a JSON
-// object carrying a non-empty error message and code (#2749).
+// assertErrorShape fails unless body is the fleet's one error shape
+// (foundation apierr, ADR-0006): a closed-set code, what happened, the next
+// step and the request ID that ties it to the log line holding the cause.
 func assertErrorShape(t *testing.T, body []byte) {
 	t.Helper()
-	var resp struct {
-		Error string `json:"error"`
-		Code  string `json:"code"`
-	}
-	if err := json.Unmarshal(body, &resp); err != nil || resp.Error == "" || resp.Code == "" {
-		t.Errorf("error body is not ErrorResponse: %q", body)
+	var resp apierr.Body
+	if err := json.Unmarshal(body, &resp); err != nil || !resp.Code.Valid() ||
+		resp.Message == "" || resp.Hint == "" || resp.RequestID == "" {
+		t.Errorf("error body is not an actionable apierr.Body: %q", body)
 	}
 }
 

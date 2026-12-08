@@ -16,23 +16,13 @@ import (
 
 // handleHealthChecksSettings handles GET/PUT for health check settings.
 func (s *Server) handleHealthChecksSettings(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
-
 	switch r.Method {
 	case http.MethodGet:
 		s.getHealthChecksSettings(w, r)
 	case http.MethodPut:
 		s.updateHealthChecksSettings(w, r)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		)
+		writeMethodNotAllowed(w, r)
 	}
 }
 
@@ -223,11 +213,7 @@ func (s *Server) getHealthChecksSettings(w http.ResponseWriter, r *http.Request)
 
 	st, err := s.healthSettings.Get(r.Context())
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to load health-check settings", "error", err)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			i18n.FromRequest(r).T("errors.settings.loadFailed"), "",
-		)
+		writeErr(w, r, internalErr(r, err, "errors.settings.loadFailed"))
 		return
 	}
 
@@ -444,11 +430,7 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 		IperfAutoRunOnLink:     req.Iperf.AutoRunOnLink,
 	})
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to save health-checks settings", "error", err)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			localizer.T("errors.settings.saveFailed"), "",
-		)
+		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
 

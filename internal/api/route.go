@@ -5,7 +5,7 @@ package api
 // the shared Registrar composes each one's policy in its one canonical order —
 // limiter → auth → method gate → CSRF → feature → scope → body cap — wrapped in
 // request ID, access log and panic recovery. This file supplies only what that
-// order does not decide: seed's error envelope, its authentication chain, its
+// order does not decide: its authentication chain, its
 // CSRF session key, its role gate, its licence gate and its endpoint limiter.
 // scripts/check-route-policy.sh keeps every route on the Registrar.
 
@@ -13,11 +13,11 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -30,7 +30,7 @@ const limitEndpoint = "endpoint"
 // after they are set.
 func (s *Server) newRegistrar() *route.Registrar {
 	return route.New(route.Config{
-		Error:        registrarError,
+		Error:        apierr.ErrorFunc(logging.GetLogger()),
 		MaxBodyBytes: MaxBodySizeJSON,
 		Logger:       logging.GetLogger(),
 		Auth:         s.authenticate,
@@ -80,7 +80,7 @@ func (s *Server) scopeGate(scope string) route.Middleware {
 	}
 }
 
-// featureGate is the Route.Feature hook: the route answers 402 unless the
+// featureGate is the Route.Feature hook: the route answers 422 unless the
 // active licence includes feature.
 func (s *Server) featureGate(feature string) route.Middleware {
 	return func(next http.Handler) http.Handler {
@@ -100,33 +100,4 @@ func csrfSessionKey(r *http.Request) (string, bool) {
 	}
 	key := auth.GetSessionIDFromRequest(r)
 	return key, key != ""
-}
-
-// registrarError renders the Registrar's own refusals (405, CSRF, a recovered
-// panic) in seed's JSON envelope, with the codes and messages seed answered
-// before the shared registrar.
-func registrarError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
-	switch code {
-	case "method_not_allowed":
-		writeError(w, r, status, ErrCodeMethodNotAllowed, message)
-	case "csrf_token_missing", "csrf_token_expired", "csrf_token_invalid":
-		logging.FromContext(r.Context()).WarnContext(r.Context(), "CSRF validation failed",
-			"pattern", r.Pattern, "method", r.Method, "reason", code)
-		writeError(w, r, status, ErrCodeForbidden, csrfRefusal(code))
-	default: // internal_server_error, csrf_unavailable
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal,
-			i18n.FromRequest(r).T("errors.api.internalError"))
-	}
-}
-
-// csrfRefusal is the message the UI has always received for each CSRF failure.
-func csrfRefusal(code string) string {
-	switch code {
-	case "csrf_token_missing":
-		return "CSRF token required"
-	case "csrf_token_expired":
-		return "CSRF token expired"
-	default:
-		return "Invalid CSRF token"
-	}
 }

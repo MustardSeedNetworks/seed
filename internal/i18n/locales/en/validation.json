@@ -31,7 +31,8 @@
     "required": "interface name is required",
     "tooLong": "interface name too long (max 16 characters)",
     "invalid": "invalid interface name: must contain only alphanumeric characters, hyphens, and underscores",
-    "defaultRequired": "default interface is required"
+    "defaultRequired": "default interface is required",
+    "requiredHint": "Name an interface from the interface list, or select a current interface first."
   },
   "server": {
     "addressRequired": "server address is required",

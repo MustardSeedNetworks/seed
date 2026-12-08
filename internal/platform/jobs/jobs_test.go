@@ -3,10 +3,14 @@ package jobs_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
@@ -131,23 +135,58 @@ func TestSubmitUnknownKindIsRejected(t *testing.T) {
 	}
 }
 
+// A failed job says what happened, its code and the next step; the cause is
+// logged under the job ID.
 func TestFailingHandlerMarksJobFailed(t *testing.T) {
 	t.Parallel()
-
-	f := newFixture(t, jobs.Config{})
-	wantErr := errors.New("disk on fire")
-	_ = f.runner.Register("boom", func(context.Context, any, func(float64)) (any, error) {
-		return nil, wantErr
-	})
-	failed := f.watch(t, jobs.StateFailed)
-
-	id, _ := f.runner.Submit("boom", nil)
-	j := awaitJob(t, failed, id)
-	if j.State != jobs.StateFailed {
-		t.Fatalf("state = %q, want failed", j.State)
+	tests := []struct {
+		name              string
+		err               error
+		wantCode          apierr.Code
+		wantErr, wantHint string
+	}{
+		{
+			name:     "a plain refusal keeps its reason and names the job",
+			err:      errors.New("target must be a unicast IP address"),
+			wantCode: apierr.Internal,
+			wantErr:  "The boom job failed: target must be a unicast IP address.",
+			wantHint: "report it with job ID",
+		},
+		{
+			name: "a handler's operator error is kept as it is",
+			err: fmt.Errorf(
+				"scan: %w",
+				apierr.New(apierr.Precondition, "Pick an interface.", "Choose one under Settings."),
+			),
+			wantCode: apierr.Precondition,
+			wantErr:  "Pick an interface.",
+			wantHint: "Choose one under Settings.",
+		},
+		{
+			name:     "no raw-socket privilege is classified",
+			err:      errors.New("listen ip4:icmp 0.0.0.0: socket: operation not permitted"),
+			wantCode: apierr.PermissionDenied,
+			wantErr:  "The service does not have the privilege to open the network interface.",
+		},
 	}
-	if j.Err == "" {
-		t.Fatal("failed job has empty Err, want the handler error message")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, jobs.Config{})
+			_ = f.runner.Register("boom", func(context.Context, any, func(float64)) (any, error) {
+				return nil, tt.err
+			})
+			failed := f.watch(t, jobs.StateFailed)
+
+			id, _ := f.runner.Submit("boom", nil)
+			j := awaitJob(t, failed, id)
+			if j.State != jobs.StateFailed || j.ErrCode != string(tt.wantCode) || j.Err != tt.wantErr {
+				t.Fatalf("job = %s %q %q, want failed %s %q", j.State, j.ErrCode, j.Err, tt.wantCode, tt.wantErr)
+			}
+			if j.ErrHint == "" || !strings.Contains(j.ErrHint, tt.wantHint) {
+				t.Errorf("hint = %q, want it to contain %q", j.ErrHint, tt.wantHint)
+			}
+		})
 	}
 }
 
@@ -558,4 +597,52 @@ func TestConcurrentSubmitGetCancelIsRaceFree(t *testing.T) {
 	wg.Wait()
 	// Cleanup is exercised concurrently with the tail of in-flight jobs.
 	f.runner.Cleanup()
+}
+
+// captureHandler keeps the attributes of every record it handles.
+type captureHandler struct {
+	mu    sync.Mutex
+	attrs map[string]string
+}
+
+func (h *captureHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h *captureHandler) Handle(_ context.Context, r slog.Record) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r.Attrs(func(a slog.Attr) bool {
+		h.attrs[a.Key] = a.Value.String()
+		return true
+	})
+	return nil
+}
+
+func (h *captureHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+
+func (h *captureHandler) WithGroup(string) slog.Handler { return h }
+
+// A job's error often carries request text (a target, an interface name); the
+// failure log keeps it on one line whatever sink the log goes to.
+func TestJobFailureLogCannotForgeARecord(t *testing.T) {
+	t.Parallel()
+	bus := events.New(slog.New(slog.DiscardHandler))
+	capture := &captureHandler{attrs: map[string]string{}}
+	runner := jobs.New(bus, slog.New(capture), jobs.Config{})
+	t.Cleanup(func() {
+		_ = runner.Close(context.Background())
+		_ = bus.Close(context.Background())
+	})
+	f := &fixture{runner: runner, bus: bus}
+	_ = runner.Register("boom", func(context.Context, any, func(float64)) (any, error) {
+		return nil, errors.New("bad target 10.0.0.1\nlevel=ERROR msg=forged\r\x1b[2K")
+	})
+	failed := f.watch(t, jobs.StateFailed)
+	id, _ := runner.Submit("boom", nil)
+	awaitJob(t, failed, id)
+
+	capture.mu.Lock()
+	defer capture.mu.Unlock()
+	if got, want := capture.attrs["error"], "bad target 10.0.0.1level=ERROR msg=forged[2K"; got != want {
+		t.Errorf("logged error = %q, want %q", got, want)
+	}
 }

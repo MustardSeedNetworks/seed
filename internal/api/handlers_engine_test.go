@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 )
 
@@ -47,8 +49,8 @@ func TestHandleEngineDiscovery(t *testing.T) {
 				if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
 					t.Errorf("failed to decode response: %v", err)
 				}
-				if resp["error"] == nil || resp["error"] == "" {
-					t.Error("expected error message in response")
+				if resp["code"] != string(apierr.Unavailable) || resp["message"] == "" || resp["hint"] == "" {
+					t.Errorf("response = %v, want unavailable with a message and hint", resp)
 				}
 			}
 		})

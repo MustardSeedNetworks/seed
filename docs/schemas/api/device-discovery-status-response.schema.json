@@ -23,6 +23,15 @@
         },
         "interface": {
           "type": "string"
+        },
+        "lastError": {
+          "type": "string"
+        },
+        "lastErrorCode": {
+          "type": "string"
+        },
+        "lastErrorHint": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

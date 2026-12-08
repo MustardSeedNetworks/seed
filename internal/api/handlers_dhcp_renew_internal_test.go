@@ -46,8 +46,8 @@ func TestHandleRenewDHCPLease_RefusesUnsupportedPlatformsUpFront(t *testing.T) {
 
 	w := postRenew(t, s, `{"interface":"en0"}`)
 
-	if w.Code != http.StatusNotImplemented {
-		t.Errorf("status = %d, want 501", w.Code)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("status = %d, want 422", w.Code)
 	}
 	// Refused before attempting: a platform that cannot renew must not be
 	// asked to, so the failure is about capability rather than a runtime error.
@@ -102,8 +102,8 @@ func TestHandleRenewDHCPLease_MapsUnsupportedFromTheAttempt(t *testing.T) {
 
 	w := postRenew(t, s, `{"interface":"en0"}`)
 
-	if w.Code != http.StatusNotImplemented {
-		t.Errorf("status = %d, want 501", w.Code)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("status = %d, want 422", w.Code)
 	}
 }
 

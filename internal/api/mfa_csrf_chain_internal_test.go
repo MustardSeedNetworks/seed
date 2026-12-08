@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 )
 
 // TestMFAEnrolmentRequiresCSRFThroughTheRealChain pins the server half of the
@@ -57,11 +59,11 @@ func TestMFAEnrolmentRequiresCSRFThroughTheRealChain(t *testing.T) {
 			w = httptest.NewRecorder()
 			s.Handler().ServeHTTP(w, req)
 
-			var body ErrorResponse
+			var body apierr.Body
 			if decodeErr := json.NewDecoder(w.Body).Decode(&body); decodeErr != nil {
 				t.Fatalf("POST %s with a valid CSRF token: decode body: %v", path, decodeErr)
 			}
-			if body.Code == ErrCodeForbidden {
+			if body.Code == apierr.PermissionDenied {
 				t.Fatalf("POST %s with a valid CSRF token was refused by CSRF: %d %+v", path, w.Code, body)
 			}
 		})

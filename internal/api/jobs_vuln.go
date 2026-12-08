@@ -13,6 +13,9 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
+
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/vuln"
@@ -58,8 +61,9 @@ type vulnScanService interface {
 // newVulnScanHandler returns the job Handler for the "vuln-scan" kind. It scans
 // each target device in turn, reports per-device progress onto the job, and
 // returns the aggregated results. Per-device errors are counted (not fatal) so
-// one offline device does not fail the whole scan; a cancelled context unwinds
-// the scan between (or during) devices.
+// one offline device does not fail the whole scan; a scan where every device
+// failed, or there was nothing to scan, is a failure that says why. A
+// cancelled context unwinds the scan between (or during) devices.
 func newVulnScanHandler(newSvc func() vulnScanService) jobs.Handler {
 	return func(ctx context.Context, params any, report func(float64)) (any, error) {
 		p, err := decodeVulnScanParams(params)
@@ -70,29 +74,76 @@ func newVulnScanHandler(newSvc func() vulnScanService) jobs.Handler {
 		svc := newSvc()
 		devices := svc.Devices(p.IP)
 		total := len(devices)
+		if total == 0 {
+			return nil, noVulnScanTargets(p.IP)
+		}
 
-		var result VulnScanJobResult
-		for i, device := range devices {
-			if cerr := ctx.Err(); cerr != nil {
-				return nil, cerr
-			}
-			if _, scanErr := svc.ScanDevice(ctx, device); scanErr != nil {
-				// A cancelled scan unwinds the job; any other per-device error is
-				// counted and the scan continues.
-				if cerr := ctx.Err(); cerr != nil {
-					return nil, cerr
-				}
-				result.Failed++
-			} else {
-				result.Scanned++
-			}
-			report(float64(i+1) / float64(total))
+		result, firstErr, err := scanVulnDevices(ctx, svc, devices, report)
+		if err != nil {
+			return nil, err
+		}
+		if result.Scanned == 0 {
+			return nil, allVulnScansFailed(total, firstErr)
 		}
 
 		result.Results = svc.Results()
 		result.Count = len(result.Results)
 		return result, nil
 	}
+}
+
+// scanVulnDevices scans each device in turn, counting per-device failures and
+// keeping the first one's cause. Only a cancelled context stops it early.
+func scanVulnDevices(
+	ctx context.Context, svc vulnScanService, devices []*discovery.DiscoveredDevice, report func(float64),
+) (VulnScanJobResult, error, error) {
+	var result VulnScanJobResult
+	var firstErr error
+	for i, device := range devices {
+		if cerr := ctx.Err(); cerr != nil {
+			return result, nil, cerr
+		}
+		if _, scanErr := svc.ScanDevice(ctx, device); scanErr != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return result, nil, cerr
+			}
+			result.Failed++
+			if firstErr == nil {
+				firstErr = scanErr
+			}
+		} else {
+			result.Scanned++
+		}
+		report(float64(i+1) / float64(len(devices)))
+	}
+	return result, firstErr, nil
+}
+
+// noVulnScanTargets is a scan with nothing to scan: no device discovered, or
+// the requested IP is not one Seed has found.
+func noVulnScanTargets(ip string) *apierr.Error {
+	if ip != "" {
+		return apierr.New(apierr.NotFound,
+			fmt.Sprintf("Seed has not discovered a device at %s, so there is nothing to scan.", ip),
+			"Run a device scan first, or check the address.").WithField("ip")
+	}
+	return apierr.New(apierr.Precondition, "No devices have been discovered yet, so there is nothing to scan.",
+		"Run a device scan first, then start the vulnerability scan.")
+}
+
+// allVulnScansFailed is a scan in which no device could be scanned: it failed,
+// it did not partly succeed. The first device's cause, classified, says why.
+func allVulnScansFailed(total int, first error) *apierr.Error {
+	if e := classify.Cause(first); e != nil {
+		return apierr.Wrap(first, e.Code,
+			fmt.Sprintf("None of the %d devices could be scanned: %s", total, e.Message), e.Hint)
+	}
+	return apierr.Wrap(
+		first,
+		apierr.Unreachable,
+		fmt.Sprintf("None of the %d devices could be scanned.", total),
+		"Check that the devices are up and reachable from this host, then scan again. The service log has each device's cause.",
+	)
 }
 
 // decodeVulnScanParams parses the optional job params; absent params scan all

@@ -71,17 +71,9 @@ type DiscoveryNeighborInfo struct {
 // Response: 200 OK with DiscoveryResponse containing neighbors array.
 func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	if s.discoveryService() == nil {
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail,
-			localizer.T("errors.discovery.managerUnavailable"),
-			"",
-		) // fixes #694
+		writeErr(w, r, errEngineUnavailable())
 		return
 	}
 
@@ -121,23 +113,13 @@ type DiscoveryOptionsResponse struct {
 
 // handleDiscoveryOptions handles GET/PUT for the discovery options.
 func (s *Server) handleDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
-
 	switch r.Method {
 	case http.MethodGet:
 		s.getDiscoveryOptions(w, r)
 	case http.MethodPut:
 		s.setDiscoveryOptions(w, r)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			localizer.T("errors.api.methodNotAllowed"),
-			"",
-		) // fixes #694
+		writeMethodNotAllowed(w, r) // fixes #694
 	}
 }
 
@@ -159,15 +141,7 @@ func (s *Server) setDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
 	// discovery-settings use-case (fixes #759 race, #783 save deadlock, #735
 	// save-error surfacing — all owned by the service now).
 	if err := s.discoverySettings.SetOptions(req); err != nil {
-		logger.ErrorContext(r.Context(), "Failed to apply discovery options", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			localizer.T("errors.discovery.failedToApplyOptions"),
-			"",
-		)
+		writeErr(w, r, osErr(r, err, "errors.discovery.failedToApplyOptions"))
 		return
 	}
 

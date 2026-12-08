@@ -27,7 +27,11 @@
  * token refresh. If refresh fails, invokes session expired callback.
  */
 
-import type { ErrorResponse } from '../types/generated/error-response';
+import {
+  type ApiErrorCode,
+  apiErrorFromBody,
+  type ApiError as FleetApiError,
+} from '@mustardseednetworks/auth-ui/errors';
 
 // API base URL - can be overridden via VITE_API_BASE environment variable
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
@@ -50,36 +54,37 @@ export class SessionExpiredError extends Error {
 }
 
 /**
- * Thrown for every non-2xx response other than an expired session, so a
- * caller branches on `status` or `code` instead of parsing the message — a
- * `message.includes('404')` also matched a server reason that merely contained
- * the digits.
+ * Thrown for every non-2xx response other than an expired session. It is the
+ * fleet error shape (foundation `ApiError`, ADR-0006): a closed-set `code`,
+ * what happened (`message`), the next step (`hint`), the input at fault
+ * (`field`) and the `requestId` the server logged the cause under, so a screen
+ * passes it to `ActionError` as it is and branches on `code` or `field`, never
+ * on the message text.
  *
- * `code`, `details` and `error` come from the server's `ErrorResponse`
- * envelope and are absent when the body was not one (plain-text `http.Error`
- * replies, proxies). `body` is the parsed JSON, left `unknown` for callers
- * that need a route-specific shape such as `FeatureGateResponse` to narrow.
+ * A body that is not the fleet shape (a proxy's HTML, a plain-text reply)
+ * still yields a message and a hint naming the status, never a bare "API
+ * error". `body` is the parsed JSON for the rare caller that needs more.
  */
-export class ApiError extends Error {
+export class ApiError extends Error implements FleetApiError {
   readonly status: number;
-  readonly code: string | undefined;
-  readonly details: string | undefined;
+  readonly code: ApiErrorCode;
+  readonly hint: string | undefined;
+  readonly field: string | undefined;
   /** The `X-Request-ID` the server logged this request under. */
   readonly requestId: string | undefined;
+  /** Seconds to wait before retrying, for `rate_limited` and `unavailable`. */
+  readonly retryAfter: number | undefined;
   readonly body: unknown;
 
-  constructor(
-    status: number,
-    envelope: Partial<ErrorResponse>,
-    requestId: string | undefined,
-    body: unknown,
-  ) {
-    super(envelope.error ? `API error: ${status}: ${envelope.error}` : `API error: ${status}`);
+  constructor(status: number, error: FleetApiError, body: unknown) {
+    super(error.message);
     this.name = 'ApiError';
     this.status = status;
-    this.code = envelope.code;
-    this.details = envelope.details;
-    this.requestId = requestId;
+    this.code = error.code;
+    this.hint = error.hint;
+    this.field = error.field;
+    this.requestId = error.requestId;
+    this.retryAfter = error.retryAfter;
     this.body = body;
   }
 }
@@ -117,9 +122,6 @@ let csrfFetchPromise: Promise<string | null> | null = null;
 
 /** CSRF token header name - must match backend auth.CSRFHeaderName */
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
-
-/** Request ID header name - must match backend logging.RequestIDHeader */
-const REQUEST_ID_HEADER_NAME = 'X-Request-ID';
 
 /**
  * The pre-session endpoints, mirroring `isCSRFExemptPath` in
@@ -269,18 +271,6 @@ export function beginSession(): void {
   sessionGeneration++;
 }
 
-/** The string fields of the server's `ErrorResponse`, where the body is one. */
-function errorEnvelope(body: unknown): Partial<ErrorResponse> {
-  if (typeof body !== 'object' || body === null) {
-    return {};
-  }
-  const field = (key: keyof ErrorResponse): string | undefined => {
-    const value: unknown = (body as Record<string, unknown>)[key];
-    return typeof value === 'string' && value !== '' ? value : undefined;
-  };
-  return { error: field('error'), code: field('code'), details: field('details') };
-}
-
 /**
  * Parses a successful response. A 204 has no body, and the server answers
  * every successful DELETE that way (users, tokens, reports, schedules), so
@@ -298,26 +288,19 @@ function responseBody<T>(response: Response): Promise<T> {
 }
 
 /**
- * Builds the error for a non-2xx response.
- *
- * The server's own message is carried through. Callers that used a raw fetch
- * read it out of the body themselves and showed it — "CIDR overlaps an
- * existing subnet" is worth more to the operator than "API error: 400" — so
- * dropping it would have made the migration off raw fetch a regression.
+ * Builds the error for a non-2xx response from the server's own body, so the
+ * operator reads what the server said ("CIDR overlaps an existing subnet",
+ * with its next step) rather than a status code.
  */
 async function requestError(response: Response): Promise<ApiError> {
   let body: unknown;
   try {
-    body = await response.clone().json();
+    body = JSON.parse(await response.clone().text());
   } catch {
-    // Not JSON, or already consumed. The status alone will have to do.
+    body = undefined;
   }
-  return new ApiError(
-    response.status,
-    errorEnvelope(body),
-    response.headers.get(REQUEST_ID_HEADER_NAME) ?? undefined,
-    body,
-  );
+  const error = apiErrorFromBody(response.status, body, response.headers, response.statusText);
+  return new ApiError(response.status, error, body);
 }
 
 /**

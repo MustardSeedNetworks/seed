@@ -55,7 +55,7 @@ var (
 	ErrUnavailable = errors.New("token store not available")
 
 	// ErrMintingNotAllowed signals the active license does not permit PAT
-	// minting (handlers map it to 402 TIER_TOO_LOW).
+	// minting (handlers map it to a 422 licence refusal).
 	ErrMintingNotAllowed = errors.New("API token minting requires the Pro tier")
 )
 

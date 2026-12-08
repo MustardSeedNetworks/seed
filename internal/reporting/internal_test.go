@@ -3,7 +3,9 @@ package reporting_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"testing"
 	"time"
@@ -801,11 +803,18 @@ func TestFailReport_Internal(t *testing.T) {
 	err := gs.ExportSaveReport(ctx, report)
 	require.NoError(t, err)
 
-	// Fail it
-	gs.ExportFailReport(ctx, report, "test error message")
-
+	// An unrecognised cause is never shown; the operator gets what to do and
+	// where the log holds the cause.
+	gs.ExportFailReport(ctx, report, errors.New("template /secret/path exploded"))
 	assert.Equal(t, reporting.StatusFailed, report.Status)
-	assert.Equal(t, "test error message", report.Error)
+	assert.NotContains(t, report.Error, "/secret/path")
+	assert.Contains(t, report.Error, "report_id=fail-test-report")
+
+	// A report directory the service cannot write names it and the fix.
+	gs.ExportFailReport(ctx, report, fmt.Errorf("saving report file: %w",
+		&fs.PathError{Op: "open", Path: "/var/lib/seed/data/reports/x.pdf", Err: fs.ErrPermission}))
+	assert.Contains(t, report.Error, "/var/lib/seed/data/reports/x.pdf")
+	assert.Contains(t, report.Error, "permission denied")
 }
 
 func TestSaveReport_Internal(t *testing.T) {

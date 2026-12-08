@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 )
 
 // spaFileResult holds the result of opening a file for SPA serving.
@@ -78,14 +80,22 @@ func spaHandler(fsys http.FileSystem) http.Handler {
 
 		f, err := openSPAFile(fsys, path)
 		if err != nil {
-			writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "Not found")
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.NotFound,
+					"That page does not exist in the web interface",
+					"Check the address, or open the interface from its root URL.",
+				),
+			)
 			return
 		}
 		defer func() { _ = f.Close() }()
 
 		stat, err := f.Stat()
 		if err != nil {
-			writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Internal Server Error")
+			writeErr(w, r, internalErrMsg(r, err, "A web interface file could not be read"))
 			return
 		}
 
@@ -93,7 +103,15 @@ func spaHandler(fsys http.FileSystem) http.Handler {
 		if stat.IsDir() {
 			result, dirErr := handleDirectoryRequest(fsys, f, path)
 			if dirErr != nil {
-				writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "Not found")
+				writeErr(
+					w,
+					r,
+					apierr.New(
+						apierr.NotFound,
+						"That page does not exist in the web interface",
+						"Check the address, or open the interface from its root URL.",
+					),
+				)
 				return
 			}
 			defer func() { _ = result.file.Close() }()
@@ -103,7 +121,7 @@ func spaHandler(fsys http.FileSystem) http.Handler {
 
 		rs, ok := f.(io.ReadSeeker)
 		if !ok {
-			writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, "Internal Server Error")
+			writeErr(w, r, internalErrMsg(r, err, "A web interface file could not be read"))
 			return
 		}
 		http.ServeContent(w, r, stat.Name(), stat.ModTime(), rs)

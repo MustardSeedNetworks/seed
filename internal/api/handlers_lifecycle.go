@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -131,19 +133,22 @@ func (s *Server) handleLifecycleEoX(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodySizeEoXImport))
 		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-			sendErrorResponseWithDetails(w, logger, http.StatusRequestEntityTooLarge,
-				ErrCodeValidation, "Request body too large", "")
+			writeErr(w, r, apierr.New(apierr.InvalidInput, "The EoX response is too large to import",
+				"Download the EoX response for fewer products and import it again."))
 			return
 		}
 		if err != nil {
-			sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-				ErrCodeValidation, "Invalid request body", "")
+			writeErr(w, r, apierr.Wrap(err, apierr.InvalidInput, "The EoX response could not be read from the request",
+				"Send the file as the request body and retry; the upload was probably interrupted."))
 			return
 		}
 		table, err := lifecycle.ParseCiscoEoX(data)
 		if err != nil {
-			sendErrorResponseWithDetails(w, logger, http.StatusBadRequest, ErrCodeValidation,
-				"Not a usable Cisco EoX response", err.Error())
+			writeErr(w, r, apierr.New(
+				apierr.InvalidInput,
+				"Not a usable Cisco EoX response",
+				"The file was rejected: "+err.Error()+". Upload the response exactly as the Cisco EoX API returned it.",
+			))
 			return
 		}
 		if setErr := s.lifecycleEoX.SetEoX(r.Context(), table); setErr != nil {
@@ -181,7 +186,9 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 			ClearClientSecret: in.ClearClientSecret,
 		})
 		if errors.Is(err, lifecycle.ErrInvalidFeed) {
-			writeError(w, r, http.StatusBadRequest, ErrCodeValidation, err.Error())
+			writeErr(w, r, apierr.New(apierr.InvalidInput,
+				"The hardware lifecycle feed settings were not accepted: "+err.Error()+".",
+				i18n.FromRequest(r).T("errors.api.correctAndResendHint")))
 			return
 		}
 		if err != nil {
@@ -315,8 +322,5 @@ func lifecycleDevices(
 }
 
 func lifecycleFailed(w http.ResponseWriter, r *http.Request, err error) {
-	logger := logging.FromContext(r.Context())
-	logger.ErrorContext(r.Context(), "Failed to access EoX data", "error", err)
-	sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-		ErrCodeInternal, i18n.FromRequest(r).T("errors.settings.saveFailed"), "")
+	writeErr(w, r, internalErrMsg(r, err, "The hardware lifecycle data could not be read or saved"))
 }

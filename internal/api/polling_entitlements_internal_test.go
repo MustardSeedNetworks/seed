@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/license/licensetest"
@@ -44,18 +46,18 @@ func postTarget(t *testing.T, s *Server, body map[string]any) *httptest.Response
 	return w
 }
 
-// requireFeatureGate asserts a 402 naming feature, the shape the UI keys on.
+// requireFeatureGate asserts a 422 naming feature, the shape the UI keys on.
 func requireFeatureGate(t *testing.T, w *httptest.ResponseRecorder, feature string) {
 	t.Helper()
-	if w.Code != http.StatusPaymentRequired {
-		t.Fatalf("status = %d, want 402; body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422; body=%s", w.Code, w.Body.String())
 	}
-	var gate FeatureGateResponse
+	var gate featureGate
 	if err := json.Unmarshal(w.Body.Bytes(), &gate); err != nil {
-		t.Fatalf("decode 402 body: %v", err)
+		t.Fatalf("decode 422 body: %v", err)
 	}
-	if gate.Code != errCodeTierTooLow || gate.RequiredFeature != feature {
-		t.Errorf("402 body = %+v, want %s naming %q", gate, errCodeTierTooLow, feature)
+	if gate.Body.Code != apierr.Precondition || gate.RequiredFeature != feature {
+		t.Errorf("gate body = %+v, want %s naming %q", gate, apierr.Precondition, feature)
 	}
 }
 

@@ -16,9 +16,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/ifstats"
 )
@@ -96,18 +97,23 @@ func (s *Server) interfaceStatsRoutes() []route.Route {
 // handleInterfaceStats serves GET /api/v1/topology/interfaces.
 func (s *Server) handleInterfaceStats(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	ifaces, err := s.interfaceStats.List(r.Context())
 	if errors.Is(err, ifstats.ErrUnavailable) {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.interfaceStats.storeUnavailable"), "")
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.interfaceStats.storeUnavailable",
+				"errors.service.notAvailableHint",
+			),
+		)
 		return
 	}
 	if err != nil {
-		logger.ErrorContext(r.Context(), "list interface stats failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.interfaceStats.readFailed"), "")
+		writeErr(w, r, internalErr(r, err, "errors.interfaceStats.readFailed"))
 		return
 	}
 
@@ -136,7 +142,6 @@ func (s *Server) handleInterfaceStats(w http.ResponseWriter, r *http.Request) {
 // An interface with no rated poll in the window answers with no points.
 func (s *Server) handleInterfaceHistory(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 	params := r.URL.Query()
 
 	target := params.Get("target")
@@ -146,21 +151,35 @@ func (s *Server) handleInterfaceHistory(w http.ResponseWriter, r *http.Request) 
 		rng = ifstats.RangeDay
 	}
 	if target == "" || indexErr != nil || rng.Duration() == 0 {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, localizer.T("errors.interfaceStats.invalidHistoryQuery"), "")
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.interfaceStats.invalidHistoryQuery",
+				"errors.interfaceStats.invalidHistoryQueryHint",
+			),
+		)
 		return
 	}
 
 	h, err := s.interfaceStats.History(r.Context(), target, uint32(ifIndex), rng, time.Now().UTC())
 	if errors.Is(err, ifstats.ErrUnavailable) {
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, localizer.T("errors.interfaceStats.storeUnavailable"), "")
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.Unavailable,
+				"errors.interfaceStats.storeUnavailable",
+				"errors.service.notAvailableHint",
+			),
+		)
 		return
 	}
 	if err != nil {
-		logger.ErrorContext(r.Context(), "read interface history failed", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.interfaceStats.readFailed"), "")
+		writeErr(w, r, internalErr(r, err, "errors.interfaceStats.readFailed"))
 		return
 	}
 

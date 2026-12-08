@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -54,7 +56,7 @@ const (
 
 // jobKindFeature names the licence feature a paid job kind is sold under.
 // POST /jobs is one route for every kind, so the route gate cannot tell them
-// apart and the handler answers the 402 itself, as the reports handler does for
+// apart and the handler answers the 422 itself, as the reports handler does for
 // a PDF.
 func jobKindFeature(kind string) (string, bool) {
 	switch kind {
@@ -82,7 +84,11 @@ type JobResponse struct {
 	State    string  `json:"state"`
 	Progress float64 `json:"progress"`
 	Result   any     `json:"result,omitempty"`
-	Err      string  `json:"error,omitempty"`
+	// Err, ErrCode and ErrHint describe a failed job in the fleet error
+	// shape: what happened, its closed-set code and the next step.
+	Err     string `json:"error,omitempty"`
+	ErrCode string `json:"errorCode,omitempty"`
+	ErrHint string `json:"errorHint,omitempty"`
 }
 
 // toJobResponse maps a domain job snapshot to its transport view.
@@ -94,7 +100,30 @@ func toJobResponse(j jobs.Job) JobResponse {
 		Progress: j.Progress,
 		Result:   j.Result,
 		Err:      j.Err,
+		ErrCode:  j.ErrCode,
+		ErrHint:  j.ErrHint,
 	}
+}
+
+// routedKindRefusal refuses a kind that has its own route. A configuration
+// backup, a push plan or a Windows inventory run belongs to the caller's
+// client, which this tenant-blind route cannot carry.
+func routedKindRefusal(kind string) *apierr.Error {
+	var what, next string
+	switch kind {
+	case deviceConfigJobKind:
+		what, next = "Configuration backups do not start", "Start one with POST `"+deviceConfigRunPath+"`."
+	case deviceConfigPushPlanJobKind:
+		what, next = "Configuration pushes are not planned", "Plan one with POST `"+deviceConfigPushesPath+"`."
+	case deviceConfigPushApplyJobKind:
+		what, next = "Configuration pushes are not applied",
+			"Apply one with POST `"+deviceConfigPushesPath+"/{planId}/apply`."
+	case wmiJobKind:
+		what, next = "Windows inventory runs do not start", "Start one with POST `"+wmiRunsPath+"`."
+	default:
+		return nil
+	}
+	return apierr.Invalid("kind", what+" through the jobs endpoint.", next)
 }
 
 // handleJobs is the /jobs collection handler: POST creates a job. The mutating
@@ -102,8 +131,7 @@ func toJobResponse(j jobs.Job) JobResponse {
 func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if r.Method != http.MethodPost {
-		sendErrorResponseWithDetails(w, logger, http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed, "Only POST is supported on /jobs", "")
+		writeMethodNotAllowed(w, r)
 		return
 	}
 
@@ -112,29 +140,19 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Kind == "" {
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, "Job kind is required", "")
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"kind",
+				"The job needs a kind.",
+				"Update the client: it must name the kind of job to start.",
+			),
+		)
 		return
 	}
-	// A configuration backup, a push plan or a Windows inventory run belongs
-	// to the caller's client, which this tenant-blind route cannot carry; each
-	// has its own route.
-	switch req.Kind {
-	case deviceConfigJobKind:
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest, ErrCodeValidation,
-			"Start a configuration backup with POST "+deviceConfigRunPath, "")
-		return
-	case deviceConfigPushPlanJobKind:
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest, ErrCodeValidation,
-			"Plan a configuration push with POST "+deviceConfigPushesPath, "")
-		return
-	case deviceConfigPushApplyJobKind:
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest, ErrCodeValidation,
-			"Apply a configuration push with POST "+deviceConfigPushesPath+"/{planId}/apply", "")
-		return
-	case wmiJobKind:
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest, ErrCodeValidation,
-			"Start a Windows inventory run with POST "+wmiRunsPath, "")
+	if refusal := routedKindRefusal(req.Kind); refusal != nil {
+		writeErr(w, r, refusal)
 		return
 	}
 	if feature, ok := jobKindFeature(req.Kind); ok && !s.hasFeature(feature) {
@@ -148,8 +166,15 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 	if key != "" {
 		switch res := s.jobIdempotency().check(r.Context(), key, req); res.kind {
 		case idemConflict:
-			sendErrorResponseWithDetails(w, logger, http.StatusConflict, ErrCodeConflict,
-				"Idempotency-Key already used with different parameters", "")
+			writeErr(
+				w,
+				r,
+				apierr.New(
+					apierr.Conflict,
+					"That Idempotency-Key was already used for a job with different parameters.",
+					"Send a new Idempotency-Key for a different job, or resend the original parameters to get the original job.",
+				),
+			)
 			return
 		case idemHit:
 			if j, ok := s.jobsRunner().Get(res.id); ok {
@@ -163,7 +188,7 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 
 	id, err := s.jobsRunner().Submit(req.Kind, req.Params)
 	if err != nil {
-		writeJobError(w, logger, err)
+		writeJobError(w, r, err)
 		return
 	}
 	if key != "" {
@@ -199,14 +224,12 @@ func (s *Server) handleJobByID(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("jobId")
 
 	if r.Method != http.MethodGet && r.Method != http.MethodDelete {
-		sendErrorResponseWithDetails(w, logger, http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed, "Only GET and DELETE are supported on /jobs/{jobId}", "")
+		writeMethodNotAllowed(w, r)
 		return
 	}
 	j, ok := s.jobsRunner().Get(id)
 	if !ok || !jobVisibleTo(j, jobCallerClient(r)) {
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-			ErrCodeNotFound, "Job not found", "")
+		writeErr(w, r, errJobNotFound())
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -214,7 +237,7 @@ func (s *Server) handleJobByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.jobsRunner().Cancel(id); err != nil {
-		writeJobError(w, logger, err)
+		writeJobError(w, r, err)
 		return
 	}
 	// Cancellation is asynchronous; return the current snapshot with 202.
@@ -229,14 +252,16 @@ func (s *Server) handleJobByID(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleJobsEvents(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if r.Method != http.MethodGet {
-		sendErrorResponseWithDetails(w, logger, http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed, "Only GET is supported on /jobs/events", "")
+		writeMethodNotAllowed(w, r)
 		return
 	}
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, "Streaming unsupported", "")
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Precondition, "errors.sse.streamingUnsupported", "errors.sse.streamingUnsupportedHint"),
+		)
 		return
 	}
 
@@ -344,7 +369,7 @@ func (s *Server) submitClientJob(
 	logger := logging.FromContext(r.Context())
 	id, err := s.jobsRunner().SubmitFor(clientID, kind, params)
 	if err != nil {
-		writeJobError(w, logger, err)
+		writeJobError(w, r, err)
 		return
 	}
 	audit(id)
@@ -353,26 +378,43 @@ func (s *Server) submitClientJob(
 	sendJSONResponse(w, logger, http.StatusCreated, toJobResponse(j))
 }
 
-// writeJobError maps a runner sentinel error to its HTTP status + ErrCode.
-func writeJobError(w http.ResponseWriter, logger *slog.Logger, err error) {
+// writeJobError maps a runner sentinel error to its response.
+func writeJobError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, jobs.ErrUnknownKind):
-		sendErrorResponseWithDetails(w, logger, http.StatusBadRequest,
-			ErrCodeValidation, "Unknown job kind", "")
+		writeErr(w, r, apierr.Wrap(
+			err,
+			apierr.InvalidInput,
+			"Seed does not know that kind of job.",
+			"Update the client: it asked for a job kind this version does not run.",
+		).
+			WithField("kind"))
 	case errors.Is(err, jobs.ErrAtCapacity):
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, "Job runner at capacity, retry later", "")
+		writeErr(w, r, apierr.Wrap(err, apierr.Unavailable,
+			"Seed is already running as many jobs as it allows at once.",
+			"Wait for a running scan or test to finish, then start this one again.").WithRetryAfter(jobRetryAfter))
 	case errors.Is(err, jobs.ErrNotFound):
-		sendErrorResponseWithDetails(w, logger, http.StatusNotFound,
-			ErrCodeNotFound, "Job not found", "")
+		writeErr(w, r, errJobNotFound().WithCause(err))
 	case errors.Is(err, jobs.ErrClosed):
-		sendErrorResponseWithDetails(w, logger, http.StatusServiceUnavailable,
-			ErrCodeServiceUnavail, "Job runner unavailable", "")
+		writeErr(w, r, apierr.Wrap(err, apierr.Unavailable,
+			"The job runner is shutting down with the service.",
+			"Wait for the service to restart, then retry."))
 	default:
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, "Failed to process job", "")
+		writeErr(w, r, apierr.Wrap(err, apierr.Internal,
+			"The job could not be submitted.",
+			"Retry once. If it fails again, report it with the request ID shown here."))
 	}
 }
+
+// errJobNotFound is a job ID the runner does not hold.
+func errJobNotFound() *apierr.Error {
+	return apierr.New(apierr.NotFound, "That job does not exist; finished jobs are kept only for a while.",
+		"Start the action again to get a new job.")
+}
+
+// jobRetryAfter is the wait advised when the runner is at capacity: long
+// enough for a typical scan step to free a slot.
+const jobRetryAfter = 10 * time.Second
 
 // jobsRoutes returns the unified job-runner routes (ADR-0005). POST (create)
 // and DELETE (cancel) are mutating -> operator-gated via writeGated; GET

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/database"
@@ -84,15 +86,22 @@ func TestMintRequiresPro_NoLicense(t *testing.T) {
 	t.Parallel()
 	s, _, _ := apiTokenTestSetup(t)
 	// No StartTrial → license state is nil → the tokens use-case LicenseGate
-	// (HasFeature "rest_api") returns false → mint is rejected with 402.
+	// (HasFeature "rest_api") returns false → mint is rejected with 422.
 
 	body, _ := json.Marshal(MintTokenRequest{Name: "ci"})
 	req := newAuthedRequest(http.MethodPost, APIVersionPrefix+"/tokens", body, "alice")
 	w := httptest.NewRecorder()
 	s.handleAPITokens(w, req)
 
-	if w.Code != http.StatusPaymentRequired {
-		t.Errorf("status = %d, want 402; body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422; body=%s", w.Code, w.Body.String())
+	}
+	var got apierr.Body
+	if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.Code != apierr.Precondition || got.Message == "" || !strings.Contains(got.Hint, "seed license trial") {
+		t.Errorf("body = %+v, want precondition naming the Pro tier with the trial command", got)
 	}
 }
 

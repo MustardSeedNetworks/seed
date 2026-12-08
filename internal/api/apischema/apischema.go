@@ -7,6 +7,7 @@ package apischema
 import (
 	"reflect"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 	"github.com/invopop/jsonschema"
 
@@ -101,8 +102,7 @@ func Targets() []Target {
 		{&api.CSRFTokenResponse{}, "csrf-token-response.schema.json"},
 		{&api.SetupStatusResponse{}, "setup-status-response.schema.json"},
 		{&api.LicenseStatusResponse{}, "license-status-response.schema.json"},
-		{&api.ErrorResponse{}, "error-response.schema.json"},
-		{&api.FeatureGateResponse{}, "feature-gate-response.schema.json"},
+		{&apierr.Body{}, "error-response.schema.json"},
 		{&api.RecoveryStatusResponse{}, "recovery-status-response.schema.json"},
 		{&api.RecoveryInstructionsResponse{}, "recovery-instructions-response.schema.json"},
 		{&api.RecoveryCompleteResponse{}, "recovery-complete-response.schema.json"},

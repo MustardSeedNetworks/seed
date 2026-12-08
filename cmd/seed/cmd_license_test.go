@@ -61,3 +61,23 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 		})
 	}
 }
+
+// A refused key prints foundation's typed reason and, when it has one, the
+// next step on its own line.
+func TestActivationFailure(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		res  license.ActivationResult
+		want string
+	}{
+		{
+			license.ActivationResult{Message: "The key is for another product.", Hint: "Use the key issued for Seed."},
+			"Activation failed: The key is for another product.\nNext step: Use the key issued for Seed.",
+		},
+		{license.ActivationResult{Message: "Already active."}, "Activation failed: Already active."},
+	} {
+		if got := activationFailure("Activation", &tt.res); got != tt.want {
+			t.Errorf("activationFailure = %q, want %q", got, tt.want)
+		}
+	}
+}

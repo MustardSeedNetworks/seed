@@ -8,17 +8,19 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 )
 
 const myDashboardPath = APIVersionPrefix + "/users/me/dashboard"
 
-func serveDashboard(t *testing.T, s *Server, req *http.Request) (int, DashboardLayout, ErrorResponse) {
+func serveDashboard(t *testing.T, s *Server, req *http.Request) (int, DashboardLayout, apierr.Body) {
 	t.Helper()
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, req)
 
 	var layout DashboardLayout
-	var errResp ErrorResponse
+	var errResp apierr.Body
 	if w.Code == http.StatusOK {
 		if err := json.Unmarshal(w.Body.Bytes(), &layout); err != nil {
 			t.Fatalf("decode layout: %v; body=%s", err, w.Body.String())
@@ -90,8 +92,8 @@ func TestMyDashboard_Refusals(t *testing.T) {
 			if code != tc.wantCode {
 				t.Fatalf("status = %d, want %d", code, tc.wantCode)
 			}
-			if tc.wantDetails != "" && !strings.Contains(errResp.Details, tc.wantDetails) {
-				t.Errorf("details = %q, want it to contain %q", errResp.Details, tc.wantDetails)
+			if tc.wantDetails != "" && !strings.Contains(errResp.Message, tc.wantDetails) {
+				t.Errorf("message = %q, want it to contain %q", errResp.Message, tc.wantDetails)
 			}
 		})
 	}

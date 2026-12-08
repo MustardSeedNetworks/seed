@@ -1,14 +1,19 @@
 {
   "auth": {
-    "invalidCredentials": "Invalid credentials",
-    "accountLocked": "Account temporarily locked",
-    "tooManyAttempts": "Too many failed login attempts",
-    "unauthorized": "Unauthorized",
+    "invalidCredentials": "The username or password is not correct.",
+    "accountLocked": "Sign-in from this address is paused after too many failed attempts.",
+    "tooManyAttempts": "Sign-in from this address is paused after too many failed attempts.",
+    "unauthorized": "You are not signed in.",
     "noToken": "Unauthorized: no token provided",
     "invalidToken": "Unauthorized: invalid token",
-    "expiredToken": "Invalid or expired refresh token",
-    "refreshNotFound": "Refresh token not found",
-    "sessionExpired": "Session expired. Please log in again."
+    "expiredToken": "Your session has ended.",
+    "refreshNotFound": "You are not signed in.",
+    "sessionExpired": "Session expired. Please log in again.",
+    "unauthorizedHint": "Sign in again, then retry.",
+    "invalidCredentialsHint": "Check the username and password. After {{remaining}} more failed attempts, sign-in from this address pauses for {{minutes}} minutes.",
+    "signInPausedHint": "Wait {{minutes}} minutes, then sign in again with the correct username and password.",
+    "sessionCreateFailed": "The password was accepted, but Seed could not start the session.",
+    "csrfFailed": "Seed could not issue the request-protection token for this session."
   },
   "mfa": {
     "notEnrolled": "Multi-factor authentication is not enrolled for this account",
@@ -16,7 +21,30 @@
     "invalidToken": "Invalid or expired multi-factor authentication token",
     "sessionExpired": "Multi-factor authentication session expired. Please retry.",
     "registrationFailed": "Passkey registration failed",
-    "assertionFailed": "Passkey verification failed"
+    "assertionFailed": "Passkey verification failed",
+    "passkeyLoadFailed": "Your passkey details could not be loaded.",
+    "passkeyBeginFailed": "The passkey registration could not be started.",
+    "passkeySaveFailed": "The new passkey could not be saved.",
+    "passkeySignInFailed": "Passkey sign-in could not be completed.",
+    "loginSessionFailed": "Your passkey was accepted, but the session could not be created.",
+    "passkeyUnavailable": "Passkey sign-in is not available on this server.",
+    "passkeyUnavailableHint": "Sign in with your password instead. The service log from startup names why passkeys are off.",
+    "passkeyBusy": "Passkey sign-in is busy right now.",
+    "passkeyBusyHint": "Wait a few seconds and try again, or sign in with your password.",
+    "sessionExpiredHint": "Start again from the beginning of the passkey prompt.",
+    "registrationFailedHint": "Add the passkey again, using the device you were prompted on, or remove a stale entry and retry.",
+    "assertionFailedHint": "Try the passkey again, or sign in with your password.",
+    "invalidCodeHint": "Enter the current 6-digit code from your authenticator app; check that this device's clock is correct.",
+    "wrongPassword": "The password is not correct.",
+    "wrongPasswordHint": "Enter your account password again.",
+    "enableFailed": "Two-factor sign-in could not be turned on.",
+    "disableFailed": "Two-factor sign-in could not be turned off.",
+    "storeUnavailable": "Two-factor sign-in is unavailable: its store did not open with the service.",
+    "setupFailed": "Two-factor sign-in could not be set up.",
+    "tooManyAttempts": "Too many wrong codes for this account in the last minute.",
+    "tooManyAttemptsHint": "Wait a minute, then enter the current code from your authenticator app.",
+    "notEnrolledHint": "Set up two-factor sign-in first under Settings > Account.",
+    "signInAgainHint": "Start again from the sign-in page with your username and password."
   },
   "network": {
     "connectionFailed": "Connection failed",
@@ -24,16 +52,25 @@
     "timeout": "Request timed out",
     "serverUnavailable": "Server unavailable",
     "disconnected": "Disconnected from server",
-    "interfaceNotFound": "Interface not found",
-    "refreshFailed": "Failed to refresh interfaces",
-    "invalidInterface": "Invalid interface",
+    "interfaceNotFound": "That interface does not exist on this host.",
+    "refreshFailed": "Seed could not read this host's network interfaces.",
+    "invalidInterface": "That interface cannot be used.",
     "staticConfigFailed": "Failed to configure static IP",
     "dhcpConfigFailed": "Failed to configure DHCP",
     "invalidMode": "Mode must be 'dhcp' or 'static'",
     "invalidConfig": "The network configuration cannot work as requested.",
     "neighbourCacheFailed": "Failed to read the neighbour cache.",
     "driverStatsFailed": "Failed to read the interface driver statistics.",
-    "ipFailed": "Error applying IP settings"
+    "ipFailed": "Error applying IP settings",
+    "serviceNotAvailableHint": "The service log from startup names why the network manager did not start; fix it, then restart the service.",
+    "invalidModeHint": "Set `mode` to `dhcp` or `static` and send the request again.",
+    "interfaceNotFoundHint": "Pick an interface this host has (`ip -br link` on Linux, `ifconfig -l` on macOS, `Get-NetAdapter` on Windows); it may have been unplugged or renamed.",
+    "invalidInterfaceHint": "Use the name of an interface on this host, such as `eth0`, or leave it out to use the default interface.",
+    "managerUnavailable": "Interface management is not running: the network manager did not start with the service.",
+    "interfaceDown": "{{interface}} is down, so tests on it will fail until it has a link.",
+    "interfaceDownHint": "Connect the cable or enable the interface, then refresh the page.",
+    "discoveryNotMoved": "Device discovery could not move to {{interface}}.",
+    "discoveryNotMovedHint": "The service log has the cause under event=network.interface.discovery_failed; fix it, then select the interface again."
   },
   "license": {
     "tierTooLow": "This feature requires the {{tier}} tier",
@@ -64,7 +101,8 @@
         "executiveSummary": "Executive summary",
         "deviceInventory": "Device inventory"
       }
-    }
+    },
+    "featureNotLicensed": "The `{{feature}}` feature is not included in this install's {{tier}} licence."
   },
   "validation": {
     "failed": "Validation failed",
@@ -74,7 +112,8 @@
     "invalidFormat": "Invalid {{field}} format",
     "invalidRange": "{{field}} must be between {{min}} and {{max}}",
     "mustBePositive": "{{field}} must be non-negative",
-    "warningLessThanCritical": "Warning threshold must be less than critical threshold"
+    "warningLessThanCritical": "Warning threshold must be less than critical threshold",
+    "failedHint": "Correct these fields and resend: {{fields}}."
   },
   "api": {
     "methodNotAllowed": "Method not allowed",
@@ -82,14 +121,20 @@
     "notFound": "Not found",
     "rateLimitExceeded": "Rate limit exceeded. Please try again later.",
     "internalError": "Internal server error",
-    "invalidAction": "Action must be 'start' or 'stop'"
+    "invalidAction": "Action must be 'start' or 'stop'",
+    "internalHint": "Retry once. If it fails again, report it with the request ID shown here; the service log has the cause under that ID.",
+    "invalidActionHint": "Send `start` or `stop` as the action.",
+    "invalidRequestBodyHint": "Send a JSON object with only the fields this endpoint documents.",
+    "rateLimitExceededHint": "Wait a few minutes, then retry; this kind of request is limited per address.",
+    "correctAndResendHint": "Correct it and send it again."
   },
   "service": {
     "notAvailable": "{{service}} not available",
     "notEnabled": "{{service}} not enabled",
     "alreadyRunning": "{{service}} already running",
     "failedToStart": "Failed to start {{service}}",
-    "failedToStop": "Failed to stop {{service}}"
+    "failedToStop": "Failed to stop {{service}}",
+    "notAvailableHint": "The service log from startup names why it did not start. Fix that, then restart the service."
   },
   "config": {
     "failedToSave": "Failed to save configuration",
@@ -99,34 +144,51 @@
     "failedToCreateBackup": "Failed to create the configuration backup",
     "failedToDeleteBackup": "Failed to delete the configuration backup",
     "invalidBackupName": "A backup name may contain only letters, digits, dots, hyphens and underscores",
-    "nameParamRequired": "The name query parameter is required"
+    "nameParamRequired": "The name query parameter is required",
+    "failedToListBackups": "Failed to list the configuration backups",
+    "failedToRestoreBackup": "Failed to restore the configuration backup",
+    "failedToReloadAfterRestore": "The backup was restored but the configuration could not be reloaded",
+    "backupNameRequiredHint": "Send the `backupName` of a backup from the backup list.",
+    "nameParamRequiredHint": "Add `?name=<backup name>` using a name from the backup list.",
+    "invalidBackupNameHint": "Use the exact name shown in the backup list."
   },
   "guestAudit": {
-    "notEnabled": "Guest network audit is not enabled. Enable it in Security settings.",
+    "notEnabled": "The guest network audit is turned off.",
     "noTargets": "No internal targets configured. Add at least one sensitive IP in Security settings.",
     "invalidTarget": "Invalid target IP address",
     "invalidPort": "Port must be between 1 and 65535",
-    "runFailed": "Guest network audit failed to run"
+    "runFailed": "The guest network audit could not run.",
+    "invalidTargetHint": "\"{{value}}\" is not an IP address; enter the IPv4 or IPv6 address of a host on the guest network.",
+    "notEnabledHint": "Turn it on under Settings > Security, add at least one internal target, then run it again."
   },
   "vlan": {
     "failedToCreate": "Failed to create VLAN",
     "failedToDelete": "Failed to delete VLAN",
     "invalidId": "VLAN ID must be 1-4094",
     "alreadyExists": "VLAN already exists",
-    "notSupportedOnPlatform": "VLAN subinterfaces cannot be managed on this operating system"
+    "notSupportedOnPlatform": "VLAN subinterfaces cannot be managed on this operating system",
+    "notSupportedOnPlatformHint": "Create the VLAN subinterface with the operating system's own network tools, or run Seed on Linux, where it can manage them.",
+    "invalidIdHint": "Use a VLAN ID from 1 to 4094."
   },
   "mtu": {
-    "invalidRange": "MTU must be 68-9000"
+    "invalidRange": "The MTU must be from 68 to 9000.",
+    "invalidRangeHint": "Use 1500 for standard Ethernet, or up to 9000 where the switch supports jumbo frames.",
+    "setFailed": "The MTU could not be changed on the interface."
   },
   "password": {
     "tooShort": "Password must be at least {{min}} characters",
     "tooLong": "Password must be at most {{max}} bytes",
     "mismatch": "Passwords do not match",
     "weak": "This password is too easy to guess. Use a longer passphrase of unrelated words.",
-    "breached": "This password has appeared in known data breaches. Choose a different one."
+    "breached": "This password has appeared in known data breaches. Choose a different one.",
+    "tooShortHint": "Use at least {{min}} characters; a passphrase of several unrelated words is easiest to remember.",
+    "tooLongHint": "Use at most {{max}} bytes; accented characters count as more than one.",
+    "weakHint": "Add more unrelated words, or avoid names, dates and keyboard patterns.",
+    "breachedHint": "Choose a password you have not used on any other site.",
+    "checkFailed": "Seed could not check the password against its policy."
   },
   "recovery": {
-    "failed": "Recovery failed. Please try again or contact support."
+    "failed": "The password recovery could not be completed."
   },
   "subnet": {
     "alreadyExists": "Subnet already exists",
@@ -137,7 +199,8 @@
     "notWireless": "Current interface is not a wireless adapter",
     "notConnected": "Not connected to a wireless network",
     "scanFailed": "Failed to scan networks",
-    "disconnectFailed": "Disconnect failed"
+    "disconnectFailed": "Disconnect failed",
+    "discoveryScanFailed": "The Wi-Fi discovery scan could not be completed."
   },
   "file": {
     "failedToRead": "Failed to read file",
@@ -165,7 +228,17 @@
     "noActiveOrDefault": "No profile is active and none is marked as the default.",
     "notFound": "That profile does not exist.",
     "setActiveFailed": "Failed to switch to that profile.",
-    "updateFailed": "Failed to update the profile."
+    "updateFailed": "Failed to update the profile.",
+    "invalidConfigHint": "Send the profile settings as a valid JSON object and save again.",
+    "notFoundHint": "Reload the profile list; the profile may have been deleted.",
+    "nameExistsHint": "Choose a different name for the new profile.",
+    "conflictHint": "Reload the profile to get the latest version, then apply your changes again.",
+    "nameRequiredHint": "Enter a name for the profile and save again.",
+    "cannotDeleteDefaultHint": "Mark another profile as the default, then delete this one.",
+    "cannotDeleteActiveHint": "Activate another profile, then delete this one.",
+    "noActiveOrDefaultHint": "Create a profile and activate it, or mark an existing profile as the default.",
+    "activeNotFoundHint": "Activate another profile, or mark one as the default.",
+    "idRequiredHint": "Send the `profileId` of the profile to activate."
   },
   "sso": {
     "featureRequired": "Single Sign-On configuration requires a Pro license. Existing providers continue to accept logins on any tier; only enabling or editing providers is blocked.",
@@ -180,14 +253,17 @@
     "deleteFailed": "Failed to delete user"
   },
   "settings": {
-    "conflict": "This setting was changed by another user since you loaded it. Reload and apply your changes again.",
+    "conflict": "Another user changed these settings after you loaded them.",
     "loadFailed": "Failed to load settings",
-    "saveFailed": "Failed to save settings"
+    "saveFailed": "The settings could not be written to the configuration file.",
+    "conflictHint": "Reload the settings, then apply your changes again.",
+    "invalid": "A setting has a value Seed does not accept.",
+    "profileSaveFailed": "The settings were saved, but could not be copied to the active profile."
   },
   "reports": {
-    "unavailable": "Reporting service is not available",
-    "listFailed": "Failed to list reports",
-    "generateFailed": "Failed to generate report",
+    "unavailable": "Reporting is not running: the reporting service did not start with the service.",
+    "listFailed": "The report list could not be read.",
+    "generateFailed": "The report could not be queued for generation.",
     "invalidRequest": "Unknown report type or format",
     "groupUnsupported": "A device-group filter applies only to the capacity and summary reports",
     "invalidID": "Missing or invalid report id",
@@ -196,26 +272,37 @@
     "invalidScheduleID": "Missing or invalid schedule id",
     "invalidSchedule": "The schedule is not valid",
     "scheduleNotFound": "Schedule not found",
-    "scheduleSaveFailed": "Failed to save the schedule"
+    "scheduleSaveFailed": "Failed to save the schedule",
+    "scheduleNotFoundHint": "Refresh the schedules list; the schedule may have been deleted.",
+    "notReadyHint": "Wait for the report to finish generating, then download it.",
+    "fileMissing": "The report's file is missing from the report directory.",
+    "fileMissingHint": "Generate the report again; the old file was removed or never written.",
+    "unavailableHint": "The service log from startup names why reporting did not start. Fix that and restart the service.",
+    "invalidRequestHint": "Choose a report type and format from the list on the Reports page.",
+    "groupUnsupportedHint": "Remove the device group, or choose the capacity or summary report.",
+    "invalidIDHint": "Open the report from the Reports page list.",
+    "notFoundHint": "Refresh the report list; it may have expired or been deleted. Generate it again if you still need it."
   },
   "dhcp": {
     "renewNotSupported": "Forcing a DHCP lease renewal is not supported on this operating system",
     "renewFailed": "Failed to renew the DHCP lease",
-    "interfaceRequired": "An interface name is required to renew a DHCP lease"
+    "interfaceRequired": "An interface name is required to renew a DHCP lease",
+    "renewNotSupportedHint": "Renew the lease with the operating system's own network tools, or run Seed on Linux, where it can force a renewal."
   },
   "platform": {
     "unavailableTitle": "{{feature}}: not available on this platform",
     "unavailableGeneric": "This operating system does not provide an API for it. Running Seed on a different platform is the only way to use it.",
     "limitedGeneric": "This works here, but not completely. Some fields may be empty or approximate.",
-    "capabilityUnsupported": "This operating system does not support that feature."
+    "capabilityUnsupported": "This operating system does not support that feature.",
+    "capabilityUnsupportedHint": "Run `seed platform` to see what this host supports, and run Seed on an operating system that provides this feature."
   },
   "vulnerability": {
     "invalidApiKey": "Invalid API key",
     "keyAndClear": "Send a new NVD API key or clear the stored one, not both",
     "validateFailed": "Failed to validate API key",
-    "invalidIp": "Invalid IP address",
+    "invalidIp": "That is not an IP address.",
     "missingIpParam": "The ip query parameter is required",
-    "scannerNotEnabled": "Vulnerability scanning is not enabled",
+    "scannerNotEnabled": "Vulnerability scanning is not running: the scanner did not start with the service.",
     "storeUnavailable": "Vulnerability findings are unavailable: the database is not open",
     "invalidStatus": "Status must be one of new, acknowledged, ignored or resolved",
     "invalidPaging": "limit must be 1 to 1000 and offset must not be negative",
@@ -224,7 +311,16 @@
     "findingNotFound": "Vulnerability finding not found",
     "reasonRequired": "Give a reason when ignoring a finding",
     "reasonTooLong": "The reason must be 500 characters or fewer",
-    "transitionRefused": "That status change is not allowed: a resolved finding cannot be triaged, the scanner alone resolves findings, and the finding may already have this status"
+    "transitionRefused": "That status change is not allowed: a resolved finding cannot be triaged, the scanner alone resolves findings, and the finding may already have this status",
+    "invalidStatusHint": "Send one of `new`, `acknowledged`, `ignored` or `resolved` as the status.",
+    "invalidPagingHint": "Use a limit from 1 to 1000 and an offset of 0 or more.",
+    "findingNotFoundHint": "Refresh the findings list; the finding may have been removed by a newer scan.",
+    "reasonTooLongHint": "Shorten the reason to 500 characters or fewer and resend.",
+    "reasonRequiredHint": "Add a reason explaining why the finding is ignored, then resend.",
+    "transitionRefusedHint": "Reload the finding to see its current status. Only the scanner resolves findings, and a resolved finding cannot be triaged.",
+    "scannerNotEnabledHint": "The service log from startup names the reason; fix it, then restart the service.",
+    "invalidIpHint": "Open the device from the Devices page, or pass its IPv4 or IPv6 address as `ip`.",
+    "keyAndClearHint": "Either paste a new NVD API key, or tick Clear to remove the stored one."
   },
   "flows": {
     "invalidRank": "Invalid ranking: use bytes or packets",
@@ -233,24 +329,31 @@
     "invalidSignatures": "Invalid application signature table",
     "signaturesFailed": "Failed to access the application signature table",
     "invalidIndicators": "Invalid threat indicator list",
-    "indicatorsFailed": "Failed to access the threat indicator list"
+    "indicatorsFailed": "Failed to access the threat indicator list",
+    "invalidRankHint": "Use `by=bytes` or `by=packets`.",
+    "invalidLimitHint": "Use `limit` as a whole number from 1 to 100."
   },
   "history": {
     "invalidRange": "Invalid range: use a duration such as 24h or a number of days such as 7d, within the retained window",
-    "readFailed": "Failed to read history"
+    "readFailed": "Failed to read history",
+    "invalidRangeHint": "Send `range` as a duration such as `24h` or a number of days such as `7d`, within the retained window."
   },
   "mdns": {
     "browseUnavailable": "Could not join the mDNS multicast group on this interface",
-    "invalidWindow": "Browse window must be a positive number of seconds"
+    "invalidWindow": "Browse window must be a positive number of seconds",
+    "invalidWindowHint": "Pass `?window=5` for a five-second browse, or leave `window` out for the default."
   },
   "capture": {
     "notFound": "Capture not found",
     "inProgress": "The capture is still running; stop it or wait for it to finish, then download it",
-    "readFailed": "Failed to read the capture"
+    "readFailed": "Failed to read the capture",
+    "notFoundHint": "Open the capture list and pick one that exists; it may have been deleted.",
+    "inProgressHint": "Stop the capture or wait for it to finish, then download it."
   },
   "discovery": {
-    "failedToApplyOptions": "Failed to apply the discovery options",
-    "managerUnavailable": "Device discovery is not running"
+    "failedToApplyOptions": "The discovery options could not be saved and applied.",
+    "managerUnavailable": "Device discovery is not running",
+    "managerUnavailableHint": "Turn device discovery on in the configuration and restart the service; the service log from startup says why it is off."
   },
   "health": {
     "dnsNotAvailable": "The DNS test is not available",
@@ -258,36 +361,54 @@
     "iperfServerStopFailed": "Failed to stop the iperf3 server",
     "iperfValidationFailed": "Invalid iperf3 test settings",
     "speedtestInProgress": "A speed test is already running",
-    "speedtestNotAvailable": "The speed test is not available"
+    "speedtestNotAvailable": "The speed test is not available",
+    "speedtestInProgressHint": "Wait for the running speed test to finish, then start a new one."
   },
   "logs": {
     "notInitialized": "Logs are not available"
   },
   "security": {
     "gatewayTesterUnavailable": "The gateway test is not available",
-    "nullOriginForbidden": "Requests from a null origin are not allowed"
+    "nullOriginForbidden": "Requests from a null origin are not allowed",
+    "nullOriginForbiddenHint": "Open the page directly in a browser tab, not from a sandboxed frame or a redirect, and send the request again."
   },
   "tools": {
     "failedToCreateProber": "Failed to start the TCP probe",
     "failedToCreateScanner": "Failed to start the port scan",
     "invalidTarget": "Invalid target: enter a hostname or IP address",
     "ipRequired": "An IP address is required",
-    "portCount": "Enter from 1 to 100 ports"
+    "portCount": "Enter from 1 to 100 ports",
+    "invalidTargetHint": "Enter a hostname or an IP address such as `192.0.2.10`, then run it again.",
+    "portCountHint": "Send between 1 and 100 ports in `port` or `ports`.",
+    "ipRequiredHint": "Send the device's address in `ip`.",
+    "invalidTraceroute": "The traceroute settings are not valid."
   },
   "interfaceStats": {
     "storeUnavailable": "Interface statistics are unavailable: the database is not open",
     "readFailed": "Failed to read interface statistics",
-    "invalidHistoryQuery": "Name a device, an ifIndex and a range of 1h, 24h or 7d"
+    "invalidHistoryQuery": "Name a device, an ifIndex and a range of 1h, 24h or 7d",
+    "invalidHistoryQueryHint": "Send `?target=<polling target id>&ifIndex=<number>&range=1h`, using 1h, 24h or 7d for `range`."
   },
   "ipSla": {
     "storeUnavailable": "IP SLA results are unavailable: the database is not open",
     "readFailed": "Failed to read IP SLA results",
-    "invalidHistoryQuery": "Name a device, an operation index and a range of 1h, 24h or 7d"
+    "invalidHistoryQuery": "Name a device, an operation index and a range of 1h, 24h or 7d",
+    "invalidHistoryQueryHint": "Send `target`, `index` (1 or more) and `range` as `1h`, `24h` or `7d`."
   },
   "dashboard": {
     "storeUnavailable": "Dashboards are unavailable: the database is not open",
     "invalidLayout": "That dashboard layout cannot be saved",
     "readFailed": "Failed to read your dashboard",
     "saveFailed": "Failed to save your dashboard"
+  },
+  "integrations": {
+    "invalidSettings": "The integration settings are not valid."
+  },
+  "sse": {
+    "streamingUnsupported": "The live event stream cannot be opened because the connection does not support streaming.",
+    "streamingUnsupportedHint": "A proxy in front of the service is probably buffering responses. Connect to the service directly, or turn response buffering off in the proxy."
+  },
+  "setup": {
+    "claimFailed": "The admin account could not be created."
   }
 }

@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/appid"
 	"github.com/MustardSeedNetworks/seed/internal/flows"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -74,8 +76,11 @@ func (s *Server) handleAppSignatures(w http.ResponseWriter, r *http.Request) {
 		}
 		table, err := appid.New(req.Signatures)
 		if err != nil {
-			sendErrorResponseWithDetails(w, logger, http.StatusBadRequest, ErrCodeValidation,
-				localizer.T("errors.flows.invalidSignatures"), err.Error())
+			writeErr(w, r, apierr.New(
+				apierr.InvalidInput,
+				withReason(localizer, "errors.flows.invalidSignatures", err.Error()),
+				localizer.T("errors.api.correctAndResendHint"),
+			).WithField("signatures"))
 			return
 		}
 		if setErr := s.flows.SetAppSignatures(r.Context(), table); setErr != nil {
@@ -107,8 +112,5 @@ func (s *Server) handleAppSignatures(w http.ResponseWriter, r *http.Request) {
 }
 
 func appSignaturesFailed(w http.ResponseWriter, r *http.Request, err error) {
-	logger := logging.FromContext(r.Context())
-	logger.ErrorContext(r.Context(), "Failed to access application signatures", "error", err)
-	sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-		ErrCodeInternal, i18n.FromRequest(r).T("errors.flows.signaturesFailed"), "")
+	writeErr(w, r, internalErr(r, err, "errors.flows.signaturesFailed"))
 }

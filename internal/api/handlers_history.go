@@ -6,7 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/history"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/retention"
@@ -74,7 +75,6 @@ type AnomalyHistoryResponse struct {
 // handleProbeHistory serves GET /api/v1/history/probes/{probeId}.
 func (s *Server) handleProbeHistory(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	probeID := r.PathValue("probeId")
 	clientID, ok := s.callerClient(w, r)
@@ -95,9 +95,7 @@ func (s *Server) handleProbeHistory(w http.ResponseWriter, r *http.Request) {
 		Raw:      window.Source == historySourceRaw,
 	})
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to read probe history", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.history.readFailed"), "")
+		writeErr(w, r, internalErr(r, err, "errors.history.readFailed"))
 		return
 	}
 
@@ -117,7 +115,6 @@ func (s *Server) handleProbeHistory(w http.ResponseWriter, r *http.Request) {
 // change with the tier; only the window does.
 func (s *Server) handleAnomalyHistory(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
 
 	window, ok := s.historyWindow(w, r, resolveAnomalyWindow)
 	if !ok {
@@ -129,9 +126,7 @@ func (s *Server) handleAnomalyHistory(w http.ResponseWriter, r *http.Request) {
 	days, err := s.historyQueries.AnomalyCounts(r.Context(), window.From, window.To,
 		window.Source == historySourceRaw)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "Failed to read anomaly history", "error", err)
-		sendErrorResponseWithDetails(w, logger, http.StatusInternalServerError,
-			ErrCodeInternal, localizer.T("errors.history.readFailed"), "")
+		writeErr(w, r, internalErr(r, err, "errors.history.readFailed"))
 		return
 	}
 
@@ -155,9 +150,16 @@ func (s *Server) historyWindow(
 	if raw := r.URL.Query().Get("range"); raw != "" {
 		parsed, err := parseHistoryRange(raw)
 		if err != nil {
-			sendErrorResponseWithDetails(w, logging.FromContext(r.Context()),
-				http.StatusBadRequest, ErrCodeValidation,
-				i18n.FromRequest(r).T("errors.history.invalidRange"), "")
+			writeErr(
+				w,
+				r,
+				localErr(
+					r,
+					apierr.InvalidInput,
+					"errors.history.invalidRange",
+					"errors.history.invalidRangeHint",
+				).WithField("range"),
+			)
 			return historyWindow{}, false
 		}
 		requested = parsed

@@ -24,6 +24,8 @@ import (
 	"net/http"
 	"regexp"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
@@ -119,7 +121,8 @@ type pushPlanJob struct {
 func (s *Server) handleDeviceConfigTargetPush(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("targetId")
 	if !deviceConfigTargetIDPattern.MatchString(id) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "Missing or invalid backup target id")
+		writeErr(w, r, apierr.Invalid("targetId", "The backup target id in the URL is missing or not valid.",
+			"Use the id of a backup target listed under `Settings > Device backups`."))
 		return
 	}
 	clientID, ok := s.deviceConfigPushCaller(w, r)
@@ -133,7 +136,12 @@ func (s *Server) handleDeviceConfigTargetPush(w http.ResponseWriter, r *http.Req
 			return
 		}
 		if in.CredentialsID == "" {
-			writeError(w, r, http.StatusBadRequest, ErrCodeValidation, "credentialsId is required")
+			writeErr(
+				w,
+				r,
+				apierr.Invalid("credentialsId", "A push needs the id of the credentials to use, and none was sent.",
+					"Send `credentialsId` naming a stored device credential."),
+			)
 			return
 		}
 		credentialsID = in.CredentialsID
@@ -165,7 +173,15 @@ func (s *Server) handleDeviceConfigPushes(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !deviceConfigTargetIDPattern.MatchString(in.TargetID) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeValidation, "targetId is required")
+		writeErr(
+			w,
+			r,
+			apierr.Invalid(
+				"targetId",
+				"A push plan needs the id of the backup target it applies to, and none valid was sent.",
+				"Send `targetId` naming a backup target listed under `Settings > Device backups`.",
+			),
+		)
 		return
 	}
 	req := deviceconfig.PlanRequest{
@@ -190,15 +206,16 @@ func (s *Server) handleDeviceConfigPushes(w http.ResponseWriter, r *http.Request
 func (s *Server) handleDeviceConfigPushApply(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("planId")
 	if !deviceConfigPlanIDPattern.MatchString(id) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "Missing or invalid push plan id")
+		writeErr(w, r, apierr.Invalid("planId", "The push plan id in the URL is missing or not valid.",
+			"Use the id returned when the plan was created."))
 		return
 	}
 	if auth.IsAPITokenAuth(r.Context()) {
 		// A token's credential scope is what is short, hence reason=scope.
 		authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
 			authlog.ReasonScope, GetClientIP(r), usernameFromContext(r))
-		writeError(w, r, http.StatusForbidden, ErrCodeForbidden,
-			"A personal access token cannot apply a configuration push; sign in to apply")
+		writeErr(w, r, apierr.New(apierr.PermissionDenied, "A personal access token cannot apply a configuration push.",
+			"Sign in to the web interface as an operator or administrator and apply the plan there."))
 		return
 	}
 	clientID, ok := s.deviceConfigPushCaller(w, r)
@@ -256,7 +273,8 @@ func (s *Server) handleDeviceConfigPushByID(w http.ResponseWriter, r *http.Reque
 	}
 	id := r.PathValue("planId")
 	if !deviceConfigPlanIDPattern.MatchString(id) {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "Missing or invalid push plan id")
+		writeErr(w, r, apierr.Invalid("planId", "The push plan id in the URL is missing or not valid.",
+			"Use the id returned when the plan was created."))
 		return
 	}
 	clientID, ok := s.deviceConfigPushCaller(w, r)

@@ -290,7 +290,7 @@ func TestHandleSettingsETagReflectsConfig(t *testing.T) {
 func TestHandleSettingsIfMatch(t *testing.T) {
 	body := []byte(`{"thresholds":{"dns":{"good":777}}}`)
 
-	t.Run("stale If-Match -> 412, config untouched", func(t *testing.T) {
+	t.Run("stale If-Match -> 422, config untouched", func(t *testing.T) {
 		server := api.NewTestServer()
 		defer server.Close()
 
@@ -301,8 +301,8 @@ func TestHandleSettingsIfMatch(t *testing.T) {
 		w := httptest.NewRecorder()
 		server.HandleSettings(w, req)
 
-		if w.Code != http.StatusPreconditionFailed {
-			t.Fatalf("expected 412, got %d", w.Code)
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422, got %d", w.Code)
 		}
 		if after := server.Config().Thresholds.DNS.Warning; after != before {
 			t.Errorf("config mutated on 412: before=%v after=%v", before, after)

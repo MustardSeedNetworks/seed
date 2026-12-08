@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 )
@@ -233,12 +235,12 @@ func TestHandleTCPProbeInvalidTarget(t *testing.T) {
 func assertErrorMessage(t *testing.T, w *httptest.ResponseRecorder, want string) {
 	t.Helper()
 
-	var resp api.ErrorResponse
+	var resp apierr.Body
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("error body is not JSON: %v", err)
 	}
-	if resp.Error != want {
-		t.Errorf("error message = %q, want %q", resp.Error, want)
+	if resp.Message != want {
+		t.Errorf("error message = %q, want %q", resp.Message, want)
 	}
 }
 

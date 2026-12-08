@@ -7,11 +7,12 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	discoverysettings "github.com/MustardSeedNetworks/seed/internal/discovery/settings"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -45,7 +46,6 @@ type SubnetDecisionRequest struct {
 
 // handleDevicesSubnets handles GET/POST/DELETE for target networks (fixes #702 - uses r.Context()).
 func (s *Server) handleDevicesSubnets(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
 	switch r.Method {
 	case http.MethodGet:
 		s.getDevicesSubnets(w, r)
@@ -56,14 +56,7 @@ func (s *Server) handleDevicesSubnets(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		s.deleteDevicesSubnet(w, r)
 	default:
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusMethodNotAllowed,
-			ErrCodeMethodNotAllowed,
-			"Method not allowed",
-			"",
-		) // fixes #694, #699
+		writeMethodNotAllowed(w, r) // fixes #694, #699
 	}
 }
 
@@ -157,11 +150,13 @@ func (s *Server) updateDevicesSubnet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteDevicesSubnet(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
 	cidr := r.URL.Query().Get("cidr")
 	if cidr == "" {
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusBadRequest, ErrCodeBadRequest, "CIDR parameter required", "",
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.InvalidInput, "CIDR parameter required", "Pass the subnet as `?cidr=192.0.2.0/24`.").
+				WithField("cidr"),
 		)
 		return
 	}
@@ -177,26 +172,48 @@ func (s *Server) writeSubnetResult(
 	logger := logging.FromContext(r.Context())
 	switch {
 	case errors.Is(err, discoverysettings.ErrInvalidCIDR):
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusBadRequest, ErrCodeBadRequest, "Invalid CIDR format", "")
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.InvalidInput, "Invalid CIDR format", "Use CIDR notation such as `192.0.2.0/24`.").
+				WithField("cidr"),
+		)
 	case errors.Is(err, discoverysettings.ErrSubnetExists):
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusConflict, ErrCodeConflict, "Subnet already exists", "")
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.Conflict, "Subnet already exists", "Edit the existing subnet, or enter a different range.").
+				WithField("cidr"),
+		)
 	case errors.Is(err, discoverysettings.ErrInvalidDecision):
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusBadRequest, ErrCodeBadRequest,
-			"Decision must be added or dismissed", "")
+		writeErr(
+			w,
+			r,
+			apierr.New(apierr.InvalidInput, "Decision must be added or dismissed", "Send `added` or `dismissed` as the decision.").
+				WithField("decision"),
+		)
 	case errors.Is(err, discoverysettings.ErrNotLearned):
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusConflict, ErrCodeConflict, "Subnet was not learned", "")
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.Conflict,
+				"Subnet was not learned, so it cannot be added or dismissed",
+				"Only automatically discovered subnets can be decided on; refresh the learned subnet list and retry.",
+			),
+		)
 	case errors.Is(err, discoverysettings.ErrSubnetNotFound):
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusNotFound, ErrCodeNotFound, "Subnet not found", "")
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.NotFound,
+				"Subnet not found",
+				"Refresh the subnet list; the subnet may already have been removed.",
+			),
+		)
 	case err != nil:
-		logger.ErrorContext(r.Context(), "Failed to save subnet change", "error", err)
-		sendErrorResponseWithDetails(
-			w, logger, http.StatusInternalServerError, ErrCodeInternal,
-			i18n.FromRequest(r).T("errors.settings.saveFailed"), "")
+		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 	default:
 		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: successMsg,

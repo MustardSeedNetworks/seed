@@ -5,9 +5,10 @@ package api
 
 import (
 	"errors"
-	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
@@ -223,18 +224,10 @@ func (s *Server) handleWiFiDiscoveryScan(w http.ResponseWriter, r *http.Request)
 	result, err := s.wifiDiscovery.Scan(r.Context())
 	switch {
 	case errors.Is(err, troubleshooting.ErrDiscoveryUnavailable):
-		s.respondWiFiDiscoveryUnavailable(w, logger)
+		s.respondWiFiDiscoveryUnavailable(w, r)
 		return
 	case err != nil:
-		logger.ErrorContext(r.Context(), "WiFi discovery scan failed", "error", err)
-		sendErrorResponseWithDetails(
-			w,
-			logger,
-			http.StatusInternalServerError,
-			ErrCodeInternal,
-			"WiFi discovery scan failed: "+err.Error(),
-			"",
-		)
+		writeErr(w, r, osErr(r, err, "errors.wifi.discoveryScanFailed"))
 		return
 	}
 
@@ -243,15 +236,12 @@ func (s *Server) handleWiFiDiscoveryScan(w http.ResponseWriter, r *http.Request)
 
 // respondWiFiDiscoveryUnavailable emits the shared 503 for the enhanced Wi-Fi
 // discovery handlers when no bridge is wired.
-func (s *Server) respondWiFiDiscoveryUnavailable(w http.ResponseWriter, logger *slog.Logger) {
-	sendErrorResponseWithDetails(
-		w,
-		logger,
-		http.StatusServiceUnavailable,
-		ErrCodeServiceUnavail,
-		"WiFi discovery bridge not available",
-		"",
-	)
+func (s *Server) respondWiFiDiscoveryUnavailable(w http.ResponseWriter, r *http.Request) {
+	writeErr(w, r, apierr.New(
+		apierr.Unavailable,
+		"Wi-Fi discovery is not running: no Wi-Fi scanner was set up when the service started.",
+		"Check that this host has a Wi-Fi adapter (on macOS, that the Seed Wi-Fi helper is installed), then restart the service.",
+	))
 }
 
 // toWiFiDiscoveryScanResponse maps a Wi-Fi scan result to the API wire shape.
@@ -279,7 +269,7 @@ func (s *Server) handleWiFiDiscoveryNetworks(w http.ResponseWriter, r *http.Requ
 
 	networks, err := s.wifiDiscovery.Networks()
 	if errors.Is(err, troubleshooting.ErrDiscoveryUnavailable) {
-		s.respondWiFiDiscoveryUnavailable(w, logger)
+		s.respondWiFiDiscoveryUnavailable(w, r)
 		return
 	}
 
@@ -301,7 +291,7 @@ func (s *Server) handleWiFiDiscoveryAPs(w http.ResponseWriter, r *http.Request) 
 
 	aps, err := s.wifiDiscovery.AccessPoints()
 	if errors.Is(err, troubleshooting.ErrDiscoveryUnavailable) {
-		s.respondWiFiDiscoveryUnavailable(w, logger)
+		s.respondWiFiDiscoveryUnavailable(w, r)
 		return
 	}
 
@@ -323,7 +313,7 @@ func (s *Server) handleWiFiDiscoveryStats(w http.ResponseWriter, r *http.Request
 
 	stats, err := s.wifiDiscovery.Stats()
 	if errors.Is(err, troubleshooting.ErrDiscoveryUnavailable) {
-		s.respondWiFiDiscoveryUnavailable(w, logger)
+		s.respondWiFiDiscoveryUnavailable(w, r)
 		return
 	}
 

@@ -21,8 +21,11 @@ const put = vi.fn((_path: string, body: { widgets: string[] }): Promise<Dashboar
     return Promise.reject(
       new ApiError(
         400,
-        { error: 'That dashboard layout cannot be saved', details: store.refuse },
-        undefined,
+        {
+          code: 'invalid_input',
+          message: 'That dashboard layout cannot be saved',
+          hint: store.refuse,
+        },
         null,
       ),
     );
@@ -137,7 +140,7 @@ describe('DashboardPage', () => {
     await user.click(screen.getByTestId('dashboard-save'));
 
     expect(await screen.findByTestId('dashboard-save-error')).toHaveTextContent(
-      'Not saved: widget 2 repeats widget 1',
+      'Not saved: That dashboard layout cannot be saved widget 2 repeats widget 1',
     );
     expect(screen.getByTestId('dashboard-editor')).toBeInTheDocument();
     expect(shown()).toEqual(['link', 'gateway', 'network']);

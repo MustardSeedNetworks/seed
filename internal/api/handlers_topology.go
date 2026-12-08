@@ -26,23 +26,26 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/invopop/jsonschema"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/topology"
 )
 
-// writeTopologyError maps a topology read error to its HTTP status: the store
-// being unwired → 503 (the prior "Database not initialized"), a missing node →
-// 404, anything else → 500 with genericMsg.
+// writeTopologyError maps a topology read error to its answer: the store
+// being unwired → 503, a missing node → 404, anything else → 500 whose message
+// is genericMsg (what could not be read).
 func writeTopologyError(w http.ResponseWriter, r *http.Request, err error, genericMsg string) {
 	switch {
 	case errors.Is(err, topology.ErrUnavailable):
-		writeError(w, r, http.StatusServiceUnavailable, ErrCodeServiceUnavail, "Database not initialized")
+		writeErr(w, r, errDBNotOpen("The topology database is not open, so topology data cannot be read."))
 	case errors.Is(err, topology.ErrNodeNotFound):
-		writeError(w, r, http.StatusNotFound, ErrCodeNotFound, "Node not found")
+		writeErr(w, r, apierr.New(apierr.NotFound, "No topology node with that id exists.",
+			"Check the id against the device list, then retry; the node may have been removed by a newer discovery."))
 	default:
-		writeError(w, r, http.StatusInternalServerError, ErrCodeInternal, genericMsg)
+		writeErr(w, r, internalErrMsg(r, err, genericMsg))
 	}
 }
 
@@ -171,14 +174,21 @@ func (s *Server) handleTopologyNodes(w http.ResponseWriter, r *http.Request) {
 
 	opts, parseErr := parseTopologyListOptions(r)
 	if parseErr != nil {
-		writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, parseErr.Error())
+		writeErr(
+			w,
+			r,
+			apierr.New(
+				apierr.InvalidInput,
+				"The topology node filter is not valid.",
+				parseErr.Error()+". Correct it and resend.",
+			),
+		)
 		return
 	}
 
 	nodes, err := s.topologyQueries.Nodes(r.Context(), opts)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "list topology_nodes failed", "error", err)
-		writeTopologyError(w, r, err, "Failed to list nodes")
+		writeTopologyError(w, r, err, "The topology nodes could not be read from the database.")
 		return
 	}
 
@@ -195,8 +205,7 @@ func (s *Server) handleTopologyNodeByID(w http.ResponseWriter, r *http.Request) 
 
 	detail, err := s.topologyQueries.Node(r.Context(), id)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "load topology node failed", "node_id", id, "error", err)
-		writeTopologyError(w, r, err, "Failed to load node")
+		writeTopologyError(w, r, err, "The topology node could not be read from the database.")
 		return
 	}
 
@@ -216,8 +225,7 @@ func (s *Server) handleTopologyLinks(w http.ResponseWriter, r *http.Request) {
 
 	links, err := s.topologyQueries.Links(r.Context(), nodeID)
 	if err != nil {
-		logger.ErrorContext(r.Context(), "list links failed", "node_id", nodeID, "error", err)
-		writeTopologyError(w, r, err, "Failed to list links")
+		writeTopologyError(w, r, err, "The topology links could not be read from the database.")
 		return
 	}
 	enc := encodeLinks(links)
@@ -244,7 +252,8 @@ func (s *Server) handleTopologyARP(w http.ResponseWriter, r *http.Request) {
 	if sinceRaw := q.Get("since"); sinceRaw != "" {
 		t, err := time.Parse(time.RFC3339, sinceRaw)
 		if err != nil {
-			writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "invalid 'since' (expect RFC3339)")
+			writeErr(w, r, apierr.Invalid("since", "The 'since' filter is not a timestamp.",
+				"Use RFC 3339, for example `2026-11-30T12:00:00Z`."))
 			return
 		}
 		opts.Since = t
@@ -252,7 +261,8 @@ func (s *Server) handleTopologyARP(w http.ResponseWriter, r *http.Request) {
 	if limitRaw := q.Get("limit"); limitRaw != "" {
 		n, err := strconv.Atoi(limitRaw)
 		if err != nil || n < 1 {
-			writeError(w, r, http.StatusBadRequest, ErrCodeBadRequest, "invalid 'limit' (positive integer)")
+			writeErr(w, r, apierr.Invalid("limit", "The 'limit' filter is not a positive whole number.",
+				"Send a whole number of 1 or more."))
 			return
 		}
 		if n > topologyMaxLimit {
@@ -263,9 +273,7 @@ func (s *Server) handleTopologyARP(w http.ResponseWriter, r *http.Request) {
 
 	bindings, err := s.topologyQueries.ARP(r.Context(), opts)
 	if err != nil {
-		logging.FromContext(r.Context()).ErrorContext(r.Context(),
-			"list topology_arp_bindings failed", "error", err)
-		writeTopologyError(w, r, err, "Failed to list ARP bindings")
+		writeTopologyError(w, r, err, "The ARP bindings could not be read from the database.")
 		return
 	}
 	enc := encodeARPBindings(bindings)

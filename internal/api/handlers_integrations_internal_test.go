@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -60,8 +61,7 @@ func TestHandleMerakiSettings(t *testing.T) {
 		w.Body.String(), "a fresh install has not been asked and is off")
 
 	w = serve(http.MethodPut, `{"choice":"on"}`)
-	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
-	require.Contains(t, w.Body.String(), "needs an API key")
+	requireToolsErr(t, w, toolsErrCase{"on without a key", http.StatusBadRequest, apierr.InvalidInput, "", ""})
 
 	w = serve(http.MethodPut, `{"choice":"on","apiKey":"hunter22hunter22"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
@@ -103,8 +103,7 @@ func TestHandlePaloAltoSettings(t *testing.T) {
 		"PAN-OS has no default endpoint")
 
 	w = serve(http.MethodPut, `{"choice":"on","apiKey":"hunter22hunter22"}`)
-	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
-	require.Contains(t, w.Body.String(), "needs an endpoint")
+	requireToolsErr(t, w, toolsErrCase{"on without an endpoint", http.StatusBadRequest, apierr.InvalidInput, "", ""})
 
 	w = serve(http.MethodPut, `{"choice":"on","apiKey":"hunter22hunter22","endpoint":"https://fw1.example.net"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())

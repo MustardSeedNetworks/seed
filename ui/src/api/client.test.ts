@@ -136,7 +136,7 @@ describe('api client retry after refresh', () => {
     await expect(api.post('/api/v1/settings', { theme: 'dark' })).rejects.toMatchObject({
       name: 'ApiError',
       status: 403,
-      message: 'API error: 403: Invalid CSRF token',
+      message: 'Invalid CSRF token',
     });
 
     // Two attempts, and the second carried a token minted after the refresh.
@@ -191,68 +191,56 @@ describe('api client ApiError', () => {
   });
 
   it.each([
-    [400, 'BAD_REQUEST', 'CIDR overlaps an existing subnet'],
-    [403, 'FORBIDDEN', 'Insufficient role'],
-    [404, 'NOT_FOUND', 'Profile not found'],
-    [409, 'CONFLICT', 'Profile name already exists'],
-    [500, 'INTERNAL_ERROR', 'Failed to save settings'],
-  ])('carries status %i and the ErrorResponse envelope', async (status, code, error) => {
-    respondWith(status, JSON.stringify({ error, code, details: 'row 3' }), {
-      'X-Request-ID': 'req-42',
-    });
+    [400, 'invalid_input', 'CIDR overlaps an existing subnet.'],
+    [403, 'permission_denied', 'Your role cannot change settings.'],
+    [404, 'not_found', 'There is no profile with that ID.'],
+    [409, 'conflict', 'A profile with that name already exists.'],
+    [500, 'internal', 'The settings could not be saved.'],
+  ])('carries status %i and the fleet error shape', async (status, code, message) => {
+    const body = { code, message, hint: 'Do the next thing.', field: 'name', requestId: 'req-42' };
+    respondWith(status, JSON.stringify(body), { 'X-Request-ID': 'req-42' });
 
     const err = await rejection(() => api.put('/api/v1/settings', {}));
 
     expect(err).toMatchObject({
       status,
       code,
-      details: 'row 3',
+      message,
+      hint: 'Do the next thing.',
+      field: 'name',
       requestId: 'req-42',
-      message: `API error: ${status}: ${error}`,
     });
-    expect(err.body).toEqual({ error, code, details: 'row 3' });
+    expect(err.body).toEqual(body);
   });
 
-  it('keeps the status of a plain-text reply and names no envelope fields', async () => {
-    respondWith(502, 'Bad Gateway\n', { 'Content-Type': 'text/plain' });
+  it('turns a plain-text reply into a message naming the status, never a bare code', async () => {
+    respondWith(502, 'Bad Gateway\n', { 'Content-Type': 'text/plain', 'X-Request-ID': 'req-7' });
 
     const err = await rejection(() => api.get('/api/v1/status'));
 
-    expect(err).toMatchObject({ status: 502, message: 'API error: 502' });
-    expect(err.code).toBeUndefined();
-    expect(err.details).toBeUndefined();
-    expect(err.requestId).toBeUndefined();
+    expect(err).toMatchObject({ status: 502, code: 'unreachable', requestId: 'req-7' });
+    expect(err.message).toContain('502');
+    expect(err.hint).toContain('request_id=req-7');
     expect(err.body).toBeUndefined();
   });
 
-  it('keeps a JSON body that is not an ErrorResponse for the caller to narrow', async () => {
-    const gate = {
-      error: 'Feature requires Pro',
-      code: 'FEATURE_GATED',
-      requiredFeature: 'path_analysis',
-      currentTier: 'free',
-      upgradeMessage: 'Upgrade to Pro',
-    };
-    respondWith(402, JSON.stringify(gate));
-
-    const err = await rejection(() => api.get('/api/v1/path'));
-
-    expect(err).toMatchObject({ status: 402, code: 'FEATURE_GATED' });
-    expect(err.body).toEqual(gate);
-  });
-
-  it('ignores envelope fields that are not strings', async () => {
-    respondWith(400, JSON.stringify({ error: 7, code: null, details: '' }));
+  it('maps an unknown code to the closed set by status', async () => {
+    respondWith(400, JSON.stringify({ code: 'NOT_A_FLEET_CODE', message: 'Bad thing.' }));
 
     const err = await rejection(() => api.get('/api/v1/status'));
 
-    expect(err).toMatchObject({ status: 400, message: 'API error: 400' });
-    expect(err.code).toBeUndefined();
-    expect(err.details).toBeUndefined();
+    expect(err).toMatchObject({ status: 400, code: 'invalid_input', message: 'Bad thing.' });
   });
 
   it('reports an unauthenticated 401 as SessionExpiredError, not ApiError', async () => {
-    respondWith(401, JSON.stringify({ error: 'Unauthorized', code: 'UNAUTHORIZED' }));
+    respondWith(
+      401,
+      JSON.stringify({
+        code: 'unauthenticated',
+        message: 'You are not signed in.',
+        requestId: 'r',
+      }),
+    );
 
     await expect(api.get('/api/v1/status')).rejects.toBeInstanceOf(SessionExpiredError);
   });

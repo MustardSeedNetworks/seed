@@ -61,9 +61,7 @@ describe('useActiveProfileQuery errors', () => {
 
     renderActiveProfileQuery();
 
-    await waitFor(() =>
-      expect(useProfileStore.getState().error).toBe('API error: 500: upstream 404 from store'),
-    );
+    await waitFor(() => expect(useProfileStore.getState().error).toBe('upstream 404 from store'));
     expect(server.calls()).toBe(4);
   });
 

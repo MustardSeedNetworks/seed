@@ -4,37 +4,20 @@ package api
 
 // middleware_license.go provides per-route license-tier gating. Wrap any
 // handler that exposes a paid feature with Server.requireFeature so the
-// route returns 402 Payment Required when the active license doesn't
-// cover the feature.
+// route answers precondition (422) with the command that unlocks it when the
+// active license doesn't cover the feature.
 
 import (
-	"encoding/json"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/license"
-	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// errCodeTierTooLow is the standard error code for routes blocked by
-// the license tier. UIs key off this code to render the upgrade hint
-// (vs. a generic auth failure).
-const errCodeTierTooLow = "TIER_TOO_LOW"
-
-// FeatureGateResponse is the JSON body returned with a 402 Payment
-// Required when a request hits a feature it isn't licensed for. The
-// UI's <RequireFeature> primitive matches on this shape to decide
-// what upgrade hint to render.
-type FeatureGateResponse struct {
-	Error           string `json:"error"`
-	Code            string `json:"code"`
-	RequiredFeature string `json:"requiredFeature"`
-	CurrentTier     string `json:"currentTier"`
-	UpgradeMessage  string `json:"upgradeMessage"`
-}
-
 // requireFeature wraps `next` so it only runs when the active license
-// includes `feature`. Returns 402 Payment Required with a structured
-// upgrade hint otherwise.
+// includes `feature`; otherwise it answers with sendFeatureGate.
 //
 // A nil license manager is treated as "license disabled" (developer
 // builds, tests with no manager wired) and permits all features — so
@@ -61,7 +44,9 @@ func (s *Server) hasFeature(feature string) bool {
 	return mgr == nil || mgr.HasFeature(feature)
 }
 
-// sendFeatureGate writes the 402 a gated surface answers with.
+// sendFeatureGate writes the refusal a gated surface answers with:
+// precondition, naming the feature and the active tier, with the trial and
+// activation commands as the next step.
 //
 // Split out of requireFeature because not every entitlement boundary is a whole
 // route: a report is Pro because of the format it asks for, not because of the
@@ -72,19 +57,8 @@ func (s *Server) sendFeatureGate(w http.ResponseWriter, r *http.Request, feature
 	if mgr := s.licenseManager(); mgr != nil {
 		tierName = license.EffectiveTier(mgr).String()
 	}
-
-	resp := FeatureGateResponse{
-		Error:           "Feature requires a higher tier",
-		Code:            errCodeTierTooLow,
-		RequiredFeature: feature,
-		CurrentTier:     tierName,
-		UpgradeMessage: "Start a 14-day Pro trial with `seed license trial` " +
-			"or activate a Pro key with `seed license activate -k <KEY>`.",
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusPaymentRequired)
-	if encErr := json.NewEncoder(w).Encode(resp); encErr != nil {
-		logging.FromContext(r.Context()).ErrorContext(r.Context(),
-			"failed to encode feature-gate response", "error", encErr)
-	}
+	localizer := i18n.FromRequest(r)
+	writeErr(w, r, apierr.New(apierr.Precondition,
+		localizer.TWithData("errors.license.featureNotLicensed", map[string]any{"feature": feature, "tier": tierName}),
+		localizer.TWithData("errors.license.upgradeHint", map[string]any{"tier": license.TierPro.String()})))
 }

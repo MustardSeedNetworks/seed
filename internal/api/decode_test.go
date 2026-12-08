@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/api"
 )
 
@@ -44,7 +46,7 @@ func TestDecodeJSONStrict_RejectsUnknownField(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("expected 400, got %d", w.Code)
 	}
-	if !strings.Contains(w.Body.String(), "Invalid JSON") {
+	if !strings.Contains(w.Body.String(), "not valid JSON") {
 		t.Errorf("response should mention invalid JSON: %s", w.Body.String())
 	}
 }
@@ -73,10 +75,11 @@ func TestDecodeJSONStrict_RejectsOversizedBody(t *testing.T) {
 	if api.ExportDecodeJSONStrict(w, r, &dst, 50) {
 		t.Fatal("expected failure for oversized body")
 	}
-	if w.Code != http.StatusRequestEntityTooLarge {
-		t.Errorf("expected 413, got %d", w.Code)
+	// apierr's closed set has no 413: an oversized body is invalid input.
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400, got %d", w.Code)
 	}
-	if !strings.Contains(w.Body.String(), "too large") {
+	if !strings.Contains(w.Body.String(), "larger than this endpoint accepts") {
 		t.Errorf("response should mention size: %s", w.Body.String())
 	}
 }
@@ -93,7 +96,7 @@ func TestDecodeJSONStrict_RejectsTrailingData(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("expected 400, got %d", w.Code)
 	}
-	if !strings.Contains(w.Body.String(), "trailing") {
+	if !strings.Contains(w.Body.String(), "data after its JSON object") {
 		t.Errorf("response should mention trailing data: %s", w.Body.String())
 	}
 }
@@ -142,7 +145,7 @@ func TestDecodeJSONStrict_ResponseIsValidJSON(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil {
 		t.Fatalf("error response is not valid JSON: %v\n  body: %s", err, w.Body.String())
 	}
-	if envelope["code"] != api.ErrCodeValidation {
-		t.Errorf("expected code=%s, got %v", api.ErrCodeValidation, envelope["code"])
+	if envelope["code"] != string(apierr.InvalidInput) {
+		t.Errorf("expected code=%s, got %v", apierr.InvalidInput, envelope["code"])
 	}
 }
