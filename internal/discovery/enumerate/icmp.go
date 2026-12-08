@@ -6,9 +6,10 @@ package enumerate
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
-	"math/rand/v2"
+	"math/big"
 	"net"
 	"net/netip"
 	"os"
@@ -614,15 +615,17 @@ func createWorkChannel(count int) chan int {
 
 // calculateJitter computes a random jitter duration within the configured range.
 func calculateJitter(cfg *SweepConfig) time.Duration {
-	jitter := cfg.JitterMin
-	if cfg.JitterMax > cfg.JitterMin {
-		jitter += time.Duration(
-			rand.Int64N(
-				int64(cfg.JitterMax - cfg.JitterMin),
-			), // #nosec G404 -- weak RNG acceptable for timing jitter
-		)
+	span := int64(cfg.JitterMax - cfg.JitterMin)
+	if span <= 0 {
+		return cfg.JitterMin
 	}
-	return jitter
+	n, err := rand.Int(rand.Reader, big.NewInt(span))
+	if err != nil {
+		// crypto/rand does not fail on any supported platform; the minimum
+		// jitter still spaces the probes, it only loses the randomisation.
+		return cfg.JitterMin
+	}
+	return cfg.JitterMin + time.Duration(n.Int64())
 }
 
 // applyJitterDelay waits for the jitter duration, respecting context cancellation.
