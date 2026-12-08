@@ -65,31 +65,6 @@ func (s *Server) SetPasskeyServiceForTest(service *passkey.Service) {
 	s.passkeys = service
 }
 
-// ExportFingerprintFromPEM exposes fingerprintFromPEM for testing.
-func ExportFingerprintFromPEM(pemData []byte) (string, error) {
-	return fingerprintFromPEM(pemData)
-}
-
-// ExportComputeCertFingerprint exposes computeCertFingerprint for testing.
-func ExportComputeCertFingerprint(path string) (string, error) {
-	return computeCertFingerprint(path)
-}
-
-// ExportFormatFingerprint exposes formatFingerprint for testing.
-func ExportFormatFingerprint(digest []byte) string {
-	return formatFingerprint(digest)
-}
-
-// ErrEmptyCertPath exposes errEmptyCertPath for testing.
-var ErrEmptyCertPath = errEmptyCertPath
-
-// ErrNoCertificateBlock exposes errNoCertificateBlock for testing.
-var ErrNoCertificateBlock = errNoCertificateBlock
-
-// TLSFingerprintCache is the exported type alias for tlsFingerprintCache,
-// used in tests that exercise the cache behaviour directly.
-type TLSFingerprintCache = tlsFingerprintCache
-
 // ExportPasskeyConfigFromServer exposes relying-party derivation for testing.
 func ExportPasskeyConfigFromServer(cfg *config.Config, listenerPort int) passkey.Config {
 	return passkeyConfigFromServer(cfg, listenerPort)

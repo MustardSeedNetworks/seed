@@ -22,6 +22,12 @@
         },
         "retryAfter": {
           "type": "integer"
+        },
+        "details": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": false,
@@ -30,6 +36,21 @@
         "code",
         "message",
         "requestId"
+      ]
+    },
+    "Detail": {
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "reason"
       ]
     }
   },

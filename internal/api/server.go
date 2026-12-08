@@ -19,6 +19,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
+	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 	"github.com/MustardSeedNetworks/foundation/pkg/lockout"
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
@@ -290,39 +291,39 @@ type Server struct {
 	// failed, nil once one succeeds; the status endpoint reports it so a
 	// failed scan never reads as a finished, empty one.
 	lastDeviceScanFailure atomic.Pointer[apierr.Error]
-	discoverySettings     *discoverysettings.Service // Network-discovery settings use-case (ADR-0020)
-	networkProblems       *problems.Service          // Network problem-detection use-case (ADR-0020)
-	topologyQueries       *topology.Queries          // Topology read use-case (ADR-0020)
-	pollingTargets        *targets.Service           // Polling-targets CRUD use-case (ADR-0020)
-	snmpPoller            *snmppoller.Poller         // Live poller, reloaded when targets change (seed#2452)
-	snmpBrowser           *snmppoller.Browser        // On-demand subtree walks, the MIB browser (P-E5)
-	deviceCredentials     *credentials.Service       // Device-credential CRUD use-case (#1799)
-	deviceConfigs         *deviceconfig.Service      // Device configuration backup use-case (P-D1)
-	deviceConfigPushes    *deviceconfig.Pushes       // Device configuration push use-case (P-D3)
-	deviceImages          *deviceconfig.Images       // Operating system images for staging (P-D3)
-	deviceGroups          *devicegroups.Service      // Device-group CRUD use-case (P-D10)
-	wmiInventory          *wmi.Service               // Windows inventory use-case (P-D11)
-	autotestResults       autotest.Store             // AutoTest run records (P-E2)
-	alertInbox            *inbox.Service             // Alert-inbox (list/ack/resolve) use-case (ADR-0020)
-	configBackups         *backups.Service           // Config backup/restore use-case (ADR-0020)
-	exportService         *export.Service            // Diagnostic-export use-case (ADR-0020)
-	logQuery              *logquery.Service          // Log-query use-case (ADR-0020)
-	historyQueries        *history.Service           // Probe/anomaly history read use-case (#175, ADR-0020)
-	vulnTriage            *vulntriage.Service        // Vulnerability-triage use-case (#899, ADR-0020)
-	flows                 *flows.Service             // Flow top-N reads and flow settings use-case (ADR-0020)
-	lifecycleEoX          lifecycle.Store            // Imported EoX data for the lifecycle report (P-D9)
-	lifecycleFeed         lifecycleFeedSettings      // Opt-in EoX feed settings (P-D9)
-	lifecycleRefresher    *lifecycle.Refresher       // Fetches EoX data while the feed is on (P-D9)
-	interfaceStats        *ifstats.Service           // Interface rates read use-case (UI-SEED-21, #3191)
-	ipSLA                 *sla.Service               // IP-SLA operations and trend read use-case (P-D8, #3463)
-	healthMonitoring      *monitoring.Service        // Health-monitoring use-case (ADR-0020)
-	healthSettings        *healthsettings.Service    // Health-checks settings use-case (ADR-0020)
-	engineStatus          *enginestatus.Service      // Engine-status use-case (ADR-0020)
-	identityUsers         *users.Service             // User-management use-case (ADR-0020, ADR-0024)
-	identityTokens        *tokens.Service            // PAT mint/list/revoke use-case (ADR-0020, ADR-0024)
-	identityOAuth         *ssosync.Service           // SSO identity-sync use-case (ADR-0020, ADR-0024)
-	identityMFA           mfa.Store                  // TOTP + WebAuthn factor store (ADR-0024)
-	tlsFingerprint        tlsFingerprintCache        // Cached SHA-256 fingerprint of the active TLS cert, exposed via /__version
+	discoverySettings     *discoverysettings.Service  // Network-discovery settings use-case (ADR-0020)
+	networkProblems       *problems.Service           // Network problem-detection use-case (ADR-0020)
+	topologyQueries       *topology.Queries           // Topology read use-case (ADR-0020)
+	pollingTargets        *targets.Service            // Polling-targets CRUD use-case (ADR-0020)
+	snmpPoller            *snmppoller.Poller          // Live poller, reloaded when targets change (seed#2452)
+	snmpBrowser           *snmppoller.Browser         // On-demand subtree walks, the MIB browser (P-E5)
+	deviceCredentials     *credentials.Service        // Device-credential CRUD use-case (#1799)
+	deviceConfigs         *deviceconfig.Service       // Device configuration backup use-case (P-D1)
+	deviceConfigPushes    *deviceconfig.Pushes        // Device configuration push use-case (P-D3)
+	deviceImages          *deviceconfig.Images        // Operating system images for staging (P-D3)
+	deviceGroups          *devicegroups.Service       // Device-group CRUD use-case (P-D10)
+	wmiInventory          *wmi.Service                // Windows inventory use-case (P-D11)
+	autotestResults       autotest.Store              // AutoTest run records (P-E2)
+	alertInbox            *inbox.Service              // Alert-inbox (list/ack/resolve) use-case (ADR-0020)
+	configBackups         *backups.Service            // Config backup/restore use-case (ADR-0020)
+	exportService         *export.Service             // Diagnostic-export use-case (ADR-0020)
+	logQuery              *logquery.Service           // Log-query use-case (ADR-0020)
+	historyQueries        *history.Service            // Probe/anomaly history read use-case (#175, ADR-0020)
+	vulnTriage            *vulntriage.Service         // Vulnerability-triage use-case (#899, ADR-0020)
+	flows                 *flows.Service              // Flow top-N reads and flow settings use-case (ADR-0020)
+	lifecycleEoX          lifecycle.Store             // Imported EoX data for the lifecycle report (P-D9)
+	lifecycleFeed         lifecycleFeedSettings       // Opt-in EoX feed settings (P-D9)
+	lifecycleRefresher    *lifecycle.Refresher        // Fetches EoX data while the feed is on (P-D9)
+	interfaceStats        *ifstats.Service            // Interface rates read use-case (UI-SEED-21, #3191)
+	ipSLA                 *sla.Service                // IP-SLA operations and trend read use-case (P-D8, #3463)
+	healthMonitoring      *monitoring.Service         // Health-monitoring use-case (ADR-0020)
+	healthSettings        *healthsettings.Service     // Health-checks settings use-case (ADR-0020)
+	engineStatus          *enginestatus.Service       // Engine-status use-case (ADR-0020)
+	identityUsers         *users.Service              // User-management use-case (ADR-0020, ADR-0024)
+	identityTokens        *tokens.Service             // PAT mint/list/revoke use-case (ADR-0020, ADR-0024)
+	identityOAuth         *ssosync.Service            // SSO identity-sync use-case (ADR-0020, ADR-0024)
+	identityMFA           mfa.Store                   // TOTP + WebAuthn factor store (ADR-0024)
+	tlsFingerprint        httpserver.FingerprintCache // Cached SHA-256 fingerprint of the active TLS cert, exposed via /__version
 
 	// Opt-in vendor API integrations (P-D12): settings, and the readers that
 	// read device state while an integration is on.

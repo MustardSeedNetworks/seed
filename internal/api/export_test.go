@@ -108,9 +108,9 @@ func (s *Server) HandleStatus(w http.ResponseWriter, r *http.Request) {
 	s.handleStatus(w, r)
 }
 
-// HandleBuildVersion exports handleBuildVersion for testing.
+// HandleBuildVersion exports the /__version handler for testing.
 func (s *Server) HandleBuildVersion(w http.ResponseWriter, r *http.Request) {
-	s.handleBuildVersion(w, r)
+	s.buildVersionHandler().ServeHTTP(w, r)
 }
 
 // HandleClientLogs exports handleClientLogs for testing.

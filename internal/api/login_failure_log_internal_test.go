@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -115,7 +116,7 @@ func TestLoginFailuresDoNotRevealAccounts(t *testing.T) {
 				wantCode,
 			)
 		}
-		if realStatus != ghostStatus || known != ghost ||
+		if realStatus != ghostStatus || !reflect.DeepEqual(known, ghost) ||
 			realHeader.Get("Retry-After") != ghostHeader.Get("Retry-After") {
 			t.Errorf("%s: real account %d %+v (Retry-After %q) differs from unknown name %d %+v (Retry-After %q)",
 				phase, realStatus, known, realHeader.Get("Retry-After"),

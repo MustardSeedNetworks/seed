@@ -14,10 +14,10 @@
         "buildTime": {
           "type": "string"
         },
-        "releaseTrain": {
+        "uiBuildHash": {
           "type": "string"
         },
-        "uiBuildHash": {
+        "releaseTrain": {
           "type": "string"
         },
         "tlsFingerprint": {
@@ -30,8 +30,8 @@
         "version",
         "commit",
         "buildTime",
-        "releaseTrain",
         "uiBuildHash",
+        "releaseTrain",
         "tlsFingerprint"
       ]
     }

@@ -9,7 +9,7 @@ export interface BuildVersionResponse {
   version: string;
   commit: string;
   buildTime: string;
-  releaseTrain: string;
   uiBuildHash: string;
+  releaseTrain: string;
   tlsFingerprint: string;
 }

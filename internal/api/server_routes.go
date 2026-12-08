@@ -26,7 +26,7 @@ func (s *Server) setupRoutes() {
 	s.routes = s.newRegistrar()
 	get := []string{http.MethodGet}
 	s.routes.RegisterAll([]route.Route{
-		{Path: "/__version", Handler: s.handleBuildVersion, Methods: get},
+		{Path: "/__version", Handler: s.buildVersionHandler().ServeHTTP, Methods: get},
 		// The route-policy manifest (ADR-0002): a deployment and audit
 		// surface like /__version, naming no secret.
 		{Path: "/__capabilities", Handler: s.routes.ServeManifest, Methods: get},
