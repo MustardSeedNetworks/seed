@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.292.1](https://github.com/MustardSeedNetworks/seed/compare/v0.292.0...v0.292.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **e2e:** give the test daemon its own certificate directory ([#4020](https://github.com/MustardSeedNetworks/seed/issues/4020)) ([835341c](https://github.com/MustardSeedNetworks/seed/commit/835341c4f6cc3bd14826d125e51bcaeb30e97cac))
+
+
+### Code Refactoring
+
+* **api:** serve /__version through foundation buildinfo and fingerprint via httpserver ([#4016](https://github.com/MustardSeedNetworks/seed/issues/4016)) ([f3cdd69](https://github.com/MustardSeedNetworks/seed/commit/f3cdd69f9c0dbbcc7d16155bad27c5429b0fe37d))
+
 ## [0.292.0](https://github.com/MustardSeedNetworks/seed/compare/v0.291.6...v0.292.0) (2026-12-08)
 
 
