@@ -20,7 +20,7 @@ A reusable, accessible range slider component for numeric input with visual feed
 ## Basic Usage
 
 ```tsx
-import { Slider } from "@/components/ui/Slider";
+import { Slider } from '@/components/ui/Slider';
 
 function MyComponent() {
   const [value, setValue] = useState(50);
@@ -80,7 +80,7 @@ The component is designed to support the following scanner settings:
   step={5}
   label="Volume"
   formatValue={(v) => `${v}%`}
-/>
+/>;
 ```
 
 ### Probe Interval (Milliseconds)
@@ -96,7 +96,7 @@ The component is designed to support the following scanner settings:
   leftLabel="Faster"
   rightLabel="Slower"
   formatValue={(v) => `${v}ms`}
-/>
+/>;
 ```
 
 ### Scan Timeout (Smart ms/s formatting)
@@ -112,7 +112,7 @@ The component is designed to support the following scanner settings:
   leftLabel="Quick"
   rightLabel="Patient"
   formatValue={(v) => (v >= 1000 ? `${v / 1000}s` : `${v}ms`)}
-/>
+/>;
 ```
 
 ### Worker Threads (Count)
@@ -128,7 +128,7 @@ The component is designed to support the following scanner settings:
   leftLabel="Conservative"
   rightLabel="Aggressive"
   formatValue={(v) => `${v} workers`}
-/>
+/>;
 ```
 
 ### Rescan Interval (Minutes)
@@ -144,7 +144,7 @@ The component is designed to support the following scanner settings:
   leftLabel="Frequent"
   rightLabel="Rare"
   formatValue={(v) => `${v} min`}
-/>
+/>;
 ```
 
 ### Disabled State
@@ -158,7 +158,7 @@ The component is designed to support the following scanner settings:
   step={500}
   label="Timeout"
   disabled={!isEnabled}
-/>
+/>;
 ```
 
 ## Keyboard Shortcuts

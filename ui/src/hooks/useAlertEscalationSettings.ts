@@ -13,6 +13,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { compareUtf16 } from '../lib/compareUtf16';
 import { LogComponents, logger } from '../lib/logger';
 import type { AlertListResponse } from '../types/generated/alert-list-response';
 import type {
@@ -103,7 +104,7 @@ export function useAlertEscalationSettings(): UseAlertEscalationSettingsResult {
               rules.add(alert.rule);
             }
           }
-          setRuleOptions([...rules].sort());
+          setRuleOptions([...rules].sort(compareUtf16));
         })
         .catch((err: unknown) => {
           logger.error(LogComponents.CONFIG, 'Failed to fetch alert rules', err);

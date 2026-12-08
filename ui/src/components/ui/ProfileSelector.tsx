@@ -22,6 +22,34 @@ import { accessibleNameIncluding } from '../../lib/accessibleName';
 import { cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 import type { Profile } from '../../types/profile';
 
+function ProfileIcon(): React.JSX.Element {
+  return (
+    <svg
+      className={cn(iconTokens.size.sm, 'text-brand-primary')}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+      />
+    </svg>
+  );
+}
+
+function DefaultBadge(): React.JSX.Element {
+  const { t } = useTranslation();
+  return (
+    <span className="caption px-1.5 py-0.5 rounded bg-brand-primary/10 text-brand-primary-strong font-medium">
+      {t('profile.default')}
+    </span>
+  );
+}
+
 interface ProfileSelectorProps {
   profiles: Profile[];
   activeProfile: Profile | null;
@@ -102,31 +130,6 @@ export function ProfileSelector({
     return t('profile.none');
   };
 
-  // Profile icon
-  const PROFILE_ICON = (): React.JSX.Element => (
-    <svg
-      className={cn(iconTokens.size.sm, 'text-brand-primary')}
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-      />
-    </svg>
-  );
-
-  // Default indicator
-  const DEFAULT_BADGE = (): React.JSX.Element => (
-    <span className="caption px-1.5 py-0.5 rounded bg-brand-primary/10 text-brand-primary-strong font-medium">
-      {t('profile.default')}
-    </span>
-  );
-
   const isDisabled = disabled || loading || switching;
   const triggerLabel = loading ? t('profile.loading') : getProfileDisplayName();
 
@@ -151,7 +154,7 @@ export function ProfileSelector({
         aria-label={accessibleNameIncluding(t('accessibility.selectProfile'), triggerLabel)}
       >
         {/* Profile icon */}
-        <PROFILE_ICON />
+        <ProfileIcon />
 
         {/* Current profile name */}
         <span className="body-small font-medium text-text-primary truncate max-w-24 sm:max-w-32">
@@ -243,7 +246,7 @@ export function ProfileSelector({
                         <span className="body-small font-medium text-text-primary truncate">
                           {profile.name}
                         </span>
-                        {profile.isDefault ? <DEFAULT_BADGE /> : null}
+                        {profile.isDefault ? <DefaultBadge /> : null}
                       </div>
                       {profile.description ? (
                         <div className="caption text-text-muted truncate">

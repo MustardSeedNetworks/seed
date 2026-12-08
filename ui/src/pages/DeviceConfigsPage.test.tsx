@@ -10,6 +10,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { compareUtf16 } from '../lib/compareUtf16';
 import type {
   DeviceConfigBackup,
   DeviceConfigDiff,
@@ -322,8 +323,8 @@ describe('DeviceConfigsPage', () => {
     }
     const ids = within(table)
       .getAllByTestId(/^config-backup-dcb-/)
-      .map((cell) => cell.dataset.testid);
-    expect(ids).toEqual([...ids].sort().reverse());
+      .map((cell) => cell.dataset.testid ?? '');
+    expect(ids).toEqual([...ids].sort(compareUtf16).reverse());
   });
 
   it('removes a device only after the operator confirms', async () => {
