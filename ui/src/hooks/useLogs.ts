@@ -21,7 +21,7 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
 import type { ActionErrorValue } from '../shared/ActionError';
@@ -193,39 +193,57 @@ export function useLogs(options: UseLogsOptions = {}): UseLogsReturn {
     });
   };
 
+  // Aborted on unmount: a request still in flight then is not a failure to
+  // report, and its result has nowhere to go.
+  const mounted = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    mounted.current = controller;
+    return () => controller.abort();
+  }, []);
+
   /**
    * Fetch logs from the backend API.
    */
-  const fetchLogs = async (limit = 200): Promise<void> => {
+  const fetchLogs = useCallback(async (limit = 200): Promise<void> => {
     setIsLoading(true);
     setError(null);
 
     await api
-      .get<{ logs?: LogEntry[] }>(`/api/v1/reporting/logs/recent?limit=${limit}`)
+      .get<{ logs?: LogEntry[] }>(`/api/v1/reporting/logs/recent?limit=${limit}`, {
+        signal: mounted.current?.signal,
+      })
       .then((data) => {
         setAllLogs(data.logs || []);
       })
       .catch((err: unknown) => {
-        setError(toApiError(err));
+        const failure = toApiError(err);
+        if (failure.code !== 'aborted') {
+          setError(failure);
+        }
       });
     setIsLoading(false);
-  };
+  }, []);
 
   /**
    * Fetch log statistics from the backend.
    */
-  const fetchStats = async (): Promise<void> => {
+  const fetchStats = useCallback(async (): Promise<void> => {
     await api
-      .get<LogStats>('/api/v1/reporting/logs/stats')
+      .get<LogStats>('/api/v1/reporting/logs/stats', { signal: mounted.current?.signal })
       .then(setStats)
       .catch((err: unknown) => {
+        const failure = toApiError(err);
+        if (failure.code === 'aborted') {
+          return;
+        }
         // A poll the user did not start: log it, show the defaults.
         logger.warn(LogComponents.SYSTEM, 'Failed to load log statistics', {
-          error: toApiError(err).message,
+          error: failure.message,
         });
         setStats(DEFAULT_STATS);
       });
-  };
+  }, []);
 
   /**
    * Update filter configuration.

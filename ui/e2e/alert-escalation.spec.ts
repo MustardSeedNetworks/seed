@@ -49,13 +49,15 @@ test.describe('Alert escalation', () => {
     // Save only once the new ladder is in the form, or it saves the empty list.
     await expect(page.getByTestId('escalation-ladder-0')).toBeVisible();
     await save(page);
-    await expect(page.getByTestId('escalation-error')).toContainText('rule is required');
+    await expect(page.getByTestId('alert-escalation-action-error')).toContainText(
+      'rule is required',
+    );
 
     await page.getByTestId('escalation-rule-0').fill('iface.down');
     await page.getByTestId('escalation-add-stage-0').click();
     await page.getByTestId('escalation-channel-0-1-syslog').check();
     await save(page);
-    await expect(page.getByTestId('escalation-error')).toHaveCount(0);
+    await expect(page.getByTestId('alert-escalation-action-error')).toHaveCount(0);
 
     await openEscalation(page);
     await expect(page.getByTestId('escalation-rule-0')).toHaveValue('iface.down');
