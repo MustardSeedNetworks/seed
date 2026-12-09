@@ -21,6 +21,14 @@ const (
 	serverExpiry       = 24 * time.Hour // Expire servers not seen in 24 hours
 )
 
+// The quiet window is checked quietChecks times a window, and at least once a
+// maxQuietTick, which bounds how long a server that stopped offering stays
+// reported past its window.
+const (
+	quietChecks  = 2
+	maxQuietTick = time.Minute
+)
+
 // Packet capture constants for rogue detection.
 const (
 	// roguePcapSnapshotLen is the snapshot length for pcap capture in rogue detection.
@@ -39,13 +47,27 @@ type RogueServer struct {
 	LastSeen     time.Time `json:"lastSeen"`
 	OfferCount   int       `json:"offerCount"`
 	IsAuthorized bool      `json:"isAuthorized"` // false for rogue servers
+	// Corroborated is true once an offer's server identifier matched the IP
+	// source address it was sent from. Any host can claim a server identifier;
+	// one that also sends from it is likelier the real server.
+	Corroborated bool `json:"-"`
 }
 
 // RogueDetectorConfig holds configuration for rogue DHCP detection.
 type RogueDetectorConfig struct {
 	Interface        string   // Network interface to monitor
 	KnownServers     []string // List of authorized DHCP server IPs
-	AlertOnDetection bool     // Whether to log alerts for rogue servers
+	AlertOnDetection bool     // Whether a rogue server is reported to the listener
+}
+
+// RogueListener is told when an unauthorized server starts offering and when
+// it stops: no offer from it for the detector's quiet window, it was
+// authorized, or alerting was turned off. It is called without the detector's
+// lock held, from the capture goroutine or from the caller of
+// UpdateKnownServers and SetAlertOnDetection.
+type RogueListener interface {
+	OnRogueDetected(server RogueServer)
+	OnRogueResolved(server RogueServer)
 }
 
 // RogueDetector monitors for unauthorized DHCP servers on the network.
@@ -58,6 +80,14 @@ type RogueDetector struct {
 	cancel          context.CancelFunc
 	detectedServers map[string]*RogueServer // key is IP address
 	knownServerSet  map[string]bool         // for fast lookup
+	listener        RogueListener
+	// quiet is how long a server may go without an offer before it counts as
+	// no longer offering. Offers are seen only when a client asks, so the
+	// default is the expiry window rather than anything shorter.
+	quiet time.Duration
+	// reported holds the rogue servers the listener was last told about, by
+	// IP, as they were then.
+	reported map[string]RogueServer
 }
 
 // NewRogueDetector creates a new rogue DHCP server detector.
@@ -79,12 +109,23 @@ func NewRogueDetector(config *RogueDetectorConfig, opts ...Option) *RogueDetecto
 		knownSet[server] = true
 	}
 
+	cfg := resolveOptions(opts...)
 	return &RogueDetector{
 		config:          config,
-		opener:          resolveCapture(opts...),
+		opener:          cfg.opener,
 		detectedServers: make(map[string]*RogueServer),
 		knownServerSet:  knownSet,
+		quiet:           cfg.quiet,
+		reported:        make(map[string]RogueServer),
 	}
+}
+
+// SetListener registers the listener told about rogue servers starting and
+// stopping. Servers already reported stay reported.
+func (rd *RogueDetector) SetListener(l RogueListener) {
+	rd.mu.Lock()
+	defer rd.mu.Unlock()
+	rd.listener = l
 }
 
 // Start begins monitoring for DHCP OFFER packets.
@@ -195,6 +236,8 @@ func (rd *RogueDetector) capturePackets(ctx context.Context, handle capture.Hand
 	}
 
 	packetSource := gopacket.NewPacketSource(handle, linkType)
+	quietTick := time.NewTicker(min(rd.quiet/quietChecks, maxQuietTick))
+	defer quietTick.Stop()
 
 	for {
 		select {
@@ -205,6 +248,8 @@ func (rd *RogueDetector) capturePackets(ctx context.Context, handle capture.Hand
 				return
 			}
 			rd.processPacket(packet)
+		case now := <-quietTick.C:
+			rd.reconcile(now)
 		}
 	}
 }
@@ -221,7 +266,7 @@ func (rd *RogueDetector) processPacket(packet gopacket.Packet) {
 		return
 	}
 
-	rd.recordDetectedServer(serverIP, serverMAC)
+	rd.recordDetectedServer(serverIP, serverMAC, serverIP == rd.extractSourceIP(packet))
 }
 
 // extractDHCPOffer extracts the DHCP layer if the packet is a DHCP OFFER.
@@ -298,20 +343,75 @@ func (rd *RogueDetector) extractSourceMAC(packet gopacket.Packet) string {
 }
 
 // recordDetectedServer records a detected DHCP server, handling both new
-// servers and updates to existing ones. Caller must not hold rd.mu.
-func (rd *RogueDetector) recordDetectedServer(serverIP, serverMAC string) {
+// servers and updates to existing ones, and reports a server that became a
+// rogue. Caller must not hold rd.mu.
+func (rd *RogueDetector) recordDetectedServer(serverIP, serverMAC string, corroborated bool) {
 	rd.mu.Lock()
-	defer rd.mu.Unlock()
-
 	now := time.Now()
 	rd.pruneExpiredServers(now)
 
 	server, exists := rd.detectedServers[serverIP]
 	if !exists {
 		rd.addNewServer(serverIP, serverMAC, now)
+		server = rd.detectedServers[serverIP]
 	} else {
 		rd.updateExistingServer(server, serverMAC, now)
 	}
+	if server != nil && corroborated {
+		server.Corroborated = true
+	}
+	rd.reconcileLocked(now)()
+}
+
+// reconcile reports the rogue servers that started or stopped offering as of
+// now. Caller must not hold rd.mu.
+func (rd *RogueDetector) reconcile(now time.Time) {
+	rd.mu.Lock()
+	rd.reconcileLocked(now)()
+}
+
+// reconcileLocked compares the servers that are rogues as of now with the
+// ones last reported, records the difference, unlocks rd.mu, and returns the
+// call that tells the listener. The listener writes alerts, so it never runs
+// under the lock. Caller must hold rd.mu.Lock().
+func (rd *RogueDetector) reconcileLocked(now time.Time) func() {
+	var detected, resolved []RogueServer
+	for ip, server := range rd.detectedServers {
+		if _, reported := rd.reported[ip]; !reported && rd.offeringRogue(server, now) {
+			rd.reported[ip] = *server
+			detected = append(detected, *server)
+		}
+	}
+	for ip, last := range rd.reported {
+		server, tracked := rd.detectedServers[ip]
+		if tracked && rd.offeringRogue(server, now) {
+			continue
+		}
+		if tracked {
+			last = *server
+		}
+		delete(rd.reported, ip)
+		resolved = append(resolved, last)
+	}
+	listener := rd.listener
+	rd.mu.Unlock()
+	return func() {
+		if listener == nil {
+			return
+		}
+		for _, server := range detected {
+			listener.OnRogueDetected(server)
+		}
+		for _, server := range resolved {
+			listener.OnRogueResolved(server)
+		}
+	}
+}
+
+// offeringRogue reports whether server is an unauthorized server that offered
+// within the quiet window while alerting is on. Caller must hold rd.mu.
+func (rd *RogueDetector) offeringRogue(server *RogueServer, now time.Time) bool {
+	return rd.config.AlertOnDetection && !server.IsAuthorized && now.Sub(server.LastSeen) <= rd.quiet
 }
 
 // pruneExpiredServers removes servers not seen within the expiry window.
@@ -351,7 +451,6 @@ func (rd *RogueDetector) addNewServer(serverIP, serverMAC string, now time.Time)
 	}
 	rd.detectedServers[serverIP] = server
 
-	// Alert if it's a rogue server
 	if !isKnown && rd.config.AlertOnDetection {
 		logging.GetLogger().Warn("Rogue DHCP server detected", "ip", serverIP, "mac", serverMAC)
 	}
@@ -418,10 +517,11 @@ func (rd *RogueDetector) GetRogueServers() []*RogueServer {
 	return rogues
 }
 
-// UpdateKnownServers updates the list of authorized DHCP servers.
+// UpdateKnownServers updates the list of authorized DHCP servers, resolving a
+// rogue the list now authorizes and reporting a server it no longer does.
 func (rd *RogueDetector) UpdateKnownServers(servers []string) {
 	rd.mu.Lock()
-	defer rd.mu.Unlock()
+	defer func() { rd.reconcileLocked(time.Now())() }()
 
 	// Update known server set
 	rd.knownServerSet = make(map[string]bool)
@@ -435,6 +535,14 @@ func (rd *RogueDetector) UpdateKnownServers(servers []string) {
 	}
 
 	rd.config.KnownServers = servers
+}
+
+// SetAlertOnDetection turns reporting of rogue servers on or off. Turning it
+// off resolves every rogue reported so far.
+func (rd *RogueDetector) SetAlertOnDetection(on bool) {
+	rd.mu.Lock()
+	rd.config.AlertOnDetection = on
+	rd.reconcileLocked(time.Now())()
 }
 
 // SetInterface changes the monitored network interface.

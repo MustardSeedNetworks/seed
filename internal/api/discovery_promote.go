@@ -152,4 +152,16 @@ func (s *Server) afterSweep(sweepCtx context.Context, discovered []*discovery.Di
 	s.noteSweepEvidence(discovered)
 	s.promoteDiscoveredDevices(ctx, discovered)
 	s.alertExhaustedScopes(ctx, discovered)
+	s.detectProblems(ctx, discovered)
+}
+
+// detectProblems runs problem detection over the sweep, which is what raises
+// and resolves ip.duplicate alerts between operator-requested scans.
+func (s *Server) detectProblems(ctx context.Context, discovered []*discovery.DiscoveredDevice) {
+	if s.problemDet == nil {
+		return
+	}
+	if _, err := s.problemDet.Scan(ctx, discovered); err != nil {
+		logging.FromContext(ctx).WarnContext(ctx, "problem detection after sweep failed", "error", err)
+	}
 }

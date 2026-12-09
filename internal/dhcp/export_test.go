@@ -289,7 +289,7 @@ func (rd *RogueDetector) UpdateExistingServer(server *RogueServer, serverMAC str
 
 // RecordDetectedServer exports recordDetectedServer for testing.
 func (rd *RogueDetector) RecordDetectedServer(serverIP, serverMAC string) {
-	rd.recordDetectedServer(serverIP, serverMAC)
+	rd.recordDetectedServer(serverIP, serverMAC, false)
 }
 
 // StopLocked exports stopLocked for testing (used for partial coverage).
@@ -379,6 +379,12 @@ func (m *MockDHCPv4) ToLayers() *layers.DHCPv4 {
 // part — had no coverage (#498).
 func (rd *RogueDetector) RogueProcessPacket(packet gopacket.Packet) {
 	rd.processPacket(packet)
+}
+
+// RogueReconcile runs the quiet-window check as of now, which the capture
+// loop otherwise runs on its ticker.
+func (rd *RogueDetector) RogueReconcile(now time.Time) {
+	rd.reconcile(now)
 }
 
 // RogueServerIdentifier exposes getServerIdentifier for direct assertions,

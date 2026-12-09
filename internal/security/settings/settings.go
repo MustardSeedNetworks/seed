@@ -28,6 +28,7 @@ type Store interface {
 type RogueDetector interface {
 	Config() DetectorConfig
 	UpdateKnownServers(servers []string)
+	SetAlertOnDetection(on bool)
 }
 
 // DetectorConfig mirrors the live detector's effective configuration.
@@ -207,6 +208,9 @@ func (s *Service) UpdateRogueDHCP(in RogueUpdate) error {
 	}
 	if in.KnownServers != nil {
 		s.detector.UpdateKnownServers(in.KnownServers)
+	}
+	if in.AlertOnDetection != nil {
+		s.detector.SetAlertOnDetection(*in.AlertOnDetection)
 	}
 	return nil
 }

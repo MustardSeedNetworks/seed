@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/capture"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/resolve"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -47,6 +48,13 @@ type DeviceDiscovery struct {
 	deviceTTL       time.Duration  // How long to keep stale devices (fixes #829)
 	nameResWg       sync.WaitGroup // Track name resolution goroutines (fixes #836)
 	dbWriter        DBDeviceWriter // Database writer for persistence
+	// opener sends and captures the ARP that finds duplicate addresses.
+	opener capture.Opener
+	// conflicts is the last sweep's addresses answered by more than one
+	// hardware address, keyed by IP.
+	conflicts map[string][]string
+	// conflictProbe is what the last conflict probe did.
+	conflictProbe ConflictProbeReport
 }
 
 // loadOUIFile layers an on-disk IEEE registry over the embedded one. It reads
@@ -92,6 +100,7 @@ func NewDeviceDiscoveryWithOUI(interfaceName, ouiPath string, opts ...Option) *D
 		devices:         make(map[string]*DiscoveredDevice),
 		nameResolution:  true,                       // Enabled by default
 		deviceTTL:       deviceTTLHours * time.Hour, // Default: expire stale devices after 24h (fixes #829)
+		opener:          resolveCapture(opts...),
 	}
 }
 

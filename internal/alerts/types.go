@@ -145,6 +145,51 @@ type DHCPScopeEvidence struct {
 	Exhaustion string `json:"exhaustion"`
 }
 
+// RuleIPDuplicate is the alert raised while two or more hardware addresses
+// answer ARP for one IPv4 address; it resolves once a sweep finds one owner.
+const RuleIPDuplicate = "ip.duplicate"
+
+// IPDuplicateEvidence is the Metadata of a RuleIPDuplicate alert: the address
+// and every hardware address that answered for it, sorted.
+type IPDuplicateEvidence struct {
+	Address string   `json:"address"`
+	MACs    []string `json:"macs"`
+}
+
+// RuleDHCPRogueServer is the alert raised while DHCP servers that are not on
+// the known-servers list are offering addresses on a capture interface: one
+// open alert per interface, however many such servers there are. It resolves
+// when every one of them has gone quiet for the rogue detector's window or
+// been authorized.
+const RuleDHCPRogueServer = "dhcp.rogue_server"
+
+// DHCPRogueServerEvidence is the Metadata of a RuleDHCPRogueServer alert: the
+// capture interface, the rogue servers offering on it (at most
+// MaxRogueEvidenceServers, by IP), and how many there are in all.
+type DHCPRogueServerEvidence struct {
+	Interface string            `json:"interface"`
+	Servers   []RogueDHCPServer `json:"servers"`
+	Total     int               `json:"total"`
+}
+
+// MaxRogueEvidenceServers is how many rogue servers a RuleDHCPRogueServer
+// alert lists; Total still counts the rest. The listed ones are those with
+// the most evidence of being real: corroborated first, then the most offers,
+// then the longest seen, so spoofed identifiers that each sent one offer
+// cannot push a real rogue out of the list.
+const MaxRogueEvidenceServers = 16
+
+// RogueDHCPServer is one rogue DHCP server as the detector saw it.
+type RogueDHCPServer struct {
+	IP        string    `json:"ip"`
+	MAC       string    `json:"mac,omitempty"`
+	Offers    int       `json:"offers"`
+	FirstSeen time.Time `json:"firstSeen"`
+	// Corroborated is true when an offer's server identifier matched the IP
+	// address it was sent from.
+	Corroborated bool `json:"corroborated"`
+}
+
 // InterfaceDownEvidence is the Metadata of a RuleInterfaceDown alert: the one
 // ifTable row that went down, not the whole table it was read from.
 type InterfaceDownEvidence struct {

@@ -7,6 +7,8 @@ package app
 import (
 	"log/slog"
 
+	"github.com/MustardSeedNetworks/seed/internal/alerts"
+	"github.com/MustardSeedNetworks/seed/internal/alerts/condition"
 	alertcorrelation "github.com/MustardSeedNetworks/seed/internal/alerts/correlation"
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/escalation"
@@ -44,6 +46,17 @@ func NewAlertDelivery(
 	}
 	store := alertcorrelation.WrapWriter(db.Alerts(), alertcorrelation.Config{})
 	return manager, alertdelivery.WrapWriter(store, manager)
+}
+
+// NewConditionTrackers returns the trackers that hold the open ip.duplicate
+// and dhcp.rogue_server alerts: they write through writer, the alert write
+// chain, and read and resolve through the alert repository.
+func NewConditionTrackers(
+	persist *Persistence, writer alertdelivery.Writer,
+) (*condition.Tracker, *condition.Tracker) {
+	store := persist.handle().Alerts()
+	return condition.NewTracker(alerts.RuleIPDuplicate, writer, store),
+		condition.NewTracker(alerts.RuleDHCPRogueServer, writer, store)
 }
 
 // NewAlertEscalator builds the escalator that re-sends an alert nobody

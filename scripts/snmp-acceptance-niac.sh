@@ -47,8 +47,17 @@
 # utilization anomalies must each raise one alert that resolves once the phase
 # ends, and the restart must raise its own.
 #
-# Last, the probe-fault leg (scripts/snmp-acceptance-niac-probe.sh) checks
+# Then the probe-fault leg (scripts/snmp-acceptance-niac-probe.sh) checks
 # seed's DHCP, DNS, HTTP and gateway tests against NIAC's probe-type faults.
+#
+# Last, the address-conflict legs run two scenarios this script writes: one
+# host also answers ARP for another's address (NIAC's duplicate_ip) for 30
+# seconds, and a DHCP server missing from seed's known list offers for 30
+# seconds between two dhcp_no_offer phases. TestNIACDuplicateIP drives seed's
+# discovery sweep and problem detector, and TestNIACRogueDHCP its rogue DHCP
+# detector, as root in the poller's namespace because they capture: each fault
+# must raise one ip.duplicate or dhcp.rogue_server alert and resolve it once
+# the fault ends.
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -154,6 +163,20 @@ run_test() {
   # The log is the invoking user's, so the redirect is outside sudo on purpose.
   {
     sudo ip netns exec "$poll_ns" sudo -u "$(id -un)" env SEED_NIAC_POLLER_MAC="$poller_mac" "$@" \
+      "$run_dir/acceptance.test" -test.run "^$test_name\$" -test.v -test.count=1
+  } >"$test_log" 2>&1 && grep -q "^--- PASS: $test_name " "$test_log"
+}
+
+# run_root_test TEST LOG [NAME=VALUE ...] is run_test for a test whose
+# detectors capture and send raw frames, so it runs as root. Only the
+# address-conflict leg needs it.
+run_root_test() {
+  test_name=$1
+  test_log=$2
+  shift 2
+  poller_mac=$(sudo ip netns exec "$poll_ns" cat "/sys/class/net/$poll_link/address")
+  {
+    sudo ip netns exec "$poll_ns" env SEED_NIAC_POLLER_MAC="$poller_mac" "$@" \
       "$run_dir/acceptance.test" -test.run "^$test_name\$" -test.v -test.count=1
   } >"$test_log" 2>&1 && grep -q "^--- PASS: $test_name " "$test_log"
 }
@@ -592,8 +615,144 @@ stop_pack
 
 . "$repo_dir/scripts/snmp-acceptance-niac-probe.sh"
 
+printf '\n== address conflicts\n'
+# Two scenarios, each with its own NIAC run. In the first, CONFLICT-CLAIMER
+# also answers ARP for CONFLICT-OWNER's address from 20 to 50 seconds
+# (duplicate_ip). In the second, CONFLICT-ROGUE, which seed is not told about, is held silent by
+# dhcp_no_offer until 20 seconds, offers until 50, and is silenced again, while
+# CONFLICT-DHCP, the authorized server, offers throughout. The rogue detector
+# counts a server gone after 15 quiet seconds here; its default is a day. A
+# /26 keeps each sweep to a few seconds.
+python3 - "$run_dir" <<'EOF'
+import ipaddress
+import json
+import sys
+
+import yaml
+
+run_dir = sys.argv[1]
+fault_at, fault_seconds, vlan, quiet_seconds = 20, 30, 200, 15
+
+
+def host(network, name, mac, last, dhcp_pool=None):
+    address = network.network_address + last
+    device = {
+        "name": name,
+        "type": "router" if dhcp_pool else "server",
+        "mac": mac,
+        "icmp": {"enabled": True},
+        "interfaces": [{
+            "name": "Ethernet1", "type": "ethernet", "network": "conflict-lan",
+            "address": f"{address}/{network.prefixlen}",
+        }],
+    }
+    if dhcp_pool:
+        start, end = dhcp_pool
+        device["dhcp"] = {
+            "pool_start": str(network.network_address + start), "pool_end": str(network.network_address + end),
+            "subnet_mask": str(network.netmask), "router": str(address), "server_identifier": str(address),
+        }
+    return device, str(address)
+
+
+def scenario(network, devices, timelines):
+    return {
+        "networks": [{"name": "conflict-lan", "subnet": str(network)}],
+        "attachments": [{"name": "tester", "connect": "conflict-lan"}],
+        "devices": devices,
+        "behavior_timelines": timelines,
+    }
+
+
+def poller(network, devices):
+    used = {ipaddress.ip_interface(d["interfaces"][0]["address"]).ip for d in devices}
+    return next(a for a in reversed(list(network.hosts())) if a not in used)
+
+
+def write(name, config, targets, wiring):
+    with open(f"{run_dir}/{name}.yaml", "w", encoding="utf-8") as out:
+        out.write(yaml.safe_dump(config, sort_keys=False))
+    json.dump(targets, open(f"{run_dir}/{name}.targets.json", "w", encoding="utf-8"))
+    with open(f"{run_dir}/{name}.wiring", "w", encoding="utf-8") as out:
+        for value in wiring:
+            out.write(f"{value}\n")
+
+
+network = ipaddress.ip_network("10.254.210.0/26")
+owner, owner_ip = host(network, "CONFLICT-OWNER", "02:00:00:00:c1:10", 10)
+claimer, _ = host(network, "CONFLICT-CLAIMER", "02:00:00:00:c1:20", 20)
+write("duplicate-ip", scenario(network, [owner, claimer], [{
+    "name": "seed-duplicate-ip",
+    "start_offset_ms": fault_at * 1000,
+    "repeat_count": 1,
+    "phases": [{
+        "name": "duplicate", "duration_ms": fault_seconds * 1000, "reset": True,
+        "faults": [{"device": claimer["name"], "interface": "Ethernet1", "type": "duplicate_ip",
+                    "address": owner_ip}],
+    }],
+}]), {"address": owner_ip, "ownerMac": owner["mac"].upper(), "claimerMac": claimer["mac"].upper()},
+    (f"{poller(network, [owner, claimer])}/{network.prefixlen}", vlan, fault_at, fault_at + fault_seconds))
+
+network = ipaddress.ip_network("10.254.211.0/26")
+authorized, authorized_ip = host(network, "CONFLICT-DHCP", "02:00:00:00:c2:02", 2, (40, 49))
+rogue, rogue_ip = host(network, "CONFLICT-ROGUE", "02:00:00:00:c2:03", 3, (50, 59))
+silent = {"device": rogue["name"], "type": "dhcp_no_offer", "value": 1}
+write("rogue-dhcp", scenario(network, [authorized, rogue], [{
+    "name": "seed-rogue-quiet",
+    "repeat_count": 1,
+    "phases": [{"name": "quiet", "duration_ms": fault_at * 1000, "reset": True, "faults": [silent]}],
+}, {
+    "name": "seed-rogue-stopped",
+    "start_offset_ms": (fault_at + fault_seconds) * 1000,
+    "repeat_count": 1,
+    "phases": [{"name": "stopped", "duration_ms": 86400000, "faults": [silent]}],
+}]), {"authorized": authorized_ip, "rogue": rogue_ip, "quietSeconds": quiet_seconds},
+    (f"{poller(network, [authorized, rogue])}/{network.prefixlen}", vlan, fault_at, fault_at + fault_seconds))
+EOF
+
+# run_conflict_leg NAME TEST TARGETS_VAR AT_VAR CLEAR_AT_VAR starts one
+# address-conflict scenario, hands the test its targets (with the poller's
+# interface added) and phase times, and reports the leg.
+run_conflict_leg() {
+  {
+    read -r poller_cidr
+    read -r vlan
+    read -r fault_offset
+    read -r clear_offset
+  } <"$run_dir/$1.wiring"
+  conflict_started=$(date +%s)
+  start_niac "$run_dir/$1.yaml" tester "$vlan" "$poller_cidr"
+  started=$(date +%s)
+  python3 - "$run_dir/$1.targets.json" "$poll_link" <<'EOF'
+import json
+import sys
+
+path, interface = sys.argv[1:]
+targets = json.load(open(path, encoding="utf-8"))
+targets["interface"] = interface
+json.dump(targets, open(path, "w", encoding="utf-8"))
+EOF
+  if run_root_test "$2" "$run_dir/$1.acceptance.log" \
+    "$3=$run_dir/$1.targets.json" \
+    "$4=$((started + fault_offset))" "$5=$((started + clear_offset))"; then
+    result=PASS
+  else
+    result=FAIL
+    failed="$failed $1"
+  fi
+  grep -E 'swept|answered by|alerts:|offered|made no offer|would assert|could not run|done|findings' \
+    "$run_dir/$1.acceptance.log" | sed 's/^ *//' || true
+  printf '%s: %s in %ss\n' "$1" "$result" "$(($(date +%s) - conflict_started))"
+  stop_pack
+}
+
+run_conflict_leg duplicate-ip TestNIACDuplicateIP \
+  SEED_NIAC_DUPLICATE_TARGETS SEED_NIAC_DUPLICATE_AT SEED_NIAC_DUPLICATE_CLEAR_AT
+run_conflict_leg rogue-dhcp TestNIACRogueDHCP \
+  SEED_NIAC_ROGUE_TARGETS SEED_NIAC_ROGUE_AT SEED_NIAC_ROGUE_CLEAR_AT
+
 if [ -n "$failed" ]; then
   printf '\nfindings on:%s\n' "$failed" >&2
   exit 1
 fi
-printf '\nzero findings on %s pack(s), the resource-pressure faults and the probe faults\n' "$#"
+printf '\nzero findings on %s pack(s), the resource-pressure faults, the probe faults and the address conflicts\n' "$#"
