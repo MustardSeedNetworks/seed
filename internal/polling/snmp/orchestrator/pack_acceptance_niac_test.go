@@ -246,7 +246,12 @@ func checkAlerts(
 	findings = append(findings, alertFindings(targets.Fault, targets.STP, rest)...)
 	// The anomaly rules over the same two polls: the topology change NIAC
 	// signalled and each of the pack's own findings (seed S6-3).
-	findings = append(findings, detectionFindings(packDetections(targets.STP, targets.Findings), store.take())...)
+	detected := store.take()
+	findings = append(findings, detectionFindings(packDetections(targets.STP, targets.Findings), detected)...)
+	// Each of those that raises an alert, through the anomaly-to-alert
+	// bridge: one alert each, open while the fault stays on.
+	findings = append(findings, openAlertFindings(t, targets.Pack,
+		packDetections(targets.STP, targets.Findings), detected)...)
 	if targets.PoE.Device != "" {
 		findings = append(
 			findings,

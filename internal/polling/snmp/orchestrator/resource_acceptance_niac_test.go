@@ -55,7 +55,12 @@ func TestNIACResourceFaults(t *testing.T) {
 		t: t, db: db, targets: targets, poller: poller,
 		recorder: newHostRecorder(detecting), detecting: detecting, watcher: watcher,
 	}
-	poll, awaitPast := leg.poll, leg.awaitPast
+	// Every poll's detections also go through the anomaly-to-alert bridge.
+	bridged, phaseAlerts := newBridgedAlerts(t), alerting(targets.phaseDetections())
+	if len(phaseAlerts) == 0 {
+		t.Fatal("no detection the faults explain raises an alert; the bridged-alert check would assert nothing")
+	}
+	poll, awaitPast := bridged.bridging(t, leg.poll), leg.awaitPast
 
 	baseline, raised, detected := poll("baseline")
 	faulted := baseline[targets.Device]
@@ -80,6 +85,8 @@ func TestNIACResourceFaults(t *testing.T) {
 	findings = append(findings, resourceAlertFindings(targets, append(raisedFirst, raisedSecond...))...)
 	findings = append(findings, detectionFindings(targets.phaseDetections(),
 		append(detectedFirst, detectedSecond...))...)
+	// Two polls of the faults: still one alert each, and still open.
+	findings = append(findings, bridgedAlertFindings(phaseAlerts, bridged.alerts(t), false)...)
 
 	// The first poll after the clear rates counters from a reading taken
 	// during the faults, so it may still detect them; nothing else.
@@ -87,16 +94,24 @@ func TestNIACResourceFaults(t *testing.T) {
 	_, raisedClearing, detectedClearing := poll("clearing")
 	findings = append(findings, unexplainedDetections(targets.phaseDetections(), detectedClearing)...)
 	awaitPast(due.reboot, due.clear.Add(faultGrace+rateWindow), "clearing")
+	clearedAt := time.Now().UTC()
 	cleared, raisedCleared, detectedCleared := poll("cleared")
 	findings = append(findings, unexplainedAlerts(append(raisedClearing, raisedCleared...))...)
 	findings = append(findings, detectionFindings(nil, detectedCleared)...)
 	findings = append(findings, clearFindings(baseline, cleared)...)
+	// Nothing detected since the clearing poll, so each fault's alert resolves.
+	bridged.clear(t, clearedAt)
+	resolved := bridged.alerts(t)
+	findings = append(findings, bridgedAlertFindings(phaseAlerts, resolved, true)...)
 
 	awaitPast(due.reboot, due.reboot.Add(faultGrace), "cleared")
 	_, raisedReboot, detectedReboot := poll("rebooted")
 	findings = append(findings, unexplainedAlerts(raisedReboot)...)
 	findings = append(findings, detectionFindings(targets.rebootDetections(), detectedReboot)...)
+	findings = append(findings, bridgedAlertFindings(alerting(targets.rebootDetections()),
+		bridged.alerts(t)[len(resolved):], false)...)
 
+	logBridged(t, targets.Scenario, bridged.alerts(t))
 	for _, finding := range findings {
 		t.Errorf("%s: %s", targets.Scenario, finding)
 	}
