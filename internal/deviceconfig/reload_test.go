@@ -157,15 +157,12 @@ func TestReloadJunosAndEOS(t *testing.T) {
 
 	t.Run("junos", func(t *testing.T) {
 		t.Parallel()
-		f, stage := junosStageFixture(t, junosPackage)
-		f.pushes.SetReloadPace(time.Second, time.Millisecond)
+		f, req := stagedJunos(t)
 		f.device.reloaded = []factsAnswer{
 			{err: deviceconfig.ErrUnreachable},
 			{facts: deviceconfig.ImageFacts{Version: "23.4R2.13", Dir: "/var/tmp/", FreeBytes: 1 << 30}},
 		}
-		res, err := f.pushes.Reload(context.Background(), deviceconfig.ReloadRequest{
-			ClientID: client, ImageID: stage.ImageID, TargetID: "dct-1", User: "admin",
-		})
+		res, err := f.pushes.Reload(context.Background(), req)
 		require.NoError(t, err)
 		require.Equal(t, deviceconfig.ReloadVerified, res.Outcome, res.Reason)
 		require.Equal(t, "23.4R2.13", res.Version)
@@ -173,13 +170,12 @@ func TestReloadJunosAndEOS(t *testing.T) {
 
 	t.Run("junos already on the release", func(t *testing.T) {
 		t.Parallel()
-		f, stage := junosStageFixture(t, "junos-install-ex-x86-64-21.4R3-S5.4.tgz")
-		res, err := f.pushes.Reload(context.Background(), deviceconfig.ReloadRequest{
-			ClientID: client, ImageID: stage.ImageID, TargetID: "dct-1", User: "admin",
-		})
+		f, req := stagedJunos(t)
+		f.device.facts.Version = "23.4R2.13"
+		res, err := f.pushes.Reload(context.Background(), req)
 		require.NoError(t, err)
 		require.Equal(t, deviceconfig.ReloadRefused, res.Outcome)
-		require.Equal(t, "the device already runs Junos 21.4R3-S5.4", res.Reason)
+		require.Equal(t, "the device already runs Junos 23.4R2.13", res.Reason)
 	})
 
 	t.Run("eos", func(t *testing.T) {
@@ -246,4 +242,102 @@ func TestReloadRefusesBeforeTheDevice(t *testing.T) {
 	_, err := f.pushes.Reload(context.Background(), req)
 	require.ErrorIs(t, err, deviceconfig.ErrNotFound)
 	require.Empty(t, f.device.steps)
+}
+
+// stagedJunos is a Junos target on which Seed staged junosPackage while it
+// ran 21.4R3-S5.4.
+func stagedJunos(t *testing.T) (pushFixture, deviceconfig.ReloadRequest) {
+	t.Helper()
+	f, stage := junosStageFixture(t, junosPackage)
+	f.pushes.SetReloadPace(time.Second, time.Millisecond)
+	res, err := f.pushes.Stage(context.Background(), stage)
+	require.NoError(t, err)
+	require.Equal(t, deviceconfig.StageBootSet, res.Outcome, res.Reason)
+	return f, deviceconfig.ReloadRequest{ClientID: client, ImageID: stage.ImageID, TargetID: "dct-1", User: "admin"}
+}
+
+// TestReloadJunosNeedsSeedsStaging: Junos names no pending software, so a
+// reload is refused unless Seed's last staging on the target set this image
+// as the boot software while the device ran the release it runs now. The
+// refusal comes before any login.
+func TestReloadJunosNeedsSeedsStaging(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		setup func(t *testing.T) (pushFixture, deviceconfig.ReloadRequest)
+	}{
+		{
+			name: "never staged",
+			setup: func(t *testing.T) (pushFixture, deviceconfig.ReloadRequest) {
+				f, stage := junosStageFixture(t, junosPackage)
+				return f, deviceconfig.ReloadRequest{ClientID: client, ImageID: stage.ImageID, TargetID: "dct-1"}
+			},
+		},
+		{
+			name: "another image staged",
+			setup: func(t *testing.T) (pushFixture, deviceconfig.ReloadRequest) {
+				f, req := stagedJunos(t)
+				other, err := f.images.Upload(context.Background(), upload("junos-install-ex-x86-64-24.2R1.17.tgz",
+					"juniper-junos", sha256Hex(imageBytes+"2"), imageBytes+"2"))
+				require.NoError(t, err)
+				req.ImageID = other.ID
+				return f, req
+			},
+		},
+		{
+			name: "a later staging failed",
+			setup: func(t *testing.T) (pushFixture, deviceconfig.ReloadRequest) {
+				f, req := stagedJunos(t)
+				f.device.bootErr = deviceconfig.ErrCommand
+				res, err := f.pushes.Stage(context.Background(), deviceconfig.StageRequest{
+					ClientID: client, ImageID: req.ImageID, TargetID: "dct-1", User: "admin",
+				})
+				require.NoError(t, err)
+				require.Equal(t, deviceconfig.StageFailed, res.Outcome)
+				return f, req
+			},
+		},
+		{
+			name: "already reloaded",
+			setup: func(t *testing.T) (pushFixture, deviceconfig.ReloadRequest) {
+				f, req := stagedJunos(t)
+				f.device.reloaded = []factsAnswer{{err: deviceconfig.ErrUnreachable}}
+				res, err := f.pushes.Reload(context.Background(), req)
+				require.NoError(t, err)
+				require.Equal(t, deviceconfig.ReloadUnreachable, res.Outcome)
+				return f, req
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f, req := tt.setup(t)
+			f.device.mu.Lock()
+			before := len(f.device.steps)
+			f.device.mu.Unlock()
+
+			require.ErrorIs(t, f.pushes.CheckReload(context.Background(), req), deviceconfig.ErrNotStaged)
+			_, err := f.pushes.Reload(context.Background(), req)
+			require.ErrorIs(t, err, deviceconfig.ErrNotStaged)
+			f.device.mu.Lock()
+			defer f.device.mu.Unlock()
+			require.Len(t, f.device.steps, before, "the device is not touched")
+		})
+	}
+}
+
+// TestReloadJunosRefusesAChangedRelease: a device that runs another release
+// than when the image was staged was changed outside Seed, so what it boots
+// next is unknown.
+func TestReloadJunosRefusesAChangedRelease(t *testing.T) {
+	t.Parallel()
+	f, req := stagedJunos(t)
+	f.device.facts.Version = "22.2R3.15"
+	res, err := f.pushes.Reload(context.Background(), req)
+	require.NoError(t, err)
+	require.Equal(t, deviceconfig.ReloadRefused, res.Outcome)
+	require.Equal(t, "the device runs Junos 22.2R3.15, not the 21.4R3-S5.4 it ran when "+junosPackage+
+		" was staged; stage the image again", res.Reason)
+	require.NotContains(t, f.device.steps, "reload")
 }

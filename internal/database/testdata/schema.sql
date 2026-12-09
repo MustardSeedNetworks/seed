@@ -120,6 +120,9 @@ CREATE INDEX idx_device_device_config_backups_target ON device_config_backups(cl
 -- index: idx_device_group_members_target
 CREATE INDEX idx_device_group_members_target ON device_group_members(target_id);
 
+-- index: idx_device_image_stagings_image
+CREATE INDEX idx_device_image_stagings_image ON device_image_stagings(image_id);
+
 -- index: idx_device_vulns_cve
 CREATE INDEX idx_device_vulns_cve ON device_vulnerabilities(cve_id);
 
@@ -761,6 +764,18 @@ CREATE TABLE device_groups (
 				created_at  TEXT NOT NULL,
 				updated_at  TEXT NOT NULL,
 				UNIQUE (client_id, name)
+			) STRICT;
+
+-- table: device_image_stagings
+CREATE TABLE device_image_stagings (
+				client_id       TEXT NOT NULL,
+				target_id       TEXT NOT NULL,
+				image_id        TEXT NOT NULL REFERENCES device_images(id) ON DELETE CASCADE,
+				running_version TEXT NOT NULL,
+				staged_at       TEXT NOT NULL,
+				PRIMARY KEY (client_id, target_id),
+				FOREIGN KEY (client_id, target_id)
+					REFERENCES device_config_targets(client_id, id) ON DELETE CASCADE
 			) STRICT;
 
 -- table: device_images

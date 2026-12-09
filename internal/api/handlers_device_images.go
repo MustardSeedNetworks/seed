@@ -289,6 +289,14 @@ func errBadImageID() *apierr.Error {
 		"Use an image ID returned by the image list.").WithField("imageId")
 }
 
+// errImageNotStaged refuses a Junos reload onto an image Seed did not stage
+// on the target: Junos names no pending software, so the reload would boot
+// whatever the device was going to boot.
+func errImageNotStaged() *apierr.Error {
+	return apierr.New(apierr.Precondition, "Seed has no successful staging of this image on this device.",
+		"Stage the image on the device first, then reload once staging ends with the boot image set.")
+}
+
 func writeDeviceImageError(w http.ResponseWriter, r *http.Request, err error) {
 	var tooLarge *http.MaxBytesError
 	switch {
@@ -335,6 +343,10 @@ func newDeviceImageReloadHandler(svc func() *deviceconfig.Pushes) jobs.Handler {
 		if pushes == nil {
 			return nil, deviceconfig.ErrUnavailable
 		}
-		return pushes.Reload(ctx, p.Request)
+		res, err := pushes.Reload(ctx, p.Request)
+		if errors.Is(err, deviceconfig.ErrNotStaged) {
+			return res, errImageNotStaged()
+		}
+		return res, err
 	}
 }

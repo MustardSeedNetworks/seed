@@ -197,8 +197,14 @@ which takes the target like a push does, for the whole wait. The image names
 what the device should come back on. The job reads the device first and
 refuses a device that does not boot the image next (IOS's first boot
 statement, EOS's boot configuration) or already runs it. Junos names no
-pending software, so it is refused only when it already runs the package's
-release. IOS and EOS are reloaded with `reload` and Junos with
+pending software, so Seed keeps its own record instead: a staging that sets
+the boot software records the image and the release the target ran
+(`device_image_stagings`, one row per target), a new staging or a sent
+reload removes it, and a Junos reload is refused with `precondition` ("stage
+the image first") before any login unless the record names this image. The
+job also refuses a Junos target that runs another release than the record,
+since that device was changed outside Seed, and one that already runs the
+package's release. IOS and EOS are reloaded with `reload` and Junos with
 `request system reboot`. A device that first asks to save a modified running
 configuration is left alone and the reload is refused: answering would
 either lose changes someone else made or save them. The job then tries the

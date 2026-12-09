@@ -20,9 +20,37 @@ import (
 )
 
 type memImages struct {
-	mu     sync.Mutex
-	images []deviceconfig.Image
-	nextID int
+	mu       sync.Mutex
+	images   []deviceconfig.Image
+	nextID   int
+	stagings map[string]deviceconfig.Staging
+}
+
+func (m *memImages) RecordStaging(_ context.Context, s deviceconfig.Staging) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stagings == nil {
+		m.stagings = map[string]deviceconfig.Staging{}
+	}
+	m.stagings[s.ClientID+"/"+s.TargetID] = s
+	return nil
+}
+
+func (m *memImages) GetStaging(_ context.Context, clientID, targetID string) (deviceconfig.Staging, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.stagings[clientID+"/"+targetID]
+	if !ok {
+		return deviceconfig.Staging{}, deviceconfig.ErrNotFound
+	}
+	return s, nil
+}
+
+func (m *memImages) ClearStaging(_ context.Context, clientID, targetID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.stagings, clientID+"/"+targetID)
+	return nil
 }
 
 func (m *memImages) InsertImage(_ context.Context, img *deviceconfig.Image) error {

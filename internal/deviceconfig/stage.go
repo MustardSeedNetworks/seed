@@ -134,6 +134,11 @@ func (p *Pushes) Stage(ctx context.Context, req StageRequest) (StageResult, erro
 		return StageResult{}, ErrPushBusy
 	}
 	defer p.release(t.ID)
+	// Whatever this staging ends in, the image staged before it is no longer
+	// the one the target boots next.
+	if err = p.images.store.ClearStaging(ctx, t.ClientID, t.ID); err != nil {
+		return StageResult{}, err
+	}
 
 	var auditErrs []error
 	note := func(ctx context.Context, action string, detail map[string]any) {
@@ -159,6 +164,15 @@ func (p *Pushes) Stage(ctx context.Context, req StageRequest) (StageResult, erro
 	}
 	if err = errors.Join(auditErrs...); err != nil {
 		return res, fmt.Errorf("audit image staging of %s: %w", img.ID, err)
+	}
+	if res.Outcome == StageBootSet {
+		// A Junos reload is refused without this record.
+		if err = p.images.store.RecordStaging(ctx, Staging{
+			ClientID: t.ClientID, TargetID: t.ID, ImageID: img.ID, RunningVersion: res.RunningVersion,
+			StagedAt: p.images.now().UTC().Truncate(time.Second),
+		}); err != nil {
+			return res, fmt.Errorf("record the staging of %s: %w", img.ID, err)
+		}
 	}
 	return res, nil
 }
