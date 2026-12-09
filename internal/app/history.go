@@ -47,3 +47,11 @@ func (a historyStore) AnomalyCountsByDayRollup(
 ) ([]history.AnomalyDayCount, error) {
 	return a.db().History().AnomalyCountsByDayRollup(ctx, from, to)
 }
+
+func (a historyStore) TelemetryHourly(
+	ctx context.Context,
+	iface string,
+	from, to time.Time,
+) ([]history.TelemetryHourPoint, error) {
+	return a.db().History().TelemetryHourly(ctx, iface, from, to)
+}

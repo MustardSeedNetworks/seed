@@ -136,6 +136,47 @@ func (s *Server) handleAnomalyHistory(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// telemetryHistoryWindow is the one window the telemetry series answers: the
+// last day, hourly, read raw. The cards draw it as a sparkline beside the live
+// value (#325), and every tier's raw horizon covers a day, so there is no range
+// to choose and no tier clamp to report.
+const telemetryHistoryWindow = 24 * time.Hour
+
+// TelemetryHistoryResponse is the selected interface's link, gateway and DNS
+// health over the last day. Interface is empty when no interface is selected,
+// and then Points is empty too.
+type TelemetryHistoryResponse struct {
+	Interface string                       `json:"interface"`
+	From      time.Time                    `json:"from"`
+	To        time.Time                    `json:"to"`
+	Points    []history.TelemetryHourPoint `json:"points"`
+}
+
+// handleTelemetryHistory serves GET /api/v1/history/telemetry.
+func (s *Server) handleTelemetryHistory(w http.ResponseWriter, r *http.Request) {
+	logger := logging.FromContext(r.Context())
+
+	to := time.Now().UTC()
+	resp := TelemetryHistoryResponse{
+		From:   to.Add(-telemetryHistoryWindow).Truncate(time.Hour),
+		To:     to,
+		Points: []history.TelemetryHourPoint{},
+	}
+	if nm := s.netManager(); nm != nil {
+		resp.Interface = nm.GetCurrentInterface()
+	}
+	if resp.Interface != "" {
+		points, err := s.historyQueries.Telemetry(r.Context(), resp.Interface, resp.From, resp.To)
+		if err != nil {
+			writeErr(w, r, internalErr(r, err, "errors.history.readFailed"))
+			return
+		}
+		resp.Points = emptyIfNil(points)
+	}
+
+	sendJSONResponse(w, logger, http.StatusOK, resp)
+}
+
 // windowResolver is how a series maps a requested duration onto what its own
 // storage retains. The two series differ: probes have hourly and daily
 // rollups, anomalies only a daily census.

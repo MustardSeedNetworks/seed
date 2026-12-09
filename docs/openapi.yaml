@@ -10218,6 +10218,48 @@ components:
                 - portResults
                 - durationSeconds
             type: object
+        TelemetryHistoryResponse:
+            additionalProperties: false
+            properties:
+                from:
+                    format: date-time
+                    type: string
+                interface:
+                    type: string
+                points:
+                    items:
+                        $ref: '#/components/schemas/TelemetryHourPoint'
+                    type: array
+                to:
+                    format: date-time
+                    type: string
+            required:
+                - interface
+                - from
+                - to
+                - points
+            type: object
+        TelemetryHourPoint:
+            additionalProperties: false
+            properties:
+                bucket:
+                    format: date-time
+                    type: string
+                dnsQueryMs:
+                    type: number
+                gatewayLatencyMs:
+                    type: number
+                gatewayLossPct:
+                    type: number
+                linkDownSamples:
+                    type: integer
+                linkSamples:
+                    type: integer
+            required:
+                - bucket
+                - linkSamples
+                - linkDownSamples
+            type: object
         TestResult:
             additionalProperties: false
             properties:
@@ -15284,6 +15326,34 @@ paths:
               required: true
               schema:
                 type: string
+    /api/v1/history/telemetry:
+        get:
+            operationId: getApiV1HistoryTelemetry
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/TelemetryHistoryResponse'
+                    description: The selected interface's gateway latency and loss, DNS query time and link state over the last 24 hours, one point per hour. Empty when no interface is selected.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
     /api/v1/integrations/meraki:
         get:
             operationId: getApiV1IntegrationsMeraki
@@ -18847,7 +18917,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/VulnFindingsResponse'
-                    description: One page of tracked findings.
+                    description: One page of tracked findings, most severe first. Filters are query parameters - status, device_ip, limit (at most 1000, default 100) and offset.
                 "401":
                     content:
                         application/json:

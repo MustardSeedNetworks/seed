@@ -525,6 +525,14 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/AnomalyHistoryResponse'
+  GET /api/v1/history/telemetry:
+    responses:
+      "200":
+        description: The selected interface's gateway latency and loss, DNS query time and link state over the last 24 hours, one point per hour. Empty when no interface is selected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemetryHistoryResponse'
   GET /api/v1/history/probes/{probeId}:
     responses:
       "200":
@@ -1853,7 +1861,7 @@ operations:
   GET /api/v1/security/vulnerabilities/findings:
     responses:
       "200":
-        description: One page of tracked findings.
+        description: One page of tracked findings, most severe first. Filters are query parameters - status, device_ip, limit (at most 1000, default 100) and offset.
         content:
           application/json:
             schema:

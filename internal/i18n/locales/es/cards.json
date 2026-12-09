@@ -469,7 +469,37 @@
     "noVulnerabilities": "No se detectaron vulnerabilidades",
     "cvss": "CVSS: {{score}}",
     "published": "Publicado: {{date}}",
-    "viewDetails": "Ver detalles"
+    "viewDetails": "Ver detalles",
+    "triage": {
+      "status": {
+        "new": "Nuevo",
+        "acknowledged": "Reconocido",
+        "ignored": "Ignorado",
+        "resolved": "Resuelto"
+      },
+      "meaning": {
+        "new": "Sin clasificar. Reconózcalo cuando alguien se encargue de corregirlo, o ignórelo indicando el motivo.",
+        "acknowledged": "Asignado, sigue contando como abierto. Un análisis que ya no lo detecte lo resuelve.",
+        "ignored": "Fuera de los recuentos de los informes. Reábralo si el motivo deja de ser válido.",
+        "resolved": "El último análisis de este dispositivo ya no lo detecta."
+      },
+      "action": {
+        "acknowledged": "Reconocer",
+        "ignored": "Ignorar",
+        "new": "Reabrir"
+      },
+      "reasonLabel": "Motivo para ignorarlo",
+      "reasonHint": "Se guarda en el historial. Por ejemplo: el servicio no es accesible desde ninguna red, o el fabricante confirma un falso positivo.",
+      "ignoreConfirm": "Ignorar hallazgo",
+      "cancel": "Cancelar",
+      "showHistory": "Mostrar historial",
+      "hideHistory": "Ocultar historial",
+      "historyLoading": "Cargando historial...",
+      "historyEmpty": "Todavía no hay cambios de estado.",
+      "historyEntry": "{{date}}: de {{from}} a {{to}} por {{actor}}.",
+      "historyReason": "Motivo: {{reason}}",
+      "scanner": "el escáner"
+    }
   },
   "slaDashboard": {
     "title": "Anomalías activas",
@@ -914,5 +944,16 @@
     },
     "probes_one": "{{count}} sonda enviada a {{target}}",
     "probes_other": "{{count}} sondas enviadas a {{target}}"
+  },
+  "trend": {
+    "last24h": "Últimas 24 h",
+    "collecting": "La tendencia de 24 horas aparece cuando Seed lleva dos horas de muestreo.",
+    "latencySummary": "media {{avg}}, pico {{peak}}",
+    "latencyLabel": "Últimas 24 horas: {{summary}}",
+    "worstLoss": "peor hora {{loss}} % de pérdida",
+    "linkStable_one": "Activo en la {{count}} hora muestreada",
+    "linkStable_other": "Activo en las {{count}} horas muestreadas",
+    "linkDown_one": "Caído en {{count}} de {{total}} horas, revise el cable y el registro del puerto del switch",
+    "linkDown_other": "Caído en {{count}} de {{total}} horas, revise el cable y el registro del puerto del switch"
   }
 }

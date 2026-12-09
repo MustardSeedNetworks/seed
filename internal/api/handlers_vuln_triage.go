@@ -87,7 +87,7 @@ type VulnFindingStatusRequest struct {
 }
 
 // handleVulnFindings serves GET /api/v1/security/vulnerabilities/findings.
-// Filters: status, device_id, limit, offset.
+// Filters: status, device_ip, limit, offset.
 func (s *Server) handleVulnFindings(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.persistence() == nil {
@@ -101,7 +101,7 @@ func (s *Server) handleVulnFindings(w http.ResponseWriter, r *http.Request) {
 
 	q := r.URL.Query()
 	opts := vulntriage.ListOptions{
-		DeviceID: q.Get("device_id"),
+		DeviceIP: q.Get("device_ip"),
 		Limit:    vulnFindingsDefaultLimit,
 	}
 	if status := q.Get("status"); status != "" {

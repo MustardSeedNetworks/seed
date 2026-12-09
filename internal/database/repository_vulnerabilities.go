@@ -118,9 +118,9 @@ func (r *VulnerabilityRepository) ListFindings(
 		query += " AND v.status = ?"
 		args = append(args, opts.Status)
 	}
-	if opts.DeviceID != "" {
-		query += " AND v.device_id = ?"
-		args = append(args, opts.DeviceID)
+	if opts.DeviceIP != "" {
+		query += " AND d.ip_address = ?"
+		args = append(args, opts.DeviceIP)
 	}
 	query += " ORDER BY v.cvss_score DESC, v.id"
 	if opts.Limit > 0 {

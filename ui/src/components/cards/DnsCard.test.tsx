@@ -8,10 +8,23 @@
  * interface at all.
  */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ProfileProvider } from '../../contexts/profileContext';
 import i18n from '../../i18n';
 import { DnsCard, type DnsData } from './DnsCard';
+
+/** The card draws the shared 24-hour trend, a query coloured by the profile's thresholds. */
+function render(node: ReactElement): ReturnType<typeof rtlRender> {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(
+    <QueryClientProvider client={client}>
+      <ProfileProvider>{node}</ProfileProvider>
+    </QueryClientProvider>,
+  );
+}
 
 function dnsData(over: Partial<DnsData> = {}): DnsData {
   return {

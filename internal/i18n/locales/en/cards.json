@@ -469,7 +469,37 @@
     "noVulnerabilities": "No vulnerabilities detected",
     "cvss": "CVSS: {{score}}",
     "published": "Published: {{date}}",
-    "viewDetails": "View Details"
+    "viewDetails": "View Details",
+    "triage": {
+      "status": {
+        "new": "New",
+        "acknowledged": "Acknowledged",
+        "ignored": "Ignored",
+        "resolved": "Resolved"
+      },
+      "meaning": {
+        "new": "Not triaged yet. Acknowledge it once someone owns the fix, or ignore it with a reason.",
+        "acknowledged": "Owned, still counted as open. A scan that no longer finds it resolves it.",
+        "ignored": "Left out of report counts. Reopen it if the reason stops holding.",
+        "resolved": "The last scan of this device no longer reports it."
+      },
+      "action": {
+        "acknowledged": "Acknowledge",
+        "ignored": "Ignore",
+        "new": "Reopen"
+      },
+      "reasonLabel": "Why ignore it",
+      "reasonHint": "Kept in the history. For example: the service is not reachable from any network, or the vendor confirms a false positive.",
+      "ignoreConfirm": "Ignore finding",
+      "cancel": "Cancel",
+      "showHistory": "Show history",
+      "hideHistory": "Hide history",
+      "historyLoading": "Loading history...",
+      "historyEmpty": "No status changes yet.",
+      "historyEntry": "{{date}}: {{from}} to {{to}} by {{actor}}.",
+      "historyReason": "Reason: {{reason}}",
+      "scanner": "the scanner"
+    }
   },
   "slaDashboard": {
     "title": "Active Anomalies",
@@ -914,5 +944,16 @@
     },
     "probes_one": "{{count}} probe sent to {{target}}",
     "probes_other": "{{count}} probes sent to {{target}}"
+  },
+  "trend": {
+    "last24h": "Last 24 h",
+    "collecting": "The 24-hour trend appears once Seed has sampled for two hours.",
+    "latencySummary": "avg {{avg}}, peak {{peak}}",
+    "latencyLabel": "Last 24 hours: {{summary}}",
+    "worstLoss": "worst hour {{loss}}% loss",
+    "linkStable_one": "Up for the {{count}} hour sampled",
+    "linkStable_other": "Up in all {{count}} hours sampled",
+    "linkDown_one": "Down in {{count}} of {{total}} hours, check the cable and the switch port log",
+    "linkDown_other": "Down in {{count}} of {{total}} hours, check the cable and the switch port log"
   }
 }

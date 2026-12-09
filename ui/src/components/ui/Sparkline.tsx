@@ -38,6 +38,7 @@ import { Tooltip } from '../../shared/Tooltip';
  */
 
 import type React from 'react';
+import { useId } from 'react';
 import { cn, radius } from '../../styles/theme';
 
 export type SparklineType = 'availability' | 'latency' | 'score';
@@ -249,6 +250,9 @@ export function Sparkline({
   const { t } = useTranslation();
   const config = sizeConfigs[size];
   const padding = 2;
+  // Two sparklines of one type on a page must not share a gradient id, or the
+  // second fills with the first one's colour.
+  const gradientId = `sparkline-gradient-${useId()}`;
 
   const { minValue, maxValue, currentValue, trendDirection } = sparklineStats(data, type);
 
@@ -291,14 +295,14 @@ export function Sparkline({
         {showArea && areaPath ? (
           <>
             <defs>
-              <linearGradient id={`sparkline-gradient-${type}`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <linearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
                 <stop offset="0%" stopColor={strokeColor} stopOpacity="0.3" />
                 <stop offset="100%" stopColor={strokeColor} stopOpacity="0.05" />
               </linearGradient>
             </defs>
             <path
               d={areaPath}
-              fill={`url(#sparkline-gradient-${type})`}
+              fill={`url(#${gradientId})`}
               className="transition-all duration-500 ease-out"
             />
           </>

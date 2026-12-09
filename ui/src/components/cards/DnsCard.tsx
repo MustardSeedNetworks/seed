@@ -27,6 +27,7 @@ import { Tooltip } from '../../shared/Tooltip';
 
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSettings } from '../../contexts/useSettings';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { formatTime } from '../../lib/format';
 import { Card, CardDivider, type CardStatus, CardValue } from '../../shared/Card';
@@ -35,6 +36,7 @@ import { StatusIndicator } from '../../shared/StatusPill';
 import { cn, icon as iconTokens, layout, spacing, status as statusColor } from '../../styles/theme';
 import type { DNSLookupResult } from '../../types/generated/dns-response';
 import { Globe } from '../ui/Icons';
+import { TelemetryTrend } from './TelemetryTrend';
 
 interface LookupResult {
   outcome: DNSLookupResult['outcome'];
@@ -151,6 +153,8 @@ function LookupRow({
 export function DnsCard({ data, loading }: DnsCardProps): JSX.Element {
   const { t } = useTranslation('cards');
   const labelFor = useCardStatusLabel();
+  // The profile's "warning" bound is the card's critical one, as on Gateway.
+  const dnsCriticalMs = useSettings().thresholds?.dns?.warning ?? 200;
 
   if (loading) {
     return (
@@ -243,6 +247,7 @@ export function DnsCard({ data, loading }: DnsCardProps): JSX.Element {
           <LookupRow label={t('dns.reversePTR')} record="PTR" lookup={data.reverse} />
         </div>
       ) : null}
+      <TelemetryTrend kind="dns" threshold={dnsCriticalMs} />
       {/* IPv6 Lookups */}
       {data.forwardIpv6 || data.reverseIpv6 ? (
         <>

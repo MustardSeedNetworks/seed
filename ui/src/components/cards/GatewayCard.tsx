@@ -32,6 +32,7 @@ import { Card, CardDivider, CardRow, type CardStatus, CardValue } from '../../sh
 import { StatusIndicator } from '../../shared/StatusPill';
 import { cn, icon as iconTokens, layout, spacing, status as statusColor } from '../../styles/theme';
 import { Router } from '../ui/Icons';
+import { TelemetryTrend } from './TelemetryTrend';
 
 export interface GatewayData {
   gateway: string;
@@ -217,6 +218,7 @@ export function GatewayCard({ data, loading }: GatewayCardProps) {
           status={data.lossPercent >= 50 ? 'error' : 'warning'}
         />
       )}
+      <TelemetryTrend kind="gateway" threshold={th.critical} />
       {/* IPv6 Gateway Section */}
       {data.ipv6?.gateway ? (
         <>
