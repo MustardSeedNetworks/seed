@@ -109,19 +109,11 @@ func (l *RogueDHCPAlerts) OnRogueDetected(server dhcp.RogueServer) {
 	defer cancel()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	first := len(l.servers) == 0
-	if first {
+	if len(l.servers) == 0 {
 		l.source = l.captureIface()
 	}
 	l.servers[server.IP] = server
-	alert := RogueDHCPAlert(l.source, slices.Collect(maps.Values(l.servers)))
-	var err error
-	if first {
-		err = l.tracker.Raise(ctx, alert)
-	} else {
-		err = l.tracker.Update(ctx, alert)
-	}
-	if err != nil {
+	if err := l.tracker.Upsert(ctx, RogueDHCPAlert(l.source, slices.Collect(maps.Values(l.servers)))); err != nil {
 		logging.FromContext(ctx).WarnContext(ctx, "raise rogue DHCP alert failed",
 			"interface", l.source, "server", server.IP, "error", err)
 	}
@@ -142,7 +134,7 @@ func (l *RogueDHCPAlerts) OnRogueResolved(server dhcp.RogueServer) {
 	if len(l.servers) == 0 {
 		err = l.tracker.Clear(ctx, l.source)
 	} else {
-		err = l.tracker.Update(ctx, RogueDHCPAlert(l.source, slices.Collect(maps.Values(l.servers))))
+		err = l.tracker.Upsert(ctx, RogueDHCPAlert(l.source, slices.Collect(maps.Values(l.servers))))
 	}
 	if err != nil {
 		logging.FromContext(ctx).WarnContext(ctx, "resolve rogue DHCP alert failed",
@@ -151,15 +143,16 @@ func (l *RogueDHCPAlerts) OnRogueResolved(server dhcp.RogueServer) {
 }
 
 // RogueDHCPAlert is the dhcp.rogue_server alert for the rogue servers offering
-// on iface, its evidence capped at alerts.MaxRogueEvidenceServers.
+// on iface, its evidence capped at alerts.MaxRogueEvidenceServers and led by
+// the servers with the most evidence of being real (byEvidence).
 func RogueDHCPAlert(iface string, servers []dhcp.RogueServer) *alerts.Alert {
-	slices.SortFunc(servers, func(a, b dhcp.RogueServer) int { return compareIP(a.IP, b.IP) })
+	slices.SortFunc(servers, byEvidence)
 	listed := servers[:min(len(servers), alerts.MaxRogueEvidenceServers)]
 	evidence := alerts.DHCPRogueServerEvidence{Interface: iface, Total: len(servers)}
 	names := make([]string, 0, len(listed))
 	for _, s := range listed {
 		evidence.Servers = append(evidence.Servers, alerts.RogueDHCPServer{
-			IP: s.IP, MAC: s.MAC, Offers: s.OfferCount, FirstSeen: s.FirstSeen,
+			IP: s.IP, MAC: s.MAC, Offers: s.OfferCount, FirstSeen: s.FirstSeen, Corroborated: s.Corroborated,
 		})
 		name := s.IP
 		if s.MAC != "" {
@@ -193,6 +186,25 @@ func RogueDHCPAlert(iface string, servers []dhcp.RogueServer) *alerts.Alert {
 		"traffic redirected. Find each device and turn its DHCP service off; add any that is yours to the "+
 		"known DHCP servers (dhcp.rogue_detection.known_servers).", strings.Join(names, ", "), iface)
 	return alert
+}
+
+// byEvidence orders rogue servers by how much they look like a real server:
+// corroborated ones first, then the most offers, then the longest seen, then
+// by address.
+func byEvidence(a, b dhcp.RogueServer) int {
+	switch {
+	case a.Corroborated != b.Corroborated:
+		if a.Corroborated {
+			return -1
+		}
+		return 1
+	case a.OfferCount != b.OfferCount:
+		return b.OfferCount - a.OfferCount
+	case !a.FirstSeen.Equal(b.FirstSeen):
+		return a.FirstSeen.Compare(b.FirstSeen)
+	default:
+		return compareIP(a.IP, b.IP)
+	}
 }
 
 // compareIP orders addresses numerically, unparsable ones last by text.

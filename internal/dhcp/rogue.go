@@ -47,6 +47,10 @@ type RogueServer struct {
 	LastSeen     time.Time `json:"lastSeen"`
 	OfferCount   int       `json:"offerCount"`
 	IsAuthorized bool      `json:"isAuthorized"` // false for rogue servers
+	// Corroborated is true once an offer's server identifier matched the IP
+	// source address it was sent from. Any host can claim a server identifier;
+	// one that also sends from it is likelier the real server.
+	Corroborated bool `json:"-"`
 }
 
 // RogueDetectorConfig holds configuration for rogue DHCP detection.
@@ -262,7 +266,7 @@ func (rd *RogueDetector) processPacket(packet gopacket.Packet) {
 		return
 	}
 
-	rd.recordDetectedServer(serverIP, serverMAC)
+	rd.recordDetectedServer(serverIP, serverMAC, serverIP == rd.extractSourceIP(packet))
 }
 
 // extractDHCPOffer extracts the DHCP layer if the packet is a DHCP OFFER.
@@ -341,7 +345,7 @@ func (rd *RogueDetector) extractSourceMAC(packet gopacket.Packet) string {
 // recordDetectedServer records a detected DHCP server, handling both new
 // servers and updates to existing ones, and reports a server that became a
 // rogue. Caller must not hold rd.mu.
-func (rd *RogueDetector) recordDetectedServer(serverIP, serverMAC string) {
+func (rd *RogueDetector) recordDetectedServer(serverIP, serverMAC string, corroborated bool) {
 	rd.mu.Lock()
 	now := time.Now()
 	rd.pruneExpiredServers(now)
@@ -349,8 +353,12 @@ func (rd *RogueDetector) recordDetectedServer(serverIP, serverMAC string) {
 	server, exists := rd.detectedServers[serverIP]
 	if !exists {
 		rd.addNewServer(serverIP, serverMAC, now)
+		server = rd.detectedServers[serverIP]
 	} else {
 		rd.updateExistingServer(server, serverMAC, now)
+	}
+	if server != nil && corroborated {
+		server.Corroborated = true
 	}
 	rd.reconcileLocked(now)()
 }

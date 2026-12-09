@@ -289,7 +289,7 @@ func (rd *RogueDetector) UpdateExistingServer(server *RogueServer, serverMAC str
 
 // RecordDetectedServer exports recordDetectedServer for testing.
 func (rd *RogueDetector) RecordDetectedServer(serverIP, serverMAC string) {
-	rd.recordDetectedServer(serverIP, serverMAC)
+	rd.recordDetectedServer(serverIP, serverMAC, false)
 }
 
 // StopLocked exports stopLocked for testing (used for partial coverage).

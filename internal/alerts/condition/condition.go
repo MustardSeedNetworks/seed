@@ -18,6 +18,7 @@ type Writer interface {
 }
 
 // Ledger reads, rewrites and resolves stored alerts: the alert repository.
+// UpdateContent fails for an alert that is not open.
 type Ledger interface {
 	List(ctx context.Context, opts alerts.ListOptions) ([]*alerts.Alert, error)
 	UpdateContent(ctx context.Context, id int64, title, message, metadata string) error
@@ -56,6 +57,12 @@ func (t *Tracker) Raise(ctx context.Context, alert *alerts.Alert) error {
 	if _, open := t.open[alert.Source]; open {
 		return nil
 	}
+	return t.create(ctx, alert)
+}
+
+// create stores alert under the tracker's rule and records it open. Caller
+// holds t.mu.
+func (t *Tracker) create(ctx context.Context, alert *alerts.Alert) error {
 	alert.Rule = t.rule
 	if err := t.writer.Create(ctx, alert); err != nil {
 		return fmt.Errorf("raise %s for %s: %w", t.rule, alert.Source, err)
@@ -64,23 +71,25 @@ func (t *Tracker) Raise(ctx context.Context, alert *alerts.Alert) error {
 	return nil
 }
 
-// Update rewrites the title, message and evidence of the alert open for
-// alert.Source, so a condition that grows or shrinks keeps one alert. It does
-// nothing when none is open.
-func (t *Tracker) Update(ctx context.Context, alert *alerts.Alert) error {
+// Upsert rewrites the title, message and evidence of the alert open for
+// alert.Source, so a condition that grows or shrinks keeps one alert, and
+// raises alert when none is. An open alert the store no longer has open
+// (resolved by an operator, or deleted) is forgotten and a new one raised, so
+// a condition that still holds is never left without an alert. A failed raise
+// records nothing, and the next call tries again.
+func (t *Tracker) Upsert(ctx context.Context, alert *alerts.Alert) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if err := t.prime(ctx); err != nil {
 		return err
 	}
-	id, open := t.open[alert.Source]
-	if !open {
-		return nil
+	if id, open := t.open[alert.Source]; open {
+		if err := t.ledger.UpdateContent(ctx, id, alert.Title, alert.Message, alert.Metadata); err == nil {
+			return nil
+		}
+		delete(t.open, alert.Source)
 	}
-	if err := t.ledger.UpdateContent(ctx, id, alert.Title, alert.Message, alert.Metadata); err != nil {
-		return fmt.Errorf("update %s alert %d for %s: %w", t.rule, id, alert.Source, err)
-	}
-	return nil
+	return t.create(ctx, alert)
 }
 
 // Clear resolves the alert open for source, if there is one. The alert is

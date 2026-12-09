@@ -20,9 +20,15 @@ import (
 type memStore struct {
 	alerts     []*alerts.Alert
 	resolveErr error
+	createErr  error
 }
 
+var errNotOpen = errors.New("alert not open")
+
 func (s *memStore) Create(_ context.Context, a *alerts.Alert) error {
+	if s.createErr != nil {
+		return s.createErr
+	}
 	a.ID = int64(len(s.alerts) + 1)
 	s.alerts = append(s.alerts, a)
 	return nil
@@ -40,6 +46,9 @@ func (s *memStore) List(_ context.Context, opts alerts.ListOptions) ([]*alerts.A
 
 func (s *memStore) UpdateContent(_ context.Context, id int64, title, message, metadata string) error {
 	a := s.alerts[id-1]
+	if a.Resolved {
+		return errNotOpen
+	}
 	a.Title, a.Message, a.Metadata = title, message, metadata
 	return nil
 }
@@ -235,21 +244,63 @@ func TestRogueDHCPAlertsFoldServersIntoOneCappedAlert(t *testing.T) {
 	}
 }
 
-func TestTrackerUpdateRewritesOnlyAnOpenAlert(t *testing.T) {
+func TestTrackerUpsertRewritesTheOpenAlert(t *testing.T) {
 	t.Parallel()
 	store := &memStore{}
 	tr := condition.NewTracker(alerts.RuleDHCPRogueServer, store, store)
-	if err := tr.Update(t.Context(), &alerts.Alert{Source: "eth0", Title: "nobody"}); err != nil {
+	_ = tr.Upsert(t.Context(), &alerts.Alert{Source: "eth0", Title: "one"})
+	if err := tr.Upsert(t.Context(), &alerts.Alert{Source: "eth0", Title: "two", Metadata: "{}"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(store.alerts) != 0 {
-		t.Fatal("update raised an alert")
+	if len(store.alerts) != 1 || store.alerts[0].Title != "two" || store.alerts[0].Metadata != "{}" {
+		t.Fatalf("alerts = %+v, want one, rewritten", store.alerts)
 	}
-	_ = tr.Raise(t.Context(), &alerts.Alert{Source: "eth0", Title: "one"})
-	if err := tr.Update(t.Context(), &alerts.Alert{Source: "eth0", Title: "two", Metadata: "{}"}); err != nil {
+}
+
+// A condition that still holds always ends up with an open alert: a failed
+// raise is retried by the next call, and an alert an operator resolved is
+// replaced rather than silently rewritten.
+func TestTrackerUpsertRecoversFromAFailedRaiseAndAResolvedAlert(t *testing.T) {
+	t.Parallel()
+	store := &memStore{createErr: errors.New("store down")}
+	tr := condition.NewTracker(alerts.RuleDHCPRogueServer, store, store)
+	if err := tr.Upsert(t.Context(), &alerts.Alert{Source: "eth0", Title: "one"}); err == nil {
+		t.Fatal("a failed raise returned no error")
+	}
+	store.createErr = nil
+	if err := tr.Upsert(t.Context(), &alerts.Alert{Source: "eth0", Title: "one"}); err != nil {
 		t.Fatal(err)
 	}
-	if store.alerts[0].Title != "two" || store.alerts[0].Metadata != "{}" {
-		t.Fatalf("alert = %+v, want rewritten", store.alerts[0])
+	if len(store.alerts) != 1 {
+		t.Fatalf("after the store recovered: %d alerts, want the retried one", len(store.alerts))
+	}
+	store.alerts[0].Resolved = true
+	if err := tr.Upsert(t.Context(), &alerts.Alert{Source: "eth0", Title: "two"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.alerts) != 2 || store.alerts[1].Resolved || store.alerts[1].Title != "two" {
+		t.Fatalf("after an operator resolved it: %+v, want a new open alert", store.alerts)
+	}
+}
+
+// A flood of spoofed server identifiers, each with one uncorroborated offer,
+// cannot push a real rogue (corroborated, offering repeatedly) out of the
+// alert's evidence, however they sort by address.
+func TestRogueDHCPEvidenceKeepsTheRealServerAheadOfSpoofs(t *testing.T) {
+	t.Parallel()
+	servers := make([]dhcp.RogueServer, 0, 41)
+	for i := range 40 {
+		servers = append(servers, dhcp.RogueServer{
+			IP: fmt.Sprintf("10.0.0.%d", 1+i), OfferCount: 1, FirstSeen: time.Unix(100, 0),
+		})
+	}
+	servers = append(servers, dhcp.RogueServer{
+		IP: "10.0.0.250", MAC: "02:00:00:00:00:fa", OfferCount: 6, FirstSeen: time.Unix(200, 0), Corroborated: true,
+	})
+	evidence := rogueEvidence(t, condition.RogueDHCPAlert("eth0", servers))
+	if evidence.Total != 41 || len(evidence.Servers) != alerts.MaxRogueEvidenceServers ||
+		evidence.Servers[0].IP != "10.0.0.250" || !evidence.Servers[0].Corroborated || evidence.Servers[0].Offers != 6 {
+		t.Fatalf("evidence leads with %+v (%d of %d), want the corroborated server first",
+			evidence.Servers[0], len(evidence.Servers), evidence.Total)
 	}
 }

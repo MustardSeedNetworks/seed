@@ -331,8 +331,12 @@ func updateDeviceNDPInfo(device *DiscoveredDevice, ndp NDPNeighbor) {
 // run, why. A probe that could not run leaves the duplicates the previous one
 // found in place, since it learned nothing either way.
 type ConflictProbeReport struct {
-	Asked       int
-	Answered    []string
+	Asked    int
+	Answered []string
+	// Saturated lists the addresses more hardware addresses answered for than
+	// the probe keeps: each is reported as a duplicate, and is a likely sign
+	// of ARP spoofing.
+	Saturated   []string
 	Unavailable string
 }
 
@@ -357,6 +361,7 @@ func (d *DeviceDiscovery) LastConflictProbe() ConflictProbeReport {
 	defer d.mu.RUnlock()
 	report := d.conflictProbe
 	report.Answered = slices.Clone(report.Answered)
+	report.Saturated = slices.Clone(report.Saturated)
 	return report
 }
 
@@ -377,7 +382,7 @@ func (d *DeviceDiscovery) probeConflicts(ctx context.Context) {
 
 	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), conflictBudget)
 	defer cancel()
-	answers, err := probeARP(probeCtx, d.opener, iface, targets)
+	heard, err := probeARP(probeCtx, d.opener, iface, targets)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	previous := d.conflictProbe.Unavailable
@@ -390,8 +395,15 @@ func (d *DeviceDiscovery) probeConflicts(ctx context.Context) {
 		}
 		return
 	}
+	answers := answersFrom(heard)
 	d.conflictProbe.Answered = slices.Sorted(maps.Keys(answers))
+	d.conflictProbe.Saturated = saturatedFrom(heard)
 	d.conflicts = conflictsFrom(answers)
+	if len(d.conflictProbe.Saturated) > 0 {
+		logging.GetLogger().WarnContext(ctx, "More devices answered ARP for an address than the duplicate IP "+
+			"probe keeps; this is a likely sign of ARP spoofing", "interface", iface,
+			"addresses", d.conflictProbe.Saturated, "kept_per_address", conflictMaxClaimants)
+	}
 	logging.GetLogger().DebugContext(ctx, "Duplicate IP probe complete",
 		"asked", len(targets), "answered", len(answers), "duplicates", len(d.conflicts))
 }

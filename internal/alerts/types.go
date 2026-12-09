@@ -171,7 +171,10 @@ type DHCPRogueServerEvidence struct {
 }
 
 // MaxRogueEvidenceServers is how many rogue servers a RuleDHCPRogueServer
-// alert lists; Total still counts the rest.
+// alert lists; Total still counts the rest. The listed ones are those with
+// the most evidence of being real: corroborated first, then the most offers,
+// then the longest seen, so spoofed identifiers that each sent one offer
+// cannot push a real rogue out of the list.
 const MaxRogueEvidenceServers = 16
 
 // RogueDHCPServer is one rogue DHCP server as the detector saw it.
@@ -180,6 +183,9 @@ type RogueDHCPServer struct {
 	MAC       string    `json:"mac,omitempty"`
 	Offers    int       `json:"offers"`
 	FirstSeen time.Time `json:"firstSeen"`
+	// Corroborated is true when an offer's server identifier matched the IP
+	// address it was sent from.
+	Corroborated bool `json:"corroborated"`
 }
 
 // InterfaceDownEvidence is the Metadata of a RuleInterfaceDown alert: the one

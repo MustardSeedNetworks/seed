@@ -257,11 +257,12 @@ func (r *AlertRepository) AcknowledgeAll(
 	return result.RowsAffected()
 }
 
-// UpdateContent rewrites an alert's title, message and evidence, for a
-// condition that keeps one alert while what it covers changes.
+// UpdateContent rewrites an open alert's title, message and evidence, for a
+// condition that keeps one alert while what it covers changes. A resolved or
+// missing alert is ErrAlertNotFound: the condition needs a new one.
 func (r *AlertRepository) UpdateContent(ctx context.Context, id int64, title, message, metadata string) error {
 	result, err := r.db.Exec(ctx, `
-		UPDATE alerts SET title = ?, message = ?, metadata_json = ? WHERE id = ?
+		UPDATE alerts SET title = ?, message = ?, metadata_json = ? WHERE id = ? AND resolved = 0
 	`, title, message, metadata, id)
 	if err != nil {
 		return fmt.Errorf("failed to update alert: %w", err)

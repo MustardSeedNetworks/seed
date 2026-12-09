@@ -81,3 +81,19 @@ func TestRogueFollowsAlertOnDetection(t *testing.T) {
 	rd.SetAlertOnDetection(false)
 	events.want(t, "alerting off again", 1, 1)
 }
+
+// An offer whose server identifier is the address it was sent from
+// corroborates the server; a server known only from an identifier does not.
+func TestRogueServerCorroboration(t *testing.T) {
+	t.Parallel()
+	rd := detectorWithKnown(authorizedIP)
+	rd.RogueProcessPacket(decode(t, offerRogue))
+	rd.RecordDetectedServer("192.0.2.200", "02:00:00:00:00:c8")
+	corroborated := map[string]bool{}
+	for _, s := range rd.GetRogueServers() {
+		corroborated[s.IP] = s.Corroborated
+	}
+	if !corroborated[rogueIP] || corroborated["192.0.2.200"] {
+		t.Fatalf("corroborated = %v, want only %s", corroborated, rogueIP)
+	}
+}

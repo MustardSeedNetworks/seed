@@ -5,7 +5,6 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
@@ -101,7 +100,7 @@ func TestCollectARPRepliesKeepsOnlyAddressesTwoDevicesAnswer(t *testing.T) {
 		netip.MustParseAddr("10.0.0.10"): true, netip.MustParseAddr("10.0.0.11"): true,
 	}
 	done := make(chan struct{})
-	result := make(chan map[netip.Addr]map[string]bool, 1)
+	result := make(chan arpReplies, 1)
 	go func() { result <- collectARPReplies(handle, testMAC(0x99), wanted, done) }()
 	<-drained
 	close(done)
@@ -143,12 +142,12 @@ func TestDetectDuplicateIPsFollowsTheLastProbe(t *testing.T) {
 }
 
 // collect runs collectARPReplies over frames until the script is drained.
-func collect(t *testing.T, frames [][]byte, wanted map[netip.Addr]bool) map[netip.Addr]map[string]bool {
+func collect(t *testing.T, frames [][]byte, wanted map[netip.Addr]bool) arpReplies {
 	t.Helper()
 	drained := make(chan struct{})
 	handle := &scriptedHandle{drained: drained, frames: frames}
 	done := make(chan struct{})
-	result := make(chan map[netip.Addr]map[string]bool, 1)
+	result := make(chan arpReplies, 1)
 	go func() { result <- collectARPReplies(handle, testMAC(0x99), wanted, done) }()
 	<-drained
 	close(done)
@@ -174,67 +173,62 @@ func TestARPReplyWithForgedSenderIsDropped(t *testing.T) {
 	if conflicts := conflictsFrom(answersFrom(got)); len(conflicts) != 0 {
 		t.Fatalf("a forged sender made a conflict: %v", conflicts)
 	}
-	if len(got[netip.MustParseAddr("10.0.0.10")]) != 1 {
-		t.Fatalf("claimants = %v, want only the owner", got)
+	if len(got.answered[netip.MustParseAddr("10.0.0.10")]) != 1 {
+		t.Fatalf("claimants = %v, want only the owner", got.answered)
 	}
 }
 
 // However many hardware addresses answer for one address, at most
-// conflictMaxClaimants are kept.
-func TestARPClaimantsPerAddressAreCapped(t *testing.T) {
+// conflictMaxClaimants are kept, the address is still a duplicate, and it is
+// reported saturated.
+func TestARPClaimantsPerAddressAreCappedAndFlagged(t *testing.T) {
 	t.Parallel()
 	var frames [][]byte
 	for i := range conflictMaxClaimants + 6 {
 		frames = append(frames, arpReply(t, "10.0.0.10", testMAC(byte(0x10+i)), testMAC(0x99)))
 	}
 	got := collect(t, frames, wantAddrs("10.0.0.10"))
-	if n := len(got[netip.MustParseAddr("10.0.0.10")]); n != conflictMaxClaimants {
+	if n := len(got.answered[netip.MustParseAddr("10.0.0.10")]); n != conflictMaxClaimants {
 		t.Fatalf("kept %d claimants, want the cap of %d", n, conflictMaxClaimants)
+	}
+	if !slices.Equal(saturatedFrom(got), []string{"10.0.0.10"}) {
+		t.Fatalf("saturated = %v, want 10.0.0.10", saturatedFrom(got))
+	}
+	if len(conflictsFrom(answersFrom(got))) != 1 {
+		t.Fatal("a saturated address is not reported as a duplicate")
 	}
 }
 
 // The probe holds at most conflictMaxAddresses answered addresses.
 func TestARPAnsweredAddressesAreCapped(t *testing.T) {
 	t.Parallel()
-	answered := make(map[netip.Addr]map[string]bool)
+	heard := arpReplies{answered: map[netip.Addr]map[string]bool{}, saturated: map[netip.Addr]bool{}}
 	base := netip.MustParseAddr("10.0.0.0")
 	addr := base
 	for range conflictMaxAddresses + 10 {
 		addr = addr.Next()
-		recordClaimant(answered, addr, "02:00:00:00:00:10")
+		heard.record(addr, "02:00:00:00:00:10")
 	}
-	if len(answered) != conflictMaxAddresses {
-		t.Fatalf("held %d addresses, want the cap of %d", len(answered), conflictMaxAddresses)
+	if len(heard.answered) != conflictMaxAddresses {
+		t.Fatalf("held %d addresses, want the cap of %d", len(heard.answered), conflictMaxAddresses)
 	}
-	recordClaimant(answered, base.Next(), "02:00:00:00:00:20")
-	if len(answered[base.Next()]) != 2 {
+	heard.record(base.Next(), "02:00:00:00:00:20")
+	if len(heard.answered[base.Next()]) != 2 {
 		t.Fatal("an address already held stopped taking claimants at the address cap")
 	}
 }
 
-// The probe stops reading after conflictMaxReplies replies, so a flood cannot
-// keep it busy or growing: the reply after the cap, from a second claimant,
-// is never read.
-func TestARPRepliesPerProbeAreCapped(t *testing.T) {
+// A flood of replies does not end the probe: it reads until its window
+// closes, so a second claimant behind thousands of repeats is still heard.
+func TestARPFloodDoesNotEndTheProbeEarly(t *testing.T) {
 	t.Parallel()
-	frames := make([][]byte, 0, conflictMaxReplies+1)
-	for range conflictMaxReplies {
+	frames := make([][]byte, 0, 5001)
+	for range 5000 {
 		frames = append(frames, arpReply(t, "10.0.0.10", testMAC(0x10), testMAC(0x99)))
 	}
 	frames = append(frames, arpReply(t, "10.0.0.10", testMAC(0x20), testMAC(0x99)))
-	drained := make(chan struct{})
-	handle := &scriptedHandle{drained: drained, frames: frames}
-	done := make(chan struct{})
-	result := make(chan map[netip.Addr]map[string]bool, 1)
-	go func() { result <- collectARPReplies(handle, testMAC(0x99), wantAddrs("10.0.0.10"), done) }()
-	select {
-	case <-drained:
-		t.Fatal("the probe read every reply; the cap did not stop it")
-	case <-time.After(time.Second):
-	}
-	close(done)
-	got := <-result
-	if len(handle.frames) != 1 || len(got[netip.MustParseAddr("10.0.0.10")]) != 1 {
-		t.Fatalf("left %d frames unread and kept %v; want the last reply unread", len(handle.frames), got)
+	got := collect(t, frames, wantAddrs("10.0.0.10"))
+	if conflicts := conflictsFrom(answersFrom(got)); len(conflicts["10.0.0.10"]) != 2 {
+		t.Fatalf("conflicts = %v, want the claimant behind the flood heard", conflicts)
 	}
 }

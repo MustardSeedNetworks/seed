@@ -36,14 +36,14 @@ const (
 	// It is its own, because a sweep often runs to its deadline (seed#3540)
 	// and would leave the probe no time to listen.
 	conflictBudget = 5 * time.Second
-	// The probe records what unauthenticated replies tell it, so everything it
-	// keeps is bounded: at most conflictMaxAddresses neighbours asked and
-	// answered, conflictMaxClaimants hardware addresses per address, and
-	// conflictMaxReplies replies read per probe. Four claimants already prove
-	// a duplicate; a flood of forged replies cannot grow past these.
+	// The probe records what unauthenticated replies tell it, so what it keeps
+	// is bounded: at most conflictMaxAddresses neighbours asked and answered
+	// and conflictMaxClaimants hardware addresses per address. It reads every
+	// reply until its window closes, so a flood cannot end it early and leave
+	// it reporting clean; a claimant past the cap is not kept, and the address
+	// is reported saturated, which is itself a sign of ARP spoofing.
 	conflictMaxAddresses = 1024
 	conflictMaxClaimants = 4
-	conflictMaxReplies   = 4096
 	// conflictClaimants is how many hardware addresses answering for one
 	// address make it a duplicate.
 	conflictClaimants = 2
@@ -56,33 +56,34 @@ const (
 var errNoProbeSource = errors.New("no Ethernet address and IPv4 address to send ARP from")
 
 // probeARP asks each of targets once by broadcast ARP on iface and returns
-// every address that answered with the hardware addresses that did, sorted and
-// normalized as the neighbour table's are.
+// what it heard: every address that answered with the hardware addresses that
+// did, sorted and normalized as the neighbour table's are, and the addresses
+// that saturated the claimant cap.
 func probeARP(
 	ctx context.Context, opener capture.Opener, iface string, targets []netip.Addr,
-) (map[string][]string, error) {
+) (arpReplies, error) {
 	if len(targets) == 0 {
-		return map[string][]string{}, nil
+		return arpReplies{answered: map[netip.Addr]map[string]bool{}, saturated: map[netip.Addr]bool{}}, nil
 	}
 	targets = targets[:min(len(targets), conflictMaxAddresses)]
 	mac, source, err := probeSource(iface)
 	if err != nil {
-		return nil, err
+		return arpReplies{}, err
 	}
 	handle, err := opener.OpenLive(iface, conflictSnaplen, false, conflictReadTimeout)
 	if err != nil {
-		return nil, fmt.Errorf("open %s for ARP: %w", iface, err)
+		return arpReplies{}, fmt.Errorf("open %s for ARP: %w", iface, err)
 	}
 	defer handle.Close()
 	if err = handle.SetBPFFilter("arp"); err != nil {
-		return nil, fmt.Errorf("ARP filter on %s: %w", iface, err)
+		return arpReplies{}, fmt.Errorf("ARP filter on %s: %w", iface, err)
 	}
 
 	wanted := make(map[netip.Addr]bool, len(targets))
 	for _, target := range targets {
 		wanted[target] = true
 	}
-	replies := make(chan map[netip.Addr]map[string]bool, 1)
+	replies := make(chan arpReplies, 1)
 	done := make(chan struct{})
 	go func() { replies <- collectARPReplies(handle, mac, wanted, done) }()
 
@@ -94,7 +95,7 @@ func probeARP(
 		if frameErr != nil {
 			close(done)
 			<-replies
-			return nil, fmt.Errorf("send ARP request for %s on %s: %w", target, iface, frameErr)
+			return arpReplies{}, fmt.Errorf("send ARP request for %s on %s: %w", target, iface, frameErr)
 		}
 	}
 	select {
@@ -102,25 +103,31 @@ func probeARP(
 	case <-ctx.Done():
 	}
 	close(done)
-	answered := <-replies
+	heard := <-replies
 	if err = ctx.Err(); err != nil {
-		return nil, fmt.Errorf("ARP probe on %s cut short: %w", iface, err)
+		return arpReplies{}, fmt.Errorf("ARP probe on %s cut short: %w", iface, err)
 	}
-	return answersFrom(answered), nil
+	return heard, nil
 }
 
-// collectARPReplies reads ARP replies addressed to mac until done closes and
-// returns, for each wanted address, the hardware addresses that answered,
-// within the probe's caps. It stops reading once it has read
-// conflictMaxReplies replies.
+// arpReplies is what one probe heard: for each wanted address, the hardware
+// addresses that answered for it, and the addresses more claimants answered
+// for than the probe keeps.
+type arpReplies struct {
+	answered  map[netip.Addr]map[string]bool
+	saturated map[netip.Addr]bool
+}
+
+// collectARPReplies reads every ARP reply addressed to mac until done closes,
+// keeping each wanted address's claimants within the probe's caps.
 func collectARPReplies(
 	handle capture.Handle, mac net.HardwareAddr, wanted map[netip.Addr]bool, done <-chan struct{},
-) map[netip.Addr]map[string]bool {
-	answered := make(map[netip.Addr]map[string]bool)
-	for replies := 0; replies < conflictMaxReplies; {
+) arpReplies {
+	heard := arpReplies{answered: make(map[netip.Addr]map[string]bool), saturated: make(map[netip.Addr]bool)}
+	for {
 		select {
 		case <-done:
-			return answered
+			return heard
 		default:
 		}
 		data, _, err := handle.ReadPacketData()
@@ -128,44 +135,56 @@ func collectARPReplies(
 			continue
 		}
 		if err != nil {
-			return answered
+			return heard
 		}
 		addr, from, ok := arpReplyTo(data, mac)
 		if !ok || !wanted[addr] {
 			continue
 		}
-		replies++
-		recordClaimant(answered, addr, normalizeMac(from.String()))
+		heard.record(addr, normalizeMac(from.String()))
 	}
-	<-done
-	return answered
 }
 
-// recordClaimant adds mac to the hardware addresses that answered for addr,
-// unless addr already has conflictMaxClaimants of them or the probe already
-// holds conflictMaxAddresses addresses.
-func recordClaimant(answered map[netip.Addr]map[string]bool, addr netip.Addr, mac string) {
-	claimants, known := answered[addr]
+// record adds mac to the claimants of addr. A new claimant past
+// conflictMaxClaimants is not kept and marks addr saturated; an address past
+// conflictMaxAddresses is not kept at all.
+func (h arpReplies) record(addr netip.Addr, mac string) {
+	claimants, known := h.answered[addr]
 	if !known {
-		if len(answered) >= conflictMaxAddresses {
+		if len(h.answered) >= conflictMaxAddresses {
 			return
 		}
 		claimants = make(map[string]bool)
-		answered[addr] = claimants
+		h.answered[addr] = claimants
 	}
-	if len(claimants) < conflictMaxClaimants {
+	switch {
+	case claimants[mac]:
+	case len(claimants) < conflictMaxClaimants:
 		claimants[mac] = true
+	default:
+		h.saturated[addr] = true
 	}
 }
 
 // answersFrom lists, for each address that answered, its hardware addresses
 // sorted.
-func answersFrom(answered map[netip.Addr]map[string]bool) map[string][]string {
-	answers := make(map[string][]string, len(answered))
-	for addr, macs := range answered {
+func answersFrom(heard arpReplies) map[string][]string {
+	answers := make(map[string][]string, len(heard.answered))
+	for addr, macs := range heard.answered {
 		answers[addr.String()] = slices.Sorted(maps.Keys(macs))
 	}
 	return answers
+}
+
+// saturatedFrom lists the addresses more claimants answered for than the
+// probe keeps, sorted.
+func saturatedFrom(heard arpReplies) []string {
+	out := make([]string, 0, len(heard.saturated))
+	for addr := range heard.saturated {
+		out = append(out, addr.String())
+	}
+	slices.Sort(out)
+	return out
 }
 
 // conflictsFrom keeps the addresses more than one hardware address answered.
