@@ -31,7 +31,9 @@
 # port, NIAC also cuts the power on one for 45 seconds from the same moment:
 # seed must raise poe.power_lost for it (and iface.down, since the powered
 # device loses its link), then read the port delivering power again, and raise
-# nothing more, once NIAC restores it.
+# nothing more, once NIAC restores it. Each of the pack's own findings whose
+# anomaly raises an alert must raise exactly one, through the anomaly-to-alert
+# bridge.
 #
 # After the packs, the device-fault leg (niac plan P2-4) runs NIAC's built-in
 # resource-pressure scenario the same way, its timeline replaced by two phases
@@ -41,6 +43,9 @@
 # TestNIACResourceFaults polls both servers before, during and after that
 # phase: seed must raise storage.high and storage.critical for those faults and
 # nothing else, and read every value back at its baseline once the phase ends.
+# Through the anomaly-to-alert bridge, the CPU, FCS and utilization anomalies
+# must each raise one alert that resolves once the phase ends, and the restart
+# must raise its own.
 #
 # Last, the probe-fault leg (scripts/snmp-acceptance-niac-probe.sh) checks
 # seed's DHCP, DNS, HTTP and gateway tests against NIAC's probe-type faults.
@@ -450,7 +455,7 @@ EOF
     result=FAIL
     failed="$failed $pack"
   fi
-  grep -E 'found|findings|manifest promises|collect failed|topology|alerts|baseline done|PoE|clear:' "$run_dir/$pack.acceptance.log" | sed 's/^ *//' || true
+  grep -E 'found|findings|manifest promises|collect failed|topology|alerts|bridged|baseline done|PoE|clear:' "$run_dir/$pack.acceptance.log" | sed 's/^ *//' || true
   printf '%s: %s in %ss\n' "$pack" "$result" "$(($(date +%s) - pack_started))"
   stop_pack
 done
@@ -580,7 +585,7 @@ else
   result=FAIL
   failed="$failed resource-pressure"
 fi
-grep -E 'baseline|faulted|clearing|cleared|rebooted|raised|detected|findings|collect failed|clear:|alerts:|anomalies:' \
+grep -E 'baseline|faulted|clearing|cleared|rebooted|raised|detected|bridged|findings|collect failed|clear:|alerts:|anomalies:' \
   "$run_dir/resource-pressure.acceptance.log" | sed 's/^ *//' || true
 printf 'resource-pressure: %s in %ss\n' "$result" "$(($(date +%s) - leg_started))"
 stop_pack
