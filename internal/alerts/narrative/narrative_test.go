@@ -251,6 +251,26 @@ func TestExplainStorage(t *testing.T) {
 	}
 }
 
+func TestExplainMemory(t *testing.T) {
+	a := &alerts.Alert{
+		ID: 1, Rule: alerts.RuleStorageHigh, Source: "tgt-9", CreatedAt: base(),
+		Metadata: evidence(t, alerts.StorageEvidence{
+			Index: 10, Description: "Physical memory", Memory: true,
+			SizeBytes: 1000, UsedBytes: 900, UsedPercent: 90,
+		}),
+	}
+	n, ok := narrative.Explain(narrative.Cluster{Cause: a, Device: "app1"})
+	if !ok {
+		t.Fatal("Explain = false")
+	}
+	if n.Summary.Key != "api.narrative.memory.summary" || n.NextCheck.Key != "api.narrative.memory.next" {
+		t.Errorf("keys = %q, %q, want the memory narrative", n.Summary.Key, n.NextCheck.Key)
+	}
+	assertData(t, "memory summary", n.Summary.Data, map[string]any{
+		"memory": "Physical memory", "device": "app1", "percent": "90.0",
+	})
+}
+
 func TestExplainDeclines(t *testing.T) {
 	cause := int64(9)
 	tests := []struct {

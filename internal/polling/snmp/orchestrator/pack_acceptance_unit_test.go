@@ -318,7 +318,10 @@ func TestResourceAlertFindings(t *testing.T) {
 			Metadata: fmt.Sprintf(`{"index":%d}`, index),
 		}
 	}
-	memory := storage(alerts.RuleStorageHigh, "app01", 10)
+	memory := &alerts.Alert{
+		Rule: alerts.RuleStorageHigh, Source: "app01", Title: "Memory 10 on app01",
+		Metadata: `{"index":10,"memory":true}`,
+	}
 	disk := storage(alerts.RuleStorageCritical, "app01", 20)
 	noMemory := "alerts: no storage.high for app01 hrStorage 10, which NIAC faulted with memory_percent"
 	noDisk := "alerts: no storage.critical for app01 hrStorage 20, which NIAC faulted with disk_percent"
@@ -328,6 +331,14 @@ func TestResourceAlertFindings(t *testing.T) {
 		want   []string
 	}{
 		{name: "each fault once", raised: []*alerts.Alert{memory, disk}},
+		{
+			name:   "memory worded as a filesystem",
+			raised: []*alerts.Alert{storage(alerts.RuleStorageHigh, "app01", 10), disk},
+			want: []string{
+				`alerts: storage.high on app01 ("Filesystem 10 on app01"), which the faults do not explain`,
+				noMemory,
+			},
+		},
 		{name: "nothing raised", want: []string{noMemory, noDisk}},
 		{
 			name:   "the disk only reaches high",

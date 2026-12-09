@@ -151,13 +151,18 @@ func (p *ObservationPipeline) evaluateBGP(
 type hostResObsPayload struct {
 	Storage []struct {
 		Index       uint32 `json:"Index"`
+		TypeOID     string `json:"TypeOID"`
 		Description string `json:"Description"`
 		SizeBytes   uint64 `json:"SizeBytes"`
 		UsedBytes   uint64 `json:"UsedBytes"`
 	} `json:"Storage"`
 }
 
-// evaluateHostResources fires when a filesystem crosses 85% (warning)
+// hrStorageRAM is HOST-RESOURCES-MIB hrStorageRam, the type of a row that
+// reports memory in use rather than a filesystem.
+const hrStorageRAM = "1.3.6.1.2.1.25.2.1.2"
+
+// evaluateHostResources fires when an hrStorage row crosses 85% (warning)
 // or 95% (critical). The delta state tracks the last-seen %, so we
 // fire only on the upward crossing (not every poll while above the
 // threshold).
@@ -177,8 +182,14 @@ func (p *ObservationPipeline) evaluateHostResources(
 		key := fmt.Sprintf("storage/%s/%d", obs.TargetID, st.Index)
 		prev := p.lookupStorage(key)
 		p.recordStorage(key, pct)
+		// A RAM row is memory in use, not a filesystem filling (seed#4039).
+		memory := st.TypeOID == hrStorageRAM
+		noun := "Filesystem"
+		if memory {
+			noun = "Memory"
+		}
 		evidence := evidenceJSON(alerts.StorageEvidence{
-			Index: st.Index, Description: st.Description,
+			Index: st.Index, Description: st.Description, Memory: memory,
 			SizeBytes: st.SizeBytes, UsedBytes: st.UsedBytes, UsedPercent: pct,
 		})
 
@@ -188,7 +199,7 @@ func (p *ObservationPipeline) evaluateHostResources(
 			alert := &alerts.Alert{
 				Type:     alerts.TypeSystem,
 				Severity: alerts.SeverityCritical,
-				Title:    fmt.Sprintf("Filesystem %s critical on %s", st.Description, obs.TargetID),
+				Title:    fmt.Sprintf("%s %s critical on %s", noun, st.Description, obs.TargetID),
 				Message:  fmt.Sprintf("Usage crossed %.0f%%: %.1f%% of %d bytes", storageFullPct, pct, st.SizeBytes),
 				Source:   obs.TargetID,
 				Metadata: evidence,
@@ -200,7 +211,7 @@ func (p *ObservationPipeline) evaluateHostResources(
 			alert := &alerts.Alert{
 				Type:     alerts.TypeSystem,
 				Severity: alerts.SeverityWarning,
-				Title:    fmt.Sprintf("Filesystem %s high on %s", st.Description, obs.TargetID),
+				Title:    fmt.Sprintf("%s %s high on %s", noun, st.Description, obs.TargetID),
 				Message:  fmt.Sprintf("Usage crossed %.0f%%: %.1f%% of %d bytes", storageHighPct, pct, st.SizeBytes),
 				Source:   obs.TargetID,
 				Metadata: evidence,
