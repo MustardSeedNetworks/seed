@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/gateway"
+	"github.com/MustardSeedNetworks/seed/internal/testutil"
 )
 
 // seed#3251: every link has its own fe80::/10, so a link-local gateway names a
@@ -42,6 +43,7 @@ func TestTesterPingsAnIPv6Gateway(t *testing.T) {
 	tester.SetGateway("::1")
 
 	if result := tester.Ping(); !result.Success {
+		testutil.SkipIfHostDropsLoopbackICMPv6(t)
 		t.Fatalf("Ping(::1) failed: %s", result.Error)
 	}
 }

@@ -96,6 +96,7 @@ func TestICMPv6PingerReachesLoopback(t *testing.T) {
 		t.Fatalf("Ping(::1): %v (privileged=%v)", res.Error, p.Privileged())
 	}
 	if !res.Reachable {
+		testutil.SkipIfHostDropsLoopbackICMPv6(t)
 		t.Fatalf("::1 unreachable (privileged=%v): the echo was sent but the reply never matched", p.Privileged())
 	}
 }

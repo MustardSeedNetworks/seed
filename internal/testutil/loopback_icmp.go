@@ -17,9 +17,10 @@ import (
 // (macOS) and "(100% loss)" (Windows).
 var totalLoss = regexp.MustCompile(`100(\.0)?% (packet )?loss`)
 
-// pingDeadline bounds the system ping: one echo with a two-second wait, plus
-// process start-up.
-const pingDeadline = 10 * time.Second
+// pingDeadline bounds the system ping: one echo and its wait, plus process
+// start-up. macOS ping6 has no reply timeout and waits 10 s for the last
+// echo, so the bound is above that.
+const pingDeadline = 20 * time.Second
 
 // SkipIfHostDropsLoopbackICMP skips the test when the operating system's own
 // ping sends an echo to 127.0.0.1 and gets no reply. A host firewall can drop
@@ -31,10 +32,6 @@ const pingDeadline = 10 * time.Second
 // then the failure belongs to Seed, not to the host.
 func SkipIfHostDropsLoopbackICMP(t *testing.T) {
 	t.Helper()
-
-	ctx, cancel := context.WithTimeout(context.Background(), pingDeadline)
-	defer cancel()
-
 	var args []string
 	switch runtime.GOOS {
 	case "windows":
@@ -44,8 +41,31 @@ func SkipIfHostDropsLoopbackICMP(t *testing.T) {
 	default:
 		args = []string{"-c", "1", "-W", "2", "127.0.0.1"}
 	}
-	out, err := procrun.CombinedOutput(exec.CommandContext(ctx, "ping", args...))
+	skipIfPingGetsNoReply(t, "ping", args...)
+}
+
+// SkipIfHostDropsLoopbackICMPv6 is SkipIfHostDropsLoopbackICMP for ::1. The
+// same macOS firewall drops loopback ICMPv6 too.
+func SkipIfHostDropsLoopbackICMPv6(t *testing.T) {
+	t.Helper()
+	name, args := "ping", []string{"-6", "-c", "1", "-W", "2", "::1"}
+	switch runtime.GOOS {
+	case "windows":
+		args = []string{"-6", "-n", "1", "-w", "2000", "::1"}
+	case "darwin":
+		// macOS ping is IPv4 only; ping6 sends one echo and gives up after 10 s.
+		name, args = "ping6", []string{"-c", "1", "::1"}
+	}
+	skipIfPingGetsNoReply(t, name, args...)
+}
+
+func skipIfPingGetsNoReply(t *testing.T, name string, args ...string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), pingDeadline)
+	defer cancel()
+	target := args[len(args)-1]
+	out, err := procrun.CombinedOutput(exec.CommandContext(ctx, name, args...))
 	if exitErr := (*exec.ExitError)(nil); errors.As(err, &exitErr) && totalLoss.Match(out) {
-		t.Skipf("loopback ICMP dropped by host firewall: the system ping got no reply from 127.0.0.1\n%s", out)
+		t.Skipf("loopback ICMP dropped by host firewall: the system %s got no reply from %s\n%s", name, target, out)
 	}
 }
