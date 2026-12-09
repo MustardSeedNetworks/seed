@@ -13,14 +13,10 @@ docs/security/AUTH_AUDIT_2026-05-19.md | dated security audit retained as immuta
 internal/discovery/resolve/oui.txt | IEEE vendor registry names are not Seed-authored copy
 
 # Developer instructions, tests, generated locks, and tool configuration.
-AGENTS.md | developer-only agent instructions
-**/AGENTS.md | developer-only agent instructions
 .gitignore | developer-tool path rules
 .markdownlint-cli2.jsonc | developer-tool path rules
 .markdownlintignore | developer-tool path rules
-codecov.yml | developer-tool path rules
 scripts/i18n/banned-vocab.txt | policy term source
-scripts/test-check-banned-vocabulary.py | checker fixture self-tests
 **/*_test.go | developer test fixtures and protocol terminology
 ui/**/*.test.ts | developer test fixtures
 ui/**/*.test.tsx | developer test fixtures
