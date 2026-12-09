@@ -5,20 +5,9 @@
  * after Go DTO changes). The schema source of truth lives at
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
-export interface SpeedtestStatusResponse {
-  running: boolean;
-  phase: string;
+export interface SpeedtestProgressResponse {
+  phase: 'idle' | 'finding_server' | 'testing_latency' | 'testing_download' | 'testing_upload' | 'complete';
   progress: number;
-  last?: SpeedtestResponse;
-}
-export interface SpeedtestResponse {
   download: number;
   upload: number;
-  latency: number;
-  server: string;
-  location: string;
-  host: string;
-  distance: number;
-  timestamp: string;
-  testDuration: number;
 }

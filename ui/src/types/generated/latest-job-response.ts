@@ -5,7 +5,17 @@
  * after Go DTO changes). The schema source of truth lives at
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
-export interface SpeedtestStartResponse {
-  status: 'started';
-  message: string;
+export interface LatestJobResponse {
+  job: JobResponse;
+}
+export interface JobResponse {
+  id: string;
+  kind: string;
+  state: string;
+  progress: number;
+  result?: unknown;
+  detail?: unknown;
+  error?: string;
+  errorCode?: string;
+  errorHint?: string;
 }

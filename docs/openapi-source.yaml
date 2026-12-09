@@ -676,6 +676,14 @@ operations:
           text/event-stream:
             schema:
               type: string
+  GET /api/v1/jobs/latest:
+    responses:
+      "200":
+        description: The most recent succeeded job of the kind query parameter (speedtest or iperf), or a null job when the kind has never finished one. Readable by any signed-in user, so the Performance card can show a viewer the last result. Any other kind is a 400.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LatestJobResponse'
   GET /api/v1/jobs/{jobId}:
     responses:
       "200":
@@ -2332,29 +2340,7 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusMessageResponse'
-  POST /api/v1/telemetry/iperf/client:
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/IperfClientRequest'
-    responses:
-      "200":
-        description: The test started in the background; poll /api/v1/telemetry/iperf/client/status for progress and the result.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StatusMessageResponse'
-  GET /api/v1/telemetry/iperf/client/status:
-    responses:
-      "200":
-        description: The running or last iperf client test.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/IperfClientStatusResponse'
-  GET /api/v1/telemetry/iperf/info:
+  GET /api/v1/iperf/info:
     responses:
       "200":
         description: The local iperf3 installation.
@@ -2362,7 +2348,7 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/IperfInfoResponse'
-  POST /api/v1/telemetry/iperf/server:
+  POST /api/v1/iperf/server:
     requestBody:
       required: true
       content:
@@ -2371,12 +2357,12 @@ operations:
             $ref: '#/components/schemas/IperfServerRequest'
     responses:
       "200":
-        description: The listener state after the start or stop, the same body /api/v1/telemetry/iperf/server/status serves.
+        description: The listener state after the start or stop, the same body /api/v1/iperf/server/status serves.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/ServerStatus'
-  GET /api/v1/telemetry/iperf/server/status:
+  GET /api/v1/iperf/server/status:
     responses:
       "200":
         description: Whether the local iperf3 server is running, and on which port.
@@ -2384,7 +2370,7 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/ServerStatus'
-  GET /api/v1/telemetry/iperf/suggestions:
+  GET /api/v1/iperf/suggestions:
     responses:
       "200":
         description: Discovered hosts that accept a TCP connection on the iperf3 port, with the connect latency.
@@ -2494,22 +2480,6 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusMessageResponse'
-  POST /api/v1/telemetry/speedtest:
-    responses:
-      "200":
-        description: A background speed test was started.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SpeedtestStartResponse'
-  GET /api/v1/telemetry/speedtest/status:
-    responses:
-      "200":
-        description: The running or last speed test.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SpeedtestStatusResponse'
   GET /api/v1/telemetry/vlan:
     responses:
       "200":

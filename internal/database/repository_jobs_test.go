@@ -334,3 +334,39 @@ func mustSave(ctx context.Context, t *testing.T, repo *database.JobRepository, r
 		t.Fatalf("save %s: %v", rec.ID, err)
 	}
 }
+
+// The latest succeeded job of a kind is the newest by completion, among jobs
+// the caller may see: its own and those no client owns.
+func TestJobsLatestSucceeded(t *testing.T) {
+	repo, ctx := setupJobsTest(t)
+
+	base := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	save := func(id, kind, client, state, result string, done time.Time) {
+		t.Helper()
+		if err := repo.Save(ctx, &database.JobRecord{
+			ID: id, Kind: kind, ClientID: client, State: state, ResultJSON: result,
+			CreatedAt: base, UpdatedAt: done, CompletedAt: done,
+		}); err != nil {
+			t.Fatalf("save %s: %v", id, err)
+		}
+	}
+	save("old", "speedtest", "", "succeeded", `{"n":1}`, base.Add(time.Minute))
+	save("new", "speedtest", "", "succeeded", `{"n":2}`, base.Add(2*time.Minute))
+	save("failed", "speedtest", "", "failed", "", base.Add(3*time.Minute))
+	save("theirs", "speedtest", "b", "succeeded", `{"n":3}`, base.Add(4*time.Minute))
+	save("iperf", "iperf", "", "succeeded", `{"n":4}`, base.Add(5*time.Minute))
+
+	got, err := repo.LatestSucceeded(ctx, "speedtest", "a")
+	if err != nil {
+		t.Fatalf("latest: %v", err)
+	}
+	if got.ID != "new" {
+		t.Fatalf("latest = %s, want new", got.ID)
+	}
+	if got, err = repo.LatestSucceeded(ctx, "speedtest", "b"); err != nil || got.ID != "theirs" {
+		t.Fatalf("latest for b = %v, %v; want theirs", got, err)
+	}
+	if _, err = repo.LatestSucceeded(ctx, "path-mtu", "a"); !errors.Is(err, database.ErrJobNotFound) {
+		t.Fatalf("a kind that never ran: err = %v, want ErrJobNotFound", err)
+	}
+}

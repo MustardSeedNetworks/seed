@@ -21,7 +21,7 @@ func TestIperfInfoOnTheTestServerStartsNoProcess(t *testing.T) {
 	defer server.Close()
 
 	w := httptest.NewRecorder()
-	server.Mux().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/telemetry/iperf/info", nil))
+	server.Mux().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/iperf/info", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
 	}

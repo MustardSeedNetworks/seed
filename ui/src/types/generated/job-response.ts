@@ -11,6 +11,7 @@ export interface JobResponse {
   state: string;
   progress: number;
   result?: unknown;
+  detail?: unknown;
   error?: string;
   errorCode?: string;
   errorHint?: string;

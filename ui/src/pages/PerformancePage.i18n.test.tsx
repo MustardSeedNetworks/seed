@@ -42,6 +42,8 @@ vi.mock('../contexts/useSettings', () => ({
 }));
 
 vi.mock('../hooks/useIperfServerSync', () => ({ useIperfServerSync: () => undefined }));
+// The performance tests run as jobs; their stream is not under test here.
+vi.mock('../hooks/useJobEvents', () => ({ useJobEvents: () => ({ status: 'closed' }) }));
 
 // The DSCP check gates its form on the licence and the role and runs as a
 // job; DscpCheckCard.test.tsx covers those. Here it only has to render copy.

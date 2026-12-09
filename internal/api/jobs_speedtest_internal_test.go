@@ -18,10 +18,13 @@ type fakeSpeedTester struct {
 	err      error
 	progress float64
 	release  chan struct{} // if non-nil, RunTest blocks until closed or ctx is done
+	busy     bool          // another run already holds the tester
+	phase    string
+	download float64
 }
 
 func (f *fakeSpeedTester) GetStatus() speedtest.Status {
-	return speedtest.Status{Running: true, Progress: f.progress}
+	return speedtest.Status{Running: f.busy, Progress: f.progress, Phase: f.phase, CurrentDownload: f.download}
 }
 
 func (f *fakeSpeedTester) RunTest(ctx context.Context) (*speedtest.Result, error) {
@@ -49,7 +52,7 @@ func TestSpeedtestKindRunsToSuccess(t *testing.T) {
 		progress: 100,
 	}
 	handler := newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest)
-	if err := runner.Register(speedtestJobKind, handler); err != nil {
+	if err := runner.RegisterDetailed(speedtestJobKind, handler); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -81,14 +84,26 @@ func TestSpeedtestKindReportsProgress(t *testing.T) {
 	_, runner := newJobsTestServer(t, jobs.Config{})
 	release := make(chan struct{})
 	defer close(release)
-	fake := &fakeSpeedTester{result: &speedtest.Result{}, progress: 50, release: release}
-	_ = runner.Register(speedtestJobKind, newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest))
+	fake := &fakeSpeedTester{
+		result: &speedtest.Result{}, progress: 50, release: release,
+		phase: "testing_download", download: 412.5,
+	}
+	_ = runner.RegisterDetailed(
+		speedtestJobKind,
+		newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest),
+	)
 
 	id, _ := runner.Submit(speedtestJobKind, nil)
-	// The handler samples the tester's phase progress (50/100) onto the job.
+	// The handler samples the tester's progress (50/100) onto the job, and its
+	// phase and live rate as the job's detail, for the card's gauges.
 	waitFor(t, "progress sampled to 0.5", func() bool {
 		j, ok := runner.Get(id)
 		return ok && j.Progress == 0.5
+	})
+	waitFor(t, "detail sampled", func() bool {
+		j, _ := runner.Get(id)
+		d, ok := j.Detail.(SpeedtestProgressResponse)
+		return ok && d.Phase == "testing_download" && d.Download == 412.5
 	})
 }
 
@@ -98,7 +113,10 @@ func TestSpeedtestKindCancellation(t *testing.T) {
 	_, runner := newJobsTestServer(t, jobs.Config{})
 	// release is never closed: RunTest blocks until the job context is cancelled.
 	fake := &fakeSpeedTester{release: make(chan struct{})}
-	_ = runner.Register(speedtestJobKind, newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest))
+	_ = runner.RegisterDetailed(
+		speedtestJobKind,
+		newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest),
+	)
 
 	id, _ := runner.Submit(speedtestJobKind, nil)
 	waitFor(t, "job running", func() bool {
@@ -120,7 +138,10 @@ func TestSpeedtestKindFailure(t *testing.T) {
 
 	_, runner := newJobsTestServer(t, jobs.Config{})
 	fake := &fakeSpeedTester{err: errors.New("network down")}
-	_ = runner.Register(speedtestJobKind, newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest))
+	_ = runner.RegisterDetailed(
+		speedtestJobKind,
+		newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest),
+	)
 
 	id, _ := runner.Submit(speedtestJobKind, nil)
 	waitFor(t, "job failed", func() bool {
@@ -190,5 +211,30 @@ func TestSpeedtestKindKeepsResult(t *testing.T) {
 	}
 	if download != 200 || upload != 40 || server != "s1" {
 		t.Fatalf("row = %v/%v/%q, want 200/40/\"s1\"", download, upload, server)
+	}
+}
+
+// The kind runs on the server's one tester, so a second run while one is in
+// progress is refused as a conflict the operator can act on, not attempted.
+func TestSpeedtestKindRefusesASecondRun(t *testing.T) {
+	t.Parallel()
+
+	_, runner := newJobsTestServer(t, jobs.Config{})
+	fake := &fakeSpeedTester{busy: true}
+	if err := runner.RegisterDetailed(speedtestJobKind,
+		newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest)); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	id, err := runner.Submit(speedtestJobKind, nil)
+	if err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	waitFor(t, "job failed", func() bool {
+		j, ok := runner.Get(id)
+		return ok && j.State == jobs.StateFailed
+	})
+	j, _ := runner.Get(id)
+	if j.ErrCode != "conflict" || j.ErrHint == "" {
+		t.Fatalf("failure = %q/%q/%q, want a conflict with a next step", j.ErrCode, j.Err, j.ErrHint)
 	}
 }

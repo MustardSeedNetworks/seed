@@ -1,7 +1,7 @@
 /**
  * useIperfServerSync reports the listener's state from the start/stop answer.
  *
- * POST /api/v1/telemetry/iperf/server answers the listener's resulting
+ * POST /api/v1/iperf/server answers the listener's resulting
  * ServerStatus, so the hook hands that to onStatus instead of reading
  * /server/status a second time.
  */
@@ -43,7 +43,7 @@ describe('useIperfServerSync', () => {
     await waitFor(() => {
       expect(onStatus).toHaveBeenCalledWith(started);
     });
-    expect(mockPost).toHaveBeenCalledWith('/api/v1/telemetry/iperf/server', {
+    expect(mockPost).toHaveBeenCalledWith('/api/v1/iperf/server', {
       action: 'start',
       port: 5202,
     });

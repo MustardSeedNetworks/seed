@@ -58,6 +58,19 @@ func (s *fakeStore) MarkInterrupted(_ context.Context) (int, error) {
 	return n, nil
 }
 
+// LatestSucceeded answers with the store's only succeeded job of kind: the
+// tests that ask hold at most one.
+func (s *fakeStore) LatestSucceeded(_ context.Context, kind, _ string) (jobs.Job, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, j := range s.jobs {
+		if j.Kind == kind && j.State == jobs.StateSucceeded {
+			return j, true, nil
+		}
+	}
+	return jobs.Job{}, false, nil
+}
+
 func (s *fakeStore) snapshot(id string) (jobs.Job, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

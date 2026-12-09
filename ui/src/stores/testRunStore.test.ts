@@ -9,7 +9,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useTestRunStore } from './testRunStore';
+import { reportSkippedWhenAwaited, useTestRunStore } from './testRunStore';
 
 const store = (): ReturnType<typeof useTestRunStore.getState> => useTestRunStore.getState();
 
@@ -126,5 +126,31 @@ describe('testRunStore', () => {
 
     store().start();
     expect(store().status).toBe('running');
+  });
+});
+
+describe('reportSkippedWhenAwaited', () => {
+  it('reports a skipped test once the run declares it', () => {
+    const runId = store().start();
+    reportSkippedWhenAwaited(runId, ['speedtest']);
+    expect(store().status).toBe('running');
+
+    store().awaitTests(['speedtest', 'iperf']);
+    expect(store().pending).toEqual(['iperf']);
+  });
+
+  it('reports at once when the run already awaits it', () => {
+    const runId = store().start();
+    store().awaitTests(['iperf']);
+    reportSkippedWhenAwaited(runId, ['iperf']);
+    expect(store().status).toBe('idle');
+  });
+
+  it('does not carry a skip into the next run', () => {
+    const first = store().start();
+    reportSkippedWhenAwaited(first, ['speedtest']);
+    store().start();
+    store().awaitTests(['speedtest']);
+    expect(store().pending).toEqual(['speedtest']);
   });
 });

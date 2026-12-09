@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/speedtest-progress-response.schema.json",
+  "$ref": "#/$defs/SpeedtestProgressResponse",
+  "$defs": {
+    "SpeedtestProgressResponse": {
+      "properties": {
+        "phase": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "finding_server",
+            "testing_latency",
+            "testing_download",
+            "testing_upload",
+            "complete"
+          ]
+        },
+        "progress": {
+          "type": "number"
+        },
+        "download": {
+          "type": "number"
+        },
+        "upload": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "phase",
+        "progress",
+        "download",
+        "upload"
+      ]
+    }
+  },
+  "title": "SpeedtestProgressResponse",
+  "description": "SpeedtestProgressResponse — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}

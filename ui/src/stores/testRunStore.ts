@@ -168,3 +168,38 @@ export function useTestRunSignal(handler: (runId: number) => void): void {
     [],
   );
 }
+
+/**
+ * Report tests a card will not run in this run, once the orchestrator has
+ * declared what it awaits. A card reacts to the start signal before that
+ * declaration, and a report before it is dropped (see `reportComplete`), so a
+ * test the card skips, such as one a viewer may not start, would otherwise
+ * hold the run until its backstop marks it partial. Scoped to `runId`: a run
+ * that ends before declaring anything takes the pending report with it.
+ */
+export function reportSkippedWhenAwaited(runId: number, tests: string[]): void {
+  const report = (): void => {
+    for (const test of tests) {
+      useTestRunStore.getState().reportComplete(test);
+    }
+  };
+  const current = useTestRunStore.getState();
+  if (current.runId === runId && current.awaiting) {
+    report();
+    return;
+  }
+  const unsubscribe = useTestRunStore.subscribe(
+    (s) => [s.runId, s.awaiting, s.status] as const,
+    ([id, awaiting, status]) => {
+      if (id !== runId || status !== 'running') {
+        unsubscribe();
+        return;
+      }
+      if (awaiting) {
+        unsubscribe();
+        report();
+      }
+    },
+    { equalityFn: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] },
+  );
+}

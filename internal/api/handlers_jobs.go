@@ -84,6 +84,10 @@ type JobResponse struct {
 	State    string  `json:"state"`
 	Progress float64 `json:"progress"`
 	Result   any     `json:"result,omitempty"`
+	// Detail is a running job's structured progress, in its kind's shape
+	// (SpeedtestProgressResponse, IperfProgressResponse); absent when the kind
+	// reports none or the job has ended.
+	Detail any `json:"detail,omitempty"`
 	// Err, ErrCode and ErrHint describe a failed job in the fleet error
 	// shape: what happened, its closed-set code and the next step.
 	Err     string `json:"error,omitempty"`
@@ -99,10 +103,42 @@ func toJobResponse(j jobs.Job) JobResponse {
 		State:    string(j.State),
 		Progress: j.Progress,
 		Result:   j.Result,
+		Detail:   j.Detail,
 		Err:      j.Err,
 		ErrCode:  j.ErrCode,
 		ErrHint:  j.ErrHint,
 	}
+}
+
+// LatestJobResponse is the newest succeeded job of a kind; Job is null when the
+// kind has never finished one.
+type LatestJobResponse struct {
+	Job *JobResponse `json:"job"`
+}
+
+// latestJobKinds are the kinds whose last result any signed-in user may read:
+// the Performance card shows it to a viewer, who cannot run the test. A job's
+// own route stays operator-only, so a kind is listed here deliberately.
+func latestJobKind(kind string) bool {
+	return kind == speedtestJobKind || kind == iperfJobKind
+}
+
+// handleLatestJob serves GET /api/v1/jobs/latest?kind=: the most recent
+// succeeded job of a listed kind the caller may see.
+func (s *Server) handleLatestJob(w http.ResponseWriter, r *http.Request) {
+	kind := r.URL.Query().Get("kind")
+	if !latestJobKind(kind) {
+		writeErr(w, r, apierr.Invalid("kind",
+			"The last result is kept for the speedtest and iperf jobs only.",
+			"Ask for kind=speedtest or kind=iperf."))
+		return
+	}
+	resp := LatestJobResponse{}
+	if j, ok := s.jobsRunner().LatestSucceeded(kind, jobCallerClient(r)); ok {
+		job := toJobResponse(j)
+		resp.Job = &job
+	}
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }
 
 // routedKindRefusal refuses a kind that has its own route. A configuration
@@ -435,6 +471,12 @@ func (s *Server) jobsRoutes() []route.Route {
 		{
 			Path:    APIVersionPrefix + "/jobs/events",
 			Handler: s.handleJobsEvents,
+			Methods: []string{http.MethodGet},
+			Auth:    true,
+		},
+		{
+			Path:    APIVersionPrefix + "/jobs/latest",
+			Handler: s.handleLatestJob,
 			Methods: []string{http.MethodGet},
 			Auth:    true,
 		},

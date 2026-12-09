@@ -4,9 +4,9 @@ package api
 // (ADR-0005), the second real long-op on the runner after speedtest. iperf3 has
 // no native Go protocol library, so the existing wrapper drives the bundled
 // binary via exec.CommandContext — which already gives real subprocess
-// cancellation through the job's context. The legacy /telemetry/iperf/client +
-// /status endpoints are unchanged (retire at the Phase-7 frontend cutover); this
-// kind is additive and adds no routes.
+// cancellation through the job's context. It is the only way to run a client
+// test; its own run and status routes retired with the Phase 7 cutover
+// (S6-3c).
 
 import (
 	"context"
@@ -14,6 +14,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/iperf"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -31,7 +33,22 @@ const (
 	// iperfProgressMax is the client's progress scale (0–100); the job model
 	// reports a [0,1] fraction.
 	iperfProgressMax = 100.0
+
+	// iperfTimeoutPaddingSec is how long past the test's duration a run may
+	// take to connect and report.
+	iperfTimeoutPaddingSec = 30
 )
+
+// errIperfRunning refuses a second iperf3 client test while one runs.
+var errIperfRunning = apierr.New(apierr.Conflict, "An iperf3 test is already running.",
+	"Wait for it to finish; its result shows on the Performance card.")
+
+// IperfProgressResponse is a running iperf3 test's job detail: the phase it
+// is in and its progress through the run (0–100).
+type IperfProgressResponse struct {
+	Phase    string  `json:"phase"    jsonschema:"enum=idle,enum=connecting,enum=testing,enum=complete"`
+	Progress float64 `json:"progress"`
+}
 
 // iperfClient is the slice of [iperf.Manager] behaviour the job kind needs.
 // Depending on an interface keeps the kind unit-testable without launching the
@@ -42,12 +59,11 @@ type iperfClient interface {
 }
 
 // newIperfHandler returns the job Handler for the "iperf" kind. The job params
-// are an IperfClientRequest (the same shape the legacy endpoint accepts);
-// newClient produces a fresh manager per job so concurrent runs never share
-// singleton client state. The handler runs the test, samples its phase progress
+// are an IperfClientRequest; newClient returns the manager to run it on. The
+// handler runs the test, samples its phase progress
 // onto the job, and returns the result as an IperfResultResponse.
-func newIperfHandler(newClient func() iperfClient) jobs.Handler {
-	return func(ctx context.Context, params any, report func(float64)) (any, error) {
+func newIperfHandler(newClient func() iperfClient) jobs.DetailedHandler {
+	return func(ctx context.Context, params any, report func(float64), detail func(any)) (any, error) {
 		req, err := decodeIperfParams(params)
 		if err != nil {
 			return nil, err
@@ -69,6 +85,15 @@ func newIperfHandler(newClient func() iperfClient) jobs.Handler {
 		}
 
 		client := newClient()
+		if client.GetClientStatus().Running {
+			return nil, errIperfRunning
+		}
+		// The runner puts no limit on a job; the test's own duration plus a
+		// margin for connecting and the final report bounds it, so a peer that
+		// stops answering cannot hold the manager.
+		ctx, cancel := context.WithTimeout(ctx,
+			time.Duration(req.Duration+iperfTimeoutPaddingSec)*time.Second)
+		defer cancel()
 		type outcome struct {
 			res *iperf.Result
 			err error
@@ -84,7 +109,9 @@ func newIperfHandler(newClient func() iperfClient) jobs.Handler {
 		for {
 			select {
 			case <-ticker.C:
-				report(client.GetClientStatus().Progress / iperfProgressMax)
+				st := client.GetClientStatus()
+				report(st.Progress / iperfProgressMax)
+				detail(IperfProgressResponse{Phase: st.Phase, Progress: st.Progress})
 			case out := <-done:
 				if out.err != nil {
 					return nil, out.err
@@ -112,7 +139,7 @@ func decodeIperfParams(params any) (IperfClientRequest, error) {
 // registerIperfKind registers the iperf kind with an injectable client factory
 // (the seam that makes the wiring testable without the binary).
 func (s *Server) registerIperfKind(newClient func() iperfClient) {
-	if err := s.jobsRunner().Register(iperfJobKind, newIperfHandler(newClient)); err != nil {
+	if err := s.jobsRunner().RegisterDetailed(iperfJobKind, newIperfHandler(newClient)); err != nil {
 		logging.GetLogger().Error("failed to register iperf job kind", "error", err)
 	}
 }

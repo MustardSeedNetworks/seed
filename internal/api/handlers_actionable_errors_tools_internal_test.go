@@ -77,10 +77,6 @@ func TestToolHandlerFailuresAreActionable(t *testing.T) {
 			"fingerprint no ip", http.MethodPost, s.handleAdvancedFingerprint, `{"ip":""}`,
 		},
 		{
-			toolsErrCase{"", 400, apierr.InvalidInput, "", ""},
-			"iperf client no server", http.MethodPost, s.handleIperfClient, `{"server":""}`,
-		},
-		{
 			toolsErrCase{"", 400, apierr.InvalidInput, "action", "start"},
 			"iperf server bad action", http.MethodPost, s.handleIperfServer, `{"action":"pause"}`,
 		},

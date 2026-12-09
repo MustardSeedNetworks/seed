@@ -359,11 +359,7 @@
   "health": {
     "dnsNotAvailable": "La prueba de DNS no está disponible",
     "iperfServerStartFailed": "No se pudo iniciar el servidor iperf3",
-    "iperfServerStopFailed": "No se pudo detener el servidor iperf3",
-    "iperfValidationFailed": "Configuración de la prueba iperf3 no válida",
-    "speedtestInProgress": "Ya hay una prueba de velocidad en curso",
-    "speedtestNotAvailable": "La prueba de velocidad no está disponible",
-    "speedtestInProgressHint": "Espere a que termine la prueba de velocidad en curso y después inicie otra."
+    "iperfServerStopFailed": "No se pudo detener el servidor iperf3"
   },
   "logs": {
     "notInitialized": "Los registros no están disponibles"

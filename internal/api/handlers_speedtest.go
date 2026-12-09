@@ -1,25 +1,16 @@
 package api
 
-// handlers_speedtest.go contains speed test handlers.
-// Split from handlers_health_checks.go for code organization (Plan F).
+// handlers_speedtest.go holds the speed test's wire shape and the keeper the
+// speedtest job kind hands a finished result to (ADR-0005). Runs go through
+// POST /jobs; there is no speed test route of its own.
 
 import (
 	"context"
-	"log/slog"
-	"net/http"
 	"time"
-
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/speedtest"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
-)
-
-// Speedtest timing constants.
-const (
-	// speedtestTimeoutMin is the timeout in minutes for speedtest operations.
-	speedtestTimeoutMin = 2
 )
 
 // ============================================================================
@@ -39,99 +30,6 @@ type SpeedtestResponse struct {
 	TestDuration float64 `json:"testDuration"` // seconds
 }
 
-// SpeedtestStartResponse is POST /telemetry/speedtest: the test runs in the
-// background, so the answer only says it started.
-type SpeedtestStartResponse struct {
-	Status  string `json:"status"  jsonschema:"enum=started"`
-	Message string `json:"message"`
-}
-
-// SpeedtestStatusResponse represents the current speedtest status.
-type SpeedtestStatusResponse struct {
-	Running  bool               `json:"running"`
-	Phase    string             `json:"phase"`
-	Progress float64            `json:"progress"`
-	Last     *SpeedtestResponse `json:"last,omitempty"`
-}
-
-// ============================================================================
-// Speedtest Handlers
-// ============================================================================
-
-// handleSpeedtest starts a speedtest in the background and returns immediately.
-// Poll /telemetry/speedtest/status for results.
-func (s *Server) handleSpeedtest(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-
-	if s.speedtestTester() == nil {
-		writeErr(
-			w,
-			r,
-			localErr(r, apierr.Unavailable, "errors.health.speedtestNotAvailable", "errors.service.notAvailableHint"),
-		)
-		return
-	}
-
-	// Check if already running
-	status := s.speedtestTester().GetStatus()
-	if status.Running {
-		writeErr(
-			w,
-			r,
-			localErr(r, apierr.Conflict, "errors.health.speedtestInProgress", "errors.health.speedtestInProgressHint"),
-		)
-		return
-	}
-
-	// Run the test in the background (takes 30-60 seconds). WithoutCancel
-	// detaches lifecycle from request so the test outlives HTTP cancellation.
-	go func(parentCtx context.Context, logger *slog.Logger) {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(parentCtx), speedtestTimeoutMin*time.Minute)
-		defer cancel()
-
-		res, err := s.speedtestTester().RunTest(ctx)
-		if err != nil {
-			logger.ErrorContext(parentCtx, "Speedtest failed", "error", err)
-			return
-		}
-		s.recordSpeedtest(ctx, res)
-	}(r.Context(), logger)
-
-	apierr.WriteJSON(w, r, logger, http.StatusOK, SpeedtestStartResponse{
-		Status:  "started",
-		Message: "Speedtest started. Poll " + APIVersionPrefix + "/telemetry/speedtest/status for results.",
-	})
-}
-
-// handleSpeedtestStatus returns the current speedtest status.
-func (s *Server) handleSpeedtestStatus(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-
-	if s.speedtestTester() == nil {
-		writeErr(
-			w,
-			r,
-			localErr(r, apierr.Unavailable, "errors.health.speedtestNotAvailable", "errors.service.notAvailableHint"),
-		)
-		return
-	}
-
-	status := s.speedtestTester().GetStatus()
-	resp := SpeedtestStatusResponse{
-		Running:  status.Running,
-		Phase:    status.Phase,
-		Progress: status.Progress,
-	}
-
-	// Include last result if available
-	if lastResult := s.speedtestTester().GetLastResult(); lastResult != nil {
-		last := toSpeedtestResponse(lastResult)
-		resp.Last = &last
-	}
-
-	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
-}
-
 // recordSpeedtest keeps a finished test for the reports' bandwidth figures.
 // Failing to store it costs the report a point, not the operator the result.
 func (s *Server) recordSpeedtest(ctx context.Context, res *speedtest.Result) {
@@ -144,9 +42,7 @@ func (s *Server) recordSpeedtest(ctx context.Context, res *speedtest.Result) {
 	}
 }
 
-// toSpeedtestResponse maps a speedtest.Result to the API wire shape. Shared by
-// the status handler and the speedtest job kind so the result shape stays
-// identical across both paths.
+// toSpeedtestResponse maps a speedtest.Result to the job's result shape.
 func toSpeedtestResponse(r *speedtest.Result) SpeedtestResponse {
 	return SpeedtestResponse{
 		Download:     r.Download,

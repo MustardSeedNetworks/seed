@@ -24,7 +24,7 @@ import { useJobEvents } from './useJobEvents';
 export type BoundedJobState<Result> =
   | { phase: 'idle' }
   | { phase: 'starting' }
-  | { phase: 'running'; jobId: string; stopFailed?: boolean }
+  | { phase: 'running'; jobId: string; stopFailed?: boolean; detail?: unknown }
   | { phase: 'stopping'; jobId: string }
   | { phase: 'finished'; result: Result }
   | { phase: 'failed'; error: ActionErrorValue };
@@ -61,8 +61,12 @@ export function useBoundedJob<Request, Result>(
         setState({ phase: 'failed', error: jobFailure(job) });
         return;
       default:
+        // `detail` is the kind's structured progress (phase, live value); the
+        // runner publishes it while the job runs.
         setState((prev) =>
-          prev.phase === 'stopping' ? prev : { phase: 'running', jobId: job.id },
+          prev.phase === 'stopping'
+            ? prev
+            : { phase: 'running', jobId: job.id, detail: job.detail },
         );
     }
   };
