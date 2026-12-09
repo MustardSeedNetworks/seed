@@ -19,9 +19,7 @@ import (
 // at which DefHighUtilization is raised.
 const UtilizationPercent = 80.0
 
-// Thresholds. Rates are per minute, the unit a field tester reads; the
-// percentages match the observation alert pipeline's storage thresholds, so an
-// alert and an anomaly about one device never disagree on what "high" is.
+// Thresholds. Rates are per minute, the unit a field tester reads.
 const (
 	errorsPerMinute   = 10.0
 	fcsPerMinute      = 10.0

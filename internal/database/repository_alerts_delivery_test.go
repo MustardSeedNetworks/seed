@@ -110,8 +110,8 @@ func TestAlertWithNoDeliveryReadsEmptyNotFailed(t *testing.T) {
 
 	alert := &alerts.Alert{
 		Type: alerts.TypeSystem, Severity: alerts.SeverityInfo,
-		Title: "Storage 81% on t-1", Message: "usage crossed the warning threshold",
-		Source: "t-1", Rule: "storage.high",
+		Title: "Interface Gi0/1 down on t-1", Message: "ifOperStatus went down",
+		Source: "t-1", Rule: alerts.RuleInterfaceDown,
 	}
 	if err := repo.Create(ctx, alert); err != nil {
 		t.Fatalf("create: %v", err)

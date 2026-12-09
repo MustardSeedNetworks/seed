@@ -86,20 +86,6 @@
         "openConfirm": "TCP conecta, pero el intercambio BGP OPEN con {{peer}} falla. Compare el número de AS, el tiempo de espera y la autenticación en ambos extremos.",
         "unknown": "Inicie sesión en {{device}} y lea el estado de la sesión BGP con {{peer}}."
       }
-    },
-    "storage": {
-      "summary": "El sistema de archivos {{filesystem}} de {{device}} está lleno al {{percent}} %.",
-      "evidence": {
-        "usage": "{{used}} de {{size}} bytes en uso a las {{time}}."
-      },
-      "next": "Averigüe qué creció en {{filesystem}}, como registros, volcados de memoria o capturas, y libere espacio o amplíe el sistema de archivos."
-    },
-    "memory": {
-      "summary": "La memoria {{memory}} de {{device}} está en uso al {{percent}} %.",
-      "evidence": {
-        "usage": "{{used}} de {{size}} bytes en uso a las {{time}}."
-      },
-      "next": "Averigüe qué proceso usa la memoria en {{device}} y reinícielo o ajústelo, o añada memoria."
     }
   }
 }

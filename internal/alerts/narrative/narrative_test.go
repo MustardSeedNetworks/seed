@@ -233,44 +233,6 @@ func TestExplainBGPFlapWithoutCauseNextCheckFollowsState(t *testing.T) {
 	}
 }
 
-func TestExplainStorage(t *testing.T) {
-	for _, rule := range []string{alerts.RuleStorageHigh, alerts.RuleStorageCritical} {
-		a := &alerts.Alert{
-			ID: 1, Rule: rule, Source: "tgt-9", CreatedAt: base(),
-			Metadata: evidence(t, alerts.StorageEvidence{
-				Index: 31, Description: "/var", SizeBytes: 1000, UsedBytes: 962, UsedPercent: 96.2,
-			}),
-		}
-		n, ok := narrative.Explain(narrative.Cluster{Cause: a, Device: "nas1"})
-		if !ok {
-			t.Fatalf("%s: Explain = false", rule)
-		}
-		assertData(t, rule+" summary", n.Summary.Data, map[string]any{
-			"filesystem": "/var", "device": "nas1", "percent": "96.2",
-		})
-	}
-}
-
-func TestExplainMemory(t *testing.T) {
-	a := &alerts.Alert{
-		ID: 1, Rule: alerts.RuleStorageHigh, Source: "tgt-9", CreatedAt: base(),
-		Metadata: evidence(t, alerts.StorageEvidence{
-			Index: 10, Description: "Physical memory", Memory: true,
-			SizeBytes: 1000, UsedBytes: 900, UsedPercent: 90,
-		}),
-	}
-	n, ok := narrative.Explain(narrative.Cluster{Cause: a, Device: "app1"})
-	if !ok {
-		t.Fatal("Explain = false")
-	}
-	if n.Summary.Key != "api.narrative.memory.summary" || n.NextCheck.Key != "api.narrative.memory.next" {
-		t.Errorf("keys = %q, %q, want the memory narrative", n.Summary.Key, n.NextCheck.Key)
-	}
-	assertData(t, "memory summary", n.Summary.Data, map[string]any{
-		"memory": "Physical memory", "device": "app1", "percent": "90.0",
-	})
-}
-
 func TestExplainDeclines(t *testing.T) {
 	cause := int64(9)
 	tests := []struct {
@@ -313,10 +275,6 @@ func TestEveryNarrativeRendersInEveryLanguage(t *testing.T) {
 	for _, state := range []int{0, 1, 2, 3, 4, 5} {
 		add(narrative.Cluster{Cause: bgpFlap(t, 1, state, base(), nil)})
 	}
-	add(narrative.Cluster{Cause: &alerts.Alert{
-		ID: 1, Rule: alerts.RuleStorageHigh, Source: "nas1",
-		Metadata: evidence(t, alerts.StorageEvidence{Description: "/var", UsedPercent: 90}),
-	}})
 
 	for _, lang := range i18n.GetSupportedLanguages() {
 		l := i18n.NewLocalizer(lang)

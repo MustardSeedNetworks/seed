@@ -32,8 +32,6 @@ func (p *ObservationPipeline) scanKind(
 			count += p.evaluateIfTable(ctx, obs)
 		case "bgp4_mib":
 			count += p.evaluateBGP(ctx, obs)
-		case "host_resources":
-			count += p.evaluateHostResources(ctx, obs)
 		case "stp":
 			count += p.evaluateSTP(ctx, obs)
 		case "routing":
@@ -142,85 +140,6 @@ func (p *ObservationPipeline) evaluateBGP(
 		}
 		if p.fire(ctx, alerts.RuleBGPFlap, key, alert) {
 			count++
-		}
-	}
-	return count
-}
-
-// hostResObsPayload mirrors the host_resources Observation storage
-// subset. SizeBytes / UsedBytes come from the collector already
-// pre-multiplied by allocation_units.
-type hostResObsPayload struct {
-	Storage []struct {
-		Index       uint32 `json:"Index"`
-		TypeOID     string `json:"TypeOID"`
-		Description string `json:"Description"`
-		SizeBytes   uint64 `json:"SizeBytes"`
-		UsedBytes   uint64 `json:"UsedBytes"`
-	} `json:"Storage"`
-}
-
-// hrStorageRAM is HOST-RESOURCES-MIB hrStorageRam, the type of a row that
-// reports memory in use rather than a filesystem.
-const hrStorageRAM = "1.3.6.1.2.1.25.2.1.2"
-
-// evaluateHostResources fires when an hrStorage row crosses 85% (warning)
-// or 95% (critical). The delta state tracks the last-seen %, so we
-// fire only on the upward crossing (not every poll while above the
-// threshold).
-func (p *ObservationPipeline) evaluateHostResources(
-	ctx context.Context, obs *observation.SNMPObservation,
-) int {
-	var pay hostResObsPayload
-	if err := json.Unmarshal([]byte(obs.PayloadJSON), &pay); err != nil {
-		return 0
-	}
-	count := 0
-	for _, st := range pay.Storage {
-		if st.SizeBytes == 0 {
-			continue
-		}
-		pct := percentMultiplier * float64(st.UsedBytes) / float64(st.SizeBytes)
-		key := fmt.Sprintf("storage/%s/%d", obs.TargetID, st.Index)
-		prev := p.lookupStorage(key)
-		p.recordStorage(key, pct)
-		// A RAM row is memory in use, not a filesystem filling (seed#4039).
-		memory := st.TypeOID == hrStorageRAM
-		noun := "Filesystem"
-		if memory {
-			noun = "Memory"
-		}
-		evidence := evidenceJSON(alerts.StorageEvidence{
-			Index: st.Index, Description: st.Description, Memory: memory,
-			SizeBytes: st.SizeBytes, UsedBytes: st.UsedBytes, UsedPercent: pct,
-		})
-
-		// Upward crossings: prev below threshold and now at-or-above.
-		// Two thresholds means two possible alerts per observation.
-		if prev < storageFullPct && pct >= storageFullPct {
-			alert := &alerts.Alert{
-				Type:     alerts.TypeSystem,
-				Severity: alerts.SeverityCritical,
-				Title:    fmt.Sprintf("%s %s critical on %s", noun, st.Description, obs.TargetID),
-				Message:  fmt.Sprintf("Usage crossed %.0f%%: %.1f%% of %d bytes", storageFullPct, pct, st.SizeBytes),
-				Source:   obs.TargetID,
-				Metadata: evidence,
-			}
-			if p.fire(ctx, alerts.RuleStorageCritical, key, alert) {
-				count++
-			}
-		} else if prev < storageHighPct && pct >= storageHighPct {
-			alert := &alerts.Alert{
-				Type:     alerts.TypeSystem,
-				Severity: alerts.SeverityWarning,
-				Title:    fmt.Sprintf("%s %s high on %s", noun, st.Description, obs.TargetID),
-				Message:  fmt.Sprintf("Usage crossed %.0f%%: %.1f%% of %d bytes", storageHighPct, pct, st.SizeBytes),
-				Source:   obs.TargetID,
-				Metadata: evidence,
-			}
-			if p.fire(ctx, alerts.RuleStorageHigh, key, alert) {
-				count++
-			}
 		}
 	}
 	return count

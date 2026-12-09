@@ -27,10 +27,9 @@ const (
 	DefSTPTopologyChange = "snmp-stp-topology-change"
 )
 
-// Defs returns the SNMP anomaly definitions. Each instance of a type with
-// RaisesAlert set raises one alert. High memory, high disk and a topology
-// change do not: the observation alert pipeline already raises storage.high,
-// storage.critical and stp.topology_change for them, on the same thresholds.
+// Defs returns the SNMP anomaly definitions. Every instance raises one alert
+// through the anomaly bridge and resolves it when it clears; these are the
+// only threshold and text for each condition.
 func Defs() []anomaly.Def {
 	return append(append(interfaceDefs(), resourceDefs()...), deviceDefs()...)
 }
@@ -136,6 +135,7 @@ func resourceDefs() []anomaly.Def {
 		},
 		{
 			ID:              DefHighMemory,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Standards:       []string{"RFC 2790 hrStorageRam"},
@@ -153,6 +153,7 @@ func resourceDefs() []anomaly.Def {
 		},
 		{
 			ID:              DefHighDisk,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Standards:       []string{"RFC 2790 hrStorageFixedDisk"},
@@ -191,6 +192,7 @@ func deviceDefs() []anomaly.Def {
 		},
 		{
 			ID:              DefSTPTopologyChange,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Standards:       []string{"IEEE 802.1D clause 17", "RFC 4188 dot1dStpTopChanges"},
