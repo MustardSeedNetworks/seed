@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.294.0](https://github.com/MustardSeedNetworks/seed/compare/v0.293.0...v0.294.0) (2026-12-09)
+
+
+### Features
+
+* **anomaly:** raise interface, resource, restart and STP problems from SNMP polls ([#4051](https://github.com/MustardSeedNetworks/seed/issues/4051)) ([ce7d3d2](https://github.com/MustardSeedNetworks/seed/commit/ce7d3d2546a7b2dca10811a04aacb6902e1f5db3))
+* **deviceconfig:** reload a target onto a staged image (P-D3 slice 5c) ([#4048](https://github.com/MustardSeedNetworks/seed/issues/4048)) ([c65d2b7](https://github.com/MustardSeedNetworks/seed/commit/c65d2b7dc42683db11a95ae5a3864ad272cca2de))
+* **performance:** run the speed test and iperf3 as jobs and retire their telemetry routes ([#4053](https://github.com/MustardSeedNetworks/seed/issues/4053)) ([255ffc8](https://github.com/MustardSeedNetworks/seed/commit/255ffc8ca885c2f7909a0c4f2cefd4cf58b6974e))
+* **ui:** 24-hour trend on the network cards and vulnerability triage in the report ([#4042](https://github.com/MustardSeedNetworks/seed/issues/4042)) ([438443a](https://github.com/MustardSeedNetworks/seed/commit/438443acf613f986dcf44c274dad8b890efc1d8a))
+* **ui:** show the route each router hop holds toward the trace target ([#4054](https://github.com/MustardSeedNetworks/seed/issues/4054)) ([74300f2](https://github.com/MustardSeedNetworks/seed/commit/74300f2bd3ecb967c96e51625006c229f34c5b64))
+
+
+### Bug Fixes
+
+* **alerts:** word a RAM row's storage alert as memory ([#4056](https://github.com/MustardSeedNetworks/seed/issues/4056)) ([a1f7ae7](https://github.com/MustardSeedNetworks/seed/commit/a1f7ae7dfd9ef2ec3d857f2f2c204e04c6072dbd)), closes [#4039](https://github.com/MustardSeedNetworks/seed/issues/4039)
+* **auth:** only an access token authenticates a request ([#4076](https://github.com/MustardSeedNetworks/seed/issues/4076)) ([6b0e481](https://github.com/MustardSeedNetworks/seed/commit/6b0e4813d4c8ad30f056f8982dd7973da70e1090)), closes [#4075](https://github.com/MustardSeedNetworks/seed/issues/4075)
+* **ci:** fail the release unless it builds with the go.mod Go version ([#4072](https://github.com/MustardSeedNetworks/seed/issues/4072)) ([#4074](https://github.com/MustardSeedNetworks/seed/issues/4074)) ([82f4f69](https://github.com/MustardSeedNetworks/seed/commit/82f4f695af0c07fdaf56b47aab1825987df564ce))
+* **deps:** move to Go 1.27.5 for stdlib CVE-2026-97047 / CVE-2026-97044 ([#4063](https://github.com/MustardSeedNetworks/seed/issues/4063)) ([#4064](https://github.com/MustardSeedNetworks/seed/issues/4064)) ([c481394](https://github.com/MustardSeedNetworks/seed/commit/c481394aeb60ce3e4dcba3ab710ffe8756495388))
+* **deps:** update go dependencies ([#4041](https://github.com/MustardSeedNetworks/seed/issues/4041)) ([cf5da63](https://github.com/MustardSeedNetworks/seed/commit/cf5da637e067a580d6c1de84bb7138d541a071a5))
+* **deviceconfig:** refuse a Junos reload Seed did not stage (P-D3) ([#4066](https://github.com/MustardSeedNetworks/seed/issues/4066)) ([8ed1f18](https://github.com/MustardSeedNetworks/seed/commit/8ed1f18c73675437ed42b00313a71034cfa52958)), closes [#4065](https://github.com/MustardSeedNetworks/seed/issues/4065)
+* **ui:** make the recovery instructions heading an h2 ([#4023](https://github.com/MustardSeedNetworks/seed/issues/4023)) ([c2bb18d](https://github.com/MustardSeedNetworks/seed/commit/c2bb18d312070d0b879bffdf25eb1828f5506ad9))
+
+
+### Code Refactoring
+
+* **logging:** redact through foundation pkg/redact ([#4044](https://github.com/MustardSeedNetworks/seed/issues/4044)) ([7055cc8](https://github.com/MustardSeedNetworks/seed/commit/7055cc84c00778d4bf5724f703470d2316216f92)), closes [#4029](https://github.com/MustardSeedNetworks/seed/issues/4029)
+
+
+### Tests
+
+* **discovery:** skip IPv6 loopback ping tests when the host drops loopback ICMP ([#4068](https://github.com/MustardSeedNetworks/seed/issues/4068)) ([c9b0e7b](https://github.com/MustardSeedNetworks/seed/commit/c9b0e7bd68ef0b0c34ea292e3d1d7823ad07a4cf)), closes [#4067](https://github.com/MustardSeedNetworks/seed/issues/4067)
+* **niac:** prove the SNMP anomaly rules against NIAC's faults ([#4071](https://github.com/MustardSeedNetworks/seed/issues/4071)) ([d90b85c](https://github.com/MustardSeedNetworks/seed/commit/d90b85c387cb9ad7de204f6bcaa93bd0e78c131e)), closes [#4070](https://github.com/MustardSeedNetworks/seed/issues/4070)
+* **niac:** put bad_mask back in the device-fault leg ([#4062](https://github.com/MustardSeedNetworks/seed/issues/4062)) ([82b53d3](https://github.com/MustardSeedNetworks/seed/commit/82b53d39b3288ca16134010fadb065d878d388bd)), closes [#4061](https://github.com/MustardSeedNetworks/seed/issues/4061)
+
+
+### Miscellaneous
+
+* **deps:** update actions/setup-node action to v7.2.0 ([#4058](https://github.com/MustardSeedNetworks/seed/issues/4058)) ([41dd492](https://github.com/MustardSeedNetworks/seed/commit/41dd492f75ca0a888a2707e3e43b2876e823e5d3))
+
 ## [0.293.0](https://github.com/MustardSeedNetworks/seed/compare/v0.292.2...v0.293.0) (2026-12-09)
 
 
