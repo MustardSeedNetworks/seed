@@ -15,7 +15,8 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/ifrate"
 )
 
-// EngineName is the producer's engine identifier, gated with the poller.
+// EngineName is the producer's engine identifier, a Pro engine like the alert
+// pipelines.
 const EngineName = "snmp-anomaly"
 
 var errNilCoordinator = errors.New("snmpanomaly: nil coordinator")
@@ -31,8 +32,8 @@ const (
 
 // Producer feeds the poller's observations through a [Detector] into the
 // shared Coordinator under source=snmp. The poller calls its Observe methods
-// as each collector publishes; until the engine registry starts it (a licence
-// below the poller's tier never does), they do nothing.
+// as each collector publishes; until the engine registry starts it (a Pro
+// engine, so a lower licence never does), they do nothing.
 type Producer struct {
 	detector *Detector
 	coord    *anomaly.Coordinator

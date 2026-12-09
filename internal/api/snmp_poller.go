@@ -89,7 +89,7 @@ func (s *Server) reloadSNMPPoller(ctx context.Context) {
 }
 
 // initSNMPAnomalies builds the SNMP anomaly producer over the shared anomaly
-// Coordinator and registers it with the poller's licence tier. It returns nil,
+// Coordinator and registers it as a Pro engine. It returns nil,
 // so the poller raises nothing, when the anomaly platform is off.
 func (s *Server) initSNMPAnomalies(logger *slog.Logger) snmporchestrator.AnomalyObserver {
 	if s.anomalyCoord == nil {

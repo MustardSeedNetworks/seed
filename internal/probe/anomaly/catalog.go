@@ -50,11 +50,11 @@ func Defs() []anomaly.Def {
 				"from this vantage point.",
 			Impact: "The monitored service is down or unreachable from the appliance. " +
 				"Dependent users or systems cannot reach it until it recovers.",
-			Recommendation: "Run the probe's check by hand from Seed (Tools, ping or the matching " +
-				"protocol) to confirm it still fails. If the address does not answer, " +
-				"check DNS for the name, then trace the path to see where it stops. If " +
-				"other probes to the same subnet also fail, the problem is the path, not " +
-				"the target. Fixed when the probe's next result succeeds.",
+			Recommendation: "Rerun the probe from the Performance page to confirm it " +
+				"still fails. If the address does not answer, check DNS for the name, then " +
+				"trace the path from the Path page to see where it stops. If other probes " +
+				"to the same subnet also fail, the problem is the path, not the target. " +
+				"Fixed when the probe's next result succeeds.",
 		},
 		{
 			ID:              DefHighLatency,
@@ -66,7 +66,7 @@ func Defs() []anomaly.Def {
 				"slowly than the operator's defined bound.",
 			Impact: "Elevated response time degrades the user or system experience of the " +
 				"monitored service and can foreshadow saturation or an upstream problem.",
-			Recommendation: "Open the probe's history and compare the latency with its usual level. " +
+			Recommendation: "Open the probe's history on the Performance page and compare the latency with its usual level. " +
 				"Trace the path to the target to see which hop adds the delay. If the " +
 				"delay is in the target itself, check its load; if it is on the path, " +
 				"check that hop's utilization. Fixed when the probe's results stay under " +

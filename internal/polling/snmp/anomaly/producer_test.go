@@ -48,7 +48,7 @@ func stpObs(n uint32) stp.Observation {
 	return stp.Observation{TargetID: "t1", ObservedAt: time.Now(), TopologyChanges: n}
 }
 
-// A licence below the poller's tier never starts the producer, so what the
+// A licence below Pro never starts the producer, so what the
 // poller hands it must go nowhere.
 func TestProducerRaisesNothingUntilStarted(t *testing.T) {
 	t.Parallel()

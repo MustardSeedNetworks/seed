@@ -63,11 +63,11 @@ func interfaceDefs() []anomaly.Def {
 			Impact: "A frame that fails its checksum was damaged on the wire before it " +
 				"arrived. The device on the far end of this cable loses packets in bursts, " +
 				"and the loss grows with load.",
-			Recommendation: "Swap the patch cable on this port first, then run a cable test " +
-				"from Seed on the run if the errors continue. Check that both ends " +
-				"negotiated the same speed and duplex. If the cable tests clean, move the " +
-				"device to another switch port to rule out the port itself. Fixed when the " +
-				"FCS counter stops climbing across two polls.",
+			Recommendation: "Swap the patch cable on this port first, then run a " +
+				"cable test on the Link page if the errors continue. Check that both " +
+				"ends negotiated the same speed and duplex. If the cable tests clean, " +
+				"move the device to another switch port to rule out the port itself. " +
+				"Fixed when the FCS counter stops climbing across two polls.",
 		},
 		{
 			ID:              DefPacketDiscards,
