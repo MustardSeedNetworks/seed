@@ -37,6 +37,7 @@ on:
       - internal/polling/snmp/orchestrator/pack_acceptance_niac_test.go
       - internal/polling/snmp/orchestrator/pack_acceptance_test.go
       - internal/polling/snmp/orchestrator/resource_acceptance_niac_test.go
+      - internal/polling/snmp/orchestrator/anomaly_alert_acceptance_test.go
       - .github/actions/install-niac-release/**
       - scripts/e2e-niac-routed.sh
       - ui/e2e/niac-routed-learned-subnets.spec.ts
