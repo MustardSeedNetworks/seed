@@ -4,7 +4,9 @@ package dhcp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -23,6 +25,15 @@ const (
 	// Server through netplan, so most Linux probes have no dhclient file.
 	networkdLeaseDir = "/run/systemd/netif/leases"
 
+	// dhclientLeaseTemplate is the per-interface lease file ifupdown has
+	// dhclient keep, with a %s where the interface name goes. Seed reads it
+	// first among the client files and renews into it (renew_linux.go).
+	dhclientLeaseTemplate = "/var/lib/dhcp/dhclient.%s.leases"
+
+	// leasePollInterval is how often probeLease looks for the lease the
+	// client has written.
+	leasePollInterval = 100 * time.Millisecond
+
 	networkdDay  = 24 * time.Hour
 	networkdWeek = 7 * networkdDay
 )
@@ -31,7 +42,7 @@ const (
 // interface, each with a %s where the interface name goes.
 func leaseFilePathTemplates() []string {
 	return []string{
-		"/var/lib/dhcp/dhclient.%s.leases",
+		dhclientLeaseTemplate,
 		"/var/lib/dhclient/dhclient-%s.leases",
 		"/var/lib/NetworkManager/dhclient-%s.lease",
 		"/var/lib/dhcpcd/dhcpcd-%s.lease",
@@ -46,9 +57,15 @@ func testDHCPPlatform(ctx context.Context, interfaceName string) *TestResult {
 		TestedAt:  time.Now(),
 	}
 
-	// Try to find and parse lease file
 	leaseInfo, err := findAndParseLeaseFile(interfaceName)
-	if err == nil && leaseInfo != nil {
+	if err != nil {
+		// No lease on file: ask a DHCP server for one. This needs root.
+		var probeErr error
+		if leaseInfo, probeErr = probeLease(ctx, interfaceName, dhclientProbe(interfaceName)); probeErr != nil {
+			err = probeErr
+		}
+	}
+	if leaseInfo != nil {
 		result.Success = true
 		result.OfferedIP = leaseInfo.IPAddress
 		result.SubnetMask = leaseInfo.SubnetMask
@@ -59,18 +76,6 @@ func testDHCPPlatform(ctx context.Context, interfaceName string) *TestResult {
 		result.LeaseTime = leaseInfo.LeaseTime
 		result.LeaseTimeSec = leaseInfo.LeaseTimeSec
 		return result
-	}
-
-	// Fallback: try dhclient to probe DHCP (dry-run mode if available)
-	// Note: This requires root privileges
-	cmd := exec.CommandContext(ctx, "dhclient", "-v", "-d", "-1", "-sf", "/bin/true", interfaceName)
-	output, cmdErr := cmd.CombinedOutput()
-	if cmdErr == nil {
-		parseLinuxDHClientOutput(string(output), result)
-		if result.OfferedIP != "" {
-			result.Success = true
-			return result
-		}
 	}
 
 	// Try to get current IP info from interface as fallback
@@ -96,6 +101,65 @@ func testDHCPPlatform(ctx context.Context, interfaceName string) *TestResult {
 		result.Error = "no DHCP lease found"
 	}
 	return result
+}
+
+// leaseCommand builds the DHCP client process probeLease runs, given where it
+// must write its lease and pid files.
+type leaseCommand func(ctx context.Context, leaseFile, pidFile string) *exec.Cmd
+
+// dhclientProbe runs dhclient once on iface in the foreground. It configures
+// nothing (/bin/true is its script), and its files are probeLease's, so the
+// probe leaves the host's own lease and addresses as they were.
+func dhclientProbe(iface string) leaseCommand {
+	return func(ctx context.Context, leaseFile, pidFile string) *exec.Cmd {
+		return exec.CommandContext(ctx, "dhclient", "-d", "-1", "-v", "-sf", "/bin/true",
+			"-lf", leaseFile, "-pf", pidFile, iface)
+	}
+}
+
+// probeLease runs one DHCP exchange with the client command builds and
+// returns the lease it was given. A foreground dhclient keeps running once it
+// has bound, so the lease is read from its lease file as soon as it is
+// written and the client is then stopped; waiting for it to exit would only
+// ever end at the deadline. A client that exits, or is stopped by ctx, before
+// writing a lease returns an error carrying the last thing it said.
+func probeLease(ctx context.Context, interfaceName string, command leaseCommand) (*LeaseInfo, error) {
+	dir, err := os.MkdirTemp("", "seed-dhcp-probe-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	leaseFile := filepath.Join(dir, "dhclient.leases")
+
+	var output bytes.Buffer
+	client := command(ctx, leaseFile, filepath.Join(dir, "dhclient.pid"))
+	client.Stdout, client.Stderr = &output, &output
+	if err = client.Start(); err != nil {
+		return nil, fmt.Errorf("start the DHCP client: %w", err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- client.Wait() }()
+
+	ticker := time.NewTicker(leasePollInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			// Bound: stop the client; its exit returns the lease below.
+			if _, leaseErr := parseLeaseFile(leaseFile, interfaceName); leaseErr == nil {
+				_ = client.Process.Kill()
+			}
+		case waitErr := <-exited:
+			if lease, leaseErr := parseLeaseFile(leaseFile, interfaceName); leaseErr == nil {
+				return lease, nil
+			}
+			last := strings.TrimSpace(output.String())
+			if i := strings.LastIndexByte(last, '\n'); i >= 0 {
+				last = last[i+1:]
+			}
+			return nil, fmt.Errorf("no DHCP lease (%w): %s", waitErr, last)
+		}
+	}
 }
 
 // hostInterface returns the host's own entry for the named interface, or an
@@ -399,31 +463,6 @@ func parseDHCPTime(value string) (time.Time, error) {
 	// Parse date and time, skipping weekday
 	dateTime := parts[1] + " " + parts[2]
 	return time.Parse("2006/01/02 15:04:05", dateTime)
-}
-
-// parseLinuxDHClientOutput parses dhclient verbose output.
-func parseLinuxDHClientOutput(output string, result *TestResult) {
-	scanner := bufio.NewScanner(strings.NewReader(output))
-	for scanner.Scan() {
-		parseDHClientLine(scanner.Text(), result)
-	}
-}
-
-func parseDHClientLine(line string, result *TestResult) {
-	parts := strings.Fields(line)
-	for index, part := range parts {
-		if index+1 >= len(parts) {
-			continue
-		}
-		switch {
-		case strings.Contains(line, "DHCPOFFER") && part == "of":
-			result.OfferedIP = parts[index+1]
-		case strings.Contains(line, "DHCPOFFER") && part == "from":
-			result.ServerIP = parts[index+1]
-		case strings.Contains(line, "bound to") && part == "to":
-			result.OfferedIP = parts[index+1]
-		}
-	}
 }
 
 // getCurrentLeasePlatform retrieves the current DHCP lease on Linux. An

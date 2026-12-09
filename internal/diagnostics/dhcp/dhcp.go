@@ -157,10 +157,11 @@ func (t *Tester) GetLastResult() *TestResult {
 // leaseStatus grades the lease this interface actually holds.
 //
 // It used to grade the elapsed time against Thresholds, which measured the
-// wrong thing entirely: neither platform performs a DHCP exchange. macOS reads
-// the lease configd holds in its dynamic store and Linux parses the lease file,
-// so the duration is how long it took to read local state — around 11ms on a
-// warm machine. A slow disk would have reported a DHCP warning, and a
+// wrong thing entirely: macOS reads the lease configd holds in its dynamic
+// store and Linux parses the lease file, so the duration is usually how long
+// it took to read local state — around 11ms on a warm machine. (Linux runs a
+// one-shot DHCP client only when it finds no lease on file, and that time is
+// mostly the client starting up, not the server answering.) A slow disk would have reported a DHCP warning, and a
 // genuinely slow DHCP server would have reported success.
 //
 // What the operator can be told truthfully is whether the lease is complete.
