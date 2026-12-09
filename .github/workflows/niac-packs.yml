@@ -6,7 +6,7 @@
 # network namespace and polls it from a second one over a veth pair, then
 # compares what seed's collectors, topology and alert pipeline saw with the
 # manifest NIAC generated alongside the pack. It then runs NIAC's
-# resource-pressure scenario with memory, disk, CPU and mask faults and checks
+# resource-pressure scenario with memory, disk and CPU faults and checks
 # what seed's alert pipeline raised and read once they cleared (niac plan P2-4).
 #
 # routed: scripts/e2e-niac-routed.sh puts the running product on the hospital
