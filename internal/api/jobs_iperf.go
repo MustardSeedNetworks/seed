@@ -33,6 +33,10 @@ const (
 	// iperfProgressMax is the client's progress scale (0–100); the job model
 	// reports a [0,1] fraction.
 	iperfProgressMax = 100.0
+
+	// iperfTimeoutPaddingSec is how long past the test's duration a run may
+	// take to connect and report.
+	iperfTimeoutPaddingSec = 30
 )
 
 // errIperfRunning refuses a second iperf3 client test while one runs.
@@ -77,6 +81,12 @@ func newIperfHandler(newClient func() iperfClient) jobs.Handler {
 		if client.GetClientStatus().Running {
 			return nil, errIperfRunning
 		}
+		// The runner puts no limit on a job; the test's own duration plus a
+		// margin for connecting and the final report bounds it, so a peer that
+		// stops answering cannot hold the manager.
+		ctx, cancel := context.WithTimeout(ctx,
+			time.Duration(req.Duration+iperfTimeoutPaddingSec)*time.Second)
+		defer cancel()
 		type outcome struct {
 			res *iperf.Result
 			err error

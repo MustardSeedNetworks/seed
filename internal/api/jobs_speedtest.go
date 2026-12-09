@@ -30,6 +30,10 @@ const (
 	// speedtestProgressMax is the tester's progress scale (0–100); the job model
 	// reports a [0,1] fraction.
 	speedtestProgressMax = 100.0
+
+	// speedtestTimeout bounds one run. A test takes 30–60 s; the runner puts no
+	// limit on a job, and a stalled server must not hold the tester forever.
+	speedtestTimeout = 2 * time.Minute
 )
 
 // errSpeedtestRunning refuses a second speed test while one runs: two at once
@@ -59,6 +63,8 @@ func newSpeedtestHandler(
 		if tester.GetStatus().Running {
 			return nil, errSpeedtestRunning
 		}
+		ctx, cancel := context.WithTimeout(ctx, speedtestTimeout)
+		defer cancel()
 
 		type outcome struct {
 			res *speedtest.Result

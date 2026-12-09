@@ -20,7 +20,11 @@ import { useIperfServerSync } from '../../hooks/useIperfServerSync';
 import { LogComponents, logger } from '../../lib/logger';
 import type { ActionErrorValue } from '../../shared/ActionError';
 import { Card, CardDivider, CardRow, CardValue } from '../../shared/Card';
-import { useTestRunSignal, useTestRunStore } from '../../stores/testRunStore';
+import {
+  reportSkippedWhenAwaited,
+  useTestRunSignal,
+  useTestRunStore,
+} from '../../stores/testRunStore';
 import {
   cn,
   icon as iconTokens,
@@ -230,17 +234,23 @@ export function PerformanceCard({
     });
   };
 
-  // A run-all starts each test this card can run: jobs are an operator action,
-  // and iperf3 needs the binary and a server.
-  useTestRunSignal((): void => {
-    if (!canWrite) {
-      return;
-    }
-    if (runSpeedtestEnabled && !speedtestRunning) {
+  // A run-all starts each test this card can run. One it cannot (jobs are an
+  // operator action, and iperf3 needs the binary and a server) is reported over
+  // so the run settles instead of waiting out its backstop.
+  useTestRunSignal((runId: number): void => {
+    const skipped: string[] = [];
+    if (canWrite && runSpeedtestEnabled && !speedtestRunning) {
       runSpeedtest();
+    } else if (!speedtestRunning) {
+      skipped.push('speedtest');
     }
-    if (runIperfEnabled && !iperfClientRunning && server && iperfInfo?.installed) {
+    if (canWrite && runIperfEnabled && !iperfClientRunning && server && iperfInfo?.installed) {
       runIperfClient();
+    } else if (!iperfClientRunning) {
+      skipped.push('iperf');
+    }
+    if (skipped.length > 0) {
+      reportSkippedWhenAwaited(runId, skipped);
     }
   });
 

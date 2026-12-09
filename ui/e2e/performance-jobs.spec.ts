@@ -88,7 +88,11 @@ test('a run-all starts both tests as jobs and shows their results', async ({ pag
         ...profile,
         config: {
           ...profile.config,
-          settings: { ...settings, cardSettings, iperf: { ...iperf, server: '10.0.0.9' } },
+          settings: {
+            ...settings,
+            cardSettings,
+            iperf: { ...iperf, server: '10.0.0.9', enableServer: false },
+          },
         },
       },
     });

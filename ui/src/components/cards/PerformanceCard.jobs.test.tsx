@@ -2,7 +2,8 @@
  * PerformanceCard runs its two tests as jobs (S6-3c): a run-all submits the
  * `speedtest` and `iperf` kinds, the job stream reports each end, and the
  * card shows the result or the failure with its next step. A viewer cannot
- * start jobs, so a run-all submits nothing.
+ * start jobs, so a run-all submits nothing and reports both tests over once
+ * the run declares what it awaits, so the run settles instead of timing out.
  */
 
 import { act, render, screen } from '@testing-library/react';
@@ -137,11 +138,12 @@ describe('PerformanceCard jobs', () => {
     expect(useTestRunStore.getState().status).toBe('idle');
   });
 
-  it('starts nothing for a viewer', async () => {
+  it('starts nothing for a viewer and settles the run', async () => {
     role.canWrite = false;
     render(<PerformanceCard />);
     await screen.findByText('3.17');
     await runAll(['speedtest', 'iperf']);
     expect(jobs.submitJob).not.toHaveBeenCalled();
+    expect(useTestRunStore.getState().status).toBe('idle');
   });
 });
