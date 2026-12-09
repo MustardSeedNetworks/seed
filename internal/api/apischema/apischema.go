@@ -288,6 +288,7 @@ func Targets() []Target {
 		{&api.FlowTalkersResponse{}, "flow-talkers-response.schema.json"},
 		{&api.FlowConversationsResponse{}, "flow-conversations-response.schema.json"},
 		{&api.FlowApplicationsResponse{}, "flow-applications-response.schema.json"},
+		{&api.FlowConversationResponse{}, "flow-conversation-response.schema.json"},
 
 		// The operator-editable tables the flow collector names and checks
 		// flows against (P-C4, P-C5).

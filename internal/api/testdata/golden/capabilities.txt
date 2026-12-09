@@ -1759,6 +1759,16 @@ body:
   },
   {
     "auth": true,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/flows/conversation",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
     "csrf": true,
     "maxBodyBytes": 65536,
     "methods": [

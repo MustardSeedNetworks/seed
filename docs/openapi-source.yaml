@@ -463,6 +463,14 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/AppSignaturesResponse'
+  GET /api/v1/flows/conversation:
+    responses:
+      "200":
+        description: One conversation, the two hosts a and b over one IP protocol in either direction, with each direction's flow count, bytes and packets over the window and the newest flows up to limit. Individual flows are kept only for the raw horizon, so the window resolves against it and is clamped when the request was longer. A bad address, protocol, limit or range is a 400 naming the field.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlowConversationResponse'
   GET /api/v1/flows/threat-indicators:
     responses:
       "200":

@@ -917,7 +917,7 @@
         },
         "conversation": {
           "term": "Conversation",
-          "description": "Traffic between two hosts over one protocol, both directions together."
+          "description": "Traffic between two hosts over one protocol, both directions together. Select one to see the traffic each way and its individual flows, which Seed keeps for less time than these totals."
         },
         "application": {
           "term": "Application",

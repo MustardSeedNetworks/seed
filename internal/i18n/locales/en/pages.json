@@ -109,7 +109,25 @@
     "unknownApplication": "Unidentified",
     "emptyTitle": "No flows in this window",
     "emptyHint": "Flows appear once a router or switch exports NetFlow, IPFIX or sFlow to Seed.",
-    "loading": "Loading {{name}}"
+    "loading": "Loading {{name}}",
+    "detail": {
+      "eyebrow": "Selected conversation",
+      "prompt": "Select a conversation to see its traffic each way and its flows.",
+      "direction": "{{from}} → {{to}}",
+      "directionValue_one": "{{bytes}} · {{packets}} packets · {{flows}} flow",
+      "directionValue_other": "{{bytes}} · {{packets}} packets · {{flows}} flows",
+      "rawOnly_one": "Individual flows are kept for 1 day, so this shows that day.",
+      "rawOnly_other": "Individual flows are kept for {{count}} days, so this shows those days.",
+      "shown_one": "Showing the newest {{shown}} of {{total}} flow.",
+      "shown_other": "Showing the newest {{shown}} of {{total}} flows.",
+      "flows": "Flows",
+      "none_one": "No flows in the last day.",
+      "none_other": "No flows in the last {{count}} days.",
+      "colEnded": "Ended",
+      "colFrom": "From",
+      "colTo": "To",
+      "colFlags": "TCP flags"
+    }
   },
   "groups": {
     "overview": "Overview",

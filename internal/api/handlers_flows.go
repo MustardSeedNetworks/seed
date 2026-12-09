@@ -40,9 +40,10 @@ type FlowConversationsResponse struct {
 	Conversations []flows.Conversation  `json:"conversations"`
 }
 
-// flowRoutes registers the top-N reads, the application signature table and
-// the threat indicator list. The reads have no role gate and no feature gate: the collector that fills
-// flow_records is Pro, so below Pro they answer with empty lists, over the
+// flowRoutes registers the top-N reads, one conversation's flows, the
+// application signature table and the threat indicator list. The reads have
+// no role gate and no feature gate: the collector that fills flow_records is
+// Pro, so below Pro they answer with empty lists, over the
 // window the tier retains. Editing the signature table or the indicator
 // list is a persistent write, so it is operator-gated.
 func (s *Server) flowRoutes() []route.Route {
@@ -63,6 +64,12 @@ func (s *Server) flowRoutes() []route.Route {
 		{
 			Path:    APIVersionPrefix + "/flows/top-applications",
 			Handler: s.handleFlowTopApplications,
+			Methods: get,
+			Auth:    true,
+		},
+		{
+			Path:    APIVersionPrefix + "/flows/conversation",
+			Handler: s.handleFlowConversation,
 			Methods: get,
 			Auth:    true,
 		},
@@ -154,23 +161,9 @@ func (s *Server) flowTopQuery(w http.ResponseWriter, r *http.Request) (flowTopQu
 		return flowTopQuery{}, false
 	}
 
-	limit := defaultFlowTopLimit
-	if raw := params.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > maxFlowTopLimit {
-			writeErr(
-				w,
-				r,
-				localErr(
-					r,
-					apierr.InvalidInput,
-					"errors.flows.invalidLimit",
-					"errors.flows.invalidLimitHint",
-				).WithField("limit"),
-			)
-			return flowTopQuery{}, false
-		}
-		limit = n
+	limit, ok := flowLimit(w, r)
+	if !ok {
+		return flowTopQuery{}, false
 	}
 
 	clientID, ok := s.callerClient(w, r)
@@ -192,6 +185,30 @@ func (s *Server) flowTopQuery(w http.ResponseWriter, r *http.Request) (flowTopQu
 		},
 		window: window,
 	}, true
+}
+
+// flowLimit parses ?limit= (1 to maxFlowTopLimit, default
+// defaultFlowTopLimit), or writes the rejection and reports false.
+func flowLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := r.URL.Query().Get("limit")
+	if raw == "" {
+		return defaultFlowTopLimit, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > maxFlowTopLimit {
+		writeErr(
+			w,
+			r,
+			localErr(
+				r,
+				apierr.InvalidInput,
+				"errors.flows.invalidLimit",
+				"errors.flows.invalidLimitHint",
+			).WithField("limit"),
+		)
+		return 0, false
+	}
+	return n, true
 }
 
 // flowTierFor maps a resolved window onto the flow table that answers it.
