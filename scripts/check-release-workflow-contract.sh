@@ -103,6 +103,12 @@ validate_action_pins() {
 }
 
 require "if: \${{ !cancelled() && github.event_name == 'push' && !inputs.dry_run && needs.goreleaser.result == 'success' && needs.macos-pkg.result == 'success' }}"
+# The release container ships an older Go and reaches the go.mod version through
+# the toolchain switch, so the version is gated before goreleaser runs and the
+# binaries are checked after it.
+require "- name: Assert release toolchain matches go.mod"
+require "run: scripts/assert-release-go.sh dist"
+
 # Publishing is reserved for pushed tags: only a push can satisfy the
 # verify-tag assertion that the commit passed CI Complete, and a v* tag can be
 # created on any commit. Both halves are pinned -- the publish predicate and the
