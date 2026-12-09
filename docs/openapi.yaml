@@ -8408,6 +8408,23 @@ components:
                 - present
                 - ddmSupport
             type: object
+        SNMPAnomaliesResponse:
+            additionalProperties: false
+            properties:
+                activeCount:
+                    type: integer
+                anomalies:
+                    items:
+                        $ref: '#/components/schemas/Anomaly'
+                    type: array
+                timestamp:
+                    format: date-time
+                    type: string
+            required:
+                - timestamp
+                - anomalies
+                - activeCount
+            type: object
         SNMPConfig:
             additionalProperties: false
             properties:
@@ -21024,6 +21041,34 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
+    /api/v1/telemetry/snmp/anomalies:
+        get:
+            operationId: getApiV1TelemetrySnmpAnomalies
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SNMPAnomaliesResponse'
+                    description: Active anomalies the SNMP rules raised on polled devices (interface errors, FCS errors, discards, utilization, CPU, memory, disk, restarts, spanning-tree changes), most urgent first. Each carries evidence.finding, the measured value against its threshold. Answers 503 when the anomaly store is not open.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
     /api/v1/telemetry/snmp/settings:
         get:
             operationId: getApiV1TelemetrySnmpSettings

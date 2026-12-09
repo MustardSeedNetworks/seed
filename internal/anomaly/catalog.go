@@ -13,7 +13,7 @@ type Catalog struct {
 }
 
 // NewCatalog validates and indexes defs. It errors on a duplicate ID, a missing
-// required field (id/title/category/defaultSeverity/description/recommendation),
+// required field (id/title/category/defaultSeverity/description/impact/recommendation),
 // an unknown category or severity, or a malformed follow-up — so a typo in the
 // data-driven catalog fails fast at startup rather than shipping a blank card.
 func NewCatalog(defs ...Def) (*Catalog, error) {
@@ -38,6 +38,8 @@ func validateDef(d Def) error {
 		return fmt.Errorf("anomaly: catalog entry %q missing title", d.ID)
 	case d.Description == "":
 		return fmt.Errorf("anomaly: catalog entry %q missing description", d.ID)
+	case d.Impact == "":
+		return fmt.Errorf("anomaly: catalog entry %q missing impact", d.ID)
 	case d.Recommendation == "":
 		return fmt.Errorf("anomaly: catalog entry %q missing recommendation", d.ID)
 	case !validCategory(d.Category):

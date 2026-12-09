@@ -50,9 +50,11 @@ func Defs() []anomaly.Def {
 				"from this vantage point.",
 			Impact: "The monitored service is down or unreachable from the appliance. " +
 				"Dependent users or systems cannot reach it until it recovers.",
-			Recommendation: "Confirm the target is up and the path to it (DNS, routing, " +
-				"firewall) is intact. Check the probe's recent results for when it last " +
-				"succeeded, and whether other probes to the same target or segment also fail.",
+			Recommendation: "Run the probe's check by hand from Seed (Tools, ping or the matching " +
+				"protocol) to confirm it still fails. If the address does not answer, " +
+				"check DNS for the name, then trace the path to see where it stops. If " +
+				"other probes to the same subnet also fail, the problem is the path, not " +
+				"the target. Fixed when the probe's next result succeeds.",
 		},
 		{
 			ID:              DefHighLatency,
@@ -64,9 +66,11 @@ func Defs() []anomaly.Def {
 				"slowly than the operator's defined bound.",
 			Impact: "Elevated response time degrades the user or system experience of the " +
 				"monitored service and can foreshadow saturation or an upstream problem.",
-			Recommendation: "Compare current latency against the probe's baseline history. " +
-				"Check for path congestion, target load, or an intermediate hop adding delay; " +
-				"correlate with other probes sharing the path.",
+			Recommendation: "Open the probe's history and compare the latency with its usual level. " +
+				"Trace the path to the target to see which hop adds the delay. If the " +
+				"delay is in the target itself, check its load; if it is on the path, " +
+				"check that hop's utilization. Fixed when the probe's results stay under " +
+				"the threshold.",
 		},
 		{
 			ID:              DefCertExpiry,
@@ -81,9 +85,10 @@ func Defs() []anomaly.Def {
 			Impact: "Once the certificate expires, clients that validate it will refuse the " +
 				"connection, causing an outage of the service this probe checks. Renewing late " +
 				"risks the gap between expiry and replacement.",
-			Recommendation: "Renew or rotate the certificate before it expires. Confirm the " +
-				"automated renewal pipeline (for example ACME) is healthy, and check the " +
-				"certificate's issuer and chain in the anomaly evidence.",
+			Recommendation: "Renew the certificate on the server named in the finding before the date " +
+				"shown. If renewal is automated (for example ACME), check the renewal " +
+				"job's last run and log, since a missed renewal usually means a failed " +
+				"challenge. Fixed when the probe reports the new certificate's expiry.",
 		},
 		{
 			ID:              DefThresholdBreach,
@@ -96,8 +101,11 @@ func Defs() []anomaly.Def {
 				"anomaly evidence.",
 			Impact: "A monitored condition has crossed the operator's defined bound and " +
 				"needs attention before it escalates to an outage.",
-			Recommendation: "Read the breached field, threshold, and actual value in the " +
-				"evidence, then remediate that specific condition on the target.",
+			Recommendation: "The finding names the measured field, its value and the threshold the " +
+				"probe set for it. Check that field on the target directly (for an HTTP " +
+				"probe, request the URL; for a database probe, run the query) to confirm, " +
+				"then fix the condition it measures. Fixed when the probe's next result " +
+				"is inside the threshold.",
 		},
 	}
 }

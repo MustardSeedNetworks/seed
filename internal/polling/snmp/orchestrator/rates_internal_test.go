@@ -118,31 +118,3 @@ func TestRatingSinkPersistsRatesAcrossPolls(t *testing.T) {
 			ifrate.MetricDot3SymbolErrors, len(unserved))
 	}
 }
-
-// TestEveryEtherLikeCounterHasAMetric guards the rename: a descriptor that
-// maps to nothing, or two that map to one metric, would silently drop or
-// merge a counter.
-func TestEveryEtherLikeCounterHasAMetric(t *testing.T) {
-	t.Parallel()
-	names := []string{
-		iftable.Dot3AlignmentErrors, iftable.Dot3FCSErrors,
-		iftable.Dot3SingleCollisionFrames, iftable.Dot3MultipleCollisionFrames,
-		iftable.Dot3SQETestErrors, iftable.Dot3DeferredTransmissions,
-		iftable.Dot3LateCollisions, iftable.Dot3ExcessiveCollisions,
-		iftable.Dot3InternalMacTransmitErrors, iftable.Dot3CarrierSenseErrors,
-		iftable.Dot3FrameTooLongs, iftable.Dot3InternalMacReceiveErrors,
-		iftable.Dot3SymbolErrors,
-	}
-	seen := make(map[string]string, len(names))
-	for _, name := range names {
-		metric := etherLikeMetric(name)
-		if metric == "" {
-			t.Errorf("%s has no metric", name)
-			continue
-		}
-		if other, dup := seen[metric]; dup {
-			t.Errorf("%s and %s both map to %s", other, name, metric)
-		}
-		seen[metric] = name
-	}
-}

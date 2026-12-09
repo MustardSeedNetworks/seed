@@ -10,6 +10,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	snmpanomaly "github.com/MustardSeedNetworks/seed/internal/polling/snmp/anomaly"
 	probeanomaly "github.com/MustardSeedNetworks/seed/internal/probe/anomaly"
 	wifianomaly "github.com/MustardSeedNetworks/seed/internal/wifi/anomaly"
 )
@@ -29,9 +30,18 @@ import (
 // Load-on-start is performed here, once, before any producer observes (ADR-0029
 // §5): the merged engine holds every def, so Restore no longer silently drops one
 // producer's persisted rows as orphans. The producers therefore do not load.
+// anomalyDefs is every producer's catalog, the union the shared engine runs
+// on. Tests that hold the catalog to its text rules read this, so they check
+// what ships.
+func anomalyDefs() []anomaly.Def {
+	var defs []anomaly.Def
+	defs = append(defs, wifianomaly.Defs()...)
+	defs = append(defs, probeanomaly.Defs()...)
+	return append(defs, snmpanomaly.Defs()...)
+}
+
 func (s *Server) initAnomalyPlatform(store anomaly.Store) {
-	defs := append(append([]anomaly.Def{}, wifianomaly.Defs()...), probeanomaly.Defs()...)
-	cat, err := anomaly.NewCatalog(defs...)
+	cat, err := anomaly.NewCatalog(anomalyDefs()...)
 	if err != nil {
 		logging.GetLogger().Error("anomaly platform disabled: merged catalog invalid", "error", err)
 		return

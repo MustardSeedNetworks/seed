@@ -179,6 +179,15 @@ func (s *Server) setupTelemetryRoutes() {
 			Feature: "anomaly_detection",
 			Auth:    true,
 		},
+		// SNMP-sourced anomalies on polled devices, gated like the probe
+		// anomalies above.
+		{
+			Path:    APIVersionPrefix + "/telemetry/snmp/anomalies",
+			Handler: s.handleSNMPAnomalies,
+			Methods: get,
+			Feature: "anomaly_detection",
+			Auth:    true,
+		},
 		// #175's bounded history read surface. Reads only, so no role gate;
 		// the window each licence tier can answer is resolved per request
 		// from the retention horizons rather than gated as a feature, so a
