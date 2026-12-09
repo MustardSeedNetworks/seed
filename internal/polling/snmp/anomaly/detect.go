@@ -41,9 +41,9 @@ const (
 // Evidence keys. "finding" is the instance line the UI shows: what was
 // measured against what threshold, in words.
 const (
-	EvidenceFinding   = "finding"
-	EvidenceDevice    = "device"
-	EvidenceTarget    = "target"
+	EvidenceFinding   = anomaly.EvidenceFinding
+	EvidenceDevice    = anomaly.EvidenceDevice
+	EvidenceTarget    = anomaly.EvidenceTarget
 	EvidenceValue     = "value"
 	EvidenceThreshold = "threshold"
 )

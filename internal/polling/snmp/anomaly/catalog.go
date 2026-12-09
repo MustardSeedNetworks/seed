@@ -27,7 +27,10 @@ const (
 	DefSTPTopologyChange = "snmp-stp-topology-change"
 )
 
-// Defs returns the SNMP anomaly definitions.
+// Defs returns the SNMP anomaly definitions. Each instance of a type with
+// RaisesAlert set raises one alert. High memory, high disk and a topology
+// change do not: the observation alert pipeline already raises storage.high,
+// storage.critical and stp.topology_change for them, on the same thresholds.
 func Defs() []anomaly.Def {
 	return append(append(interfaceDefs(), resourceDefs()...), deviceDefs()...)
 }
@@ -36,6 +39,7 @@ func interfaceDefs() []anomaly.Def {
 	return []anomaly.Def{
 		{
 			ID:              DefInterfaceErrors,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Standards:       []string{"RFC 2863 ifInErrors/ifOutErrors"},
@@ -53,6 +57,7 @@ func interfaceDefs() []anomaly.Def {
 		},
 		{
 			ID:              DefFCSErrors,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Standards:       []string{"RFC 3635 dot3StatsFCSErrors", "IEEE 802.3 clause 3.2.9"},
@@ -71,6 +76,7 @@ func interfaceDefs() []anomaly.Def {
 		},
 		{
 			ID:              DefPacketDiscards,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Standards:       []string{"RFC 2863 ifInDiscards/ifOutDiscards"},
@@ -90,6 +96,7 @@ func interfaceDefs() []anomaly.Def {
 		},
 		{
 			ID:              DefHighUtilization,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryCapacity,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Standards:       []string{"RFC 2863 ifHCInOctets/ifHCOutOctets"},
@@ -111,6 +118,7 @@ func resourceDefs() []anomaly.Def {
 	return []anomaly.Def{
 		{
 			ID:              DefHighCPU,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Standards:       []string{"RFC 2790 hrProcessorLoad"},
@@ -165,6 +173,7 @@ func deviceDefs() []anomaly.Def {
 	return []anomaly.Def{
 		{
 			ID:              DefDeviceRebooted,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Standards:       []string{"RFC 3418 sysUpTime"},

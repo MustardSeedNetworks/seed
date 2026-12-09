@@ -17,6 +17,7 @@ package api
 import (
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/escalation"
+	"github.com/MustardSeedNetworks/seed/internal/anomaly/alertbridge"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -38,5 +39,25 @@ func (s *Server) registerAlertEscalator(e *escalation.Escalator, err error) {
 	}
 	if regErr := s.registerEngineIfLicensed(e); regErr != nil {
 		logging.GetLogger().Warn("alert escalation registry registration failed", "error", regErr)
+	}
+}
+
+// registerAnomalyAlerts connects the anomaly-to-alert bridge to the shared
+// anomaly Coordinator and registers it as a Pro engine. It runs after
+// initAnomalyPlatform has loaded the persisted instances, so a restart never
+// re-raises an instance that is still open, and before the SNMP poller starts
+// feeding the Coordinator. Below Pro the registry never starts the bridge, so
+// it raises nothing.
+func (s *Server) registerAnomalyAlerts(b *alertbridge.Bridge, err error) {
+	if err != nil {
+		logging.GetLogger().Warn("anomaly alert bridge init failed", "error", err)
+		return
+	}
+	if s.anomalyCoord == nil {
+		return
+	}
+	s.anomalyCoord.SetAlertSink(b)
+	if regErr := s.registerEngineIfLicensed(b); regErr != nil {
+		logging.GetLogger().Warn("anomaly alert bridge registry registration failed", "error", regErr)
 	}
 }

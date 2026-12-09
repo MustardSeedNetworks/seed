@@ -114,6 +114,11 @@ type Def struct {
 	Impact          string     `json:"impact"`
 	Recommendation  string     `json:"recommendation"`
 	FollowUps       []FollowUp `json:"followUps,omitempty"`
+	// RaisesAlert opts the type into the alert inbox: each instance raises one
+	// alert carrying this copy, resolved when the instance clears (see
+	// [AlertSink]). Off for a type another alert already reports, so one
+	// condition never has two thresholds or two texts.
+	RaisesAlert bool `json:"raisesAlert,omitempty"`
 }
 
 // SubjectKind classifies what an anomaly is about, so cross-source correlation
@@ -136,6 +141,19 @@ const (
 	// SubjectProbe identifies one configured active-monitoring probe by its
 	// ProbeID — the correlation subject for probe breaches (ADR-0025).
 	SubjectProbe SubjectKind = "probe"
+)
+
+// Evidence keys a source sets so an alert raised from its anomaly can name
+// the device and say what was measured. Optional: an instance without them
+// still raises an alert, worded from the catalog and the subject.
+const (
+	// EvidenceFinding is the instance line: what was measured against what
+	// threshold, in words.
+	EvidenceFinding = "finding"
+	// EvidenceDevice is the device's display name.
+	EvidenceDevice = "device"
+	// EvidenceTarget is the device's stable id, which alerts are attributed to.
+	EvidenceTarget = "target"
 )
 
 // SubjectRef points at the entity an anomaly concerns.

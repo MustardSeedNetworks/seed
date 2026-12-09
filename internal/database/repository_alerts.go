@@ -45,14 +45,18 @@ func (r *AlertRepository) Create(ctx context.Context, alert *alerts.Alert) error
 		result, err := tx.ExecContext(ctx, `
 			INSERT INTO alerts
 			(type, severity, title, message, source, device_id, acknowledged, acknowledged_by,
-			 acknowledged_at, resolved, resolved_at, created_at, metadata_json, rule, root_cause_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 acknowledged_at, resolved, resolved_at, created_at, metadata_json, rule, root_cause_id,
+			 anomaly_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`, alert.Type, alert.Severity, alert.Title, alert.Message, alert.Source,
 			alert.DeviceID, boolToInt(alert.Acknowledged), alert.AcknowledgedBy,
 			timeToString(alert.AcknowledgedAt), boolToInt(alert.Resolved),
 			timeToString(alert.ResolvedAt), alert.CreatedAt.Format(time.RFC3339), alert.Metadata,
-			alert.Rule, alert.RootCauseID)
+			alert.Rule, alert.RootCauseID, sql.NullString{String: alert.AnomalyID, Valid: alert.AnomalyID != ""})
 		if err != nil {
+			if alert.AnomalyID != "" && strings.Contains(err.Error(), "UNIQUE constraint failed: alerts.anomaly_id") {
+				return fmt.Errorf("alert for anomaly %s: %w", alert.AnomalyID, alerts.ErrAnomalyAlertOpen)
+			}
 			return fmt.Errorf("failed to create alert: %w", err)
 		}
 		id, err := result.LastInsertId()
@@ -77,7 +81,7 @@ func (r *AlertRepository) Get(ctx context.Context, id int64) (*alerts.Alert, err
 	row := r.db.QueryRow(ctx, `
 		SELECT id, type, severity, title, message, source, device_id, acknowledged,
 		       acknowledged_by, acknowledged_at, resolved, resolved_at, created_at, metadata_json,
-		       rule, root_cause_id, escalation_stage, escalated_at, `+deliveriesColumn+`
+		       rule, root_cause_id, anomaly_id, escalation_stage, escalated_at, `+deliveriesColumn+`
 		FROM alerts WHERE id = ?
 	`, id)
 
@@ -90,7 +94,7 @@ func (r *AlertRepository) List(ctx context.Context, opts alerts.ListOptions) ([]
 	query := `
 		SELECT id, type, severity, title, message, source, device_id, acknowledged,
 		       acknowledged_by, acknowledged_at, resolved, resolved_at, created_at, metadata_json,
-		       rule, root_cause_id, escalation_stage, escalated_at, ` + deliveriesColumn + `
+		       rule, root_cause_id, anomaly_id, escalation_stage, escalated_at, ` + deliveriesColumn + `
 		FROM alerts
 		WHERE 1=1
 	`
@@ -179,7 +183,7 @@ func (r *AlertRepository) ListEffects(ctx context.Context, causeIDs []int64) ([]
 	out, err := r.queryAlerts(ctx, `
 		SELECT id, type, severity, title, message, source, device_id, acknowledged,
 		       acknowledged_by, acknowledged_at, resolved, resolved_at, created_at, metadata_json,
-		       rule, root_cause_id, escalation_stage, escalated_at, NULL
+		       rule, root_cause_id, anomaly_id, escalation_stage, escalated_at, NULL
 		FROM alerts
 		WHERE root_cause_id IN (?`+strings.Repeat(", ?", len(causeIDs)-1)+`)
 		ORDER BY created_at, id
@@ -276,6 +280,29 @@ func (r *AlertRepository) Resolve(ctx context.Context, id int64) error {
 	return nil
 }
 
+// ResolveAnomalies resolves, as of at, the open alerts raised for the given
+// anomaly instances (alerts.Alert.AnomalyID) and returns how many it resolved.
+// An instance that raised no alert, or whose alert is already resolved, is
+// skipped: most cleared instances are of types that raise none.
+func (r *AlertRepository) ResolveAnomalies(ctx context.Context, ids []string, at time.Time) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, at.UTC().Format(time.RFC3339))
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	result, err := r.db.Exec(ctx, `
+		UPDATE alerts SET resolved = 1, resolved_at = ?
+		WHERE resolved = 0 AND anomaly_id IN (?`+strings.Repeat(", ?", len(ids)-1)+`)
+	`, args...)
+	if err != nil {
+		return 0, fmt.Errorf("failed to resolve anomaly alerts: %w", err)
+	}
+	return result.RowsAffected()
+}
+
 // RecordDelivery writes the outcome of one channel's delivery attempt onto the
 // alert it was for (#368, #2997). The alert is where an operator already
 // looks, so it is where a receiver that stopped accepting becomes visible.
@@ -320,7 +347,7 @@ func (r *AlertRepository) ListEscalating(ctx context.Context, rules []string) ([
 	out, err := r.queryAlerts(ctx, `
 		SELECT id, type, severity, title, message, source, device_id, acknowledged,
 		       acknowledged_by, acknowledged_at, resolved, resolved_at, created_at, metadata_json,
-		       rule, root_cause_id, escalation_stage, escalated_at, NULL
+		       rule, root_cause_id, anomaly_id, escalation_stage, escalated_at, NULL
 		FROM alerts
 		WHERE acknowledged = 0 AND resolved = 0
 		  AND rule IN (?`+strings.Repeat(", ?", len(rules)-1)+`)
@@ -481,14 +508,14 @@ func scanAlertInto(scan func(...any) error) (*alerts.Alert, error) {
 	var a alerts.Alert
 	var createdAt string
 	var acked, resolved int
-	var source, deviceID, ackedBy, ackedAt, resolvedAt, metadata, rule sql.NullString
+	var source, deviceID, ackedBy, ackedAt, resolvedAt, metadata, rule, anomalyID sql.NullString
 	var deliveries sql.NullString
 	var rootCauseID sql.NullInt64
 	var escalatedAt sql.NullString
 
 	if err := scan(&a.ID, &a.Type, &a.Severity, &a.Title, &a.Message, &source, &deviceID,
 		&acked, &ackedBy, &ackedAt, &resolved, &resolvedAt, &createdAt, &metadata,
-		&rule, &rootCauseID, &a.EscalationStage, &escalatedAt, &deliveries); err != nil {
+		&rule, &rootCauseID, &anomalyID, &a.EscalationStage, &escalatedAt, &deliveries); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
@@ -498,6 +525,7 @@ func scanAlertInto(scan func(...any) error) (*alerts.Alert, error) {
 	a.Source = source.String
 	a.Metadata = metadata.String
 	a.Rule = rule.String
+	a.AnomalyID = anomalyID.String
 	a.Acknowledged = acked == 1
 	a.Resolved = resolved == 1
 	if t, parseErr := time.Parse(time.RFC3339, createdAt); parseErr == nil {

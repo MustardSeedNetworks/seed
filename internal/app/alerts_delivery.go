@@ -10,6 +10,7 @@ import (
 	alertcorrelation "github.com/MustardSeedNetworks/seed/internal/alerts/correlation"
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/escalation"
+	"github.com/MustardSeedNetworks/seed/internal/anomaly/alertbridge"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 )
 
@@ -58,4 +59,15 @@ func NewAlertEscalator(
 		Ladders: manager.Escalations,
 		Logger:  logger,
 	})
+}
+
+// NewAnomalyAlertBridge builds the bridge that raises an alert for each
+// instance of an anomaly type that raises alerts, through writer (the chain
+// NewAlertDelivery returned), and resolves it on the alerts repository.
+func NewAnomalyAlertBridge(
+	persist *Persistence,
+	writer alertdelivery.Writer,
+	logger *slog.Logger,
+) (*alertbridge.Bridge, error) {
+	return alertbridge.New(writer, persist.handle().Alerts(), logger)
 }
