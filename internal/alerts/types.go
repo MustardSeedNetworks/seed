@@ -114,14 +114,15 @@ type ConfigChangeEvidence struct {
 	Removed          int    `json:"removed"`
 }
 
-// AnomalyEvidence is the Metadata of an alert raised for an anomaly
-// instance: the instance's subject and the evidence the source measured. The
-// alert's Rule is the anomaly type (its catalog id).
-type AnomalyEvidence struct {
-	SubjectKind string            `json:"subjectKind"`
-	SubjectID   string            `json:"subjectId"`
-	Evidence    map[string]string `json:"evidence,omitempty"`
-}
+// The Metadata of an alert raised for an anomaly instance is one flat JSON
+// object of strings: the evidence the source measured, keyed as the source
+// keys it, plus the instance's subject under these two keys. Flat, so the
+// inbox's payload table shows each value as a row. The alert's Rule is the
+// anomaly type (its catalog id).
+const (
+	AnomalySubjectKind = "subjectKind"
+	AnomalySubjectID   = "subjectId"
+)
 
 // RuleDHCPScopeExhaustion is the alert raised when a DHCP scope nears
 // exhaustion or runs out of addresses (P-D5).

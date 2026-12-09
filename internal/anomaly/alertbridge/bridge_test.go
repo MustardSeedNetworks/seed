@@ -66,7 +66,7 @@ func TestAlert(t *testing.T) {
 	want := alerts.Alert{
 		Type:      alerts.TypeSystem,
 		Severity:  alerts.SeverityWarning,
-		Title:     def.Title + ": core-sw1",
+		Title:     def.Title + ": core-sw1/Gi0/1",
 		Message:   "Gi0/1: 40 FCS errors a minute, threshold 10. " + def.Impact + " " + def.Recommendation,
 		Source:    "t-1",
 		Rule:      snmpanomaly.DefFCSErrors,
@@ -78,12 +78,13 @@ func TestAlert(t *testing.T) {
 		a.AnomalyID != want.AnomalyID || !a.CreatedAt.Equal(want.CreatedAt) {
 		t.Errorf("alert = %+v\nwant  %+v", *a, want)
 	}
-	var ev alerts.AnomalyEvidence
-	if err := json.Unmarshal([]byte(a.Metadata), &ev); err != nil {
+	var meta map[string]string
+	if err := json.Unmarshal([]byte(a.Metadata), &meta); err != nil {
 		t.Fatalf("metadata: %v", err)
 	}
-	if ev.SubjectKind != "interface" || ev.SubjectID != "t-1/Gi0/1" || ev.Evidence[anomaly.EvidenceTarget] != "t-1" {
-		t.Errorf("metadata = %+v", ev)
+	if meta[alerts.AnomalySubjectKind] != "interface" || meta[alerts.AnomalySubjectID] != "t-1/Gi0/1" ||
+		meta[anomaly.EvidenceTarget] != "t-1" || meta[anomaly.EvidenceFinding] == "" {
+		t.Errorf("metadata = %v", meta)
 	}
 }
 

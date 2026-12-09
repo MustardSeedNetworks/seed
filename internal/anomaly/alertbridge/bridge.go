@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -106,29 +107,46 @@ func (b *Bridge) Resolve(ctx context.Context, ids []string, at time.Time) error 
 }
 
 // Alert words the alert for one instance. The title is the catalog title on
-// the device; the message is the measured finding, then the catalog's impact
-// (why it matters) and recommendation (what to check).
+// the subject, named by the device's display name; the message is the
+// measured finding, then the catalog's impact (why it matters) and
+// recommendation (what to check).
 func Alert(def anomaly.Def, rec anomaly.Record) *alerts.Alert {
 	a := rec.Anomaly
-	device := firstNonEmpty(a.Evidence[anomaly.EvidenceDevice], a.Subject.ID)
+	target := firstNonEmpty(a.Evidence[anomaly.EvidenceTarget], a.Subject.ID)
 	message := strings.Join(nonEmpty(a.Evidence[anomaly.EvidenceFinding], def.Impact, def.Recommendation), " ")
-	// A plain struct of strings, which json.Marshal cannot fail on.
-	metadata, _ := json.Marshal(alerts.AnomalyEvidence{
-		SubjectKind: string(a.Subject.Kind),
-		SubjectID:   a.Subject.ID,
-		Evidence:    a.Evidence,
-	})
+	meta := maps.Clone(a.Evidence)
+	if meta == nil {
+		meta = map[string]string{}
+	}
+	meta[alerts.AnomalySubjectKind] = string(a.Subject.Kind)
+	meta[alerts.AnomalySubjectID] = a.Subject.ID
+	// A map of strings, which json.Marshal cannot fail on.
+	metadata, _ := json.Marshal(meta)
 	return &alerts.Alert{
 		Type:      alertType(def.Category),
 		Severity:  string(a.Severity),
-		Title:     def.Title + ": " + device,
+		Title:     def.Title + ": " + subjectName(a, target),
 		Message:   message,
-		Source:    firstNonEmpty(a.Evidence[anomaly.EvidenceTarget], a.Subject.ID),
+		Source:    target,
 		Rule:      def.ID,
 		AnomalyID: rec.ID,
 		Metadata:  string(metadata),
 		CreatedAt: a.FirstSeen,
 	}
+}
+
+// subjectName names the subject with the device's display name in place of its
+// target id, so two ports of one device read "core-sw1/Gi0/1" and
+// "core-sw1/Gi0/2" rather than one name twice.
+func subjectName(a anomaly.Anomaly, target string) string {
+	device := a.Evidence[anomaly.EvidenceDevice]
+	if device == "" {
+		return a.Subject.ID
+	}
+	if rest, ok := strings.CutPrefix(a.Subject.ID, target); ok {
+		return device + rest
+	}
+	return device
 }
 
 func alertType(c anomaly.Category) string {
