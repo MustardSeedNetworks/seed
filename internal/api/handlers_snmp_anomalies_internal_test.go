@@ -32,10 +32,19 @@ func TestSNMPAnomaliesServesTheSNMPSourceOnly(t *testing.T) {
 		return anomaly.Record{
 			ID: anomaly.RecordID(def, subject), Source: source,
 			Anomaly: anomaly.Anomaly{
-				DefKey: def, Category: anomaly.CategoryNetHealth, Severity: anomaly.SeverityWarning,
-				Subject: subject, Title: def, Description: "d", Recommendation: "r",
-				Evidence:  map[string]string{snmpanomaly.EvidenceFinding: "Gi0/3: 120 FCS errors a minute, threshold 10."},
-				FirstSeen: at, LastSeen: at, Count: 1,
+				DefKey:         def,
+				Category:       anomaly.CategoryNetHealth,
+				Severity:       anomaly.SeverityWarning,
+				Subject:        subject,
+				Title:          def,
+				Description:    "d",
+				Recommendation: "r",
+				Evidence: map[string]string{
+					snmpanomaly.EvidenceFinding: "Gi0/3: 120 FCS errors a minute, threshold 10.",
+				},
+				FirstSeen: at,
+				LastSeen:  at,
+				Count:     1,
 			},
 		}
 	}
