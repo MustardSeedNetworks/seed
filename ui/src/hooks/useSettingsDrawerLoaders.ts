@@ -176,7 +176,7 @@ export function useSettingsDrawerLoaders({
   const fetchIperfSuggestions = async (): Promise<void> => {
     setIperfSuggestionsStatus('loading');
     setIperfSuggestionsError(null);
-    await fetch(`${API_BASE}/api/v1/telemetry/iperf/suggestions`, { credentials: 'include' })
+    await fetch(`${API_BASE}/api/v1/iperf/suggestions`, { credentials: 'include' })
       .then(async (response) => {
         if (response.ok) {
           const data = await (response.json() as Promise<IperfSuggestion[]>);

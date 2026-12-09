@@ -316,7 +316,6 @@
     "latency": "Latency",
     "jitter": "Jitter",
     "packetLoss": "Pérdida de paquetes",
-    "runTest": "Ejecutar prueba",
     "testInProgress": "Prueba en progreso...",
     "internetSpeed": "Velocidad de Internet",
     "lanSpeed": "Velocidad LAN (iperf3)",
@@ -334,16 +333,7 @@
     "iperfNotInstalled": "iperf3 no instalado. Instálelo para habilitar pruebas de velocidad LAN.",
     "testsDisabled": "Las pruebas de rendimiento están deshabilitadas en Ajustes",
     "serverNotConfigured": "Servidor no configurado",
-    "phaseReady": "Listo",
-    "phaseFindingServer": "Buscando servidor...",
-    "phaseTestingLatency": "Probando latency...",
-    "phaseTestingDownload": "Probando descarga...",
-    "phaseTestingUpload": "Probando subida...",
-    "phaseComplete": "Completo",
-    "phaseConnecting": "Conectando...",
-    "phaseTesting": "Probando...",
-    "both": "Ambos",
-    "progress": "Progreso de Speedtest"
+    "both": "Ambos"
   },
   "health": {
     "title": "Verificaciones de salud",

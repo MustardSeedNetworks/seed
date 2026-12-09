@@ -2,7 +2,7 @@
  * PerformanceCard role gating (#1254).
  *
  * Not a button: the card reconciles the iperf3 listener with the operator's
- * setting on every mount, and POST /api/v1/telemetry/iperf/server is
+ * setting on every mount, and POST /api/v1/iperf/server is
  * `minRole: op`. A viewer's dashboard therefore fired a silent 403 on load
  * against a listener that is not theirs to manage. The sync belongs to a
  * session that can perform it.
@@ -35,6 +35,9 @@ vi.mock('../../contexts/useSettings', () => ({
   useSettings: () => ({ iperfSettings: { enableServer: true, serverPort: 5201 } }),
 }));
 
+// The tests run as jobs; their stream is not what is under test.
+vi.mock('../../hooks/useJobEvents', () => ({ useJobEvents: () => ({ status: 'closed' }) }));
+
 const { PerformanceCard } = await import('./PerformanceCard');
 
 /** Resolves once the card has tried to start or stop the listener. */
@@ -42,7 +45,7 @@ function waitForServerPost(): Promise<void> {
   return waitFor(
     () => {
       expect(
-        mockPost.mock.calls.filter(([path]) => path === '/api/v1/telemetry/iperf/server'),
+        mockPost.mock.calls.filter(([path]) => path === '/api/v1/iperf/server'),
       ).not.toHaveLength(0);
     },
     { timeout: 500 },

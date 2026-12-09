@@ -691,32 +691,12 @@ body:
   },
   {
     "auth": true,
-    "csrf": true,
-    "maxBodyBytes": 262144,
-    "methods": [
-      "POST"
-    ],
-    "path": "/api/v1/telemetry/speedtest",
-    "rateLimited": true
-  },
-  {
-    "auth": true,
     "csrf": false,
     "maxBodyBytes": 262144,
     "methods": [
       "GET"
     ],
-    "path": "/api/v1/telemetry/speedtest/status",
-    "rateLimited": false
-  },
-  {
-    "auth": true,
-    "csrf": false,
-    "maxBodyBytes": 262144,
-    "methods": [
-      "GET"
-    ],
-    "path": "/api/v1/telemetry/iperf/info",
+    "path": "/api/v1/iperf/info",
     "rateLimited": false
   },
   {
@@ -726,27 +706,7 @@ body:
     "methods": [
       "POST"
     ],
-    "path": "/api/v1/telemetry/iperf/client",
-    "rateLimited": true
-  },
-  {
-    "auth": true,
-    "csrf": false,
-    "maxBodyBytes": 262144,
-    "methods": [
-      "GET"
-    ],
-    "path": "/api/v1/telemetry/iperf/client/status",
-    "rateLimited": false
-  },
-  {
-    "auth": true,
-    "csrf": true,
-    "maxBodyBytes": 262144,
-    "methods": [
-      "POST"
-    ],
-    "path": "/api/v1/telemetry/iperf/server",
+    "path": "/api/v1/iperf/server",
     "rateLimited": false,
     "scope": "operator"
   },
@@ -757,7 +717,7 @@ body:
     "methods": [
       "GET"
     ],
-    "path": "/api/v1/telemetry/iperf/server/status",
+    "path": "/api/v1/iperf/server/status",
     "rateLimited": false
   },
   {
@@ -767,7 +727,7 @@ body:
     "methods": [
       "GET"
     ],
-    "path": "/api/v1/telemetry/iperf/suggestions",
+    "path": "/api/v1/iperf/suggestions",
     "rateLimited": false
   },
   {

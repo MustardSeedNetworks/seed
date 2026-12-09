@@ -359,11 +359,7 @@
   "health": {
     "dnsNotAvailable": "The DNS test is not available",
     "iperfServerStartFailed": "Failed to start the iperf3 server",
-    "iperfServerStopFailed": "Failed to stop the iperf3 server",
-    "iperfValidationFailed": "Invalid iperf3 test settings",
-    "speedtestInProgress": "A speed test is already running",
-    "speedtestNotAvailable": "The speed test is not available",
-    "speedtestInProgressHint": "Wait for the running speed test to finish, then start a new one."
+    "iperfServerStopFailed": "Failed to stop the iperf3 server"
   },
   "logs": {
     "notInitialized": "Logs are not available"

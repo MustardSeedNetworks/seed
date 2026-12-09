@@ -4,9 +4,9 @@ package api
 // (ADR-0005), the second real long-op on the runner after speedtest. iperf3 has
 // no native Go protocol library, so the existing wrapper drives the bundled
 // binary via exec.CommandContext — which already gives real subprocess
-// cancellation through the job's context. The legacy /telemetry/iperf/client +
-// /status endpoints are unchanged (retire at the Phase-7 frontend cutover); this
-// kind is additive and adds no routes.
+// cancellation through the job's context. It is the only way to run a client
+// test; its own run and status routes retired with the Phase 7 cutover
+// (S6-3c).
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/iperf"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
@@ -33,6 +34,10 @@ const (
 	iperfProgressMax = 100.0
 )
 
+// errIperfRunning refuses a second iperf3 client test while one runs.
+var errIperfRunning = apierr.New(apierr.Conflict, "An iperf3 test is already running.",
+	"Wait for it to finish; its result shows on the Performance card.")
+
 // iperfClient is the slice of [iperf.Manager] behaviour the job kind needs.
 // Depending on an interface keeps the kind unit-testable without launching the
 // iperf3 binary and isolates the kind from the wrapper's other concerns.
@@ -42,9 +47,8 @@ type iperfClient interface {
 }
 
 // newIperfHandler returns the job Handler for the "iperf" kind. The job params
-// are an IperfClientRequest (the same shape the legacy endpoint accepts);
-// newClient produces a fresh manager per job so concurrent runs never share
-// singleton client state. The handler runs the test, samples its phase progress
+// are an IperfClientRequest; newClient returns the manager to run it on. The
+// handler runs the test, samples its phase progress
 // onto the job, and returns the result as an IperfResultResponse.
 func newIperfHandler(newClient func() iperfClient) jobs.Handler {
 	return func(ctx context.Context, params any, report func(float64)) (any, error) {
@@ -69,6 +73,9 @@ func newIperfHandler(newClient func() iperfClient) jobs.Handler {
 		}
 
 		client := newClient()
+		if client.GetClientStatus().Running {
+			return nil, errIperfRunning
+		}
 		type outcome struct {
 			res *iperf.Result
 			err error

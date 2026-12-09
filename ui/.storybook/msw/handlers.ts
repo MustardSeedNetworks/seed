@@ -201,15 +201,9 @@ export const handlers = [
     }),
   ),
 
-  // The telemetry PerformanceCard polls. Idle is the resting state.
-  http.get('*/api/v1/telemetry/speedtest/status', () =>
-    HttpResponse.json({ running: false, progress: 0 }),
-  ),
-  http.get('*/api/v1/telemetry/iperf/info', () =>
-    HttpResponse.json({ installed: false, version: '' }),
-  ),
-  http.get('*/api/v1/telemetry/iperf/client/status', () => HttpResponse.json({ running: false })),
-  http.get('*/api/v1/telemetry/iperf/server/status', () => HttpResponse.json({ running: false })),
+  // What the PerformanceCard reads on mount: iperf3 absent and no listener.
+  http.get('*/api/v1/iperf/info', () => HttpResponse.json({ installed: false, version: '' })),
+  http.get('*/api/v1/iperf/server/status', () => HttpResponse.json({ running: false })),
 
   // UpdateStatusResponse — internal/api/update.go, embedding update.UpdateStatus.
   http.get('*/api/v1/updates/status', () =>
@@ -259,7 +253,7 @@ export const handlers = [
   http.get('*/api/v1/telemetry/snmp/settings', () => HttpResponse.json(settingsDefaults.snmp)),
   http.get('*/api/v1/telemetry/ipconfig/settings', () => HttpResponse.json({})),
   http.get('*/api/v1/telemetry/probes/settings', () => HttpResponse.json({})),
-  http.get('*/api/v1/telemetry/iperf/suggestions', () => HttpResponse.json({ suggestions: [] })),
+  http.get('*/api/v1/iperf/suggestions', () => HttpResponse.json({ suggestions: [] })),
   http.get('*/api/v1/security/devices/settings', () =>
     HttpResponse.json(settingsDefaults.networkDiscovery),
   ),

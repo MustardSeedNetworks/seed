@@ -133,16 +133,6 @@ func TestEndpointAuthentication(t *testing.T) {
 		// Public IP
 		{"Public IP", "GET", "/api/v1/telemetry/publicip", false, "Public IP lookup requires auth"},
 
-		// Speed tests
-		{"Speedtest", "POST", "/api/v1/telemetry/speedtest", false, "Starting speedtest requires auth"},
-		{
-			"Speedtest Status",
-			"GET",
-			"/api/v1/telemetry/speedtest/status",
-			false,
-			"Speedtest status requires auth",
-		},
-
 		// Health checks
 		{
 			"Health Checks Settings GET",
@@ -167,27 +157,19 @@ func TestEndpointAuthentication(t *testing.T) {
 		},
 
 		// iperf3
-		{"iperf Info", "GET", "/api/v1/telemetry/iperf/info", false, "iperf info requires auth"},
-		{"iperf Client", "POST", "/api/v1/telemetry/iperf/client", false, "Running iperf client requires auth"},
-		{
-			"iperf Client Status",
-			"GET",
-			"/api/v1/telemetry/iperf/client/status",
-			false,
-			"iperf client status requires auth",
-		},
-		{"iperf Server", "POST", "/api/v1/telemetry/iperf/server", false, "Managing iperf server requires auth"},
+		{"iperf Info", "GET", "/api/v1/iperf/info", false, "iperf info requires auth"},
+		{"iperf Server", "POST", "/api/v1/iperf/server", false, "Managing iperf server requires auth"},
 		{
 			"iperf Server Status",
 			"GET",
-			"/api/v1/telemetry/iperf/server/status",
+			"/api/v1/iperf/server/status",
 			false,
 			"iperf server status requires auth",
 		},
 		{
 			"iperf Suggestions",
 			"GET",
-			"/api/v1/telemetry/iperf/suggestions",
+			"/api/v1/iperf/suggestions",
 			false,
 			"iperf suggestions require auth",
 		},

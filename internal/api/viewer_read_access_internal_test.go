@@ -197,7 +197,7 @@ func isPreSessionPath(path string) bool {
 }
 
 // TestRouteMethodsMatchTheirHandlers catches the mismatch that made
-// /telemetry/iperf/server dead on arrival: the route declared `get`, the handler
+// /iperf/server dead on arrival: the route declared `get`, the handler
 // answered 405 to anything but POST, so the methodGate and the handler refused
 // opposite halves and no method worked at all, for any role.
 //

@@ -1,16 +1,15 @@
 package api
 
-// jobs_speedtest.go registers the first real long-op as a unified job kind
-// (ADR-0005): "speedtest". It is the proof that the runner drives a real
-// operation end-to-end — submit, progress, cancel, result — over the /jobs
-// surface. The legacy /telemetry/speedtest + /status endpoints are unchanged and
-// stay until the frontend cuts over to /jobs (Phase 7); this kind is additive.
+// jobs_speedtest.go registers the speed test as a unified job kind (ADR-0005):
+// "speedtest", run, followed and cancelled through /jobs. It is the only way
+// to run one; its own run and status routes retired with the Phase 7 cutover
+// (S6-3c).
 
 import (
 	"context"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/diagnostics/iperf"
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/multicast"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/qos"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/speedtest"
@@ -32,6 +31,11 @@ const (
 	speedtestProgressMax = 100.0
 )
 
+// errSpeedtestRunning refuses a second speed test while one runs: two at once
+// would share the link and halve each other's result.
+var errSpeedtestRunning = apierr.New(apierr.Conflict, "A speed test is already running.",
+	"Wait for it to finish; its result shows on the Performance card.")
+
 // speedTester is the slice of [speedtest.Tester] behaviour the job kind needs.
 // Depending on an interface keeps the kind unit-testable without the network and
 // leaves room to swap the implementation (e.g. a home-grown tester) without
@@ -42,8 +46,7 @@ type speedTester interface {
 }
 
 // newSpeedtestHandler returns the job Handler for the "speedtest" kind. newTester
-// produces a fresh tester per job so concurrent runs never share singleton
-// state. The handler runs the test, samples its phase progress onto the job,
+// returns the tester to run. The handler runs the test, samples its phase progress onto the job,
 // hands a finished result to keep, and returns it as a SpeedtestResponse; a
 // cancelled job context unwinds the underlying run at its next phase boundary.
 func newSpeedtestHandler(
@@ -52,6 +55,9 @@ func newSpeedtestHandler(
 ) jobs.Handler {
 	return func(ctx context.Context, _ any, report func(float64)) (any, error) {
 		tester := newTester()
+		if tester.GetStatus().Running {
+			return nil, errSpeedtestRunning
+		}
 
 		type outcome struct {
 			res *speedtest.Result
@@ -83,8 +89,11 @@ func newSpeedtestHandler(
 
 // registerJobKinds registers the built-in job kinds on the runner at startup.
 func (s *Server) registerJobKinds() {
-	s.registerSpeedtestKind(func() speedTester { return speedtest.NewTester() })
-	s.registerIperfKind(func() iperfClient { return iperf.NewManager() })
+	// The server's own tester and manager, not one per job: they carry the
+	// configured speed test server and the last result the exports read, and
+	// each refuses a second run while one is in progress.
+	s.registerSpeedtestKind(func() speedTester { return s.speedtestTester() })
+	s.registerIperfKind(func() iperfClient { return s.iperfManager() })
 	s.registerVulnScanKind(func() vulnScanService {
 		return serverVulnScanService{scanner: s.vulnScanner(), devices: s.deviceDiscovery()}
 	})

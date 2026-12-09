@@ -94,36 +94,8 @@ func (s *Server) setupTelemetryRoutes() {
 			CSRF:    true,
 		},
 		{
-			Path:    APIVersionPrefix + "/telemetry/speedtest",
-			Handler: s.handleSpeedtest,
-			Methods: post,
-			Limiter: limitEndpoint,
-			Auth:    true,
-			CSRF:    true,
-		},
-		{
-			Path:    APIVersionPrefix + "/telemetry/speedtest/status",
-			Handler: s.handleSpeedtestStatus,
-			Methods: get,
-			Auth:    true,
-		},
-		{
-			Path:    APIVersionPrefix + "/telemetry/iperf/info",
+			Path:    APIVersionPrefix + "/iperf/info",
 			Handler: s.handleIperfInfo,
-			Methods: get,
-			Auth:    true,
-		},
-		{
-			Path:    APIVersionPrefix + "/telemetry/iperf/client",
-			Handler: s.handleIperfClient,
-			Methods: post,
-			Limiter: limitEndpoint,
-			Auth:    true,
-			CSRF:    true,
-		},
-		{
-			Path:    APIVersionPrefix + "/telemetry/iperf/client/status",
-			Handler: s.handleIperfClientStatus,
 			Methods: get,
 			Auth:    true,
 		},
@@ -132,7 +104,7 @@ func (s *Server) setupTelemetryRoutes() {
 			// the route declared `get`, so the methodGate and the handler
 			// refused opposite halves and NOTHING worked — start and stop were
 			// both dead on every role. Operator+, because it binds a listener.
-			Path:    APIVersionPrefix + "/telemetry/iperf/server",
+			Path:    APIVersionPrefix + "/iperf/server",
 			Handler: s.handleIperfServer,
 			Methods: post,
 			Scope:   op,
@@ -140,13 +112,13 @@ func (s *Server) setupTelemetryRoutes() {
 			CSRF:    true,
 		},
 		{
-			Path:    APIVersionPrefix + "/telemetry/iperf/server/status",
+			Path:    APIVersionPrefix + "/iperf/server/status",
 			Handler: s.handleIperfServerStatus,
 			Methods: get,
 			Auth:    true,
 		},
 		{
-			Path:    APIVersionPrefix + "/telemetry/iperf/suggestions",
+			Path:    APIVersionPrefix + "/iperf/suggestions",
 			Handler: s.handleIperfSuggestions,
 			Methods: get,
 			Auth:    true,

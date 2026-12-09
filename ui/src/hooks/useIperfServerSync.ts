@@ -2,7 +2,7 @@
  * useIperfServerSync keeps the iperf3 listener matching the operator's setting.
  *
  * Lifted out of PerformanceCard, where it was the one piece of that card that
- * writes: POST /api/v1/telemetry/iperf/server is registered `minRole: op`, and
+ * writes: POST /api/v1/iperf/server is registered `minRole: op`, and
  * nothing in the card asks for it — the reconciliation runs on mount. So a
  * viewer's dashboard fired a silent 403 on every load against a listener that
  * was never theirs to change (#1254). The role check lives here, next to the
@@ -20,8 +20,8 @@ import { LogComponents, logger } from '../lib/logger';
 import type { IperfServerRequest } from '../types/generated/iperf-server-request';
 import type { ServerStatus } from '../types/generated/iperf-server-status';
 
-const STATUS_PATH = '/api/v1/telemetry/iperf/server/status';
-const SERVER_PATH = '/api/v1/telemetry/iperf/server';
+const STATUS_PATH = '/api/v1/iperf/server/status';
+const SERVER_PATH = '/api/v1/iperf/server';
 
 interface UseIperfServerSyncArgs {
   /** False until the iperf3 binary is known to be present. */

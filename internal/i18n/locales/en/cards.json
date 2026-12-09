@@ -316,7 +316,6 @@
     "latency": "Latency",
     "jitter": "Jitter",
     "packetLoss": "Packet Loss",
-    "runTest": "Run Test",
     "testInProgress": "Test in progress...",
     "internetSpeed": "Internet Speed",
     "lanSpeed": "LAN Speed (iperf3)",
@@ -334,16 +333,7 @@
     "iperfNotInstalled": "iperf3 not installed. Install it to enable LAN speed tests.",
     "testsDisabled": "Performance tests are disabled in Settings",
     "serverNotConfigured": "Server not configured",
-    "phaseReady": "Ready",
-    "phaseFindingServer": "Finding server...",
-    "phaseTestingLatency": "Testing latency...",
-    "phaseTestingDownload": "Testing download...",
-    "phaseTestingUpload": "Testing upload...",
-    "phaseComplete": "Complete",
-    "phaseConnecting": "Connecting...",
-    "phaseTesting": "Testing...",
-    "both": "Both",
-    "progress": "Speedtest progress"
+    "both": "Both"
   },
   "health": {
     "title": "Health Checks",

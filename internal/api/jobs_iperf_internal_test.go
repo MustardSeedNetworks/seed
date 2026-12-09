@@ -17,10 +17,11 @@ type fakeIperfClient struct {
 	err      error
 	progress float64
 	release  chan struct{} // if non-nil, RunClient blocks until closed or ctx is done
+	busy     bool          // another run already holds the manager
 }
 
 func (f *fakeIperfClient) GetClientStatus() iperf.ClientStatus {
-	return iperf.ClientStatus{Running: true, Progress: f.progress}
+	return iperf.ClientStatus{Running: f.busy, Progress: f.progress}
 }
 
 func (f *fakeIperfClient) RunClient(ctx context.Context, _ *iperf.ClientConfig) (*iperf.Result, error) {

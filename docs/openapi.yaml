@@ -5098,22 +5098,6 @@ components:
                 - duration
                 - parallel
             type: object
-        IperfClientStatusResponse:
-            additionalProperties: false
-            properties:
-                last:
-                    $ref: '#/components/schemas/IperfResultResponse'
-                phase:
-                    type: string
-                progress:
-                    type: number
-                running:
-                    type: boolean
-            required:
-                - running
-                - phase
-                - progress
-            type: object
         IperfConfig:
             additionalProperties: false
             properties:
@@ -9711,35 +9695,6 @@ components:
             required:
                 - serverId
                 - autoRunOnLink
-            type: object
-        SpeedtestStartResponse:
-            additionalProperties: false
-            properties:
-                message:
-                    type: string
-                status:
-                    enum:
-                        - started
-                    type: string
-            required:
-                - status
-                - message
-            type: object
-        SpeedtestStatusResponse:
-            additionalProperties: false
-            properties:
-                last:
-                    $ref: '#/components/schemas/SpeedtestResponse'
-                phase:
-                    type: string
-                progress:
-                    type: number
-                running:
-                    type: boolean
-            required:
-                - running
-                - phase
-                - progress
             type: object
         StageReport:
             additionalProperties: false
@@ -16037,6 +15992,142 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
+    /api/v1/iperf/info:
+        get:
+            operationId: getApiV1IperfInfo
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/IperfInfoResponse'
+                    description: The local iperf3 installation.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/iperf/server:
+        post:
+            description: Requires an operator-scoped token.
+            operationId: postApiV1IperfServer
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/IperfServerRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ServerStatus'
+                    description: The listener state after the start or stop, the same body /api/v1/iperf/server/status serves.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/iperf/server/status:
+        get:
+            operationId: getApiV1IperfServerStatus
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ServerStatus'
+                    description: Whether the local iperf3 server is running, and on which port.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/iperf/suggestions:
+        get:
+            operationId: getApiV1IperfSuggestions
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                items:
+                                    $ref: '#/components/schemas/IperfSuggestion'
+                                type: array
+                    description: Discovered hosts that accept a TCP connection on the iperf3 port, with the connect latency.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
     /api/v1/jobs:
         post:
             description: Requires an operator-scoped token.
@@ -20636,225 +20727,6 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
-    /api/v1/telemetry/iperf/client:
-        post:
-            operationId: postApiV1TelemetryIperfClient
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/IperfClientRequest'
-                required: true
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/StatusMessageResponse'
-                    description: The test started in the background; poll /api/v1/telemetry/iperf/client/status for progress and the result.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "403":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "413":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Request body larger than 262144 bytes.
-                "429":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Rate limit exceeded for this route class.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-            security:
-                - BearerAuth: []
-                  CsrfToken: []
-    /api/v1/telemetry/iperf/client/status:
-        get:
-            operationId: getApiV1TelemetryIperfClientStatus
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/IperfClientStatusResponse'
-                    description: The running or last iperf client test.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-    /api/v1/telemetry/iperf/info:
-        get:
-            operationId: getApiV1TelemetryIperfInfo
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/IperfInfoResponse'
-                    description: The local iperf3 installation.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-    /api/v1/telemetry/iperf/server:
-        post:
-            description: Requires an operator-scoped token.
-            operationId: postApiV1TelemetryIperfServer
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/IperfServerRequest'
-                required: true
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/ServerStatus'
-                    description: The listener state after the start or stop, the same body /api/v1/telemetry/iperf/server/status serves.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "403":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Operator scope required, or CSRF token missing or invalid.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "413":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Request body larger than 262144 bytes.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-            security:
-                - BearerAuth: []
-                  CsrfToken: []
-    /api/v1/telemetry/iperf/server/status:
-        get:
-            operationId: getApiV1TelemetryIperfServerStatus
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/ServerStatus'
-                    description: Whether the local iperf3 server is running, and on which port.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-    /api/v1/telemetry/iperf/suggestions:
-        get:
-            operationId: getApiV1TelemetryIperfSuggestions
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                items:
-                                    $ref: '#/components/schemas/IperfSuggestion'
-                                type: array
-                    description: Discovered hosts that accept a TCP connection on the iperf3 port, with the connect latency.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
     /api/v1/telemetry/link:
         get:
             operationId: getApiV1TelemetryLink
@@ -21197,83 +21069,6 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
-    /api/v1/telemetry/speedtest:
-        post:
-            operationId: postApiV1TelemetrySpeedtest
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/SpeedtestStartResponse'
-                    description: A background speed test was started.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "403":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "413":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Request body larger than 262144 bytes.
-                "429":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Rate limit exceeded for this route class.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-            security:
-                - BearerAuth: []
-                  CsrfToken: []
-    /api/v1/telemetry/speedtest/status:
-        get:
-            operationId: getApiV1TelemetrySpeedtestStatus
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/SpeedtestStatusResponse'
-                    description: The running or last speed test.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
     /api/v1/telemetry/system/health:
         get:
             operationId: getApiV1TelemetrySystemHealth

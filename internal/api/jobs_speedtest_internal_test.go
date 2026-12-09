@@ -18,10 +18,11 @@ type fakeSpeedTester struct {
 	err      error
 	progress float64
 	release  chan struct{} // if non-nil, RunTest blocks until closed or ctx is done
+	busy     bool          // another run already holds the tester
 }
 
 func (f *fakeSpeedTester) GetStatus() speedtest.Status {
-	return speedtest.Status{Running: true, Progress: f.progress}
+	return speedtest.Status{Running: f.busy, Progress: f.progress}
 }
 
 func (f *fakeSpeedTester) RunTest(ctx context.Context) (*speedtest.Result, error) {
@@ -190,5 +191,30 @@ func TestSpeedtestKindKeepsResult(t *testing.T) {
 	}
 	if download != 200 || upload != 40 || server != "s1" {
 		t.Fatalf("row = %v/%v/%q, want 200/40/\"s1\"", download, upload, server)
+	}
+}
+
+// The kind runs on the server's one tester, so a second run while one is in
+// progress is refused as a conflict the operator can act on, not attempted.
+func TestSpeedtestKindRefusesASecondRun(t *testing.T) {
+	t.Parallel()
+
+	_, runner := newJobsTestServer(t, jobs.Config{})
+	fake := &fakeSpeedTester{busy: true}
+	if err := runner.Register(speedtestJobKind,
+		newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest)); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	id, err := runner.Submit(speedtestJobKind, nil)
+	if err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	waitFor(t, "job failed", func() bool {
+		j, ok := runner.Get(id)
+		return ok && j.State == jobs.StateFailed
+	})
+	j, _ := runner.Get(id)
+	if j.ErrCode != "conflict" || j.ErrHint == "" {
+		t.Fatalf("failure = %q/%q/%q, want a conflict with a next step", j.ErrCode, j.Err, j.ErrHint)
 	}
 }

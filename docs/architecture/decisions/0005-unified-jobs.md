@@ -81,9 +81,21 @@ Seed behaviour.
 
 ### Note 2026-09-14 — the two motivating examples never migrated
 
-Speedtest and iperf, the ADR's own headline cases, still run on
-`/telemetry/speedtest*` and `/telemetry/iperf/*` and `PerformanceCard.tsx`
-still fetches those paths directly; discovery, Wi-Fi and Bluetooth scans are
+Speedtest and iperf, the ADR's own headline cases, still ran on their own
+run and status endpoints under `/telemetry`, and `PerformanceCard.tsx` fetched
+those paths directly; discovery, Wi-Fi and Bluetooth scans are
 the job kinds that shipped. The "legacy endpoints retained until the frontend
 consumes `/jobs`" clause is open with no plan row; it needs one or an explicit
 decision to leave those two on their own endpoints.
+
+### Note 2026-12-08 — speedtest and iperf cut over (S6-3c)
+
+Both now run only as the `speedtest` and `iperf` job kinds, and the Performance
+card drives them through `/jobs`. Their run and status endpoints are deleted,
+not kept beside the kinds. The kinds run on the server's own tester and iperf3
+manager, which carry the configured speed test server and the last result the
+exports read, and refuse a second run with a conflict. iperf3's install info,
+local listener and server suggestions are not long operations, so they are not
+jobs; they moved from under `/telemetry` to `/iperf`. The job model carries a
+progress fraction, not the tester's phase or live Mbps, so the card shows a
+running state and the result, not live gauges.

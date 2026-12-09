@@ -1,13 +1,11 @@
 package api
 
-// handlers_iperf.go contains iPerf3 client and server handlers.
-// Split from handlers_health_checks.go for code organization (Plan F).
+// handlers_iperf.go holds iperf3's install info, the local listener and the
+// server suggestions. A client test runs as the "iperf" job kind (ADR-0005).
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
@@ -24,8 +22,6 @@ import (
 
 // iPerf timing constants.
 const (
-	// iperfTimeoutPaddingSec is the additional time beyond test duration for iPerf operations.
-	iperfTimeoutPaddingSec = 30
 
 	// iperfSuggestionDialTimeoutMs is the timeout in milliseconds for probing iPerf servers.
 	iperfSuggestionDialTimeoutMs = 400
@@ -85,14 +81,6 @@ type IperfResultResponse struct {
 	UploadBandwidth   float64 `json:"uploadBandwidth,omitempty"`
 	DownloadTransfer  float64 `json:"downloadTransfer,omitempty"`
 	UploadTransfer    float64 `json:"uploadTransfer,omitempty"`
-}
-
-// IperfClientStatusResponse is the status of an iperf3 client test.
-type IperfClientStatusResponse struct {
-	Running  bool                 `json:"running"`
-	Phase    string               `json:"phase"`
-	Progress float64              `json:"progress"`
-	Last     *IperfResultResponse `json:"last,omitempty"`
 }
 
 // IperfServerRequest is the request body for starting/stopping the iperf3 server.
@@ -174,76 +162,7 @@ func (s *Server) handleIperfInfo(w http.ResponseWriter, r *http.Request) {
 	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
-// handleIperfClient runs an iperf3 client test.
-func (s *Server) handleIperfClient(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-	localizer := i18n.FromRequest(r)
-
-	var req IperfClientRequest
-	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) {
-		return
-	}
-
-	if err := validateIperfClientRequest(&req); err != nil {
-		writeErr(w, r, apierr.New(
-			apierr.InvalidInput,
-			withReason(localizer, "errors.health.iperfValidationFailed", err.Error()),
-			localizer.T("errors.api.correctAndResendHint"),
-		).WithCause(err))
-		return
-	}
-
-	iperfConfig := iperf.ClientConfig{
-		Server:    req.Server,
-		Port:      req.Port,
-		Protocol:  req.Protocol,
-		Reverse:   req.Reverse,
-		Direction: req.Direction,
-		Duration:  req.Duration,
-		Parallel:  req.Parallel,
-	}
-
-	// Run test in background and return immediately. WithoutCancel detaches
-	// lifecycle from the request so the test outlives HTTP cancellation.
-	go func(parentCtx context.Context, logger *slog.Logger) {
-		ctx, cancel := context.WithTimeout(
-			context.WithoutCancel(parentCtx),
-			time.Duration(req.Duration+iperfTimeoutPaddingSec)*time.Second,
-		)
-		defer cancel()
-		if _, err := s.iperfManager().RunClient(ctx, &iperfConfig); err != nil {
-			logger.ErrorContext(parentCtx, "iperf client failed", "error", err)
-		}
-	}(r.Context(), logger)
-
-	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
-		Status:  statusSuccess,
-		Message: "iperf3 test started. Poll " + APIVersionPrefix + "/telemetry/iperf/client/status for results.",
-	})
-}
-
-// handleIperfClientStatus returns the status of the iperf3 client test.
-func (s *Server) handleIperfClientStatus(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-
-	status := s.iperfManager().GetClientStatus()
-	resp := IperfClientStatusResponse{
-		Running:  status.Running,
-		Phase:    status.Phase,
-		Progress: status.Progress,
-	}
-
-	if lastResult := s.iperfManager().GetLastResult(); lastResult != nil {
-		last := toIperfResultResponse(lastResult)
-		resp.Last = &last
-	}
-
-	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
-}
-
-// toIperfResultResponse maps an iperf.Result to the API wire shape. Shared by
-// the status handler and the iperf job kind so the result shape stays identical
-// across both paths.
+// toIperfResultResponse maps an iperf.Result to the iperf job's result shape.
 func toIperfResultResponse(r *iperf.Result) IperfResultResponse {
 	return IperfResultResponse{
 		Bandwidth:         r.Bandwidth,
@@ -266,7 +185,7 @@ func toIperfResultResponse(r *iperf.Result) IperfResultResponse {
 }
 
 // handleIperfServer starts or stops the iperf3 server and answers its
-// resulting state, the same body /telemetry/iperf/server/status serves.
+// resulting state, the same body /iperf/server/status serves.
 func (s *Server) handleIperfServer(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
