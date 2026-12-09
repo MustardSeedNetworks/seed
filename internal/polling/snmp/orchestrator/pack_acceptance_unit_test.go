@@ -10,11 +10,16 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
+	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
+	snmpanomaly "github.com/MustardSeedNetworks/seed/internal/polling/snmp/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/fdb"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/hostresources"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/iftable"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/lldp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/routing"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/stp"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/sysinfo"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/orchestrator"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/sink"
 )
@@ -514,5 +519,146 @@ func TestHostRecorderSnapshotsAndHandsOn(t *testing.T) {
 	}
 	if !slices.Equal(log.kinds, []string{"host_resources", "routing"}) {
 		t.Errorf("handed on %v, want host_resources then routing", log.kinds)
+	}
+}
+
+func TestDetectionFindings(t *testing.T) {
+	t.Parallel()
+	targets := resourceTargets{Device: "app01", Interface: "eth0", MemoryIndex: 10, DiskIndex: 20}
+	detection := func(def, subject string) anomaly.Detection {
+		return anomaly.Detection{
+			DefKey: def, Subject: anomaly.SubjectRef{ID: subject},
+			Evidence: map[string]string{snmpanomaly.EvidenceFinding: def + " on " + subject},
+		}
+	}
+	all := []anomaly.Detection{
+		detection(snmpanomaly.DefHighMemory, "app01/storage/10"),
+		detection(snmpanomaly.DefHighDisk, "app01/storage/20"),
+		detection(snmpanomaly.DefHighCPU, "app01"),
+		detection(snmpanomaly.DefFCSErrors, "app01/eth0"),
+		detection(snmpanomaly.DefHighUtilization, "app01/eth0"),
+	}
+	tests := []struct {
+		name string
+		want []expectedDetection
+		got  []anomaly.Detection
+		find []string
+	}{
+		{name: "every fault detected", want: targets.phaseDetections(), got: all},
+		{
+			name: "seen twice across the phase's polls",
+			want: targets.phaseDetections(), got: append(slices.Clone(all), all[3]),
+		},
+		{
+			name: "one fault missed",
+			want: targets.phaseDetections(), got: all[:4],
+			find: []string{
+				"anomalies: no snmp-high-utilization for app01/eth0, which NIAC faulted with high_utilization",
+			},
+		},
+		{
+			name: "the healthy control detected",
+			want: targets.phaseDetections(),
+			got:  append(slices.Clone(all), detection(snmpanomaly.DefHighCPU, "app02")),
+			find: []string{
+				`anomalies: snmp-high-cpu on app02 ("snmp-high-cpu on app02"), which the faults do not explain`,
+			},
+		},
+		{name: "a quiet poll", got: nil},
+		{
+			name: "anything after the clear",
+			got:  []anomaly.Detection{detection(snmpanomaly.DefFCSErrors, "app01/eth0")},
+			find: []string{
+				`anomalies: snmp-fcs-errors on app01/eth0 ("snmp-fcs-errors on app01/eth0"), ` +
+					"which the faults do not explain",
+			},
+		},
+		{
+			name: "the reboot",
+			want: targets.rebootDetections(),
+			got:  []anomaly.Detection{detection(snmpanomaly.DefDeviceRebooted, "app01")},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := detectionFindings(tt.want, tt.got); !slices.Equal(got, tt.find) {
+				t.Errorf("findings = %q, want %q", got, tt.find)
+			}
+		})
+	}
+	// While counters from the faults still rate, a poll may detect them, but
+	// need not.
+	if got := unexplainedDetections(targets.phaseDetections(), all[3:4]); len(got) != 0 {
+		t.Errorf("clearing findings = %q, want none", got)
+	}
+}
+
+func TestPackDetections(t *testing.T) {
+	t.Parallel()
+	got := packDetections(packSTPChange{Device: "core"}, []packFinding{
+		{Device: "acc1", Interface: "Hu1/0/49", Type: "packet_discards", Value: 9},
+		{Device: "acc2", Interface: "Hu1/0/49", Type: "fcs_errors", Value: 12},
+		{Device: "acc3", Interface: "Hu1/0/49", Type: "interface_errors", Value: 4},
+		{Device: "acc4", Interface: "Hu1/0/49", Type: "high_utilization", Value: 88},
+		{Device: "acc4", Interface: "Hu1/0/50", Type: "high_utilization", Value: 79},
+		{Device: "ap-sw", Interface: "Te1/0/1", Type: "poe_loss"},
+	})
+	want := []expectedDetection{
+		{snmpanomaly.DefSTPTopologyChange, "core", "signalled a topology change on"},
+		{snmpanomaly.DefPacketDiscards, "acc1/Hu1/0/49", "authors packet_discards on"},
+		{snmpanomaly.DefFCSErrors, "acc2/Hu1/0/49", "authors fcs_errors on"},
+		{snmpanomaly.DefInterfaceErrors, "acc3/Hu1/0/49", "authors interface_errors on"},
+		{snmpanomaly.DefHighUtilization, "acc4/Hu1/0/49", "authors high_utilization on"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("detections = %v, want %v", got, want)
+	}
+}
+
+func TestUnexplainedAlerts(t *testing.T) {
+	t.Parallel()
+	got := unexplainedAlerts([]*alerts.Alert{{Rule: "iface.down", Source: "app01", Title: "t"}})
+	if want := []string{`alerts: iface.down on app01 ("t"), which no active fault explains`}; !slices.Equal(got, want) {
+		t.Errorf("findings = %q, want %q", got, want)
+	}
+	if quiet := unexplainedAlerts(nil); len(quiet) != 0 {
+		t.Errorf("findings = %q, want none", quiet)
+	}
+}
+
+func TestDetectingPublisherRunsTheRules(t *testing.T) {
+	t.Parallel()
+	log := &observationLog{}
+	p := newDetectingPublisher(sink.New(log, slog.New(slog.DiscardHandler), nil))
+	ctx := context.Background()
+	for _, ticks := range []uint32{500_000, 300} {
+		if err := p.PublishSysInfo(ctx, sysinfo.Observation{TargetID: "app01", SysUpTimeTicks: ticks}); err != nil {
+			t.Fatalf("PublishSysInfo: %v", err)
+		}
+	}
+	if err := p.PublishHostResources(ctx, hostresources.Observation{
+		TargetID: "app01", Processors: []hostresources.Processor{{Index: 1, LoadPct: 95}},
+	}); err != nil {
+		t.Fatalf("PublishHostResources: %v", err)
+	}
+	if err := p.PublishIfTable(ctx, iftable.Observation{TargetID: "app01"}); err != nil {
+		t.Fatalf("PublishIfTable: %v", err)
+	}
+	if err := p.PublishSTP(ctx, stp.Observation{TargetID: "app01"}); err != nil {
+		t.Fatalf("PublishSTP: %v", err)
+	}
+	var defs []string
+	for _, d := range p.take() {
+		defs = append(defs, d.DefKey)
+	}
+	if want := []string{snmpanomaly.DefDeviceRebooted, snmpanomaly.DefHighCPU}; !slices.Equal(defs, want) {
+		t.Errorf("detected %v, want %v", defs, want)
+	}
+	if again := p.take(); len(again) != 0 {
+		t.Errorf("a second take = %v, want none", again)
+	}
+	if want := []string{"sys_info", "sys_info", "host_resources", "if_table", "stp"}; !slices.Equal(log.kinds, want) {
+		t.Errorf("handed on %v, want %v", log.kinds, want)
 	}
 }

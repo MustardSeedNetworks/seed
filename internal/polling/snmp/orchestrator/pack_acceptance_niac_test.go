@@ -49,11 +49,12 @@ const faultGrace = 2 * time.Second
 // every pair of those agents the pack links, the interface it has NIAC take
 // down, and the switch it has NIAC signal a topology change on.
 type packTargets struct {
-	Pack   string        `json:"pack"`
-	Agents []packAgent   `json:"agents"`
-	Links  []packLink    `json:"links"`
-	Fault  packFault     `json:"fault"`
-	STP    packSTPChange `json:"stp"`
+	Pack     string        `json:"pack"`
+	Agents   []packAgent   `json:"agents"`
+	Links    []packLink    `json:"links"`
+	Fault    packFault     `json:"fault"`
+	STP      packSTPChange `json:"stp"`
+	Findings []packFinding `json:"findings"`
 }
 
 // packManifest is the part of NIAC's scenario manifest (schema version 4) this
@@ -92,8 +93,13 @@ func readJSON(path string, into any) error {
 func TestNIACPack(t *testing.T) {
 	targets, manifest, poller, due := packInputs(t)
 	db := dbtest.Open(t)
-	store := sink.New(db.SNMPObservations(), slog.New(slog.DiscardHandler), nil)
+	store := newDetectingPublisher(sink.New(db.SNMPObservations(), slog.New(slog.DiscardHandler), nil))
 	results := pollPack(t.Context(), targets.Agents, poller, store)
+	// One poll is a baseline for the anomaly rules: nothing to compare with
+	// yet, so nothing may be detected.
+	for _, finding := range detectionFindings(nil, store.take()) {
+		t.Errorf("%s baseline: %s", targets.Pack, finding)
+	}
 
 	t.Run("observations", func(t *testing.T) {
 		// One line per agent, so a finding can be traced to the devices behind it.
@@ -178,7 +184,7 @@ func packInputs(t *testing.T) (packTargets, packManifest, string, time.Time) {
 // again after the faults NIAC injects at due, and compares what it raised with
 // those faults.
 func checkAlerts(
-	t *testing.T, db *database.DB, store orchestrator.Publisher,
+	t *testing.T, db *database.DB, store *detectingPublisher,
 	targets packTargets, manifest packManifest, poller string, due time.Time,
 ) {
 	t.Helper()
@@ -218,6 +224,9 @@ func checkAlerts(
 		t.Fatalf("list alerts: %v", err)
 	}
 	findings = append(findings, alertFindings(targets.Fault, targets.STP, raised)...)
+	// The anomaly rules over the same two polls: the topology change NIAC
+	// signalled and each of the pack's own findings (seed S6-3).
+	findings = append(findings, detectionFindings(packDetections(targets.STP, targets.Findings), store.take())...)
 	for _, finding := range findings {
 		t.Errorf("%s: %s", targets.Pack, finding)
 	}

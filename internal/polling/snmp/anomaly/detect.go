@@ -15,6 +15,10 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/ifrate"
 )
 
+// UtilizationPercent is the share of a port's line rate, in either direction,
+// at which DefHighUtilization is raised.
+const UtilizationPercent = 80.0
+
 // Thresholds. Rates are per minute, the unit a field tester reads; the
 // percentages match the observation alert pipeline's storage thresholds, so an
 // alert and an anomaly about one device never disagree on what "high" is.
@@ -24,7 +28,6 @@ const (
 	discardsPerMinute = 30.0
 	highPercent       = 85.0
 	criticalPercent   = 95.0
-	utilizationWarn   = 80.0
 	secondsPerMinute  = 60.0
 	percentScale      = 100.0
 	// uptimeWrapMargin is how close to 2^32 ticks (about 497 days) a previous
@@ -175,11 +178,11 @@ func (d *Detector) interfaceRules(
 	}
 	if u := utilization(rate); u != nil {
 		peak := max(u.In, u.Out)
-		if peak >= utilizationWarn {
+		if peak >= UtilizationPercent {
 			out = append(out, d.detection(DefHighUtilization, subject, targetID,
 				fmt.Sprintf("%s: %.0f%% in, %.0f%% out of line rate, threshold %.0f%%.",
-					port, u.In, u.Out, utilizationWarn), percentSeverity(peak),
-				percent(peak, utilizationWarn)))
+					port, u.In, u.Out, UtilizationPercent), percentSeverity(peak),
+				percent(peak, UtilizationPercent)))
 		}
 	}
 	return out
