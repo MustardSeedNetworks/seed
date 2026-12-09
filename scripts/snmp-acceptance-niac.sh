@@ -455,7 +455,7 @@ EOF
     result=FAIL
     failed="$failed $pack"
   fi
-  grep -E 'found|findings|manifest promises|collect failed|topology|alerts|baseline done|PoE|clear:' "$run_dir/$pack.acceptance.log" | sed 's/^ *//' || true
+  grep -E 'found|findings|manifest promises|collect failed|topology|alerts|bridged|baseline done|PoE|clear:' "$run_dir/$pack.acceptance.log" | sed 's/^ *//' || true
   printf '%s: %s in %ss\n' "$pack" "$result" "$(($(date +%s) - pack_started))"
   stop_pack
 done
@@ -585,7 +585,7 @@ else
   result=FAIL
   failed="$failed resource-pressure"
 fi
-grep -E 'baseline|faulted|clearing|cleared|rebooted|raised|detected|findings|collect failed|clear:|alerts:|anomalies:' \
+grep -E 'baseline|faulted|clearing|cleared|rebooted|raised|detected|bridged|findings|collect failed|clear:|alerts:|anomalies:' \
   "$run_dir/resource-pressure.acceptance.log" | sed 's/^ *//' || true
 printf 'resource-pressure: %s in %ss\n' "$result" "$(($(date +%s) - leg_started))"
 stop_pack
