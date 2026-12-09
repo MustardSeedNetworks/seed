@@ -36,6 +36,7 @@ func minTierForEngine(name string) license.Tier {
 	case "alert-listener-pipeline",
 		"alert-observation-pipeline",
 		"snmp-anomaly",
+		"anomaly-alerts",
 		"alert-escalation",
 		"syslog-udp",
 		"snmp-trap",

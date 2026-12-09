@@ -2,9 +2,24 @@ package anomaly
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
+
+// AlertSink receives the instance transitions that drive alerts: an instance
+// of a type with [Def.RaisesAlert] opening, and instances clearing. The
+// Coordinator calls it only after the store write, so an alert never refers to
+// an instance the store does not hold. Implemented by internal/anomaly/alertbridge.
+type AlertSink interface {
+	// Raise is called once when an instance opens: not on recurrence or
+	// escalation, and not for instances restored by Load, whose alert was
+	// raised before the restart.
+	Raise(ctx context.Context, def Def, rec Record) error
+	// Resolve is called with every instance id that cleared, of any type;
+	// an id that never raised an alert is ignored.
+	Resolve(ctx context.Context, ids []string, at time.Time) error
+}
 
 // Coordinator couples the in-memory Engine to a persistent Store (ADR-0021).
 // Material state changes — a newly detected anomaly or a severity escalation —
@@ -20,6 +35,7 @@ type Coordinator struct {
 
 	mu    sync.Mutex
 	dirty map[instanceKey]struct{}
+	sink  AlertSink
 }
 
 // NewCoordinator wraps engine with write-through persistence to store. Each
@@ -33,17 +49,37 @@ func NewCoordinator(engine *Engine, store Store) *Coordinator {
 	}
 }
 
+// SetAlertSink routes instance transitions to sink. Call it before observation
+// begins; nil disconnects it.
+func (c *Coordinator) SetAlertSink(sink AlertSink) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sink = sink
+}
+
+func (c *Coordinator) alertSink() AlertSink {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.sink
+}
+
 // Observe folds a detection into the engine and persists per the write cadence:
 // write-through on a material change, deferred (marked for the next Flush) on
 // mere recurrence. A Store error after a successful in-memory update is returned
 // but does not roll back the engine — the next Flush re-persists the instance.
+// A newly opened instance of a type that raises alerts is handed to the sink.
 func (c *Coordinator) Observe(ctx context.Context, d Detection, at time.Time) error {
 	res, err := c.engine.observe(d, at)
 	if err != nil {
 		return err
 	}
 	if res.material {
-		return c.store.Upsert(ctx, c.engine.recordsForKeys([]instanceKey{res.key}))
+		recs := c.engine.recordsForKeys([]instanceKey{res.key})
+		err = c.store.Upsert(ctx, recs)
+		if res.created {
+			err = errors.Join(err, c.raise(ctx, recs))
+		}
+		return err
 	}
 	c.mu.Lock()
 	c.dirty[res.key] = struct{}{}
@@ -70,6 +106,20 @@ func (c *Coordinator) Flush(ctx context.Context) error {
 	return c.store.Upsert(ctx, recs)
 }
 
+func (c *Coordinator) raise(ctx context.Context, recs []Record) error {
+	sink := c.alertSink()
+	if sink == nil {
+		return nil
+	}
+	var errs []error
+	for _, r := range recs {
+		if def, ok := c.engine.catalog.Lookup(r.Anomaly.DefKey); ok && def.RaisesAlert {
+			errs = append(errs, sink.Raise(ctx, def, r))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // Prune clears the given source's instances idle since cutoff and marks exactly
 // those resolved in the store as of cutoff (the idle boundary). Returns the
 // number cleared. This is the TTL-on-silence resolution path; ResolveSubject is
@@ -93,8 +143,10 @@ func (c *Coordinator) ResolveSubject(ctx context.Context, subject SubjectRef, at
 }
 
 // resolveKeys marks already-cleared instance keys resolved in the store as of
-// `at` and drops any pending dirty marks, so a later Flush cannot resurrect a
-// resolved row. Shared by Prune (idle boundary) and ResolveSubject (explicit
+// `at`, resolves their alerts, and drops any pending dirty marks, so a later
+// Flush cannot resurrect a resolved row. Every cleared id goes to the sink, not
+// only those of types that raise alerts: an alert raised before a type stopped
+// raising them still resolves. Shared by Prune (idle boundary) and ResolveSubject (explicit
 // recovery). A no-op when keys is empty.
 func (c *Coordinator) resolveKeys(ctx context.Context, keys []instanceKey, at time.Time) error {
 	if len(keys) == 0 {
@@ -108,8 +160,13 @@ func (c *Coordinator) resolveKeys(ctx context.Context, keys []instanceKey, at ti
 	for _, k := range keys {
 		delete(c.dirty, k)
 	}
+	sink := c.sink
 	c.mu.Unlock()
-	return c.store.MarkResolved(ctx, ids, at)
+	err := c.store.MarkResolved(ctx, ids, at)
+	if sink != nil {
+		err = errors.Join(err, sink.Resolve(ctx, ids, at))
+	}
+	return err
 }
 
 // Load seeds the engine from the store's active (unresolved) instances (ADR-0021

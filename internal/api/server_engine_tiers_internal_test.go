@@ -27,6 +27,9 @@ func TestMinTierForEngine_Mapping(t *testing.T) {
 		{"alert-observation-pipeline", license.TierPro},
 		{"syslog-udp", license.TierPro},
 		{"snmp-trap", license.TierPro},
+		{"snmp-anomaly", license.TierPro},
+		{"anomaly-alerts", license.TierPro},
+		{"probe-anomaly", license.TierFree},
 		{"unknown-future-engine", license.TierFree}, // default
 	}
 	for _, tt := range cases {

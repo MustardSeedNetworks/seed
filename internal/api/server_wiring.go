@@ -252,6 +252,7 @@ func (s *Server) initAlertPipelines(
 	}
 
 	s.registerAlertEscalator(app.NewAlertEscalator(s.persist, s.alertDelivery, logger))
+	s.registerAnomalyAlerts(app.NewAnomalyAlertBridge(s.persist, alerts, logger))
 }
 
 // initWiFiUseCases wires the Wi-Fi troubleshooting use-cases (ADR-0020) from the

@@ -14,6 +14,10 @@ import (
 // ErrRuleNotFound is returned when an alert-rule lookup misses.
 var ErrRuleNotFound = errors.New("alert rule not found")
 
+// ErrAnomalyAlertOpen is returned when an alert is created for an anomaly
+// instance that already has an open alert. One instance raises one alert.
+var ErrAnomalyAlertOpen = errors.New("anomaly instance already has an open alert")
+
 // Alert represents a system alert.
 type Alert struct {
 	ID       int64   `json:"id"`
@@ -28,6 +32,10 @@ type Alert struct {
 	// for anything reasoning about *why* it fired: the title is prose meant
 	// for a human and changes when the copy is improved.
 	Rule string `json:"rule,omitempty"`
+	// AnomalyID is the anomaly instance (internal/anomaly RecordID) this
+	// alert was raised for, empty for an alert raised by a pipeline rule. It
+	// is how the alert is resolved when the instance clears.
+	AnomalyID string `json:"anomalyId,omitempty"`
 	// RootCauseID names an earlier alert that probably caused this one — set
 	// by internal/alerts/correlation, nil when nothing explains it.
 	RootCauseID *int64 `json:"rootCauseId,omitempty"`
@@ -108,6 +116,16 @@ type ConfigChangeEvidence struct {
 	Added            int    `json:"added"`
 	Removed          int    `json:"removed"`
 }
+
+// The Metadata of an alert raised for an anomaly instance is one flat JSON
+// object of strings: the evidence the source measured, keyed as the source
+// keys it, plus the instance's subject under these two keys. Flat, so the
+// inbox's payload table shows each value as a row. The alert's Rule is the
+// anomaly type (its catalog id).
+const (
+	AnomalySubjectKind = "subjectKind"
+	AnomalySubjectID   = "subjectId"
+)
 
 // RuleDHCPScopeExhaustion is the alert raised when a DHCP scope nears
 // exhaustion or runs out of addresses (P-D5).
