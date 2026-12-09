@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.293.0](https://github.com/MustardSeedNetworks/seed/compare/v0.292.2...v0.293.0) (2026-12-09)
+
+
+### Features
+
+* **flows:** drill from a top conversation into its flows ([#4047](https://github.com/MustardSeedNetworks/seed/issues/4047)) ([637c9ac](https://github.com/MustardSeedNetworks/seed/commit/637c9ac4ad7c39f625619e0ef0a542cc030edfca)), closes [#4038](https://github.com/MustardSeedNetworks/seed/issues/4038)
+
+
+### Bug Fixes
+
+* **deps:** update dependency lucide-react to v1.85.0 ([#4045](https://github.com/MustardSeedNetworks/seed/issues/4045)) ([551f514](https://github.com/MustardSeedNetworks/seed/commit/551f51469ae832f3dc41f3ac83543ad0ccf85a27))
+
+
+### Code Refactoring
+
+* **api:** rate limiting and client address from foundation ([#4043](https://github.com/MustardSeedNetworks/seed/issues/4043)) ([eb02f3a](https://github.com/MustardSeedNetworks/seed/commit/eb02f3ab48c5e1de6fd408cd07e8f3009a678624))
+
 ## [0.292.2](https://github.com/MustardSeedNetworks/seed/compare/v0.292.1...v0.292.2) (2026-12-09)
 
 
