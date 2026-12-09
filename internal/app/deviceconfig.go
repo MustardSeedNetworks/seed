@@ -327,3 +327,27 @@ func (a deviceConfigRepo) DeleteImage(ctx context.Context, clientID, id string) 
 	}
 	return repo.DeleteImage(ctx, clientID, id)
 }
+
+func (a deviceConfigRepo) RecordStaging(ctx context.Context, st deviceconfig.Staging) error {
+	repo, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return repo.RecordStaging(ctx, st)
+}
+
+func (a deviceConfigRepo) GetStaging(ctx context.Context, clientID, targetID string) (deviceconfig.Staging, error) {
+	repo, err := a.repo()
+	if err != nil {
+		return deviceconfig.Staging{}, err
+	}
+	return repo.GetStaging(ctx, clientID, targetID)
+}
+
+func (a deviceConfigRepo) ClearStaging(ctx context.Context, clientID, targetID string) error {
+	repo, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return repo.ClearStaging(ctx, clientID, targetID)
+}

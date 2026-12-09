@@ -429,6 +429,8 @@ func writeDeviceConfigError(w http.ResponseWriter, r *http.Request, err error) {
 				"Plan the push again and apply the new plan.",
 			),
 		)
+	case errors.Is(err, deviceconfig.ErrNotStaged):
+		writeErr(w, r, errImageNotStaged())
 	case errors.Is(err, deviceconfig.ErrUnavailable):
 		writeErr(
 			w,

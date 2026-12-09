@@ -53,3 +53,57 @@ func TestDeviceImages(t *testing.T) {
 	require.NoError(t, repo.DeleteImage(ctx, database.DefaultClientID, first.ID))
 	require.ErrorIs(t, repo.DeleteImage(ctx, database.DefaultClientID, first.ID), deviceconfig.ErrNotFound)
 }
+
+// TestDeviceImageStagings: one record per target, replaced by the next
+// staging, cleared on request and gone with its image or its target.
+func TestDeviceImageStagings(t *testing.T) {
+	db, cleanup := testDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	repo := db.DeviceConfigs()
+
+	tgt := newDeviceConfigTarget(saveSSHCredential(t, db, database.DefaultClientID), "10.0.0.1")
+	require.NoError(t, repo.SaveTarget(ctx, tgt))
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	image := func(name string) *deviceconfig.Image {
+		img := &deviceconfig.Image{
+			ClientID: database.DefaultClientID, Name: name, Platform: deviceconfig.PlatformJuniperJunos, Size: 42,
+			SHA256: strings.Repeat("a", 64), SHA512: strings.Repeat("b", 128), UploadedBy: "admin", UploadedAt: at,
+		}
+		require.NoError(t, repo.InsertImage(ctx, img))
+		return img
+	}
+	first, second := image("junos-23.4R2.13.tgz"), image("junos-24.2R1.17.tgz")
+
+	_, err := repo.GetStaging(ctx, database.DefaultClientID, tgt.ID)
+	require.ErrorIs(t, err, deviceconfig.ErrNotFound)
+
+	staging := deviceconfig.Staging{
+		ClientID: database.DefaultClientID, TargetID: tgt.ID, ImageID: first.ID, RunningVersion: "21.4R3-S5.4",
+		StagedAt: at,
+	}
+	require.NoError(t, repo.RecordStaging(ctx, staging))
+	staging.ImageID = second.ID
+	require.NoError(t, repo.RecordStaging(ctx, staging), "a new staging replaces the target's record")
+	got, err := repo.GetStaging(ctx, database.DefaultClientID, tgt.ID)
+	require.NoError(t, err)
+	require.Equal(t, staging, got)
+	_, err = repo.GetStaging(ctx, "tenant-x", tgt.ID)
+	require.ErrorIs(t, err, deviceconfig.ErrNotFound, "another client's record is not found")
+
+	require.NoError(t, repo.ClearStaging(ctx, database.DefaultClientID, tgt.ID))
+	require.NoError(t, repo.ClearStaging(ctx, database.DefaultClientID, tgt.ID), "clearing nothing is fine")
+	_, err = repo.GetStaging(ctx, database.DefaultClientID, tgt.ID)
+	require.ErrorIs(t, err, deviceconfig.ErrNotFound)
+
+	require.NoError(t, repo.RecordStaging(ctx, staging))
+	require.NoError(t, repo.DeleteImage(ctx, database.DefaultClientID, second.ID))
+	_, err = repo.GetStaging(ctx, database.DefaultClientID, tgt.ID)
+	require.ErrorIs(t, err, deviceconfig.ErrNotFound, "the record goes with its image")
+
+	staging.ImageID = first.ID
+	require.NoError(t, repo.RecordStaging(ctx, staging))
+	require.NoError(t, repo.DeleteTarget(ctx, database.DefaultClientID, tgt.ID))
+	_, err = repo.GetStaging(ctx, database.DefaultClientID, tgt.ID)
+	require.ErrorIs(t, err, deviceconfig.ErrNotFound, "the record goes with its target")
+}

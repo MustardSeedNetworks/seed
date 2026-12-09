@@ -65,6 +65,24 @@ type ImageStore interface {
 	GetImage(ctx context.Context, clientID, id string) (Image, error)
 	// DeleteImage removes an image record, or answers ErrNotFound.
 	DeleteImage(ctx context.Context, clientID, id string) error
+	// RecordStaging stores the image last staged on a target, replacing
+	// the target's previous record.
+	RecordStaging(ctx context.Context, s Staging) error
+	// GetStaging returns the image last staged on a target, or answers
+	// ErrNotFound.
+	GetStaging(ctx context.Context, clientID, targetID string) (Staging, error)
+	// ClearStaging removes a target's staging record, if it has one.
+	ClearStaging(ctx context.Context, clientID, targetID string) error
+}
+
+// Staging is the image a staging job last set as a target's boot image, and
+// the version the target ran then. A new staging or a reload removes it.
+type Staging struct {
+	ClientID       string
+	TargetID       string
+	ImageID        string
+	RunningVersion string
+	StagedAt       time.Time
 }
 
 // ErrImageExists is an upload whose name another image of the client has.

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/database"
@@ -309,4 +311,33 @@ func TestDeviceImageReloadThroughTheAPI(t *testing.T) {
 		"device_config.image.staged", "device_config.image.verified", "device_config.image.boot_set",
 		"device_config.image.reload_requested", "device_config.image.reload_sent",
 		"device_config.image.reload_failed")
+}
+
+// TestDeviceImageReloadJunosNeedsStaging: a Junos reload onto an image Seed
+// never staged on the target is refused before a job starts, with the next
+// step, and the device is never logged in to.
+func TestDeviceImageReloadJunosNeedsStaging(t *testing.T) {
+	s, _, device := newDeviceConfigPushTestServer(t)
+	tgt, _ := pushReadyTargetOn(t, s, deviceconfig.PlatformJuniperJunos)
+	const name = "junos-install-ex-x86-64-23.4R2.13.tgz"
+	q := url.Values{"name": {name}, "platform": {"juniper-junos"}, "hash": {imageSHA512(testImage)}}
+	up := callDeviceConfigAs(t, s.handleDeviceImages, dcAdmin, http.MethodPost, deviceImagesPath+"?"+q.Encode(),
+		testImage)
+	if up.Code != http.StatusCreated {
+		t.Fatalf("upload: %d %s", up.Code, up.Body.String())
+	}
+	img := decodeInto[deviceconfig.Image](t, up)
+
+	path := deviceImagesPath + "/" + img.ID + "/reload"
+	rec := callReloadImage(t, s, withClaim(newAuthedRequest(http.MethodPost, path,
+		[]byte(`{"targetId":"`+tgt.ID+`"}`), dcAdmin)), img.ID)
+	requireActionable(t, rec, errCase{
+		name: "not staged", status: http.StatusUnprocessableEntity, code: apierr.Precondition,
+		wantInBody: "Stage the image",
+	})
+	device.mu.Lock()
+	defer device.mu.Unlock()
+	if len(device.requests) != 0 {
+		t.Errorf("the device was logged in to %d times, want none", len(device.requests))
+	}
 }

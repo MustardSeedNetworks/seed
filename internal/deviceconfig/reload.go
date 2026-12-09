@@ -45,6 +45,11 @@ const (
 // changes Seed did not make, so the reload is refused.
 var ErrUnsavedChanges = errors.New("the device's running configuration has unsaved changes")
 
+// ErrNotStaged is a Junos reload onto an image Seed has no record of staging
+// on the target. Junos names no pending software, so without the record a
+// reload would reboot the device onto whatever it was going to boot.
+var ErrNotStaged = errors.New("deviceconfig: the image was not staged on this target")
+
 // ReloadRequest is an admin's request to reload a target onto a staged image.
 // User, Remote and UserAgent are for the audit log.
 type ReloadRequest struct {
@@ -70,8 +75,27 @@ type ReloadResult struct {
 // CheckReload refuses a reload request that can be refused without a login,
 // as CheckStage does. The reload job checks again.
 func (p *Pushes) CheckReload(ctx context.Context, req ReloadRequest) error {
-	_, _, err := p.checkStage(ctx, StageRequest{ClientID: req.ClientID, ImageID: req.ImageID, TargetID: req.TargetID})
+	img, t, err := p.checkStage(ctx, StageRequest{ClientID: req.ClientID, ImageID: req.ImageID, TargetID: req.TargetID})
+	if err != nil {
+		return err
+	}
+	_, err = p.junosStaging(ctx, t, img)
 	return err
+}
+
+// junosStaging returns the staging record a Junos reload onto img needs, or
+// answers ErrNotStaged when the target's last successful staging was not
+// img. Other platforms name the image they boot next, which the reload
+// reads from the device instead.
+func (p *Pushes) junosStaging(ctx context.Context, t Target, img Image) (Staging, error) {
+	if t.Platform != PlatformJuniperJunos {
+		return Staging{}, nil
+	}
+	s, err := p.images.store.GetStaging(ctx, t.ClientID, t.ID)
+	if errors.Is(err, ErrNotFound) || (err == nil && s.ImageID != img.ID) {
+		return Staging{}, ErrNotStaged
+	}
+	return s, err
 }
 
 // Reload reloads a target onto a staged image and waits for it to come back.
@@ -87,6 +111,11 @@ func (p *Pushes) Reload(ctx context.Context, req ReloadRequest) (ReloadResult, e
 		return ReloadResult{}, ErrPushBusy
 	}
 	defer p.release(t.ID)
+	// Checked again under the claim: a staging may have ended since.
+	staging, err := p.junosStaging(ctx, t, img)
+	if err != nil {
+		return ReloadResult{}, err
+	}
 
 	var auditErrs []error
 	note := func(ctx context.Context, action string, detail map[string]any) {
@@ -101,7 +130,7 @@ func (p *Pushes) Reload(ctx context.Context, req ReloadRequest) (ReloadResult, e
 		return ReloadResult{}, fmt.Errorf("audit reload: %w", err)
 	}
 
-	res := p.reload(ctx, t, img, note)
+	res := p.reload(ctx, t, img, staging, note)
 	// The device may be reloading whatever the job's context says.
 	ctx = context.WithoutCancel(ctx)
 	note(ctx, "reload_"+string(res.Outcome), map[string]any{
@@ -114,7 +143,7 @@ func (p *Pushes) Reload(ctx context.Context, req ReloadRequest) (ReloadResult, e
 }
 
 func (p *Pushes) reload(
-	ctx context.Context, t Target, img Image, note func(context.Context, string, map[string]any),
+	ctx context.Context, t Target, img Image, staging Staging, note func(context.Context, string, map[string]any),
 ) ReloadResult {
 	req, err := p.deviceRequest(ctx, t, "", "")
 	if err != nil {
@@ -129,6 +158,11 @@ func (p *Pushes) reload(
 		res.Outcome, res.Reason = ReloadRefused, reason
 		return res
 	}
+	if t.Platform == PlatformJuniperJunos && before.Version != staging.RunningVersion {
+		res.Outcome, res.Reason = ReloadRefused, "the device runs Junos "+before.Version+", not the "+
+			staging.RunningVersion+" it ran when "+img.Name+" was staged; stage the image again"
+		return res
+	}
 	err = onDeviceFor(ctx, deviceTimeout, func(ctx context.Context) error { return p.device.Reload(ctx, req) })
 	if errors.Is(err, ErrUnsavedChanges) {
 		res.Outcome, res.Reason = ReloadRefused, err.Error()+"; save or discard them on the device, then reload"
@@ -138,6 +172,11 @@ func (p *Pushes) reload(
 		return failedReload(res, "reload the device", err)
 	}
 	note(ctx, "reload_sent", map[string]any{"from_version": before.Version})
+	// The device has taken the staged software; a later reload needs a new
+	// staging. A failed delete leaves a record the version check refuses.
+	if err = p.images.store.ClearStaging(ctx, t.ClientID, t.ID); err != nil {
+		note(ctx, "staging_clear_failed", map[string]any{"reason": err.Error()})
+	}
 	return p.awaitReload(ctx, req, img, res)
 }
 

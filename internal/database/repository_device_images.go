@@ -88,3 +88,47 @@ func (r *DeviceConfigRepository) DeleteImage(ctx context.Context, clientID, id s
 	}
 	return requireOneRow(res)
 }
+
+// RecordStaging stores the image last staged on a target, replacing the
+// target's previous record.
+func (r *DeviceConfigRepository) RecordStaging(ctx context.Context, s deviceconfig.Staging) error {
+	_, err := r.db.Exec(ctx, `INSERT INTO device_image_stagings
+			(client_id, target_id, image_id, running_version, staged_at)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (client_id, target_id) DO UPDATE SET
+			image_id = excluded.image_id, running_version = excluded.running_version,
+			staged_at = excluded.staged_at`,
+		s.ClientID, s.TargetID, s.ImageID, s.RunningVersion, s.StagedAt.UTC().Format(time.RFC3339))
+	if err != nil {
+		return fmt.Errorf("record device_image_stagings: %w", err)
+	}
+	return nil
+}
+
+// GetStaging returns the image last staged on a target.
+func (r *DeviceConfigRepository) GetStaging(
+	ctx context.Context, clientID, targetID string,
+) (deviceconfig.Staging, error) {
+	s := deviceconfig.Staging{ClientID: clientID, TargetID: targetID}
+	var stagedAt string
+	err := r.db.QueryRow(ctx, `SELECT image_id, running_version, staged_at
+		FROM device_image_stagings WHERE client_id = ? AND target_id = ?`, clientID, targetID).
+		Scan(&s.ImageID, &s.RunningVersion, &stagedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return deviceconfig.Staging{}, deviceconfig.ErrNotFound
+	}
+	if err != nil {
+		return deviceconfig.Staging{}, fmt.Errorf("get device_image_stagings: %w", err)
+	}
+	s.StagedAt = parseBackupTime(stagedAt)
+	return s, nil
+}
+
+// ClearStaging removes a target's staging record, if it has one.
+func (r *DeviceConfigRepository) ClearStaging(ctx context.Context, clientID, targetID string) error {
+	if _, err := r.db.Exec(ctx, `DELETE FROM device_image_stagings WHERE client_id = ? AND target_id = ?`,
+		clientID, targetID); err != nil {
+		return fmt.Errorf("clear device_image_stagings: %w", err)
+	}
+	return nil
+}
