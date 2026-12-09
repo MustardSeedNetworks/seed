@@ -62,7 +62,7 @@ for (const width of [1440, 390]) {
       await page.goto('/network');
       const summary = page.getByTestId('gateway-trend-summary');
       await expect(summary).toBeVisible({ timeout: 10000 });
-      await expect(summary).toContainText('peak 40ms');
+      await expect(summary).toContainText('worst hour 40ms');
       await expect(page.getByTestId('gateway-trend-loss')).toContainText('25%');
       const box = await page.getByTestId('gateway-trend').boundingBox();
       expect(box?.width ?? 0).toBeLessThanOrEqual(width);

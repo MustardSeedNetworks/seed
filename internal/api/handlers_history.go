@@ -136,11 +136,11 @@ func (s *Server) handleAnomalyHistory(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// telemetryHistoryWindow is the one window the telemetry series answers: the
-// last day, hourly, read raw. The cards draw it as a sparkline beside the live
+// telemetryHistoryHours is the one window the telemetry series answers: the
+// last 24 hourly buckets, the hour in progress last, read raw. The cards draw it as a sparkline beside the live
 // value (#325), and every tier's raw horizon covers a day, so there is no range
 // to choose and no tier clamp to report.
-const telemetryHistoryWindow = 24 * time.Hour
+const telemetryHistoryHours = 24
 
 // TelemetryHistoryResponse is the selected interface's link, gateway and DNS
 // health over the last day. Interface is empty when no interface is selected,
@@ -158,7 +158,7 @@ func (s *Server) handleTelemetryHistory(w http.ResponseWriter, r *http.Request) 
 
 	to := time.Now().UTC()
 	resp := TelemetryHistoryResponse{
-		From:   to.Add(-telemetryHistoryWindow).Truncate(time.Hour),
+		From:   to.Truncate(time.Hour).Add(-(telemetryHistoryHours - 1) * time.Hour),
 		To:     to,
 		Points: []history.TelemetryHourPoint{},
 	}

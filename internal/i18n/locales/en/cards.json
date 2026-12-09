@@ -948,9 +948,9 @@
   "trend": {
     "last24h": "Last 24 h",
     "collecting": "The 24-hour trend appears once Seed has sampled for two hours.",
-    "latencySummary": "avg {{avg}}, peak {{peak}}",
+    "latencySummary": "avg {{avg}}, worst hour {{peak}}",
     "latencyLabel": "Last 24 hours: {{summary}}",
-    "worstLoss": "worst hour {{loss}}% loss",
+    "worstLoss": "loss up to {{loss}}% in one hour",
     "linkStable_one": "Up for the {{count}} hour sampled",
     "linkStable_other": "Up in all {{count}} hours sampled",
     "linkDown_one": "Down in {{count}} of {{total}} hours, check the cable and the switch port log",

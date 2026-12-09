@@ -948,9 +948,9 @@
   "trend": {
     "last24h": "Últimas 24 h",
     "collecting": "La tendencia de 24 horas aparece cuando Seed lleva dos horas de muestreo.",
-    "latencySummary": "media {{avg}}, pico {{peak}}",
+    "latencySummary": "media {{avg}}, peor hora {{peak}}",
     "latencyLabel": "Últimas 24 horas: {{summary}}",
-    "worstLoss": "peor hora {{loss}} % de pérdida",
+    "worstLoss": "pérdida de hasta {{loss}} % en una hora",
     "linkStable_one": "Activo en la {{count}} hora muestreada",
     "linkStable_other": "Activo en las {{count}} horas muestreadas",
     "linkDown_one": "Caído en {{count}} de {{total}} horas, revise el cable y el registro del puerto del switch",

@@ -158,5 +158,6 @@ func TestTelemetryHistoryWithNoInterfaceIsEmpty(t *testing.T) {
 	var got TelemetryHistoryResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	require.Empty(t, got.Interface)
-	require.Equal(t, 24*time.Hour, got.To.Truncate(time.Hour).Sub(got.From))
+	// 24 buckets: the hour in progress and the 23 before it.
+	require.Equal(t, 23*time.Hour, got.To.Truncate(time.Hour).Sub(got.From))
 }
