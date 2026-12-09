@@ -9,6 +9,10 @@
 # then runs NIAC's resource-pressure scenario with memory, disk, CPU, mask,
 # interface and restart faults, and checks what seed's alert pipeline and SNMP
 # anomaly rules raised, and read once the faults cleared (niac plan P2-4).
+# Last, it runs NIAC's probe-type faults (no DHCP offer, NXDOMAIN, a silent
+# resolver, a captive portal, a slow gateway) against seed's DHCP, DNS, HTTP
+# and gateway tests: each must fail with a reason while faulted and pass once
+# cleared (owner decision 2026-12-09).
 #
 # routed: scripts/e2e-niac-routed.sh puts the running product on the hospital
 # pack's transit network and drives the UI through learning the site networks
@@ -27,6 +31,9 @@ on:
     paths:
       - .github/workflows/niac-packs.yml
       - scripts/snmp-acceptance-niac.sh
+      - scripts/snmp-acceptance-niac-probe.sh
+      - internal/diagnostics/autotest/probe_fault_acceptance*_test.go
+      - internal/diagnostics/autotest/testdata/niac-probe-faults.yaml
       - internal/polling/snmp/orchestrator/pack_acceptance_niac_test.go
       - internal/polling/snmp/orchestrator/pack_acceptance_test.go
       - internal/polling/snmp/orchestrator/resource_acceptance_niac_test.go
@@ -66,11 +73,13 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/setup-go
 
-      - name: Install libpcap-dev and PyYAML
+      # isc-dhcp-client: the probe-fault leg's host DHCP client, whose lease
+      # files are the ones seed's DHCP tests read.
+      - name: Install libpcap-dev, PyYAML and the DHCP client
         uses: MustardSeedNetworks/.github/.github/actions/apt-install@76eb579ee0cbdef0a2aef9d9df1ae9ca38cad6bd # v1.14.0
         timeout-minutes: 10
         with:
-          packages: libpcap-dev python3-yaml
+          packages: libpcap-dev python3-yaml isc-dhcp-client
 
       - name: Install the NIAC release
         uses: ./.github/actions/install-niac-release

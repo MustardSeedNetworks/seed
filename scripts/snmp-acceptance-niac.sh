@@ -41,6 +41,9 @@
 # TestNIACResourceFaults polls both servers before, during and after that
 # phase: seed must raise storage.high and storage.critical for those faults and
 # nothing else, and read every value back at its baseline once the phase ends.
+#
+# Last, the probe-fault leg (scripts/snmp-acceptance-niac-probe.sh) checks
+# seed's DHCP, DNS, HTTP and gateway tests against NIAC's probe-type faults.
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -582,8 +585,10 @@ grep -E 'baseline|faulted|clearing|cleared|rebooted|raised|detected|findings|col
 printf 'resource-pressure: %s in %ss\n' "$result" "$(($(date +%s) - leg_started))"
 stop_pack
 
+. "$repo_dir/scripts/snmp-acceptance-niac-probe.sh"
+
 if [ -n "$failed" ]; then
   printf '\nfindings on:%s\n' "$failed" >&2
   exit 1
 fi
-printf '\nzero findings on %s pack(s) and the resource-pressure faults\n' "$#"
+printf '\nzero findings on %s pack(s), the resource-pressure faults and the probe faults\n' "$#"
