@@ -3,7 +3,10 @@ package api
 import (
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/airspace"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/visibility"
 )
@@ -41,13 +44,13 @@ func (s *Server) wifiVisibility() *visibility.Service {
 // route is feature-gated (wifi_analysis); the clients inside the tree are
 // wifi_association_forensics (#2351). An absent capture component yields an
 // empty tree with captureActive=false, not an error.
-func (s *Server) handleWiFiAirspace(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleWiFiAirspace(w http.ResponseWriter, r *http.Request) {
 	res := s.wifiQueries.Airspace()
 	resp := WiFiAirspaceResponse{SSIDs: res.SSIDs, Status: res.Status}
 	if !s.hasFeature("wifi_association_forensics") {
 		withholdClients(&resp)
 	}
-	sendJSONResponse(w, nil, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }
 
 // withholdClients strips every station, and every count of them, from the tree.
@@ -77,5 +80,11 @@ func (s *Server) handleWiFiAnomalies(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, internalErrMsg(r, err, "The Wi-Fi anomalies could not be read from the database."))
 		return
 	}
-	sendJSONResponse(w, nil, http.StatusOK, WiFiAnomaliesResponse{Anomalies: res.Anomalies, Status: res.Status})
+	apierr.WriteJSON(
+		w,
+		r,
+		logging.FromContext(r.Context()),
+		http.StatusOK,
+		WiFiAnomaliesResponse{Anomalies: res.Anomalies, Status: res.Status},
+	)
 }

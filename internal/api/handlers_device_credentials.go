@@ -138,7 +138,7 @@ func (s *Server) listDeviceCredentials(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []*polling.Credentials{}
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, DeviceCredentialListResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, DeviceCredentialListResponse{
 		Count:       len(list),
 		Credentials: list,
 	})
@@ -158,7 +158,7 @@ func (s *Server) getDeviceCredential(w http.ResponseWriter, r *http.Request, id 
 		writeCredentialError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, c)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, c)
 }
 
 // saveDeviceCredential handles both POST (id == "") and PUT.
@@ -220,7 +220,7 @@ func (s *Server) saveDeviceCredential(w http.ResponseWriter, r *http.Request, id
 	if s.profiler != nil && isSNMP {
 		s.profiler.ReprofileSNMPSilent()
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, saved)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, saved)
 }
 
 func (s *Server) deleteDeviceCredential(w http.ResponseWriter, r *http.Request, id string) {

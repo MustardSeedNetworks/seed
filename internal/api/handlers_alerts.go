@@ -117,7 +117,7 @@ func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	enc := encodeAlerts(alerts, narratives, i18n.FromRequest(r))
-	sendJSONResponse(w, logger, http.StatusOK, AlertListResponse{Count: len(enc), Alerts: enc})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, AlertListResponse{Count: len(enc), Alerts: enc})
 }
 
 // handleAlertAcknowledge serves POST /api/v1/alerts/{alertId}/acknowledge,
@@ -134,7 +134,7 @@ func (s *Server) handleAlertAcknowledge(w http.ResponseWriter, r *http.Request) 
 		writeAlertError(w, r, err, "Failed to acknowledge alert")
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, AlertAcknowledgeResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, AlertAcknowledgeResponse{
 		ID: id, Acknowledged: true, AcknowledgedBy: username,
 	})
 }
@@ -151,7 +151,7 @@ func (s *Server) handleAlertResolve(w http.ResponseWriter, r *http.Request) {
 		writeAlertError(w, r, err, "Failed to resolve alert")
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, AlertResolveResponse{ID: id, Resolved: true})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, AlertResolveResponse{ID: id, Resolved: true})
 }
 
 // alertIDFromPath reads the positive alert id from the {alertId} segment,

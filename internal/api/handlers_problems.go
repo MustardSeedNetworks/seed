@@ -61,7 +61,7 @@ func (s *Server) handleNetworkProblems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, NetworkProblemsResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, NetworkProblemsResponse{
 		Problems: active.Problems,
 		Summary:  active.Summary,
 		Total:    len(active.Problems),
@@ -88,7 +88,7 @@ func (s *Server) handleProblemScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, ProblemScanResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, ProblemScanResponse{
 		Problems:     result.Problems,
 		IPConflicts:  result.IPConflicts,
 		InterfaceErr: result.InterfaceErrors,
@@ -118,7 +118,7 @@ func (s *Server) handleProblemThresholds(w http.ResponseWriter, r *http.Request)
 			writeProblemsUnavailable(w, r)
 			return
 		}
-		sendJSONResponse(w, logger, http.StatusOK, thresholds)
+		apierr.WriteJSON(w, r, logger, http.StatusOK, thresholds)
 
 	case http.MethodPut:
 		var thresholds discovery.ProblemThresholds
@@ -129,7 +129,7 @@ func (s *Server) handleProblemThresholds(w http.ResponseWriter, r *http.Request)
 			writeProblemsUnavailable(w, r)
 			return
 		}
-		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 			Status:  statusSuccess,
 			Message: "Thresholds updated",
 		})

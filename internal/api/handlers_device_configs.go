@@ -155,7 +155,7 @@ func (s *Server) handleDeviceConfigTargets(w http.ResponseWriter, r *http.Reques
 		writeDeviceConfigError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
 		jsonKeyCount: len(list),
 		"targets":    list,
 	})
@@ -207,7 +207,7 @@ func (s *Server) handleDeviceConfigTargetByID(w http.ResponseWriter, r *http.Req
 			writeDeviceConfigError(w, r, err)
 			return
 		}
-		sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, t)
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, t)
 	case r.Method == http.MethodPut:
 		s.saveDeviceConfigTarget(w, r, clientID, id)
 	default:
@@ -245,7 +245,7 @@ func (s *Server) saveDeviceConfigTarget(w http.ResponseWriter, r *http.Request, 
 	if id == "" {
 		status = http.StatusCreated
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), status, t)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), status, t)
 }
 
 func (s *Server) handleDeviceConfigRun(w http.ResponseWriter, r *http.Request) {
@@ -295,7 +295,7 @@ func (s *Server) handleDeviceConfigBackups(w http.ResponseWriter, r *http.Reques
 		writeDeviceConfigError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
 		jsonKeyCount: len(list),
 		"backups":    list,
 	})
@@ -367,7 +367,7 @@ func (s *Server) handleDeviceConfigBackupByID(w http.ResponseWriter, r *http.Req
 		}
 		s.auditDeviceConfig(r, "device_config.diff", "Configuration backup diff read",
 			"backup_id", id, "previous_backup_id", d.PreviousBackupID, "target_id", d.TargetID)
-		sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, d)
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, d)
 		return
 	}
 	b, err := s.deviceConfigs.GetBackup(r.Context(), clientID, id)
@@ -377,7 +377,7 @@ func (s *Server) handleDeviceConfigBackupByID(w http.ResponseWriter, r *http.Req
 	}
 	s.auditDeviceConfig(r, "device_config.read", "Configuration backup read",
 		"backup_id", id, "target_id", b.TargetID)
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, b)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, b)
 }
 
 // auditDeviceConfig writes the security audit line for a configuration backup

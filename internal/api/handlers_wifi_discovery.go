@@ -231,7 +231,7 @@ func (s *Server) handleWiFiDiscoveryScan(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, toWiFiDiscoveryScanResponse(result))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, toWiFiDiscoveryScanResponse(result))
 }
 
 // respondWiFiDiscoveryUnavailable emits the shared 503 for the enhanced Wi-Fi
@@ -273,7 +273,7 @@ func (s *Server) handleWiFiDiscoveryNetworks(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, WiFiDiscoveryNetworksResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, WiFiDiscoveryNetworksResponse{
 		Networks: toWiFiNetworks(networks),
 		Total:    len(networks),
 	})
@@ -295,7 +295,7 @@ func (s *Server) handleWiFiDiscoveryAPs(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, WiFiDiscoveryAPsResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, WiFiDiscoveryAPsResponse{
 		AccessPoints: toWiFiAccessPoints(aps),
 		Total:        len(aps),
 	})
@@ -317,7 +317,7 @@ func (s *Server) handleWiFiDiscoveryStats(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, WiFiDiscoveryStatsResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, WiFiDiscoveryStatsResponse{
 		Stats: toWiFiDiscoveryStats(stats),
 	})
 }

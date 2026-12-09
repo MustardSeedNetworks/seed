@@ -157,7 +157,7 @@ func (s *Server) handleInterfaces(w http.ResponseWriter, r *http.Request) {
 		s.netManager().GetCurrentInterface(),
 	)
 
-	sendJSONResponse(w, nil, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }
 
 // isBetterInterface returns true if candidate is better than current best.
@@ -267,7 +267,7 @@ func (s *Server) handleInterface(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
-		s.handleGetInterface(w)
+		s.handleGetInterface(w, r)
 	case http.MethodPut:
 		s.handlePutInterface(w, r, logger, localizer)
 	default:
@@ -276,7 +276,7 @@ func (s *Server) handleInterface(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleGetInterface returns current interface information.
-func (s *Server) handleGetInterface(w http.ResponseWriter) {
+func (s *Server) handleGetInterface(w http.ResponseWriter, r *http.Request) {
 	currentIface := s.netManager().GetCurrentInterface()
 	ifaceInfo, _ := s.netManager().GetInterface(currentIface)
 
@@ -304,7 +304,7 @@ func (s *Server) handleGetInterface(w http.ResponseWriter) {
 		resp.SuggestedInterface = s.netManager().FindFirstAvailable(nil)
 	}
 
-	sendJSONResponse(w, nil, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }
 
 // handlePutInterface sets the current interface.
@@ -389,7 +389,7 @@ func (s *Server) handlePutInterface(
 		isWireless = s.wifiManager().IsWireless()
 	}
 
-	sendJSONResponse(w, nil, http.StatusOK, SetInterfaceResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, SetInterfaceResponse{
 		Status:      "ok",
 		Interface:   req.Interface,
 		IsWireless:  isWireless,
@@ -428,7 +428,7 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, nil, http.StatusOK, SetMTUResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, SetMTUResponse{
 		Status:    statusSuccess,
 		Message:   "MTU updated",
 		Interface: iface,

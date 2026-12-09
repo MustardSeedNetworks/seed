@@ -126,7 +126,7 @@ func (s *Server) handleDeviceGroups(w http.ResponseWriter, r *http.Request) {
 	for _, g := range groups {
 		out = append(out, encodeDeviceGroup(g))
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK,
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
 		DeviceGroupListResponse{Count: len(out), Groups: out})
 }
 
@@ -151,7 +151,7 @@ func (s *Server) handleDeviceGroupByID(w http.ResponseWriter, r *http.Request) {
 			writeDeviceGroupError(w, r, err)
 			return
 		}
-		sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, encodeDeviceGroup(g))
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, encodeDeviceGroup(g))
 	}
 }
 
@@ -172,7 +172,7 @@ func (s *Server) handleDeviceGroupSummary(w http.ResponseWriter, r *http.Request
 			OpenAlerts: m.OpenAlerts,
 		})
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, DeviceGroupSummaryResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, DeviceGroupSummaryResponse{
 		ID:         sum.Group.ID,
 		Name:       sum.Group.Name,
 		Members:    members,
@@ -208,7 +208,7 @@ func (s *Server) saveDeviceGroup(w http.ResponseWriter, r *http.Request, clientI
 	if id == "" {
 		w.Header().Set("Location", deviceGroupsPath+"/"+g.ID)
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), status, encodeDeviceGroup(g))
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), status, encodeDeviceGroup(g))
 }
 
 // ownGroup checks that a request's groupId names one of the caller's device

@@ -156,7 +156,7 @@ func (s *Server) handleIPSLAOperations(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, resp)
 	}
-	sendJSONResponse(w, logger, http.StatusOK, IPSLAOperationsResponse{Operations: out, Count: len(out)})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, IPSLAOperationsResponse{Operations: out, Count: len(out)})
 }
 
 // handleIPSLAHistory serves GET /api/v1/ip-sla/operations/history
@@ -213,7 +213,7 @@ func (s *Server) handleIPSLAHistory(w http.ResponseWriter, r *http.Request) {
 			MOS:          p.MOS,
 		}
 	}
-	sendJSONResponse(w, logger, http.StatusOK, IPSLAHistoryResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, IPSLAHistoryResponse{
 		TargetID:      target,
 		Index:         index,
 		Range:         rng,

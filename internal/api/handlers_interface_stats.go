@@ -134,7 +134,7 @@ func (s *Server) handleInterfaceStats(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, resp)
 	}
-	sendJSONResponse(w, logger, http.StatusOK, InterfaceStatsListResponse{Interfaces: out, Count: len(out)})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, InterfaceStatsListResponse{Interfaces: out, Count: len(out)})
 }
 
 // handleInterfaceHistory serves GET /api/v1/topology/interfaces/history
@@ -187,7 +187,7 @@ func (s *Server) handleInterfaceHistory(w http.ResponseWriter, r *http.Request) 
 	for i, p := range h.Points {
 		points[i] = ratesResponse(p)
 	}
-	sendJSONResponse(w, logger, http.StatusOK, InterfaceHistoryResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, InterfaceHistoryResponse{
 		TargetID:      target,
 		IfIndex:       uint32(ifIndex),
 		Range:         rng,

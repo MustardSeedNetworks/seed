@@ -194,7 +194,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 				"client_ip", clientIP,
 				"event", "auth.login.mfa_required",
 				"factor", "totp")
-			sendJSONResponse(w, logger, http.StatusOK, LoginResponse{
+			apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
 				MFARequired: true,
 				MFAToken:    mfaToken,
 			})
@@ -215,7 +215,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, LoginResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
 		Token:   accessToken,
 		Expires: time.Now().Add(auth.AccessTokenDuration).Unix(),
 	})
@@ -250,7 +250,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	cookieConfig := auth.DefaultCookieConfig()
 	auth.ClearAuthCookies(w, cookieConfig)
 
-	sendJSONResponse(w, logger, http.StatusOK, LogoutResponse{Status: "logged out"})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, LogoutResponse{Status: "logged out"})
 }
 
 // LogoutResponse is the POST /api/v1/auth/logout body.
@@ -331,7 +331,7 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 		Expires: time.Now().Add(auth.AccessTokenDuration).Unix(),
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // CSRFTokenResponse represents the CSRF token response.
@@ -374,5 +374,5 @@ func (s *Server) handleCSRFToken(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteStrictMode,
 	})
 
-	sendJSONResponse(w, logger, http.StatusOK, CSRFTokenResponse{Token: token})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, CSRFTokenResponse{Token: token})
 }

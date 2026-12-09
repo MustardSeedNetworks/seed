@@ -8,6 +8,8 @@ package api
 import (
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	healthsettings "github.com/MustardSeedNetworks/seed/internal/health/settings"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -247,7 +249,7 @@ func (s *Server) getHealthChecksSettings(w http.ResponseWriter, r *http.Request)
 			AutoRunOnLink: st.IperfAutoRunOnLink,
 		},
 	}
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // enabledDNSServers counts the servers a DNS test would offer, the count
@@ -434,7 +436,7 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,
 		Message: "Health checks settings updated",
 	})

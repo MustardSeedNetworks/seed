@@ -169,5 +169,5 @@ func (s *Server) handleLink(w http.ResponseWriter, r *http.Request) {
 	s.addLinkHistory(&resp)
 	addPhyInfo(&resp, currentIface)
 
-	sendJSONResponse(w, nil, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }

@@ -191,7 +191,7 @@ func (s *Server) handleTCPProbe(w http.ResponseWriter, r *http.Request) {
 		Results: toTCPProbeResults(results),
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // TracerouteRequest represents a traceroute request.
@@ -254,7 +254,7 @@ func (s *Server) handleTraceroute(w http.ResponseWriter, r *http.Request) {
 		result = tracer.TraceTCP(ctx, req.Target, port)
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, toTracerouteResult(result, nil))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, toTracerouteResult(result, nil))
 }
 
 func validateTracerouteTarget(target string) string {
@@ -406,7 +406,7 @@ func (s *Server) handlePortScan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, newPortScanResponse(result))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, newPortScanResponse(result))
 }
 
 // FingerprintRequest is POST /security/discovery/fingerprint: the host to
@@ -456,5 +456,5 @@ func (s *Server) handleAdvancedFingerprint(w http.ResponseWriter, r *http.Reques
 
 	result := fingerprinter.ProbeDevice(ctx, req.IP, existingProfile)
 
-	sendJSONResponse(w, logger, http.StatusOK, result)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, result)
 }

@@ -198,18 +198,18 @@ func (s *Server) serveIntegrationSettings(
 	if !status.LastSuccess.IsZero() {
 		resp.LastSuccess = &status.LastSuccess
 	}
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 func (s *Server) handleMerakiDevices(w http.ResponseWriter, r *http.Request) {
 	readAt, devices := integrationDevices(s.meraki, s.merakiReader)
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK,
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
 		MerakiDevicesResponse{ReadAt: readAt, Devices: devices})
 }
 
 func (s *Server) handlePaloAltoDevices(w http.ResponseWriter, r *http.Request) {
 	readAt, devices := integrationDevices(s.paloAlto, s.paloAltoReader)
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK,
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
 		PaloAltoDevicesResponse{ReadAt: readAt, Devices: devices})
 }
 

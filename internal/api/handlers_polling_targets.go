@@ -142,7 +142,7 @@ func (s *Server) listPollingTargets(w http.ResponseWriter, r *http.Request) {
 		writePollingError(w, r, err, "Failed to list polling targets")
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, PollingTargetListResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, PollingTargetListResponse{
 		Count:   len(list),
 		Targets: encodePollingTargets(list),
 	})
@@ -159,7 +159,7 @@ func (s *Server) getPollingTarget(w http.ResponseWriter, r *http.Request, id str
 		writePollingError(w, r, err, "Failed to load target")
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, encodePollingTarget(target))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, encodePollingTarget(target))
 }
 
 func (s *Server) createPollingTarget(w http.ResponseWriter, r *http.Request) {
@@ -196,7 +196,7 @@ func (s *Server) createPollingTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	s.reloadSNMPPoller(r.Context())
 	w.Header().Set("Location", pollingTargetsPath+"/"+target.ID)
-	sendJSONResponse(w, logger, http.StatusOK, encodePollingTarget(target))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, encodePollingTarget(target))
 }
 
 func (s *Server) updatePollingTarget(w http.ResponseWriter, r *http.Request, id string) {
@@ -228,7 +228,7 @@ func (s *Server) updatePollingTarget(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	s.reloadSNMPPoller(r.Context())
-	sendJSONResponse(w, logger, http.StatusOK, encodePollingTarget(current))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, encodePollingTarget(current))
 }
 
 func (s *Server) deletePollingTarget(w http.ResponseWriter, r *http.Request, id string) {
@@ -288,7 +288,7 @@ func (s *Server) handlePollingTargetPoll(w http.ResponseWriter, r *http.Request)
 		writePollingError(w, r, err, "Failed to load target")
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, encodePollingTarget(polled))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, encodePollingTarget(polled))
 }
 
 func pollerNotRunningErr(cause error) *apierr.Error {

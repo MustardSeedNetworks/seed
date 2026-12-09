@@ -144,7 +144,7 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 		// already reads a nil manager as Pro.
 		resp.CanMintTokens = true
 		resp.Features = license.FeaturesForTier(license.TierPro)
-		sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, resp)
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 		return
 	}
 
@@ -153,7 +153,7 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 	// force; only the live grant reaches the fields below.
 	if !mgr.IsActivated() {
 		resp.Reason = license.InactiveReason(mgr)
-		sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, resp)
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 		return
 	}
 
@@ -174,7 +174,7 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 	} else {
 		resp.Tier = license.Tier(st.Tier).String()
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }
 
 // handleAPITokens routes /api/v1/tokens (POST = mint, GET = list).
@@ -280,7 +280,7 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusCreated, MintTokenResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusCreated, MintTokenResponse{
 		ID:        rec.ID,
 		Name:      rec.Name,
 		Token:     plaintext,
@@ -322,7 +322,7 @@ func (s *Server) handleAPITokenList(w http.ResponseWriter, r *http.Request) {
 			Scope:      t.Scope,
 		})
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, out)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, out)
 }
 
 func (s *Server) handleAPITokenRevoke(w http.ResponseWriter, r *http.Request) {

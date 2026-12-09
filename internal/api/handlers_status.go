@@ -57,7 +57,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Capabilities:  capabilities.Report(),
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // ExportResponse is GET /reporting/export: the diagnostic export document,
@@ -131,7 +131,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, LogFileResponse{Path: s.logPath, Lines: lines})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, LogFileResponse{Path: s.logPath, Lines: lines})
 }
 
 // HealthResponse is the liveness answer of GET /api/v1/health.
@@ -146,7 +146,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	// Simple health check - just return OK
 	// For detailed health, use /api/system/health
-	sendJSONResponse(w, logger, http.StatusOK, HealthResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, HealthResponse{
 		Status: "ok",
 		Uptime: time.Since(s.startTime).Seconds(),
 	})
@@ -182,7 +182,7 @@ func (s *Server) handleSystemHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, SystemHealthResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, SystemHealthResponse{
 		System: *health,
 		Application: SystemHealthApplicationResponse{
 			Version: version.GetVersion(),

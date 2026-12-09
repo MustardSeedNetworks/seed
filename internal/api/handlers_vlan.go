@@ -73,7 +73,7 @@ func (s *Server) handleVLAN(w http.ResponseWriter, r *http.Request) {
 	resp.Configured.Enabled = info.Configured.Enabled
 	resp.Configured.ID = info.Configured.ID
 
-	sendJSONResponse(w, nil, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }
 
 // getVLANsFromDiscovery extracts VLAN information from LLDP/CDP neighbors.
@@ -243,7 +243,7 @@ func (s *Server) applyVLANOp(
 		return
 	}
 
-	sendJSONResponse(w, nil, http.StatusOK, VLANInterfaceResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, VLANInterfaceResponse{
 		Status:    statusSuccess,
 		Message:   op.successMsg,
 		Interface: iface,

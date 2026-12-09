@@ -85,7 +85,7 @@ func (s *Server) handleRogueDHCP(w http.ResponseWriter, r *http.Request) {
 			Enabled: s.securitySettings.RogueEnabled(),
 			Running: s.rogueDetector().IsRunning(),
 		}
-		sendJSONResponse(w, logger, http.StatusOK, resp)
+		apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 
 	case http.MethodPost:
 		s.handleRogueDHCPAction(w, r, logger, localizer)
@@ -145,7 +145,7 @@ func (s *Server) handleRogueDHCPStart(
 	if s.rogueDetector().IsRunning() {
 		resp.Running = true
 		resp.Message = "Rogue DHCP detector already running"
-		sendJSONResponse(w, logger, http.StatusOK, *resp)
+		apierr.WriteJSON(w, r, logger, http.StatusOK, *resp)
 		return
 	}
 	if err := s.rogueDetector().Start(); err != nil {
@@ -154,7 +154,7 @@ func (s *Server) handleRogueDHCPStart(
 	}
 	resp.Running = true
 	resp.Message = "Rogue DHCP detector started"
-	sendJSONResponse(w, logger, http.StatusOK, *resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, *resp)
 }
 
 // handleRogueDHCPStop stops the rogue DHCP detector.
@@ -167,7 +167,7 @@ func (s *Server) handleRogueDHCPStop(
 	if !s.rogueDetector().IsRunning() {
 		resp.Running = false
 		resp.Message = "Rogue DHCP detector not running"
-		sendJSONResponse(w, logger, http.StatusOK, *resp)
+		apierr.WriteJSON(w, r, logger, http.StatusOK, *resp)
 		return
 	}
 	if err := s.rogueDetector().Stop(); err != nil {
@@ -176,7 +176,7 @@ func (s *Server) handleRogueDHCPStop(
 	}
 	resp.Running = false
 	resp.Message = "Rogue DHCP detector stopped"
-	sendJSONResponse(w, logger, http.StatusOK, *resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, *resp)
 }
 
 // handleRogueDHCPServers returns the detected DHCP servers.
@@ -190,7 +190,7 @@ func (s *Server) handleRogueDHCPServers(w http.ResponseWriter, r *http.Request) 
 
 	servers := s.rogueDetector().GetDetectedServers()
 	rogues := s.rogueDetector().GetRogueServers()
-	sendJSONResponse(w, logger, http.StatusOK, RogueServersResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, RogueServersResponse{
 		Servers:         toRogueServers(servers),
 		RogueCount:      len(rogues),
 		AuthorizedCount: len(servers) - len(rogues),
@@ -206,7 +206,7 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
-		sendJSONResponse(w, logger, http.StatusOK, rogueViewToResponse(s.securitySettings.RogueDHCP()))
+		apierr.WriteJSON(w, r, logger, http.StatusOK, rogueViewToResponse(s.securitySettings.RogueDHCP()))
 
 	case http.MethodPut:
 		var req struct {
@@ -226,7 +226,7 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 			return
 		}
-		sendJSONResponse(w, logger, http.StatusOK, rogueViewToResponse(s.securitySettings.RogueDHCP()))
+		apierr.WriteJSON(w, r, logger, http.StatusOK, rogueViewToResponse(s.securitySettings.RogueDHCP()))
 
 	default:
 		writeMethodNotAllowed(w, r)
@@ -302,7 +302,7 @@ func (s *Server) handleGateway(w http.ResponseWriter, r *http.Request) {
 				Reachable: false,
 				Status:    "disconnected",
 			}
-			sendJSONResponse(w, logger, http.StatusOK, resp)
+			apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 			return
 		}
 	}
@@ -352,7 +352,7 @@ func (s *Server) handleGateway(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // VLANResponse represents the VLAN information for the API.
@@ -382,7 +382,7 @@ func (s *Server) handleSNMPSettings(w http.ResponseWriter, r *http.Request) {
 // getSNMPSettings serves the SNMP settings with passwords masked. Thin transport.
 func (s *Server) getSNMPSettings(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	sendJSONResponse(w, logger, http.StatusOK, snmpViewToResponse(s.securitySettings.SNMP()))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, snmpViewToResponse(s.securitySettings.SNMP()))
 }
 
 // updateSNMPSettings persists the SNMP transport settings.
@@ -399,7 +399,7 @@ func (s *Server) updateSNMPSettings(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 	default:
-		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: "SNMP settings updated",
 		})
 	}

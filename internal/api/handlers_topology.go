@@ -193,7 +193,7 @@ func (s *Server) handleTopologyNodes(w http.ResponseWriter, r *http.Request) {
 	}
 
 	enc := encodeNodes(nodes)
-	sendJSONResponse(w, logger, http.StatusOK, TopologyNodeListResponse{Count: len(enc), Nodes: enc})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, TopologyNodeListResponse{Count: len(enc), Nodes: enc})
 }
 
 // handleTopologyNodeByID serves GET /api/v1/topology/nodes/{nodeId}.
@@ -209,7 +209,7 @@ func (s *Server) handleTopologyNodeByID(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, TopologyNodeDetailResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, TopologyNodeDetailResponse{
 		Node:       encodeNode(detail.Node),
 		Interfaces: encodeInterfaces(detail.Interfaces),
 		Links:      encodeLinks(detail.Links),
@@ -229,7 +229,7 @@ func (s *Server) handleTopologyLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	enc := encodeLinks(links)
-	sendJSONResponse(w, logger, http.StatusOK, TopologyLinkListResponse{Count: len(enc), Links: enc})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, TopologyLinkListResponse{Count: len(enc), Links: enc})
 }
 
 // handleTopologyARP serves GET /api/v1/topology/arp. Filters via
@@ -277,7 +277,7 @@ func (s *Server) handleTopologyARP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	enc := encodeARPBindings(bindings)
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK,
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
 		TopologyARPListResponse{Count: len(enc), Bindings: enc})
 }
 

@@ -187,7 +187,7 @@ func (s *Server) handleWebAuthnRegisterBegin(w http.ResponseWriter, r *http.Requ
 	}
 	logger.InfoContext(r.Context(), "WebAuthn registration started",
 		"event", "webauthn_register", "username", username, "result", "begin")
-	sendJSONResponse(w, logger, http.StatusOK, newWebAuthnCreationOptions(opts, user.handle))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, newWebAuthnCreationOptions(opts, user.handle))
 }
 
 // handleWebAuthnRegisterFinish completes the registration ceremony and
@@ -235,7 +235,7 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 	}
 	logger.InfoContext(r.Context(), "WebAuthn credential registered",
 		"event", "webauthn_register", "username", username, "result", "registered")
-	sendJSONResponse(w, logger, http.StatusOK, MFAToggleResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, MFAToggleResponse{
 		Status:  "registered",
 		Enabled: true,
 	})
@@ -274,7 +274,7 @@ func (s *Server) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request
 		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.mfa.passkeyBusy", "errors.mfa.passkeyBusyHint"))
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, newWebAuthnRequestOptions(opts))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, newWebAuthnRequestOptions(opts))
 }
 
 // handleWebAuthnLoginFinish verifies the assertion, persists the updated
@@ -359,7 +359,7 @@ func (s *Server) completeWebAuthnLogin(
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, LoginResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
 		Token:   accessToken,
 		Expires: time.Now().Add(auth.AccessTokenDuration).Unix(),
 	})

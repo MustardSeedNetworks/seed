@@ -11,6 +11,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/capabilities"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/cable"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // ============================================================================
@@ -115,5 +116,5 @@ func (s *Server) handleCable(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	sendJSONResponse(w, nil, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }

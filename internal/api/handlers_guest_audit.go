@@ -61,7 +61,7 @@ func (s *Server) handleGuestAuditSettings(w http.ResponseWriter, r *http.Request
 
 	switch r.Method {
 	case http.MethodGet:
-		sendJSONResponse(w, logger, http.StatusOK, s.securitySettings.GuestAudit())
+		apierr.WriteJSON(w, r, logger, http.StatusOK, s.securitySettings.GuestAudit())
 
 	case http.MethodPut:
 		var settings config.GuestNetworkAuditConfig
@@ -74,8 +74,8 @@ func (s *Server) handleGuestAuditSettings(w http.ResponseWriter, r *http.Request
 			return
 		}
 
-		sendJSONResponse(
-			w,
+		apierr.WriteJSON(
+			w, r,
 			logger,
 			http.StatusOK,
 			StatusUpdatedResponse{Status: "updated"},
@@ -142,5 +142,5 @@ func (s *Server) handleGuestAuditRun(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, (*GuestAuditReport)(report))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, (*GuestAuditReport)(report))
 }

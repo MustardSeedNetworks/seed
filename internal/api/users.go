@@ -163,7 +163,7 @@ func (s *Server) handleUsersList(w http.ResponseWriter, r *http.Request) {
 	for _, u := range list {
 		resp = append(resp, toUserResponse(u))
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }
 
 func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
@@ -230,7 +230,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		"actor", usernameFromContext(r), "target", user.Username, "role", user.Role,
 		"event", "auth.user.created")
 
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusCreated, toUserResponse(user))
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusCreated, toUserResponse(user))
 }
 
 func (s *Server) handleUserGet(w http.ResponseWriter, r *http.Request, target string) {
@@ -256,7 +256,7 @@ func (s *Server) handleUserGet(w http.ResponseWriter, r *http.Request, target st
 		}
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, toUserResponse(user))
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, toUserResponse(user))
 }
 
 func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target string) {
@@ -305,7 +305,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "user updated",
 		"actor", caller, "target", target, "event", "auth.user.updated")
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, toUserResponse(updated))
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, toUserResponse(updated))
 }
 
 // checkUserUpdateAuthorization enforces "self may only change own password,

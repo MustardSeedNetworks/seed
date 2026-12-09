@@ -116,7 +116,7 @@ func (s *Server) handleDHCPLease(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result := dhcp.NewTester(iface).Test(r.Context())
-	sendJSONResponse(w, logger, http.StatusOK, newDHCPLeaseResponse(result))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, newDHCPLeaseResponse(result))
 }
 
 // hostHasInterface reports whether the named interface exists on this host.

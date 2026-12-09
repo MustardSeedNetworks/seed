@@ -112,11 +112,11 @@ func (s *Server) handleVulnerabilityStatus(w http.ResponseWriter, r *http.Reques
 
 	if s.vulnScanner() == nil {
 		// Not enabled is a state to show, not a failure.
-		sendJSONResponse(w, logger, http.StatusOK, VulnerabilityStatusResponse{Enabled: false})
+		apierr.WriteJSON(w, r, logger, http.StatusOK, VulnerabilityStatusResponse{Enabled: false})
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, VulnerabilityStatusResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, VulnerabilityStatusResponse{
 		Enabled:        true,
 		Scanning:       s.vulnScanner().IsRunning(),
 		Stats:          s.vulnScanner().GetStats(),
@@ -165,7 +165,7 @@ func (s *Server) handleVulnerabilityResults(w http.ResponseWriter, r *http.Reque
 		results = filtered
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, VulnerabilityResultsResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, VulnerabilityResultsResponse{
 		Results: results,
 		Count:   len(results),
 	})
@@ -227,7 +227,7 @@ func (s *Server) handleDeviceVulnerabilities(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, result)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, result)
 }
 
 // VulnerabilitySettings is the GET body of /security/vulnerabilities/settings.
@@ -268,7 +268,7 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 	switch r.Method {
 	case http.MethodGet:
 		v := s.securitySettings.Vuln()
-		sendJSONResponse(w, logger, http.StatusOK, VulnerabilitySettings{
+		apierr.WriteJSON(w, r, logger, http.StatusOK, VulnerabilitySettings{
 			Enabled:           v.Enabled,
 			CVEDatabase:       v.CVEDatabase,
 			HasNVDAPIKey:      v.NVDAPIKey != "",
@@ -303,7 +303,7 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 			return
 		}
 
-		sendJSONResponse(w, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
+		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 
 	default:
 		writeMethodNotAllowed(w, r) // fixes #694
@@ -346,7 +346,7 @@ func (s *Server) handleNVDAPIKeyValidate(w http.ResponseWriter, r *http.Request)
 		response.Valid = false
 		response.Message = "No API key provided. You can use vulnerability scanning without an API key (rate limited to 10 requests per 30 seconds)."
 		response.RateLimit = 10
-		sendJSONResponse(w, logger, http.StatusOK, response)
+		apierr.WriteJSON(w, r, logger, http.StatusOK, response)
 		return
 	}
 
@@ -357,7 +357,7 @@ func (s *Server) handleNVDAPIKeyValidate(w http.ResponseWriter, r *http.Request)
 		response.Valid = false
 		response.Message = "Failed to validate API key. Please check that the key is correct and try again."
 		response.RateLimit = 10
-		sendJSONResponse(w, logger, http.StatusOK, response)
+		apierr.WriteJSON(w, r, logger, http.StatusOK, response)
 		return
 	}
 
@@ -371,5 +371,5 @@ func (s *Server) handleNVDAPIKeyValidate(w http.ResponseWriter, r *http.Request)
 		response.RateLimit = 10
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, response)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, response)
 }

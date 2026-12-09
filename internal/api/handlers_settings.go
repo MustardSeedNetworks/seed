@@ -22,7 +22,7 @@ import (
 func (s *Server) handleSettingsDefaults(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	defaults := config.GetDefaultSettings()
-	sendJSONResponse(w, logger, http.StatusOK, defaults)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, defaults)
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +46,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	settings, etag := s.settingsManagement.Get()
 	w.Header().Set("ETag", etag)
-	sendJSONResponse(w, logger, http.StatusOK, SettingsResponse(settings))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, SettingsResponse(settings))
 }
 
 // updateSettings applies a settings update. Thin transport: decode, delegate the
@@ -90,7 +90,7 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 
 	// Emit the fresh token so the client can chain a subsequent conditional write.
 	w.Header().Set("ETag", s.settingsManagement.ETag())
-	sendJSONResponse(w, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 }
 
 func (s *Server) handleLinkSettings(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +107,7 @@ func (s *Server) handleLinkSettings(w http.ResponseWriter, r *http.Request) {
 // getLinkSettings returns current link settings via the settings use-case.
 func (s *Server) getLinkSettings(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	sendJSONResponse(w, logger, http.StatusOK, s.settingsManagement.Link())
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.settingsManagement.Link())
 }
 
 // updateLinkSettings updates link settings in config and saves to active profile.
@@ -140,7 +140,7 @@ func (s *Server) updateLinkSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 }
 
 // ============================================================================
@@ -163,7 +163,7 @@ func (s *Server) handleCableTestSettings(w http.ResponseWriter, r *http.Request)
 // getCableTestSettings returns current cable test settings via the settings use-case.
 func (s *Server) getCableTestSettings(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	sendJSONResponse(w, logger, http.StatusOK, s.settingsManagement.CableTest())
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.settingsManagement.CableTest())
 }
 
 // updateCableTestSettings updates cable test settings in config and saves to active profile.
@@ -191,5 +191,5 @@ func (s *Server) updateCableTestSettings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 }

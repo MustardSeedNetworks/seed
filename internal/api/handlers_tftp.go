@@ -108,9 +108,9 @@ func (s *Server) handleTFTPSession(w http.ResponseWriter, r *http.Request) {
 			UserAgent: r.UserAgent(),
 			Detail:    map[string]string{"reason": string(tftp.StopOperator)},
 		})
-		sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, s.tftp.sessions.Status())
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, s.tftp.sessions.Status())
 	default:
-		sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, s.tftp.sessions.Status())
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, s.tftp.sessions.Status())
 	}
 }
 
@@ -172,7 +172,7 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 		UserAgent: r.UserAgent(),
 		Detail:    status,
 	})
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusCreated, status)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusCreated, status)
 }
 
 // parseTFTPAllowFrom reads the admin's source prefixes. TFTP is served on

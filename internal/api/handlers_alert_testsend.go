@@ -67,7 +67,7 @@ func (s *Server) handleAlertTestSend(w http.ResponseWriter, r *http.Request) {
 	err := s.alertDelivery.SendTest(ctx, channel)
 	switch {
 	case err == nil:
-		sendJSONResponse(w, logger, http.StatusOK, AlertTestSendResponse{Channel: channel, Sent: true})
+		apierr.WriteJSON(w, r, logger, http.StatusOK, AlertTestSendResponse{Channel: channel, Sent: true})
 	case errors.Is(err, alertdelivery.ErrNotConfigured):
 		writeErr(
 			w,

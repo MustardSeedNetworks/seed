@@ -164,7 +164,7 @@ func (s *Server) handleVulnFindings(w http.ResponseWriter, r *http.Request) {
 			DetectedAt: f.DetectedAt, ResolvedAt: f.ResolvedAt,
 		})
 	}
-	sendJSONResponse(w, logger, http.StatusOK, VulnFindingsResponse{Count: len(out), Findings: out})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, VulnFindingsResponse{Count: len(out), Findings: out})
 }
 
 // vulnFindingID reads the {findingId} path value. A malformed id names no
@@ -216,7 +216,7 @@ func (s *Server) handleVulnFindingStatus(w http.ResponseWriter, r *http.Request)
 	case err == nil:
 		logger.InfoContext(r.Context(), "vulnerability finding triaged",
 			"event", "vuln.status", "id", id, "status", req.Status, "actor", actor)
-		sendJSONResponse(w, logger, http.StatusOK, VulnFindingStatusResponse{ID: id, Status: req.Status})
+		apierr.WriteJSON(w, r, logger, http.StatusOK, VulnFindingStatusResponse{ID: id, Status: req.Status})
 	case errors.Is(err, vulntriage.ErrInvalidStatus):
 		writeErr(
 			w,
@@ -311,7 +311,7 @@ func (s *Server) handleVulnFindingHistory(w http.ResponseWriter, r *http.Request
 			Reason: c.Reason, ChangedAt: c.ChangedAt,
 		})
 	}
-	sendJSONResponse(w, logger, http.StatusOK, VulnFindingHistoryResponse{ID: id, History: out})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, VulnFindingHistoryResponse{ID: id, History: out})
 }
 
 // vulnQueryInt parses an optional integer query value within [lo, hi]; a

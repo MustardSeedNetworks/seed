@@ -78,7 +78,7 @@ func (s *Server) handleNeighbourCache(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, NeighbourCacheResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, NeighbourCacheResponse{
 		Entries: out,
 		Total:   len(out),
 	})

@@ -116,5 +116,5 @@ func (s *Server) handleDNS(w http.ResponseWriter, r *http.Request) {
 	result := s.dnsTester().Test(r.Context())
 	resp := buildDNSResponse(result, currentIface)
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }

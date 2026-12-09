@@ -4,7 +4,7 @@ package api
 // This file serves as the main orchestrator for HTTP request handling. The actual handler implementations
 // have been split into specialized files for better organization and maintainability (fixes #544):
 //
-//   - handlers_types.go     - Shared utility functions (sendJSONResponse, etc.)
+//   - handlers_types.go     - Shared utility functions (readLastLines, etc.)
 //   - handlers_status.go    - System status, health, logs, and export endpoints
 //   - handlers_network.go   - Network interface, link, IP config, VLAN, WiFi, cable handlers
 //   - handlers_settings.go  - Application settings (GET/PUT)

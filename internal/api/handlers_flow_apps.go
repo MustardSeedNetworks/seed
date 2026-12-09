@@ -54,7 +54,7 @@ func (s *Server) handleFlowTopApplications(w http.ResponseWriter, r *http.Reques
 		flowReadFailed(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, FlowApplicationsResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, FlowApplicationsResponse{
 		Window:       windowResponse(q.window),
 		By:           q.read.By,
 		Applications: emptyIfNil(apps),
@@ -105,7 +105,7 @@ func (s *Server) handleAppSignatures(w http.ResponseWriter, r *http.Request) {
 	if sigs.Custom {
 		source = appSignaturesCustom
 	}
-	sendJSONResponse(w, logger, http.StatusOK, AppSignaturesResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, AppSignaturesResponse{
 		Source:     source,
 		Signatures: sigs.Table.Signatures(),
 	})

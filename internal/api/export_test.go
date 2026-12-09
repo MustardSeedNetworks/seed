@@ -1,7 +1,6 @@
 package api
 
 import (
-	"log/slog"
 	"net/http"
 	"net/netip"
 	"os"
@@ -342,11 +341,6 @@ func ExportNormalizeSPAPath(path string) string {
 // ExportIsAPIRoute exposes isAPIRoute for testing.
 func ExportIsAPIRoute(path string) bool {
 	return isAPIRoute(path)
-}
-
-// ExportSendJSONResponse exposes sendJSONResponse for testing.
-func ExportSendJSONResponse(w http.ResponseWriter, logger *slog.Logger, status int, data any) {
-	sendJSONResponse(w, logger, status, data)
 }
 
 // ExportDecodeJSONStrict exposes decodeJSONStrict for testing.

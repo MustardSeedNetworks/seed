@@ -51,7 +51,7 @@ func (s *Server) handleConfigBackups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, BackupListResponse{Backups: backupList})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, BackupListResponse{Backups: backupList})
 }
 
 // handleConfigBackupCreate handles POST /api/config/backup - create a new backup.
@@ -71,7 +71,7 @@ func (s *Server) handleConfigBackupCreate(w http.ResponseWriter, r *http.Request
 		"backup_name", backup.Name,
 		"event", "config.backup.create")
 
-	sendJSONResponse(w, logger, http.StatusCreated, backup)
+	apierr.WriteJSON(w, r, logger, http.StatusCreated, backup)
 }
 
 // handleConfigRestore handles POST /api/config/restore - restore from a backup.
@@ -106,8 +106,8 @@ func (s *Server) handleConfigRestore(w http.ResponseWriter, r *http.Request) {
 		"backup_name", req.BackupName,
 		"event", "config.backup.restore")
 
-	sendJSONResponse(
-		w,
+	apierr.WriteJSON(
+		w, r,
 		logger,
 		http.StatusOK,
 		ConfigBackupResponse{Status: "restored", Backup: req.BackupName},
@@ -147,8 +147,8 @@ func (s *Server) handleConfigBackupDelete(w http.ResponseWriter, r *http.Request
 		"backup_name", backupName,
 		"event", "config.backup.delete")
 
-	sendJSONResponse(
-		w,
+	apierr.WriteJSON(
+		w, r,
 		logger,
 		http.StatusOK,
 		ConfigBackupResponse{Status: "deleted", Backup: backupName},
@@ -166,5 +166,5 @@ func (s *Server) handleConfigVersion(w http.ResponseWriter, r *http.Request) {
 		NeedsMigration: current < latest,
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }

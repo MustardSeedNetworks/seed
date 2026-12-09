@@ -261,7 +261,7 @@ func (s *Server) listDeviceConfigPushPlans(w http.ResponseWriter, r *http.Reques
 		writeDeviceConfigError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
 		jsonKeyCount: len(list),
 		"plans":      list,
 	})
@@ -288,7 +288,7 @@ func (s *Server) handleDeviceConfigPushByID(w http.ResponseWriter, r *http.Reque
 	}
 	s.auditDeviceConfig(r, "device_config.push.read", "Configuration push plan read",
 		"plan_id", id, "target_id", plan.TargetID)
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, plan)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, plan)
 }
 
 // deviceConfigPushCaller is deviceConfigCaller for the push routes, which also
