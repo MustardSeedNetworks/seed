@@ -202,6 +202,8 @@ export const handlers = [
   ),
 
   // What the PerformanceCard reads on mount: iperf3 absent and no listener.
+  // LatestJobResponse — internal/api/handlers_jobs.go. No run on record yet.
+  http.get('*/api/v1/jobs/latest', () => HttpResponse.json({ job: null })),
   http.get('*/api/v1/iperf/info', () => HttpResponse.json({ installed: false, version: '' })),
   http.get('*/api/v1/iperf/server/status', () => HttpResponse.json({ running: false })),
 
