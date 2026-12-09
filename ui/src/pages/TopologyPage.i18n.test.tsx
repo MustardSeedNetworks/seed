@@ -75,6 +75,10 @@ const state = {
   nodes: [detail.node],
 };
 
+// The device-problems card is licensed and fetches on its own; its tests are
+// its own (DeviceAnomaliesCard.test.tsx).
+vi.mock('../components/cards/DeviceAnomaliesCard', () => ({ DeviceAnomaliesCard: () => null }));
+
 vi.mock('../hooks/useTopology', () => ({
   useTopologyNodes: () => ({
     nodes: state.nodes,

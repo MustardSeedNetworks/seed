@@ -278,6 +278,7 @@ func Targets() []Target {
 		{&api.JobResponse{}, "job-response.schema.json"},
 		{&api.ProbeHistoryResponse{}, "probe-history-response.schema.json"},
 		{&api.TelemetryHistoryResponse{}, "telemetry-history-response.schema.json"},
+		{&api.SNMPAnomaliesResponse{}, "snmp-anomalies-response.schema.json"},
 		{&api.AnomalyHistoryResponse{}, "anomaly-history-response.schema.json"},
 		{&api.InterfaceStatsListResponse{}, "interface-stats-list-response.schema.json"},
 		{&api.InterfaceHistoryResponse{}, "interface-history-response.schema.json"},

@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
+	snmpanomaly "github.com/MustardSeedNetworks/seed/internal/polling/snmp/anomaly"
 	snmporchestrator "github.com/MustardSeedNetworks/seed/internal/polling/snmp/orchestrator"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpclient"
 	"github.com/MustardSeedNetworks/seed/internal/scheduler"
@@ -61,6 +63,7 @@ func (s *Server) initSNMPPoller(stores snmporchestrator.Config) {
 	cfg.Logger = logger
 	cfg.Decrypter = keyring
 	cfg.Licensed = s.collectorLicensed
+	cfg.Anomalies = s.initSNMPAnomalies(logger)
 	poller, err := snmporchestrator.Build(cfg)
 	if err != nil {
 		logger.Warn("snmp poller init failed", "error", err)
@@ -83,4 +86,23 @@ func (s *Server) reloadSNMPPoller(ctx context.Context) {
 	if err := s.snmpPoller.Reload(ctx); err != nil {
 		logging.FromContext(ctx).WarnContext(ctx, "snmp poller reload failed", "error", err)
 	}
+}
+
+// initSNMPAnomalies builds the SNMP anomaly producer over the shared anomaly
+// Coordinator and registers it as a Pro engine. It returns nil,
+// so the poller raises nothing, when the anomaly platform is off.
+func (s *Server) initSNMPAnomalies(logger *slog.Logger) snmporchestrator.AnomalyObserver {
+	if s.anomalyCoord == nil {
+		return nil
+	}
+	producer, err := snmpanomaly.New(s.anomalyCoord, logger)
+	if err != nil {
+		logger.Warn("snmp anomaly producer init failed", "error", err)
+		return nil
+	}
+	if regErr := s.registerEngineIfLicensed(producer); regErr != nil {
+		logger.Warn("snmp anomaly producer registry registration failed", "error", regErr)
+		return nil
+	}
+	return producer
 }

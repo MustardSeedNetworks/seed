@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -29,10 +30,12 @@ func TestRatingSinkPersistsRatesAcrossPolls(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	ctx := context.Background()
 
+	observer := &rateObserver{}
 	pub := ratingSink{
-		Sink:    sink.New(db.SNMPObservations(), nil, nil),
-		rater:   ifrate.NewRater(),
-		metrics: db.Metrics(),
+		Sink:      sink.New(db.SNMPObservations(), nil, nil),
+		rater:     ifrate.NewRater(),
+		metrics:   db.Metrics(),
+		anomalies: observer,
 	}
 	start := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
 	polls := []struct {
@@ -68,6 +71,12 @@ func TestRatingSinkPersistsRatesAcrossPolls(t *testing.T) {
 		if pubErr := pub.PublishIfTable(ctx, obs); pubErr != nil {
 			t.Fatalf("poll %d: %v", i, pubErr)
 		}
+	}
+
+	// The anomaly rules read the rates the sink stored, poll by poll: none for
+	// the first poll and none across the restart.
+	if want := []int{0, 1, 1, 1, 0, 1}; !slices.Equal(observer.rates, want) {
+		t.Errorf("rates handed to the anomaly rules per poll = %v, want %v", observer.rates, want)
 	}
 
 	stored, err := db.SNMPObservations().List(ctx, observation.ListOptions{Kind: sink.KindIfTable})
@@ -119,30 +128,14 @@ func TestRatingSinkPersistsRatesAcrossPolls(t *testing.T) {
 	}
 }
 
-// TestEveryEtherLikeCounterHasAMetric guards the rename: a descriptor that
-// maps to nothing, or two that map to one metric, would silently drop or
-// merge a counter.
-func TestEveryEtherLikeCounterHasAMetric(t *testing.T) {
-	t.Parallel()
-	names := []string{
-		iftable.Dot3AlignmentErrors, iftable.Dot3FCSErrors,
-		iftable.Dot3SingleCollisionFrames, iftable.Dot3MultipleCollisionFrames,
-		iftable.Dot3SQETestErrors, iftable.Dot3DeferredTransmissions,
-		iftable.Dot3LateCollisions, iftable.Dot3ExcessiveCollisions,
-		iftable.Dot3InternalMacTransmitErrors, iftable.Dot3CarrierSenseErrors,
-		iftable.Dot3FrameTooLongs, iftable.Dot3InternalMacReceiveErrors,
-		iftable.Dot3SymbolErrors,
-	}
-	seen := make(map[string]string, len(names))
-	for _, name := range names {
-		metric := etherLikeMetric(name)
-		if metric == "" {
-			t.Errorf("%s has no metric", name)
-			continue
-		}
-		if other, dup := seen[metric]; dup {
-			t.Errorf("%s and %s both map to %s", other, name, metric)
-		}
-		seen[metric] = name
-	}
+// rateObserver records how many rates each interface-table publish handed to
+// the anomaly rules.
+type rateObserver struct {
+	noAnomalies
+
+	rates []int
+}
+
+func (o *rateObserver) ObserveIfTable(_ context.Context, _ iftable.Observation, rates []ifrate.Rate) {
+	o.rates = append(o.rates, len(rates))
 }

@@ -2410,6 +2410,14 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/ProbeAnomaliesResponse'
+  GET /api/v1/telemetry/snmp/anomalies:
+    responses:
+      "200":
+        description: Active anomalies the SNMP rules raised on polled devices (interface errors, FCS errors, discards, utilization, CPU, memory, disk, restarts, spanning-tree changes), most urgent first. Each carries evidence.finding, the measured value against its threshold. Answers 503 when the anomaly store is not open.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SNMPAnomaliesResponse'
   GET /api/v1/telemetry/probes/run:
     responses:
       "200":

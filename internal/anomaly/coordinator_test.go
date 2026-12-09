@@ -98,7 +98,7 @@ func coordTestCatalog(t *testing.T) *anomaly.Catalog {
 			ID: "open-ssid", Category: anomaly.CategorySecurity,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Title:           "Open network", Description: "No encryption.",
-			Recommendation: "Enable WPA2/WPA3.",
+			Impact: "Traffic is cleartext.", Recommendation: "Enable WPA2/WPA3.",
 		},
 	)
 	if err != nil {
@@ -298,12 +298,16 @@ func TestCoordinatorResolveSubject(t *testing.T) {
 		anomaly.Def{
 			ID: "open-ssid", Category: anomaly.CategorySecurity,
 			DefaultSeverity: anomaly.SeverityWarning, Title: "Open network",
-			Description: "No encryption.", Recommendation: "Enable WPA2/WPA3.",
+			Description: "No encryption.", Impact: "Traffic is cleartext.", Recommendation: "Enable WPA2/WPA3.",
 		},
 		anomaly.Def{
-			ID: "weak-cipher", Category: anomaly.CategorySecurity,
-			DefaultSeverity: anomaly.SeverityWarning, Title: "Weak cipher",
-			Description: "Deprecated cipher suite.", Recommendation: "Use AES-CCMP.",
+			ID:              "weak-cipher",
+			Category:        anomaly.CategorySecurity,
+			DefaultSeverity: anomaly.SeverityWarning,
+			Title:           "Weak cipher",
+			Description:     "Deprecated cipher suite.",
+			Impact:          "Traffic can be decrypted.",
+			Recommendation:  "Use AES-CCMP.",
 		},
 	)
 	if err != nil {

@@ -66,6 +66,10 @@ type Config struct {
 	// runs it. Required: which collectors are for sale is the licence's
 	// decision, and defaulting to all of them is how a gate goes missing.
 	Licensed func(collector string) bool
+
+	// Anomalies receives the observations the SNMP anomaly rules read. Nil
+	// raises none.
+	Anomalies AnomalyObserver
 }
 
 // Build returns a *snmp.Poller with the licensed default collectors
@@ -110,10 +114,14 @@ func Build(cfg Config) (*snmp.Poller, error) {
 	}
 
 	persistSink := ratingSink{
-		Sink:    sink.New(cfg.Observations, logger, now),
-		rater:   ifrate.NewRater(),
-		tracker: sla.NewTracker(),
-		metrics: cfg.Metrics,
+		Sink:      sink.New(cfg.Observations, logger, now),
+		rater:     ifrate.NewRater(),
+		tracker:   sla.NewTracker(),
+		metrics:   cfg.Metrics,
+		anomalies: cfg.Anomalies,
+	}
+	if persistSink.anomalies == nil {
+		persistSink.anomalies = noAnomalies{}
 	}
 	poller := snmp.NewPoller(cfg.Targets, cfg.Scheduler, logger)
 

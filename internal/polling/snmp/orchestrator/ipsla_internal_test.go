@@ -29,10 +29,11 @@ func TestRatingSinkTrendsIPSLAResults(t *testing.T) {
 	ctx := context.Background()
 
 	pub := ratingSink{
-		Sink:    sink.New(db.SNMPObservations(), nil, nil),
-		rater:   ifrate.NewRater(),
-		tracker: sla.NewTracker(),
-		metrics: db.Metrics(),
+		Sink:      sink.New(db.SNMPObservations(), nil, nil),
+		rater:     ifrate.NewRater(),
+		tracker:   sla.NewTracker(),
+		metrics:   db.Metrics(),
+		anomalies: noAnomalies{},
 	}
 	start := time.Date(2026, 10, 15, 9, 0, 0, 0, time.UTC)
 	runs := []ipsla.Result{

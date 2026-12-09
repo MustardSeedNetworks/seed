@@ -806,6 +806,17 @@ body:
   {
     "auth": true,
     "csrf": false,
+    "feature": "anomaly_detection",
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/telemetry/snmp/anomalies",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": false,
     "maxBodyBytes": 262144,
     "methods": [
       "GET"

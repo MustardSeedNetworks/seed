@@ -94,9 +94,11 @@ func Defs() []anomaly.Def {
 			Impact: "Anyone within radio range can capture user traffic and associate without " +
 				"credentials. Acceptable only for a deliberately public/guest segment that is " +
 				"isolated from internal resources.",
-			Recommendation: "If this network is not intentionally public, enable WPA2-PSK at " +
-				"minimum and prefer WPA3-SAE. If it is a guest network, confirm it is firewalled " +
-				"off the internal LAN and consider OWE (Enhanced Open) for opportunistic encryption.",
+			Recommendation: "If the SSID is not meant to be public, set it to WPA3-SAE (WPA2-PSK " +
+				"where clients need it) on the controller. If it is a guest network, " +
+				"confirm from a guest client that internal addresses do not answer, and " +
+				"offer OWE so guest traffic is still encrypted. Fixed when the next Wi-Fi " +
+				"scan shows an RSN element on every BSSID of the SSID.",
 			FollowUps: []anomaly.FollowUp{{
 				Kind:   anomaly.FollowUpPrompt,
 				Label:  "Confirm intent",
@@ -114,8 +116,10 @@ func Defs() []anomaly.Def {
 				"are broken; its use was deprecated by 802.11 and the key is recoverable in minutes.",
 			Impact: "An attacker can passively recover the WEP key and decrypt all traffic, then " +
 				"join the network as a trusted device. WEP provides effectively no protection.",
-			Recommendation: "Retire WEP immediately. Reconfigure the AP for WPA2-PSK/802.1X or " +
-				"WPA3 and re-provision clients. If the hardware cannot do WPA2, replace it.",
+			Recommendation: "Change the SSID to WPA2 or WPA3 on the AP and re-join each client with " +
+				"the new key. An AP that cannot do WPA2 is end-of-life: replace it, and " +
+				"move its clients to another SSID until then. Fixed when the next Wi-Fi " +
+				"scan shows an RSN element and no WEP on this BSSID.",
 		},
 		{
 			ID:              DefWPSEnabled,
@@ -128,8 +132,10 @@ func Defs() []anomaly.Def {
 				"nonces, either of which yields the PSK regardless of its strength.",
 			Impact: "An attacker can recover the WPA passphrase by attacking WPS rather than the " +
 				"passphrase itself, bypassing an otherwise strong key.",
-			Recommendation: "Disable WPS on the AP. Provision clients with the passphrase or " +
-				"802.1X instead of the WPS PIN/push-button flow.",
+			Recommendation: "Turn WPS off in the AP's wireless security settings; on consumer " +
+				"hardware it is often a separate checkbox from the passphrase. Join new " +
+				"clients with the passphrase or 802.1X. Fixed when the next scan no " +
+				"longer shows the WPS element in this BSSID's beacon.",
 		},
 		{
 			ID:              DefPMFNotRequired,
@@ -143,8 +149,10 @@ func Defs() []anomaly.Def {
 			Impact: "Forged deauth/disassoc frames can knock clients off the network, enabling " +
 				"denial of service and the disconnect step that evil-twin and handshake-capture " +
 				"attacks rely on.",
-			Recommendation: "Require PMF (MFPR=1) on the SSID. WPA3 mandates it; for WPA2 enable " +
-				"the 802.11w 'required' (not merely 'capable') setting once clients support it.",
+			Recommendation: "Set Protected Management Frames to required on the SSID. Before that, " +
+				"test one client of each model: a client that cannot do 802.11w will no " +
+				"longer join, so move it to a separate legacy SSID first. Fixed when the " +
+				"next scan reads MFPR=1 in the RSN capabilities of every BSSID.",
 			FollowUps: []anomaly.FollowUp{{
 				Kind:       anomaly.FollowUpAuto,
 				Label:      "Deauth-response test",
@@ -164,8 +172,11 @@ func Defs() []anomaly.Def {
 				"signal a rogue impersonator advertising a downgraded variant.",
 			Impact: "Users believe they are on the protected network while their device joins the " +
 				"weak BSS, exposing traffic and credentials to interception or to an attacker's AP.",
-			Recommendation: "Make the security configuration identical across every AP serving the " +
-				"SSID. If a weak BSS is not yours, treat it as a rogue/evil-twin and locate it.",
+			Recommendation: "List the BSSIDs of this SSID on the Wi-Fi page and compare each one's " +
+				"security with the controller's AP list. A weak BSSID on a sanctioned AP " +
+				"is a profile left behind: apply the SSID's profile to that AP. A weak " +
+				"BSSID not on the list is a rogue: walk its signal to find it. Fixed when " +
+				"every BSSID of the SSID shows the same security suite.",
 			FollowUps: []anomaly.FollowUp{{
 				Kind:   anomaly.FollowUpPrompt,
 				Label:  "Audit AP configs",
@@ -185,8 +196,11 @@ func Defs() []anomaly.Def {
 			Impact: "Clients may associate to an attacker-controlled AP impersonating the trusted " +
 				"SSID, exposing them to interception, captive-portal credential theft, and " +
 				"on-path attacks.",
-			Recommendation: "Verify every BSSID/vendor advertising this SSID against your sanctioned " +
-				"AP inventory. Investigate and physically locate any AP you do not recognize.",
+			Recommendation: "Compare each BSSID of this SSID, with its vendor, against the " +
+				"controller's AP inventory. For a BSSID not in the inventory, follow its " +
+				"signal strength on the Wi-Fi page to the strongest point and find the " +
+				"device there. Fixed when every BSSID of the SSID belongs to a sanctioned " +
+				"AP.",
 			FollowUps: []anomaly.FollowUp{{
 				Kind:   anomaly.FollowUpPrompt,
 				Label:  "Verify inventory",
@@ -205,8 +219,12 @@ func Defs() []anomaly.Def {
 			Impact: "Throughput drops and latency/jitter rise for all networks on the channel as " +
 				"the count of co-channel radios grows — the dominant cause of poor Wi-Fi in dense " +
 				"deployments.",
-			Recommendation: "Re-plan channel assignments to spread APs across non-overlapping " +
-				"channels, reduce transmit power to shrink cells, or move capacity to 5/6 GHz.",
+			Recommendation: "On the Wi-Fi page, list the APs heard on this channel and their signal. " +
+				"Move the APs you control onto other non-overlapping channels, and lower " +
+				"transmit power where two of your own APs hear each other above -67 dBm. " +
+				"Where 5 or 6 GHz is available, steer capable clients there. Fixed when " +
+				"the next scan shows no more than the threshold of APs sharing the " +
+				"channel.",
 		},
 		{
 			ID:              DefAdjacentChannelOverlap,
@@ -220,8 +238,9 @@ func Defs() []anomaly.Def {
 			Impact: "Overlapping energy is treated as noise rather than decodable traffic, raising " +
 				"the noise floor and retransmissions for every nearby network — worse than clean " +
 				"co-channel sharing.",
-			Recommendation: "Move 2.4 GHz radios onto channels 1, 6, or 11 only, and avoid 40 MHz " +
-				"width in 2.4 GHz.",
+			Recommendation: "Move each 2.4 GHz radio you control to channel 1, 6 or 11 at 20 MHz " +
+				"width; channels in between overlap two of them. Fixed when the next scan " +
+				"shows your 2.4 GHz radios only on 1, 6 and 11.",
 		},
 		{
 			ID:              DefHiddenSSID,
@@ -236,8 +255,9 @@ func Defs() []anomaly.Def {
 			Impact: "Cloaking provides no real protection while it forces clients to actively probe " +
 				"for the network — which leaks the SSID from the client side and can degrade " +
 				"battery life and roaming.",
-			Recommendation: "Do not rely on hiding the SSID for security. Broadcast the SSID and " +
-				"protect the network with WPA2/WPA3 and PMF instead.",
+			Recommendation: "Turn SSID broadcast back on and keep the network's protection in " +
+				"WPA2/WPA3 with PMF, since a hidden name is still sent by every client " +
+				"probing for it. Fixed when the next scan shows the SSID in the beacon.",
 		},
 		{
 			ID:              DefCountryConflict,
@@ -252,8 +272,10 @@ func Defs() []anomaly.Def {
 			Impact: "Clients honouring the wrong country element may use illegal channels or " +
 				"transmit power, causing interference and potential regulatory violation; a " +
 				"spoofed domain can also be a rogue-AP indicator.",
-			Recommendation: "Set the correct, identical country/regulatory domain on every AP. " +
-				"Investigate any AP advertising an unexpected country code.",
+			Recommendation: "Set the same country code on every AP you control, matching where they " +
+				"are installed. An AP advertising a different country that is not yours " +
+				"is a neighbour or an imported device: note its BSSID and location. Fixed " +
+				"when the next scan shows one country code across your APs.",
 		},
 		{
 			ID:              DefStandardMismatch,
@@ -266,9 +288,11 @@ func Defs() []anomaly.Def {
 				"older radio get lower rates and fewer efficiency features (OFDMA, MU-MIMO).",
 			Impact: "Inconsistent performance and roaming across the WLAN; the slowest radios can " +
 				"also pull down airtime efficiency for the whole cell via protection mechanisms.",
-			Recommendation: "Standardise AP hardware/firmware where practical, or confirm the " +
-				"mixed generations are intentional and the older radios are scoped to legacy " +
-				"clients only.",
+			Recommendation: "List which BSSIDs of the SSID run each 802.11 generation on the Wi-Fi " +
+				"page. If an older AP is a leftover, replace or upgrade it; if the mix is " +
+				"deliberate, keep the older radios on an SSID for legacy clients only. " +
+				"Fixed when the SSID's BSSIDs all advertise the same generation, or the " +
+				"mix is recorded as intended.",
 		},
 		{
 			ID:              DefWPA3TransitionDowngrade,
@@ -282,8 +306,10 @@ func Defs() []anomaly.Def {
 				"resistance for that client.",
 			Impact: "Clients capable of WPA3 may be downgraded to WPA2, exposing the passphrase to " +
 				"offline cracking that pure WPA3-SAE would prevent.",
-			Recommendation: "Once all clients support WPA3, move the SSID to WPA3-only (SAE). Keep " +
-				"transition mode only as long as WPA2-only clients genuinely remain.",
+			Recommendation: "Check which clients still join with WPA2 (the controller's client list " +
+				"shows the key management). When none do, switch the SSID to WPA3-only " +
+				"SAE. Until then, keep PMF required so transition mode cannot be " +
+				"stripped. Fixed when the next scan shows SAE without PSK on the SSID.",
 		},
 		{
 			ID:              DefDefaultSSIDName,
@@ -297,8 +323,10 @@ func Defs() []anomaly.Def {
 				"vendor-derivable default passphrase.",
 			Impact: "Default-named networks advertise the hardware vendor to an attacker and are " +
 				"more likely to retain default management credentials and weak factory keys.",
-			Recommendation: "Rename the SSID to a non-identifying value and confirm the device's " +
-				"admin credentials and Wi-Fi passphrase have been changed from the factory defaults.",
+			Recommendation: "Rename the SSID to something that does not identify the vendor or model, " +
+				"and sign in to the device to confirm its admin password and Wi-Fi " +
+				"passphrase are no longer the factory ones. Fixed when the next scan no " +
+				"longer shows the default name.",
 		},
 		{
 			ID:              DefSSIDSprawl,
@@ -311,8 +339,11 @@ func Defs() []anomaly.Def {
 				"management airtime whether or not any client uses it.",
 			Impact: "Excess beacons reduce the airtime available for data, most noticeably in the " +
 				"2.4 GHz band and in dense deployments, degrading throughput for every nearby cell.",
-			Recommendation: "Consolidate SSIDs — use one or two with role-based VLANs/RADIUS rather " +
-				"than a separate SSID per purpose, and disable unused SSIDs.",
+			Recommendation: "List the SSIDs this AP broadcasts and the clients on each. Fold SSIDs " +
+				"that differ only by purpose into one, placing users on VLANs by 802.1X " +
+				"role, and turn off any with no clients. Each SSID beacons separately, so " +
+				"every one removed frees airtime. Fixed when the AP broadcasts no more " +
+				"than the threshold of SSIDs.",
 		},
 		{
 			ID:              DefInconsistentRoaming,
@@ -326,8 +357,11 @@ func Defs() []anomaly.Def {
 				"WLAN offers the same assistance.",
 			Impact: "Clients moving between a supporting and a non-supporting AP get slow or failed " +
 				"roams, dropped real-time sessions, and sticky-client behaviour.",
-			Recommendation: "Enable the same roaming features (802.11r/k/v) consistently on every AP " +
-				"serving the SSID, or disable them uniformly if a legacy client cannot cope.",
+			Recommendation: "Compare the 802.11r, k and v settings of each AP serving the SSID on the " +
+				"controller and make them the same. If one legacy client fails with " +
+				"802.11r, test it first and put it on a separate SSID rather than turning " +
+				"roaming off everywhere. Fixed when every BSSID of the SSID advertises " +
+				"the same roaming features.",
 		},
 		{
 			ID:              DefRegulatoryViolation,
@@ -342,8 +376,10 @@ func Defs() []anomaly.Def {
 			Impact: "Operating outside the permitted channel set can cause interference with " +
 				"licensed services and other networks, and is a regulatory-compliance violation; it " +
 				"can also indicate a misconfigured or spoofed regulatory domain.",
-			Recommendation: "Move the radio to a channel permitted in the deployment's country " +
-				"(1-11 under FCC) and set the correct regulatory domain on the AP.",
+			Recommendation: "Set the AP's country to where it is installed and move the radio to a " +
+				"channel that country allows (for example 1 to 11 under FCC). If the AP " +
+				"is not yours, record its BSSID and location for the site owner. Fixed " +
+				"when the next scan shows this BSSID on a permitted channel.",
 		},
 		{
 			ID:              DefBSSLoadSaturation,
@@ -356,8 +392,11 @@ func Defs() []anomaly.Def {
 				"sustained high value means little airtime is left for new traffic.",
 			Impact: "Clients on a saturated channel see low throughput and high latency/jitter " +
 				"regardless of signal strength — the channel itself is the bottleneck.",
-			Recommendation: "Reduce the load on the channel: move clients or APs to a less-utilized " +
-				"channel or band, add capacity, or lower cell size so fewer clients share airtime.",
+			Recommendation: "Check the client count and channel utilization of this BSSID on the " +
+				"Wi-Fi page. Move some of its clients by adding an AP or lowering this " +
+				"one's power so neighbours take them, and steer dual-band clients to 5 or " +
+				"6 GHz. Fixed when the advertised channel utilization stays under the " +
+				"threshold on the next scans.",
 		},
 		{
 			ID:              DefWideChannel24GHz,
@@ -370,8 +409,10 @@ func Defs() []anomaly.Def {
 				"the band and necessarily overlaps neighbouring networks.",
 			Impact: "Wide 2.4 GHz channels raise the noise floor for every nearby network and are " +
 				"frequently forced back to 20 MHz by coexistence rules — net throughput often drops.",
-			Recommendation: "Use 20 MHz channels in 2.4 GHz; reserve 40/80/160 MHz widths for 5 and " +
-				"6 GHz where the spectrum exists.",
+			Recommendation: "Set this 2.4 GHz radio to 20 MHz width. A 40 MHz channel in 2.4 GHz " +
+				"covers two of the three non-overlapping channels. Use wider channels in " +
+				"5 and 6 GHz instead. Fixed when the next scan shows this BSSID at 20 " +
+				"MHz.",
 		},
 		{
 			ID:              DefChannelWidthMismatch,
@@ -384,8 +425,10 @@ func Defs() []anomaly.Def {
 				"planning as clients roam between radios.",
 			Impact: "Clients get inconsistent peak rates depending on which radio they land on, and " +
 				"wider radios may overlap channels the planning assumed were clear.",
-			Recommendation: "Standardise the channel width across APs serving the SSID per band, or " +
-				"confirm the mix is intentional for capacity tiering.",
+			Recommendation: "Compare each AP's channel width for this SSID per band on the controller " +
+				"and set one width per band. Keep a mix only where it is a planned " +
+				"capacity tier, and record it. Fixed when the SSID's BSSIDs report one " +
+				"width per band.",
 		},
 		{
 			ID:              DefDeauthFlood,
@@ -401,9 +444,11 @@ func Defs() []anomaly.Def {
 			Impact: "Clients are repeatedly knocked off the network, causing dropped sessions and roam " +
 				"churn, and the disconnects create the window an attacker uses to capture handshakes or " +
 				"lure clients onto a rogue AP.",
-			Recommendation: "Require Protected Management Frames (802.11w) on the SSID to authenticate " +
-				"deauth/disassoc frames, and investigate the source — a misbehaving client/AP or an " +
-				"active attacker — using the BSSID and channel.",
+			Recommendation: "Note the BSSID and channel in the finding. If the frames come from your " +
+				"own AP, read its log for client kicks (band steering or load balancing " +
+				"set too aggressively). If not, an attacker or a faulty device is sending " +
+				"them: require PMF on the SSID and walk the signal to find the sender. " +
+				"Fixed when the deauthentication rate falls below the threshold.",
 			FollowUps: []anomaly.FollowUp{{
 				Kind:  anomaly.FollowUpPrompt,
 				Label: "Locate the deauth source",
@@ -423,9 +468,12 @@ func Defs() []anomaly.Def {
 				"an unsanctioned AP plugged into a corporate port, not part of the managed wireless.",
 			Impact: "An unauthorized bridge exposes the internal network to anyone in radio range, " +
 				"bypassing perimeter controls, NAC, and the sanctioned SSID's security policy.",
-			Recommendation: "Confirm the BSSID is not a sanctioned AP, then locate the switch port it " +
-				"is connected to (by MAC) and disable it. Add the device to the authorization " +
-				"allowlist only if it is intentional.",
+			Recommendation: "Find the switch port the BSSID's wired MAC sits on: " +
+				"search the switch's MAC address table for it (on most switches, show " +
+				"mac address-table address <MAC>). If the AP is not sanctioned, shut that " +
+				"port and remove the device. If it is sanctioned, add it to the " +
+				"authorization list. Fixed when the BSSID's MAC no longer appears on " +
+				"the wired network.",
 			FollowUps: []anomaly.FollowUp{{
 				Kind:  anomaly.FollowUpPrompt,
 				Label: "Trace the switch port",

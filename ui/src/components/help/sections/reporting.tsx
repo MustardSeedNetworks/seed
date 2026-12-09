@@ -425,7 +425,7 @@ export const reportingSections: HelpSection[] = [
     id: 'topology',
     titleKey: 'sections.topology',
     icon: <Network className={ICON} />,
-    keywords: ['topology', 'graph', 'nodes', 'links', 'neighbors', 'map', 'interfaces'],
+    keywords: ['topology', 'graph', 'nodes', 'links', 'neighbors', 'map', 'interfaces', 'problems'],
     blocks: [
       {
         kind: 'paragraph',
@@ -446,6 +446,10 @@ export const reportingSections: HelpSection[] = [
           {
             term: 'content.topology.terms.interface.term',
             description: 'content.topology.terms.interface.description',
+          },
+          {
+            term: 'content.topology.terms.deviceProblems.term',
+            description: 'content.topology.terms.deviceProblems.description',
           },
         ],
       },

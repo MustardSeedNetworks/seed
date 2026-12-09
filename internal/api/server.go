@@ -318,6 +318,7 @@ type Server struct {
 	interfaceStats        *ifstats.Service            // Interface rates read use-case (UI-SEED-21, #3191)
 	ipSLA                 *sla.Service                // IP-SLA operations and trend read use-case (P-D8, #3463)
 	healthMonitoring      *monitoring.Service         // Health-monitoring use-case (ADR-0020)
+	snmpAnomalies         app.SNMPAnomalies           // SNMP-sourced anomaly reader
 	healthSettings        *healthsettings.Service     // Health-checks settings use-case (ADR-0020)
 	engineStatus          *enginestatus.Service       // Engine-status use-case (ADR-0020)
 	identityUsers         *users.Service              // User-management use-case (ADR-0020, ADR-0024)

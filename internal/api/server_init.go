@@ -484,6 +484,7 @@ func (a licenseTierAdapter) GetTier() license.Tier {
 // database (the test harness) is honored.
 func (s *Server) initHealthUseCases() {
 	s.healthMonitoring = app.NewHealthMonitoring(s.persistence, s.anomalyEngine)
+	s.snmpAnomalies = app.NewSNMPAnomalies(s.persistence, s.anomalyEngine)
 	s.healthSettings = app.NewHealthSettings(
 		s.persistence, s.rescheduleProbeEngine,
 		s.config, s.configPath, s.dnsTester, s.speedtestTester,

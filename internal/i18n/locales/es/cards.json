@@ -959,5 +959,10 @@
     "linkStable_other": "Activo en las {{count}} horas muestreadas",
     "linkDown_one": "Caído en {{count}} de {{total}} horas, revise el cable y el registro del puerto del switch",
     "linkDown_other": "Caído en {{count}} de {{total}} horas, revise el cable y el registro del puerto del switch"
+  },
+  "deviceAnomalies": {
+    "title": "Problemas de dispositivos",
+    "subtitle": "Detectados al sondear los dispositivos por SNMP: errores de interfaz, utilización, recursos, reinicios y spanning tree.",
+    "empty": "No hay problemas en los dispositivos sondeados."
   }
 }

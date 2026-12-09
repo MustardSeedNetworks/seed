@@ -8,6 +8,7 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
+	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/health/monitoring"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -50,5 +51,35 @@ func (s *Server) handleHealthCheckAnomalies(w http.ResponseWriter, r *http.Reque
 		Timestamp:   time.Now().UTC().Truncate(time.Second),
 		Anomalies:   anomalies,
 		ActiveCount: result.ActiveCount,
+	})
+}
+
+// SNMPAnomaliesResponse is the active anomalies the SNMP poller's rules raised
+// on polled devices: interface errors, FCS errors, discards, utilization,
+// resources, restarts and spanning-tree changes.
+type SNMPAnomaliesResponse struct {
+	Timestamp   time.Time         `json:"timestamp"`
+	Anomalies   []anomaly.Anomaly `json:"anomalies"`
+	ActiveCount int               `json:"activeCount"`
+}
+
+// handleSNMPAnomalies serves GET /api/v1/telemetry/snmp/anomalies.
+func (s *Server) handleSNMPAnomalies(w http.ResponseWriter, r *http.Request) {
+	anomalies, err := s.snmpAnomalies.Active(r.Context())
+	switch {
+	case errors.Is(err, app.ErrAnomalyStoreUnavailable):
+		writeErr(w, r, errDBNotOpen("The anomaly store is not open, so device anomalies cannot be read."))
+		return
+	case err != nil:
+		writeErr(w, r, internalErrMsg(r, err, "The device anomalies could not be read from the database."))
+		return
+	}
+	if anomalies == nil {
+		anomalies = []anomaly.Anomaly{}
+	}
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, SNMPAnomaliesResponse{
+		Timestamp:   time.Now().UTC().Truncate(time.Second),
+		Anomalies:   anomalies,
+		ActiveCount: len(anomalies),
 	})
 }

@@ -31,7 +31,7 @@ func testCatalog(t *testing.T) *anomaly.Catalog {
 			ID: "co-channel", Category: anomaly.CategoryRF,
 			DefaultSeverity: anomaly.SeverityInfo,
 			Title:           "Co-channel contention", Description: "Many BSSes share a channel.",
-			Recommendation: "Re-plan channels.",
+			Impact: "Clients wait for airtime.", Recommendation: "Re-plan channels.",
 		},
 	)
 	if err != nil {
@@ -47,7 +47,7 @@ func bssid(id string) anomaly.SubjectRef {
 func TestCatalogValidation(t *testing.T) {
 	good := anomaly.Def{
 		ID: "x", Category: anomaly.CategorySecurity, DefaultSeverity: anomaly.SeverityInfo,
-		Title: "t", Description: "d", Recommendation: "r",
+		Title: "t", Description: "d", Impact: "i", Recommendation: "r",
 	}
 	if _, err := anomaly.NewCatalog(good); err != nil {
 		t.Fatalf("valid def rejected: %v", err)
@@ -59,12 +59,13 @@ func TestCatalogValidation(t *testing.T) {
 		return []anomaly.Def{d}
 	}
 	cases := map[string][]anomaly.Def{
-		"missing id":    mut(func(d *anomaly.Def) { d.ID = "" }),
-		"missing title": mut(func(d *anomaly.Def) { d.Title = "" }),
-		"missing desc":  mut(func(d *anomaly.Def) { d.Description = "" }),
-		"missing rec":   mut(func(d *anomaly.Def) { d.Recommendation = "" }),
-		"bad category":  mut(func(d *anomaly.Def) { d.Category = "bogus" }),
-		"bad severity":  mut(func(d *anomaly.Def) { d.DefaultSeverity = "huge" }),
+		"missing id":     mut(func(d *anomaly.Def) { d.ID = "" }),
+		"missing title":  mut(func(d *anomaly.Def) { d.Title = "" }),
+		"missing desc":   mut(func(d *anomaly.Def) { d.Description = "" }),
+		"missing rec":    mut(func(d *anomaly.Def) { d.Recommendation = "" }),
+		"missing impact": mut(func(d *anomaly.Def) { d.Impact = "" }),
+		"bad category":   mut(func(d *anomaly.Def) { d.Category = "bogus" }),
+		"bad severity":   mut(func(d *anomaly.Def) { d.DefaultSeverity = "huge" }),
 		"bad followup": mut(
 			func(d *anomaly.Def) { d.FollowUps = []anomaly.FollowUp{{Kind: "weird", Label: "x"}} },
 		),
