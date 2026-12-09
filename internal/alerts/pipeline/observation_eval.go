@@ -40,6 +40,8 @@ func (p *ObservationPipeline) scanKind(
 			count += p.evaluateRouting(ctx, obs)
 		case "ip_sla":
 			count += p.evaluateIPSLA(ctx, obs)
+		case "poe":
+			count += p.evaluatePoE(ctx, obs)
 		}
 	}
 	return count, maxAt, nil

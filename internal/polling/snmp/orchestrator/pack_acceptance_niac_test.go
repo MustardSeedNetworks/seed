@@ -24,6 +24,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/poe"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/orchestrator"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/sink"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpclient"
@@ -55,6 +56,7 @@ type packTargets struct {
 	Fault    packFault     `json:"fault"`
 	STP      packSTPChange `json:"stp"`
 	Findings []packFinding `json:"findings"`
+	PoE      packPoELoss   `json:"poe"`
 }
 
 // packManifest is the part of NIAC's scenario manifest (schema version 4) this
@@ -94,7 +96,8 @@ func TestNIACPack(t *testing.T) {
 	targets, manifest, poller, due := packInputs(t)
 	db := dbtest.Open(t)
 	store := newDetectingPublisher(sink.New(db.SNMPObservations(), slog.New(slog.DiscardHandler), nil))
-	results := pollPack(t.Context(), targets.Agents, poller, store)
+	watch := newPoERecorder(store)
+	results := pollPack(t.Context(), targets.Agents, poller, watch)
 	// One poll is a baseline for the anomaly rules: nothing to compare with
 	// yet, so nothing may be detected.
 	for _, finding := range detectionFindings(nil, store.take()) {
@@ -138,7 +141,7 @@ func TestNIACPack(t *testing.T) {
 	})
 
 	t.Run("alerts", func(t *testing.T) {
-		checkAlerts(t, db, store, targets, manifest, poller, due)
+		checkAlerts(t, db, store, watch, targets, manifest, results, poller, due)
 	})
 }
 
@@ -184,8 +187,8 @@ func packInputs(t *testing.T) (packTargets, packManifest, string, time.Time) {
 // again after the faults NIAC injects at due, and compares what it raised with
 // those faults.
 func checkAlerts(
-	t *testing.T, db *database.DB, store *detectingPublisher,
-	targets packTargets, manifest packManifest, poller string, due time.Time,
+	t *testing.T, db *database.DB, store *detectingPublisher, watch *poeRecorder,
+	targets packTargets, manifest packManifest, baseline []packResult, poller string, due time.Time,
 ) {
 	t.Helper()
 	watcher, err := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
@@ -212,10 +215,25 @@ func checkAlerts(
 	// Every agent again, not just the faulted one: an interface the fault
 	// did not touch going down is as much a finding as the faulted one
 	// staying up, and an agent the fault cut off fails its collect. The
-	// spanning-tree view is read too, for the topology-change counter.
+	// spanning-tree view is read too, for the topology-change counter, and the
+	// PSE ports, for the power cut. The powered device behind the cut port
+	// has no power, so it is left out, and so is what it served.
 	ifTable := map[string]packObservation{"if_table": manifest.Expected["if_table"]}
+	faultAgents := targets.Agents
+	poePort := 0
+	if loss := targets.PoE; loss.Device != "" {
+		var known bool
+		if poePort, known = watch.portOf(loss.Device, loss.Interface); !known {
+			t.Fatalf("the baseline poll read no interface %s on %s; the power cut cannot be checked",
+				loss.Interface, loss.Device)
+		}
+		faultAgents = slices.DeleteFunc(slices.Clone(targets.Agents), func(a packAgent) bool {
+			return a.Name == loss.Powered
+		})
+		ifTable["if_table"] = promiseWithout(ifTable["if_table"], baseline, "if_table", loss.Powered)
+	}
 	findings := packFindings(ifTable, tallyResults(
-		pollPack(t.Context(), targets.Agents, poller, store, "if_table", "stp")))
+		pollPack(t.Context(), faultAgents, poller, watch, "if_table", "stp", "poe")))
 	if scanErr := watcher.ScanOnce(t.Context()); scanErr != nil {
 		t.Fatalf("fault scan: %v", scanErr)
 	}
@@ -223,15 +241,85 @@ func checkAlerts(
 	if err != nil {
 		t.Fatalf("list alerts: %v", err)
 	}
-	findings = append(findings, alertFindings(targets.Fault, targets.STP, raised)...)
+	rest, poeFindings := poeAlertFindings(targets.PoE, poePort, raised)
+	findings = append(findings, poeFindings...)
+	findings = append(findings, alertFindings(targets.Fault, targets.STP, rest)...)
 	// The anomaly rules over the same two polls: the topology change NIAC
 	// signalled and each of the pack's own findings (seed S6-3).
 	findings = append(findings, detectionFindings(packDetections(targets.STP, targets.Findings), store.take())...)
+	if targets.PoE.Device != "" {
+		findings = append(
+			findings,
+			checkPoEClear(t, db, watcher, store, watch, targets, poePort, raised, poller, due)...)
+	} else {
+		t.Logf("%s: PoE no polled switch powers a device on a port the harness can cut", targets.Pack)
+	}
 	for _, finding := range findings {
 		t.Errorf("%s: %s", targets.Pack, finding)
 	}
 	t.Logf("%s: alerts with %s %s down and a topology change on %s: %d raised, %d findings",
 		targets.Pack, targets.Fault.Device, targets.Fault.Interface, targets.STP.Device, len(raised), len(findings))
+}
+
+// checkPoEClear waits out the power cut, polls the PSE switch and the device
+// it powers once NIAC has restored power, and compares what seed read and
+// raised with the restored state. watcher is the pipeline that scanned the
+// fault poll, so it compares this poll with that one.
+func checkPoEClear(
+	t *testing.T, db *database.DB, watcher *pipeline.ObservationPipeline, store *detectingPublisher, watch *poeRecorder,
+	targets packTargets, port int, raised []*alerts.Alert, poller string, due time.Time,
+) []string {
+	t.Helper()
+	loss := targets.PoE
+	for _, alert := range raised {
+		if alert.Rule == alerts.RulePoEPowerLost && alert.Source == loss.Device {
+			t.Logf("%s: PoE cut on %s %s raised %s %q: %s", targets.Pack, loss.Device, loss.Interface,
+				alert.Rule, alert.Title, alert.Message)
+		}
+	}
+	restored := due.Add(time.Duration(loss.Seconds) * time.Second)
+	if !time.Now().Before(restored) {
+		t.Fatalf("the fault poll ended %s after NIAC restored power; lengthen the power cut",
+			time.Since(restored).Round(time.Second))
+	}
+	t.Logf(
+		"%s: PoE fault poll done %s before power was restored",
+		targets.Pack,
+		time.Until(restored).Round(time.Second),
+	)
+	time.Sleep(time.Until(restored.Add(faultGrace)))
+
+	agents := slices.DeleteFunc(slices.Clone(targets.Agents), func(a packAgent) bool {
+		return a.Name != loss.Device && a.Name != loss.Powered
+	})
+	// The powered device answering again is part of the check: a collect
+	// error on either agent is a finding.
+	findings := packFindings(nil, tallyResults(pollPack(t.Context(), agents, poller, watch, "if_table", "poe")))
+	if scanErr := watcher.ScanOnce(t.Context()); scanErr != nil {
+		t.Fatalf("clear scan: %v", scanErr)
+	}
+	all, err := db.Alerts().List(t.Context(), alerts.ListOptions{})
+	if err != nil {
+		t.Fatalf("list alerts: %v", err)
+	}
+	seen := make(map[int64]bool, len(raised))
+	for _, alert := range raised {
+		seen[alert.ID] = true
+	}
+	fresh := slices.DeleteFunc(all, func(a *alerts.Alert) bool { return seen[a.ID] })
+	findings = append(findings, poeClearFindings(loss, port, watch.portsOf(loss.Device), fresh)...)
+	findings = append(findings, unexplainedDetections(packDetections(targets.STP, targets.Findings), store.take())...)
+	t.Logf("%s: PoE restored on %s %s: port %d reads detection status %d, %d new alerts, %d findings", targets.Pack,
+		loss.Device, loss.Interface, port, poeStatus(watch.portsOf(loss.Device), port), len(fresh), len(findings))
+	return findings
+}
+
+// poeStatus is a port's detection status for the log, 0 when it has no row.
+func poeStatus(ports []poe.Port, port int) int {
+	if i := slices.IndexFunc(ports, func(p poe.Port) bool { return p.Port == port }); i >= 0 {
+		return ports[i].DetectionStatus
+	}
+	return 0
 }
 
 // reconcileTopology runs the topology reconcilers once each, in the order the

@@ -27,7 +27,11 @@
 # a minute after that poll should be done), every agent's interface table is
 # polled again, and seed's alert pipeline must raise exactly two alerts: that
 # interface going down, and a spanning-tree topology change NIAC signals in the
-# same phase on one other switch seed polls.
+# same phase on one other switch seed polls. In a pack with a powered access
+# port, NIAC also cuts the power on one for 45 seconds from the same moment:
+# seed must raise poe.power_lost for it (and iface.down, since the powered
+# device loses its link), then read the port delivering power again, and raise
+# nothing more, once NIAC restores it.
 #
 # After the packs, the device-fault leg (niac plan P2-4) runs NIAC's built-in
 # resource-pressure scenario the same way, its timeline replaced by two phases
@@ -338,6 +342,34 @@ stp_change = next((
 ), None)
 if stp_change is None:
     sys.exit("no polled device other than the faulted one runs spanning tree")
+
+
+def powered_device(device):
+    power = ((device.get("lldp") or {}).get("med") or {}).get("power") or {}
+    return power.get("device_type") == "pd" and power.get("value_tenth_watts", 0) > 0
+
+
+# The power cut: the first port on a polled PSE switch, other than the faulted
+# device, that is up, authors no fault of its own (the warehouse pack's own
+# PoE loss is active from the start, so it never stops delivering), and powers
+# a device in the pack. That device is left out of the poll while its power is
+# cut. A pack with no such port runs without the cut.
+agent_by_name = {agent["name"]: agent for agent in agents}
+poe_loss = next((
+    {"device": device["name"], "interface": trunk["interface"], "powered": trunk["remote_device"]}
+    for device in scenario.get("devices") or []
+    if device.get("poe") and device["name"] in agent_by_name
+    and device["name"] not in (fault["device"], stp_change["device"])
+    for trunk in device.get("trunk_ports") or []
+    if trunk.get("remote_device") in devices and powered_device(devices[trunk["remote_device"]])
+    and trunk["remote_device"] not in (fault["device"], stp_change["device"])
+    for interface in device.get("interfaces") or []
+    if interface["name"] == trunk["interface"]
+    and not interface.get("faults")
+    and interface.get("admin_status", "up") == "up"
+    and interface.get("oper_status", "up") == "up"
+), None)
+poe_seconds = 45
 fault_offset = settle + 60
 timeline = {"behavior_timelines": [{
     "name": "seed-alert-consumer",
@@ -350,6 +382,20 @@ timeline = {"behavior_timelines": [{
         "actions": [{**stp_change, "type": "stp_topology_change"}],
     }],
 }]}
+if poe_loss is not None:
+    poe_loss["seconds"] = poe_seconds
+    timeline["behavior_timelines"].append({
+        "name": "seed-poe-consumer",
+        "start_offset_ms": fault_offset * 1000,
+        "repeat_count": 1,
+        "phases": [{
+            "name": "poe-loss",
+            "duration_ms": poe_seconds * 1000,
+            "reset": True,
+            "faults": [{"device": poe_loss["device"], "interface": poe_loss["interface"],
+                        "type": "poe_loss", "value": 1}],
+        }],
+    })
 with open(f"{run_dir}/{pack}.yaml", "w", encoding="utf-8") as config:
     config.write(generated["content"].rstrip("\n") + "\n")
     config.write(yaml.safe_dump(timeline, sort_keys=False))
@@ -367,6 +413,7 @@ findings = [
 ]
 json.dump({
     "pack": pack, "agents": agents, "links": agent_links, "fault": fault, "stp": stp_change, "findings": findings,
+    "poe": poe_loss or {},
 }, open(f"{run_dir}/{pack}.targets.json", "w", encoding="utf-8"))
 with open(f"{run_dir}/{pack}.wiring", "w", encoding="utf-8") as wiring:
     for value in (attachment["name"], vlan, f"{poller}/{access.prefixlen}", gateway, settle, fault_offset):
@@ -400,7 +447,7 @@ EOF
     result=FAIL
     failed="$failed $pack"
   fi
-  grep -E 'found|findings|manifest promises|collect failed|topology|alerts|baseline done' "$run_dir/$pack.acceptance.log" | sed 's/^ *//' || true
+  grep -E 'found|findings|manifest promises|collect failed|topology|alerts|baseline done|PoE|clear:' "$run_dir/$pack.acceptance.log" | sed 's/^ *//' || true
   printf '%s: %s in %ss\n' "$pack" "$result" "$(($(date +%s) - pack_started))"
   stop_pack
 done

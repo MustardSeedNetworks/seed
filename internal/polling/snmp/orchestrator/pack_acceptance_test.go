@@ -21,6 +21,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/iftable"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/ipsla"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/lldp"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/poe"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/routing"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/stp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/sysinfo"
@@ -121,6 +122,11 @@ func (r *rowRecorder) PublishSTP(ctx context.Context, obs stp.Observation) error
 func (r *rowRecorder) PublishIPSLA(ctx context.Context, obs ipsla.Observation) error {
 	r.rows = len(obs.Operations)
 	return r.next.PublishIPSLA(ctx, obs)
+}
+
+func (r *rowRecorder) PublishPoE(ctx context.Context, obs poe.Observation) error {
+	r.rows = len(obs.Ports)
+	return r.next.PublishPoE(ctx, obs)
 }
 
 // packResult is one collector's outcome on one agent.
@@ -667,4 +673,136 @@ func packDetections(change packSTPChange, authored []packFinding) []expectedDete
 		}
 	}
 	return want
+}
+
+// packPoELoss is the PSE port the harness has NIAC cut power to, in a timeline
+// of its own that starts with the link fault and restores power Seconds later:
+// the access switch, the port, and the powered device behind it, which loses
+// its link with its power. Device is empty for a pack with no powered port to
+// cut.
+type packPoELoss struct {
+	Device    string `json:"device"`
+	Interface string `json:"interface"`
+	Powered   string `json:"powered"`
+	Seconds   int    `json:"seconds"`
+}
+
+// poeAlertFindings takes the alerts the power cut explains out of raised and
+// returns the rest: one poe.power_lost for the port and one iface.down for it,
+// since NIAC's poe_loss takes the carrier with it, as a real powered device
+// does. port is the PSE port number, which NIAC gives the port's ifIndex.
+func poeAlertFindings(loss packPoELoss, port int, raised []*alerts.Alert) ([]*alerts.Alert, []string) {
+	if loss.Device == "" {
+		return raised, nil
+	}
+	rest := make([]*alerts.Alert, 0, len(raised))
+	lost, down := 0, 0
+	for _, alert := range raised {
+		switch {
+		case alert.Source != loss.Device:
+			rest = append(rest, alert)
+		case alert.Rule == alerts.RulePoEPowerLost && poePort(alert) == port:
+			lost++
+		case alert.Rule == ifaceDownRule && strings.Contains(alert.Title, " "+loss.Interface+" "):
+			down++
+		default:
+			rest = append(rest, alert)
+		}
+	}
+	subject := loss.Device + " " + loss.Interface
+	findings := countFinding(lost, alerts.RulePoEPowerLost, subject, "cut the power on")
+	findings = append(findings, countFinding(down, ifaceDownRule, subject, "cut the power on")...)
+	return rest, findings
+}
+
+// poePort is the PSE port a poe.power_lost alert names; 0, which no port is,
+// when its evidence does not decode.
+func poePort(alert *alerts.Alert) int {
+	var evidence alerts.PoEPowerLostEvidence
+	if json.Unmarshal([]byte(alert.Metadata), &evidence) != nil {
+		return 0
+	}
+	return evidence.Port
+}
+
+// poeClearFindings checks the poll after NIAC restored power: the port reads
+// deliveringPower again, and nothing new was raised, because power coming back
+// is not a fault and the loss must not be reported a second time.
+func poeClearFindings(loss packPoELoss, port int, ports []poe.Port, raised []*alerts.Alert) []string {
+	var findings []string
+	switch i := slices.IndexFunc(ports, func(p poe.Port) bool { return p.Port == port }); {
+	case i < 0:
+		findings = append(findings, fmt.Sprintf("clear: %s serves no PSE row for port %d once NIAC restored power",
+			loss.Device, port))
+	case ports[i].DetectionStatus != poe.DetectionDeliveringPower:
+		findings = append(findings, fmt.Sprintf("clear: %s %s reads detection status %d once NIAC restored power, "+
+			"want deliveringPower(3)", loss.Device, loss.Interface, ports[i].DetectionStatus))
+	}
+	for _, alert := range raised {
+		findings = append(findings, fmt.Sprintf("clear: %s on %s (%q) after NIAC restored power",
+			alert.Rule, alert.Source, alert.Title))
+	}
+	return findings
+}
+
+// promiseWithout is a manifest promise less what one agent served in the
+// baseline poll: the powered device is not polled while its power is cut.
+func promiseWithout(promise packObservation, baseline []packResult, collector, agent string) packObservation {
+	for _, result := range baseline {
+		if result.Collector == collector && result.Agent == agent && result.Err == nil && result.Rows > 0 {
+			promise.Devices--
+			promise.Rows -= result.Rows
+		}
+	}
+	return promise
+}
+
+// poeRecorder hands every observation on, keeping what the power-cut check
+// reads: each agent's latest PSE ports, and its interfaces' ifIndex by name.
+type poeRecorder struct {
+	orchestrator.Publisher
+
+	mu      sync.Mutex
+	ports   map[string][]poe.Port
+	ifIndex map[string]map[string]int
+}
+
+func newPoERecorder(next orchestrator.Publisher) *poeRecorder {
+	return &poeRecorder{
+		Publisher: next, ports: make(map[string][]poe.Port), ifIndex: make(map[string]map[string]int),
+	}
+}
+
+func (r *poeRecorder) PublishPoE(ctx context.Context, obs poe.Observation) error {
+	r.mu.Lock()
+	r.ports[obs.TargetID] = obs.Ports
+	r.mu.Unlock()
+	return r.Publisher.PublishPoE(ctx, obs)
+}
+
+func (r *poeRecorder) PublishIfTable(ctx context.Context, obs iftable.Observation) error {
+	byName := make(map[string]int, len(obs.Rows))
+	for _, row := range obs.Rows {
+		byName[row.IfName] = int(row.IfIndex)
+	}
+	r.mu.Lock()
+	r.ifIndex[obs.TargetID] = byName
+	r.mu.Unlock()
+	return r.Publisher.PublishIfTable(ctx, obs)
+}
+
+// portOf is the ifIndex of an agent's interface, as its last interface table
+// read named it.
+func (r *poeRecorder) portOf(agent, iface string) (int, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	index, ok := r.ifIndex[agent][iface]
+	return index, ok
+}
+
+// portsOf is an agent's PSE ports, as its last poe read found them.
+func (r *poeRecorder) portsOf(agent string) []poe.Port {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ports[agent]
 }

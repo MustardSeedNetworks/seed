@@ -18,6 +18,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/iftable"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/ipsla"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/lldp"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/poe"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/routing"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/stp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/sysinfo"
@@ -181,6 +182,13 @@ func TestAllPublishers_WriteCorrectKinds(t *testing.T) {
 			sink.KindIPSLA,
 			func(s *sink.Sink) error {
 				return s.PublishIPSLA(ctx, ipsla.Observation{TargetID: target})
+			},
+		},
+		{
+			"poe",
+			sink.KindPoE,
+			func(s *sink.Sink) error {
+				return s.PublishPoE(ctx, poe.Observation{TargetID: target})
 			},
 		},
 	}
