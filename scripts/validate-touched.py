@@ -73,6 +73,12 @@ def _sh(script: str) -> Step:
     return Step((f"./scripts/{script}",))
 
 
+def _shared(check: str) -> Step:
+    """A check from the fleet's shared copy in MustardSeedNetworks/.github,
+    run through the shim that reads ci.yml's pin."""
+    return Step(("./scripts/shared-check.sh", check))
+
+
 def _py_pair(gate: str) -> tuple[Step, ...]:
     return (_py(f"test-check-{gate}.py"), _py(f"check-{gate}.py"))
 
@@ -81,9 +87,9 @@ def _py_pair(gate: str) -> tuple[Step, ...]:
 # built UI (initial-bundle), the network (release-changelog
 # --pending) or a daemon are left to CI.
 GATES: tuple[Gate, ...] = (
-    Gate("banned-vocabulary", _py_pair("banned-vocabulary"), ("*",)),
+    Gate("banned-vocabulary", (_shared("banned-vocabulary"),), ("*",)),
     Gate("product-name", _py_pair("product-name"), ("*",)),
-    Gate("component-variants", _py_pair("component-variants"), ("ui/*",)),
+    Gate("component-variants", (_shared("component-variants"),), ("ui/*", ".github/workflows/ci.yml")),
     Gate("error-shape", (_sh("check-error-shape.sh"),), ("internal/api/*",)),
     Gate(
         "feature-catalog",
@@ -115,8 +121,8 @@ GATES: tuple[Gate, ...] = (
     Gate("output-escaping", (_sh("check-output-escaping.sh"),), ("internal/api/*", "ui/src/*")),
     Gate(
         "package-reachability",
-        (_sh("check-package-reachability.sh"),),
-        ("*.go", "go.mod", "scripts/package-reachability-baseline.txt"),
+        (_shared("package-reachability"),),
+        ("*.go", "go.mod", "scripts/package-reachability-baseline.txt", ".github/workflows/ci.yml"),
     ),
     Gate(
         "route-consumers",
@@ -133,7 +139,7 @@ GATES: tuple[Gate, ...] = (
     Gate("snmp-credential-surface", (_sh("check-snmp-credential-surface.sh"),), ("internal/*", "configs/*")),
     Gate("tailwind-classes", (_sh("check-tailwind-classes.sh"),), ("ui/src/*",)),
     Gate("token-discipline", (Step(("../scripts/check-token-discipline.sh",), cwd="ui"),), ("ui/*",)),
-    Gate("tsconfig-flags", (_py("check-tsconfig-flags.py"),), ("ui/tsconfig*",)),
+    Gate("tsconfig-flags", (_shared("tsconfig-flags"),), ("ui/tsconfig*", ".github/workflows/ci.yml")),
     Gate(
         "types-drift",
         (_sh("check-types-drift.sh"),),

@@ -140,3 +140,29 @@ describe('ActionError', () => {
     );
   });
 });
+
+describe('ActionError details', () => {
+  it('lists each finding after the message, field first', () => {
+    setup({
+      error: {
+        message: 'The configuration is invalid.',
+        details: [
+          { field: 'devices[0].mac', reason: 'duplicate MAC address' },
+          { reason: 'no devices defined' },
+          { reason: 'no devices defined' },
+        ],
+      },
+    });
+    const list = screen.getByTestId('action-error-details');
+    const items = list.querySelectorAll('li');
+    expect(items).toHaveLength(3);
+    expect(items[0]?.textContent).toBe('devices[0].mac duplicate MAC address');
+    expect(items[0]?.querySelector('code')?.textContent).toBe('devices[0].mac');
+    expect(items[1]?.textContent).toBe('no devices defined');
+  });
+
+  it('renders no list without details', () => {
+    setup({ error: { message: 'Failed.', details: [] } });
+    expect(screen.queryByTestId('action-error-details')).toBeNull();
+  });
+});

@@ -221,13 +221,10 @@ jobs:
       darwin-test-command: go test -race ./internal/wifi/...
       windows-test-command: go test ./internal/api/ -run 'IsAddrInUse|BindWithFallback' -v
       extra-command: |
-        ./scripts/check-package-reachability.sh
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts
         ./scripts/check-hardware-matrix.sh
         ./scripts/check-tailwind-classes.sh
-        python3 scripts/test-check-component-variants.py
-        python3 scripts/check-component-variants.py
         ./scripts/check-schema-drift.sh
         ./scripts/check-openapi-drift.sh
         ./scripts/check-types-drift.sh
@@ -247,7 +244,6 @@ jobs:
         python3 scripts/check-feature-catalog.py
         python3 scripts/test-check-feature-gate-parity.py
         python3 scripts/check-feature-gate-parity.py
-        python3 scripts/check-tsconfig-flags.py
         test -z "$(git ls-files '*.go' | xargs gofmt -l)"
       build-command: |
         go build -trimpath -buildvcs=false ./...
@@ -921,7 +917,7 @@ jobs:
   # of .github@main (a canonical change there reaches this repo only when this
   # pin moves).
   ci-conformance:
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@06be0f8040f252802b49666fe8bfbb8ca4db1f6b # .github#367, untagged
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@dc3b40c7d252be5a3b02479b9c4629c6fa9774fc # .github#371, untagged
     permissions:
       contents: read
       id-token: write
@@ -949,10 +945,15 @@ jobs:
         # debt still reports as a warning without failing.
         run: ./scripts/check-file-size.sh
 
-      - name: Enforce customer-facing vocabulary policy
-        run: |
-          python3 scripts/test-check-banned-vocabulary.py
-          python3 scripts/check-banned-vocabulary.py
+      # The fleet's shared gates, one copy in .github (G-21): the vocabulary
+      # policy, variants on `@layer components` classes (Tailwind compiles
+      # `sm:` on one to nothing, .github#80), the TypeScript strictness
+      # contract and Go package reachability. scripts/shared-check.sh reads
+      # this pin to run the same copy locally.
+      - name: Shared repo checks
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@dc3b40c7d252be5a3b02479b9c4629c6fa9774fc # .github#371, untagged
+        with:
+          checks: banned-vocabulary component-variants tsconfig-flags package-reachability
 
       # Separate from the vocabulary gate above on purpose: that matcher folds
       # case, which is why the articled product name cannot live in its term
@@ -1190,7 +1191,7 @@ jobs:
       # ci-conformance verifies the same set; this step fails the i18n job's
       # run early and names the drifted file.
       - name: Verify shared UI copies
-        uses: MustardSeedNetworks/.github/.github/actions/ui-shared-verify@06be0f8040f252802b49666fe8bfbb8ca4db1f6b # .github#367, untagged
+        uses: MustardSeedNetworks/.github/.github/actions/ui-shared-verify@dc3b40c7d252be5a3b02479b9c4629c6fa9774fc # .github#371, untagged
 
   # ===========================================================================
   # Documentation Checks

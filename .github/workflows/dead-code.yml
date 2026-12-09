@@ -77,7 +77,9 @@ jobs:
       # identifiers inside a package being compiled, and a package nobody
       # imports still looks used from within its own tests.
       - name: Check package reachability
-        run: ./scripts/check-package-reachability.sh
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@dc3b40c7d252be5a3b02479b9c4629c6fa9774fc # .github#371, untagged
+        with:
+          checks: package-reachability
 
       - name: Run staticcheck for unused code
         run: |

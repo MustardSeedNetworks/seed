@@ -87,7 +87,7 @@ class Selection(unittest.TestCase):
         lines = plan(["docs/guide.md"])
         self.assertFalse(any(line.startswith(("go ", "golangci-lint")) for line in lines))
         self.assertIn("npx --yes markdownlint-cli2@0.0.0 docs/guide.md", lines)
-        self.assertIn("python3 scripts/check-banned-vocabulary.py", lines)
+        self.assertIn("./scripts/shared-check.sh banned-vocabulary", lines)
         self.assertNotIn("./scripts/check-route-policy.sh", lines)
 
     def test_api_change_runs_api_gates_and_windows_vet(self) -> None:
