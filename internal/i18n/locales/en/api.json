@@ -93,6 +93,13 @@
         "usage": "{{used}} of {{size}} bytes in use at {{time}}."
       },
       "next": "Find what grew on {{filesystem}}, such as logs, core dumps or captures, then clear it or extend the filesystem."
+    },
+    "memory": {
+      "summary": "Memory {{memory}} on {{device}} is {{percent}}% in use.",
+      "evidence": {
+        "usage": "{{used}} of {{size}} bytes in use at {{time}}."
+      },
+      "next": "Find the process using memory on {{device}}, then restart or tune it, or add memory."
     }
   }
 }

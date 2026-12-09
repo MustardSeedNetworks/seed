@@ -216,6 +216,20 @@ func TestCollect_StorageTypeAcceptsByteOID(t *testing.T) {
 	}
 }
 
+// gosnmp renders an ObjectIdentifier read off the wire with a leading dot.
+func TestCollect_StorageTypeFromTheWireIsCanonical(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClient{
+		storage: []snmp.Varbind{{OID: storageOID("2", 1), Value: "." + hostresources.StorageTypeRAM}},
+	}
+	pub := &fakePublisher{}
+	c := hostresources.New(factoryFor(fc), pub, at)
+	_ = c.Collect(context.Background(), snmp.Target{}, snmp.ResolvedCredentials{})
+	if got := pub.got[0].Storage[0].TypeOID; got != hostresources.StorageTypeRAM {
+		t.Errorf("TypeOID = %q, want %q", got, hostresources.StorageTypeRAM)
+	}
+}
+
 func TestCollect_MalformedTableOIDsSkipped(t *testing.T) {
 	t.Parallel()
 	fc := &fakeClient{

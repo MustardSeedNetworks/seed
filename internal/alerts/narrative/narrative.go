@@ -253,16 +253,21 @@ func storage(cause *alerts.Alert, device string) (Narrative, bool) {
 	if !decode(cause, &ev) {
 		return Narrative{}, false
 	}
-	where := map[string]any{"filesystem": ev.Description, "device": device}
+	// A RAM row is memory in use, not a filesystem filling.
+	kind, noun := "storage", "filesystem"
+	if ev.Memory {
+		kind, noun = "memory", "memory"
+	}
+	where := map[string]any{noun: ev.Description, "device": device}
 	return Narrative{
-		Summary: msg("storage.summary", with(where, "percent",
+		Summary: msg(kind+".summary", with(where, "percent",
 			strconv.FormatFloat(ev.UsedPercent, 'f', 1, 64))),
-		Evidence: []Message{msg("storage.evidence.usage", map[string]any{
+		Evidence: []Message{msg(kind+".evidence.usage", map[string]any{
 			"used": ev.UsedBytes,
 			"size": ev.SizeBytes,
 			"time": cause.CreatedAt.UTC().Format(time.RFC3339),
 		})},
-		NextCheck: msg("storage.next", where),
+		NextCheck: msg(kind+".next", where),
 	}, true
 }
 

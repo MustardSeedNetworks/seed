@@ -320,9 +320,10 @@ type resourceTargets struct {
 
 // resourceAlertFindings compares what seed's alert pipeline raised while the
 // faults were active with the faults: memory_percent fills the RAM row past
-// storage.high, disk_percent the disk row past storage.critical. Seed has no
-// rule for cpu_percent, so it must raise nothing for it; any alert the faults
-// do not explain is a finding, the healthy control's included.
+// storage.high, worded as memory, and disk_percent the disk row past
+// storage.critical, worded as a filesystem (seed#4039). Seed has no alert rule
+// for cpu_percent, so it must raise nothing for it; any alert the faults do
+// not explain is a finding, the healthy control's included.
 func resourceAlertFindings(targets resourceTargets, raised []*alerts.Alert) []string {
 	var findings []string
 	memory, disk := 0, 0
@@ -330,32 +331,39 @@ func resourceAlertFindings(targets resourceTargets, raised []*alerts.Alert) []st
 		switch {
 		case alert.Source != targets.Device:
 			// The healthy control, or an agent NIAC did not fault.
-		case alert.Rule == alerts.RuleStorageHigh && storageIndex(alert) == targets.MemoryIndex:
+		case alert.Rule == alerts.RuleStorageHigh && storageRow(alert) == (storageEvidence{targets.MemoryIndex, true}):
 			memory++
 			continue
-		case alert.Rule == alerts.RuleStorageCritical && storageIndex(alert) == targets.DiskIndex:
+		case alert.Rule == alerts.RuleStorageCritical && storageRow(alert) == (storageEvidence{targets.DiskIndex, false}):
 			disk++
 			continue
 		}
 		findings = append(findings, fmt.Sprintf("alerts: %s on %s (%q), which the faults do not explain",
 			alert.Rule, alert.Source, alert.Title))
 	}
-	storageRow := func(index uint32) string { return fmt.Sprintf("%s hrStorage %d", targets.Device, index) }
-	findings = append(findings, countFinding(memory, alerts.RuleStorageHigh, storageRow(targets.MemoryIndex),
+	row := func(index uint32) string { return fmt.Sprintf("%s hrStorage %d", targets.Device, index) }
+	findings = append(findings, countFinding(memory, alerts.RuleStorageHigh, row(targets.MemoryIndex),
 		"faulted with memory_percent")...)
-	findings = append(findings, countFinding(disk, alerts.RuleStorageCritical, storageRow(targets.DiskIndex),
+	findings = append(findings, countFinding(disk, alerts.RuleStorageCritical, row(targets.DiskIndex),
 		"faulted with disk_percent")...)
 	return findings
 }
 
-// storageIndex is the hrStorage row a storage alert names, or 0, which no
-// row has, when its evidence does not decode.
-func storageIndex(alert *alerts.Alert) uint32 {
+// storageEvidence is the hrStorage row a storage alert names, and whether it
+// says the row is memory.
+type storageEvidence struct {
+	index  uint32
+	memory bool
+}
+
+// storageRow reads a storage alert's evidence; row 0, which no row has, when
+// it does not decode.
+func storageRow(alert *alerts.Alert) storageEvidence {
 	var evidence alerts.StorageEvidence
 	if json.Unmarshal([]byte(alert.Metadata), &evidence) != nil {
-		return 0
+		return storageEvidence{}
 	}
-	return evidence.Index
+	return storageEvidence{evidence.Index, evidence.Memory}
 }
 
 // hostSnapshot is what seed's host_resources collector read from one agent:

@@ -268,14 +268,15 @@ func parseUint32(s string) (uint32, error) {
 
 // oidString accepts both the gosnmp OID variants: string ("1.2.3.4")
 // or []byte (BER-encoded).
+// oidString renders an ObjectIdentifier value in canonical form, without the
+// leading dot gosnmp puts on one read off the wire, so it compares equal to
+// the StorageType constants.
 func oidString(v any) string {
 	switch t := v.(type) {
-	case nil:
-		return ""
 	case string:
-		return t
+		return strings.TrimPrefix(t, ".")
 	case []byte:
-		return string(t)
+		return strings.TrimPrefix(string(t), ".")
 	}
 	return ""
 }

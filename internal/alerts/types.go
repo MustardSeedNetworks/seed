@@ -184,10 +184,12 @@ type IPSLAEvidence struct {
 }
 
 // StorageEvidence is the Metadata of a RuleStorageHigh or RuleStorageCritical
-// alert: the filesystem that crossed the threshold.
+// alert: the hrStorage row that crossed the threshold. Memory is true for a
+// RAM row, whose usage is memory in use rather than a filesystem filling.
 type StorageEvidence struct {
 	Index       uint32  `json:"index"`
 	Description string  `json:"description"`
+	Memory      bool    `json:"memory,omitempty"`
 	SizeBytes   uint64  `json:"sizeBytes"`
 	UsedBytes   uint64  `json:"usedBytes"`
 	UsedPercent float64 `json:"usedPercent"`
