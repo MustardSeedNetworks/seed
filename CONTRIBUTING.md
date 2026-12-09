@@ -11,7 +11,7 @@ Be respectful, inclusive, and professional in all interactions.
 
 ### Prerequisites
 
-- Go 1.27.4 (see `go.mod`)
+- Go 1.27.5 (see `go.mod`)
 - Node.js 26.13.0 (see `.nvmrc`)
 - libpcap-dev (Linux) or libpcap (macOS)
 - Git

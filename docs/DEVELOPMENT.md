@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Go 1.27.4+
+- Go 1.27.5+
 - Node.js 26.10.0+
 - npm 12.1.0+
 
