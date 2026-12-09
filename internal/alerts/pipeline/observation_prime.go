@@ -11,9 +11,9 @@ import (
 
 // primeFromHistory reads recent observations and walks them through
 // the same payload-decode logic the scan loop uses, but stops short
-// of firing alerts. The point is to populate ifaceState / bgpState /
-// storageState so the first real scan after restart compares against
-// real previous values instead of zero.
+// of firing alerts. The point is to populate the previous-state caches
+// so the first real scan after restart compares against real previous
+// values instead of zero.
 func (p *ObservationPipeline) primeFromHistory(ctx context.Context) error {
 	for _, kind := range observationKinds() {
 		observations, err := p.obs.List(ctx, observation.ListOptions{
@@ -41,8 +41,6 @@ func (p *ObservationPipeline) primeOne(kind string, obs *observation.SNMPObserva
 		p.primeIfTable(obs)
 	case "bgp4_mib":
 		p.primeBGP(obs)
-	case "host_resources":
-		p.primeHostResources(obs)
 	case "stp":
 		p.primeSTP(obs)
 	case "routing":
@@ -73,20 +71,5 @@ func (p *ObservationPipeline) primeBGP(obs *observation.SNMPObservation) {
 	for _, peer := range pay.Peers {
 		key := fmt.Sprintf("bgp/%s/%s", obs.TargetID, peer.RemoteAddr)
 		p.recordBGP(key, peer.State)
-	}
-}
-
-func (p *ObservationPipeline) primeHostResources(obs *observation.SNMPObservation) {
-	var pay hostResObsPayload
-	if err := json.Unmarshal([]byte(obs.PayloadJSON), &pay); err != nil {
-		return
-	}
-	for _, st := range pay.Storage {
-		if st.SizeBytes == 0 {
-			continue
-		}
-		pct := percentMultiplier * float64(st.UsedBytes) / float64(st.SizeBytes)
-		key := fmt.Sprintf("storage/%s/%d", obs.TargetID, st.Index)
-		p.recordStorage(key, pct)
 	}
 }

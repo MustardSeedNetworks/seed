@@ -44,7 +44,7 @@ func iftableObs(target string, observed time.Time, rows []map[string]any) *obser
 	}
 }
 
-// bgpObs and hostObs hardcode target="t-1" because the V1.0 tests
+// bgpObs hardcodes target="t-1" because the V1.0 tests
 // only exercise single-target scenarios for these kinds; iftable
 // tests cover the multi-target case. If multi-target bgp/storage
 // tests arrive later, lift target back into a parameter.
@@ -52,14 +52,6 @@ func bgpObs(observed time.Time, peers []map[string]any) *observation.SNMPObserva
 	b, _ := json.Marshal(map[string]any{"Peers": peers})
 	return &observation.SNMPObservation{
 		ClientID: "default", TargetID: "t-1", Kind: "bgp4_mib",
-		ObservedAt: observed, PayloadJSON: string(b),
-	}
-}
-
-func hostObs(observed time.Time, storage []map[string]any) *observation.SNMPObservation {
-	b, _ := json.Marshal(map[string]any{"Storage": storage})
-	return &observation.SNMPObservation{
-		ClientID: "default", TargetID: "t-1", Kind: "host_resources",
 		ObservedAt: observed, PayloadJSON: string(b),
 	}
 }
@@ -226,51 +218,6 @@ func TestObservationScanOnce_BGPPeerComingUpIsNotAFlap(t *testing.T) {
 	}
 }
 
-func TestObservationScanOnce_StorageCrosses85FiresWarning(t *testing.T) {
-	t.Parallel()
-	alerts := &fakeAlerts{}
-	o := &fakeObservations{rows: []*observation.SNMPObservation{
-		hostObs(at().Add(-time.Minute), []map[string]any{
-			{"Index": 1, "Description": "/", "SizeBytes": 1000, "UsedBytes": 800}, // 80%
-		}),
-		hostObs(at(), []map[string]any{
-			{"Index": 1, "Description": "/", "SizeBytes": 1000, "UsedBytes": 870}, // 87%
-		}),
-	}}
-	p, _ := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
-		Observations: o, Alerts: alerts, Settings: newFakeSettings(),
-		Logger: silentLogger(), Now: at,
-	})
-	_ = p.ScanOnce(context.Background())
-	if len(alerts.created) != 1 || alerts.created[0].Severity != alertmodel.SeverityWarning {
-		t.Errorf("expected one warning alert, got %+v", alerts.created)
-	}
-}
-
-func TestObservationScanOnce_StorageCrosses95FiresCritical(t *testing.T) {
-	t.Parallel()
-	alerts := &fakeAlerts{}
-	o := &fakeObservations{rows: []*observation.SNMPObservation{
-		hostObs(at().Add(-time.Minute), []map[string]any{
-			{"Index": 1, "Description": "/", "SizeBytes": 1000, "UsedBytes": 800},
-		}),
-		hostObs(at(), []map[string]any{
-			{"Index": 1, "Description": "/", "SizeBytes": 1000, "UsedBytes": 970}, // 97%
-		}),
-	}}
-	p, _ := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
-		Observations: o, Alerts: alerts, Settings: newFakeSettings(),
-		Logger: silentLogger(), Now: at,
-	})
-	_ = p.ScanOnce(context.Background())
-	if len(alerts.created) != 1 || alerts.created[0].Severity != alertmodel.SeverityCritical {
-		t.Fatalf("expected one critical alert, got %+v", alerts.created)
-	}
-	assertEvidence(t, alerts.created[0], alertmodel.StorageEvidence{
-		Index: 1, Description: "/", SizeBytes: 1000, UsedBytes: 970, UsedPercent: 97,
-	})
-}
-
 // assertEvidence checks an alert's Metadata decodes to exactly want.
 func assertEvidence[T comparable](t *testing.T, a *alertmodel.Alert, want T) {
 	t.Helper()
@@ -282,30 +229,6 @@ func assertEvidence[T comparable](t *testing.T, a *alertmodel.Alert, want T) {
 	}
 	if got != want {
 		t.Errorf("evidence = %+v, want %+v", got, want)
-	}
-}
-
-func TestObservationScanOnce_StorageRemainingHighNoRepeatAlert(t *testing.T) {
-	t.Parallel()
-	// Two consecutive 87% observations -> first transitions from 0%
-	// (initial unknown) to 87%, so warning fires once. Second is
-	// 87% to 87%, no upward crossing -> no alert.
-	alerts := &fakeAlerts{}
-	o := &fakeObservations{rows: []*observation.SNMPObservation{
-		hostObs(at().Add(-time.Minute), []map[string]any{
-			{"Index": 1, "Description": "/", "SizeBytes": 1000, "UsedBytes": 870},
-		}),
-		hostObs(at(), []map[string]any{
-			{"Index": 1, "Description": "/", "SizeBytes": 1000, "UsedBytes": 880},
-		}),
-	}}
-	p, _ := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
-		Observations: o, Alerts: alerts, Settings: newFakeSettings(),
-		Logger: silentLogger(), Now: at,
-	})
-	_ = p.ScanOnce(context.Background())
-	if len(alerts.created) != 1 {
-		t.Errorf("only first crossing should fire, got %d", len(alerts.created))
 	}
 }
 

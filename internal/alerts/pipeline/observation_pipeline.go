@@ -24,15 +24,6 @@ const ObservationPipelineName = "alert-observation-pipeline"
 // ObservedAt the observation pipeline has already processed.
 const observationHighWaterKey = "alerts.observation.high_water"
 
-// Storage-threshold defaults — operators may tune in a follow-up
-// stage; V1.0 ships with sensible "alert before it bites" values.
-const (
-	storageHighPct = 85.0
-	storageFullPct = 95.0
-	// percentMultiplier converts a used/size ratio to a percentage.
-	percentMultiplier = 100.0
-)
-
 // observationReader is the narrowed surface this pipeline needs.
 type observationReader interface {
 	List(ctx context.Context, opts observation.ListOptions) ([]*observation.SNMPObservation, error)
@@ -73,13 +64,12 @@ type ObservationPipeline struct {
 	// Previous-state caches. Keyed by entity identifier
 	// ("target/ifindex" or "target/peer-ip", etc.). Updated after
 	// every observation; the diff drives the alert.
-	ifaceState   map[string]int            // (target, ifindex) -> last ifOperStatus
-	bgpState     map[string]int            // (target, peerAddr) -> last PeerState
-	storageState map[string]float64        // (target, storage_index) -> last %
-	stpState     map[string]stpSnapshot    // target -> last spanning-tree view
-	routeState   map[string]routeSnapshot  // target -> last routing table
-	slaState     map[string]map[int]slaRun // target -> each IP-SLA operation's last run
-	poeState     map[string]int            // (target, group, port) -> last pethPsePortDetectionStatus
+	ifaceState map[string]int            // (target, ifindex) -> last ifOperStatus
+	bgpState   map[string]int            // (target, peerAddr) -> last PeerState
+	stpState   map[string]stpSnapshot    // target -> last spanning-tree view
+	routeState map[string]routeSnapshot  // target -> last routing table
+	slaState   map[string]map[int]slaRun // target -> each IP-SLA operation's last run
+	poeState   map[string]int            // (target, group, port) -> last pethPsePortDetectionStatus
 }
 
 // defaultReplayDepth is how many recent observations per kind get
@@ -143,22 +133,21 @@ func NewObservationPipeline(cfg ObservationConfig) (*ObservationPipeline, error)
 		replayDepth = defaultReplayDepth
 	}
 	return &ObservationPipeline{
-		obs:          cfg.Observations,
-		alerts:       cfg.Alerts,
-		settings:     cfg.Settings,
-		logger:       cfg.Logger,
-		now:          cfg.Now,
-		interval:     cfg.Interval,
-		suppression:  cfg.Suppression,
-		suppress:     suppress,
-		replayDepth:  replayDepth,
-		ifaceState:   make(map[string]int),
-		bgpState:     make(map[string]int),
-		storageState: make(map[string]float64),
-		stpState:     make(map[string]stpSnapshot),
-		routeState:   make(map[string]routeSnapshot),
-		slaState:     make(map[string]map[int]slaRun),
-		poeState:     make(map[string]int),
+		obs:         cfg.Observations,
+		alerts:      cfg.Alerts,
+		settings:    cfg.Settings,
+		logger:      cfg.Logger,
+		now:         cfg.Now,
+		interval:    cfg.Interval,
+		suppression: cfg.Suppression,
+		suppress:    suppress,
+		replayDepth: replayDepth,
+		ifaceState:  make(map[string]int),
+		bgpState:    make(map[string]int),
+		stpState:    make(map[string]stpSnapshot),
+		routeState:  make(map[string]routeSnapshot),
+		slaState:    make(map[string]map[int]slaRun),
+		poeState:    make(map[string]int),
 	}, nil
 }
 
@@ -327,7 +316,7 @@ func (p *ObservationPipeline) scanOnceInner(ctx context.Context) error {
 // Declared as a function (not a global) for lint compatibility +
 // to keep adding kinds a one-line edit.
 func observationKinds() []string {
-	return []string{"if_table", "bgp4_mib", "host_resources", "stp", "routing", "ip_sla", "poe"}
+	return []string{"if_table", "bgp4_mib", "stp", "routing", "ip_sla", "poe"}
 }
 
 // state map accessors keep the lock surface narrow.
@@ -353,18 +342,6 @@ func (p *ObservationPipeline) recordBGP(key string, state int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.bgpState[key] = state
-}
-
-func (p *ObservationPipeline) lookupStorage(key string) float64 {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.storageState[key]
-}
-
-func (p *ObservationPipeline) recordStorage(key string, pct float64) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.storageState[key] = pct
 }
 
 func (p *ObservationPipeline) loadHighWater(ctx context.Context) (time.Time, error) {

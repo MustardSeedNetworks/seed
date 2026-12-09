@@ -116,8 +116,6 @@ func Explain(c Cluster) (Narrative, bool) {
 		return interfaceDown(c)
 	case alerts.RuleBGPFlap:
 		return bgpFlap(c.Cause, c.Device)
-	case alerts.RuleStorageHigh, alerts.RuleStorageCritical:
-		return storage(c.Cause, c.Device)
 	default:
 		return Narrative{}, false
 	}
@@ -245,29 +243,6 @@ func bgpFlap(cause *alerts.Alert, device string) (Narrative, bool) {
 			"time":  cause.CreatedAt.UTC().Format(time.RFC3339),
 		})},
 		NextCheck: msg("bgpFlap.next."+bgpStateName(ev.State), where),
-	}, true
-}
-
-func storage(cause *alerts.Alert, device string) (Narrative, bool) {
-	var ev alerts.StorageEvidence
-	if !decode(cause, &ev) {
-		return Narrative{}, false
-	}
-	// A RAM row is memory in use, not a filesystem filling.
-	kind, noun := "storage", "filesystem"
-	if ev.Memory {
-		kind, noun = "memory", "memory"
-	}
-	where := map[string]any{noun: ev.Description, "device": device}
-	return Narrative{
-		Summary: msg(kind+".summary", with(where, "percent",
-			strconv.FormatFloat(ev.UsedPercent, 'f', 1, 64))),
-		Evidence: []Message{msg(kind+".evidence.usage", map[string]any{
-			"used": ev.UsedBytes,
-			"size": ev.SizeBytes,
-			"time": cause.CreatedAt.UTC().Format(time.RFC3339),
-		})},
-		NextCheck: msg(kind+".next", where),
 	}, true
 }
 

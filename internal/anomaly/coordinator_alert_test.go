@@ -11,12 +11,18 @@ import (
 
 // fakeSink records the transitions a Coordinator hands its AlertSink.
 type fakeSink struct {
-	raised   []string // record ids, in order
-	resolved []string
+	raised    []string // record ids, in order
+	escalated []string // "id severity"
+	resolved  []string
 }
 
 func (f *fakeSink) Raise(_ context.Context, _ anomaly.Def, rec anomaly.Record) error {
 	f.raised = append(f.raised, rec.ID)
+	return nil
+}
+
+func (f *fakeSink) Escalate(_ context.Context, _ anomaly.Def, rec anomaly.Record) error {
+	f.escalated = append(f.escalated, rec.ID+" "+string(rec.Anomaly.Severity))
 	return nil
 }
 
@@ -95,10 +101,11 @@ func TestCoordinatorAlertSink(t *testing.T) {
 	}
 
 	tests := []struct {
-		name         string
-		steps        []step
-		wantRaised   []string
-		wantResolved []string
+		name          string
+		steps         []step
+		wantRaised    []string
+		wantEscalated []string
+		wantResolved  []string
 	}{
 		{
 			name:       "raise once on open",
@@ -106,9 +113,20 @@ func TestCoordinatorAlertSink(t *testing.T) {
 			wantRaised: []string{id},
 		},
 		{
-			name:       "recurrence and escalation update without a second alert",
-			steps:      recurring,
-			wantRaised: []string{id},
+			name:          "recurrence and escalation update without a second alert",
+			steps:         recurring,
+			wantRaised:    []string{id},
+			wantEscalated: []string{id + " error"}, // the fifth detection escalates once
+		},
+		{
+			name: "a detection at a higher severity escalates the open instance",
+			steps: []step{
+				observeAt(snmp, 0),
+				observeAt(withSeverity(snmp, anomaly.SeverityCritical), 1),
+				observeAt(snmp, 2),
+			},
+			wantRaised:    []string{id},
+			wantEscalated: []string{id + " critical", id + " warning"},
 		},
 		{
 			name:         "prune resolves the cleared instance",
@@ -151,11 +169,19 @@ func TestCoordinatorAlertSink(t *testing.T) {
 			if !slices.Equal(sink.raised, tt.wantRaised) {
 				t.Errorf("raised %v, want %v", sink.raised, tt.wantRaised)
 			}
+			if !slices.Equal(sink.escalated, tt.wantEscalated) {
+				t.Errorf("escalated %v, want %v", sink.escalated, tt.wantEscalated)
+			}
 			if !slices.Equal(sink.resolved, tt.wantResolved) {
 				t.Errorf("resolved %v, want %v", sink.resolved, tt.wantResolved)
 			}
 		})
 	}
+}
+
+func withSeverity(d anomaly.Detection, sev anomaly.Severity) anomaly.Detection {
+	d.Severity = sev
+	return d
 }
 
 // TestCoordinatorAlertSinkSkipsRestoredInstances is the restart case: an

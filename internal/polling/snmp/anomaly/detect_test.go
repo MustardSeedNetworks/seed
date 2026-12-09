@@ -152,6 +152,28 @@ func TestHostResourceThresholds(t *testing.T) {
 				SizeBytes:   10 * gib,
 				UsedBytes:   10 * gib,
 			},
+			{
+				Index:       5,
+				TypeOID:     hostresources.StorageTypeFlashMemory,
+				Description: "flash:",
+				SizeBytes:   1 * gib,
+				UsedBytes:   gib * 9 / 10,
+			},
+			// Read full by design or kernel accounting: never judged.
+			{
+				Index:       6,
+				TypeOID:     hostresources.StorageTypeCompactDisc,
+				Description: "/media/cdrom",
+				SizeBytes:   gib,
+				UsedBytes:   gib,
+			},
+			{
+				Index:       7,
+				TypeOID:     hostresources.StorageTypeOther,
+				Description: "Cached memory",
+				SizeBytes:   gib,
+				UsedBytes:   gib,
+			},
 		},
 	}
 	dets := snmpanomaly.NewDetector().HostResources(obs)
@@ -163,6 +185,8 @@ func TestHostResourceThresholds(t *testing.T) {
 		snmpanomaly.DefHighCPU + " t1":              anomaly.SeverityCritical,
 		snmpanomaly.DefHighMemory + " t1/storage/1": "",
 		snmpanomaly.DefHighDisk + " t1/storage/2":   anomaly.SeverityCritical,
+		snmpanomaly.DefHighMemory + " t1/storage/4": anomaly.SeverityCritical,
+		snmpanomaly.DefHighDisk + " t1/storage/5":   "",
 	}, got)
 }
 
@@ -182,4 +206,32 @@ func TestTopologyChangeNeedsACountThatAdvanced(t *testing.T) {
 	require.Equal(t, []string{snmpanomaly.DefSTPTopologyChange}, defs(dets))
 	require.Equal(t, "2", dets[0].Evidence[snmpanomaly.EvidenceValue])
 	require.Empty(t, d.STP(obs(1)), "a smaller count is a bridge restart, not a change")
+}
+
+// The topology change names the local ports that changed state, or says the
+// change came from elsewhere when none did.
+func TestTopologyChangeNamesThePortsThatMoved(t *testing.T) {
+	t.Parallel()
+
+	obs := func(n uint32, ports ...stp.Port) stp.Observation {
+		return stp.Observation{
+			TargetID: target, ObservedAt: time.Unix(0, 0), TopologyChanges: n, Ports: ports,
+			Root: stp.BridgeID{Priority: 4096, Address: "00:00:5e:00:53:01"},
+		}
+	}
+	fwd := func(port, ifIndex int) stp.Port {
+		return stp.Port{Port: port, IfIndex: ifIndex, State: stp.StateForwarding}
+	}
+	d := snmpanomaly.NewDetector()
+	require.Empty(t, d.STP(obs(4, fwd(1, 10001), fwd(2, 10002))))
+	dets := d.STP(obs(6, fwd(1, 10001), stp.Port{Port: 2, IfIndex: 10002, State: stp.StateBlocking}))
+	require.Len(t, dets, 1)
+	require.Equal(t, "2 (ifIndex 10002) forwarding to blocking", dets[0].Evidence["portTransitions"])
+	require.Contains(t, dets[0].Evidence[snmpanomaly.EvidenceFinding],
+		"Local ports that changed state: 2 (ifIndex 10002) forwarding to blocking.")
+
+	dets = d.STP(obs(7, fwd(1, 10001), stp.Port{Port: 2, IfIndex: 10002, State: stp.StateBlocking}))
+	require.Len(t, dets, 1)
+	require.Empty(t, dets[0].Evidence["portTransitions"])
+	require.Contains(t, dets[0].Evidence[snmpanomaly.EvidenceFinding], "came from elsewhere in the tree")
 }

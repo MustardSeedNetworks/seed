@@ -303,6 +303,36 @@ func (r *AlertRepository) ResolveAnomalies(ctx context.Context, ids []string, at
 	return result.RowsAffected()
 }
 
+// EscalateAnomaly raises the open alert of an anomaly instance to severity
+// when it is currently one of below, recording the severity it had and when
+// (alerts.AnomalyPreviousSeverity, alerts.AnomalySeverityRaisedAt) in its
+// metadata. It reports whether an alert changed: none does for an instance
+// without an open alert, or one already at or above severity.
+func (r *AlertRepository) EscalateAnomaly(
+	ctx context.Context, id, severity string, below []string, at time.Time,
+) (bool, error) {
+	if len(below) == 0 {
+		return false, nil
+	}
+	args := []any{
+		severity, alerts.AnomalyPreviousSeverity, alerts.AnomalySeverityRaisedAt,
+		at.UTC().Format(time.RFC3339), id,
+	}
+	for _, b := range below {
+		args = append(args, b)
+	}
+	result, err := r.db.Exec(ctx, `
+		UPDATE alerts SET severity = ?,
+		       metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.' || ?, severity, '$.' || ?, ?)
+		WHERE anomaly_id = ? AND resolved = 0 AND severity IN (?`+strings.Repeat(", ?", len(below)-1)+`)
+	`, args...)
+	if err != nil {
+		return false, fmt.Errorf("failed to escalate anomaly alert: %w", err)
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
+}
+
 // RecordDelivery writes the outcome of one channel's delivery attempt onto the
 // alert it was for (#368, #2997). The alert is where an operator already
 // looks, so it is where a receiver that stopped accepting becomes visible.

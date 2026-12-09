@@ -49,10 +49,8 @@ const DefaultWindow = 5 * time.Minute
 // because the interface carrying the session went down — and both alerts come
 // from real SNMP observations of the same target today.
 //
-// Deliberately absent: storage.high -> storage.critical is the same condition
-// escalating, not one condition causing another, and suppression already owns
-// it; operator-defined listener rules are open-ended, so nothing general can
-// be asserted about what causes them.
+// Deliberately absent: operator-defined listener rules are open-ended, so
+// nothing general can be asserted about what causes them.
 func causeRuleFor(rule string) (string, bool) {
 	switch rule {
 	case alerts.RuleBGPFlap:

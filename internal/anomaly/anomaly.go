@@ -51,6 +51,14 @@ func (s Severity) rank() int {
 	}
 }
 
+// Outranks reports whether s is more urgent than o.
+func (s Severity) Outranks(o Severity) bool { return s.rank() > o.rank() }
+
+// Severities lists every severity, least urgent first.
+func Severities() []Severity {
+	return []Severity{SeverityInfo, SeverityWarning, SeverityError, SeverityCritical}
+}
+
 // valid reports whether s is a known severity.
 func (s Severity) valid() bool { return s.rank() > 0 }
 

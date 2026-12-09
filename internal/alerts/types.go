@@ -71,15 +71,12 @@ const (
 // The rule ids of the built-in observation pipeline, spelled once for the
 // pipeline that raises them and everything that reasons about them.
 const (
-	RuleInterfaceDown   = "iface.down"
-	RuleBGPFlap         = "bgp.flap"
-	RuleStorageHigh     = "storage.high"
-	RuleStorageCritical = "storage.critical"
+	RuleInterfaceDown = "iface.down"
+	RuleBGPFlap       = "bgp.flap"
 	// RuleSTPRootChange is a switch electing a different spanning-tree root
-	// bridge; RuleSTPTopologyChange is any other topology change it counted.
-	// A root change is never also reported as a topology change.
-	RuleSTPRootChange     = "stp.root_change"
-	RuleSTPTopologyChange = "stp.topology_change"
+	// bridge. Every other topology change is the SNMP anomaly
+	// snmp-stp-topology-change, raised through the anomaly bridge.
+	RuleSTPRootChange = "stp.root_change"
 	// RuleRouteWithdrawn is prefixes leaving a router's table between polls;
 	// RuleRouteChange is prefixes that stayed but moved to other next hops.
 	RuleRouteWithdrawn = "route.withdrawn"
@@ -125,6 +122,11 @@ type ConfigChangeEvidence struct {
 const (
 	AnomalySubjectKind = "subjectKind"
 	AnomalySubjectID   = "subjectId"
+	// AnomalyPreviousSeverity and AnomalySeverityRaisedAt record the last
+	// escalation of an open alert: the severity it had before and when it
+	// was raised (RFC 3339).
+	AnomalyPreviousSeverity = "previousSeverity"
+	AnomalySeverityRaisedAt = "severityRaisedAt"
 )
 
 // RuleDHCPScopeExhaustion is the alert raised when a DHCP scope nears
@@ -214,18 +216,6 @@ type PoEPowerLostEvidence struct {
 	DetectionStatus int `json:"detectionStatus"`
 }
 
-// StorageEvidence is the Metadata of a RuleStorageHigh or RuleStorageCritical
-// alert: the hrStorage row that crossed the threshold. Memory is true for a
-// RAM row, whose usage is memory in use rather than a filesystem filling.
-type StorageEvidence struct {
-	Index       uint32  `json:"index"`
-	Description string  `json:"description"`
-	Memory      bool    `json:"memory,omitempty"`
-	SizeBytes   uint64  `json:"sizeBytes"`
-	UsedBytes   uint64  `json:"usedBytes"`
-	UsedPercent float64 `json:"usedPercent"`
-}
-
 // STPRootChangeEvidence is the Metadata of a RuleSTPRootChange alert. Bridges
 // are rendered priority/MAC.
 type STPRootChangeEvidence struct {
@@ -234,24 +224,6 @@ type STPRootChangeEvidence struct {
 	// RootPort is the bridge port toward the new root, 0 when this switch
 	// became the root.
 	RootPort int `json:"rootPort"`
-}
-
-// STPTopologyChangeEvidence is the Metadata of a RuleSTPTopologyChange alert:
-// how far dot1dStpTopChanges rose since the previous poll and which of this
-// switch's ports changed state meanwhile. No local port transitions means the
-// change was learned from elsewhere in the spanning tree.
-type STPTopologyChangeEvidence struct {
-	Changes         uint32              `json:"changes"`
-	TopologyChanges uint32              `json:"topologyChanges"`
-	Ports           []STPPortTransition `json:"ports"`
-}
-
-// STPPortTransition is one port whose dot1dStpPortState changed between polls.
-type STPPortTransition struct {
-	Port    int `json:"port"`
-	IfIndex int `json:"ifIndex"`
-	From    int `json:"from"`
-	To      int `json:"to"`
 }
 
 // Channel names an outbound transport. Each one records its own outcome on

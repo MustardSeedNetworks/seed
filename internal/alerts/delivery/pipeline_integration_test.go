@@ -89,20 +89,7 @@ func (m *memorySettings) Set(_ context.Context, key, value string) error {
 	return nil
 }
 
-func storageObservation(observed time.Time, usedBytes int) *observation.SNMPObservation {
-	payload, err := json.Marshal(map[string]any{"Storage": []map[string]any{
-		{"Index": 1, "Description": "/", "SizeBytes": 1000, "UsedBytes": usedBytes},
-	}})
-	if err != nil {
-		panic(err)
-	}
-	return &observation.SNMPObservation{
-		ClientID: "default", TargetID: "t-1", Kind: "host_resources",
-		ObservedAt: observed, PayloadJSON: string(payload),
-	}
-}
-
-func TestThresholdBreachReachesAnExternalReceiver(t *testing.T) {
+func TestInterfaceDownReachesAnExternalReceiver(t *testing.T) {
 	type delivered struct {
 		body      []byte
 		signature string
@@ -132,8 +119,8 @@ func TestThresholdBreachReachesAnExternalReceiver(t *testing.T) {
 
 	p, err := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
 		Observations: &staticObservations{rows: []*observation.SNMPObservation{
-			storageObservation(now().Add(-time.Minute), 800), // 80% — under the threshold
-			storageObservation(now(), 970),                   // 97% — breach
+			ifTableObservation(now().Add(-time.Minute), "sw-1", 1), // up
+			ifTableObservation(now(), "sw-1", 2),                   // down
 		}},
 		Alerts:   delivery.WrapWriter(store, manager),
 		Settings: &memorySettings{values: map[string]string{}},
@@ -167,8 +154,8 @@ func TestThresholdBreachReachesAnExternalReceiver(t *testing.T) {
 		if unmarshalErr := json.Unmarshal(d.body, &payload); unmarshalErr != nil {
 			t.Fatalf("unmarshal envelope: %v", unmarshalErr)
 		}
-		if payload.Alert.Severity != alerts.SeverityCritical {
-			t.Errorf("delivered severity = %q, want critical", payload.Alert.Severity)
+		if payload.Alert.Rule != alerts.RuleInterfaceDown {
+			t.Errorf("delivered rule = %q, want %s", payload.Alert.Rule, alerts.RuleInterfaceDown)
 		}
 		if payload.Alert.Title == "" {
 			t.Error("delivered alert has no title")
@@ -176,6 +163,6 @@ func TestThresholdBreachReachesAnExternalReceiver(t *testing.T) {
 		t.Logf("receiver got: severity=%s title=%q message=%q",
 			payload.Alert.Severity, payload.Alert.Title, payload.Alert.Message)
 	case <-time.After(5 * time.Second):
-		t.Fatal("the threshold breach never reached the receiver")
+		t.Fatal("the interface-down alert never reached the receiver")
 	}
 }

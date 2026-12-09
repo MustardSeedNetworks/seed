@@ -3,6 +3,7 @@ package orchestrator_test
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,12 +19,12 @@ func TestAlerting(t *testing.T) {
 	for _, w := range alerting(targets.phaseDetections()) {
 		defs = append(defs, w.Def)
 	}
-	want := []string{snmpanomaly.DefHighCPU, snmpanomaly.DefFCSErrors, snmpanomaly.DefHighUtilization}
-	if !slices.Equal(defs, want) {
-		t.Errorf("alerting phase detections = %v, want %v", defs, want)
+	// Every SNMP anomaly raises its alert through the bridge.
+	if want := targets.phaseDetections(); len(defs) != len(want) {
+		t.Errorf("alerting phase detections = %v, want all %d", defs, len(want))
 	}
-	if got := alerting(packDetections(packSTPChange{Device: "core"}, nil)); len(got) != 0 {
-		t.Errorf("a topology change raises %v, want no bridged alert", got)
+	if got := alerting(packDetections(packSTPChange{Device: "core"}, nil)); len(got) != 1 {
+		t.Errorf("a topology change raises %v, want one bridged alert", got)
 	}
 }
 
@@ -125,8 +126,15 @@ func TestBridgedAlerts(t *testing.T) {
 	if _, _, got := poll("faulted again"); len(got) != len(detected) {
 		t.Fatalf("bridging returned %d detections, want %d", len(got), len(detected))
 	}
-	if findings := bridgedAlertFindings(want, b.alerts(t), false); len(findings) != 0 {
+	faulted := b.alerts(t)
+	if findings := bridgedAlertFindings(want, faulted, false); len(findings) != 0 {
 		t.Errorf("faulted: %q", findings)
+	}
+	// The memory alert says memory, not filesystem (seed#4039).
+	for _, a := range faulted {
+		if a.Rule == snmpanomaly.DefHighMemory && !strings.HasPrefix(a.Title, "Device memory") {
+			t.Errorf("memory alert title %q does not say memory", a.Title)
+		}
 	}
 	// bridging stamps the wall clock, so the clear is after it.
 	b.clear(t, time.Now().Add(time.Minute))

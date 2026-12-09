@@ -27,10 +27,9 @@ const (
 	DefSTPTopologyChange = "snmp-stp-topology-change"
 )
 
-// Defs returns the SNMP anomaly definitions. Each instance of a type with
-// RaisesAlert set raises one alert. High memory, high disk and a topology
-// change do not: the observation alert pipeline already raises storage.high,
-// storage.critical and stp.topology_change for them, on the same thresholds.
+// Defs returns the SNMP anomaly definitions. Every instance raises one alert
+// through the anomaly bridge and resolves it when it clears; these are the
+// only threshold and text for each condition.
 func Defs() []anomaly.Def {
 	return append(append(interfaceDefs(), resourceDefs()...), deviceDefs()...)
 }
@@ -136,11 +135,12 @@ func resourceDefs() []anomaly.Def {
 		},
 		{
 			ID:              DefHighMemory,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
-			Standards:       []string{"RFC 2790 hrStorageRam"},
+			Standards:       []string{"RFC 2790 hrStorageRam", "RFC 2790 hrStorageVirtualMemory"},
 			Title:           "Device memory nearly full",
-			Description: "The device's RAM in use was above the threshold. The finding gives " +
+			Description: "The device's RAM or virtual memory in use was above the threshold. The finding gives " +
 				"the percentage used, the size and the threshold.",
 			Impact: "With little free memory the device can refuse new sessions, drop " +
 				"routing adjacencies or restart, taking down every link it carries.",
@@ -153,11 +153,15 @@ func resourceDefs() []anomaly.Def {
 		},
 		{
 			ID:              DefHighDisk,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
-			Standards:       []string{"RFC 2790 hrStorageFixedDisk"},
-			Title:           "Device disk nearly full",
-			Description: "A fixed disk on the device was fuller than the threshold. The " +
+			Standards: []string{
+				"RFC 2790 hrStorageFixedDisk", "RFC 2790 hrStorageFlashMemory",
+				"RFC 2790 hrStorageRamDisk", "RFC 2790 hrStorageNetworkDisk",
+			},
+			Title: "Device disk nearly full",
+			Description: "A disk or flash volume on the device was fuller than the threshold. The " +
 				"finding names the volume, the percentage used and the threshold.",
 			Impact: "A full disk stops the device writing logs and saving its " +
 				"configuration, so the next change or crash leaves no record.",
@@ -191,12 +195,14 @@ func deviceDefs() []anomaly.Def {
 		},
 		{
 			ID:              DefSTPTopologyChange,
+			RaisesAlert:     true,
 			Category:        anomaly.CategoryNetHealth,
 			DefaultSeverity: anomaly.SeverityWarning,
 			Standards:       []string{"IEEE 802.1D clause 17", "RFC 4188 dot1dStpTopChanges"},
 			Title:           "Spanning-tree topology changed",
 			Description: "The bridge counted a spanning-tree topology change since the last " +
-				"poll. The finding gives how many and the current root bridge.",
+				"poll. The finding gives how many, the current root bridge and the local " +
+				"ports that changed state.",
 			Impact: "Each topology change flushes MAC tables across the VLAN, so for a few " +
 				"seconds the switches flood traffic and hosts can lose connectivity.",
 			Recommendation: "Find the port that changed state: on the device, the port that " +

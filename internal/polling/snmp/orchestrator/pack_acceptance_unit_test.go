@@ -232,86 +232,53 @@ func TestTopologyFindings(t *testing.T) {
 func TestAlertFindings(t *testing.T) {
 	t.Parallel()
 	fault := packFault{Device: "core", Interface: "Gi0/2"}
-	change := packSTPChange{Device: "dist"}
 	down := func(source, iface string) *alerts.Alert {
 		return &alerts.Alert{Rule: ifaceDownRule, Source: source, Title: "Interface " + iface + " down on " + source}
 	}
-	topology := func(source string) *alerts.Alert {
-		return &alerts.Alert{
-			Rule: alerts.RuleSTPTopologyChange, Source: source, Title: "Spanning-tree topology change on " + source,
-		}
-	}
+	noDown := "alerts: no iface.down for core Gi0/2, which NIAC took down"
 	tests := []struct {
 		name   string
 		raised []*alerts.Alert
 		want   []string
 	}{
-		{
-			name:   "each fault once",
-			raised: []*alerts.Alert{down("core", "Gi0/2"), topology("dist")},
-		},
-		{
-			name: "nothing raised",
-			want: []string{
-				"alerts: no iface.down for core Gi0/2, which NIAC took down",
-				"alerts: no stp.topology_change for dist, which NIAC signalled a topology change on",
-			},
-		},
-		{
-			name:   "the topology change is missing",
-			raised: []*alerts.Alert{down("core", "Gi0/2")},
-			want:   []string{"alerts: no stp.topology_change for dist, which NIAC signalled a topology change on"},
-		},
-		{
-			name:   "the link fault is missing",
-			raised: []*alerts.Alert{topology("dist")},
-			want:   []string{"alerts: no iface.down for core Gi0/2, which NIAC took down"},
-		},
+		{name: "the fault once", raised: []*alerts.Alert{down("core", "Gi0/2")}},
+		{name: "nothing raised", want: []string{noDown}},
 		{
 			name:   "an interface whose name extends the faulted one",
-			raised: []*alerts.Alert{down("core", "Gi0/20"), topology("dist")},
+			raised: []*alerts.Alert{down("core", "Gi0/20")},
 			want: []string{
 				`alerts: iface.down on core ("Interface Gi0/20 down on core"), which the faults do not explain`,
-				"alerts: no iface.down for core Gi0/2, which NIAC took down",
+				noDown,
 			},
 		},
 		{
 			name:   "the same interface on another device",
-			raised: []*alerts.Alert{down("core", "Gi0/2"), down("dist", "Gi0/2"), topology("dist")},
+			raised: []*alerts.Alert{down("core", "Gi0/2"), down("dist", "Gi0/2")},
 			want: []string{
 				`alerts: iface.down on dist ("Interface Gi0/2 down on dist"), which the faults do not explain`,
 			},
 		},
 		{
-			name:   "a topology change on another bridge",
-			raised: []*alerts.Alert{down("core", "Gi0/2"), topology("dist"), topology("acc1")},
-			want: []string{
-				`alerts: stp.topology_change on acc1 ("Spanning-tree topology change on acc1"), which the faults do not explain`,
-			},
-		},
-		{
 			name: "another rule on the faulted device",
 			raised: []*alerts.Alert{
-				down("core", "Gi0/2"), topology("dist"),
-				{Rule: "storage.high", Source: "core", Title: "Filesystem / high on core"},
+				down("core", "Gi0/2"),
+				{Rule: alerts.RuleSTPRootChange, Source: "core", Title: "Spanning-tree root bridge changed on core"},
 			},
 			want: []string{
-				`alerts: storage.high on core ("Filesystem / high on core"), which the faults do not explain`,
+				`alerts: stp.root_change on core ("Spanning-tree root bridge changed on core"), ` +
+					"which the faults do not explain",
 			},
 		},
 		{
 			name:   "raised twice",
-			raised: []*alerts.Alert{down("core", "Gi0/2"), down("core", "Gi0/2"), topology("dist"), topology("dist")},
-			want: []string{
-				"alerts: 2 iface.down alerts for core Gi0/2, want one",
-				"alerts: 2 stp.topology_change alerts for dist, want one",
-			},
+			raised: []*alerts.Alert{down("core", "Gi0/2"), down("core", "Gi0/2")},
+			want:   []string{"alerts: 2 iface.down alerts for core Gi0/2, want one"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := alertFindings(fault, change, tt.raised); !slices.Equal(got, tt.want) {
+			if got := alertFindings(fault, tt.raised); !slices.Equal(got, tt.want) {
 				t.Errorf("findings = %q, want %q", got, tt.want)
 			}
 		})
@@ -321,18 +288,7 @@ func TestAlertFindings(t *testing.T) {
 func TestResourceAlertFindings(t *testing.T) {
 	t.Parallel()
 	targets := resourceTargets{Device: "app01", MemoryIndex: 10, DiskIndex: 20, Prefix: "10.0.0.0/24"}
-	storage := func(rule, source string, index uint32) *alerts.Alert {
-		return &alerts.Alert{
-			Rule: rule, Source: source, Title: fmt.Sprintf("Filesystem %d on %s", index, source),
-			Metadata: fmt.Sprintf(`{"index":%d}`, index),
-		}
-	}
-	memory := &alerts.Alert{
-		Rule: alerts.RuleStorageHigh, Source: "app01", Title: "Memory 10 on app01",
-		Metadata: `{"index":10,"memory":true}`,
-	}
-	disk := storage(alerts.RuleStorageCritical, "app01", 20)
-	withdrawn := func(prefixes ...string) *alerts.Alert {
+	withdrawn := func(source string, prefixes ...string) *alerts.Alert {
 		routes := make([]alerts.RouteWithdrawal, 0, len(prefixes))
 		for _, prefix := range prefixes {
 			routes = append(routes, alerts.RouteWithdrawal{Prefix: prefix})
@@ -342,79 +298,46 @@ func TestResourceAlertFindings(t *testing.T) {
 			t.Fatal(err)
 		}
 		return &alerts.Alert{
-			Rule: alerts.RuleRouteWithdrawn, Source: "app01", Title: "route(s) withdrawn", Metadata: string(evidence),
+			Rule: alerts.RuleRouteWithdrawn, Source: source, Title: "route(s) withdrawn", Metadata: string(evidence),
 		}
 	}
-	mask := withdrawn("10.0.0.0/24")
+	mask := withdrawn("app01", "10.0.0.0/24")
 	noMask := "alerts: no route.withdrawn for app01 10.0.0.0/24, which NIAC faulted with bad_mask"
-	noMemory := "alerts: no storage.high for app01 hrStorage 10, which NIAC faulted with memory_percent"
-	noDisk := "alerts: no storage.critical for app01 hrStorage 20, which NIAC faulted with disk_percent"
 	tests := []struct {
 		name   string
 		raised []*alerts.Alert
 		want   []string
 	}{
-		{name: "each fault once", raised: []*alerts.Alert{memory, disk, mask}},
+		{name: "the fault once", raised: []*alerts.Alert{mask}},
 		{
 			name:   "the faulted prefix among others",
-			raised: []*alerts.Alert{memory, disk, withdrawn("10.9.0.0/16", "10.0.0.0/24")},
+			raised: []*alerts.Alert{withdrawn("app01", "10.9.0.0/16", "10.0.0.0/24")},
 		},
 		{
 			name:   "another route withdrawn",
-			raised: []*alerts.Alert{memory, disk, withdrawn("10.9.0.0/16")},
+			raised: []*alerts.Alert{withdrawn("app01", "10.9.0.0/16")},
 			want: []string{
 				`alerts: route.withdrawn on app01 ("route(s) withdrawn"), which the faults do not explain`,
 				noMask,
 			},
 		},
+		{name: "nothing raised", want: []string{noMask}},
 		{
-			name:   "memory worded as a filesystem",
-			raised: []*alerts.Alert{storage(alerts.RuleStorageHigh, "app01", 10), disk, mask},
+			name:   "the healthy control withdraws the prefix",
+			raised: []*alerts.Alert{mask, withdrawn("app02", "10.0.0.0/24")},
 			want: []string{
-				`alerts: storage.high on app01 ("Filesystem 10 on app01"), which the faults do not explain`,
-				noMemory,
-			},
-		},
-		{name: "nothing raised", want: []string{noMemory, noDisk, noMask}},
-		{
-			name:   "the disk only reaches high",
-			raised: []*alerts.Alert{memory, storage(alerts.RuleStorageHigh, "app01", 20), mask},
-			want: []string{
-				`alerts: storage.high on app01 ("Filesystem 20 on app01"), which the faults do not explain`,
-				noDisk,
-			},
-		},
-		{
-			name:   "the memory row reaches critical",
-			raised: []*alerts.Alert{storage(alerts.RuleStorageCritical, "app01", 10), disk, mask},
-			want: []string{
-				`alerts: storage.critical on app01 ("Filesystem 10 on app01"), which the faults do not explain`,
-				noMemory,
-			},
-		},
-		{
-			name:   "the healthy control alerts",
-			raised: []*alerts.Alert{memory, disk, mask, storage(alerts.RuleStorageHigh, "app02", 10)},
-			want: []string{
-				`alerts: storage.high on app02 ("Filesystem 10 on app02"), which the faults do not explain`,
+				`alerts: route.withdrawn on app02 ("route(s) withdrawn"), which the faults do not explain`,
 			},
 		},
 		{
 			name:   "another rule on the faulted device",
-			raised: []*alerts.Alert{memory, disk, mask, {Rule: alerts.RuleBGPFlap, Source: "app01", Title: "r"}},
+			raised: []*alerts.Alert{mask, {Rule: alerts.RuleBGPFlap, Source: "app01", Title: "r"}},
 			want:   []string{`alerts: bgp.flap on app01 ("r"), which the faults do not explain`},
 		},
 		{
-			name: "evidence that does not decode",
-			raised: []*alerts.Alert{
-				{Rule: alerts.RuleStorageHigh, Source: "app01", Title: "t", Metadata: "{"}, disk, mask,
-			},
-			want: []string{`alerts: storage.high on app01 ("t"), which the faults do not explain`, noMemory},
-		},
-		{
 			name:   "raised twice",
-			raised: []*alerts.Alert{memory, memory, disk, mask},
-			want:   []string{"alerts: 2 storage.high alerts for app01 hrStorage 10, want one"},
+			raised: []*alerts.Alert{mask, mask},
+			want:   []string{"alerts: 2 route.withdrawn alerts for app01 10.0.0.0/24, want one"},
 		},
 	}
 	for _, tt := range tests {

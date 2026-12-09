@@ -26,7 +26,7 @@ import (
 // EngineName is the bridge's engine identifier.
 const EngineName = "anomaly-alerts"
 
-var errNilStore = errors.New("alertbridge: writer and resolver are required")
+var errNilStore = errors.New("alertbridge: writer and store are required")
 
 // Writer is the alert write chain (store, correlation, delivery) a raised
 // alert goes through, so it is correlated and delivered like any other.
@@ -34,30 +34,31 @@ type Writer interface {
 	Create(ctx context.Context, alert *alerts.Alert) error
 }
 
-// Resolver resolves the open alerts raised for anomaly instances.
-type Resolver interface {
+// Store changes the open alerts raised for anomaly instances.
+type Store interface {
 	ResolveAnomalies(ctx context.Context, ids []string, at time.Time) (int64, error)
+	EscalateAnomaly(ctx context.Context, id, severity string, below []string, at time.Time) (bool, error)
 }
 
 // Bridge implements [anomaly.AlertSink] and engine.Engine.
 type Bridge struct {
-	writer   Writer
-	resolver Resolver
-	logger   *slog.Logger
+	writer Writer
+	store  Store
+	logger *slog.Logger
 
 	mu      sync.Mutex
 	running bool
 }
 
 // New returns a stopped bridge.
-func New(writer Writer, resolver Resolver, logger *slog.Logger) (*Bridge, error) {
-	if writer == nil || resolver == nil {
+func New(writer Writer, store Store, logger *slog.Logger) (*Bridge, error) {
+	if writer == nil || store == nil {
 		return nil, errNilStore
 	}
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Bridge{writer: writer, resolver: resolver, logger: logger}, nil
+	return &Bridge{writer: writer, store: store, logger: logger}, nil
 }
 
 // Name implements engine.Engine.
@@ -102,7 +103,29 @@ func (b *Bridge) Raise(ctx context.Context, def anomaly.Def, rec anomaly.Record)
 // Resolve implements [anomaly.AlertSink]. It runs whether or not the bridge is
 // started, so an alert raised before a licence change still resolves.
 func (b *Bridge) Resolve(ctx context.Context, ids []string, at time.Time) error {
-	_, err := b.resolver.ResolveAnomalies(ctx, ids, at)
+	_, err := b.store.ResolveAnomalies(ctx, ids, at)
+	return err
+}
+
+// Escalate implements [anomaly.AlertSink]: an open alert follows its instance
+// up in severity, as the old pipeline raised a critical alert past a warning
+// one, and never down, so a recovering condition keeps the urgency it reached
+// until it clears.
+func (b *Bridge) Escalate(ctx context.Context, _ anomaly.Def, rec anomaly.Record) error {
+	if !b.active() {
+		return nil
+	}
+	sev := rec.Anomaly.Severity
+	var below []string
+	for _, s := range anomaly.Severities() {
+		if sev.Outranks(s) {
+			below = append(below, string(s))
+		}
+	}
+	raised, err := b.store.EscalateAnomaly(ctx, rec.ID, string(sev), below, rec.Anomaly.LastSeen)
+	if raised {
+		b.logger.InfoContext(ctx, "anomaly alert escalated", "anomaly", rec.ID, "severity", sev)
+	}
 	return err
 }
 

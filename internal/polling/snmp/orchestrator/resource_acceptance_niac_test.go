@@ -30,14 +30,15 @@ const rateWindow = 12 * time.Second
 // (niac plan P2-4): NIAC's resource-pressure scenario, its two servers polled
 // through two phases on one of them. The first fills its memory and disk,
 // loads its processors, widens its interface's mask, and puts FCS errors and
-// traffic on that interface. Seed's alert pipeline must raise storage.high
-// for the memory, storage.critical for the disk and route.withdrawn for the
-// replaced connected route, and nothing else; its SNMP anomaly rules (S6-3)
-// must detect the memory, disk, CPU, FCS errors and utilization, and nothing
-// else. Once the phase ends, every reading must be back at its baseline and
-// nothing raised or detected over two polls taken after it. The second phase
-// restarts the server: the anomaly rules must detect the restart, and nothing
-// else may be raised. scripts/snmp-acceptance-niac.sh starts the scenario and
+// traffic on that interface. Seed's alert pipeline must raise route.withdrawn
+// for the replaced connected route, and nothing else; its SNMP anomaly rules
+// (S6-3) must detect the memory, disk, CPU, FCS errors and utilization, and
+// nothing else, and each must raise one alert through the anomaly-to-alert
+// bridge. Once the phase ends, every reading must be back at its baseline,
+// nothing raised or detected over two polls taken after it, and every bridged
+// alert resolved. The second phase restarts the server: the anomaly rules must
+// detect the restart and the bridge raise its alert, and nothing else may be
+// raised. scripts/snmp-acceptance-niac.sh starts the scenario and
 // runs this with SEED_NIAC_RESOURCE_TARGETS, SEED_NIAC_POLLER_MAC,
 // SEED_NIAC_FAULT_AT, SEED_NIAC_CLEAR_AT and SEED_NIAC_REBOOT_AT set.
 func TestNIACResourceFaults(t *testing.T) {

@@ -57,32 +57,14 @@ func TestObservationScanOnce_STP(t *testing.T) {
 			rows: []*observation.SNMPObservation{stpObs(at(), rootA, 9)},
 		},
 		{
-			name: "counter rise with a local port transition",
+			name: "counter rise without a root change is the anomaly's to raise",
 			rows: []*observation.SNMPObservation{
 				stpObs(earlier, rootA, 4, stpPort{1, 10001, 5}, stpPort{2, 10002, 5}),
 				stpObs(at(), rootA, 6, stpPort{1, 10001, 5}, stpPort{2, 10002, 2}),
 			},
-			rule:     alertmodel.RuleSTPTopologyChange,
-			severity: alertmodel.SeverityWarning,
-			evidence: alertmodel.STPTopologyChangeEvidence{
-				Changes: 2, TopologyChanges: 6,
-				Ports: []alertmodel.STPPortTransition{{Port: 2, IfIndex: 10002, From: 5, To: 2}},
-			},
 		},
 		{
-			name: "counter rise learned from elsewhere in the tree",
-			rows: []*observation.SNMPObservation{
-				stpObs(earlier, rootA, 4, stpPort{1, 10001, 5}),
-				stpObs(at(), rootA, 5, stpPort{1, 10001, 5}),
-			},
-			rule:     alertmodel.RuleSTPTopologyChange,
-			severity: alertmodel.SeverityWarning,
-			evidence: alertmodel.STPTopologyChangeEvidence{
-				Changes: 1, TopologyChanges: 5, Ports: []alertmodel.STPPortTransition{},
-			},
-		},
-		{
-			name: "root change is reported as a root change only",
+			name: "root change",
 			rows: []*observation.SNMPObservation{
 				stpObs(earlier, rootA, 4, stpPort{1, 10001, 5}),
 				stpObs(at(), rootB, 7, stpPort{1, 10001, 2}),
@@ -142,14 +124,14 @@ func stpAlertLine(rule, severity string, evidence any) string {
 	return rule + " " + severity + " sw-1 " + string(b)
 }
 
-// A switch whose tree keeps changing raises one topology-change alert per
-// suppression window, not one per poll.
-func TestObservationScanOnce_STPRepeatedChangesSuppressed(t *testing.T) {
+// A root that keeps moving raises one root-change alert per suppression
+// window, not one per poll.
+func TestObservationScanOnce_STPRepeatedRootChangesSuppressed(t *testing.T) {
 	t.Parallel()
 	alerts := &fakeAlerts{}
 	o := &fakeObservations{rows: []*observation.SNMPObservation{
 		stpObs(at().Add(-2*time.Minute), rootA, 1),
-		stpObs(at().Add(-time.Minute), rootA, 2),
+		stpObs(at().Add(-time.Minute), rootB, 2),
 		stpObs(at(), rootA, 3),
 	}}
 	p, _ := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
