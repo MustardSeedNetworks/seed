@@ -344,7 +344,8 @@ func (r *Runner) LatestSucceeded(kind, clientID string) (Job, bool) {
 	if r.store != nil {
 		j, found, err := r.store.LatestSucceeded(context.Background(), kind, clientID)
 		if err != nil {
-			r.logger.ErrorContext(context.Background(), "load latest job from store", "kind", kind, "err", err)
+			r.logger.ErrorContext(context.Background(), "load latest job from store",
+				"kind", logsafe.String(kind), "err", logsafe.Err(err))
 			return Job{}, false
 		}
 		return j, found
