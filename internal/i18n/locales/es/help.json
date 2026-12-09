@@ -917,7 +917,7 @@
         },
         "conversation": {
           "term": "Conversación",
-          "description": "Tráfico entre dos hosts sobre un protocolo, en ambos sentidos."
+          "description": "Tráfico entre dos hosts sobre un protocolo, en ambos sentidos. Seleccione una para ver el tráfico en cada sentido y sus flujos individuales, que Seed conserva menos tiempo que estos totales."
         },
         "application": {
           "term": "Aplicación",

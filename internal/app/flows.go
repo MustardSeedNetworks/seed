@@ -35,6 +35,12 @@ func (a flowStore) TopApplications(ctx context.Context, q flows.Query) ([]flows.
 	return a.db().FlowRecords().TopApplications(ctx, q)
 }
 
+func (a flowStore) ConversationFlows(
+	ctx context.Context, q flows.ConversationQuery,
+) (*flows.ConversationFlows, error) {
+	return a.db().FlowRecords().ConversationFlows(ctx, q)
+}
+
 func (a flowStore) AppSignatures(ctx context.Context) (*flows.AppSignatures, error) {
 	return a.db().FlowRecords().AppSignatures(ctx)
 }

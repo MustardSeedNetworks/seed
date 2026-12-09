@@ -327,8 +327,12 @@
     "signaturesFailed": "Failed to access the application signature table",
     "invalidIndicators": "Invalid threat indicator list",
     "indicatorsFailed": "Failed to access the threat indicator list",
+    "invalidAddress": "Invalid host address: use an IPv4 or IPv6 address",
+    "invalidProtocol": "Invalid protocol: use an IP protocol number from 0 to 255",
     "invalidRankHint": "Use `by=bytes` or `by=packets`.",
-    "invalidLimitHint": "Use `limit` as a whole number from 1 to 100."
+    "invalidLimitHint": "Use `limit` as a whole number from 1 to 100.",
+    "invalidAddressHint": "Send `a` and `b` as IP addresses, such as `10.0.0.1` or `2001:db8::1`.",
+    "invalidProtocolHint": "Send `protocol` as a number, such as `6` for TCP or `17` for UDP."
   },
   "history": {
     "invalidRange": "Invalid range: use a duration such as 24h or a number of days such as 7d, within the retained window",

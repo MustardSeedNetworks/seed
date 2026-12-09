@@ -5,12 +5,16 @@
  *
  * The window and the ranking apply to all three lists. When the licence
  * keeps less than the chosen window, the server serves what it keeps and the
- * page says so rather than implying the longer window was empty.
+ * page says so rather than implying the longer window was empty. Selecting a
+ * conversation opens its traffic each way and its newest flows under the
+ * list.
  */
 
 import { type JSX, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FlowConversationDetail } from '../components/flows/FlowConversationDetail';
 import { ArrowLeftRight } from '../components/ui/Icons';
+import type { FlowConversationKey } from '../hooks/useFlowConversation';
 import {
   FLOW_RANGES,
   FLOW_RANKS,
@@ -27,6 +31,7 @@ import { DataTable, type DataTableColumn } from '../shared/DataTable';
 import { EmptyState } from '../shared/EmptyState';
 import { FormField } from '../shared/FormField';
 import { Select } from '../shared/Select';
+import { DetailEmpty } from '../ui/ListDetail';
 
 /** IANA protocol numbers worth a name; anything else shows as "IP n". */
 const PROTOCOL_NAMES: Record<number, string> = {
@@ -55,6 +60,8 @@ interface TopTableProps<T extends { bytes: number; packets: number }> {
   getRowKey: (row: T) => string;
   /** The leading column(s): who or what the counters belong to. */
   lead: readonly DataTableColumn<T>[];
+  onRowClick?: (row: T) => void;
+  selectedRowKey?: string;
 }
 
 function TopTable<T extends { bytes: number; packets: number }>({
@@ -63,6 +70,8 @@ function TopTable<T extends { bytes: number; packets: number }>({
   rows,
   getRowKey,
   lead,
+  onRowClick,
+  selectedRowKey,
 }: TopTableProps<T>): JSX.Element {
   const { t } = useTranslation('pages');
   const locale = useLocale();
@@ -96,6 +105,9 @@ function TopTable<T extends { bytes: number; packets: number }>({
         loading={rows === null}
         labels={labels}
         pageSize={10}
+        {...(onRowClick ? { onRowClick } : {})}
+        {...(selectedRowKey === undefined ? {} : { selectedRowKey })}
+        getRowProps={(row) => ({ 'data-testid': `${testId}-row-${getRowKey(row)}` })}
         empty={
           <div data-testid={`${testId}-none`}>
             <EmptyState
@@ -109,7 +121,19 @@ function TopTable<T extends { bytes: number; packets: number }>({
   );
 }
 
-function FlowTables({ tops }: { tops: FlowTops | null }): JSX.Element {
+/** One key per conversation row, as the list and the selection both use it. */
+function conversationKey(c: FlowConversationKey): string {
+  return `${c.addrA}|${c.addrB}|${c.protocol}`;
+}
+
+interface FlowTablesProps {
+  tops: FlowTops | null;
+  range: FlowRange;
+  selected: FlowConversationKey | null;
+  onSelect: (conversation: FlowConversationKey) => void;
+}
+
+function FlowTables({ tops, range, selected, onSelect }: FlowTablesProps): JSX.Element {
   const { t } = useTranslation('pages');
   const protocol = (n: number): string =>
     PROTOCOL_NAMES[n] ?? t('flows.protocolNumber', { number: n });
@@ -148,12 +172,16 @@ function FlowTables({ tops }: { tops: FlowTops | null }): JSX.Element {
           },
         ]}
       />
-      <div className="xl:col-span-2">
+      <div className="grid gap-4 xl:col-span-2">
         <TopTable<Conversation>
           testId="flows-conversations"
           title={t('flows.conversations')}
           rows={tops?.conversations.conversations ?? null}
-          getRowKey={(c) => `${c.addrA}|${c.addrB}|${c.protocol}`}
+          getRowKey={conversationKey}
+          onRowClick={(c): void =>
+            onSelect({ addrA: c.addrA, addrB: c.addrB, protocol: c.protocol })
+          }
+          {...(selected ? { selectedRowKey: conversationKey(selected) } : {})}
           lead={[
             {
               key: 'hosts',
@@ -169,6 +197,18 @@ function FlowTables({ tops }: { tops: FlowTops | null }): JSX.Element {
             },
           ]}
         />
+        {selected ? (
+          <FlowConversationDetail
+            key={conversationKey(selected)}
+            conversation={selected}
+            protocolName={protocol(selected.protocol)}
+            range={range}
+          />
+        ) : (
+          <div data-testid="flow-conversation-prompt">
+            <DetailEmpty>{t('flows.detail.prompt')}</DetailEmpty>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -178,6 +218,7 @@ export function FlowsPage(): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
   const [range, setRange] = useState<FlowRange>('1d');
   const [by, setBy] = useState<FlowRank>('bytes');
+  const [selected, setSelected] = useState<FlowConversationKey | null>(null);
   const { tops, loading, error } = useFlowTops(range, by);
 
   const empty =
@@ -205,7 +246,7 @@ export function FlowsPage(): JSX.Element {
       </div>
     );
   } else {
-    body = <FlowTables tops={tops} />;
+    body = <FlowTables tops={tops} range={range} selected={selected} onSelect={setSelected} />;
   }
 
   return (

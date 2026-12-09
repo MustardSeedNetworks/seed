@@ -68,6 +68,15 @@ func TestFlowReadsWireShape(t *testing.T) {
 			`{"name":"https","bytes":900,"packets":3},`+
 			`{"name":"dns","bytes":50,"packets":1}]}`,
 		flowWireBody(t, s.handleFlowTopApplications, historyRequest(t, "/api/v1/flows/top-applications")))
+	stamp := func(at time.Time) string { return at.UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano) }
+	require.JSONEq(t,
+		`{"addrA":"10.0.0.1","addrB":"10.0.0.2","protocol":6,`+
+			`"aToB":{"flows":1,"bytes":900,"packets":3},"bToA":{"flows":0,"bytes":0,"packets":0},`+
+			`"flows":[{"id":1,"start":"`+stamp(end.Add(-time.Second))+`","end":"`+stamp(end)+`",`+
+			`"srcAddr":"10.0.0.1","srcPort":50000,"dstAddr":"10.0.0.2","dstPort":443,"tcpFlags":0,`+
+			`"bytes":900,"packets":3,"application":"https","exporter":"192.0.2.254"}]}`,
+		flowWireBody(t, s.handleFlowConversation,
+			historyRequest(t, "/api/v1/flows/conversation?a=10.0.0.2&b=10.0.0.1&protocol=6&range=1h")))
 }
 
 func TestFlowSettingsWireShape(t *testing.T) {

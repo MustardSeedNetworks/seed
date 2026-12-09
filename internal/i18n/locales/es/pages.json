@@ -109,7 +109,25 @@
     "unknownApplication": "Sin identificar",
     "emptyTitle": "No hay flujos en este periodo",
     "emptyHint": "Los flujos aparecen cuando un router o switch exporta NetFlow, IPFIX o sFlow a Seed.",
-    "loading": "Cargando {{name}}"
+    "loading": "Cargando {{name}}",
+    "detail": {
+      "eyebrow": "Conversación seleccionada",
+      "prompt": "Seleccione una conversación para ver su tráfico en cada sentido y sus flujos.",
+      "direction": "{{from}} → {{to}}",
+      "directionValue_one": "{{bytes}} · {{packets}} paquetes · {{flows}} flujo",
+      "directionValue_other": "{{bytes}} · {{packets}} paquetes · {{flows}} flujos",
+      "rawOnly_one": "Los flujos individuales se conservan 1 día, así que se muestra ese día.",
+      "rawOnly_other": "Los flujos individuales se conservan {{count}} días, así que se muestran esos días.",
+      "shown_one": "Se muestra {{shown}} de {{total}} flujo, el más reciente.",
+      "shown_other": "Se muestran los {{shown}} más recientes de {{total}} flujos.",
+      "flows": "Flujos",
+      "none_one": "No hay flujos en el último día.",
+      "none_other": "No hay flujos en los últimos {{count}} días.",
+      "colEnded": "Fin",
+      "colFrom": "Origen",
+      "colTo": "Destino",
+      "colFlags": "Indicadores TCP"
+    }
   },
   "groups": {
     "overview": "Resumen",
