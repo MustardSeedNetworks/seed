@@ -536,7 +536,11 @@
     "tracing": "Tracing path...",
     "tracingHops": "Tracing... {{count}} hops",
     "trunk": "Trunk",
-    "port": "Port"
+    "port": "Port",
+    "routeVia": "Route to {{prefix}} via {{nextHop}}",
+    "routeConnected": "Route to {{prefix}}: directly connected",
+    "routeOut": "out {{iface}}",
+    "routeTruncated": "Read from part of the table; a longer match may exist."
   },
   "bluetooth": {
     "title": "Bluetooth",
