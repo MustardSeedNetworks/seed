@@ -126,6 +126,17 @@ var (
 	}()
 )
 
+// newRedactor is the shared redactor plus the names seed's own copy redacted
+// beyond the shared vocabulary, so the move to foundation redacts no less:
+// "auth" anywhere in a name (oauth=, author), client_id, and any field whose
+// name contains "key" inside a logged map or struct.
+func newRedactor() *redact.Redactor {
+	return redact.New(redact.Options{
+		Names:         []string{"auth", "client_id"},
+		ValueKeyNames: []string{"key"},
+	})
+}
+
 // InitLogger initializes the global structured logger with the given configuration.
 // It sets up output writers (file and/or stdout), log rotation, and redaction.
 func InitLogger(cfg *LoggingConfig) error {
@@ -178,7 +189,7 @@ func initLogger(cfg *LoggingConfig, broadcaster *LogBroadcaster) error {
 	if broadcaster != nil {
 		handler = NewStreamingHandler(handler, broadcaster)
 	}
-	logger := slog.New(redact.NewHandler(handler))
+	logger := slog.New(newRedactor().NewHandler(handler))
 	setLogger(logger)
 	slog.SetDefault(logger)
 	return nil
