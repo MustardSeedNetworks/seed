@@ -104,6 +104,6 @@ test('a run-all starts both tests as jobs and shows their results', async ({ pag
   await page.getByTestId('fab-run-all-tests').click();
   await expect(page.getByText('Denver, CO')).toBeVisible({ timeout: 15000 });
   await expect(page.getByText('941.20 Mbps')).toBeVisible();
-  expect(kinds.sort()).toEqual(['iperf', 'speedtest']);
+  expect(kinds.toSorted((a, b) => a.localeCompare(b))).toEqual(['iperf', 'speedtest']);
   await expect(page.getByTestId('speedtest-running')).toHaveCount(0);
 });
