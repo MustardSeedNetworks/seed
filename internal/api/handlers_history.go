@@ -174,7 +174,7 @@ func (s *Server) handleTelemetryHistory(w http.ResponseWriter, r *http.Request) 
 		resp.Points = emptyIfNil(points)
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // windowResolver is how a series maps a requested duration onto what its own
