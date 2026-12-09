@@ -729,6 +729,10 @@
         "interface": {
           "term": "Interfaz",
           "description": "Un puerto de dispositivo con su estado y los vecinos observados."
+        },
+        "deviceProblems": {
+          "term": "Problemas de dispositivos",
+          "description": "Lo que las reglas SNMP encontraron en los dispositivos sondeados: errores de interfaz, FCS y descartes, utilización alta, CPU, memoria y disco, reinicios y cambios de spanning tree. Cada fila da el valor medido frente a su umbral y el primer paso a seguir. Pro."
         }
       }
     },

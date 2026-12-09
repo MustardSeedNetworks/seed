@@ -729,6 +729,10 @@
         "interface": {
           "term": "Interface",
           "description": "A device port with its status and any observed neighbors."
+        },
+        "deviceProblems": {
+          "term": "Device problems",
+          "description": "What the SNMP rules found on polled devices: interface, FCS and discard errors, high utilization, CPU, memory and disk, restarts and spanning-tree changes. Each row gives the measured value against its threshold and the first step to take. Pro."
         }
       }
     },
