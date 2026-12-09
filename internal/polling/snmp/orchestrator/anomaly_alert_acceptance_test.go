@@ -182,9 +182,9 @@ func (w expectedDetection) raised(a *alerts.Alert) bool {
 
 // alertSubject is the anomaly subject a bridged alert names in its evidence.
 func alertSubject(a *alerts.Alert) string {
-	var ev alerts.AnomalyEvidence
-	if err := json.Unmarshal([]byte(a.Metadata), &ev); err != nil {
+	var meta map[string]string
+	if err := json.Unmarshal([]byte(a.Metadata), &meta); err != nil {
 		return ""
 	}
-	return ev.SubjectID
+	return meta[alerts.AnomalySubjectID]
 }

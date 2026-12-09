@@ -30,7 +30,7 @@ func TestAlerting(t *testing.T) {
 func TestBridgedAlertFindings(t *testing.T) {
 	t.Parallel()
 	alert := func(def, subject string, resolved bool) *alerts.Alert {
-		meta, _ := json.Marshal(alerts.AnomalyEvidence{SubjectKind: "device", SubjectID: subject})
+		meta, _ := json.Marshal(map[string]string{alerts.AnomalySubjectID: subject})
 		return &alerts.Alert{Rule: def, Title: def + ": " + subject, Metadata: string(meta), Resolved: resolved}
 	}
 	want := []expectedDetection{
