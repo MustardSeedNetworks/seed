@@ -3,7 +3,7 @@ package logging_test
 import (
 	"bytes"
 	"context"
-	"log/slog"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -40,34 +40,47 @@ func TestDefaultLoggingConfig(t *testing.T) {
 	}
 }
 
-func TestParseLevel(t *testing.T) {
-	tests := []struct {
-		input    string
-		expected slog.Level
-	}{
-		{"debug", slog.LevelDebug},
-		{"DEBUG", slog.LevelDebug},
-		{"Debug", slog.LevelDebug},
-		{"info", slog.LevelInfo},
-		{"INFO", slog.LevelInfo},
-		{"warn", slog.LevelWarn},
-		{"WARN", slog.LevelWarn},
-		{"warning", slog.LevelWarn},
-		{"WARNING", slog.LevelWarn},
-		{"error", slog.LevelError},
-		{"ERROR", slog.LevelError},
-		{"unknown", slog.LevelInfo}, // defaults to info
-		{"", slog.LevelInfo},        // empty defaults to info
-		{"invalid", slog.LevelInfo}, // invalid defaults to info
+// An unknown level or format is refused, not silently read as info or text.
+func TestInitLoggerRejectsUnknownLevelAndFormat(t *testing.T) {
+	defer logging.ExportClearGlobalLogger()
+	for _, cfg := range []*logging.LoggingConfig{
+		{Level: "verbose", Format: "json", Writer: &bytes.Buffer{}},
+		{Level: "info", Format: "xml", Writer: &bytes.Buffer{}},
+	} {
+		if err := logging.InitLogger(cfg); err == nil {
+			t.Errorf("InitLogger(level=%q format=%q) accepted it", cfg.Level, cfg.Format)
+		}
 	}
+}
 
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			result := logging.ExportParseLevel(tt.input)
-			if result != tt.expected {
-				t.Errorf("ParseLevel(%q) = %v, want %v", tt.input, result, tt.expected)
-			}
-		})
+// The UI log stream sits inside the redactor: a secret reaches neither the
+// sink nor the stream.
+func TestStreamedLogsAreRedacted(t *testing.T) {
+	defer logging.ExportClearGlobalLogger()
+	var sink bytes.Buffer
+	b := logging.NewLogBroadcaster(8)
+	defer b.Stop()
+	cfg := &logging.LoggingConfig{Level: "info", Format: "json", Writer: &sink}
+	if err := logging.InitLoggerWithBroadcaster(cfg, b); err != nil {
+		t.Fatal(err)
+	}
+	logging.Info("login failed password=stream-secret", "token", "stream-secret", "user", "alice")
+
+	recent := b.GetRecentLogs(1)
+	if len(recent) != 1 {
+		t.Fatalf("broadcaster holds %d entries, want 1", len(recent))
+	}
+	streamed, err := json.Marshal(recent[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, out := range map[string]string{"stream": string(streamed), "sink": sink.String()} {
+		if strings.Contains(out, "stream-secret") {
+			t.Errorf("%s carries the secret: %s", name, out)
+		}
+		if !strings.Contains(out, "alice") {
+			t.Errorf("%s lost a plain value: %s", name, out)
+		}
 	}
 }
 
@@ -467,4 +480,41 @@ func TestInitLoggerWithCustomWriter(t *testing.T) {
 	}
 
 	logging.ExportClearGlobalLogger()
+}
+
+// The cases seed's own redactor removed, before the move to foundation
+// pkg/redact. The shared redactor plus seed's extra names must remove them
+// all.
+func TestRedactsWhatSeedsOwnCopyDid(t *testing.T) {
+	defer logging.ExportClearGlobalLogger()
+	const removed = "removed-value"
+	for _, tc := range []struct {
+		name string
+		log  func()
+	}{
+		{"password in a message", func() { logging.Info("login failed with password=" + removed) }},
+		{"oauth assignment", func() { logging.Info("callback oauth=" + removed) }},
+		{"client id assignment", func() { logging.Info("client_id=" + removed) }},
+		{"bearer", func() { logging.Info("Authorization: Bearer " + removed) }},
+		{"basic credential", func() { logging.Info("Basic cmVtb3ZlZDp2YWx1ZQ==") }},
+		{"email", func() { logging.Info("email=" + removed + "@example.com") }},
+		{"auth attribute", func() { logging.Info("x", "author", removed) }},
+		{"session attribute", func() { logging.Info("x", "session_id", removed) }},
+		{"jwt attribute", func() { logging.Info("x", "jwt_secret", removed) }},
+		{"cookie attribute", func() { logging.Info("x", "cookie", removed) }},
+		{"key field in a map", func() { logging.Info("x", "fields", map[string]any{"key_id": removed}) }},
+		{"auth field in a map", func() { logging.Info("x", "fields", map[string]any{"oauth_provider": removed}) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			cfg := &logging.LoggingConfig{Level: "info", Format: "json", Writer: &buf}
+			if err := logging.InitLogger(cfg); err != nil {
+				t.Fatal(err)
+			}
+			tc.log()
+			if strings.Contains(buf.String(), removed) || strings.Contains(buf.String(), "cmVtb3ZlZDp2YWx1ZQ") {
+				t.Errorf("logged %s", buf.String())
+			}
+		})
+	}
 }

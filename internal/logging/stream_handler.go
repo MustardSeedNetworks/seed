@@ -187,32 +187,10 @@ func levelToString(level slog.Level) string {
 // InitLoggerWithBroadcaster initializes the global logger with streaming capabilities.
 // This sets up the full logging pipeline: redaction → streaming → file/stdout output.
 func InitLoggerWithBroadcaster(cfg *LoggingConfig, broadcaster *LogBroadcaster) error {
-	if cfg == nil {
-		cfg = DefaultLoggingConfig()
-	}
-
-	// First initialize the base logger without streaming
-	if err := InitLogger(cfg); err != nil {
-		return err
-	}
-
-	// If no broadcaster provided, create one
 	if broadcaster == nil {
 		broadcaster = InitBroadcaster(defaultBroadcasterBufferSize)
 	}
-
-	// Get the current handler and wrap it with streaming
-	currentLogger := getLogger()
-	if currentLogger == nil {
-		currentLogger = slog.Default()
-	}
-	currentHandler := currentLogger.Handler()
-	streamingHandler := NewStreamingHandler(currentHandler, broadcaster)
-	newLogger := slog.New(streamingHandler)
-	setLogger(newLogger)
-	slog.SetDefault(newLogger)
-
-	return nil
+	return initLogger(cfg, broadcaster)
 }
 
 // LogWithContext logs a message with context-aware attributes.

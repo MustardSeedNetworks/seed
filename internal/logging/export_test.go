@@ -10,26 +10,6 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 )
 
-// ExportIsSensitiveKey exposes isSensitiveKey for testing.
-func ExportIsSensitiveKey(key string) bool {
-	return isSensitiveKey(key)
-}
-
-// ExportToLower exposes toLower for testing.
-func ExportToLower(s string) string {
-	return toLower(s)
-}
-
-// ExportContains exposes contains for testing.
-func ExportContains(s, substr string) bool {
-	return contains(s, substr)
-}
-
-// ExportParseLevel exposes parseLevel for testing.
-func ExportParseLevel(level string) slog.Level {
-	return parseLevel(level)
-}
-
 // ExportSetGlobalLogger sets the global logger for testing.
 func ExportSetGlobalLogger(l *slog.Logger) {
 	setLogger(l)
@@ -38,16 +18,6 @@ func ExportSetGlobalLogger(l *slog.Logger) {
 // ExportClearGlobalLogger clears the global logger for testing.
 func ExportClearGlobalLogger() {
 	clearLogger()
-}
-
-// RedactAttr exports redactAttr for testing.
-func (h *RedactingHandler) RedactAttr(attr slog.Attr) slog.Attr {
-	return h.redactAttr(attr)
-}
-
-// Inner returns the inner handler for testing.
-func (h *RedactingHandler) Inner() slog.Handler {
-	return h.inner
 }
 
 // ExportUserIDKeyValue returns the userIDKey for testing.
