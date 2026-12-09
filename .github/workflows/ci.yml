@@ -1191,7 +1191,7 @@ jobs:
       # ci-conformance verifies the same set; this step fails the i18n job's
       # run early and names the drifted file.
       - name: Verify shared UI copies
-        uses: MustardSeedNetworks/.github/.github/actions/ui-shared-verify@06be0f8040f252802b49666fe8bfbb8ca4db1f6b # .github#367, untagged
+        uses: MustardSeedNetworks/.github/.github/actions/ui-shared-verify@dc3b40c7d252be5a3b02479b9c4629c6fa9774fc # .github#371, untagged
 
   # ===========================================================================
   # Documentation Checks
