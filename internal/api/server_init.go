@@ -299,13 +299,18 @@ func (s *Server) initDiscovery(cfg *config.Config) {
 // and only the alerts are missing.
 func (s *Server) initConditionAlerts() {
 	s.problemDet = discovery.NewProblemDetector()
+	if s.deviceDisc != nil {
+		s.problemDet.SetConflictSource(s.deviceDisc.IPConflicts)
+	}
 	if s.persist == nil || s.alertWriter == nil {
 		return
 	}
 	duplicates, rogues := app.NewConditionTrackers(s.persist, s.alertWriter)
 	s.problemDet.AddListener(condition.NewIPDuplicateAlerts(duplicates))
 	if s.rogueDet != nil {
-		s.rogueDet.SetListener(condition.NewRogueDHCPAlerts(rogues))
+		s.rogueDet.SetListener(condition.NewRogueDHCPAlerts(rogues, func() string {
+			return s.rogueDet.GetConfig().Interface
+		}))
 	}
 }
 

@@ -154,16 +154,30 @@ type IPDuplicateEvidence struct {
 	MACs    []string `json:"macs"`
 }
 
-// RuleDHCPRogueServer is the alert raised while a DHCP server that is not on
-// the known-servers list is offering addresses; it resolves when the server
-// goes quiet for the rogue detector's window or is authorized.
+// RuleDHCPRogueServer is the alert raised while DHCP servers that are not on
+// the known-servers list are offering addresses on a capture interface: one
+// open alert per interface, however many such servers there are. It resolves
+// when every one of them has gone quiet for the rogue detector's window or
+// been authorized.
 const RuleDHCPRogueServer = "dhcp.rogue_server"
 
 // DHCPRogueServerEvidence is the Metadata of a RuleDHCPRogueServer alert: the
-// server as the rogue detector saw it when it was raised.
+// capture interface, the rogue servers offering on it (at most
+// MaxRogueEvidenceServers, by IP), and how many there are in all.
 type DHCPRogueServerEvidence struct {
-	ServerIP  string    `json:"serverIp"`
-	ServerMAC string    `json:"serverMac,omitempty"`
+	Interface string            `json:"interface"`
+	Servers   []RogueDHCPServer `json:"servers"`
+	Total     int               `json:"total"`
+}
+
+// MaxRogueEvidenceServers is how many rogue servers a RuleDHCPRogueServer
+// alert lists; Total still counts the rest.
+const MaxRogueEvidenceServers = 16
+
+// RogueDHCPServer is one rogue DHCP server as the detector saw it.
+type RogueDHCPServer struct {
+	IP        string    `json:"ip"`
+	MAC       string    `json:"mac,omitempty"`
 	Offers    int       `json:"offers"`
 	FirstSeen time.Time `json:"firstSeen"`
 }

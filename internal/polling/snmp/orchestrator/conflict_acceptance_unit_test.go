@@ -103,3 +103,22 @@ func TestDuplicateEvidenceFindings(t *testing.T) {
 		t.Fatalf("findings = %q, want %q", got, want)
 	}
 }
+
+func TestRogueEvidenceFindings(t *testing.T) {
+	t.Parallel()
+	rogue := `{"interface":"sap1.200","servers":[{"ip":"10.254.211.3","offers":2}],"total":1}`
+	both := `{"interface":"sap1","servers":[{"ip":"10.254.211.2"},{"ip":"10.254.211.3"}],"total":2}`
+	if got := rogueEvidenceFindings("rogue offering", []*alerts.Alert{
+		storedAlert(alerts.RuleDHCPRogueServer, "sap1.200", false, rogue),
+	}, "sap1.200", []string{fixtureRogue}); got != nil {
+		t.Fatalf("the rogue alone listed: findings %q", got)
+	}
+	got := rogueEvidenceFindings("rogue offering", []*alerts.Alert{
+		storedAlert(alerts.RuleDHCPRogueServer, "sap1", false, both),
+	}, "sap1", []string{fixtureRogue})
+	want := []string{"rogue offering evidence: sap1 lists [10.254.211.2 10.254.211.3] of 2 rogue servers, " +
+		"want [10.254.211.3]"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("findings = %q, want %q", got, want)
+	}
+}

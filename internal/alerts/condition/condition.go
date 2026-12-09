@@ -17,9 +17,10 @@ type Writer interface {
 	Create(ctx context.Context, alert *alerts.Alert) error
 }
 
-// Ledger reads and resolves stored alerts: the alert repository.
+// Ledger reads, rewrites and resolves stored alerts: the alert repository.
 type Ledger interface {
 	List(ctx context.Context, opts alerts.ListOptions) ([]*alerts.Alert, error)
+	UpdateContent(ctx context.Context, id int64, title, message, metadata string) error
 	Resolve(ctx context.Context, id int64) error
 }
 
@@ -60,6 +61,25 @@ func (t *Tracker) Raise(ctx context.Context, alert *alerts.Alert) error {
 		return fmt.Errorf("raise %s for %s: %w", t.rule, alert.Source, err)
 	}
 	t.open[alert.Source] = alert.ID
+	return nil
+}
+
+// Update rewrites the title, message and evidence of the alert open for
+// alert.Source, so a condition that grows or shrinks keeps one alert. It does
+// nothing when none is open.
+func (t *Tracker) Update(ctx context.Context, alert *alerts.Alert) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err := t.prime(ctx); err != nil {
+		return err
+	}
+	id, open := t.open[alert.Source]
+	if !open {
+		return nil
+	}
+	if err := t.ledger.UpdateContent(ctx, id, alert.Title, alert.Message, alert.Metadata); err != nil {
+		return fmt.Errorf("update %s alert %d for %s: %w", t.rule, id, alert.Source, err)
+	}
 	return nil
 }
 

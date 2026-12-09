@@ -336,6 +336,21 @@ type ConflictProbeReport struct {
 	Unavailable string
 }
 
+// IPConflicts is the last probe's addresses answered by more than one
+// hardware address, keyed by IP, with those hardware addresses sorted. The
+// problem detector reads its duplicate addresses from here rather than from
+// device flags, because the neighbour table may name a claimer under its own
+// address and no inventoried device under the duplicated one.
+func (d *DeviceDiscovery) IPConflicts() map[string][]string {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	out := make(map[string][]string, len(d.conflicts))
+	for ip, macs := range d.conflicts {
+		out[ip] = slices.Clone(macs)
+	}
+	return out
+}
+
 // LastConflictProbe reports what the last duplicate-address probe did.
 func (d *DeviceDiscovery) LastConflictProbe() ConflictProbeReport {
 	d.mu.RLock()
@@ -381,25 +396,12 @@ func (d *DeviceDiscovery) probeConflicts(ctx context.Context) {
 		"asked", len(targets), "answered", len(answers), "duplicates", len(d.conflicts))
 }
 
-// detectDuplicateIPs flags each device whose address the last conflict probe
-// found answered by more than one device, and clears the flag on the rest.
-// The neighbour table names one of the devices that answered, so the others
-// are added from the probe's replies: without that, a conflict whose second
-// claimer the table happens to name under its own address flags nobody.
+// detectDuplicateIPs flags each inventoried device whose address the last
+// conflict probe found answered by more than one device, and clears the flag
+// on the rest. A hardware address seen only in a probe reply never becomes a
+// device: it is evidence for the conflict (IPConflicts), not inventory.
 // Must be called with mu held.
 func (d *DeviceDiscovery) detectDuplicateIPs() {
-	now := time.Now()
-	for ip, macs := range d.conflicts {
-		for _, mac := range macs {
-			device := d.getOrCreateDevice(mac)
-			if device.IP == "" {
-				device.IP = ip
-				device.LastSeen = now
-				device.IsLocal = true
-				device.DiscoveryMethod = append(device.DiscoveryMethod, MethodARP)
-			}
-		}
-	}
 	for _, device := range d.devices {
 		device.HasDuplicateIP, device.DuplicateMACs = false, nil
 		macs := d.conflicts[device.IP]

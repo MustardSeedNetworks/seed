@@ -36,6 +36,14 @@ const (
 	// It is its own, because a sweep often runs to its deadline (seed#3540)
 	// and would leave the probe no time to listen.
 	conflictBudget = 5 * time.Second
+	// The probe records what unauthenticated replies tell it, so everything it
+	// keeps is bounded: at most conflictMaxAddresses neighbours asked and
+	// answered, conflictMaxClaimants hardware addresses per address, and
+	// conflictMaxReplies replies read per probe. Four claimants already prove
+	// a duplicate; a flood of forged replies cannot grow past these.
+	conflictMaxAddresses = 1024
+	conflictMaxClaimants = 4
+	conflictMaxReplies   = 4096
 	// conflictClaimants is how many hardware addresses answering for one
 	// address make it a duplicate.
 	conflictClaimants = 2
@@ -56,6 +64,7 @@ func probeARP(
 	if len(targets) == 0 {
 		return map[string][]string{}, nil
 	}
+	targets = targets[:min(len(targets), conflictMaxAddresses)]
 	mac, source, err := probeSource(iface)
 	if err != nil {
 		return nil, err
@@ -101,12 +110,14 @@ func probeARP(
 }
 
 // collectARPReplies reads ARP replies addressed to mac until done closes and
-// returns, for each wanted address, the hardware addresses that answered.
+// returns, for each wanted address, the hardware addresses that answered,
+// within the probe's caps. It stops reading once it has read
+// conflictMaxReplies replies.
 func collectARPReplies(
 	handle capture.Handle, mac net.HardwareAddr, wanted map[netip.Addr]bool, done <-chan struct{},
 ) map[netip.Addr]map[string]bool {
 	answered := make(map[netip.Addr]map[string]bool)
-	for {
+	for replies := 0; replies < conflictMaxReplies; {
 		select {
 		case <-done:
 			return answered
@@ -123,10 +134,27 @@ func collectARPReplies(
 		if !ok || !wanted[addr] {
 			continue
 		}
-		if answered[addr] == nil {
-			answered[addr] = make(map[string]bool)
+		replies++
+		recordClaimant(answered, addr, normalizeMac(from.String()))
+	}
+	<-done
+	return answered
+}
+
+// recordClaimant adds mac to the hardware addresses that answered for addr,
+// unless addr already has conflictMaxClaimants of them or the probe already
+// holds conflictMaxAddresses addresses.
+func recordClaimant(answered map[netip.Addr]map[string]bool, addr netip.Addr, mac string) {
+	claimants, known := answered[addr]
+	if !known {
+		if len(answered) >= conflictMaxAddresses {
+			return
 		}
-		answered[addr][normalizeMac(from.String())] = true
+		claimants = make(map[string]bool)
+		answered[addr] = claimants
+	}
+	if len(claimants) < conflictMaxClaimants {
+		claimants[mac] = true
 	}
 }
 
@@ -178,6 +206,12 @@ func arpReplyTo(data []byte, mac net.HardwareAddr) (netip.Addr, net.HardwareAddr
 	pkt := gopacket.NewPacket(data, layers.LayerTypeEthernet, gopacket.NoCopy)
 	arp, ok := pkt.Layer(layers.LayerTypeARP).(*layers.ARP)
 	if !ok || arp.Operation != layers.ARPReply || !bytes.Equal(arp.DstHwAddress, mac) {
+		return netip.Addr{}, nil, false
+	}
+	// A reply whose ARP sender is not the frame's source is forged or proxied
+	// for someone else; either way it is not a claim by the device that sent it.
+	eth, ok := pkt.Layer(layers.LayerTypeEthernet).(*layers.Ethernet)
+	if !ok || !bytes.Equal(eth.SrcMAC, arp.SourceHwAddress) {
 		return netip.Addr{}, nil, false
 	}
 	addr, ok := netip.AddrFromSlice(arp.SourceProtAddress)

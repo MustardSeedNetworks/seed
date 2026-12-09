@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -35,6 +36,12 @@ func (s *memStore) List(_ context.Context, opts alerts.ListOptions) ([]*alerts.A
 		}
 	}
 	return out, nil
+}
+
+func (s *memStore) UpdateContent(_ context.Context, id int64, title, message, metadata string) error {
+	a := s.alerts[id-1]
+	a.Title, a.Message, a.Metadata = title, message, metadata
+	return nil
 }
 
 func (s *memStore) Resolve(_ context.Context, id int64) error {
@@ -145,24 +152,104 @@ func TestIPDuplicateAlertsFollowTheProblem(t *testing.T) {
 	}
 }
 
+func rogueEvidence(t *testing.T, a *alerts.Alert) alerts.DHCPRogueServerEvidence {
+	t.Helper()
+	var evidence alerts.DHCPRogueServerEvidence
+	if err := json.Unmarshal([]byte(a.Metadata), &evidence); err != nil {
+		t.Fatalf("evidence %s: %v", a.Metadata, err)
+	}
+	return evidence
+}
+
+func rogueServer(last int) dhcp.RogueServer {
+	return dhcp.RogueServer{
+		IP: fmt.Sprintf("10.0.0.%d", last), MAC: fmt.Sprintf("02:00:00:00:00:%02x", last),
+		OfferCount: 1, FirstSeen: time.Unix(0, 0),
+	}
+}
+
+// One server raises the interface's alert with its own copy; a repeat report
+// changes nothing; its stopping resolves the alert.
 func TestRogueDHCPAlertsFollowTheDetector(t *testing.T) {
 	t.Parallel()
 	store := &memStore{}
-	l := condition.NewRogueDHCPAlerts(condition.NewTracker(alerts.RuleDHCPRogueServer, store, store))
-	server := dhcp.RogueServer{IP: "10.0.0.3", MAC: "02:00:00:00:00:03", OfferCount: 4, FirstSeen: time.Unix(0, 0)}
+	l := condition.NewRogueDHCPAlerts(condition.NewTracker(alerts.RuleDHCPRogueServer, store, store),
+		func() string { return "eth0" })
+	server := rogueServer(3)
 	l.OnRogueDetected(server)
 	l.OnRogueDetected(server)
 	if len(store.alerts) != 1 {
 		t.Fatalf("stored %d alerts, want one", len(store.alerts))
 	}
 	a := store.alerts[0]
-	if a.Rule != alerts.RuleDHCPRogueServer || a.Title != "Rogue DHCP server 10.0.0.3 is offering addresses" ||
+	if a.Rule != alerts.RuleDHCPRogueServer || a.Source != "eth0" ||
+		a.Title != "Rogue DHCP server 10.0.0.3 is offering addresses on eth0" ||
 		!strings.Contains(a.Message, "10.0.0.3 (MAC 02:00:00:00:00:03)") ||
 		!strings.Contains(a.Message, "is not an authorized DHCP server") {
-		t.Fatalf("alert = %q / %q", a.Title, a.Message)
+		t.Fatalf("alert = %q on %q / %q", a.Title, a.Source, a.Message)
 	}
 	l.OnRogueResolved(server)
 	if !a.Resolved {
 		t.Fatal("the server stopping left the alert open")
+	}
+}
+
+// Every further server folds into the one open alert, whose evidence lists at
+// most MaxRogueEvidenceServers of them; it resolves only once all have
+// stopped, and follows the interface it was raised on.
+func TestRogueDHCPAlertsFoldServersIntoOneCappedAlert(t *testing.T) {
+	t.Parallel()
+	store := &memStore{}
+	iface := "eth0"
+	l := condition.NewRogueDHCPAlerts(condition.NewTracker(alerts.RuleDHCPRogueServer, store, store),
+		func() string { return iface })
+	total := alerts.MaxRogueEvidenceServers + 4
+	for i := range total {
+		l.OnRogueDetected(rogueServer(10 + i))
+	}
+	iface = "eth1"
+	if len(store.alerts) != 1 {
+		t.Fatalf("%d servers raised %d alerts, want one", total, len(store.alerts))
+	}
+	a := store.alerts[0]
+	evidence := rogueEvidence(t, a)
+	if evidence.Total != total || len(evidence.Servers) != alerts.MaxRogueEvidenceServers ||
+		evidence.Servers[0].IP != "10.0.0.10" || evidence.Interface != "eth0" {
+		t.Fatalf("evidence lists %d of %d (first %s) on %s, want %d of %d from 10.0.0.10 on eth0",
+			len(evidence.Servers), evidence.Total, evidence.Servers[0].IP, evidence.Interface,
+			alerts.MaxRogueEvidenceServers, total)
+	}
+	if a.Title != fmt.Sprintf("%d rogue DHCP servers are offering addresses on eth0", total) ||
+		!strings.Contains(a.Message, "and 4 more offered DHCP leases") {
+		t.Fatalf("alert = %q / %q", a.Title, a.Message)
+	}
+	for i := range total - 1 {
+		l.OnRogueResolved(rogueServer(10 + i))
+	}
+	if a.Resolved || rogueEvidence(t, a).Total != 1 {
+		t.Fatalf("alert resolved=%v with %d servers left, want open with 1", a.Resolved, rogueEvidence(t, a).Total)
+	}
+	l.OnRogueResolved(rogueServer(10 + total - 1))
+	if !a.Resolved || len(store.alerts) != 1 {
+		t.Fatalf("after every server stopped: resolved=%v, %d alerts", a.Resolved, len(store.alerts))
+	}
+}
+
+func TestTrackerUpdateRewritesOnlyAnOpenAlert(t *testing.T) {
+	t.Parallel()
+	store := &memStore{}
+	tr := condition.NewTracker(alerts.RuleDHCPRogueServer, store, store)
+	if err := tr.Update(t.Context(), &alerts.Alert{Source: "eth0", Title: "nobody"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.alerts) != 0 {
+		t.Fatal("update raised an alert")
+	}
+	_ = tr.Raise(t.Context(), &alerts.Alert{Source: "eth0", Title: "one"})
+	if err := tr.Update(t.Context(), &alerts.Alert{Source: "eth0", Title: "two", Metadata: "{}"}); err != nil {
+		t.Fatal(err)
+	}
+	if store.alerts[0].Title != "two" || store.alerts[0].Metadata != "{}" {
+		t.Fatalf("alert = %+v, want rewritten", store.alerts[0])
 	}
 }

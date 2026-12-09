@@ -65,6 +65,7 @@ func TestNIACDuplicateIP(t *testing.T) {
 	problems.AddListener(condition.NewIPDuplicateAlerts(condition.NewTracker(alerts.RuleIPDuplicate, store, store)))
 	sweeper := enumerate.NewDeviceDiscovery(targets.Interface, enumerate.WithCapture(pcap.New()))
 	sweeper.SetNameResolution(false)
+	problems.SetConflictSource(sweeper.IPConflicts)
 	leg := &duplicateLeg{t: t, db: db, targets: targets, sweeper: sweeper, problems: problems}
 	duplicate := expectedCondition{Rule: alerts.RuleIPDuplicate, Source: targets.Address}
 	cleared := duplicate
@@ -119,7 +120,8 @@ func TestNIACRogueDHCP(t *testing.T) {
 	rogue := dhcp.NewRogueDetector(&dhcp.RogueDetectorConfig{
 		Interface: targets.Interface, KnownServers: []string{targets.Authorized}, AlertOnDetection: true,
 	}, dhcp.WithCapture(opener), dhcp.WithQuietWindow(quiet))
-	rogue.SetListener(condition.NewRogueDHCPAlerts(condition.NewTracker(alerts.RuleDHCPRogueServer, store, store)))
+	rogue.SetListener(condition.NewRogueDHCPAlerts(condition.NewTracker(alerts.RuleDHCPRogueServer, store, store),
+		func() string { return targets.Interface }))
 	if err = rogue.Start(); err != nil {
 		t.Fatalf("start the rogue DHCP detector: %v", err)
 	}
@@ -127,7 +129,7 @@ func TestNIACRogueDHCP(t *testing.T) {
 	clientCtx, stopClient := context.WithCancel(t.Context())
 	t.Cleanup(stopClient)
 	go askForAddresses(clientCtx, t, opener, targets.Interface, poller)
-	offering := expectedCondition{Rule: alerts.RuleDHCPRogueServer, Source: targets.Rogue}
+	offering := expectedCondition{Rule: alerts.RuleDHCPRogueServer, Source: targets.Interface}
 	stopped := offering
 	stopped.Resolved = true
 
@@ -136,8 +138,10 @@ func TestNIACRogueDHCP(t *testing.T) {
 	findings := conditionFindings("baseline", storedAlerts(t, db, "baseline"), nil)
 
 	awaitPast(t, due[0], due[0].Add(2*discoverEvery+faultGrace), "baseline")
-	findings = append(findings, conditionFindings("rogue offering", storedAlerts(t, db, "rogue offering"),
-		[]expectedCondition{offering})...)
+	stored := storedAlerts(t, db, "rogue offering")
+	findings = append(findings, conditionFindings("rogue offering", stored, []expectedCondition{offering})...)
+	findings = append(findings, rogueEvidenceFindings("rogue offering", stored, targets.Interface,
+		[]string{targets.Rogue})...)
 	time.Sleep(2 * discoverEvery)
 	findings = append(findings, conditionFindings("rogue offering again",
 		storedAlerts(t, db, "rogue offering again"), []expectedCondition{offering})...)

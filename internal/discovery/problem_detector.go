@@ -49,6 +49,9 @@ type ProblemDetector struct {
 	lastScanAt  time.Time
 	listeners   []ProblemListener
 	knownIssues map[string]NetworkProblem // problemKey -> the problem as last seen
+	// conflicts reports the duplicate addresses discovery last found, keyed by
+	// IP; nil finds none.
+	conflicts func() map[string][]string
 	// errorSamples holds each interface's last error-counter reading, keyed
 	// by errorSampleKey, so the next scan can rate against it.
 	errorSamples map[string]errorSample
@@ -97,6 +100,14 @@ func (d *ProblemDetector) GetThresholds() ProblemThresholds {
 	return d.thresholds
 }
 
+// SetConflictSource sets where duplicate IP addresses come from: discovery's
+// last ARP conflict probe, keyed by IP.
+func (d *ProblemDetector) SetConflictSource(source func() map[string][]string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.conflicts = source
+}
+
 // AddListener adds a problem event listener.
 func (d *ProblemDetector) AddListener(l ProblemListener) {
 	d.mu.Lock()
@@ -126,7 +137,7 @@ func (d *ProblemDetector) Scan(ctx context.Context, devices []*DiscoveredDevice)
 	}
 
 	// Run detection checks
-	d.detectIPConflicts(ctx, devices, result)
+	d.detectIPConflicts(ctx, result)
 	d.detectDuplexMismatches(ctx, devices, result, thresholds)
 	d.detectResourceThresholds(ctx, devices, result, thresholds)
 	d.detectInterfaceErrors(ctx, devices, result, thresholds)
@@ -295,25 +306,19 @@ func (d *ProblemDetector) checkUtilization(
 	return problems
 }
 
-// detectIPConflicts finds duplicate IP addresses from the HasDuplicateIP and
-// DuplicateMACs fields discovery populates: one conflict per address, however
-// many of the devices claiming it discovery flagged, with every MAC once.
-func (d *ProblemDetector) detectIPConflicts(
-	_ context.Context,
-	devices []*DiscoveredDevice,
-	result *ProblemDetectionResult,
-) {
-	now := time.Now()
-	macsByIP := make(map[string][]string)
-	for _, dev := range devices {
-		if !dev.HasDuplicateIP || len(dev.DuplicateMACs) == 0 {
-			continue
-		}
-		macsByIP[dev.IP] = append(macsByIP[dev.IP], dev.MAC)
-		macsByIP[dev.IP] = append(macsByIP[dev.IP], dev.DuplicateMACs...)
+// detectIPConflicts reports one conflict per duplicate address the conflict
+// source holds, with every hardware address that answered for it once.
+func (d *ProblemDetector) detectIPConflicts(_ context.Context, result *ProblemDetectionResult) {
+	d.mu.RLock()
+	source := d.conflicts
+	d.mu.RUnlock()
+	if source == nil {
+		return
 	}
+	now := time.Now()
+	macsByIP := source()
 	for _, ip := range slices.Sorted(maps.Keys(macsByIP)) {
-		macs := macsByIP[ip]
+		macs := slices.Clone(macsByIP[ip])
 		slices.Sort(macs)
 		result.IPConflicts = append(result.IPConflicts, IPConflict{
 			IPAddress: ip,

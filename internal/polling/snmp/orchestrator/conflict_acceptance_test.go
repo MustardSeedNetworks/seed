@@ -97,3 +97,26 @@ func duplicateEvidenceFindings(phase string, stored []*alerts.Alert, targets dup
 	}
 	return nil
 }
+
+// rogueEvidenceFindings checks the interface's dhcp.rogue_server alert lists
+// exactly the rogue servers expected, never the authorized one.
+func rogueEvidenceFindings(phase string, stored []*alerts.Alert, iface string, rogues []string) []string {
+	for _, alert := range stored {
+		if alert.Rule != alerts.RuleDHCPRogueServer || alert.Source != iface {
+			continue
+		}
+		var evidence alerts.DHCPRogueServerEvidence
+		if err := json.Unmarshal([]byte(alert.Metadata), &evidence); err != nil {
+			return []string{fmt.Sprintf("%s evidence: %v", phase, err)}
+		}
+		listed := make([]string, 0, len(evidence.Servers))
+		for _, server := range evidence.Servers {
+			listed = append(listed, server.IP)
+		}
+		if !slices.Equal(listed, rogues) || evidence.Total != len(rogues) {
+			return []string{fmt.Sprintf("%s evidence: %s lists %v of %d rogue servers, want %v",
+				phase, iface, listed, evidence.Total, rogues)}
+		}
+	}
+	return nil
+}
