@@ -2,10 +2,13 @@ package orchestrator_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/arp"
@@ -26,9 +29,12 @@ import (
 // collector against every SNMP agent of a NIAC scenario pack and compares what
 // they found with the pack's manifest, then what seed's topology drew from it
 // with the pack's links, then what seed's alert pipeline raised once NIAC took
-// one interface down. The live half needs a running pack and lives in
-// pack_acceptance_niac_test.go; this file holds the parts that decide
-// the verdict, so they are tested without one.
+// one interface down. Its device-fault leg (niac plan P2-4) runs NIAC's
+// resource-pressure scenario and compares what seed raised, and what it read
+// once the faults cleared, with the faults NIAC injected. The live halves need
+// a running simulation and live in pack_acceptance_niac_test.go and
+// resource_acceptance_niac_test.go; this file holds the parts that decide the
+// verdict, so they are tested without one.
 
 // packObservation is one collector's entry in NIAC's expectedObservations.
 type packObservation struct {
@@ -292,4 +298,182 @@ func countFinding(count int, rule, subject, verb string) []string {
 		return []string{fmt.Sprintf("alerts: %d %s alerts for %s, want one", count, rule, subject)}
 	}
 	return nil
+}
+
+// packAgent is one SNMP agent of a simulation, at its first address.
+type packAgent struct {
+	Name      string `json:"name"`
+	Address   string `json:"address"`
+	Community string `json:"community"`
+}
+
+// resourceTargets is what scripts/snmp-acceptance-niac.sh reads out of NIAC's
+// resource-pressure scenario: every SNMP agent, the one it faults, that
+// agent's RAM and fixed-disk hrStorage rows, and the connected route its
+// bad_mask fault replaces. The faults are memory_percent, disk_percent,
+// cpu_percent and bad_mask in one phase, cleared together when it ends.
+type resourceTargets struct {
+	Scenario    string      `json:"scenario"`
+	Agents      []packAgent `json:"agents"`
+	Device      string      `json:"device"`
+	MemoryIndex uint32      `json:"memoryIndex"`
+	DiskIndex   uint32      `json:"diskIndex"`
+	Prefix      string      `json:"prefix"`
+}
+
+// resourceAlertFindings compares what seed's alert pipeline raised while the
+// faults were active with the faults. memory_percent fills the RAM row past
+// storage.high, disk_percent the disk row past storage.critical, and bad_mask
+// widens the interface's prefix, which withdraws its connected route. Seed has
+// no rule for cpu_percent, so it must raise nothing for it; any alert the
+// faults do not explain is a finding, the healthy control's included.
+func resourceAlertFindings(targets resourceTargets, raised []*alerts.Alert) []string {
+	var findings []string
+	memory, disk, mask := 0, 0, 0
+	for _, alert := range raised {
+		switch {
+		case alert.Source != targets.Device:
+			// The healthy control, or an agent NIAC did not fault.
+		case alert.Rule == alerts.RuleStorageHigh && storageIndex(alert) == targets.MemoryIndex:
+			memory++
+			continue
+		case alert.Rule == alerts.RuleStorageCritical && storageIndex(alert) == targets.DiskIndex:
+			disk++
+			continue
+		case alert.Rule == alerts.RuleRouteWithdrawn && withdraws(alert, targets.Prefix):
+			mask++
+			continue
+		}
+		findings = append(findings, fmt.Sprintf("alerts: %s on %s (%q), which the faults do not explain",
+			alert.Rule, alert.Source, alert.Title))
+	}
+	storageRow := func(index uint32) string { return fmt.Sprintf("%s hrStorage %d", targets.Device, index) }
+	findings = append(findings, countFinding(memory, alerts.RuleStorageHigh, storageRow(targets.MemoryIndex),
+		"faulted with memory_percent")...)
+	findings = append(findings, countFinding(disk, alerts.RuleStorageCritical, storageRow(targets.DiskIndex),
+		"faulted with disk_percent")...)
+	findings = append(findings, countFinding(mask, alerts.RuleRouteWithdrawn, targets.Device+" "+targets.Prefix,
+		"faulted with bad_mask")...)
+	return findings
+}
+
+// storageIndex is the hrStorage row a storage alert names, or 0, which no
+// row has, when its evidence does not decode.
+func storageIndex(alert *alerts.Alert) uint32 {
+	var evidence alerts.StorageEvidence
+	if json.Unmarshal([]byte(alert.Metadata), &evidence) != nil {
+		return 0
+	}
+	return evidence.Index
+}
+
+// withdraws reports whether a route.withdrawn alert lists prefix.
+func withdraws(alert *alerts.Alert, prefix string) bool {
+	var evidence alerts.RouteWithdrawnEvidence
+	if json.Unmarshal([]byte(alert.Metadata), &evidence) != nil {
+		return false
+	}
+	return slices.ContainsFunc(evidence.Routes, func(r alerts.RouteWithdrawal) bool { return r.Prefix == prefix })
+}
+
+// hostSnapshot is what seed's host_resources and routing collectors read from
+// one agent: used bytes per hrStorage row, load per processor, and the
+// prefixes in its routing table.
+type hostSnapshot struct {
+	Used     map[uint32]uint64
+	Load     map[uint32]int
+	Prefixes []string
+}
+
+func (s hostSnapshot) equal(o hostSnapshot) bool {
+	return maps.Equal(s.Used, o.Used) && maps.Equal(s.Load, o.Load) && slices.Equal(s.Prefixes, o.Prefixes)
+}
+
+func (s hostSnapshot) String() string {
+	return fmt.Sprintf("used %v, load %v, routes %v", s.Used, s.Load, s.Prefixes)
+}
+
+// clearFindings compares what seed read from every agent once the faults
+// cleared with what it read before they began. NIAC restores the exact
+// baseline, so any difference is a fault seed still sees, or one it never saw
+// go.
+func clearFindings(baseline, cleared map[string]hostSnapshot) []string {
+	var findings []string
+	for _, agent := range slices.Sorted(maps.Keys(baseline)) {
+		after, read := cleared[agent]
+		switch {
+		case !read:
+			findings = append(findings, "clear: no host_resources or routing read from "+agent)
+		case !after.equal(baseline[agent]):
+			findings = append(findings, fmt.Sprintf("clear: %s reads %s once the faults cleared, baseline %s",
+				agent, after, baseline[agent]))
+		}
+	}
+	return findings
+}
+
+// hostRecorder is the Publisher for the device-fault leg: it keeps each
+// agent's latest host_resources and routing reading as a hostSnapshot and
+// hands every observation on to the sink the alert pipeline reads.
+type hostRecorder struct {
+	orchestrator.Publisher
+
+	mu    sync.Mutex
+	hosts map[string]hostSnapshot
+}
+
+func newHostRecorder(next orchestrator.Publisher) *hostRecorder {
+	return &hostRecorder{Publisher: next, hosts: make(map[string]hostSnapshot)}
+}
+
+func (r *hostRecorder) PublishHostResources(ctx context.Context, obs hostresources.Observation) error {
+	used := make(map[uint32]uint64, len(obs.Storage))
+	for _, row := range obs.Storage {
+		used[row.Index] = row.UsedBytes
+	}
+	load := make(map[uint32]int, len(obs.Processors))
+	for _, row := range obs.Processors {
+		load[row.Index] = row.LoadPct
+	}
+	r.mu.Lock()
+	snapshot := r.hosts[obs.TargetID]
+	snapshot.Used, snapshot.Load = used, load
+	r.hosts[obs.TargetID] = snapshot
+	r.mu.Unlock()
+	return r.Publisher.PublishHostResources(ctx, obs)
+}
+
+func (r *hostRecorder) PublishRouting(ctx context.Context, obs routing.Observation) error {
+	prefixes := make([]string, 0, len(obs.Routes))
+	for _, route := range obs.Routes {
+		prefixes = append(prefixes, routeCIDR(route.Destination, route.Mask))
+	}
+	slices.Sort(prefixes)
+	r.mu.Lock()
+	snapshot := r.hosts[obs.TargetID]
+	snapshot.Prefixes = slices.Compact(prefixes)
+	r.hosts[obs.TargetID] = snapshot
+	r.mu.Unlock()
+	return r.Publisher.PublishRouting(ctx, obs)
+}
+
+// take returns every agent's snapshot since the last take and starts afresh,
+// so a poll that reaches an agent no longer is not read as an unchanged one.
+func (r *hostRecorder) take() map[string]hostSnapshot {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	hosts := r.hosts
+	r.hosts = make(map[string]hostSnapshot)
+	return hosts
+}
+
+// routeCIDR renders a route the way seed's route alerts name it: CIDR, or
+// dest/mask when the mask is not contiguous.
+func routeCIDR(dest, mask string) string {
+	if m := net.ParseIP(mask).To4(); m != nil {
+		if ones, bits := net.IPMask(m).Size(); bits != 0 {
+			return fmt.Sprintf("%s/%d", dest, ones)
+		}
+	}
+	return dest + "/" + mask
 }

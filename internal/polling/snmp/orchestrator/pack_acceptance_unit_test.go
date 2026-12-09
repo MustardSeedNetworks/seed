@@ -2,7 +2,9 @@ package orchestrator_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"testing"
@@ -10,7 +12,9 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/fdb"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/hostresources"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/lldp"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/routing"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/orchestrator"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/sink"
 )
@@ -304,5 +308,190 @@ func TestAlertFindings(t *testing.T) {
 				t.Errorf("findings = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestResourceAlertFindings(t *testing.T) {
+	t.Parallel()
+	targets := resourceTargets{Device: "app01", MemoryIndex: 10, DiskIndex: 20, Prefix: "10.0.0.0/24"}
+	storage := func(rule, source string, index uint32) *alerts.Alert {
+		return &alerts.Alert{
+			Rule: rule, Source: source, Title: fmt.Sprintf("Filesystem %d on %s", index, source),
+			Metadata: fmt.Sprintf(`{"index":%d}`, index),
+		}
+	}
+	withdrawn := func(source string, prefixes ...string) *alerts.Alert {
+		routes := make([]alerts.RouteWithdrawal, 0, len(prefixes))
+		for _, prefix := range prefixes {
+			routes = append(routes, alerts.RouteWithdrawal{Prefix: prefix})
+		}
+		evidence, err := json.Marshal(alerts.RouteWithdrawnEvidence{Withdrawn: len(routes), Routes: routes})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &alerts.Alert{
+			Rule: alerts.RuleRouteWithdrawn, Source: source, Title: "route(s) withdrawn on " + source,
+			Metadata: string(evidence),
+		}
+	}
+	memory := storage(alerts.RuleStorageHigh, "app01", 10)
+	disk := storage(alerts.RuleStorageCritical, "app01", 20)
+	mask := withdrawn("app01", "10.0.0.0/24")
+	missing := map[string]string{
+		"memory": "alerts: no storage.high for app01 hrStorage 10, which NIAC faulted with memory_percent",
+		"disk":   "alerts: no storage.critical for app01 hrStorage 20, which NIAC faulted with disk_percent",
+		"mask":   "alerts: no route.withdrawn for app01 10.0.0.0/24, which NIAC faulted with bad_mask",
+	}
+	tests := []struct {
+		name   string
+		raised []*alerts.Alert
+		want   []string
+	}{
+		{name: "each fault once", raised: []*alerts.Alert{memory, disk, mask}},
+		{name: "nothing raised", want: []string{missing["memory"], missing["disk"], missing["mask"]}},
+		{
+			name:   "the disk only reaches high",
+			raised: []*alerts.Alert{memory, storage(alerts.RuleStorageHigh, "app01", 20), mask},
+			want: []string{
+				`alerts: storage.high on app01 ("Filesystem 20 on app01"), which the faults do not explain`,
+				missing["disk"],
+			},
+		},
+		{
+			name:   "the memory row reaches critical",
+			raised: []*alerts.Alert{storage(alerts.RuleStorageCritical, "app01", 10), disk, mask},
+			want: []string{
+				`alerts: storage.critical on app01 ("Filesystem 10 on app01"), which the faults do not explain`,
+				missing["memory"],
+			},
+		},
+		{
+			name:   "the healthy control alerts",
+			raised: []*alerts.Alert{memory, disk, mask, storage(alerts.RuleStorageHigh, "app02", 10)},
+			want: []string{
+				`alerts: storage.high on app02 ("Filesystem 10 on app02"), which the faults do not explain`,
+			},
+		},
+		{
+			name:   "another route withdrawn",
+			raised: []*alerts.Alert{memory, disk, withdrawn("app01", "10.9.0.0/16")},
+			want: []string{
+				`alerts: route.withdrawn on app01 ("route(s) withdrawn on app01"), which the faults do not explain`,
+				missing["mask"],
+			},
+		},
+		{
+			name:   "the faulted prefix among others",
+			raised: []*alerts.Alert{memory, disk, withdrawn("app01", "10.9.0.0/16", "10.0.0.0/24")},
+		},
+		{
+			name: "evidence that does not decode",
+			raised: []*alerts.Alert{
+				{Rule: alerts.RuleStorageHigh, Source: "app01", Title: "t", Metadata: "{"}, disk, mask,
+			},
+			want: []string{
+				`alerts: storage.high on app01 ("t"), which the faults do not explain`,
+				missing["memory"],
+			},
+		},
+		{
+			name:   "raised twice",
+			raised: []*alerts.Alert{memory, memory, disk, mask},
+			want:   []string{"alerts: 2 storage.high alerts for app01 hrStorage 10, want one"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := resourceAlertFindings(targets, tt.raised); !slices.Equal(got, tt.want) {
+				t.Errorf("findings = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestClearFindings(t *testing.T) {
+	t.Parallel()
+	healthy := func() hostSnapshot {
+		return hostSnapshot{
+			Used: map[uint32]uint64{10: 25, 20: 25}, Load: map[uint32]int{1: 18}, Prefixes: []string{"10.0.0.0/24"},
+		}
+	}
+	baseline := map[string]hostSnapshot{"app01": healthy(), "app02": healthy()}
+	stillFull := healthy()
+	stillFull.Used[20] = 99
+	stillMasked := healthy()
+	stillMasked.Prefixes = []string{"10.0.0.0/16"}
+	tests := []struct {
+		name    string
+		cleared map[string]hostSnapshot
+		want    []string
+	}{
+		{name: "back at baseline", cleared: map[string]hostSnapshot{"app01": healthy(), "app02": healthy()}},
+		{
+			name:    "the disk stays full",
+			cleared: map[string]hostSnapshot{"app01": stillFull, "app02": healthy()},
+			want: []string{
+				"clear: app01 reads used map[10:25 20:99], load map[1:18], routes [10.0.0.0/24] once the faults cleared, " +
+					"baseline used map[10:25 20:25], load map[1:18], routes [10.0.0.0/24]",
+			},
+		},
+		{
+			name:    "the mask stays",
+			cleared: map[string]hostSnapshot{"app01": stillMasked, "app02": healthy()},
+			want: []string{
+				"clear: app01 reads used map[10:25 20:25], load map[1:18], routes [10.0.0.0/16] once the faults cleared, " +
+					"baseline used map[10:25 20:25], load map[1:18], routes [10.0.0.0/24]",
+			},
+		},
+		{
+			name:    "an agent not read",
+			cleared: map[string]hostSnapshot{"app02": healthy()},
+			want:    []string{"clear: no host_resources or routing read from app01"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := clearFindings(baseline, tt.cleared); !slices.Equal(got, tt.want) {
+				t.Errorf("findings = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestHostRecorderSnapshotsAndHandsOn(t *testing.T) {
+	t.Parallel()
+	log := &observationLog{}
+	recorder := newHostRecorder(sink.New(log, slog.New(slog.DiscardHandler), nil))
+	ctx := context.Background()
+	if err := recorder.PublishHostResources(ctx, hostresources.Observation{
+		TargetID:   "app01",
+		Storage:    []hostresources.Storage{{Index: 10, UsedBytes: 4096}, {Index: 20, UsedBytes: 8192}},
+		Processors: []hostresources.Processor{{Index: 1, LoadPct: 95}},
+	}); err != nil {
+		t.Fatalf("PublishHostResources: %v", err)
+	}
+	if err := recorder.PublishRouting(ctx, routing.Observation{TargetID: "app01", Routes: []routing.Route{
+		{Destination: "10.0.0.0", Mask: "255.255.255.0", NextHop: "0.0.0.0"},
+		{Destination: "0.0.0.0", Mask: "0.0.0.0", NextHop: "10.0.0.1"},
+		{Destination: "10.0.0.0", Mask: "255.255.255.0", NextHop: "10.0.0.2"},
+		{Destination: "10.1.0.0", Mask: "255.0.255.0", NextHop: "10.0.0.1"},
+	}}); err != nil {
+		t.Fatalf("PublishRouting: %v", err)
+	}
+	want := hostSnapshot{
+		Used: map[uint32]uint64{10: 4096, 20: 8192}, Load: map[uint32]int{1: 95},
+		Prefixes: []string{"0.0.0.0/0", "10.0.0.0/24", "10.1.0.0/255.0.255.0"},
+	}
+	got := recorder.take()
+	if len(got) != 1 || !got["app01"].equal(want) {
+		t.Errorf("snapshots = %v, want app01: %s", got, want)
+	}
+	if again := recorder.take(); len(again) != 0 {
+		t.Errorf("a second take = %v, want none", again)
+	}
+	if !slices.Equal(log.kinds, []string{"host_resources", "routing"}) {
+		t.Errorf("handed on %v, want host_resources then routing", log.kinds)
 	}
 }

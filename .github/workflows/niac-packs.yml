@@ -5,7 +5,9 @@
 # packs: scripts/snmp-acceptance-niac.sh runs each of the six packs in a
 # network namespace and polls it from a second one over a veth pair, then
 # compares what seed's collectors, topology and alert pipeline saw with the
-# manifest NIAC generated alongside the pack.
+# manifest NIAC generated alongside the pack. It then runs NIAC's
+# resource-pressure scenario with memory, disk, CPU and mask faults and checks
+# what seed's alert pipeline raised and read once they cleared (niac plan P2-4).
 #
 # routed: scripts/e2e-niac-routed.sh puts the running product on the hospital
 # pack's transit network and drives the UI through learning the site networks
@@ -25,6 +27,8 @@ on:
       - .github/workflows/niac-packs.yml
       - scripts/snmp-acceptance-niac.sh
       - internal/polling/snmp/orchestrator/pack_acceptance_niac_test.go
+      - internal/polling/snmp/orchestrator/pack_acceptance_test.go
+      - internal/polling/snmp/orchestrator/resource_acceptance_niac_test.go
       - .github/actions/install-niac-release/**
       - scripts/e2e-niac-routed.sh
       - ui/e2e/niac-routed-learned-subnets.spec.ts

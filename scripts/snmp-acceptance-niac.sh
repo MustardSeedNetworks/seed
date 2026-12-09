@@ -28,6 +28,14 @@
 # polled again, and seed's alert pipeline must raise exactly two alerts: that
 # interface going down, and a spanning-tree topology change NIAC signals in the
 # same phase on one other switch seed polls.
+#
+# After the packs, the device-fault leg (niac plan P2-4) runs NIAC's built-in
+# resource-pressure scenario the same way, its timeline replaced by one phase
+# that fills one server's memory and disk, loads its processors and widens its
+# interface's mask. TestNIACResourceFaults polls both servers before, during
+# and after that phase: seed must raise storage.high, storage.critical and
+# route.withdrawn for those faults and nothing else, and read every value back
+# at its baseline once the phase ends.
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -85,6 +93,56 @@ stop_pack() {
   fi
   sudo ip netns del "$niac_ns" 2>/dev/null || true
   sudo ip netns del "$poll_ns" 2>/dev/null || true
+}
+
+# start_niac CONFIG ATTACHMENT VLAN POLLER_CIDR [GATEWAY] wires the two
+# namespaces, starts NIAC on CONFIG with ATTACHMENT in access mode on VLAN,
+# and returns once it has logged the simulation start. The poller takes
+# POLLER_CIDR, with GATEWAY as its default route when one is named.
+start_niac() {
+  sudo ip netns add "$niac_ns"
+  sudo ip netns add "$poll_ns"
+  sudo ip link add "$poll_link" netns "$poll_ns" type veth peer name "$niac_link" netns "$niac_ns"
+  sudo ip netns exec "$niac_ns" ip link set lo up
+  sudo ip netns exec "$niac_ns" ip link set "$niac_link" up
+  sudo ip netns exec "$poll_ns" ip link set lo up
+  sudo ip netns exec "$poll_ns" ip addr add "$4" dev "$poll_link"
+  sudo ip netns exec "$poll_ns" ip link set "$poll_link" up
+  if [ -n "${5:-}" ]; then
+    sudo ip netns exec "$poll_ns" ip route add default via "$5" dev "$poll_link"
+  fi
+
+  niac_log=$run_dir/$(basename "$1" .yaml).niac.log
+  setsid sudo ip netns exec "$niac_ns" "$niac_bin" daemon --once "$niac_link" "$1" \
+    --attachment "$2" --attachment-mode access --access-vlan "$3" \
+    --attachment-policy "$niac_link=access:$3" \
+    --storage disabled --cert-dir "$root_dir/niac-certs" >"$niac_log" 2>&1 &
+  niac_pid=$!
+  attempt=0
+  until grep -q 'Simulation started' "$niac_log" 2>/dev/null; do
+    attempt=$((attempt + 1))
+    if [ "$attempt" -gt 120 ] || ! kill -0 "$niac_pid" 2>/dev/null; then
+      printf '%s\n' "NIAC did not start $1 within 60 seconds" >&2
+      exit 1
+    fi
+    sleep 0.5
+  done
+}
+
+# run_test TEST LOG [NAME=VALUE ...] runs one test of the acceptance binary as
+# the invoking user inside the poller's namespace, with the environment given:
+# it needs no privilege, only the route. It succeeds only on that test's PASS
+# line, since a -test.run pattern that matches nothing also exits 0.
+run_test() {
+  test_name=$1
+  test_log=$2
+  shift 2
+  poller_mac=$(sudo ip netns exec "$poll_ns" cat "/sys/class/net/$poll_link/address")
+  # The log is the invoking user's, so the redirect is outside sudo on purpose.
+  {
+    sudo ip netns exec "$poll_ns" sudo -u "$(id -un)" env SEED_NIAC_POLLER_MAC="$poller_mac" "$@" \
+      "$run_dir/acceptance.test" -test.run "^$test_name\$" -test.v -test.count=1
+  } >"$test_log" 2>&1 && grep -q "^--- PASS: $test_name " "$test_log"
 }
 
 cleanup() {
@@ -304,30 +362,7 @@ EOF
     read -r fault_offset
   } <"$run_dir/$pack.wiring"
 
-  sudo ip netns add "$niac_ns"
-  sudo ip netns add "$poll_ns"
-  sudo ip link add "$poll_link" netns "$poll_ns" type veth peer name "$niac_link" netns "$niac_ns"
-  sudo ip netns exec "$niac_ns" ip link set lo up
-  sudo ip netns exec "$niac_ns" ip link set "$niac_link" up
-  sudo ip netns exec "$poll_ns" ip link set lo up
-  sudo ip netns exec "$poll_ns" ip addr add "$poller_cidr" dev "$poll_link"
-  sudo ip netns exec "$poll_ns" ip link set "$poll_link" up
-  sudo ip netns exec "$poll_ns" ip route add default via "$gateway" dev "$poll_link"
-
-  setsid sudo ip netns exec "$niac_ns" "$niac_bin" daemon --once "$niac_link" "$run_dir/$pack.yaml" \
-    --attachment "$attachment" --attachment-mode access --access-vlan "$vlan" \
-    --attachment-policy "$niac_link=access:$vlan" \
-    --storage disabled --cert-dir "$root_dir/niac-certs" >"$run_dir/$pack.niac.log" 2>&1 &
-  niac_pid=$!
-  attempt=0
-  until grep -q 'Simulation started' "$run_dir/$pack.niac.log" 2>/dev/null; do
-    attempt=$((attempt + 1))
-    if [ "$attempt" -gt 120 ] || ! kill -0 "$niac_pid" 2>/dev/null; then
-      printf '%s\n' "NIAC did not start $pack within 60 seconds" >&2
-      exit 1
-    fi
-    sleep 0.5
-  done
+  start_niac "$run_dir/$pack.yaml" "$attachment" "$vlan" "$poller_cidr" "$gateway"
   # The timeline's clock started before NIAC logged the start, so this is no
   # earlier than the fault.
   fault_at=$(($(date +%s) + fault_offset))
@@ -335,19 +370,12 @@ EOF
   # least once; the manifest says how long that takes for this pack.
   sleep "$settle"
 
-  # The test runs as the invoking user inside the poller's namespace: it
-  # needs no privilege, only the route. It leaves its own MAC out of the pool
-  # switch's FDB, which the manifest does not count.
-  poller_mac=$(sudo ip netns exec "$poll_ns" cat "/sys/class/net/$poll_link/address")
-  if sudo ip netns exec "$poll_ns" sudo -u "$(id -un)" env \
+  # The poller's MAC is handed over so it stays out of the pool switch's FDB,
+  # which the manifest does not count.
+  if run_test TestNIACPack "$run_dir/$pack.acceptance.log" \
     SEED_NIAC_TARGETS="$run_dir/$pack.targets.json" \
     SEED_NIAC_MANIFEST="$run_dir/$pack.manifest.json" \
-    SEED_NIAC_POLLER_MAC="$poller_mac" \
-    SEED_NIAC_FAULT_AT="$fault_at" \
-    "$run_dir/acceptance.test" -test.run '^TestNIACPack$' -test.v -test.count=1 \
-    >"$run_dir/$pack.acceptance.log" 2>&1 &&
-    # A -test.run pattern that matches nothing also exits 0.
-    grep -q '^--- PASS: TestNIACPack ' "$run_dir/$pack.acceptance.log"; then
+    SEED_NIAC_FAULT_AT="$fault_at"; then
     result=PASS
   else
     result=FAIL
@@ -358,8 +386,123 @@ EOF
   stop_pack
 done
 
+printf '\n== resource-pressure faults\n'
+leg_started=$(date +%s)
+"$niac_bin" scenario show resource-pressure >"$run_dir/resource-pressure.scenario.yaml"
+# From NIAC's scenario: its SNMP agents at their first interface address, the
+# first one serving both a RAM and a fixed-disk hrStorage row as the faulted
+# server (the rest are its healthy control), and the network the tester
+# attachment connects to. The poller takes the last free address there. The
+# scenario's own timeline is dropped: its five-second start races the baseline
+# poll. The harness's phase starts twenty seconds in and lasts thirty. NIAC
+# scales a resource fault by truncating, so a value of 95 serves 94.99999% and
+# seed reads it as high, not critical: the disk is filled to 99 to cross
+# critical, the memory to 90 to cross only high.
+python3 - "$run_dir" <<'EOF'
+import ipaddress
+import json
+import sys
+
+import yaml
+
+run_dir = sys.argv[1]
+scenario = yaml.safe_load(open(f"{run_dir}/resource-pressure.scenario.yaml", encoding="utf-8"))
+scenario.pop("behavior_timelines", None)
+attachments = scenario.get("attachments") or []
+if len(attachments) != 1 or "connect" not in attachments[0]:
+    sys.exit(f"expected one attachment connected to one network, found {attachments}")
+attachment = attachments[0]
+(subnet,) = [n["subnet"] for n in scenario["networks"] if n["name"] == attachment["connect"]]
+access = ipaddress.ip_network(subnet)
+
+RAM, DISK = "1.3.6.1.2.1.25.2.1.2", "1.3.6.1.2.1.25.2.1.4"
+STORAGE_TYPE = "1.3.6.1.2.1.25.2.3.1.2."
+
+
+def storage_rows(device):
+    rows = {}
+    for mib in (device.get("snmp_agent") or {}).get("add_mibs") or []:
+        if mib["oid"].startswith(STORAGE_TYPE):
+            kind = mib["value"].removeprefix("fixed(").removesuffix(")")
+            rows[kind] = int(mib["oid"][len(STORAGE_TYPE):])
+    return rows
+
+
+agents, used, faulted = [], set(), None
+for device in scenario["devices"]:
+    addressed = [i for i in device.get("interfaces") or [] if i.get("address")]
+    used.update(ipaddress.ip_interface(i["address"]).ip for i in addressed)
+    agent = device.get("snmp_agent") or {}
+    if not (agent.get("enabled") and addressed):
+        continue
+    agents.append({
+        "name": device["name"],
+        "address": str(ipaddress.ip_interface(addressed[0]["address"]).ip),
+        "community": agent.get("community", ""),
+    })
+    rows = storage_rows(device)
+    if faulted is None and RAM in rows and DISK in rows:
+        faulted = (device, addressed[0], rows)
+if faulted is None or len(agents) < 2:
+    sys.exit("the scenario has no server with RAM and disk rows beside a healthy control")
+device, interface, rows = faulted
+connected = ipaddress.ip_interface(interface["address"]).network
+# Wider by a byte, so the poller stays on the faulted server's link.
+mask_bits = connected.prefixlen - 8
+poller = next(a for a in reversed(list(access.hosts())) if a not in used)
+fault_offset, fault_seconds = 20, 30
+scenario["behavior_timelines"] = [{
+    "name": "seed-resource-consumer",
+    "start_offset_ms": fault_offset * 1000,
+    "repeat_count": 1,
+    "phases": [{
+        "name": "faults",
+        "duration_ms": fault_seconds * 1000,
+        "reset": True,
+        "faults": [
+            {"device": device["name"], "type": "cpu_percent", "value": 95},
+            {"device": device["name"], "type": "memory_percent", "value": 90},
+            {"device": device["name"], "type": "disk_percent", "value": 99},
+            {"device": device["name"], "interface": interface["name"], "type": "bad_mask",
+             "prefix_bits": mask_bits},
+        ],
+    }],
+}]
+with open(f"{run_dir}/resource-pressure.yaml", "w", encoding="utf-8") as config:
+    config.write(yaml.safe_dump(scenario, sort_keys=False))
+json.dump({
+    "scenario": "resource-pressure", "agents": agents, "device": device["name"],
+    "memoryIndex": rows[RAM], "diskIndex": rows[DISK], "prefix": str(connected),
+}, open(f"{run_dir}/resource-pressure.targets.json", "w", encoding="utf-8"))
+with open(f"{run_dir}/resource-pressure.wiring", "w", encoding="utf-8") as wiring:
+    for value in (attachment["name"], f"{poller}/{access.prefixlen}", fault_offset, fault_seconds):
+        wiring.write(f"{value}\n")
+EOF
+{
+  read -r attachment
+  read -r poller_cidr
+  read -r fault_offset
+  read -r fault_seconds
+} <"$run_dir/resource-pressure.wiring"
+# The scenario's network has no VLAN of its own; any access VLAN carries it,
+# and NIAC's own wire test of this scenario uses 200.
+start_niac "$run_dir/resource-pressure.yaml" "$attachment" 200 "$poller_cidr"
+fault_at=$(($(date +%s) + fault_offset))
+if run_test TestNIACResourceFaults "$run_dir/resource-pressure.acceptance.log" \
+  SEED_NIAC_RESOURCE_TARGETS="$run_dir/resource-pressure.targets.json" \
+  SEED_NIAC_FAULT_AT="$fault_at" SEED_NIAC_CLEAR_AT="$((fault_at + fault_seconds))"; then
+  result=PASS
+else
+  result=FAIL
+  failed="$failed resource-pressure"
+fi
+grep -E 'baseline|faulted|cleared|findings|collect failed|clear' \
+  "$run_dir/resource-pressure.acceptance.log" | sed 's/^ *//' || true
+printf 'resource-pressure: %s in %ss\n' "$result" "$(($(date +%s) - leg_started))"
+stop_pack
+
 if [ -n "$failed" ]; then
   printf '\nfindings on:%s\n' "$failed" >&2
   exit 1
 fi
-printf '\nzero findings on %s pack(s)\n' "$#"
+printf '\nzero findings on %s pack(s) and the resource-pressure faults\n' "$#"
