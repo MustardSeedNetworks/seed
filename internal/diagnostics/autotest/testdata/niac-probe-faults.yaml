@@ -1,0 +1,57 @@
+# The site services seed's port checks test, for the probe-fault leg of
+# scripts/snmp-acceptance-niac.sh (owner decision 2026-12-09: NIAC's
+# probe-type faults are test results, not alerts). The harness appends one
+# behaviour timeline per fault; this file authors only the network.
+#
+# The resolver comes first: NIAC answers every DNS query from the first device
+# with a DNS service (niac-go#1958), so a resolver placed after the gateway
+# would never be consulted and its faults never reached.
+networks:
+  - name: probe-access
+    subnet: 10.254.210.0/24
+
+attachments:
+  - name: tester
+    connect: probe-access
+
+devices:
+  - name: PROBE-DNS1
+    type: server
+    mac: "02:00:00:00:d2:02"
+    icmp:
+      enabled: true
+    dns:
+      forward_records:
+        - name: "portal-check.probe.example"
+          ip: "10.254.210.1"
+    interfaces:
+      - name: Ethernet1/1
+        type: ethernet
+        network: probe-access
+        address: 10.254.210.2/24
+
+  # The site gateway: it leases addresses, answers the connectivity check a
+  # captive portal intercepts, and is the hop seed's gateway check pings.
+  - name: PROBE-GW1
+    type: router
+    mac: "02:00:00:00:d2:01"
+    icmp:
+      enabled: true
+    dhcp:
+      pool_start: 10.254.210.100
+      pool_end: 10.254.210.199
+      subnet_mask: 255.255.255.0
+      router: 10.254.210.1
+      domain_name_server: 10.254.210.2
+      server_identifier: 10.254.210.1
+    http:
+      enabled: true
+      server_name: "nginx/1.24.0"
+      endpoints:
+        - path: /generate_204
+          status_code: 204
+    interfaces:
+      - name: Ethernet1/1
+        type: ethernet
+        network: probe-access
+        address: 10.254.210.1/24
