@@ -37,8 +37,12 @@ describe('TelemetryTrendView', () => {
         ]}
       />,
     );
-    expect(screen.getByTestId('gateway-trend-summary')).toHaveTextContent('avg 6ms, worst hour 10ms');
-    expect(screen.getByTestId('gateway-trend-loss')).toHaveTextContent('loss up to 20% in one hour');
+    expect(screen.getByTestId('gateway-trend-summary')).toHaveTextContent(
+      'avg 6ms, worst hour 10ms',
+    );
+    expect(screen.getByTestId('gateway-trend-loss')).toHaveTextContent(
+      'loss up to 20% in one hour',
+    );
   });
 
   it('reads the DNS series, not the gateway one, and shows no loss line', () => {
