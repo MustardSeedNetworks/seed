@@ -1,6 +1,6 @@
-// Package orchestrator wires the twelve SNMP collectors (sys_info,
+// Package orchestrator wires the thirteen SNMP collectors (sys_info,
 // if_table, lldp, cdp, fdp, arp, fdb, routing, host_resources,
-// bgp4_mib, stp, ip_sla) into a single [engine.Engine] that the server lifecycle
+// bgp4_mib, stp, ip_sla, poe) into a single [engine.Engine] that the server lifecycle
 // registry starts and stops.
 //
 // Build returns a configured [*snmp.Poller] with every default
@@ -27,6 +27,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/iftable"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/ipsla"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/lldp"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/poe"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/routing"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/stp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/sysinfo"
@@ -161,15 +162,17 @@ type estatePublisher interface {
 }
 
 // monitoringPublisher receives what seed watches a device's health through:
-// its resources, BGP peers, spanning tree and IP-SLA operations.
+// its resources, BGP peers, spanning tree, IP-SLA operations and the power it
+// sources.
 type monitoringPublisher interface {
 	hostresources.Publisher
 	bgp4.Publisher
 	stp.Publisher
 	ipsla.Publisher
+	poe.Publisher
 }
 
-// Collectors returns the twelve collectors a poller runs, in registration
+// Collectors returns the thirteen collectors a poller runs, in registration
 // order. cdp and fdp share a Publisher (CDP), distinguished downstream by
 // Observation.TablePrefix.
 func Collectors(factory snmp.ClientFactory, publisher Publisher, now func() time.Time) []snmp.Collector {
@@ -186,5 +189,6 @@ func Collectors(factory snmp.ClientFactory, publisher Publisher, now func() time
 		bgp4.New(factory, publisher, now),
 		stp.New(factory, publisher, now),
 		ipsla.New(factory, publisher, now),
+		poe.New(factory, publisher, now),
 	}
 }

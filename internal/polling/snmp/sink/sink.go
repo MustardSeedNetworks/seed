@@ -1,6 +1,6 @@
 // Package sink wires the Stage A3 collector Publisher interfaces
 // (sysinfo, iftable, lldp, cdp, fdp, arp, fdb, routing, hostresources,
-// bgp4, stp, ip_sla) to a single concrete sink that persists
+// bgp4, stp, ip_sla, poe) to a single concrete sink that persists
 // every observation into the snmp_observations table.
 //
 // One Sink instance implements every Publisher interface — that
@@ -31,6 +31,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/iftable"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/ipsla"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/lldp"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/poe"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/routing"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/stp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/sysinfo"
@@ -52,6 +53,7 @@ const (
 	KindBGP4          = "bgp4_mib"
 	KindSTP           = "stp"
 	KindIPSLA         = "ip_sla"
+	KindPoE           = "poe"
 )
 
 // ObservationsStore is the narrowed surface the Sink needs from the
@@ -172,4 +174,9 @@ func (s *Sink) PublishSTP(ctx context.Context, obs stp.Observation) error {
 // PublishIPSLA implements [ipsla.Publisher].
 func (s *Sink) PublishIPSLA(ctx context.Context, obs ipsla.Observation) error {
 	return s.persist(ctx, KindIPSLA, obs.ClientID, obs.TargetID, obs.ObservedAt, obs)
+}
+
+// PublishPoE implements [poe.Publisher].
+func (s *Sink) PublishPoE(ctx context.Context, obs poe.Observation) error {
+	return s.persist(ctx, KindPoE, obs.ClientID, obs.TargetID, obs.ObservedAt, obs)
 }

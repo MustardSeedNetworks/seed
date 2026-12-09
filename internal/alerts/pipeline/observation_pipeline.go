@@ -42,8 +42,8 @@ type observationReader interface {
 // per-entity state transitions (interface oper up→down, BGP peer
 // leaving established, filesystem crossing usage thresholds, spanning-tree
 // root and topology changes, routes withdrawn or moved, IP-SLA operations
-// failing or crossing their threshold), and emits alerts via
-// the existing alertWriter.
+// failing or crossing their threshold, PoE ports that stop delivering
+// power), and emits alerts via the existing alertWriter.
 //
 // State is tracked in memory per pipeline instance. Restarts lose
 // the prior state, so the next observation after a restart re-fires
@@ -79,6 +79,7 @@ type ObservationPipeline struct {
 	stpState     map[string]stpSnapshot    // target -> last spanning-tree view
 	routeState   map[string]routeSnapshot  // target -> last routing table
 	slaState     map[string]map[int]slaRun // target -> each IP-SLA operation's last run
+	poeState     map[string]int            // (target, group, port) -> last pethPsePortDetectionStatus
 }
 
 // defaultReplayDepth is how many recent observations per kind get
@@ -157,6 +158,7 @@ func NewObservationPipeline(cfg ObservationConfig) (*ObservationPipeline, error)
 		stpState:     make(map[string]stpSnapshot),
 		routeState:   make(map[string]routeSnapshot),
 		slaState:     make(map[string]map[int]slaRun),
+		poeState:     make(map[string]int),
 	}, nil
 }
 
@@ -325,7 +327,7 @@ func (p *ObservationPipeline) scanOnceInner(ctx context.Context) error {
 // Declared as a function (not a global) for lint compatibility +
 // to keep adding kinds a one-line edit.
 func observationKinds() []string {
-	return []string{"if_table", "bgp4_mib", "host_resources", "stp", "routing", "ip_sla"}
+	return []string{"if_table", "bgp4_mib", "host_resources", "stp", "routing", "ip_sla", "poe"}
 }
 
 // state map accessors keep the lock surface narrow.

@@ -81,6 +81,9 @@ const (
 	// configured on the device after one within it.
 	RuleIPSLAFailed        = "ip_sla.failed"
 	RuleIPSLAOverThreshold = "ip_sla.over_threshold"
+	// RulePoEPowerLost is a switch port that was delivering PoE and no longer
+	// is, with power still enabled on it.
+	RulePoEPowerLost = "poe.power_lost"
 )
 
 // RuleFlowIndicator is the listener pipeline rule that alerts on a flow to
@@ -181,6 +184,16 @@ type IPSLAEvidence struct {
 	Sense       int    `json:"sense"`
 	RTTMs       uint32 `json:"rttMs"`
 	ThresholdMs int    `json:"thresholdMs"`
+}
+
+// PoEPowerLostEvidence is the Metadata of a RulePoEPowerLost alert: the PSE
+// port, numbered as POWER-ETHERNET-MIB numbers it (group and port, which RFC
+// 3621 does not tie to an ifIndex), and the pethPsePortDetectionStatus it
+// left deliveringPower(3) for.
+type PoEPowerLostEvidence struct {
+	Group           int `json:"group"`
+	Port            int `json:"port"`
+	DetectionStatus int `json:"detectionStatus"`
 }
 
 // StorageEvidence is the Metadata of a RuleStorageHigh or RuleStorageCritical

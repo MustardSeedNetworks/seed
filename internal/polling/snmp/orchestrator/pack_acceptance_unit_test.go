@@ -17,6 +17,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/hostresources"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/iftable"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/lldp"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/poe"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/routing"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/stp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/sysinfo"
@@ -41,7 +42,8 @@ func newRowRecorder(poller string) (*rowRecorder, *observationLog) {
 // NIAC keys its manifest's expectedObservations by these names (its
 // internal/scenario Collector* constants). Neither repository imports the
 // other, so a rename here without one there silently unpairs them. stp and
-// ip_sla are the ones NIAC's manifest does not count yet.
+// ip_sla are the ones NIAC's manifest does not count yet; a manifest from
+// before NIAC counted poe has no poe key, which promises nothing.
 func TestCollectorsAreTheNamesNIACKeysBy(t *testing.T) {
 	t.Parallel()
 	var names []string
@@ -50,7 +52,7 @@ func TestCollectorsAreTheNamesNIACKeysBy(t *testing.T) {
 	}
 	want := []string{
 		"sys_info", "if_table", "lldp", "cdp", "fdp", "arp", "fdb", "routing", "host_resources", "bgp4_mib", "stp",
-		"ip_sla",
+		"ip_sla", "poe",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("collectors = %v, want %v", names, want)
@@ -660,5 +662,223 @@ func TestDetectingPublisherRunsTheRules(t *testing.T) {
 	}
 	if want := []string{"sys_info", "sys_info", "host_resources", "if_table", "stp"}; !slices.Equal(log.kinds, want) {
 		t.Errorf("handed on %v, want %v", log.kinds, want)
+	}
+}
+
+func TestRowRecorderCountsPSEPorts(t *testing.T) {
+	t.Parallel()
+	recorder, log := newRowRecorder("")
+	if err := recorder.PublishPoE(context.Background(), poe.Observation{Ports: []poe.Port{
+		{Group: 1, Port: 1}, {Group: 1, Port: 2}, {Group: 2, Port: 1},
+	}}); err != nil {
+		t.Fatalf("PublishPoE: %v", err)
+	}
+	if recorder.rows != 3 {
+		t.Errorf("rows = %d, want 3 (one per pethPsePortTable row)", recorder.rows)
+	}
+	if !slices.Equal(log.kinds, []string{sink.KindPoE}) {
+		t.Errorf("stored kinds = %q, want poe", log.kinds)
+	}
+}
+
+func TestPoEAlertFindings(t *testing.T) {
+	t.Parallel()
+	loss := packPoELoss{Device: "acc1", Interface: "Te1/0/2", Powered: "ap2", Seconds: 45}
+	lost := func(source string, port int) *alerts.Alert {
+		evidence, _ := json.Marshal(alerts.PoEPowerLostEvidence{Group: 1, Port: port, DetectionStatus: 4})
+		return &alerts.Alert{
+			Rule: alerts.RulePoEPowerLost, Source: source, Metadata: string(evidence),
+			Title: fmt.Sprintf("PoE power lost on %s port 1/%d", source, port),
+		}
+	}
+	down := func(source, iface string) *alerts.Alert {
+		return &alerts.Alert{Rule: ifaceDownRule, Source: source, Title: "Interface " + iface + " down on " + source}
+	}
+	linkDown := down("core", "Gi0/2")
+	tests := []struct {
+		name     string
+		loss     packPoELoss
+		raised   []*alerts.Alert
+		rest     []*alerts.Alert
+		findings []string
+	}{
+		{
+			name:   "the loss and its carrier, beside the link fault",
+			loss:   loss,
+			raised: []*alerts.Alert{lost("acc1", 10002), down("acc1", "Te1/0/2"), linkDown},
+			rest:   []*alerts.Alert{linkDown},
+		},
+		{
+			name:   "no power cut in the pack",
+			raised: []*alerts.Alert{linkDown, lost("acc1", 10002)},
+			rest:   []*alerts.Alert{linkDown, lost("acc1", 10002)},
+		},
+		{
+			name:   "nothing raised",
+			loss:   loss,
+			raised: []*alerts.Alert{linkDown},
+			rest:   []*alerts.Alert{linkDown},
+			findings: []string{
+				"alerts: no poe.power_lost for acc1 Te1/0/2, which NIAC cut the power on",
+				"alerts: no iface.down for acc1 Te1/0/2, which NIAC cut the power on",
+			},
+		},
+		{
+			name:     "a loss on another port is not this one",
+			loss:     loss,
+			raised:   []*alerts.Alert{lost("acc1", 10003), down("acc1", "Te1/0/2")},
+			rest:     []*alerts.Alert{lost("acc1", 10003)},
+			findings: []string{"alerts: no poe.power_lost for acc1 Te1/0/2, which NIAC cut the power on"},
+		},
+		{
+			name:     "the same port on another switch is not this one",
+			loss:     loss,
+			raised:   []*alerts.Alert{lost("acc2", 10002), lost("acc1", 10002), down("acc1", "Te1/0/2")},
+			rest:     []*alerts.Alert{lost("acc2", 10002)},
+			findings: nil,
+		},
+		{
+			name:     "an interface whose name extends the cut one",
+			loss:     loss,
+			raised:   []*alerts.Alert{lost("acc1", 10002), down("acc1", "Te1/0/20")},
+			rest:     []*alerts.Alert{down("acc1", "Te1/0/20")},
+			findings: []string{"alerts: no iface.down for acc1 Te1/0/2, which NIAC cut the power on"},
+		},
+		{
+			name: "evidence that does not decode names no port",
+			loss: loss,
+			raised: []*alerts.Alert{
+				{Rule: alerts.RulePoEPowerLost, Source: "acc1", Metadata: "{"},
+				down("acc1", "Te1/0/2"),
+			},
+			rest:     []*alerts.Alert{{Rule: alerts.RulePoEPowerLost, Source: "acc1", Metadata: "{"}},
+			findings: []string{"alerts: no poe.power_lost for acc1 Te1/0/2, which NIAC cut the power on"},
+		},
+		{
+			name: "raised twice",
+			loss: loss,
+			raised: []*alerts.Alert{
+				lost("acc1", 10002), lost("acc1", 10002), down("acc1", "Te1/0/2"), down("acc1", "Te1/0/2"),
+			},
+			rest: []*alerts.Alert{},
+			findings: []string{
+				"alerts: 2 poe.power_lost alerts for acc1 Te1/0/2, want one",
+				"alerts: 2 iface.down alerts for acc1 Te1/0/2, want one",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rest, findings := poeAlertFindings(tt.loss, 10002, tt.raised)
+			if !slices.EqualFunc(rest, tt.rest, func(a, b *alerts.Alert) bool {
+				return a.Rule == b.Rule && a.Source == b.Source && a.Title == b.Title
+			}) {
+				t.Errorf("rest = %v, want %v", alertTitles(rest), alertTitles(tt.rest))
+			}
+			if !slices.Equal(findings, tt.findings) {
+				t.Errorf("findings = %q, want %q", findings, tt.findings)
+			}
+		})
+	}
+}
+
+func alertTitles(raised []*alerts.Alert) []string {
+	titles := make([]string, 0, len(raised))
+	for _, alert := range raised {
+		titles = append(titles, alert.Rule+": "+alert.Title)
+	}
+	return titles
+}
+
+func TestPoEClearFindings(t *testing.T) {
+	t.Parallel()
+	loss := packPoELoss{Device: "acc1", Interface: "Te1/0/2", Powered: "ap2", Seconds: 45}
+	delivering := []poe.Port{
+		{Group: 1, Port: 10001, AdminEnabled: true, DetectionStatus: poe.DetectionDeliveringPower},
+		{Group: 1, Port: 10002, AdminEnabled: true, DetectionStatus: poe.DetectionDeliveringPower},
+	}
+	tests := []struct {
+		name   string
+		ports  []poe.Port
+		raised []*alerts.Alert
+		want   []string
+	}{
+		{name: "power back and nothing raised", ports: delivering},
+		{
+			name:  "the port still faulted",
+			ports: []poe.Port{{Group: 1, Port: 10002, AdminEnabled: true, DetectionStatus: poe.DetectionFault}},
+			want: []string{
+				"clear: acc1 Te1/0/2 reads detection status 4 once NIAC restored power, want deliveringPower(3)",
+			},
+		},
+		{
+			name:  "the switch no longer serves the port",
+			ports: delivering[:1],
+			want:  []string{"clear: acc1 serves no PSE row for port 10002 once NIAC restored power"},
+		},
+		{
+			name:  "the loss reported again",
+			ports: delivering,
+			raised: []*alerts.Alert{{
+				Rule: alerts.RulePoEPowerLost, Source: "acc1", Title: "PoE power lost on acc1 port 1/10002",
+			}},
+			want: []string{
+				`clear: poe.power_lost on acc1 ("PoE power lost on acc1 port 1/10002") after NIAC restored power`,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := poeClearFindings(loss, 10002, tt.ports, tt.raised); !slices.Equal(got, tt.want) {
+				t.Errorf("findings = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPromiseWithout(t *testing.T) {
+	t.Parallel()
+	baseline := []packResult{
+		{Collector: "if_table", Agent: "acc1", Rows: 52},
+		{Collector: "if_table", Agent: "ap2", Rows: 3},
+		{Collector: "sys_info", Agent: "ap2", Rows: 1},
+		{Collector: "if_table", Agent: "ap3", Err: errors.New("timeout")},
+	}
+	promise := packObservation{Devices: 3, Rows: 58}
+	if got := promiseWithout(promise, baseline, "if_table", "ap2"); got != (packObservation{Devices: 2, Rows: 55}) {
+		t.Errorf("without ap2 = %+v, want 2 devices, 55 rows", got)
+	}
+	if got := promiseWithout(promise, baseline, "if_table", "ap3"); got != promise {
+		t.Errorf("without ap3, which served nothing = %+v, want the promise unchanged", got)
+	}
+}
+
+func TestPoERecorderKeepsPortsAndIndexes(t *testing.T) {
+	t.Parallel()
+	log := &observationLog{}
+	recorder := newPoERecorder(sink.New(log, slog.New(slog.DiscardHandler), nil))
+	ctx := context.Background()
+	if err := recorder.PublishIfTable(ctx, iftable.Observation{TargetID: "acc1", Rows: []iftable.Row{
+		{IfIndex: 10001, IfName: "Te1/0/1"}, {IfIndex: 10002, IfName: "Te1/0/2"},
+	}}); err != nil {
+		t.Fatalf("PublishIfTable: %v", err)
+	}
+	ports := []poe.Port{{Group: 1, Port: 10002, DetectionStatus: poe.DetectionFault}}
+	if err := recorder.PublishPoE(ctx, poe.Observation{TargetID: "acc1", Ports: ports}); err != nil {
+		t.Fatalf("PublishPoE: %v", err)
+	}
+	if index, ok := recorder.portOf("acc1", "Te1/0/2"); !ok || index != 10002 {
+		t.Errorf("portOf(acc1, Te1/0/2) = %d, %v, want 10002", index, ok)
+	}
+	if _, ok := recorder.portOf("acc1", "Te1/0/9"); ok {
+		t.Error("portOf found an interface acc1 does not have")
+	}
+	if got := recorder.portsOf("acc1"); !slices.Equal(got, ports) {
+		t.Errorf("portsOf(acc1) = %+v, want %+v", got, ports)
+	}
+	if !slices.Equal(log.kinds, []string{sink.KindIfTable, sink.KindPoE}) {
+		t.Errorf("handed on %v, want if_table then poe", log.kinds)
 	}
 }

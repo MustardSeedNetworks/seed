@@ -49,6 +49,8 @@ func (p *ObservationPipeline) primeOne(kind string, obs *observation.SNMPObserva
 		p.primeRouting(obs)
 	case "ip_sla":
 		p.primeIPSLA(obs)
+	case "poe":
+		p.primePoE(obs)
 	}
 }
 
