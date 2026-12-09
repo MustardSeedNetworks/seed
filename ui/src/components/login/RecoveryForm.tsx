@@ -187,9 +187,9 @@ export function RecoveryForm({
               spacing.margin.bottom.section,
             )}
           >
-            <h3 className={cn('heading-4', spacing.margin.bottom.inline)}>
+            <h2 className={cn('heading-4', spacing.margin.bottom.inline)}>
               {t('recovery.instructions.title')}
-            </h3>
+            </h2>
             <ol className="body-small text-text-secondary stack-xs list-decimal list-inside">
               {instructions.steps.map((step) => (
                 <li key={step}>{step}</li>
