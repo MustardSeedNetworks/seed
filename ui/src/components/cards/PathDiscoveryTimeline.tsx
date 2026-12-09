@@ -12,6 +12,7 @@ import type { TFunction } from 'i18next';
 import type React from 'react';
 import { cn, icon as iconTokens, radius } from '../../styles/theme';
 import type { L2Hop, PathResponse, PortInfo, TracerouteHop } from '../../types';
+import type { HopRoute } from '../../types/generated/path-response';
 import { ChevronDown, ChevronUp, Globe, HardDrive, Network, Router } from '../ui/Icons';
 import { formatRtt, getRttBarColor, getSourceColor } from './pathDiscoveryHelpers';
 
@@ -172,9 +173,48 @@ interface L3HopProps {
 }
 
 function L3TimelineHop({ hop, maxRtt, t }: L3HopProps): React.ReactElement {
+  return (
+    <div data-testid={`l3-hop-${hop.ttl}`} className="stack-2xs">
+      <L3HopLine hop={hop} maxRtt={maxRtt} t={t} />
+      {hop.route ? <HopRouteLine route={hop.route} t={t} /> : null}
+    </div>
+  );
+}
+
+/**
+ * The route this hop's own forwarding table holds toward the target, read
+ * over SNMP (D-SEED-11): which prefix it matched, where it sends the packet
+ * next and out of which interface. It is what to compare when a trace leaves
+ * the path you expected: the router whose route points the wrong way is the
+ * one to fix.
+ */
+function HopRouteLine({ route, t }: { route: HopRoute; t: Translate }): React.ReactElement {
+  const prefix = `${route.destination}/${route.prefix}`;
+  return (
+    <div
+      data-testid="l3-hop-route"
+      className="flex flex-wrap items-baseline gap-compact pl-12 caption text-text-secondary"
+    >
+      <span className="font-mono break-all">
+        {route.nextHop
+          ? t('pathDiscovery.routeVia', { prefix, nextHop: route.nextHop })
+          : t('pathDiscovery.routeConnected', { prefix })}
+      </span>
+      {route.interface ? (
+        <span className="font-mono">{t('pathDiscovery.routeOut', { iface: route.interface })}</span>
+      ) : null}
+      {route.protocol ? <span className="uppercase text-text-muted">{route.protocol}</span> : null}
+      {route.tableTruncated ? (
+        <span className="text-status-warning-strong">{t('pathDiscovery.routeTruncated')}</span>
+      ) : null}
+    </div>
+  );
+}
+
+function L3HopLine({ hop, maxRtt, t }: L3HopProps): React.ReactElement {
   const isTimeout = hop.state === 'timeout';
   return (
-    <div data-testid={`l3-hop-${hop.ttl}`} className="flex items-center gap-compact">
+    <div className="flex items-center gap-compact">
       <span className={cn('px-1 caption font-semibold', radius.sm, LAYER_CHIP.l3)}>L3</span>
       <Router className={cn(iconTokens.size.sm, 'text-text-muted shrink-0')} />
       <span className="w-6 caption font-mono text-text-muted">{hop.ttl}</span>

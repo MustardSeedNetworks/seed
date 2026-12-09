@@ -2,6 +2,8 @@
  * Seed Type Definitions
  */
 
+import type { HopRoute } from './generated/path-response';
+
 export interface Thresholds {
   dhcp: {
     total: { warning: number; critical: number };
@@ -48,6 +50,8 @@ export interface TracerouteHop {
   hostname?: string;
   rtt: number; // nanoseconds
   state: 'reply' | 'timeout' | 'error';
+  /** The route the hop's own SNMP table holds toward the target (D-SEED-11). */
+  route?: HopRoute;
 }
 
 export interface TracerouteResult {
