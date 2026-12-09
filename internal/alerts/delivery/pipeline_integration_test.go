@@ -119,8 +119,8 @@ func TestInterfaceDownReachesAnExternalReceiver(t *testing.T) {
 
 	p, err := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
 		Observations: &staticObservations{rows: []*observation.SNMPObservation{
-			ifTableObservation(now().Add(-time.Minute), "t-1", 1), // up
-			ifTableObservation(now(), "t-1", 2),                   // down
+			ifTableObservation(now().Add(-time.Minute), "sw-1", 1), // up
+			ifTableObservation(now(), "sw-1", 2),                   // down
 		}},
 		Alerts:   delivery.WrapWriter(store, manager),
 		Settings: &memorySettings{values: map[string]string{}},

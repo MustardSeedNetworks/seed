@@ -25,15 +25,15 @@
 # the pack does not author, or that it authors and seed does not draw. Last,
 # NIAC takes one interface down (a behaviour timeline added to the pack, due
 # a minute after that poll should be done), every agent's interface table is
-# polled again, and seed's alert pipeline must raise exactly two alerts: that
-# interface going down, and a spanning-tree topology change NIAC signals in the
-# same phase on one other switch seed polls. In a pack with a powered access
-# port, NIAC also cuts the power on one for 45 seconds from the same moment:
-# seed must raise poe.power_lost for it (and iface.down, since the powered
-# device loses its link), then read the port delivering power again, and raise
-# nothing more, once NIAC restores it. Each of the pack's own findings whose
-# anomaly raises an alert must raise exactly one, through the anomaly-to-alert
-# bridge.
+# polled again, and seed's alert pipeline must raise exactly one alert: that
+# interface going down. In a pack with a powered access port, NIAC also cuts
+# the power on one for 45 seconds from the same moment: seed must raise
+# poe.power_lost for it (and iface.down, since the powered device loses its
+# link), then read the port delivering power again, and raise nothing more,
+# once NIAC restores it. Through the anomaly-to-alert bridge, the
+# spanning-tree topology change NIAC signals in the same phase on one other
+# switch seed polls, and each of the pack's own findings, must each raise
+# exactly one alert.
 #
 # After the packs, the device-fault leg (niac plan P2-4) runs NIAC's built-in
 # resource-pressure scenario the same way, its timeline replaced by two phases
@@ -41,11 +41,11 @@
 # its interface's mask and puts FCS errors and traffic on that interface; a
 # later one restarts it.
 # TestNIACResourceFaults polls both servers before, during and after that
-# phase: seed must raise storage.high and storage.critical for those faults and
+# phase: seed's alert pipeline must raise route.withdrawn for the mask and
 # nothing else, and read every value back at its baseline once the phase ends.
-# Through the anomaly-to-alert bridge, the CPU, FCS and utilization anomalies
-# must each raise one alert that resolves once the phase ends, and the restart
-# must raise its own.
+# Through the anomaly-to-alert bridge, the memory, disk, CPU, FCS and
+# utilization anomalies must each raise one alert that resolves once the phase
+# ends, and the restart must raise its own.
 #
 # Last, the probe-fault leg (scripts/snmp-acceptance-niac-probe.sh) checks
 # seed's DHCP, DNS, HTTP and gateway tests against NIAC's probe-type faults.

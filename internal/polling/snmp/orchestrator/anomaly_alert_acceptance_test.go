@@ -128,8 +128,6 @@ func logBridged(t *testing.T, label string, raised []*alerts.Alert) {
 }
 
 // alerting keeps the expected detections whose catalog entry raises an alert.
-// The others (high memory, high disk, a topology change) are reported by the
-// observation pipeline's own rules instead.
 func alerting(want []expectedDetection) []expectedDetection {
 	raises := map[string]bool{}
 	for _, d := range snmpanomaly.Defs() {

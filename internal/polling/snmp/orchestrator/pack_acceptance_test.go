@@ -273,29 +273,24 @@ type packSTPChange struct {
 // up and no longer is (internal/alerts/pipeline evaluateIfTable).
 const ifaceDownRule = "iface.down"
 
-// alertFindings compares what seed's alert pipeline raised with the faults
-// NIAC injected: the interface going down, and the topology change on one
-// bridge. Each must raise exactly one alert, and nothing else in the pack
-// changed, so any other alert is invented.
-func alertFindings(fault packFault, change packSTPChange, raised []*alerts.Alert) []string {
+// alertFindings compares what seed's alert pipeline raised with the link fault
+// NIAC injected: the interface going down must raise exactly one alert, and
+// nothing else in the pack changed, so any other alert is invented. The
+// topology change NIAC signals in the same phase is an SNMP anomaly, whose
+// alert the anomaly bridge raises (openAlertFindings).
+func alertFindings(fault packFault, raised []*alerts.Alert) []string {
 	var findings []string
-	down, topology := 0, 0
+	down := 0
 	for _, alert := range raised {
-		switch {
-		case alert.Rule == ifaceDownRule && alert.Source == fault.Device &&
-			strings.Contains(alert.Title, " "+fault.Interface+" "):
+		if alert.Rule == ifaceDownRule && alert.Source == fault.Device &&
+			strings.Contains(alert.Title, " "+fault.Interface+" ") {
 			down++
-		case alert.Rule == alerts.RuleSTPTopologyChange && alert.Source == change.Device:
-			topology++
-		default:
-			findings = append(findings, fmt.Sprintf("alerts: %s on %s (%q), which the faults do not explain",
-				alert.Rule, alert.Source, alert.Title))
+			continue
 		}
+		findings = append(findings, fmt.Sprintf("alerts: %s on %s (%q), which the faults do not explain",
+			alert.Rule, alert.Source, alert.Title))
 	}
-	findings = append(findings, countFinding(down, ifaceDownRule, fault.Device+" "+fault.Interface, "took down")...)
-	findings = append(findings, countFinding(topology, alerts.RuleSTPTopologyChange, change.Device,
-		"signalled a topology change on")...)
-	return findings
+	return append(findings, countFinding(down, ifaceDownRule, fault.Device+" "+fault.Interface, "took down")...)
 }
 
 // countFinding reports a rule raised other than once for one injected fault.
@@ -364,40 +359,26 @@ func unexplainedAlerts(raised []*alerts.Alert) []string {
 }
 
 // resourceAlertFindings compares what seed's alert pipeline raised while the
-// faults were active with the faults: memory_percent fills the RAM row past
-// storage.high, worded as memory, and disk_percent the disk row past
-// storage.critical, worded as a filesystem (seed#4039), and bad_mask widens
-// the interface's prefix, which withdraws its connected route. Seed has no
-// alert rule for cpu_percent, so it must raise nothing for it; any alert the
-// faults do not explain is a finding, the healthy control's included.
+// faults were active with the faults: bad_mask widens the interface's prefix,
+// which withdraws its connected route. The memory, disk, CPU, FCS and
+// utilization faults are SNMP anomalies, whose alerts the anomaly bridge
+// raises (bridgedAlertFindings), so the pipeline must raise nothing for them;
+// any alert the faults do not explain is a finding, the healthy control's
+// included.
 func resourceAlertFindings(targets resourceTargets, raised []*alerts.Alert) []string {
 	var findings []string
-	memory, disk, mask := 0, 0, 0
+	mask := 0
 	for _, alert := range raised {
-		switch {
-		case alert.Source != targets.Device:
-			// The healthy control, or an agent NIAC did not fault.
-		case alert.Rule == alerts.RuleStorageHigh && storageRow(alert) == (storageEvidence{targets.MemoryIndex, true}):
-			memory++
-			continue
-		case alert.Rule == alerts.RuleStorageCritical && storageRow(alert) == (storageEvidence{targets.DiskIndex, false}):
-			disk++
-			continue
-		case alert.Rule == alerts.RuleRouteWithdrawn && withdraws(alert, targets.Prefix):
+		if alert.Source == targets.Device && alert.Rule == alerts.RuleRouteWithdrawn &&
+			withdraws(alert, targets.Prefix) {
 			mask++
 			continue
 		}
 		findings = append(findings, fmt.Sprintf("alerts: %s on %s (%q), which the faults do not explain",
 			alert.Rule, alert.Source, alert.Title))
 	}
-	row := func(index uint32) string { return fmt.Sprintf("%s hrStorage %d", targets.Device, index) }
-	findings = append(findings, countFinding(memory, alerts.RuleStorageHigh, row(targets.MemoryIndex),
-		"faulted with memory_percent")...)
-	findings = append(findings, countFinding(disk, alerts.RuleStorageCritical, row(targets.DiskIndex),
-		"faulted with disk_percent")...)
-	findings = append(findings, countFinding(mask, alerts.RuleRouteWithdrawn, targets.Device+" "+targets.Prefix,
+	return append(findings, countFinding(mask, alerts.RuleRouteWithdrawn, targets.Device+" "+targets.Prefix,
 		"faulted with bad_mask")...)
-	return findings
 }
 
 // withdraws reports whether a route.withdrawn alert lists prefix.
@@ -407,23 +388,6 @@ func withdraws(alert *alerts.Alert, prefix string) bool {
 		return false
 	}
 	return slices.ContainsFunc(evidence.Routes, func(r alerts.RouteWithdrawal) bool { return r.Prefix == prefix })
-}
-
-// storageEvidence is the hrStorage row a storage alert names, and whether it
-// says the row is memory.
-type storageEvidence struct {
-	index  uint32
-	memory bool
-}
-
-// storageRow reads a storage alert's evidence; row 0, which no row has, when
-// it does not decode.
-func storageRow(alert *alerts.Alert) storageEvidence {
-	var evidence alerts.StorageEvidence
-	if json.Unmarshal([]byte(alert.Metadata), &evidence) != nil {
-		return storageEvidence{}
-	}
-	return storageEvidence{evidence.Index, evidence.Memory}
 }
 
 // hostSnapshot is what seed's host_resources and routing collectors read
