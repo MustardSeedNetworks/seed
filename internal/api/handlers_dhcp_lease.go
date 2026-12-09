@@ -33,7 +33,8 @@ type DHCPLeaseResponse struct {
 	// LeaseTimeSec is the lease duration in seconds.
 	LeaseTimeSec int `json:"leaseTimeSec,omitempty"`
 	// ResponseMs is how long reading the lease took on this host, not a DHCP
-	// server's response time.
+	// server's response time. On Linux with no lease on file it covers the
+	// one-shot DHCP client's whole run.
 	ResponseMs float64   `json:"responseTimeMs"`
 	Error      string    `json:"error,omitempty"`
 	TestedAt   time.Time `json:"testedAt"`
@@ -61,8 +62,9 @@ func newDHCPLeaseResponse(r *dhcp.TestResult) DHCPLeaseResponse {
 //
 // This inspects existing state rather than exercising the server: macOS reads
 // the lease configd holds in its dynamic store and Linux parses the lease file.
-// Neither sends a DISCOVER, so the response deliberately makes no claim about
-// how quickly a DHCP server answers — see DHCPLeaseResponse.ResponseMs.
+// Only a Linux interface with no lease on file gets a one-shot DHCP exchange
+// (as root), and even then the response makes no claim about how quickly a
+// DHCP server answers — see DHCPLeaseResponse.ResponseMs.
 //
 // What it does answer is the question a technician asks on a site visit: what
 // did DHCP actually give this interface, and is any of it missing. A lease with

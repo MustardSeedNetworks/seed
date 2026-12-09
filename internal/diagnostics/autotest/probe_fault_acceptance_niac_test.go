@@ -71,7 +71,8 @@ type poller func(ctx context.Context) map[string]checkReading
 
 // TestNIACProbeDHCPFault is seed's consumer check for NIAC's dhcp_no_offer
 // fault. Seed's DHCP checks on Linux read the lease the host's DHCP client
-// holds; they send no DISCOVER of their own. So this test plays the host's
+// holds; only the lease test, finding none, runs a one-shot exchange of its
+// own. So this test plays the host's
 // client the way ifupdown runs it, writing the lease where seed reads it, and
 // acquires afresh before every poll, as a probe plugged into the port would.
 // With no offer there is no lease: the AutoTest DHCP stage must fail with

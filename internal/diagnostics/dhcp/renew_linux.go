@@ -51,9 +51,14 @@ func renewCommands() []renewCommand {
 			args:      func(iface string) []string { return []string{"-n", iface} },
 		},
 		{
+			// -lf names the lease file seed reads (dhclientLeaseTemplate);
+			// left to its default, dhclient renews into a file CurrentLease
+			// never opens, and the renewed lease is invisible to seed.
 			name:      "dhclient",
 			available: func() bool { return true },
-			args:      func(iface string) []string { return []string{"-v", iface} },
+			args: func(iface string) []string {
+				return []string{"-v", "-lf", strings.ReplaceAll(dhclientLeaseTemplate, "%s", iface), iface}
+			},
 		},
 	}
 }
