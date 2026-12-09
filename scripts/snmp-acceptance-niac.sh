@@ -173,10 +173,14 @@ go test -c -tags niacacceptance -o "$run_dir/acceptance.test" ./internal/polling
 
 # Packs are generated, not shipped as files, so ask NIAC for them the way its
 # UI does. HOME and NIAC_CONFIGS_DIR point into the run directory so the
-# throwaway daemon cannot touch this user's library.
+# throwaway daemon cannot touch this user's library. NIAC has no
+# unauthenticated API (design B), so the daemon gets a one-run API token, which
+# curl reads from a header file rather than its command line.
 generator_port=$(free_port)
 generator_url="https://127.0.0.1:$generator_port"
-setsid env HOME="$run_dir" NIAC_CONFIGS_DIR="$run_dir/niac-configs" \
+generator_token=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+(umask 077 && printf 'Authorization: Bearer %s\n' "$generator_token" >"$run_dir/generator.auth")
+setsid env HOME="$run_dir" NIAC_CONFIGS_DIR="$run_dir/niac-configs" NIAC_API_TOKEN="$generator_token" \
   "$niac_bin" daemon --storage disabled --listen "127.0.0.1:$generator_port" \
   --cert-dir "$run_dir/generator-certs" >"$run_dir/generator.log" 2>&1 &
 generator_pid=$!
@@ -189,8 +193,9 @@ until curl -skf "$generator_url/__version" >/dev/null 2>&1; do
   fi
   sleep 0.25
 done
-curl -skf "$generator_url/api/v1/scenario/packs" >"$run_dir/packs.json"
-csrf=$(curl -skf -c "$run_dir/cookies" -b "$run_dir/cookies" "$generator_url/api/v1/csrf-token" |
+curl -skf -H "@$run_dir/generator.auth" "$generator_url/api/v1/scenario/packs" >"$run_dir/packs.json"
+csrf=$(curl -skf -H "@$run_dir/generator.auth" -c "$run_dir/cookies" -b "$run_dir/cookies" \
+  "$generator_url/api/v1/csrf-token" |
   python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
 for pack in "$@"; do
   python3 - "$run_dir/packs.json" "$pack" "$run_dir/$pack.request.json" <<'EOF'
@@ -204,7 +209,7 @@ if not matches:
     sys.exit(f"NIAC ships no pack {wanted!r}; it has {sorted(p.get('id') for p in packs)}")
 json.dump(matches[0]["request"], open(request_path, "w", encoding="utf-8"))
 EOF
-  curl -skf -b "$run_dir/cookies" -X POST -H "X-CSRF-Token: $csrf" \
+  curl -skf -H "@$run_dir/generator.auth" -b "$run_dir/cookies" -X POST -H "X-CSRF-Token: $csrf" \
     -H 'Content-Type: application/json' --data "@$run_dir/$pack.request.json" \
     "$generator_url/api/v1/scenario/generate" >"$run_dir/$pack.generated.json"
 done
