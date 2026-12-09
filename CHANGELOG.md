@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.296.0](https://github.com/MustardSeedNetworks/seed/compare/v0.295.1...v0.296.0) (2026-12-09)
+
+
+### Features
+
+* **anomaly:** raise and auto-resolve an alert for each SNMP anomaly instance ([#4078](https://github.com/MustardSeedNetworks/seed/issues/4078)) ([4b0bdf5](https://github.com/MustardSeedNetworks/seed/commit/4b0bdf53581dd6dfe6a76c60b8b59ae33fd4ae17)), closes [#4077](https://github.com/MustardSeedNetworks/seed/issues/4077)
+
+
+### Bug Fixes
+
+* **dhcp:** read the Linux fallback lease once bound; renew into the lease seed reads ([#4092](https://github.com/MustardSeedNetworks/seed/issues/4092)) ([6ae864b](https://github.com/MustardSeedNetworks/seed/commit/6ae864bda3a5943a9d8c5b08eb3199b30bd90b96)), closes [#4090](https://github.com/MustardSeedNetworks/seed/issues/4090) [#4091](https://github.com/MustardSeedNetworks/seed/issues/4091)
+
+
+### Miscellaneous
+
+* **deps:** update frontend toolchain ([#4032](https://github.com/MustardSeedNetworks/seed/issues/4032)) ([95d9800](https://github.com/MustardSeedNetworks/seed/commit/95d9800da9df9d1d8b15f612ecc748e21d8c9c2e))
+
 ## [0.295.1](https://github.com/MustardSeedNetworks/seed/compare/v0.295.0...v0.295.1) (2026-12-09)
 
 
