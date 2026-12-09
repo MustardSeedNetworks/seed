@@ -59,7 +59,7 @@ func (s *Server) handleFlowIndicators(w http.ResponseWriter, r *http.Request) {
 		flowIndicatorsFailed(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, FlowIndicatorsResponse{Indicators: list.Entries()})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, FlowIndicatorsResponse{Indicators: list.Entries()})
 }
 
 func flowIndicatorsFailed(w http.ResponseWriter, r *http.Request, err error) {

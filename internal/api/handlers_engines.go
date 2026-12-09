@@ -23,6 +23,8 @@ package api
 import (
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -54,7 +56,7 @@ func (s *Server) handleEngines(w http.ResponseWriter, r *http.Request) {
 			Inflight:   st.Inflight,
 		})
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, EnginesResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, EnginesResponse{
 		Count:   len(out),
 		Engines: out,
 	})

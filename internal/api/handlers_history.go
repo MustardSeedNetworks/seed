@@ -99,7 +99,7 @@ func (s *Server) handleProbeHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, ProbeHistoryResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, ProbeHistoryResponse{
 		ProbeID: probeID,
 		Window:  windowResponse(window),
 		Points:  emptyIfNil(points),
@@ -130,7 +130,7 @@ func (s *Server) handleAnomalyHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, AnomalyHistoryResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, AnomalyHistoryResponse{
 		Window: windowResponse(window),
 		Days:   emptyIfNil(days),
 	})

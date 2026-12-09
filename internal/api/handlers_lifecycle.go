@@ -163,7 +163,7 @@ func (s *Server) handleLifecycleEoX(w http.ResponseWriter, r *http.Request) {
 		lifecycleFailed(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, LifecycleEoXResponse{Records: table.Records()})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, LifecycleEoXResponse{Records: table.Records()})
 }
 
 // handleLifecycleFeed serves /api/v1/lifecycle/feed: GET reads the feed
@@ -224,7 +224,7 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.Fetched = status.Fetched
 	}
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // initLifecycleFeed builds the feed settings and registers the refresher,
@@ -275,7 +275,7 @@ func (s *Server) handleLifecycleDevices(w http.ResponseWriter, r *http.Request) 
 	if s.deviceDiscovery() != nil {
 		devices = s.deviceDiscovery().GetDevices()
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, LifecycleDevicesResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, LifecycleDevicesResponse{
 		Records: table.Len(),
 		Devices: lifecycleDevices(table, devices, time.Now()),
 	})

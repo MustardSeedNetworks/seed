@@ -90,7 +90,7 @@ func (s *Server) handleSSOProviders(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
 	providers := s.oauthManager().ListProviders()
-	sendJSONResponse(w, logger, http.StatusOK, SSOProvidersResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, SSOProvidersResponse{
 		Providers: providers,
 	})
 }

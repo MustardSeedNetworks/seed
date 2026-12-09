@@ -42,7 +42,7 @@ type RecoveryCompleteResponse struct {
 func (s *Server) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if s.recovery == nil {
-		sendJSONResponse(w, logger, http.StatusOK, RecoveryStatusResponse{Active: false})
+		apierr.WriteJSON(w, r, logger, http.StatusOK, RecoveryStatusResponse{Active: false})
 		return
 	}
 	window, active := pollRecovery(s.recovery)
@@ -51,7 +51,7 @@ func (s *Server) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 		resp.RemainingTime = int(time.Until(window.ExpiresAt).Seconds())
 		resp.Instructions = "Enter the recovery token from " + window.Path
 	}
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // handleRecoveryComplete resets the admin password with a recovery token. The
@@ -115,7 +115,7 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 		"client_ip", clientIP, "username", username,
 		"event", "password_change", "result", "accepted", "source", "recovery")
 
-	sendJSONResponse(w, logger, http.StatusOK, RecoveryCompleteResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, RecoveryCompleteResponse{
 		Success: true,
 		Message: "Password has been reset. Two-factor sign-in and passkeys were removed; " +
 			"enrol them again after signing in. All existing sessions have been signed out.",
@@ -212,7 +212,7 @@ func (s *Server) handleRecoveryInstructions(w http.ResponseWriter, r *http.Reque
 	trigger := s.recovery.TriggerPath()
 	token := recoveryTokenPath(s.recovery)
 	expiry := recovery.DefaultTTL.String()
-	sendJSONResponse(w, logger, http.StatusOK, RecoveryInstructionsResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, RecoveryInstructionsResponse{
 		TriggerFile: trigger,
 		TokenFile:   token,
 		ExpiryTime:  expiry,

@@ -117,7 +117,7 @@ func (s *Server) listAlertRules(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, internalErrMsg(r, err, "Alert rules could not be listed"))
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, AlertRuleListResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, AlertRuleListResponse{
 		Count: len(ruleList),
 		Rules: encodeAlertRules(ruleList),
 	})
@@ -146,7 +146,7 @@ func (s *Server) getAlertRule(w http.ResponseWriter, r *http.Request, id int64) 
 		writeErr(w, r, internalErrMsg(r, err, "The alert rule could not be loaded"))
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, encodeAlertRule(rule))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, encodeAlertRule(rule))
 }
 
 func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +189,7 @@ func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Location", alertRulesPath+"/"+strconv.FormatInt(rule.ID, 10))
-	sendJSONResponse(w, logger, http.StatusOK, encodeAlertRule(rule))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, encodeAlertRule(rule))
 }
 
 func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request, id int64) {
@@ -245,7 +245,7 @@ func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request, id int6
 		writeErr(w, r, internalErrMsg(r, updateErr, "The alert rule could not be updated"))
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, encodeAlertRule(rule))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, encodeAlertRule(rule))
 }
 
 func (s *Server) deleteAlertRule(w http.ResponseWriter, r *http.Request, id int64) {

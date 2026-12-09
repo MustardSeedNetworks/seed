@@ -71,7 +71,7 @@ func (s *Server) handleDriverStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, DriverStatsResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, DriverStatsResponse{
 		Interface: iface.Name,
 		Counters:  netif.Curate(raw),
 		Total:     len(raw),

@@ -156,7 +156,7 @@ func (s *Server) handleEngineDiscovery(w http.ResponseWriter, r *http.Request) {
 		writeEngineError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, engineResponse(snap))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, engineResponse(snap))
 }
 
 // maxEngineCustomPorts bounds an engine-scan custom port list so a single
@@ -314,7 +314,7 @@ func (s *Server) handleEngineScan(w http.ResponseWriter, r *http.Request) {
 		writeEngineScanError(w, r, "scan", err)
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, engineResponse(snap))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, engineResponse(snap))
 }
 
 // scanType indicates the type of scan to perform.
@@ -353,7 +353,7 @@ func (s *Server) executeScan(w http.ResponseWriter, r *http.Request, st scanType
 		writeEngineScanError(w, r, scanName, err)
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, engineResponse(snap))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, engineResponse(snap))
 }
 
 // handleEngineQuickScan triggers a quick discovery scan.
@@ -398,7 +398,7 @@ func (s *Server) handleEngineStats(w http.ResponseWriter, r *http.Request) {
 		writeEngineError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, stats)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, stats)
 }
 
 // handleEngineCapabilities returns discovery engine capabilities.
@@ -415,7 +415,7 @@ func (s *Server) handleEngineCapabilities(w http.ResponseWriter, r *http.Request
 		writeEngineError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, caps)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, caps)
 }
 
 // handleEngineDevice returns a specific device by MAC address.
@@ -440,7 +440,7 @@ func (s *Server) handleEngineDevice(w http.ResponseWriter, r *http.Request) {
 		writeEngineError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logger, http.StatusOK, device)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, device)
 }
 
 // handleEngineEvents streams discovery engine events via SSE.

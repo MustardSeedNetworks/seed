@@ -126,7 +126,7 @@ func (s *Server) handleDeviceImages(w http.ResponseWriter, r *http.Request) {
 		writeDeviceImageError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusCreated, img)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusCreated, img)
 }
 
 func (s *Server) listDeviceImages(w http.ResponseWriter, r *http.Request) {
@@ -142,7 +142,7 @@ func (s *Server) listDeviceImages(w http.ResponseWriter, r *http.Request) {
 		writeDeviceImageError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
 		jsonKeyCount: len(list),
 		"images":     list,
 	})

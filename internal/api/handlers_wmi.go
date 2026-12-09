@@ -178,7 +178,7 @@ func (s *Server) handleWMITargets(w http.ResponseWriter, r *http.Request) {
 	for _, t := range list {
 		out = append(out, encodeWMITarget(t))
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK,
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
 		WMITargetListResponse{Count: len(out), Targets: out})
 }
 
@@ -210,7 +210,7 @@ func (s *Server) handleWMITargetByID(w http.ResponseWriter, r *http.Request) {
 			writeWMIError(w, r, err)
 			return
 		}
-		sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, encodeWMITarget(t))
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, encodeWMITarget(t))
 	}
 }
 
@@ -242,7 +242,7 @@ func (s *Server) saveWMITarget(w http.ResponseWriter, r *http.Request, clientID,
 		status = http.StatusCreated
 		w.Header().Set("Location", wmiTargetsPath+"/"+t.ID)
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), status, encodeWMITarget(t))
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), status, encodeWMITarget(t))
 }
 
 func (s *Server) handleWMICertificate(w http.ResponseWriter, r *http.Request) {
@@ -298,7 +298,7 @@ func (s *Server) handleWMIInventory(w http.ResponseWriter, r *http.Request) {
 		writeWMIError(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, WMIInventoryResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, WMIInventoryResponse{
 		TargetID:    inv.TargetID,
 		CollectedAt: inv.CollectedAt.UTC().Format(time.RFC3339),
 		Inventory:   inv.Inventory,

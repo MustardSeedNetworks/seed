@@ -132,9 +132,9 @@ func (s *Server) handleWiFiSettings(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) getWiFiSettings(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) getWiFiSettings(w http.ResponseWriter, r *http.Request) {
 	res := s.wifiManagement.Settings()
-	sendJSONResponse(w, nil, http.StatusOK, WiFiSettingsResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, WiFiSettingsResponse{
 		Interface:     res.Interface,
 		AvailableWiFi: res.AvailableWiFi,
 		IsWireless:    res.IsWireless,
@@ -157,7 +157,7 @@ func (s *Server) updateWiFiSettings(
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,
 		Message: "WiFi settings updated",
 	})
@@ -188,11 +188,17 @@ func (s *Server) handleWiFi(w http.ResponseWriter, r *http.Request) {
 	if !s.wifiManager().IsWireless() {
 		resp := wiFiStateResponse(wlanIface, wifi.Observation{Status: wifi.StatusNotAssociated})
 		resp.Wireless = false
-		sendJSONResponse(w, nil, http.StatusOK, resp)
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 		return
 	}
 
-	sendJSONResponse(w, nil, http.StatusOK, wiFiStateResponse(wlanIface, s.wifiManager().Observe()))
+	apierr.WriteJSON(
+		w,
+		r,
+		logging.FromContext(r.Context()),
+		http.StatusOK,
+		wiFiStateResponse(wlanIface, s.wifiManager().Observe()),
+	)
 }
 
 // ============================================================================
@@ -208,7 +214,7 @@ func (s *Server) handleWiFiScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := s.wifiManagement.Scan(iface)
-	sendJSONResponse(w, nil, http.StatusOK, WiFiScanResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, WiFiScanResponse{
 		Interface:   res.Interface,
 		Available:   res.Available,
 		Networks:    res.Networks,
@@ -255,7 +261,7 @@ func (s *Server) handleWiFiStatus(w http.ResponseWriter, r *http.Request) {
 	if adapters == nil {
 		adapters = []string{}
 	}
-	sendJSONResponse(w, nil, http.StatusOK, WiFiStatusResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, WiFiStatusResponse{
 		Status:            res.Status,
 		Message:           res.Message,
 		CurrentInterface:  res.CurrentInterface,
@@ -312,7 +318,7 @@ func (s *Server) handleWiFiConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, result)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, result)
 }
 
 // handleWiFiDisconnect handles WiFi disconnection requests. Thin handler
@@ -332,7 +338,7 @@ func (s *Server) handleWiFiDisconnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, result)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, result)
 }
 
 // handleWiFiSavedNetworks returns a list of saved WiFi networks.
@@ -340,14 +346,20 @@ func (s *Server) handleWiFiSavedNetworks(w http.ResponseWriter, r *http.Request)
 	logger := logging.FromContext(r.Context())
 
 	if s.wifiManager() == nil {
-		sendJSONResponse(w, nil, http.StatusOK, WiFiSavedNetworksResponse{Networks: []wifi.SavedNetwork{}})
+		apierr.WriteJSON(
+			w,
+			r,
+			logging.FromContext(r.Context()),
+			http.StatusOK,
+			WiFiSavedNetworksResponse{Networks: []wifi.SavedNetwork{}},
+		)
 		return
 	}
 
 	networks, err := s.wifiManager().GetSavedNetworks()
 	if err != nil {
 		logger.WarnContext(r.Context(), "Failed to get saved networks", "error", err)
-		sendJSONResponse(w, nil, http.StatusOK, WiFiSavedNetworksResponse{
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, WiFiSavedNetworksResponse{
 			Networks: []wifi.SavedNetwork{},
 			Error:    err.Error(),
 		})
@@ -357,7 +369,13 @@ func (s *Server) handleWiFiSavedNetworks(w http.ResponseWriter, r *http.Request)
 	if networks == nil {
 		networks = []wifi.SavedNetwork{}
 	}
-	sendJSONResponse(w, nil, http.StatusOK, WiFiSavedNetworksResponse{Networks: networks})
+	apierr.WriteJSON(
+		w,
+		r,
+		logging.FromContext(r.Context()),
+		http.StatusOK,
+		WiFiSavedNetworksResponse{Networks: networks},
+	)
 }
 
 // handleWiFiForgetNetwork handles requests to forget a saved WiFi network.
@@ -387,7 +405,7 @@ func (s *Server) handleWiFiForgetNetwork(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,
 		Message: "Network forgotten",
 	})
@@ -414,7 +432,7 @@ func (s *Server) handleWiFiChannelGraph(w http.ResponseWriter, r *http.Request) 
 		}
 		response.Data = wifi.GetChannelGraphData(res.Networks, connectedBSSID)
 	}
-	sendJSONResponse(w, nil, http.StatusOK, response)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, response)
 }
 
 // ============================================================================

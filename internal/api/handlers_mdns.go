@@ -54,7 +54,7 @@ func (s *Server) handleBonjourBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, result)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, result)
 }
 
 // bonjourWindow reads the optional window parameter. Absent is zero, meaning

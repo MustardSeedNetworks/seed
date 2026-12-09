@@ -214,7 +214,7 @@ func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 	logger.InfoContext(r.Context(), "TOTP setup initiated",
 		"event", "mfa_setup", "username", username, "result", "pending")
 
-	sendJSONResponse(w, logger, http.StatusOK, TOTPSetupResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, TOTPSetupResponse{
 		Secret:          setup.Secret,
 		ProvisioningURI: setup.ProvisioningURI,
 		QRCodePNGBase64: base64.StdEncoding.EncodeToString(setup.QRCodePNG),
@@ -293,7 +293,7 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 	logger.InfoContext(r.Context(), "TOTP enabled",
 		"event", "mfa_setup", "username", username, "result", mfaStatusEnabled)
 
-	sendJSONResponse(w, logger, http.StatusOK, MFAToggleResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, MFAToggleResponse{
 		Status:  mfaStatusEnabled,
 		Enabled: true,
 	})
@@ -384,7 +384,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	recordMFAAuditEvent(r, username, mfaFactorTOTP, mfaStatusDisabled)
 	logger.InfoContext(r.Context(), "TOTP disabled",
 		"event", "mfa_disable", "username", username, "result", mfaStatusDisabled)
-	sendJSONResponse(w, logger, http.StatusOK, MFAToggleResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, MFAToggleResponse{
 		Status:  mfaStatusDisabled,
 		Enabled: false,
 	})
@@ -484,7 +484,7 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, LoginResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
 		Token:   accessToken,
 		Expires: time.Now().Add(auth.AccessTokenDuration).Unix(),
 	})
@@ -519,7 +519,7 @@ func (s *Server) handleMFAStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, MFAStatusResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, MFAStatusResponse{
 		TOTPEnabled:       totpEnabled,
 		WebAuthnEnabled:   credCount > 0,
 		WebAuthnCredCount: credCount,

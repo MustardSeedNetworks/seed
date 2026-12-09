@@ -63,7 +63,7 @@ func (s *Server) handleDuplicateProfile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusCreated, profileToResponse(duplicate))
+	apierr.WriteJSON(w, r, logger, http.StatusCreated, profileToResponse(duplicate))
 }
 
 // handleImportProfiles imports profiles from JSON.
@@ -102,7 +102,7 @@ func (s *Server) handleImportProfiles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res := s.profiles.Import(r.Context(), items, req.Overwrite)
-	sendJSONResponse(w, logger, http.StatusOK, ProfileImportResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, ProfileImportResponse{
 		Created: res.Created,
 		Updated: res.Updated,
 		Skipped: res.Skipped,
@@ -142,5 +142,5 @@ func (s *Server) handleExportProfiles(w http.ResponseWriter, r *http.Request) {
 	w.Header().
 		Set("Content-Disposition", fmt.Sprintf("attachment; filename=seed-profiles-%s.json", time.Now().Format("2006-01-02")))
 
-	sendJSONResponse(w, logger, http.StatusOK, response)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, response)
 }

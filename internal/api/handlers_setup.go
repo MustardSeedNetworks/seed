@@ -62,7 +62,7 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // SetupCompleteRequest represents the setup completion request.
@@ -126,7 +126,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 
 	logger.InfoContext(r.Context(), "Initial setup completed - admin password set",
 		"client_ip", clientIP, "event", "password_change", "result", "accepted", "setup", true)
-	sendJSONResponse(w, logger, http.StatusOK, SetupCompleteResponse{Status: statusSuccess})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, SetupCompleteResponse{Status: statusSuccess})
 }
 
 // errSetupDone refuses a second claim: the install already has its admin.

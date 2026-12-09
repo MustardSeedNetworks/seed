@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
@@ -103,7 +105,7 @@ func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // DiscoveryOptionsResponse is GET /security/discovery/options.
@@ -125,7 +127,7 @@ func (s *Server) handleDiscoveryOptions(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) getDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	sendJSONResponse(w, logger, http.StatusOK, DiscoveryOptionsResponse{Options: s.discoveryService().GetOptions()})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, DiscoveryOptionsResponse{Options: s.discoveryService().GetOptions()})
 }
 
 func (s *Server) setDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
@@ -145,7 +147,7 @@ func (s *Server) setDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,
 		Message: "Discovery options updated",
 	})
@@ -177,7 +179,7 @@ func (s *Server) handleDiscoveryServiceStatus(w http.ResponseWriter, r *http.Req
 	logger := logging.FromContext(r.Context())
 
 	status := s.discoveryService().GetStatus()
-	sendJSONResponse(w, logger, http.StatusOK, DiscoveryServiceStatusResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, DiscoveryServiceStatusResponse{
 		Running:           status.Running,
 		Scanning:          status.Scanning,
 		DeviceCount:       status.DeviceCount,

@@ -178,7 +178,7 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 			return
 		case idemHit:
 			if j, ok := s.jobsRunner().Get(res.id); ok {
-				sendJSONResponse(w, logger, http.StatusOK, toJobResponse(j))
+				apierr.WriteJSON(w, r, logger, http.StatusOK, toJobResponse(j))
 				return
 			}
 			// Original job was retained-out; fall through and create afresh.
@@ -197,7 +197,7 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 
 	j, _ := s.jobsRunner().Get(id)
 	w.Header().Set("Location", jobsPath+"/"+id)
-	sendJSONResponse(w, logger, http.StatusCreated, toJobResponse(j))
+	apierr.WriteJSON(w, r, logger, http.StatusCreated, toJobResponse(j))
 }
 
 // jobVisibleTo reports whether a job is the caller's to see or cancel: a job
@@ -233,7 +233,7 @@ func (s *Server) handleJobByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
-		sendJSONResponse(w, logger, http.StatusOK, toJobResponse(j))
+		apierr.WriteJSON(w, r, logger, http.StatusOK, toJobResponse(j))
 		return
 	}
 	if err := s.jobsRunner().Cancel(id); err != nil {
@@ -242,7 +242,7 @@ func (s *Server) handleJobByID(w http.ResponseWriter, r *http.Request) {
 	}
 	// Cancellation is asynchronous; return the current snapshot with 202.
 	j, _ = s.jobsRunner().Get(id)
-	sendJSONResponse(w, logger, http.StatusAccepted, toJobResponse(j))
+	apierr.WriteJSON(w, r, logger, http.StatusAccepted, toJobResponse(j))
 }
 
 // handleJobsEvents streams every job state change the caller may see (see
@@ -375,7 +375,7 @@ func (s *Server) submitClientJob(
 	audit(id)
 	j, _ := s.jobsRunner().Get(id)
 	w.Header().Set("Location", jobsPath+"/"+id)
-	sendJSONResponse(w, logger, http.StatusCreated, toJobResponse(j))
+	apierr.WriteJSON(w, r, logger, http.StatusCreated, toJobResponse(j))
 }
 
 // writeJobError maps a runner sentinel error to its response.

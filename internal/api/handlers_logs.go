@@ -149,7 +149,7 @@ func (s *Server) handleClientLogs(w http.ResponseWriter, r *http.Request) {
 		broadcaster.Write(logEntry)
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, ClientLogResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, ClientLogResponse{
 		Status:   "accepted",
 		Received: len(req.Entries),
 	})
@@ -200,7 +200,7 @@ func (s *Server) handleLogsQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, LogQueryResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, LogQueryResponse{
 		Logs:       toLogEntries(res.Entries),
 		TotalCount: res.TotalCount,
 		Offset:     params.Offset,
@@ -252,7 +252,7 @@ func (s *Server) handleLogsStats(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, stats)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, stats)
 }
 
 // handleLogsRecent returns the most recent log entries.
@@ -274,7 +274,7 @@ func (s *Server) handleLogsRecent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	logs := toLogEntries(broadcaster.GetRecentLogs(limit))
-	sendJSONResponse(w, logger, http.StatusOK, LogsRecentResponse{Logs: logs, Count: len(logs)})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, LogsRecentResponse{Logs: logs, Count: len(logs)})
 }
 
 // LogSubscription represents a client's log subscription preferences.

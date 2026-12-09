@@ -103,7 +103,7 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 	}
 
 	logger.InfoContext(r.Context(), "DHCP lease renewed", "interface", req.Interface)
-	sendJSONResponse(w, logger, http.StatusOK, RenewDHCPLeaseResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, RenewDHCPLeaseResponse{
 		Status:    statusSuccess,
 		Interface: req.Interface,
 	})

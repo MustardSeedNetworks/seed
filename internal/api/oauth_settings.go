@@ -64,7 +64,7 @@ func (s *Server) handleSSOSettings(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, SSOSettingsResponse{Providers: providers})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, SSOSettingsResponse{Providers: providers})
 }
 
 // SSOUpdateRequest represents the SSO provider update request.
@@ -148,5 +148,5 @@ func (s *Server) handleSSOUpdate(w http.ResponseWriter, r *http.Request) {
 		"event",
 		"config.sso.updated",
 	)
-	sendJSONResponse(w, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 }

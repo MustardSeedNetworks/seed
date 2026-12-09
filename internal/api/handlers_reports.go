@@ -112,7 +112,7 @@ func (s *Server) handleReports(w http.ResponseWriter, r *http.Request) {
 		resp.Reports = append(resp.Reports, toReportInfo(&reports[i]))
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // handleReportGenerate serves POST /api/v1/reports/generate.
@@ -184,7 +184,7 @@ func (s *Server) handleReportGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusAccepted, toReportInfo(report))
+	apierr.WriteJSON(w, r, logger, http.StatusAccepted, toReportInfo(report))
 }
 
 // reportGroup resolves the caller's device group into the scope a report
@@ -279,7 +279,7 @@ func (s *Server) getReport(
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, toReportInfo(report))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, toReportInfo(report))
 }
 
 func (s *Server) deleteReport(

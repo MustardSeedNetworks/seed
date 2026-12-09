@@ -69,7 +69,7 @@ func (s *Server) handleMyDashboard(w http.ResponseWriter, r *http.Request) {
 			s.sendDashboardError(w, r, err, t.T("errors.dashboard.saveFailed"))
 			return
 		}
-		sendJSONResponse(w, logger, http.StatusOK, DashboardLayout{Widgets: req.Widgets, Saved: true})
+		apierr.WriteJSON(w, r, logger, http.StatusOK, DashboardLayout{Widgets: req.Widgets, Saved: true})
 		return
 	}
 
@@ -81,7 +81,7 @@ func (s *Server) handleMyDashboard(w http.ResponseWriter, r *http.Request) {
 	if widgets == nil {
 		widgets = []string{}
 	}
-	sendJSONResponse(w, logger, http.StatusOK, DashboardLayout{Widgets: widgets, Saved: saved})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, DashboardLayout{Widgets: widgets, Saved: saved})
 }
 
 // sendDashboardError maps a layout-store error onto the response. A refused

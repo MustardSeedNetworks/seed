@@ -50,7 +50,7 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, DevicesResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, DevicesResponse{
 		Devices: s.deviceDiscovery().GetDevices(),
 		Status:  s.deviceScanStatus(),
 	})
@@ -73,8 +73,8 @@ func (s *Server) handleDevicesScan(w http.ResponseWriter, r *http.Request) {
 
 	// Check if scan is already in progress
 	if s.deviceDiscovery().IsScanning() {
-		sendJSONResponse(
-			w,
+		apierr.WriteJSON(
+			w, r,
 			logger,
 			http.StatusOK,
 			DeviceScanResponse{Message: "Scan already in progress", Scanning: true},
@@ -126,7 +126,7 @@ func (s *Server) handleDevicesScan(w http.ResponseWriter, r *http.Request) {
 		})
 	}(r.Context())
 
-	sendJSONResponse(w, logger, http.StatusOK, DeviceScanResponse{Message: "Scan started", Scanning: true})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, DeviceScanResponse{Message: "Scan started", Scanning: true})
 }
 
 // postScanVulnerabilityCheck runs vulnerability scans after device discovery if auto-scan is enabled.
@@ -210,7 +210,7 @@ func (s *Server) handleDevicesStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, s.deviceScanStatus())
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.deviceScanStatus())
 }
 
 // NetworkDiscoverySettingsResponse represents network discovery settings.
@@ -280,7 +280,7 @@ func (s *Server) handleDevicesSettings(w http.ResponseWriter, r *http.Request) {
 // config to the wire DTO (duration → ms).
 func (s *Server) getDevicesSettings(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	sendJSONResponse(w, logger, http.StatusOK, discoveryConfigToResponse(s.discoverySettings.Settings()))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, discoveryConfigToResponse(s.discoverySettings.Settings()))
 }
 
 // updateDevicesSettings persists the network-discovery settings. Thin transport:
@@ -310,7 +310,7 @@ func (s *Server) updateDevicesSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,
 		Message: "Network discovery settings updated",
 	})
@@ -406,12 +406,12 @@ func (s *Server) handlePublicIP(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		// Return cached result or fetch if cache expired (fixes #702 - passes context)
 		result := s.publicipChecker().GetPublicIP(r.Context())
-		sendJSONResponse(w, logger, http.StatusOK, (*PublicIPResponse)(result))
+		apierr.WriteJSON(w, r, logger, http.StatusOK, (*PublicIPResponse)(result))
 
 	case http.MethodPost:
 		// Force refresh (fixes #702 - passes context)
 		result := s.publicipChecker().Refresh(r.Context())
-		sendJSONResponse(w, logger, http.StatusOK, (*PublicIPResponse)(result))
+		apierr.WriteJSON(w, r, logger, http.StatusOK, (*PublicIPResponse)(result))
 
 	default:
 		writeMethodNotAllowed(w, r) // fixes #694, #699

@@ -171,7 +171,7 @@ func (s *Server) handleIperfInfo(w http.ResponseWriter, r *http.Request) {
 		resp.Version = iperfVersion
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // handleIperfClient runs an iperf3 client test.
@@ -216,7 +216,7 @@ func (s *Server) handleIperfClient(w http.ResponseWriter, r *http.Request) {
 		}
 	}(r.Context(), logger)
 
-	sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,
 		Message: "iperf3 test started. Poll " + APIVersionPrefix + "/telemetry/iperf/client/status for results.",
 	})
@@ -238,7 +238,7 @@ func (s *Server) handleIperfClientStatus(w http.ResponseWriter, r *http.Request)
 		resp.Last = &last
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // toIperfResultResponse maps an iperf.Result to the API wire shape. Shared by
@@ -310,7 +310,7 @@ func (s *Server) handleIperfServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, s.iperfManager().GetServerStatus())
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.iperfManager().GetServerStatus())
 }
 
 // handleIperfServerStatus returns the iperf3 server status.
@@ -318,7 +318,7 @@ func (s *Server) handleIperfServerStatus(w http.ResponseWriter, r *http.Request)
 	logger := logging.FromContext(r.Context())
 
 	status := s.iperfManager().GetServerStatus()
-	sendJSONResponse(w, logger, http.StatusOK, status)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, status)
 }
 
 // handleIperfSuggestions returns discovered devices that respond on the iperf port.
@@ -380,5 +380,5 @@ func (s *Server) handleIperfSuggestions(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, suggestions)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, suggestions)
 }

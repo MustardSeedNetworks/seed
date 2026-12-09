@@ -97,7 +97,7 @@ func (s *Server) handleSpeedtest(w http.ResponseWriter, r *http.Request) {
 		s.recordSpeedtest(ctx, res)
 	}(r.Context(), logger)
 
-	sendJSONResponse(w, logger, http.StatusOK, SpeedtestStartResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, SpeedtestStartResponse{
 		Status:  "started",
 		Message: "Speedtest started. Poll " + APIVersionPrefix + "/telemetry/speedtest/status for results.",
 	})
@@ -129,7 +129,7 @@ func (s *Server) handleSpeedtestStatus(w http.ResponseWriter, r *http.Request) {
 		resp.Last = &last
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // recordSpeedtest keeps a finished test for the reports' bandwidth figures.

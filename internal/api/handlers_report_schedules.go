@@ -108,7 +108,7 @@ func (s *Server) handleReportSchedules(w http.ResponseWriter, r *http.Request) {
 		}
 		logger.InfoContext(r.Context(), "report schedule created",
 			"event", "report.schedule.created", "schedule_id", sr.ID)
-		sendJSONResponse(w, logger, http.StatusCreated, toReportScheduleInfo(sr))
+		apierr.WriteJSON(w, r, logger, http.StatusCreated, toReportScheduleInfo(sr))
 		return
 	}
 
@@ -129,7 +129,7 @@ func (s *Server) handleReportSchedules(w http.ResponseWriter, r *http.Request) {
 	for i := range schedules {
 		resp.Schedules = append(resp.Schedules, toReportScheduleInfo(&schedules[i]))
 	}
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // handleReportScheduleByID serves GET, PUT and DELETE on
@@ -160,7 +160,7 @@ func (s *Server) handleReportScheduleByID(w http.ResponseWriter, r *http.Request
 			return
 		}
 		logger.InfoContext(r.Context(), "report schedule updated", "event", "report.schedule.updated")
-		sendJSONResponse(w, logger, http.StatusOK, toReportScheduleInfo(sr))
+		apierr.WriteJSON(w, r, logger, http.StatusOK, toReportScheduleInfo(sr))
 	case http.MethodDelete:
 		if err := sched.Delete(r.Context(), id); err != nil {
 			s.sendScheduleError(w, r, err)
@@ -174,7 +174,7 @@ func (s *Server) handleReportScheduleByID(w http.ResponseWriter, r *http.Request
 			s.sendScheduleError(w, r, err)
 			return
 		}
-		sendJSONResponse(w, logger, http.StatusOK, toReportScheduleInfo(sr))
+		apierr.WriteJSON(w, r, logger, http.StatusOK, toReportScheduleInfo(sr))
 	}
 }
 

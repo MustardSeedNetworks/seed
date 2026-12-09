@@ -153,7 +153,7 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 		}
 		rows = append(rows, row)
 	}
-	sendJSONResponse(w, logger, http.StatusOK, SNMPWalkResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, SNMPWalkResponse{
 		TargetID: target.ID, OID: root, Rows: rows, Truncated: truncated,
 	})
 }

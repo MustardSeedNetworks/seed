@@ -105,7 +105,7 @@ func (s *Server) handleFlowTopTalkers(w http.ResponseWriter, r *http.Request) {
 		flowReadFailed(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, FlowTalkersResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, FlowTalkersResponse{
 		Window:  windowResponse(q.window),
 		By:      q.read.By,
 		Talkers: emptyIfNil(talkers),
@@ -123,7 +123,7 @@ func (s *Server) handleFlowTopConversations(w http.ResponseWriter, r *http.Reque
 		flowReadFailed(w, r, err)
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, FlowConversationsResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, FlowConversationsResponse{
 		Window:        windowResponse(q.window),
 		By:            q.read.By,
 		Conversations: emptyIfNil(conversations),

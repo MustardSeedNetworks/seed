@@ -138,7 +138,7 @@ func (s *Server) handleIPAMSubnets(w http.ResponseWriter, r *http.Request) {
 			InUse:          addrStrings(usage.InUse),
 		})
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK,
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
 		IPAMSubnetsResponse{Subnets: subnets, Scopes: scopes})
 }
 
@@ -179,7 +179,7 @@ func (s *Server) handleIPAMScopes(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeErr(w, r, internalErr(r, err, "errors.settings.saveFailed"))
 	default:
-		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: successMsg,
 		})
 	}

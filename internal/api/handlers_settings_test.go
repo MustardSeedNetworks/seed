@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func TestHandleSettingsDefaultsGET(t *testing.T) {
 
 	// Verify content-type
 	contentType := w.Header().Get("Content-Type")
-	if contentType != "application/json" {
+	if !strings.HasPrefix(contentType, "application/json") {
 		t.Errorf("Expected Content-Type 'application/json', got %q", contentType)
 	}
 }

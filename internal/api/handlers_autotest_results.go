@@ -79,7 +79,7 @@ func (s *Server) handleAutotestResults(w http.ResponseWriter, r *http.Request) {
 	if results == nil {
 		results = []autotest.Report{}
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK,
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
 		AutotestResultListResponse{Count: len(results), Results: results})
 }
 
@@ -88,7 +88,7 @@ func (s *Server) handleAutotestResult(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, rep)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, rep)
 }
 
 func (s *Server) handleAutotestResultExport(w http.ResponseWriter, r *http.Request) {
@@ -134,7 +134,7 @@ func (s *Server) handleAutotestResultExport(w http.ResponseWriter, r *http.Reque
 	// operator text.
 	w.Header().Set("Content-Disposition", `attachment; filename="autotest-`+rep.ID+`.`+format+`"`)
 	if format == "json" {
-		sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, rep)
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, rep)
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
@@ -167,7 +167,7 @@ func (s *Server) handleAutotestResultImport(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	w.Header().Set("Location", autotestResultsPath+"/"+rep.ID)
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusCreated, rep)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusCreated, rep)
 }
 
 // autotestResult reads the record the path names, writing the error and

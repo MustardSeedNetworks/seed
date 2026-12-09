@@ -292,7 +292,7 @@ func (s *Server) handlePath(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, response)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, response)
 }
 
 // resolvePathDestination fails fast, as the operator's mistake it usually is,

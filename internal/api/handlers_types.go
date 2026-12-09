@@ -2,13 +2,8 @@ package api
 
 import (
 	"bufio"
-	"encoding/json"
 	"io"
-	"log/slog"
-	"net/http"
 	"os"
-
-	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // StatusMessageResponse is the body of an acknowledgement-only success: the
@@ -35,20 +30,6 @@ const (
 	// bytesPerKB is the number of bytes per kilobyte for buffer size calculations.
 	bytesPerKB = 1024
 )
-
-// sendJSONResponse is a helper to send JSON responses and handle encoding errors.
-// Used across all handler files (fixes #544 - shared utilities).
-func sendJSONResponse(w http.ResponseWriter, logger *slog.Logger, status int, data any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(data); err != nil {
-		if logger != nil {
-			logger.Error("Error encoding JSON response", "error", err)
-		} else {
-			logging.GetLogger().Error("Error encoding JSON response (no logger context)", "error", err)
-		}
-	}
-}
 
 // readLastLinesHardCap bounds the maxLines parameter accepted by
 // readLastLines so the initial slice allocation can never grow unbounded

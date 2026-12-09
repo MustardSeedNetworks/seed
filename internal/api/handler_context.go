@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -62,17 +64,17 @@ func (c *HandlerContext) DecodeJSON(v any, maxSize int64) error {
 // SendJSON sends a JSON response with the given status code.
 // Logs an error if encoding fails.
 func (c *HandlerContext) SendJSON(status int, v any) {
-	sendJSONResponse(c.W, c.Logger, status, v)
+	apierr.WriteJSON(c.W, c.R, c.Logger, status, v)
 }
 
 // SendOK sends a 200 OK JSON response.
 func (c *HandlerContext) SendOK(v any) {
-	sendJSONResponse(c.W, c.Logger, http.StatusOK, v)
+	apierr.WriteJSON(c.W, c.R, c.Logger, http.StatusOK, v)
 }
 
 // SendCreated sends a 201 Created JSON response.
 func (c *HandlerContext) SendCreated(v any) {
-	sendJSONResponse(c.W, c.Logger, http.StatusCreated, v)
+	apierr.WriteJSON(c.W, c.R, c.Logger, http.StatusCreated, v)
 }
 
 // SendNoContent sends a 204 No Content response.

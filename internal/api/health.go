@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/health/monitoring"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -44,7 +46,7 @@ func (s *Server) handleHealthCheckAnomalies(w http.ResponseWriter, r *http.Reque
 	if anomalies == nil {
 		anomalies = []anomaly.Anomaly{}
 	}
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK, ProbeAnomaliesResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, ProbeAnomaliesResponse{
 		Timestamp:   time.Now().UTC().Truncate(time.Second),
 		Anomalies:   anomalies,
 		ActiveCount: result.ActiveCount,

@@ -178,7 +178,7 @@ func (s *Server) handleUpdateProfileSettings(w http.ResponseWriter, r *http.Requ
 	}
 
 	w.Header().Set("ETag", profileETag(profile))
-	sendJSONResponse(w, logger, http.StatusOK, profileToResponse(profile))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, profileToResponse(profile))
 }
 
 // mergeProfileSettings replaces the "settings" key of a profile config,
@@ -242,7 +242,7 @@ func (s *Server) handleListProfiles(w http.ResponseWriter, r *http.Request) {
 		response.Profiles = append(response.Profiles, profileToResponse(p))
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, response)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, response)
 }
 
 // handleCreateProfile creates a new profile.
@@ -311,7 +311,7 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusCreated, profileToResponse(profile))
+	apierr.WriteJSON(w, r, logger, http.StatusCreated, profileToResponse(profile))
 }
 
 // handleGetProfile returns a single profile by ID.
@@ -329,7 +329,7 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request, id str
 	}
 
 	w.Header().Set("ETag", profileETag(profile))
-	sendJSONResponse(w, logger, http.StatusOK, profileToResponse(profile))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, profileToResponse(profile))
 }
 
 // handleUpdateProfile updates an existing profile.
@@ -377,7 +377,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, id 
 	}
 
 	w.Header().Set("ETag", profileETag(profile))
-	sendJSONResponse(w, logger, http.StatusOK, profileToResponse(profile))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, profileToResponse(profile))
 }
 
 // profileETag returns the strong ETag for a profile — its row_version, the
@@ -406,7 +406,7 @@ func (s *Server) handleDeleteProfile(w http.ResponseWriter, r *http.Request, id 
 	err := s.profiles.Delete(r.Context(), id)
 	switch {
 	case err == nil:
-		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 			Status:  "success",
 			Message: "Profile deleted successfully",
 		})
@@ -483,7 +483,7 @@ func (s *Server) handleActiveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("ETag", profileETag(profile))
-	sendJSONResponse(w, logger, http.StatusOK, profileToResponse(profile))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, profileToResponse(profile))
 }
 
 // handleSetActiveProfile sets the active profile and applies its settings.
@@ -542,7 +542,7 @@ func (s *Server) handleSetActiveProfile(w http.ResponseWriter, r *http.Request) 
 		},
 	})
 
-	sendJSONResponse(w, logger, http.StatusOK, ProfileSwitchResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, ProfileSwitchResponse{
 		Message: "Active profile updated",
 		Profile: profileToResponse(profile),
 	})

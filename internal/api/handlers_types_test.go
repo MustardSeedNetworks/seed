@@ -1,9 +1,6 @@
 package api_test
 
 import (
-	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,53 +8,6 @@ import (
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 )
-
-// TestSendJSONResponse tests the sendJSONResponse helper.
-func TestSendJSONResponse(t *testing.T) {
-	tests := []struct {
-		name     string
-		status   int
-		data     any
-		wantCode int
-	}{
-		{
-			name:     "success response",
-			status:   http.StatusOK,
-			data:     map[string]string{"status": "ok"},
-			wantCode: http.StatusOK,
-		},
-		{
-			name:     "created response",
-			status:   http.StatusCreated,
-			data:     map[string]int{"id": 123},
-			wantCode: http.StatusCreated,
-		},
-		{
-			name:     "array response",
-			status:   http.StatusOK,
-			data:     []string{"item1", "item2"},
-			wantCode: http.StatusOK,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			w := httptest.NewRecorder()
-			logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-
-			api.ExportSendJSONResponse(w, logger, tt.status, tt.data)
-
-			if w.Code != tt.wantCode {
-				t.Errorf("Expected status %d, got %d", tt.wantCode, w.Code)
-			}
-
-			contentType := w.Header().Get("Content-Type")
-			if contentType != "application/json" {
-				t.Errorf("Expected Content-Type 'application/json', got %q", contentType)
-			}
-		})
-	}
-}
 
 // TestReadLastLines tests reading the last N lines from a file.
 func TestReadLastLines(t *testing.T) {

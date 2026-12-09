@@ -85,7 +85,7 @@ func (s *Server) targetNetworkRoutes() []route.Route {
 
 // getDevicesSubnets lists the configured target networks. Thin transport.
 func (s *Server) getDevicesSubnets(w http.ResponseWriter, r *http.Request) {
-	sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK,
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
 		subnetResponses(s.discoverySettings.Subnets()))
 }
 
@@ -108,7 +108,7 @@ func subnetResponses(cfgSubnets []config.SubnetConfig) []SubnetResponse {
 // operator adds it (seed#3108).
 func (s *Server) handlePendingSubnets(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		sendJSONResponse(w, logging.FromContext(r.Context()), http.StatusOK,
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
 			subnetResponses(s.discoverySettings.Pending()))
 		return
 	}
@@ -215,7 +215,7 @@ func (s *Server) writeSubnetResult(
 	case err != nil:
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 	default:
-		sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: successMsg,
 		})
 	}

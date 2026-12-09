@@ -17,6 +17,8 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/probe"
@@ -266,7 +268,7 @@ func (s *Server) handleHealthChecks(w http.ResponseWriter, r *http.Request) {
 	for _, d := range dispatched {
 		mapRunResult(&resp, d.probe, d.result, thresholds, certs)
 	}
-	sendJSONResponse(w, logger, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // healthCheckProbes lists the operator's configured probes of the health-check

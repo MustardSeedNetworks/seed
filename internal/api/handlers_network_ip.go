@@ -169,7 +169,7 @@ func (s *Server) handleIPConfig(w http.ResponseWriter, r *http.Request) {
 	// Add DHCP timing if available
 	s.applyDHCPTiming(&resp)
 
-	sendJSONResponse(w, nil, http.StatusOK, resp)
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }
 
 // handleIPSettings handles GET/PUT for IP configuration settings.
@@ -188,9 +188,9 @@ func (s *Server) handleIPSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleIPSettingsGet returns the current IP configuration settings.
-func (s *Server) handleIPSettingsGet(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleIPSettingsGet(w http.ResponseWriter, r *http.Request) {
 	st := s.networkIP.Settings()
-	sendJSONResponse(w, nil, http.StatusOK, IPSettingsResponse{
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, IPSettingsResponse{
 		Mode:    st.Mode,
 		Address: st.Address,
 		Netmask: st.Netmask,
@@ -221,7 +221,7 @@ func (s *Server) handleIPSettingsPut(
 		return
 	}
 
-	sendJSONResponse(w, logger, http.StatusOK, StatusMessageResponse{
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,
 		Message: "IP configuration updated",
 	})
