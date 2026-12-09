@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -307,26 +308,29 @@ type packAgent struct {
 }
 
 // resourceTargets is what scripts/snmp-acceptance-niac.sh reads out of NIAC's
-// resource-pressure scenario: every SNMP agent, the one it faults, and that
-// agent's RAM and fixed-disk hrStorage rows. The faults are memory_percent,
-// disk_percent and cpu_percent in one phase, cleared together when it ends.
+// resource-pressure scenario: every SNMP agent, the one it faults, that
+// agent's RAM and fixed-disk hrStorage rows, and the connected route its
+// bad_mask fault replaces. The faults are memory_percent, disk_percent,
+// cpu_percent and bad_mask in one phase, cleared together when it ends.
 type resourceTargets struct {
 	Scenario    string      `json:"scenario"`
 	Agents      []packAgent `json:"agents"`
 	Device      string      `json:"device"`
 	MemoryIndex uint32      `json:"memoryIndex"`
 	DiskIndex   uint32      `json:"diskIndex"`
+	Prefix      string      `json:"prefix"`
 }
 
 // resourceAlertFindings compares what seed's alert pipeline raised while the
 // faults were active with the faults: memory_percent fills the RAM row past
 // storage.high, worded as memory, and disk_percent the disk row past
-// storage.critical, worded as a filesystem (seed#4039). Seed has no alert rule
-// for cpu_percent, so it must raise nothing for it; any alert the faults do
-// not explain is a finding, the healthy control's included.
+// storage.critical, worded as a filesystem (seed#4039), and bad_mask widens
+// the interface's prefix, which withdraws its connected route. Seed has no
+// alert rule for cpu_percent, so it must raise nothing for it; any alert the
+// faults do not explain is a finding, the healthy control's included.
 func resourceAlertFindings(targets resourceTargets, raised []*alerts.Alert) []string {
 	var findings []string
-	memory, disk := 0, 0
+	memory, disk, mask := 0, 0, 0
 	for _, alert := range raised {
 		switch {
 		case alert.Source != targets.Device:
@@ -337,6 +341,9 @@ func resourceAlertFindings(targets resourceTargets, raised []*alerts.Alert) []st
 		case alert.Rule == alerts.RuleStorageCritical && storageRow(alert) == (storageEvidence{targets.DiskIndex, false}):
 			disk++
 			continue
+		case alert.Rule == alerts.RuleRouteWithdrawn && withdraws(alert, targets.Prefix):
+			mask++
+			continue
 		}
 		findings = append(findings, fmt.Sprintf("alerts: %s on %s (%q), which the faults do not explain",
 			alert.Rule, alert.Source, alert.Title))
@@ -346,7 +353,18 @@ func resourceAlertFindings(targets resourceTargets, raised []*alerts.Alert) []st
 		"faulted with memory_percent")...)
 	findings = append(findings, countFinding(disk, alerts.RuleStorageCritical, row(targets.DiskIndex),
 		"faulted with disk_percent")...)
+	findings = append(findings, countFinding(mask, alerts.RuleRouteWithdrawn, targets.Device+" "+targets.Prefix,
+		"faulted with bad_mask")...)
 	return findings
+}
+
+// withdraws reports whether a route.withdrawn alert lists prefix.
+func withdraws(alert *alerts.Alert, prefix string) bool {
+	var evidence alerts.RouteWithdrawnEvidence
+	if json.Unmarshal([]byte(alert.Metadata), &evidence) != nil {
+		return false
+	}
+	return slices.ContainsFunc(evidence.Routes, func(r alerts.RouteWithdrawal) bool { return r.Prefix == prefix })
 }
 
 // storageEvidence is the hrStorage row a storage alert names, and whether it
@@ -366,19 +384,21 @@ func storageRow(alert *alerts.Alert) storageEvidence {
 	return storageEvidence{evidence.Index, evidence.Memory}
 }
 
-// hostSnapshot is what seed's host_resources collector read from one agent:
-// used bytes per hrStorage row and load per processor.
+// hostSnapshot is what seed's host_resources and routing collectors read
+// from one agent: used bytes per hrStorage row, load per processor, and the
+// prefixes in its routing table.
 type hostSnapshot struct {
-	Used map[uint32]uint64
-	Load map[uint32]int
+	Used     map[uint32]uint64
+	Load     map[uint32]int
+	Prefixes []string
 }
 
 func (s hostSnapshot) equal(o hostSnapshot) bool {
-	return maps.Equal(s.Used, o.Used) && maps.Equal(s.Load, o.Load)
+	return maps.Equal(s.Used, o.Used) && maps.Equal(s.Load, o.Load) && slices.Equal(s.Prefixes, o.Prefixes)
 }
 
 func (s hostSnapshot) String() string {
-	return fmt.Sprintf("used %v, load %v", s.Used, s.Load)
+	return fmt.Sprintf("used %v, load %v, routes %v", s.Used, s.Load, s.Prefixes)
 }
 
 // clearFindings compares what seed read from every agent once the faults
@@ -391,7 +411,7 @@ func clearFindings(baseline, cleared map[string]hostSnapshot) []string {
 		after, read := cleared[agent]
 		switch {
 		case !read:
-			findings = append(findings, "clear: no host_resources read from "+agent)
+			findings = append(findings, "clear: no host_resources or routing read from "+agent)
 		case !after.equal(baseline[agent]):
 			findings = append(findings, fmt.Sprintf("clear: %s reads %s once the faults cleared, baseline %s",
 				agent, after, baseline[agent]))
@@ -401,7 +421,7 @@ func clearFindings(baseline, cleared map[string]hostSnapshot) []string {
 }
 
 // hostRecorder is the Publisher for the device-fault leg: it keeps each
-// agent's latest host_resources reading as a hostSnapshot and hands every
+// agent's latest host_resources and routing readings as a hostSnapshot and hands every
 // observation on to the sink the alert pipeline reads.
 type hostRecorder struct {
 	orchestrator.Publisher
@@ -415,20 +435,45 @@ func newHostRecorder(next orchestrator.Publisher) *hostRecorder {
 }
 
 func (r *hostRecorder) PublishHostResources(ctx context.Context, obs hostresources.Observation) error {
-	snapshot := hostSnapshot{
-		Used: make(map[uint32]uint64, len(obs.Storage)),
-		Load: make(map[uint32]int, len(obs.Processors)),
-	}
+	used := make(map[uint32]uint64, len(obs.Storage))
 	for _, row := range obs.Storage {
-		snapshot.Used[row.Index] = row.UsedBytes
+		used[row.Index] = row.UsedBytes
 	}
+	load := make(map[uint32]int, len(obs.Processors))
 	for _, row := range obs.Processors {
-		snapshot.Load[row.Index] = row.LoadPct
+		load[row.Index] = row.LoadPct
 	}
 	r.mu.Lock()
+	snapshot := r.hosts[obs.TargetID]
+	snapshot.Used, snapshot.Load = used, load
 	r.hosts[obs.TargetID] = snapshot
 	r.mu.Unlock()
 	return r.Publisher.PublishHostResources(ctx, obs)
+}
+
+func (r *hostRecorder) PublishRouting(ctx context.Context, obs routing.Observation) error {
+	prefixes := make([]string, 0, len(obs.Routes))
+	for _, route := range obs.Routes {
+		prefixes = append(prefixes, routeCIDR(route.Destination, route.Mask))
+	}
+	slices.Sort(prefixes)
+	r.mu.Lock()
+	snapshot := r.hosts[obs.TargetID]
+	snapshot.Prefixes = slices.Compact(prefixes)
+	r.hosts[obs.TargetID] = snapshot
+	r.mu.Unlock()
+	return r.Publisher.PublishRouting(ctx, obs)
+}
+
+// routeCIDR renders a route the way seed's route alerts name it: CIDR, or
+// dest/mask when the mask is not contiguous.
+func routeCIDR(dest, mask string) string {
+	if m := net.ParseIP(mask).To4(); m != nil {
+		if ones, bits := net.IPMask(m).Size(); bits != 0 {
+			return fmt.Sprintf("%s/%d", dest, ones)
+		}
+	}
+	return dest + "/" + mask
 }
 
 // take returns every agent's snapshot since the last take and starts afresh,

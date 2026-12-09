@@ -8,6 +8,7 @@ package orchestrator_test
 import (
 	"log/slog"
 	"os"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -21,13 +22,13 @@ import (
 // TestNIACResourceFaults is seed's consumer check for NIAC's device faults
 // (niac plan P2-4): NIAC's resource-pressure scenario, its two servers polled
 // before, during and after one phase in which NIAC fills one server's memory
-// and disk and loads its processors. Seed's alert pipeline must raise
-// storage.high for the memory and storage.critical for the disk, and nothing
-// else; once the phase ends, every reading must be back at its baseline and
-// nothing more raised. bad_mask is left out until NIAC serves the replaced
-// connected route over SNMP (niac-go#3308). scripts/snmp-acceptance-niac.sh starts the scenario and runs
-// this with SEED_NIAC_RESOURCE_TARGETS, SEED_NIAC_POLLER_MAC,
-// SEED_NIAC_FAULT_AT and SEED_NIAC_CLEAR_AT set.
+// and disk, loads its processors and widens its interface's mask. Seed's
+// alert pipeline must raise storage.high for the memory, storage.critical for
+// the disk and route.withdrawn for the replaced connected route, and nothing
+// else; once the phase ends, every reading, routes included, must be back at
+// its baseline and nothing more raised. scripts/snmp-acceptance-niac.sh
+// starts the scenario and runs this with SEED_NIAC_RESOURCE_TARGETS,
+// SEED_NIAC_POLLER_MAC, SEED_NIAC_FAULT_AT and SEED_NIAC_CLEAR_AT set.
 func TestNIACResourceFaults(t *testing.T) {
 	targets, poller, faultDue, clearDue := resourceInputs(t)
 	db := dbtest.Open(t)
@@ -39,12 +40,12 @@ func TestNIACResourceFaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("observation pipeline: %v", err)
 	}
-	// One poll of the collector the faults reach, then one pipeline pass
+	// One poll of the collectors the faults reach, then one pipeline pass
 	// over it; a collect error is a finding, as in the pack acceptance.
 	pollAndScan := func(phase string) (map[string]hostSnapshot, []*alerts.Alert) {
 		t.Helper()
 		for _, finding := range packFindings(nil, tallyResults(
-			pollPack(t.Context(), targets.Agents, poller, recorder, "host_resources"))) {
+			pollPack(t.Context(), targets.Agents, poller, recorder, "host_resources", "routing"))) {
 			t.Errorf("%s %s: %s", targets.Scenario, phase, finding)
 		}
 		hosts := recorder.take()
@@ -80,6 +81,9 @@ func TestNIACResourceFaults(t *testing.T) {
 	if _, ok := faulted.Used[targets.DiskIndex]; !ok {
 		t.Fatalf("%s serves no hrStorage row %d; the disk check would assert nothing",
 			targets.Device, targets.DiskIndex)
+	}
+	if !slices.Contains(faulted.Prefixes, targets.Prefix) {
+		t.Fatalf("%s routes no %s; the mask check would assert nothing", targets.Device, targets.Prefix)
 	}
 	if len(raised) != 0 {
 		t.Fatalf("the baseline raised %d alerts before any fault", len(raised))

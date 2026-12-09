@@ -31,7 +31,8 @@
 #
 # After the packs, the device-fault leg (niac plan P2-4) runs NIAC's built-in
 # resource-pressure scenario the same way, its timeline replaced by one phase
-# that fills one server's memory and disk and loads its processors.
+# that fills one server's memory and disk, loads its processors and widens its
+# interface's mask.
 # TestNIACResourceFaults polls both servers before, during and after that
 # phase: seed must raise storage.high and storage.critical for those faults and
 # nothing else, and read every value back at its baseline once the phase ends.
@@ -398,11 +399,10 @@ leg_started=$(date +%s)
 # server (the rest are its healthy control), and the network the tester
 # attachment connects to. The poller takes the last free address there. The
 # scenario's own timeline is dropped: its five-second start races the baseline
-# poll. The harness's phase starts twenty seconds in and lasts thirty. NIAC
-# scales a resource fault by truncating, so a value of 95 serves 94.99999% and
-# seed reads it as high, not critical: the disk is filled to 99 to cross
-# critical, the memory to 90 to cross only high. bad_mask is left out until
-# NIAC serves the replaced connected route over SNMP (niac-go#3308).
+# poll. The harness's phase starts twenty seconds in and lasts thirty. The disk
+# is filled to exactly seed's 95% critical threshold, which NIAC serves as at
+# least 95% since niac-go#3317; the memory to 90, past only high. bad_mask
+# widens the interface's prefix by a byte, so the poller stays on its link.
 python3 - "$run_dir" <<'EOF'
 import ipaddress
 import json
@@ -447,10 +447,11 @@ for device in scenario["devices"]:
     })
     rows = storage_rows(device)
     if faulted is None and RAM in rows and DISK in rows:
-        faulted = (device, rows)
+        faulted = (device, addressed[0], rows)
 if faulted is None or len(agents) < 2:
     sys.exit("the scenario has no server with RAM and disk rows beside a healthy control")
-device, rows = faulted
+device, interface, rows = faulted
+connected = ipaddress.ip_interface(interface["address"]).network
 poller = next(a for a in reversed(list(access.hosts())) if a not in used)
 fault_offset, fault_seconds = 20, 30
 scenario["behavior_timelines"] = [{
@@ -464,7 +465,9 @@ scenario["behavior_timelines"] = [{
         "faults": [
             {"device": device["name"], "type": "cpu_percent", "value": 95},
             {"device": device["name"], "type": "memory_percent", "value": 90},
-            {"device": device["name"], "type": "disk_percent", "value": 99},
+            {"device": device["name"], "type": "disk_percent", "value": 95},
+            {"device": device["name"], "interface": interface["name"], "type": "bad_mask",
+             "prefix_bits": connected.prefixlen - 8},
         ],
     }],
 }]
@@ -472,7 +475,7 @@ with open(f"{run_dir}/resource-pressure.yaml", "w", encoding="utf-8") as config:
     config.write(yaml.safe_dump(scenario, sort_keys=False))
 json.dump({
     "scenario": "resource-pressure", "agents": agents, "device": device["name"],
-    "memoryIndex": rows[RAM], "diskIndex": rows[DISK],
+    "memoryIndex": rows[RAM], "diskIndex": rows[DISK], "prefix": str(connected),
 }, open(f"{run_dir}/resource-pressure.targets.json", "w", encoding="utf-8"))
 with open(f"{run_dir}/resource-pressure.wiring", "w", encoding="utf-8") as wiring:
     for value in (attachment["name"], f"{poller}/{access.prefixlen}", fault_offset, fault_seconds):
