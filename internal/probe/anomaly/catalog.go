@@ -66,11 +66,11 @@ func Defs() []anomaly.Def {
 				"slowly than the operator's defined bound.",
 			Impact: "Elevated response time degrades the user or system experience of the " +
 				"monitored service and can foreshadow saturation or an upstream problem.",
-			Recommendation: "Open the probe's history on the Performance page and compare the latency with its usual level. " +
-				"Trace the path to the target to see which hop adds the delay. If the " +
-				"delay is in the target itself, check its load; if it is on the path, " +
-				"check that hop's utilization. Fixed when the probe's results stay under " +
-				"the threshold.",
+			Recommendation: "Rerun the probe from the Performance page and compare the " +
+				"latency with the threshold it breached. Trace the path from the Path " +
+				"page to see which hop adds the delay. If the delay is in the target " +
+				"itself, check its load; if it is on the path, check that hop's " +
+				"utilization. Fixed when the probe's results stay under the threshold.",
 		},
 		{
 			ID:              DefCertExpiry,

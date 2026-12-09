@@ -468,11 +468,12 @@ func Defs() []anomaly.Def {
 				"an unsanctioned AP plugged into a corporate port, not part of the managed wireless.",
 			Impact: "An unauthorized bridge exposes the internal network to anyone in radio range, " +
 				"bypassing perimeter controls, NAC, and the sanctioned SSID's security policy.",
-			Recommendation: "Look up the BSSID's wired MAC in the switch MAC tables (Topology) to " +
-				"find the port it is plugged into. If the AP is not sanctioned, shut that " +
+			Recommendation: "Find the switch port the BSSID's wired MAC sits on: " +
+				"search the switch's MAC address table for it (on most switches, show " +
+				"mac address-table address <MAC>). If the AP is not sanctioned, shut that " +
 				"port and remove the device. If it is sanctioned, add it to the " +
-				"authorization list. Fixed when the BSSID's MAC no longer appears on the " +
-				"wired network.",
+				"authorization list. Fixed when the BSSID's MAC no longer appears on " +
+				"the wired network.",
 			FollowUps: []anomaly.FollowUp{{
 				Kind:  anomaly.FollowUpPrompt,
 				Label: "Trace the switch port",
