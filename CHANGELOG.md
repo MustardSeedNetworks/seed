@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.295.1](https://github.com/MustardSeedNetworks/seed/compare/v0.295.0...v0.295.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps:** bump foundation to v0.42.2 (truststore untrusted-cert removal) ([#4088](https://github.com/MustardSeedNetworks/seed/issues/4088)) ([ac732ce](https://github.com/MustardSeedNetworks/seed/commit/ac732ceaca8c85d6d55b34b264faf9ad09495df8))
+* **deps:** update dependency lucide-react to v1.86.0 ([#4069](https://github.com/MustardSeedNetworks/seed/issues/4069)) ([511be16](https://github.com/MustardSeedNetworks/seed/commit/511be16290fed54e2d238dbfe965763b6973c100))
+
+
+### Miscellaneous
+
+* **deps:** lock file maintenance ([#4060](https://github.com/MustardSeedNetworks/seed/issues/4060)) ([e3ae632](https://github.com/MustardSeedNetworks/seed/commit/e3ae63242dd831247d377a9d7f70c4d3042a9812))
+
 ## [0.295.0](https://github.com/MustardSeedNetworks/seed/compare/v0.294.0...v0.295.0) (2026-12-09)
 
 
