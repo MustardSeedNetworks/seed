@@ -47,6 +47,13 @@ func (f *fakeStore) AnomalyCountsByDayRollup(context.Context, time.Time, time.Ti
 	return nil, nil
 }
 
+func (f *fakeStore) TelemetryHourly(
+	context.Context, string, time.Time, time.Time,
+) ([]history.TelemetryHourPoint, error) {
+	f.calls = append(f.calls, "telemetry")
+	return nil, nil
+}
+
 func TestProbeTrendReadsTheSourceTheWindowNames(t *testing.T) {
 	t.Parallel()
 

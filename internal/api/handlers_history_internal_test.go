@@ -141,3 +141,23 @@ func TestAnomalyHistoryReportsTheServedWindow(t *testing.T) {
 		require.Zero(t, d.Count)
 	}
 }
+
+// With no interface selected there is nothing to read: the series is served
+// empty, as `[]`, not as an error, so the cards can say they are collecting.
+func TestTelemetryHistoryWithNoInterfaceIsEmpty(t *testing.T) {
+	t.Parallel()
+
+	rec := httptest.NewRecorder()
+	s, _ := newHistoryServer(t)
+	s.handleTelemetryHistory(rec, historyRequest(t, "/api/v1/history/telemetry"))
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var raw map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &raw))
+	require.JSONEq(t, `[]`, string(raw["points"]))
+	var got TelemetryHistoryResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	require.Empty(t, got.Interface)
+	// 24 buckets: the hour in progress and the 23 before it.
+	require.Equal(t, 23*time.Hour, got.To.Truncate(time.Hour).Sub(got.From))
+}

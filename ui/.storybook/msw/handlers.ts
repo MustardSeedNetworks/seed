@@ -20,6 +20,8 @@ import { SETTINGS_RESPONSE } from '../../src/test/settingsResponse';
 import type { DeviceCredentialListResponse } from '../../src/types/generated/device-credential-list-response';
 import type { DiscoveryOptionsResponse } from '../../src/types/generated/discovery-options-response';
 import type { LifecycleFeedResponse } from '../../src/types/generated/lifecycle-feed-response';
+import type { TelemetryHistoryResponse } from '../../src/types/generated/telemetry-history-response';
+import type { VulnFindingsResponse } from '../../src/types/generated/vuln-findings-response';
 import type { VulnerabilitySettings } from '../../src/types/generated/vulnerability-settings';
 import type { VulnerabilityStatusResponse } from '../../src/types/generated/vulnerability-status-response';
 import settingsDefaults from './settings-defaults.json';
@@ -155,6 +157,23 @@ export const handlers = [
       version: '1.0.0',
       vulnerabilities: [],
       scanTime: '2026-01-01T00:00:00Z',
+    }),
+  ),
+
+  // VulnFindingsResponse — internal/api/handlers_vuln_triage.go. The device
+  // above scanned clean, so it has no persisted finding either.
+  http.get('*/api/v1/security/vulnerabilities/findings', () =>
+    HttpResponse.json<VulnFindingsResponse>({ count: 0, findings: [] }),
+  ),
+
+  // TelemetryHistoryResponse — internal/api/handlers_history.go. A fresh
+  // install has sampled nothing yet, so the cards say they are collecting.
+  http.get('*/api/v1/history/telemetry', () =>
+    HttpResponse.json<TelemetryHistoryResponse>({
+      interface: 'en0',
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+      points: [],
     }),
   ),
 

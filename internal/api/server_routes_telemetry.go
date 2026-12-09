@@ -196,6 +196,12 @@ func (s *Server) setupTelemetryRoutes() {
 			Auth:    true,
 		},
 		{
+			Path:    APIVersionPrefix + "/history/telemetry",
+			Handler: s.handleTelemetryHistory,
+			Methods: get,
+			Auth:    true,
+		},
+		{
 			Path:    APIVersionPrefix + "/telemetry/snmp/settings",
 			Handler: s.handleSNMPSettings,
 			Methods: getPut,

@@ -88,8 +88,10 @@ type StatusChange struct {
 
 // ListOptions filters List; zero values do not filter.
 type ListOptions struct {
-	Status   Status
-	DeviceID string
+	Status Status
+	// DeviceIP is the address the discovery table shows, which is how an
+	// operator names the device whose findings they are triaging.
+	DeviceIP string
 	Limit    int
 	Offset   int
 }

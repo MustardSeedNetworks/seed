@@ -34,6 +34,7 @@ import { Skeleton } from '../../shared/Skeleton';
 import { cn, icon as iconTokens, layout, radius, spacing } from '../../styles/theme';
 import { Cable } from '../ui/Icons';
 import { BaseCard } from './BaseCard';
+import { TelemetryTrend } from './TelemetryTrend';
 
 /**
  * Historical link state event
@@ -178,6 +179,7 @@ export function LinkCard({ data, loading }: LinkCardProps): JSX.Element {
               label={t('link.carrier')}
               value={linkData.carrier ? tc('status.connected') : tc('status.noSignal')}
             />
+            <TelemetryTrend kind="link" />
             {linkData.carrier ? (
               <>
                 <CardRow label={t('link.duplex')} value={linkData.duplex || tc('status.unknown')} />

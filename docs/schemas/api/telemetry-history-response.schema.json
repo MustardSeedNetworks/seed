@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/telemetry-history-response.schema.json",
+  "$ref": "#/$defs/TelemetryHistoryResponse",
+  "$defs": {
+    "TelemetryHistoryResponse": {
+      "properties": {
+        "interface": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/TelemetryHourPoint"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "interface",
+        "from",
+        "to",
+        "points"
+      ]
+    },
+    "TelemetryHourPoint": {
+      "properties": {
+        "bucket": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "gatewayLatencyMs": {
+          "type": "number"
+        },
+        "gatewayLossPct": {
+          "type": "number"
+        },
+        "dnsQueryMs": {
+          "type": "number"
+        },
+        "linkSamples": {
+          "type": "integer"
+        },
+        "linkDownSamples": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "bucket",
+        "linkSamples",
+        "linkDownSamples"
+      ]
+    }
+  },
+  "title": "TelemetryHistoryResponse",
+  "description": "TelemetryHistoryResponse — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}

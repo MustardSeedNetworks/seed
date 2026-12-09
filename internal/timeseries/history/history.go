@@ -42,6 +42,20 @@ type AnomalyDayCount struct {
 	Count int    `json:"count"`
 }
 
+// TelemetryHourPoint is one hour of the selected interface's own health, as
+// the telemetry engine recorded it (#2623). A latency or loss is absent for an
+// hour with no sample of it (no gateway, or no reply), which is not the same
+// as zero. Link state is a count, not an average: an hour with one down sample
+// in sixty is a flap worth seeing, and an average would round it away.
+type TelemetryHourPoint struct {
+	Bucket           time.Time `json:"bucket"`
+	GatewayLatencyMs *float64  `json:"gatewayLatencyMs,omitempty"`
+	GatewayLossPct   *float64  `json:"gatewayLossPct,omitempty"`
+	DNSQueryMs       *float64  `json:"dnsQueryMs,omitempty"`
+	LinkSamples      int       `json:"linkSamples"`
+	LinkDownSamples  int       `json:"linkDownSamples"`
+}
+
 // Store reads the time-series tables. Every window is [from, to) for a probe
 // trend and an inclusive day range for anomaly counts.
 type Store interface {
@@ -59,6 +73,7 @@ type Store interface {
 	) ([]ProbeTrendPoint, error)
 	AnomalyCountsByDayLive(ctx context.Context, from, to time.Time) ([]AnomalyDayCount, error)
 	AnomalyCountsByDayRollup(ctx context.Context, from, to time.Time) ([]AnomalyDayCount, error)
+	TelemetryHourly(ctx context.Context, iface string, from, to time.Time) ([]TelemetryHourPoint, error)
 }
 
 // Service answers history reads from a Store.
@@ -97,4 +112,10 @@ func (s *Service) AnomalyCounts(ctx context.Context, from, to time.Time, raw boo
 		return s.store.AnomalyCountsByDayLive(ctx, from, to)
 	}
 	return s.store.AnomalyCountsByDayRollup(ctx, from, to)
+}
+
+// Telemetry reads one interface's hourly telemetry over [from, to) from the
+// raw metrics table, the bucket in progress included.
+func (s *Service) Telemetry(ctx context.Context, iface string, from, to time.Time) ([]TelemetryHourPoint, error) {
+	return s.store.TelemetryHourly(ctx, iface, from, to)
 }

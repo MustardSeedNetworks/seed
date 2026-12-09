@@ -207,8 +207,10 @@ func TestVulnFindingsList(t *testing.T) {
 
 	_, findings = list("?status=ignored")
 	require.Empty(t, findings)
-	_, findings = list("?status=new&device_id=" + f.DeviceID)
+	_, findings = list("?status=new&device_ip=" + f.DeviceIP)
 	require.Len(t, findings, 1)
+	_, findings = list("?device_ip=10.20.30.51")
+	require.Empty(t, findings)
 	_, findings = list("?offset=1")
 	require.Empty(t, findings)
 
