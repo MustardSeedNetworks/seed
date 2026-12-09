@@ -56,12 +56,6 @@ type packTargets struct {
 	STP    packSTPChange `json:"stp"`
 }
 
-type packAgent struct {
-	Name      string `json:"name"`
-	Address   string `json:"address"`
-	Community string `json:"community"`
-}
-
 // packManifest is the part of NIAC's scenario manifest (schema version 4) this
 // suite asserts. NIAC keys expectedObservations by seed's collector names; an
 // absent key means the pack promises nothing for that collector, which is not
