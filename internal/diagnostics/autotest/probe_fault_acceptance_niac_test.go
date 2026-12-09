@@ -37,6 +37,15 @@ const probeFaultGrace = 3 * time.Second
 // several.
 const checkTimeout = 15 * time.Second
 
+// leaseWait is how long the host's DHCP client gets to lease an address, and
+// leasePoll how often the leg looks for the lease. A healthy server leases in
+// a second or two; the wait leaves the DHCP page's own test room inside the
+// check timeout.
+const (
+	leaseWait = 8 * time.Second
+	leasePoll = 200 * time.Millisecond
+)
+
 // probeTargets is what scripts/snmp-acceptance-niac.sh hands the leg.
 type probeTargets struct {
 	Scenario      string      `json:"scenario"`
@@ -226,31 +235,43 @@ func awaitProbePhase(t *testing.T, next, until time.Time, phase, fault string) {
 // acquireLease runs the host's DHCP client once on iface, the way ifupdown
 // runs it, so the lease lands at the path seed reads. The previous lease is
 // dropped first: the poll asks whether a client can get one now. The client
-// configures nothing, and on success it is stopped with its lease kept.
+// runs in the foreground and configures nothing; once its lease is written,
+// or after leaseWait, it is killed outright, so no daemon outlives the poll to
+// write the file again (a daemonised client stopped with -x left the lease
+// back in place while the fault was active).
 func acquireLease(ctx context.Context, iface, work string) error {
 	lease := "/var/lib/dhcp/dhclient." + iface + ".leases"
 	if err := os.Remove(lease); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("drop the previous lease: %w", err)
 	}
-	conf := filepath.Join(work, "dhclient.conf")
-	// Eight seconds of DISCOVERs, inside the leg's fault window.
-	if err := os.WriteFile(conf, []byte("timeout 8;\ninitial-interval 1;\n"), 0o600); err != nil {
+	var out strings.Builder
+	client := exec.CommandContext(ctx, "dhclient", "-d", "-v", "-sf", "/bin/true",
+		"-lf", lease, "-pf", filepath.Join(work, "dhclient.pid"), iface)
+	client.Stdout, client.Stderr = &out, &out
+	if err := client.Start(); err != nil {
 		return err
 	}
-	args := []string{"-sf", "/bin/true", "-cf", conf, "-lf", lease, "-pf", filepath.Join(work, "dhclient.pid")}
-	out, err := exec.CommandContext(ctx, "dhclient", append([]string{"-1", "-v"}, append(args, iface)...)...).
-		CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("no lease (%w): %s", err, lastLine(out))
+	defer func() {
+		_ = client.Process.Kill()
+		_ = client.Wait()
+	}()
+	for deadline := time.Now().Add(leaseWait); time.Now().Before(deadline); time.Sleep(leasePoll) {
+		if leaseWritten(lease) {
+			return nil
+		}
 	}
-	if stopOut, stopErr := exec.CommandContext(ctx, "dhclient", append([]string{"-x"}, append(args, iface)...)...).
-		CombinedOutput(); stopErr != nil {
-		return fmt.Errorf("stop the client (%w): %s", stopErr, lastLine(stopOut))
-	}
-	return nil
+	return fmt.Errorf("no lease within %s: %s", leaseWait, lastLine(out.String()))
 }
 
-func lastLine(out []byte) string {
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+// leaseWritten reports whether dhclient has finished writing a lease: an
+// address and the brace that closes its block.
+func leaseWritten(path string) bool {
+	data, err := os.ReadFile(path)
+	content := strings.TrimSpace(string(data))
+	return err == nil && strings.Contains(content, "fixed-address") && strings.HasSuffix(content, "}")
+}
+
+func lastLine(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
 	return lines[len(lines)-1]
 }
