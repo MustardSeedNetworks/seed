@@ -30,17 +30,17 @@ type Claims struct {
 // GenerateToken creates a new JWT token for the given username.
 // This is primarily used for testing. For production use, use Authenticate().
 func (m *Manager) GenerateToken(ctx context.Context, username string) (string, error) {
-	return m.generateTokenWithType(ctx, username, "access", AccessTokenDuration)
+	return m.generateTokenWithType(ctx, username, tokenTypeAccess, AccessTokenDuration)
 }
 
 // GenerateAccessToken creates a short-lived access token (fixes #478).
 func (m *Manager) GenerateAccessToken(ctx context.Context, username string) (string, error) {
-	return m.generateTokenWithType(ctx, username, "access", AccessTokenDuration)
+	return m.generateTokenWithType(ctx, username, tokenTypeAccess, AccessTokenDuration)
 }
 
 // GenerateRefreshToken creates a long-lived refresh token (fixes #478).
 func (m *Manager) GenerateRefreshToken(ctx context.Context, username string) (string, error) {
-	return m.generateTokenWithType(ctx, username, "refresh", RefreshTokenDuration)
+	return m.generateTokenWithType(ctx, username, tokenTypeRefresh, RefreshTokenDuration)
 }
 
 // generateTokenWithType creates a JWT token with specified type and duration.
@@ -108,11 +108,27 @@ func (m *Manager) generateTokenWithType(
 	return signedToken, nil
 }
 
-// ValidateToken validates a JWT token and returns the claims.
-// Checks token version to support revocation (fixes #525).
-// Also checks the token blacklist for immediate revocation (ported from Stem).
-// If UserStore is set, queries database for current token version.
+// Token kinds. Each has its own lifetime and its own use: only an access
+// token authenticates a request, and only a refresh token is exchanged for a
+// new access token. The MFA-pending token (mfa_token.go) is neither.
+const (
+	tokenTypeAccess  = "access"
+	tokenTypeRefresh = "refresh"
+)
+
+// ValidateToken validates a credential presented to authenticate a request,
+// from the access cookie, a bearer header or a WebSocket subprotocol. Only an
+// access token qualifies: a refresh token lives a week and an MFA-pending
+// token proves only the password step, so accepting either here would
+// undo the access token's 15 minutes or the second factor.
 func (m *Manager) ValidateToken(ctx context.Context, tokenString string) (*Claims, error) {
+	return m.validateTokenOfType(ctx, tokenString, tokenTypeAccess)
+}
+
+// validateTokenOfType checks the signature, the blacklist and the token
+// version (revocation, #525; the UserStore's version when set), then refuses
+// any kind but want. A token with no kind matches nothing.
+func (m *Manager) validateTokenOfType(ctx context.Context, tokenString, want string) (*Claims, error) {
 	// Check blacklist first (fast path for revoked tokens)
 	tokenID := tokenFingerprint(tokenString)
 	if m.blacklist != nil && m.blacklist.IsBlacklisted(tokenID) {
@@ -158,6 +174,9 @@ func (m *Manager) ValidateToken(ctx context.Context, tokenString string) (*Claim
 			InfoContext(ctx, "Token revoked", "version", claims.TokenVersion, "current", currentVersion)
 		return nil, ErrInvalidToken
 	}
+	if claims.TokenType != want {
+		return nil, ErrInvalidToken
+	}
 
 	return claims, nil
 }
@@ -165,17 +184,7 @@ func (m *Manager) ValidateToken(ctx context.Context, tokenString string) (*Claim
 // ValidateRefreshToken validates a refresh token and returns the claims (fixes #478).
 // Ensures the token is actually a refresh token, not an access token.
 func (m *Manager) ValidateRefreshToken(ctx context.Context, tokenString string) (*Claims, error) {
-	claims, err := m.ValidateToken(ctx, tokenString)
-	if err != nil {
-		return nil, err
-	}
-
-	// Ensure it's a refresh token
-	if claims.TokenType != "refresh" {
-		return nil, ErrInvalidToken
-	}
-
-	return claims, nil
+	return m.validateTokenOfType(ctx, tokenString, tokenTypeRefresh)
 }
 
 // RefreshAccessToken generates a new access token from a valid refresh token (fixes #478).

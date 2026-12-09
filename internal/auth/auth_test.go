@@ -411,7 +411,7 @@ func TestGenerateRefreshToken(t *testing.T) {
 		t.Error("expected non-empty refresh token")
 	}
 
-	claims, err := m.ValidateToken(ctx, token)
+	claims, err := m.ValidateRefreshToken(ctx, token)
 	if err != nil {
 		t.Fatalf("failed to validate refresh token: %v", err)
 	}
