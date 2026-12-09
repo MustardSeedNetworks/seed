@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/logsetup"
+
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -29,10 +31,10 @@ func TestLogValuesCannotForgeAnEntry(t *testing.T) {
 		make func(buf *bytes.Buffer) slog.Handler
 	}{
 		{"text", func(buf *bytes.Buffer) slog.Handler {
-			return logging.NewRedactingHandler(slog.NewTextHandler(buf, nil))
+			return logsetup.NewHandler(buf, logsetup.Text, nil)
 		}},
 		{"json", func(buf *bytes.Buffer) slog.Handler {
-			return logging.NewRedactingHandler(slog.NewJSONHandler(buf, nil))
+			return logsetup.NewHandler(buf, logsetup.JSON, nil)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

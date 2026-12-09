@@ -3,7 +3,7 @@ package logging_test
 import (
 	"bytes"
 	"context"
-	"log/slog"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -40,34 +40,47 @@ func TestDefaultLoggingConfig(t *testing.T) {
 	}
 }
 
-func TestParseLevel(t *testing.T) {
-	tests := []struct {
-		input    string
-		expected slog.Level
-	}{
-		{"debug", slog.LevelDebug},
-		{"DEBUG", slog.LevelDebug},
-		{"Debug", slog.LevelDebug},
-		{"info", slog.LevelInfo},
-		{"INFO", slog.LevelInfo},
-		{"warn", slog.LevelWarn},
-		{"WARN", slog.LevelWarn},
-		{"warning", slog.LevelWarn},
-		{"WARNING", slog.LevelWarn},
-		{"error", slog.LevelError},
-		{"ERROR", slog.LevelError},
-		{"unknown", slog.LevelInfo}, // defaults to info
-		{"", slog.LevelInfo},        // empty defaults to info
-		{"invalid", slog.LevelInfo}, // invalid defaults to info
+// An unknown level or format is refused, not silently read as info or text.
+func TestInitLoggerRejectsUnknownLevelAndFormat(t *testing.T) {
+	defer logging.ExportClearGlobalLogger()
+	for _, cfg := range []*logging.LoggingConfig{
+		{Level: "verbose", Format: "json", Writer: &bytes.Buffer{}},
+		{Level: "info", Format: "xml", Writer: &bytes.Buffer{}},
+	} {
+		if err := logging.InitLogger(cfg); err == nil {
+			t.Errorf("InitLogger(level=%q format=%q) accepted it", cfg.Level, cfg.Format)
+		}
 	}
+}
 
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			result := logging.ExportParseLevel(tt.input)
-			if result != tt.expected {
-				t.Errorf("ParseLevel(%q) = %v, want %v", tt.input, result, tt.expected)
-			}
-		})
+// The UI log stream sits inside the redactor: a secret reaches neither the
+// sink nor the stream.
+func TestStreamedLogsAreRedacted(t *testing.T) {
+	defer logging.ExportClearGlobalLogger()
+	var sink bytes.Buffer
+	b := logging.NewLogBroadcaster(8)
+	defer b.Stop()
+	cfg := &logging.LoggingConfig{Level: "info", Format: "json", Writer: &sink}
+	if err := logging.InitLoggerWithBroadcaster(cfg, b); err != nil {
+		t.Fatal(err)
+	}
+	logging.Info("login failed password=stream-secret", "token", "stream-secret", "user", "alice")
+
+	recent := b.GetRecentLogs(1)
+	if len(recent) != 1 {
+		t.Fatalf("broadcaster holds %d entries, want 1", len(recent))
+	}
+	streamed, err := json.Marshal(recent[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, out := range map[string]string{"stream": string(streamed), "sink": sink.String()} {
+		if strings.Contains(out, "stream-secret") {
+			t.Errorf("%s carries the secret: %s", name, out)
+		}
+		if !strings.Contains(out, "alice") {
+			t.Errorf("%s lost a plain value: %s", name, out)
+		}
 	}
 }
 

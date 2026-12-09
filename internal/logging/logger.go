@@ -1,6 +1,7 @@
 // Package logging provides structured logging with automatic redaction of sensitive data.
 //
-// This package wraps Go's log/slog with automatic sensitive data redaction,
+// This package wraps Go's log/slog with automatic sensitive data redaction
+// (foundation pkg/redact),
 // request ID correlation, and configurable output formats (text/JSON).
 //
 // # Attacker-controlled values are safe to log
@@ -24,10 +25,11 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"strings"
 	"sync"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/foundation/pkg/logsetup"
+	"github.com/MustardSeedNetworks/foundation/pkg/redact"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
@@ -124,27 +126,26 @@ var (
 	}()
 )
 
-// parseLevel converts a string level to [slog.Level].
-func parseLevel(level string) slog.Level {
-	switch strings.ToLower(level) {
-	case "debug":
-		return slog.LevelDebug
-	case "info":
-		return slog.LevelInfo
-	case "warn", "warning":
-		return slog.LevelWarn
-	case "error":
-		return slog.LevelError
-	default:
-		return slog.LevelInfo
-	}
+// InitLogger initializes the global structured logger with the given configuration.
+// It sets up output writers (file and/or stdout), log rotation, and redaction.
+func InitLogger(cfg *LoggingConfig) error {
+	return initLogger(cfg, nil)
 }
 
-// InitLogger initializes the global structured logger with the given configuration.
-// It sets up output writers (file and/or stdout), log rotation, and the redacting handler.
-func InitLogger(cfg *LoggingConfig) error {
+// initLogger installs the process logger: the encoder for cfg's output and
+// format, the UI stream tee when broadcaster is set, and the redactor outside
+// both, so neither the sinks nor the stream see a secret.
+func initLogger(cfg *LoggingConfig, broadcaster *LogBroadcaster) error {
 	if cfg == nil {
 		cfg = DefaultLoggingConfig()
+	}
+	level, err := logsetup.ParseLevel(cfg.Level)
+	if err != nil {
+		return err
+	}
+	format, err := logsetup.ParseFormat(cfg.Format)
+	if err != nil {
+		return err
 	}
 
 	// Determine output writers
@@ -172,36 +173,14 @@ func InitLogger(cfg *LoggingConfig) error {
 		writers = append(writers, fileWriter)
 	}
 
-	// Create multi-writer for both stdout and file
-	var output io.Writer
-	if len(writers) == 1 {
-		output = writers[0]
-	} else {
-		output = io.MultiWriter(writers...)
+	output := io.MultiWriter(writers...)
+	handler := logsetup.Encoder(output, format, &slog.HandlerOptions{Level: level, AddSource: cfg.AddSource})
+	if broadcaster != nil {
+		handler = NewStreamingHandler(handler, broadcaster)
 	}
-
-	// Configure handler options
-	opts := &slog.HandlerOptions{
-		Level:     parseLevel(cfg.Level),
-		AddSource: cfg.AddSource,
-	}
-
-	// Create base handler based on format
-	var baseHandler slog.Handler
-	if strings.EqualFold(cfg.Format, "json") {
-		baseHandler = slog.NewJSONHandler(output, opts)
-	} else {
-		baseHandler = slog.NewTextHandler(output, opts)
-	}
-
-	// Wrap with redacting handler for automatic sensitive data redaction
-	redactingHandler := NewRedactingHandler(baseHandler)
-
-	// Set global logger
-	logger := slog.New(redactingHandler)
+	logger := slog.New(redact.NewHandler(handler))
 	setLogger(logger)
 	slog.SetDefault(logger)
-
 	return nil
 }
 
