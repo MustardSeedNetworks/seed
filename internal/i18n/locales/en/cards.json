@@ -333,7 +333,16 @@
     "iperfNotInstalled": "iperf3 not installed. Install it to enable LAN speed tests.",
     "testsDisabled": "Performance tests are disabled in Settings",
     "serverNotConfigured": "Server not configured",
-    "both": "Both"
+    "both": "Both",
+    "phaseFindingServer": "Finding server...",
+    "phaseTestingLatency": "Testing latency...",
+    "phaseTestingDownload": "Testing download...",
+    "phaseTestingUpload": "Testing upload...",
+    "phaseComplete": "Complete",
+    "phaseConnecting": "Connecting...",
+    "phaseTesting": "Testing...",
+    "progress": "Speedtest progress",
+    "operatorNeeded": "Running these tests needs the operator role. Ask an operator or an admin to run them; the last results show here."
   },
   "health": {
     "title": "Health Checks",

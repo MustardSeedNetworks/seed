@@ -88,7 +88,10 @@ func TestSpeedtestKindReportsProgress(t *testing.T) {
 		result: &speedtest.Result{}, progress: 50, release: release,
 		phase: "testing_download", download: 412.5,
 	}
-	_ = runner.RegisterDetailed(speedtestJobKind, newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest))
+	_ = runner.RegisterDetailed(
+		speedtestJobKind,
+		newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest),
+	)
 
 	id, _ := runner.Submit(speedtestJobKind, nil)
 	// The handler samples the tester's progress (50/100) onto the job, and its
@@ -110,7 +113,10 @@ func TestSpeedtestKindCancellation(t *testing.T) {
 	_, runner := newJobsTestServer(t, jobs.Config{})
 	// release is never closed: RunTest blocks until the job context is cancelled.
 	fake := &fakeSpeedTester{release: make(chan struct{})}
-	_ = runner.RegisterDetailed(speedtestJobKind, newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest))
+	_ = runner.RegisterDetailed(
+		speedtestJobKind,
+		newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest),
+	)
 
 	id, _ := runner.Submit(speedtestJobKind, nil)
 	waitFor(t, "job running", func() bool {
@@ -132,7 +138,10 @@ func TestSpeedtestKindFailure(t *testing.T) {
 
 	_, runner := newJobsTestServer(t, jobs.Config{})
 	fake := &fakeSpeedTester{err: errors.New("network down")}
-	_ = runner.RegisterDetailed(speedtestJobKind, newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest))
+	_ = runner.RegisterDetailed(
+		speedtestJobKind,
+		newSpeedtestHandler(func() speedTester { return fake }, discardSpeedtest),
+	)
 
 	id, _ := runner.Submit(speedtestJobKind, nil)
 	waitFor(t, "job failed", func() bool {

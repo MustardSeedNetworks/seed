@@ -45,7 +45,7 @@ var errSpeedtestRunning = apierr.New(apierr.Conflict, "A speed test is already r
 // it is in, its progress through the run (0–100), and the rate it is
 // measuring now in each direction, in Mbps.
 type SpeedtestProgressResponse struct {
-	Phase    string  `json:"phase" jsonschema:"enum=idle,enum=finding_server,enum=testing_latency,enum=testing_download,enum=testing_upload,enum=complete"`
+	Phase    string  `json:"phase"    jsonschema:"enum=idle,enum=finding_server,enum=testing_latency,enum=testing_download,enum=testing_upload,enum=complete"`
 	Progress float64 `json:"progress"`
 	Download float64 `json:"download"`
 	Upload   float64 `json:"upload"`
@@ -150,7 +150,8 @@ func (s *Server) registerJobKinds() {
 // registerSpeedtestKind registers the speedtest kind with an injectable tester
 // factory (the seam that makes the wiring testable without the network).
 func (s *Server) registerSpeedtestKind(newTester func() speedTester) {
-	if err := s.jobsRunner().RegisterDetailed(speedtestJobKind, newSpeedtestHandler(newTester, s.recordSpeedtest)); err != nil {
+	if err := s.jobsRunner().
+		RegisterDetailed(speedtestJobKind, newSpeedtestHandler(newTester, s.recordSpeedtest)); err != nil {
 		logging.GetLogger().Error("failed to register speedtest job kind", "error", err)
 	}
 }

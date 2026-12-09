@@ -46,7 +46,7 @@ var errIperfRunning = apierr.New(apierr.Conflict, "An iperf3 test is already run
 // IperfProgressResponse is a running iperf3 test's job detail: the phase it
 // is in and its progress through the run (0–100).
 type IperfProgressResponse struct {
-	Phase    string  `json:"phase" jsonschema:"enum=idle,enum=connecting,enum=testing,enum=complete"`
+	Phase    string  `json:"phase"    jsonschema:"enum=idle,enum=connecting,enum=testing,enum=complete"`
 	Progress float64 `json:"progress"`
 }
 

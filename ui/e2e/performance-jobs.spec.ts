@@ -107,3 +107,24 @@ test('a run-all starts both tests as jobs and shows their results', async ({ pag
   expect([...kinds].sort((a, b) => a.localeCompare(b))).toEqual(['iperf', 'speedtest']);
   await expect(page.getByTestId('speedtest-running')).toHaveCount(0);
 });
+
+test('the card shows the last speed test on record before any run', async ({ page }) => {
+  await page.route(
+    (url) => url.pathname === '/api/v1/jobs/latest' && url.searchParams.get('kind') === 'speedtest',
+    (route) =>
+      route.fulfill({
+        json: {
+          job: {
+            id: 'last',
+            kind: 'speedtest',
+            state: 'succeeded',
+            progress: 1,
+            result: SPEEDTEST,
+          },
+        },
+      }),
+  );
+  await skipSetupWizard(page);
+  await page.goto('/performance');
+  await expect(page.getByText('Denver, CO')).toBeVisible();
+});

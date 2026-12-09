@@ -333,7 +333,16 @@
     "iperfNotInstalled": "iperf3 no instalado. Instálelo para habilitar pruebas de velocidad LAN.",
     "testsDisabled": "Las pruebas de rendimiento están deshabilitadas en Ajustes",
     "serverNotConfigured": "Servidor no configurado",
-    "both": "Ambos"
+    "both": "Ambos",
+    "phaseFindingServer": "Buscando servidor...",
+    "phaseTestingLatency": "Probando latency...",
+    "phaseTestingDownload": "Probando descarga...",
+    "phaseTestingUpload": "Probando subida...",
+    "phaseComplete": "Completo",
+    "phaseConnecting": "Conectando...",
+    "phaseTesting": "Probando...",
+    "progress": "Progreso de Speedtest",
+    "operatorNeeded": "Ejecutar estas pruebas requiere el rol de operador. Pida a un operador o a un administrador que las ejecute; los últimos resultados se muestran aquí."
   },
   "health": {
     "title": "Verificaciones de salud",

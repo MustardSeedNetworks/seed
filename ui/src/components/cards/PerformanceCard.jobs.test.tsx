@@ -16,12 +16,21 @@ vi.mock('../../contexts/RoleContext', () => ({
   useRole: () => ({ canWrite: role.canWrite }),
 }));
 
+const latest = vi.hoisted(() => ({ speedtest: null as unknown }));
 vi.mock('../../api', () => ({
   api: {
-    get: (path: string): Promise<unknown> =>
-      Promise.resolve(
-        path.endsWith('/iperf/info') ? { installed: true, version: '3.17' } : { running: false },
-      ),
+    get: (path: string): Promise<unknown> => {
+      if (path.endsWith('/iperf/info')) {
+        return Promise.resolve({ installed: true, version: '3.17' });
+      }
+      if (path.includes('/jobs/latest?kind=speedtest')) {
+        return Promise.resolve({ job: latest.speedtest });
+      }
+      if (path.includes('/jobs/latest')) {
+        return Promise.resolve({ job: null });
+      }
+      return Promise.resolve({ running: false });
+    },
     post: (): Promise<unknown> => Promise.resolve({ running: false }),
   },
 }));
@@ -76,6 +85,7 @@ async function runAll(expected: string[]): Promise<void> {
 
 beforeEach(() => {
   role.canWrite = true;
+  latest.speedtest = null;
   jobs.handlers = [];
   jobs.submitJob.mockImplementation((req) =>
     Promise.resolve({ id: `${req.kind}-1`, kind: req.kind, state: 'running', progress: 0 }),
@@ -145,5 +155,59 @@ describe('PerformanceCard jobs', () => {
     await runAll(['speedtest', 'iperf']);
     expect(jobs.submitJob).not.toHaveBeenCalled();
     expect(useTestRunStore.getState().status).toBe('idle');
+  });
+
+  it('shows the live rate and phase while the speed test runs', async () => {
+    render(<PerformanceCard />);
+    await screen.findByText('3.17');
+    await runAll(['speedtest', 'iperf']);
+    await vi.waitFor(() => expect(jobs.submitJob).toHaveBeenCalledTimes(2));
+    emit({
+      id: 'speedtest-1',
+      kind: 'speedtest',
+      state: 'running',
+      progress: 0.5,
+      detail: { phase: 'testing_download', progress: 50, download: 287.4, upload: 0 },
+    });
+    expect(screen.getByTestId('speedtest-phase')).toHaveTextContent('Testing download...');
+    expect(screen.getByTestId('speedtest-running')).toHaveTextContent('287.4');
+    emit({
+      id: 'iperf-1',
+      kind: 'iperf',
+      state: 'running',
+      progress: 0.4,
+      detail: { phase: 'testing', progress: 40 },
+    });
+    expect(screen.getByTestId('iperf-phase')).toHaveTextContent('Testing...');
+  });
+
+  it('shows the last speed test on record before one runs', async () => {
+    latest.speedtest = {
+      id: 'old',
+      kind: 'speedtest',
+      state: 'succeeded',
+      progress: 1,
+      result: {
+        download: 95.1,
+        upload: 11.3,
+        latency: 14,
+        server: 's',
+        location: 'Boulder',
+        host: 'h',
+        distance: 3,
+        timestamp: '2026-12-08T09:00:00Z',
+        testDuration: 30,
+      },
+    };
+    render(<PerformanceCard />);
+    expect(await screen.findByText('Boulder')).toBeInTheDocument();
+  });
+
+  it('tells a viewer the tests need the operator role', async () => {
+    role.canWrite = false;
+    render(<PerformanceCard />);
+    expect(await screen.findByTestId('performance-operator-needed')).toHaveTextContent(
+      'needs the operator role',
+    );
   });
 });

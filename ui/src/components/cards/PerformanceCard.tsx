@@ -8,6 +8,7 @@
  * state and, when enabled, the local listener.
  */
 
+import type { TFunction } from 'i18next';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -35,12 +36,15 @@ import {
 } from '../../styles/theme';
 import type { IperfClientRequest } from '../../types/generated/iperf-client-request';
 import type { IperfInfoResponse } from '../../types/generated/iperf-info-response';
+import type { IperfProgressResponse } from '../../types/generated/iperf-progress-response';
 import type { IperfResultResponse } from '../../types/generated/iperf-result-response';
 import type { ServerStatus } from '../../types/generated/iperf-server-status';
+import type { LatestJobResponse } from '../../types/generated/latest-job-response';
+import type { SpeedtestProgressResponse } from '../../types/generated/speedtest-progress-response';
 import type { SpeedtestResponse } from '../../types/generated/speedtest-response';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Gauge } from '../ui/Icons';
-import { PulsingDot, SpeedGauge } from '../ui/SpeedGauge';
+import { ProgressRing, PulsingDot, SpeedGauge } from '../ui/SpeedGauge';
 
 interface PerformanceCardProps {
   loading?: boolean;
@@ -58,6 +62,22 @@ function isSpeedtestResult(v: unknown): v is SpeedtestResponse {
 
 function isIperfResult(v: unknown): v is IperfResultResponse {
   return isRecord(v) && typeof v.bandwidth === 'number' && typeof v.direction === 'string';
+}
+
+function isSpeedtestProgress(v: unknown): v is SpeedtestProgressResponse {
+  return isRecord(v) && typeof v.phase === 'string' && typeof v.download === 'number';
+}
+
+function isIperfProgress(v: unknown): v is IperfProgressResponse {
+  return isRecord(v) && typeof v.phase === 'string' && typeof v.progress === 'number';
+}
+
+/** The last succeeded run of a kind, for the card to show before it runs again. */
+async function latestResult<T>(kind: string, isResult: (v: unknown) => v is T): Promise<T | null> {
+  const { job } = await api.get<LatestJobResponse>(
+    `/api/v1/jobs/latest?${new URLSearchParams({ kind }).toString()}`,
+  );
+  return job && isResult(job.result) ? job.result : null;
 }
 
 type JobPhase = 'idle' | 'starting' | 'running' | 'stopping' | 'finished' | 'failed';
@@ -164,6 +184,95 @@ function IperfResultView({ result }: { result: IperfResultResponse }): React.Rea
   );
 }
 
+function speedtestPhaseLabel(t: TFunction<'cards'>, phase: string): string {
+  switch (phase) {
+    case 'finding_server':
+      return t('performance.phaseFindingServer');
+    case 'testing_latency':
+      return t('performance.phaseTestingLatency');
+    case 'testing_download':
+      return t('performance.phaseTestingDownload');
+    case 'testing_upload':
+      return t('performance.phaseTestingUpload');
+    case 'complete':
+      return t('performance.phaseComplete');
+    default:
+      return t('performance.testInProgress');
+  }
+}
+
+function iperfPhaseLabel(t: TFunction<'cards'>, phase: string): string {
+  switch (phase) {
+    case 'connecting':
+      return t('performance.phaseConnecting');
+    case 'testing':
+      return t('performance.phaseTesting');
+    case 'complete':
+      return t('performance.phaseComplete');
+    default:
+      return t('performance.testInProgress');
+  }
+}
+
+/** A running speed test: both gauges live, the phase, and how far it is. */
+function SpeedtestLive({ detail }: { detail: unknown }): React.ReactElement {
+  const { t } = useTranslation('cards');
+  const live = isSpeedtestProgress(detail) ? detail : null;
+  return (
+    <div className={spacing.margin.bottom.heading} data-testid="speedtest-running">
+      <div className={cn(layout.flex.center, spacing.gap.spacious, spacing.padding.bottom.inline)}>
+        <SpeedGauge
+          value={live?.download ?? 0}
+          label={t('performance.download')}
+          size="md"
+          isRunning={live?.phase === 'testing_download'}
+        />
+        <SpeedGauge
+          value={live?.upload ?? 0}
+          label={t('performance.upload')}
+          size="md"
+          isRunning={live?.phase === 'testing_upload'}
+        />
+      </div>
+      <div className={cn(layout.inline.default, spacing.pad.xs, 'bg-surface-hover', radius.md)}>
+        <PulsingDot color="primary" size="sm" />
+        <span className="body-small font-medium" data-testid="speedtest-phase">
+          {speedtestPhaseLabel(t, live?.phase ?? '')}
+        </span>
+        {live ? (
+          <span className="body-small text-text-muted ml-auto">{Math.round(live.progress)}%</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** A running iperf3 test: its phase and how far it is. */
+function IperfLive({ detail }: { detail: unknown }): React.ReactElement {
+  const { t } = useTranslation('cards');
+  const live = isIperfProgress(detail) ? detail : null;
+  return (
+    <div
+      className={cn(
+        layout.inline.spacious,
+        spacing.margin.bottom.heading,
+        spacing.pad.sm,
+        'bg-surface-hover',
+        radius.lg,
+      )}
+      data-testid="iperf-running"
+    >
+      <ProgressRing progress={live?.progress ?? 0} size={56} strokeWidth={5} />
+      <div className={layout.inline.default}>
+        <PulsingDot color="primary" size="sm" />
+        <span className="body-small font-medium" data-testid="iperf-phase">
+          {iperfPhaseLabel(t, live?.phase ?? '')}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 // The speed test and the iperf3 client test run as jobs (ADR-0005): POST /jobs
 // starts one, the job event stream reports its end. The job carries a progress
 // fraction, not the tester's phase or live Mbps, so the card shows that a test
@@ -186,8 +295,14 @@ export function PerformanceCard({
 
   const speedtestRunning = isBusy(speedtest.state.phase);
   const iperfClientRunning = isBusy(iperf.state.phase);
-  const speedtestResult = speedtest.state.phase === 'finished' ? speedtest.state.result : null;
-  const iperfResult = iperf.state.phase === 'finished' ? iperf.state.result : null;
+  // Until a test runs in this view, the card shows the last run on record.
+  const [lastSpeedtest, setLastSpeedtest] = useState<SpeedtestResponse | null>(null);
+  const [lastIperf, setLastIperf] = useState<IperfResultResponse | null>(null);
+  const speedtestResult =
+    speedtest.state.phase === 'finished' ? speedtest.state.result : lastSpeedtest;
+  const iperfResult = iperf.state.phase === 'finished' ? iperf.state.result : lastIperf;
+  const speedtestDetail = speedtest.state.phase === 'running' ? speedtest.state.detail : undefined;
+  const iperfDetail = iperf.state.phase === 'running' ? iperf.state.detail : undefined;
   const speedtestError: ActionErrorValue | null =
     speedtest.state.phase === 'failed' ? speedtest.state.error : null;
   const iperfError: ActionErrorValue | null =
@@ -197,6 +312,16 @@ export function PerformanceCard({
   const [iperfServerStatus, setIperfServerStatus] = useState<ServerStatus | null>(null);
 
   useEffect(() => {
+    latestResult('speedtest', isSpeedtestResult)
+      .then(setLastSpeedtest)
+      .catch((err: unknown) => {
+        logger.error(LogComponents.SPEEDTEST, 'Failed to read the last speed test', err);
+      });
+    latestResult('iperf', isIperfResult)
+      .then(setLastIperf)
+      .catch((err: unknown) => {
+        logger.error(LogComponents.IPERF, 'Failed to read the last iperf3 test', err);
+      });
     api
       .get<IperfInfoResponse>('/api/v1/iperf/info')
       .then(setIperfInfo)
@@ -279,26 +404,20 @@ export function PerformanceCard({
       statusLabel={statusLabel(getStatus())}
     >
       <div>
+        {canWrite ? null : (
+          <p
+            className={cn('caption text-text-secondary', spacing.margin.bottom.inline)}
+            data-testid="performance-operator-needed"
+          >
+            {t('performance.operatorNeeded')}
+          </p>
+        )}
         {/* Internet Speed Section */}
         <p className={cn('caption font-medium', spacing.margin.bottom.inline)}>
           {t('performance.internetSpeed')}
         </p>
 
-        {speedtestRunning ? (
-          <div
-            className={cn(
-              layout.inline.default,
-              spacing.pad.xs,
-              spacing.margin.bottom.heading,
-              'bg-surface-hover',
-              radius.md,
-            )}
-            data-testid="speedtest-running"
-          >
-            <PulsingDot color="primary" size="sm" />
-            <span className="body-small font-medium">{t('performance.testInProgress')}</span>
-          </div>
-        ) : null}
+        {speedtestRunning ? <SpeedtestLive detail={speedtestDetail} /> : null}
 
         {!speedtestRunning && speedtestResult ? (
           <SpeedtestResultView result={speedtestResult} />
@@ -376,21 +495,7 @@ export function PerformanceCard({
             )}
 
             {/* Client Status/Results */}
-            {iperfClientRunning ? (
-              <div
-                className={cn(
-                  layout.inline.default,
-                  spacing.margin.bottom.heading,
-                  spacing.pad.sm,
-                  'bg-surface-hover',
-                  radius.lg,
-                )}
-                data-testid="iperf-running"
-              >
-                <PulsingDot color="primary" size="sm" />
-                <span className="body-small font-medium">{t('performance.testInProgress')}</span>
-              </div>
-            ) : null}
+            {iperfClientRunning ? <IperfLive detail={iperfDetail} /> : null}
 
             {!iperfClientRunning && iperfResult ? <IperfResultView result={iperfResult} /> : null}
 
