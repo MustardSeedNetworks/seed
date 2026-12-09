@@ -959,5 +959,10 @@
     "linkStable_other": "Up in all {{count}} hours sampled",
     "linkDown_one": "Down in {{count}} of {{total}} hours, check the cable and the switch port log",
     "linkDown_other": "Down in {{count}} of {{total}} hours, check the cable and the switch port log"
+  },
+  "deviceAnomalies": {
+    "title": "Device problems",
+    "subtitle": "Found by polling devices over SNMP: interface errors, utilization, resources, restarts and spanning tree.",
+    "empty": "No problems on the polled devices."
   }
 }

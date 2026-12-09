@@ -28,7 +28,6 @@ func minTierForEngine(name string) license.Tier {
 	case "probe", "probe-anomaly", "retention", "telemetry":
 		return license.TierFree
 	case "snmp-poller",
-		"snmp-anomaly",
 		"topology-sysinfo-reconciler",
 		"topology-iftable-reconciler",
 		"topology-edge-reconciler",
@@ -36,6 +35,7 @@ func minTierForEngine(name string) license.Tier {
 		return license.TierStarter
 	case "alert-listener-pipeline",
 		"alert-observation-pipeline",
+		"snmp-anomaly",
 		"alert-escalation",
 		"syslog-udp",
 		"snmp-trap",

@@ -17,6 +17,7 @@
 import type { TFunction } from 'i18next';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DeviceAnomaliesCard } from '../components/cards/DeviceAnomaliesCard';
 import { Activity, Cable, Network, RefreshCw } from '../components/ui/Icons';
 import { useTableLabels } from '../hooks/useTableLabels';
 import { useTopologyLinks, useTopologyNode, useTopologyNodes } from '../hooks/useTopology';
@@ -63,6 +64,7 @@ export function TopologyPage(): JSX.Element {
         />
         <NodeDetail id={selectedID} onClear={(): void => setSelectedID('')} />
       </div>
+      <DeviceAnomaliesCard />
     </div>
   );
 }
