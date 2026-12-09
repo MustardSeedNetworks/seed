@@ -4,6 +4,9 @@
  * id to quote to support, then Retry. It is an `Alert` (tone error,
  * `role="alert"`), so a screen reader announces it when it appears.
  *
+ * When the server listed its findings (`details`, one per offending input),
+ * they follow the message as a list, field first.
+ *
  * Never a toast for a failed primary action: a toast disappears before it is
  * read, cannot be copied from and is not next to the control that failed. Pair
  * it with `useActionError`, which keeps the error until the action's inputs
@@ -25,8 +28,17 @@ import { Alert } from './Alert';
 import { Button } from './Button';
 import { cx } from './cx';
 
+export interface ActionErrorDetail {
+  /** The input at fault, when there is one. */
+  field?: string;
+  reason: string;
+}
+
 export interface ActionErrorValue {
   message: string;
+  /** One entry per offending input: a form or file refused in three places
+   * lists all three, so the user can fix them in one pass. */
+  details?: readonly ActionErrorDetail[];
   /** What the user can do about it. May wrap a command or path in backticks. */
   hint?: string;
   /** Quote this to support; the server logged the cause under it. */
@@ -74,6 +86,18 @@ function hintParts(hint: string): { key: number; text: string; code: boolean }[]
     });
 }
 
+/** Findings have no id and may repeat, so each key is its text plus how many
+ * identical findings came before it. */
+function keyedDetails(details: readonly ActionErrorDetail[]) {
+  const seen = new Map<string, number>();
+  return details.map((detail) => {
+    const base = `${detail.field ?? ''}\u0000${detail.reason}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return { key: `${base}\u0000${n}`, detail };
+  });
+}
+
 export function ActionError(props: ActionErrorProps) {
   const {
     error,
@@ -88,7 +112,7 @@ export function ActionError(props: ActionErrorProps) {
   if (error === null) {
     return null;
   }
-  const { message, hint, requestId, code } = error;
+  const { message, details, hint, requestId, code } = error;
 
   const copyButtonLabel =
     copiedId !== null && copiedId === error.requestId ? copiedLabel : copyLabel;
@@ -103,6 +127,21 @@ export function ActionError(props: ActionErrorProps) {
     <Alert tone="error" className={cx('min-w-0', className)} data-testid={testId}>
       <div className="min-w-0 space-y-1">
         <p className="break-words text-text-primary">{message}</p>
+        {details && details.length > 0 ? (
+          <ul className="list-disc space-y-0.5 pl-5" data-testid="action-error-details">
+            {keyedDetails(details).map(({ key, detail }) => (
+              <li key={key} className="break-words">
+                {detail.field ? (
+                  <code className="rounded bg-surface-sunken px-1 font-mono text-xs text-text-primary">
+                    {detail.field}
+                  </code>
+                ) : null}
+                {detail.field ? ' ' : null}
+                {detail.reason}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {hint ? (
           <p className="break-words" data-testid="action-error-hint">
             {hintLabel ? <span className="font-medium text-text-primary">{hintLabel} </span> : null}
