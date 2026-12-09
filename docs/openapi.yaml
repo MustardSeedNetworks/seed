@@ -5168,6 +5168,22 @@ components:
             required:
                 - installed
             type: object
+        IperfProgressResponse:
+            additionalProperties: false
+            properties:
+                phase:
+                    enum:
+                        - idle
+                        - connecting
+                        - testing
+                        - complete
+                    type: string
+                progress:
+                    type: number
+            required:
+                - phase
+                - progress
+            type: object
         IperfResultResponse:
             additionalProperties: false
             properties:
@@ -5285,6 +5301,7 @@ components:
         JobResponse:
             additionalProperties: false
             properties:
+                detail: true
                 error:
                     type: string
                 errorCode:
@@ -5532,6 +5549,14 @@ components:
                 - success
                 - launchUrl
                 - totalTimeMs
+            type: object
+        LatestJobResponse:
+            additionalProperties: false
+            properties:
+                job:
+                    $ref: '#/components/schemas/JobResponse'
+            required:
+                - job
             type: object
         LeaseCard:
             additionalProperties: false
@@ -9641,6 +9666,30 @@ components:
             required:
                 - serverId
                 - autoRunOnLink
+            type: object
+        SpeedtestProgressResponse:
+            additionalProperties: false
+            properties:
+                download:
+                    type: number
+                phase:
+                    enum:
+                        - idle
+                        - finding_server
+                        - testing_latency
+                        - testing_download
+                        - testing_upload
+                        - complete
+                    type: string
+                progress:
+                    type: number
+                upload:
+                    type: number
+            required:
+                - phase
+                - progress
+                - download
+                - upload
             type: object
         SpeedtestResponse:
             additionalProperties: false
@@ -16279,6 +16328,34 @@ paths:
                                 type: string
                     description: |
                         A server-sent event stream of every job's state changes, open until the client disconnects. It opens with a `: ready` comment and sends a `: heartbeat` comment every 30 s. Each change is one `job` frame whose `data` is a `JobResponse`; clients filter by `id`. A client that falls 64 frames behind loses frames; re-sync with `GET /api/v1/jobs/{jobId}`.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/jobs/latest:
+        get:
+            operationId: getApiV1JobsLatest
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/LatestJobResponse'
+                    description: The most recent succeeded job of the kind query parameter (speedtest or iperf), or a null job when the kind has never finished one. Readable by any signed-in user, so the Performance card can show a viewer the last result. Any other kind is a 400.
                 "401":
                     content:
                         application/json:

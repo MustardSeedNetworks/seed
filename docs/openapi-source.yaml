@@ -676,6 +676,14 @@ operations:
           text/event-stream:
             schema:
               type: string
+  GET /api/v1/jobs/latest:
+    responses:
+      "200":
+        description: The most recent succeeded job of the kind query parameter (speedtest or iperf), or a null job when the kind has never finished one. Readable by any signed-in user, so the Performance card can show a viewer the last result. Any other kind is a 400.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LatestJobResponse'
   GET /api/v1/jobs/{jobId}:
     responses:
       "200":

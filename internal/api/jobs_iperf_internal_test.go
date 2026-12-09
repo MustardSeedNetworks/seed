@@ -52,7 +52,7 @@ func TestIperfKindRunsToSuccess(t *testing.T) {
 		result:   &iperf.Result{Bandwidth: 940, Protocol: "tcp", Direction: "upload", Server: "10.0.0.2"},
 		progress: 100,
 	}
-	if err := runner.Register(iperfJobKind, newIperfHandler(func() iperfClient { return fake })); err != nil {
+	if err := runner.RegisterDetailed(iperfJobKind, newIperfHandler(func() iperfClient { return fake })); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -85,7 +85,7 @@ func TestIperfKindReportsProgress(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	fake := &fakeIperfClient{result: &iperf.Result{}, progress: 60, release: release}
-	_ = runner.Register(iperfJobKind, newIperfHandler(func() iperfClient { return fake }))
+	_ = runner.RegisterDetailed(iperfJobKind, newIperfHandler(func() iperfClient { return fake }))
 
 	id, _ := runner.Submit(iperfJobKind, iperfParams())
 	waitFor(t, "progress sampled to 0.6", func() bool {
@@ -99,7 +99,7 @@ func TestIperfKindCancellation(t *testing.T) {
 
 	_, runner := newJobsTestServer(t, jobs.Config{})
 	fake := &fakeIperfClient{release: make(chan struct{})} // never closed; cancel via ctx
-	_ = runner.Register(iperfJobKind, newIperfHandler(func() iperfClient { return fake }))
+	_ = runner.RegisterDetailed(iperfJobKind, newIperfHandler(func() iperfClient { return fake }))
 
 	id, _ := runner.Submit(iperfJobKind, iperfParams())
 	waitFor(t, "job running", func() bool {
@@ -121,7 +121,7 @@ func TestIperfKindFailure(t *testing.T) {
 
 	_, runner := newJobsTestServer(t, jobs.Config{})
 	fake := &fakeIperfClient{err: errors.New("connection refused")}
-	_ = runner.Register(iperfJobKind, newIperfHandler(func() iperfClient { return fake }))
+	_ = runner.RegisterDetailed(iperfJobKind, newIperfHandler(func() iperfClient { return fake }))
 
 	id, _ := runner.Submit(iperfJobKind, iperfParams())
 	waitFor(t, "job failed", func() bool {
@@ -139,7 +139,7 @@ func TestIperfKindRejectsMissingServer(t *testing.T) {
 
 	_, runner := newJobsTestServer(t, jobs.Config{})
 	fake := &fakeIperfClient{result: &iperf.Result{}}
-	_ = runner.Register(iperfJobKind, newIperfHandler(func() iperfClient { return fake }))
+	_ = runner.RegisterDetailed(iperfJobKind, newIperfHandler(func() iperfClient { return fake }))
 
 	// Empty params (no server) must fail validation inside the handler -> failed
 	// job, not a panic or a success.

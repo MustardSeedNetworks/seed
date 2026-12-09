@@ -22,7 +22,10 @@
 //   - Cancellation via context: Cancel cancels the job's context; a well-behaved
 //     Handler observes ctx.Done() and returns, landing the job in cancelled.
 //   - Progress reporting: a Handler calls its report callback with a fraction in
-//     [0,1]; the value is clamped and visible through Get.
+//     [0,1]; the value is clamped and visible through Get. A DetailedHandler
+//     also reports a structured Detail (what it is doing and what it has
+//     measured so far). Both are published on the job's running topic at most
+//     every progressPublishInterval, and neither is persisted.
 //   - Result capture: a Handler's return value becomes Job.Result on success.
 //   - Panic isolation: a panicking Handler fails just that job (recovered and
 //     logged) without crashing the runner.
@@ -54,6 +57,10 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 )
+
+// progressPublishInterval is the shortest gap between two progress events of
+// one job, so a handler reporting on every sample cannot flood the stream.
+const progressPublishInterval = 250 * time.Millisecond
 
 // defaultMaxConcurrent bounds in-flight jobs when Config leaves it unset. Sized
 // for an appliance: enough parallelism for independent scans, low enough that
@@ -113,6 +120,11 @@ type Job struct {
 	Err     string
 	ErrCode string
 	ErrHint string
+	// Detail is a running job's structured progress, as its kind reports it:
+	// for example the phase it is in and the value it is measuring. Nil when
+	// the kind reports none, and cleared when the job ends: the result is
+	// what remains. Not persisted.
+	Detail any
 }
 
 // JobEvent is the domain fact published on every state change. It carries a
@@ -140,6 +152,10 @@ type Store interface {
 	// running) to failed — called once at startup via Recover, since a restart's
 	// lost handler goroutines can't resume them. Returns the count transitioned.
 	MarkInterrupted(ctx context.Context) (int, error)
+	// LatestSucceeded returns the most recently completed succeeded job of kind
+	// that clientID may see (its own, or one no client owns), and whether one
+	// exists.
+	LatestSucceeded(ctx context.Context, kind, clientID string) (Job, bool, error)
 }
 
 // Handler executes one job of a kind. It receives a context cancelled when the
@@ -148,6 +164,13 @@ type Store interface {
 // non-nil error fails the job. A well-behaved handler returns promptly once ctx
 // is done.
 type Handler func(ctx context.Context, params any, report func(float64)) (any, error)
+
+// DetailedHandler is a Handler that also reports a structured Detail through
+// detail, for a kind whose progress a fraction cannot say (a speed test's
+// phase and the rate it is measuring). Register it with RegisterDetailed.
+type DetailedHandler func(
+	ctx context.Context, params any, report func(float64), detail func(any),
+) (any, error)
 
 // Config tunes a Runner. The zero value is valid: an 8-job cap, zero
 // retention (terminal jobs are eligible for Cleanup immediately), and no
@@ -173,7 +196,7 @@ type Runner struct {
 	retention time.Duration
 
 	mu       sync.Mutex
-	handlers map[string]Handler
+	handlers map[string]DetailedHandler
 	jobs     map[string]*entry
 	active   int
 	closed   bool
@@ -188,6 +211,8 @@ type entry struct {
 	cancel      context.CancelFunc
 	cancelled   bool      // a cancel was requested (vs. a plain handler error)
 	completedAt time.Time // when it reached a terminal state; zero while active
+	published   time.Time // when its last progress event went out
+	trailing    bool      // a progress event is scheduled for the end of the interval
 }
 
 // New returns a runner that publishes state changes to bus and logs handler
@@ -202,7 +227,7 @@ func New(bus *events.Bus, logger *slog.Logger, cfg Config) *Runner {
 		store:     cfg.Store,
 		cap:       cfg.MaxConcurrent,
 		retention: cfg.Retention,
-		handlers:  make(map[string]Handler),
+		handlers:  make(map[string]DetailedHandler),
 		jobs:      make(map[string]*entry),
 	}
 }
@@ -211,6 +236,19 @@ func New(bus *events.Bus, logger *slog.Logger, cfg Config) *Runner {
 // that kind (typically at boot). Re-registering a kind, an empty kind, or a nil
 // handler is an error.
 func (r *Runner) Register(kind string, h Handler) error {
+	if h == nil {
+		return errors.New("jobs: nil handler")
+	}
+	return r.RegisterDetailed(kind, func(
+		ctx context.Context, params any, report func(float64), _ func(any),
+	) (any, error) {
+		return h(ctx, params, report)
+	})
+}
+
+// RegisterDetailed binds a handler that reports a structured Detail to a job
+// kind, on the same terms as Register.
+func (r *Runner) RegisterDetailed(kind string, h DetailedHandler) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed {
@@ -298,6 +336,40 @@ func (r *Runner) Get(id string) (Job, bool) {
 	return j, found
 }
 
+// LatestSucceeded returns the most recently completed succeeded job of kind
+// that clientID may see: the last result a card shows before it runs again.
+// With a store it reads the store, which holds every job the memory does and
+// those before the last restart; without one it scans memory.
+func (r *Runner) LatestSucceeded(kind, clientID string) (Job, bool) {
+	if r.store != nil {
+		j, found, err := r.store.LatestSucceeded(context.Background(), kind, clientID)
+		if err != nil {
+			r.logger.ErrorContext(context.Background(), "load latest job from store", "kind", kind, "err", err)
+			return Job{}, false
+		}
+		return j, found
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var (
+		latest *entry
+		found  bool
+	)
+	for _, e := range r.jobs {
+		if e.job.Kind != kind || e.job.State != StateSucceeded ||
+			(e.job.ClientID != "" && e.job.ClientID != clientID) {
+			continue
+		}
+		if !found || e.completedAt.After(latest.completedAt) {
+			latest, found = e, true
+		}
+	}
+	if !found {
+		return Job{}, false
+	}
+	return latest.job, true
+}
+
 // Cancel requests cancellation of a job, cancelling its context so a
 // well-behaved handler unwinds into the cancelled state. It is idempotent:
 // cancelling a terminal or already-cancelling job is a no-op. An unknown id
@@ -376,20 +448,60 @@ func (r *Runner) Close(ctx context.Context) error {
 }
 
 // execute runs a job's handler to completion and records the terminal state.
-func (r *Runner) execute(ctx context.Context, e *entry, h Handler, params any) {
+func (r *Runner) execute(ctx context.Context, e *entry, h DetailedHandler, params any) {
 	defer r.wg.Done()
 	defer e.cancel()
 
 	r.transition(e, func(j *Job) { j.State = StateRunning })
 
-	report := func(p float64) {
-		r.mu.Lock()
-		e.job.Progress = clamp(p)
-		r.mu.Unlock()
-	}
+	report := func(p float64) { r.progress(e, func(j *Job) { j.Progress = clamp(p) }) }
+	detail := func(d any) { r.progress(e, func(j *Job) { j.Detail = d }) }
 
-	result, err := safeRun(ctx, r.logger, h, params, report)
+	result, err := safeRun(ctx, r.logger, h, params, report, detail)
 	r.finish(e, result, err)
+}
+
+// progress applies a progress update to a running job and publishes it. Within
+// progressPublishInterval of the last progress event it schedules one event for
+// the end of the interval instead, carrying whatever the job reports by then,
+// so the latest update always goes out and the stream never floods.
+func (r *Runner) progress(e *entry, mutate func(*Job)) {
+	r.mu.Lock()
+	if e.job.State != StateRunning {
+		r.mu.Unlock()
+		return
+	}
+	mutate(&e.job)
+	wait := progressPublishInterval - time.Since(e.published)
+	if wait > 0 {
+		if !e.trailing {
+			e.trailing = true
+			time.AfterFunc(wait, func() { r.publishProgress(e) })
+		}
+		r.mu.Unlock()
+		return
+	}
+	e.published = time.Now()
+	snap := e.job
+	r.mu.Unlock()
+
+	r.bus.Publish(JobEvent{Job: snap})
+}
+
+// publishProgress sends a job's scheduled progress event, unless the job has
+// ended in the meantime: its terminal event already carries the final state.
+func (r *Runner) publishProgress(e *entry) {
+	r.mu.Lock()
+	e.trailing = false
+	if e.job.State != StateRunning {
+		r.mu.Unlock()
+		return
+	}
+	e.published = time.Now()
+	snap := e.job
+	r.mu.Unlock()
+
+	r.bus.Publish(JobEvent{Job: snap})
 }
 
 // finish records a job's terminal state, frees its slot, and publishes the fact.
@@ -407,6 +519,7 @@ func (r *Runner) finish(e *entry, result any, err error) {
 		e.job.State = StateFailed
 		e.job.Err, e.job.ErrCode, e.job.ErrHint = f.Message, string(f.Code), f.Hint
 	}
+	e.job.Detail = nil
 	e.completedAt = time.Now()
 	r.active--
 	snap := e.job
@@ -487,9 +600,10 @@ func (r *Runner) Recover(ctx context.Context) (int, error) {
 func safeRun(
 	ctx context.Context,
 	logger *slog.Logger,
-	h Handler,
+	h DetailedHandler,
 	params any,
 	report func(float64),
+	detail func(any),
 ) (any, error) {
 	var (
 		result any
@@ -503,7 +617,7 @@ func safeRun(
 				err = fmt.Errorf("%w: %v", errPanic, rec)
 			}
 		}()
-		result, err = h(ctx, params, report)
+		result, err = h(ctx, params, report, detail)
 	}()
 	return result, err
 }

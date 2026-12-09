@@ -273,6 +273,9 @@ func Targets() []Target {
 		// existed; Phase 7 S1 adds the TS /jobs client that consumes these.
 		{&api.CreateJobRequest{}, "create-job-request.schema.json"},
 		{&api.JobResponse{}, "job-response.schema.json"},
+		{&api.LatestJobResponse{}, "latest-job-response.schema.json"},
+		{&api.SpeedtestProgressResponse{}, "speedtest-progress-response.schema.json"},
+		{&api.IperfProgressResponse{}, "iperf-progress-response.schema.json"},
 		{&api.ProbeHistoryResponse{}, "probe-history-response.schema.json"},
 		{&api.TelemetryHistoryResponse{}, "telemetry-history-response.schema.json"},
 		{&api.SNMPAnomaliesResponse{}, "snmp-anomalies-response.schema.json"},

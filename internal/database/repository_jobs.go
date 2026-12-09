@@ -98,6 +98,21 @@ func (r *JobRepository) Get(ctx context.Context, id string) (*JobRecord, error) 
 	return scanJob(row.Scan)
 }
 
+// LatestSucceeded returns the most recently completed succeeded job of kind
+// that clientID may see (its own, or one no client owns), or ErrJobNotFound.
+func (r *JobRepository) LatestSucceeded(ctx context.Context, kind, clientID string) (*JobRecord, error) {
+	row := r.db.QueryRow(ctx, `
+		SELECT id, kind, client_id, state, progress, result_json, error, error_code, error_hint,
+			created_at, updated_at, completed_at
+		FROM jobs
+		WHERE kind = ? AND state = 'succeeded'
+		  AND (client_id IS NULL OR client_id = '' OR client_id = ?)
+		ORDER BY completed_at DESC
+		LIMIT 1
+	`, kind, clientID)
+	return scanJob(row.Scan)
+}
+
 // List returns all jobs, newest first (by created_at). Intended for the
 // GET /jobs listing and for restart recovery (find jobs left non-terminal).
 func (r *JobRepository) List(ctx context.Context) ([]*JobRecord, error) {

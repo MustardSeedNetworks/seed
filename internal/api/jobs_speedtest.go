@@ -41,6 +41,16 @@ const (
 var errSpeedtestRunning = apierr.New(apierr.Conflict, "A speed test is already running.",
 	"Wait for it to finish; its result shows on the Performance card.")
 
+// SpeedtestProgressResponse is a running speed test's job detail: the phase
+// it is in, its progress through the run (0–100), and the rate it is
+// measuring now in each direction, in Mbps.
+type SpeedtestProgressResponse struct {
+	Phase    string  `json:"phase" jsonschema:"enum=idle,enum=finding_server,enum=testing_latency,enum=testing_download,enum=testing_upload,enum=complete"`
+	Progress float64 `json:"progress"`
+	Download float64 `json:"download"`
+	Upload   float64 `json:"upload"`
+}
+
 // speedTester is the slice of [speedtest.Tester] behaviour the job kind needs.
 // Depending on an interface keeps the kind unit-testable without the network and
 // leaves room to swap the implementation (e.g. a home-grown tester) without
@@ -57,8 +67,8 @@ type speedTester interface {
 func newSpeedtestHandler(
 	newTester func() speedTester,
 	keep func(context.Context, *speedtest.Result),
-) jobs.Handler {
-	return func(ctx context.Context, _ any, report func(float64)) (any, error) {
+) jobs.DetailedHandler {
+	return func(ctx context.Context, _ any, report func(float64), detail func(any)) (any, error) {
 		tester := newTester()
 		if tester.GetStatus().Running {
 			return nil, errSpeedtestRunning
@@ -81,7 +91,12 @@ func newSpeedtestHandler(
 		for {
 			select {
 			case <-ticker.C:
-				report(tester.GetStatus().Progress / speedtestProgressMax)
+				st := tester.GetStatus()
+				report(st.Progress / speedtestProgressMax)
+				detail(SpeedtestProgressResponse{
+					Phase: st.Phase, Progress: st.Progress,
+					Download: st.CurrentDownload, Upload: st.CurrentUpload,
+				})
 			case out := <-done:
 				if out.err != nil {
 					return nil, out.err
@@ -135,7 +150,7 @@ func (s *Server) registerJobKinds() {
 // registerSpeedtestKind registers the speedtest kind with an injectable tester
 // factory (the seam that makes the wiring testable without the network).
 func (s *Server) registerSpeedtestKind(newTester func() speedTester) {
-	if err := s.jobsRunner().Register(speedtestJobKind, newSpeedtestHandler(newTester, s.recordSpeedtest)); err != nil {
+	if err := s.jobsRunner().RegisterDetailed(speedtestJobKind, newSpeedtestHandler(newTester, s.recordSpeedtest)); err != nil {
 		logging.GetLogger().Error("failed to register speedtest job kind", "error", err)
 	}
 }

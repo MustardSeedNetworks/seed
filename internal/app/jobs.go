@@ -70,6 +70,12 @@ func (s *JobStore) Load(ctx context.Context, id string) (jobs.Job, bool, error) 
 	if err != nil {
 		return jobs.Job{}, false, err
 	}
+	return jobFromRecord(rec), true, nil
+}
+
+// jobFromRecord maps a stored row back to a job snapshot. The stored result
+// comes back as [json.RawMessage], which the HTTP layer re-marshals as is.
+func jobFromRecord(rec *database.JobRecord) jobs.Job {
 	j := jobs.Job{
 		ID:       rec.ID,
 		Kind:     rec.Kind,
@@ -83,7 +89,19 @@ func (s *JobStore) Load(ctx context.Context, id string) (jobs.Job, bool, error) 
 	if rec.ResultJSON != "" {
 		j.Result = json.RawMessage(rec.ResultJSON)
 	}
-	return j, true, nil
+	return j
+}
+
+// LatestSucceeded returns the newest succeeded job of kind clientID may see.
+func (s *JobStore) LatestSucceeded(ctx context.Context, kind, clientID string) (jobs.Job, bool, error) {
+	rec, err := s.repo.LatestSucceeded(ctx, kind, clientID)
+	if errors.Is(err, database.ErrJobNotFound) {
+		return jobs.Job{}, false, nil
+	}
+	if err != nil {
+		return jobs.Job{}, false, err
+	}
+	return jobFromRecord(rec), true, nil
 }
 
 // MarkInterrupted reconciles persisted in-flight jobs at startup.

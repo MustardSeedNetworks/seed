@@ -18,6 +18,7 @@
           "type": "number"
         },
         "result": true,
+        "detail": true,
         "error": {
           "type": "string"
         },

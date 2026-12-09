@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/iperf-progress-response.schema.json",
+  "$ref": "#/$defs/IperfProgressResponse",
+  "$defs": {
+    "IperfProgressResponse": {
+      "properties": {
+        "phase": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "connecting",
+            "testing",
+            "complete"
+          ]
+        },
+        "progress": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "phase",
+        "progress"
+      ]
+    }
+  },
+  "title": "IperfProgressResponse",
+  "description": "IperfProgressResponse — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}
