@@ -375,6 +375,10 @@ jobs:
           echo "${COSIGN_SHA256}  $cosign_dir/cosign-linux-amd64" | sha256sum -c -
           install -m 0755 "$cosign_dir/cosign-linux-amd64" /usr/local/bin/cosign
 
+      - name: Assert release toolchain matches go.mod
+        shell: bash
+        run: scripts/assert-release-go.sh
+
       # Anything that is not a pushed, non-dry-run tag is a snapshot. See the
       # publish predicate below: the two conditions are exact complements, so
       # exactly one of these steps runs on every path through this job.
@@ -393,6 +397,10 @@ jobs:
           UI_BUILD_HASH: ${{ needs.build-ui.outputs.ui_hash }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: goreleaser release --clean
+
+      - name: Assert release binaries were built with the go.mod toolchain
+        shell: bash
+        run: scripts/assert-release-go.sh dist
 
       - name: Verify release asset coverage
         run: go run ./cmd/verify-release-assets

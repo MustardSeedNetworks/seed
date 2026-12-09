@@ -89,6 +89,14 @@ assert_rejected \
   "$image_pin" \
   "goreleaser/goreleaser-cross:latest@${image_pin#*@}"
 
+# The release no longer asserts the Go version it builds with.
+assert_rejected "toolchain-assertion-removed" \
+  "        run: scripts/assert-release-go.sh dist" \
+  "        run: true"
+assert_rejected "toolchain-gate-renamed" \
+  "      - name: Assert release toolchain matches go.mod" \
+  "      - name: Toolchain"
+
 cosign_sha=$(grep -oE 'COSIGN_SHA256: "[0-9a-f]{64}"' "$source_workflow" | head -1)
 assert_rejected \
   "cosign-truncated-sha" \
