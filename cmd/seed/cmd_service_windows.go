@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/instance"
+	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 	"github.com/kardianos/service"
 	"github.com/spf13/cobra"
@@ -124,10 +125,13 @@ func (p *seedProgram) run() {
 
 	netMgr := setupNetworkInterfaceForService(cfg, configPath)
 
-	// Create trusted proxies configuration
-	proxies := api.NewTrustedProxies(p.state.trustedProxies)
-	if !proxies.IsEmpty() {
-		logging.GetLogger().Info("Trusted proxies configured", "count", proxies.Count())
+	proxies, err := ratelimit.ParseTrustedProxies(p.state.trustedProxies)
+	if err != nil {
+		logging.GetLogger().Error("Invalid --trusted-proxies", "error", err)
+		return
+	}
+	if proxies.Len() > 0 {
+		logging.GetLogger().Info("Trusted proxies configured", "count", proxies.Len())
 	}
 
 	// Initialize database

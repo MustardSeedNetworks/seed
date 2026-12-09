@@ -442,7 +442,7 @@ func apiTokenMiddleware(
 				"Rejecting API token whose owner has no resolvable client",
 				"event", "auth.unauthorized",
 				"username", rec.OwnerUsername,
-				"client_ip", GetClientIP(r),
+				"client_ip", peerIP(r),
 				"path", r.URL.Path,
 				"method", r.Method,
 				"error", clientErr,

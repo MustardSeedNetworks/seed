@@ -127,11 +127,6 @@ func (s *Server) HandleExport(w http.ResponseWriter, r *http.Request) {
 	s.handleExport(w, r)
 }
 
-// Limit returns the rate limiter's limit for testing.
-func (rl *RateLimiter) Limit() int {
-	return rl.limit
-}
-
 // SetConfig sets the server config for testing.
 func (s *Server) SetConfig(cfg *config.Config) {
 	s.config = cfg
@@ -157,9 +152,6 @@ func (s *Server) wireConfigBackupsForTest() {
 // InitServices initializes the minimal services for testing.
 // This should be called before using a bare &Server{} in tests.
 func (s *Server) InitServices() {
-	if s.proxies == nil {
-		s.proxies = NewTrustedProxies("")
-	}
 	if s.engines == nil {
 		s.engines = engine.NewRegistry(nil)
 	}
@@ -247,11 +239,10 @@ func (s *Server) withRouteDeps(t *testing.T) {
 	s.authMgr = auth.NewManager("", "", "")
 	s.csrf = csrf.NewManager()
 	s.hashGuard = newHashGuard()
-	s.endpointLimiter = NewEndpointRateLimiter(DefaultEndpointRateLimitConfig())
+	s.endpointLimiter = newEndpointLimiter()
 	t.Cleanup(func() {
 		s.authMgr.Stop()
 		s.csrf.Stop()
-		s.endpointLimiter.Stop()
 	})
 }
 

@@ -28,8 +28,7 @@ func TestFailedLoginNeverLogsAnUnknownUsername(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _, _ := usersTestSetup(t)
-			s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
-			t.Cleanup(s.loginLimiter.Stop)
+			s.loginLimiter = newLoginLimiter()
 
 			body, _ := json.Marshal(LoginRequest{Username: tt.username, Password: "wrong password entirely"})
 			var code int
@@ -79,8 +78,7 @@ func logMentions(records []map[string]any, text string) bool {
 // rate_limited with when to retry, never "invalid credentials".
 func TestLoginFailuresDoNotRevealAccounts(t *testing.T) {
 	s, _, _ := usersTestSetup(t)
-	s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
-	t.Cleanup(func() { s.loginLimiter.Stop() })
+	s.loginLimiter = newLoginLimiter()
 
 	login := func(username string) (int, http.Header, apierr.Body) {
 		body, _ := json.Marshal(LoginRequest{Username: username, Password: "wrong password entirely"})
@@ -98,10 +96,9 @@ func TestLoginFailuresDoNotRevealAccounts(t *testing.T) {
 	compare := func(phase string, paused bool, wantStatus int, wantCode apierr.Code) {
 		t.Helper()
 		realStatus, realHeader, known := login("admin")
-		s.loginLimiter.Stop()
-		s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
+		s.loginLimiter = newLoginLimiter()
 		if paused {
-			for range DefaultRateLimitConfig().MaxAttempts {
+			for range loginMaxAttempts() {
 				login("admin")
 			}
 		}
@@ -126,7 +123,7 @@ func TestLoginFailuresDoNotRevealAccounts(t *testing.T) {
 
 	compare("first failure", false, http.StatusUnauthorized, apierr.Unauthenticated)
 
-	for range DefaultRateLimitConfig().MaxAttempts {
+	for range loginMaxAttempts() {
 		login("admin")
 	}
 	compare("paused", true, http.StatusTooManyRequests, apierr.RateLimited)

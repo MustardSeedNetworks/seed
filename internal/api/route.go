@@ -39,7 +39,7 @@ func (s *Server) newRegistrar() *route.Registrar {
 		Scope:        s.scopeGate,
 		Feature:      s.featureGate,
 		Limiters: map[string]route.Middleware{
-			limitEndpoint: s.endpointRateLimiter().RateLimitMiddleware,
+			limitEndpoint: s.endpointRateLimit,
 		},
 	})
 }
@@ -52,11 +52,10 @@ func RouteManifest() []route.Policy {
 	s := &Server{
 		authMgr:         auth.NewManager("", "", ""),
 		csrf:            csrf.NewManager(),
-		endpointLimiter: NewEndpointRateLimiter(DefaultEndpointRateLimitConfig()),
+		endpointLimiter: newEndpointLimiter(),
 	}
 	defer s.authMgr.Stop()
 	defer s.csrf.Stop()
-	defer s.endpointLimiter.Stop()
 	s.setupRoutes()
 	return s.routes.Policies()
 }
