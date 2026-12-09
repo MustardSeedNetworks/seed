@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.292.2](https://github.com/MustardSeedNetworks/seed/compare/v0.292.1...v0.292.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps:** update dependency tailwind-merge to v3.7.3 ([#4034](https://github.com/MustardSeedNetworks/seed/issues/4034)) ([cb6e403](https://github.com/MustardSeedNetworks/seed/commit/cb6e40368c7daccd290a41521fbf0ea7771feb99))
+
+
+### Tests
+
+* **niac:** check seed alerts against NIAC device faults ([#4037](https://github.com/MustardSeedNetworks/seed/issues/4037)) ([1259510](https://github.com/MustardSeedNetworks/seed/commit/1259510818b94e1c93689809b8382da07cbd9ace))
+
+
+### Continuous Integration
+
+* **checks:** run the shared repo checks from .github (G-21) ([#4030](https://github.com/MustardSeedNetworks/seed/issues/4030)) ([735ea9f](https://github.com/MustardSeedNetworks/seed/commit/735ea9fc4733c81d3d33fe4d76046063f8cdd5c8))
+
+
+### Miscellaneous
+
+* **deps:** adopt foundation v0.38.0 and apierr.WriteJSON ([#4035](https://github.com/MustardSeedNetworks/seed/issues/4035)) ([8add324](https://github.com/MustardSeedNetworks/seed/commit/8add324fea9445b01d49006ec262da122b884658)), closes [#4028](https://github.com/MustardSeedNetworks/seed/issues/4028)
+* **deps:** update dependency @chromatic-com/storybook to v5.6.1 ([#4031](https://github.com/MustardSeedNetworks/seed/issues/4031)) ([2db0bdf](https://github.com/MustardSeedNetworks/seed/commit/2db0bdfb314b9b389ca2e0bd70ef24ed6216f858))
+* **deps:** update storybook monorepo to v10.6.10 ([#4033](https://github.com/MustardSeedNetworks/seed/issues/4033)) ([044b704](https://github.com/MustardSeedNetworks/seed/commit/044b704188b75c49ebc36a36ca6ef93d55b66265))
+* **ui:** enable useAwaitThenable globally ([#4025](https://github.com/MustardSeedNetworks/seed/issues/4025)) ([0ecd3e8](https://github.com/MustardSeedNetworks/seed/commit/0ecd3e8277ad9f2ea8d0360848b78313419d0656))
+
 ## [0.292.1](https://github.com/MustardSeedNetworks/seed/compare/v0.292.0...v0.292.1) (2026-12-08)
 
 
