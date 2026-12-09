@@ -38,19 +38,23 @@ func TestIssuedTokensCarryTheUsersClient(t *testing.T) {
 	m := mintManager(t, store)
 	ctx := context.Background()
 
-	mints := map[string]func() (string, error){
-		"access":  func() (string, error) { return m.GenerateAccessToken(ctx, "admin") },
-		"refresh": func() (string, error) { return m.GenerateRefreshToken(ctx, "admin") },
-		"session": func() (string, error) { return m.GenerateToken(ctx, "admin") },
+	type kind struct {
+		mint     func() (string, error)
+		validate func(context.Context, string) (*auth.Claims, error)
 	}
-	for name, mint := range mints {
+	mints := map[string]kind{
+		"access":  {func() (string, error) { return m.GenerateAccessToken(ctx, "admin") }, m.ValidateToken},
+		"refresh": {func() (string, error) { return m.GenerateRefreshToken(ctx, "admin") }, m.ValidateRefreshToken},
+		"session": {func() (string, error) { return m.GenerateToken(ctx, "admin") }, m.ValidateToken},
+	}
+	for name, k := range mints {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			token, err := mint()
+			token, err := k.mint()
 			if err != nil {
 				t.Fatalf("mint %s: %v", name, err)
 			}
-			claims, err := m.ValidateToken(ctx, token)
+			claims, err := k.validate(ctx, token)
 			if err != nil {
 				t.Fatalf("validate %s: %v", name, err)
 			}

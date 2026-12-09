@@ -1,12 +1,14 @@
 package auth_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/testutil"
 )
 
 // TestMiddlewareTrustsOnlyTheResolvedPATMarker pins the shape of the #2450 fix
@@ -68,5 +70,61 @@ func TestMFAPendingTokenIsSinglePurpose(t *testing.T) {
 	}
 	if _, emptyErr := m.GenerateMFAPendingToken(t.Context(), ""); !errors.Is(emptyErr, auth.ErrInvalidMFAToken) {
 		t.Errorf("GenerateMFAPendingToken(\"\") error = %v, want ErrInvalidMFAToken", emptyErr)
+	}
+}
+
+// Only an access token authenticates a request. A refresh token lives a week
+// and an MFA-pending token proves only the password step, so neither may
+// stand in for one, from the session cookie or as a bearer.
+func TestMiddlewareAcceptsOnlyAnAccessToken(t *testing.T) {
+	t.Parallel()
+	defaults := testutil.GetTestDefaults()
+	m := auth.NewManager(defaults.Auth.JWTSecret, defaults.Auth.Username, defaults.Auth.PasswordHash)
+	ctx := context.Background()
+
+	access, err := m.GenerateAccessToken(ctx, defaults.Auth.Username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh, err := m.GenerateRefreshToken(ctx, defaults.Auth.Username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, err := m.GenerateMFAPendingToken(ctx, defaults.Auth.Username)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name   string
+		token  string
+		cookie bool
+		want   int
+	}{
+		{"access cookie", access, true, http.StatusOK},
+		{"access bearer", access, false, http.StatusOK},
+		{"refresh token in the access cookie", refresh, true, http.StatusUnauthorized},
+		{"refresh token as a bearer", refresh, false, http.StatusUnauthorized},
+		{"mfa-pending token in the access cookie", pending, true, http.StatusUnauthorized},
+		{"mfa-pending token as a bearer", pending, false, http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := m.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}))
+			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/status", nil)
+			if tt.cookie {
+				req.AddCookie(&http.Cookie{Name: auth.CookieNameAccess, Value: tt.token})
+			} else {
+				req.Header.Set("Authorization", "Bearer "+tt.token)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.want)
+			}
+		})
 	}
 }

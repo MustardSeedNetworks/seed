@@ -4,8 +4,8 @@
 // The token is a JWT signed with the same secret as the main session
 // tokens but carries an "mfa_pending=true" claim so it cannot be
 // confused with a real access token. It expires after MFAPendingTTL
-// (5 minutes) and is rejected by Authenticate's normal validation
-// because the TokenType field is "mfa_pending".
+// (5 minutes) and is rejected by ValidateToken, which accepts only an
+// access token, because the TokenType field is "mfa_pending".
 //
 // Wave 3 (task #85).
 
