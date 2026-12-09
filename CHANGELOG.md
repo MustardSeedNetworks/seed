@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.295.0](https://github.com/MustardSeedNetworks/seed/compare/v0.294.0...v0.295.0) (2026-12-09)
+
+
+### Features
+
+* **poe:** PoE collector and poe.power_lost alert over POWER-ETHERNET-MIB ([#4082](https://github.com/MustardSeedNetworks/seed/issues/4082)) ([8f48dfe](https://github.com/MustardSeedNetworks/seed/commit/8f48dfe4c549b4bff56c13c651ab41956e329d37)), closes [#4081](https://github.com/MustardSeedNetworks/seed/issues/4081)
+
+
+### Tests
+
+* **niac:** prove NIAC probe-type faults on seed's port tests ([#4080](https://github.com/MustardSeedNetworks/seed/issues/4080)) ([51f5eb6](https://github.com/MustardSeedNetworks/seed/commit/51f5eb62e242b1359098913fa62a144ec4ff54c1))
+
 ## [0.294.0](https://github.com/MustardSeedNetworks/seed/compare/v0.293.0...v0.294.0) (2026-12-09)
 
 
