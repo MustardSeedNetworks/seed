@@ -3,7 +3,9 @@ package snmpanomaly
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -56,6 +58,7 @@ type Detector struct {
 	names      map[string]string
 	uptime     map[string]uint32
 	topChanges map[string]uint32
+	portStates map[string]map[int]int
 }
 
 // NewDetector returns a Detector with no remembered state.
@@ -64,6 +67,7 @@ func NewDetector() *Detector {
 		names:      make(map[string]string),
 		uptime:     make(map[string]uint32),
 		topChanges: make(map[string]uint32),
+		portStates: make(map[string]map[int]int),
 	}
 }
 
@@ -254,11 +258,18 @@ func (d *Detector) HostResources(obs hostresources.Observation) []anomaly.Detect
 	return out
 }
 
+// storageDef maps an hrStorage row to the rule that judges it. RAM and
+// virtual memory are memory; fixed disks, flash, RAM disks and network disks
+// are volumes the device writes to. Removable, floppy and compact-disc rows
+// are left out: read-only or loaded media read full by design. So are "other"
+// rows, which agents use for kernel accounting (net-snmp's memory buffers,
+// cached and shared memory) that runs near full on a healthy host.
 func storageDef(typeOID string) (string, bool) {
 	switch typeOID {
-	case hostresources.StorageTypeRAM:
+	case hostresources.StorageTypeRAM, hostresources.StorageTypeVirtualMemory:
 		return DefHighMemory, true
-	case hostresources.StorageTypeFixedDisk:
+	case hostresources.StorageTypeFixedDisk, hostresources.StorageTypeFlashMemory,
+		hostresources.StorageTypeRAMDisk, hostresources.StorageTypeNetworkDisk:
 		return DefHighDisk, true
 	default:
 		return "", false
@@ -271,12 +282,20 @@ func bytes(n uint64) string {
 }
 
 // STP raises a topology change when dot1dStpTopChanges advanced since the
-// previous poll. A smaller count means the bridge restarted, which the uptime
-// rule reports; it only resets the baseline here.
+// previous poll, with the local ports whose dot1dStpPortState changed
+// meanwhile; none means the change was learned from elsewhere in the tree. A
+// smaller count means the bridge restarted, which the uptime rule reports; it
+// only resets the baseline here.
 func (d *Detector) STP(obs stp.Observation) []anomaly.Detection {
+	states := make(map[int]int, len(obs.Ports))
+	for _, p := range obs.Ports {
+		states[p.Port] = p.State
+	}
 	d.mu.Lock()
 	prev, seen := d.topChanges[obs.TargetID]
+	prevStates := d.portStates[obs.TargetID]
 	d.topChanges[obs.TargetID] = obs.TopologyChanges
+	d.portStates[obs.TargetID] = states
 	d.mu.Unlock()
 
 	if !seen || obs.TopologyChanges <= prev {
@@ -284,8 +303,48 @@ func (d *Detector) STP(obs stp.Observation) []anomaly.Detection {
 	}
 	changes := obs.TopologyChanges - prev
 	root := obs.Root.String()
+	moved := portTransitions(obs.Ports, prevStates)
+	where := "No local port changed state, so the change came from elsewhere in the tree."
+	if moved != "" {
+		where = "Local ports that changed state: " + moved + "."
+	}
 	return []anomaly.Detection{d.detection(DefSTPTopologyChange,
 		anomaly.SubjectRef{Kind: anomaly.SubjectDevice, ID: obs.TargetID}, obs.TargetID,
-		fmt.Sprintf("%d topology change(s) since the last poll; root bridge %s.", changes, root), "",
-		map[string]string{EvidenceValue: strconv.FormatUint(uint64(changes), 10), "rootBridge": root})}
+		fmt.Sprintf("%d topology change(s) since the last poll; root bridge %s. %s", changes, root, where), "",
+		map[string]string{
+			EvidenceValue: strconv.FormatUint(uint64(changes), 10), "rootBridge": root, "portTransitions": moved,
+		})}
+}
+
+// portTransitions renders the ports whose state differs from the previous
+// poll, in port order: "2 (ifIndex 10002) forwarding to blocking".
+func portTransitions(ports []stp.Port, prev map[int]int) string {
+	var moved []string
+	for _, p := range slices.SortedFunc(slices.Values(ports), func(a, b stp.Port) int { return a.Port - b.Port }) {
+		if from, known := prev[p.Port]; known && from != p.State {
+			moved = append(moved, fmt.Sprintf("%d (ifIndex %d) %s to %s",
+				p.Port, p.IfIndex, portStateName(from), portStateName(p.State)))
+		}
+	}
+	return strings.Join(moved, "; ")
+}
+
+// portStateName is the BRIDGE-MIB dot1dStpPortState label.
+func portStateName(state int) string {
+	switch state {
+	case stp.StateDisabled:
+		return "disabled"
+	case stp.StateBlocking:
+		return "blocking"
+	case stp.StateListening:
+		return "listening"
+	case stp.StateLearning:
+		return "learning"
+	case stp.StateForwarding:
+		return "forwarding"
+	case stp.StateBroken:
+		return "broken"
+	default:
+		return "state " + strconv.Itoa(state)
+	}
 }

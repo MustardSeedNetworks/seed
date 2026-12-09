@@ -233,6 +233,43 @@ func TestBridgeLifecycle(t *testing.T) {
 	}
 }
 
+// TestBridgeEscalates: a disk crossing from high to critical raises its open
+// alert to critical and records the severity it had, as the old pipeline's
+// separate critical alert did; falling back does not lower it.
+func TestBridgeEscalates(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	if err := h.bridge.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	disk := func(sev anomaly.Severity) anomaly.Detection {
+		return anomaly.Detection{
+			DefKey: snmpanomaly.DefHighDisk, Source: anomaly.SourceSNMP, Severity: sev,
+			Subject:  anomaly.SubjectRef{Kind: anomaly.SubjectDevice, ID: "t-1/storage/2"},
+			Evidence: map[string]string{anomaly.EvidenceTarget: "t-1"},
+		}
+	}
+	c := h.coordinator(t, true)
+	observe(t, c, disk(""), 0)
+	observe(t, c, disk(anomaly.SeverityCritical), 1)
+	observe(t, c, disk(""), 2)
+
+	all := h.alerts(t)
+	if len(all) != 1 {
+		t.Fatalf("alerts = %d, want 1", len(all))
+	}
+	a := all[0]
+	var meta map[string]string
+	if err := json.Unmarshal([]byte(a.Metadata), &meta); err != nil {
+		t.Fatalf("metadata: %v", err)
+	}
+	if a.Severity != alerts.SeverityCritical || meta[alerts.AnomalyPreviousSeverity] != alerts.SeverityWarning ||
+		meta[alerts.AnomalySeverityRaisedAt] != at(1).Format(time.RFC3339) {
+		t.Errorf("severity %q, metadata %v; want critical, raised from warning at %s",
+			a.Severity, meta, at(1).Format(time.RFC3339))
+	}
+}
+
 // TestBridgeRaisesNothingUntilStarted is the tier gate: below Pro the engine
 // registry never starts the bridge, so an instance of a raising type stays an
 // anomaly and never becomes an alert.
@@ -260,6 +297,10 @@ type noResolver struct{}
 
 func (noResolver) ResolveAnomalies(context.Context, []string, time.Time) (int64, error) {
 	return 0, nil
+}
+
+func (noResolver) EscalateAnomaly(context.Context, string, string, []string, time.Time) (bool, error) {
+	return false, nil
 }
 
 // TestRaiseErrors: an already-open alert is the expected outcome of a

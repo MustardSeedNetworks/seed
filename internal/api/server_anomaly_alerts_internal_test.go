@@ -23,6 +23,10 @@ func (*recordingAlerts) ResolveAnomalies(context.Context, []string, time.Time) (
 	return 0, nil
 }
 
+func (*recordingAlerts) EscalateAnomaly(context.Context, string, string, []string, time.Time) (bool, error) {
+	return false, nil
+}
+
 type memAnomalyStore struct{}
 
 func (memAnomalyStore) Upsert(context.Context, []anomaly.Record) error          { return nil }

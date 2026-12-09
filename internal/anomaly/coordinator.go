@@ -16,6 +16,10 @@ type AlertSink interface {
 	// escalation, and not for instances restored by Load, whose alert was
 	// raised before the restart.
 	Raise(ctx context.Context, def Def, rec Record) error
+	// Escalate is called when an open instance's severity changes, by a new
+	// detection's severity or by recurrence escalation, with the instance as
+	// it now stands. Not called for the instance's opening.
+	Escalate(ctx context.Context, def Def, rec Record) error
 	// Resolve is called with every instance id that cleared, of any type;
 	// an id that never raised an alert is ignored.
 	Resolve(ctx context.Context, ids []string, at time.Time) error
@@ -67,7 +71,8 @@ func (c *Coordinator) alertSink() AlertSink {
 // write-through on a material change, deferred (marked for the next Flush) on
 // mere recurrence. A Store error after a successful in-memory update is returned
 // but does not roll back the engine — the next Flush re-persists the instance.
-// A newly opened instance of a type that raises alerts is handed to the sink.
+// A newly opened instance of a type that raises alerts, or a change in its
+// severity, is handed to the sink.
 func (c *Coordinator) Observe(ctx context.Context, d Detection, at time.Time) error {
 	res, err := c.engine.observe(d, at)
 	if err != nil {
@@ -76,10 +81,7 @@ func (c *Coordinator) Observe(ctx context.Context, d Detection, at time.Time) er
 	if res.material {
 		recs := c.engine.recordsForKeys([]instanceKey{res.key})
 		err = c.store.Upsert(ctx, recs)
-		if res.created {
-			err = errors.Join(err, c.raise(ctx, recs))
-		}
-		return err
+		return errors.Join(err, c.notify(ctx, recs, res.created))
 	}
 	c.mu.Lock()
 	c.dirty[res.key] = struct{}{}
@@ -106,15 +108,22 @@ func (c *Coordinator) Flush(ctx context.Context) error {
 	return c.store.Upsert(ctx, recs)
 }
 
-func (c *Coordinator) raise(ctx context.Context, recs []Record) error {
+// notify hands a material change of a type that raises alerts to the sink:
+// the instance opening, or its severity changing.
+func (c *Coordinator) notify(ctx context.Context, recs []Record, created bool) error {
 	sink := c.alertSink()
 	if sink == nil {
 		return nil
 	}
 	var errs []error
 	for _, r := range recs {
-		if def, ok := c.engine.catalog.Lookup(r.Anomaly.DefKey); ok && def.RaisesAlert {
+		def, ok := c.engine.catalog.Lookup(r.Anomaly.DefKey)
+		switch {
+		case !ok || !def.RaisesAlert:
+		case created:
 			errs = append(errs, sink.Raise(ctx, def, r))
+		default:
+			errs = append(errs, sink.Escalate(ctx, def, r))
 		}
 	}
 	return errors.Join(errs...)

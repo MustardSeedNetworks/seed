@@ -122,6 +122,11 @@ type ConfigChangeEvidence struct {
 const (
 	AnomalySubjectKind = "subjectKind"
 	AnomalySubjectID   = "subjectId"
+	// AnomalyPreviousSeverity and AnomalySeverityRaisedAt record the last
+	// escalation of an open alert: the severity it had before and when it
+	// was raised (RFC 3339).
+	AnomalyPreviousSeverity = "previousSeverity"
+	AnomalySeverityRaisedAt = "severityRaisedAt"
 )
 
 // RuleDHCPScopeExhaustion is the alert raised when a DHCP scope nears
