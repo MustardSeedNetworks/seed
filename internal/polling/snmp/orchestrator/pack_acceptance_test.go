@@ -11,6 +11,8 @@ import (
 	"sync"
 
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
+	"github.com/MustardSeedNetworks/seed/internal/anomaly"
+	snmpanomaly "github.com/MustardSeedNetworks/seed/internal/polling/snmp/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/arp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/bgp4"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/cdp"
@@ -23,6 +25,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/stp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/sysinfo"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/orchestrator"
+	"github.com/MustardSeedNetworks/seed/internal/timeseries/ifrate"
 )
 
 // The NIAC pack acceptance (seed plan S4-2, niac plan P3-2) runs every
@@ -316,9 +319,42 @@ type resourceTargets struct {
 	Scenario    string      `json:"scenario"`
 	Agents      []packAgent `json:"agents"`
 	Device      string      `json:"device"`
+	Interface   string      `json:"interface"`
 	MemoryIndex uint32      `json:"memoryIndex"`
 	DiskIndex   uint32      `json:"diskIndex"`
 	Prefix      string      `json:"prefix"`
+}
+
+// phaseDetections are the anomalies the leg's fault phase must raise on the
+// faulted server: memory_percent and disk_percent on its RAM and disk rows,
+// cpu_percent on the device, and fcs_errors and high_utilization on its
+// interface. bad_mask has no anomaly rule; the route.withdrawn alert is its
+// check.
+func (t resourceTargets) phaseDetections() []expectedDetection {
+	storage := func(index uint32) string { return fmt.Sprintf("%s/storage/%d", t.Device, index) }
+	port := t.Device + "/" + t.Interface
+	return []expectedDetection{
+		{snmpanomaly.DefHighMemory, storage(t.MemoryIndex), "faulted with memory_percent"},
+		{snmpanomaly.DefHighDisk, storage(t.DiskIndex), "faulted with disk_percent"},
+		{snmpanomaly.DefHighCPU, t.Device, "faulted with cpu_percent"},
+		{snmpanomaly.DefFCSErrors, port, "faulted with fcs_errors"},
+		{snmpanomaly.DefHighUtilization, port, "faulted with high_utilization"},
+	}
+}
+
+// rebootDetections is the anomaly the leg's reboot phase must raise.
+func (t resourceTargets) rebootDetections() []expectedDetection {
+	return []expectedDetection{{snmpanomaly.DefDeviceRebooted, t.Device, "rebooted"}}
+}
+
+// unexplainedAlerts reports every alert in a poll no fault was active for.
+func unexplainedAlerts(raised []*alerts.Alert) []string {
+	findings := make([]string, 0, len(raised))
+	for _, alert := range raised {
+		findings = append(findings, fmt.Sprintf("alerts: %s on %s (%q), which no active fault explains",
+			alert.Rule, alert.Source, alert.Title))
+	}
+	return findings
 }
 
 // resourceAlertFindings compares what seed's alert pipeline raised while the
@@ -484,4 +520,151 @@ func (r *hostRecorder) take() map[string]hostSnapshot {
 	hosts := r.hosts
 	r.hosts = make(map[string]hostSnapshot)
 	return hosts
+}
+
+// detectingPublisher hands every observation on to next, then runs seed's
+// SNMP anomaly rules over it the way the poller does (orchestrator
+// ratingSink): interface counters are rated against the target's previous
+// poll with the same [ifrate.Rater], and every detection is kept until take.
+type detectingPublisher struct {
+	orchestrator.Publisher
+
+	detector *snmpanomaly.Detector
+	rater    *ifrate.Rater
+
+	mu  sync.Mutex
+	got []anomaly.Detection
+}
+
+func newDetectingPublisher(next orchestrator.Publisher) *detectingPublisher {
+	return &detectingPublisher{Publisher: next, detector: snmpanomaly.NewDetector(), rater: ifrate.NewRater()}
+}
+
+func (p *detectingPublisher) keep(detections []anomaly.Detection) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.got = append(p.got, detections...)
+}
+
+// take returns the detections since the last take and starts afresh.
+func (p *detectingPublisher) take() []anomaly.Detection {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	got := p.got
+	p.got = nil
+	return got
+}
+
+func (p *detectingPublisher) PublishSysInfo(ctx context.Context, obs sysinfo.Observation) error {
+	if err := p.Publisher.PublishSysInfo(ctx, obs); err != nil {
+		return err
+	}
+	p.keep(p.detector.SysInfo(obs))
+	return nil
+}
+
+func (p *detectingPublisher) PublishIfTable(ctx context.Context, obs iftable.Observation) error {
+	if err := p.Publisher.PublishIfTable(ctx, obs); err != nil {
+		return err
+	}
+	p.keep(p.detector.IfTable(obs, p.rater.Observe(obs.RateSnapshot())))
+	return nil
+}
+
+func (p *detectingPublisher) PublishHostResources(ctx context.Context, obs hostresources.Observation) error {
+	if err := p.Publisher.PublishHostResources(ctx, obs); err != nil {
+		return err
+	}
+	p.keep(p.detector.HostResources(obs))
+	return nil
+}
+
+func (p *detectingPublisher) PublishSTP(ctx context.Context, obs stp.Observation) error {
+	if err := p.Publisher.PublishSTP(ctx, obs); err != nil {
+		return err
+	}
+	p.keep(p.detector.STP(obs))
+	return nil
+}
+
+// expectedDetection is an anomaly a fault must raise: the catalog entry, the
+// subject it is about, and the fault that explains it.
+type expectedDetection struct {
+	Def, Subject, Fault string
+}
+
+// detectionFindings compares detections with the faults that explain them.
+// Every expected detection must appear at least once: a rate rule can see a
+// fault on more than one poll. A detection no fault explains is a finding.
+// With want empty it asserts that nothing was detected.
+func detectionFindings(want []expectedDetection, got []anomaly.Detection) []string {
+	findings := unexplainedDetections(want, got)
+	for _, w := range want {
+		if !slices.ContainsFunc(got, w.matches) {
+			findings = append(findings, fmt.Sprintf("anomalies: no %s for %s, which NIAC %s",
+				w.Def, w.Subject, w.Fault))
+		}
+	}
+	return findings
+}
+
+// unexplainedDetections reports every detection none of want explains,
+// without requiring any of want to appear.
+func unexplainedDetections(want []expectedDetection, got []anomaly.Detection) []string {
+	var findings []string
+	for _, d := range got {
+		if !slices.ContainsFunc(want, func(w expectedDetection) bool { return w.matches(d) }) {
+			findings = append(findings, fmt.Sprintf("anomalies: %s on %s (%q), which the faults do not explain",
+				d.DefKey, d.Subject.ID, d.Evidence[snmpanomaly.EvidenceFinding]))
+		}
+	}
+	return findings
+}
+
+func (w expectedDetection) matches(d anomaly.Detection) bool {
+	return w.Def == d.DefKey && w.Subject == d.Subject.ID
+}
+
+// packFinding is a fault the pack itself authors on a polled device's
+// interface: the finding each pack ships so a cold-start demo has something to
+// find (niac-go internal/scenario/pack_findings.go).
+type packFinding struct {
+	Device    string `json:"device"`
+	Interface string `json:"interface"`
+	Type      string `json:"type"`
+	Value     int    `json:"value"`
+}
+
+// detection is the anomaly seed raises for the finding once two polls rate
+// the port's counters; false for a busy port under the utilization threshold,
+// or a fault the pack's polls cannot see (PoE loss, a service fault).
+func (f packFinding) detection() (expectedDetection, bool) {
+	var def string
+	switch {
+	case f.Type == "fcs_errors":
+		def = snmpanomaly.DefFCSErrors
+	case f.Type == "interface_errors":
+		def = snmpanomaly.DefInterfaceErrors
+	case f.Type == "packet_discards":
+		def = snmpanomaly.DefPacketDiscards
+	case f.Type == "high_utilization" && float64(f.Value) >= snmpanomaly.UtilizationPercent:
+		def = snmpanomaly.DefHighUtilization
+	default:
+		return expectedDetection{}, false
+	}
+	return expectedDetection{Def: def, Subject: f.Device + "/" + f.Interface, Fault: "authors " + f.Type + " on"}, true
+}
+
+// packDetections is what the pack's polls must detect: the topology change
+// NIAC signals, and each of the pack's own findings the rules see.
+func packDetections(change packSTPChange, authored []packFinding) []expectedDetection {
+	want := []expectedDetection{{
+		Def: snmpanomaly.DefSTPTopologyChange, Subject: change.Device, Fault: "signalled a topology change on",
+	}}
+	for _, f := range authored {
+		if d, ok := f.detection(); ok {
+			want = append(want, d)
+		}
+	}
+	return want
 }

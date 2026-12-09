@@ -30,9 +30,10 @@
 # same phase on one other switch seed polls.
 #
 # After the packs, the device-fault leg (niac plan P2-4) runs NIAC's built-in
-# resource-pressure scenario the same way, its timeline replaced by one phase
-# that fills one server's memory and disk, loads its processors and widens its
-# interface's mask.
+# resource-pressure scenario the same way, its timeline replaced by two phases
+# on one server: one fills its memory and disk, loads its processors, widens
+# its interface's mask and puts FCS errors and traffic on that interface; a
+# later one restarts it.
 # TestNIACResourceFaults polls both servers before, during and after that
 # phase: seed must raise storage.high and storage.critical for those faults and
 # nothing else, and read every value back at its baseline once the phase ends.
@@ -353,7 +354,20 @@ with open(f"{run_dir}/{pack}.yaml", "w", encoding="utf-8") as config:
     config.write(generated["content"].rstrip("\n") + "\n")
     config.write(yaml.safe_dump(timeline, sort_keys=False))
 
-json.dump({"pack": pack, "agents": agents, "links": agent_links, "fault": fault, "stp": stp_change}, open(f"{run_dir}/{pack}.targets.json", "w", encoding="utf-8"))
+# The pack's own findings on the devices seed polls: interface faults it
+# authors so a cold-start demo has something to find. The test decides which
+# of them the anomaly rules see.
+findings = [
+    {"device": device["name"], "interface": interface["name"], "type": authored["type"],
+     "value": authored.get("value", 0)}
+    for device in scenario.get("devices") or []
+    if device["name"] in agent_names
+    for interface in device.get("interfaces") or []
+    for authored in interface.get("faults") or []
+]
+json.dump({
+    "pack": pack, "agents": agents, "links": agent_links, "fault": fault, "stp": stp_change, "findings": findings,
+}, open(f"{run_dir}/{pack}.targets.json", "w", encoding="utf-8"))
 with open(f"{run_dir}/{pack}.wiring", "w", encoding="utf-8") as wiring:
     for value in (attachment["name"], vlan, f"{poller}/{access.prefixlen}", gateway, settle, fault_offset):
         wiring.write(f"{value}\n")
@@ -399,7 +413,9 @@ leg_started=$(date +%s)
 # server (the rest are its healthy control), and the network the tester
 # attachment connects to. The poller takes the last free address there. The
 # scenario's own timeline is dropped: its five-second start races the baseline
-# poll. The harness's phase starts twenty seconds in and lasts thirty. The disk
+# poll. The harness's fault phase starts twenty seconds in and lasts forty, so
+# two polls twelve seconds apart rate the interface counters inside it and two
+# more after it; the restart is due at 100 seconds. The disk
 # is filled to exactly seed's 95% critical threshold, which NIAC serves as at
 # least 95% since niac-go#3317; the memory to 90, past only high. bad_mask
 # widens the interface's prefix by a byte, so the poller stays on its link.
@@ -453,7 +469,7 @@ if faulted is None or len(agents) < 2:
 device, interface, rows = faulted
 connected = ipaddress.ip_interface(interface["address"]).network
 poller = next(a for a in reversed(list(access.hosts())) if a not in used)
-fault_offset, fault_seconds = 20, 30
+fault_offset, fault_seconds, reboot_offset = 20, 40, 100
 scenario["behavior_timelines"] = [{
     "name": "seed-resource-consumer",
     "start_offset_ms": fault_offset * 1000,
@@ -468,17 +484,29 @@ scenario["behavior_timelines"] = [{
             {"device": device["name"], "type": "disk_percent", "value": 95},
             {"device": device["name"], "interface": interface["name"], "type": "bad_mask",
              "prefix_bits": connected.prefixlen - 8},
+            {"device": device["name"], "interface": interface["name"], "type": "fcs_errors", "value": 5},
+            {"device": device["name"], "interface": interface["name"], "type": "high_utilization",
+             "value": 95},
         ],
+    }],
+}, {
+    "name": "seed-reboot-consumer",
+    "start_offset_ms": reboot_offset * 1000,
+    "repeat_count": 1,
+    "phases": [{
+        "name": "reboot",
+        "duration_ms": 10000,
+        "actions": [{"device": device["name"], "type": "reboot"}],
     }],
 }]
 with open(f"{run_dir}/resource-pressure.yaml", "w", encoding="utf-8") as config:
     config.write(yaml.safe_dump(scenario, sort_keys=False))
 json.dump({
-    "scenario": "resource-pressure", "agents": agents, "device": device["name"],
+    "scenario": "resource-pressure", "agents": agents, "device": device["name"], "interface": interface["name"],
     "memoryIndex": rows[RAM], "diskIndex": rows[DISK], "prefix": str(connected),
 }, open(f"{run_dir}/resource-pressure.targets.json", "w", encoding="utf-8"))
 with open(f"{run_dir}/resource-pressure.wiring", "w", encoding="utf-8") as wiring:
-    for value in (attachment["name"], f"{poller}/{access.prefixlen}", fault_offset, fault_seconds):
+    for value in (attachment["name"], f"{poller}/{access.prefixlen}", fault_offset, fault_seconds, reboot_offset):
         wiring.write(f"{value}\n")
 EOF
 {
@@ -486,20 +514,23 @@ EOF
   read -r poller_cidr
   read -r fault_offset
   read -r fault_seconds
+  read -r reboot_offset
 } <"$run_dir/resource-pressure.wiring"
 # The scenario's network has no VLAN of its own; any access VLAN carries it,
 # and NIAC's own wire test of this scenario uses 200.
 start_niac "$run_dir/resource-pressure.yaml" "$attachment" 200 "$poller_cidr"
-fault_at=$(($(date +%s) + fault_offset))
+started=$(date +%s)
+fault_at=$((started + fault_offset))
 if run_test TestNIACResourceFaults "$run_dir/resource-pressure.acceptance.log" \
   SEED_NIAC_RESOURCE_TARGETS="$run_dir/resource-pressure.targets.json" \
-  SEED_NIAC_FAULT_AT="$fault_at" SEED_NIAC_CLEAR_AT="$((fault_at + fault_seconds))"; then
+  SEED_NIAC_FAULT_AT="$fault_at" SEED_NIAC_CLEAR_AT="$((fault_at + fault_seconds))" \
+  SEED_NIAC_REBOOT_AT="$((started + reboot_offset))"; then
   result=PASS
 else
   result=FAIL
   failed="$failed resource-pressure"
 fi
-grep -E 'baseline|faulted|cleared|findings|collect failed|clear' \
+grep -E 'baseline|faulted|clearing|cleared|rebooted|raised|detected|findings|collect failed|clear:|alerts:|anomalies:' \
   "$run_dir/resource-pressure.acceptance.log" | sed 's/^ *//' || true
 printf 'resource-pressure: %s in %ss\n' "$result" "$(($(date +%s) - leg_started))"
 stop_pack
