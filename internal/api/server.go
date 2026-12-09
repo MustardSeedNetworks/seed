@@ -23,6 +23,7 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 	"github.com/MustardSeedNetworks/foundation/pkg/lockout"
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
 	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
@@ -161,7 +162,7 @@ type Server struct {
 	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
 	recovery   *recovery.Manager  // nil when its directory could not be prepared
 	oauthMgr   *oauth.Manager
-	proxies    *TrustedProxies
+	proxies    ratelimit.TrustedProxies
 	// passkeys is nil until the HTTPS listener binds, and stays nil when the
 	// origin is not a valid relying party (an IP address, say).
 	passkeys          *passkey.Service
@@ -183,8 +184,8 @@ type Server struct {
 	licenseDir string
 
 	// --- Rate limiting ---
-	loginLimiter    *RateLimiter
-	endpointLimiter *EndpointRateLimiter
+	loginLimiter    *ratelimit.Limiter
+	endpointLimiter *ratelimit.Limiter
 
 	// --- Network services ---
 	// linkMon watches the single "primary" interface (cfg.Interface.Default).
@@ -348,7 +349,7 @@ type Deps struct {
 	CertDir        string
 	NetManager     *netif.Manager
 	ICMPAvailable  bool
-	TrustedProxies *TrustedProxies
+	TrustedProxies ratelimit.TrustedProxies
 	Persistence    *app.Persistence
 	Background     *BackgroundComponents
 }

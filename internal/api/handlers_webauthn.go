@@ -322,7 +322,7 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 	_, credential, err := s.passkeys.FinishLogin(resolve, session, r)
 	if err != nil {
 		recordMFAAuditEvent(r, username, "webauthn", "rejected")
-		s.loginRateLimiter().RecordAttempt(clientIP, false)
+		s.loginRateLimiter().Allow(clientIP)
 		writeErr(
 			w,
 			r,
@@ -349,7 +349,7 @@ func (s *Server) completeWebAuthnLogin(
 	}
 
 	recordMFAAuditEvent(r, username, "webauthn", "success")
-	s.loginRateLimiter().RecordAttempt(s.getClientIP(r), true)
+	s.loginRateLimiter().Reset(s.getClientIP(r))
 	logger.InfoContext(r.Context(), "WebAuthn login successful",
 		"event", "webauthn_login", "username", username, "result", "success")
 

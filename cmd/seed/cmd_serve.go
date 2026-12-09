@@ -16,6 +16,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
 	"github.com/MustardSeedNetworks/foundation/pkg/instance"
+	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -80,6 +81,12 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) {
 		os.Exit(1)
 	}
 
+	proxies, proxyErr := ratelimit.ParseTrustedProxies(state.trustedProxies)
+	if proxyErr != nil {
+		fmt.Fprintf(os.Stderr, "Error: --trusted-proxies: %v\n", proxyErr)
+		os.Exit(1)
+	}
+
 	// Take the single-instance lock before anything is opened. A second daemon
 	// on the same install does NOT collide on the port — the +1..+9 fallback
 	// (#69) hands it a neighbour — so it would otherwise open the same config
@@ -101,10 +108,8 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) {
 
 	netMgr := setupNetworkInterface(cfg, configPath)
 
-	// Create trusted proxies configuration
-	proxies := api.NewTrustedProxies(state.trustedProxies)
-	if !proxies.IsEmpty() {
-		logging.GetLogger().Info("Trusted proxies configured", "count", proxies.Count())
+	if proxies.Len() > 0 {
+		logging.GetLogger().Info("Trusted proxies configured", "count", proxies.Len())
 	}
 
 	// Initialize database

@@ -78,14 +78,14 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 		)
 		return
 	}
-	if s.loginRateLimiter().IsBlocked(clientIP) {
+	if d := s.loginRateLimiter().Peek(clientIP); !d.Allowed {
 		logger.WarnContext(r.Context(), "Recovery blocked due to rate limiting",
 			"client_ip", clientIP, "event", "auth.recovery.blocked")
 		writeErr(w, r, apierr.New(
 			apierr.RateLimited,
 			"Too many recovery attempts from this address.",
-			"Wait 15 minutes, then try again with the recovery token.",
-		).WithRetryAfter(rateLimitRetryAfterSec*time.Second))
+			fmt.Sprintf("Wait %d minutes, then try again with the recovery token.", wholeMinutes(d.RetryAfter)),
+		).WithRetryAfter(d.RetryAfter))
 		return
 	}
 
@@ -107,7 +107,7 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	s.loginRateLimiter().RecordAttempt(clientIP, true)
+	s.loginRateLimiter().Reset(clientIP)
 	s.config.RLock()
 	username := s.config.Auth.DefaultUsername
 	s.config.RUnlock()
@@ -136,7 +136,7 @@ func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, 
 		errors.Is(err, recovery.ErrExpired):
 		logger.WarnContext(r.Context(), "Recovery failed - invalid or expired token",
 			"client_ip", clientIP, "event", "auth.recovery.invalid_token")
-		s.loginRateLimiter().RecordAttempt(clientIP, false)
+		s.loginRateLimiter().Allow(clientIP)
 		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or expired recovery token",
 			"Generate a new recovery token with the recovery command on the host, then try again."))
 	default:

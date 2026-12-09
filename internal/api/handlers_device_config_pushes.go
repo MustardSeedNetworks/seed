@@ -213,7 +213,7 @@ func (s *Server) handleDeviceConfigPushApply(w http.ResponseWriter, r *http.Requ
 	if auth.IsAPITokenAuth(r.Context()) {
 		// A token's credential scope is what is short, hence reason=scope.
 		authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
-			authlog.ReasonScope, GetClientIP(r), usernameFromContext(r))
+			authlog.ReasonScope, s.getClientIP(r), usernameFromContext(r))
 		writeErr(w, r, apierr.New(apierr.PermissionDenied, "A personal access token cannot apply a configuration push.",
 			"Sign in to the web interface as an operator or administrator and apply the plan there."))
 		return

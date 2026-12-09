@@ -14,6 +14,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 
 	alertpipeline "github.com/MustardSeedNetworks/seed/internal/alerts/pipeline"
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -43,7 +44,7 @@ import (
 // login/endpoint rate limiters. Split out of NewServer to keep it under the
 // funlen limit; kept as one helper since these all share the "auth surface"
 // concern and construction order does not matter across them.
-func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies *TrustedProxies) {
+func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.TrustedProxies) {
 	s.authMgr = auth.NewManager(
 		cfg.Auth.JWTSecret,
 		cfg.Auth.DefaultUsername,
@@ -65,8 +66,8 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies *TrustedPro
 	s.recovery = rec
 	s.proxies = trustedProxies
 
-	s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
-	s.endpointLimiter = NewEndpointRateLimiter(DefaultEndpointRateLimitConfig())
+	s.loginLimiter = newLoginLimiter()
+	s.endpointLimiter = newEndpointLimiter()
 }
 
 // initTelemetryAndWiFiServices constructs the diagnostic test tools (DNS,

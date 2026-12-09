@@ -41,14 +41,6 @@ func NewTestServer() *Server {
 // Close cleans up test server resources to prevent goroutine leaks.
 // This should be called with defer after creating a test server.
 func (s *Server) Close() {
-	// Stop rate limiters
-	if s.loginLimiter != nil {
-		s.loginLimiter.Stop()
-	}
-	if s.endpointLimiter != nil {
-		s.endpointLimiter.Stop()
-	}
-
 	// Stop CSRF manager
 	if s.csrf != nil {
 		s.csrf.Stop()
@@ -133,10 +125,9 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 	s.hashGuard = newHashGuard()
 	// setupCodes stays nil: a test that exercises setup calls UseSetupCodes
 	// or IssueSetupToken, which point it at the test's own directory.
-	s.proxies = NewTrustedProxies("") // Empty for testing
 
-	s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
-	s.endpointLimiter = NewEndpointRateLimiter(DefaultEndpointRateLimitConfig())
+	s.loginLimiter = newLoginLimiter()
+	s.endpointLimiter = newEndpointLimiter()
 
 	// Skip slow discovery initialization (OUI database loading, EventBus goroutines).
 	// deviceDisc, discoverySvc, discoveryEng are nil by default; handlers check for

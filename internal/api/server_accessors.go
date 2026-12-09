@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
+	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -54,13 +55,13 @@ func (s *Server) CSRFManager() *csrf.Manager { return s.csrf }
 func (s *Server) OAuthManager() *oauth.Manager { return s.oauthMgr }
 
 // TrustedProxies returns the trusted proxies configuration.
-func (s *Server) TrustedProxies() *TrustedProxies { return s.proxies }
+func (s *Server) TrustedProxies() ratelimit.TrustedProxies { return s.proxies }
 
 // LoginRateLimiter returns the login rate limiter.
-func (s *Server) LoginRateLimiter() *RateLimiter { return s.loginLimiter }
+func (s *Server) LoginRateLimiter() *ratelimit.Limiter { return s.loginLimiter }
 
 // EndpointRateLimiter returns the endpoint rate limiter.
-func (s *Server) EndpointRateLimiter() *EndpointRateLimiter { return s.endpointLimiter }
+func (s *Server) EndpointRateLimiter() *ratelimit.Limiter { return s.endpointLimiter }
 
 // NetManager returns the network manager.
 func (s *Server) NetManager() *netif.Manager { return s.netMgr }
@@ -126,9 +127,9 @@ func (s *Server) MibDB() *mibdb.DB { return s.mibDB }
 func (s *Server) authManager() *auth.Manager                  { return s.authMgr }
 func (s *Server) csrfManager() *csrf.Manager                  { return s.csrf }
 func (s *Server) oauthManager() *oauth.Manager                { return s.oauthMgr }
-func (s *Server) trustedProxies() *TrustedProxies             { return s.proxies }
-func (s *Server) loginRateLimiter() *RateLimiter              { return s.loginLimiter }
-func (s *Server) endpointRateLimiter() *EndpointRateLimiter   { return s.endpointLimiter }
+func (s *Server) trustedProxies() ratelimit.TrustedProxies    { return s.proxies }
+func (s *Server) loginRateLimiter() *ratelimit.Limiter        { return s.loginLimiter }
+func (s *Server) endpointRateLimiter() *ratelimit.Limiter     { return s.endpointLimiter }
 func (s *Server) netManager() *netif.Manager                  { return s.netMgr }
 func (s *Server) defaultInterface() string                    { return s.config.Interface.Default }
 func (s *Server) discoveryScanTimeout() time.Duration         { return s.config.NetworkDiscovery.ScanTimeout }

@@ -16,12 +16,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// Authentication constants.
-const (
-	// rateLimitRetryAfterSec is the Retry-After header value in seconds for rate-limited requests.
-	rateLimitRetryAfterSec = 900
-)
-
 // LoginRequest represents a login request.
 type LoginRequest struct {
 	// Length cap is intentionally large; the auth layer applies its own
@@ -51,7 +45,8 @@ func (s *Server) handleLoginRateLimited(
 	localizer *i18n.Localizer,
 	clientIP string,
 ) bool {
-	if !s.loginRateLimiter().IsBlocked(clientIP) {
+	d := s.loginRateLimiter().Peek(clientIP)
+	if d.Allowed {
 		return false
 	}
 	logger.WarnContext(r.Context(),
@@ -61,7 +56,7 @@ func (s *Server) handleLoginRateLimited(
 		"event",
 		"auth.login.blocked",
 	)
-	writeErr(w, r, signInPaused(localizer, "errors.auth.tooManyAttempts"))
+	writeErr(w, r, signInPaused(localizer, "errors.auth.tooManyAttempts", d.RetryAfter))
 	return true
 }
 
@@ -91,35 +86,35 @@ func (s *Server) handleLoginFailure(
 	logger.WarnContext(r.Context(), "Login failed", "username", logAccount, "client_ip", logIP,
 		"event", "auth.login.failed", "error", "invalid credentials")
 
-	blocked := s.loginRateLimiter().RecordAttempt(clientIP, false)
-	remaining := s.loginRateLimiter().RemainingAttempts(clientIP)
-
-	if blocked {
+	limiter := s.loginRateLimiter()
+	d := limiter.Allow(clientIP)
+	if !d.Allowed || d.Remaining == 0 {
 		logger.WarnContext(r.Context(), "Account locked due to too many failed attempts",
 			"username", logAccount, "client_ip", logIP, "event", "auth.account.locked")
-		writeErr(w, r, signInPaused(localizer, "errors.auth.accountLocked"))
+		writeErr(w, r, signInPaused(localizer, "errors.auth.accountLocked", limiter.Peek(clientIP).RetryAfter))
 		return
 	}
-
 	writeErr(w, r, apierr.New(apierr.Unauthenticated,
 		localizer.T("errors.auth.invalidCredentials"),
 		localizer.TWithData("errors.auth.invalidCredentialsHint", map[string]any{
-			"remaining": remaining, "minutes": rateLimitRetryAfterSec / secondsPerMinute,
+			"remaining": d.Remaining, "minutes": wholeMinutes(loginPause()),
 		})))
 }
 
-// secondsPerMinute turns the lockout window into the minutes a hint names.
-const secondsPerMinute = 60
+// wholeMinutes rounds a wait up to the minutes a hint names.
+func wholeMinutes(d time.Duration) int {
+	return max(1, int((d+time.Minute-1)/time.Minute))
+}
 
 // signInPaused is the lockout answer: rate limited, never "invalid
 // credentials", with when to try again (ADR-0006). The limiter counts per
 // client address, not per account, so the answer is the same for a real
 // account and an unknown name and reveals neither.
-func signInPaused(localizer *i18n.Localizer, messageKey string) *apierr.Error {
+func signInPaused(localizer *i18n.Localizer, messageKey string, retryAfter time.Duration) *apierr.Error {
 	return apierr.New(apierr.RateLimited, localizer.T(messageKey),
 		localizer.TWithData("errors.auth.signInPausedHint",
-			map[string]any{"minutes": rateLimitRetryAfterSec / secondsPerMinute})).
-		WithRetryAfter(rateLimitRetryAfterSec * time.Second)
+			map[string]any{"minutes": wholeMinutes(retryAfter)})).
+		WithRetryAfter(retryAfter)
 }
 
 // generateAndSetLoginTokens generates tokens and sets cookies, returns access token or error.
@@ -178,7 +173,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.handleLoginFailure(w, r, logger, localizer, s.knownAccount(r.Context(), req.Username), clientIP)
 		return
 	}
-	s.loginRateLimiter().RecordAttempt(clientIP, true)
+	s.loginRateLimiter().Reset(clientIP)
 
 	if s.identityMFA.Available() {
 		_, totpEnabled, totpErr := s.identityMFA.GetTOTP(r.Context(), req.Username)
@@ -303,7 +298,7 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 		// produces. Both used to count, so normal use drained the login budget
 		// this bucket exists to protect (#2178).
 		if !errors.Is(err, auth.ErrTokenExpired) {
-			s.loginRateLimiter().RecordAttempt(clientIP, false)
+			s.loginRateLimiter().Allow(clientIP)
 		}
 		logger.WarnContext(r.Context(), "Token refresh failed - invalid or expired token",
 			"client_ip", clientIP,
@@ -314,7 +309,7 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Successful refresh resets the per-IP attempt counter (#1224).
-	s.loginRateLimiter().RecordAttempt(clientIP, true)
+	s.loginRateLimiter().Reset(clientIP)
 
 	// Security audit log: successful token refresh (fixes #697)
 	logger.InfoContext(r.Context(), "Token refresh successful",

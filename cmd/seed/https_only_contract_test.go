@@ -82,7 +82,7 @@ func TestServerLifecycleBindsOneRedirectingTLSListener(t *testing.T) {
 }
 
 func TestReverseProxyExampleUsesVerifiedHTTPSUpstream(t *testing.T) {
-	contents := readRepositoryFile(t, "internal", "api", "proxy.go")
+	contents := readRepositoryFile(t, "internal", "api", "ratelimit.go")
 	for _, required := range []string{
 		"proxy_pass https://localhost:8443",
 		"proxy_ssl_trusted_certificate",

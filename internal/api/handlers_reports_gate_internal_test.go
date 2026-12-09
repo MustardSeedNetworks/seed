@@ -27,7 +27,7 @@ func TestReportGenerateGatesPDFOnAuditPDF(t *testing.T) {
 	s, mgr, _ := apiTokenTestSetup(t)
 	// The reports routes are rate-limited; the shared fixture leaves the
 	// endpoint limiter nil, which panics before any handler runs.
-	s.endpointLimiter = NewEndpointRateLimiter(DefaultEndpointRateLimitConfig())
+	s.endpointLimiter = newEndpointLimiter()
 	s.setupRoutes()
 
 	res := mgr.Activate(prodSeedStarterVector)

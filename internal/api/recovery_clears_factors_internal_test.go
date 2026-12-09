@@ -30,8 +30,7 @@ func TestRecoveryClearsFactorsAndEndsSessions(t *testing.T) {
 	s.configPath = filepath.Join(t.TempDir(), "config.json")
 	s.passkeyCeremonies = passkey.NewStore()
 	s.authMgr.SetUserStore(database.NewUserStoreAdapter(db))
-	s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
-	t.Cleanup(s.loginLimiter.Stop)
+	s.loginLimiter = newLoginLimiter()
 
 	admin, err := db.GetUser(ctx, "admin")
 	if err != nil {

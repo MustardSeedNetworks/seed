@@ -90,8 +90,7 @@ func TestRecoveryHashRunsUnderTheCaps(t *testing.T) {
 	s.config = cfg
 	s.configPath = filepath.Join(t.TempDir(), "config.json")
 	s.passkeyCeremonies = passkey.NewStore()
-	s.loginLimiter = NewRateLimiter(DefaultRateLimitConfig())
-	t.Cleanup(s.loginLimiter.Stop)
+	s.loginLimiter = newLoginLimiter()
 	dir := t.TempDir()
 	var err error
 	if s.recovery, err = newRecovery(dir); err != nil {

@@ -553,7 +553,7 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 			"Authentication required for protected endpoint",
 			"event", "auth.unauthorized",
 			"required_role", minRole,
-			"client_ip", GetClientIP(r),
+			"client_ip", s.getClientIP(r),
 			"path", r.URL.Path,
 			"method", r.Method,
 		)
@@ -565,7 +565,7 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 		// IP, path, method, username); the roles ride along as extra attributes.
 		authlog.Forbidden(r.Context(),
 			logging.FromContext(r.Context()).With("required_role", minRole, "actual_role", role),
-			r, authlog.ReasonRole, GetClientIP(r), usernameFromContext(r))
+			r, authlog.ReasonRole, s.getClientIP(r), usernameFromContext(r))
 		writeErr(w, r, errAdminRequired("This action requires the "+minRole+" role."))
 		return false
 	}

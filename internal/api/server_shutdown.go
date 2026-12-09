@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -17,13 +16,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/retention"
 )
-
-// getClientIP extracts the client IP from a request, considering trusted proxies.
-// If trusted proxies are configured and the request comes from one, uses X-Forwarded-For.
-// Otherwise, uses RemoteAddr (the only secure option).
-func (s *Server) getClientIP(r *http.Request) string {
-	return GetClientIPWithTrustedProxies(r, s.trustedProxies())
-}
 
 // onLinkStateChange handles link up/down events.
 func (s *Server) onLinkStateChange(event netif.LinkEvent) {
@@ -203,10 +195,6 @@ func (s *Server) stopServices(ctx context.Context) {
 			logging.GetLogger().WarnContext(ctx, "Failed to stop host health sampler", "error", err)
 		}
 	}
-
-	logging.GetLogger().InfoContext(ctx, "Stopping rate limiters...")
-	s.loginRateLimiter().Stop()
-	s.endpointRateLimiter().Stop()
 
 	logging.GetLogger().InfoContext(ctx, "Stopping CSRF manager...")
 	s.csrfManager().Stop()
