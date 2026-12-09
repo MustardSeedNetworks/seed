@@ -94,23 +94,20 @@ func (b *bridgedAlerts) alerts(t *testing.T) []*alerts.Alert {
 }
 
 // openAlertFindings bridges one poll's detections and checks that each of
-// want that raises an alert raised exactly one, still open: the pack leg, whose
-// faults stay on for the rest of the run. It logs, rather than fails, a pack
-// none of whose detections raise an alert, as a pack with no findings of its
-// own is not a broken run.
+// want raised exactly one alert, still open: the pack leg, whose faults stay on
+// for the rest of the run. Every pack signals a topology change, which raises
+// an alert, so a want with nothing in it means the check would assert nothing.
 func openAlertFindings(t *testing.T, label string, want []expectedDetection, detected []anomaly.Detection) []string {
 	t.Helper()
 	want = alerting(want)
+	if len(want) == 0 {
+		t.Fatalf("%s: no detection the faults explain raises an alert; the bridged-alert check would assert nothing",
+			label)
+	}
 	b := newBridgedAlerts(t)
 	b.observe(t, detected, time.Now().UTC())
 	raised := b.alerts(t)
 	logBridged(t, label, raised)
-	if len(want) == 0 {
-		t.Logf(
-			"%s: no detection the faults explain raises an alert; the bridged-alert check asserts only silence",
-			label,
-		)
-	}
 	return bridgedAlertFindings(want, raised, false)
 }
 
