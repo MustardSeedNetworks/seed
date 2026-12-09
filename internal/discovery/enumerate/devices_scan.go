@@ -7,6 +7,8 @@ package enumerate
 
 import (
 	"context"
+	"maps"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -35,6 +37,7 @@ func (d *DeviceDiscovery) Scan(ctx context.Context) error {
 	if err := d.arpScanner.Scan(ctx); err != nil {
 		return err
 	}
+	d.probeConflicts(ctx)
 
 	// Aggregate results
 	d.aggregateResults()
@@ -323,37 +326,84 @@ func updateDeviceNDPInfo(device *DiscoveredDevice, ndp NDPNeighbor) {
 	}
 }
 
-// detectDuplicateIPs flags devices that share the same IP address. Must be called with mu held.
+// ConflictProbeReport is what the last duplicate-address probe did: how many
+// local neighbours it asked, which addresses answered, and, when it could not
+// run, why. A probe that could not run leaves the duplicates the previous one
+// found in place, since it learned nothing either way.
+type ConflictProbeReport struct {
+	Asked       int
+	Answered    []string
+	Unavailable string
+}
+
+// LastConflictProbe reports what the last duplicate-address probe did.
+func (d *DeviceDiscovery) LastConflictProbe() ConflictProbeReport {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	report := d.conflictProbe
+	report.Answered = slices.Clone(report.Answered)
+	return report
+}
+
+// probeConflicts asks every local neighbour the ARP scan found by broadcast
+// ARP and keeps the addresses more than one device answered for. A probe that
+// cannot run (no live capture, or no address to ask from) keeps the previous
+// result rather than clearing it, and says why once.
+func (d *DeviceDiscovery) probeConflicts(ctx context.Context) {
+	var targets []netip.Addr
+	for _, entry := range d.arpScanner.GetEntries() {
+		if addr, err := netip.ParseAddr(entry.IP); err == nil && entry.MAC != "" && entry.IsLocal && addr.Is4() {
+			targets = append(targets, addr)
+		}
+	}
+	d.mu.RLock()
+	iface := d.interfaceName
+	d.mu.RUnlock()
+
+	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), conflictBudget)
+	defer cancel()
+	answers, err := probeARP(probeCtx, d.opener, iface, targets)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	previous := d.conflictProbe.Unavailable
+	d.conflictProbe = ConflictProbeReport{Asked: len(targets)}
+	if err != nil {
+		d.conflictProbe.Unavailable = err.Error()
+		if d.conflictProbe.Unavailable != previous {
+			logging.GetLogger().WarnContext(ctx, "Duplicate IP probe could not run; keeping the last result",
+				"interface", iface, "error", err)
+		}
+		return
+	}
+	d.conflictProbe.Answered = slices.Sorted(maps.Keys(answers))
+	d.conflicts = conflictsFrom(answers)
+	logging.GetLogger().DebugContext(ctx, "Duplicate IP probe complete",
+		"asked", len(targets), "answered", len(answers), "duplicates", len(d.conflicts))
+}
+
+// detectDuplicateIPs flags each device whose address the last conflict probe
+// found answered by more than one device, and clears the flag on the rest.
+// The neighbour table names one of the devices that answered, so the others
+// are added from the probe's replies: without that, a conflict whose second
+// claimer the table happens to name under its own address flags nobody.
+// Must be called with mu held.
 func (d *DeviceDiscovery) detectDuplicateIPs() {
-	ipToMACs := d.buildIPToMACsMap()
-	d.flagDuplicateIPDevices(ipToMACs)
-}
-
-// buildIPToMACsMap creates a mapping of IP addresses to all MACs that have that IP.
-func (d *DeviceDiscovery) buildIPToMACsMap() map[string][]string {
-	ipToMACs := make(map[string][]string)
-	for _, device := range d.devices {
-		if device.IP != "" && device.MAC != "" {
-			ipToMACs[device.IP] = append(ipToMACs[device.IP], device.MAC)
+	now := time.Now()
+	for ip, macs := range d.conflicts {
+		for _, mac := range macs {
+			device := d.getOrCreateDevice(mac)
+			if device.IP == "" {
+				device.IP = ip
+				device.LastSeen = now
+				device.IsLocal = true
+				device.DiscoveryMethod = append(device.DiscoveryMethod, MethodARP)
+			}
 		}
 	}
-	return ipToMACs
-}
-
-// flagDuplicateIPDevices marks devices with duplicate IPs and populates DuplicateMACs.
-func (d *DeviceDiscovery) flagDuplicateIPDevices(ipToMACs map[string][]string) {
-	for ip, macs := range ipToMACs {
-		if len(macs) <= 1 {
-			continue
-		}
-		d.markDevicesWithDuplicateIP(ip, macs)
-	}
-}
-
-// markDevicesWithDuplicateIP flags all devices with the given IP and sets their DuplicateMACs.
-func (d *DeviceDiscovery) markDevicesWithDuplicateIP(ip string, macs []string) {
 	for _, device := range d.devices {
-		if device.IP != ip || device.MAC == "" {
+		device.HasDuplicateIP, device.DuplicateMACs = false, nil
+		macs := d.conflicts[device.IP]
+		if device.MAC == "" || len(macs) == 0 {
 			continue
 		}
 		device.HasDuplicateIP = true
@@ -363,7 +413,7 @@ func (d *DeviceDiscovery) markDevicesWithDuplicateIP(ip string, macs []string) {
 
 // collectOtherMACs returns all MACs from the slice except the excluded one.
 func collectOtherMACs(macs []string, excludeMAC string) []string {
-	others := make([]string, 0, len(macs)-1)
+	others := make([]string, 0, len(macs))
 	for _, mac := range macs {
 		if mac != excludeMAC {
 			others = append(others, mac)

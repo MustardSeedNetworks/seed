@@ -460,6 +460,8 @@ func NewServer(d Deps) (*Server, error) {
 	// Wire the settings/profiles/network-IP/alert-rule use-cases (ADR-0020).
 	s.initSettingsUseCases()
 
+	s.initConditionAlerts()
+
 	// Initialize vulnerability scanner if enabled
 	s.initVulnerabilityScanner(cfg)
 

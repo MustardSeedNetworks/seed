@@ -9,10 +9,13 @@
 # then runs NIAC's resource-pressure scenario with memory, disk, CPU, mask,
 # interface and restart faults, and checks what seed's alert pipeline and SNMP
 # anomaly rules raised, and read once the faults cleared (niac plan P2-4).
-# Last, it runs NIAC's probe-type faults (no DHCP offer, NXDOMAIN, a silent
+# Then it runs NIAC's probe-type faults (no DHCP offer, NXDOMAIN, a silent
 # resolver, a captive portal, a slow gateway) against seed's DHCP, DNS, HTTP
 # and gateway tests: each must fail with a reason while faulted and pass once
 # cleared (owner decision 2026-12-09).
+# Last it injects a duplicate IP address and a rogue DHCP server, and checks
+# seed's discovery sweep and rogue DHCP detector raise one ip.duplicate and
+# one dhcp.rogue_server alert and resolve each once its fault clears.
 #
 # routed: scripts/e2e-niac-routed.sh puts the running product on the hospital
 # pack's transit network and drives the UI through learning the site networks
@@ -38,6 +41,8 @@ on:
       - internal/polling/snmp/orchestrator/pack_acceptance_test.go
       - internal/polling/snmp/orchestrator/resource_acceptance_niac_test.go
       - internal/polling/snmp/orchestrator/anomaly_alert_acceptance_test.go
+      - internal/polling/snmp/orchestrator/conflict_acceptance_niac_test.go
+      - internal/polling/snmp/orchestrator/conflict_acceptance_test.go
       - .github/actions/install-niac-release/**
       - scripts/e2e-niac-routed.sh
       - ui/e2e/niac-routed-learned-subnets.spec.ts

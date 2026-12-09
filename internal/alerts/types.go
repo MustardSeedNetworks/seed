@@ -143,6 +143,31 @@ type DHCPScopeEvidence struct {
 	Exhaustion string `json:"exhaustion"`
 }
 
+// RuleIPDuplicate is the alert raised while two or more hardware addresses
+// answer ARP for one IPv4 address; it resolves once a sweep finds one owner.
+const RuleIPDuplicate = "ip.duplicate"
+
+// IPDuplicateEvidence is the Metadata of a RuleIPDuplicate alert: the address
+// and every hardware address that answered for it, sorted.
+type IPDuplicateEvidence struct {
+	Address string   `json:"address"`
+	MACs    []string `json:"macs"`
+}
+
+// RuleDHCPRogueServer is the alert raised while a DHCP server that is not on
+// the known-servers list is offering addresses; it resolves when the server
+// goes quiet for the rogue detector's window or is authorized.
+const RuleDHCPRogueServer = "dhcp.rogue_server"
+
+// DHCPRogueServerEvidence is the Metadata of a RuleDHCPRogueServer alert: the
+// server as the rogue detector saw it when it was raised.
+type DHCPRogueServerEvidence struct {
+	ServerIP  string    `json:"serverIp"`
+	ServerMAC string    `json:"serverMac,omitempty"`
+	Offers    int       `json:"offers"`
+	FirstSeen time.Time `json:"firstSeen"`
+}
+
 // InterfaceDownEvidence is the Metadata of a RuleInterfaceDown alert: the one
 // ifTable row that went down, not the whole table it was read from.
 type InterfaceDownEvidence struct {

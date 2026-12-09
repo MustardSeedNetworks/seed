@@ -381,6 +381,12 @@ func (rd *RogueDetector) RogueProcessPacket(packet gopacket.Packet) {
 	rd.processPacket(packet)
 }
 
+// RogueReconcile runs the quiet-window check as of now, which the capture
+// loop otherwise runs on its ticker.
+func (rd *RogueDetector) RogueReconcile(now time.Time) {
+	rd.reconcile(now)
+}
+
 // RogueServerIdentifier exposes getServerIdentifier for direct assertions,
 // including on frames that carry no option 54.
 func (rd *RogueDetector) RogueServerIdentifier(dhcp *layers.DHCPv4) string {

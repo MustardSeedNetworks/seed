@@ -10,6 +10,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/MustardSeedNetworks/seed/internal/alerts/condition"
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -290,6 +291,24 @@ func (s *Server) initDiscovery(cfg *config.Config) {
 	logging.GetLogger().Info("Discovery service initialized with shared profiler")
 }
 
+// initConditionAlerts creates the problem detector and points it and the
+// rogue DHCP detector at the alert store: a duplicate IP address raises one
+// ip.duplicate alert and a rogue DHCP server one dhcp.rogue_server alert, each
+// resolved when the condition ends. Both detectors are Free, and so are their
+// alerts, like dhcp.scope.exhaustion. Without a store the detectors still run
+// and only the alerts are missing.
+func (s *Server) initConditionAlerts() {
+	s.problemDet = discovery.NewProblemDetector()
+	if s.persist == nil || s.alertWriter == nil {
+		return
+	}
+	duplicates, rogues := app.NewConditionTrackers(s.persist, s.alertWriter)
+	s.problemDet.AddListener(condition.NewIPDuplicateAlerts(duplicates))
+	if s.rogueDet != nil {
+		s.rogueDet.SetListener(condition.NewRogueDHCPAlerts(rogues))
+	}
+}
+
 // initVulnerabilityScanner initializes the vulnerability scanner if enabled.
 func (s *Server) initVulnerabilityScanner(cfg *config.Config) {
 	if !cfg.Security.VulnerabilityScanning.Enabled {
@@ -316,10 +335,6 @@ func (s *Server) initVulnerabilityScanner(cfg *config.Config) {
 	s.vulnScan = vulnScanner
 	logging.GetLogger().Info("Vulnerability scanner initialized",
 		"cve_database", scannerCfg.CVEDatabase, "threshold", scannerCfg.SeverityThreshold)
-
-	// Initialize problem detector for network issue detection
-	s.problemDet = discovery.NewProblemDetector()
-	logging.GetLogger().Info("Problem detector initialized")
 
 	// Initialize Bluetooth scanner
 	btConfig := enumerate.DefaultBluetoothScanConfig()

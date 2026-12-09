@@ -20,6 +20,7 @@ type fakeDetector struct {
 
 func (d *fakeDetector) Config() settings.DetectorConfig     { return d.cfg }
 func (d *fakeDetector) UpdateKnownServers(servers []string) { d.lastKnownSet = servers }
+func (d *fakeDetector) SetAlertOnDetection(on bool)         { d.cfg.AlertOnDetection = on }
 
 func newService(t *testing.T) (*settings.Service, *config.Config, *fakeDetector) {
 	t.Helper()

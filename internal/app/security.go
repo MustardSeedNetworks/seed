@@ -69,6 +69,12 @@ func (a securityRogueDetector) Config() settings.DetectorConfig {
 	}
 }
 
+func (a securityRogueDetector) SetAlertOnDetection(on bool) {
+	if d := a.detector(); d != nil {
+		d.SetAlertOnDetection(on)
+	}
+}
+
 func (a securityRogueDetector) UpdateKnownServers(servers []string) {
 	if d := a.detector(); d != nil {
 		d.UpdateKnownServers(servers)

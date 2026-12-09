@@ -7,7 +7,10 @@ package discovery
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -45,7 +48,7 @@ type ProblemDetector struct {
 	lastScan    *ProblemDetectionResult
 	lastScanAt  time.Time
 	listeners   []ProblemListener
-	knownIssues map[string]*NetworkProblem // ID -> Problem
+	knownIssues map[string]NetworkProblem // problemKey -> the problem as last seen
 	// errorSamples holds each interface's last error-counter reading, keyed
 	// by errorSampleKey, so the next scan can rate against it.
 	errorSamples map[string]errorSample
@@ -63,7 +66,9 @@ type errorSample struct {
 	outPerMin   float64
 }
 
-// ProblemListener is notified when problems are detected or resolved.
+// ProblemListener is notified once when a problem first appears in a scan and
+// once when a later scan no longer finds it. It is called after the scan's
+// result is stored, without the detector's lock held.
 type ProblemListener interface {
 	OnProblemDetected(problem *NetworkProblem)
 	OnProblemResolved(problem *NetworkProblem)
@@ -73,7 +78,7 @@ type ProblemListener interface {
 func NewProblemDetector() *ProblemDetector {
 	return &ProblemDetector{
 		thresholds:   DefaultProblemThresholds(),
-		knownIssues:  make(map[string]*NetworkProblem),
+		knownIssues:  make(map[string]NetworkProblem),
 		errorSamples: make(map[string]errorSample),
 	}
 }
@@ -131,14 +136,14 @@ func (d *ProblemDetector) Scan(ctx context.Context, devices []*DiscoveredDevice)
 
 	result.ScanDurationMS = time.Since(start).Milliseconds()
 
-	// Update cached result
 	d.mu.Lock()
+	detected, resolved := d.trackLifecycle(result.Problems, start)
 	d.lastScan = result
 	d.lastScanAt = start
+	listeners := slices.Clone(d.listeners)
 	d.mu.Unlock()
 
-	// Notify listeners
-	d.notifyListeners(result)
+	notifyListeners(listeners, detected, resolved)
 
 	logger.InfoContext(ctx, "Problem detection complete",
 		"problems", len(result.Problems),
@@ -290,31 +295,33 @@ func (d *ProblemDetector) checkUtilization(
 	return problems
 }
 
-// detectIPConflicts finds duplicate IP addresses.
-// Uses the HasDuplicateIP and DuplicateMACs fields already populated by discovery.
+// detectIPConflicts finds duplicate IP addresses from the HasDuplicateIP and
+// DuplicateMACs fields discovery populates: one conflict per address, however
+// many of the devices claiming it discovery flagged, with every MAC once.
 func (d *ProblemDetector) detectIPConflicts(
 	_ context.Context,
 	devices []*DiscoveredDevice,
 	result *ProblemDetectionResult,
 ) {
 	now := time.Now()
-
+	macsByIP := make(map[string][]string)
 	for _, dev := range devices {
 		if !dev.HasDuplicateIP || len(dev.DuplicateMACs) == 0 {
 			continue
 		}
-
-		// Build MAC list including the device's own MAC
-		macs := append([]string{dev.MAC}, dev.DuplicateMACs...)
-
-		conflict := IPConflict{
-			IPAddress: dev.IP,
-			MACs:      macs,
+		macsByIP[dev.IP] = append(macsByIP[dev.IP], dev.MAC)
+		macsByIP[dev.IP] = append(macsByIP[dev.IP], dev.DuplicateMACs...)
+	}
+	for _, ip := range slices.Sorted(maps.Keys(macsByIP)) {
+		macs := macsByIP[ip]
+		slices.Sort(macs)
+		result.IPConflicts = append(result.IPConflicts, IPConflict{
+			IPAddress: ip,
+			MACs:      slices.Compact(macs),
 			DeviceIDs: []string{}, // DiscoveredDevice doesn't have ID
 			FirstSeen: now,
 			LastSeen:  now,
-		}
-		result.IPConflicts = append(result.IPConflicts, conflict)
+		})
 	}
 }
 
@@ -423,14 +430,13 @@ func rateErrorSample(prev, cur errorSample) errorSample {
 // createIPConflictProblem creates a NetworkProblem from an IPConflict.
 func createIPConflictProblem(conflict IPConflict) NetworkProblem {
 	return NetworkProblem{
-		ID:       uuid.New().String(),
-		Category: ProblemCategoryIPConflict,
-		Type:     "duplicate_ip",
-		Severity: ProblemSeverityCritical,
-		Status:   ProblemStatusActive,
-		Title:    fmt.Sprintf("Duplicate IP: %s", conflict.IPAddress),
-		Description: fmt.Sprintf("IP address %s is claimed by %d devices: %s",
-			conflict.IPAddress, len(conflict.MACs), strings.Join(conflict.MACs, ", ")),
+		ID:              uuid.New().String(),
+		Category:        ProblemCategoryIPConflict,
+		Type:            "duplicate_ip",
+		Severity:        ProblemSeverityCritical,
+		Status:          ProblemStatusActive,
+		Title:           IPConflictTitle(conflict),
+		Description:     IPConflictDescription(conflict),
 		IPAddress:       conflict.IPAddress,
 		AffectedMACs:    strings.Join(conflict.MACs, ","),
 		FirstSeen:       conflict.FirstSeen,
@@ -561,17 +567,72 @@ func formatWiFiProblemDescription(p WiFiProblem) string {
 	}
 }
 
-// notifyListeners sends problem notifications to registered listeners.
-func (d *ProblemDetector) notifyListeners(result *ProblemDetectionResult) {
-	d.mu.RLock()
-	listeners := make([]ProblemListener, len(d.listeners))
-	copy(listeners, d.listeners)
-	d.mu.RUnlock()
+// IPConflictTitle is the title of a duplicate-IP problem and of the
+// ip.duplicate alert raised for it.
+func IPConflictTitle(conflict IPConflict) string {
+	return "Duplicate IP address " + conflict.IPAddress
+}
 
-	for _, problem := range result.Problems {
-		p := problem // Copy for closure
-		for _, l := range listeners {
-			l.OnProblemDetected(&p)
+// IPConflictDescription says why a duplicate IP address matters and what to
+// check, for the problem and the ip.duplicate alert alike.
+func IPConflictDescription(conflict IPConflict) string {
+	return fmt.Sprintf("%s is answered by %d hardware addresses: %s. Traffic for it reaches whichever "+
+		"answered last, so the devices behind them keep losing connections. Check which device should own "+
+		"%s and change the static address or DHCP reservation of the others.",
+		conflict.IPAddress, len(conflict.MACs), strings.Join(conflict.MACs, ", "), conflict.IPAddress)
+}
+
+// problemKey identifies a problem across scans: its type and the subject it
+// is about, never the measured value.
+func problemKey(p NetworkProblem) string {
+	return strings.Join([]string{
+		string(p.Category), p.Type, p.IPAddress, p.DeviceID, p.InterfaceName, p.BSSID, p.SSID,
+		strconv.Itoa(p.Channel),
+	}, "|")
+}
+
+// trackLifecycle carries each problem's identity across scans: a problem seen
+// before keeps its ID and FirstSeen and counts one more occurrence. It returns
+// the problems that are new in this scan and those an earlier scan found and
+// this one does not, now resolved. Caller holds d.mu.
+func (d *ProblemDetector) trackLifecycle(
+	problems []NetworkProblem, now time.Time,
+) ([]NetworkProblem, []NetworkProblem) {
+	var detected, resolved []NetworkProblem
+	seen := make(map[string]bool, len(problems))
+	for i := range problems {
+		key := problemKey(problems[i])
+		seen[key] = true
+		if known, ok := d.knownIssues[key]; ok {
+			problems[i].ID = known.ID
+			problems[i].FirstSeen = known.FirstSeen
+			problems[i].OccurrenceCount = known.OccurrenceCount + 1
+		} else {
+			detected = append(detected, problems[i])
+		}
+		d.knownIssues[key] = problems[i]
+	}
+	for key, known := range d.knownIssues {
+		if seen[key] {
+			continue
+		}
+		delete(d.knownIssues, key)
+		known.Status = ProblemStatusResolved
+		known.ResolvedAt = &now
+		resolved = append(resolved, known)
+	}
+	return detected, resolved
+}
+
+// notifyListeners tells each listener about the problems a scan found new and
+// the ones it resolved.
+func notifyListeners(listeners []ProblemListener, detected, resolved []NetworkProblem) {
+	for _, l := range listeners {
+		for i := range detected {
+			l.OnProblemDetected(&detected[i])
+		}
+		for i := range resolved {
+			l.OnProblemResolved(&resolved[i])
 		}
 	}
 }
