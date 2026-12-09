@@ -244,6 +244,10 @@ func (r *HistoryRepository) TelemetryHourly(
 	if err != nil {
 		return nil, fmt.Errorf("telemetry history: %w", err)
 	}
+	return scanTelemetryHourly(rows)
+}
+
+func scanTelemetryHourly(rows *sql.Rows) ([]history.TelemetryHourPoint, error) {
 	defer func() { _ = rows.Close() }()
 
 	var points []history.TelemetryHourPoint

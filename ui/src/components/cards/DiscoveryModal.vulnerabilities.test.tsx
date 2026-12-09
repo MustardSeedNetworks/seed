@@ -11,8 +11,10 @@
  * e2e/a11y-dialogs.spec.ts covers that half in real browsers.
  */
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement, ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { DeviceVulnerabilities } from '../../types/vulnerabilities';
 import { DiscoveryModal } from './DiscoveryModal';
@@ -74,7 +76,7 @@ const data: NetworkDiscoveryData = {
 };
 
 function renderModal() {
-  render(<DiscoveryModal isOpen onClose={() => {}} data={data} />);
+  render(<DiscoveryModal isOpen onClose={() => {}} data={data} />, queryWrapper());
   // The badge renders in the column and in the row's folded summary; the
   // column copy is the first.
   const [badge] = screen.getAllByRole('button', { name: 'Show vulnerabilities for sw-core-01' });
@@ -82,6 +84,16 @@ function renderModal() {
     throw new Error('no vulnerability badge');
   }
   return badge;
+}
+
+/** The report also reads the persisted findings, which is a query. */
+function queryWrapper(): { wrapper: (props: { children: ReactNode }) => ReactElement } {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return {
+    wrapper: ({ children }: { children: ReactNode }): ReactElement => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  };
 }
 
 describe('DiscoveryModal vulnerability details', () => {
