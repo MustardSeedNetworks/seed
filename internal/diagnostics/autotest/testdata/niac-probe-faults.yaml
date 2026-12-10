@@ -42,7 +42,8 @@ devices:
       pool_end: 10.254.210.199
       subnet_mask: 255.255.255.0
       router: 10.254.210.1
-      domain_name_server: 10.254.210.2
+      domain_name_servers:
+        - 10.254.210.2
       server_identifier: 10.254.210.1
     http:
       enabled: true
