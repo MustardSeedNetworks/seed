@@ -186,6 +186,7 @@ type Server struct {
 	// --- Rate limiting ---
 	loginLimiter    *ratelimit.Limiter
 	endpointLimiter *ratelimit.Limiter
+	mfaLimiter      *ratelimit.Limiter // per-account second-factor failures
 
 	// --- Network services ---
 	// linkMon watches the single "primary" interface (cfg.Interface.Default).

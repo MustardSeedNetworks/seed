@@ -49,8 +49,6 @@ func TestMFAStatusCountsPasskeys(t *testing.T) {
 // TestMFAWithoutDatabase pins the no-database behavior: enrolment and status
 // answer 401 rather than failing or panicking (seed#2750 MFA port).
 func TestMFAWithoutDatabase(t *testing.T) {
-	api.ResetMFAAttempts()
-	t.Cleanup(api.ResetMFAAttempts)
 	server := api.NewTestServer()
 	t.Cleanup(server.Close)
 	token, err := server.AuthManager().GenerateAccessToken(context.Background(), "admin")

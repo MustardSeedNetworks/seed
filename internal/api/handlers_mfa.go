@@ -25,10 +25,10 @@ package api
 import (
 	"encoding/base64"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -69,70 +69,37 @@ type MFAToggleResponse struct {
 	Enabled bool   `json:"enabled"`
 }
 
-// mfaAttemptStore is a per-account sliding-window rate limiter for
-// TOTP code verifications. It deliberately lives in-memory: TOTP brute
-// force protection is best-effort and the limiter resets across
-// restarts, which is acceptable.
-//
-// Only failed attempts count toward the budget so legitimate users
-// aren't locked out by intermittent network retries; the brute-force
-// threat model is that an attacker can submit > mfaCodeAttemptLimit
-// guesses per minute, which is precisely what we want to bound.
-type mfaAttemptStore struct {
-	mu       sync.Mutex
-	failures map[string][]time.Time
+// newMFALimiter returns the per-account limiter for second-factor codes.
+// It charges only failures, so a legitimate user retrying over a flaky
+// network is not paused: handlers Peek before a check and spend a token after
+// a wrong code or password. Keys are accounts already proven by a session or
+// an MFA pending token, so the answer reveals nothing about which names exist.
+func newMFALimiter() *ratelimit.Limiter {
+	return ratelimit.New(ratelimit.Config{Limit: mfaCodeAttemptLimit, Window: mfaCodeAttemptWindow})
 }
 
-func newMFAAttemptStore() *mfaAttemptStore {
-	return &mfaAttemptStore{failures: make(map[string][]time.Time)}
-}
-
-// Allow returns true iff the account has fewer than mfaCodeAttemptLimit
-// recorded failures in the current window. It does NOT record a new
-// attempt — call RecordFailure after a failed verification.
-func (s *mfaAttemptStore) Allow(username string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	now := time.Now()
-	cutoff := now.Add(-mfaCodeAttemptWindow)
-	pruned := s.failures[username][:0]
-	for _, ts := range s.failures[username] {
-		if ts.After(cutoff) {
-			pruned = append(pruned, ts)
-		}
+// mfaCodeLimited answers 429 and returns true when the account has spent its
+// second-factor budget.
+func (s *Server) mfaCodeLimited(w http.ResponseWriter, r *http.Request, username string) bool {
+	d := s.mfaLimiter.Peek(username)
+	if d.Allowed {
+		return false
 	}
-	s.failures[username] = pruned
-	return len(pruned) < mfaCodeAttemptLimit
-}
-
-// RecordFailure marks one more failed verification for the account.
-func (s *mfaAttemptStore) RecordFailure(username string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.failures[username] = append(s.failures[username], time.Now())
-}
-
-// Reset clears all recorded failures (test helper).
-func (s *mfaAttemptStore) Reset() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.failures = make(map[string][]time.Time)
+	recordMFAAuditEvent(r, username, mfaFactorTOTP, "rate_limited")
+	writeErr(w, r, localErr(r, apierr.RateLimited,
+		"errors.mfa.tooManyAttempts", "errors.mfa.tooManyAttemptsHint").WithRetryAfter(d.RetryAfter))
+	return true
 }
 
 // sendReauthRejected answers a wrong password or code on a route that
 // already holds a valid session (TOTP verify and disable). It is invalid
 // input, never a 401: the client reads 401 as an expired session, refreshes,
-// replays the request (spending a second attempt against mfaAttempts) and then
+// replays the request (spending a second attempt against mfaLimiter) and then
 // signs the user out over a typo (#2731). field tells the UI which factor was
 // wrong ("password" or "code").
 func sendReauthRejected(w http.ResponseWriter, r *http.Request, field, message, hint string) {
 	writeErr(w, r, apierr.Invalid(field, message, hint))
 }
-
-// mfaAttempts is a package-level singleton used by all MFA handlers.
-// It's safe for concurrent use.
-var mfaAttempts = newMFAAttemptStore() //nolint:gochecknoglobals // process-wide rate limit
 
 // requirePost rejects anything that isn't POST and returns false; the
 // response has already been sent on rejection.
@@ -242,18 +209,7 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !mfaAttempts.Allow(username) {
-		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rate_limited")
-		writeErr(
-			w,
-			r,
-			localErr(
-				r,
-				apierr.RateLimited,
-				"errors.mfa.tooManyAttempts",
-				"errors.mfa.tooManyAttemptsHint",
-			).WithRetryAfter(mfaCodeAttemptWindow),
-		)
+	if s.mfaCodeLimited(w, r, username) {
 		return
 	}
 
@@ -272,7 +228,7 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 
 	valid, err := auth.VerifyTOTP(secret, req.Code)
 	if err != nil || !valid {
-		mfaAttempts.RecordFailure(username)
+		s.mfaLimiter.Allow(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rejected")
 		sendReauthRejected(
 			w,
@@ -322,18 +278,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !mfaAttempts.Allow(username) {
-		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rate_limited")
-		writeErr(
-			w,
-			r,
-			localErr(
-				r,
-				apierr.RateLimited,
-				"errors.mfa.tooManyAttempts",
-				"errors.mfa.tooManyAttemptsHint",
-			).WithRetryAfter(mfaCodeAttemptWindow),
-		)
+	if s.mfaCodeLimited(w, r, username) {
 		return
 	}
 
@@ -346,7 +291,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	if err := s.hashGuard.Hash(r.Context(), s.getClientIP(r), func() error {
 		return s.authManager().VerifyPasswordOnly(r.Context(), username, req.Password)
 	}); err != nil {
-		mfaAttempts.RecordFailure(username)
+		s.mfaLimiter.Allow(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_password")
 		sendReauthRejected(
 			w,
@@ -365,7 +310,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	}
 	valid, err := auth.VerifyTOTP(secret, req.Code)
 	if err != nil || !valid {
-		mfaAttempts.RecordFailure(username)
+		s.mfaLimiter.Allow(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_code")
 		sendReauthRejected(
 			w,
@@ -427,18 +372,7 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !mfaAttempts.Allow(username) {
-		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rate_limited")
-		writeErr(
-			w,
-			r,
-			localErr(
-				r,
-				apierr.RateLimited,
-				"errors.mfa.tooManyAttempts",
-				"errors.mfa.tooManyAttemptsHint",
-			).WithRetryAfter(mfaCodeAttemptWindow),
-		)
+	if s.mfaCodeLimited(w, r, username) {
 		return
 	}
 
@@ -459,7 +393,7 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	valid, vErr := auth.VerifyTOTP(secret, req.Code)
 	if vErr != nil || !valid {
-		mfaAttempts.RecordFailure(username)
+		s.mfaLimiter.Allow(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rejected")
 		writeErr(
 			w,

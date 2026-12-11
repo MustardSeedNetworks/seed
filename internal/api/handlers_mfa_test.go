@@ -52,8 +52,6 @@ func newMFAFixture(t *testing.T) *mfaTestFixture {
 
 	// MFA rate-limit store is package-global; reset between tests so a
 	// previous test's failed verifications don't leak in.
-	api.ResetMFAAttempts()
-	t.Cleanup(api.ResetMFAAttempts)
 
 	db, err := database.Open(dbtest.Path(t))
 	require.NoError(t, err)

@@ -52,8 +52,6 @@ func postThroughChain(t *testing.T, handler http.Handler, path string, body any)
 }
 
 func TestSecondFactorLoginSurvivesTheMiddlewareChain(t *testing.T) {
-	api.ResetMFAAttempts()
-	t.Cleanup(api.ResetMFAAttempts)
 
 	dir := t.TempDir()
 	db, err := database.Open(dbtest.Path(t))

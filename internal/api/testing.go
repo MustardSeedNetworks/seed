@@ -84,13 +84,6 @@ func SetTestPersistence(s *Server, persist *app.Persistence) {
 	s.persist = persist
 }
 
-// ResetMFAAttempts clears the package-level MFA rate-limit store.
-// Tests call this in t.Cleanup or at the start of each case to avoid
-// cross-test bleed-through (the store is process-global).
-func ResetMFAAttempts() {
-	mfaAttempts.Reset()
-}
-
 // NewTestServerWithConfig creates a test server with a specific config.
 // This allows tests to customize the server configuration.
 // Uses a mock network manager to avoid slow hardware detection while still
@@ -128,6 +121,7 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 
 	s.loginLimiter = newLoginLimiter()
 	s.endpointLimiter = newEndpointLimiter()
+	s.mfaLimiter = newMFALimiter()
 
 	// Skip slow discovery initialization (OUI database loading, EventBus goroutines).
 	// deviceDisc, discoverySvc, discoveryEng are nil by default; handlers check for
