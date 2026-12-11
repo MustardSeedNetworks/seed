@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.297.0](https://github.com/MustardSeedNetworks/seed/compare/v0.296.0...v0.297.0) (2026-12-11)
+
+
+### Features
+
+* **alerts:** raise ip.duplicate and dhcp.rogue_server alerts ([#4085](https://github.com/MustardSeedNetworks/seed/issues/4085)) ([7ee7371](https://github.com/MustardSeedNetworks/seed/commit/7ee7371f9a383c9828cf6111a4e8fb15b095ff03))
+* **anomaly:** bridge all nine SNMP anomalies and retire the pipeline's duplicate rules ([#4095](https://github.com/MustardSeedNetworks/seed/issues/4095)) ([d38044f](https://github.com/MustardSeedNetworks/seed/commit/d38044fff0e0834be29836bfff49815cfc5f1db8)), closes [#4077](https://github.com/MustardSeedNetworks/seed/issues/4077)
+
+
+### Bug Fixes
+
+* **acceptance:** author the probe-fault resolver as domain_name_servers ([#4105](https://github.com/MustardSeedNetworks/seed/issues/4105)) ([7ddb93e](https://github.com/MustardSeedNetworks/seed/commit/7ddb93e604bfb073bd7cd0f96f36f826f49c1d5f)), closes [#4104](https://github.com/MustardSeedNetworks/seed/issues/4104)
+* **deps:** update dependency @tanstack/react-virtual to v3.14.32 ([#4108](https://github.com/MustardSeedNetworks/seed/issues/4108)) ([faf4bd4](https://github.com/MustardSeedNetworks/seed/commit/faf4bd4c4e4f3bdb019aee860a2dff9a8c3edc11))
+* **deps:** update dependency lucide-react to v1.87.0 ([#4101](https://github.com/MustardSeedNetworks/seed/issues/4101)) ([01c2eb4](https://github.com/MustardSeedNetworks/seed/commit/01c2eb40743a3f723af00077d18334d15887c78f))
+* **deps:** update module golang.org/x/net to v0.64.0 [security] ([#4106](https://github.com/MustardSeedNetworks/seed/issues/4106)) ([b25e6d5](https://github.com/MustardSeedNetworks/seed/commit/b25e6d59edac865904a180f7fb940e3ab9d60fba))
+* **deps:** update module golang.org/x/sys to v0.51.0 ([#4102](https://github.com/MustardSeedNetworks/seed/issues/4102)) ([e761663](https://github.com/MustardSeedNetworks/seed/commit/e7616636195541d867f82554e1dddbfbf7a48376))
+
+
+### Tests
+
+* **niac:** assert each bridged SNMP anomaly raises one alert that resolves after the clear ([#4083](https://github.com/MustardSeedNetworks/seed/issues/4083)) ([81f9c05](https://github.com/MustardSeedNetworks/seed/commit/81f9c05d66cce3ebd8f2aca0357123bf2a2e73a0)), closes [#4077](https://github.com/MustardSeedNetworks/seed/issues/4077)
+
+
+### Miscellaneous
+
+* **deps:** lock file maintenance ([#4103](https://github.com/MustardSeedNetworks/seed/issues/4103)) ([991a77c](https://github.com/MustardSeedNetworks/seed/commit/991a77cbc11c10eb4b78a8e187ae58291f90b625))
+* **deps:** lock file maintenance ([#4109](https://github.com/MustardSeedNetworks/seed/issues/4109)) ([e960fe0](https://github.com/MustardSeedNetworks/seed/commit/e960fe0cd6fa22bea7383cb0c5c11b9d979e571c))
+* **deps:** lock file maintenance ([#4112](https://github.com/MustardSeedNetworks/seed/issues/4112)) ([95c1edf](https://github.com/MustardSeedNetworks/seed/commit/95c1edf391cabf5d2e4a30665f7fa45000d8277a))
+* **deps:** update dependency @babel/core to v7.29.17 ([#4098](https://github.com/MustardSeedNetworks/seed/issues/4098)) ([a8c8637](https://github.com/MustardSeedNetworks/seed/commit/a8c8637db828e05f1f454d5cf6b41921cdcd781f))
+* **deps:** update dependency @biomejs/biome to v2.6.10 ([#4107](https://github.com/MustardSeedNetworks/seed/issues/4107)) ([97af655](https://github.com/MustardSeedNetworks/seed/commit/97af65535a4beaabb2ce9d53ca2a804adf612786))
+* **deps:** update dependency @vitejs/plugin-react to v6.3.1 ([#4099](https://github.com/MustardSeedNetworks/seed/issues/4099)) ([21d859f](https://github.com/MustardSeedNetworks/seed/commit/21d859ffa1a442e4d7d1c68a490316b78cb5d590))
+* **deps:** update goreleaser/goreleaser-cross docker tag to v1.27.3-5-v2.20.4 ([#4110](https://github.com/MustardSeedNetworks/seed/issues/4110)) ([2e60006](https://github.com/MustardSeedNetworks/seed/commit/2e60006afa47a4ba35dcedcc531fecfdb21e7dcb))
+* **deps:** update pre-commit hook koalaman/shellcheck-precommit to v0.12.0 ([#4100](https://github.com/MustardSeedNetworks/seed/issues/4100)) ([8e1b4bf](https://github.com/MustardSeedNetworks/seed/commit/8e1b4bf244968ce407fd5471e18f752ecc05193d))
+
 ## [0.296.0](https://github.com/MustardSeedNetworks/seed/compare/v0.295.1...v0.296.0) (2026-12-09)
 
 
