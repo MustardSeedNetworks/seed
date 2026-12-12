@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.297.2](https://github.com/MustardSeedNetworks/seed/compare/v0.297.1...v0.297.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-query to v5.108.5 ([#4119](https://github.com/MustardSeedNetworks/seed/issues/4119)) ([95f3b8b](https://github.com/MustardSeedNetworks/seed/commit/95f3b8b8c33138c6ee4dcacfdea48df524a8c852))
+* **deps:** update dependency lucide-react to v1.88.0 ([#4118](https://github.com/MustardSeedNetworks/seed/issues/4118)) ([507413e](https://github.com/MustardSeedNetworks/seed/commit/507413ee7eea88f4a8e5de484de704f7dfc84436))
+
+
+### Miscellaneous
+
+* **deps:** update dependency msw to v3.0.9 ([#4115](https://github.com/MustardSeedNetworks/seed/issues/4115)) ([81cb3b7](https://github.com/MustardSeedNetworks/seed/commit/81cb3b74ff963d201cba9c7c2c45ef1c6efe98b8))
+
 ## [0.297.1](https://github.com/MustardSeedNetworks/seed/compare/v0.297.0...v0.297.1) (2026-12-12)
 
 
