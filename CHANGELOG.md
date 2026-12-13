@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.297.5](https://github.com/MustardSeedNetworks/seed/compare/v0.297.4...v0.297.5) (2026-12-13)
+
+
+### Miscellaneous
+
+* **deps:** update dependency lint-staged to v17.7.0 ([#4126](https://github.com/MustardSeedNetworks/seed/issues/4126)) ([c1a5bf3](https://github.com/MustardSeedNetworks/seed/commit/c1a5bf35ee21c992d2dd28fe428d87fe44628753))
+
 ## [0.297.4](https://github.com/MustardSeedNetworks/seed/compare/v0.297.3...v0.297.4) (2026-12-13)
 
 
