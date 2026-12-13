@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.297.3](https://github.com/MustardSeedNetworks/seed/compare/v0.297.2...v0.297.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-query to v5.108.6 ([#4123](https://github.com/MustardSeedNetworks/seed/issues/4123)) ([6995de5](https://github.com/MustardSeedNetworks/seed/commit/6995de5e36a1cfba492b8a6ebbc0a14cec41e086))
+* **deps:** update dependency react-hook-form to v7.93.0 ([#4120](https://github.com/MustardSeedNetworks/seed/issues/4120)) ([c1eff84](https://github.com/MustardSeedNetworks/seed/commit/c1eff84aa0eca40c986db8e9cff24fe1168b9f64))
+
+
+### Miscellaneous
+
+* **deps:** update goreleaser/goreleaser-cross docker tag to v1.27.3-6-v2.20.5 ([#4122](https://github.com/MustardSeedNetworks/seed/issues/4122)) ([2f9a9db](https://github.com/MustardSeedNetworks/seed/commit/2f9a9db935e83fe97aa871be7844bab43440a40b))
+
 ## [0.297.2](https://github.com/MustardSeedNetworks/seed/compare/v0.297.1...v0.297.2) (2026-12-12)
 
 
