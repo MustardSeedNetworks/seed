@@ -266,7 +266,7 @@ jobs:
       # Pin both tag and OCI index digest so the release toolchain is immutable.
       # Keep the image current so its Multi-Arch:same libraries stay aligned
       # with ubuntu-ports; stale images break the arm64 libpcap installation.
-      image: goreleaser/goreleaser-cross:v1.27.3-5-v2.20.4@sha256:f287f86c413f2cd3cb8ecc6dbb0d942ce55f2da4b34f6322f75fe62e32be1c5b
+      image: goreleaser/goreleaser-cross:v1.27.3-6-v2.20.5@sha256:df50f4e327cc219a279ed0612f28eec1b6a477e132e93e7bccb4ced3e97c5e34
     outputs:
       # base64-encoded SHA-256 hashes of all release artifacts, formatted
       # for slsa-github-generator's base64-subjects input. Set only on a
