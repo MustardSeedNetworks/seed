@@ -407,5 +407,12 @@
   },
   "setup": {
     "claimFailed": "No se pudo crear la cuenta de administrador."
+  },
+  "certificate": {
+    "formatInvalid": "Elija qué descarga desea.",
+    "formatInvalidHint": "Pida format=macos (un perfil para macOS) o format=crt (un certificado para Windows y Linux).",
+    "notTrustable": "Este Seed sirve un certificado que no generó, así que esta descarga no tiene nada que hacer confiable.",
+    "notTrustableHint": "Confíe en la autoridad que emitió ese certificado; su navegador ya lo hace si es una autoridad pública.",
+    "readFailed": "Seed no pudo leer el certificado que sirve."
   }
 }

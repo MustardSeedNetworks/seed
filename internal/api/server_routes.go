@@ -30,6 +30,12 @@ func (s *Server) setupRoutes() {
 		// The route-policy manifest (ADR-0002): a deployment and audit
 		// surface like /__version, naming no secret.
 		{Path: "/__capabilities", Handler: s.routes.ServeManifest, Methods: get},
+		// Public like /__version: the certificate is what the TLS handshake
+		// already sends, and the warning it clears comes before sign-in.
+		{
+			Path: APIVersionPrefix + "/certificate", Handler: s.handleCertificateDownload,
+			Methods: get, Limiter: limitEndpoint,
+		},
 	})
 	s.setupCoreRoutes()
 	s.setupAPITokenRoutes()

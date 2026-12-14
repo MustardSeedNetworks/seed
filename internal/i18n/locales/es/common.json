@@ -306,7 +306,8 @@
     "tokenLabel": "Token de recuperación",
     "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX",
     "tokenWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que el token de recuperación nunca sale de ese equipo. Copie el token que imprime el comando.",
-    "triggerWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que la recuperación empieza allí. Cree el archivo de activación y vuelva a cargar esta página."
+    "triggerWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que la recuperación empieza allí. Cree el archivo de activación y vuelva a cargar esta página.",
+    "tokenLocation": "Léalo en el equipo de Seed desde"
   },
   "common": {
     "cancel": "Cancelar",
@@ -437,5 +438,15 @@
     },
     "copy": "Copiar",
     "copied": "Copiado"
+  },
+  "trustCertificate": {
+    "downloadCrt": "Descargar certificado (.crt)",
+    "downloadMacos": "Descargar para macOS",
+    "signInLink": "¿El navegador advierte que esta conexión no es privada? Confíe en el certificado de Seed",
+    "stepsLinux": "Linux: importe seed.crt como autoridad de confianza en la configuración de certificados de su navegador y recargue esta página.",
+    "stepsMacos": "macOS: abra el perfil descargado, apruébelo en Ajustes del Sistema > Privacidad y seguridad > Perfiles y recargue esta página.",
+    "stepsWindows": "Windows: abra seed.crt, elija Instalar certificado > Equipo local > Entidades de certificación raíz de confianza y recargue esta página.",
+    "title": "Confiar en este certificado",
+    "what": "Instale el certificado de Seed en el equipo desde el que navega, para que el navegador deje de advertir que la conexión no es privada."
   }
 }
