@@ -485,7 +485,12 @@ done
 
 printf '\n== resource-pressure faults\n'
 leg_started=$(date +%s)
-"$niac_bin" scenario show resource-pressure >"$run_dir/resource-pressure.scenario.yaml"
+# NIAC keeps resource-pressure as a test fixture, not a shipped scenario
+# (niac-go#3442), so it comes from the source of the release under test.
+niac_version=$("$niac_bin" --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
+curl --fail --silent --show-error --location --retry 3 \
+  "https://raw.githubusercontent.com/MustardSeedNetworks/niac-go/v$niac_version/internal/wiretest/testdata/resource-pressure.yaml" \
+  -o "$run_dir/resource-pressure.scenario.yaml"
 # From NIAC's scenario: its SNMP agents at their first interface address, the
 # first one serving both a RAM and a fixed-disk hrStorage row as the faulted
 # server (the rest are its healthy control), and the network the tester
