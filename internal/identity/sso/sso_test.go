@@ -88,6 +88,17 @@ func (r *memRepo) IncrementTokenVersion(_ context.Context, username string) erro
 	return nil
 }
 
+func (r *memRepo) EndIssuerSessions(_ context.Context, issuer string) (int64, error) {
+	var n int64
+	for _, u := range r.byName {
+		if u.AuthProvider == sso.AuthProviderOIDC && u.OIDCIssuer == issuer {
+			r.versions[u.Username]++
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (r *memRepo) LinkIdentity(_ context.Context, username, issuer, subject string) error {
 	u, ok := r.byName[username]
 	if !ok {
@@ -311,4 +322,25 @@ func TestMappedRoleIgnoresUnknownRoles(t *testing.T) {
 	require.Equal(t, roles.Viewer, sso.MappedRole([]string{"g"}, []sso.Mapping{
 		{Group: "g", Role: "root"}, {Group: "g", Role: roles.Viewer},
 	}))
+}
+
+func TestEndSessions(t *testing.T) {
+	repo := newMemRepo(localAdmin("kris"))
+	svc := sso.NewService(repo)
+	for _, sub := range []string{"a", "b"} {
+		_, err := svc.Admit(t.Context(), sso.Identity{Issuer: issuerA, Subject: sub, Groups: []string{"seed-viewers"}},
+			testMapping())
+		require.NoError(t, err)
+	}
+	_, err := svc.Admit(t.Context(), sso.Identity{Issuer: issuerB, Subject: "c", Groups: []string{"seed-viewers"}},
+		testMapping())
+	require.NoError(t, err)
+	require.NoError(t, svc.Link(t.Context(), "kris", issuerA, "k"))
+
+	n, err := svc.EndSessions(t.Context(), issuerA)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), n, "only the accounts created under the issuer")
+	require.Equal(t, 1, repo.versions[sso.Username(issuerA, "a")])
+	require.Zero(t, repo.versions[sso.Username(issuerB, "c")])
+	require.Zero(t, repo.versions["kris"], "a linked local account keeps its sessions")
 }

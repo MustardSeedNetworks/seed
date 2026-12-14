@@ -197,8 +197,7 @@ today; the registry makes it explicit per route.
 | `/api/v1/sso/callback` | `handleSSOCallback` | — | — | — |
 | `/api/v1/sso/login` | `handleSSOLogin` | — | — | — |
 | `/api/v1/sso/providers` | `handleSSOProviders` | — | — | — |
-| `/api/v1/sso/settings` | `handleSSOSettings` | operator | — | — |
-| `/api/v1/sso/update` | `handleSSOUpdate` | operator | sso | — |
+| `/api/v1/sso/settings` | `handleSSOSettings` | admin | sso | — |
 | `/api/v1/status` | `handleStatus` | — | — | — |
 | `/api/v1/tokens` | `handleAPITokens` | operator | — | — |
 | `/api/v1/tokens/` | `handleAPITokenByID` | operator | — | — |

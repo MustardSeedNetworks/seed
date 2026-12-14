@@ -434,7 +434,7 @@
     "fields": {
       "enabled": "Habilitado",
       "id": "ID del proveedor",
-      "idHint": "Minúsculas, dígitos y guiones. Aparece en los enlaces de inicio de sesión y no puede cambiar una vez guardado.",
+      "idHint": "Minúsculas, dígitos y guiones, usados en los enlaces de inicio de sesión. No puede cambiar una vez guardado.",
       "displayName": "Texto del botón",
       "issuer": "URL del emisor",
       "issuerHint": "El emisor del proveedor, tal como lo indica su documento de descubrimiento. Para Microsoft Entra ID use el emisor de su tenant, nunca el endpoint common.",

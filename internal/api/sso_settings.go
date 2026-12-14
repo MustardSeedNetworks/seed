@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
@@ -124,13 +125,27 @@ func (s *Server) updateSSOSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.config.Lock()
-	stored := make(map[string]string, len(s.config.Auth.SSO.Providers))
-	for _, pc := range s.config.Auth.SSO.Providers {
-		stored[pc.ID] = pc.ClientSecret
+	previous := s.config.Auth.SSO.Providers
+	stored := make(map[string]config.SSOProviderConfig, len(previous))
+	for _, pc := range previous {
+		stored[pc.ID] = pc
 	}
 	next := make([]config.SSOProviderConfig, 0, len(req.Providers))
 	for _, p := range req.Providers {
-		secret := stored[p.ID]
+		old, kept := stored[p.ID]
+		// A kept secret belongs to the issuer it was issued by; it is never
+		// sent to another one.
+		if kept && p.ClientSecret == "" && old.ClientSecret != "" && old.Issuer != p.Issuer {
+			s.config.Unlock()
+			writeErr(
+				w,
+				r,
+				apierr.Invalid("clientSecret", "The issuer changed, so the stored client secret no longer applies.",
+					"Enter the client secret the new issuer gave you."),
+			)
+			return
+		}
+		secret := old.ClientSecret
 		if p.ClientSecret != "" {
 			if secret, err = keyring.EncryptValue(p.ClientSecret); err != nil {
 				s.config.Unlock()
@@ -150,7 +165,35 @@ func (s *Server) updateSSOSettings(w http.ResponseWriter, r *http.Request) {
 	s.initSSOProviders()
 	logger.InfoContext(r.Context(), "SSO settings updated", "providers", len(next),
 		"username", usernameFromContext(r), "event", "config.sso.updated")
+	s.endChangedAdmissions(r, previous, next)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
+}
+
+// endChangedAdmissions ends the sessions of the accounts each provider created
+// when the save changed who that provider admits: removed, disabled, moved to
+// another issuer, or given another groups claim or role map. They sign in again
+// under the new rules instead of keeping their sessions for up to a week.
+func (s *Server) endChangedAdmissions(r *http.Request, previous, next []config.SSOProviderConfig) {
+	after := make(map[string]config.SSOProviderConfig, len(next))
+	for _, pc := range next {
+		after[pc.ID] = pc
+	}
+	logger := logging.FromContext(r.Context())
+	for _, old := range previous {
+		now, ok := after[old.ID]
+		if ok && now.Enabled && now.Issuer == old.Issuer && now.GroupsClaim == old.GroupsClaim &&
+			slices.Equal(now.RoleMap, old.RoleMap) {
+			continue
+		}
+		ended, err := s.identitySSO.EndSessions(r.Context(), old.Issuer)
+		if err != nil {
+			logger.ErrorContext(r.Context(), "SSO sessions could not be ended after a settings change",
+				"provider", old.ID, "error", err, "event", "auth.sso.sessions_end_failed")
+			continue
+		}
+		logger.InfoContext(r.Context(), "SSO sessions ended after a settings change",
+			"provider", old.ID, "accounts", ended, "event", "auth.sso.sessions_ended")
+	}
 }
 
 func ssoConfigFromSettings(p SSOProviderSettings, secret string) config.SSOProviderConfig {

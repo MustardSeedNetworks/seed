@@ -434,7 +434,7 @@
     "fields": {
       "enabled": "Enabled",
       "id": "Provider ID",
-      "idHint": "Lowercase letters, digits and dashes. It appears in sign-in links and cannot change once saved.",
+      "idHint": "Lowercase letters, digits and dashes, used in sign-in links. It cannot change once saved.",
       "displayName": "Button label",
       "issuer": "Issuer URL",
       "issuerHint": "The provider's issuer, exactly as its discovery document gives it. For Microsoft Entra ID use your tenant's issuer, never the common endpoint.",

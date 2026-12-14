@@ -63,8 +63,8 @@ export function SsoSettings(): React.ReactElement {
   const canEdit = Boolean(licenseStatus?.features?.includes?.('sso'));
 
   const [providers, setProviders] = useState<SSOProviderSettings[]>([]);
-  // Providers the server already holds keep their id: it is bound to the
-  // accounts they created.
+  // Providers the server already holds keep their id: the server finds the
+  // stored client secret by it.
   const [storedIds, setStoredIds] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

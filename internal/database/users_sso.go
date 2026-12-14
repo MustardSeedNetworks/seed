@@ -126,3 +126,22 @@ func (db *DB) execUserUpdate(ctx context.Context, username, query string, args .
 	}
 	return nil
 }
+
+// EndIssuerSessions ends the sessions of every account single sign-on created
+// under issuer, so each must sign in again and be admitted afresh. Linked
+// local accounts keep theirs: their role does not come from the provider.
+func (db *DB) EndIssuerSessions(ctx context.Context, issuer string) (int64, error) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return 0, errors.New("database is closed")
+	}
+	res, err := db.writeConn.ExecContext(ctx, `
+		UPDATE users SET token_version = token_version + 1, updated_at = ?
+		WHERE auth_provider = 'oidc' AND oidc_issuer = ?`,
+		time.Now().UTC().Format(time.RFC3339), issuer)
+	if err != nil {
+		return 0, fmt.Errorf("failed to end sessions: %w", err)
+	}
+	return res.RowsAffected()
+}

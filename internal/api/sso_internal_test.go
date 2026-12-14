@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -330,4 +331,68 @@ func TestSSOIdentityLink(t *testing.T) {
 	op, err = s.identityUsers.Get(t.Context(), "operator")
 	require.NoError(t, err)
 	require.Empty(t, op.ExternalID)
+}
+
+// TestSSOAccountHasNoPassword pins that an account single sign-on created can
+// only come in through its provider's groups: it has no password to sign in
+// with, and nobody, itself included, can give it one or set its role.
+func TestSSOAccountHasNoPassword(t *testing.T) {
+	s, idp := ssoServer(t)
+	require.Equal(t, "/", newSSOBrowser(t, s).signIn(t, idp, "gina", []string{"seed-view"}))
+	name := sso.Username(idp.issuer(), "gina")
+
+	login := httptest.NewRecorder()
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login",
+		strings.NewReader(`{"username":"`+name+`","password":"!sso-no-password"}`))
+	loginReq.Header.Set("Content-Type", "application/json")
+	s.Handler().ServeHTTP(login, loginReq)
+	require.Equal(t, http.StatusUnauthorized, login.Code, login.Body.String())
+
+	patch := func(caller, body string) int {
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, authedRequest(t, s, http.MethodPatch, "/api/v1/users/"+name, caller, body))
+		return w.Code
+	}
+	const password = `{"password":"Correct-Horse-Battery-9"}`
+	require.Equal(t, http.StatusConflict, patch(name, password), "the account cannot give itself a password")
+	require.Equal(t, http.StatusConflict, patch("admin", password), "nor can an admin")
+	require.Equal(t, http.StatusConflict, patch("admin", `{"role":"admin"}`), "its groups set its role")
+	require.Equal(t, http.StatusOK, patch("admin", `{"isActive":false}`), "an admin can still disable it")
+}
+
+// TestSSOSettingsChangeEndsSessions pins that a change to who a provider
+// admits applies at once: the accounts it created must sign in again, while a
+// save that changes nothing about admission leaves them signed in.
+func TestSSOSettingsChangeEndsSessions(t *testing.T) {
+	s, idp := ssoServer(t)
+	b := newSSOBrowser(t, s)
+	require.Equal(t, "/", b.signIn(t, idp, "hank", []string{"seed-ops"}))
+	require.Equal(t, http.StatusOK, b.get(t, "/api/v1/users/me").StatusCode)
+
+	save := func(roleMap string) {
+		t.Helper()
+		body := `{"providers":[{"id":"corp","displayName":"Renamed","enabled":true,"issuer":"` + idp.issuer() +
+			`","clientId":"` + testIDPClientID + `","redirectUrl":"https://seed.example.test/api/v1/sso/callback",` +
+			`"roleMap":` + roleMap + `}]}`
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, authedRequest(t, s, http.MethodPut, "/api/v1/sso/settings", "admin", body))
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	}
+
+	save(`[{"group":"seed-ops","role":"operator"},{"group":"seed-view","role":"viewer"}]`)
+	require.Equal(t, http.StatusOK, b.get(t, "/api/v1/users/me").StatusCode, "a new label changes no admission")
+
+	save(`[{"group":"seed-view","role":"viewer"}]`)
+	require.Equal(t, http.StatusUnauthorized, b.get(t, "/api/v1/users/me").StatusCode,
+		"a narrower role map ends the sessions the provider started")
+}
+
+func TestSSOSettingsKeepsNoSecretAcrossIssuers(t *testing.T) {
+	s, _ := ssoServer(t)
+	body := `{"providers":[{"id":"corp","enabled":true,"issuer":"https://elsewhere.example.test/",` +
+		`"clientId":"` + testIDPClientID + `","redirectUrl":"https://seed.example.test/api/v1/sso/callback"}]}`
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, authedRequest(t, s, http.MethodPut, "/api/v1/sso/settings", "admin", body))
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Contains(t, w.Body.String(), "clientSecret")
 }

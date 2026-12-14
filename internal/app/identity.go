@@ -217,6 +217,10 @@ func (a dbSSOAdapter) UnlinkIdentity(ctx context.Context, username string) error
 	return a.db().UnlinkIdentity(ctx, username)
 }
 
+func (a dbSSOAdapter) EndIssuerSessions(ctx context.Context, issuer string) (int64, error) {
+	return a.db().EndIssuerSessions(ctx, issuer)
+}
+
 // ── MFA adapter ──────────────────────────────────────────────────────────────
 
 // dbMFAAdapter implements mfa.Store over *database.DB, resolving it lazily.

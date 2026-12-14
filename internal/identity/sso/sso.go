@@ -74,6 +74,9 @@ type Repository interface {
 	// ErrNotLocal when username was created at sign-in.
 	LinkIdentity(ctx context.Context, username, issuer, subject string) error
 	UnlinkIdentity(ctx context.Context, username string) error
+	// EndIssuerSessions ends the sessions of the accounts created under
+	// issuer and reports how many there were.
+	EndIssuerSessions(ctx context.Context, issuer string) (int64, error)
 }
 
 // Service applies the admission policy.
@@ -154,6 +157,16 @@ func (s *Service) Unlink(ctx context.Context, username string) error {
 		return err
 	}
 	return s.repo.IncrementTokenVersion(ctx, username)
+}
+
+// EndSessions makes every account created through issuer sign in again, so a
+// change to how that provider admits people applies at once rather than when
+// each session ends.
+func (s *Service) EndSessions(ctx context.Context, issuer string) (int64, error) {
+	if !s.repo.Available() {
+		return 0, ErrUnavailable
+	}
+	return s.repo.EndIssuerSessions(ctx, issuer)
 }
 
 // MappedRole is the highest role any of groups maps to, or "" for none.

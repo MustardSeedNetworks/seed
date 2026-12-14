@@ -25,6 +25,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -280,12 +281,22 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 
 	// Pre-check availability before any mutation so the 503 precedes
 	// partial-update confusion when the store is nil.
-	if _, checkErr := s.identityUsers.Get(r.Context(), target); checkErr != nil {
+	existing, checkErr := s.identityUsers.Get(r.Context(), target)
+	if checkErr != nil {
 		if errors.Is(checkErr, users.ErrUnavailable) {
 			writeErr(w, r, errUserStoreUnavailable())
 			return
 		}
 		// ErrUserNotFound and other errors propagate from the mutation helpers below.
+	}
+	// An account single sign-on created is admitted by its provider's groups
+	// at every sign-in (msn-owner-decisions §33). A password would let it in
+	// without them, and a role set here would be replaced at the next sign-in.
+	if existing != nil && existing.AuthProvider == sso.AuthProviderOIDC && (req.Password != "" || req.Role != "") {
+		writeErr(w, r, apierr.New(apierr.Conflict,
+			"This account signs in through single sign-on, which sets its role.",
+			"Change its groups at the identity provider, or link the identity to a local account instead."))
+		return
 	}
 
 	if req.Password != "" && !s.applyPasswordUpdate(w, r, target, req.Password) {

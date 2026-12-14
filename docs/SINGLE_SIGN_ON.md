@@ -25,6 +25,18 @@ Accounts are keyed on the provider's issuer and subject (the `sub` claim),
 never on email, so two providers, or a reused email address, cannot reach the
 same account.
 
+An account created through a provider has no password, and its role is not
+edited in Seed: nobody, the account included, can give it a password or set
+its role. Change its groups at the provider, or disable it in **Users**.
+
+Saving a change to who a provider admits (removing or disabling it, changing
+its issuer, groups claim or group-to-role map) ends the sessions of every
+account it created, so each signs in again under the new rules. Changing only
+the button label or client details does not. Linked local accounts keep their
+sessions. A change made at the identity provider, such as removing someone
+from a group, applies at that person's next sign-in; disable the account in
+**Users** to cut them off at once.
+
 Signing in through a provider does not ask for Seed's own two-factor code. Make
 the provider require a second factor.
 
@@ -41,10 +53,10 @@ Then in **Settings → Single sign-on** (admins only), add a provider:
 
 | Field | Meaning |
 | --- | --- |
-| Provider ID | Lowercase letters, digits and dashes. Used in sign-in links. It cannot change once saved, because accounts created through the provider are bound to it. |
+| Provider ID | Lowercase letters, digits and dashes. Used in sign-in links. It cannot change once saved. |
 | Button label | Shown on the sign-in page as "Sign in with ...". |
 | Issuer URL | The provider's issuer, exactly as its `/.well-known/openid-configuration` gives it. Must be `https`. |
-| Client ID / Client secret | From the provider's application. The secret is stored encrypted and is never shown again; leave it empty to keep the stored one. |
+| Client ID / Client secret | From the provider's application. The secret is stored encrypted and is never shown again; leave it empty to keep the stored one. When you change the issuer, enter the secret again: a stored secret is never sent to another issuer. |
 | Redirect URL | The callback above. Must be `https` and must match what the provider has registered. |
 | Groups claim | The ID-token claim that lists the person's groups. Empty means `groups`. |
 | Group to role | One row per group: the group name as the provider sends it, and the Seed role it grants. |
@@ -53,7 +65,9 @@ Seed fetches the provider's discovery document and signing keys at the first
 sign-in through it, and checks the provider's issuer against the one you
 entered. If the provider cannot be reached or the issuer does not match, that
 sign-in is refused with "Single sign-on could not be started" and the cause is
-logged; check the issuer URL first.
+logged; check the issuer URL first. A client secret edited into the config
+file by hand, rather than saved from Settings, is not encrypted and is refused:
+the provider is skipped at startup with a warning.
 
 ## Provider notes
 
