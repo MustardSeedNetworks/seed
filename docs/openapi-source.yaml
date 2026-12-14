@@ -700,6 +700,28 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/JobResponse'
+  GET /api/v1/metrics:
+    description: >
+      Prometheus text exposition (0.0.4) of what Seed measures: probe results,
+      polling-target reachability, polled interface rates, open alert counts,
+      the attached link's carrier and the discovered-device count. Scrape it
+      with a personal-access token of any scope. Licensed with the REST API
+      (Pro).
+    responses:
+      "200":
+        description: >
+          The metric families. seed_scrape_source_up is 0 for a source that
+          could not be read, whose families are then empty.
+        content:
+          text/plain:
+            schema:
+              type: string
+      "422":
+        description: The REST API is not licensed on this install.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/captures/{captureId}:
     responses:
       "200":

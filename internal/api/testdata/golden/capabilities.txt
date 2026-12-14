@@ -1885,6 +1885,17 @@ body:
   },
   {
     "auth": true,
+    "csrf": false,
+    "feature": "rest_api",
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/metrics",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
     "csrf": true,
     "feature": "compliance_advanced",
     "maxBodyBytes": 262144,

@@ -92,6 +92,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/history"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/ifstats"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/retention"
+	"github.com/MustardSeedNetworks/seed/internal/timeseries/scrape"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/sla"
 	"github.com/MustardSeedNetworks/seed/internal/topology"
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
@@ -316,6 +317,7 @@ type Server struct {
 	lifecycleFeed         lifecycleFeedSettings       // Opt-in EoX feed settings (P-D9)
 	lifecycleRefresher    *lifecycle.Refresher        // Fetches EoX data while the feed is on (P-D9)
 	interfaceStats        *ifstats.Service            // Interface rates read use-case (UI-SEED-21, #3191)
+	scrape                *scrape.Service             // Prometheus export use-case (GET /api/v1/metrics)
 	ipSLA                 *sla.Service                // IP-SLA operations and trend read use-case (P-D8, #3463)
 	healthMonitoring      *monitoring.Service         // Health-monitoring use-case (ADR-0020)
 	snmpAnomalies         app.SNMPAnomalies           // SNMP-sourced anomaly reader

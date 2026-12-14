@@ -48,6 +48,7 @@ func (s *Server) setupRoutes() {
 		s.captureRoutes(),
 		s.targetNetworkRoutes(),
 		s.interfaceStatsRoutes(),
+		s.metricsRoutes(),
 		s.tftpRoutes(),
 		s.deviceConfigRoutes(),
 		s.deviceConfigPushRoutes(),
