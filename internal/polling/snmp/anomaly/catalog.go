@@ -20,6 +20,7 @@ const (
 	DefFCSErrors         = "snmp-fcs-errors"
 	DefPacketDiscards    = "snmp-packet-discards"
 	DefHighUtilization   = "snmp-high-utilization"
+	DefHalfDuplex        = "snmp-half-duplex"
 	DefHighCPU           = "snmp-high-cpu"
 	DefHighMemory        = "snmp-high-memory"
 	DefHighDisk          = "snmp-high-disk"
@@ -109,6 +110,27 @@ func interfaceDefs() []anomaly.Def {
 				"If one transfer dominates, schedule it off-hours or rate-limit it. If the " +
 				"load is broad, upgrade the link or add a member to its port channel. Fixed " +
 				"when utilization stays under the threshold for two polls.",
+		},
+		{
+			ID:              DefHalfDuplex,
+			RaisesAlert:     true,
+			Category:        anomaly.CategoryNetHealth,
+			DefaultSeverity: anomaly.SeverityWarning,
+			Standards:       []string{"RFC 3635 dot3StatsDuplexStatus", "IEEE 802.3 clause 28 auto-negotiation"},
+			Title:           "Ethernet port running half duplex",
+			Description: "The switch reports that an up Ethernet port runs half duplex " +
+				"(dot3StatsDuplexStatus halfDuplex). Any port at half duplex is reported: " +
+				"no switched link needs it. The finding names the port.",
+			Impact: "At half duplex the port cannot send and receive at once. Against a " +
+				"full-duplex neighbour every busy moment turns into late collisions and " +
+				"FCS errors, and the device on this port gets a fraction of its link " +
+				"speed, worst under load.",
+			Recommendation: "Compare the speed and duplex settings at both ends of this link. " +
+				"Half duplex almost always means one end is fixed and the other " +
+				"auto-negotiates and falls back: set both ends to auto, or both to the " +
+				"same fixed speed and full duplex. If both are already auto, swap the " +
+				"cable, since a damaged pair can fail negotiation. Fixed when the next " +
+				"poll reads full duplex and the late-collision counter stops climbing.",
 		},
 	}
 }

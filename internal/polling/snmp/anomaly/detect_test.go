@@ -90,6 +90,39 @@ func TestInterfaceRulesMapOneCauseToOneFinding(t *testing.T) {
 	}
 }
 
+// A port the agent says runs half duplex is a finding from the first poll:
+// it is a state, not a rate, so it needs no second sample. Only an up port
+// is judged, and full or unknown duplex is not a finding.
+func TestHalfDuplexPort(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		oper   int
+		duplex iftable.Duplex
+		want   []string
+	}{
+		{"half and up", 1, iftable.DuplexHalf, []string{snmpanomaly.DefHalfDuplex}},
+		{"full", 1, iftable.DuplexFull, []string{}},
+		{"unknown", 1, iftable.DuplexUnknown, []string{}},
+		{"not served", 1, iftable.DuplexNotServed, []string{}},
+		{"half but down", 2, iftable.DuplexHalf, []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			obs := ifObs(tc.oper)
+			obs.Rows[0].Duplex = tc.duplex
+			dets := snmpanomaly.NewDetector().IfTable(obs, nil)
+			require.ElementsMatch(t, tc.want, defs(dets))
+			for _, d := range dets {
+				require.Equal(t, anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: "t1/Gi0/3"}, d.Subject)
+				require.Contains(t, d.Evidence[snmpanomaly.EvidenceFinding], "Gi0/3")
+				require.Contains(t, d.Evidence[snmpanomaly.EvidenceFinding], "half duplex")
+				require.Equal(t, "half", d.Evidence["duplex"])
+			}
+		})
+	}
+}
+
 func TestADownPortIsNotJudged(t *testing.T) {
 	t.Parallel()
 	dets := snmpanomaly.NewDetector().IfTable(ifObs(2),

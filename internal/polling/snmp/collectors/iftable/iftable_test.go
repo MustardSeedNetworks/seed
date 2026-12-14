@@ -420,6 +420,44 @@ func TestCollect_EtherLikeCounters(t *testing.T) {
 	}
 }
 
+// dot3StatsDuplexStatus (RFC 3635) is the duplex the port runs, not a
+// counter: it is read into Row.Duplex, and a port that serves none, or serves
+// a value outside the MIB's enumeration, reads as not served.
+func TestCollect_DuplexStatus(t *testing.T) {
+	t.Parallel()
+	ifTable := []snmp.Varbind{{OID: "1.3.6.1.2.1.2.2.1.3.2", Value: uint32(6)}}
+	tests := []struct {
+		name  string
+		value any
+		want  iftable.Duplex
+	}{
+		{"not served", nil, iftable.DuplexNotServed},
+		{"unknown", 1, iftable.DuplexUnknown},
+		{"half", 2, iftable.DuplexHalf},
+		{"full", 3, iftable.DuplexFull},
+		{"outside the enumeration", 4, iftable.DuplexNotServed},
+		{"not an integer", "half", iftable.DuplexNotServed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var dot3 []snmp.Varbind
+			if tt.value != nil {
+				dot3 = []snmp.Varbind{{OID: "1.3.6.1.2.1.10.7.2.1.19.2", Value: tt.value}}
+			}
+			fc := &fakeClient{ifTableVbs: ifTable, dot3Vbs: dot3, upTime: uint32(4200)}
+			pub := &fakePublisher{}
+			if err := iftable.New(factoryFor(fc), pub, at).
+				Collect(context.Background(), snmp.Target{}, snmp.ResolvedCredentials{}); err != nil {
+				t.Fatalf("Collect: %v", err)
+			}
+			if got := pub.got[0].Rows[0].Duplex; got != tt.want {
+				t.Errorf("Duplex = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestCollect_Dot3WalkErrorPropagates(t *testing.T) {
 	t.Parallel()
 	fc := &fakeClient{upTime: uint32(1), dot3Err: errors.New("timeout")}
