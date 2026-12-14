@@ -30,6 +30,34 @@ import (
 // it returns, and Close waits for that read.
 var ErrTimeout = errors.New("capture: read timed out")
 
+// ErrInterrupted marks a read made while the interface's link was down or its
+// handle was being replaced (#4131): the adapter reopens a handle whose reads
+// fail, or whose link drops and comes back, rather than ending the capture.
+// Such a read delivered no frame within the read timeout, so an interrupted
+// read is also ErrTimeout: a reader that loops past ErrTimeout keeps
+// capturing through the outage, and one that reports outages checks for
+// ErrInterrupted first.
+var ErrInterrupted = errors.New("capture: link interrupted")
+
+// InterruptedError is the error an interrupted read returns. Cause is what
+// ended the old handle, or nil when the link was seen down without a failed
+// read.
+type InterruptedError struct{ Cause error }
+
+func (e *InterruptedError) Error() string {
+	if e.Cause == nil {
+		return ErrInterrupted.Error()
+	}
+	return ErrInterrupted.Error() + ": " + e.Cause.Error()
+}
+
+// Is makes an interrupted read both ErrInterrupted and ErrTimeout. It does
+// not unwrap to Cause: a reader must never take an interrupted read for the
+// end of its capture, as gopacket's PacketSource does with [io.EOF].
+func (*InterruptedError) Is(target error) bool {
+	return target == ErrInterrupted || target == ErrTimeout
+}
+
 // ErrNoReadTimeout rejects an OpenLive call without a positive read timeout. A
 // handle that blocks until a frame arrives cannot be closed on a quiet
 // interface (#2862).
@@ -64,6 +92,7 @@ type Opener interface {
 	// OpenLive opens iface for live capture. snaplen is the per-packet capture
 	// length in bytes; promiscuous toggles promiscuous mode; timeout bounds each
 	// read, after which ReadPacketData returns ErrTimeout. A non-positive
-	// timeout is ErrNoReadTimeout.
+	// timeout is ErrNoReadTimeout. A live handle outlives a link drop: see
+	// ErrInterrupted.
 	OpenLive(iface string, snaplen int32, promiscuous bool, timeout time.Duration) (Handle, error)
 }

@@ -87,6 +87,12 @@
             "stopped"
           ]
         },
+        "interruptions": {
+          "type": "integer"
+        },
+        "interruptedMs": {
+          "type": "integer"
+        },
         "summary": {
           "$ref": "#/$defs/Summary"
         }
@@ -100,6 +106,8 @@
         "bytes",
         "durationMs",
         "stopReason",
+        "interruptions",
+        "interruptedMs",
         "summary"
       ]
     },

@@ -8216,6 +8216,10 @@ components:
                     type: string
                 interface:
                     type: string
+                interruptedMs:
+                    type: integer
+                interruptions:
+                    type: integer
                 packets:
                     type: integer
                 stopReason:
@@ -8233,6 +8237,8 @@ components:
                 - bytes
                 - durationMs
                 - stopReason
+                - interruptions
+                - interruptedMs
                 - summary
             type: object
         RogueDHCPConfigResponse:
