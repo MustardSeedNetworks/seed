@@ -104,7 +104,9 @@ func TestDeviceImageUploadThroughTheAPI(t *testing.T) {
 	requireImageAudit(t, db, img.ID, "device_config.image.uploaded", "device_config.image.deleted")
 }
 
-func requireImageAudit(t *testing.T, db *database.DB, imageID string, want ...string) {
+// imageAudit returns the image's audit actions in order, failing the test on
+// any entry not made by dcAdmin.
+func imageAudit(t *testing.T, db *database.DB, imageID string) []string {
 	t.Helper()
 	rows, err := db.Query(t.Context(), `SELECT action, user FROM audit_log
 		WHERE resource_type = ? AND resource_id = ? ORDER BY id`, deviceconfig.ImageAuditResource, imageID)
@@ -119,14 +121,19 @@ func requireImageAudit(t *testing.T, db *database.DB, imageID string, want ...st
 			t.Fatalf("scan image audit: %v", err)
 		}
 		if user != dcAdmin {
-			t.Errorf("%s audited as %q, want %q", action, user, dcAdmin)
+			t.Fatalf("%s audited as %q, want %q", action, user, dcAdmin)
 		}
 		got = append(got, action)
 	}
 	if err = rows.Err(); err != nil {
 		t.Fatalf("iterate image audit: %v", err)
 	}
-	if strings.Join(got, ",") != strings.Join(want, ",") {
+	return got
+}
+
+func requireImageAudit(t *testing.T, db *database.DB, imageID string, want ...string) {
+	t.Helper()
+	if got := imageAudit(t, db, imageID); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("image audit = %v, want %v", got, want)
 	}
 }
@@ -288,10 +295,11 @@ func TestDeviceImageReloadThroughTheAPI(t *testing.T) {
 		t.Fatalf("reload: %d %s", rec.Code, rec.Body.String())
 	}
 	jobID := decodeJob(t, rec.Body).ID
-	waitFor(t, "the device takes the reload", func() bool {
-		device.mu.Lock()
-		defer device.mu.Unlock()
-		return slices.Contains(device.steps, "reload")
+	// Wait for the use-case to record the reload, not for the device to see
+	// it: a cancel that lands while the device call is still returning makes
+	// that call fail, and the reload is then audited as never sent.
+	waitFor(t, "the reload is sent", func() bool {
+		return slices.Contains(imageAudit(t, db, img.ID), "device_config.image.reload_sent")
 	})
 	if err := s.jobsRunner().Cancel(jobID); err != nil {
 		t.Fatalf("cancel the reload job: %v", err)
