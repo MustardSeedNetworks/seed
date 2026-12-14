@@ -10,7 +10,9 @@ export interface UserResponse {
   username: string;
   role: string;
   isActive: boolean;
-  authProvider: string;
+  authProvider: 'local' | 'oidc';
+  ssoIssuer?: string;
+  ssoSubject?: string;
   email?: string;
   displayName?: string;
   lastLogin?: string;

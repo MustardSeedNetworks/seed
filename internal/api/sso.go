@@ -179,7 +179,7 @@ func (s *Server) handleSSOProviders(w http.ResponseWriter, r *http.Request) {
 func (s *Server) ssoGate(w http.ResponseWriter, r *http.Request, logger *slog.Logger) bool {
 	switch {
 	case !s.hasFeature(featureSSO):
-		s.redirectWithError(w, r, "Single sign-on needs a Pro licence. Sign in with your password.")
+		s.redirectWithError(w, r, "Single sign-on needs a Pro license. Sign in with your password.")
 	case s.setupRequired():
 		// SSO never bootstraps the first admin: until setup has created the
 		// local admin, nobody could have mapped or linked an identity.

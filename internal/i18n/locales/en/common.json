@@ -28,12 +28,10 @@
     "clear": "Clear",
     "reconnect": "Reconnect",
     "runAllTests": "Run All Tests",
-    "signInWithGoogle": "Sign in with Google",
-    "signInWithMicrosoft": "Sign in with Microsoft",
-    "signInWithGitHub": "Sign in with GitHub",
     "copied": "Copied",
     "edit": "Edit",
-    "runAllTestsPartial": "Some checks did not finish — tap to run all tests again"
+    "runAllTestsPartial": "Some checks did not finish — tap to run all tests again",
+    "signInWith": "Sign in with {{provider}}"
   },
   "or": "or",
   "status": {

@@ -1,17 +1,16 @@
 /**
  * SsoSettings Component
  *
- * Settings → Single Sign-On panel for seed#1198. Lets operators enable
- * Google / Microsoft / GitHub OAuth providers without editing
- * config.yaml. The backend already implements:
- *   - GET  /api/v1/sso/settings (read provider configs, auth required)
- *   - PUT  /api/v1/sso/update   (write a single provider, Pro-gated via
- *                                requireFeature("sso"))
+ * Settings → Single sign-on (msn-owner-decisions §33). An admin lists the
+ * OpenID Connect providers people may sign in through, and for each one maps
+ * identity-provider groups to Seed roles. An account is created at first
+ * sign-in only when one of the person's groups is mapped; with no match the
+ * sign-in is refused. Accounts are keyed on the provider's issuer and subject,
+ * never on email.
  *
- * Each provider is a card with: enabled toggle, client ID + client
- * secret (never sent back; blank = keep the stored one), redirect URL, tenant
- * ID (Microsoft only), and Save. Free/Starter operators see the panel
- * read-only with the upgrade message.
+ * GET and PUT /api/v1/sso/settings are admin-only and Pro. PUT replaces the
+ * whole list. The client secret is write-only: the server never returns it,
+ * and a provider sent without one keeps the stored secret.
  */
 
 import type React from 'react';
@@ -19,103 +18,66 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api/client';
 import { useLicense } from '../../../contexts/LicenseContext';
-import { useRole } from '../../../contexts/RoleContext';
 import { Button } from '../../../shared/Button';
 import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { FormField } from '../../../shared/FormField';
 import { Input } from '../../../shared/Input';
+import { Select } from '../../../shared/Select';
 import { Toggle } from '../../../shared/Toggle';
-import type { SSOSettingsResponse } from '../../../types/generated/sso-settings-response';
-import { Key } from '../../ui/Icons';
+import type { SSOSettingsRequest } from '../../../types/generated/sso-settings-request';
+import type {
+  SSOProviderSettings,
+  SSORoleMapping,
+  SSOSettingsResponse,
+} from '../../../types/generated/sso-settings-response';
+import { Key, Plus, Trash2 } from '../../ui/Icons';
 
-type ProviderName = 'google' | 'microsoft' | 'github';
+type Role = SSORoleMapping['role'];
+const ROLES: readonly Role[] = ['viewer', 'operator', 'admin'];
 
-interface ProviderConfig {
-  name: ProviderName;
-  enabled: boolean;
-  clientId: string;
-  clientSecret: string;
-  hasClientSecret: boolean;
-  redirectUrl: string;
-  tenantId?: string;
-  scopes?: string[];
+function callbackUrl(): string {
+  return `${window.location.origin}/api/v1/sso/callback`;
 }
 
-const PROVIDER_DEFAULTS: Record<ProviderName, ProviderConfig> = {
-  google: {
-    name: 'google',
+function newProvider(existing: readonly SSOProviderSettings[]): SSOProviderSettings {
+  let n = existing.length + 1;
+  while (existing.some((p) => p.id === `idp-${n}`)) n++;
+  return {
+    id: `idp-${n}`,
+    displayName: '',
     enabled: false,
+    issuer: '',
     clientId: '',
     clientSecret: '',
     hasClientSecret: false,
-    redirectUrl: '',
-  },
-  microsoft: {
-    name: 'microsoft',
-    enabled: false,
-    clientId: '',
-    clientSecret: '',
-    hasClientSecret: false,
-    redirectUrl: '',
-    tenantId: 'common',
-  },
-  github: {
-    name: 'github',
-    enabled: false,
-    clientId: '',
-    clientSecret: '',
-    hasClientSecret: false,
-    redirectUrl: '',
-  },
-};
-
-function defaultRedirectUrl(): string {
-  if (typeof window === 'undefined') return '';
-  return `${window.location.origin}/api/v1/sso/callback`;
+    redirectUrl: callbackUrl(),
+    scopes: [],
+    groupsClaim: '',
+    roleMap: [],
+  };
 }
 
 export function SsoSettings(): React.ReactElement {
   const { t } = useTranslation(['settings', 'errors', 'common']);
-  const { canWrite } = useRole();
-  const readOnlyReason = canWrite ? undefined : t('settings:common.readOnly');
   const { status: licenseStatus } = useLicense();
-
-  const [providers, setProviders] = useState<Record<ProviderName, ProviderConfig>>(() => ({
-    google: { ...PROVIDER_DEFAULTS.google, redirectUrl: defaultRedirectUrl() },
-    microsoft: { ...PROVIDER_DEFAULTS.microsoft, redirectUrl: defaultRedirectUrl() },
-    github: { ...PROVIDER_DEFAULTS.github, redirectUrl: defaultRedirectUrl() },
-  }));
-  const [loading, setLoading] = useState(true);
-  const [savingProvider, setSavingProvider] = useState<ProviderName | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saveStatus, setSaveStatus] = useState<string | null>(null);
-
   const canEdit = Boolean(licenseStatus?.features?.includes?.('sso'));
 
-  const refresh = async (): Promise<void> => {
+  const [providers, setProviders] = useState<SSOProviderSettings[]>([]);
+  // Providers the server already holds keep their id: it is bound to the
+  // accounts they created.
+  const [storedIds, setStoredIds] = useState<ReadonlySet<string>>(new Set());
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const load = async (): Promise<void> => {
     setError(null);
     try {
       const resp = await api.get<SSOSettingsResponse>('/api/v1/sso/settings');
-      const stored = new Map(resp.providers.map((p) => [p.name.toLowerCase(), p]));
-      // The page sends every field back on save, so it starts from what the
-      // server holds; anything left at a default would overwrite it (#3280).
-      const merge = (prev: ProviderConfig): ProviderConfig => {
-        const p = stored.get(prev.name);
-        return {
-          ...prev,
-          enabled: p?.enabled ?? false,
-          clientId: p?.clientId ?? '',
-          hasClientSecret: p?.hasClientSecret ?? false,
-          redirectUrl: p?.redirectUrl || defaultRedirectUrl(),
-          tenantId: p?.tenantId || PROVIDER_DEFAULTS[prev.name].tenantId,
-          scopes: p?.scopes,
-        };
-      };
-      setProviders((prev) => ({
-        google: merge(prev.google),
-        microsoft: merge(prev.microsoft),
-        github: merge(prev.github),
-      }));
+      const list = resp.providers.map((p) => ({ ...p, clientSecret: '' }));
+      setProviders(list);
+      setStoredIds(new Set(list.map((p) => p.id)));
     } catch (err) {
       setError(err instanceof Error ? err.message : t('errors:sso.loadFailed'));
     }
@@ -123,46 +85,37 @@ export function SsoSettings(): React.ReactElement {
   };
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (canEdit) {
+      void load();
+    } else {
+      setLoading(false);
+    }
+  }, [canEdit, load]);
 
-  const updateField = <K extends keyof ProviderConfig>(
-    name: ProviderName,
-    key: K,
-    value: ProviderConfig[K],
-  ): void => {
-    setProviders((prev) => ({ ...prev, [name]: { ...prev[name], [key]: value } }));
+  const update = (index: number, patch: Partial<SSOProviderSettings>): void => {
+    setSaved(false);
+    setProviders((prev) => prev.map((p, i) => (i === index ? { ...p, ...patch } : p)));
   };
 
-  const handleSave = async (name: ProviderName): Promise<void> => {
-    setSavingProvider(name);
+  const handleSave = async (): Promise<void> => {
+    setSaving(true);
     setError(null);
-    setSaveStatus(null);
-    const cfg = providers[name];
-    const redirectUrl = cfg.redirectUrl || defaultRedirectUrl();
+    setSaved(false);
+    const body: SSOSettingsRequest = { providers };
     try {
-      await api.put('/api/v1/sso/update', {
-        provider: cfg.name,
-        enabled: cfg.enabled,
-        clientId: cfg.clientId,
-        clientSecret: cfg.clientSecret,
-        redirectUrl,
-        tenantId: cfg.tenantId,
-        scopes: cfg.scopes,
-      });
-      setSaveStatus(t('settings:sso.status.saved', { provider: name }));
-      // Wipe the secret input now that it's saved server-side.
-      updateField(name, 'clientSecret', '');
-      await refresh();
+      await api.put('/api/v1/sso/settings', body);
+      setSaved(true);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('errors:sso.saveFailed'));
     }
-    setSavingProvider(null);
+    setSaving(false);
   };
+
+  const disabled = !canEdit || saving;
 
   return (
     <CollapsibleSection
-      readOnlyReason={readOnlyReason}
       title={
         <div className="inline-flex items-center gap-compact">
           <Key className="w-4 h-4" />
@@ -189,9 +142,9 @@ export function SsoSettings(): React.ReactElement {
           </div>
         ) : null}
 
-        {saveStatus ? (
+        {saved ? (
           <div className="rounded-lg border border-status-success/30 bg-status-success/5 pad-sm text-sm text-status-success-strong">
-            {saveStatus}
+            {t('settings:sso.status.saved')}
           </div>
         ) : null}
 
@@ -199,30 +152,44 @@ export function SsoSettings(): React.ReactElement {
           <div className="text-sm text-text-muted">{t('common:status.loading')}</div>
         ) : (
           <div className="stack-sm">
-            <ProviderCard
-              name="google"
-              cfg={providers.google}
-              canEdit={canEdit}
-              saving={savingProvider === 'google'}
-              onChange={updateField}
-              onSave={() => void handleSave('google')}
-            />
-            <ProviderCard
-              name="microsoft"
-              cfg={providers.microsoft}
-              canEdit={canEdit}
-              saving={savingProvider === 'microsoft'}
-              onChange={updateField}
-              onSave={() => void handleSave('microsoft')}
-            />
-            <ProviderCard
-              name="github"
-              cfg={providers.github}
-              canEdit={canEdit}
-              saving={savingProvider === 'github'}
-              onChange={updateField}
-              onSave={() => void handleSave('github')}
-            />
+            {providers.length === 0 && canEdit ? (
+              <p className="text-sm text-text-muted">{t('settings:sso.none')}</p>
+            ) : null}
+            {providers.map((p, index) => (
+              <ProviderCard
+                key={index}
+                provider={p}
+                idLocked={storedIds.has(p.id)}
+                disabled={disabled}
+                onChange={(patch) => update(index, patch)}
+                onRemove={() => {
+                  setSaved(false);
+                  setProviders((prev) => prev.filter((_, i) => i !== index));
+                }}
+              />
+            ))}
+            <div className="flex justify-between">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Plus className="w-4 h-4" />}
+                disabled={disabled}
+                onClick={() => setProviders((prev) => [...prev, newProvider(prev)])}
+                data-testid="sso-add-provider"
+              >
+                {t('settings:sso.actions.addProvider')}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={disabled}
+                loading={saving}
+                onClick={() => void handleSave()}
+                data-testid="sso-save"
+              >
+                {t('settings:sso.actions.save')}
+              </Button>
+            </div>
           </div>
         )}
       </div>
@@ -231,117 +198,228 @@ export function SsoSettings(): React.ReactElement {
 }
 
 interface ProviderCardProps {
-  name: ProviderName;
-  cfg: ProviderConfig;
-  canEdit: boolean;
-  saving: boolean;
-  onChange: <K extends keyof ProviderConfig>(
-    name: ProviderName,
-    key: K,
-    value: ProviderConfig[K],
-  ) => void;
-  onSave: () => void;
+  provider: SSOProviderSettings;
+  idLocked: boolean;
+  disabled: boolean;
+  onChange: (patch: Partial<SSOProviderSettings>) => void;
+  onRemove: () => void;
 }
 
 function ProviderCard({
-  name,
-  cfg,
-  canEdit,
-  saving,
+  provider: p,
+  idLocked,
+  disabled,
   onChange,
-  onSave,
+  onRemove,
 }: ProviderCardProps): React.ReactElement {
   const { t } = useTranslation(['settings']);
-  const isMicrosoft = name === 'microsoft';
+  const roleOptions = ROLES.map((r) => ({
+    value: r,
+    label: t(`settings:users.roles.${r}`),
+  }));
+  const setMapping = (index: number, patch: Partial<SSORoleMapping>): void =>
+    onChange({
+      roleMap: p.roleMap.map((m, i) => (i === index ? { ...m, ...patch } : m)),
+    });
 
   return (
     <div
       className="rounded-lg border border-surface-border bg-surface-raised pad-sm stack-xs"
-      data-testid={`sso-provider-${name}`}
+      data-testid={`sso-provider-${p.id}`}
     >
       <div className="flex-between">
-        <h4 className="text-sm font-medium">{t(`settings:sso.providers.${name}`)}</h4>
-        <Toggle
-          label={t('settings:sso.fields.enabled')}
-          checked={cfg.enabled}
-          disabled={!canEdit || saving}
-          onChange={(checked) => onChange(name, 'enabled', checked)}
-          data-testid={`sso-enable-${name}`}
-        />
+        <h4 className="text-sm font-medium">{p.displayName || p.id}</h4>
+        <div className="flex items-center gap-compact">
+          <Toggle
+            label={t('settings:sso.fields.enabled')}
+            checked={p.enabled}
+            disabled={disabled}
+            onChange={(checked) => onChange({ enabled: checked })}
+            data-testid={`sso-enable-${p.id}`}
+          />
+          <Button
+            variant="destructive"
+            size="sm"
+            icon={<Trash2 className="w-3 h-3" />}
+            disabled={disabled}
+            onClick={onRemove}
+            data-testid={`sso-remove-${p.id}`}
+          >
+            {t('settings:sso.actions.remove')}
+          </Button>
+        </div>
       </div>
 
-      <FormField label={t('settings:sso.fields.clientId')} id={`sso-${name}-cid`}>
+      <FormField
+        label={t('settings:sso.fields.id')}
+        id={`sso-${p.id}-id`}
+        hint={t('settings:sso.fields.idHint')}
+      >
         {(control) => (
           <Input
             {...control}
-            value={cfg.clientId}
-            onChange={(e) => onChange(name, 'clientId', e.target.value)}
-            disabled={!canEdit || saving}
-            data-testid={`sso-client-id-${name}`}
+            value={p.id}
+            onChange={(e) => onChange({ id: e.target.value })}
+            maxLength={32}
+            disabled={disabled || idLocked}
+            data-testid={`sso-id-${p.id}`}
           />
         )}
       </FormField>
 
-      <FormField label={t('settings:sso.fields.clientSecret')} id={`sso-${name}-cs`}>
+      <FormField label={t('settings:sso.fields.displayName')} id={`sso-${p.id}-name`}>
+        {(control) => (
+          <Input
+            {...control}
+            value={p.displayName}
+            onChange={(e) => onChange({ displayName: e.target.value })}
+            maxLength={64}
+            disabled={disabled}
+            data-testid={`sso-display-name-${p.id}`}
+          />
+        )}
+      </FormField>
+
+      <FormField
+        label={t('settings:sso.fields.issuer')}
+        id={`sso-${p.id}-iss`}
+        hint={t('settings:sso.fields.issuerHint')}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            value={p.issuer}
+            onChange={(e) => onChange({ issuer: e.target.value })}
+            placeholder="https://idp.example.com/application/o/seed/"
+            disabled={disabled}
+            data-testid={`sso-issuer-${p.id}`}
+          />
+        )}
+      </FormField>
+
+      <FormField label={t('settings:sso.fields.clientId')} id={`sso-${p.id}-cid`}>
+        {(control) => (
+          <Input
+            {...control}
+            value={p.clientId}
+            onChange={(e) => onChange({ clientId: e.target.value })}
+            disabled={disabled}
+            data-testid={`sso-client-id-${p.id}`}
+          />
+        )}
+      </FormField>
+
+      <FormField label={t('settings:sso.fields.clientSecret')} id={`sso-${p.id}-cs`}>
         {(control) => (
           <Input
             {...control}
             type="password"
-            value={cfg.clientSecret}
-            onChange={(e) => onChange(name, 'clientSecret', e.target.value)}
-            placeholder={cfg.hasClientSecret ? t('settings:sso.fields.clientSecretMask') : ''}
-            disabled={!canEdit || saving}
-            data-testid={`sso-client-secret-${name}`}
+            value={p.clientSecret ?? ''}
+            onChange={(e) => onChange({ clientSecret: e.target.value })}
+            placeholder={p.hasClientSecret ? t('settings:sso.fields.clientSecretMask') : ''}
+            disabled={disabled}
+            data-testid={`sso-client-secret-${p.id}`}
           />
         )}
       </FormField>
 
       <FormField
         label={t('settings:sso.fields.redirectUrl')}
-        id={`sso-${name}-ru`}
+        id={`sso-${p.id}-ru`}
         hint={t('settings:sso.fields.redirectUrlHint')}
       >
         {(control) => (
           <Input
             {...control}
-            value={cfg.redirectUrl || defaultRedirectUrl()}
-            onChange={(e) => onChange(name, 'redirectUrl', e.target.value)}
-            disabled={!canEdit || saving}
-            data-testid={`sso-redirect-${name}`}
+            value={p.redirectUrl}
+            onChange={(e) => onChange({ redirectUrl: e.target.value })}
+            disabled={disabled}
+            data-testid={`sso-redirect-${p.id}`}
           />
         )}
       </FormField>
 
-      {isMicrosoft && (
-        <FormField
-          label={t('settings:sso.fields.tenantId')}
-          id={`sso-${name}-tid`}
-          hint={t('settings:sso.fields.tenantIdHint')}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              value={cfg.tenantId ?? ''}
-              onChange={(e) => onChange(name, 'tenantId', e.target.value)}
-              placeholder="common | organizations | <tenant-guid>"
-              disabled={!canEdit || saving}
-              data-testid={`sso-tenant-${name}`}
-            />
-          )}
-        </FormField>
-      )}
+      <FormField
+        label={t('settings:sso.fields.groupsClaim')}
+        id={`sso-${p.id}-gc`}
+        hint={t('settings:sso.fields.groupsClaimHint')}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            value={p.groupsClaim}
+            onChange={(e) => onChange({ groupsClaim: e.target.value })}
+            placeholder="groups"
+            disabled={disabled}
+            data-testid={`sso-groups-claim-${p.id}`}
+          />
+        )}
+      </FormField>
 
-      <div className="flex justify-end">
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={!canEdit || saving}
-          loading={saving}
-          onClick={onSave}
-          data-testid={`sso-save-${name}`}
-        >
-          {t('settings:sso.actions.save')}
-        </Button>
+      <div className="stack-xs" data-testid={`sso-role-map-${p.id}`}>
+        <h5 className="text-sm font-medium">{t('settings:sso.roleMap.title')}</h5>
+        <p className="text-xs text-text-muted">{t('settings:sso.roleMap.hint')}</p>
+        {p.roleMap.map((m, index) => (
+          <div key={index} className="flex flex-wrap items-end gap-compact">
+            <FormField
+              label={t('settings:sso.roleMap.group')}
+              id={`sso-${p.id}-group-${index}`}
+              className="flex-1 min-w-[12rem]"
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  value={m.group}
+                  onChange={(e) => setMapping(index, { group: e.target.value })}
+                  disabled={disabled}
+                  data-testid={`sso-group-${p.id}-${index}`}
+                />
+              )}
+            </FormField>
+            <FormField label={t('settings:sso.roleMap.role')} className="min-w-[8rem]">
+              {(control) => (
+                <Select
+                  {...control}
+                  value={m.role}
+                  options={roleOptions}
+                  onValueChange={(value) =>
+                    setMapping(index, {
+                      role: ROLES.find((r) => r === value) ?? 'viewer',
+                    })
+                  }
+                  disabled={disabled}
+                  data-testid={`sso-role-${p.id}-${index}`}
+                />
+              )}
+            </FormField>
+            <Button
+              iconOnly
+              variant="secondary"
+              size="sm"
+              icon={<Trash2 className="w-3 h-3" />}
+              disabled={disabled}
+              onClick={() => onChange({ roleMap: p.roleMap.filter((_, i) => i !== index) })}
+              aria-label={t('settings:sso.roleMap.remove')}
+              data-testid={`sso-remove-mapping-${p.id}-${index}`}
+            />
+          </div>
+        ))}
+        <div>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Plus className="w-3 h-3" />}
+            disabled={disabled}
+            onClick={() =>
+              onChange({
+                roleMap: [...p.roleMap, { group: '', role: 'viewer' }],
+              })
+            }
+            data-testid={`sso-add-mapping-${p.id}`}
+          >
+            {t('settings:sso.roleMap.add')}
+          </Button>
+        </div>
       </div>
     </div>
   );

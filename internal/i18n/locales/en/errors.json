@@ -239,16 +239,17 @@
     "idRequiredHint": "Send the `profileId` of the profile to activate."
   },
   "sso": {
-    "featureRequired": "Single Sign-On configuration requires a Pro license. Existing providers continue to accept logins on any tier; only enabling or editing providers is blocked.",
-    "loadFailed": "Failed to load SSO settings",
-    "saveFailed": "Failed to save SSO provider"
+    "featureRequired": "Single sign-on needs a Pro license.",
+    "loadFailed": "Failed to load single sign-on settings",
+    "saveFailed": "Failed to save single sign-on settings"
   },
   "users": {
     "featureRequired": "Adding additional users requires a Pro license.",
     "loadFailed": "Failed to load users",
     "createFailed": "Failed to create user",
     "updateRoleFailed": "Failed to update role",
-    "deleteFailed": "Failed to delete user"
+    "deleteFailed": "Failed to delete user",
+    "linkFailed": "Failed to update the sign-on identity"
   },
   "settings": {
     "conflict": "Another user changed these settings after you loaded them.",

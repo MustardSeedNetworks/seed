@@ -28,12 +28,10 @@
     "clear": "Limpiar",
     "reconnect": "Reconectar",
     "runAllTests": "Ejecutar todas las pruebas",
-    "signInWithGoogle": "Iniciar sesión con Google",
-    "signInWithMicrosoft": "Iniciar sesión con Microsoft",
-    "signInWithGitHub": "Iniciar sesión con GitHub",
     "copied": "Copiado",
     "edit": "Editar",
-    "runAllTestsPartial": "Algunas comprobaciones no terminaron: toque para volver a ejecutar todas las pruebas"
+    "runAllTestsPartial": "Algunas comprobaciones no terminaron: toque para volver a ejecutar todas las pruebas",
+    "signInWith": "Iniciar sesión con {{provider}}"
   },
   "or": "o",
   "status": {

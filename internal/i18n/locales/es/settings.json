@@ -429,30 +429,38 @@
   },
   "sso": {
     "title": "Inicio de sesión único",
-    "description": "Permita a los usuarios iniciar sesión mediante su proveedor de identidad.",
-    "providers": {
-      "google": "Google Workspace",
-      "microsoft": "Microsoft Entra ID",
-      "github": "GitHub"
-    },
+    "description": "Permita iniciar sesión mediante su proveedor de identidad OpenID Connect. Solo se crea una cuenta en el primer inicio de sesión cuando uno de los grupos de la persona está asignado a un rol abajo; a cualquier otra persona se le rechaza. Iniciar sesión por el proveedor omite la verificación en dos pasos de Seed, así que exíjala en el proveedor.",
+    "none": "No hay proveedores configurados.",
     "fields": {
       "enabled": "Habilitado",
+      "id": "ID del proveedor",
+      "idHint": "Minúsculas, dígitos y guiones. Aparece en los enlaces de inicio de sesión y no puede cambiar una vez guardado.",
+      "displayName": "Texto del botón",
+      "issuer": "URL del emisor",
+      "issuerHint": "El emisor del proveedor, tal como lo indica su documento de descubrimiento. Para Microsoft Entra ID use el emisor de su tenant, nunca el endpoint common.",
       "clientId": "ID de cliente",
       "clientSecret": "Secreto de cliente",
       "clientSecretMask": "Hay un secreto guardado; escriba para reemplazarlo",
       "redirectUrl": "URL de redirección",
-      "redirectUrlHint": "Pegue esta URL en las URL de redirección permitidas de su proveedor de identidad.",
-      "tenantId": "ID de tenant",
-      "tenantIdHint": "Use 'common' para cuentas personales + de trabajo, 'organizations' solo para trabajo, o un ID específico para apps Entra de tenant único.",
-      "allowedDomains": "Dominios de correo permitidos",
-      "scopes": "Scopes de OAuth (avanzado)"
+      "redirectUrlHint": "Registre esta URL en su proveedor de identidad.",
+      "groupsClaim": "Claim de grupos",
+      "groupsClaimHint": "El claim del token de ID que lista los grupos de la persona. Déjelo vacío para \"groups\"."
+    },
+    "roleMap": {
+      "title": "Grupo a rol",
+      "hint": "La persona inicia sesión con el rol más alto al que se asigne cualquiera de sus grupos, verificado en cada inicio de sesión. Sin coincidencia, se rechaza el inicio de sesión.",
+      "group": "Grupo",
+      "role": "Rol",
+      "add": "Añadir asignación",
+      "remove": "Quitar asignación"
     },
     "actions": {
       "save": "Guardar",
-      "disable": "Deshabilitar proveedor"
+      "addProvider": "Añadir proveedor",
+      "remove": "Quitar"
     },
     "status": {
-      "saved": "Configuración de {{provider}} guardada."
+      "saved": "Configuración de inicio de sesión único guardada."
     }
   },
   "interfaces": {
@@ -472,7 +480,7 @@
   },
   "users": {
     "title": "Usuarios",
-    "description": "Administre cuentas de usuario locales e identidades vinculadas por SSO.",
+    "description": "Administre las cuentas locales y las identidades de inicio de sesión único.",
     "addUser": "Agregar usuario",
     "deleteUser": "Eliminar usuario",
     "currentUser": "(tú)",
@@ -495,13 +503,18 @@
     },
     "providers": {
       "local": "Local",
-      "google": "Google",
-      "microsoft": "Microsoft",
-      "github": "GitHub"
+      "oidc": "Inicio de sesión único",
+      "linked": "Local + inicio de sesión único"
     },
     "confirmDelete": "¿Eliminar al usuario {{username}}?",
     "confirmDeletePrompt": "Esto revocará todas las sesiones y los tokens de API de {{username}}. No se puede deshacer.",
-    "none": "No hay usuarios."
+    "none": "No hay usuarios.",
+    "linkSso": "Vincular inicio de sesión",
+    "unlinkSso": "Desvincular inicio de sesión",
+    "linkTitle": "Vincular una identidad de inicio de sesión a {{username}}",
+    "linkHint": "Esta cuenta también iniciará sesión por el proveedor y conservará su propio rol. El sujeto es el ID que el proveedor da a la persona (el claim \"sub\").",
+    "linkProvider": "Proveedor",
+    "linkSubject": "Sujeto"
   },
   "apiTokens": {
     "created": "Token creado — cópielo ahora. No se mostrará de nuevo.",

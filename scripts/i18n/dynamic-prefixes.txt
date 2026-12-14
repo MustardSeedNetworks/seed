@@ -236,13 +236,9 @@ pages:wifi.
 # the indirection; deleting these blanks every section title in the drawer.
 help:sections.
 
-# Role, auth-provider and SSO-provider labels are looked up by value:
+# Role labels are looked up by value:
 #   t(`settings:users.roles.${r}`)
-#   t(`settings:users.providers.${u.authProvider}`)
-#   t(`settings:sso.providers.${name}`)
 settings:users.roles.
-settings:users.providers.
-settings:sso.providers.
 
 # Alert narratives are message keys returned as data and rendered by the
 # alerts handler with TWithData(m.Key, m.Data); the next-check keys end in

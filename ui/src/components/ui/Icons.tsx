@@ -80,6 +80,7 @@ import {
   Laptop,
   LayoutDashboard,
   Lightbulb,
+  Link2,
   List,
   Loader2,
   Lock,
@@ -128,6 +129,7 @@ import {
   Timer,
   Trash2,
   Tv,
+  Unlink,
   Unlock,
   Unplug,
   Upload,
@@ -196,6 +198,7 @@ export {
   // Layout
   LayoutDashboard,
   Lightbulb,
+  Link2,
   List,
   Loader2 as Loader,
   Lock,
@@ -248,6 +251,7 @@ export {
   Timer,
   Trash2,
   Tv,
+  Unlink,
   Unlock,
   // Network specific
   Unplug,

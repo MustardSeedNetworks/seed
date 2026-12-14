@@ -31,6 +31,10 @@ import type { ActionErrorValue } from '../shared/ActionError';
 import { FormField } from '../shared/FormField';
 import { Input } from '../shared/Input';
 import { button, cn, layout, radius, spacing } from '../styles/theme';
+import type {
+  SSOProviderEntry,
+  SSOProvidersResponse,
+} from '../types/generated/sso-providers-response';
 
 // API base URL - configurable via environment variable
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
@@ -58,12 +62,6 @@ function getAndClearSsoError(): string | null {
     return decodeURIComponent(errorParam.replace(/%20/g, ' '));
   }
   return null;
-}
-
-// SSO provider info from backend (fixes #769)
-interface SsoProvider {
-  name: string;
-  enabled: boolean;
 }
 
 // Recovery status response
@@ -94,7 +92,7 @@ export function LoginForm({
   const [ssoError] = useState<string | null>(getAndClearSsoError);
   const ssoActionError: ActionErrorValue | null = ssoError ? { message: ssoError } : null;
   // Fetch SSO providers to conditionally show buttons (fixes #769)
-  const [ssoProviders, setSsoProviders] = useState<SsoProvider[]>([]);
+  const [ssoProviders, setSsoProviders] = useState<SSOProviderEntry[]>([]);
   // Password recovery mode state
   const [recoveryStatus, setRecoveryStatus] = useState<RecoveryStatus | null>(null);
   // Held between the password step and the code step. The password is gone by
@@ -121,20 +119,15 @@ export function LoginForm({
       .catch(() => setRecoveryStatus({ active: false }));
   }, []);
 
-  // Fetch enabled SSO providers on mount (fixes #769)
+  // The server lists only enabled providers, and none below Pro.
   useEffect(() => {
     fetch(`${API_BASE}/api/v1/sso/providers`)
-      .then((res) => (res.ok ? res.json() : { providers: [] }))
-      .then((data) => setSsoProviders(data.providers || []))
+      .then((res): Promise<SSOProvidersResponse> | SSOProvidersResponse =>
+        res.ok ? res.json() : { providers: [] },
+      )
+      .then((data) => setSsoProviders(data.providers ?? []))
       .catch(() => setSsoProviders([]));
   }, []);
-
-  // Helper to check if a provider is enabled
-  const isProviderEnabled = (name: string): boolean =>
-    ssoProviders.some((p) => p.name.toLowerCase() === name.toLowerCase() && p.enabled);
-
-  // Check if any SSO provider is enabled
-  const hasEnabledSso = ssoProviders.some((p) => p.enabled);
 
   const onSubmit: SubmitHandler<{ username: string; password: string }> = async ({
     username,
@@ -402,31 +395,15 @@ export function LoginForm({
             {isLoading ? t('status.loggingIn') : t('buttons.login')}
           </button>
 
-          {/* SSO Options - only show if any provider is enabled (fixes #769) */}
-          {hasEnabledSso ? (
+          {ssoProviders.length > 0 ? (
             <div className="flex flex-col stack">
-              {isProviderEnabled('google') && (
+              {ssoProviders.map((provider) => (
                 <button
+                  key={provider.id}
                   type="button"
+                  data-testid={`login-sso-${provider.id}`}
                   onClick={() => {
-                    window.location.href = `${API_BASE}/api/v1/sso/login?provider=google`;
-                  }}
-                  className={cn(
-                    'w-full',
-                    button.size.md,
-                    'bg-status-info text-text-inverse',
-                    radius.md,
-                    'font-medium hover:bg-status-info/85 focus:outline-none focus:ring-2 focus:ring-status-info focus:ring-offset-2 focus:ring-offset-surface-base disabled:control-disabled',
-                  )}
-                >
-                  {t('buttons.signInWithGoogle')}
-                </button>
-              )}
-              {isProviderEnabled('microsoft') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.location.href = `${API_BASE}/api/v1/sso/login?provider=microsoft`;
+                    window.location.href = `${API_BASE}/api/v1/sso/login?provider=${encodeURIComponent(provider.id)}`;
                   }}
                   className={cn(
                     'w-full',
@@ -436,26 +413,9 @@ export function LoginForm({
                     'font-medium hover:bg-surface-hover focus:outline-none focus:ring-2 focus:ring-surface-border focus:ring-offset-2 focus:ring-offset-surface-base border border-surface-border disabled:control-disabled',
                   )}
                 >
-                  {t('buttons.signInWithMicrosoft')}
+                  {t('buttons.signInWith', { provider: provider.displayName || provider.id })}
                 </button>
-              )}
-              {isProviderEnabled('github') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.location.href = `${API_BASE}/api/v1/sso/login?provider=github`;
-                  }}
-                  className={cn(
-                    'w-full',
-                    button.size.md,
-                    'bg-surface-sunken text-text-primary',
-                    radius.md,
-                    'font-medium hover:bg-surface-hover focus:outline-none focus:ring-2 focus:ring-surface-border focus:ring-offset-2 focus:ring-offset-surface-base border border-surface-border disabled:control-disabled',
-                  )}
-                >
-                  {t('buttons.signInWithGitHub')}
-                </button>
-              )}
+              ))}
             </div>
           ) : null}
         </form>

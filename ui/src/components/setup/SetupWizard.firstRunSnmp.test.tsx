@@ -55,7 +55,7 @@ async function completePasswordStep(user: User): Promise<void> {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
-  // The wizard's own probes: SSO providers on mount, /setup/complete on submit.
+  // The wizard's own probe: /setup/complete on submit.
   vi.spyOn(globalThis, 'fetch').mockImplementation((async () => ({
     ok: true,
     status: 200,
