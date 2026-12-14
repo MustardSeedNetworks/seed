@@ -11061,6 +11061,101 @@ components:
                 - port
                 - enabled
             type: object
+        UpdateAttempt:
+            additionalProperties: false
+            properties:
+                at:
+                    format: date-time
+                    type: string
+                error:
+                    type: string
+                from:
+                    type: string
+                outcome:
+                    enum:
+                        - installed
+                        - up_to_date
+                        - rolled_back
+                        - failed
+                        - run_active
+                    type: string
+                to:
+                    type: string
+            required:
+                - at
+                - outcome
+                - from
+            type: object
+        UpdateAvailability:
+            additionalProperties: false
+            properties:
+                available:
+                    type: boolean
+                checkedAt:
+                    format: date-time
+                    type: string
+                error:
+                    type: string
+                latest:
+                    type: string
+                notesUrl:
+                    type: string
+                running:
+                    type: string
+            required:
+                - checkedAt
+                - running
+                - available
+            type: object
+        UpdateResponse:
+            additionalProperties: false
+            properties:
+                availability:
+                    oneOf:
+                        - $ref: '#/components/schemas/UpdateAvailability'
+                        - type: "null"
+                lastAttempt:
+                    oneOf:
+                        - $ref: '#/components/schemas/UpdateAttempt'
+                        - type: "null"
+                requestPending:
+                    type: boolean
+                runActive:
+                    type: boolean
+                settings:
+                    $ref: '#/components/schemas/UpdateSettings'
+            required:
+                - settings
+                - availability
+                - lastAttempt
+                - requestPending
+                - runActive
+            type: object
+        UpdateSettings:
+            additionalProperties: false
+            properties:
+                automatic:
+                    type: boolean
+                check:
+                    type: boolean
+                source:
+                    type: string
+            required:
+                - check
+                - automatic
+                - source
+            type: object
+        UpdateSettingsRequest:
+            additionalProperties: false
+            properties:
+                automatic:
+                    type: boolean
+                check:
+                    type: boolean
+            required:
+                - check
+                - automatic
+            type: object
         UpdateUserRequest:
             additionalProperties: false
             properties:
@@ -21741,6 +21836,154 @@ paths:
               required: true
               schema:
                 type: string
+    /api/v1/update:
+        get:
+            operationId: getApiV1Update
+            responses:
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/update/check:
+        post:
+            description: Requires an admin-scoped token.
+            operationId: postApiV1UpdateCheck
+            responses:
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Admin scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Rate limit exceeded for this route class.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/update/install:
+        post:
+            description: Requires an admin-scoped token.
+            operationId: postApiV1UpdateInstall
+            responses:
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Admin scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Rate limit exceeded for this route class.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/update/settings:
+        put:
+            description: Requires an admin-scoped token.
+            operationId: putApiV1UpdateSettings
+            responses:
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Admin scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
     /api/v1/users:
         get:
             operationId: getApiV1Users

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/supervise"
+	"github.com/MustardSeedNetworks/foundation/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/platform/outbox"
@@ -29,6 +30,9 @@ type BackgroundComponents struct {
 	WiFiVisibility *visibility.Service
 	WiFiCapture    *wificapture.Capture
 	Outbox         *outbox.Relay
+	// UpdateChecker looks for a newer release while the operator has turned
+	// checking on (ADR-0036). Built during server init, like Outbox.
+	UpdateChecker *update.Checker
 
 	group *supervise.Group
 }
@@ -73,6 +77,9 @@ func (b *BackgroundComponents) Start(ctx context.Context) error {
 	}
 	if b.Outbox != nil {
 		group.Add("outbox", supervise.RestartN(backgroundRestarts), b.Outbox.Run)
+	}
+	if b.UpdateChecker != nil {
+		group.Add("update-check", supervise.RestartN(backgroundRestarts), startUpdateCheck(b.UpdateChecker))
 	}
 	b.group = group
 	group.Start(ctx)

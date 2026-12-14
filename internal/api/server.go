@@ -256,6 +256,7 @@ type Server struct {
 	logBroadcast *logging.LogBroadcaster // log streaming
 	bus          *events.Bus             // in-process domain event bus (ADR-0004)
 	jobRunner    *jobs.Runner            // unified async job runner (ADR-0005)
+	updates      *updater                // in-place update check, opt-in and run lock (ADR-0036)
 	jobIdemp     jobIdempotencyStore     // Idempotency-Key dedup for POST /jobs
 	captures     *packetcapture.Store    // packet-capture job files, downloaded by ID
 	tftp         tftpService             // admin-started TFTP session (P-D4)
@@ -393,6 +394,9 @@ func NewServer(d Deps) (*Server, error) {
 
 	// Initialize auth, WebAuthn, and rate-limiting services
 	s.initAuthSecurity(cfg, d.TrustedProxies)
+
+	// The update run lock, before the job runner that holds it.
+	s.initUpdate(cfg)
 
 	// Initialize network services
 	s.netMgr = d.NetManager
