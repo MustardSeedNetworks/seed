@@ -560,12 +560,12 @@ CREATE TABLE audit_log (
 			) STRICT;
 
 -- table: autotest_results
-CREATE TABLE autotest_results (
+CREATE TABLE "autotest_results" (
 				id          TEXT NOT NULL PRIMARY KEY,
 				interface   TEXT NOT NULL,
 				jack_label  TEXT NOT NULL DEFAULT '',
 				asset_tag   TEXT NOT NULL DEFAULT '',
-				verdict     TEXT NOT NULL CHECK (verdict IN ('pass', 'warn', 'fail')),
+				verdict     TEXT NOT NULL CHECK (verdict IN ('pass', 'warn', 'fail', 'unknown')),
 				started_at  TEXT NOT NULL,
 				duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),
 				stages      TEXT NOT NULL

@@ -58,7 +58,8 @@
           "enum": [
             "pass",
             "warn",
-            "fail"
+            "fail",
+            "unknown"
           ]
         },
         "startedAt": {
@@ -106,6 +107,7 @@
             "pass",
             "warn",
             "fail",
+            "unknown",
             "skipped"
           ]
         },
@@ -133,6 +135,7 @@
             "partial",
             "noTargets",
             "cancelled",
+            "timeout",
             "error"
           ]
         },

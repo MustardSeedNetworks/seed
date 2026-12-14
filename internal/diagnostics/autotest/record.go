@@ -41,7 +41,7 @@ func (n StageName) known() bool {
 
 func (o Outcome) known() bool {
 	switch o {
-	case OutcomePass, OutcomeWarn, OutcomeFail, OutcomeSkipped:
+	case OutcomePass, OutcomeWarn, OutcomeFail, OutcomeUnknown, OutcomeSkipped:
 		return true
 	}
 	return false

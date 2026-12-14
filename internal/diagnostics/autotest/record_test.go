@@ -71,3 +71,61 @@ func TestParseRecordRefusesTrailingData(t *testing.T) {
 		t.Fatal("ParseRecord accepted two records")
 	}
 }
+
+func TestParseRecordGradesUnknown(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		stages  []autotest.Stage
+		edit    func(*autotest.Report)
+		wantErr bool
+	}{
+		{
+			name:   "an errored stage is unknown",
+			stages: []autotest.Stage{fixed(autotest.StageLink, autotest.OutcomePass), fixed(autotest.StageDNS, autotest.OutcomeUnknown)},
+		},
+		{
+			name:   "nothing answered is unknown",
+			stages: []autotest.Stage{fixed(autotest.StageVLAN, autotest.OutcomeSkipped)},
+		},
+		{
+			name:    "unknown claimed as pass",
+			stages:  []autotest.Stage{fixed(autotest.StageDNS, autotest.OutcomeUnknown)},
+			edit:    func(r *autotest.Report) { r.Verdict = autotest.OutcomePass },
+			wantErr: true,
+		},
+		{
+			name:    "all skipped claimed as pass",
+			stages:  []autotest.Stage{fixed(autotest.StageVLAN, autotest.OutcomeSkipped)},
+			edit:    func(r *autotest.Report) { r.Verdict = autotest.OutcomePass },
+			wantErr: true,
+		},
+		{
+			name:    "an outcome no run reports",
+			stages:  []autotest.Stage{fixed(autotest.StageDNS, autotest.OutcomePass)},
+			edit:    func(r *autotest.Report) { r.Stages[0].Outcome = "maybe" },
+			wantErr: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rep := autotest.Run(t.Context(), "eth0", autotest.Spec{}, tc.stages, func(float64) {})
+			if tc.edit != nil {
+				tc.edit(rep)
+			}
+			data, err := json.Marshal(rep)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := autotest.ParseRecord(data)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("ParseRecord error = %v, want error %v", err, tc.wantErr)
+			}
+			if err == nil && got.Verdict != autotest.OutcomeUnknown {
+				t.Fatalf("verdict = %q, want unknown", got.Verdict)
+			}
+		})
+	}
+}
