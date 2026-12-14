@@ -237,12 +237,17 @@ func (d *Detector) HostResources(obs hostresources.Observation) []anomaly.Detect
 				percentSeverity(load), percent(load, highPercent)))
 		}
 	}
+	reclaimable := reclaimableBytes(obs.Storage)
 	for _, st := range obs.Storage {
 		def, ok := storageDef(st.TypeOID)
 		if !ok || st.SizeBytes == 0 {
 			continue
 		}
-		used := percentScale * float64(st.UsedBytes) / float64(st.SizeBytes)
+		usedBytes := st.UsedBytes
+		if def == DefHighMemory && usedBytes >= reclaimable {
+			usedBytes -= reclaimable
+		}
+		used := percentScale * float64(usedBytes) / float64(st.SizeBytes)
 		if used < highPercent {
 			continue
 		}
@@ -256,6 +261,31 @@ func (d *Detector) HostResources(obs hostresources.Observation) []anomaly.Detect
 			percentSeverity(used), percent(used, highPercent)))
 	}
 	return out
+}
+
+// net-snmp's Linux agent names the "other" rows that hold the kernel's
+// buffers and page cache (memory/hr_storage.c).
+const (
+	netSNMPBuffersDescr = "Memory buffers"
+	netSNMPCachedDescr  = "Cached memory"
+)
+
+// reclaimableBytes is the memory a net-snmp agent counts as used in its
+// "Physical memory" and "Virtual memory" rows but the kernel hands back on
+// demand: buffers plus page cache. The memory rule judges what processes
+// hold, so it takes this back out. An agent whose used figure is smaller
+// than this already leaves it out, and the caller judges that figure as is.
+func reclaimableBytes(storage []hostresources.Storage) uint64 {
+	var total uint64
+	for _, st := range storage {
+		if st.TypeOID != hostresources.StorageTypeOther {
+			continue
+		}
+		if st.Description == netSNMPBuffersDescr || st.Description == netSNMPCachedDescr {
+			total += st.UsedBytes
+		}
+	}
+	return total
 }
 
 // storageDef maps an hrStorage row to the rule that judges it. RAM and
