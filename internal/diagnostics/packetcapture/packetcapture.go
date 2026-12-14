@@ -85,7 +85,12 @@ type Result struct {
 	Bytes      int64      `json:"bytes"`
 	DurationMs int64      `json:"durationMs"`
 	StopReason StopReason `json:"stopReason"       jsonschema:"enum=duration,enum=size,enum=stopped"`
-	Summary    Summary    `json:"summary"`
+	// Interruptions counts the times the link dropped during the capture,
+	// and InterruptedMs how long it was down in all: frames that crossed
+	// the wire then are not in the file (#4131).
+	Interruptions int     `json:"interruptions"`
+	InterruptedMs int64   `json:"interruptedMs"`
+	Summary       Summary `json:"summary"`
 }
 
 // Run captures on req.Interface through opener into a new file in store.
@@ -172,6 +177,7 @@ func (s session) record(
 	// on a link too busy to go quiet.
 	var stopping StopReason
 	var stoppedAt time.Time
+	var outage outages
 	for res.StopReason == "" {
 		now := s.now()
 		if stopping == "" {
@@ -188,6 +194,7 @@ func (s session) record(
 		}
 
 		data, ci, err := handle.ReadPacketData()
+		outage.observe(errors.Is(err, capture.ErrInterrupted), s.now())
 		if errors.Is(err, capture.ErrTimeout) {
 			res.StopReason = stopping // empty until a stop: keep reading
 			continue
@@ -214,8 +221,39 @@ func (s session) record(
 		stoppedAt = s.now()
 	}
 	res.DurationMs = stoppedAt.Sub(start).Milliseconds()
+	res.Interruptions, res.InterruptedMs = outage.total(stoppedAt)
 	res.Summary = sum.summary()
 	return res, nil
+}
+
+// outages tracks link interruptions: an outage starts with the first
+// interrupted read and ends with the next read that is not.
+type outages struct {
+	count int
+	down  time.Duration
+	open  bool
+	since time.Time
+}
+
+func (o *outages) observe(interrupted bool, at time.Time) {
+	switch {
+	case interrupted && !o.open:
+		o.open, o.since = true, at
+		o.count++
+	case !interrupted && o.open:
+		o.open = false
+		o.down += at.Sub(o.since)
+	}
+}
+
+// total closes an outage still open at the stop and reports the count and
+// the time the link was down.
+func (o *outages) total(stoppedAt time.Time) (int, int64) {
+	down := o.down
+	if o.open && stoppedAt.After(o.since) {
+		down += stoppedAt.Sub(o.since)
+	}
+	return o.count, down.Milliseconds()
 }
 
 // stopCondition reports whether a capture should stop: the operator stopped
