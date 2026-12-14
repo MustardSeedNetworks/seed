@@ -174,7 +174,10 @@ for the computer you are browsing from:
   certificate settings (Chrome and Firefox keep their own store).
 
 The download is served at `/api/v1/certificate?format=macos|crt` without a
-session, because the warning appears before sign-in. It refuses a certificate
+session, because the warning appears before sign-in. That makes the first
+download trust on first use: before approving it, compare the SHA-256
+fingerprint your operating system's certificate viewer shows with the one
+`seed install-ca --print-fingerprint` prints on the Seed host. It refuses a certificate
 Seed did not generate: trust the authority that issued that one instead.
 
 The installers also trust the certificate on the Seed host itself: the macOS
