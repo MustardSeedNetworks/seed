@@ -56,10 +56,10 @@ and security posture in real time. It runs on Linux, macOS (Apple silicon only) 
 
 ### Hardware notes
 
-| Capability | Recommended adapter |
-| ---------- | ------------------- |
-| Basic diagnostics | any |
-| Wi-Fi visibility | nl80211-compatible (Intel AX200/210) |
+| Capability              | Recommended adapter                      |
+| ----------------------- | ---------------------------------------- |
+| Basic diagnostics       | any                                      |
+| Wi-Fi visibility        | nl80211-compatible (Intel AX200/210)     |
 | Cable diagnostics (TDR) | Intel I350/I210 or Broadcom BCM5719/5720 |
 
 See [HARDWARE.md](HARDWARE.md) for the full compatibility matrix.
@@ -285,19 +285,19 @@ via `//go:embed` — no copy step, no runtime dependency on the source tree.
 
 ## Build
 
-| Command | Purpose |
-| ------- | ------- |
-| `make build` | Full build (frontend + backend) |
-| `make test` | Go + frontend unit/integration tests |
-| `make test-e2e` | Playwright UI tests |
-| `make test-e2e-niac-link` | First-run discovery against a NIAC scenario over veth (Linux, sudo) |
-| `make test-e2e-niac-routed` | Target networks learned behind a routed NIAC pack over veth (Linux, sudo) |
+| Command                     | Purpose                                                                                |
+| --------------------------- | -------------------------------------------------------------------------------------- |
+| `make build`                | Full build (frontend + backend)                                                        |
+| `make test`                 | Go + frontend unit/integration tests                                                   |
+| `make test-e2e`             | Playwright UI tests                                                                    |
+| `make test-e2e-niac-link`   | First-run discovery against a NIAC scenario over veth (Linux, sudo)                    |
+| `make test-e2e-niac-routed` | Target networks learned behind a routed NIAC pack over veth (Linux, sudo)              |
 | `make test-snmp-niac-packs` | SNMP collectors and topology against NIAC's six packs vs their manifests (Linux, sudo) |
-| `make lint` | golangci-lint + Biome |
-| `make security` | govulncheck + npm audit + gitleaks |
-| `make fmt-check` | Format check (Go + TS) |
-| `make fmt-all` | Auto-format everything |
-| `make verify` | Full local CI gate (lint + test + security + build) |
+| `make lint`                 | golangci-lint + Biome                                                                  |
+| `make security`             | govulncheck + npm audit + gitleaks                                                     |
+| `make fmt-check`            | Format check (Go + TS)                                                                 |
+| `make fmt-all`              | Auto-format everything                                                                 |
+| `make verify`               | Full local CI gate (lint + test + security + build)                                    |
 
 Frontend-only iteration:
 

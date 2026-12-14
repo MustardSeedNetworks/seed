@@ -6,11 +6,11 @@ Until The Seed reaches 1.0, only the **latest released version** receives
 security fixes. Older 0.x versions are kept on the repo for reference but
 are not patched — upgrade to the current minor.
 
-| Version          | Supported           |
-| ---------------- | ------------------- |
-| Latest (`main`)  | :white_check_mark:  |
-| Older 0.x        | :x:                 |
-| Future 1.x       | :white_check_mark:  |
+| Version         | Supported          |
+| --------------- | ------------------ |
+| Latest (`main`) | :white_check_mark: |
+| Older 0.x       | :x:                |
+| Future 1.x      | :white_check_mark: |
 
 ## Reporting a vulnerability
 
