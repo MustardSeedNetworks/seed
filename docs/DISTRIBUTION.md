@@ -2,7 +2,7 @@
 
 **Product:** Seed
 **Status:** Current
-**Last updated:** 2026-09-03
+**Last updated:** 2026-12-14
 
 Companion to [EDITIONS.md](EDITIONS.md), which covers what a tier grants.
 This document covers how a build reaches an operator.
@@ -132,7 +132,70 @@ afterwards through the UI or `seed license`. Validation is local, so a Seed
 that never reaches the internet works exactly like one that does — see
 [EDITIONS.md §3](EDITIONS.md#3-validation-is-local).
 
-## 5. Not yet true
+## 5. Updating
+
+Seed does not check for updates and never contacts a release source until an
+operator turns it on. An air-gapped install that leaves it off makes no update
+request at all. The design is [ADR-0036](architecture/decisions/0036-in-place-update.md).
+
+Two settings, in **Settings → About** (admin only) or on the command line as
+root or Administrator:
+
+| Setting | What it does |
+| --- | --- |
+| Check for updates | Every six hours the daemon asks the release source for the newest release, and shows a notice when one is newer. Admins get an Install button on the notice. |
+| Install updates automatically | Once a day around 03:00, the newest release is installed. Requires checking to be on. |
+
+```bash
+sudo seed update --check on --automatic on   # turn both on
+sudo seed update --check off --automatic off # turn both off
+sudo seed update --source /srv/seed-releases # a local mirror for an isolated network
+sudo seed update                             # install the newest release now
+```
+
+On macOS, add `--workdir /usr/local/seed` (#4175).
+
+The installer asks once, defaulting to off:
+
+| Package | How to turn updates on at install |
+| --- | --- |
+| `.deb` | A debconf question; noninteractive installs take "no". Preseed with `echo "seed seed/automatic-updates boolean true" \| sudo debconf-set-selections`. |
+| `.rpm` | No question; postinstall prints the command above. |
+| macOS `.pkg` | The unselected "Install updates automatically" choice under **Customize**. |
+| Windows | `.\install.ps1 -AutomaticUpdates`. |
+
+Every one of them sets the choice only when none is saved yet, so a reinstall
+or upgrade keeps what was set in Settings.
+
+Every install verifies the release's signature and build provenance before
+anything is stopped. Seed waits while a measurement, capture, scan or device
+change is running, and rolls back if the new version does not answer on
+`/__version` with the expected version and a non-empty `uiBuildHash`. The
+outcome of the last attempt shows on the notice.
+
+The root-owned job that installs:
+
+| Platform | Job | Install button |
+| --- | --- | --- |
+| `.deb`, `.rpm` | `seed-update.service`, started by `seed-update.path` and `seed-update.timer` (`journalctl -u seed-update`) | Starts within seconds |
+| macOS | `com.seed.update` (`/usr/local/seed/logs/update.log`) | Starts within seconds |
+| Windows | Scheduled task `Seed Update` | Waits for the next daily run (#4173) |
+
+Limits:
+
+- Configuration and the keyring in `/etc/seed` (or `%ProgramData%\Seed`
+  outside `data`), and a `database.path` outside the default data directory,
+  are not part of the state copy that rollback restores.
+- Windows replaces only `seed.exe`. Changes a newer `install.ps1` would make
+  (the scheduled task, the firewall rule, the data-directory ACL) need that
+  script to be run again by hand (#4174). Uninstalling leaves the task; remove
+  it with `Unregister-ScheduledTask -TaskName "Seed Update"`.
+- macOS loads `com.seed.update` once. A later package that changes it takes
+  effect after a reboot.
+- An install from the tarball or `seed install` has no update job, and
+  `seed update` refuses it on Linux.
+
+## 6. Not yet true
 
 Tracked rather than described as though it ships:
 

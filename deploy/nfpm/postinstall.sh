@@ -1,6 +1,18 @@
 #!/bin/sh
 set -e
 
+# The .deb asks whether to turn updates on (debconf-config.sh, ADR-0036).
+# Read the answer before anything prints: confmodule owns stdout until
+# db_stop. RPM has no debconf and passes a number, not "configure".
+automatic_updates=""
+if [ "${1:-}" = configure ] && [ -f /usr/share/debconf/confmodule ]; then
+    . /usr/share/debconf/confmodule
+    if db_get seed/automatic-updates; then
+        automatic_updates="$RET"
+    fi
+    db_stop
+fi
+
 BINARY=/usr/bin/seed
 
 if command -v setcap >/dev/null 2>&1; then
@@ -51,8 +63,19 @@ case "${1:-}" in
     *) start_service=yes ;;
 esac
 
+# Turn updates on only for a "yes" and only when no choice is saved yet, so an
+# upgrade never overrides what an operator set in Settings or with the verb.
+if [ "$automatic_updates" = true ] && [ ! -e /var/lib/seed/data/update.json ]; then
+    "$BINARY" update --check on --automatic on --workdir /var/lib/seed || \
+        echo "warning: could not turn on automatic updates; run: sudo seed update --check on --automatic on"
+fi
+
 if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
+    # The update triggers do nothing until updates are turned on. Never start
+    # or stop seed-update.service here: when an update installs this package,
+    # this script runs inside it.
+    systemctl enable --now seed-update.path seed-update.timer >/dev/null 2>&1 || true
     systemctl enable seed.service >/dev/null 2>&1 || true
     if systemctl is-active --quiet seed.service 2>/dev/null; then
         systemctl restart seed.service || true
@@ -78,6 +101,9 @@ Commands:
 To let your browser open Seed without a security warning, trust its
 certificate on this machine (it is limited to Seed's own names):
   sudo seed install-ca
+
+Seed does not check for updates unless you turn it on, in Settings or with:
+  sudo seed update --check on --automatic on
 
 EOF
 

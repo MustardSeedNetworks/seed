@@ -95,6 +95,13 @@ else
     log_warn "Service was not loaded"
 fi
 
+UPDATE_PLIST_PATH="/Library/LaunchDaemons/com.seed.update.plist"
+launchctl bootout system/com.seed.update 2>/dev/null || true
+if [[ -f "$UPDATE_PLIST_PATH" ]]; then
+    rm -f "$UPDATE_PLIST_PATH"
+    log_info "Removed $UPDATE_PLIST_PATH"
+fi
+
 # Force kill if still running
 if pgrep -f "/usr/local/seed/seed" > /dev/null 2>&1; then
     log_warn "Force stopping process..."

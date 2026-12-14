@@ -58,6 +58,19 @@ if ! launchctl bootstrap system "$PLIST_DEST"; then
     log "Warning: could not bootstrap the launchd service; check $PLIST_DEST"
 fi
 
+# The update job (ADR-0036) does nothing until updates are turned on. Load it
+# only when it is not loaded: when an update installs this package, this
+# script runs inside that job, and booting it out would kill the update.
+UPDATE_PLIST_NAME="com.seed.update.plist"
+UPDATE_PLIST_DEST="/Library/LaunchDaemons/$UPDATE_PLIST_NAME"
+cp "$INSTALL_DIR/launchd/$UPDATE_PLIST_NAME" "$UPDATE_PLIST_DEST"
+chmod 644 "$UPDATE_PLIST_DEST"
+chown root:wheel "$UPDATE_PLIST_DEST"
+if ! launchctl print system/com.seed.update >/dev/null 2>&1; then
+    launchctl bootstrap system "$UPDATE_PLIST_DEST" ||
+        log "Warning: could not load the update job; check $UPDATE_PLIST_DEST"
+fi
+
 # Wait for startup
 sleep 3
 

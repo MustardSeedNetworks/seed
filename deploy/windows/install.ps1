@@ -5,9 +5,14 @@
 # opens Seed without a security warning; the answer defaults to yes (the
 # console form of a pre-checked box). -TrustCertificate:$false skips it, and
 # either value skips the question for an unattended install.
+#
+# Seed does not check for updates unless an operator turns it on (ADR-0036).
+# -AutomaticUpdates turns on checking and automatic install, only when no
+# choice is saved yet; it is a switch, so the install never asks.
 
 param(
-    [Nullable[bool]]$TrustCertificate = $null
+    [Nullable[bool]]$TrustCertificate = $null,
+    [switch]$AutomaticUpdates
 )
 
 $ErrorActionPreference = "Stop"
@@ -23,6 +28,7 @@ $InstalledBinary = Join-Path $InstallDir $BinaryName
 # is whatever the launching process says it is; the service resolves the same
 # folder the same way.
 $DataDir = Join-Path ([Environment]::GetFolderPath("CommonApplicationData")) "Seed"
+$UpdateTaskName = "Seed Update"
 $AdministratorsSid = New-Object Security.Principal.SecurityIdentifier("S-1-5-32-544")
 $SystemSid = New-Object Security.Principal.SecurityIdentifier("S-1-5-18")
 
@@ -190,6 +196,30 @@ if ($LASTEXITCODE -ne 0) {
     exit $ExitCode
 }
 
+# The update task does nothing until updates are turned on. Windows has no
+# file trigger, so it also takes the web UI's Install button, at its next run
+# (ADR-0036). Registering again replaces the task, so a reinstall keeps one.
+Write-Host "  Registering the update task..."
+$UpdateAction = New-ScheduledTaskAction -Execute $InstalledBinary `
+    -Argument "update --scheduled --workdir `"$DataDir`"" -WorkingDirectory $DataDir
+$UpdateTrigger = New-ScheduledTaskTrigger -Daily -At "03:00" -RandomDelay (New-TimeSpan -Hours 1)
+$UpdateSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
+$UpdatePrincipal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+Register-ScheduledTask -TaskName $UpdateTaskName -Action $UpdateAction -Trigger $UpdateTrigger `
+    -Settings $UpdateSettings -Principal $UpdatePrincipal -Force | Out-Null
+
+if ($AutomaticUpdates) {
+    if (Test-Path -LiteralPath (Join-Path $DataDir "data\update.json")) {
+        Write-Host "  Update settings already saved; leaving them as they are"
+    } else {
+        & $InstalledBinary update --check on --automatic on --workdir $DataDir
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Automatic updates were not turned on. Turn them on in Settings, or from an elevated prompt with: seed update --check on --automatic on"
+        }
+    }
+}
+
 if ($null -eq $TrustCertificate) {
     $Answer = Read-Host "Trust Seed's certificate on this PC? Lets your browser open Seed without a security warning. [Y/n]"
     # [string] so a $null or multi-line answer from a redirected console is one value.
@@ -219,6 +249,7 @@ Write-Host "Commands:"
 Write-Host "  seed service status   - Check service status"
 Write-Host "  seed service stop     - Stop service"
 Write-Host "  seed service start    - Start service"
+Write-Host "  seed update --check on --automatic on - Turn on updates"
 
 # A declined or failed trust step must not fail the install.
 exit 0

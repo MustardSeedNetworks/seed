@@ -1,0 +1,18 @@
+[Unit]
+Description=Seed - install an update
+Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/DISTRIBUTION.md#5-updating
+After=network-online.target
+Wants=network-online.target
+
+# Runs as root because it replaces the installed package; seed.service itself
+# stays unprivileged. seed-update.timer (automatic install) and
+# seed-update.path (the web UI's Install button) start it. It decides from
+# /var/lib/seed/data alone and exits before any network call unless an
+# operator turned updates on and an install is due.
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/seed update --scheduled
+# dpkg must not stop to ask about a changed conffile under a timer.
+Environment=DEBIAN_FRONTEND=noninteractive
+# Two release downloads, their verification and a 60-second health check.
+TimeoutStartSec=30min

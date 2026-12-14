@@ -43,6 +43,7 @@ See the [Re-Architecture Blueprint](../RE_ARCHITECTURE_BLUEPRINT.md) for the ful
 | [0033](0033-interface-counter-pipeline.md) | Interface counter pipeline — rates in `metrics`, not counters in observations | Accepted |
 | [0034](0034-windows-inventory-over-ws-management.md) | Windows inventory over WS-Management on HTTPS, with a pinned certificate | Accepted |
 | [0035](0035-configuration-push-plan-then-apply.md) | Configuration push — plan, then apply under a device-side revert | Accepted |
+| [0036](0036-in-place-update.md) | In-place update — opt-in, a root-owned trigger, and a run lock | Accepted |
 
 Fleet decisions recorded outside this repository: the API style. Seed, stem and
 niac serve REST/JSON over foundation's shared route registrar, and trellis

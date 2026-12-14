@@ -117,6 +117,7 @@ fi
 log_step "3/6 Copying launchd configuration..."
 cp "$REPO_ROOT/deploy/launchd/com.seed.plist" "$BUILD_DIR/payload$INSTALL_LOCATION/launchd/"
 cp "$REPO_ROOT/deploy/launchd/com.seed.wifihelper.plist" "$BUILD_DIR/payload$INSTALL_LOCATION/launchd/"
+cp "$REPO_ROOT/deploy/launchd/com.seed.update.plist" "$BUILD_DIR/payload$INSTALL_LOCATION/launchd/"
 
 # Build and stage the Wi-Fi helper application bundle.
 #
@@ -188,6 +189,18 @@ pkgbuild \
     --version "$VERSION" \
     --scripts "$BUILD_DIR/trust-scripts" \
     "$BUILD_DIR/seed-trust.pkg"
+
+# The optional automatic-updates choice is payload-free too; its postinstall
+# turns updates on only when no choice is saved yet (ADR-0036).
+mkdir -p "$BUILD_DIR/autoupdate-scripts"
+cp "$SCRIPT_DIR/autoupdate-scripts/postinstall" "$BUILD_DIR/autoupdate-scripts/"
+chmod 755 "$BUILD_DIR/autoupdate-scripts/postinstall"
+pkgbuild \
+    --nopayload \
+    --identifier "$PKG_ID.autoupdate.pkg" \
+    --version "$VERSION" \
+    --scripts "$BUILD_DIR/autoupdate-scripts" \
+    "$BUILD_DIR/seed-autoupdate.pkg"
 
 # Create distribution.xml with version substituted
 sed "s/__VERSION__/$VERSION/g" "$SCRIPT_DIR/distribution.xml" > "$BUILD_DIR/distribution.xml"

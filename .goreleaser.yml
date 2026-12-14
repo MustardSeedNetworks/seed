@@ -223,6 +223,18 @@ nfpms:
         dst: /usr/lib/systemd/system/seed.service
         file_info:
           mode: 0o644
+      - src: ./deploy/deb/seed-update.service
+        dst: /usr/lib/systemd/system/seed-update.service
+        file_info:
+          mode: 0o644
+      - src: ./deploy/deb/seed-update.timer
+        dst: /usr/lib/systemd/system/seed-update.timer
+        file_info:
+          mode: 0o644
+      - src: ./deploy/deb/seed-update.path
+        dst: /usr/lib/systemd/system/seed-update.path
+        file_info:
+          mode: 0o644
       - dst: /etc/seed
         type: dir
         file_info:
@@ -252,6 +264,11 @@ nfpms:
       postinstall: ./deploy/nfpm/postinstall.sh
       preremove: ./deploy/nfpm/preremove.sh
       postremove: ./deploy/nfpm/postremove.sh
+    deb:
+      scripts:
+        # The install-time update question (ADR-0036).
+        templates: ./deploy/nfpm/debconf-templates
+        config: ./deploy/nfpm/debconf-config.sh
     rpm:
       scripts:
         posttrans: ./deploy/nfpm/posttrans.sh

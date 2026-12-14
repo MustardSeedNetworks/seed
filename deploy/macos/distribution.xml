@@ -22,12 +22,15 @@
 
     <pkg-ref id="com.seed.trust.pkg"/>
 
+    <pkg-ref id="com.seed.autoupdate.pkg"/>
+
     <!-- The trust choice is listed after Seed so it installs after the
          service has started and written its certificate. -->
     <choices-outline>
         <line choice="default">
             <line choice="com.seed.pkg"/>
             <line choice="com.seed.trust"/>
+            <line choice="com.seed.autoupdate"/>
         </line>
     </choices-outline>
 
@@ -49,7 +52,19 @@
         <pkg-ref id="com.seed.trust.pkg"/>
     </choice>
 
+    <!-- Optional and unselected (ADR-0036): Seed does not call out unless an
+         operator turns updates on. Changeable later in Settings. -->
+    <choice id="com.seed.autoupdate"
+            title="Install updates automatically"
+            description="Checks for new Seed releases and installs them overnight, after verifying them. Leave this off on a network without internet access."
+            start_selected="false"
+            start_enabled="true"
+            start_visible="true">
+        <pkg-ref id="com.seed.autoupdate.pkg"/>
+    </choice>
+
     <pkg-ref id="com.seed.pkg" version="__VERSION__" onConclusion="none">seed-component.pkg</pkg-ref>
     <pkg-ref id="com.seed.trust.pkg" version="__VERSION__" onConclusion="none">seed-trust.pkg</pkg-ref>
+    <pkg-ref id="com.seed.autoupdate.pkg" version="__VERSION__" onConclusion="none">seed-autoupdate.pkg</pkg-ref>
 
 </installer-gui-script>

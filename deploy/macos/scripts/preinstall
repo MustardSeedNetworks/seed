@@ -35,8 +35,10 @@ log "Stopping existing service for upgrade..."
 launchctl bootout system/com.seed 2>/dev/null || true
 sleep 2
 
-# Kill any orphaned processes
-pkill -f "/usr/local/seed/seed" 2>/dev/null || true
+# Kill an orphaned daemon. Match its whole command line: an update installs
+# this package from inside "/usr/local/seed/seed update", which a substring
+# match would kill along with it (ADR-0036).
+pkill -xf "/usr/local/seed/seed" 2>/dev/null || true
 sleep 1
 
 log "Pre-install complete"
