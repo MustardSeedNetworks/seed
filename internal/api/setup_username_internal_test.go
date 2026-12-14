@@ -142,3 +142,18 @@ func TestSetupRefusesAnInvalidUsername(t *testing.T) {
 		})
 	}
 }
+
+// The setup code is checked before the name, as in stem, niac and trellis: a
+// caller without the code learns nothing about the username rule.
+func TestSetupChecksTheCodeBeforeTheUsername(t *testing.T) {
+	t.Parallel()
+	s, _, _ := claimableServer(t)
+	w := postSetup(
+		t,
+		s,
+		SetupCompleteRequest{Username: "net ops", Password: setupTestPassword, SetupToken: "not-the-code"},
+	)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403 for the wrong code (body %s)", w.Code, w.Body.String())
+	}
+}

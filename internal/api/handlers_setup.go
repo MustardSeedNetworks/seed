@@ -83,10 +83,17 @@ type SetupCompleteResponse struct {
 // setup first.
 var errAlreadyClaimed = errors.New("setup already completed")
 
-// handleSetupComplete sets the bootstrap admin's password. The setup code is
-// checked first, in constant time, and only a caller holding it reaches the
-// password policy and the Argon2 hash, so an unauthenticated peer cannot make
-// the daemon hash anything. A rejected password leaves the code valid.
+// usernameError carries a refused admin name out of the redeem callback.
+type usernameError struct{ err error }
+
+func (e usernameError) Error() string { return e.err.Error() }
+func (e usernameError) Unwrap() error { return e.err }
+
+// handleSetupComplete creates the bootstrap admin under the name the operator
+// chose. The setup code is checked first, in constant time, and only a caller
+// holding it reaches the username rule, the password policy and the Argon2
+// hash, so an unauthenticated peer cannot make the daemon hash anything. A
+// refused name or password leaves the code valid.
 func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
@@ -106,10 +113,6 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeAuth, logger, localizer) {
 		return
 	}
-	if err := users.ValidateUsername(req.Username); err != nil {
-		writeErr(w, r, apierr.Invalid("username", "The username is not valid.", err.Error()+". Correct it and resend."))
-		return
-	}
 	if s.setupCodes == nil {
 		writeErr(w, r, apierr.New(
 			apierr.Unavailable,
@@ -120,6 +123,9 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := s.setupCodes.Redeem(r.Context(), req.SetupToken, func(ctx context.Context) error {
+		if nameErr := users.ValidateUsername(req.Username); nameErr != nil {
+			return usernameError{nameErr}
+		}
 		return s.claimAdmin(ctx, clientIP, req.Username, req.Password)
 	})
 	if errors.Is(err, setupcode.ErrLeftover) {
@@ -159,7 +165,14 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 	logger := logging.FromContext(r.Context())
 	clientIP := s.getClientIP(r)
 	var rej *passwordpolicy.Rejection
+	var badName usernameError
 	switch {
+	case errors.As(err, &badName):
+		writeErr(
+			w,
+			r,
+			apierr.Invalid("username", "The username is not valid.", badName.Error()+". Correct it and resend."),
+		)
 	case errors.As(err, &rej):
 		s.writePasswordRejection(w, r, "setup", rej)
 	case isHashBusy(err):
