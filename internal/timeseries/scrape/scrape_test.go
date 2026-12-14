@@ -51,7 +51,7 @@ func TestBuild(t *testing.T) {
 		{
 			name: "polling targets: ok is up, error is down, never polled is absent",
 			in: scrape.Input{Targets: []*polling.Target{
-				{ID: "t1", Name: "core-sw1", Enabled: true, LastStatus: "ok", LastSuccessAt: at},
+				{ID: "t1", Name: "core-sw1", Enabled: true, LastStatus: "ok", LastPolledAt: at, LastSuccessAt: at},
 				{ID: "t2", Name: "edge-rtr", Enabled: true, LastStatus: "error"},
 				{ID: "t3", Name: "new", Enabled: true},
 				{ID: "t4", Name: "disabled", Enabled: false, LastStatus: "ok"},
@@ -60,6 +60,7 @@ func TestBuild(t *testing.T) {
 				`seed_device_up{target_id="t1",name="core-sw1"} 1`,
 				`seed_device_up{target_id="t2",name="edge-rtr"} 0`,
 				`seed_device_last_success_timestamp_seconds{target_id="t1",name="core-sw1"} 1.765e+09`,
+				`seed_device_last_poll_timestamp_seconds{target_id="t1",name="core-sw1"} 1.765e+09`,
 			},
 			notWant: []string{`target_id="t3"`, `target_id="t4"`},
 		},
@@ -89,6 +90,7 @@ func TestBuild(t *testing.T) {
 				`seed_interface_transmit_bits_per_second{target_id="t1",device="core-sw1",if_index="3",interface="Gi0/3"} 2000`,
 				`seed_interface_receive_errors_per_second{target_id="t1",device="core-sw1",if_index="3",interface="Gi0/3"} 0.5`,
 				`seed_interface_transmit_discards_per_second{target_id="t1",device="core-sw1",if_index="3",interface="Gi0/3"} 2`,
+				`seed_interface_rates_timestamp_seconds{target_id="t1",device="core-sw1",if_index="3",interface="Gi0/3"} 1.765e+09`,
 			},
 			notWant: []string{`seed_interface_receive_bits_per_second{target_id="t1",device="core-sw1",if_index="4"`},
 		},

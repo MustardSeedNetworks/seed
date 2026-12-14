@@ -57,7 +57,7 @@ func TestWrite(t *testing.T) {
 				{
 					Name: "seed_x",
 					Help: "a\\b\nc",
-					Type: promtext.Counter,
+					Type: promtext.Gauge,
 					Samples: []promtext.Sample{
 						{Value: math.Inf(1)},
 						{Value: math.Inf(-1)},
@@ -66,7 +66,7 @@ func TestWrite(t *testing.T) {
 					},
 				},
 			},
-			want: "# HELP seed_x a\\\\b\\nc\n# TYPE seed_x counter\nseed_x +Inf\nseed_x -Inf\nseed_x NaN\nseed_x 0.25\n",
+			want: "# HELP seed_x a\\\\b\\nc\n# TYPE seed_x gauge\nseed_x +Inf\nseed_x -Inf\nseed_x NaN\nseed_x 0.25\n",
 		},
 	}
 	for _, tt := range tests {

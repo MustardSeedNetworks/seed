@@ -25,11 +25,9 @@ const ContentType = "text/plain; version=0.0.4; charset=utf-8"
 // Type is a metric family's type.
 type Type string
 
-// The family types Seed exports.
-const (
-	Gauge   Type = "gauge"
-	Counter Type = "counter"
-)
+// Gauge is the one family type Seed exports: every value is its latest
+// reading, not a running total.
+const Gauge Type = "gauge"
 
 // Label is one name="value" pair.
 type Label struct {
@@ -81,7 +79,7 @@ func writeFamily(b *bytes.Buffer, f Family) error {
 	if !metricName.MatchString(f.Name) {
 		return fmt.Errorf("promtext: invalid metric name %q", f.Name)
 	}
-	if f.Type != Gauge && f.Type != Counter {
+	if f.Type != Gauge {
 		return fmt.Errorf("promtext: %s: unsupported type %q", f.Name, f.Type)
 	}
 	b.WriteString("# HELP " + f.Name + " " + escapeHelp(f.Help) + "\n")

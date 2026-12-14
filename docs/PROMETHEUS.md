@@ -44,9 +44,11 @@ cannot grow the series count.
 | `seed_probe_last_run_timestamp_seconds` | as above | When the probe last ran. |
 | `seed_device_up` | `target_id`, `name` | 1 when the polling target's last poll succeeded, 0 when it failed. |
 | `seed_device_last_success_timestamp_seconds` | as above | When the target last answered a poll. |
+| `seed_device_last_poll_timestamp_seconds` | as above | When the target was last polled: how old `seed_device_up` is. |
 | `seed_interface_oper_up` | `target_id`, `device`, `if_index`, `interface` | 1 when the polled interface is operationally up. |
 | `seed_interface_receive_bits_per_second`, `seed_interface_transmit_bits_per_second` | as above | Rates at the last poll. |
 | `seed_interface_{receive,transmit}_{errors,discards}_per_second` | as above | Error and discard rates at the last poll. |
+| `seed_interface_rates_timestamp_seconds` | as above | When those rates were computed: how old they are. |
 | `seed_alerts_open` | `severity`, `state` | Unresolved alerts; `state` is `active` or `acknowledged`. Every combination has a sample, 0 when none. |
 | `seed_link_up` | — | 1 when the interface Seed is attached through has carrier. |
 | `seed_discovered_devices` | — | Devices the network discovery knows about. |
@@ -54,6 +56,11 @@ cannot grow the series count.
 
 The values are Seed's latest readings, so they are gauges. Interface rates are
 the rates Seed computed at its last poll, not counters to `rate()`.
+
+Polling-target and interface series fill only where Seed's SNMP poller runs
+(Starter and up), and they keep their last values if polling stops. Alert on
+`time() - seed_device_last_poll_timestamp_seconds` or
+`time() - seed_interface_rates_timestamp_seconds` to catch that.
 
 A series is absent, rather than 0, when there is nothing to report yet: a
 probe that has not run, a target that has not been polled, an interface

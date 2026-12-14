@@ -176,6 +176,12 @@ func deviceFamilies(targets []*polling.Target) []promtext.Family {
 		"seed_device_last_success_timestamp_seconds",
 		"When the polling target last answered a poll, as a Unix time.",
 	)
+	// The poll time shows how old seed_device_up is: a stopped poller leaves
+	// the last state in place.
+	lastPoll := gauge(
+		"seed_device_last_poll_timestamp_seconds",
+		"When the polling target was last polled, as a Unix time.",
+	)
 	for _, t := range targets {
 		if !t.Enabled || t.LastStatus == "" {
 			continue
@@ -185,8 +191,11 @@ func deviceFamilies(targets []*polling.Target) []promtext.Family {
 		if !t.LastSuccessAt.IsZero() {
 			lastOK.Samples = append(lastOK.Samples, sample(unixSeconds(t.LastSuccessAt), labels...))
 		}
+		if !t.LastPolledAt.IsZero() {
+			lastPoll.Samples = append(lastPoll.Samples, sample(unixSeconds(t.LastPolledAt), labels...))
+		}
 	}
-	return []promtext.Family{up, lastOK}
+	return []promtext.Family{up, lastOK, lastPoll}
 }
 
 func interfaceFamilies(ifaces []ifstats.Interface) []promtext.Family {
@@ -197,6 +206,12 @@ func interfaceFamilies(ifaces []ifstats.Interface) []promtext.Family {
 	txErr := gauge("seed_interface_transmit_errors_per_second", "Outbound errors at the last poll.")
 	rxDrop := gauge("seed_interface_receive_discards_per_second", "Inbound discards at the last poll.")
 	txDrop := gauge("seed_interface_transmit_discards_per_second", "Outbound discards at the last poll.")
+	// The rates stay at their last poll's values if polling stops; this says
+	// how old they are.
+	ratedAt := gauge(
+		"seed_interface_rates_timestamp_seconds",
+		"When the interface's rates were last computed, as a Unix time.",
+	)
 	for _, i := range ifaces {
 		labels := []string{
 			"target_id", i.TargetID, "device", i.TargetName,
@@ -214,12 +229,13 @@ func interfaceFamilies(ifaces []ifstats.Interface) []promtext.Family {
 		if r.OutOctets != nil {
 			tx.Samples = append(tx.Samples, sample(*r.OutOctets*bitsPerOctet, labels...))
 		}
+		ratedAt.Samples = append(ratedAt.Samples, sample(unixSeconds(r.At), labels...))
 		rxErr.Samples = append(rxErr.Samples, sample(r.InErrors, labels...))
 		txErr.Samples = append(txErr.Samples, sample(r.OutErrors, labels...))
 		rxDrop.Samples = append(rxDrop.Samples, sample(r.InDiscards, labels...))
 		txDrop.Samples = append(txDrop.Samples, sample(r.OutDiscards, labels...))
 	}
-	return []promtext.Family{oper, rx, tx, rxErr, txErr, rxDrop, txDrop}
+	return []promtext.Family{oper, rx, tx, rxErr, txErr, rxDrop, txDrop, ratedAt}
 }
 
 func alertFamily(counts []AlertCount) promtext.Family {
