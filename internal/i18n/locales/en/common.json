@@ -214,10 +214,6 @@
     "company": "Mustard Seed Networks",
     "contact": "Contact",
     "copyright": "© {{year}} {{company}}. All rights reserved.",
-    "legal": "Legal",
-    "license": "License",
-    "privacy": "Privacy",
-    "tos": "Terms of Service",
     "website": "Website"
   },
   "errorBoundary": {
