@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.298.1](https://github.com/MustardSeedNetworks/seed/compare/v0.298.0...v0.298.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **netif:** read no driver counters on an interface that keeps none ([#4171](https://github.com/MustardSeedNetworks/seed/issues/4171)) ([b01229e](https://github.com/MustardSeedNetworks/seed/commit/b01229ef0258907c73e834b47eeab5216eeb0b20)), closes [#4170](https://github.com/MustardSeedNetworks/seed/issues/4170)
+
 ## [0.298.0](https://github.com/MustardSeedNetworks/seed/compare/v0.297.5...v0.298.0) (2026-12-14)
 
 
