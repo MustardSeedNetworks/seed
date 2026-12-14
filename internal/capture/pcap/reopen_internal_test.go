@@ -329,3 +329,34 @@ func TestReadIgnoresAnInterfaceItCannotLookUp(t *testing.T) {
 		}
 	}
 }
+
+// A frame read on the old handle while the link was last seen down means the
+// descriptor still delivers: the outage is over, and a quiet read before the
+// next link poll is a plain timeout, so one drop is reported once.
+func TestReadEndsAnOutageWhenFramesFlowAgain(t *testing.T) {
+	t.Parallel()
+
+	frame := []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 1, 2, 3, 4, 5, 6, 0x08, 0x06}
+	src := &fakeSource{}
+	h, clock := newTestHandle(src)
+	down := &net.Interface{Index: 22, Name: "fake0", Flags: net.FlagUp}
+	h.link = func() (*net.Interface, error) { return down, nil }
+	h.open = func() (source, error) {
+		t.Error("reopened a handle that still delivers frames")
+		return nil, errDescriptorGone
+	}
+
+	clock.advance(linkPollInterval)
+	if _, _, err := h.ReadPacketData(); !errors.Is(err, capture.ErrInterrupted) {
+		t.Fatalf("read with the link down = %v, want ErrInterrupted", err)
+	}
+	src.reads = []readResult{{data: frame}}
+	if data, _, err := h.ReadPacketData(); err != nil || !bytes.Equal(data, frame) {
+		t.Fatalf("frame read = %x, %v; want the frame", data, err)
+	}
+	h.link = func() (*net.Interface, error) { return linkUp(), nil }
+	_, _, err := h.ReadPacketData()
+	if !errors.Is(err, capture.ErrTimeout) || errors.Is(err, capture.ErrInterrupted) {
+		t.Fatalf("quiet read after frames resumed = %v, want a plain timeout", err)
+	}
+}

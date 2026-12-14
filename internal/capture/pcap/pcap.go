@@ -148,16 +148,29 @@ func (h *handle) ReadPacketData() ([]byte, gopacket.CaptureInfo, error) {
 		return nil, gopacket.CaptureInfo{}, h.retry()
 	}
 	data, ci, err := src.ReadPacketData()
+	linkDown := h.linkDown
 	h.mu.RUnlock()
 	err = portError(err)
 	switch {
 	case err == nil:
+		if linkDown {
+			h.framesFlow()
+		}
 		return data, ci, nil
 	case errors.Is(err, capture.ErrTimeout):
 		return nil, ci, h.watchLink(err)
 	default:
 		return nil, ci, h.replace(src, err)
 	}
+}
+
+// framesFlow ends an outage the link poll saw: a frame on the old handle
+// means its descriptor still delivers, so it needs no fresh one, and a quiet
+// read before the next poll must not start a second outage.
+func (h *handle) framesFlow() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.linkDown = false
 }
 
 // replace drops src after a failed read and tries a fresh handle at once. A
