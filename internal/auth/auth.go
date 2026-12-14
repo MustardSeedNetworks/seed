@@ -323,6 +323,16 @@ func (m *Manager) SetPasswordHash(hash string) {
 	m.tokenVersion++
 }
 
+// SetCredentials is SetPasswordHash for first-run setup, where the operator
+// also chose the admin's name.
+func (m *Manager) SetCredentials(username, hash string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.username = username
+	m.passwordHash = hash
+	m.tokenVersion++
+}
+
 // UpdatePasswordHash updates the auth manager's password hash at runtime.
 // This is used when the password is changed via the setup wizard or settings.
 // Also increments token version to invalidate all existing tokens (fixes #520, #525).

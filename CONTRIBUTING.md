@@ -93,7 +93,7 @@ sudo setcap cap_net_raw,cap_net_admin=+ep ./seed
 #### First-boot setup
 
 There are no default credentials: the first visit to the web UI runs the setup
-wizard, which sets the admin password. To check whether a deployment still
+wizard, which creates the admin account. To check whether a deployment still
 needs that wizard — useful on a headless host — run:
 
 ```bash

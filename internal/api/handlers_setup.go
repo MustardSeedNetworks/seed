@@ -26,7 +26,9 @@ import (
 type SetupStatusResponse struct {
 	NeedsSetup        bool   `json:"needsSetup"`
 	SuggestedPassword string `json:"suggestedPassword,omitempty"`
-	Username          string `json:"username"` // Fixes #768 - provide username from config
+	// Username is the configured admin: the wizard's default while setup is
+	// pending, the claimed name afterwards.
+	Username string `json:"username"`
 	// SetupTokenFile is where the operator reads the setup code setup/complete
 	// requires. The code itself is never returned here.
 	SetupTokenFile string `json:"setupTokenFile,omitempty"`
@@ -67,6 +69,7 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 
 // SetupCompleteRequest represents the setup completion request.
 type SetupCompleteRequest struct {
+	Username   string `json:"username"   validate:"required"`
 	Password   string `json:"password"   validate:"required,min=8"`
 	SetupToken string `json:"setupToken" validate:"required"` // the setup code from the 0600 file
 }
@@ -103,6 +106,10 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeAuth, logger, localizer) {
 		return
 	}
+	if err := users.ValidateUsername(req.Username); err != nil {
+		writeErr(w, r, apierr.Invalid("username", "The username is not valid.", err.Error()+". Correct it and resend."))
+		return
+	}
 	if s.setupCodes == nil {
 		writeErr(w, r, apierr.New(
 			apierr.Unavailable,
@@ -113,7 +120,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := s.setupCodes.Redeem(r.Context(), req.SetupToken, func(ctx context.Context) error {
-		return s.claimAdmin(ctx, clientIP, req.Password)
+		return s.claimAdmin(ctx, clientIP, req.Username, req.Password)
 	})
 	if errors.Is(err, setupcode.ErrLeftover) {
 		logger.WarnContext(r.Context(), "Setup completed but the setup code file was not removed", "error", err)
@@ -124,8 +131,20 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logger.InfoContext(r.Context(), "Initial setup completed - admin password set",
-		"client_ip", clientIP, "event", "password_change", "result", "accepted", "setup", true)
+	logger.InfoContext(
+		r.Context(),
+		"Initial setup completed - admin account created",
+		"username",
+		req.Username,
+		"client_ip",
+		clientIP,
+		"event",
+		"password_change",
+		"result",
+		"accepted",
+		"setup",
+		true,
+	)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, SetupCompleteResponse{Status: statusSuccess})
 }
 
@@ -164,18 +183,15 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 }
 
 // claimAdmin is the claiming write setupcode.Redeem runs while it holds the
-// code: policy, hash, the user store, then the config file. Every failure is
-// returned, so the code is spent only when the admin really exists. The user
-// store write comes first and is idempotent (create, or reset an existing
-// admin), so a config save that fails can be retried with the same code.
-func (s *Server) claimAdmin(ctx context.Context, client, password string) error {
+// code: policy, hash, the user store, then the config file, which records the
+// chosen name with the hash. Every failure is returned, so the code is spent
+// only when the admin really exists. The user store write comes first and is
+// idempotent (create, or reset an existing account to admin), so a config
+// save that fails can be retried with the same code.
+func (s *Server) claimAdmin(ctx context.Context, client, username, password string) error {
 	if !s.setupRequired() {
 		return errAlreadyClaimed
 	}
-	s.config.RLock()
-	username := s.config.Auth.DefaultUsername
-	s.config.RUnlock()
-
 	if err := s.checkPassword(ctx, username, password); err != nil {
 		return err
 	}
@@ -188,31 +204,32 @@ func (s *Server) claimAdmin(ctx context.Context, client, password string) error 
 	}
 
 	s.config.Lock()
-	previous := s.config.Auth.DefaultPasswordHash
-	s.config.Auth.DefaultPasswordHash = hash
+	previousName, previousHash := s.config.Auth.DefaultUsername, s.config.Auth.DefaultPasswordHash
+	s.config.Auth.DefaultUsername, s.config.Auth.DefaultPasswordHash = username, hash
 	s.config.Unlock() // Save takes its own read lock (#783, #815).
 	if err = s.config.Save(s.configPath); err != nil {
 		s.config.Lock()
-		s.config.Auth.DefaultPasswordHash = previous
+		s.config.Auth.DefaultUsername, s.config.Auth.DefaultPasswordHash = previousName, previousHash
 		s.config.Unlock()
 		return fmt.Errorf("save config: %w", err)
 	}
-	s.authManager().SetPasswordHash(hash)
+	s.authManager().SetCredentials(username, hash)
 	return nil
 }
 
 // storeAdmin creates the bootstrap admin, or, when the user store already has
-// one (a config reset over a kept database), replaces its password and clears
-// its second factors and sessions in one write: the new owner proved control
-// of the host and must not inherit the old owner's factors. With no user store
-// the config hash is the only copy.
+// an account by that name (a config reset over a kept database), makes it an
+// active admin with the new password and clears its second factors and
+// sessions in one write: the new owner proved control of the host and must not
+// inherit the old owner's factors. With no user store the config hash is the
+// only copy.
 func (s *Server) storeAdmin(ctx context.Context, username, hash string) error {
 	_, err := s.identityUsers.Create(ctx, username, hash, roles.Admin)
 	switch {
 	case err == nil, errors.Is(err, users.ErrUnavailable):
 		return nil
 	case errors.Is(err, users.ErrUserExists):
-		if resetErr := s.identityMFA.ResetCredentials(ctx, username, hash); resetErr != nil {
+		if resetErr := s.identityMFA.ClaimAdmin(ctx, username, hash); resetErr != nil {
 			return fmt.Errorf("reset existing admin: %w", resetErr)
 		}
 		s.passkeyCeremonies.Clear()

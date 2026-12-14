@@ -32,16 +32,21 @@ var errAlreadySetUp = errors.New("seed is already set up; to reset a forgotten a
 func initSetupCmd(state *cliState) {
 	setupCmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Set the admin password without the web wizard",
+		Short: "Create the admin account without the web wizard",
 		Long: `Claim an unclaimed install from the shell, for headless and scripted installs.
 
-Exactly one of --generate-password (print a random password once) or
---password-stdin (read the first line of standard input) is required. The
-password must pass the same policy as the web wizard. The command refuses an
+--username names the admin (default admin): 3 to 64 letters, digits, dots,
+dashes or underscores, the same rule as the web wizard. Exactly one of
+--generate-password (print a random password once) or --password-stdin (read
+the first line of standard input) is required. The password must pass the same
+policy as the web wizard. The command refuses an
 install that is already set up; use password recovery for a forgotten
 password. Run it while seed serve is stopped.`,
 		Example: `  # Generate a strong password and print it once
   seed setup --generate-password
+
+  # Name the admin account
+  seed setup --username netops --generate-password
 
   # Generate a password and emit machine-readable output
   seed setup --generate-password --json
@@ -55,6 +60,7 @@ password. Run it while seed serve is stopped.`,
 			return runSetup(cmd, state)
 		},
 	}
+	setupCmd.Flags().String("username", config.DefaultAdminUsername, "Name of the admin account")
 	setupCmd.Flags().Bool("generate-password", false, "Generate a random password and print it once")
 	setupCmd.Flags().Bool("password-stdin", false, "Read the password from the first line of standard input")
 	setupCmd.Flags().Bool("json", false, "Output the result as JSON")
@@ -116,6 +122,10 @@ func outputCredentials(creds setupCredentials, asJSON bool) error {
 }
 
 func runSetup(cmd *cobra.Command, state *cliState) error {
+	username, err := cmd.Flags().GetString("username")
+	if err != nil {
+		return err
+	}
 	generate, err := cmd.Flags().GetBool("generate-password")
 	if err != nil {
 		return err
@@ -130,7 +140,7 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
 	if err != nil {
 		return err
 	}
-	creds, err := setupHeadless(cmd.Context(), l.ConfigPath, l.DBPath, generate, cmd.InOrStdin())
+	creds, err := setupHeadless(cmd.Context(), l.ConfigPath, l.DBPath, username, generate, cmd.InOrStdin())
 	if err != nil {
 		if errors.Is(err, errAlreadySetUp) {
 			return withExitCode(exitRefused, err)
@@ -140,15 +150,18 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
 	return outputCredentials(creds, asJSON)
 }
 
-// setupHeadless claims an unclaimed install: the instance lock is held for the
-// whole write, so a daemon cannot start underneath it; the password passes the
-// shared policy; the user store gets the admin (or, after a config reset over a
-// kept database, the existing admin is reset with its factors cleared); and
-// only then is the config hash written, the write that marks the install
-// claimed.
+// setupHeadless claims an unclaimed install for username: the instance lock is
+// held for the whole write, so a daemon cannot start underneath it; the name
+// and password pass the web wizard's rules; the user store gets the admin (or,
+// after a config reset over a kept database, the account by that name is made
+// an admin with its factors cleared); and only then are the name and hash
+// written to the config, the write that marks the install claimed.
 func setupHeadless(
-	ctx context.Context, configPath, dbPath string, generate bool, stdin io.Reader,
+	ctx context.Context, configPath, dbPath, username string, generate bool, stdin io.Reader,
 ) (setupCredentials, error) {
+	if err := users.ValidateUsername(username); err != nil {
+		return setupCredentials{}, fmt.Errorf("--username: %w", err)
+	}
 	lock, err := instance.Acquire(lockDir(configPath))
 	if err != nil {
 		if held, ok := errors.AsType[*instance.HeldError](err); ok {
@@ -169,7 +182,7 @@ func setupHeadless(
 		return setupCredentials{}, errAlreadySetUp
 	}
 
-	creds := setupCredentials{Username: cfg.Auth.DefaultUsername, Config: configPath}
+	creds := setupCredentials{Username: username, Config: configPath}
 	password, err := readSetupPassword(generate, stdin)
 	if err != nil {
 		return setupCredentials{}, err
@@ -185,7 +198,7 @@ func setupHeadless(
 		return setupCredentials{}, err
 	}
 
-	cfg.Auth.DefaultPasswordHash = hash
+	cfg.Auth.DefaultUsername, cfg.Auth.DefaultPasswordHash = username, hash
 	if cfg.Auth.JWTSecret == "" {
 		cfg.Auth.JWTSecret = auth.GenerateJWTSecret()
 	}
@@ -209,8 +222,8 @@ func readSetupPassword(generate bool, stdin io.Reader) (string, error) {
 }
 
 // storeSetupAdmin writes the admin to the user store the daemon will open:
-// create it, or reset an existing admin's password and clear its factors and
-// sessions in one transaction. With no database file yet it writes nothing:
+// create it, or make the existing account by that name an active admin with
+// the new password, its factors and sessions cleared, in one transaction. With no database file yet it writes nothing:
 // the daemon creates the admin from the config on its first start, and the
 // CLI does not create a database the service account might not be able to
 // open.
@@ -226,7 +239,7 @@ func storeSetupAdmin(ctx context.Context, dbPath, username, hash string) error {
 
 	_, err = db.CreateUser(ctx, username, hash, roles.Admin)
 	if errors.Is(err, users.ErrUserExists) {
-		err = db.ResetCredentials(ctx, username, hash)
+		err = db.ClaimAdmin(ctx, username, hash)
 	}
 	if err != nil {
 		return fmt.Errorf("storing admin %s: %w", username, err)

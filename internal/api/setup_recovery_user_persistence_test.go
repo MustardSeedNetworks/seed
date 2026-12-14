@@ -58,7 +58,9 @@ func checkSetupPersistence(t *testing.T, state string) {
 	t.Helper()
 	server, db, username := newPersistenceServer(t, state)
 	setupToken := api.IssueSetupToken(t, server)
-	body, err := json.Marshal(api.SetupCompleteRequest{Password: persistedPassword, SetupToken: setupToken})
+	body, err := json.Marshal(
+		api.SetupCompleteRequest{Username: username, Password: persistedPassword, SetupToken: setupToken},
+	)
 	require.NoError(t, err)
 	w := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/setup/complete", bytes.NewReader(body))
@@ -67,11 +69,9 @@ func checkSetupPersistence(t *testing.T, state string) {
 	if db == nil {
 		return
 	}
-	wantRole := "admin"
-	if state == "existing user row" {
-		wantRole = "operator"
-	}
-	assertPersistedPassword(t, db, username, wantRole)
+	// Setup makes whoever claims the install an admin, even over an existing
+	// operator row of the same name.
+	assertPersistedPassword(t, db, username, "admin")
 }
 
 func checkRecoveryPersistence(t *testing.T, state string) {

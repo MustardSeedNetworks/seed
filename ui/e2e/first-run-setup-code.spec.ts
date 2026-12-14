@@ -7,9 +7,10 @@ import { disableAnimations, TEST_CREDENTIALS } from './helpers/auth';
  * Global setup already claimed the shared daemon through the real setup code
  * (helpers/sign-in.ts reads the file the daemon names and posts it), so this
  * spec stands in for a fresh install with two routes: setup status says setup
- * is needed and names the code file, and setup completion answers the way the
- * daemon does for a wrong code, a weak password and a good pair. The sign-in
- * that follows is the daemon's own.
+ * is needed, offers the configured admin name and names the code file, and
+ * setup completion answers the way the daemon does for a wrong code, a weak
+ * password and a good pair. The sign-in that follows is the daemon's own, so
+ * the last submission names the account global setup created.
  */
 
 const CODE_FILE = '/var/lib/seed/setup/setup-code';
@@ -24,9 +25,10 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
       json: { needsSetup: true, username: TEST_CREDENTIALS.username, setupTokenFile: CODE_FILE },
     }),
   );
-  const posted: { password: string; setupToken: string }[] = [];
+  type SetupBody = { username: string; password: string; setupToken: string };
+  const posted: SetupBody[] = [];
   await page.route(/\/api\/v1\/setup\/complete$/, async (route) => {
-    const body = route.request().postDataJSON() as { password: string; setupToken: string };
+    const body = route.request().postDataJSON() as SetupBody;
     posted.push(body);
     if (body.setupToken !== CODE) {
       await route.fulfill({
@@ -69,13 +71,19 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
 
   await page.goto('/');
   await expect(page.getByText(CODE_FILE)).toBeVisible();
+  await expect(page.getByTestId('setup-username')).toHaveValue(TEST_CREDENTIALS.username);
 
-  const submit = async (code: string, password: string): Promise<void> => {
+  const submit = async (code: string, password: string, username = 'netops'): Promise<void> => {
     await page.getByTestId('setup-token').fill(code);
+    await page.getByTestId('setup-username').fill(username);
     await page.getByTestId('setup-password').fill(password);
     await page.getByTestId('setup-confirm-password').fill(password);
     await page.getByTestId('setup-submit').click();
   };
+
+  // A name the server would refuse never leaves the page.
+  await submit(CODE, TEST_CREDENTIALS.password, 'net ops');
+  await expect(page.getByText('Username may contain only letters')).toBeVisible();
 
   await submit('WRONG-WRONG-WRONG-WRONG', TEST_CREDENTIALS.password);
   await expect(page.getByTestId('setup-action-error')).toContainText('Invalid setup code');
@@ -83,9 +91,13 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
   await submit(CODE, 'Password1234!');
   await expect(page.getByTestId('setup-action-error')).toContainText('too easy to guess');
 
-  await submit(CODE, TEST_CREDENTIALS.password);
+  await submit(CODE, TEST_CREDENTIALS.password, TEST_CREDENTIALS.username);
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await expect(page.getByTestId('setup-eox-step')).toBeVisible();
 
-  expect(posted.map((p) => p.setupToken)).toEqual(['WRONG-WRONG-WRONG-WRONG', CODE, CODE]);
+  expect(posted.map((p) => [p.username, p.setupToken])).toEqual([
+    ['netops', 'WRONG-WRONG-WRONG-WRONG'],
+    ['netops', CODE],
+    [TEST_CREDENTIALS.username, CODE],
+  ]);
 });

@@ -144,14 +144,16 @@ firewall rule for port 8443 covers the Domain and Private profiles only.
    (the wizard shows the exact path). Only someone who can read that file
    can finish setup. A code expires after 15 minutes; reloading the wizard
    writes a new one.
-3. Walk the first-run setup wizard: paste the code and create the admin
-   password — there is no shipped default password. Passwords need at least
+3. Walk the first-run setup wizard: paste the code, choose the admin
+   username (`admin` is offered) and create its password — there is no
+   shipped default password. Passwords need at least
    12 characters and must not be easy to guess; a long passphrase works best.
 
-For a headless install, set the password from the shell instead, with
+For a headless install, create the admin from the shell instead, with
 `seed serve` stopped: `seed setup --generate-password` prints a random
 password once, and `seed setup --password-stdin` reads one from standard
-input. Both refuse an install that is already set up.
+input. `--username` names the account (default `admin`). Both refuse an
+install that is already set up.
 
 ### First-time TLS trust setup (optional)
 

@@ -32,7 +32,7 @@ func newSetupPendingServer(t *testing.T) *api.Server {
 
 func postSetupComplete(t *testing.T, server *api.Server, password, token string) *httptest.ResponseRecorder {
 	t.Helper()
-	body, err := json.Marshal(api.SetupCompleteRequest{Password: password, SetupToken: token})
+	body, err := json.Marshal(api.SetupCompleteRequest{Username: "admin", Password: password, SetupToken: token})
 	if err != nil {
 		t.Fatal(err)
 	}

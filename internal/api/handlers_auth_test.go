@@ -231,6 +231,7 @@ func TestHandleSetupComplete(t *testing.T) {
 
 			// Create request
 			reqBody := api.SetupCompleteRequest{
+				Username:   "admin",
 				Password:   tt.password,
 				SetupToken: setupToken,
 			}
@@ -280,7 +281,9 @@ func TestHandleSetupCompleteSaveFailure(t *testing.T) {
 	server.SetConfigPath(filepath.Join(notADir, "config.yaml"))
 
 	setupToken := api.IssueSetupToken(t, server)
-	body, _ := json.Marshal(api.SetupCompleteRequest{Password: "MySecure123!Pass", SetupToken: setupToken})
+	body, _ := json.Marshal(
+		api.SetupCompleteRequest{Username: "admin", Password: "MySecure123!Pass", SetupToken: setupToken},
+	)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/setup/complete", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
