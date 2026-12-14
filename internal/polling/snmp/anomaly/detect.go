@@ -120,14 +120,25 @@ func ticks(t uint32) string {
 }
 
 // IfTable raises the interface rules from the rates the poller computed for
-// this observation (the same [ifrate.Rater] output it stores). Only ports that
-// are operationally up are judged: a down port has no traffic to lose.
+// this observation (the same [ifrate.Rater] output it stores), and the
+// half-duplex rule from the rows themselves: duplex is a state, not a rate.
+// Only ports that are operationally up are judged: a down port has no
+// traffic to lose.
 func (d *Detector) IfTable(obs iftable.Observation, rates []ifrate.Rate) []anomaly.Detection {
 	rows := make(map[uint32]iftable.Row, len(obs.Rows))
 	for _, row := range obs.Rows {
 		rows[row.IfIndex] = row
 	}
 	var out []anomaly.Detection
+	for _, row := range obs.Rows {
+		if row.IfOper == ifOperUp && row.Duplex == iftable.DuplexHalf {
+			port := portName(row)
+			out = append(out, d.detection(DefHalfDuplex,
+				anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: obs.TargetID + "/" + port},
+				obs.TargetID, port+": the port runs half duplex.", "",
+				map[string]string{"duplex": row.Duplex.String()}))
+		}
+	}
 	for _, rate := range rates {
 		row, ok := rows[rate.IfIndex]
 		if !ok || row.IfOper != ifOperUp {
