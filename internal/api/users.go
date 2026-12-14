@@ -77,11 +77,15 @@ const (
 // exposed (lock state is internal; the UI displays only Active /
 // Disabled / Locked from the boolean lockedUntilFuture flag).
 type UserResponse struct {
-	ID                int64  `json:"id"`
-	Username          string `json:"username"`
-	Role              string `json:"role"`
-	IsActive          bool   `json:"isActive"`
-	AuthProvider      string `json:"authProvider"`
+	ID           int64  `json:"id"`
+	Username     string `json:"username"`
+	Role         string `json:"role"`
+	IsActive     bool   `json:"isActive"`
+	AuthProvider string `json:"authProvider" jsonschema:"enum=local,enum=oidc"`
+	// SSOIssuer and SSOSubject are the single sign-on identity the account
+	// signs in with, when it has one.
+	SSOIssuer         string `json:"ssoIssuer,omitempty"`
+	SSOSubject        string `json:"ssoSubject,omitempty"`
 	Email             string `json:"email,omitempty"`
 	DisplayName       string `json:"displayName,omitempty"`
 	LastLogin         string `json:"lastLogin,omitempty"`         // RFC3339 or empty
@@ -630,6 +634,8 @@ func toUserResponse(u *users.User) UserResponse {
 		Role:         u.Role,
 		IsActive:     u.IsActive,
 		AuthProvider: u.AuthProvider,
+		SSOIssuer:    u.OIDCIssuer,
+		SSOSubject:   u.ExternalID,
 		Email:        u.Email,
 		DisplayName:  u.DisplayName,
 		CreatedAt:    u.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),

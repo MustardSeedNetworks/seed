@@ -2101,27 +2101,35 @@ operations:
   GET /api/v1/sso/login:
     summary: Start a single sign-on handshake with a provider
     description: >
-      A browser navigation, not an API call. Sets the oauth_state and
-      oauth_provider cookies, scoped to /api/v1/sso, and redirects to the
-      provider's sign-in page.
+      A browser navigation, not an API call. Starts an OpenID Connect
+      authorization-code flow with PKCE, sets the sso_handshake cookie scoped
+      to /api/v1/sso, and redirects to the provider's sign-in page. Single
+      sign-on is a Pro feature; on a lower tier, before setup, or while the
+      client is locked out of sign-in, the redirect is to /?sso_error=<reason>.
     parameters:
       - name: provider
         in: query
         required: true
-        description: A configured, enabled provider (google, microsoft or github).
+        description: The ID of a configured, enabled provider.
         schema:
           type: string
     responses:
-      "307":
-        description: Redirect to the provider's authorization URL, carrying the state the callback checks.
+      "303":
+        description: Redirect to the provider's authorization URL, or to /?sso_error=<reason>.
         headers:
           Location:
-            description: The provider's authorization URL.
+            description: The provider's authorization URL, or /?sso_error=<reason>.
             schema:
               type: string
               format: uri
       "400":
-        description: The provider parameter is missing, or names no enabled provider.
+        description: The provider parameter names no enabled provider.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      "429":
+        description: Too many sign-ins started from this client in the last minute.
         content:
           application/json:
             schema:
@@ -2130,9 +2138,12 @@ operations:
     summary: Finish a single sign-on handshake
     description: >
       The provider redirects the browser here. The state must match the
-      oauth_state cookie /sso/login set. On success the session cookies are
-      set and the browser is sent to the UI; every failure is a redirect too,
-      naming the reason in sso_error.
+      ceremony the sso_handshake cookie names, and the ID token must verify
+      against the provider's keys, issuer, audience and nonce. The identity is
+      then admitted by the provider's group-to-role map, or by an
+      administrator's link to a local account. On success the session cookies
+      are set and the browser is sent to the UI; every failure is a redirect
+      to /?sso_error=<reason> and counts against the client's sign-in lockout.
     parameters:
       - name: code
         in: query
@@ -2149,16 +2160,11 @@ operations:
         description: Set by the provider when the user or provider refused.
         schema:
           type: string
-      - name: error_description
-        in: query
-        description: The provider's reason for error.
-        schema:
-          type: string
     responses:
-      "307":
+      "303":
         description: >
           Redirect to / when signed in, with the seed_access and seed_refresh
-          cookies set, or to /?sso_error=<reason> when the handshake failed.
+          cookies set, or to /?sso_error=<reason> when the sign-in was refused.
         headers:
           Location:
             description: / or /?sso_error=<reason>.
@@ -2167,7 +2173,9 @@ operations:
   GET /api/v1/sso/providers:
     responses:
       "200":
-        description: The configured single sign-on providers.
+        description: >
+          The providers the sign-in page offers. Empty when the licence does
+          not include single sign-on.
         content:
           application/json:
             schema:
@@ -2175,21 +2183,23 @@ operations:
   GET /api/v1/sso/settings:
     responses:
       "200":
-        description: Each configured SSO provider and whether it can be used.
+        description: Every configured provider, with its group-to-role map. Client secrets are never returned. Admin only.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/SSOSettingsResponse'
-  PUT /api/v1/sso/update:
+  PUT /api/v1/sso/settings:
     requestBody:
       required: true
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/SSOUpdateRequest'
+            $ref: '#/components/schemas/SSOSettingsRequest'
     responses:
       "200":
-        description: The provider was saved and the sign-on providers reloaded.
+        description: >
+          The provider list was replaced and the providers reloaded. A provider
+          sent without a clientSecret keeps the stored one. Admin only.
         content:
           application/json:
             schema:
@@ -2642,6 +2652,36 @@ operations:
     responses:
       "204":
         description: The user was deleted.
+  PUT /api/v1/users/{username}/sso-identity:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SSOIdentityLinkRequest'
+    responses:
+      "200":
+        description: >
+          The identity was linked to this local account, which then signs in
+          through single sign-on with its own role. Admin only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdatedResponse'
+      "409":
+        description: Another account holds the identity, or the account was created by single sign-on.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  DELETE /api/v1/users/{username}/sso-identity:
+    responses:
+      "200":
+        description: The identity was removed and the account's sessions ended. Admin only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdatedResponse'
   GET /api/v1/users/me:
     responses:
       "200":

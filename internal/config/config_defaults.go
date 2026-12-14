@@ -270,13 +270,6 @@ func defaultAuthConfig() AuthConfig {
 		DefaultUsername:     "admin",
 		DefaultPasswordHash: "",
 		JWTSecret:           "",
-		SSO: SSOConfig{
-			Providers: []SSOProviderConfig{
-				{Name: "google", Enabled: false},
-				{Name: "microsoft", Enabled: false},
-				{Name: "github", Enabled: false},
-			},
-		},
 	}
 }
 

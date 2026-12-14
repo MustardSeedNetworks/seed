@@ -22,8 +22,12 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// limitEndpoint names the shared endpoint rate limiter (Route.Limiter).
-const limitEndpoint = "endpoint"
+// Route.Limiter names: the shared endpoint limiter, and the one on starting a
+// single sign-on.
+const (
+	limitEndpoint = "endpoint"
+	limitSSO      = "sso"
+)
 
 // newRegistrar builds the Registrar over this server's policy. It reads the
 // auth manager, CSRF manager and endpoint limiter when called, so build it
@@ -40,6 +44,7 @@ func (s *Server) newRegistrar() *route.Registrar {
 		Feature:      s.featureGate,
 		Limiters: map[string]route.Middleware{
 			limitEndpoint: s.endpointRateLimit,
+			limitSSO:      s.ssoRateLimit,
 		},
 	})
 }
@@ -53,6 +58,7 @@ func RouteManifest() []route.Policy {
 		authMgr:         auth.NewManager("", "", ""),
 		csrf:            csrf.NewManager(),
 		endpointLimiter: newEndpointLimiter(),
+		ssoLimiter:      newSSOLimiter(),
 	}
 	defer s.authMgr.Stop()
 	defer s.csrf.Stop()

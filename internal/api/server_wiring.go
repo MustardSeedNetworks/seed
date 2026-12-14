@@ -68,6 +68,7 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.T
 
 	s.loginLimiter = newLoginLimiter()
 	s.endpointLimiter = newEndpointLimiter()
+	s.ssoLimiter = newSSOLimiter()
 }
 
 // initTelemetryAndWiFiServices constructs the diagnostic test tools (DNS,
@@ -300,7 +301,7 @@ func (s *Server) initEngineUseCases() {
 func (s *Server) initIdentityUseCases() {
 	s.identityUsers = app.NewIdentityUsers(s.persistence)
 	s.identityTokens = app.NewIdentityTokens(s.persistence, s.licenseManager)
-	s.identityOAuth = app.NewIdentityOAuth(s.persistence)
+	s.identitySSO = app.NewIdentitySSO(s.persistence)
 	s.identityMFA = app.NewMFAStore(s.persistence)
 }
 

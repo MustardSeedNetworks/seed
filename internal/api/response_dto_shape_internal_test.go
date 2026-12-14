@@ -20,6 +20,7 @@ import (
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/app"
+	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
@@ -73,15 +74,27 @@ func TestSSOSettingsResponseShape(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{}
 	cfg.Auth.SSO.Providers = []config.SSOProviderConfig{
-		{Name: "google", Enabled: true, ClientID: "id", ClientSecret: "secret"},
-		{Name: "github", Enabled: true},
+		{
+			ID: "corp", DisplayName: "Corp", Enabled: true, Issuer: "https://idp.example.test/",
+			ClientID: "id", ClientSecret: "enc:v1:ciphertext", RedirectURL: "https://seed.example.test/cb",
+			RoleMap: []config.SSORoleMapping{{Group: "ops", Role: "operator"}},
+		},
+		{ID: "lab", Issuer: "https://lab.example.test/", ClientID: "c", RedirectURL: "https://seed.example.test/cb"},
 	}
 	s := &Server{config: cfg}
-	w := serve(t, s.handleSSOSettings, "/api/v1/sso/settings")
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/sso/settings", http.NoBody)
+	s.handleSSOSettings(w, req.WithContext(auth.WithUsername(req.Context(), "admin")))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
 	require.JSONEq(t,
-		`{"providers":[{"name":"google","enabled":true,"clientId":"id","hasClientSecret":true},`+
-			`{"name":"github","enabled":false}]}`,
+		`{"providers":[`+
+			`{"id":"corp","displayName":"Corp","enabled":true,"issuer":"https://idp.example.test/","clientId":"id",`+
+			`"hasClientSecret":true,"redirectUrl":"https://seed.example.test/cb","scopes":[],"groupsClaim":"",`+
+			`"roleMap":[{"group":"ops","role":"operator"}]},`+
+			`{"id":"lab","displayName":"","enabled":false,"issuer":"https://lab.example.test/","clientId":"c",`+
+			`"hasClientSecret":false,"redirectUrl":"https://seed.example.test/cb","scopes":[],"groupsClaim":"",`+
+			`"roleMap":[]}]}`,
 		w.Body.String())
 }
 
@@ -265,7 +278,6 @@ func TestSubnetWriteAckShape(t *testing.T) {
 func TestSettingsWriteAckShape(t *testing.T) {
 	t.Parallel()
 	cfg := config.DefaultConfig()
-	cfg.Auth.SSO.Providers = []config.SSOProviderConfig{{Name: "google"}}
 	s := &Server{config: cfg, configPath: filepath.Join(t.TempDir(), "config.yaml")}
 	s.settingsStore = app.NewSettings(s.persistence, s.config)
 	s.settingsManagement = app.NewSettingsManagement(s.config, s.configPath,
@@ -294,10 +306,11 @@ func TestSettingsWriteAckShape(t *testing.T) {
 			"vulnerability", s.handleVulnerabilitySettings, "/api/v1/security/vulnerabilities/settings",
 			`{"enabled":false}`,
 		},
-		{"sso", s.handleSSOUpdate, "/api/v1/sso/update", `{"provider":"google","enabled":false}`},
+		{"sso", s.handleSSOSettings, "/api/v1/sso/settings", `{"providers":[]}`},
 	} {
 		w := httptest.NewRecorder()
-		tc.handler(w, httptest.NewRequest(http.MethodPut, tc.target, strings.NewReader(tc.body)))
+		req := httptest.NewRequest(http.MethodPut, tc.target, strings.NewReader(tc.body))
+		tc.handler(w, req.WithContext(auth.WithUsername(req.Context(), "admin")))
 		require.Equal(t, http.StatusOK, w.Code, "%s: %s", tc.name, w.Body.String())
 		require.JSONEq(t, `{"status":"updated"}`, w.Body.String(), tc.name)
 	}

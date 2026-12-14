@@ -52,6 +52,13 @@ const (
 	// Expensive endpoints (scans, exports): requests per client per minute.
 	endpointMaxRequests = 5
 	endpointWindow      = time.Minute
+
+	// Single sign-on starts per client per minute. Each start holds one of
+	// pkg/oidc's MaxCeremonies for up to ten minutes, so this keeps one client
+	// from filling them; it is looser than endpointMaxRequests because a
+	// whole office can sign in from behind one NAT address.
+	ssoMaxStarts = 20
+	ssoWindow    = time.Minute
 )
 
 // newLoginLimiter returns the per-client sign-in limiter. It charges only
@@ -72,6 +79,24 @@ func loginMaxAttempts() int {
 // budget is spent.
 func loginPause() time.Duration {
 	return loginWindow / time.Duration(loginMaxAttempts())
+}
+
+// newSSOLimiter returns the per-client limiter on starting a single sign-on.
+func newSSOLimiter() *ratelimit.Limiter {
+	return ratelimit.New(ratelimit.Config{Limit: ssoMaxStarts, Window: ssoWindow})
+}
+
+// ssoRateLimit is the Route.Limiter middleware for /sso/login.
+func (s *Server) ssoRateLimit(next http.Handler) http.Handler {
+	return s.ssoLimiter.Middleware(s.getClientIP,
+		func(w http.ResponseWriter, r *http.Request, d ratelimit.Decision) {
+			localizer := i18n.FromRequest(r)
+			writeErr(w, r, apierr.New(
+				apierr.RateLimited,
+				localizer.T("errors.api.rateLimitExceeded"),
+				localizer.T("errors.api.rateLimitExceededHint"),
+			).WithRetryAfter(d.RetryAfter))
+		})(next)
 }
 
 // newEndpointLimiter returns the per-client limiter for expensive endpoints

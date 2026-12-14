@@ -211,6 +211,17 @@ func (s *Server) setupAPITokenRoutes() {
 			Auth:    true,
 			CSRF:    true,
 		},
+		// Linking a single sign-on identity to a local account (§33): admin
+		// and Pro, like every other single sign-on write.
+		{
+			Path:    APIVersionPrefix + "/users/{username}/sso-identity",
+			Handler: s.handleSSOIdentity,
+			Methods: []string{http.MethodPut, http.MethodDelete},
+			Scope:   roles.Admin,
+			Feature: featureSSO,
+			Auth:    true,
+			CSRF:    true,
+		},
 	})
 }
 
@@ -219,7 +230,6 @@ func (s *Server) setupCoreRoutes() {
 	op := roles.Operator
 	get := []string{http.MethodGet}
 	post := []string{http.MethodPost}
-	put := []string{http.MethodPut}
 	del := []string{http.MethodDelete}
 	getPut := []string{http.MethodGet, http.MethodPut}
 	getPost := []string{http.MethodGet, http.MethodPost}
@@ -507,27 +517,21 @@ func (s *Server) setupCoreRoutes() {
 			Handler: s.handleRecoveryInstructions,
 			Methods: get,
 		},
+		// Single sign-on (msn-owner-decisions §33). The handshake is public by
+		// nature. Starting one takes the per-client sign-on limiter, which
+		// bounds how many pkg/oidc ceremonies one client can hold open; login
+		// and callback both honour the password form's lockout, and a refused
+		// callback is charged to it. Settings are admin-only (handler-enforced
+		// for GET) and Pro.
 		{Path: APIVersionPrefix + "/sso/providers", Handler: s.handleSSOProviders, Methods: get},
-		{Path: APIVersionPrefix + "/sso/login", Handler: s.handleSSOLogin, Methods: get},
+		{Path: APIVersionPrefix + "/sso/login", Handler: s.handleSSOLogin, Methods: get, Limiter: limitSSO},
 		{Path: APIVersionPrefix + "/sso/callback", Handler: s.handleSSOCallback, Methods: get},
 		{
 			Path:    APIVersionPrefix + "/sso/settings",
 			Handler: s.handleSSOSettings,
-			Methods: get,
-			Scope:   op,
-			Auth:    true,
-		},
-		// SSO update is Pro-gated (requireFeature "sso", #1198) AND operator-gated.
-		// NORMALIZATION (ADR-0002): the registry composes canonical order
-		// requireFeature(writeGated(h)) — a viewer on Free now receives 422
-		// (feature) where the prior hand-wrapped writeGated(requireFeature(...))
-		// returned 403 (role) first. Operators and Pro tiers are unaffected.
-		{
-			Path:    APIVersionPrefix + "/sso/update",
-			Handler: s.handleSSOUpdate,
-			Methods: put,
-			Scope:   op,
-			Feature: "sso",
+			Methods: getPut,
+			Scope:   roles.Admin,
+			Feature: featureSSO,
 			Auth:    true,
 			CSRF:    true,
 		},

@@ -1,9 +1,9 @@
 package app
 
 // identity.go wires the composition root to the identity application
-// (use-case) services (ADR-0020, ADR-0024): user management, SSO identity
-// sync, and personal-access-token mint/list/revoke. The adapters below
-// implement the narrow ports declared in internal/identity/{users,tokens,oauth}
+// (use-case) services (ADR-0020, ADR-0024): user management, single sign-on
+// admission, and personal-access-token mint/list/revoke. The adapters below
+// implement the narrow ports declared in internal/identity/{users,tokens,sso}
 // over the concrete collaborators (the database, the token repository, and the
 // license manager), so the API handlers depend on use-cases instead of reaching
 // the service container directly. Collaborators are resolved through lazy
@@ -19,7 +19,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
-	ssosync "github.com/MustardSeedNetworks/seed/internal/identity/oauth"
+	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/license"
@@ -46,11 +46,11 @@ func NewIdentityTokens(
 	)
 }
 
-// NewIdentityOAuth builds the SSO identity-sync use-case (ADR-0020) over a
-// lazy accessor for the database. A nil database degrades to ssosync.ErrUnavailable
-// (the pre-strangle "User store unavailable" redirect path).
-func NewIdentityOAuth(persist func() *Persistence) *ssosync.Service {
-	return ssosync.NewService(dbSSOAdapter{db: lazyHandle(persist)})
+// NewIdentitySSO builds the single sign-on admission use-case (ADR-0020) over
+// a lazy accessor for the database. A nil database degrades to
+// sso.ErrUnavailable.
+func NewIdentitySSO(persist func() *Persistence) *sso.Service {
+	return sso.NewService(dbSSOAdapter{db: lazyHandle(persist)})
 }
 
 // NewMFAStore builds the second-factor store the MFA handlers enrol and verify
@@ -177,7 +177,7 @@ func (g licenseTokenGate) AllowsMinting() bool {
 
 // ── SSO adapter ──────────────────────────────────────────────────────────────
 
-// dbSSOAdapter implements ssosync.Repository over *database.DB, resolving it
+// dbSSOAdapter implements sso.Repository over *database.DB, resolving it
 // lazily.
 type dbSSOAdapter struct {
 	db func() *database.DB
@@ -185,8 +185,36 @@ type dbSSOAdapter struct {
 
 func (a dbSSOAdapter) Available() bool { return a.db() != nil }
 
-func (a dbSSOAdapter) SyncUser(ctx context.Context, in ssosync.Identity) (*users.User, error) {
-	return a.db().UpsertSSOUser(ctx, in)
+func (a dbSSOAdapter) FindByIdentity(ctx context.Context, issuer, subject string) (*users.User, error) {
+	return a.db().FindByIdentity(ctx, issuer, subject)
+}
+
+func (a dbSSOAdapter) CreateOIDCUser(
+	ctx context.Context,
+	username, role string,
+	in sso.Identity,
+) (*users.User, error) {
+	return a.db().CreateOIDCUser(ctx, username, role, in)
+}
+
+func (a dbSSOAdapter) RefreshProfile(ctx context.Context, username, email, displayName string) error {
+	return a.db().RefreshProfile(ctx, username, email, displayName)
+}
+
+func (a dbSSOAdapter) UpdateUserRole(ctx context.Context, username, role string) error {
+	return a.db().UpdateUserRole(ctx, username, role)
+}
+
+func (a dbSSOAdapter) IncrementTokenVersion(ctx context.Context, username string) error {
+	return a.db().IncrementTokenVersion(ctx, username)
+}
+
+func (a dbSSOAdapter) LinkIdentity(ctx context.Context, username, issuer, subject string) error {
+	return a.db().LinkIdentity(ctx, username, issuer, subject)
+}
+
+func (a dbSSOAdapter) UnlinkIdentity(ctx context.Context, username string) error {
+	return a.db().UnlinkIdentity(ctx, username)
 }
 
 // ── MFA adapter ──────────────────────────────────────────────────────────────

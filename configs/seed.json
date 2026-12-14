@@ -266,29 +266,7 @@
     "default_username": "admin",
     "default_password_hash": "",
     "sso": {
-      "providers": [
-        {
-          "enabled": false,
-          "name": "google",
-          "client_id": "",
-          "client_secret": "",
-          "redirect_url": ""
-        },
-        {
-          "enabled": false,
-          "name": "microsoft",
-          "client_id": "",
-          "client_secret": "",
-          "redirect_url": ""
-        },
-        {
-          "enabled": false,
-          "name": "github",
-          "client_id": "",
-          "client_secret": "",
-          "redirect_url": ""
-        }
-      ]
+      "providers": []
     }
   },
   "security": {

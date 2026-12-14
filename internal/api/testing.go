@@ -128,6 +128,7 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 
 	s.loginLimiter = newLoginLimiter()
 	s.endpointLimiter = newEndpointLimiter()
+	s.ssoLimiter = newSSOLimiter()
 
 	// Skip slow discovery initialization (OUI database loading, EventBus goroutines).
 	// deviceDisc, discoverySvc, discoveryEng are nil by default; handlers check for

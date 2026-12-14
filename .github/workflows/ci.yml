@@ -855,8 +855,7 @@ jobs:
   # already annotated inline with `// nosemgrep: <rule-id> -- <reason>`
   # (mirroring the existing `#nosec`/`//nolint:gosec` justifications) so the
   # ratchet won't need to re-litigate them: internal/auth/hibp.go (SHA-1 is
-  # the HIBP k-anonymity API contract), internal/api/oauth.go (hardcoded
-  # provider URL + prefix-check guard), internal/api/handlers_auth.go
+  # the HIBP k-anonymity API contract) and internal/api/handlers_auth.go
   # (intentional double-submit CSRF cookie, Secure+SameSiteStrict).
   #
   # Runs unconditionally (no path filter) — same rationale as `security`

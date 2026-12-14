@@ -13,20 +13,46 @@ type AuthConfig struct {
 	SSO                 SSOConfig `json:"sso,omitzero"`
 }
 
-// SSOConfig contains settings for all SSO providers.
+// SSOConfig lists the OpenID Connect identity providers operators can sign
+// in through. SSO is a Pro feature (msn-owner-decisions §33).
 type SSOConfig struct {
 	Providers []SSOProviderConfig `json:"providers"`
 }
 
-// SSOProviderConfig contains settings for a single SSO provider.
+// SSOProviderConfig is one OpenID Connect identity provider.
+//
+// Admission is decided by RoleMap: a first sign-in creates an account only
+// when one of the user's groups maps to a role, and a sign-in with no match
+// is refused. An administrator can instead link an identity to an existing
+// local account, which keeps that account's own role.
 type SSOProviderConfig struct {
-	Enabled      bool     `json:"enabled"`
-	Name         string   `json:"name"`
-	ClientID     string   `json:"client_id"`
-	ClientSecret string   `json:"client_secret"`
-	RedirectURL  string   `json:"redirect_url"`
-	Scopes       []string `json:"scopes,omitempty"`    // Custom OAuth scopes (uses defaults if empty)
-	TenantID     string   `json:"tenant_id,omitempty"` // Microsoft only: "common", "organizations", "consumers", or specific tenant
+	Enabled bool `json:"enabled"`
+	// ID names the provider in the sign-in URL and on the user record:
+	// lowercase letters, digits and hyphens.
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+	// Issuer is the exact https issuer URL; discovery is fetched from it on
+	// the first sign-in, never at startup.
+	Issuer   string `json:"issuer"`
+	ClientID string `json:"client_id"`
+	// ClientSecret is keyring ciphertext (ADR-0015, the `enc:` prefix). It is
+	// never served back: the settings read model reports only whether one is set.
+	ClientSecret string `json:"client_secret"`
+	// RedirectURL is this installation's callback, registered with the
+	// identity provider: https://<host>/api/v1/sso/callback.
+	RedirectURL string   `json:"redirect_url"`
+	Scopes      []string `json:"scopes,omitempty"`
+	// GroupsClaim is the ID-token claim holding the user's groups; empty
+	// means "groups".
+	GroupsClaim string           `json:"groups_claim,omitempty"`
+	RoleMap     []SSORoleMapping `json:"role_map,omitempty"`
+}
+
+// SSORoleMapping grants Role to members of Group. When several groups match,
+// the highest role wins.
+type SSORoleMapping struct {
+	Group string `json:"group"`
+	Role  string `json:"role"`
 }
 
 // SecurityConfig contains security settings for CORS and WebSocket origins.

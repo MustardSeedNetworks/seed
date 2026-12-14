@@ -7,136 +7,122 @@ import (
 	"fmt"
 	"time"
 
-	ssosync "github.com/MustardSeedNetworks/seed/internal/identity/oauth"
-	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
 
-// UpsertSSOUser returns the user matching (provider, external_id), or
-// creates a new row if none exists. SSO-created users are always 'viewer';
-// an existing admin can promote them. SSO never creates the first admin:
-// that is only possible through setup.
-//
-// The synthetic username is "<provider>:<external_id>"; we don't try to
-// reuse the email as the username because emails can change at the IdP
-// and aren't guaranteed unique across providers (and the local-auth
-// users.username UNIQUE constraint applies to the entire users table).
-// SSO users never have a usable password_hash — we store a sentinel
-// value that is not a password record, so no input can match it.
-func (db *DB) UpsertSSOUser(ctx context.Context, in ssosync.Identity) (*users.User, error) {
-	if in.Provider == "" || in.ExternalID == "" {
-		return nil, errors.New("provider and external_id are required")
-	}
-	switch in.Provider {
-	case AuthProviderGoogle, AuthProviderMicrosoft, AuthProviderGitHub:
-		// ok
-	default:
-		return nil, fmt.Errorf("unsupported SSO provider: %s", in.Provider)
-	}
+// ssoPasswordHash is stored for accounts created at sign-in. It is not a
+// password record, so no password can match it.
+const ssoPasswordHash = "!sso-no-password"
 
-	db.mu.Lock()
-	defer db.mu.Unlock()
-
+// FindByIdentity returns the account holding the (issuer, subject) identity.
+func (db *DB) FindByIdentity(ctx context.Context, issuer, subject string) (*users.User, error) {
+	db.mu.RLock()
+	defer db.mu.RUnlock()
 	if db.closed {
 		return nil, errors.New("database is closed")
 	}
-
-	// Fast path: look up by (provider, external_id).
-	existing, lookupErr := db.lookupSSOUserLocked(ctx, in.Provider, in.ExternalID)
-	if lookupErr != nil && !errors.Is(lookupErr, users.ErrUserNotFound) {
-		return nil, lookupErr
-	}
-	if existing != nil {
-		// Refresh email + display name from latest IdP response.
-		now := time.Now().UTC().Format(time.RFC3339)
-		if _, err := db.writeConn.ExecContext(ctx, `
-			UPDATE users SET email = ?, display_name = ?, updated_at = ? WHERE id = ?
-		`, in.Email, in.DisplayName, now, existing.ID); err != nil {
-			return nil, fmt.Errorf("failed to refresh SSO user: %w", err)
-		}
-		existing.Email = in.Email
-		existing.DisplayName = in.DisplayName
-		return existing, nil
-	}
-
-	role := roles.Viewer
-
-	username := in.Provider + ":" + in.ExternalID
-	now := time.Now().UTC()
-	nowStr := now.Format(time.RFC3339)
-
-	// Not a PHC argon2id record, so password verification always rejects it.
-	const ssoSentinelHash = "!sso-no-password"
-
-	res, err := db.writeConn.ExecContext(ctx, `
-		INSERT INTO users
-			(username, password_hash, role, is_active, token_version,
-			 auth_provider, external_id, email, display_name,
-			 created_at, updated_at)
-		VALUES (?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)
-	`, username, ssoSentinelHash, role, in.Provider, in.ExternalID, in.Email, in.DisplayName, nowStr, nowStr)
-	if err != nil {
-		if isUniqueConstraintError(err) {
-			// Race: another request created the same user. Retry the lookup.
-			return db.lookupSSOUserLocked(ctx, in.Provider, in.ExternalID)
-		}
-		return nil, fmt.Errorf("failed to insert SSO user: %w", err)
-	}
-	id, _ := res.LastInsertId()
-
-	return &users.User{
-		ID:           id,
-		Username:     username,
-		PasswordHash: ssoSentinelHash,
-		Role:         role,
-		IsActive:     true,
-		TokenVersion: 1,
-		AuthProvider: in.Provider,
-		ExternalID:   in.ExternalID,
-		Email:        in.Email,
-		DisplayName:  in.DisplayName,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-	}, nil
-}
-
-// lookupSSOUserLocked finds a user by (provider, external_id). MUST be
-// called with db.mu held.
-func (db *DB) lookupSSOUserLocked(ctx context.Context, provider, externalID string) (*users.User, error) {
-	var u users.User
-	var lastLogin, lockedUntil, email, displayName sql.NullString
-	var createdAt, updatedAt string
-
-	err := db.readConn.QueryRowContext(ctx, `
-		SELECT id, username, password_hash, role, is_active, last_login,
-		       failed_attempts, locked_until, token_version,
-		       auth_provider, external_id, email, display_name,
-		       created_at, updated_at
-		FROM users
-		WHERE auth_provider = ? AND external_id = ?
-	`, provider, externalID).Scan(
-		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.IsActive,
-		&lastLogin, &u.FailedAttempts, &lockedUntil, &u.TokenVersion,
-		&u.AuthProvider, &u.ExternalID, &email, &displayName,
-		&createdAt, &updatedAt,
-	)
+	user, err := scanUser(db.readConn.QueryRowContext(ctx,
+		`SELECT `+userColumns+` FROM users WHERE oidc_issuer = ? AND external_id = ?`, issuer, subject))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, users.ErrUserNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to look up SSO user: %w", err)
+		return nil, fmt.Errorf("failed to find user by identity: %w", err)
 	}
-	u.CreatedAt, _ = time.Parse(time.RFC3339, createdAt)
-	u.UpdatedAt, _ = time.Parse(time.RFC3339, updatedAt)
-	if lastLogin.Valid {
-		t, _ := time.Parse(time.RFC3339, lastLogin.String)
-		u.LastLogin = &t
+	return user, nil
+}
+
+// CreateOIDCUser creates an account for an identity admitted by its groups.
+func (db *DB) CreateOIDCUser(ctx context.Context, username, role string, in sso.Identity) (*users.User, error) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return nil, errors.New("database is closed")
 	}
-	if lockedUntil.Valid {
-		t, _ := time.Parse(time.RFC3339, lockedUntil.String)
-		u.LockedUntil = &t
+	now := time.Now().UTC().Format(time.RFC3339)
+	if _, err := db.writeConn.ExecContext(ctx, `
+		INSERT INTO users (username, password_hash, role, is_active, token_version,
+			auth_provider, oidc_issuer, external_id, email, display_name, created_at, updated_at)
+		VALUES (?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?)
+	`, username, ssoPasswordHash, role, AuthProviderOIDC, in.Issuer, in.Subject,
+		nullString(in.Email), nullString(in.DisplayName), now, now); err != nil {
+		if isUniqueConstraintError(err) {
+			return nil, sso.ErrIdentityTaken
+		}
+		return nil, fmt.Errorf("failed to create user: %w", err)
 	}
-	u.Email = email.String
-	u.DisplayName = displayName.String
-	return &u, nil
+	user, err := scanUser(db.writeConn.QueryRowContext(ctx,
+		`SELECT `+userColumns+` FROM users WHERE username = ?`, username))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read created user: %w", err)
+	}
+	return user, nil
+}
+
+// RefreshProfile stores the email and display name the identity provider
+// last reported. They are display only.
+func (db *DB) RefreshProfile(ctx context.Context, username, email, displayName string) error {
+	return db.execUserUpdate(ctx, username,
+		`UPDATE users SET email = ?, display_name = ?, updated_at = ? WHERE username = ?`,
+		nullString(email), nullString(displayName))
+}
+
+// LinkIdentity attaches an identity to a local account.
+func (db *DB) LinkIdentity(ctx context.Context, username, issuer, subject string) error {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return errors.New("database is closed")
+	}
+	var provider string
+	err := db.writeConn.QueryRowContext(ctx,
+		`SELECT auth_provider FROM users WHERE username = ?`, username).Scan(&provider)
+	if errors.Is(err, sql.ErrNoRows) {
+		return users.ErrUserNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("failed to read user: %w", err)
+	}
+	if provider != AuthProviderLocal {
+		return sso.ErrNotLocal
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	if _, err = db.writeConn.ExecContext(ctx,
+		`UPDATE users SET oidc_issuer = ?, external_id = ?, updated_at = ? WHERE username = ?`,
+		issuer, subject, now, username); err != nil {
+		if isUniqueConstraintError(err) {
+			return sso.ErrIdentityTaken
+		}
+		return fmt.Errorf("failed to link identity: %w", err)
+	}
+	return nil
+}
+
+// UnlinkIdentity removes a local account's identity.
+func (db *DB) UnlinkIdentity(ctx context.Context, username string) error {
+	return db.execUserUpdate(
+		ctx,
+		username,
+		`UPDATE users SET oidc_issuer = NULL, external_id = NULL, updated_at = ? WHERE username = ? AND auth_provider = 'local'`,
+	)
+}
+
+// execUserUpdate runs an UPDATE whose last two parameters are updated_at and
+// username, reporting users.ErrUserNotFound when no row matched.
+func (db *DB) execUserUpdate(ctx context.Context, username, query string, args ...any) error {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return errors.New("database is closed")
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	res, err := db.writeConn.ExecContext(ctx, query, append(args, now, username)...)
+	if err != nil {
+		return fmt.Errorf("failed to update user: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return users.ErrUserNotFound
+	}
+	return nil
 }
