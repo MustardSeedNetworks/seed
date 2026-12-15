@@ -7,7 +7,9 @@ export {
   ApiError,
   api,
   beginSession,
+  type CertificateFormat,
   clearCSRFToken,
+  downloadCertificate,
   SessionExpiredError,
   setSessionExpiredCallback,
 } from './client';

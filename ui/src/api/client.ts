@@ -263,6 +263,21 @@ export function clearCSRFToken(): void {
   csrfFetchPromise = null;
 }
 
+/** The two forms of Seed's certificate: a macOS profile, or a .crt for Windows and Linux. */
+export type CertificateFormat = 'macos' | 'crt';
+
+/**
+ * Downloads Seed's certificate for the browser's own computer to install. The
+ * route is public, so this works on the sign-in page before any session.
+ */
+export async function downloadCertificate(format: CertificateFormat): Promise<Blob> {
+  const response = await fetch(`${API_BASE}/api/v1/certificate?format=${format}`);
+  if (!response.ok) {
+    throw await requestError(response);
+  }
+  return response.blob();
+}
+
 /**
  * Marks the start of a new authenticated session.
  *

@@ -160,11 +160,33 @@ constraints limit it to Seed's own names (`localhost`, `seed.local` and the
 loopback addresses), so trusting it lets your browser open Seed without a
 security warning and vouches for nothing else.
 
-The installers offer this: the macOS package has a pre-selected "Trust Seed's
-certificate on this Mac" choice under Customize, and `install.ps1` on Windows
-asks (default yes; `-TrustCertificate:$false` skips it). The Linux packages do
-not change the trust store themselves; they print the command. Uninstalling
-removes the trust. To do it by hand:
+From any browser, local or remote, with no sudo: open "Browser warns this
+connection is not private? Trust Seed's certificate" under the sign-in form
+(or Settings > General > Trust this certificate) and download the certificate
+for the computer you are browsing from:
+
+- **macOS:** _Download for macOS_ saves `seed.mobileconfig`. Open it, approve
+  it in System Settings > Privacy & Security > Profiles, and reload the page.
+- **Windows:** _Download certificate (.crt)_ saves `seed.crt`. Open it and
+  choose Install Certificate > Local Machine > Trusted Root Certification
+  Authorities.
+- **Linux:** import `seed.crt` as a trusted authority in the browser's
+  certificate settings (Chrome and Firefox keep their own store).
+
+The download is served at `/api/v1/certificate?format=macos|crt` without a
+session, because the warning appears before sign-in. That makes the first
+download trust on first use: before approving it, compare the SHA-256
+fingerprint your operating system's certificate viewer shows with the one
+`seed install-ca --print-fingerprint` prints on the Seed host. It refuses a certificate
+Seed did not generate: trust the authority that issued that one instead.
+
+The installers also trust the certificate on the Seed host itself: the macOS
+package has a pre-selected "Trust Seed's certificate on this Mac" choice under
+Customize, and `install.ps1` on Windows asks (default yes;
+`-TrustCertificate:$false` skips it). Uninstalling removes that trust.
+
+`seed install-ca` adds the certificate to this host's system store, which
+curl and other command-line clients on the host read:
 
 ```bash
 sudo seed install-ca

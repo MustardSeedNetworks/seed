@@ -76,6 +76,7 @@ import { PerformanceSettings } from './sections/PerformanceSettings';
 import { ProfilesSettings } from './sections/ProfilesSettings';
 import { SsoSettings } from './sections/SsoSettings';
 import { ThresholdsSettings } from './sections/ThresholdsSettings';
+import { TrustCertificateSection } from './sections/TrustCertificateSection';
 import { UsersSettings } from './sections/UsersSettings';
 import { VulnerabilitySettings } from './sections/VulnerabilitySettings';
 import { WiFiSettings } from './sections/WiFiSettings';
@@ -430,6 +431,8 @@ export function SettingsDrawer({
             <ProfilesSettings onManage={onManageProfiles} />
 
             <ConfigBackupsSection />
+
+            <TrustCertificateSection />
           </>
         );
       case 'network':

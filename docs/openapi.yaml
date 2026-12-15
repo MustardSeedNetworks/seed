@@ -13391,6 +13391,29 @@ paths:
               required: true
               schema:
                 type: string
+    /api/v1/certificate:
+        get:
+            operationId: getApiV1Certificate
+            responses:
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Rate limit exceeded for this route class.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security: []
     /api/v1/config/backup:
         post:
             description: Requires an operator-scoped token.
