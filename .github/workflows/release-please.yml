@@ -223,9 +223,9 @@ jobs:
           # jq error, which under `set -e` would redden release-please on
           # every quiet tick. Filter the array, then take the first.
           # Cadence (owner 2026-12-15): at most one automatic release a day.
-          # The every-two-PRs gate this replaces still cut 72 seed releases in
-          # the 30 days to 2026-12-15, and each one ran release.yml's full
-          # build. Arm only when the latest release is at least 20 hours old;
+          # Every two PRs still cut 42 to 104 releases per product repo in the
+          # 30 days to 2026-12-15 (seed 72), each a full release.yml build.
+          # Arm only when the latest release is at least 20 hours old;
           # until then the release PR keeps accumulating. 20 rather than 24 so
           # the daily schedule tick is not held by a release that went out a
           # few minutes after the previous day's tick. To ship sooner, merge
