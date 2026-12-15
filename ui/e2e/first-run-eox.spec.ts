@@ -18,7 +18,11 @@ test('setup ends by asking the EoX feed question, answered off by default', asyn
   await disableAnimations(page);
   await page.route(/\/api\/v1\/setup\/status$/, (route) =>
     route.fulfill({
-      json: { needsSetup: true, username: TEST_CREDENTIALS.username, setupTokenFile: '/tmp/t' },
+      json: {
+        needsSetup: true,
+        username: TEST_CREDENTIALS.username,
+        setupCodeStep: { file: '/tmp/t', command: 'sudo cat /tmp/t', shell: 'posix' },
+      },
     }),
   );
   await page.route(/\/api\/v1\/setup\/complete$/, (route) =>

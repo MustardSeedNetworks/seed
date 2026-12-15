@@ -553,8 +553,8 @@ func printSetupBanner(w io.Writer, port int) {
 ║    %s://localhost:%-42d ║
 ║                                                                  ║
 ║  The wizard first asks for the one-time setup code Seed          ║
-║  writes to setup/setup-code in its data directory; the startup   ║
-║  log names the file. Then set your admin password.               ║
+║  writes to setup/setup-code in its data directory; the page      ║
+║  shows the command that prints it. Then set your admin password. ║
 ║                                                                  ║
 ╚══════════════════════════════════════════════════════════════════╝
 `

@@ -256,11 +256,6 @@ func (s *Server) HandleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 	s.handleRecoveryComplete(w, r)
 }
 
-// HandleRecoveryInstructions exports handleRecoveryInstructions for testing.
-func (s *Server) HandleRecoveryInstructions(w http.ResponseWriter, r *http.Request) {
-	s.handleRecoveryInstructions(w, r)
-}
-
 // UseRecovery gives s a recovery directory under a test directory and
 // returns that directory.
 func UseRecovery(t *testing.T, s *Server) string {

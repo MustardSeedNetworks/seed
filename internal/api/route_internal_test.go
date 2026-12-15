@@ -136,7 +136,6 @@ func TestPreSessionRoutesAreUnauthenticated(t *testing.T) {
 		APIVersionPrefix + "/setup/complete",
 		APIVersionPrefix + "/recovery/status",
 		APIVersionPrefix + "/recovery/complete",
-		APIVersionPrefix + "/recovery/instructions",
 		APIVersionPrefix + "/sso/providers",
 		APIVersionPrefix + "/sso/login",
 		APIVersionPrefix + "/sso/callback",

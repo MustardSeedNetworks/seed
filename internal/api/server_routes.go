@@ -503,11 +503,6 @@ func (s *Server) setupCoreRoutes() {
 			Handler: s.handleRecoveryComplete,
 			Methods: post,
 		},
-		{
-			Path:    APIVersionPrefix + "/recovery/instructions",
-			Handler: s.handleRecoveryInstructions,
-			Methods: get,
-		},
 		{Path: APIVersionPrefix + "/sso/providers", Handler: s.handleSSOProviders, Methods: get},
 		{Path: APIVersionPrefix + "/sso/login", Handler: s.handleSSOLogin, Methods: get},
 		{Path: APIVersionPrefix + "/sso/callback", Handler: s.handleSSOCallback, Methods: get},

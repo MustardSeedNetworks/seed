@@ -49,7 +49,7 @@ function App(): JSX.Element {
   } = useAuth();
 
   // Setup wizard state (extracted to hook #889)
-  const { needsSetup, suggestedPassword, setupUsername, setupTokenFile, completeSetup } =
+  const { needsSetup, suggestedPassword, setupUsername, setupCodeStep, completeSetup } =
     useSetupState();
 
   // Handle session expiration via API client callback.
@@ -93,7 +93,7 @@ function App(): JSX.Element {
         onLogin={login}
         suggestedPassword={suggestedPassword}
         username={setupUsername}
-        setupTokenFile={setupTokenFile}
+        setupCodeStep={setupCodeStep}
       />
     );
   } else if (needsSetup === null) {

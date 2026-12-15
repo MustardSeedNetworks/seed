@@ -289,11 +289,14 @@
   "recovery": {
     "backToLogin": "Back to login",
     "confirmPasswordLabel": "Confirm password",
+    "forgotPassword": "Forgot password?",
     "instructions": {
       "title": "Reset your password"
     },
     "newPasswordLabel": "New password",
     "passwordRequirement": "At least {{min}} characters; a long passphrase works best",
+    "reload": "Reload",
+    "requestSubtitle": "Seed resets a forgotten password from its host: run the command below there, then reload this page to enter the recovery token.",
     "securityNote": "For security, you must use a one-time recovery code.",
     "submit": "Reset password",
     "submitting": "Resetting…",
@@ -301,8 +304,9 @@
     "timeRemaining": "Time remaining: {{value}}",
     "title": "Account recovery",
     "tokenLabel": "Recovery token",
-    "tokenLocation": "Read it on the Seed host from",
-    "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX"
+    "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX",
+    "tokenWhy": "Only someone who can act as an administrator on the Seed host can reset the password, so the recovery token never leaves that computer. Copy the token the command prints.",
+    "triggerWhy": "Only someone who can act as an administrator on the Seed host can reset the password, so recovery starts there. Create the trigger file, then reload this page."
   },
   "common": {
     "cancel": "Cancel",
@@ -425,5 +429,13 @@
     "retry": "Try again",
     "jobFailed": "The job failed.",
     "jobFailedHint": "Run it again. If it fails again, the service log holds the cause."
+  },
+  "hostStep": {
+    "shell": {
+      "posix": "Run this in a terminal on the Seed host:",
+      "powershellAdmin": "Run this in PowerShell as administrator on the Seed host:"
+    },
+    "copy": "Copy",
+    "copied": "Copied"
   }
 }
