@@ -11,6 +11,14 @@
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "NIAC Packs tests seed against one pinned NIAC release. Renovate moves it, and its PR runs the packs, so a NIAC contract change fails the bump PR rather than the nightly on main (CI audit G-35).",
+      "managerFilePatterns": ["/^\\.github/workflows/niac-packs\\.yml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s+NIAC_RELEASE: (?<currentValue>v\\S+)"
+      ]
     }
   ],
   "packageRules": [
