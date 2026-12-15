@@ -52,7 +52,7 @@ func observeCurrent(read func() (*corewlan.Network, error), h Helper) Observatio
 			SSID: viaHelper.SSID, BSSID: viaHelper.BSSID, RSSI: viaHelper.RSSI,
 			Noise: viaHelper.Noise, Channel: viaHelper.Channel,
 			ChannelWidth: viaHelper.ChannelWidth, Band: corewlan.Band(viaHelper.Band),
-			PHYMode: viaHelper.PHYMode, Security: viaHelper.Security,
+			Security: viaHelper.Security,
 		}
 	}
 
