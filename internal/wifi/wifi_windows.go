@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,13 +23,10 @@ import (
 // Command timeout for netsh wlan operations.
 const netshWlanTimeoutSeconds = 30
 
-// Radio-type-to-band estimate: netsh does not report frequency directly, so
-// 802.11a/802.11n-on-a-high-channel is guessed as 5 GHz and everything else
-// as 2.4 GHz.
+// 6 GHz channel n is at freq6GHzBase + n*channelSpacing6GHz MHz.
 const (
-	maxChannel24GHz   = 14
-	band5GHzEstimate  = 5000
-	band24GHzEstimate = 2400
+	freq6GHzBase       = 5950
+	channelSpacing6GHz = 5
 )
 
 // isWirelessPlatform checks if interface is wireless on Windows.
@@ -66,8 +64,11 @@ func getInfoPlatform(iface string, _ Helper) *Info {
 }
 
 // parseNetshWlanOutput parses the output of "netsh wlan show interfaces".
+// The link-quality lines (band, rates, Rssi) are matched in English only;
+// another display language leaves those readings absent.
 func parseNetshWlanOutput(output, targetIface string) *Info {
 	info := &Info{}
+	var band string
 	inTargetInterface := false
 	lines := strings.SplitSeq(output, "\n")
 
@@ -88,83 +89,68 @@ func parseNetshWlanOutput(output, targetIface string) *Info {
 			continue
 		}
 
-		switch {
-		case strings.HasPrefix(line, "SSID") && !strings.HasPrefix(line, "BSSID"):
-			parseInterfaceSSID(line, info)
-		case strings.HasPrefix(line, "BSSID"):
-			parseInterfaceBSSID(line, info)
-		case strings.HasPrefix(line, "Channel"):
-			parseInterfaceChannel(line, info)
-		case strings.HasPrefix(line, "Signal"):
-			parseInterfaceSignal(line, info)
-		case strings.HasPrefix(line, "Radio type") || strings.HasPrefix(line, "無線の種類"):
-			parseInterfaceRadioType(line, info)
-		case strings.HasPrefix(line, "Authentication") || strings.HasPrefix(line, "認証"):
-			parseInterfaceAuth(line, info)
+		key, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+
+		switch key {
+		case "SSID":
+			info.SSID = value
+		case "BSSID", "AP BSSID":
+			info.BSSID = value
+		case "Band":
+			band = value
+		case "Channel":
+			info.Channel, _ = strconv.Atoi(value) // a malformed channel stays 0
+		case "Signal":
+			parseInterfaceSignal(value, info)
+		case "Rssi":
+			if rssi, err := strconv.Atoi(value); err == nil {
+				info.Signal = rssi
+			}
+		case "Receive rate (Mbps)":
+			info.RxRateMbps = parseRate(value)
+		case "Transmit rate (Mbps)":
+			info.TxRateMbps = parseRate(value)
+		case "Authentication", "認証":
+			info.Security = value
 		}
 	}
 
+	info.Frequency = netshFrequency(band, info.Channel)
 	return info
 }
 
-// parseInterfaceSSID reads the SSID field of "netsh wlan show interfaces"
-// into info.
-func parseInterfaceSSID(line string, info *Info) {
-	parts := strings.SplitN(line, ":", colonSplitParts)
-	if len(parts) == colonSplitParts {
-		info.SSID = strings.TrimSpace(parts[1])
+// netshFrequency resolves a channel to MHz. Channel numbers collide only
+// between 6 GHz and the other bands, so the Band line, which netsh prints
+// from Windows 11 on, is needed only to place a 6 GHz channel.
+func netshFrequency(band string, channel int) int {
+	if strings.HasPrefix(band, "6") && channel > 0 {
+		return freq6GHzBase + channel*channelSpacing6GHz
 	}
+	return channelToFrequencyWindows(channel)
 }
 
-// parseInterfaceBSSID reads the BSSID field into info.
-func parseInterfaceBSSID(line string, info *Info) {
-	parts := strings.SplitN(line, ":", colonSplitParts)
-	if len(parts) == colonSplitParts {
-		info.BSSID = strings.TrimSpace(parts[1])
+func parseRate(value string) *float64 {
+	rate, err := strconv.ParseFloat(value, 64)
+	if err != nil || rate <= 0 {
+		return nil
 	}
+	return &rate
 }
 
-// parseInterfaceChannel reads the Channel field into info.
-func parseInterfaceChannel(line string, info *Info) {
-	parts := strings.SplitN(line, ":", colonSplitParts)
-	if len(parts) == colonSplitParts {
-		_, _ = fmt.Sscanf(strings.TrimSpace(parts[1]), "%d", &info.Channel) // best-effort; zero value is fine
-	}
-}
-
-// parseInterfaceSignal reads the Signal field, converting netsh's percentage
-// to an approximate dBm reading (100% =~ -30 dBm, 0% =~ -100 dBm).
-func parseInterfaceSignal(line string, info *Info) {
-	parts := strings.SplitN(line, ":", colonSplitParts)
-	if len(parts) == colonSplitParts {
-		var pct int
-		_, _ = fmt.Sscanf(strings.TrimSpace(parts[1]), "%d%%", &pct) // best-effort; zero value is fine
-		info.Signal = signalDbmFloor + (pct * signalDbmRange / signalPercentScale)
-	}
-}
-
-// parseInterfaceRadioType reads the Radio type field and estimates the band
-// (2.4 vs 5 GHz) from it, since netsh does not report frequency directly.
-func parseInterfaceRadioType(line string, info *Info) {
-	parts := strings.SplitN(line, ":", colonSplitParts)
-	if len(parts) != colonSplitParts {
+// parseInterfaceSignal converts netsh's Signal percentage to an approximate
+// dBm reading (100% =~ -30 dBm, 0% =~ -100 dBm). A later Rssi line, where
+// netsh prints one, replaces the estimate with the measured value.
+func parseInterfaceSignal(value string, info *Info) {
+	if info.Signal != 0 {
 		return
 	}
-	radioType := strings.TrimSpace(parts[1])
-	if strings.Contains(radioType, "802.11a") ||
-		strings.Contains(radioType, "802.11n") && info.Channel > maxChannel24GHz {
-		info.Frequency = band5GHzEstimate
-	} else {
-		info.Frequency = band24GHzEstimate
-	}
-}
-
-// parseInterfaceAuth reads the Authentication field into info's Security.
-func parseInterfaceAuth(line string, info *Info) {
-	parts := strings.SplitN(line, ":", colonSplitParts)
-	if len(parts) == colonSplitParts {
-		info.Security = strings.TrimSpace(parts[1])
-	}
+	var pct int
+	_, _ = fmt.Sscanf(value, "%d%%", &pct) // best-effort; zero value is fine
+	info.Signal = signalDbmFloor + (pct * signalDbmRange / signalPercentScale)
 }
 
 // connectPlatform connects to a WiFi network on Windows using netsh.
