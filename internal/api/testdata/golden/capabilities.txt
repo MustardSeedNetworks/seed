@@ -24,6 +24,16 @@ body:
   {
     "auth": false,
     "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/certificate",
+    "rateLimited": true
+  },
+  {
+    "auth": false,
+    "csrf": false,
     "maxBodyBytes": 1024,
     "methods": [
       "POST"
