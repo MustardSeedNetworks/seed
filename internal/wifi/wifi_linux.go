@@ -94,11 +94,19 @@ func getInfoPlatform(iface string, _ Helper) *Info {
 		info.Channel = frequencyToChannel(info.Frequency)
 	}
 
-	// Get station info for signal strength.
-	stationInfos, err := client.StationInfo(wifiIface)
-	if err == nil && len(stationInfos) > 0 {
-		// Signal strength is in dBm.
-		info.Signal = stationInfos[0].Signal
+	// The width attribute arrives with the frequency; without a frequency the
+	// zero width would read as a real 20 MHz.
+	if wifiIface.Frequency > 0 {
+		info.ChannelWidthMHz = channelWidthMHz(wifiIface.ChannelWidth)
+	}
+
+	// A managed-mode interface has one station: the access point it is
+	// associated with.
+	if stations, stErr := client.StationInfo(wifiIface); stErr == nil && len(stations) > 0 {
+		applyStation(info, stations[0])
+	}
+	if surveys, svErr := client.SurveyInfo(wifiIface); svErr == nil {
+		info.NoiseDBm = linkNoise(surveys, info.Frequency)
 	}
 
 	// Try to determine security from BSS
@@ -111,6 +119,77 @@ func getInfoPlatform(iface string, _ Helper) *Info {
 	}
 
 	return info
+}
+
+// applyStation copies the station's signal, rates and transmit counters.
+// nl80211 reports rates in units of 100 kbit/s, and 0 when it has none. A
+// driver that does not count retries reports 0, which nl80211 does not let
+// us tell from a clean link.
+func applyStation(info *Info, st *wifi.StationInfo) {
+	info.Signal = st.Signal
+	info.TxRateMbps = bitrateMbps(st.TransmitBitrate)
+	info.RxRateMbps = bitrateMbps(st.ReceiveBitrate)
+	info.TxPackets = counter(st.TransmittedPackets)
+	info.TxRetries = counter(st.TransmitRetries)
+	info.TxFailed = counter(st.TransmitFailed)
+}
+
+const nl80211RateUnitsPerMbps = 10
+
+func bitrateMbps(units int) *float64 {
+	if units <= 0 {
+		return nil
+	}
+	return new(float64(units) / nl80211RateUnitsPerMbps)
+}
+
+func counter(v int) *uint64 {
+	if v < 0 {
+		return nil
+	}
+	return new(uint64(v))
+}
+
+// linkNoise is the noise floor of the channel the link is on. The survey
+// entry flagged in use wins; a driver that flags none is matched on
+// frequency. A noise of 0 dBm means the driver did not measure it.
+func linkNoise(surveys []*wifi.SurveyInfo, freq int) *int {
+	var match *wifi.SurveyInfo
+	for _, s := range surveys {
+		if s.InUse {
+			match = s
+			break
+		}
+		if match == nil && s.Frequency == freq {
+			match = s
+		}
+	}
+	if match == nil || match.Noise == 0 {
+		return nil
+	}
+	return new(match.Noise)
+}
+
+// channelWidthMHz converts nl80211's operating width to MHz. 80+80 is
+// reported as 160, the bandwidth it spans. The narrow and S1G widths are not
+// a managed Wi-Fi link's and stay absent.
+func channelWidthMHz(w wifi.ChannelWidth) *int {
+	switch w {
+	case wifi.ChannelWidth20NoHT, wifi.ChannelWidth20:
+		return new(ChannelWidth20MHz)
+	case wifi.ChannelWidth40:
+		return new(ChannelWidth40MHz)
+	case wifi.ChannelWidth80:
+		return new(ChannelWidth80MHz)
+	case wifi.ChannelWidth80P80, wifi.ChannelWidth160:
+		return new(ChannelWidth160MHz)
+	case wifi.ChannelWidth320:
+		return new(ChannelWidth320MHz)
+	case wifi.ChannelWidth5, wifi.ChannelWidth10, wifi.ChannelWidth1, wifi.ChannelWidth2,
+		wifi.ChannelWidth4, wifi.ChannelWidth8, wifi.ChannelWidth16:
+		return nil
+	}
+	return nil
 }
 
 // getSecurityInfo tries to determine the security protocol from wpa_supplicant status.

@@ -12165,9 +12165,17 @@ components:
         WiFiResponse:
             additionalProperties: false
             properties:
+                band:
+                    enum:
+                        - 2.4GHz
+                        - 5GHz
+                        - 6GHz
+                    type: string
                 bssid:
                     type: string
                 channel:
+                    type: integer
+                channelWidthMhz:
                     type: integer
                 connected:
                     type: boolean
@@ -12175,13 +12183,19 @@ components:
                     type: integer
                 interface:
                     type: string
+                noiseDbm:
+                    type: integer
                 reason:
                     type: string
                 remediation:
                     type: string
+                rxRateMbps:
+                    type: number
                 security:
                     type: string
                 signal:
+                    type: integer
+                snrDb:
                     type: integer
                 ssid:
                     type: string
@@ -12191,6 +12205,8 @@ components:
                         - detailsWithheld
                         - notAssociated
                     type: string
+                txRateMbps:
+                    type: number
                 wireless:
                     type: boolean
             required:
