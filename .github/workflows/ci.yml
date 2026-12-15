@@ -76,6 +76,22 @@ jobs:
     uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@e092081a97245d29978e229be7425179cc1dcde1 # .github#163
     with:
       filters: |
+        # Paths that run the PR-skipped jobs (race, E2E) without the full-ci
+        # label: the CI definition itself, the E2E suite, and the shared UI,
+        # shell and auth code every flow passes through. A label added after
+        # the PR opens does not trigger a run, so the path decides at open
+        # (support plan G-26).
+        full_ci:
+          - '.github/workflows/ci.yml'
+          - '.github/actions/**'
+          - 'ui/e2e/**'
+          - 'ui/playwright*.config.ts'
+          - 'ui/src/*.tsx'
+          - 'ui/src/app/**'
+          - 'ui/src/ui/**'
+          - 'ui/src/shared/**'
+          - 'ui/src/contexts/**'
+          - 'internal/auth/**'
         backend:
           - '**/*.go'
           - 'go.mod'
@@ -549,7 +565,7 @@ jobs:
   race:
     needs: [changes, build-ui]
     if: |
-      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')) &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || fromJSON(needs.changes.outputs.filters).full_ci == 'true') &&
       (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true')
     permissions:
       contents: read
@@ -1440,7 +1456,7 @@ jobs:
     needs: [changes, build-ui, backend, frontend]
     if: |
       !cancelled() &&
-      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')) &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || fromJSON(needs.changes.outputs.filters).full_ci == 'true') &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
       needs.build-ui.result == 'success' &&
       needs.frontend.result == 'success' &&
