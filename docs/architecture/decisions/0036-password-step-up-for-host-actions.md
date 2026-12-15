@@ -1,0 +1,59 @@
+# 0036 — Password step-up for actions that change the host
+
+Status: Accepted
+Date: 2026-12-15
+
+## Context
+
+The owner wants normal setup and use done from the web UI, never `sudo seed …`
+in a terminal (§29, 2026-12-09). Some Seed routes already change the computer
+Seed runs on rather than Seed's own configuration: the interface MTU, a DHCP
+renew, VLAN sub-interfaces, the IP settings and joining a Wi-Fi network. Until
+now a live session with the operator role was enough for all of them, so a
+session cookie left in an unlocked browser, or stolen, could reconfigure the
+host's network.
+
+NIAC took the same decision (niac-go ADR 0010) on foundation's `pkg/stepup`.
+Seed differs in one way that matters: it has many users, each with a lock
+counter in the users table, where NIAC has one account behind foundation's
+lockout guard. Foundation v0.50.0 added `stepup.Store.GrantVerified` so a
+product checks the password with its own store and counter (foundation#414).
+
+## Decision
+
+1. `POST /api/v1/auth/step-up` (session, CSRF, the sign-in rate limiter)
+   checks the **caller's own** password. The check is Seed's per-user lock:
+   a wrong password counts toward the same five-failure lock as sign-in, and
+   a right one does **not** clear the count, because a step-up is not a
+   completed sign-in. Argon2 work goes through the `hashGuard` caps.
+2. A right password returns foundation's token: bound to the session, valid
+   for five minutes, spent on first use. The session key is the one CSRF uses,
+   so a token refresh between grant and use spends the grant; the UI asks again.
+3. Guarded requests carry it in `X-Seed-Step-Up`. Without a valid one the
+   route answers 403 `permission_denied`, field `X-Seed-Step-Up`. A wrong
+   password is 403 with field `password`, not 401, so the client never ends a
+   valid session over it.
+4. **Roles are unchanged.** An operator who may change the MTU today still
+   may, after re-entering their own password.
+5. **API tokens are refused** on guarded routes: they have no password to
+   re-enter, and host network changes should not run unattended.
+6. The UI does not add a dialog to each control. The API client sees the
+   refusal, asks the signed-in user for their password once
+   (`StepUpDialog`), and resends the same request with the token. The refused
+   request changed nothing, so the resend is the only one that acts.
+7. Grants log `event=auth.stepup.granted`; refusals log `event=auth.forbidden`.
+   The password is never logged.
+
+**Guarded:** `POST /api/v1/network/mtu`, DHCP renew, VLAN interface create and
+delete, IP settings, and Wi-Fi connect. Each later host action (restart,
+D-SEED-126) joins this list when it lands. Link settings stay unguarded: they
+change Seed's configuration, not the host. Downloading the certificate needs no
+step-up: it is the public certificate, installed by the browser's own computer.
+
+## Consequences
+
+- A stolen session is no longer enough to reconfigure the host's network.
+- Anyone holding a session can lock its user out by failing step-ups, the same
+  exposure sign-in already has.
+- Scripts that drove these routes with an API token stop working. That is the
+  intent; there is no compatibility path before v1.0.0.

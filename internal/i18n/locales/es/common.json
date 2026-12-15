@@ -214,7 +214,11 @@
     "company": "Mustard Seed Networks",
     "contact": "Contacto",
     "copyright": "© {{year}} {{company}}. Todos los derechos reservados.",
-    "website": "Sitio web"
+    "website": "Sitio web",
+    "legal": "Legal",
+    "license": "Licencia",
+    "privacy": "Privacidad",
+    "tos": "Términos de servicio"
   },
   "errorBoundary": {
     "title": "Algo salió mal",
@@ -444,5 +448,11 @@
     "stepsWindows": "Windows: abra seed.crt, elija Instalar certificado > Equipo local > Entidades de certificación raíz de confianza y recargue esta página.",
     "title": "Confiar en este certificado",
     "what": "Instale el certificado de Seed en el equipo desde el que navega, para que el navegador deje de advertir que la conexión no es privada."
+  },
+  "stepUp": {
+    "confirm": "Confirmar",
+    "passwordLabel": "Su contraseña",
+    "title": "Confirme con su contraseña",
+    "why": "Esto cambia la configuración de red de este equipo. Introduzca la contraseña con la que inicia sesión en Seed para continuar."
   }
 }

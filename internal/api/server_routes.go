@@ -241,6 +241,16 @@ func (s *Server) setupCoreRoutes() {
 			MaxBodyBytes: authBody,
 		},
 		{
+			// Re-enter the password before a host action (stepup.go). Behind
+			// Auth and CSRF: it confirms a session that already exists.
+			Path:         APIVersionPrefix + "/auth/step-up",
+			Handler:      s.handleStepUp,
+			Methods:      post,
+			MaxBodyBytes: authBody,
+			Auth:         true,
+			CSRF:         true,
+		},
+		{
 			// Not behind the auth wrapper: an expired access cookie must not
 			// stop logout from revoking the refresh token. The handler revokes
 			// only tokens it validates.
@@ -375,7 +385,7 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			Path:    APIVersionPrefix + "/network/mtu",
-			Handler: s.handleSetMTU,
+			Handler: s.requireStepUp(s.handleSetMTU),
 			Methods: post,
 			Scope:   op,
 			Auth:    true,

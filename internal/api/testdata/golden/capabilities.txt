@@ -42,6 +42,16 @@ body:
     "rateLimited": false
   },
   {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/auth/step-up",
+    "rateLimited": false
+  },
+  {
     "auth": false,
     "csrf": false,
     "maxBodyBytes": 1024,

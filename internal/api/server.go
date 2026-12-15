@@ -26,6 +26,7 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
 	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
+	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/inbox"
@@ -161,6 +162,7 @@ type Server struct {
 	csrf       *csrf.Manager
 	setupCodes *setupcode.Manager // nil when its directory could not be prepared
 	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
+	stepUps    *stepup.Store      // outstanding password step-ups for host actions
 	recovery   *recovery.Manager  // nil when its directory could not be prepared
 	oauthMgr   *oauth.Manager
 	proxies    ratelimit.TrustedProxies

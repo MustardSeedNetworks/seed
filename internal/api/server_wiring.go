@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
 	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
@@ -52,6 +54,7 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.T
 	)
 	s.csrf = csrf.NewManager()
 	s.hashGuard = newHashGuard()
+	s.stepUps = stepup.New(nil, nil)
 	dataDir := paths.Resolve(paths.ModeAuto).DataDir
 	codes, err := newSetupCodes(dataDir)
 	if err != nil {

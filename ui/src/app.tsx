@@ -18,6 +18,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { setSessionExpiredCallback } from './api';
 import { useAppOrchestration } from './app/useAppOrchestration';
+import { StepUpDialog } from './components/auth/StepUpDialog';
 import { LicenseProvider } from './contexts/LicenseContext';
 import { RoleProvider } from './contexts/RoleContext';
 import { useAuth } from './hooks/useAuth';
@@ -110,11 +111,14 @@ function App(): JSX.Element {
     );
   } else {
     content = (
-      <AppShell
-        orchestration={orchestration}
-        logout={() => void logout()}
-        logoutFailed={logoutFailed}
-      />
+      <>
+        <AppShell
+          orchestration={orchestration}
+          logout={() => void logout()}
+          logoutFailed={logoutFailed}
+        />
+        <StepUpDialog />
+      </>
     );
   }
 

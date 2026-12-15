@@ -16,6 +16,7 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -53,6 +54,7 @@ func RouteManifest() []route.Policy {
 		authMgr:         auth.NewManager("", "", ""),
 		csrf:            csrf.NewManager(),
 		endpointLimiter: newEndpointLimiter(),
+		stepUps:         stepup.New(nil, nil),
 	}
 	defer s.authMgr.Stop()
 	defer s.csrf.Stop()
