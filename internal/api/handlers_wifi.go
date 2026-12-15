@@ -25,18 +25,26 @@ import (
 
 // WiFiResponse represents the Wi-Fi information for the API.
 type WiFiResponse struct {
-	Interface   string      `json:"interface"`
-	Wireless    bool        `json:"wireless"`
-	Status      wifi.Status `json:"status"                jsonschema:"enum=associated,enum=detailsWithheld,enum=notAssociated"`
-	Connected   *bool       `json:"connected,omitempty"`
-	SSID        string      `json:"ssid,omitempty"`
-	BSSID       string      `json:"bssid,omitempty"`
-	Signal      int         `json:"signal,omitempty"` // dBm
-	Channel     int         `json:"channel,omitempty"`
-	Frequency   int         `json:"frequency,omitempty"` // MHz
-	Security    string      `json:"security,omitempty"`
-	Reason      string      `json:"reason,omitempty"`
-	Remediation string      `json:"remediation,omitempty"`
+	Interface string      `json:"interface"`
+	Wireless  bool        `json:"wireless"`
+	Status    wifi.Status `json:"status"              jsonschema:"enum=associated,enum=detailsWithheld,enum=notAssociated"`
+	Connected *bool       `json:"connected,omitempty"`
+	SSID      string      `json:"ssid,omitempty"`
+	BSSID     string      `json:"bssid,omitempty"`
+	Signal    int         `json:"signal,omitempty"` // dBm
+	Channel   int         `json:"channel,omitempty"`
+	Frequency int         `json:"frequency,omitempty"` // MHz
+	Security  string      `json:"security,omitempty"`
+	// Link-quality readings; each is absent where the platform does not
+	// report it.
+	Band            string   `json:"band,omitempty"            jsonschema:"enum=2.4GHz,enum=5GHz,enum=6GHz"`
+	NoiseDBm        *int     `json:"noiseDbm,omitempty"`
+	SNRDB           *int     `json:"snrDb,omitempty"`
+	ChannelWidthMHz *int     `json:"channelWidthMhz,omitempty"`
+	TxRateMbps      *float64 `json:"txRateMbps,omitempty"`
+	RxRateMbps      *float64 `json:"rxRateMbps,omitempty"`
+	Reason          string   `json:"reason,omitempty"`
+	Remediation     string   `json:"remediation,omitempty"`
 }
 
 // A withheld observation cannot establish whether the interface is connected.
@@ -57,6 +65,14 @@ func wiFiStateResponse(iface string, observed wifi.Observation) WiFiResponse {
 		response.Channel = info.Channel
 		response.Frequency = info.Frequency
 		response.Security = info.Security
+		response.Band = info.Band()
+		response.NoiseDBm = info.NoiseDBm
+		if snr, ok := info.SNR(); ok {
+			response.SNRDB = &snr
+		}
+		response.ChannelWidthMHz = info.ChannelWidthMHz
+		response.TxRateMbps = info.TxRateMbps
+		response.RxRateMbps = info.RxRateMbps
 	}
 	return response
 }

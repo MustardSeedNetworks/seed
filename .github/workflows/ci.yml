@@ -76,6 +76,22 @@ jobs:
     uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@e092081a97245d29978e229be7425179cc1dcde1 # .github#163
     with:
       filters: |
+        # Paths that run the PR-skipped jobs (race, E2E) without the full-ci
+        # label: the CI definition itself, the E2E suite, and the shared UI,
+        # shell and auth code every flow passes through. A label added after
+        # the PR opens does not trigger a run, so the path decides at open
+        # (support plan G-26).
+        full_ci:
+          - '.github/workflows/ci.yml'
+          - '.github/actions/**'
+          - 'ui/e2e/**'
+          - 'ui/playwright*.config.ts'
+          - 'ui/src/*.tsx'
+          - 'ui/src/app/**'
+          - 'ui/src/ui/**'
+          - 'ui/src/shared/**'
+          - 'ui/src/contexts/**'
+          - 'internal/auth/**'
         backend:
           - '**/*.go'
           - 'go.mod'
@@ -219,7 +235,7 @@ jobs:
       lint-windows: false
       windows-vet-command: GOOS=windows CGO_ENABLED=0 go vet ./internal/api/...
       darwin-test-command: go test -race ./internal/wifi/...
-      windows-test-command: go test ./internal/api/ -run 'IsAddrInUse|BindWithFallback' -v
+      windows-test-command: go test ./internal/api/ ./internal/wifi/ -run 'IsAddrInUse|BindWithFallback|Netsh' -v
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts
@@ -549,7 +565,7 @@ jobs:
   race:
     needs: [changes, build-ui]
     if: |
-      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')) &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || fromJSON(needs.changes.outputs.filters).full_ci == 'true') &&
       (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true')
     permissions:
       contents: read
@@ -951,9 +967,9 @@ jobs:
       # contract and Go package reachability. scripts/shared-check.sh reads
       # this pin to run the same copy locally.
       - name: Shared repo checks
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@dc3b40c7d252be5a3b02479b9c4629c6fa9774fc # .github#371, untagged
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@651ee0a11ed904bdc2771e33776eb3ceacfcdab9 # .github#388, untagged
         with:
-          checks: banned-vocabulary component-variants tsconfig-flags package-reachability
+          checks: banned-vocabulary component-variants playwright-pin tsconfig-flags package-reachability
 
       # Separate from the vocabulary gate above on purpose: that matcher folds
       # case, which is why the articled product name cannot live in its term
@@ -1440,7 +1456,7 @@ jobs:
     needs: [changes, build-ui, backend, frontend]
     if: |
       !cancelled() &&
-      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')) &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || fromJSON(needs.changes.outputs.filters).full_ci == 'true') &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
       needs.build-ui.result == 'success' &&
       needs.frontend.result == 'success' &&

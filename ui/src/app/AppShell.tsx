@@ -208,7 +208,11 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
   return (
     <AppContext.Provider value={appContextValue}>
       <SidebarLayout groups={navGroups} deviceName={deviceName} footer={footer}>
-        <div className={cn(section.width.xl, 'mx-auto')}>
+        {/* sm:pb-40 keeps the end of every page scrollable clear of the Run All
+            Tests button, which floats over the bottom 136px from sm up: without
+            it the last controls on /path and /device-configs sat under the
+            button and could not be pressed (#4144). */}
+        <div className={cn(section.width.xl, 'mx-auto sm:pb-40')}>
           {daemonStatus === 'disconnected' ? (
             <DaemonBanner />
           ) : (

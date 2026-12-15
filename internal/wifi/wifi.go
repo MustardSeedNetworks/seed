@@ -13,6 +13,52 @@ type Info struct {
 	Channel   int    `json:"channel"`
 	Frequency int    `json:"frequency"` // MHz
 	Security  string `json:"security"`
+
+	// Readings of the associated link. Each is nil where the platform does
+	// not report it, which a grader must not read as a zero reading.
+	NoiseDBm        *int     `json:"noiseDbm,omitempty"`
+	ChannelWidthMHz *int     `json:"channelWidthMhz,omitempty"`
+	TxRateMbps      *float64 `json:"txRateMbps,omitempty"`
+	RxRateMbps      *float64 `json:"rxRateMbps,omitempty"`
+
+	// Transmit counters since association, from Linux only. They are
+	// cumulative, so a retry share needs two reads: see [TxRetryShare].
+	TxPackets *uint64 `json:"txPackets,omitempty"`
+	TxRetries *uint64 `json:"txRetries,omitempty"`
+	TxFailed  *uint64 `json:"txFailed,omitempty"`
+}
+
+// SNR returns the link's signal-to-noise ratio in dB, and false when the
+// platform reported no noise floor.
+func (i *Info) SNR() (int, bool) {
+	if i.NoiseDBm == nil {
+		return 0, false
+	}
+	return i.Signal - *i.NoiseDBm, true
+}
+
+// Band names the link's band (Band24GHz, Band5GHz or Band6GHz), or returns
+// the empty string when the frequency is unknown.
+func (i *Info) Band() string {
+	return getBand(i.Frequency)
+}
+
+// TxRetryShare is the fraction of transmit attempts between two reads of
+// the same association that were retries. It returns false when either read
+// lacks the counters, when the reads name different BSSIDs, when nothing was
+// sent, or when a counter went backwards, which means the driver reset it.
+func TxRetryShare(before, after *Info) (float64, bool) {
+	if before == nil || after == nil || before.BSSID != after.BSSID ||
+		before.TxPackets == nil || after.TxPackets == nil ||
+		before.TxRetries == nil || after.TxRetries == nil {
+		return 0, false
+	}
+	if *after.TxPackets <= *before.TxPackets || *after.TxRetries < *before.TxRetries {
+		return 0, false
+	}
+	sent := *after.TxPackets - *before.TxPackets
+	retried := *after.TxRetries - *before.TxRetries
+	return float64(retried) / float64(sent+retried), true
 }
 
 // Manager handles wireless network information retrieval.

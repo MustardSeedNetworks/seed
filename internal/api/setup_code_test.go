@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/testutil"
@@ -65,8 +67,47 @@ func TestSetupStatusNeverReturnsTheToken(t *testing.T) {
 	if err := dec.Decode(&resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if !resp.NeedsSetup || resp.SetupTokenFile == "" {
-		t.Errorf("response = %+v, want needsSetup and the token file", resp)
+	if !resp.NeedsSetup || resp.SetupCodeStep == nil {
+		t.Errorf("response = %+v, want needsSetup and the step that reads the code", resp)
+	}
+}
+
+// The setup page shows the host step only while there is a code to read, and
+// the step is foundation's exact read command for the file the daemon wrote.
+func TestSetupStatusCodeStep(t *testing.T) {
+	tests := []struct {
+		name     string
+		server   func(t *testing.T) *api.Server
+		wantStep bool
+	}{
+		{"pending with a code", func(t *testing.T) *api.Server {
+			server := newSetupPendingServer(t)
+			api.UseSetupCodes(t, server)
+			return server
+		}, true},
+		{"pending, no code could be written", newSetupPendingServer, false},
+		{"already set up", func(t *testing.T) *api.Server {
+			server := api.NewTestServer()
+			t.Cleanup(server.Close)
+			return server
+		}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			step := setupStatus(t, tt.server(t)).SetupCodeStep
+			if !tt.wantStep {
+				if step != nil {
+					t.Fatalf("setupCodeStep = %+v, want none", step)
+				}
+				return
+			}
+			if step == nil || filepath.Base(step.File) != "setup-code" {
+				t.Fatalf("setupCodeStep = %+v, want the setup-code file", step)
+			}
+			if want := securedir.ReadStep(step.File); *step != want {
+				t.Errorf("setupCodeStep = %+v, want %+v", *step, want)
+			}
+		})
 	}
 }
 
@@ -135,6 +176,16 @@ func setupStatus(t *testing.T, server *api.Server) api.SetupStatusResponse {
 	return resp
 }
 
+// setupCodeFile is the file setup status tells the operator to read.
+func setupCodeFile(t *testing.T, server *api.Server) string {
+	t.Helper()
+	step := setupStatus(t, server).SetupCodeStep
+	if step == nil {
+		t.Fatal("setup status carried no setup-code step")
+	}
+	return step.File
+}
+
 // The code file is owner-only in an owner-only directory of its own, and a
 // completed setup removes it.
 func TestSetupCodeFileIsOwnerOnly(t *testing.T) {
@@ -143,7 +194,7 @@ func TestSetupCodeFileIsOwnerOnly(t *testing.T) {
 	}
 	server := newSetupPendingServer(t)
 	code := api.IssueSetupToken(t, server)
-	path := setupStatus(t, server).SetupTokenFile
+	path := setupCodeFile(t, server)
 
 	for p, want := range map[string]os.FileMode{path: 0o600, filepath.Dir(path): 0o700} {
 		info, err := os.Stat(p)
@@ -184,10 +235,7 @@ func TestSetupCodeIsCheckedBeforeThePassword(t *testing.T) {
 func TestSetupStatusIssuesACodeWhenNoneIsOutstanding(t *testing.T) {
 	server := newSetupPendingServer(t)
 	api.UseSetupCodes(t, server)
-	path := setupStatus(t, server).SetupTokenFile
-	if path == "" {
-		t.Fatal("setup status named no code file")
-	}
+	path := setupCodeFile(t, server)
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

@@ -1,0 +1,123 @@
+package api
+
+// Password step-up for actions that change the host (D-SEED-124, owner §29,
+// foundation pkg/stepup). A signed-in user re-enters their own password and
+// gets a token bound to their session, good for one guarded request within
+// five minutes. A stolen session cookie alone then cannot change the host,
+// and an API token cannot at all: automation must not change the host
+// unattended. Which routes are guarded is seed's policy, in the route tables.
+//
+// Seed has several accounts, each locked in the users table, so the step-up
+// checks through stepup.Store.GrantVerified with seed's own password check
+// rather than the guard's single-account counter.
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
+	"github.com/MustardSeedNetworks/foundation/pkg/session"
+	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
+
+	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
+)
+
+// stepUpHeader carries the step-up token on a guarded request.
+const stepUpHeader = "X-Seed-Step-Up"
+
+// errNoSession: the request did not come from a signed-in browser session.
+var errNoSession = errors.New("no browser session")
+
+// StepUpRequest is the POST /api/v1/auth/step-up body.
+type StepUpRequest struct {
+	Password string `json:"password" validate:"required"`
+}
+
+// StepUpResponse is one token for one guarded request.
+type StepUpResponse struct {
+	Token     string `json:"token"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+// stepUpClaims names the browser session behind r: its user and the same
+// session key CSRF uses. A personal access token has none.
+func stepUpClaims(r *http.Request) (session.Claims, error) {
+	if auth.IsAPITokenAuth(r.Context()) {
+		return session.Claims{}, errNoSession
+	}
+	user := auth.UsernameFromContext(r.Context())
+	sid := auth.GetSessionIDFromRequest(r)
+	if user == "" || sid == "" {
+		return session.Claims{}, errNoSession
+	}
+	return session.Claims{Username: user, SessionID: sid, Kind: session.KindBrowser}, nil
+}
+
+// handleStepUp re-checks the caller's password and returns a step-up token.
+// A wrong password counts toward the caller's lock and the per-address
+// sign-in limiter, exactly as a failed sign-in does.
+func (s *Server) handleStepUp(w http.ResponseWriter, r *http.Request) {
+	logger := logging.FromContext(r.Context())
+	localizer := i18n.FromRequest(r)
+	clientIP := s.getClientIP(r)
+	if s.handleLoginRateLimited(w, r, logger, localizer, clientIP) {
+		return
+	}
+	var req StepUpRequest
+	if !decodeJSONStrictLocalizedWith(w, r, &req, MaxBodySizeAuth, logger, localizer, "client_ip", clientIP) {
+		return
+	}
+	claims, err := stepUpClaims(r)
+	if err != nil {
+		s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
+		return
+	}
+	token, expires, err := s.stepUps.GrantVerified(r.Context(), claims, func(ctx context.Context) error {
+		return s.hashGuard.Hash(ctx, clientIP, func() error {
+			return s.authManager().VerifyStepUpPassword(ctx, claims.Username, req.Password)
+		})
+	})
+	switch {
+	case err == nil:
+		logger.InfoContext(r.Context(), "Password re-entered to confirm a host action",
+			"username", claims.Username, "client_ip", clientIP, "event", "auth.stepup.granted")
+		apierr.WriteJSON(w, r, logger, http.StatusOK, StepUpResponse{
+			Token: token, ExpiresAt: expires.UTC().Format(time.RFC3339),
+		})
+	case isHashBusy(err):
+		writeHashBusy(w, r)
+	case errors.Is(err, stepup.ErrBrowserOnly):
+		s.refuseStepUp(w, r, err)
+	default:
+		s.loginRateLimiter().Allow(clientIP)
+		authlog.Forbidden(r.Context(), logger, r, authlog.ReasonCredentials, clientIP, claims.Username)
+		writeErr(w, r, localErr(r, apierr.PermissionDenied,
+			"errors.stepUp.passwordWrong", "errors.stepUp.passwordWrongHint").WithField("password"))
+	}
+}
+
+// requireStepUp guards a handler whose state-changing methods change the
+// host. Safe methods pass; anything else needs a step-up token minted for the
+// caller's session, spent whether or not the action then succeeds.
+func (s *Server) requireStepUp(next http.HandlerFunc) http.HandlerFunc {
+	return s.stepUps.Require(stepUpHeader, stepUpClaims, s.refuseStepUp)(next).ServeHTTP
+}
+
+// refuseStepUp answers a guarded request the step-up turned away. A missing
+// or spent token names the header, which tells the UI to ask for the
+// password and retry; an API token is told it cannot do this at all.
+func (s *Server) refuseStepUp(w http.ResponseWriter, r *http.Request, err error) {
+	authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
+		authlog.ReasonCredentials, s.getClientIP(r), usernameFromContext(r))
+	if errors.Is(err, stepup.ErrRequired) {
+		writeErr(w, r, localErr(r, apierr.PermissionDenied,
+			"errors.stepUp.required", "errors.stepUp.requiredHint").WithField(stepUpHeader))
+		return
+	}
+	writeErr(w, r, localErr(r, apierr.PermissionDenied, "errors.stepUp.browserOnly", "errors.stepUp.browserOnlyHint"))
+}

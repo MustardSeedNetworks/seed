@@ -3,6 +3,26 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/recovery-status-response.schema.json",
   "$ref": "#/$defs/RecoveryStatusResponse",
   "$defs": {
+    "HostStep": {
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "shell": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "file",
+        "command",
+        "shell"
+      ]
+    },
     "RecoveryStatusResponse": {
       "properties": {
         "active": {
@@ -11,8 +31,11 @@
         "remainingTime": {
           "type": "integer"
         },
-        "instructions": {
-          "type": "string"
+        "triggerStep": {
+          "$ref": "#/$defs/HostStep"
+        },
+        "tokenStep": {
+          "$ref": "#/$defs/HostStep"
         }
       },
       "additionalProperties": false,

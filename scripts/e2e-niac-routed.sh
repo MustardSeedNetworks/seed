@@ -342,7 +342,7 @@ done
 # which the unprivileged browser run cannot read. Hand it over the way an
 # operator would: read it as root.
 setup_token_file=$(curl -skf "$base_url/api/v1/setup/status" |
-  python3 -c 'import json, sys; print(json.load(sys.stdin)["setupTokenFile"])')
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["setupCodeStep"]["file"])')
 sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" "$setup_token_file" "$run_dir/setup-token"
 
 cd "$repo_dir/ui"

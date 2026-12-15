@@ -2,11 +2,13 @@
  * Setup State Hook
  *
  * Manages state for the initial setup wizard flow including
- * setup status, suggested password, and where the setup token is.
+ * setup status, suggested password, and the host step that reads the setup
+ * code.
  *
  * Extracted from App.tsx to reduce component complexity (#889).
  */
 
+import { type HostStep, isHostStep } from '@mustardseednetworks/auth-ui/hoststep';
 import { useEffect, useState } from 'react';
 import { checkSetupStatus } from '../components/setup/setupApi';
 import { LogComponents, logger } from '../lib/logger';
@@ -18,8 +20,8 @@ interface UseSetupStateReturn {
   suggestedPassword: string | undefined;
   /** Username from config (fixes #768) */
   setupUsername: string | undefined;
-  /** Host file the operator copies the setup token from */
-  setupTokenFile: string | undefined;
+  /** The command an administrator runs on the host to read the setup code */
+  setupCodeStep: HostStep | undefined;
   /** Mark setup as complete (clears setup state) */
   completeSetup: () => void;
 }
@@ -34,7 +36,7 @@ export function useSetupState(): UseSetupStateReturn {
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
   const [suggestedPassword, setSuggestedPassword] = useState<string | undefined>(undefined);
   const [setupUsername, setSetupUsername] = useState<string | undefined>(undefined);
-  const [setupTokenFile, setSetupTokenFile] = useState<string | undefined>(undefined);
+  const [setupCodeStep, setSetupCodeStep] = useState<HostStep | undefined>(undefined);
 
   // Check if setup is needed on mount
   useEffect(() => {
@@ -47,8 +49,8 @@ export function useSetupState(): UseSetupStateReturn {
         if (status.username) {
           setSetupUsername(status.username);
         }
-        if (status.setupTokenFile) {
-          setSetupTokenFile(status.setupTokenFile);
+        if (isHostStep(status.setupCodeStep)) {
+          setSetupCodeStep(status.setupCodeStep);
         }
       })
       .catch((err: unknown) => {
@@ -62,14 +64,14 @@ export function useSetupState(): UseSetupStateReturn {
   const completeSetup = (): void => {
     setNeedsSetup(false);
     setSuggestedPassword(undefined);
-    setSetupTokenFile(undefined);
+    setSetupCodeStep(undefined);
   };
 
   return {
     needsSetup,
     suggestedPassword,
     setupUsername,
-    setupTokenFile,
+    setupCodeStep,
     completeSetup,
   };
 }

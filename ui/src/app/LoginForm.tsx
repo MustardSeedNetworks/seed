@@ -14,16 +14,19 @@
  * - Fetches enabled SSO providers from backend
  * - Displays SSO buttons only for enabled providers
  * - Handles SSO error messages from URL parameters
- * - Checks for active recovery mode and shows recovery form
+ * - Checks for active recovery mode and shows recovery form; a forgotten
+ *   password shows the host command that starts recovery
  * - Responsive design with consistent theming
  */
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
+import { type HostStep, isHostStep } from '@mustardseednetworks/auth-ui/hoststep';
 import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { RecoveryForm } from '../components/login/RecoveryForm';
+import { TrustCertificate } from '../components/trust/TrustCertificate';
 import { ApiActionError, useApiActionError } from '../components/ui/ApiActionError';
 import type { LoginOutcome, SecondFactorOutcome } from '../hooks/useAuth';
 import { LoginSchema } from '../schemas/auth';
@@ -31,6 +34,7 @@ import type { ActionErrorValue } from '../shared/ActionError';
 import { FormField } from '../shared/FormField';
 import { Input } from '../shared/Input';
 import { button, cn, layout, radius, spacing } from '../styles/theme';
+import type { RecoveryStatusResponse } from '../types/generated/recovery-status-response';
 
 // API base URL - configurable via environment variable
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
@@ -66,11 +70,22 @@ interface SsoProvider {
   enabled: boolean;
 }
 
-// Recovery status response
+// Recovery status with its host steps validated: a step the page cannot show
+// whole (file, command and shell) is dropped rather than half-shown.
 interface RecoveryStatus {
   active: boolean;
   remainingTime?: number;
-  instructions?: string;
+  triggerStep?: HostStep;
+  tokenStep?: HostStep;
+}
+
+function toRecoveryStatus(data: RecoveryStatusResponse): RecoveryStatus {
+  return {
+    active: data.active,
+    ...(data.remainingTime === undefined ? {} : { remainingTime: data.remainingTime }),
+    ...(isHostStep(data.triggerStep) ? { triggerStep: data.triggerStep } : {}),
+    ...(isHostStep(data.tokenStep) ? { tokenStep: data.tokenStep } : {}),
+  };
 }
 
 export function LoginForm({
@@ -111,10 +126,11 @@ export function LoginForm({
   useEffect(() => {
     fetch(`${API_BASE}/api/v1/recovery/status`)
       .then((res) => (res.ok ? res.json() : { active: false }))
-      .then((data: RecoveryStatus) => {
-        setRecoveryStatus(data);
-        // Auto-show recovery form if recovery mode is active
-        if (data.active) {
+      .then((data: RecoveryStatusResponse) => {
+        const status = toRecoveryStatus(data);
+        setRecoveryStatus(status);
+        // Auto-show recovery form if a token is waiting
+        if (status.tokenStep) {
           setShowRecoveryForm(true);
         }
       })
@@ -233,14 +249,18 @@ export function LoginForm({
     );
   }
 
-  // Show recovery form when active
-  if (showRecoveryForm && recoveryStatus?.active) {
+  // The recovery page: the token step while a token is waiting, otherwise the
+  // trigger step the operator asked for with "Forgot password?".
+  if (showRecoveryForm && (recoveryStatus?.tokenStep || recoveryStatus?.triggerStep)) {
     return (
       <RecoveryForm
         onRecoveryComplete={handleRecoveryComplete}
         onBackToLogin={handleBackToLogin}
-        remainingTime={recoveryStatus.remainingTime}
-        tokenFilePath={recoveryStatus.instructions}
+        {...(recoveryStatus.remainingTime === undefined
+          ? {}
+          : { remainingTime: recoveryStatus.remainingTime })}
+        {...(recoveryStatus.triggerStep ? { triggerStep: recoveryStatus.triggerStep } : {})}
+        {...(recoveryStatus.tokenStep ? { tokenStep: recoveryStatus.tokenStep } : {})}
       />
     );
   }
@@ -402,6 +422,17 @@ export function LoginForm({
             {isLoading ? t('status.loggingIn') : t('buttons.login')}
           </button>
 
+          {recoveryStatus?.triggerStep ? (
+            <button
+              type="button"
+              data-testid="forgot-password"
+              onClick={(): void => setShowRecoveryForm(true)}
+              className="caption text-text-muted hover:text-text-primary"
+            >
+              {t('recovery.forgotPassword')}
+            </button>
+          ) : null}
+
           {/* SSO Options - only show if any provider is enabled (fixes #769) */}
           {hasEnabledSso ? (
             <div className="flex flex-col stack">
@@ -459,6 +490,18 @@ export function LoginForm({
             </div>
           ) : null}
         </form>
+
+        <details
+          className={cn('text-xs text-text-muted', spacing.margin.top.inline)}
+          data-testid="sign-in-trust-certificate"
+        >
+          <summary className="cursor-pointer hover:text-brand-primary">
+            {t('trustCertificate.signInLink')}
+          </summary>
+          <div className={spacing.margin.top.inline}>
+            <TrustCertificate />
+          </div>
+        </details>
       </div>
     </div>
   );

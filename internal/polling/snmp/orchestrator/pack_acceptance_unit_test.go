@@ -805,3 +805,74 @@ func TestPoERecorderKeepsPortsAndIndexes(t *testing.T) {
 		t.Errorf("handed on %v, want if_table then poe", log.kinds)
 	}
 }
+
+// The baseline poll must detect exactly what the manifest declares: a
+// declared condition with no detection is a finding, so is a detection the
+// manifest does not declare, and so is a declaration under a rule the suite
+// cannot check.
+func TestBaselineFindings(t *testing.T) {
+	t.Parallel()
+	datastore := func(index int) packBaselineCondition {
+		return packBaselineCondition{
+			Rule: snmpanomaly.DefHighDisk, Device: "MED-ESX01", StorageIndex: index,
+			StorageDescr: fmt.Sprintf("/vmfs/volumes/datastore-%02d", index),
+		}
+	}
+	disk := func(subject string) anomaly.Detection {
+		return anomaly.Detection{
+			DefKey: snmpanomaly.DefHighDisk, Subject: anomaly.SubjectRef{ID: subject},
+			Evidence: map[string]string{snmpanomaly.EvidenceFinding: "full on " + subject},
+		}
+	}
+	tests := []struct {
+		name     string
+		declared []packBaselineCondition
+		got      []anomaly.Detection
+		find     []string
+	}{
+		{name: "nothing declared, nothing detected"},
+		{
+			name:     "every declared condition detected",
+			declared: []packBaselineCondition{datastore(6), datastore(9)},
+			got:      []anomaly.Detection{disk("MED-ESX01/storage/6"), disk("MED-ESX01/storage/9")},
+		},
+		{
+			name:     "a declared condition not detected",
+			declared: []packBaselineCondition{datastore(6), datastore(9)},
+			got:      []anomaly.Detection{disk("MED-ESX01/storage/6")},
+			find: []string{"anomalies: no snmp-high-disk for MED-ESX01/storage/9, " +
+				"which NIAC declares as its baseline (/vmfs/volumes/datastore-09)"},
+		},
+		{
+			name:     "a detection the manifest does not declare",
+			declared: []packBaselineCondition{datastore(6)},
+			got:      []anomaly.Detection{disk("MED-ESX01/storage/6"), disk("MED-ESX01/storage/10")},
+			find: []string{`anomalies: snmp-high-disk on MED-ESX01/storage/10 ` +
+				`("full on MED-ESX01/storage/10"), which the faults do not explain`},
+		},
+		{
+			name: "nothing declared but something detected",
+			got:  []anomaly.Detection{disk("MED-ESX01/storage/6")},
+			find: []string{`anomalies: snmp-high-disk on MED-ESX01/storage/6 ` +
+				`("full on MED-ESX01/storage/6"), which the faults do not explain`},
+		},
+		{
+			name: "a rule the suite cannot check",
+			declared: []packBaselineCondition{{
+				Rule: snmpanomaly.DefHighMemory, Device: "NAS01", StorageIndex: 1, StorageDescr: "Physical memory",
+			}},
+			find: []string{"baseline: NIAC declares snmp-high-memory on NAS01 storage 1 (Physical memory), " +
+				"a rule this suite cannot check"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			want, findings := baselineDetections(tt.declared)
+			findings = append(findings, detectionFindings(want, tt.got)...)
+			if !slices.Equal(findings, tt.find) {
+				t.Errorf("findings = %q, want %q", findings, tt.find)
+			}
+		})
+	}
+}

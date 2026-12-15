@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/netip"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
+	"github.com/MustardSeedNetworks/foundation/pkg/session"
+	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -206,8 +209,9 @@ func (s *Server) HandleSetupStatus(w http.ResponseWriter, r *http.Request) {
 // that exercise a handler rather than the auth chain. A request that carries no
 // credential gets a session JWT for the identity already on its context
 // (newAuthedRequest's username), or "admin", plus that session's CSRF token, so
-// it passes Auth and CSRF the way the UI's requests do. Handler() is the chain
-// unmodified; tests of authentication and CSRF themselves use it.
+// it passes Auth and CSRF the way the UI's requests do, and a password step-up
+// for that session, so a host action reaches its handler. Handler() is the
+// chain unmodified; tests of authentication, CSRF and step-up use it.
 func (s *Server) Mux() http.Handler {
 	routes := s.routes.Handler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -226,6 +230,15 @@ func (s *Server) Mux() http.Handler {
 				panic("Mux: minting a CSRF token: " + err.Error())
 			}
 			r.Header.Set("X-Csrf-Token", csrfToken)
+			grant, _, err := s.stepUps.GrantVerified(r.Context(), session.Claims{
+				Username:  username,
+				SessionID: auth.GetSessionIDFromRequest(r),
+				Kind:      session.KindBrowser,
+			}, func(context.Context) error { return nil })
+			if err != nil {
+				panic("Mux: granting a step-up: " + err.Error())
+			}
+			r.Header.Set(stepUpHeader, grant)
 		}
 		routes.ServeHTTP(w, r)
 	})
@@ -233,12 +246,13 @@ func (s *Server) Mux() http.Handler {
 
 // withRouteDeps gives a hand-built Server what the route registry needs to
 // register and serve: the auth manager that mints and checks Mux's test
-// sessions, the CSRF manager and the endpoint limiter.
+// sessions, the CSRF manager, the step-up store and the endpoint limiter.
 func (s *Server) withRouteDeps(t *testing.T) {
 	t.Helper()
 	s.authMgr = auth.NewManager("", "", "")
 	s.csrf = csrf.NewManager()
 	s.hashGuard = newHashGuard()
+	s.stepUps = stepup.New(nil, nil)
 	s.endpointLimiter = newEndpointLimiter()
 	t.Cleanup(func() {
 		s.authMgr.Stop()
@@ -254,11 +268,6 @@ func (s *Server) HandleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 // HandleRecoveryComplete exports handleRecoveryComplete for testing.
 func (s *Server) HandleRecoveryComplete(w http.ResponseWriter, r *http.Request) {
 	s.handleRecoveryComplete(w, r)
-}
-
-// HandleRecoveryInstructions exports handleRecoveryInstructions for testing.
-func (s *Server) HandleRecoveryInstructions(w http.ResponseWriter, r *http.Request) {
-	s.handleRecoveryInstructions(w, r)
 }
 
 // UseRecovery gives s a recovery directory under a test directory and

@@ -1,6 +1,5 @@
 /**
- * AppFooter — the quiet line under every page: copyright, how to reach us,
- * and the legal links.
+ * AppFooter — the quiet line under every page: copyright and how to reach us.
  *
  * It used to be a four-column panel 192px tall, carrying the product name,
  * the company and the version — all three of which the rail already shows a
@@ -9,9 +8,12 @@
  * block taller than the page's own content (UI-SEED-20, seed#2709). What is
  * left is what only the footer can say.
  *
- * The section headings survive as group labels rather than visual headings:
- * one line reads as one line, and a screen reader still hears which links are
- * contact and which are legal.
+ * The contact links keep a group label rather than a visual heading: one line
+ * reads as one line, and a screen reader still hears what the links are for.
+ *
+ * Terms of Service, Privacy and License links lived here and pointed at routes
+ * that never existed, so each reloaded the app onto Not Found (#4144). They
+ * come back when there are documents to link to.
  */
 
 import type { JSX } from 'react';
@@ -39,43 +41,29 @@ export function AppFooter(): JSX.Element {
           {t('footer.copyright', { company, year: String(new Date().getFullYear()) })}
         </p>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <nav aria-label={t('footer.contact')} className="flex flex-wrap items-center gap-x-4">
-            <a
-              href="mailto:support@mustardseednetworks.com"
-              className={cn(LINK, 'text-brand-primary hover:underline break-words')}
-            >
-              support@mustardseednetworks.com
-            </a>
-            <a href="tel:+17194403079" className={LINK}>
-              719.440.3079
-            </a>
-            <a
-              href="https://www.mustardseednetworks.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={accessibleNameIncluding(
-                t('footer.website'),
-                'www.mustardseednetworks.com',
-              )}
-              className={LINK}
-            >
-              www.mustardseednetworks.com
-            </a>
-          </nav>
-
-          <nav aria-label={t('footer.legal')} className="flex flex-wrap items-center gap-x-3">
-            <a href="/terms" className={LINK}>
-              {t('footer.tos')}
-            </a>
-            <a href="/privacy" className={LINK}>
-              {t('footer.privacy')}
-            </a>
-            <a href="/license" className={LINK}>
-              {t('footer.license')}
-            </a>
-          </nav>
-        </div>
+        <nav
+          aria-label={t('footer.contact')}
+          className="flex flex-wrap items-center gap-x-4 gap-y-1"
+        >
+          <a
+            href="mailto:support@mustardseednetworks.com"
+            className={cn(LINK, 'text-brand-primary hover:underline break-words')}
+          >
+            support@mustardseednetworks.com
+          </a>
+          <a href="tel:+17194403079" className={LINK}>
+            719.440.3079
+          </a>
+          <a
+            href="https://www.mustardseednetworks.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={accessibleNameIncluding(t('footer.website'), 'www.mustardseednetworks.com')}
+            className={LINK}
+          >
+            www.mustardseednetworks.com
+          </a>
+        </nav>
       </div>
     </footer>
   );
