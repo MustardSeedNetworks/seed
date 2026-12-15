@@ -74,6 +74,7 @@ import { InterfacesSettings } from './sections/InterfacesSettings';
 import { LinkSettings } from './sections/LinkSettings';
 import { PerformanceSettings } from './sections/PerformanceSettings';
 import { ProfilesSettings } from './sections/ProfilesSettings';
+import { RestartSeedSection } from './sections/RestartSeedSection';
 import { SsoSettings } from './sections/SsoSettings';
 import { ThresholdsSettings } from './sections/ThresholdsSettings';
 import { TrustCertificateSection } from './sections/TrustCertificateSection';
@@ -433,6 +434,7 @@ export function SettingsDrawer({
             <ConfigBackupsSection />
 
             <TrustCertificateSection />
+            <RestartSeedSection />
           </>
         );
       case 'network':

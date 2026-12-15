@@ -62,6 +62,7 @@ export function SettingsDrawerNetworkSection({
 
   return (
     <CollapsibleSection
+      data-testid="network-settings-section"
       readOnlyReason={readOnlyReason}
       title={
         <div className={cn('flex items-center', spacing.gap.compact)}>

@@ -17,6 +17,7 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
 	"github.com/MustardSeedNetworks/foundation/pkg/instance"
 	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
+	"github.com/MustardSeedNetworks/foundation/pkg/reexec"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -62,14 +63,27 @@ plain-HTTP listener, so clients must use the https:// scheme.`,
   # Keep the certificate in a directory of your own (test and demo runs)
   seed serve --cert-dir ./run/certs`,
 		Run: func(cmd *cobra.Command, args []string) {
-			runServe(cmd, args, state)
+			serve(cmd, args, state)
 		},
 	}
 	serveCmd.Flags().StringVar(&state.certDir, "cert-dir", "", certDirUsage)
 	state.rootCmd.AddCommand(serveCmd)
 }
 
-func runServe(_ *cobra.Command, _ []string, state *cliState) {
+// serve runs Seed until it stops for good. An administrator's restart
+// re-executes the binary in place, so the service manager counts no restart
+// (D-SEED-126).
+func serve(cmd *cobra.Command, args []string, state *cliState) {
+	if err := reexec.Run(os.Args[1:], func() error { return runServe(cmd, args, state) }); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+// runServe runs Seed until it stops. It returns reexec.ErrRestart, with the
+// lock, listener and database released, when an administrator asked for a
+// restart.
+func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 	// Resolve config path using paths package
 	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto)
 
@@ -136,7 +150,7 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) {
 			logging.GetLogger().Warn("Could not record the listening port on the instance lock", "error", err)
 		}
 	})
-	runServerWithShutdown(server, cfg, components)
+	return runServerWithShutdown(server, cfg, components)
 }
 
 // mustNewServer builds the API server, exiting when a dependency is missing.
@@ -486,8 +500,10 @@ func stopServing(ctx context.Context, server gracefulServer, stopComponents func
 	}
 }
 
-// runServerWithShutdown starts the server and handles graceful shutdown.
-func runServerWithShutdown(server *api.Server, cfg *config.Config, components *api.BackgroundComponents) {
+// runServerWithShutdown starts the server and shuts it down gracefully on a
+// stop signal or an administrator's restart request, returning
+// reexec.ErrRestart for the latter.
+func runServerWithShutdown(server *api.Server, cfg *config.Config, components *api.BackgroundComponents) error {
 	// Start components
 	ctx := context.Background()
 	if components != nil {
@@ -507,14 +523,17 @@ func runServerWithShutdown(server *api.Server, cfg *config.Config, components *a
 
 	sigChan := make(chan os.Signal, signalChannelBufferSize)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(sigChan)
 
+	restart := false
 	select {
 	case err := <-serverErrors:
 		if err != nil {
 			logging.GetLogger().Error("Server error", "error", err)
-			fmt.Fprintf(os.Stderr, "Error: %v\n", startupFailure(err))
-			os.Exit(1)
+			return startupFailure(err)
 		}
+		logging.GetLogger().Info("Seed stopped")
+		return nil
 	case sig := <-sigChan:
 		logging.GetLogger().
 			Info("Received signal, shutting down gracefully (press Ctrl+C again to force)", "signal", sig)
@@ -524,18 +543,24 @@ func runServerWithShutdown(server *api.Server, cfg *config.Config, components *a
 			logging.GetLogger().Info("Force quitting...")
 			os.Exit(1)
 		}()
-
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeoutSeconds*time.Second)
-		defer cancel()
-
-		var stopComponents func() error
-		if components != nil {
-			stopComponents = components.Stop
-		}
-		stopServing(shutdownCtx, server, stopComponents)
+	case <-server.RestartRequested():
+		logging.GetLogger().Info("Restarting Seed", "event", "service.restarting")
+		restart = true
 	}
 
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeoutSeconds*time.Second)
+	defer cancel()
+	var stopComponents func() error
+	if components != nil {
+		stopComponents = components.Stop
+	}
+	stopServing(shutdownCtx, server, stopComponents)
+
 	logging.GetLogger().Info("Seed stopped")
+	if restart {
+		return reexec.ErrRestart
+	}
+	return nil
 }
 
 // printSetupBanner displays a message directing users to the web UI for setup.

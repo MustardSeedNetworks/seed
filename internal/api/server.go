@@ -26,6 +26,7 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
 	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
+	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/inbox"
@@ -161,9 +162,17 @@ type Server struct {
 	csrf       *csrf.Manager
 	setupCodes *setupcode.Manager // nil when its directory could not be prepared
 	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
-	recovery   *recovery.Manager  // nil when its directory could not be prepared
-	oauthMgr   *oauth.Manager
-	proxies    ratelimit.TrustedProxies
+	stepUps    *stepup.Store      // outstanding password step-ups for host actions
+
+	// startedAt is when this run of the daemon began; /__version reports it so
+	// a client can tell the restarted daemon from the one it asked.
+	startedAt time.Time
+	// restart carries an administrator's restart request to the process loop
+	// that runs the server (RestartRequested).
+	restart  chan struct{}
+	recovery *recovery.Manager // nil when its directory could not be prepared
+	oauthMgr *oauth.Manager
+	proxies  ratelimit.TrustedProxies
 	// passkeys is nil until the HTTPS listener binds, and stays nil when the
 	// origin is not a valid relying party (an IP address, say).
 	passkeys          *passkey.Service

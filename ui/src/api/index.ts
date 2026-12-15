@@ -11,5 +11,8 @@ export {
   clearCSRFToken,
   downloadCertificate,
   SessionExpiredError,
+  STEP_UP_HEADER,
+  type StepUpPrompt,
   setSessionExpiredCallback,
+  setStepUpPrompt,
 } from './client';
