@@ -207,8 +207,11 @@ validation:fields.
 # t(`deviceConfigs.platform.${platform}`) and .status.${status}. IpamPage
 # reads t(`ipam.source.${source}`) and t(`ipam.exhaustion.${exhaustion}`).
 # LifecyclePage reads t(`lifecycle.status.${status}`). IpSlaPage reads
-# t(`ipSla.type.t${rttType}`).
+# t(`ipSla.type.t${rttType}`). AutotestPage reads t(`autotest.stage.${stage}`),
+# .reason.${reason}, .reading.${label}, .outcome.${verdict} and
+# .headline.${verdict}.
 pages:alerts.
+pages:autotest.
 pages:dashboard.
 pages:deviceConfigs.
 pages:deviceGroups.

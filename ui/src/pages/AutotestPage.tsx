@@ -171,6 +171,7 @@ export function AutotestPage(): JSX.Element {
 
   const exportLinks = shown ? (
     <div className="flex flex-wrap items-center gap-compact" data-testid="autotest-exports">
+      <span className="text-xs text-text-muted">{t('autotest.exportLabel')}</span>
       {hasFeature('export_csv_json') ? (
         <>
           <a

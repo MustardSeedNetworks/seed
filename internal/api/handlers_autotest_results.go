@@ -40,13 +40,13 @@ type AutotestResultListResponse struct {
 func (s *Server) autotestResultRoutes() []route.Route {
 	return []route.Route{
 		{
-			Path:    autotestResultsPath,
+			Path:    APIVersionPrefix + "/autotest/results",
 			Handler: s.handleAutotestResults,
 			Methods: []string{http.MethodGet},
 			Auth:    true,
 		},
 		{
-			Path:    autotestResultsPath + "/import",
+			Path:    APIVersionPrefix + "/autotest/results/import",
 			Handler: s.handleAutotestResultImport,
 			Methods: []string{http.MethodPost},
 			Feature: "export_csv_json",
@@ -55,13 +55,13 @@ func (s *Server) autotestResultRoutes() []route.Route {
 			CSRF:    true,
 		},
 		{
-			Path:    autotestResultsPath + "/{resultId}",
+			Path:    APIVersionPrefix + "/autotest/results/{resultId}",
 			Handler: s.handleAutotestResult,
 			Methods: []string{http.MethodGet},
 			Auth:    true,
 		},
 		{
-			Path:    autotestResultsPath + "/{resultId}/export",
+			Path:    APIVersionPrefix + "/autotest/results/{resultId}/export",
 			Handler: s.handleAutotestResultExport,
 			Methods: []string{http.MethodGet},
 			Feature: "export_csv_json",
