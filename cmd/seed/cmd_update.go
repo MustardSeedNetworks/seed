@@ -254,7 +254,7 @@ func (u *updateRun) ensureDir() error {
 // request or automatic install is due.
 func (u *updateRun) scheduled(ctx context.Context) error {
 	if _, err := os.Stat(u.dir); errors.Is(err, fs.ErrNotExist) {
-		u.log.Info("updates are off", "event", "update.skipped", "reason", "off")
+		u.log.InfoContext(ctx, "updates are off", "event", "update.skipped", "reason", "off")
 		return nil
 	}
 	trigger, settings, dropped, err := update.Due(u.dir)
@@ -262,14 +262,14 @@ func (u *updateRun) scheduled(ctx context.Context) error {
 		return err
 	}
 	if dropped {
-		u.log.Info("install request dropped: checking for updates is off",
+		u.log.InfoContext(ctx, "install request dropped: checking for updates is off",
 			"event", "update.skipped", "reason", "request_dropped")
 	}
 	if trigger == update.TriggerNone {
-		u.log.Info("no update is due", "event", "update.skipped", "reason", "not_due")
+		u.log.InfoContext(ctx, "no update is due", "event", "update.skipped", "reason", "not_due")
 		return nil
 	}
-	u.log.Info("update due", "event", "update.due", "trigger", string(trigger))
+	u.log.InfoContext(ctx, "update due", "event", "update.due", "trigger", string(trigger))
 	return u.install(ctx, settings.SourceSpec(), true)
 }
 
@@ -281,14 +281,14 @@ func (u *updateRun) install(ctx context.Context, source string, scheduled bool) 
 	running := version.GetVersion()
 	installed, err := u.update(ctx, source)
 	if saveErr := u.saveStatus(update.StatusFor(time.Now(), running, installed, err)); saveErr != nil {
-		u.log.Warn("could not record the update outcome", "event", "update.status_failed", "error", saveErr)
+		u.log.WarnContext(ctx, "could not record the update outcome", "event", "update.status_failed", "error", saveErr)
 	}
 	switch {
 	case errors.Is(err, update.ErrNotNewer):
 		_, err = fmt.Fprintf(u.out, "Already up to date: %v\n", err)
 		return err
 	case scheduled && errors.Is(err, update.ErrRunActive):
-		u.log.Info("a run is active; the next scheduled run tries again",
+		u.log.InfoContext(ctx, "a run is active; the next scheduled run tries again",
 			"event", "update.skipped", "reason", "run_active")
 		return nil
 	case err != nil:

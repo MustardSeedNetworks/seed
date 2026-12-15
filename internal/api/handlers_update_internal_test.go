@@ -22,6 +22,7 @@ import (
 // makes it refuse every request; requests counts every one it gets.
 type releaseMirror struct {
 	*httptest.Server
+
 	requests atomic.Int64
 }
 
@@ -111,7 +112,14 @@ func TestUpdateRouteGates(t *testing.T) {
 		{http.MethodPost, "/install", ""},
 	} {
 		for _, user := range []string{"viewer1", "operator1"} {
-			if rec, _ := updateCall(t, s, route.method, route.path, user, route.body); rec.Code != http.StatusForbidden {
+			if rec, _ := updateCall(
+				t,
+				s,
+				route.method,
+				route.path,
+				user,
+				route.body,
+			); rec.Code != http.StatusForbidden {
 				t.Errorf("%s %s by %s: %d, want 403", route.method, route.path, user, rec.Code)
 			}
 		}
@@ -152,15 +160,21 @@ func TestUpdateSettingsRoundTrip(t *testing.T) {
 		wantCode int
 		want     UpdateSettings
 	}{
-		{name: "check only", body: `{"check":true,"automatic":false}`, wantCode: http.StatusOK,
-			want: UpdateSettings{Check: true}},
-		{name: "both on", body: `{"check":true,"automatic":true}`, wantCode: http.StatusOK,
-			want: UpdateSettings{Check: true, Automatic: true}},
+		{
+			name: "check only", body: `{"check":true,"automatic":false}`, wantCode: http.StatusOK,
+			want: UpdateSettings{Check: true},
+		},
+		{
+			name: "both on", body: `{"check":true,"automatic":true}`, wantCode: http.StatusOK,
+			want: UpdateSettings{Check: true, Automatic: true},
+		},
 		{name: "both off", body: `{"check":false,"automatic":false}`, wantCode: http.StatusOK},
 		{name: "automatic without checking", body: `{"check":false,"automatic":true}`, wantCode: http.StatusBadRequest},
 		{name: "automatic missing", body: `{"check":true}`, wantCode: http.StatusBadRequest},
-		{name: "source is not settable here", body: `{"check":true,"automatic":false,"source":"/tmp"}`,
-			wantCode: http.StatusBadRequest},
+		{
+			name: "source is not settable here", body: `{"check":true,"automatic":false,"source":"/tmp"}`,
+			wantCode: http.StatusBadRequest,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -171,25 +185,16 @@ func TestUpdateSettingsRoundTrip(t *testing.T) {
 			if rec.Code != tc.wantCode {
 				t.Fatalf("PUT %s: %d, want %d (%s)", tc.body, rec.Code, tc.wantCode, rec.Body.String())
 			}
-			saved, err := update.LoadSettings(s.updates.dir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if saved.Source != mirror.URL {
-				t.Fatalf("the saved source became %q", saved.Source)
-			}
-			if tc.wantCode != http.StatusOK {
-				if saved.Check || saved.Automatic {
-					t.Fatalf("a refused change was saved: %+v", saved)
-				}
-				return
-			}
+			// A refused change leaves both off; the source is never changed here.
 			tc.want.Source = mirror.URL
-			if resp.Settings != tc.want {
+			saved, err := update.LoadSettings(s.updates.dir)
+			if err != nil || UpdateSettings(saved) != tc.want {
+				t.Fatalf("saved %+v (%v), want %+v", saved, err, tc.want)
+			}
+			if tc.wantCode == http.StatusOK && resp.Settings != tc.want {
 				t.Fatalf("answered %+v, want %+v", resp.Settings, tc.want)
 			}
-			_, again := updateCall(t, s, http.MethodGet, "", "viewer1", "")
-			if again.Settings != tc.want {
+			if _, again := updateCall(t, s, http.MethodGet, "", "viewer1", ""); again.Settings != tc.want {
 				t.Fatalf("read back %+v, want %+v", again.Settings, tc.want)
 			}
 			if mirror.requests.Load() != 0 {
@@ -215,14 +220,22 @@ func TestUpdateCheck(t *testing.T) {
 		wantError     bool
 		wantRequests  int64
 	}{
-		{name: "newer", latest: "v0.301.0", settings: update.Settings{Check: true},
-			wantCode: http.StatusOK, wantAvailable: true, wantRequests: 1},
-		{name: "same", latest: "v0.300.0", settings: update.Settings{Check: true},
-			wantCode: http.StatusOK, wantRequests: 1},
-		{name: "older", latest: "v0.299.9", settings: update.Settings{Check: true},
-			wantCode: http.StatusOK, wantRequests: 1},
-		{name: "source down", down: true, settings: update.Settings{Check: true},
-			wantCode: http.StatusOK, wantError: true, wantRequests: 1},
+		{
+			name: "newer", latest: "v0.301.0", settings: update.Settings{Check: true},
+			wantCode: http.StatusOK, wantAvailable: true, wantRequests: 1,
+		},
+		{
+			name: "same", latest: "v0.300.0", settings: update.Settings{Check: true},
+			wantCode: http.StatusOK, wantRequests: 1,
+		},
+		{
+			name: "older", latest: "v0.299.9", settings: update.Settings{Check: true},
+			wantCode: http.StatusOK, wantRequests: 1,
+		},
+		{
+			name: "source down", down: true, settings: update.Settings{Check: true},
+			wantCode: http.StatusOK, wantError: true, wantRequests: 1,
+		},
 		{name: "checking off", latest: "v0.301.0", wantCode: http.StatusConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -307,7 +320,8 @@ func TestUpdateInstall(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if wantPending := tc.wantCode == http.StatusAccepted; pending != wantPending || resp.RequestPending != wantPending {
+			if wantPending := tc.wantCode == http.StatusAccepted; pending != wantPending ||
+				resp.RequestPending != wantPending {
 				t.Fatalf("request pending on disk %v, answered %v; want %v", pending, resp.RequestPending, wantPending)
 			}
 		})
@@ -420,7 +434,7 @@ func TestEveryJobKindIsClassifiedForTheRunLock(t *testing.T) {
 		t.Fatal("no job kinds registered")
 	}
 	for _, kind := range kinds {
-		if _, known := runKind(kind); !known {
+		if runKind(kind) == runUnclassified {
 			t.Errorf("job kind %q is not classified in runKind", kind)
 		}
 	}

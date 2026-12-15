@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"io"
 	"log/slog"
 	"net/http"
@@ -95,11 +94,40 @@ func sameFlag(got, want *bool) bool {
 	return *got == *want
 }
 
-func newUpdateRun(t *testing.T) (*updateRun, *bytes.Buffer) {
+func newUpdateRun(t *testing.T) *updateRun {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "data")
-	out := &bytes.Buffer{}
-	return &updateRun{dir: dir, out: out, log: slog.New(slog.NewTextHandler(io.Discard, nil))}, out
+	return &updateRun{
+		dir: filepath.Join(t.TempDir(), "data"),
+		out: io.Discard,
+		log: slog.New(slog.DiscardHandler),
+	}
+}
+
+// savedUpdateRun is an updateRun whose data directory holds settings and, when
+// request is set, an install request.
+func savedUpdateRun(t *testing.T, settings update.Settings, request bool) *updateRun {
+	t.Helper()
+	u := newUpdateRun(t)
+	if err := u.ensureDir(); err != nil {
+		t.Fatal(err)
+	}
+	if err := update.SaveSettings(u.dir, settings); err != nil {
+		t.Fatal(err)
+	}
+	if request {
+		if err := update.SaveRequest(u.dir, update.Request{RequestedAt: time.Now(), By: "admin"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return u
+}
+
+func requireSaved(t *testing.T, dir string, want update.Settings) {
+	t.Helper()
+	got, err := update.LoadSettings(dir)
+	if err != nil || got != want {
+		t.Fatalf("saved %+v (%v), want %+v", got, err, want)
+	}
 }
 
 func TestUpdateConfigure(t *testing.T) {
@@ -146,31 +174,19 @@ func TestUpdateConfigure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			u, _ := newUpdateRun(t)
-			if err := u.ensureDir(); err != nil {
-				t.Fatal(err)
-			}
-			if err := update.SaveSettings(u.dir, tc.start); err != nil {
-				t.Fatal(err)
-			}
+			u := savedUpdateRun(t, tc.start, false)
 			err := u.configure(tc.req)
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("configure error = %v, want %q", err, tc.wantErr)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("configure: %v", err)
 				}
-				got, loadErr := update.LoadSettings(u.dir)
-				if loadErr != nil || got != tc.start {
-					t.Fatalf("a refused change saved %+v (%v)", got, loadErr)
-				}
+				requireSaved(t, u.dir, tc.want)
 				return
 			}
-			if err != nil {
-				t.Fatalf("configure: %v", err)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("configure error = %v, want %q", err, tc.wantErr)
 			}
-			got, err := update.LoadSettings(u.dir)
-			if err != nil || got != tc.want {
-				t.Fatalf("saved %+v (%v), want %+v", got, err, tc.want)
-			}
+			requireSaved(t, u.dir, tc.start)
 		})
 	}
 }
@@ -192,35 +208,28 @@ func countingMirror(t *testing.T) (string, *atomic.Int64) {
 func TestScheduledUpdateWithNothingDueMakesNoRequest(t *testing.T) {
 	t.Parallel()
 
+	t.Run("no data directory yet", func(t *testing.T) {
+		t.Parallel()
+		if err := newUpdateRun(t).scheduled(t.Context()); err != nil {
+			t.Fatalf("scheduled: %v", err)
+		}
+	})
+
 	for _, tc := range []struct {
 		name     string
-		settings *update.Settings
+		settings update.Settings
 		request  bool
 	}{
-		{name: "no data directory yet"},
-		{name: "both off", settings: &update.Settings{}},
-		{name: "checking on, no request", settings: &update.Settings{Check: true}},
-		{name: "a request left after checking was turned off", settings: &update.Settings{}, request: true},
+		{name: "both off"},
+		{name: "checking on, no request", settings: update.Settings{Check: true}},
+		{name: "a request left after checking was turned off", request: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			mirror, requests := countingMirror(t)
-			u, _ := newUpdateRun(t)
-			if tc.settings != nil {
-				if err := u.ensureDir(); err != nil {
-					t.Fatal(err)
-				}
-				tc.settings.Source = mirror
-				if err := update.SaveSettings(u.dir, *tc.settings); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.request {
-				if err := update.SaveRequest(u.dir, update.Request{RequestedAt: time.Now(), By: "admin"}); err != nil {
-					t.Fatal(err)
-				}
-			}
+			tc.settings.Source = mirror
+			u := savedUpdateRun(t, tc.settings, tc.request)
 
 			if err := u.scheduled(t.Context()); err != nil {
 				t.Fatalf("scheduled: %v", err)
@@ -228,13 +237,9 @@ func TestScheduledUpdateWithNothingDueMakesNoRequest(t *testing.T) {
 			if n := requests.Load(); n != 0 {
 				t.Fatalf("the scheduled run made %d request(s) with nothing due", n)
 			}
-			if tc.request {
-				if pending, err := update.PendingRequest(u.dir); err != nil || pending {
-					t.Fatalf("the dropped request is still pending (%v)", err)
-				}
-			}
-			if tc.settings == nil {
-				return
+			// A request is taken whether or not it is honoured.
+			if pending, err := update.PendingRequest(u.dir); err != nil || pending {
+				t.Fatalf("a request is still pending (%v)", err)
 			}
 			if _, found, err := update.LoadStatus(u.dir); found || err != nil {
 				t.Fatalf("a run that did nothing recorded an attempt (%v)", err)
@@ -269,7 +274,8 @@ func TestCheckBuild(t *testing.T) {
 			t.Parallel()
 
 			err := checkBuild(tc.status, "0.300.0")
-			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+			if tc.wantErr == "" && err != nil ||
+				tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Fatalf("checkBuild = %v, want %q", err, tc.wantErr)
 			}
 		})

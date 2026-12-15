@@ -85,7 +85,7 @@ type UpdateAvailability struct {
 // UpdateAttempt is the outcome of the last install the verb attempted.
 type UpdateAttempt struct {
 	At      time.Time `json:"at"`
-	Outcome string    `json:"outcome" jsonschema:"enum=installed,enum=up_to_date,enum=rolled_back,enum=failed,enum=run_active"`
+	Outcome string    `json:"outcome"         jsonschema:"enum=installed,enum=up_to_date,enum=rolled_back,enum=failed,enum=run_active"`
 	From    string    `json:"from"`
 	To      string    `json:"to,omitempty"`
 	Error   string    `json:"error,omitempty"`
@@ -342,7 +342,7 @@ func newRunLock(dir string) *runLock {
 
 // hold is the job runner's Config.Hold.
 func (l *runLock) hold(kind string) (func(), error) {
-	if holds, _ := runKind(kind); !holds {
+	if runKind(kind) != runHolds {
 		return func() {}, nil
 	}
 	release, err := l.guard.Acquire()
@@ -375,16 +375,27 @@ func (l *runLock) Active() bool {
 	return l.active > 0
 }
 
-// runKind classifies a job kind for the run lock (ADR-0036). holds is true
+// runClass is how a job kind stands with the run lock.
+type runClass int
+
+const (
+	// runUnclassified is a kind runKind does not name, which a test refuses.
+	runUnclassified runClass = iota
+	// runHolds is a run an update must not interrupt.
+	runHolds
+	// runFree is a job that may be interrupted.
+	runFree
+)
+
+// runKind classifies a job kind for the run lock (ADR-0036). runHolds is
 // for the kinds an update must not interrupt: every one-shot measurement,
 // capture and scan, whose result a binary swap halfway through would cut short
 // or mix across two builds, and the jobs that change a device, which must not
 // stop between steps. path-monitor runs until it is cancelled, so holding the
 // lock would block every update while one is open; an update ends it as a
 // restart does. A configuration backup, a push plan and a WMI inventory only
-// read, fail cleanly and are run again. known is false for a kind this switch
-// does not name, which a test refuses.
-func runKind(kind string) (holds, known bool) {
+// read, fail cleanly and are run again.
+func runKind(kind string) runClass {
 	switch kind {
 	case speedtestJobKind, iperfJobKind,
 		qosSendJobKind, qosListenJobKind, qosSingleHostJobKind,
@@ -394,11 +405,11 @@ func runKind(kind string) (holds, known bool) {
 		engineScanJobKind, deviceScanJobKind, vulnScanJobKind,
 		wifiDiscoveryScanJobKind, bluetoothScanJobKind,
 		deviceConfigPushApplyJobKind, deviceImageStageJobKind, deviceImageReloadJobKind:
-		return true, true
+		return runHolds
 	case pathMonitorJobKind, deviceConfigJobKind, deviceConfigPushPlanJobKind, wmiJobKind:
-		return false, true
+		return runFree
 	default:
-		return false, false
+		return runUnclassified
 	}
 }
 
