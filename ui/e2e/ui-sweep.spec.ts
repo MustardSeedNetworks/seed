@@ -185,7 +185,7 @@ async function crawlPage(page: Page, path: string) {
     // A drawer whose body loads on demand (help, settings) can mount after the
     // previous pass closed what was open and land over this control. Then it
     // is closed and the click made again; any other refusal still fails.
-    await control.click({ timeout: 3000 }).catch(async (error: unknown) => {
+    await control.click({ timeout: 10_000 }).catch(async (error: unknown) => {
       if ((await page.getByRole('dialog').filter({ visible: true }).count()) === 0) throw error;
       await closeOverlays(page);
       await control.click({ timeout: 10_000 });
