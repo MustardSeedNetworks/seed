@@ -84,7 +84,7 @@ export async function signInAndPersist(context: BrowserContext, outPath: string)
 
 /**
  * On a fresh binary the admin password is unset and /api/v1/setup/status
- * reports needsSetup=true and names the file holding the setup token. The
+ * reports needsSetup=true with the host step that reads the setup token. The
  * daemon runs on this host, so read the token from that file as an operator
  * would, then POST it plus the suite's well-known password to
  * /api/v1/setup/complete. Idempotent.
@@ -100,17 +100,17 @@ async function ensureSetupCompleted(context: BrowserContext): Promise<void> {
   }
   const status = (await statusResponse.json()) as {
     needsSetup: boolean;
-    setupTokenFile?: string;
+    setupCodeStep?: { file: string; command: string; shell: string };
   };
   if (!status.needsSetup) {
     return;
   }
-  if (!status.setupTokenFile) {
-    throw new Error('sign-in: setup status reports needsSetup=true but no setupTokenFile');
+  if (!status.setupCodeStep?.file) {
+    throw new Error('sign-in: setup status reports needsSetup=true but no setupCodeStep');
   }
   // A harness that runs the daemon as root copies the root-only token file
   // somewhere the browser run can read and names the copy here.
-  const tokenFile = process.env.SEED_E2E_SETUP_TOKEN_FILE ?? status.setupTokenFile;
+  const tokenFile = process.env.SEED_E2E_SETUP_TOKEN_FILE ?? status.setupCodeStep.file;
   const setupToken = (await readFile(tokenFile, 'utf8')).trim();
 
   const completeResponse = await api.post('/api/v1/setup/complete', {

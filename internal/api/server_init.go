@@ -541,6 +541,7 @@ func (s *Server) initDiscoveryUseCases() {
 	}
 	s.initVaultUseCases()
 	s.alertInbox = app.NewAlertInbox(s.persistence)
+	s.scrape = app.NewScrape(s.persistence)
 }
 
 // initSettingsUseCases wires the ADR-0020 settings, profiles, network-IP, and

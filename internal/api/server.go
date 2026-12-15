@@ -26,6 +26,7 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
 	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
+	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/inbox"
@@ -92,6 +93,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/history"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/ifstats"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/retention"
+	"github.com/MustardSeedNetworks/seed/internal/timeseries/scrape"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/sla"
 	"github.com/MustardSeedNetworks/seed/internal/topology"
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
@@ -160,9 +162,17 @@ type Server struct {
 	csrf       *csrf.Manager
 	setupCodes *setupcode.Manager // nil when its directory could not be prepared
 	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
-	recovery   *recovery.Manager  // nil when its directory could not be prepared
-	oauthMgr   *oauth.Manager
-	proxies    ratelimit.TrustedProxies
+	stepUps    *stepup.Store      // outstanding password step-ups for host actions
+
+	// startedAt is when this run of the daemon began; /__version reports it so
+	// a client can tell the restarted daemon from the one it asked.
+	startedAt time.Time
+	// restart carries an administrator's restart request to the process loop
+	// that runs the server (RestartRequested).
+	restart  chan struct{}
+	recovery *recovery.Manager // nil when its directory could not be prepared
+	oauthMgr *oauth.Manager
+	proxies  ratelimit.TrustedProxies
 	// passkeys is nil until the HTTPS listener binds, and stays nil when the
 	// origin is not a valid relying party (an IP address, say).
 	passkeys          *passkey.Service
@@ -316,6 +326,7 @@ type Server struct {
 	lifecycleFeed         lifecycleFeedSettings       // Opt-in EoX feed settings (P-D9)
 	lifecycleRefresher    *lifecycle.Refresher        // Fetches EoX data while the feed is on (P-D9)
 	interfaceStats        *ifstats.Service            // Interface rates read use-case (UI-SEED-21, #3191)
+	scrape                *scrape.Service             // Prometheus export use-case (GET /api/v1/metrics)
 	ipSLA                 *sla.Service                // IP-SLA operations and trend read use-case (P-D8, #3463)
 	healthMonitoring      *monitoring.Service         // Health-monitoring use-case (ADR-0020)
 	snmpAnomalies         app.SNMPAnomalies           // SNMP-sourced anomaly reader

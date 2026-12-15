@@ -90,6 +90,39 @@ func TestInterfaceRulesMapOneCauseToOneFinding(t *testing.T) {
 	}
 }
 
+// A port the agent says runs half duplex is a finding from the first poll:
+// it is a state, not a rate, so it needs no second sample. Only an up port
+// is judged, and full or unknown duplex is not a finding.
+func TestHalfDuplexPort(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		oper   int
+		duplex iftable.Duplex
+		want   []string
+	}{
+		{"half and up", 1, iftable.DuplexHalf, []string{snmpanomaly.DefHalfDuplex}},
+		{"full", 1, iftable.DuplexFull, []string{}},
+		{"unknown", 1, iftable.DuplexUnknown, []string{}},
+		{"not served", 1, iftable.DuplexNotServed, []string{}},
+		{"half but down", 2, iftable.DuplexHalf, []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			obs := ifObs(tc.oper)
+			obs.Rows[0].Duplex = tc.duplex
+			dets := snmpanomaly.NewDetector().IfTable(obs, nil)
+			require.ElementsMatch(t, tc.want, defs(dets))
+			for _, d := range dets {
+				require.Equal(t, anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: "t1/Gi0/3"}, d.Subject)
+				require.Contains(t, d.Evidence[snmpanomaly.EvidenceFinding], "Gi0/3")
+				require.Contains(t, d.Evidence[snmpanomaly.EvidenceFinding], "half duplex")
+				require.Equal(t, "half", d.Evidence["duplex"])
+			}
+		})
+	}
+}
+
 func TestADownPortIsNotJudged(t *testing.T) {
 	t.Parallel()
 	dets := snmpanomaly.NewDetector().IfTable(ifObs(2),
@@ -170,7 +203,7 @@ func TestHostResourceThresholds(t *testing.T) {
 			{
 				Index:       7,
 				TypeOID:     hostresources.StorageTypeOther,
-				Description: "Cached memory",
+				Description: "Shared memory",
 				SizeBytes:   gib,
 				UsedBytes:   gib,
 			},
@@ -188,6 +221,51 @@ func TestHostResourceThresholds(t *testing.T) {
 		snmpanomaly.DefHighMemory + " t1/storage/4": anomaly.SeverityCritical,
 		snmpanomaly.DefHighDisk + " t1/storage/5":   "",
 	}, got)
+}
+
+// net-snmp's Linux agent counts buffers and page cache in the "Physical
+// memory" and "Virtual memory" rows' hrStorageUsed, and reports both as their
+// own "other" rows. The memory rule judges what processes hold, so it takes
+// them back out. The figures are a Synology DS214se's walk, in KiB.
+func TestHighMemoryExcludesNetSNMPBuffersAndCache(t *testing.T) {
+	t.Parallel()
+
+	const kib = 1024
+	row := func(index uint32, typeOID, descr string, size, used uint64) hostresources.Storage {
+		return hostresources.Storage{
+			Index: index, TypeOID: typeOID, Description: descr,
+			AllocationUnits: kib, SizeBytes: size * kib, UsedBytes: used * kib,
+		}
+	}
+	physical := row(1, hostresources.StorageTypeRAM, "Physical memory", 248508, 215960)
+	virtual := row(3, hostresources.StorageTypeVirtualMemory, "Virtual memory", 2345592, 2250000)
+	buffers := row(6, hostresources.StorageTypeOther, "Memory buffers", 248508, 8216)
+	cached := row(7, hostresources.StorageTypeOther, "Cached memory", 100068, 100068)
+	judge := func(storage ...hostresources.Storage) []string {
+		var out []string
+		for _, d := range snmpanomaly.NewDetector().HostResources(
+			hostresources.Observation{TargetID: target, Storage: storage}) {
+			out = append(out, d.DefKey+" "+d.Subject.ID+" "+d.Evidence[snmpanomaly.EvidenceFinding])
+		}
+		return out
+	}
+
+	require.Empty(t, judge(physical, buffers, cached),
+		"86.9% used counting cache is 43.3% without it")
+	require.Equal(t, []string{
+		snmpanomaly.DefHighMemory + " t1/storage/3 Virtual memory 91.3% used of 2.2 GiB, threshold 85%.",
+	}, judge(physical, virtual, buffers, cached), "virtual memory sheds the same cache")
+	require.Equal(t, []string{
+		snmpanomaly.DefHighMemory + " t1/storage/1 Physical memory 86.9% used of 0.2 GiB, threshold 85%.",
+	}, judge(physical), "with no cache rows the used figure is judged as reported")
+
+	// An agent whose used figure already leaves the cache out reports less
+	// than buffers and cache together: nothing to take back.
+	lean := row(1, hostresources.StorageTypeRAM, "Physical memory", 248508, 230000)
+	bigCache := row(7, hostresources.StorageTypeOther, "Cached memory", 240000, 240000)
+	require.Equal(t, []string{
+		snmpanomaly.DefHighMemory + " t1/storage/1 Physical memory 92.6% used of 0.2 GiB, threshold 85%.",
+	}, judge(lean, buffers, bigCache))
 }
 
 func TestTopologyChangeNeedsACountThatAdvanced(t *testing.T) {

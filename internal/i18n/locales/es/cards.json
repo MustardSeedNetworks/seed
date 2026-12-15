@@ -863,6 +863,8 @@
     },
     "download": "Descargar PCAP",
     "empty": "Ningún paquete coincidió. Revise el filtro o capture durante más tiempo.",
+    "interrupted_one": "El enlace se cayó una vez y estuvo caído {{seconds}} s. Las tramas enviadas mientras estaba caído no están en el archivo.",
+    "interrupted_other": "El enlace se cayó {{count}} veces y estuvo caído {{seconds}} s en total. Las tramas enviadas mientras estaba caído no están en el archivo.",
     "dnsQueries": "Consultas DNS",
     "tcpConnections": "Intentos de conexión TCP",
     "httpRequests": "Solicitudes HTTP",

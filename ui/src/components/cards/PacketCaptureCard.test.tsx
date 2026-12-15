@@ -55,6 +55,8 @@ function captureResult(overrides: Partial<Result> = {}): Result {
     bytes: 9000,
     durationMs: 3400,
     stopReason: 'stopped',
+    interruptions: 0,
+    interruptedMs: 0,
     summary: {
       protocols: [
         { name: 'TCP', packets: 30, bytes: 7000 },
@@ -180,6 +182,7 @@ describe('PacketCaptureCard', () => {
       '42 packets, 8.8 KB in 3 s on lo',
     );
     expect(result).toHaveTextContent('Stopped early.');
+    expect(screen.queryByTestId('packet-capture-interrupted')).not.toBeInTheDocument();
     expect(screen.getByTestId('packet-capture-download')).toHaveAttribute(
       'href',
       '/api/v1/captures/cap-abc123',
@@ -345,6 +348,17 @@ describe('PacketCaptureCard', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('The capture did not stop. Try again.');
     });
     expect(screen.getByTestId('packet-capture-stop')).toBeEnabled();
+  });
+
+  it('says when the link dropped during the capture', async () => {
+    render(<PacketCaptureCard defaultInterface="lo" />);
+    await startCapture();
+
+    emit(job('succeeded', { result: captureResult({ interruptions: 2, interruptedMs: 14_400 }) }));
+
+    expect(screen.getByTestId('packet-capture-interrupted')).toHaveTextContent(
+      'The link dropped 2 times and was down for 14 s in all. Frames sent while it was down are not in the file.',
+    );
   });
 
   it('notes a summary that ran out of room', async () => {

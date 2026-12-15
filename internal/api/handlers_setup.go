@@ -13,6 +13,7 @@ import (
 
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
+	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -29,9 +30,10 @@ type SetupStatusResponse struct {
 	// Username is the configured admin: the wizard's default while setup is
 	// pending, the claimed name afterwards.
 	Username string `json:"username"`
-	// SetupTokenFile is where the operator reads the setup code setup/complete
-	// requires. The code itself is never returned here.
-	SetupTokenFile string `json:"setupTokenFile,omitempty"`
+	// SetupCodeStep is how an administrator on the host reads the setup code
+	// setup/complete requires: the file and the exact command for this host.
+	// The code itself is never returned here.
+	SetupCodeStep *securedir.HostStep `json:"setupCodeStep,omitempty"`
 }
 
 // setupRequired reports whether the local admin has not been created yet.
@@ -59,7 +61,8 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 		s.ensureSetupCode()
 		if s.setupCodes != nil {
 			if issued, live := s.setupCodes.Outstanding(); live {
-				resp.SetupTokenFile = issued.Path
+				step := securedir.ReadStep(issued.Path)
+				resp.SetupCodeStep = &step
 			}
 		}
 	}
@@ -182,12 +185,13 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 			"event", "auth.setup.code_expired")
 		writeErr(w, r, apierr.Wrap(err, apierr.Precondition,
 			"The setup code has expired; each code lasts 15 minutes.",
-			"Reload this page to get a new code, then copy it from the file the page names."))
+			"Reload this page to get a new code, then run the command it shows again to read it."))
 	case errors.Is(err, setupcode.ErrMismatch), errors.Is(err, setupcode.ErrNoCode):
 		logger.WarnContext(r.Context(), "Setup complete attempted with an invalid code", "client_ip", clientIP,
 			"event", "auth.setup.invalid_token")
 		writeErr(w, r, apierr.New(apierr.PermissionDenied, "The setup code does not match.",
-			"Copy the code again from the file named on this page; it changes every time the page issues a new one."))
+			"Run the command this page shows again and copy the code it prints; "+
+				"the code changes every time the page issues a new one."))
 	case errors.Is(err, errAlreadyClaimed):
 		writeErr(w, r, errSetupDone())
 	default:

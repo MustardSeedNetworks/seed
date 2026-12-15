@@ -28,8 +28,11 @@ type fakeHandle struct {
 	frames  [][]byte
 	readErr error // returned once the frames run out, instead of a timeout
 	endless bool  // a frame on every read, however many were scripted
-	filter  string
-	closed  bool
+	// script, when set, is consumed first, one entry per read: nil delivers
+	// the next frame, an error is returned as the read's.
+	script []error
+	filter string
+	closed bool
 	// onRead runs before each read, so a test can stop the capture mid-way.
 	onRead func(reads int)
 	reads  int
@@ -41,6 +44,13 @@ func (h *fakeHandle) ReadPacketData() ([]byte, gopacket.CaptureInfo, error) {
 		h.onRead(h.reads)
 	}
 	h.clock.t = h.clock.t.Add(readStep)
+	if len(h.script) > 0 {
+		step := h.script[0]
+		h.script = h.script[1:]
+		if step != nil {
+			return nil, gopacket.CaptureInfo{}, step
+		}
+	}
 	if h.endless {
 		data := frame(60)
 		return data, gopacket.CaptureInfo{Timestamp: h.clock.t, CaptureLength: len(data), Length: len(data)}, nil
@@ -234,6 +244,86 @@ func TestRunDurationEndsOnAQuietInterface(t *testing.T) {
 	}
 	_, got := readCapture(t, s.store, res.ID)
 	assert.Empty(t, got)
+}
+
+// A link that drops mid-capture no longer ends it (#4131): the adapter reopens
+// the handle and the reads across the outage are interrupted, so the capture
+// keeps going, keeps its file and reports how often and for how long it was
+// cut off.
+func TestRunReportsLinkInterruptions(t *testing.T) {
+	down := &capture.InterruptedError{Cause: errLinkDown}
+	quiet := capture.ErrTimeout
+	tests := []struct {
+		name            string
+		script          []error
+		wantPackets     int
+		wantDrops       int
+		wantInterrupted time.Duration
+	}{
+		{name: "steady link", script: []error{nil, quiet, nil}, wantPackets: 2},
+		{
+			name:            "one drop",
+			script:          []error{nil, down, down, down, nil},
+			wantPackets:     2,
+			wantDrops:       1,
+			wantInterrupted: 3 * readStep,
+		},
+		{
+			name:            "two drops",
+			script:          []error{nil, down, nil, quiet, down, down, nil},
+			wantPackets:     3,
+			wantDrops:       2,
+			wantInterrupted: 3 * readStep,
+		},
+		{
+			name:            "a quiet read ends the outage",
+			script:          []error{down, down, quiet, quiet},
+			wantPackets:     0,
+			wantDrops:       1,
+			wantInterrupted: 2 * readStep,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var frames [][]byte
+			for _, step := range tt.script {
+				if step == nil {
+					frames = append(frames, frame(60))
+				}
+			}
+			h := &fakeHandle{clock: &fakeClock{t: time.Unix(1_700_000_000, 0)}, frames: frames, script: tt.script}
+			s, _ := newSession(t, h, MaxFileBytes)
+
+			res, err := s.run(t.Context(), Request{Interface: "eth0", DurationSeconds: 1}, func(float64) {})
+			require.NoError(t, err)
+			assert.Equal(t, StopDuration, res.StopReason)
+			assert.Equal(t, tt.wantPackets, res.Packets)
+			assert.Equal(t, tt.wantDrops, res.Interruptions)
+			assert.Equal(t, tt.wantInterrupted.Milliseconds(), res.InterruptedMs)
+			_, got := readCapture(t, s.store, res.ID)
+			assert.Len(t, got, tt.wantPackets)
+		})
+	}
+}
+
+// A link still down when the capture stops counts its outage up to the stop.
+func TestRunCountsAnOutageThatLastsToTheStop(t *testing.T) {
+	down := &capture.InterruptedError{}
+	script := make([]error, 0, 200)
+	script = append(script, nil)
+	for range 199 {
+		script = append(script, down)
+	}
+	h := &fakeHandle{clock: &fakeClock{t: time.Unix(1_700_000_000, 0)}, frames: [][]byte{frame(60)}, script: script}
+	s, _ := newSession(t, h, MaxFileBytes)
+
+	res, err := s.run(t.Context(), Request{Interface: "eth0", DurationSeconds: 1}, func(float64) {})
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.Packets)
+	assert.Equal(t, 1, res.Interruptions)
+	// The first frame's read ends at +10 ms; the link is down from the next
+	// read's end until the stop at one second.
+	assert.Equal(t, (time.Second - 2*readStep).Milliseconds(), res.InterruptedMs)
 }
 
 func TestRunFailsWithoutLeavingAFile(t *testing.T) {

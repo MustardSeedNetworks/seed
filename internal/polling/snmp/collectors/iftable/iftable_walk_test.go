@@ -188,3 +188,17 @@ func TestEtherLikeFromRecordedWalk(t *testing.T) {
 			ports, len(obs.Rows))
 	}
 }
+
+// The recorded Catalyst 3750 serves dot3StatsDuplexStatus unknown(1) on its
+// ten Ethernet ports, none of them linked when it was walked. Every one reads
+// as unknown, and no port the agent gave no duplex for reads as anything else.
+func TestRecordedWalkReadsDuplexStatus(t *testing.T) {
+	obs := collectFrom(t, filepath.Join("..", "..", "snmpwalkfile", "testdata", "cisco-c3750-03.walk"))
+	counts := map[iftable.Duplex]int{}
+	for _, row := range obs.Rows {
+		counts[row.Duplex]++
+	}
+	if counts[iftable.DuplexUnknown] != 10 || counts[iftable.DuplexHalf] != 0 || counts[iftable.DuplexFull] != 0 {
+		t.Errorf("duplex counts = %v, want 10 unknown and no half or full", counts)
+	}
+}

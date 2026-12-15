@@ -11,17 +11,24 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
+	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// RecoveryStatusResponse represents the recovery mode status.
+// RecoveryStatusResponse represents the recovery mode status. The two steps
+// are what an administrator on the host runs; the token itself is never
+// returned.
 type RecoveryStatusResponse struct {
-	Active        bool   `json:"active"`
-	RemainingTime int    `json:"remainingTime,omitempty"` // Seconds remaining until token expires
-	Instructions  string `json:"instructions,omitempty"`
+	Active        bool `json:"active"`
+	RemainingTime int  `json:"remainingTime,omitempty"` // Seconds remaining until token expires
+	// TriggerStep creates the file that asks for a token. Absent when recovery
+	// is not available on this install.
+	TriggerStep *securedir.HostStep `json:"triggerStep,omitempty"`
+	// TokenStep prints the outstanding token, while one is.
+	TokenStep *securedir.HostStep `json:"tokenStep,omitempty"`
 }
 
 // RecoveryCompleteRequest represents a password recovery request.
@@ -46,10 +53,12 @@ func (s *Server) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	window, active := pollRecovery(s.recovery)
-	resp := RecoveryStatusResponse{Active: active}
+	trigger := securedir.CreateStep(s.recovery.TriggerPath())
+	resp := RecoveryStatusResponse{Active: active, TriggerStep: &trigger}
 	if active {
+		token := securedir.ReadStep(window.Path)
 		resp.RemainingTime = int(time.Until(window.ExpiresAt).Seconds())
-		resp.Instructions = "Enter the recovery token from " + window.Path
+		resp.TokenStep = &token
 	}
 	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
@@ -138,7 +147,8 @@ func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, 
 			"client_ip", clientIP, "event", "auth.recovery.invalid_token")
 		s.loginRateLimiter().Allow(clientIP)
 		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or expired recovery token",
-			"Generate a new recovery token with the recovery command on the host, then try again."))
+			"Create the trigger file on the host again with the command the recovery page shows, "+
+				"then reload the page."))
 	default:
 		writeErr(w, r, internalErr(r, err, "errors.recovery.failed"))
 	}
@@ -183,46 +193,4 @@ func (s *Server) applyRecovery(ctx context.Context, client, password string) err
 	// A passkey ceremony begun before the reset must not complete after it.
 	s.passkeyCeremonies.Clear()
 	return nil
-}
-
-// RecoveryInstructionsResponse provides instructions for starting recovery.
-type RecoveryInstructionsResponse struct {
-	TriggerFile string   `json:"triggerFile"`
-	TokenFile   string   `json:"tokenFile"`
-	ExpiryTime  string   `json:"expiryTime"`
-	Steps       []string `json:"steps"`
-}
-
-// handleRecoveryInstructions returns instructions for password recovery.
-// This is a public endpoint that provides information without exposing secrets.
-func (s *Server) handleRecoveryInstructions(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-	if s.recovery == nil {
-		writeErr(
-			w,
-			r,
-			apierr.New(
-				apierr.Unavailable,
-				"Password recovery is not configured",
-				i18n.FromRequest(r).T("errors.service.notAvailableHint"),
-			),
-		)
-		return
-	}
-	trigger := s.recovery.TriggerPath()
-	token := recoveryTokenPath(s.recovery)
-	expiry := recovery.DefaultTTL.String()
-	apierr.WriteJSON(w, r, logger, http.StatusOK, RecoveryInstructionsResponse{
-		TriggerFile: trigger,
-		TokenFile:   token,
-		ExpiryTime:  expiry,
-		Steps: []string{
-			"1. SSH into the server",
-			"2. Create the trigger file: touch " + trigger,
-			"3. Reload this page, then read the token: cat " + token,
-			"4. Enter the token here with your new password",
-			"5. The token expires after " + expiry + " and works once",
-			"6. Two-factor sign-in and passkeys are removed; enrol them again after signing in",
-		},
-	})
 }

@@ -33,7 +33,12 @@ afterEach(() => {
 
 function renderWizard(): void {
   render(
-    <SetupWizard onComplete={vi.fn()} onLogin={onLogin} username="admin" setupTokenFile="/f" />,
+    <SetupWizard
+      onComplete={vi.fn()}
+      onLogin={onLogin}
+      username="admin"
+      setupCodeStep={{ file: '/f', command: 'sudo cat /f', shell: 'posix' }}
+    />,
   );
 }
 

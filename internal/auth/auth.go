@@ -172,6 +172,22 @@ func GenerateJWTSecret() string {
 // success on the UserStore; failure records a login failure. Wave 3
 // (#85).
 func (m *Manager) VerifyPasswordOnly(ctx context.Context, username, password string) error {
+	return m.verifyPassword(ctx, username, password, true)
+}
+
+// VerifyStepUpPassword re-checks a signed-in user's password before an action
+// that changes the host (foundation pkg/stepup). A wrong password counts
+// toward that user's lock exactly as a failed sign-in does; a right one does
+// not clear the count, because a step-up is not a completed sign-in and
+// clearing it would let step-ups forgive concurrent wrong guesses at the
+// sign-in page.
+func (m *Manager) VerifyStepUpPassword(ctx context.Context, username, password string) error {
+	return m.verifyPassword(ctx, username, password, false)
+}
+
+// verifyPassword is the password check behind sign-in and step-up.
+// recordSuccess clears the user's failure count on a match.
+func (m *Manager) verifyPassword(ctx context.Context, username, password string, recordSuccess bool) error {
 	m.mu.RLock()
 	storedUsername := m.username
 	storedPasswordHash := m.passwordHash
@@ -179,7 +195,7 @@ func (m *Manager) VerifyPasswordOnly(ctx context.Context, username, password str
 	m.mu.RUnlock()
 
 	if userStore != nil {
-		return m.verifyPasswordOnlyWithStore(ctx, userStore, username, password)
+		return m.verifyPasswordWithStore(ctx, userStore, username, password, recordSuccess)
 	}
 
 	usernameMatch := subtle.ConstantTimeCompare(
@@ -192,11 +208,11 @@ func (m *Manager) VerifyPasswordOnly(ctx context.Context, username, password str
 	return nil
 }
 
-// verifyPasswordOnlyWithStore is the UserStore-backed branch of
-// VerifyPasswordOnly. Kept separate so the function-length limits stay
+// verifyPasswordWithStore is the UserStore-backed branch of
+// verifyPassword. Kept separate so the function-length limits stay
 // happy and the in-memory branch remains a single straight line.
-func (m *Manager) verifyPasswordOnlyWithStore(
-	ctx context.Context, userStore UserStore, username, password string,
+func (m *Manager) verifyPasswordWithStore(
+	ctx context.Context, userStore UserStore, username, password string, recordSuccess bool,
 ) error {
 	locked, lockErr := userStore.IsLocked(ctx, username)
 	if lockErr == nil && locked {
@@ -212,6 +228,9 @@ func (m *Manager) verifyPasswordOnlyWithStore(
 	if verifyErr != nil || !matched {
 		_ = userStore.RecordLoginFailure(ctx, username)
 		return ErrInvalidCredentials
+	}
+	if !recordSuccess {
+		return nil
 	}
 	if successErr := userStore.RecordLoginSuccess(ctx, username); successErr != nil {
 		logging.GetLogger().WarnContext(ctx,

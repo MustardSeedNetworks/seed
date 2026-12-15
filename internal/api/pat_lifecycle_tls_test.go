@@ -31,7 +31,7 @@ func TestPersonalAccessTokenSurvivesTheMiddlewareChain(t *testing.T) {
 	s.stepLogin(t)
 	csrfToken := s.stepFetchCSRF(t)
 
-	pat := s.mintPAT(t, csrfToken)
+	pat := s.mintPAT(t, csrfToken, "operator")
 
 	t.Run("a read authenticates", func(t *testing.T) {
 		status, body := s.doWithBearer(t, http.MethodGet, "/api/v1/settings", nil, pat)
@@ -92,11 +92,11 @@ func (s *tlsSession) startProTrial(t *testing.T) {
 	s.server.SetLicenseManagerForTest(mgr)
 }
 
-// mintPAT mints an operator-scoped token through the API the operator uses.
-func (s *tlsSession) mintPAT(t *testing.T, csrfToken string) string {
+// mintPAT mints a token capped at scope through the API the operator uses.
+func (s *tlsSession) mintPAT(t *testing.T, csrfToken, scope string) string {
 	t.Helper()
 	status, body := s.do(t, http.MethodPost, "/api/v1/tokens",
-		map[string]string{"name": "pat-lifecycle", "scope": "operator"}, csrfToken)
+		map[string]string{"name": "pat-" + scope, "scope": scope}, csrfToken)
 	if status != http.StatusCreated {
 		t.Fatalf("POST /tokens = %d, want 201: %s", status, body)
 	}

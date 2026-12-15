@@ -6,7 +6,8 @@
   "setupToken": {
     "label": "Código de configuración",
     "placeholder": "XXXXX-XXXXX-XXXXX-XXXXX",
-    "help": "Seed escribió un código de configuración de un solo uso en {{path}} en el equipo donde se ejecuta. Cópielo desde allí (por ejemplo con sudo cat) para demostrar que controla ese equipo. Caduca a los 15 minutos; recargue esta página para obtener uno nuevo."
+    "help": "Pegue el código que imprime el comando. Caduca a los 15 minutos; recargue esta página para obtener uno nuevo.",
+    "why": "Solo quien puede actuar como administrador en el equipo de Seed puede configurarlo, así que el código de configuración de un solo uso nunca sale de ese equipo."
   },
   "username": {
     "label": "Usuario administrador",

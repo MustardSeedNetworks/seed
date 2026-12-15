@@ -6,7 +6,8 @@
   "setupToken": {
     "label": "Setup code",
     "placeholder": "XXXXX-XXXXX-XXXXX-XXXXX",
-    "help": "Seed wrote a one-time setup code to {{path}} on the machine it runs on. Copy it from there (for example with sudo cat) to prove you control that machine. It expires after 15 minutes; reload this page for a new one."
+    "help": "Paste the code the command prints. It expires after 15 minutes; reload this page for a new one.",
+    "why": "Only someone who can act as an administrator on the Seed host can claim Seed, so the one-time setup code never leaves that computer."
   },
   "username": {
     "label": "Admin username",

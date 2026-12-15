@@ -214,11 +214,11 @@
     "company": "Mustard Seed Networks",
     "contact": "Contacto",
     "copyright": "© {{year}} {{company}}. Todos los derechos reservados.",
+    "website": "Sitio web",
     "legal": "Legal",
     "license": "Licencia",
     "privacy": "Privacidad",
-    "tos": "Términos de servicio",
-    "website": "Sitio web"
+    "tos": "Términos de servicio"
   },
   "errorBoundary": {
     "title": "Algo salió mal",
@@ -289,11 +289,14 @@
   "recovery": {
     "backToLogin": "Volver a iniciar sesión",
     "confirmPasswordLabel": "Confirmar contraseña",
+    "forgotPassword": "¿Olvidó la contraseña?",
     "instructions": {
       "title": "Restablezca su contraseña"
     },
     "newPasswordLabel": "Nueva contraseña",
     "passwordRequirement": "Al menos {{min}} caracteres; una frase de contraseña larga funciona mejor",
+    "reload": "Volver a cargar",
+    "requestSubtitle": "Seed restablece una contraseña olvidada desde su equipo: ejecute allí el comando de abajo y vuelva a cargar esta página para introducir el token de recuperación.",
     "securityNote": "Por seguridad, debe usar un código de recuperación de un solo uso.",
     "submit": "Restablecer contraseña",
     "submitting": "Restableciendo…",
@@ -301,8 +304,10 @@
     "timeRemaining": "Tiempo restante: {{value}}",
     "title": "Recuperación de cuenta",
     "tokenLabel": "Token de recuperación",
-    "tokenLocation": "Léalo en el equipo de Seed desde",
-    "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX"
+    "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX",
+    "tokenWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que el token de recuperación nunca sale de ese equipo. Copie el token que imprime el comando.",
+    "triggerWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que la recuperación empieza allí. Cree el archivo de activación y vuelva a cargar esta página.",
+    "tokenLocation": "Léalo en el equipo de Seed desde"
   },
   "common": {
     "cancel": "Cancelar",
@@ -425,5 +430,39 @@
     "retry": "Reintentar",
     "jobFailed": "El trabajo falló.",
     "jobFailedHint": "Vuelva a ejecutarlo. Si falla de nuevo, el registro del servicio contiene la causa."
+  },
+  "hostStep": {
+    "shell": {
+      "posix": "Ejecute esto en una terminal del equipo de Seed:",
+      "powershellAdmin": "Ejecute esto en PowerShell como administrador en el equipo de Seed:"
+    },
+    "copy": "Copiar",
+    "copied": "Copiado"
+  },
+  "trustCertificate": {
+    "downloadCrt": "Descargar certificado (.crt)",
+    "downloadMacos": "Descargar para macOS",
+    "signInLink": "¿El navegador advierte que esta conexión no es privada? Confíe en el certificado de Seed",
+    "stepsLinux": "Linux: importe seed.crt como autoridad de confianza en la configuración de certificados de su navegador y recargue esta página.",
+    "stepsMacos": "macOS: abra el perfil descargado, apruébelo en Ajustes del Sistema > Privacidad y seguridad > Perfiles y recargue esta página.",
+    "stepsWindows": "Windows: abra seed.crt, elija Instalar certificado > Equipo local > Entidades de certificación raíz de confianza y recargue esta página.",
+    "title": "Confiar en este certificado",
+    "what": "Instale el certificado de Seed en el equipo desde el que navega, para que el navegador deje de advertir que la conexión no es privada."
+  },
+  "stepUp": {
+    "confirm": "Confirmar",
+    "passwordLabel": "Su contraseña",
+    "title": "Confirme con su contraseña",
+    "why": "Esto cambia la configuración de red de este equipo. Introduzca la contraseña con la que inicia sesión en Seed para continuar."
+  },
+  "restartSeed": {
+    "adminOnly": "Solo un administrador puede reiniciar Seed.",
+    "button": "Reiniciar Seed",
+    "confirm": "Reiniciar",
+    "confirmTitle": "¿Reiniciar Seed?",
+    "restarting": "Reiniciando…",
+    "title": "Reiniciar Seed",
+    "warning": "Los análisis, capturas y pruebas en curso se detienen. Su sesión sigue abierta y esta página se recarga cuando Seed vuelva.",
+    "what": "Reinicie el servicio de Seed en este equipo, por ejemplo tras cambiar un ajuste que se aplica al iniciar. Seed le pide su contraseña primero."
   }
 }

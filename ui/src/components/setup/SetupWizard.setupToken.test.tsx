@@ -2,9 +2,11 @@
  * SetupWizard.setupToken.test.tsx — the operator proves host access.
  *
  * The daemon never sends the setup token over HTTP; it writes it to a file on
- * its host. The wizard must say where that file is, refuse to submit without
- * the token, and send exactly what the operator pasted.
+ * its host. The wizard must show the exact command that reads it and where to
+ * run it, refuse to submit without the token, and send exactly what the
+ * operator pasted.
  */
+import type { HostStep } from '@mustardseednetworks/auth-ui/hoststep';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +14,11 @@ import i18n from '../../i18n';
 import { SetupWizard } from './SetupWizard';
 
 const PASSWORD = 'Correct-Horse-9!';
-const TOKEN_FILE = '/var/lib/seed/setup/setup-code';
+const STEP: HostStep = {
+  file: '/var/lib/seed/setup/setup-code',
+  command: 'sudo -u seed cat /var/lib/seed/setup/setup-code',
+  shell: 'posix',
+};
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -30,13 +36,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderWizard(): void {
+function renderWizard(step: HostStep = STEP): void {
   render(
     <SetupWizard
       onComplete={vi.fn()}
       onLogin={vi.fn(async () => ({ status: 'ok' }) as const)}
       username="admin"
-      setupTokenFile={TOKEN_FILE}
+      setupCodeStep={step}
     />,
   );
 }
@@ -48,10 +54,37 @@ function setupCompleteBodies(): unknown[] {
 }
 
 describe('SetupWizard — setup token', () => {
-  it('names the host file the token is in', () => {
+  it('shows the exact host command, where to run it and why', () => {
     renderWizard();
 
-    expect(screen.getByText(new RegExp(TOKEN_FILE.replaceAll('.', '\\.')))).toBeInTheDocument();
+    expect(screen.getByTestId('setup-code-step-command')).toHaveTextContent(STEP.command);
+    expect(screen.getByTestId('setup-code-step-shell')).toHaveTextContent(
+      'Run this in a terminal on the Seed host:',
+    );
+    expect(screen.getByTestId('setup-code-step')).toHaveTextContent(
+      'Only someone who can act as an administrator on the Seed host can claim Seed',
+    );
+  });
+
+  it('says PowerShell as administrator for a Windows host', () => {
+    renderWizard({
+      file: 'C:\\ProgramData\\Seed\\setup\\setup-code',
+      command: "Get-Content -LiteralPath 'C:\\ProgramData\\Seed\\setup\\setup-code'",
+      shell: 'powershell-admin',
+    });
+
+    expect(screen.getByTestId('setup-code-step-shell')).toHaveTextContent(
+      'Run this in PowerShell as administrator on the Seed host:',
+    );
+  });
+
+  it('copies the command without submitting the form', async () => {
+    const user = userEvent.setup();
+    renderWizard();
+
+    await user.click(screen.getByTestId('setup-code-step-copy'));
+
+    expect(setupCompleteBodies()).toHaveLength(0);
   });
 
   it('does not submit without the token', async () => {

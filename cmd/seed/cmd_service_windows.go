@@ -47,6 +47,7 @@ type seedProgram struct {
 	state      *cliState
 	configPath string
 	certDir    string
+	dirs       *paths.Paths
 	lock       *instance.Lock
 	config     *config.Config
 	server     *api.Server
@@ -95,6 +96,7 @@ func (p *seedProgram) Start(_ service.Service) error {
 		return err
 	}
 	anchorServicePaths(cfg, sp)
+	p.dirs = sp
 	p.config = cfg
 	p.stopChan = make(chan struct{})
 	p.stoppedCh = make(chan struct{})
@@ -114,11 +116,29 @@ func (p *seedProgram) Stop(_ service.Service) error {
 	}
 }
 
-// run executes the main service logic.
+// run executes the main service logic. Windows cannot replace a running
+// process image, so an administrator's restart runs Seed again inside the
+// service with a freshly read config: the service stays RUNNING. Only a stop
+// request or a failure ends the loop. The instance lock is held throughout.
 func (p *seedProgram) run() {
 	defer close(p.stoppedCh)
 	defer func() { _ = p.lock.Release() }()
 
+	for p.runOnce() {
+		logging.GetLogger().Info("Restarting Seed inside the service", "event", "service.restarting")
+		cfg, err := loadAndConfigureConfigForService(p.configPath, securedir.Options{})
+		if err != nil {
+			logging.GetLogger().Error("Restart refused: the config could not be read", "error", err)
+			return
+		}
+		anchorServicePaths(cfg, p.dirs)
+		p.config = cfg
+	}
+}
+
+// runOnce runs Seed until the service is stopped, the server fails or an
+// administrator asks for a restart, and reports whether it was a restart.
+func (p *seedProgram) runOnce() bool {
 	configPath := p.configPath
 	cfg := p.config
 	logPath := setupLoggingForService(cfg)
@@ -128,7 +148,7 @@ func (p *seedProgram) run() {
 	proxies, err := ratelimit.ParseTrustedProxies(p.state.trustedProxies)
 	if err != nil {
 		logging.GetLogger().Error("Invalid --trusted-proxies", "error", err)
-		return
+		return false
 	}
 	if proxies.Len() > 0 {
 		logging.GetLogger().Info("Trusted proxies configured", "count", proxies.Len())
@@ -153,7 +173,7 @@ func (p *seedProgram) run() {
 	})
 	if err != nil {
 		logging.GetLogger().Error("Failed to build the server", "error", err)
-		return
+		return false
 	}
 	p.server = server
 	server.SetBoundPortObserver(func(port int) {
@@ -167,7 +187,7 @@ func (p *seedProgram) run() {
 	if p.components != nil {
 		if err = p.components.Start(ctx); err != nil {
 			logging.GetLogger().Error("Failed to start components", "error", err)
-			return
+			return false
 		}
 		logging.GetLogger().Info("All components started successfully")
 	}
@@ -179,28 +199,33 @@ func (p *seedProgram) run() {
 		serverErrors <- p.server.Start()
 	}()
 
-	// Wait for stop signal or server error
+	// Wait for a stop request, a restart request or a server error.
+	restart := false
 	select {
 	case err = <-serverErrors:
 		if err != nil {
 			logging.GetLogger().Error("Server error", "error", err)
 		}
+		logging.GetLogger().Info("Seed service stopped")
+		return false
 	case <-p.stopChan:
 		logging.GetLogger().Info("Service stop requested, shutting down...")
-
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), serviceStopTimeout)
-		defer cancel()
-
-		// The service carried its own copy of the shutdown sequence, with the
-		// same wrong order runServerWithShutdown had (#2748). One seam now.
-		var stopComponents func() error
-		if p.components != nil {
-			stopComponents = p.components.Stop
-		}
-		stopServing(shutdownCtx, p.server, stopComponents)
+	case <-server.RestartRequested():
+		restart = true
 	}
 
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), serviceStopTimeout)
+	defer cancel()
+	// The service carried its own copy of the shutdown sequence, with the
+	// same wrong order runServerWithShutdown had (#2748). One seam now.
+	var stopComponents func() error
+	if p.components != nil {
+		stopComponents = p.components.Stop
+	}
+	stopServing(shutdownCtx, p.server, stopComponents)
+
 	logging.GetLogger().Info("Seed service stopped")
+	return restart
 }
 
 // setupLoggingForService configures logging for Windows service mode.

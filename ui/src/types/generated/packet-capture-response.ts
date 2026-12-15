@@ -13,6 +13,8 @@ export interface Result {
   bytes: number;
   durationMs: number;
   stopReason: 'duration' | 'size' | 'stopped';
+  interruptions: number;
+  interruptedMs: number;
   summary: Summary;
 }
 export interface Summary {

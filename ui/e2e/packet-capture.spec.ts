@@ -73,6 +73,8 @@ test.describe('Packet capture card', () => {
 
     const result = page.getByTestId('packet-capture-result');
     await expect(result).toHaveAttribute('data-stop-reason', 'stopped', { timeout: 15000 });
+    // lo never drops, so the capture's link watch must not report an outage (#4131).
+    await expect(page.getByTestId('packet-capture-interrupted')).toHaveCount(0);
     await expect(page.getByTestId('packet-capture-protocols')).toContainText('TCP');
     await expect(page.getByTestId('packet-capture-talkers')).toContainText('127.0.0.1');
     await expect(page.getByTestId('packet-capture-empty')).toHaveCount(0);

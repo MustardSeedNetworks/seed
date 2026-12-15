@@ -146,10 +146,12 @@ printf '%s\n' "$*" >> "${GH_LOG}"
 args="$*"
 case "${args}" in
   *'releases/latest'*)
-    printf '%s\n' 'v0.1.0'
-    ;;
-  *'/compare/'*)
-    printf '%s\n' '{"ahead":2,"newest":"2026-10-16T00:00:00Z"}'
+    # The step asks gh's jq for the latest release's age in seconds.
+    if [ "${GH_RELEASE_AGE:-90000}" = "none" ]; then
+      printf '%s\n' '{"message":"Not Found","status":"404"}'
+      exit 1
+    fi
+    printf '%s\n' "${GH_RELEASE_AGE:-90000}"
     ;;
   *'pr list'*)
     printf '%s\n' '42'
@@ -252,6 +254,29 @@ count_jumps() {
   local flag="$1" file="$2"
   grep -c -- "-F ${flag}" "${file}" || true
 }
+
+# Cadence: at most one automatic release a day. A release 1h old holds the
+# PR without looking it up; one past the 20h floor, or no release yet, arms.
+run_case "recent release holds the release PR" 0 \
+  GH_RELEASE_AGE=3600 \
+  GH_CHECKS_JSON='[{"name":"CI Complete","bucket":"pass"}]'
+if grep -q 'pr list' "${CASE_LOG}" || [ "$(count_jumps jump=true "${CASE_LOG}")" -ne 0 ]; then
+  fail "a release 1h old still armed the release PR"
+elif ! grep -q 'Holding: the latest release is 3600s old' "${CASE_OUT}"; then
+  fail "a held release PR did not say why"
+else
+  ok "a release 1h old holds the release PR"
+fi
+for age in 72000 none; do
+  run_case "release age ${age} arms" 0 \
+    GH_RELEASE_AGE="${age}" \
+    GH_CHECKS_JSON='[{"name":"CI Complete","bucket":"pass"}]'
+  if [ "$(count_jumps jump=true "${CASE_LOG}")" -ne 1 ]; then
+    fail "release age ${age} did not enqueue the release PR"
+  else
+    ok "release age ${age} enqueued the release PR"
+  fi
+done
 
 # Required checks that have reported are green, but CI Complete does not
 # exist yet. The run must stay green and must not call the enqueue API.

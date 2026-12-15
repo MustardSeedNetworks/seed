@@ -62,6 +62,8 @@ func authChainRoutes() []goldenRoute {
 		// inspect is a safe read — both behind the global auth chain.
 		{name: "jobs-create-post", method: http.MethodPost, path: "/api/v1/jobs"},
 		{name: "jobs-get", method: http.MethodGet, path: "/api/v1/jobs/some-id"},
+		// Prometheus export (PAT scrape target): unauthenticated → the auth boundary.
+		{name: "metrics-get", method: http.MethodGet, path: "/api/v1/metrics"},
 	}
 }
 

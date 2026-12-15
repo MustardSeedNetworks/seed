@@ -19,6 +19,7 @@ import { Tooltip } from '../../shared/Tooltip';
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
 import { responseToApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { HostStep } from '@mustardseednetworks/auth-ui/hoststep';
 import { Activity, Copy, Eye, EyeOff, Lock, Zap } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
@@ -52,8 +53,8 @@ interface SetupWizardProps {
   suggestedPassword?: string;
   /** The configured admin name, offered as the default. */
   username?: string;
-  /** Host file holding the setup token; reading it proves the operator controls the host */
-  setupTokenFile?: string;
+  /** How an administrator on the host reads the setup code; doing so proves control of the host */
+  setupCodeStep?: HostStep;
 }
 
 /**
@@ -70,7 +71,7 @@ export function SetupWizard({
   onLogin,
   suggestedPassword,
   username: defaultUsername = 'admin',
-  setupTokenFile,
+  setupCodeStep,
 }: SetupWizardProps): React.JSX.Element {
   const { t } = useTranslation('setup');
   const { t: tCommon } = useTranslation('common');
@@ -216,7 +217,7 @@ export function SetupWizard({
           <SetupTokenField
             registration={register('setupToken')}
             error={errors.setupToken?.message}
-            tokenFile={setupTokenFile}
+            {...(setupCodeStep ? { step: setupCodeStep } : {})}
           />
 
           <div className={spacing.margin.bottom.content}>
