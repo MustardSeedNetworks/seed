@@ -48,7 +48,7 @@ const RAIL_PAGES = [
  * by its own spec.
  */
 const NOT_CRAWLED =
-  /\b(start|run|stop|cancel|scan|discover|capture|test|trace|ping|probe|poll|save|apply|add|create|new|import|upload|export|download|delete|remove|clear|reset|restart|revoke|mint|acknowledge|ack|resolve|dismiss|mute|snooze|schedule|send|sign out|log ?out|enable|disable|retry|refresh|backup|restore|install|claim|approve|deny)\b/i;
+  /\b(start|run|stop|cancel|scan|discover|capture|test|trace|ping|probe|poll|save|apply|add|create|new|import|upload|export|download|delete|remove|clear|reset|restart|revoke|mint|acknowledge|ack|resolve|dismiss|mute|snooze|schedule|send|sign out|log ?out|enable|disable|retry|refresh|backup|restore|install|claim|approve|deny|set ?up|enrol|enroll|register|passkey|password|rotate|change)\b/i;
 
 /**
  * The page header's help button opens a drawer whose body loads on demand, a
@@ -136,22 +136,37 @@ async function closeOverlays(page: Page) {
   await expect(open, 'a dialog Escape does not close').toHaveCount(0);
 }
 
-/** Click each kind of control in the page body once and check the page survives it. */
-async function crawlPage(page: Page, path: string) {
+/**
+ * Open the page and wait until its controls stop appearing: cards load after
+ * the header, so a count taken at once misses most of the page.
+ */
+async function openSettled(page: Page, path: string) {
   await page.goto(path);
   await expect(page.getByTestId('page-header-title')).toBeVisible();
+  const controls = page.locator('#main-content').locator(CONTROLS);
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const count = await controls.count();
+        const settled = count === last;
+        last = count;
+        return settled;
+      },
+      { message: `controls on ${path} settle`, intervals: [500], timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
+/** Click each kind of control in the page body once and check the page survives it. */
+async function crawlPage(page: Page, path: string) {
+  await openSettled(page, path);
   await expectPageAlive(page, `${path} load`);
-  const body = page.locator('#main-content');
+  const controls = page.locator('#main-content').locator(CONTROLS);
   const pressed = new Set<string>();
-  // Counted on every pass: cards load after the header, and a click can add
-  // controls (an editor, an expanded row).
-  for (let index = 0; index < (await body.locator(CONTROLS).count()); index++) {
-    if (new URL(page.url()).pathname !== path) {
-      await page.goto(path);
-      await expect(page.getByTestId('page-header-title')).toBeVisible();
-    }
-    const control = body.locator(CONTROLS).nth(index);
-    if ((await control.count()) === 0) break;
+  // Counted on every pass: a click can add controls (an editor, an expanded row).
+  for (let index = 0; index < (await controls.count()); index++) {
+    const control = controls.nth(index);
     const kind = await controlKind(control);
     if (kind === null) continue;
     if (
@@ -167,9 +182,18 @@ async function crawlPage(page: Page, path: string) {
     const href = await control.getAttribute('href', { timeout: 2000 });
     if (href && /^(https?|mailto|tel):/.test(href)) continue;
     pressed.add(kind);
-    await control.click({ timeout: 10_000 });
+    // A drawer whose body loads on demand (help, settings) can mount after the
+    // previous pass closed what was open and land over this control. Then it
+    // is closed and the click made again; any other refusal still fails.
+    await control.click({ timeout: 3000 }).catch(async (error: unknown) => {
+      if ((await page.getByRole('dialog').filter({ visible: true }).count()) === 0) throw error;
+      await closeOverlays(page);
+      await control.click({ timeout: 10_000 });
+    });
     await expectPageAlive(page, `${path} after "${kind}"`);
     await closeOverlays(page);
+    // A link took the page elsewhere: come back before counting again.
+    if (new URL(page.url()).pathname !== path) await openSettled(page, path);
   }
   expect(pressed.size, `controls pressed on ${path}`).toBeGreaterThan(0);
 }
