@@ -218,13 +218,9 @@ jobs:
             }
         run: |
           set -euo pipefail
-          # `.[0] | select(...)` looked right and failed on the common case:
-          # with no open release PR, `.[0]` is null and `.labels` on null is a
-          # jq error, which under `set -e` would redden release-please on
-          # every quiet tick. Filter the array, then take the first.
           # Cadence (owner 2026-12-15): at most one automatic release a day.
-          # Every two PRs still cut 42 to 104 releases per product repo in the
-          # 30 days to 2026-12-15 (seed 72), each a full release.yml build.
+          # Releasing every two merged PRs cut 42 to 104 releases per product
+          # repo in the 30 days to 2026-12-15 (seed 72), each a full release.yml build.
           # Arm only when the latest release is at least 20 hours old;
           # until then the release PR keeps accumulating. 20 rather than 24 so
           # the daily schedule tick is not held by a release that went out a
@@ -240,6 +236,10 @@ jobs:
             echo "Holding: the latest release is ${age}s old (minimum ${min_age}s); not arming."
             exit 0
           fi
+          # `.[0] | select(...)` looked right and failed on the common case:
+          # with no open release PR, `.[0]` is null and `.labels` on null is a
+          # jq error, which under `set -e` would redden release-please on
+          # every quiet tick. Filter the array, then take the first.
           pr="$(gh pr list --repo "${GITHUB_REPOSITORY}" --head release-please--branches--main --state open \
                   --json number,labels,isCrossRepository \
                   --jq '[.[] | select(.isCrossRepository | not) | select((.labels | map(.name) | index("release: hold")) | not) | .number] | first // empty')"
