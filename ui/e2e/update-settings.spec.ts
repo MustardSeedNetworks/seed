@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { sidebarSettingsButton, skipSetupWizard } from './helpers/auth';
 
 /**
- * The opt-in in-place update (S-U1, ADR-0036).
+ * The opt-in in-place update (S-U1, ADR-0037).
  *
  * The toggle round trip runs against the E2E daemon: turning checking on only
  * saves update.json, and the daemon's checker reads it at its next round, six

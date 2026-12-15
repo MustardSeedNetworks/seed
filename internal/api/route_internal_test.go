@@ -117,7 +117,8 @@ func TestRegistrarRefusalsUseSeedEnvelope(t *testing.T) {
 
 // TestPreSessionRoutesAreUnauthenticated pins the /api routes that run before
 // the caller holds a session — sign-in and its second factor, refresh,
-// first-run setup, recovery and the OAuth handshake (#478, #2391). Every other
+// first-run setup, recovery, the OAuth handshake (#478, #2391) and the
+// certificate download (D-SEED-125). Every other
 // /api route declares Auth.
 func TestPreSessionRoutesAreUnauthenticated(t *testing.T) {
 	t.Parallel()
@@ -136,10 +137,12 @@ func TestPreSessionRoutesAreUnauthenticated(t *testing.T) {
 		APIVersionPrefix + "/setup/complete",
 		APIVersionPrefix + "/recovery/status",
 		APIVersionPrefix + "/recovery/complete",
-		APIVersionPrefix + "/recovery/instructions",
 		APIVersionPrefix + "/sso/providers",
 		APIVersionPrefix + "/sso/login",
 		APIVersionPrefix + "/sso/callback",
+		// The public certificate, offered on the sign-in page so a browser can
+		// trust Seed before anyone signs in (D-SEED-125).
+		APIVersionPrefix + "/certificate",
 	}
 	var got []string
 	for _, p := range s.routes.Policies() {

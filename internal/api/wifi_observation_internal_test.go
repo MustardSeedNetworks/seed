@@ -29,6 +29,28 @@ func TestWiFiObservationResponse(t *testing.T) {
 			},
 		},
 		{
+			"link readings, with SNR derived from the noise floor",
+			wifi.Observation{Status: wifi.StatusAssociated, Info: &wifi.Info{
+				SSID: "lab", Channel: 36, Frequency: 5180, Signal: -60,
+				NoiseDBm: new(-92), ChannelWidthMHz: new(80), TxRateMbps: new(866.7),
+			}},
+			map[string]any{
+				"interface":       "en0",
+				"wireless":        true,
+				"status":          "associated",
+				"connected":       true,
+				"ssid":            "lab",
+				"channel":         float64(36),
+				"frequency":       float64(5180),
+				"signal":          float64(-60),
+				"band":            "5GHz",
+				"noiseDbm":        float64(-92),
+				"snrDb":           float64(32),
+				"channelWidthMhz": float64(80),
+				"txRateMbps":      866.7,
+			},
+		},
+		{
 			"withheld omits any connection claim",
 			wifi.Observation{
 				Status:      wifi.StatusDetailsWithheld,

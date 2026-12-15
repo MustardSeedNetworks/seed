@@ -1,7 +1,7 @@
 /**
  * useUpdate
  *
- * The opt-in in-place update (S-U1, ADR-0036). One query backs both the
+ * The opt-in in-place update (S-U1, ADR-0037). One query backs both the
  * settings section and the update-available notice, so turning checking off in
  * Settings hides the notice at once. Every change answers with the whole state,
  * which replaces the cached copy rather than refetching it.

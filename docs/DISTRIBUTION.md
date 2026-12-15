@@ -136,7 +136,7 @@ that never reaches the internet works exactly like one that does — see
 
 Seed does not check for updates and never contacts a release source until an
 operator turns it on. An air-gapped install that leaves it off makes no update
-request at all. The design is [ADR-0036](architecture/decisions/0036-in-place-update.md).
+request at all. The design is [ADR-0037](architecture/decisions/0037-in-place-update.md).
 
 Two settings, in **Settings → About** (every role sees them; only an admin
 changes them) or on the command line as root or Administrator:

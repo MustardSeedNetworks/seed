@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Installs a Seed update (ADR-0036). Runs as root because it replaces the
+  Installs a Seed update (ADR-0037). Runs as root because it replaces the
   installed package. It starts when the web UI's Install button writes
   update-request.json, and daily at 03:00 for automatic install. It decides
   from /usr/local/seed/data alone and exits before any network call unless an

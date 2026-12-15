@@ -1,5 +1,5 @@
 /**
- * The update-available notice (S-U1, ADR-0036). It shows only while checking
+ * The update-available notice (S-U1, ADR-0037). It shows only while checking
  * for updates is on and the last check found a newer release, so an install
  * that never opted in never sees it. Every role sees the version and the
  * release notes; only an admin gets Install, as the API enforces. Install asks

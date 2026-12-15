@@ -1,4 +1,4 @@
-# 0036 — In-place update: opt-in, a root-owned trigger, and a run lock
+# 0037 — In-place update: opt-in, a root-owned trigger, and a run lock
 
 Status: Accepted
 Date: 2026-12-14

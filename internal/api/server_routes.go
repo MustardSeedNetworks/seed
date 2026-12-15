@@ -30,6 +30,12 @@ func (s *Server) setupRoutes() {
 		// The route-policy manifest (ADR-0002): a deployment and audit
 		// surface like /__version, naming no secret.
 		{Path: "/__capabilities", Handler: s.routes.ServeManifest, Methods: get},
+		// Public like /__version: the certificate is what the TLS handshake
+		// already sends, and the warning it clears comes before sign-in.
+		{
+			Path: APIVersionPrefix + "/certificate", Handler: s.handleCertificateDownload,
+			Methods: get, Limiter: limitEndpoint,
+		},
 	})
 	s.setupCoreRoutes()
 	s.setupAPITokenRoutes()
@@ -236,6 +242,16 @@ func (s *Server) setupCoreRoutes() {
 			MaxBodyBytes: authBody,
 		},
 		{
+			// Re-enter the password before a host action (stepup.go). Behind
+			// Auth and CSRF: it confirms a session that already exists.
+			Path:         APIVersionPrefix + "/auth/step-up",
+			Handler:      s.handleStepUp,
+			Methods:      post,
+			MaxBodyBytes: authBody,
+			Auth:         true,
+			CSRF:         true,
+		},
+		{
 			// Not behind the auth wrapper: an expired access cookie must not
 			// stop logout from revoking the refresh token. The handler revokes
 			// only tokens it validates.
@@ -370,9 +386,19 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			Path:    APIVersionPrefix + "/network/mtu",
-			Handler: s.handleSetMTU,
+			Handler: s.requireStepUp(s.handleSetMTU),
 			Methods: post,
 			Scope:   op,
+			Auth:    true,
+			CSRF:    true,
+		},
+		{
+			// Restarting ends Seed's run; the step-up and admin scope keep it to
+			// an administrator at the keyboard (ADR 0036).
+			Path:    APIVersionPrefix + "/service/restart",
+			Handler: s.requireStepUp(s.handleServiceRestart),
+			Methods: post,
+			Scope:   roles.Admin,
 			Auth:    true,
 			CSRF:    true,
 		},
@@ -503,11 +529,6 @@ func (s *Server) setupCoreRoutes() {
 			Path:    APIVersionPrefix + "/recovery/complete",
 			Handler: s.handleRecoveryComplete,
 			Methods: post,
-		},
-		{
-			Path:    APIVersionPrefix + "/recovery/instructions",
-			Handler: s.handleRecoveryInstructions,
-			Methods: get,
 		},
 		{Path: APIVersionPrefix + "/sso/providers", Handler: s.handleSSOProviders, Methods: get},
 		{Path: APIVersionPrefix + "/sso/login", Handler: s.handleSSOLogin, Methods: get},

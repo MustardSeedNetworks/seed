@@ -191,7 +191,7 @@ pkgbuild \
     "$BUILD_DIR/seed-trust.pkg"
 
 # The optional automatic-updates choice is payload-free too; its postinstall
-# turns updates on only when no choice is saved yet (ADR-0036).
+# turns updates on only when no choice is saved yet (ADR-0037).
 mkdir -p "$BUILD_DIR/autoupdate-scripts"
 cp "$SCRIPT_DIR/autoupdate-scripts/postinstall" "$BUILD_DIR/autoupdate-scripts/"
 chmod 755 "$BUILD_DIR/autoupdate-scripts/postinstall"

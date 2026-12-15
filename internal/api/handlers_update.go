@@ -1,6 +1,6 @@
 package api
 
-// In-place update endpoints (S-U1, ADR-0036, foundation pkg/update):
+// In-place update endpoints (S-U1, ADR-0037, foundation pkg/update):
 //
 //   GET  /api/v1/update           the opt-in, the last check, the last attempt
 //   PUT  /api/v1/update/settings  turn checking and automatic install on or off
@@ -163,7 +163,7 @@ func (s *Server) updateRoutes() []route.Route {
 		},
 		{
 			Path:    updatePath + "/install",
-			Handler: s.handleUpdateInstall,
+			Handler: s.requireStepUp(s.handleUpdateInstall),
 			Methods: []string{http.MethodPost},
 			Scope:   admin,
 			Limiter: limitEndpoint,
@@ -403,7 +403,7 @@ const (
 	runFree
 )
 
-// runKind classifies a job kind for the run lock (ADR-0036). runHolds is
+// runKind classifies a job kind for the run lock (ADR-0037). runHolds is
 // for the kinds an update must not interrupt: every one-shot measurement,
 // capture and scan, whose result a binary swap halfway through would cut short
 // or mix across two builds, and the jobs that change a device, which must not

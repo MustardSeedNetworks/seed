@@ -36,7 +36,11 @@ async function submit(user: ReturnType<typeof userEvent.setup>, onLogin = vi.fn(
       onComplete={vi.fn()}
       onLogin={onLogin}
       username="admin"
-      setupTokenFile="/var/lib/seed/setup-code"
+      setupCodeStep={{
+        file: '/var/lib/seed/setup-code',
+        command: 'sudo cat /var/lib/seed/setup-code',
+        shell: 'posix',
+      }}
     />,
   );
   await user.type(screen.getByLabelText('Setup code*'), 'wrong-token');

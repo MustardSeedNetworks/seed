@@ -266,7 +266,7 @@ nfpms:
       postremove: ./deploy/nfpm/postremove.sh
     deb:
       scripts:
-        # The install-time update question (ADR-0036).
+        # The install-time update question (ADR-0037).
         templates: ./deploy/nfpm/debconf-templates
         config: ./deploy/nfpm/debconf-config.sh
     rpm:

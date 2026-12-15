@@ -4237,6 +4237,20 @@ components:
                 - avgRtt
                 - jitter
             type: object
+        HostStep:
+            additionalProperties: false
+            properties:
+                command:
+                    type: string
+                file:
+                    type: string
+                shell:
+                    type: string
+            required:
+                - file
+                - command
+                - shell
+            type: object
         IPAMScope:
             additionalProperties: false
             properties:
@@ -7935,34 +7949,17 @@ components:
                 - success
                 - message
             type: object
-        RecoveryInstructionsResponse:
-            additionalProperties: false
-            properties:
-                expiryTime:
-                    type: string
-                steps:
-                    items:
-                        type: string
-                    type: array
-                tokenFile:
-                    type: string
-                triggerFile:
-                    type: string
-            required:
-                - triggerFile
-                - tokenFile
-                - expiryTime
-                - steps
-            type: object
         RecoveryStatusResponse:
             additionalProperties: false
             properties:
                 active:
                     type: boolean
-                instructions:
-                    type: string
                 remainingTime:
                     type: integer
+                tokenStep:
+                    $ref: '#/components/schemas/HostStep'
+                triggerStep:
+                    $ref: '#/components/schemas/HostStep'
             required:
                 - active
             type: object
@@ -9505,8 +9502,8 @@ components:
             properties:
                 needsSetup:
                     type: boolean
-                setupTokenFile:
-                    type: string
+                setupCodeStep:
+                    $ref: '#/components/schemas/HostStep'
                 suggestedPassword:
                     type: string
                 username:
@@ -12263,9 +12260,17 @@ components:
         WiFiResponse:
             additionalProperties: false
             properties:
+                band:
+                    enum:
+                        - 2.4GHz
+                        - 5GHz
+                        - 6GHz
+                    type: string
                 bssid:
                     type: string
                 channel:
+                    type: integer
+                channelWidthMhz:
                     type: integer
                 connected:
                     type: boolean
@@ -12273,13 +12278,19 @@ components:
                     type: integer
                 interface:
                     type: string
+                noiseDbm:
+                    type: integer
                 reason:
                     type: string
                 remediation:
                     type: string
+                rxRateMbps:
+                    type: number
                 security:
                     type: string
                 signal:
+                    type: integer
+                snrDb:
                     type: integer
                 ssid:
                     type: string
@@ -12289,6 +12300,8 @@ components:
                         - detailsWithheld
                         - notAssociated
                     type: string
+                txRateMbps:
+                    type: number
                 wireless:
                     type: boolean
             required:
@@ -13001,6 +13014,43 @@ paths:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
             security: []
+    /api/v1/auth/step-up:
+        post:
+            operationId: postApiV1AuthStepUp
+            responses:
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid CSRF token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 1024 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
     /api/v1/auth/totp/disable:
         post:
             operationId: postApiV1AuthTotpDisable
@@ -13489,6 +13539,29 @@ paths:
               required: true
               schema:
                 type: string
+    /api/v1/certificate:
+        get:
+            operationId: getApiV1Certificate
+            responses:
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Rate limit exceeded for this route class.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security: []
     /api/v1/config/backup:
         post:
             description: Requires an operator-scoped token.
@@ -17735,29 +17808,6 @@ paths:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
             security: []
-    /api/v1/recovery/instructions:
-        get:
-            operationId: getApiV1RecoveryInstructions
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/RecoveryInstructionsResponse'
-                    description: How to recover access on this install.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-            security: []
     /api/v1/recovery/status:
         get:
             operationId: getApiV1RecoveryStatus
@@ -17767,7 +17817,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/RecoveryStatusResponse'
-                    description: Whether password recovery is available.
+                    description: |
+                        Whether a recovery token is outstanding. `triggerStep` is the exact command, for the daemon's host, that creates the trigger file asking for a token; while one is outstanding, `tokenStep` prints it. Each step is `{file, command, shell}`, where `shell` is `posix` (a terminal) or `powershell-admin`.
                 "405":
                     content:
                         application/json:
@@ -19824,6 +19875,44 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
+    /api/v1/service/restart:
+        post:
+            description: Requires an admin-scoped token.
+            operationId: postApiV1ServiceRestart
+            responses:
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Admin scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
     /api/v1/settings:
         get:
             operationId: getApiV1Settings
@@ -20179,7 +20268,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/SetupStatusResponse'
-                    description: Whether first-run setup is still required.
+                    description: |
+                        Whether first-run setup is still required. While it is, `setupCodeStep` is the exact command, for the daemon's host, that prints the one-time setup code, as `{file, command, shell}`; the code itself never crosses the network.
                 "405":
                     content:
                         application/json:

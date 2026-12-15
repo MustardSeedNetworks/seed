@@ -7,7 +7,12 @@ export {
   ApiError,
   api,
   beginSession,
+  type CertificateFormat,
   clearCSRFToken,
+  downloadCertificate,
   SessionExpiredError,
+  STEP_UP_HEADER,
+  type StepUpPrompt,
   setSessionExpiredCallback,
+  setStepUpPrompt,
 } from './client';

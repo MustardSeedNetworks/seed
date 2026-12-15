@@ -31,6 +31,12 @@ func initInstallCACmd(state *cliState) {
 system's trust store so browsers stop showing the "not secure" warning when
 visiting the seed UI over HTTPS.
 
+For a browser, the web UI is simpler: "Trust Seed's certificate" under the
+sign-in form, or Settings > General > Trust this certificate, downloads the
+certificate for the computer you browse from, with no sudo, and works for a
+remote browser. install-ca is for this host's own system store, which curl
+and other command-line clients on it read.
+
 The certificate seed generates on first start is a single-tier self-signed
 root: it is both the leaf served on the TLS handshake and its own issuer.
 Installing it as a trusted root tells the OS to accept it for SSL.

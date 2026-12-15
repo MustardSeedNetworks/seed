@@ -75,8 +75,9 @@ Out of scope:
 ## Hardening notes for operators
 
 - Use valid TLS certificates in production. Self-signed certs are
-  acceptable for isolated networks; `./seed install-ca` trusts the
-  generated cert system-wide for dev.
+  acceptable for isolated networks. Trust the generated certificate from
+  the browser's own computer with the web UI's Trust this certificate
+  download; `seed install-ca` trusts it in this host's system store.
 - Create an administrator password during protected first-run setup; no usable
   default credential is supplied.
 - Password strength checks run locally. Breach-corpus lookups are off by

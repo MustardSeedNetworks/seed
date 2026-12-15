@@ -1439,18 +1439,15 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/RecoveryCompleteResponse'
-  GET /api/v1/recovery/instructions:
-    responses:
-      "200":
-        description: How to recover access on this install.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RecoveryInstructionsResponse'
   GET /api/v1/recovery/status:
     responses:
       "200":
-        description: Whether password recovery is available.
+        description: >
+          Whether a recovery token is outstanding. `triggerStep` is the exact
+          command, for the daemon's host, that creates the trigger file asking
+          for a token; while one is outstanding, `tokenStep` prints it. Each
+          step is `{file, command, shell}`, where `shell` is `posix` (a
+          terminal) or `powershell-admin`.
         content:
           application/json:
             schema:
@@ -2115,7 +2112,11 @@ operations:
   GET /api/v1/setup/status:
     responses:
       "200":
-        description: Whether first-run setup is still required.
+        description: >
+          Whether first-run setup is still required. While it is,
+          `setupCodeStep` is the exact command, for the daemon's host, that
+          prints the one-time setup code, as `{file, command, shell}`; the
+          code itself never crosses the network.
         content:
           application/json:
             schema:

@@ -37,7 +37,7 @@ sleep 2
 
 # Kill an orphaned daemon. Match its whole command line: an update installs
 # this package from inside "/usr/local/seed/seed update", which a substring
-# match would kill along with it (ADR-0036).
+# match would kill along with it (ADR-0037).
 pkill -xf "/usr/local/seed/seed" 2>/dev/null || true
 sleep 1
 

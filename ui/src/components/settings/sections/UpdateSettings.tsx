@@ -1,7 +1,7 @@
 /**
  * UpdateSettings Component
  *
- * Purpose: the opt-in in-place update (S-U1, ADR-0036). Both settings start
+ * Purpose: the opt-in in-place update (S-U1, ADR-0037). Both settings start
  * off, and while they are off Seed makes no update request, so the section
  * says that first. Every role sees the state; only an admin can change it, as
  * the API enforces. Each toggle saves at once. Installing updates automatically

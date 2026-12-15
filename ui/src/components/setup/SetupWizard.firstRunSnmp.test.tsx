@@ -27,7 +27,11 @@ function renderWizard(overrides: { onComplete?: () => void } = {}) {
       onComplete={onComplete}
       onLogin={onLogin}
       username="admin"
-      setupTokenFile="/var/lib/seed/setup/setup-code"
+      setupCodeStep={{
+        file: '/var/lib/seed/setup/setup-code',
+        command: 'sudo cat /var/lib/seed/setup/setup-code',
+        shell: 'posix',
+      }}
     />,
   );
   return { onComplete, onLogin };

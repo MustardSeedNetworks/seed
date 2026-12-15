@@ -31,7 +31,7 @@ type BackgroundComponents struct {
 	WiFiCapture    *wificapture.Capture
 	Outbox         *outbox.Relay
 	// UpdateChecker looks for a newer release while the operator has turned
-	// checking on (ADR-0036). Built during server init, like Outbox.
+	// checking on (ADR-0037). Built during server init, like Outbox.
 	UpdateChecker *update.Checker
 
 	group *supervise.Group

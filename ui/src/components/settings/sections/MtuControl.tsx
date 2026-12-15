@@ -68,6 +68,7 @@ export function MtuControl(): React.ReactElement {
           aria-label={t('network.mtuControl.placeholder')}
           className="flex-1"
           disabled={loading}
+          data-testid="mtu-input"
         />
         <button
           type="button"
@@ -77,6 +78,7 @@ export function MtuControl(): React.ReactElement {
             });
           }}
           disabled={loading}
+          data-testid="mtu-apply"
           className={cn(
             button.size.md,
             'bg-brand-primary text-on-brand',

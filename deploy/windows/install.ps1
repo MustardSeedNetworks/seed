@@ -6,7 +6,7 @@
 # console form of a pre-checked box). -TrustCertificate:$false skips it, and
 # either value skips the question for an unattended install.
 #
-# Seed does not check for updates unless an operator turns it on (ADR-0036).
+# Seed does not check for updates unless an operator turns it on (ADR-0037).
 # -AutomaticUpdates turns on checking and automatic install, only when no
 # choice is saved yet; it is a switch, so the install never asks.
 
@@ -198,7 +198,7 @@ if ($LASTEXITCODE -ne 0) {
 
 # The update task does nothing until updates are turned on. Windows has no
 # file trigger, so it also takes the web UI's Install button, at its next run
-# (ADR-0036). Registering again replaces the task, so a reinstall keeps one.
+# (ADR-0037). Registering again replaces the task, so a reinstall keeps one.
 Write-Host "  Registering the update task..."
 $UpdateAction = New-ScheduledTaskAction -Execute $InstalledBinary `
     -Argument "update --scheduled --workdir `"$DataDir`"" -WorkingDirectory $DataDir

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-# The .deb asks whether to turn updates on (debconf-config.sh, ADR-0036).
+# The .deb asks whether to turn updates on (debconf-config.sh, ADR-0037).
 # Read the answer before anything prints: confmodule owns stdout until
 # db_stop. RPM has no debconf and passes a number, not "configure".
 automatic_updates=""
@@ -102,9 +102,10 @@ Commands:
   Status:     sudo systemctl status seed
   Stop:       sudo systemctl stop seed
 
-To let your browser open Seed without a security warning, trust its
-certificate on this machine (it is limited to Seed's own names):
-  sudo seed install-ca
+Browser warns the connection is not private? In the web UI use
+"Trust Seed's certificate" under the sign-in form (or Settings > General >
+Trust this certificate) on the computer you browse from, and install the
+download there.
 
 Seed does not check for updates unless you turn it on, in Settings or with:
   sudo seed update --check on --automatic on

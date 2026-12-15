@@ -1,5 +1,5 @@
 /**
- * The opt-in update (S-U1, ADR-0036): the notice shows only while checking is
+ * The opt-in update (S-U1, ADR-0037): the notice shows only while checking is
  * on and a newer release was found, only an admin gets Install, and the
  * settings toggles keep "automatic needs checking" in every request they send.
  */

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -13,8 +14,10 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/session"
 	"github.com/MustardSeedNetworks/foundation/pkg/update"
 
+	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
@@ -74,7 +77,8 @@ func newUpdateTestServer(t *testing.T, mirror *releaseMirror, settings update.Se
 func updateCall(t *testing.T, s *Server, method, path, user, body string) (*httptest.ResponseRecorder, UpdateResponse) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	s.routes.Handler().ServeHTTP(rec, fromNewPeer(authedRequest(t, s, method, updatePath+path, user, body)))
+	s.routes.Handler().
+		ServeHTTP(rec, fromNewPeer(steppedUp(t, s, authedRequest(t, s, method, updatePath+path, user, body), user)))
 	var resp UpdateResponse
 	if rec.Code < http.StatusBadRequest {
 		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
@@ -82,6 +86,22 @@ func updateCall(t *testing.T, s *Server, method, path, user, body string) (*http
 		}
 	}
 	return rec, resp
+}
+
+// steppedUp carries a fresh password step-up for req's session, as the UI
+// sends after the user re-enters their password (ADR-0036).
+func steppedUp(t *testing.T, s *Server, req *http.Request, user string) *http.Request {
+	t.Helper()
+	grant, _, err := s.stepUps.GrantVerified(req.Context(), session.Claims{
+		Username:  user,
+		SessionID: auth.GetSessionIDFromRequest(req),
+		Kind:      session.KindBrowser,
+	}, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatalf("grant a step-up: %v", err)
+	}
+	req.Header.Set(stepUpHeader, grant)
+	return req
 }
 
 // fromNewPeer gives req a client address no other request in the test used,
@@ -465,5 +485,25 @@ func TestRunLockClaimCreatesTheFile(t *testing.T) {
 	newRunLock(dir).claim()
 	if _, err := os.Stat(filepath.Join(dir, update.RunLockName)); err != nil {
 		t.Fatalf("claim left no lock file: %v", err)
+	}
+}
+
+// Installing replaces Seed's binary, a host action: a session alone is not
+// enough without a fresh password step-up (ADR-0036).
+func TestUpdateInstallNeedsAStepUp(t *testing.T) {
+	t.Parallel()
+
+	mirror := newReleaseMirror(t, "v0.301.0", false)
+	s := newUpdateTestServer(t, mirror, update.Settings{Check: true})
+	updateCall(t, s, http.MethodPost, "/check", "admin", "")
+
+	rec := httptest.NewRecorder()
+	s.routes.Handler().ServeHTTP(rec,
+		fromNewPeer(authedRequest(t, s, http.MethodPost, updatePath+"/install", "admin", "")))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("install without a step-up: %d, want 403 (%s)", rec.Code, rec.Body.String())
+	}
+	if pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
+		t.Fatalf("a refused install left a request (%v)", err)
 	}
 }
