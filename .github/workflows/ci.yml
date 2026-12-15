@@ -951,9 +951,9 @@ jobs:
       # contract and Go package reachability. scripts/shared-check.sh reads
       # this pin to run the same copy locally.
       - name: Shared repo checks
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@dc3b40c7d252be5a3b02479b9c4629c6fa9774fc # .github#371, untagged
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@651ee0a11ed904bdc2771e33776eb3ceacfcdab9 # .github#388, untagged
         with:
-          checks: banned-vocabulary component-variants tsconfig-flags package-reachability
+          checks: banned-vocabulary component-variants playwright-pin tsconfig-flags package-reachability
 
       # Separate from the vocabulary gate above on purpose: that matcher folds
       # case, which is why the articled product name cannot live in its term
