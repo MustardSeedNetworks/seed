@@ -430,16 +430,6 @@ body:
     "methods": [
       "GET"
     ],
-    "path": "/api/v1/recovery/instructions",
-    "rateLimited": false
-  },
-  {
-    "auth": false,
-    "csrf": false,
-    "maxBodyBytes": 262144,
-    "methods": [
-      "GET"
-    ],
     "path": "/api/v1/sso/providers",
     "rateLimited": false
   },

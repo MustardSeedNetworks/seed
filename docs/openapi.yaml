@@ -4237,6 +4237,20 @@ components:
                 - avgRtt
                 - jitter
             type: object
+        HostStep:
+            additionalProperties: false
+            properties:
+                command:
+                    type: string
+                file:
+                    type: string
+                shell:
+                    type: string
+            required:
+                - file
+                - command
+                - shell
+            type: object
         IPAMScope:
             additionalProperties: false
             properties:
@@ -7935,34 +7949,17 @@ components:
                 - success
                 - message
             type: object
-        RecoveryInstructionsResponse:
-            additionalProperties: false
-            properties:
-                expiryTime:
-                    type: string
-                steps:
-                    items:
-                        type: string
-                    type: array
-                tokenFile:
-                    type: string
-                triggerFile:
-                    type: string
-            required:
-                - triggerFile
-                - tokenFile
-                - expiryTime
-                - steps
-            type: object
         RecoveryStatusResponse:
             additionalProperties: false
             properties:
                 active:
                     type: boolean
-                instructions:
-                    type: string
                 remainingTime:
                     type: integer
+                tokenStep:
+                    $ref: '#/components/schemas/HostStep'
+                triggerStep:
+                    $ref: '#/components/schemas/HostStep'
             required:
                 - active
             type: object
@@ -9505,8 +9502,8 @@ components:
             properties:
                 needsSetup:
                     type: boolean
-                setupTokenFile:
-                    type: string
+                setupCodeStep:
+                    $ref: '#/components/schemas/HostStep'
                 suggestedPassword:
                     type: string
                 username:
@@ -17640,29 +17637,6 @@ paths:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
             security: []
-    /api/v1/recovery/instructions:
-        get:
-            operationId: getApiV1RecoveryInstructions
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/RecoveryInstructionsResponse'
-                    description: How to recover access on this install.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-            security: []
     /api/v1/recovery/status:
         get:
             operationId: getApiV1RecoveryStatus
@@ -17672,7 +17646,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/RecoveryStatusResponse'
-                    description: Whether password recovery is available.
+                    description: |
+                        Whether a recovery token is outstanding. `triggerStep` is the exact command, for the daemon's host, that creates the trigger file asking for a token; while one is outstanding, `tokenStep` prints it. Each step is `{file, command, shell}`, where `shell` is `posix` (a terminal) or `powershell-admin`.
                 "405":
                     content:
                         application/json:
@@ -20084,7 +20059,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/SetupStatusResponse'
-                    description: Whether first-run setup is still required.
+                    description: |
+                        Whether first-run setup is still required. While it is, `setupCodeStep` is the exact command, for the daemon's host, that prints the one-time setup code, as `{file, command, shell}`; the code itself never crosses the network.
                 "405":
                     content:
                         application/json:

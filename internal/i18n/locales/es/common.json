@@ -289,11 +289,14 @@
   "recovery": {
     "backToLogin": "Volver a iniciar sesión",
     "confirmPasswordLabel": "Confirmar contraseña",
+    "forgotPassword": "¿Olvidó la contraseña?",
     "instructions": {
       "title": "Restablezca su contraseña"
     },
     "newPasswordLabel": "Nueva contraseña",
     "passwordRequirement": "Al menos {{min}} caracteres; una frase de contraseña larga funciona mejor",
+    "reload": "Volver a cargar",
+    "requestSubtitle": "Seed restablece una contraseña olvidada desde su equipo: ejecute allí el comando de abajo y vuelva a cargar esta página para introducir el token de recuperación.",
     "securityNote": "Por seguridad, debe usar un código de recuperación de un solo uso.",
     "submit": "Restablecer contraseña",
     "submitting": "Restableciendo…",
@@ -301,8 +304,9 @@
     "timeRemaining": "Tiempo restante: {{value}}",
     "title": "Recuperación de cuenta",
     "tokenLabel": "Token de recuperación",
-    "tokenLocation": "Léalo en el equipo de Seed desde",
-    "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX"
+    "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX",
+    "tokenWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que el token de recuperación nunca sale de ese equipo. Copie el token que imprime el comando.",
+    "triggerWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que la recuperación empieza allí. Cree el archivo de activación y vuelva a cargar esta página."
   },
   "common": {
     "cancel": "Cancelar",
@@ -425,5 +429,13 @@
     "retry": "Reintentar",
     "jobFailed": "El trabajo falló.",
     "jobFailedHint": "Vuelva a ejecutarlo. Si falla de nuevo, el registro del servicio contiene la causa."
+  },
+  "hostStep": {
+    "shell": {
+      "posix": "Ejecute esto en una terminal del equipo de Seed:",
+      "powershellAdmin": "Ejecute esto en PowerShell como administrador en el equipo de Seed:"
+    },
+    "copy": "Copiar",
+    "copied": "Copiado"
   }
 }

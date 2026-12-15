@@ -3,6 +3,26 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/setup-status-response.schema.json",
   "$ref": "#/$defs/SetupStatusResponse",
   "$defs": {
+    "HostStep": {
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "shell": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "file",
+        "command",
+        "shell"
+      ]
+    },
     "SetupStatusResponse": {
       "properties": {
         "needsSetup": {
@@ -14,8 +34,8 @@
         "username": {
           "type": "string"
         },
-        "setupTokenFile": {
-          "type": "string"
+        "setupCodeStep": {
+          "$ref": "#/$defs/HostStep"
         }
       },
       "additionalProperties": false,

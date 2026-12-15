@@ -7,8 +7,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 )
@@ -50,6 +53,17 @@ func newRecoveryServer(t *testing.T) *api.Server {
 	return server
 }
 
+// canonicalDir resolves symlinks the way recovery does (macOS's /var is a
+// link to /private/var), so a test can compare the paths status reports.
+func canonicalDir(t *testing.T, dir string) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
 func TestRecoveryUnavailableWithoutItsDirectory(t *testing.T) {
 	server := newRecoveryServer(t)
 	if recoveryStatus(t, server).Active {
@@ -57,14 +71,6 @@ func TestRecoveryUnavailableWithoutItsDirectory(t *testing.T) {
 	}
 	if w := postRecovery(t, server, "x", recoveryPassword); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("complete = %d, want 503", w.Code)
-	}
-	w := httptest.NewRecorder()
-	server.HandleRecoveryInstructions(
-		w,
-		httptest.NewRequest(http.MethodGet, "/api/v1/recovery/instructions", http.NoBody),
-	)
-	if w.Code != http.StatusServiceUnavailable {
-		t.Errorf("instructions = %d, want 503", w.Code)
 	}
 }
 
@@ -79,9 +85,15 @@ func TestRecoveryStatusFollowsTheTrigger(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "recover"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	resp := recoveryStatus(t, server)
-	if !resp.Active || resp.RemainingTime <= 0 || !strings.Contains(resp.Instructions, dir) {
-		t.Fatalf("status = %+v, want an active window naming %s", resp, dir)
+	w := httptest.NewRecorder()
+	server.HandleRecoveryStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/recovery/status", http.NoBody))
+	var resp api.RecoveryStatusResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Active || resp.RemainingTime <= 0 || resp.TokenStep == nil ||
+		filepath.Dir(resp.TokenStep.File) != canonicalDir(t, dir) {
+		t.Fatalf("status = %+v, want an active window naming a token in %s", resp, dir)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "recover")); !os.IsNotExist(err) {
 		t.Error("trigger file not consumed")
@@ -90,8 +102,58 @@ func TestRecoveryStatusFollowsTheTrigger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(resp.Instructions, strings.TrimSpace(string(token))) {
+	if strings.Contains(w.Body.String(), strings.TrimSpace(string(token))) {
 		t.Error("status returned the token")
+	}
+}
+
+// The recovery page shows the trigger step whenever recovery is available and
+// the token step only while a token is outstanding, each the exact foundation
+// command for its file.
+func TestRecoveryStatusHostSteps(t *testing.T) {
+	none := func(string) *securedir.HostStep { return nil }
+	trigger := func(dir string) *securedir.HostStep {
+		step := securedir.CreateStep(filepath.Join(dir, "recover"))
+		return &step
+	}
+	token := func(dir string) *securedir.HostStep {
+		step := securedir.ReadStep(filepath.Join(dir, "recovery-token"))
+		return &step
+	}
+	tests := []struct {
+		name        string
+		useRecovery bool
+		requested   bool
+		wantTrigger func(dir string) *securedir.HostStep
+		wantToken   func(dir string) *securedir.HostStep
+	}{
+		{"recovery unavailable", false, false, none, none},
+		{"no token requested", true, false, trigger, none},
+		{"token outstanding", true, true, trigger, token},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := newRecoveryServer(t)
+			var dir string
+			if tt.useRecovery {
+				dir = canonicalDir(t, api.UseRecovery(t, server))
+			}
+			if tt.requested {
+				if err := os.WriteFile(filepath.Join(dir, "recover"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			resp := recoveryStatus(t, server)
+			if resp.Active != tt.requested {
+				t.Errorf("active = %v, want %v", resp.Active, tt.requested)
+			}
+			if got, want := resp.TriggerStep, tt.wantTrigger(dir); !reflect.DeepEqual(got, want) {
+				t.Errorf("triggerStep = %+v, want %+v", got, want)
+			}
+			if got, want := resp.TokenStep, tt.wantToken(dir); !reflect.DeepEqual(got, want) {
+				t.Errorf("tokenStep = %+v, want %+v", got, want)
+			}
+		})
 	}
 }
 
@@ -121,25 +183,6 @@ func TestRecoveryTokenIsCheckedFirstAndWorksOnce(t *testing.T) {
 	}
 	if recoveryStatus(t, server).Active {
 		t.Error("window still open after a completed recovery")
-	}
-}
-
-func TestHandleRecoveryInstructionsNamesTheFiles(t *testing.T) {
-	server := newRecoveryServer(t)
-	dir := api.UseRecovery(t, server)
-	w := httptest.NewRecorder()
-	server.HandleRecoveryInstructions(
-		w,
-		httptest.NewRequest(http.MethodGet, "/api/v1/recovery/instructions", http.NoBody),
-	)
-	var resp api.RecoveryInstructionsResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatal(err)
-	}
-	if filepath.Base(resp.TriggerFile) != "recover" || filepath.Base(resp.TokenFile) != "recovery-token" ||
-		filepath.Dir(resp.TriggerFile) != filepath.Dir(resp.TokenFile) ||
-		filepath.Base(filepath.Dir(resp.TokenFile)) != filepath.Base(dir) {
-		t.Errorf("instructions = %+v", resp)
 	}
 }
 

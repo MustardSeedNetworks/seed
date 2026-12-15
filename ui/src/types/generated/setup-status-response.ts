@@ -9,5 +9,10 @@ export interface SetupStatusResponse {
   needsSetup: boolean;
   suggestedPassword?: string;
   username: string;
-  setupTokenFile?: string;
+  setupCodeStep?: HostStep;
+}
+export interface HostStep {
+  file: string;
+  command: string;
+  shell: string;
 }

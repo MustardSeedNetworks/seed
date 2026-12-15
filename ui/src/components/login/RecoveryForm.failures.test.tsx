@@ -1,6 +1,7 @@
 /**
  * RecoveryForm.failures.test.tsx — a refused recovery shows why and what next.
  */
+import type { HostStep } from '@mustardseednetworks/auth-ui/hoststep';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,13 @@ import i18n from '../../i18n';
 import { RecoveryForm } from './RecoveryForm';
 
 const PASSWORD = 'Correct-Horse-9!';
+
+/** A token is outstanding, so the page shows the reset form. */
+const TOKEN_STEP: HostStep = {
+  file: '/var/lib/seed/.recovery-token',
+  command: 'sudo cat /var/lib/seed/.recovery-token',
+  shell: 'posix',
+};
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
@@ -33,7 +41,13 @@ describe('RecoveryForm — refused recovery', () => {
   it('renders the message, hint and request id until the input changes', async () => {
     const user = userEvent.setup();
     const onRecoveryComplete = vi.fn();
-    render(<RecoveryForm onRecoveryComplete={onRecoveryComplete} onBackToLogin={() => {}} />);
+    render(
+      <RecoveryForm
+        onRecoveryComplete={onRecoveryComplete}
+        onBackToLogin={() => {}}
+        tokenStep={TOKEN_STEP}
+      />,
+    );
 
     const token = screen.getByLabelText(/token/i);
     await user.type(token, 'abc123');
