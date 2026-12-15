@@ -17,8 +17,8 @@ const __dirname = dirname(__filename);
  * playwright.config.ts. This collapses ~436 login attempts down to
  * exactly 1 — the per-IP login limiter
  * (internal/api/ratelimit.go: defaultMaxAttempts = 5 / 15 min) is no
- * longer a suite-wide cliff. auth.spec.ts and auth-complete.spec.ts
- * opt back into a clean unauthenticated context with
+ * longer a suite-wide cliff. auth-complete.spec.ts
+ * opts back into a clean unauthenticated context with
  * `test.use({ storageState: { cookies: [], origins: [] } })` so they
  * still exercise the real form.
  *
