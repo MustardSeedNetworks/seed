@@ -56,8 +56,8 @@ const (
 const dot3StatsPrefix = "1.3.6.1.2.1.10.7.2.1"
 
 // Counter32 columns under dot3StatsTable. The columns left out are the
-// index, the deprecated chipset OID, duplex status and rate control, none
-// of which is a counter.
+// index, the deprecated chipset OID and rate control, none of which is a
+// counter; duplex status is read into [Row].Duplex.
 const (
 	colDot3AlignmentErrors           = "2"
 	colDot3FCSErrors                 = "3"
@@ -72,7 +72,35 @@ const (
 	colDot3FrameTooLongs             = "13"
 	colDot3InternalMacReceiveErrors  = "16"
 	colDot3SymbolErrors              = "18"
+	colDot3DuplexStatus              = "19"
 )
+
+// Duplex is dot3StatsDuplexStatus (RFC 3635): the duplex mode the port runs,
+// whether negotiated or set by hand.
+type Duplex uint8
+
+// The dot3StatsDuplexStatus enumeration, and DuplexNotServed for a port the
+// agent gives no value for.
+const (
+	DuplexNotServed Duplex = 0
+	DuplexUnknown   Duplex = 1
+	DuplexHalf      Duplex = 2
+	DuplexFull      Duplex = 3
+)
+
+func (d Duplex) String() string {
+	switch d {
+	case DuplexUnknown:
+		return "unknown"
+	case DuplexHalf:
+		return "half"
+	case DuplexFull:
+		return "full"
+	case DuplexNotServed:
+		return "not served"
+	}
+	return "not served"
+}
 
 // The dot3StatsTable counters by MIB descriptor (RFC 3635 §4), the keys of
 // [Counters].EtherLike.
@@ -121,6 +149,7 @@ type Row struct {
 	IfOper     int
 	IfPhysAddr string
 	SpeedBps   uint64
+	Duplex     Duplex
 	Counters   Counters
 
 	rawIfSpeed    uint32
@@ -377,12 +406,25 @@ func applyIfXTableColumn(row *Row, col string, v any) {
 	}
 }
 
+// duplexValue reads dot3StatsDuplexStatus; a value outside the enumeration
+// reads as not served.
+func duplexValue(v any) Duplex {
+	n, ok := counterValue(v)
+	if !ok || n < uint64(DuplexUnknown) || n > uint64(DuplexFull) {
+		return DuplexNotServed
+	}
+	return Duplex(n)
+}
+
 // applyDot3StatsColumn records one dot3StatsTable counter on row. Columns
 // that are not counters are ignored, as is a counter whose value is not an
 // integer: a bad value must read as not served, never as zero.
 func applyDot3StatsColumn(row *Row, col string, v any) {
 	var name string
 	switch col {
+	case colDot3DuplexStatus:
+		row.Duplex = duplexValue(v)
+		return
 	case colDot3AlignmentErrors:
 		name = Dot3AlignmentErrors
 	case colDot3FCSErrors:

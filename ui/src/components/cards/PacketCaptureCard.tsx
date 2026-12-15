@@ -297,6 +297,15 @@ function CaptureSummary({ result }: { result: CaptureResult }): JSX.Element {
         </a>
       </div>
 
+      {result.interruptions > 0 ? (
+        <Alert tone="warning" size="sm" data-testid="packet-capture-interrupted">
+          {t('packetCapture.interrupted', {
+            count: result.interruptions,
+            seconds: Math.round(result.interruptedMs / MS_PER_SECOND),
+          })}
+        </Alert>
+      ) : null}
+
       {result.packets === 0 ? (
         <p className="caption text-text-muted" data-testid="packet-capture-empty">
           {t('packetCapture.empty')}

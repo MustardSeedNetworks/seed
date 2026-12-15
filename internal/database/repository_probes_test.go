@@ -3,10 +3,12 @@ package database_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/timeseries/scrape"
 )
 
 // TestReplaceProbesByKinds verifies the transactional replace-by-kind
@@ -68,4 +70,63 @@ func TestReplaceProbesByKindsClearsToEmpty(t *testing.T) {
 	count, err := repo.CountProbes(ctx, database.DefaultClientID, "ping")
 	require.NoError(t, err)
 	require.Equal(t, 0, count)
+}
+
+// ProbeStatuses pairs each enabled probe of the client with its newest result;
+// a probe that never ran comes back with a zero LastRun, and other clients'
+// probes and disabled probes are left out.
+func TestProbeStatuses(t *testing.T) {
+	db, cleanup := testDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	repo := db.Probes()
+
+	ran := &database.Probe{
+		Kind:            "dns",
+		DisplayName:     "Corp DNS",
+		Target:          "a.example",
+		IntervalSeconds: 60,
+		Enabled:         true,
+	}
+	never := &database.Probe{
+		Kind:            "ping",
+		DisplayName:     "Never",
+		Target:          "b.example",
+		IntervalSeconds: 60,
+		Enabled:         true,
+	}
+	off := &database.Probe{Kind: "ping", DisplayName: "Off", Target: "c.example", IntervalSeconds: 60, Enabled: false}
+	for _, p := range []*database.Probe{ran, never, off} {
+		require.NoError(t, repo.CreateProbe(ctx, p))
+	}
+	old := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	newest := old.Add(time.Minute)
+	require.NoError(t, repo.RecordResult(ctx, &database.ProbeResult{
+		ProbeID: ran.ID, ClientID: database.DefaultClientID, Kind: "dns", Timestamp: old, Success: false,
+	}))
+	require.NoError(t, repo.RecordResult(ctx, &database.ProbeResult{
+		ProbeID:   ran.ID,
+		ClientID:  database.DefaultClientID,
+		Kind:      "dns",
+		Timestamp: newest,
+		Success:   true,
+		LatencyMs: 7.5,
+	}))
+
+	got, err := repo.ProbeStatuses(ctx, database.DefaultClientID)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	byID := map[string]scrape.ProbeStatus{}
+	for _, s := range got {
+		byID[s.ProbeID] = s
+	}
+	require.Equal(t, scrape.ProbeStatus{
+		ProbeID: ran.ID, Kind: "dns", Name: "Corp DNS", LastRun: newest, Success: true, LatencyMs: 7.5,
+	}, byID[ran.ID])
+	require.True(t, byID[never.ID].LastRun.IsZero())
+	require.NotContains(t, byID, off.ID)
+
+	other, err := repo.ProbeStatuses(ctx, "another-client")
+	require.NoError(t, err)
+	require.Empty(t, other)
 }

@@ -408,5 +408,20 @@
   },
   "setup": {
     "claimFailed": "The admin account could not be created."
+  },
+  "certificate": {
+    "formatInvalid": "Choose which download you want.",
+    "formatInvalidHint": "Ask for format=macos (a profile for macOS) or format=crt (a certificate for Windows and Linux).",
+    "notTrustable": "This Seed serves a certificate it did not generate, so there is nothing for this download to trust.",
+    "notTrustableHint": "Trust the authority that issued that certificate instead; your browser already does if it is a public one.",
+    "readFailed": "Seed could not read the certificate it serves."
+  },
+  "stepUp": {
+    "browserOnly": "Only a signed-in browser session can change this computer's network settings.",
+    "browserOnlyHint": "Sign in to Seed in a browser and do this from there; an API token cannot.",
+    "passwordWrong": "That password is not correct.",
+    "passwordWrongHint": "Enter the password you sign in to Seed with. Repeated wrong passwords lock the account like failed sign-ins.",
+    "required": "Confirm with your password to change this computer's network settings.",
+    "requiredHint": "Enter your password when Seed asks, then try again."
   }
 }

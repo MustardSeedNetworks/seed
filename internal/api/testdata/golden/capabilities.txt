@@ -24,11 +24,31 @@ body:
   {
     "auth": false,
     "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/certificate",
+    "rateLimited": true
+  },
+  {
+    "auth": false,
+    "csrf": false,
     "maxBodyBytes": 1024,
     "methods": [
       "POST"
     ],
     "path": "/api/v1/auth/login",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/auth/step-up",
     "rateLimited": false
   },
   {
@@ -243,6 +263,17 @@ body:
   },
   {
     "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/service/restart",
+    "rateLimited": false,
+    "scope": "admin"
+  },
+  {
+    "auth": true,
     "csrf": false,
     "maxBodyBytes": 65536,
     "methods": [
@@ -421,16 +452,6 @@ body:
       "POST"
     ],
     "path": "/api/v1/recovery/complete",
-    "rateLimited": false
-  },
-  {
-    "auth": false,
-    "csrf": false,
-    "maxBodyBytes": 262144,
-    "methods": [
-      "GET"
-    ],
-    "path": "/api/v1/recovery/instructions",
     "rateLimited": false
   },
   {
@@ -1884,6 +1905,17 @@ body:
       "GET"
     ],
     "path": "/api/v1/topology/interfaces/history",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": false,
+    "feature": "rest_api",
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/metrics",
     "rateLimited": false
   },
   {

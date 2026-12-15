@@ -28,7 +28,11 @@ const meta: Meta<typeof SetupWizard> = {
   title: 'Setup/SetupWizard',
   component: SetupWizard,
   args: {
-    setupTokenFile: '/var/lib/seed/setup/setup-code',
+    setupCodeStep: {
+      file: '/var/lib/seed/setup/setup-code',
+      command: 'sudo -u seed cat /var/lib/seed/setup/setup-code',
+      shell: 'posix',
+    },
   },
   parameters: {
     layout: 'fullscreen',

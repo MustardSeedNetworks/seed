@@ -7,17 +7,18 @@
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
 import { responseToApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { HostStep } from '@mustardseednetworks/auth-ui/hoststep';
 import { Eye, EyeOff, KeyRound, Lock, Timer } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { describeThrown, LogComponents, logger } from '../../lib/logger';
 import { RecoveryCompleteSchema } from '../../schemas/auth';
 import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
 import { alert, button, cn, icon, layout, radius, spacing } from '../../styles/theme';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
+import { HostStepCommand } from '../ui/HostStepCommand';
 
 // API base URL - configurable via environment variable
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
@@ -32,15 +33,10 @@ export interface RecoveryFormProps {
   onBackToLogin: () => void;
   /** Remaining time in seconds */
   remainingTime?: number;
-  /** File path instructions */
-  tokenFilePath?: string;
-}
-
-interface RecoveryInstructions {
-  triggerFile: string;
-  tokenFile: string;
-  expiryTime: string;
-  steps: string[];
+  /** Creates the trigger file that asks the daemon for a token. */
+  triggerStep?: HostStep;
+  /** Prints the outstanding token; present only while one is. */
+  tokenStep?: HostStep;
 }
 
 interface RecoveryFormFields {
@@ -53,14 +49,14 @@ export function RecoveryForm({
   onRecoveryComplete,
   onBackToLogin,
   remainingTime: initialRemainingTime = 0,
-  tokenFilePath = '',
+  triggerStep,
+  tokenStep,
 }: RecoveryFormProps): React.ReactElement {
   const { t } = useTranslation('common');
   const { t: tErrors } = useTranslation('errors');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [remainingTime, setRemainingTime] = useState(initialRemainingTime);
-  const [instructions, setInstructions] = useState<RecoveryInstructions | null>(null);
 
   const {
     register,
@@ -78,23 +74,6 @@ export function RecoveryForm({
     watch('password'),
     watch('confirmPassword'),
   ]);
-
-  // Fetch recovery instructions on mount
-  useEffect(() => {
-    fetch(`${API_BASE}/api/v1/recovery/instructions`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) {
-          setInstructions(data);
-        }
-      })
-      .catch((err: unknown) => {
-        // Instructions are optional; the form works without them.
-        logger.warn(LogComponents.AUTH, 'Recovery instructions unavailable', {
-          error: describeThrown(err),
-        });
-      });
-  }, []);
 
   // Countdown timer for token expiry
   useEffect(() => {
@@ -157,7 +136,9 @@ export function RecoveryForm({
             <KeyRound className={icon.size['2xl']} />
           </div>
           <h1 className={cn('heading-1', spacing.margin.top.heading)}>{t('recovery.title')}</h1>
-          <p className={cn('body-small', spacing.margin.top.inline)}>{t('recovery.subtitle')}</p>
+          <p className={cn('body-small', spacing.margin.top.inline)}>
+            {tokenStep ? t('recovery.subtitle') : t('recovery.requestSubtitle')}
+          </p>
         </div>
 
         {/* Timer Warning */}
@@ -177,8 +158,9 @@ export function RecoveryForm({
           </div>
         ) : null}
 
-        {/* Instructions Panel */}
-        {instructions ? (
+        {/* The host step: read the token while one is outstanding, otherwise
+            create the trigger that asks for one. */}
+        {tokenStep || triggerStep ? (
           <div
             className={cn(
               'bg-surface-sunken',
@@ -190,190 +172,233 @@ export function RecoveryForm({
             <h2 className={cn('heading-4', spacing.margin.bottom.inline)}>
               {t('recovery.instructions.title')}
             </h2>
-            <ol className="body-small text-text-secondary stack-xs list-decimal list-inside">
-              {instructions.steps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-            {tokenFilePath ? (
-              <p className={cn('caption text-text-muted', spacing.margin.top.inline)}>
-                {t('recovery.tokenLocation')}: <code className="code">{tokenFilePath}</code>
-              </p>
+            {tokenStep ? (
+              <HostStepCommand
+                step={tokenStep}
+                reason={t('recovery.tokenWhy')}
+                testId="recovery-token-step"
+              />
+            ) : null}
+            {!tokenStep && triggerStep ? (
+              <HostStepCommand
+                step={triggerStep}
+                reason={t('recovery.triggerWhy')}
+                testId="recovery-trigger-step"
+              />
             ) : null}
           </div>
         ) : null}
 
+        {/* Without a token there is nothing to submit yet: the operator creates
+            the trigger on the host and reloads. */}
+        {tokenStep ? null : (
+          <div className="stack-sm">
+            <button
+              type="button"
+              data-testid="recovery-reload"
+              onClick={(): void => window.location.reload()}
+              className={cn(
+                'w-full',
+                button.size.md,
+                'bg-brand-primary text-on-brand',
+                radius.md,
+                'font-medium hover:bg-brand-accent',
+                'focus:outline-none focus:ring-2 focus:ring-brand-primary',
+                'focus:ring-offset-2 focus:ring-offset-surface-base',
+              )}
+            >
+              {t('recovery.reload')}
+            </button>
+            <button
+              type="button"
+              onClick={onBackToLogin}
+              className={cn(
+                'w-full',
+                button.size.sm,
+                'text-text-secondary hover:text-text-primary',
+                'focus:outline-none focus:underline',
+              )}
+            >
+              {t('recovery.backToLogin')}
+            </button>
+          </div>
+        )}
+
         {/* Recovery Form */}
-        <form
-          onSubmit={handleSubmit(onSubmit)}
-          className={cn(
-            'bg-surface-raised',
-            radius.md,
-            'border border-surface-border pad-lg stack-lg',
-          )}
-        >
-          {/* Token Input */}
-          <FormField
-            id="recovery-token"
-            label={t('recovery.tokenLabel')}
-            required
-            error={errors.token?.message}
-            size="lg"
-          >
-            {(control) => (
-              <div className="relative">
-                <KeyRound
-                  className={cn(
-                    icon.size.sm,
-                    'absolute left-3 top-1/2 -translate-y-1/2 text-text-muted',
-                  )}
-                />
-                <Input
-                  {...control}
-                  type="text"
-                  required={true}
-                  {...register('token')}
-                  className="pl-10 font-mono"
-                  placeholder={t('recovery.tokenPlaceholder')}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </div>
-            )}
-          </FormField>
-
-          {/* New Password Input */}
-          <FormField
-            id="recovery-password"
-            label={t('recovery.newPasswordLabel')}
-            required
-            size="lg"
-            {...(errors.password
-              ? { error: errors.password.message }
-              : { hint: t('recovery.passwordRequirement', { min: MIN_PASSWORD_LENGTH }) })}
-          >
-            {(control) => (
-              <div className="relative">
-                <Lock
-                  className={cn(
-                    icon.size.sm,
-                    'absolute left-3 top-1/2 -translate-y-1/2 text-text-muted',
-                  )}
-                />
-                <Input
-                  {...control}
-                  type={showPassword ? 'text' : 'password'}
-                  required={true}
-                  {...register('password')}
-                  className="pl-10 pr-10"
-                  placeholder="••••••••••••"
-                />
-                <button
-                  type="button"
-                  onClick={(): void => setShowPassword(!showPassword)}
-                  className={cn(
-                    'absolute right-3 top-1/2 -translate-y-1/2 text-text-muted',
-                    'hover:text-text-primary focus:outline-none',
-                  )}
-                  aria-label={showPassword ? t('buttons.hidePassword') : t('buttons.showPassword')}
-                >
-                  {showPassword ? (
-                    <EyeOff className={icon.size.sm} />
-                  ) : (
-                    <Eye className={icon.size.sm} />
-                  )}
-                </button>
-              </div>
-            )}
-          </FormField>
-
-          {/* Confirm Password Input */}
-          <FormField
-            id="recovery-confirm-password"
-            label={t('recovery.confirmPasswordLabel')}
-            required
-            error={errors.confirmPassword?.message}
-            size="lg"
-          >
-            {(control) => (
-              <div className="relative">
-                <Lock
-                  className={cn(
-                    icon.size.sm,
-                    'absolute left-3 top-1/2 -translate-y-1/2 text-text-muted',
-                  )}
-                />
-                <Input
-                  {...control}
-                  aria-invalid={crossFieldError ? true : control['aria-invalid']}
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  required={true}
-                  {...register('confirmPassword')}
-                  className="pl-10 pr-10"
-                  placeholder="••••••••••••"
-                />
-                <button
-                  type="button"
-                  onClick={(): void => setShowConfirmPassword(!showConfirmPassword)}
-                  className={cn(
-                    'absolute right-3 top-1/2 -translate-y-1/2 text-text-muted',
-                    'hover:text-text-primary focus:outline-none',
-                  )}
-                  aria-label={
-                    showConfirmPassword ? t('buttons.hidePassword') : t('buttons.showPassword')
-                  }
-                >
-                  {showConfirmPassword ? (
-                    <EyeOff className={icon.size.sm} />
-                  ) : (
-                    <Eye className={icon.size.sm} />
-                  )}
-                </button>
-              </div>
-            )}
-          </FormField>
-
-          {/* Cross-field error (passwords don't match) */}
-          {crossFieldError ? (
-            <div role="alert" className={cn(alert.base, alert.variant.error)}>
-              {crossFieldError.message}
-            </div>
-          ) : null}
-
-          <ApiActionError error={submitAction.error} data-testid="recovery-action-error" />
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isSubmitting}
+        {tokenStep ? (
+          <form
+            onSubmit={handleSubmit(onSubmit)}
             className={cn(
-              'w-full',
-              button.size.md,
-              'bg-brand-primary text-on-brand',
+              'bg-surface-raised',
               radius.md,
-              'font-medium hover:bg-brand-accent',
-              'focus:outline-none focus:ring-2 focus:ring-brand-primary',
-              'focus:ring-offset-2 focus:ring-offset-surface-base',
-              'disabled:control-disabled disabled:cursor-not-allowed',
+              'border border-surface-border pad-lg stack-lg',
             )}
           >
-            {isSubmitting ? t('recovery.submitting') : t('recovery.submit')}
-          </button>
+            {/* Token Input */}
+            <FormField
+              id="recovery-token"
+              label={t('recovery.tokenLabel')}
+              required
+              error={errors.token?.message}
+              size="lg"
+            >
+              {(control) => (
+                <div className="relative">
+                  <KeyRound
+                    className={cn(
+                      icon.size.sm,
+                      'absolute left-3 top-1/2 -translate-y-1/2 text-text-muted',
+                    )}
+                  />
+                  <Input
+                    {...control}
+                    type="text"
+                    required={true}
+                    {...register('token')}
+                    className="pl-10 font-mono"
+                    placeholder={t('recovery.tokenPlaceholder')}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </div>
+              )}
+            </FormField>
 
-          {/* Back to Login Link */}
-          <button
-            type="button"
-            onClick={onBackToLogin}
-            className={cn(
-              'w-full',
-              button.size.sm,
-              'text-text-secondary hover:text-text-primary',
-              'focus:outline-none focus:underline',
-            )}
-          >
-            {t('recovery.backToLogin')}
-          </button>
-        </form>
+            {/* New Password Input */}
+            <FormField
+              id="recovery-password"
+              label={t('recovery.newPasswordLabel')}
+              required
+              size="lg"
+              {...(errors.password
+                ? { error: errors.password.message }
+                : { hint: t('recovery.passwordRequirement', { min: MIN_PASSWORD_LENGTH }) })}
+            >
+              {(control) => (
+                <div className="relative">
+                  <Lock
+                    className={cn(
+                      icon.size.sm,
+                      'absolute left-3 top-1/2 -translate-y-1/2 text-text-muted',
+                    )}
+                  />
+                  <Input
+                    {...control}
+                    type={showPassword ? 'text' : 'password'}
+                    required={true}
+                    {...register('password')}
+                    className="pl-10 pr-10"
+                    placeholder="••••••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={(): void => setShowPassword(!showPassword)}
+                    className={cn(
+                      'absolute right-3 top-1/2 -translate-y-1/2 text-text-muted',
+                      'hover:text-text-primary focus:outline-none',
+                    )}
+                    aria-label={
+                      showPassword ? t('buttons.hidePassword') : t('buttons.showPassword')
+                    }
+                  >
+                    {showPassword ? (
+                      <EyeOff className={icon.size.sm} />
+                    ) : (
+                      <Eye className={icon.size.sm} />
+                    )}
+                  </button>
+                </div>
+              )}
+            </FormField>
+
+            {/* Confirm Password Input */}
+            <FormField
+              id="recovery-confirm-password"
+              label={t('recovery.confirmPasswordLabel')}
+              required
+              error={errors.confirmPassword?.message}
+              size="lg"
+            >
+              {(control) => (
+                <div className="relative">
+                  <Lock
+                    className={cn(
+                      icon.size.sm,
+                      'absolute left-3 top-1/2 -translate-y-1/2 text-text-muted',
+                    )}
+                  />
+                  <Input
+                    {...control}
+                    aria-invalid={crossFieldError ? true : control['aria-invalid']}
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    required={true}
+                    {...register('confirmPassword')}
+                    className="pl-10 pr-10"
+                    placeholder="••••••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={(): void => setShowConfirmPassword(!showConfirmPassword)}
+                    className={cn(
+                      'absolute right-3 top-1/2 -translate-y-1/2 text-text-muted',
+                      'hover:text-text-primary focus:outline-none',
+                    )}
+                    aria-label={
+                      showConfirmPassword ? t('buttons.hidePassword') : t('buttons.showPassword')
+                    }
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className={icon.size.sm} />
+                    ) : (
+                      <Eye className={icon.size.sm} />
+                    )}
+                  </button>
+                </div>
+              )}
+            </FormField>
+
+            {/* Cross-field error (passwords don't match) */}
+            {crossFieldError ? (
+              <div role="alert" className={cn(alert.base, alert.variant.error)}>
+                {crossFieldError.message}
+              </div>
+            ) : null}
+
+            <ApiActionError error={submitAction.error} data-testid="recovery-action-error" />
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className={cn(
+                'w-full',
+                button.size.md,
+                'bg-brand-primary text-on-brand',
+                radius.md,
+                'font-medium hover:bg-brand-accent',
+                'focus:outline-none focus:ring-2 focus:ring-brand-primary',
+                'focus:ring-offset-2 focus:ring-offset-surface-base',
+                'disabled:control-disabled disabled:cursor-not-allowed',
+              )}
+            >
+              {isSubmitting ? t('recovery.submitting') : t('recovery.submit')}
+            </button>
+
+            {/* Back to Login Link */}
+            <button
+              type="button"
+              onClick={onBackToLogin}
+              className={cn(
+                'w-full',
+                button.size.sm,
+                'text-text-secondary hover:text-text-primary',
+                'focus:outline-none focus:underline',
+              )}
+            >
+              {t('recovery.backToLogin')}
+            </button>
+          </form>
+        ) : null}
 
         {/* Security Note */}
         <p className={cn('caption text-text-muted text-center', spacing.margin.top.section)}>

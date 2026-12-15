@@ -74,8 +74,10 @@ import { InterfacesSettings } from './sections/InterfacesSettings';
 import { LinkSettings } from './sections/LinkSettings';
 import { PerformanceSettings } from './sections/PerformanceSettings';
 import { ProfilesSettings } from './sections/ProfilesSettings';
+import { RestartSeedSection } from './sections/RestartSeedSection';
 import { SsoSettings } from './sections/SsoSettings';
 import { ThresholdsSettings } from './sections/ThresholdsSettings';
+import { TrustCertificateSection } from './sections/TrustCertificateSection';
 import { UsersSettings } from './sections/UsersSettings';
 import { VulnerabilitySettings } from './sections/VulnerabilitySettings';
 import { WiFiSettings } from './sections/WiFiSettings';
@@ -430,6 +432,9 @@ export function SettingsDrawer({
             <ProfilesSettings onManage={onManageProfiles} />
 
             <ConfigBackupsSection />
+
+            <TrustCertificateSection />
+            <RestartSeedSection />
           </>
         );
       case 'network':

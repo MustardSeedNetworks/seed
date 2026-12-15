@@ -7,12 +7,13 @@ import { disableAnimations, TEST_CREDENTIALS } from './helpers/auth';
  * Global setup already claimed the shared daemon through the real setup code
  * (helpers/sign-in.ts reads the file the daemon names and posts it), so this
  * spec stands in for a fresh install with two routes: setup status says setup
- * is needed and names the code file, and setup completion answers the way the
+ * is needed and carries the host command that reads the code, and setup completion answers the way the
  * daemon does for a wrong code, a weak password and a good pair. The sign-in
  * that follows is the daemon's own.
  */
 
 const CODE_FILE = '/var/lib/seed/setup/setup-code';
+const CODE_COMMAND = `sudo -u seed cat ${CODE_FILE}`;
 const CODE = 'ABCDE-FGHJK-LMNPQ-RSTUV';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -21,7 +22,11 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
   await disableAnimations(page);
   await page.route(/\/api\/v1\/setup\/status$/, (route) =>
     route.fulfill({
-      json: { needsSetup: true, username: TEST_CREDENTIALS.username, setupTokenFile: CODE_FILE },
+      json: {
+        needsSetup: true,
+        username: TEST_CREDENTIALS.username,
+        setupCodeStep: { file: CODE_FILE, command: CODE_COMMAND, shell: 'posix' },
+      },
     }),
   );
   const posted: { password: string; setupToken: string }[] = [];
@@ -32,7 +37,8 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
       await route.fulfill({
         status: 403,
         json: {
-          error: 'Invalid setup code. Copy it from the file named on this page and try again.',
+          error:
+            'Invalid setup code. Run the command this page shows again and copy the code it prints.',
         },
       });
       return;
@@ -68,7 +74,10 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
   );
 
   await page.goto('/');
-  await expect(page.getByText(CODE_FILE)).toBeVisible();
+  // The exact command and where to run it, not just the path.
+  await expect(page.getByTestId('setup-code-step-command')).toHaveText(CODE_COMMAND);
+  await expect(page.getByTestId('setup-code-step-shell')).toContainText('in a terminal');
+  await expect(page.getByTestId('setup-code-step-copy')).toBeVisible();
 
   const submit = async (code: string, password: string): Promise<void> => {
     await page.getByTestId('setup-token').fill(code);

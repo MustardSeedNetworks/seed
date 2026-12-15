@@ -863,6 +863,8 @@
     },
     "download": "Download PCAP",
     "empty": "No packets matched. Check the filter, or capture for longer.",
+    "interrupted_one": "The link dropped once and was down for {{seconds}} s. Frames sent while it was down are not in the file.",
+    "interrupted_other": "The link dropped {{count}} times and was down for {{seconds}} s in all. Frames sent while it was down are not in the file.",
     "dnsQueries": "DNS queries",
     "tcpConnections": "TCP connection attempts",
     "httpRequests": "HTTP requests",

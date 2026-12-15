@@ -8,5 +8,11 @@
 export interface RecoveryStatusResponse {
   active: boolean;
   remainingTime?: number;
-  instructions?: string;
+  triggerStep?: HostStep;
+  tokenStep?: HostStep;
+}
+export interface HostStep {
+  file: string;
+  command: string;
+  shell: string;
 }

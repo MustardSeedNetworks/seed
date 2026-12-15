@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -593,6 +594,40 @@ func unexplainedDetections(want []expectedDetection, got []anomaly.Detection) []
 
 func (w expectedDetection) matches(d anomaly.Detection) bool {
 	return w.Def == d.DefKey && w.Subject == d.Subject.ID
+}
+
+// packBaselineCondition is a reading the pack's manifest declares it serves
+// from the first poll, with no fault injected: the recorded state of a
+// walk-backed device, such as a VMware host's nearly full datastores. Rule is
+// seed's anomaly rule ID (niac-go internal/scenario/baseline_conditions.go).
+type packBaselineCondition struct {
+	Rule         string `json:"rule"`
+	Device       string `json:"device"`
+	StorageIndex int    `json:"storageIndex"`
+	StorageDescr string `json:"storageDescr"`
+}
+
+// baselineDetections is what the baseline poll must detect: each condition
+// the manifest declares. A condition under a rule this suite cannot place on a
+// subject is a finding, since skipping it would leave the declaration unchecked.
+func baselineDetections(conditions []packBaselineCondition) ([]expectedDetection, []string) {
+	var (
+		want     []expectedDetection
+		findings []string
+	)
+	for _, c := range conditions {
+		if c.Rule != snmpanomaly.DefHighDisk {
+			findings = append(findings, fmt.Sprintf("baseline: NIAC declares %s on %s storage %d (%s), "+
+				"a rule this suite cannot check", c.Rule, c.Device, c.StorageIndex, c.StorageDescr))
+			continue
+		}
+		want = append(want, expectedDetection{
+			Def:     c.Rule,
+			Subject: c.Device + "/storage/" + strconv.Itoa(c.StorageIndex),
+			Fault:   "declares as its baseline (" + c.StorageDescr + ")",
+		})
+	}
+	return want, findings
 }
 
 // packFinding is a fault the pack itself authors on a polled device's

@@ -132,7 +132,6 @@ today; the registry makes it explicit per route.
 | `/api/v1/profiles/export` | `handleExportProfiles` | — | — | — |
 | `/api/v1/profiles/import` | `handleImportProfiles` | operator | — | — |
 | `/api/v1/recovery/complete` | `handleRecoveryComplete` | — | — | — |
-| `/api/v1/recovery/instructions` | `handleRecoveryInstructions` | — | — | — |
 | `/api/v1/recovery/status` | `handleRecoveryStatus` | — | — | — |
 | `/api/v1/path/path` | `handlePath` | — | path_analysis | — |
 | `/api/v1/path/traceroute` | `handleTraceroute` | — | path_analysis | yes |

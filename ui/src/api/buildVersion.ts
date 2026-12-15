@@ -34,3 +34,11 @@ export async function pingDaemon(signal: AbortSignal): Promise<void> {
     throw new Error(`status ${response.status}`);
   }
 }
+
+/**
+ * One no-store GET of /__version, the probe a restart waits on. The response
+ * is handed back whole: auth-ui reads its startedAt.
+ */
+export function probeVersion(signal: AbortSignal): Promise<Response> {
+  return fetch(`${API_BASE}${VERSION_PATH}`, { cache: 'no-store', signal });
+}

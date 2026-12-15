@@ -50,7 +50,8 @@ func observeCurrent(read func() (*corewlan.Network, error), h Helper) Observatio
 		}
 		current = &corewlan.Network{
 			SSID: viaHelper.SSID, BSSID: viaHelper.BSSID, RSSI: viaHelper.RSSI,
-			Channel: viaHelper.Channel, Band: corewlan.Band(viaHelper.Band),
+			Noise: viaHelper.Noise, Channel: viaHelper.Channel,
+			ChannelWidth: viaHelper.ChannelWidth, Band: corewlan.Band(viaHelper.Band),
 			Security: viaHelper.Security,
 		}
 	}
@@ -58,14 +59,25 @@ func observeCurrent(read func() (*corewlan.Network, error), h Helper) Observatio
 	return Observation{
 		Status: StatusAssociated,
 		Info: &Info{
-			SSID:      current.SSID,
-			BSSID:     current.BSSID,
-			Signal:    current.RSSI,
-			Channel:   current.Channel,
-			Frequency: channelToFrequencyInBand(current.Channel, int(current.Band)),
-			Security:  mapSecurityType(current.Security),
+			SSID:            current.SSID,
+			BSSID:           current.BSSID,
+			Signal:          current.RSSI,
+			Channel:         current.Channel,
+			Frequency:       channelToFrequencyInBand(current.Channel, int(current.Band)),
+			Security:        mapSecurityType(current.Security),
+			NoiseDBm:        reported(current.Noise),
+			ChannelWidthMHz: reported(current.ChannelWidth),
 		},
 	}
+}
+
+// reported treats CoreWLAN's 0 as "not reported": no noise floor or channel
+// width is ever really zero.
+func reported(v int) *int {
+	if v == 0 {
+		return nil
+	}
+	return &v
 }
 
 func observationFromError(err error) Observation {

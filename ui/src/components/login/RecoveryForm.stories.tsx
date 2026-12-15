@@ -16,6 +16,27 @@ export const Default: Story = {
     onRecoveryComplete: () => {},
     onBackToLogin: () => {},
     remainingTime: 600,
-    tokenFilePath: '/var/lib/seed/.recovery-token',
+    triggerStep: {
+      file: '/var/lib/seed/recovery/recover',
+      command: 'sudo -u seed touch /var/lib/seed/recovery/recover',
+      shell: 'posix',
+    },
+    tokenStep: {
+      file: '/var/lib/seed/recovery/recovery-token',
+      command: 'sudo -u seed cat /var/lib/seed/recovery/recovery-token',
+      shell: 'posix',
+    },
+  },
+};
+
+export const RequestToken: Story = {
+  args: {
+    onRecoveryComplete: () => {},
+    onBackToLogin: () => {},
+    triggerStep: {
+      file: 'C:\\ProgramData\\Seed\\recovery\\recover',
+      command: "New-Item -ItemType File -Path 'C:\\ProgramData\\Seed\\recovery\\recover'",
+      shell: 'powershell-admin',
+    },
   },
 };

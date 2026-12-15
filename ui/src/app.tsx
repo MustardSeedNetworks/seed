@@ -18,6 +18,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { setSessionExpiredCallback } from './api';
 import { useAppOrchestration } from './app/useAppOrchestration';
+import { StepUpDialog } from './components/auth/StepUpDialog';
 import { LicenseProvider } from './contexts/LicenseContext';
 import { RoleProvider } from './contexts/RoleContext';
 import { useAuth } from './hooks/useAuth';
@@ -49,7 +50,7 @@ function App(): JSX.Element {
   } = useAuth();
 
   // Setup wizard state (extracted to hook #889)
-  const { needsSetup, suggestedPassword, setupUsername, setupTokenFile, completeSetup } =
+  const { needsSetup, suggestedPassword, setupUsername, setupCodeStep, completeSetup } =
     useSetupState();
 
   // Handle session expiration via API client callback.
@@ -93,7 +94,7 @@ function App(): JSX.Element {
         onLogin={login}
         suggestedPassword={suggestedPassword}
         username={setupUsername}
-        setupTokenFile={setupTokenFile}
+        setupCodeStep={setupCodeStep}
       />
     );
   } else if (needsSetup === null) {
@@ -110,11 +111,14 @@ function App(): JSX.Element {
     );
   } else {
     content = (
-      <AppShell
-        orchestration={orchestration}
-        logout={() => void logout()}
-        logoutFailed={logoutFailed}
-      />
+      <>
+        <AppShell
+          orchestration={orchestration}
+          logout={() => void logout()}
+          logoutFailed={logoutFailed}
+        />
+        <StepUpDialog />
+      </>
     );
   }
 

@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.298.2](https://github.com/MustardSeedNetworks/seed/compare/v0.298.1...v0.298.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **anomaly:** judge net-snmp memory without buffers and page cache ([#4129](https://github.com/MustardSeedNetworks/seed/issues/4129)) ([49a7c89](https://github.com/MustardSeedNetworks/seed/commit/49a7c89f43325df84657dbf656c7e67f510afa1c))
+
+
+### Miscellaneous
+
+* **deps:** bump foundation to v0.49.0 and auth-ui to 0.7.0 ([#4167](https://github.com/MustardSeedNetworks/seed/issues/4167)) ([c2b6cc6](https://github.com/MustardSeedNetworks/seed/commit/c2b6cc68cf81b6dd91052ce0e029ee09d27ecc2e)), closes [#4162](https://github.com/MustardSeedNetworks/seed/issues/4162)
+
+## [0.298.1](https://github.com/MustardSeedNetworks/seed/compare/v0.298.0...v0.298.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **netif:** read no driver counters on an interface that keeps none ([#4171](https://github.com/MustardSeedNetworks/seed/issues/4171)) ([b01229e](https://github.com/MustardSeedNetworks/seed/commit/b01229ef0258907c73e834b47eeab5216eeb0b20)), closes [#4170](https://github.com/MustardSeedNetworks/seed/issues/4170)
+
+## [0.298.0](https://github.com/MustardSeedNetworks/seed/compare/v0.297.5...v0.298.0) (2026-12-14)
+
+
+### Features
+
+* **metrics:** prometheus export at GET /api/v1/metrics ([#4143](https://github.com/MustardSeedNetworks/seed/issues/4143)) ([bdd0bc4](https://github.com/MustardSeedNetworks/seed/commit/bdd0bc45eab5dd9e952d3201a665878f184c713f))
+* **snmp:** raise a half-duplex Ethernet port as an anomaly (S6-3) ([#4142](https://github.com/MustardSeedNetworks/seed/issues/4142)) ([5c07139](https://github.com/MustardSeedNetworks/seed/commit/5c07139191b3536738e10982b2e5cd14df20eb38))
+
+
+### Bug Fixes
+
+* **capture:** reopen a live capture after a link drop and report it (D-SEED-129) ([#4135](https://github.com/MustardSeedNetworks/seed/issues/4135)) ([f812cc5](https://github.com/MustardSeedNetworks/seed/commit/f812cc5ed0b8b8bb839c95c474a4afc866b117b4))
+* **niac:** stop naming retired NIAC scenarios in the acceptance harnesses ([#4140](https://github.com/MustardSeedNetworks/seed/issues/4140)) ([6131413](https://github.com/MustardSeedNetworks/seed/commit/613141301048c79b7cf40820a7d90c3752b0d53b)), closes [#4139](https://github.com/MustardSeedNetworks/seed/issues/4139)
+
+
+### Tests
+
+* **api:** wait for the reload to be audited as sent before cancelling it ([#4169](https://github.com/MustardSeedNetworks/seed/issues/4169)) ([1f22d92](https://github.com/MustardSeedNetworks/seed/commit/1f22d92dd8d32dc4a4d7d19878b49cc18c3ab268)), closes [#4168](https://github.com/MustardSeedNetworks/seed/issues/4168)
+
+
+### Miscellaneous
+
+* **docs:** format README and SECURITY tables with Biome ([#4134](https://github.com/MustardSeedNetworks/seed/issues/4134)) ([e255b36](https://github.com/MustardSeedNetworks/seed/commit/e255b36ba74cb9517ff679ae5d255d27d8613f97)), closes [#4133](https://github.com/MustardSeedNetworks/seed/issues/4133)
+
 ## [0.297.5](https://github.com/MustardSeedNetworks/seed/compare/v0.297.4...v0.297.5) (2026-12-13)
 
 

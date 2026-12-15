@@ -59,19 +59,22 @@ type packTargets struct {
 	PoE      packPoELoss   `json:"poe"`
 }
 
-// packManifest is the part of NIAC's scenario manifest (schema version 4) this
+// packManifest is the part of NIAC's scenario manifest (schema version 6) this
 // suite asserts. NIAC keys expectedObservations by seed's collector names; an
 // absent key means the pack promises nothing for that collector, which is not
-// the same claim as zero.
+// the same claim as zero. baselineConditions lists what the first poll must
+// detect, and an empty list says it must detect nothing.
 type packManifest struct {
 	SchemaVersion int                        `json:"schemaVersion"`
 	Expected      map[string]packObservation `json:"expectedObservations"`
+	Baseline      []packBaselineCondition    `json:"baselineConditions"`
 }
 
 // manifestSchemaVersion is the NIAC manifest version that introduced
-// expectedObservations. An older manifest has no promises to check, and
-// reading it as "every collector unpromised" would pass vacuously.
-const manifestSchemaVersion = 4
+// baselineConditions; version 4 introduced expectedObservations. An older
+// manifest declares neither, and reading it as "nothing declared" would pass
+// vacuously or fail on a walk-backed device's recorded state.
+const manifestSchemaVersion = 6
 
 func readJSON(path string, into any) error {
 	data, err := os.ReadFile(path)
@@ -99,10 +102,14 @@ func TestNIACPack(t *testing.T) {
 	watch := newPoERecorder(store)
 	results := pollPack(t.Context(), targets.Agents, poller, watch)
 	// One poll is a baseline for the anomaly rules: nothing to compare with
-	// yet, so nothing may be detected.
-	for _, finding := range detectionFindings(nil, store.take()) {
+	// yet, so it may detect only what the manifest declares the pack serves
+	// from the start, and must detect each of those.
+	want, baselineFindings := baselineDetections(manifest.Baseline)
+	baselineFindings = append(baselineFindings, detectionFindings(want, store.take())...)
+	for _, finding := range baselineFindings {
 		t.Errorf("%s baseline: %s", targets.Pack, finding)
 	}
+	t.Logf("%s: baseline declares %d conditions, %d findings", targets.Pack, len(manifest.Baseline), len(baselineFindings))
 
 	t.Run("observations", func(t *testing.T) {
 		// One line per agent, so a finding can be traced to the devices behind it.
@@ -164,9 +171,12 @@ func packInputs(t *testing.T) (packTargets, packManifest, string, time.Time) {
 	if err := readJSON(manifestPath, &manifest); err != nil {
 		t.Fatalf("read manifest: %v", err)
 	}
-	if manifest.SchemaVersion < manifestSchemaVersion || len(manifest.Expected) == 0 {
-		t.Fatalf("manifest schema %d promises no observations; this run would assert nothing",
-			manifest.SchemaVersion)
+	if manifest.SchemaVersion < manifestSchemaVersion {
+		t.Fatalf("manifest schema %d predates baselineConditions (schema %d); run against a newer NIAC release",
+			manifest.SchemaVersion, manifestSchemaVersion)
+	}
+	if len(manifest.Expected) == 0 {
+		t.Fatal("the manifest promises no observations; this run would assert nothing")
 	}
 	if len(targets.Agents) == 0 {
 		t.Fatal("the pack has no SNMP agents; this run would assert nothing")

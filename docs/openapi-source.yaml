@@ -700,6 +700,28 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/JobResponse'
+  GET /api/v1/metrics:
+    description: >
+      Prometheus text exposition (0.0.4) of what Seed measures: probe results,
+      polling-target reachability, polled interface rates, open alert counts,
+      the attached link's carrier and the discovered-device count. Scrape it
+      with a personal-access token of any scope. Licensed with the REST API
+      (Pro).
+    responses:
+      "200":
+        description: >
+          The metric families. seed_scrape_source_up is 0 for a source that
+          could not be read, whose families are then empty.
+        content:
+          text/plain:
+            schema:
+              type: string
+      "422":
+        description: The REST API is not licensed on this install.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/captures/{captureId}:
     responses:
       "200":
@@ -1417,18 +1439,15 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/RecoveryCompleteResponse'
-  GET /api/v1/recovery/instructions:
-    responses:
-      "200":
-        description: How to recover access on this install.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RecoveryInstructionsResponse'
   GET /api/v1/recovery/status:
     responses:
       "200":
-        description: Whether password recovery is available.
+        description: >
+          Whether a recovery token is outstanding. `triggerStep` is the exact
+          command, for the daemon's host, that creates the trigger file asking
+          for a token; while one is outstanding, `tokenStep` prints it. Each
+          step is `{file, command, shell}`, where `shell` is `posix` (a
+          terminal) or `powershell-admin`.
         content:
           application/json:
             schema:
@@ -2093,7 +2112,11 @@ operations:
   GET /api/v1/setup/status:
     responses:
       "200":
-        description: Whether first-run setup is still required.
+        description: >
+          Whether first-run setup is still required. While it is,
+          `setupCodeStep` is the exact command, for the daemon's host, that
+          prints the one-time setup code, as `{file, command, shell}`; the
+          code itself never crosses the network.
         content:
           application/json:
             schema:

@@ -16,6 +16,12 @@ export interface WiFiResponse {
   channel?: number;
   frequency?: number;
   security?: string;
+  band?: '2.4GHz' | '5GHz' | '6GHz';
+  noiseDbm?: number;
+  snrDb?: number;
+  channelWidthMhz?: number;
+  txRateMbps?: number;
+  rxRateMbps?: number;
   reason?: string;
   remediation?: string;
 }

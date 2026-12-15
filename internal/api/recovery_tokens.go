@@ -30,12 +30,6 @@ func newRecovery(dataDir string) (*recovery.Manager, error) {
 		recovery.Options{Trust: trust})
 }
 
-// recoveryTokenPath is where the operator reads the token: beside the
-// trigger, in the canonical directory foundation resolved.
-func recoveryTokenPath(m *recovery.Manager) string {
-	return filepath.Join(filepath.Dir(m.TriggerPath()), recovery.TokenName)
-}
-
 // pollRecovery turns a trigger file into a token and reports the token still
 // outstanding, if any.
 func pollRecovery(m *recovery.Manager) (setupcode.Issued, bool) {
