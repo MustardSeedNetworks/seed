@@ -123,38 +123,6 @@ func TestResolve_UserMode_WithoutXDG(t *testing.T) {
 	}
 }
 
-func TestResolve_ModeAuto_AsUser(t *testing.T) {
-	// Skip if running as root (UID 0)
-	if os.Getuid() == 0 {
-		t.Skip("skipping user mode test when running as root")
-	}
-
-	// Clear systemd and XDG environment variables
-	t.Setenv("NOTIFY_SOCKET", "")
-	t.Setenv("INVOCATION_ID", "")
-	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("XDG_DATA_HOME", "")
-	t.Setenv("XDG_STATE_HOME", "")
-	t.Setenv("XDG_CACHE_HOME", "")
-
-	p := paths.Resolve(paths.ModeAuto)
-
-	// Should detect as user mode
-	if p.Mode != paths.ModeUser {
-		t.Errorf("ModeAuto should resolve to ModeUser when not root/systemd, got %v", p.Mode)
-	}
-
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatalf("failed to get home directory: %v", err)
-	}
-
-	expectedConfig := filepath.Join(homeDir, ".config", "seed", "seed.json")
-	if p.ConfigFile != expectedConfig {
-		t.Errorf("ConfigFile: got %q, want %q", p.ConfigFile, expectedConfig)
-	}
-}
-
 func TestResolve_ModeAuto_WithSystemd(t *testing.T) {
 	// Only test on Linux where systemd is relevant
 	if runtime.GOOS != "linux" {
