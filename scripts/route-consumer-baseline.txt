@@ -14,8 +14,8 @@
 #                 its own change; reason on the line
 /api/v1/alert-rules                       # PAT-only allow-list (owner 2026-09-04)
 /api/v1/alert-rules/{ruleId}              # PAT-only allow-list (owner 2026-09-04)
-/api/v1/autotest/results/import            # PAT-only (proposed in #4180, owner to confirm): predates the AutoTest page; the gate could not see it while Path was a Go const
-/api/v1/autotest/results/{resultId}        # PAT-only (proposed in #4180, owner to confirm): predates the AutoTest page; the gate could not see it while Path was a Go const
+/api/v1/autotest/results/import            # scheduled: UI half of P-E2 (#3558, fleet UI driver); the #4180 page wires list and export only
+/api/v1/autotest/results/{resultId}        # scheduled: UI half of P-E2 (#3558, fleet UI driver); the #4180 page wires list and export only
 /api/v1/device-credentials/{credentialId} # PAT-only allow-list (owner 2026-09-04) until the SE-2 credential picker
 /api/v1/device-config-pushes              # scheduled: UI #3570; P-D3 plan backend (#3499) landed first, API-driven until then
 /api/v1/device-config-pushes/{planId}     # scheduled: UI #3570; P-D3 plan backend (#3499) landed first, API-driven until then
