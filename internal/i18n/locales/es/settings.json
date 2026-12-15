@@ -645,7 +645,6 @@
     "about": "Acerca de"
   },
   "update": {
-    "title": "Actualizaciones",
     "description": "Seed no busca actualizaciones a menos que lo active. Mientras ambas opciones estén desactivadas, Seed no hace ninguna solicitud de actualización.",
     "check": "Buscar actualizaciones",
     "checkHelp": "Cada seis horas, consultar al origen de versiones si hay un Seed más reciente y mostrarlo aquí.",

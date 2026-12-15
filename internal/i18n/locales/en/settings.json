@@ -645,7 +645,6 @@
     "about": "About"
   },
   "update": {
-    "title": "Updates",
     "description": "Seed does not check for updates unless you turn it on. While both settings are off, Seed makes no update request.",
     "check": "Check for updates",
     "checkHelp": "Every six hours, ask the release source for a newer Seed and show it here.",
