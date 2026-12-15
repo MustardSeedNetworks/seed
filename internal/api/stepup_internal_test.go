@@ -218,6 +218,7 @@ func TestStepUpGuardsEveryHostAction(t *testing.T) {
 		{http.MethodDelete, "/api/v1/telemetry/vlan/interface"},
 		{http.MethodPut, "/api/v1/telemetry/ipconfig/settings"},
 		{http.MethodPost, "/api/v1/wifi/wifi/connect"},
+		{http.MethodPost, "/api/v1/service/restart"},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			if w := serveRouted(s, authedRequest(t, s, tc.method, tc.path, "admin", `{}`)); !isStepUpRefusal(t, w) {

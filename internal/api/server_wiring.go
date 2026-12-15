@@ -55,6 +55,8 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.T
 	s.csrf = csrf.NewManager()
 	s.hashGuard = newHashGuard()
 	s.stepUps = stepup.New(nil, nil)
+	s.startedAt = time.Now()
+	s.restart = make(chan struct{}, 1)
 	dataDir := paths.Resolve(paths.ModeAuto).DataDir
 	codes, err := newSetupCodes(dataDir)
 	if err != nil {

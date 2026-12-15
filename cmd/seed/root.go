@@ -153,7 +153,7 @@ func initCommands(state *cliState) {
 
 	// Set the Run function here to avoid initialization cycle with cfgFile
 	state.rootCmd.Run = func(cmd *cobra.Command, args []string) {
-		runServe(cmd, args, state)
+		serve(cmd, args, state)
 	}
 
 	// Persistent flags are available to all subcommands

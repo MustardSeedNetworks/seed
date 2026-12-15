@@ -392,6 +392,16 @@ func (s *Server) setupCoreRoutes() {
 			CSRF:    true,
 		},
 		{
+			// Restarting ends Seed's run; the step-up and admin scope keep it to
+			// an administrator at the keyboard (ADR 0036).
+			Path:    APIVersionPrefix + "/service/restart",
+			Handler: s.requireStepUp(s.handleServiceRestart),
+			Methods: post,
+			Scope:   roles.Admin,
+			Auth:    true,
+			CSRF:    true,
+		},
+		{
 			Path:         APIVersionPrefix + "/config/backups",
 			Handler:      s.handleConfigBackups,
 			Methods:      get,

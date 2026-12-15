@@ -163,9 +163,16 @@ type Server struct {
 	setupCodes *setupcode.Manager // nil when its directory could not be prepared
 	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
 	stepUps    *stepup.Store      // outstanding password step-ups for host actions
-	recovery   *recovery.Manager  // nil when its directory could not be prepared
-	oauthMgr   *oauth.Manager
-	proxies    ratelimit.TrustedProxies
+
+	// startedAt is when this run of the daemon began; /__version reports it so
+	// a client can tell the restarted daemon from the one it asked.
+	startedAt time.Time
+	// restart carries an administrator's restart request to the process loop
+	// that runs the server (RestartRequested).
+	restart  chan struct{}
+	recovery *recovery.Manager // nil when its directory could not be prepared
+	oauthMgr *oauth.Manager
+	proxies  ratelimit.TrustedProxies
 	// passkeys is nil until the HTTPS listener binds, and stays nil when the
 	// origin is not a valid relying party (an IP address, say).
 	passkeys          *passkey.Service

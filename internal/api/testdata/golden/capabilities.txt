@@ -263,6 +263,17 @@ body:
   },
   {
     "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/service/restart",
+    "rateLimited": false,
+    "scope": "admin"
+  },
+  {
+    "auth": true,
     "csrf": false,
     "maxBodyBytes": 65536,
     "methods": [

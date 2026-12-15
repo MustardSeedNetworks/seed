@@ -454,5 +454,15 @@
     "passwordLabel": "Su contraseña",
     "title": "Confirme con su contraseña",
     "why": "Esto cambia la configuración de red de este equipo. Introduzca la contraseña con la que inicia sesión en Seed para continuar."
+  },
+  "restartSeed": {
+    "adminOnly": "Solo un administrador puede reiniciar Seed.",
+    "button": "Reiniciar Seed",
+    "confirm": "Reiniciar",
+    "confirmTitle": "¿Reiniciar Seed?",
+    "restarting": "Reiniciando…",
+    "title": "Reiniciar Seed",
+    "warning": "Los análisis, capturas y pruebas en curso se detienen. Su sesión sigue abierta y esta página se recarga cuando Seed vuelva.",
+    "what": "Reinicie el servicio de Seed en este equipo, por ejemplo tras cambiar un ajuste que se aplica al iniciar. Seed le pide su contraseña primero."
   }
 }
