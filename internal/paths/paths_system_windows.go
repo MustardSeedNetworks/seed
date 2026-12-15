@@ -52,6 +52,10 @@ func knownFolder(id *windows.KNOWNFOLDERID, envVar, stock string) string {
 	return stock
 }
 
+// serviceInstalled is covered on Windows by windowsSystemLayout, which asks
+// the Service Control Manager.
+func serviceInstalled() bool { return false }
+
 // windowsSystemLayout reports whether ModeAuto should resolve to the system
 // layout: the SCM started this process, or the SCM has the Seed service
 // registered, so the config an administrator's console edits is the one the

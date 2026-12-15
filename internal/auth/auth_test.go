@@ -901,6 +901,8 @@ type mockUserStore struct {
 	tokenVersions map[string]int
 	clientIDs     map[string]string
 	locked        map[string]bool
+	successes     map[string]int
+	failures      map[string]int
 	updateErr     error
 	clientErr     error
 }
@@ -911,6 +913,8 @@ func newMockUserStore() *mockUserStore {
 		tokenVersions: make(map[string]int),
 		clientIDs:     make(map[string]string),
 		locked:        make(map[string]bool),
+		successes:     make(map[string]int),
+		failures:      make(map[string]int),
 	}
 }
 
@@ -946,11 +950,13 @@ func (m *mockUserStore) UpdatePassword(_ context.Context, username, hash string)
 	return nil
 }
 
-func (m *mockUserStore) RecordLoginSuccess(_ context.Context, _ string) error {
+func (m *mockUserStore) RecordLoginSuccess(_ context.Context, username string) error {
+	m.successes[username]++
 	return nil
 }
 
-func (m *mockUserStore) RecordLoginFailure(_ context.Context, _ string) error {
+func (m *mockUserStore) RecordLoginFailure(_ context.Context, username string) error {
+	m.failures[username]++
 	return nil
 }
 
@@ -1080,4 +1086,62 @@ func TestGetSessionIDFromRequest(t *testing.T) {
 			t.Errorf("session ID = %q, want sha256(cookie) %q", sessionID, csrf.SessionKey(cookieToken))
 		}
 	})
+}
+
+func TestVerifyStepUpPasswordCountsFailuresAndNeverClearsThem(t *testing.T) {
+	defaults := testutil.GetTestDefaults()
+	hash, err := fndpw.Hash("operator-password")
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	tests := []struct {
+		name          string
+		username      string
+		password      string
+		locked        bool
+		verify        func(*auth.Manager, context.Context, string, string) error
+		wantErr       bool
+		wantFailures  int
+		wantSuccesses int
+	}{
+		{
+			"step-up right password leaves the count alone", "op", "operator-password", false,
+			(*auth.Manager).VerifyStepUpPassword, false, 0, 0,
+		},
+		{
+			"step-up wrong password counts toward the lock", "op", "wrong", false,
+			(*auth.Manager).VerifyStepUpPassword, true, 1, 0,
+		},
+		{
+			"step-up for a locked user is refused", "op", "operator-password", true,
+			(*auth.Manager).VerifyStepUpPassword, true, 0, 0,
+		},
+		{
+			"step-up for an unknown user counts like sign-in", "ghost", "operator-password", false,
+			(*auth.Manager).VerifyStepUpPassword, true, 1, 0,
+		},
+		{
+			"sign-in right password still clears the count", "op", "operator-password", false,
+			(*auth.Manager).VerifyPasswordOnly, false, 0, 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := auth.NewManager(defaults.Auth.JWTSecret, defaults.Auth.Username, defaults.Auth.PasswordHash)
+			defer m.Stop()
+			store := newMockUserStore()
+			store.passwords["op"] = hash
+			store.locked["op"] = tt.locked
+			m.SetUserStore(store)
+
+			verifyErr := tt.verify(m, t.Context(), tt.username, tt.password)
+			if (verifyErr != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", verifyErr, tt.wantErr)
+			}
+			if store.failures[tt.username] != tt.wantFailures || store.successes[tt.username] != tt.wantSuccesses {
+				t.Errorf("failures %d successes %d, want %d and %d",
+					store.failures[tt.username], store.successes[tt.username], tt.wantFailures, tt.wantSuccesses)
+			}
+		})
+	}
 }

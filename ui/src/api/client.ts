@@ -32,6 +32,7 @@ import {
   apiErrorFromBody,
   type ApiError as FleetApiError,
 } from '@mustardseednetworks/auth-ui/errors';
+import { isStepUpRequired } from '@mustardseednetworks/auth-ui/stepup';
 import { describeThrown, LogComponents, logger } from '../lib/logger';
 
 // API base URL - can be overridden via VITE_API_BASE environment variable
@@ -255,6 +256,22 @@ function getCsrfToken(): Promise<string | null> {
   return fetchCsrfToken();
 }
 
+/** The header a host action carries its password step-up token in. */
+export const STEP_UP_HEADER = 'X-Seed-Step-Up';
+
+/**
+ * Asks the signed-in user to re-enter their password and resolves with a
+ * step-up token, or null when they cancel. Registered by StepUpDialog.
+ */
+export type StepUpPrompt = () => Promise<string | null>;
+
+let stepUpPrompt: StepUpPrompt | null = null;
+
+/** Registers the prompt a guarded request uses; null unregisters it. */
+export function setStepUpPrompt(prompt: StepUpPrompt | null): void {
+  stepUpPrompt = prompt;
+}
+
 /**
  * Clears the cached CSRF token. Should be called on logout.
  */
@@ -406,6 +423,7 @@ async function mutate<T>(
   const isAuthEndpoint: boolean = isPreSessionEndpoint(endpoint);
   const issuedGeneration = sessionGeneration;
 
+  let stepUpToken: string | null = null;
   const makeRequest = async (): Promise<Response> => {
     const headers: Headers = new Headers(
       method === 'DELETE' ? undefined : { 'Content-Type': 'application/json' },
@@ -417,6 +435,9 @@ async function mutate<T>(
     for (const [key, value] of new Headers(init?.headers).entries()) {
       headers.set(key, value);
     }
+    if (stepUpToken) {
+      headers.set(STEP_UP_HEADER, stepUpToken);
+    }
 
     return fetch(`${API_BASE}${endpoint}`, {
       ...init,
@@ -427,8 +448,25 @@ async function mutate<T>(
     });
   };
 
-  const response = await makeRequest();
-  return handleResponse<T>(response, isAuthEndpoint, makeRequest, issuedGeneration);
+  try {
+    return await handleResponse<T>(
+      await makeRequest(),
+      isAuthEndpoint,
+      makeRequest,
+      issuedGeneration,
+    );
+  } catch (err) {
+    // A host action wants the password re-entered: ask once, then send the
+    // same request with the token. A cancelled prompt surfaces the refusal.
+    if (!(err instanceof ApiError) || !isStepUpRequired(err, STEP_UP_HEADER) || !stepUpPrompt) {
+      throw err;
+    }
+    stepUpToken = await stepUpPrompt();
+    if (!stepUpToken) {
+      throw err;
+    }
+    return handleResponse<T>(await makeRequest(), isAuthEndpoint, makeRequest, issuedGeneration);
+  }
 }
 
 /**

@@ -4,9 +4,8 @@ description: >-
   release's checksums.txt, and install its niac binary in /usr/local/bin.
 inputs:
   tag:
-    description: "Release tag such as v0.113.3; empty means the latest release"
-    required: false
-    default: ''
+    description: "Release tag such as v0.113.3"
+    required: true
   token:
     description: 'Token for gh release download'
     required: true
@@ -25,9 +24,8 @@ runs:
         set -eu
         dir="$RUNNER_TEMP/niac"
         mkdir -p "$dir"
-        tag=${TAG:-$(gh release view --repo MustardSeedNetworks/niac-go --json tagName --jq .tagName)}
-        version=${tag#v}
-        gh release download "$tag" --repo MustardSeedNetworks/niac-go --dir "$dir" \
+        version=${TAG#v}
+        gh release download "$TAG" --repo MustardSeedNetworks/niac-go --dir "$dir" \
           --pattern "niac-$version-linux-amd64.tar.gz" --pattern checksums.txt
         (cd "$dir" && sha256sum --check --ignore-missing --strict checksums.txt)
         tar -xzf "$dir/niac-$version-linux-amd64.tar.gz" -C "$dir" niac

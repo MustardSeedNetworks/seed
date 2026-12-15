@@ -63,6 +63,11 @@ test.describe('Complete Authentication Lifecycle', () => {
       await expect(page.getByLabel(/username/i)).toBeVisible();
       await expect(page.getByLabel(/password/i)).toBeVisible();
       await expect(page.getByTestId('login-submit')).toBeVisible();
+
+      // A fresh login page carries no error and no default-credential hint:
+      // there are no default credentials (first-run setup forces them).
+      await expect(page.getByTestId('login-action-error')).toHaveCount(0);
+      await expect(page.getByText(/admin \/ seed/i)).toHaveCount(0);
     });
 
     test('should show error with invalid credentials', async ({ page }) => {
@@ -401,58 +406,6 @@ test.describe('Complete Authentication Lifecycle', () => {
 
       // Note: Actual refresh might not occur in short test duration
       // This test documents expected behavior
-    });
-  });
-
-  test.describe('Remember Me Functionality', () => {
-    // The "remember me" checkbox isn't implemented in LoginForm yet —
-    // these placeholder tests are marked fixme so they surface in
-    // reports (a Playwright failure stays loud) without blocking
-    // every CI run. Drop the fixme markers when the feature lands.
-    test.fixme('should persist session when remember me is checked', async ({ page }) => {
-      await page.goto('/');
-
-      // Look for remember me checkbox
-      const rememberMe = page.getByLabel(/remember me/i);
-      // Loud failure beats silent skip: if the UI changed and remember-me
-      // disappeared, this test surfaces the regression instead of hiding it.
-      await expect(rememberMe, 'precondition: remember-me checkbox must be visible').toBeVisible();
-
-      // Check remember me
-      await rememberMe.check();
-
-      // Login and land on the dashboard.
-      await loginAndAwaitDashboard(page);
-
-      // Close and reopen (simulate browser restart)
-      await page.context().clearCookies();
-      await page.goto('/');
-
-      // With remember me, should restore session
-      // Implementation would need to verify this behavior
-    });
-
-    test.fixme('should not persist session when remember me is unchecked', async ({ page }) => {
-      await page.goto('/');
-
-      // Look for remember me checkbox
-      const rememberMe = page.getByLabel(/remember me/i);
-      // Loud failure beats silent skip: if the UI changed and remember-me
-      // disappeared, this test surfaces the regression instead of hiding it.
-      await expect(rememberMe, 'precondition: remember-me checkbox must be visible').toBeVisible();
-
-      // Ensure remember me is unchecked
-      await rememberMe.uncheck();
-
-      // Login and land on the dashboard.
-      await loginAndAwaitDashboard(page);
-
-      // Close and reopen (simulate browser restart)
-      await page.context().clearCookies();
-      await page.goto('/');
-
-      // Should require login again
-      await expect(page.getByTestId('login-title')).toBeVisible();
     });
   });
 });

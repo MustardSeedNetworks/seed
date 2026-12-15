@@ -40,6 +40,29 @@
         "security": {
           "type": "string"
         },
+        "band": {
+          "type": "string",
+          "enum": [
+            "2.4GHz",
+            "5GHz",
+            "6GHz"
+          ]
+        },
+        "noiseDbm": {
+          "type": "integer"
+        },
+        "snrDb": {
+          "type": "integer"
+        },
+        "channelWidthMhz": {
+          "type": "integer"
+        },
+        "txRateMbps": {
+          "type": "number"
+        },
+        "rxRateMbps": {
+          "type": "number"
+        },
         "reason": {
           "type": "string"
         },

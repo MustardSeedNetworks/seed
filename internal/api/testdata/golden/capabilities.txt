@@ -42,6 +42,16 @@ body:
     "rateLimited": false
   },
   {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/auth/step-up",
+    "rateLimited": false
+  },
+  {
     "auth": false,
     "csrf": false,
     "maxBodyBytes": 1024,
@@ -250,6 +260,17 @@ body:
     "path": "/api/v1/network/mtu",
     "rateLimited": false,
     "scope": "operator"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/service/restart",
+    "rateLimited": false,
+    "scope": "admin"
   },
   {
     "auth": true,

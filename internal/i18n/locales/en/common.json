@@ -214,7 +214,11 @@
     "company": "Mustard Seed Networks",
     "contact": "Contact",
     "copyright": "© {{year}} {{company}}. All rights reserved.",
-    "website": "Website"
+    "website": "Website",
+    "legal": "Legal",
+    "license": "License",
+    "privacy": "Privacy",
+    "tos": "Terms of Service"
   },
   "errorBoundary": {
     "title": "Something went wrong",
@@ -444,5 +448,21 @@
     "stepsWindows": "Windows: open seed.crt, choose Install Certificate > Local Machine > Trusted Root Certification Authorities, and reload this page.",
     "title": "Trust this certificate",
     "what": "Install Seed's certificate on the computer you are browsing from, so the browser stops warning that the connection is not private."
+  },
+  "stepUp": {
+    "confirm": "Confirm",
+    "passwordLabel": "Your password",
+    "title": "Confirm with your password",
+    "why": "This changes this computer's network settings. Enter the password you sign in to Seed with to continue."
+  },
+  "restartSeed": {
+    "adminOnly": "Only an administrator can restart Seed.",
+    "button": "Restart Seed",
+    "confirm": "Restart",
+    "confirmTitle": "Restart Seed?",
+    "restarting": "Restarting…",
+    "title": "Restart Seed",
+    "warning": "Scans, captures and tests in progress stop. You stay signed in, and this page reloads when Seed is back.",
+    "what": "Restart Seed's service on this computer, for example after changing a setting that applies at start. Seed asks for your password first."
   }
 }
