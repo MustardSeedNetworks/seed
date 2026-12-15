@@ -235,7 +235,7 @@ jobs:
       lint-windows: false
       windows-vet-command: GOOS=windows CGO_ENABLED=0 go vet ./internal/api/...
       darwin-test-command: go test -race ./internal/wifi/...
-      windows-test-command: go test ./internal/api/ -run 'IsAddrInUse|BindWithFallback' -v
+      windows-test-command: go test ./internal/api/ ./internal/wifi/ -run 'IsAddrInUse|BindWithFallback|Netsh' -v
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts

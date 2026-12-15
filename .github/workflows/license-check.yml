@@ -28,4 +28,11 @@ jobs:
   # To change license policy for the fleet, edit that workflow, not this file.
   # foundation + modernc.org/mathutil are already ignored there fleet-wide.
   license-check:
+    # release-please's PR touches ui/package.json and the lockfile only to
+    # bump the version string, which the path filter cannot tell from a
+    # dependency change. No dependency moves there, and License Compliance is
+    # not a required check. Same-repo heads only: a fork can reuse the name.
+    if: >-
+      !(github.head_ref == 'release-please--branches--main' &&
+        github.event.pull_request.head.repo.full_name == github.repository)
     uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@76eb579ee0cbdef0a2aef9d9df1ae9ca38cad6bd # v1.14.0

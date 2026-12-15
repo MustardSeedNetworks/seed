@@ -59,7 +59,7 @@ func (s *Server) setupWiFiRoutes() {
 		},
 		{
 			Path:    APIVersionPrefix + "/wifi/wifi/connect",
-			Handler: s.handleWiFiConnect,
+			Handler: s.requireStepUp(s.handleWiFiConnect),
 			Methods: post,
 			Scope:   op,
 			Auth:    true,

@@ -11,6 +11,14 @@
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "NIAC Packs tests seed against one pinned NIAC release. Renovate moves it, and its PR runs the packs, so a NIAC contract change fails the bump PR rather than the nightly on main (CI audit G-35).",
+      "managerFilePatterns": ["/^\\.github/workflows/niac-packs\\.yml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s+NIAC_RELEASE: (?<currentValue>v\\S+)"
+      ]
     }
   ],
   "packageRules": [
@@ -19,6 +27,11 @@
       "matchPackageNames": ["@babel/core"],
       "allowedVersions": "<8",
       "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "A NIAC bump is gated by the NIAC Packs run on its PR, which is path-filtered and so cannot be a required check. Patch and minor bumps would otherwise auto-merge past a red Packs run; a person merges these once Packs is green.",
+      "matchPackageNames": ["MustardSeedNetworks/niac-go"],
+      "automerge": false
     }
   ]
 }

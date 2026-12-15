@@ -407,5 +407,20 @@
   },
   "setup": {
     "claimFailed": "No se pudo crear la cuenta de administrador."
+  },
+  "certificate": {
+    "formatInvalid": "Elija qué descarga desea.",
+    "formatInvalidHint": "Pida format=macos (un perfil para macOS) o format=crt (un certificado para Windows y Linux).",
+    "notTrustable": "Este Seed sirve un certificado que no generó, así que esta descarga no tiene nada que hacer confiable.",
+    "notTrustableHint": "Confíe en la autoridad que emitió ese certificado; su navegador ya lo hace si es una autoridad pública.",
+    "readFailed": "Seed no pudo leer el certificado que sirve."
+  },
+  "stepUp": {
+    "browserOnly": "Solo una sesión iniciada en el navegador puede cambiar la configuración de red de este equipo.",
+    "browserOnlyHint": "Inicie sesión en Seed en un navegador y hágalo desde allí; un token de API no puede.",
+    "passwordWrong": "Esa contraseña no es correcta.",
+    "passwordWrongHint": "Introduzca la contraseña con la que inicia sesión en Seed. Varias contraseñas erróneas bloquean la cuenta como los inicios de sesión fallidos.",
+    "required": "Confirme con su contraseña para cambiar la configuración de red de este equipo.",
+    "requiredHint": "Introduzca su contraseña cuando Seed la pida y vuelva a intentarlo."
   }
 }

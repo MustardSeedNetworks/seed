@@ -25,8 +25,9 @@ type BuildVersionResponse struct {
 func (s *Server) buildVersionHandler() http.Handler {
 	return buildinfo.Handler(version.Build, func() map[string]string {
 		return map[string]string{
-			"releaseTrain":   version.GetReleaseTrain(),
-			"tlsFingerprint": s.tlsFingerprintForResponse(),
+			"releaseTrain":         version.GetReleaseTrain(),
+			"tlsFingerprint":       s.tlsFingerprintForResponse(),
+			buildinfo.StartedAtKey: buildinfo.StartedAt(s.startedAt),
 		}
 	})
 }
