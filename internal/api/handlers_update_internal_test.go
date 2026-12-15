@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -453,5 +454,16 @@ func TestUpdateDir(t *testing.T) {
 		if got := UpdateDir(tc.dbPath, work); got != tc.want {
 			t.Errorf("UpdateDir(%q) = %q, want %q", tc.dbPath, got, tc.want)
 		}
+	}
+}
+
+// The daemon creates the lock file itself, so the root updater never owns it.
+func TestRunLockClaimCreatesTheFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	newRunLock(dir).claim()
+	if _, err := os.Stat(filepath.Join(dir, update.RunLockName)); err != nil {
+		t.Fatalf("claim left no lock file: %v", err)
 	}
 }

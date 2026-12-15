@@ -75,7 +75,8 @@ fi
 sleep 3
 
 # Verify
-if launchctl list 2>/dev/null | grep -q "com.seed"; then
+# By label: a substring match would also find com.seed.update.
+if launchctl print system/com.seed >/dev/null 2>&1; then
     if pgrep -f "/usr/local/seed/seed" > /dev/null; then
         log "Seed installation successful - service is running"
     else

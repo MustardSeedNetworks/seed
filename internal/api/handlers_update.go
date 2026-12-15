@@ -134,6 +134,7 @@ func (s *Server) initUpdate(cfg *config.Config) {
 		Log:     logging.GetLogger(),
 	}
 	s.updates = &updater{dir: dir, checker: checker, runs: newRunLock(dir)}
+	s.updates.runs.claim()
 	if s.background != nil {
 		s.background.UpdateChecker = checker
 	}
@@ -338,6 +339,21 @@ type runLock struct {
 
 func newRunLock(dir string) *runLock {
 	return &runLock{guard: update.NewRunGuard(dir)}
+}
+
+// claim creates the lock file as the service account. Foundation opens it
+// with O_CREATE and mode 0600, so a file the root updater created first would
+// be root's, and every later hold here would fail open. The database already
+// sits in this directory, so the daemon gets there first on every install.
+func (l *runLock) claim() {
+	release, err := l.guard.Acquire()
+	switch {
+	case err == nil:
+		release()
+	case !errors.Is(err, update.ErrRunLockHeld):
+		logging.GetLogger().Warn("update run lock unavailable",
+			"event", "update.run_lock_unavailable", "error", err)
+	}
 }
 
 // hold is the job runner's Config.Hold.

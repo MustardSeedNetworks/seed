@@ -13,6 +13,14 @@ case "$1" in
         ;;
 esac
 
+# Forget the install-time update answer (debconf-config.sh). Before anything
+# prints: confmodule owns stdout until db_stop.
+if [ "$1" = purge ] && [ -e /usr/share/debconf/confmodule ]; then
+    . /usr/share/debconf/confmodule
+    db_purge
+    db_stop
+fi
+
 if [ "$is_purge" -eq 1 ]; then
     if command -v ufw >/dev/null 2>&1; then
         ufw delete allow 8443/tcp >/dev/null 2>&1 || true
