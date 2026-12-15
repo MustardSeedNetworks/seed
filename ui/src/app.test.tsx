@@ -637,6 +637,9 @@ describe('App', () => {
             json: () => Promise.resolve([{ name: 'eth0', type: 'ethernet', up: true }]),
           });
         }
+        if (url.includes('/api/v1/update')) {
+          return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+        }
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve({}),
