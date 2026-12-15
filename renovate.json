@@ -27,6 +27,11 @@
       "matchPackageNames": ["@babel/core"],
       "allowedVersions": "<8",
       "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "A NIAC bump is gated by the NIAC Packs run on its PR, which is path-filtered and so cannot be a required check. Patch and minor bumps would otherwise auto-merge past a red Packs run; a person merges these once Packs is green.",
+      "matchPackageNames": ["MustardSeedNetworks/niac-go"],
+      "automerge": false
     }
   ]
 }
