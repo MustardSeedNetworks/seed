@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.298.2](https://github.com/MustardSeedNetworks/seed/compare/v0.298.1...v0.298.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **anomaly:** judge net-snmp memory without buffers and page cache ([#4129](https://github.com/MustardSeedNetworks/seed/issues/4129)) ([49a7c89](https://github.com/MustardSeedNetworks/seed/commit/49a7c89f43325df84657dbf656c7e67f510afa1c))
+
+
+### Miscellaneous
+
+* **deps:** bump foundation to v0.49.0 and auth-ui to 0.7.0 ([#4167](https://github.com/MustardSeedNetworks/seed/issues/4167)) ([c2b6cc6](https://github.com/MustardSeedNetworks/seed/commit/c2b6cc68cf81b6dd91052ce0e029ee09d27ecc2e)), closes [#4162](https://github.com/MustardSeedNetworks/seed/issues/4162)
+
 ## [0.298.1](https://github.com/MustardSeedNetworks/seed/compare/v0.298.0...v0.298.1) (2026-12-14)
 
 
