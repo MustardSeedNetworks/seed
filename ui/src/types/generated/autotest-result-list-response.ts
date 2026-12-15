@@ -15,6 +15,7 @@ export interface Report {
   jackLabel?: string;
   assetTag?: string;
   verdict: 'pass' | 'warn' | 'fail' | 'unknown';
+  previousId?: string;
   startedAt: string;
   durationMs: number;
   stages: StageReport[];

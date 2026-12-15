@@ -39,6 +39,11 @@ export interface AppContextValue {
    * before #2674 the only openers were AppShell's own chrome.
    */
   openSettings: () => void;
+  /**
+   * Opens the HelpDrawer on a section, the way the page header's (?) does. A
+   * page uses it for a fix link that names the section explaining a finding.
+   */
+  openHelp: (section: string) => void;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);

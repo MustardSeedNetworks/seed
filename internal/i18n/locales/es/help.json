@@ -40,7 +40,11 @@
     "topology": "Topología",
     "interfaces": "Interfaces",
     "deviceConfigs": "Configuraciones",
-    "flows": "Flujos"
+    "flows": "Flujos",
+    "autotest": "AutoTest",
+    "dhcp": "DHCP",
+    "vlan": "VLAN",
+    "internet": "Acceso a Internet"
   },
   "content": {
     "about": {
@@ -926,6 +930,98 @@
         "application": {
           "term": "Aplicación",
           "description": "Un nombre que Seed asigna a un flujo según su protocolo y puerto. El tráfico sin coincidencia aparece como Sin identificar."
+        }
+      }
+    },
+    "autotest": {
+      "description": "AutoTest ejecuta en orden, en la interfaz seleccionada, las comprobaciones cableadas que un técnico hace al llegar: enlace, cable, DHCP, DNS, puerta de enlace, VLAN y acceso a Internet. Cada comprobación se ejecuta aunque falle una anterior, de modo que la ejecución muestra cada respuesta en lugar de detenerse en el primer problema. El veredicto es el peor resultado de las etapas: fallo antes que aviso, aviso antes que desconocido y desconocido antes que correcto.",
+      "terms": {
+        "pass": {
+          "term": "Correcto",
+          "description": "La comprobación se ejecutó y el puerto la cumplió."
+        },
+        "warn": {
+          "term": "Aviso",
+          "description": "La comprobación se ejecutó y encontró algo que conviene corregir pero que no detiene el tráfico, como semidúplex o un resolvedor lento."
+        },
+        "fail": {
+          "term": "Fallo",
+          "description": "La comprobación se ejecutó y el puerto no la cumplió. Abra el enlace de solución de la etapa para ver qué revisar a continuación."
+        },
+        "unknown": {
+          "term": "Desconocido",
+          "description": "La comprobación no pudo ejecutarse o se quedó sin tiempo, así que el puerto no se evaluó en ningún sentido. Una ejecución en la que ninguna etapa respondió también es desconocida. Vuelva a ejecutarla; si sigue desconocida, el mensaje de la etapa indica qué detuvo la comprobación."
+        },
+        "skipped": {
+          "term": "Omitida",
+          "description": "La etapa no tenía nada que responder aquí, por ejemplo sin soporte TDR o sin VLAN anunciada por el switch. Una etapa omitida no cambia el veredicto."
+        },
+        "labels": {
+          "term": "Etiqueta de toma y etiqueta de activo",
+          "description": "Etiquetas opcionales que vinculan una ejecución con el puerto físico probado. Se guardan con el registro y se imprimen en sus exportaciones."
+        },
+        "retest": {
+          "term": "Repetir prueba",
+          "description": "Ejecuta AutoTest de nuevo con la misma etiqueta de toma y de activo, y muestra cada etapa antes y después frente al registro anterior de esa etiqueta, para demostrar una corrección en el momento."
+        },
+        "records": {
+          "term": "Registros y exportaciones",
+          "description": "Cada ejecución completada se guarda como registro. Las exportaciones CSV y JSON requieren la edición Starter y PDF requiere Pro; el CSV y el PDF de una prueba repetida muestran cada etapa antes y después. Una exportación JSON se puede importar de nuevo en este u otro Seed."
+        }
+      }
+    },
+    "dhcpHelp": {
+      "description": "La etapa DHCP lee la concesión que tiene la interfaz. Una concesión sin puerta de enlace, servidores DNS o máscara de subred genera un aviso. Sin concesión en una interfaz con dirección suele ser una configuración estática y se omite; sin concesión y sin dirección es un fallo.",
+      "terms": {
+        "noAddress": {
+          "term": "Sin dirección",
+          "description": "La interfaz no tiene concesión ni dirección. Compruebe que el puerto está en una VLAN con servidor DHCP o relé (un ip helper-address en el router), que el ámbito tiene direcciones libres y que la seguridad de puerto o 802.1X no está bloqueando el puerto."
+        },
+        "incompleteLease": {
+          "term": "Concesión incompleta",
+          "description": "El servidor respondió pero omitió la puerta de enlace, los servidores DNS o la máscara de subred. Añada las opciones que faltan (router, servidores de nombres de dominio, máscara de subred) al ámbito DHCP."
+        },
+        "leaseExpired": {
+          "term": "Concesión caducada",
+          "description": "La concesión superó su fin sin renovarse. El servidor DHCP dejó de responder a las renovaciones: compruebe que está activo y sigue siendo accesible desde esta VLAN."
+        },
+        "noLeaseFound": {
+          "term": "Sin concesión",
+          "description": "La interfaz tiene dirección pero no concesión DHCP, lo normal en una configuración estática. Si el puerto debe usar DHCP, quite la dirección estática y renueve."
+        }
+      }
+    },
+    "vlanHelp": {
+      "description": "La etapa VLAN lee la VLAN nativa y la de voz que el switch anunció por LLDP o CDP. Cuando la ejecución indica una VLAN esperada, la VLAN nativa se compara con ella.",
+      "terms": {
+        "vlanMismatch": {
+          "term": "VLAN distinta",
+          "description": "El switch puso el puerto en una VLAN nativa distinta de la esperada. Corrija la VLAN de acceso en el puerto del switch, o compruebe que la toma está conectada al puerto que cree."
+        },
+        "notAdvertised": {
+          "term": "No anunciada",
+          "description": "El switch no envió información de VLAN por LLDP ni CDP, así que no había nada que comprobar. Active LLDP o CDP en el puerto del switch para que se informe la VLAN."
+        },
+        "voiceVlan": {
+          "term": "VLAN de voz",
+          "description": "Se muestra cuando el switch la anuncia. Es solo de referencia y no cambia el resultado."
+        }
+      }
+    },
+    "internetHelp": {
+      "description": "La etapa de Internet envía ping a cada destino activado en la configuración de comprobaciones de estado a través de la interfaz probada. Si responden todos es correcto, si responden algunos es un aviso y si no responde ninguno es un fallo.",
+      "terms": {
+        "unreachable": {
+          "term": "Inaccesible",
+          "description": "Ningún destino respondió. Si la etapa de puerta de enlace fue correcta, revise la ruta de salida, el NAT y cualquier cortafuegos que bloquee ICMP; si falló, corrija primero la puerta de enlace."
+        },
+        "partial": {
+          "term": "Parcial",
+          "description": "Algunos destinos respondieron y otros no. Un destino que nunca responde puede estar bloqueando ICMP; compárelo con los demás antes de sospechar del enlace."
+        },
+        "noTargets": {
+          "term": "Sin destinos",
+          "description": "No hay ningún destino de ping activado, así que la etapa se omitió. Active al menos uno en Comprobaciones de estado, dentro de Configuración."
         }
       }
     }

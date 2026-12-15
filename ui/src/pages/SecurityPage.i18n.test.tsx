@@ -91,6 +91,7 @@ function context(): AppContextValue {
     scanError: null,
     triggerDeviceScan: vi.fn(),
     openSettings: vi.fn(),
+    openHelp: vi.fn(),
   } as unknown as AppContextValue;
 }
 

@@ -1,6 +1,6 @@
 package database_test
 
-// 00044 widens the AutoTest verdict to admit unknown. The table is rebuilt to
+// 00044 widens the AutoTest verdict to admit unknown and adds previous_id. The table is rebuilt to
 // change its CHECK, so stored records must come through it untouched.
 
 import (
@@ -32,6 +32,14 @@ func TestMigration00044AdmitsUnknownVerdict(t *testing.T) {
 	}
 	if verdict != "warn" || label != "J1" {
 		t.Fatalf("kept row = %s/%s, want warn/J1", verdict, label)
+	}
+	var previous string
+	if err := db.QueryRowContext(ctx,
+		`SELECT previous_id FROM autotest_results WHERE id = 'kept'`).Scan(&previous); err != nil {
+		t.Fatalf("read previous_id: %v", err)
+	}
+	if previous != "" {
+		t.Fatalf("previous_id = %q, want empty for a record from before 00044", previous)
 	}
 	if _, err := db.ExecContext(ctx, insert, "unknown", "unknown"); err != nil {
 		t.Fatalf("unknown verdict refused after 00044: %v", err)

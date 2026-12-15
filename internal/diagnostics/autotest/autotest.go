@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -144,7 +145,11 @@ type Report struct {
 	AssetTag  string `json:"assetTag,omitempty"`
 	// Verdict is the worst stage outcome, fail > warn > unknown > pass. A run
 	// in which no stage answered is unknown.
-	Verdict    Outcome       `json:"verdict"    jsonschema:"enum=pass,enum=warn,enum=fail,enum=unknown"`
+	Verdict Outcome `json:"verdict" jsonschema:"enum=pass,enum=warn,enum=fail,enum=unknown"`
+	// PreviousID names the run this one re-tests: the newest earlier record
+	// of the same jack label and asset tag when the run was made. It is set
+	// only on a labelled run, and the exports compare each stage with it.
+	PreviousID string        `json:"previousId,omitempty" jsonschema:"format=uuid"`
 	StartedAt  time.Time     `json:"startedAt"`
 	DurationMs int64         `json:"durationMs"`
 	Stages     []StageReport `json:"stages"`
@@ -164,7 +169,14 @@ func Run(ctx context.Context, iface string, req Spec, stages []Stage, report fun
 	return run(ctx, iface, req, stages, report, stageTimeout)
 }
 
-func run(ctx context.Context, iface string, req Spec, stages []Stage, report func(float64), timeout time.Duration) *Report {
+func run(
+	ctx context.Context,
+	iface string,
+	req Spec,
+	stages []Stage,
+	report func(float64),
+	timeout time.Duration,
+) *Report {
 	start := time.Now()
 	res := &Report{
 		ID:        uuid.NewString(),
@@ -202,19 +214,14 @@ func runStage(ctx context.Context, iface string, req Spec, st Stage, timeout tim
 	return r
 }
 
-// verdictRank orders the outcomes that grade a run, worst last. Skipped is
-// absent: a stage with nothing to answer does not grade the run.
-var verdictRank = map[Outcome]int{OutcomePass: 1, OutcomeUnknown: 2, OutcomeWarn: 3, OutcomeFail: 4}
-
-// verdict grades the run by its worst stage, fail > warn > unknown > pass. A
-// run in which every stage was skipped answered nothing and is unknown.
+// verdict grades the run by its worst stage, fail > warn > unknown > pass.
+// Skipped stages do not grade it; a run in which every stage was skipped
+// answered nothing and is unknown.
 func verdict(stages []StageReport) Outcome {
-	v := OutcomeUnknown
-	worst := 0
-	for _, s := range stages {
-		if r := verdictRank[s.Outcome]; r > worst {
-			v, worst = s.Outcome, r
+	for _, o := range []Outcome{OutcomeFail, OutcomeWarn, OutcomeUnknown, OutcomePass} {
+		if slices.ContainsFunc(stages, func(s StageReport) bool { return s.Outcome == o }) {
+			return o
 		}
 	}
-	return v
+	return OutcomeUnknown
 }

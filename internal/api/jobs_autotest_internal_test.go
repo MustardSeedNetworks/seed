@@ -11,6 +11,28 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
+// keepStore is the record store a run sees: insert keeps, latest answers the
+// re-test lookup (none by default).
+type keepStore struct {
+	insert func(context.Context, *autotest.Report) error
+	latest func(ctx context.Context, jack, asset string) (*autotest.Report, error)
+}
+
+func (k keepStore) Insert(ctx context.Context, r *autotest.Report) error { return k.insert(ctx, r) }
+
+func (keepStore) Get(context.Context, string) (*autotest.Report, error) {
+	return nil, autotest.ErrNotFound
+}
+
+func (keepStore) List(context.Context) ([]autotest.Report, error) { return nil, nil }
+
+func (k keepStore) LatestForLabel(ctx context.Context, jack, asset string) (*autotest.Report, error) {
+	if k.latest == nil {
+		return nil, autotest.ErrNotFound
+	}
+	return k.latest(ctx, jack, asset)
+}
+
 func submitAutotest(t *testing.T, stages []autotest.Stage, params string) (*jobs.Runner, string) {
 	t.Helper()
 	return submitAutotestKeeping(t, stages, params, func(context.Context, *autotest.Report) error { return nil })
@@ -23,8 +45,18 @@ func submitAutotestKeeping(
 	keep func(context.Context, *autotest.Report) error,
 ) (*jobs.Runner, string) {
 	t.Helper()
+	return submitAutotestTo(t, stages, params, keepStore{insert: keep})
+}
+
+func submitAutotestTo(
+	t *testing.T,
+	stages []autotest.Stage,
+	params string,
+	store autotest.Store,
+) (*jobs.Runner, string) {
+	t.Helper()
 	_, runner := newJobsTestServer(t, jobs.Config{})
-	handler := newAutotestHandler(func() string { return "eth1" }, stages, keep)
+	handler := newAutotestHandler(func() string { return "eth1" }, stages, store)
 	if err := runner.Register(autotestJobKind, handler); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -124,6 +156,69 @@ func TestAutotestKindRejectsABadLabel(t *testing.T) {
 	j := waitForState(t, runner, id, jobs.StateFailed)
 	if ran || !strings.Contains(j.Err, "invalid autotest params") {
 		t.Fatalf("ran = %v, error = %q, want the label refused before any stage", ran, j.Err)
+	}
+}
+
+// seed#4132: a labelled run names the earlier run of the same label it
+// re-tests; an unlabelled run claims none, and a lookup that fails fails the
+// run rather than keeping a record that silently lost its link.
+func TestAutotestKindLinksTheRunItRetests(t *testing.T) {
+	t.Parallel()
+
+	const prevID = "6f1c1d3e-0000-4000-8000-000000000001"
+	found := func(_ context.Context, jack, asset string) (*autotest.Report, error) {
+		if jack != "J1" || asset != "" {
+			return nil, autotest.ErrNotFound
+		}
+		return &autotest.Report{ID: prevID}, nil
+	}
+	tests := []struct {
+		name     string
+		params   string
+		latest   func(context.Context, string, string) (*autotest.Report, error)
+		wantPrev string
+		wantErr  string
+	}{
+		{name: "re-test of a stored label", params: `{"jackLabel":"J1"}`, latest: found, wantPrev: prevID},
+		{name: "first run of a label", params: `{"jackLabel":"J2"}`, latest: found},
+		{
+			name:   "unlabelled run looks nothing up",
+			params: `{}`,
+			latest: func(context.Context, string, string) (*autotest.Report, error) {
+				return nil, errors.New("must not be called")
+			},
+		},
+		{
+			name:   "lookup fails",
+			params: `{"jackLabel":"J1"}`,
+			latest: func(context.Context, string, string) (*autotest.Report, error) {
+				return nil, autotest.ErrUnavailable
+			},
+			wantErr: "find the previous autotest result",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var kept *autotest.Report
+			store := keepStore{
+				insert: func(_ context.Context, r *autotest.Report) error { kept = r; return nil },
+				latest: tc.latest,
+			}
+			stages := []autotest.Stage{fixedStage(autotest.StageLink, autotest.OutcomePass)}
+			runner, id := submitAutotestTo(t, stages, tc.params, store)
+			if tc.wantErr != "" {
+				j := waitForState(t, runner, id, jobs.StateFailed)
+				if !strings.Contains(j.Err, tc.wantErr) || kept != nil {
+					t.Fatalf("error = %q, kept = %v, want %q and nothing kept", j.Err, kept, tc.wantErr)
+				}
+				return
+			}
+			waitForState(t, runner, id, jobs.StateSucceeded)
+			if kept == nil || kept.PreviousID != tc.wantPrev {
+				t.Fatalf("kept = %+v, want previousId %q", kept, tc.wantPrev)
+			}
+		})
 	}
 }
 

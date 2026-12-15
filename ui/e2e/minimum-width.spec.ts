@@ -48,6 +48,7 @@ const PAGES = [
   { name: 'ipam', path: '/ipam' },
   { name: 'lifecycle', path: '/lifecycle' },
   { name: 'ip-sla', path: '/ip-sla' },
+  { name: 'autotest', path: '/autotest' },
   { name: 'topology', path: '/topology' },
   { name: 'interfaces', path: '/interfaces' },
   { name: 'device-configs', path: '/device-configs' },

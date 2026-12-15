@@ -121,10 +121,25 @@ func (s *Server) handleAutotestResultExport(w http.ResponseWriter, r *http.Reque
 		err  error
 	)
 	switch format {
-	case "csv":
-		body, err = autotest.CSV(rep)
-	case "pdf":
-		body, err = autotest.PDF(rep)
+	case "csv", "pdf":
+		// The run this record re-tests, for the before and after. One this
+		// Seed does not hold (an imported record's) leaves nothing to compare.
+		var prev *autotest.Report
+		if rep.PreviousID != "" {
+			p, prevErr := s.autotestResults.Get(r.Context(), rep.PreviousID)
+			switch {
+			case prevErr == nil:
+				prev = p
+			case !errors.Is(prevErr, autotest.ErrNotFound):
+				writeAutotestResultError(w, r, prevErr)
+				return
+			}
+		}
+		if format == "csv" {
+			body, err = autotest.CSV(rep, prev)
+		} else {
+			body, err = autotest.PDF(rep, prev)
+		}
 	}
 	if err != nil {
 		writeAutotestResultError(w, r, err)

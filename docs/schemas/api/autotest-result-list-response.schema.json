@@ -62,6 +62,10 @@
             "unknown"
           ]
         },
+        "previousId": {
+          "type": "string",
+          "format": "uuid"
+        },
         "startedAt": {
           "type": "string",
           "format": "date-time"

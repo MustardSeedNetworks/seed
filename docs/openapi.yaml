@@ -8054,6 +8054,9 @@ components:
                     type: string
                 jackLabel:
                     type: string
+                previousId:
+                    format: uuid
+                    type: string
                 stages:
                     items:
                         $ref: '#/components/schemas/StageReport'

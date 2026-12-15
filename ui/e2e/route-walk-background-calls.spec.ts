@@ -33,6 +33,7 @@ const ROUTES = [
   '/interfaces',
   '/flows',
   '/ip-sla',
+  '/autotest',
   '/ipam',
   '/reports',
   '/logs',

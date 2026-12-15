@@ -82,8 +82,11 @@ func TestParseRecordGradesUnknown(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:   "an errored stage is unknown",
-			stages: []autotest.Stage{fixed(autotest.StageLink, autotest.OutcomePass), fixed(autotest.StageDNS, autotest.OutcomeUnknown)},
+			name: "an errored stage is unknown",
+			stages: []autotest.Stage{
+				fixed(autotest.StageLink, autotest.OutcomePass),
+				fixed(autotest.StageDNS, autotest.OutcomeUnknown),
+			},
 		},
 		{
 			name:   "nothing answered is unknown",
@@ -100,6 +103,31 @@ func TestParseRecordGradesUnknown(t *testing.T) {
 			stages:  []autotest.Stage{fixed(autotest.StageVLAN, autotest.OutcomeSkipped)},
 			edit:    func(r *autotest.Report) { r.Verdict = autotest.OutcomePass },
 			wantErr: true,
+		},
+		{
+			name:    "previousId on an unlabelled record",
+			stages:  []autotest.Stage{fixed(autotest.StageDNS, autotest.OutcomeUnknown)},
+			edit:    func(r *autotest.Report) { r.PreviousID = "6f1c1d3e-0000-4000-8000-000000000001" },
+			wantErr: true,
+		},
+		{
+			name:    "previousId naming the record itself",
+			stages:  []autotest.Stage{fixed(autotest.StageDNS, autotest.OutcomeUnknown)},
+			edit:    func(r *autotest.Report) { r.JackLabel, r.PreviousID = "J1", r.ID },
+			wantErr: true,
+		},
+		{
+			name:    "previousId that is not a uuid",
+			stages:  []autotest.Stage{fixed(autotest.StageDNS, autotest.OutcomeUnknown)},
+			edit:    func(r *autotest.Report) { r.JackLabel, r.PreviousID = "J1", "earlier" },
+			wantErr: true,
+		},
+		{
+			name:   "previousId on a labelled record",
+			stages: []autotest.Stage{fixed(autotest.StageDNS, autotest.OutcomeUnknown)},
+			edit: func(r *autotest.Report) {
+				r.JackLabel, r.PreviousID = "J1", "6f1c1d3e-0000-4000-8000-000000000001"
+			},
 		},
 		{
 			name:    "an outcome no run reports",

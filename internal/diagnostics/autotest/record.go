@@ -29,6 +29,15 @@ type Store interface {
 	Get(ctx context.Context, id string) (*Report, error)
 	// List returns records newest first.
 	List(ctx context.Context) ([]Report, error)
+	// LatestForLabel returns the newest record of a jack label and asset
+	// tag; none is ErrNotFound.
+	LatestForLabel(ctx context.Context, jackLabel, assetTag string) (*Report, error)
+}
+
+// Labelled reports whether the run names the port it tested, which is what
+// lets a later run of the same port be compared with it.
+func (r *Report) Labelled() bool {
+	return r.JackLabel != "" || r.AssetTag != ""
 }
 
 func (n StageName) known() bool {
@@ -68,6 +77,14 @@ func ParseRecord(data []byte) (*Report, error) {
 	}
 	if err := (Spec{JackLabel: r.JackLabel, AssetTag: r.AssetTag}).Validate(); err != nil {
 		return nil, err
+	}
+	if r.PreviousID != "" {
+		if err := uuid.Validate(r.PreviousID); err != nil {
+			return nil, fmt.Errorf("previousId: %w", err)
+		}
+		if r.PreviousID == r.ID || !r.Labelled() {
+			return nil, errors.New("previousId must name another record of the same jack label or asset tag")
+		}
 	}
 	for _, st := range r.Stages {
 		if !st.Stage.known() || !st.Outcome.known() {
