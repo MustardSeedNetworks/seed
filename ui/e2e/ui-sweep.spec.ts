@@ -59,13 +59,6 @@ const OWN_TEST = 'page-header-help-button';
 const CONTROLS =
   'button:visible, [role="tab"]:visible, a[href]:visible, [role="switch"]:visible, summary:visible';
 
-/** Responses expected to fail, matched on "<status> <METHOD> <path>". */
-const ALLOWED_FAILURES = [
-  // A Free install opens the Pro-only event stream and draws a 422 on every
-  // page (#4149). Named here until that fix lands, then removed.
-  /^422 GET \/api\/v1\/events$/,
-];
-
 /** Everything that went wrong on the page since the guard was set. */
 function guard(page: Page): string[] {
   const problems: string[] = [];
@@ -80,8 +73,7 @@ function guard(page: Page): string[] {
   page.on('response', (response) => {
     if (response.status() < 400) return;
     const { pathname } = new URL(response.url());
-    const line = `${response.status()} ${response.request().method()} ${pathname}`;
-    if (!ALLOWED_FAILURES.some((pattern) => pattern.test(line))) problems.push(`response: ${line}`);
+    problems.push(`response: ${response.status()} ${response.request().method()} ${pathname}`);
   });
   return problems;
 }
