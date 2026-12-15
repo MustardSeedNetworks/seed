@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, type Request, test } from '@playwright/test';
 
 import { AUTH_STORAGE_STATE } from './helpers/auth';
 
@@ -131,10 +131,31 @@ async function controlKind(control: Locator): Promise<string | null> {
  */
 async function closeOverlays(page: Page) {
   const open = page.getByRole('dialog').filter({ visible: true });
-  for (let attempt = 0; attempt < 3 && (await open.count()) > 0; attempt++) {
-    await page.keyboard.press('Escape');
-  }
-  await expect(open, 'a dialog Escape does not close').toHaveCount(0);
+  // Checked and closed as one retried step: a drawer whose chunk loads on
+  // demand (settings) can become visible just after a first count of none,
+  // and would then never be sent an Escape.
+  await expect(async () => {
+    for (let attempt = 0; attempt < 3 && (await open.count()) > 0; attempt++) {
+      await page.keyboard.press('Escape');
+    }
+    expect(await open.count()).toBe(0);
+  }, 'a dialog Escape does not close').toPass({ timeout: 10_000 });
+}
+
+/**
+ * Requests the page has in flight, the event stream aside. Leaving a page
+ * mid-request makes WebKit reject the fetch ("Load failed"), which the page
+ * logs as an error the crawl caused rather than found.
+ */
+function trackRequests(page: Page): () => number {
+  const inFlight = new Set<Request>();
+  const done = (request: Request) => inFlight.delete(request);
+  page.on('request', (request) => {
+    if (request.resourceType() !== 'eventsource') inFlight.add(request);
+  });
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  return () => inFlight.size;
 }
 
 /**
@@ -161,6 +182,7 @@ async function openSettled(page: Page, path: string) {
 
 /** Click each kind of control in the page body once and check the page survives it. */
 async function crawlPage(page: Page, path: string) {
+  const inFlight = trackRequests(page);
   await openSettled(page, path);
   await expectPageAlive(page, `${path} load`);
   const controls = page.locator('#main-content').locator(CONTROLS);
@@ -193,8 +215,14 @@ async function crawlPage(page: Page, path: string) {
     });
     await expectPageAlive(page, `${path} after "${kind}"`);
     await closeOverlays(page);
-    // A link took the page elsewhere: come back before counting again.
-    if (new URL(page.url()).pathname !== path) await openSettled(page, path);
+    // A link took the page elsewhere: let it finish loading, then come back
+    // before counting again.
+    if (new URL(page.url()).pathname !== path) {
+      await expect
+        .poll(inFlight, { message: `requests on ${page.url()} finish`, timeout: 15_000 })
+        .toBe(0);
+      await openSettled(page, path);
+    }
   }
   expect(pressed.size, `controls pressed on ${path}`).toBeGreaterThan(0);
 }

@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -19,14 +21,10 @@ func initCredentialsCmd(state *cliState) {
 		Short: "Check setup status",
 		Long: `Check if initial setup is required and display setup instructions.
 
-This command checks whether Seed has been configured with a secure
-password. If setup is required, it provides instructions for accessing
-the web-based setup wizard.
-
-The setup wizard allows you to:
-  - Set your admin password
-  - Optionally auto-generate a secure password
-  - Complete initial configuration
+This command reads the config the installed service uses and reports
+whether the admin account has been created, and the config it read. It
+writes nothing. If setup is required, it says how to reach the web setup
+wizard, which creates the admin account and its password.
 
 Use the --json flag to output the status in machine-readable JSON format.`,
 		Example: `  # Show setup status as a banner
@@ -45,70 +43,85 @@ Use the --json flag to output the status in machine-readable JSON format.`,
 	state.rootCmd.AddCommand(credentialsCmd)
 }
 
-func runCredentials(cmd *cobra.Command, _ []string, state *cliState) {
-	// Resolve config path using paths package
-	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto)
+// credentialsStatus is what `seed credentials` reports.
+type credentialsStatus struct {
+	NeedsSetup bool   `json:"needs_setup"`
+	Username   string `json:"username"`
+	Config     string `json:"config_path"`
+	URL        string `json:"url"`
+	// RecoveryTrigger is the file to create when the admin password is lost.
+	RecoveryTrigger string `json:"recovery_trigger,omitempty"`
+	Message         string `json:"message"`
+}
 
-	// Load or create config
-	cfg, result, err := config.EnsureConfig(configPath, auth.IsDefaultPasswordHash)
-	if err != nil && !errors.Is(err, config.ErrInsecureCredentials) {
-		fmt.Fprintf(os.Stderr, "Error: Failed to load configuration: %v\n", err)
+// readCredentialsStatus reads the config at configPath without writing
+// anything: a status command must not create a config or its directory.
+// dataDir is the daemon's, under which recovery watches for its trigger.
+func readCredentialsStatus(configPath, dataDir string) (credentialsStatus, error) {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return credentialsStatus{}, fmt.Errorf("load %s: %w", configPath, err)
+	}
+	status := credentialsStatus{
+		NeedsSetup: auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash),
+		Username:   cfg.Auth.DefaultUsername,
+		Config:     configPath,
+		URL:        fmt.Sprintf("https://localhost:%d", cfg.Server.Port),
+	}
+	if status.NeedsSetup {
+		status.Message = "Initial setup required. Open the web UI to create the admin account, " +
+			"or run `seed setup` while the service is stopped."
+	} else {
+		status.RecoveryTrigger = filepath.Join(dataDir, "recovery", recovery.TriggerName)
+		status.Message = "Setup complete. If the admin password is lost, create " + status.RecoveryTrigger +
+			"; the sign-in page then asks for the token Seed writes beside it."
+	}
+	return status, nil
+}
+
+func runCredentials(cmd *cobra.Command, _ []string, state *cliState) {
+	status, err := readCredentialsStatus(
+		paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto), paths.Resolve(paths.ModeAuto).DataDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 
-	// Determine setup status
-	needsSetup := errors.Is(err, config.ErrInsecureCredentials) || result.GeneratedCreds
-	// Prepare status output
-	status := struct {
-		NeedsSetup bool   `json:"needs_setup"`
-		Username   string `json:"username"`
-		URL        string `json:"url"`
-		Message    string `json:"message"`
-	}{
-		NeedsSetup: needsSetup,
-		Username:   cfg.Auth.DefaultUsername,
-		URL:        fmt.Sprintf("https://localhost:%d", cfg.Server.Port),
-	}
-
-	if needsSetup {
-		status.Message = "Initial setup required. Visit the web UI to set your admin password."
-	} else {
-		status.Message = "Setup complete. Use the web UI to change your password if needed."
-	}
-
-	// Output status
-	outputJSON, _ := cmd.Flags().GetBool("json")
-	if outputJSON {
-		var jsonData []byte
-		jsonData, err = json.MarshalIndent(status, "", "  ")
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: Failed to marshal status: %v\n", err)
+	if outputJSON, _ := cmd.Flags().GetBool("json"); outputJSON {
+		jsonData, marshalErr := json.MarshalIndent(status, "", "  ")
+		if marshalErr != nil {
+			fmt.Fprintf(os.Stderr, "Error: Failed to marshal status: %v\n", marshalErr)
 			os.Exit(1)
 		}
 		fmt.Fprintln(os.Stdout, string(jsonData))
-	} else {
-		fmt.Fprintln(os.Stdout, "╔══════════════════════════════════════════════════════════════════╗")
-		fmt.Fprintln(os.Stdout, "║                       SEED - SETUP STATUS                        ║")
-		fmt.Fprintln(os.Stdout, "║              Mustard Seed Networks                               ║")
-		fmt.Fprintln(os.Stdout, "╠══════════════════════════════════════════════════════════════════╣")
-		if needsSetup {
-			fmt.Fprintln(os.Stdout, "║  Status: SETUP REQUIRED                                          ║")
-			fmt.Fprintln(os.Stdout, "║                                                                  ║")
-			fmt.Fprintln(os.Stdout, "║  Please open your web browser and navigate to:                   ║")
-			fmt.Fprintf(os.Stdout, "║    %-62s ║\n", status.URL)
-			fmt.Fprintln(os.Stdout, "║                                                                  ║")
-			fmt.Fprintln(os.Stdout, "║  The setup wizard will guide you through:                        ║")
-			fmt.Fprintln(os.Stdout, "║    - Setting your admin password                                 ║")
-			fmt.Fprintln(os.Stdout, "║    - Optionally auto-generating a secure password               ║")
-			fmt.Fprintln(os.Stdout, "║    - Initial configuration                                       ║")
-		} else {
-			fmt.Fprintln(os.Stdout, "║  Status: SETUP COMPLETE                                          ║")
-			fmt.Fprintln(os.Stdout, "║                                                                  ║")
-			fmt.Fprintf(os.Stdout, "║  Username: %-53s ║\n", status.Username)
-			fmt.Fprintln(os.Stdout, "║                                                                  ║")
-			fmt.Fprintln(os.Stdout, "║  To change your password, use the web UI Settings panel.         ║")
-			fmt.Fprintln(os.Stdout, "║  If you've lost access, delete the config file and restart.     ║")
-		}
-		fmt.Fprintln(os.Stdout, "╚══════════════════════════════════════════════════════════════════╝")
+		return
 	}
+	printCredentialsBanner(status)
+}
+
+func printCredentialsBanner(status credentialsStatus) {
+	fmt.Fprintln(os.Stdout, "╔══════════════════════════════════════════════════════════════════╗")
+	fmt.Fprintln(os.Stdout, "║                       SEED - SETUP STATUS                        ║")
+	fmt.Fprintln(os.Stdout, "║              Mustard Seed Networks                               ║")
+	fmt.Fprintln(os.Stdout, "╠══════════════════════════════════════════════════════════════════╣")
+	if status.NeedsSetup {
+		fmt.Fprintln(os.Stdout, "║  Status: SETUP REQUIRED                                          ║")
+		fmt.Fprintln(os.Stdout, "║                                                                  ║")
+		fmt.Fprintln(os.Stdout, "║  Open your web browser and navigate to:                          ║")
+		fmt.Fprintf(os.Stdout, "║    %-61s ║\n", status.URL)
+		fmt.Fprintln(os.Stdout, "║                                                                  ║")
+		fmt.Fprintln(os.Stdout, "║  The setup wizard asks for the setup code it wrote on this host, ║")
+		fmt.Fprintln(os.Stdout, "║  then creates the admin account. Headless: seed setup.           ║")
+	} else {
+		fmt.Fprintln(os.Stdout, "║  Status: SETUP COMPLETE                                          ║")
+		fmt.Fprintln(os.Stdout, "║                                                                  ║")
+		fmt.Fprintf(os.Stdout, "║  Username: %-53s ║\n", status.Username)
+		fmt.Fprintln(os.Stdout, "║                                                                  ║")
+		fmt.Fprintln(os.Stdout, "║  Change the password in the web UI. If it is lost, create this   ║")
+		fmt.Fprintln(os.Stdout, "║  file; the sign-in page then asks for the token Seed writes:     ║")
+		fmt.Fprintf(os.Stdout, "║    %-61s ║\n", status.RecoveryTrigger)
+	}
+	fmt.Fprintln(os.Stdout, "║                                                                  ║")
+	fmt.Fprintf(os.Stdout, "║  Config: %-55s ║\n", status.Config)
+	fmt.Fprintln(os.Stdout, "╚══════════════════════════════════════════════════════════════════╝")
 }

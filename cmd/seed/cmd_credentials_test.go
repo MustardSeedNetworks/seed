@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -117,34 +116,47 @@ func TestCredentialsCommandLongDescriptionContent(t *testing.T) {
 	}
 }
 
-func TestCredentialsCmdWithConfigFile(t *testing.T) {
-	// Create a temp directory for config
-	tmpDir := t.TempDir()
-	configPath := filepath.Join(tmpDir, "seed.json")
-
-	// Create a valid config file
+// The status names the config it read and never writes: a missing config is
+// an unclaimed install, reported without creating its directory.
+func TestReadCredentialsStatus(t *testing.T) {
+	dir := t.TempDir()
+	claimed := filepath.Join(dir, "claimed", "seed.json")
 	cfg := config.DefaultConfig()
-	cfg.Auth.DefaultUsername = "testuser"
-	cfg.Auth.DefaultPasswordHash = "somehash"
-	cfg.Auth.JWTSecret = "somesecret"
-
-	data, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		t.Fatalf("Failed to marshal config: %v", err)
+	cfg.Auth.DefaultUsername = "netops"
+	cfg.Auth.DefaultPasswordHash = "$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA"
+	if err := os.MkdirAll(filepath.Dir(claimed), 0o700); err != nil {
+		t.Fatal(err)
 	}
-
-	if writeErr := os.WriteFile(configPath, data, 0o600); writeErr != nil {
-		t.Fatalf("Failed to write config: %v", writeErr)
+	if err := cfg.Save(claimed); err != nil {
+		t.Fatal(err)
 	}
+	missing := filepath.Join(dir, "absent", "seed.json")
 
-	// Create CLI state with config path
-	state := &cliState{
-		cfgFile: configPath,
+	tests := []struct {
+		name       string
+		path       string
+		needsSetup bool
+		username   string
+		trigger    string
+	}{
+		{"claimed", claimed, false, "netops", "/var/lib/seed/recovery/recover"},
+		{"no config", missing, true, "admin", ""},
 	}
-
-	// Verify the state has the config file set
-	if state.cfgFile != configPath {
-		t.Errorf("cfgFile should be %q, got %q", configPath, state.cfgFile)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := readCredentialsStatus(tt.path, "/var/lib/seed")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.NeedsSetup != tt.needsSetup || got.Username != tt.username || got.Config != tt.path ||
+				got.RecoveryTrigger != tt.trigger {
+				t.Errorf("status = %+v, want needsSetup %v username %q config %q trigger %q",
+					got, tt.needsSetup, tt.username, tt.path, tt.trigger)
+			}
+		})
+	}
+	if _, err := os.Stat(filepath.Dir(missing)); !os.IsNotExist(err) {
+		t.Errorf("credentials created %s: %v", filepath.Dir(missing), err)
 	}
 }
 

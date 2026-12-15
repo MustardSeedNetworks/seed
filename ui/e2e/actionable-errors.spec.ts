@@ -10,6 +10,13 @@ import { sidebarSettingsButton, skipSetupWizard, TEST_CREDENTIALS } from './help
 
 const STAYS_VISIBLE_MS = 3000;
 
+// The page's clock is installed before it loads, so `runFor` can fire every
+// timer a self-clearing message would set, at once, instead of the test
+// waiting the time out.
+test.beforeEach(async ({ page }) => {
+  await page.clock.install();
+});
+
 interface ApiErrBody {
   code: string;
   message: string;
@@ -55,7 +62,7 @@ async function expectInlineError(
   await expect(error.getByTestId('action-error-request-id')).toContainText(body.requestId);
 
   // A flash toast or a self-clearing banner would be gone by now.
-  await page.waitForTimeout(STAYS_VISIBLE_MS);
+  await page.clock.runFor(STAYS_VISIBLE_MS);
   await expect(error).toBeVisible();
   await expect(error).toContainText(body.message);
   await expect(error.getByTestId('action-error-hint')).toContainText(body.hint);
@@ -196,7 +203,7 @@ test.describe('Device scan failure', () => {
     await expect(error.getByTestId('action-error-hint')).toContainText('Start the scan again.');
     expect(polls).toBeGreaterThan(0);
 
-    await page.waitForTimeout(STAYS_VISIBLE_MS);
+    await page.clock.runFor(STAYS_VISIBLE_MS);
     await expect(error).toBeVisible();
     await expect(error).toContainText('The device scan stopped on an error before it finished.');
   });
