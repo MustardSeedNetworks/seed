@@ -8,8 +8,16 @@ on:
 
 jobs:
   analyze:
-    # Skip CodeQL on private repos unless explicitly enabled
-    if: ${{ github.event.repository.visibility == 'public' }}
+    # Skip CodeQL on private repos unless explicitly enabled, and on
+    # release-please's own PR: it changes only CHANGELOG.md, the manifest and
+    # version strings, so a fresh analysis there repeats main's. It ran 145
+    # times on that branch in the 30 days to 2026-12-15. Analyze is not a
+    # required check. A fork can name a branch the same, so the skip also
+    # requires the head to be this repository.
+    if: >-
+      github.event.repository.visibility == 'public' &&
+      !(github.head_ref == 'release-please--branches--main' &&
+        github.event.pull_request.head.repo.full_name == github.repository)
     name: Analyze
     runs-on: ubuntu-latest
     permissions:
