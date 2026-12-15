@@ -261,6 +261,32 @@ func (s *Server) setupCoreRoutes() {
 			CSRF:         true,
 		},
 		{
+			// How the caller confirms a host action: a password, or a fresh
+			// sign-in at the identity provider for an account single sign-on
+			// created (stepup_sso.go).
+			Path:    APIVersionPrefix + "/auth/step-up/method",
+			Handler: s.handleStepUpMethod,
+			Methods: get,
+			Auth:    true,
+		},
+		{
+			Path:         APIVersionPrefix + "/auth/step-up/sso",
+			Handler:      s.handleStepUpSSOStart,
+			Methods:      post,
+			MaxBodyBytes: authBody,
+			Auth:         true,
+			CSRF:         true,
+			Limiter:      limitSSO,
+		},
+		{
+			Path:         APIVersionPrefix + "/auth/step-up/sso/claim",
+			Handler:      s.handleStepUpSSOClaim,
+			Methods:      post,
+			MaxBodyBytes: authBody,
+			Auth:         true,
+			CSRF:         true,
+		},
+		{
 			// Not behind the auth wrapper: an expired access cookie must not
 			// stop logout from revoking the refresh token. The handler revokes
 			// only tokens it validates.

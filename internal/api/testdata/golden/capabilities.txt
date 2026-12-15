@@ -52,6 +52,36 @@ body:
     "rateLimited": false
   },
   {
+    "auth": true,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/auth/step-up/method",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/auth/step-up/sso",
+    "rateLimited": true
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/auth/step-up/sso/claim",
+    "rateLimited": false
+  },
+  {
     "auth": false,
     "csrf": false,
     "maxBodyBytes": 1024,

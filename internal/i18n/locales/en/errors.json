@@ -422,6 +422,15 @@
     "passwordWrong": "That password is not correct.",
     "passwordWrongHint": "Enter the password you sign in to Seed with. Repeated wrong passwords lock the account like failed sign-ins.",
     "required": "Confirm with your password to change this computer's network settings.",
-    "requiredHint": "Enter your password when Seed asks, then try again."
+    "requiredHint": "Enter your password when Seed asks, then try again.",
+    "ssoFailed": "Your identity provider did not confirm you.",
+    "ssoFailedHint": "Sign in again in the window that opens. If your provider does not ask for your sign-in, ask an administrator to check that it honours a fresh-login request.",
+    "ssoPending": "Your identity provider has not confirmed you yet.",
+    "ssoUnavailable": "Seed cannot send you to your identity provider right now.",
+    "ssoUnavailableHint": "Ask an administrator to check the single sign-on settings and the license.",
+    "unavailable": "Seed could not read your account to confirm this action.",
+    "usePassword": "Your account has a Seed password: confirm with it.",
+    "useSignOn": "Your account signs in through single sign-on and has no Seed password.",
+    "useSignOnHint": "Confirm with your identity provider when Seed asks."
   }
 }

@@ -6,10 +6,11 @@
 
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StepUpPrompt } from '../../api';
 import { ApiError } from '../../api/client';
+import type { StepUpMethod } from '../../api/stepUp';
 import { StepUpDialog } from './StepUpDialog';
 
 let registered: StepUpPrompt | null = null;
@@ -20,8 +21,14 @@ vi.mock('../../api', () => ({
     registered = prompt;
   },
 }));
+const fetchStepUpMethod = vi.fn<() => Promise<StepUpMethod>>();
+const confirmWithIdentityProvider =
+  vi.fn<(popup: Window, signal: AbortSignal) => Promise<{ token: string; expiresAt: string }>>();
 vi.mock('../../api/stepUp', () => ({
   requestStepUp: (password: string) => requestStepUp(password),
+  fetchStepUpMethod: () => fetchStepUpMethod(),
+  confirmWithIdentityProvider: (popup: Window, signal: AbortSignal) =>
+    confirmWithIdentityProvider(popup, signal),
 }));
 
 function openPrompt(): Promise<string | null> {
@@ -37,8 +44,14 @@ function openPrompt(): Promise<string | null> {
 }
 
 describe('StepUpDialog', () => {
+  beforeEach(() => {
+    fetchStepUpMethod.mockResolvedValue({ method: 'password' });
+  });
   afterEach(() => {
     requestStepUp.mockReset();
+    fetchStepUpMethod.mockReset();
+    confirmWithIdentityProvider.mockReset();
+    vi.restoreAllMocks();
   });
 
   it('resolves the prompt with the granted token', async () => {
@@ -83,5 +96,38 @@ describe('StepUpDialog', () => {
 
     await expect(answer).resolves.toBeNull();
     expect(requestStepUp).not.toHaveBeenCalled();
+  });
+
+  it('sends a single sign-on account to its identity provider instead of asking for a password', async () => {
+    fetchStepUpMethod.mockResolvedValue({ method: 'sso', provider: 'Corp' });
+    confirmWithIdentityProvider.mockResolvedValue({
+      token: 'grant-sso',
+      expiresAt: '2026-12-15T00:05:00Z',
+    });
+    const popup = { opener: {}, close: vi.fn() } as unknown as Window;
+    const open = vi.spyOn(window, 'open').mockReturnValue(popup);
+    render(<StepUpDialog />);
+    const answer = openPrompt();
+
+    await userEvent.click(await screen.findByTestId('step-up-sso-continue'));
+
+    await expect(answer).resolves.toBe('grant-sso');
+    expect(screen.queryByTestId('step-up-password')).toBeNull();
+    expect(open).toHaveBeenCalledOnce();
+    expect(popup.opener).toBeNull();
+    expect(confirmWithIdentityProvider).toHaveBeenCalledWith(popup, expect.any(AbortSignal));
+    expect(popup.close).toHaveBeenCalled();
+  });
+
+  it('says so when the browser blocks the sign-in window', async () => {
+    fetchStepUpMethod.mockResolvedValue({ method: 'sso', provider: 'Corp' });
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    render(<StepUpDialog />);
+    openPrompt();
+
+    await userEvent.click(await screen.findByTestId('step-up-sso-continue'));
+
+    expect(await screen.findByTestId('step-up-error')).toBeInTheDocument();
+    expect(confirmWithIdentityProvider).not.toHaveBeenCalled();
   });
 });

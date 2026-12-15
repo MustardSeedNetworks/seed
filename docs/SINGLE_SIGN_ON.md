@@ -88,6 +88,21 @@ the provider is skipped at startup with a warning.
   supported. Put GitHub behind an OpenID Connect broker (Authentik, Keycloak,
   Dex) if you need it.
 
+## Confirming host actions
+
+Changing this computer's network settings or restarting Seed needs a fresh
+confirmation (ADR 0036). An account single sign-on created has no Seed
+password, so Seed opens a window at its identity provider and asks the user to
+sign in again there. Seed sends `prompt=login` and `max_age=300`, and accepts
+the answer only when its `auth_time` is no earlier than the request and no
+more than five minutes old.
+
+OpenID Connect requires a provider to send `auth_time` when `max_age` is
+requested. A provider that leaves it out, or that answers from its existing
+session instead of asking again, fails the confirmation, and Seed logs
+`event=auth.stepup.sso_failed`. Allow pop-ups for Seed in the browser. A
+local account linked to an identity keeps confirming with its password.
+
 ## Limits and logging
 
 Starting a sign-in is limited to 20 per client per minute. A refused sign-in

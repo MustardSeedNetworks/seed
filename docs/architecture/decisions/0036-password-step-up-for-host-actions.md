@@ -43,6 +43,27 @@ product checks the password with its own store and counter (foundation#414).
    request changed nothing, so the resend is the only one that acts.
 7. Grants log `event=auth.stepup.granted`; refusals log `event=auth.forbidden`.
    The password is never logged.
+8. **An account single sign-on created has no password** (#4159, owner
+   decision 2026-12-15). It re-confirms at its identity provider instead:
+   - `POST /api/v1/auth/step-up/sso` (session, CSRF, the sign-on limiter)
+     starts a ceremony with `prompt=login` and `max_age` = the token lifetime,
+     bound server-side to the session and to the account's issuer and subject.
+   - The dialog runs the provider round trip in a window it opens, so the
+     refused request waits in the original page.
+   - Session cookies are `SameSite=Strict`, so the callback arrives without
+     the session. It only marks the step-up verified, never mints a token or a
+     session. It does so when the ID token names the same issuer and subject
+     and carries an `auth_time` no earlier than the request and within
+     `max_age` (foundation `oidc.BeginReauth`).
+   - `POST /api/v1/auth/step-up/sso/claim` mints the token for the session
+     that began it, and for no other.
+   - `GET /api/v1/auth/step-up/method` tells the dialog which path applies.
+     `POST /api/v1/auth/step-up` refuses such an account with 409, without
+     counting a failure.
+   - A stale or missing `auth_time` is logged (`event=auth.stepup.sso_failed`)
+     but not charged to the sign-in limiter, because it is the provider
+     ignoring `prompt=login`, not a guessed password. Another identity
+     answering is charged.
 
 **Guarded:** `POST /api/v1/network/mtu`, DHCP renew, VLAN interface create and
 delete, IP settings, Wi-Fi connect, and restarting Seed

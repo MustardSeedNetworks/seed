@@ -34,6 +34,7 @@ const (
 type testIDPGrant struct {
 	nonce, challenge, subject string
 	groups                    []string
+	authTime                  time.Time // zero leaves auth_time out
 }
 
 type testIDP struct {
@@ -80,6 +81,15 @@ func (idp *testIDP) issuer() string { return idp.srv.URL + "/" }
 // challenge from the URL Seed redirected to and returns a code for subject.
 func (idp *testIDP) issueCode(t *testing.T, authURL *url.URL, subject string, groups []string) string {
 	t.Helper()
+	return idp.issueCodeAt(t, authURL, subject, groups, time.Time{})
+}
+
+// issueCodeAt is issueCode for a token that says the user authenticated at
+// authTime.
+func (idp *testIDP) issueCodeAt(
+	t *testing.T, authURL *url.URL, subject string, groups []string, authTime time.Time,
+) string {
+	t.Helper()
 	q := authURL.Query()
 	if q.Get("code_challenge_method") != "S256" || q.Get("client_id") != testIDPClientID {
 		t.Fatalf("authorization request is missing PKCE or the client: %s", authURL)
@@ -91,6 +101,7 @@ func (idp *testIDP) issueCode(t *testing.T, authURL *url.URL, subject string, gr
 		challenge: q.Get("code_challenge"),
 		subject:   subject,
 		groups:    groups,
+		authTime:  authTime,
 	}
 	idp.mu.Unlock()
 	return code
@@ -112,11 +123,15 @@ func (idp *testIDP) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+	claims := jwt.MapClaims{
 		"iss": idp.issuer(), "aud": testIDPClientID, "sub": grant.subject, "nonce": grant.nonce,
 		"iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
 		"email": grant.subject + "@example.test", "name": "Test " + grant.subject, "groups": grant.groups,
-	})
+	}
+	if !grant.authTime.IsZero() {
+		claims["auth_time"] = grant.authTime.Unix()
+	}
+	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 	tok.Header["kid"] = testIDPKeyID
 	signed, err := tok.SignedString(idp.key)
 	if err != nil {

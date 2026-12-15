@@ -174,7 +174,9 @@ type Server struct {
 	// ssoHTTPClient is their transport (nil means pkg/oidc's default).
 	ssoProviders  ssoRegistry
 	ssoHTTPClient *http.Client
-	proxies       ratelimit.TrustedProxies
+	// ssoStepUps are re-authentications in flight for host actions.
+	ssoStepUps ssoStepUpStore
+	proxies    ratelimit.TrustedProxies
 	// passkeys is nil until the HTTPS listener binds, and stays nil when the
 	// origin is not a valid relying party (an IP address, say).
 	passkeys          *passkey.Service
