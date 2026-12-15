@@ -43,9 +43,11 @@ import {
 
 interface UseAppOrchestrationArgs {
   isAuthenticated: boolean;
+  /** The licence includes `live_telemetry`, the event stream. */
+  liveStream: boolean;
 }
 
-export function useAppOrchestration({ isAuthenticated }: UseAppOrchestrationArgs) {
+export function useAppOrchestration({ isAuthenticated, liveStream }: UseAppOrchestrationArgs) {
   const { isDark, toggleTheme } = useTheme();
   // Issue #803: Track network capabilities for warning display
   const { capabilities } = useCapabilities(isAuthenticated);
@@ -448,6 +450,7 @@ export function useAppOrchestration({ isAuthenticated }: UseAppOrchestrationArgs
   const { status: sseStatus, reconnect } = useSse({
     url: '/api/v1/events',
     isAuthenticated,
+    licensed: liveStream,
     onMessage: handleMessage,
     onCardUpdate: handleCardUpdate,
   });

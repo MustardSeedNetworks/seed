@@ -13,11 +13,12 @@
 
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { SseConnectionStatus } from '../../hooks/useSse';
 import { cn, radius, spacing } from '../../styles/theme';
 import { Loader } from '../ui/Icons';
 
 interface ConnectionNoticeProps {
-  status: 'connecting' | 'connected' | 'disconnected' | 'error';
+  status: SseConnectionStatus;
   onReconnect: () => void;
 }
 
@@ -26,7 +27,8 @@ export function ConnectionNotice({
   onReconnect,
 }: ConnectionNoticeProps): JSX.Element | null {
   const { t } = useTranslation();
-  if (status === 'connected') return null;
+  // Without the stream (no live_telemetry) there is nothing to reconnect.
+  if (status === 'connected' || status === 'off') return null;
 
   const connecting = status === 'connecting';
   return (
