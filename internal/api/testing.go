@@ -2,6 +2,9 @@ package api
 
 import (
 	"errors"
+	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
@@ -123,6 +126,9 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 	)
 	s.csrf = csrf.NewManager()
 	s.hashGuard = newHashGuard()
+	s.stepUps = stepup.New(nil, nil)
+	s.startedAt = time.Now()
+	s.restart = make(chan struct{}, 1)
 	// setupCodes stays nil: a test that exercises setup calls UseSetupCodes
 	// or IssueSetupToken, which point it at the test's own directory.
 

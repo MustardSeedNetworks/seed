@@ -26,6 +26,7 @@ import { useEffect, useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { RecoveryForm } from '../components/login/RecoveryForm';
+import { TrustCertificate } from '../components/trust/TrustCertificate';
 import { ApiActionError, useApiActionError } from '../components/ui/ApiActionError';
 import type { LoginOutcome, SecondFactorOutcome } from '../hooks/useAuth';
 import { LoginSchema } from '../schemas/auth';
@@ -489,6 +490,18 @@ export function LoginForm({
             </div>
           ) : null}
         </form>
+
+        <details
+          className={cn('text-xs text-text-muted', spacing.margin.top.inline)}
+          data-testid="sign-in-trust-certificate"
+        >
+          <summary className="cursor-pointer hover:text-brand-primary">
+            {t('trustCertificate.signInLink')}
+          </summary>
+          <div className={spacing.margin.top.inline}>
+            <TrustCertificate />
+          </div>
+        </details>
       </div>
     </div>
   );

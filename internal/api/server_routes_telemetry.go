@@ -51,7 +51,7 @@ func (s *Server) setupTelemetryRoutes() {
 			// live interface, so it is a persistent write in every sense that
 			// matters even though nothing is written to disk (#170).
 			Path:    APIVersionPrefix + "/telemetry/dhcp/renew",
-			Handler: s.handleRenewDHCPLease,
+			Handler: s.requireStepUp(s.handleRenewDHCPLease),
 			Methods: post,
 			Scope:   op,
 			Limiter: limitEndpoint,
@@ -87,7 +87,7 @@ func (s *Server) setupTelemetryRoutes() {
 			// declared GET/POST/PUT, so the method gate refused every DELETE and
 			// a sub-interface could be created but never removed (#3261).
 			Path:    APIVersionPrefix + "/telemetry/vlan/interface",
-			Handler: s.handleVLANInterface,
+			Handler: s.requireStepUp(s.handleVLANInterface),
 			Methods: postDelete,
 			Scope:   op, // POST/DELETE change live kernel VLAN sub-interfaces (writeGated: operator+)
 			Auth:    true,
@@ -199,7 +199,7 @@ func (s *Server) setupTelemetryRoutes() {
 		{Path: APIVersionPrefix + "/telemetry/ipconfig", Handler: s.handleIPConfig, Methods: get, Auth: true},
 		{
 			Path:    APIVersionPrefix + "/telemetry/ipconfig/settings",
-			Handler: s.handleIPSettings,
+			Handler: s.requireStepUp(s.handleIPSettings),
 			Methods: getPut,
 			Scope:   op,
 			Auth:    true,

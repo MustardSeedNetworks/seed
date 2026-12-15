@@ -214,7 +214,11 @@
     "company": "Mustard Seed Networks",
     "contact": "Contact",
     "copyright": "© {{year}} {{company}}. All rights reserved.",
-    "website": "Website"
+    "website": "Website",
+    "legal": "Legal",
+    "license": "License",
+    "privacy": "Privacy",
+    "tos": "Terms of Service"
   },
   "errorBoundary": {
     "title": "Something went wrong",
@@ -302,7 +306,8 @@
     "tokenLabel": "Recovery token",
     "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX",
     "tokenWhy": "Only someone who can act as an administrator on the Seed host can reset the password, so the recovery token never leaves that computer. Copy the token the command prints.",
-    "triggerWhy": "Only someone who can act as an administrator on the Seed host can reset the password, so recovery starts there. Create the trigger file, then reload this page."
+    "triggerWhy": "Only someone who can act as an administrator on the Seed host can reset the password, so recovery starts there. Create the trigger file, then reload this page.",
+    "tokenLocation": "Read it on the Seed host from"
   },
   "common": {
     "cancel": "Cancel",
@@ -433,5 +438,31 @@
     },
     "copy": "Copy",
     "copied": "Copied"
+  },
+  "trustCertificate": {
+    "downloadCrt": "Download certificate (.crt)",
+    "downloadMacos": "Download for macOS",
+    "signInLink": "Browser warns this connection is not private? Trust Seed's certificate",
+    "stepsLinux": "Linux: import seed.crt as a trusted authority in your browser's certificate settings, and reload this page.",
+    "stepsMacos": "macOS: open the downloaded profile, approve it in System Settings > Privacy & Security > Profiles, and reload this page.",
+    "stepsWindows": "Windows: open seed.crt, choose Install Certificate > Local Machine > Trusted Root Certification Authorities, and reload this page.",
+    "title": "Trust this certificate",
+    "what": "Install Seed's certificate on the computer you are browsing from, so the browser stops warning that the connection is not private."
+  },
+  "stepUp": {
+    "confirm": "Confirm",
+    "passwordLabel": "Your password",
+    "title": "Confirm with your password",
+    "why": "This changes this computer's network settings. Enter the password you sign in to Seed with to continue."
+  },
+  "restartSeed": {
+    "adminOnly": "Only an administrator can restart Seed.",
+    "button": "Restart Seed",
+    "confirm": "Restart",
+    "confirmTitle": "Restart Seed?",
+    "restarting": "Restarting…",
+    "title": "Restart Seed",
+    "warning": "Scans, captures and tests in progress stop. You stay signed in, and this page reloads when Seed is back.",
+    "what": "Restart Seed's service on this computer, for example after changing a setting that applies at start. Seed asks for your password first."
   }
 }

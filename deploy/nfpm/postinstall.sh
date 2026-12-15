@@ -75,9 +75,10 @@ Commands:
   Status:     sudo systemctl status seed
   Stop:       sudo systemctl stop seed
 
-To let your browser open Seed without a security warning, trust its
-certificate on this machine (it is limited to Seed's own names):
-  sudo seed install-ca
+Browser warns the connection is not private? In the web UI use
+"Trust Seed's certificate" under the sign-in form (or Settings > General >
+Trust this certificate) on the computer you browse from, and install the
+download there.
 
 EOF
 
