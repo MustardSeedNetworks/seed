@@ -76,6 +76,7 @@ import { PerformanceSettings } from './sections/PerformanceSettings';
 import { ProfilesSettings } from './sections/ProfilesSettings';
 import { SsoSettings } from './sections/SsoSettings';
 import { ThresholdsSettings } from './sections/ThresholdsSettings';
+import { UpdateSettings } from './sections/UpdateSettings';
 import { UsersSettings } from './sections/UsersSettings';
 import { VulnerabilitySettings } from './sections/VulnerabilitySettings';
 import { WiFiSettings } from './sections/WiFiSettings';
@@ -602,13 +603,18 @@ export function SettingsDrawer({
         );
       case 'about':
         return (
-          <SettingsDrawerFooter
-            version={version}
-            fetchLogPreview={fetchLogPreview}
-            logLoading={logLoading}
-            logError={logError}
-            logPreview={logPreview}
-          />
+          <>
+            {/* Opt-in in-place update (S-U1, ADR-0036): every role reads it,
+                only an admin changes it. */}
+            <UpdateSettings />
+            <SettingsDrawerFooter
+              version={version}
+              fetchLogPreview={fetchLogPreview}
+              logLoading={logLoading}
+              logError={logError}
+              logPreview={logPreview}
+            />
+          </>
         );
     }
   };

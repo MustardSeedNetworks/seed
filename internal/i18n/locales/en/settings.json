@@ -18,7 +18,8 @@
     "alertEmail": "Alert email",
     "alertEscalation": "Alert escalation",
     "identity": "Device Identity",
-    "eoxFeed": "EoX feed"
+    "eoxFeed": "EoX feed",
+    "update": "Updates"
   },
   "common": {
     "add": "+ Add",
@@ -642,5 +643,37 @@
     "alerts": "Alert delivery",
     "account": "Account",
     "about": "About"
+  },
+  "update": {
+    "title": "Updates",
+    "description": "Seed does not check for updates unless you turn it on. While both settings are off, Seed makes no update request.",
+    "check": "Check for updates",
+    "checkHelp": "Every six hours, ask the release source for a newer Seed and show it here.",
+    "automatic": "Install updates automatically",
+    "automaticHelp": "Once a day, around 03:00, install the newest release. Needs checking on.",
+    "adminOnly": "Only an administrator can change these settings.",
+    "source": "Release source: {{source}}",
+    "checkNow": "Check now",
+    "checking": "Checking...",
+    "neverChecked": "Not checked yet.",
+    "current": "Checked {{time}}: {{running}} is the newest release.",
+    "availableAt": "Checked {{time}}: {{latest}} is available.",
+    "checkFailed": "Checked {{time}}: the release source could not be read ({{reason}}).",
+    "lastAttempt": "Last update {{time}}: {{outcome}}",
+    "lastAttemptError": "Last update {{time}}: {{outcome}} ({{reason}})",
+    "outcome": {
+      "installed": "installed {{to}}",
+      "up_to_date": "already up to date",
+      "rolled_back": "{{to}} failed its health check and was rolled back",
+      "failed": "failed",
+      "run_active": "waited because a test, capture or scan was running"
+    },
+    "available": "Seed {{latest}} is available; this Seed runs {{running}}.",
+    "releaseNotes": "Release notes",
+    "install": "Install",
+    "installing": "Requesting...",
+    "requestPending": "Install requested. Seed restarts when the update is applied.",
+    "runActive": "A test, capture or scan is running. The update waits until it ends.",
+    "loadFailed": "Could not load the update state: {{reason}}"
   }
 }

@@ -16,6 +16,7 @@ import { AppFooter } from '../components/app/AppFooter';
 import { CapabilityWarnings } from '../components/app/CapabilityWarnings';
 import { ConnectionNotice } from '../components/app/ConnectionNotice';
 import { DaemonBanner } from '../components/app/DaemonBanner';
+import { UpdateNotice } from '../components/app/UpdateNotice';
 import { useInterfaceSlot } from '../components/app/useInterfaceSlot';
 import { CommandPalette } from '../components/ui/CommandPalette';
 import { Fab } from '../components/ui/Fab';
@@ -214,6 +215,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
             <ConnectionNotice status={sseStatus} onReconnect={reconnect} />
           )}
           <CapabilityWarnings capabilities={capabilities} />
+          <UpdateNotice />
           <InterfaceNotice warning={interfaceWarning} error={interfaceError} />
           {logoutFailed ? (
             <div

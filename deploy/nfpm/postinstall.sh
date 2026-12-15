@@ -65,7 +65,11 @@ esac
 
 # Turn updates on only for a "yes" and only when no choice is saved yet, so an
 # upgrade never overrides what an operator set in Settings or with the verb.
-if [ "$automatic_updates" = true ] && [ ! -e /var/lib/seed/data/update.json ]; then
+# The seed account owns /var/lib/seed/data, so root never writes there from
+# the shell: `seed update` writes through foundation's rooted, no-follow write.
+# A link where the data directory should be is refused here as well.
+if [ "$automatic_updates" = true ] && [ ! -L /var/lib/seed/data ] &&
+    [ ! -L /var/lib/seed/data/update.json ] && [ ! -e /var/lib/seed/data/update.json ]; then
     "$BINARY" update --check on --automatic on --workdir /var/lib/seed || \
         echo "warning: could not turn on automatic updates; run: sudo seed update --check on --automatic on"
 fi

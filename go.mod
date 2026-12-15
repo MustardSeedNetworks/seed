@@ -116,7 +116,7 @@ require (
 
 require (
 	github.com/Azure/go-ntlmssp v0.1.1
-	github.com/MustardSeedNetworks/foundation v0.49.1-0.20261214201835-b89c4ba9a4c6
+	github.com/MustardSeedNetworks/foundation v0.49.1-0.20261215213800-3c7ec8d0aeb3
 	github.com/go-pdf/fpdf v0.9.0
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/go-webauthn/webauthn v0.18.2

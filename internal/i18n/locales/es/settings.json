@@ -18,7 +18,8 @@
     "alertEmail": "Correo de alertas",
     "alertEscalation": "Escalado de alertas",
     "identity": "Identidad del equipo",
-    "eoxFeed": "Fuente EoX"
+    "eoxFeed": "Fuente EoX",
+    "update": "Actualizaciones"
   },
   "common": {
     "add": "+ Agregar",
@@ -642,5 +643,37 @@
     "alerts": "Entrega de alertas",
     "account": "Cuenta",
     "about": "Acerca de"
+  },
+  "update": {
+    "title": "Actualizaciones",
+    "description": "Seed no busca actualizaciones a menos que lo active. Mientras ambas opciones estén desactivadas, Seed no hace ninguna solicitud de actualización.",
+    "check": "Buscar actualizaciones",
+    "checkHelp": "Cada seis horas, consultar al origen de versiones si hay un Seed más reciente y mostrarlo aquí.",
+    "automatic": "Instalar actualizaciones automáticamente",
+    "automaticHelp": "Una vez al día, hacia las 03:00, instalar la versión más reciente. Requiere la búsqueda activada.",
+    "adminOnly": "Solo un administrador puede cambiar estas opciones.",
+    "source": "Origen de versiones: {{source}}",
+    "checkNow": "Buscar ahora",
+    "checking": "Buscando...",
+    "neverChecked": "Aún no se ha buscado.",
+    "current": "Comprobado {{time}}: {{running}} es la versión más reciente.",
+    "availableAt": "Comprobado {{time}}: {{latest}} está disponible.",
+    "checkFailed": "Comprobado {{time}}: no se pudo leer el origen de versiones ({{reason}}).",
+    "lastAttempt": "Última actualización {{time}}: {{outcome}}",
+    "lastAttemptError": "Última actualización {{time}}: {{outcome}} ({{reason}})",
+    "outcome": {
+      "installed": "se instaló {{to}}",
+      "up_to_date": "ya estaba actualizado",
+      "rolled_back": "{{to}} no superó la comprobación de estado y se revirtió",
+      "failed": "falló",
+      "run_active": "esperó porque había una prueba, captura o escaneo en curso"
+    },
+    "available": "Seed {{latest}} está disponible; este Seed ejecuta {{running}}.",
+    "releaseNotes": "Notas de la versión",
+    "install": "Instalar",
+    "installing": "Solicitando...",
+    "requestPending": "Instalación solicitada. Seed se reinicia cuando se aplica la actualización.",
+    "runActive": "Hay una prueba, captura o escaneo en curso. La actualización espera a que termine.",
+    "loadFailed": "No se pudo cargar el estado de actualización: {{reason}}"
   }
 }
