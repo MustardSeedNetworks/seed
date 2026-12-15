@@ -13,7 +13,7 @@ func TestApplyStation(t *testing.T) {
 	info := &Info{}
 	applyStation(info, &wifi.StationInfo{
 		Signal:             -61,
-		TransmitBitrate:    8667, // 866.7 Mbit/s in nl80211's 100 kbit/s units
+		TransmitBitrate:    866_700_000,
 		ReceiveBitrate:     0,
 		TransmittedPackets: 4200,
 		TransmitRetries:    0,

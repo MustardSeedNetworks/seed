@@ -17,9 +17,8 @@ import (
 )
 
 const (
-	frequencyHertzPerMHz = 1_000_000
-	savedNetworkFields   = 4
-	nmcliTimeout         = 30 * time.Second
+	savedNetworkFields = 4
+	nmcliTimeout       = 30 * time.Second
 )
 
 // isWirelessPlatform checks if interface is wireless on Linux using nl80211.
@@ -86,7 +85,7 @@ func getInfoPlatform(iface string, _ Helper) *Info {
 	info := &Info{
 		SSID:      bss.SSID,
 		BSSID:     bss.BSSID.String(),
-		Frequency: bss.Frequency / frequencyHertzPerMHz,
+		Frequency: bss.Frequency, // MHz
 	}
 
 	// Calculate channel from frequency.
@@ -122,7 +121,7 @@ func getInfoPlatform(iface string, _ Helper) *Info {
 }
 
 // applyStation copies the station's signal, rates and transmit counters.
-// nl80211 reports rates in units of 100 kbit/s, and 0 when it has none. A
+// The library reports rates in bits/s, and 0 when it has none. A
 // driver that does not count retries reports 0, which nl80211 does not let
 // us tell from a clean link.
 func applyStation(info *Info, st *wifi.StationInfo) {
@@ -134,13 +133,13 @@ func applyStation(info *Info, st *wifi.StationInfo) {
 	info.TxFailed = counter(st.TransmitFailed)
 }
 
-const nl80211RateUnitsPerMbps = 10
+const bitsPerMbit = 1_000_000
 
-func bitrateMbps(units int) *float64 {
-	if units <= 0 {
+func bitrateMbps(bps int) *float64 {
+	if bps <= 0 {
 		return nil
 	}
-	return new(float64(units) / nl80211RateUnitsPerMbps)
+	return new(float64(bps) / bitsPerMbit)
 }
 
 func counter(v int) *uint64 {
