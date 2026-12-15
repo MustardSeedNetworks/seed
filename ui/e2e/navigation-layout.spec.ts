@@ -43,6 +43,7 @@ test('the rail lists the approved groups and routes in order', async ({ page }) 
     'Link',
     'Connectivity',
     'Wi-Fi',
+    'AutoTest',
     'Discover & Trace',
     'Performance',
     'Security',

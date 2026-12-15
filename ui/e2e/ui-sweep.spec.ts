@@ -27,6 +27,7 @@ const RAIL_PAGES = [
   'link',
   'network',
   'wifi',
+  'autotest',
   'path',
   'performance',
   'security',
