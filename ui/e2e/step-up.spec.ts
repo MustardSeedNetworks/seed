@@ -106,9 +106,12 @@ async function mockSSOStepUp(
       return route.fulfill({ contentType: 'text/html', body: '<p>identity provider</p>' });
     }
     answered = true;
+    // WebKit cannot fulfill a route with a redirect status, so the page
+    // sends the window back itself.
+    const back = JSON.stringify(`${appOrigin}/?sso_step_up=${answer}`);
     return route.fulfill({
-      status: 303,
-      headers: { location: `${appOrigin}/?sso_step_up=${answer}` },
+      contentType: 'text/html',
+      body: `<script>location.replace(${back})</script>`,
     });
   });
   await context.route('**/api/v1/auth/step-up/sso/claim', (route) => {
@@ -156,7 +159,8 @@ test.describe('Step-up for single sign-on accounts', () => {
     await expect(dialog).toBeHidden({ timeout: 15000 });
     expect(tokenSent).toBe('sso-grant');
     await expect(page.getByTestId('mtu-action-error')).toHaveCount(0);
-    await popup.waitForEvent('close');
+    // The dialog closes the window on success; it may already be gone.
+    await expect.poll(() => popup.isClosed()).toBe(true);
   });
 
   test('a provider refusal ends the wait with an error', async ({ page, baseURL }) => {
