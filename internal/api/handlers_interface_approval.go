@@ -14,6 +14,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/ifpolicy"
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
@@ -51,11 +52,12 @@ const (
 )
 
 // interfaceRefusal is nil when name is approved now, and otherwise the
-// refusal for action: interface_not_approved, or the approvals file's own
-// fault. A fresh install has no approvals file, so it approves nothing until
-// an administrator approves an interface. A name this host does not have
-// passes: nothing can be sent on it, and the action's own missing-interface
-// answer is the useful one, where approving it is impossible.
+// refusal for action: interface_not_approved, interface_not_found, or the
+// approvals file's own fault. A fresh install has no approvals file, so it
+// approves nothing until an administrator approves an interface. Only a name
+// in the file passes: a pseudo-device such as libpcap's "any" is refused like
+// any other, and a name this host does not have is refused as missing, since
+// approving it is impossible.
 func (s *Server) interfaceRefusal(loc *i18n.Localizer, name string, action hostAction) *apierr.Error {
 	approved, err := s.interfaces.IsApproved(name)
 	if err != nil {
@@ -65,7 +67,8 @@ func (s *Server) interfaceRefusal(loc *i18n.Localizer, name string, action hostA
 		return nil
 	}
 	if host, hostErr := ifpolicy.HostInterfaces(); hostErr == nil && !slices.Contains(host, name) {
-		return nil
+		return apierr.New(apierr.InterfaceNotFound, loc.T("errors.network.interfaceNotFound"),
+			loc.T("errors.network.interfaceNotFoundHint")).WithField("interface")
 	}
 	data := map[string]any{
 		"interface": name,
@@ -100,6 +103,20 @@ func (s *Server) interfaceGate(action hostAction) func(string) error {
 		}
 		return nil
 	}
+}
+
+// backgroundInterfaceApproved reports whether a background listener may open
+// iface. One that may not is skipped with a WARN naming the approval, never
+// started on an interface no administrator approved.
+func (s *Server) backgroundInterfaceApproved(listener, iface string, action hostAction) bool {
+	err := s.interfaceGate(action)(iface)
+	if err == nil {
+		return true
+	}
+	logging.GetLogger().Warn("Background listener not started: its interface is not approved",
+		"event", "interface.not_approved", "listener", listener,
+		"interface", logsafe.String(iface), "error", err)
+	return false
 }
 
 // jobInterfaceRefusal refuses, before a job is created, a capture or an

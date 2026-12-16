@@ -84,9 +84,10 @@ amendment is the design this follows.
   `POST /api/v1/jobs` and again when its handler opens the interface. The
   refusal is 403 `interface_not_approved`, field `interface`, and the hint
   names the action and the exact command. Read-only state (interface lists
-  and counters, the Wi-Fi scan, link status) is not gated. A name the host
-  does not have is not refused for approval: the action's own
-  missing-interface answer is the useful one.
+  and counters, the Wi-Fi scan, link status) is not gated. The gate fails
+  closed: only a name in the file passes, so a pseudo-device such as
+  libpcap's `any` is refused, and a name the host does not have is refused
+  as `interface_not_found`, since approving it is impossible.
 - **Fresh install.** No file approves nothing, so the first gated action on
   every host needs one approval. That choice is `interfaceRefusal` in
   `internal/api/handlers_interface_approval.go`. A file Seed does not trust or

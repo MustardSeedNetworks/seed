@@ -50,8 +50,13 @@ async function hideApproval(
   return { target: () => target, approvals: () => approvals };
 }
 
+/** Opens the interface menu once the shell has read the interface list. */
 async function openInterfaceMenu(page: Page) {
+  const listed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/interfaces',
+  );
   await page.goto('/link');
+  await listed;
   await page.locator('[data-testid="rail-product-slot"]:visible').click();
   return page.getByTestId('rail-product-slot-menu');
 }
@@ -60,6 +65,7 @@ test.describe('interface approval', () => {
   test('an administrator approves an interface with the password, once', async ({ page }) => {
     const approval = await hideApproval(page);
     const menu = await openInterfaceMenu(page);
+    expect(approval.target(), 'the daemon reported no current interface').not.toBe('');
     const option = menu.getByRole('menuitemradio', { name: new RegExp(approval.target()) });
     await expect(option).toContainText(NEEDS_APPROVAL);
 

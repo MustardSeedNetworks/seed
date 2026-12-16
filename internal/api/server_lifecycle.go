@@ -139,13 +139,9 @@ func (s *Server) Start() error {
 // approved: then it logs why and stays stopped until the interface is
 // approved and chosen again.
 func (s *Server) startDiscoveryService() {
-	if s.deviceDiscovery() != nil {
-		iface := s.deviceDiscovery().GetInterfaceName()
-		if err := s.interfaceGate(actionDiscovery)(iface); err != nil {
-			logging.GetLogger().Warn("Discovery service not started",
-				"event", "interface.not_approved", "interface", iface, "error", err)
-			return
-		}
+	if s.deviceDiscovery() != nil &&
+		!s.backgroundInterfaceApproved("discovery service", s.deviceDiscovery().GetInterfaceName(), actionDiscovery) {
+		return
 	}
 	if err := s.discoveryService().Start(); err != nil {
 		logging.GetLogger().

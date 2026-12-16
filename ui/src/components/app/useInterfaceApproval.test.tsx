@@ -91,7 +91,7 @@ describe('useInterfaceApproval', () => {
     expect(refreshInterfaces).toHaveBeenCalledTimes(posts ? 1 : 0);
   });
 
-  it('stops the choice and shows why when the approval is refused or cancelled', async () => {
+  it('stops the choice and shows why until the next choice', async () => {
     role.isAdmin = true;
     post.mockRejectedValue(refused);
     const refreshInterfaces = vi.fn(async () => undefined);
@@ -107,6 +107,12 @@ describe('useInterfaceApproval', () => {
     expect(chosen).toBe(false);
     expect(refreshInterfaces).not.toHaveBeenCalled();
     expect(hook.current.error?.message).toBe('Re-enter your password.');
+
+    await act(async () => {
+      chosen = await hook.current.approve('eth0');
+    });
+    expect(chosen).toBe(true);
+    expect(hook.current.error).toBeNull();
   });
 });
 

@@ -243,3 +243,45 @@ func TestInterfaceListMarksApprovals(t *testing.T) {
 	}
 	require.Equal(t, map[string]bool{"eth0": true, "wlan0": false}, approved)
 }
+
+// Only a name in the approvals file passes the gate: a pseudo-device or a
+// name this host lacks is refused, never waved through to the action.
+func TestInterfaceRefusalFailsClosed(t *testing.T) {
+	s := &Server{}
+	ApproveInterfacesForTest(t, s, "eth9")
+	loc := i18n.NewLocalizer(i18n.DefaultLanguage)
+	host, err := hostInterfaceNames()
+	require.NoError(t, err)
+	require.NotEmpty(t, host)
+
+	tests := []struct {
+		name string
+		want apierr.Code
+	}{
+		{"eth9", ""},
+		{host[0], apierr.InterfaceNotApproved},
+		{"any", apierr.InterfaceNotFound},
+		{`\Device\NPF_{00000000-0000-0000-0000-000000000000}`, apierr.InterfaceNotFound},
+	}
+	for _, tt := range tests {
+		refusal := s.interfaceRefusal(loc, tt.name, actionCapture)
+		if tt.want == "" {
+			require.Nil(t, refusal, tt.name)
+			continue
+		}
+		require.NotNil(t, refusal, tt.name)
+		require.Equal(t, tt.want, refusal.Code, tt.name)
+	}
+}
+
+// A background listener on an unapproved interface is skipped, not started.
+func TestBackgroundListenerNeedsAnApprovedInterface(t *testing.T) {
+	s := &Server{}
+	ApproveInterfacesForTest(t, s, "eth9")
+	host, err := hostInterfaceNames()
+	require.NoError(t, err)
+	require.NotEmpty(t, host)
+
+	require.True(t, s.backgroundInterfaceApproved("voip", "eth9", actionCapture))
+	require.False(t, s.backgroundInterfaceApproved("voip", host[0], actionCapture))
+}

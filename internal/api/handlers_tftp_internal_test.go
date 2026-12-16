@@ -254,8 +254,8 @@ func TestTFTPSessionLifecycle(t *testing.T) {
 	if rec := tftpCall(s, http.MethodDelete, "admin", ""); rec.Code != http.StatusConflict {
 		t.Errorf("DELETE with nothing running: %d, want 409", rec.Code)
 	}
-	if rec := tftpCall(s, http.MethodPost, "admin", `{"interface":"no-such-if0"}`); rec.Code != http.StatusBadRequest {
-		t.Errorf("POST unknown interface: %d, want 400 (%s)", rec.Code, rec.Body.String())
+	if rec := tftpCall(s, http.MethodPost, "admin", `{"interface":"no-such-if0"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("POST unknown interface: %d, want 404 (%s)", rec.Code, rec.Body.String())
 	}
 
 	iface := loopbackName(t)

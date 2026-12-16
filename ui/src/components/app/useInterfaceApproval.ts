@@ -31,6 +31,9 @@ export function useInterfaceApproval({
   const action = useApiActionError([]);
 
   const approve = async (name: string): Promise<boolean> => {
+    // A refusal belongs to the choice that caused it: the next choice clears
+    // it, so it never hides what that choice's own switch reports.
+    action.clear();
     const needsApproval = interfaces.some((iface) => iface.name === name && !iface.approved);
     if (!(needsApproval && isAdmin)) {
       return true;
