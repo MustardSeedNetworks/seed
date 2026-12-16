@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
+
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
@@ -144,7 +146,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		"Initial setup completed - admin account created",
 		"username",
-		req.Username,
+		logsafe.String(req.Username),
 		"client_ip",
 		clientIP,
 		"event",
