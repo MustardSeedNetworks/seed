@@ -1856,7 +1856,7 @@
       "properties": {
         "allowed_origins": {
           "type": "array",
-          "description": "Explicit origins allowed for CORS and WebSocket (empty = RFC 1918 private networks, '*' = all origins)",
+          "description": "Other pages (exactly scheme://host[:port], lower case) that may call the API with credentials. Empty admits none, private-network and loopback pages included; '*' and 'null' are refused.",
           "items": {
             "type": "string"
           },

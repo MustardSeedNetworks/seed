@@ -36,13 +36,10 @@ func (c *Config) Validate() error {
 }
 
 // validateCORSConfig refuses `*` in Security.AllowedOrigins (#1256). Seed's
-// corsMiddleware always responds with `Access-Control-Allow-Credentials:
-// true`, and per the CORS spec wildcard origin with credentials is an
-// invalid pair: browsers reject it. Honoring `*` here is at best
-// non-functional and at worst the kind of subtle config footgun where
-// credentialed responses leak across origins if a UA ever does honor it.
-// Operators must list explicit origins; the WARN-only behavior of the
-// pre-#1256 path silently allowed insecure setups.
+// CORS guard (foundation route.CORS) always responds with
+// `Access-Control-Allow-Credentials: true`, and per the CORS spec wildcard
+// origin with credentials is an invalid pair. route.CORS refuses it too; this
+// check names the config key before the daemon gets that far.
 func (c *Config) validateCORSConfig() []string {
 	for _, origin := range c.Security.AllowedOrigins {
 		if strings.TrimSpace(origin) == "*" {

@@ -366,9 +366,7 @@
     "notInitialized": "Los registros no están disponibles"
   },
   "security": {
-    "gatewayTesterUnavailable": "La prueba de la puerta de enlace no está disponible",
-    "nullOriginForbidden": "No se permiten solicitudes desde un origen null",
-    "nullOriginForbiddenHint": "Abre la página directamente en una pestaña del navegador, no desde un marco aislado ni una redirección, y envía la solicitud de nuevo."
+    "gatewayTesterUnavailable": "La prueba de la puerta de enlace no está disponible"
   },
   "tools": {
     "failedToCreateProber": "No se pudo iniciar la sonda TCP",

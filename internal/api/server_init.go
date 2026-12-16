@@ -8,7 +8,6 @@ package api
 
 import (
 	"context"
-	"slices"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
@@ -424,38 +423,6 @@ func (s *Server) initVulnerabilityScanner(cfg *config.Config) {
 			"capabilities", s.discoveryEng.GetCapabilities(),
 		)
 	}
-}
-
-// initSecurityOrigins configures allowed origins for CORS.
-func (s *Server) initSecurityOrigins(cfg *config.Config) {
-	getOriginState().setAllowedOrigins(cfg.Security.AllowedOrigins)
-
-	if len(cfg.Security.AllowedOrigins) == 0 {
-		logging.GetLogger().Info("Using default RFC 1918 private network origins for CORS")
-		return
-	}
-
-	// Check for wildcard origin (fixes #715).
-	s.logWildcardOriginWarning(cfg)
-
-	logging.GetLogger().Info(
-		"Configured explicit allowed origins for CORS",
-		"count",
-		len(cfg.Security.AllowedOrigins),
-	)
-}
-
-// logWildcardOriginWarning logs appropriate warnings for wildcard origin configuration.
-func (s *Server) logWildcardOriginWarning(cfg *config.Config) {
-	if !slices.Contains(cfg.Security.AllowedOrigins, "*") {
-		return
-	}
-
-	logging.GetLogger().Warn(
-		"SECURITY WARNING: Wildcard origin (*) allows all origins",
-		"recommendation",
-		"Configure explicit allowed origins in Security.AllowedOrigins",
-	)
 }
 
 // newDiscoverySNMPCredentials builds discovery's vault-backed credential

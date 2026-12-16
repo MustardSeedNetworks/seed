@@ -56,10 +56,12 @@ type SSORoleMapping struct {
 
 // SecurityConfig contains security settings for CORS and WebSocket origins.
 type SecurityConfig struct {
-	// AllowedOrigins specifies explicit origins allowed for CORS and WebSocket.
-	// If empty, defaults to RFC 1918 private network ranges (192.168.x.x, 10.x.x.x, 172.16-31.x.x).
-	// Use "*" to allow all origins (not recommended for production).
-	// Examples: ["http://192.168.1.100:8080", "https://seed.local"]
+	// AllowedOrigins lists the other pages (exactly "scheme://host[:port]",
+	// lower case) that may call the API with the operator's credentials. The
+	// UI served by the daemon itself is same-origin and needs no entry. Empty
+	// admits no other page, private-network and loopback ones included. "*"
+	// and "null" are refused.
+	// Examples: ["http://localhost:3000", "https://seed.example.com"]
 	AllowedOrigins []string `json:"allowed_origins"`
 
 	// VulnerabilityScanning configures CVE vulnerability scanning for discovered devices.

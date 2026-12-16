@@ -366,9 +366,7 @@
     "notInitialized": "Logs are not available"
   },
   "security": {
-    "gatewayTesterUnavailable": "The gateway test is not available",
-    "nullOriginForbidden": "Requests from a null origin are not allowed",
-    "nullOriginForbiddenHint": "Open the page directly in a browser tab, not from a sandboxed frame or a redirect, and send the request again."
+    "gatewayTesterUnavailable": "The gateway test is not available"
   },
   "tools": {
     "failedToCreateProber": "Failed to start the TCP probe",

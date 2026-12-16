@@ -1,83 +1,44 @@
 package api
 
 // server_middleware.go contains the http.Handler middlewares applied in front
-// of the route registry: security headers, CORS (with null-origin rejection)
-// and the non-API body size limit. Panic recovery belongs to the Registrar.
+// of the route registry: foundation's security headers and CORS guard, and the
+// non-API body size limit. Panic recovery belongs to the Registrar.
 
 import (
 	"net/http"
 	"strings"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// securityHeadersMiddleware adds security headers to all responses.
-func securityHeadersMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// HSTS (HTTP Strict Transport Security) - only set over HTTPS
-		if r.TLS != nil {
-			// max-age=31536000 (1 year), includeSubDomains
-			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-		}
+// contentSecurityPolicy admits only the daemon's own origin, plus the live
+// update socket. The UI has no inline script or style (#532).
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; " +
+	"img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; " +
+	"form-action 'self'; frame-ancestors 'none'"
 
-		// Prevent clickjacking
-		w.Header().Set("X-Frame-Options", "DENY")
-
-		// Prevent MIME sniffing
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-
-		// XSS protection (legacy header, but doesn't hurt)
-		w.Header().Set("X-XSS-Protection", "1; mode=block")
-
-		// Referrer policy
-		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-
-		// Content Security Policy - strict policy without unsafe-inline (fixes #532)
-		w.Header().
-			Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
-
-		next.ServeHTTP(w, r)
-	})
-}
-
-// corsMiddleware adds CORS headers with origin validation.
-func corsMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origin := r.Header.Get("Origin")
-
-		// Reject null Origin header to prevent CORS bypass attacks (fixes #709)
-		// Null origins can occur in sandboxed iframes or redirected requests
-		if origin == "null" {
-			if r.Method == http.MethodOptions {
-				w.WriteHeader(http.StatusForbidden)
-			} else {
-				writeErr(w, r, localErr(r, apierr.PermissionDenied,
-					"errors.security.nullOriginForbidden", "errors.security.nullOriginForbiddenHint")) // fixes #694
-			}
-			return
-		}
-
-		// Allow requests from same origin (no Origin header) or validated origins
-		if origin == "" || isAllowedOrigin(origin) {
-			if origin != "" {
-				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Vary", "Origin")
-			}
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-			w.Header().
-				Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-CSRF-Token")
-			w.Header().Set("Access-Control-Allow-Credentials", "true")
-			// Cache preflight requests for 24 hours to reduce overhead (fixes #531)
-			w.Header().Set("Access-Control-Max-Age", "86400")
-		}
-
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-
-		next.ServeHTTP(w, r)
-	})
+// newTransport returns seed's browser policy for every response: foundation's
+// hardening headers, the body cap on non-API paths, and the cross-origin gate.
+// Only the origins the operator listed in security.allowed_origins are
+// admitted; private-network and loopback pages are not admitted by default,
+// because a hostile page elsewhere on the LAN could otherwise act with the
+// operator's session. An origin that is not of the exact form a browser sends
+// refuses startup.
+func newTransport(allowedOrigins []string) (route.Middleware, error) {
+	headers, err := route.SecurityHeaders(contentSecurityPolicy)
+	if err != nil {
+		return nil, err
+	}
+	cors, err := route.CORS{Origins: allowedOrigins}.Middleware(apierr.ErrorFunc(logging.GetLogger()))
+	if err != nil {
+		return nil, err
+	}
+	return func(next http.Handler) http.Handler {
+		return headers(bodyLimitMiddleware(cors(next)))
+	}, nil
 }
 
 // bodyLimitMiddleware caps request bodies on NON-API paths (a DoS backstop for

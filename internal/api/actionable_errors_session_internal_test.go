@@ -153,16 +153,6 @@ func TestWriteHashBusySetsRetryAfter(t *testing.T) {
 	}
 }
 
-func TestNullOriginForbiddenIsActionable(t *testing.T) {
-	t.Parallel()
-	h := corsMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
-	req.Header.Set("Origin", "null")
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, req)
-	assertSessionActionable(t, w, sessionWant{http.StatusForbidden, apierr.PermissionDenied, ""})
-}
-
 func TestMintTokenInputErrorsNameTheField(t *testing.T) {
 	t.Parallel()
 	s, mgr, _ := apiTokenTestSetup(t)

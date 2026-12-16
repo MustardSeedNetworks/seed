@@ -62,10 +62,7 @@ func engineNames(engines []engine.Engine) []string {
 // → the Registrar (request ID → access log → panic recovery → mux → each
 // route's own limiter / auth / method / CSRF / feature / scope / body cap).
 func (s *Server) Handler() http.Handler {
-	return securityHeadersMiddleware(
-		bodyLimitMiddleware(
-			corsMiddleware(
-				i18n.Middleware()(s.routes.Handler()))))
+	return s.transport(i18n.Middleware()(s.routes.Handler()))
 }
 
 // Start brings the server fully online: it starts the link monitor(s),
