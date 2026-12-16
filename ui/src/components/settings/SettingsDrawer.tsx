@@ -595,10 +595,11 @@ export function SettingsDrawer({
               <UsersSettings />
             </RequireAdmin>
 
-            {/* SSO admin panel (seed#1198). GET /sso/settings is readable by
-                every role; PUT /sso/update is minRole: op and the section
-                disables its own controls for a viewer. */}
-            <SsoSettings />
+            {/* Single sign-on providers and their group-to-role maps — admin-only,
+                as GET/PUT /sso/settings are (msn-owner-decisions §33). */}
+            <RequireAdmin>
+              <SsoSettings />
+            </RequireAdmin>
 
             {/* Opt-in EoX feed (P-D9) — admin-only, as GET/PUT /lifecycle/feed are. */}
             <RequireAdmin>

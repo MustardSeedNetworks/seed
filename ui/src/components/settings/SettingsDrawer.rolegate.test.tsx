@@ -84,9 +84,9 @@ afterEach(() => {
 });
 
 /**
- * Every section the drawer mounts for a viewer. The two this slice unwrapped —
- * SSO and the guest-network audit — are in the list with the rest, because a
- * gate coming back in another shape would drop any of them silently.
+ * Every section the drawer mounts for a viewer. The guest-network audit, once
+ * gated, is in the list with the rest, because a gate coming back in another
+ * shape would drop it silently. Single sign-on is admin-only (§33) and is not.
  */
 const VIEWER_SECTIONS = [
   'Link',
@@ -101,7 +101,6 @@ const VIEWER_SECTIONS = [
   'Appearance',
   'API Tokens',
   'Guest Network Audit',
-  'Single Sign-On',
   'Network Interfaces',
   'Configuration Backups',
   'Profiles',

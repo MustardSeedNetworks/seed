@@ -160,7 +160,6 @@ export const SECTIONS: SectionFixture[] = [
       />
     ),
   },
-  { name: 'SsoSettings', header: /sign-on|sso/i, render: () => <SsoSettings /> },
   {
     name: 'ConfigBackupsSection',
     header: /configuration backups/i,
@@ -311,6 +310,7 @@ export const COPY_ONLY_SECTIONS: SectionFixture[] = [
     ),
   },
   { name: 'UsersSettings', header: /users|usuarios/i, render: () => <UsersSettings /> },
+  { name: 'SsoSettings', header: /sign-on|sesión único/i, render: () => <SsoSettings /> },
   {
     name: 'AlertDeliverySettings',
     header: /alert delivery/i,

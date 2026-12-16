@@ -43,6 +43,40 @@ product checks the password with its own store and counter (foundation#414).
    request changed nothing, so the resend is the only one that acts.
 7. Grants log `event=auth.stepup.granted`; refusals log `event=auth.forbidden`.
    The password is never logged.
+8. **An account single sign-on created has no password** (#4159, owner
+   decision 2026-12-15). It re-confirms at its identity provider instead:
+   - `POST /api/v1/auth/step-up/sso` (session, CSRF, the sign-on limiter)
+     starts a ceremony with `prompt=login` and `max_age` = the token lifetime,
+     bound server-side to the account, its issuer and subject, and a claim
+     secret returned only in the response body.
+   - The dialog runs the provider round trip in a window it opens, so the
+     refused request waits in the original page. Cancel stays available while
+     it waits. A closed window is reported but does not end the wait: a
+     provider page that sets `Cross-Origin-Opener-Policy` makes the window
+     read as closed while it is still open.
+   - Session cookies are `SameSite=Strict`, so the callback arrives without
+     the session. It only marks the step-up verified, never mints a token or a
+     session. It does so when the ID token names the same issuer and subject
+     and carries an `auth_time` no earlier than the request and within
+     `max_age` (foundation `oidc.BeginReauth`). The callback routes a step-up
+     by its `state` before any other check, so a provider error, a missing
+     handshake cookie or a lapsed license settles it as failed and the dialog
+     stops waiting; only a verified ID token settles it as confirmed.
+   - `POST /api/v1/auth/step-up/sso/claim` mints the token for the same
+     account presenting the claim secret, within 2 minutes of the provider's
+     answer. It is not bound to the session key: that derives from the access
+     token, which lasts 15 minutes, so a refresh during the round trip would
+     change it. The secret never appears in a URL, unlike `state`. A wrong
+     secret or account leaves the step-up in place.
+   - The method and claim routes share a per-client limiter of 60 a minute;
+     the dialog claims every 2 seconds and waits out a 429's `Retry-After`.
+   - `GET /api/v1/auth/step-up/method` tells the dialog which path applies.
+     `POST /api/v1/auth/step-up` refuses such an account with 409, without
+     counting a failure.
+   - A stale or missing `auth_time` is logged (`event=auth.stepup.sso_failed`)
+     but not charged to the sign-in limiter, because it is the provider
+     ignoring `prompt=login`, not a guessed password. Another identity
+     answering is charged.
 
 **Guarded:** `POST /api/v1/network/mtu`, DHCP renew, VLAN interface create and
 delete, IP settings, Wi-Fi connect, and restarting Seed

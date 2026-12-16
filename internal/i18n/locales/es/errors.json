@@ -239,16 +239,17 @@
     "idRequiredHint": "Envíe el `profileId` del perfil que desea activar."
   },
   "sso": {
-    "featureRequired": "La configuración de Single Sign-On requiere una licencia Pro. Los proveedores existentes siguen aceptando inicios de sesión en cualquier nivel; solo se bloquea habilitar o editar proveedores.",
-    "loadFailed": "Error al cargar la configuración de SSO",
-    "saveFailed": "Error al guardar el proveedor de SSO"
+    "featureRequired": "El inicio de sesión único requiere una licencia Pro.",
+    "loadFailed": "Error al cargar la configuración de inicio de sesión único",
+    "saveFailed": "Error al guardar la configuración de inicio de sesión único"
   },
   "users": {
     "featureRequired": "Agregar usuarios adicionales requiere una licencia Pro.",
     "loadFailed": "Error al cargar los usuarios",
     "createFailed": "Error al crear el usuario",
     "updateRoleFailed": "Error al actualizar el rol",
-    "deleteFailed": "Error al eliminar el usuario"
+    "deleteFailed": "Error al eliminar el usuario",
+    "linkFailed": "Error al actualizar la identidad de inicio de sesión"
   },
   "settings": {
     "conflict": "Otro usuario cambió esta configuración después de que usted la cargara.",
@@ -421,6 +422,15 @@
     "passwordWrong": "Esa contraseña no es correcta.",
     "passwordWrongHint": "Introduzca la contraseña con la que inicia sesión en Seed. Varias contraseñas erróneas bloquean la cuenta como los inicios de sesión fallidos.",
     "required": "Confirme con su contraseña para cambiar la configuración de red de este equipo.",
-    "requiredHint": "Introduzca su contraseña cuando Seed la pida y vuelva a intentarlo."
+    "requiredHint": "Introduzca su contraseña cuando Seed la pida y vuelva a intentarlo.",
+    "ssoFailed": "Su proveedor de identidad no le confirmó.",
+    "ssoFailedHint": "Vuelva a iniciar sesión en la ventana que se abre. Si su proveedor no le pide iniciar sesión, pida a un administrador que compruebe que acepta una solicitud de inicio de sesión nuevo.",
+    "ssoPending": "Su proveedor de identidad aún no le ha confirmado.",
+    "ssoUnavailable": "Seed no puede enviarle a su proveedor de identidad en este momento.",
+    "ssoUnavailableHint": "Pida a un administrador que revise la configuración de inicio de sesión único y la licencia.",
+    "unavailable": "Seed no pudo leer su cuenta para confirmar esta acción.",
+    "usePassword": "Su cuenta tiene una contraseña de Seed: confirme con ella.",
+    "useSignOn": "Su cuenta inicia sesión mediante inicio de sesión único y no tiene contraseña de Seed.",
+    "useSignOnHint": "Confirme con su proveedor de identidad cuando Seed lo pida."
   }
 }

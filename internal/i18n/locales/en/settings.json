@@ -429,31 +429,39 @@
     "vulnerabilities": "Vulnerabilities"
   },
   "sso": {
-    "title": "Single Sign-On",
-    "description": "Allow users to sign in via your identity provider.",
-    "providers": {
-      "google": "Google Workspace",
-      "microsoft": "Microsoft Entra ID",
-      "github": "GitHub"
-    },
+    "title": "Single sign-on",
+    "description": "Let people sign in through your OpenID Connect identity provider. An account is created at first sign-in only when one of the person's groups is mapped to a role below; anyone else is refused. Signing in through the provider skips Seed's own two-factor check, so require it at the provider.",
+    "none": "No providers configured.",
     "fields": {
       "enabled": "Enabled",
+      "id": "Provider ID",
+      "idHint": "Lowercase letters, digits and dashes, used in sign-in links. It cannot change once saved.",
+      "displayName": "Button label",
+      "issuer": "Issuer URL",
+      "issuerHint": "The provider's issuer, exactly as its discovery document gives it. For Microsoft Entra ID use your tenant's issuer, never the common endpoint.",
       "clientId": "Client ID",
       "clientSecret": "Client secret",
       "clientSecretMask": "A secret is stored; type to replace it",
       "redirectUrl": "Redirect URL",
-      "redirectUrlHint": "Paste this into your identity provider's allowed redirect URLs.",
-      "tenantId": "Tenant ID",
-      "tenantIdHint": "Use 'common' for personal + work accounts, 'organizations' for work only, or a specific tenant ID for single-tenant Entra apps.",
-      "allowedDomains": "Allowed email domains",
-      "scopes": "OAuth scopes (advanced)"
+      "redirectUrlHint": "Register this URL with your identity provider.",
+      "groupsClaim": "Groups claim",
+      "groupsClaimHint": "The ID token claim that lists the person's groups. Leave empty for \"groups\"."
+    },
+    "roleMap": {
+      "title": "Group to role",
+      "hint": "A person signs in with the highest role any of their groups maps to, re-checked at every sign-in. Without a match the sign-in is refused.",
+      "group": "Group",
+      "role": "Role",
+      "add": "Add mapping",
+      "remove": "Remove mapping"
     },
     "actions": {
       "save": "Save",
-      "disable": "Disable provider"
+      "addProvider": "Add provider",
+      "remove": "Remove"
     },
     "status": {
-      "saved": "{{provider}} configuration saved."
+      "saved": "Single sign-on settings saved."
     }
   },
   "interfaces": {
@@ -473,7 +481,7 @@
   },
   "users": {
     "title": "Users",
-    "description": "Manage local user accounts and SSO-linked identities.",
+    "description": "Manage local user accounts and single sign-on identities.",
     "addUser": "Add user",
     "deleteUser": "Delete user",
     "currentUser": "(you)",
@@ -496,13 +504,18 @@
     },
     "providers": {
       "local": "Local",
-      "google": "Google",
-      "microsoft": "Microsoft",
-      "github": "GitHub"
+      "oidc": "Single sign-on",
+      "linked": "Local + single sign-on"
     },
     "confirmDelete": "Delete user {{username}}?",
     "confirmDeletePrompt": "This will revoke all of {{username}}'s sessions and API tokens. Cannot be undone.",
-    "none": "No users."
+    "none": "No users.",
+    "linkSso": "Link sign-on",
+    "unlinkSso": "Unlink sign-on",
+    "linkTitle": "Link a sign-on identity to {{username}}",
+    "linkHint": "This account will also sign in through the provider and keep its own role. The subject is the provider's ID for the person (the \"sub\" claim).",
+    "linkProvider": "Provider",
+    "linkSubject": "Subject"
   },
   "apiTokens": {
     "created": "Token created — copy it now. It will not be shown again.",

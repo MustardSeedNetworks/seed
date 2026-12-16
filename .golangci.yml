@@ -438,9 +438,9 @@ linters:
             - pkg: github.com/MustardSeedNetworks/seed/internal/database
               desc: "health is persistence-free — probemap maps to the probe.Probe domain type; the probe repository (internal/database) is wired in internal/app (healthProbeStore); never import internal/database from internal/health"
         # WS-B repository-port discipline: identity owns its entities and port
-        # inputs (users.User, tokens.Record, ssosync.Identity) since the
+        # inputs (users.User, tokens.Record, sso.Identity) since the
         # 2026-10-08 ADR-0024 amendments, and the database imports them. users
-        # and tokens are already held by the import cycle; identity/oauth's
+        # and tokens are already held by the import cycle; identity/sso's
         # port has no database type left, so this rule keeps a future one out
         # of every identity package. Production-only.
         "identity-no-persistence":
