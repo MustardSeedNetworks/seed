@@ -40,8 +40,7 @@ jobs:
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
-          # config-file selects the query suites. The weak-hash query stays
-          # enabled; the HIBP result is removed after analysis, below.
+          # config-file selects the query suites.
           config-file: ./.github/codeql/codeql-config.yml
 
       - name: Autobuild
@@ -52,17 +51,11 @@ jobs:
         with:
           category: "/language:${{ matrix.language }}"
           # Keep the SARIF local. failure-only does not upload alerts on
-          # success; the next steps remove the one HIBP result and upload
-          # the rest. On merge_group the code-scanning API rejects the
-          # deleted queue ref, so a failure upload must not run either.
+          # success; the next step uploads them. On merge_group the
+          # code-scanning API rejects the deleted queue ref, so a failure
+          # upload must not run either.
           upload: ${{ github.event_name == 'merge_group' && 'never' || 'failure-only' }}
           output: ${{ runner.temp }}/codeql-sarif
-
-      - name: Drop the HIBP weak-hash result
-        if: matrix.language == 'go'
-        env:
-          SARIF: ${{ runner.temp }}/codeql-sarif/go.sarif
-        run: python3 scripts/codeql-drop-hibp-weak-hash.py "$SARIF"
 
       # Skip on merge_group. This workflow is not triggered there today;
       # the condition is so a later trigger cannot fail the job when the

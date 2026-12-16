@@ -867,11 +867,10 @@ jobs:
   # #1736). WARNING/MEDIUM findings are visible in the job log but do not fail
   # the build yet; ratchet to a stricter --severity once the current WARNING
   # backlog (missing-ssl-minversion, math-random-used, dependabot-missing-
-  # cooldown) is triaged in a follow-up. Three known false positives are
+  # cooldown) is triaged in a follow-up. A known false positive is
   # already annotated inline with `// nosemgrep: <rule-id> -- <reason>`
   # (mirroring the existing `#nosec`/`//nolint:gosec` justifications) so the
-  # ratchet won't need to re-litigate them: internal/auth/hibp.go (SHA-1 is
-  # the HIBP k-anonymity API contract) and internal/api/handlers_auth.go
+  # ratchet won't need to re-litigate it: internal/api/handlers_auth.go
   # (intentional double-submit CSRF cookie, Secure+SameSiteStrict).
   #
   # Runs unconditionally (no path filter) — same rationale as `security`
@@ -977,9 +976,6 @@ jobs:
         run: |
           python3 scripts/test-check-product-name.py
           python3 scripts/check-product-name.py
-
-      - name: Verify the HIBP CodeQL SARIF filter
-        run: python3 scripts/test-codeql-drop-hibp-weak-hash.py
 
       # Runs in quality, not in the bench job: the gate's own correctness does
       # not depend on benchmarks having run, and a docs-only PR skips bench.
