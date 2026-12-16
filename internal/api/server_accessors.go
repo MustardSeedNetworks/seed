@@ -50,9 +50,6 @@ func (s *Server) CSRFManager() *csrf.Manager { return s.csrf }
 
 // RecoveryManager returns the password recovery token manager.
 
-// TrustedProxies returns the trusted proxies configuration.
-func (s *Server) TrustedProxies() ratelimit.TrustedProxies { return s.proxies }
-
 // LoginRateLimiter returns the login rate limiter.
 func (s *Server) LoginRateLimiter() *ratelimit.Limiter { return s.loginLimiter }
 
@@ -122,7 +119,6 @@ func (s *Server) MibDB() *mibdb.DB { return s.mibDB }
 
 func (s *Server) authManager() *auth.Manager                  { return s.authMgr }
 func (s *Server) csrfManager() *csrf.Manager                  { return s.csrf }
-func (s *Server) trustedProxies() ratelimit.TrustedProxies    { return s.proxies }
 func (s *Server) loginRateLimiter() *ratelimit.Limiter        { return s.loginLimiter }
 func (s *Server) endpointRateLimiter() *ratelimit.Limiter     { return s.endpointLimiter }
 func (s *Server) netManager() *netif.Manager                  { return s.netMgr }

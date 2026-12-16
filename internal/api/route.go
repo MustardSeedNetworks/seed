@@ -75,7 +75,7 @@ func RouteManifest() []route.Policy {
 // session JWT. The PAT middleware runs first so an `sd_pat_…` bearer is
 // resolved before the JWT middleware would reject it as a malformed JWT.
 func (s *Server) authenticate(next http.Handler) http.Handler {
-	return apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.authManager().Middleware(next))
+	return apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies, s.authManager().Middleware(next))
 }
 
 // scopeGate is the Route.Scope hook. A scope is the minimum role for a

@@ -343,7 +343,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.hashGuard.Hash(r.Context(), s.getClientIP(r), func() error {
+	if err := s.hashGuard.Hash(r.Context(), s.proxies.ClientIP(r), func() error {
 		return s.authManager().VerifyPasswordOnly(r.Context(), username, req.Password)
 	}); err != nil {
 		mfaAttempts.RecordFailure(username)

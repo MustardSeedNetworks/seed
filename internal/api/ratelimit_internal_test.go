@@ -1,6 +1,10 @@
 package api
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -94,4 +98,87 @@ func TestEndpointRateLimit(t *testing.T) {
 	if other := call("198.51.100.11"); other.Code != http.StatusNoContent {
 		t.Fatalf("second client behind the proxy: status %d, want its own budget", other.Code)
 	}
+}
+
+// Forwarded headers name the client only when the TCP peer is a
+// --trusted-proxies hop. The login limiter and the audit record key on the
+// same address either way, so a pause and the log that explains it agree.
+func TestLoginKeysLimiterAndLogOnOneClientAddress(t *testing.T) {
+	tests := []struct {
+		name    string
+		peer    string
+		xff     string
+		wantKey string
+	}{
+		{"untrusted peer cannot spoof X-Forwarded-For", "203.0.113.7:40000", "198.51.100.10", "203.0.113.7"},
+		{"trusted proxy names the client", "127.0.0.1:40000", "198.51.100.10", "198.51.100.10"},
+		{"client-chosen leftmost entry is ignored", "127.0.0.1:40000", "192.0.2.99, 198.51.100.10", "198.51.100.10"},
+		{"trusted proxy without a header is the client", "127.0.0.1:40000", "", "127.0.0.1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, _, _ := usersTestSetup(t)
+			proxies, err := ratelimit.ParseTrustedProxies("127.0.0.1,::1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.proxies = proxies
+			s.loginLimiter = newLoginLimiter()
+
+			body, _ := json.Marshal(LoginRequest{Username: "admin", Password: "wrong password entirely"})
+			records := captureLogs(t, func() {
+				req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(body))
+				req.RemoteAddr = tt.peer
+				if tt.xff != "" {
+					req.Header.Set("X-Forwarded-For", tt.xff)
+				}
+				s.handleLogin(httptest.NewRecorder(), req)
+			})
+
+			if got := logClientIP(records, "auth.login.failed"); got != tt.wantKey {
+				t.Errorf("auth.login.failed client_ip = %q, want %q", got, tt.wantKey)
+			}
+			if s.loginLimiter.Peek(tt.wantKey).Remaining == loginMaxAttempts() {
+				t.Errorf("failure not charged to %s", tt.wantKey)
+			}
+		})
+	}
+}
+
+// A rejected API token is logged against the trusted-proxy client, the
+// same address every other auth record names.
+func TestAPITokenRejectionLogsForwardedClient(t *testing.T) {
+	s, mgr, db := apiTokenTestSetup(t)
+	mgr.StartTrial()
+	proxies, err := ratelimit.ParseTrustedProxies("127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plaintext := insertPAT(t, db, "carol")
+	unresolvable := func(context.Context, string) (string, error) {
+		return "", errors.New("client identity unavailable")
+	}
+	mw := apiTokenMiddleware(s.identityTokens, unresolvable, proxies, http.NotFoundHandler())
+
+	records := captureLogs(t, func() {
+		req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/anything", http.NoBody)
+		req.RemoteAddr = "127.0.0.1:40000"
+		req.Header.Set("X-Forwarded-For", "198.51.100.10")
+		req.Header.Set("Authorization", "Bearer "+plaintext)
+		mw.ServeHTTP(httptest.NewRecorder(), req)
+	})
+
+	if got := logClientIP(records, "auth.unauthorized"); got != "198.51.100.10" {
+		t.Errorf("auth.unauthorized client_ip = %q, want the forwarded client 198.51.100.10", got)
+	}
+}
+
+func logClientIP(records []map[string]any, event string) string {
+	for _, r := range records {
+		if r["event"] == event {
+			ip, _ := r["client_ip"].(string)
+			return ip
+		}
+	}
+	return ""
 }

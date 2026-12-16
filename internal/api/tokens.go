@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -403,7 +404,7 @@ type clientResolver func(ctx context.Context, username string) (string, error)
 // `next` unchanged, letting the JWT middleware handle the request.
 // A matched token is stamped as used.
 func apiTokenMiddleware(
-	pats *tokens.Service, resolveClient clientResolver, next http.Handler,
+	pats *tokens.Service, resolveClient clientResolver, proxies ratelimit.TrustedProxies, next http.Handler,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Only attempt token auth for API paths; static assets and
@@ -442,7 +443,7 @@ func apiTokenMiddleware(
 				"Rejecting API token whose owner has no resolvable client",
 				"event", "auth.unauthorized",
 				"username", rec.OwnerUsername,
-				"client_ip", peerIP(r),
+				"client_ip", proxies.ClientIP(r),
 				"path", r.URL.Path,
 				"method", r.Method,
 				"error", clientErr,

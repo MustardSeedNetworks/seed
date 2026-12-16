@@ -145,7 +145,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	if s.handleLoginRateLimited(w, r, logger, localizer, clientIP) {
 		return
 	}
@@ -236,7 +236,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Security audit log: user logout (fixes #697)
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	logger.InfoContext(r.Context(), "User logout",
 		"client_ip", clientIP,
 		"event", "auth.logout")
@@ -262,7 +262,7 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 	// Refresh tokens are signed JWTs so a valid one can't be brute-forced,
 	// but limiting still blunts CPU-abuse and refresh-token-stuffing if a
 	// token ever leaks. Bail early if this IP is already blocked.
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	if s.handleLoginRateLimited(w, r, logger, localizer, clientIP) {
 		return
 	}

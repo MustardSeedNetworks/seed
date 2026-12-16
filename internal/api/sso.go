@@ -186,7 +186,7 @@ func (s *Server) ssoGate(w http.ResponseWriter, r *http.Request, logger *slog.Lo
 		// local admin, nobody could have mapped or linked an identity.
 		logger.WarnContext(r.Context(), "SSO sign-in refused: setup not complete", "event", "auth.sso.setup_required")
 		s.redirectWithError(w, r, "Complete setup first: create the local admin account before signing in with SSO.")
-	case !s.loginRateLimiter().Peek(s.getClientIP(r)).Allowed:
+	case !s.loginRateLimiter().Peek(s.proxies.ClientIP(r)).Allowed:
 		logger.WarnContext(r.Context(), "SSO sign-in blocked due to rate limiting", "event", "auth.login.blocked")
 		s.redirectWithError(w, r, "Too many failed sign-ins. Wait a few minutes and try again.")
 	default:
@@ -227,7 +227,7 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setSSOHandshakeCookie(w, p.id+":"+ceremony.State, int(time.Until(ceremony.Expires).Seconds()))
-	logger.InfoContext(r.Context(), "SSO sign-in started", "provider", p.id, "client_ip", s.getClientIP(r),
+	logger.InfoContext(r.Context(), "SSO sign-in started", "provider", p.id, "client_ip", s.proxies.ClientIP(r),
 		"event", "auth.sso.initiated")
 	// AuthURL is the provider's discovered authorization endpoint, built from
 	// operator config, and checkAuthURL has pinned it to the issuer's host.
@@ -333,7 +333,7 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	clearSSOHandshakeCookie(w)
 	logger.InfoContext(r.Context(), "SSO sign-in", "provider", p.id, "username", user.Username, "role", user.Role,
-		"client_ip", s.getClientIP(r), "event", "auth.sso.success")
+		"client_ip", s.proxies.ClientIP(r), "event", "auth.sso.success")
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -363,7 +363,7 @@ func (s *Server) ssoAdmitFailed(
 // refuseSSO records a refused sign-in against the same lockout the password
 // form uses, and tells the browser only that it was refused.
 func (s *Server) refuseSSO(w http.ResponseWriter, r *http.Request, reason authlog.Reason) {
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	s.loginRateLimiter().Allow(clientIP)
 	authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r, reason, clientIP, "")
 	s.redirectWithError(w, r, ssoSignInFailed)

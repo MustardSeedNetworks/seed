@@ -65,7 +65,7 @@ func (s *Server) handleConfigBackupCreate(w http.ResponseWriter, r *http.Request
 	}
 
 	// Security audit log: config backup created (fixes #697)
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	logger.InfoContext(r.Context(), "Configuration backup created",
 		"client_ip", clientIP,
 		"backup_name", backup.Name,
@@ -100,7 +100,7 @@ func (s *Server) handleConfigRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Security audit log: config restored from backup (fixes #697)
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	logger.InfoContext(r.Context(), "Configuration restored from backup",
 		"client_ip", clientIP,
 		"backup_name", req.BackupName,
@@ -141,7 +141,7 @@ func (s *Server) handleConfigBackupDelete(w http.ResponseWriter, r *http.Request
 	}
 
 	// Security audit log: config backup deleted (fixes #697)
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	logger.InfoContext(r.Context(), "Configuration backup deleted",
 		"client_ip", clientIP,
 		"backup_name", backupName,

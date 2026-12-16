@@ -385,7 +385,7 @@ func (s *Server) handleDeviceConfigBackupByID(w http.ResponseWriter, r *http.Req
 func (s *Server) auditDeviceConfig(r *http.Request, event, msg string, attrs ...any) {
 	attrs = append(attrs,
 		"username", usernameFromContext(r),
-		"client_ip", s.getClientIP(r),
+		"client_ip", s.proxies.ClientIP(r),
 		"event", event)
 	logging.FromContext(r.Context()).InfoContext(r.Context(), msg, attrs...)
 }

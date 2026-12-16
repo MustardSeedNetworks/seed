@@ -61,7 +61,7 @@ func TestAPITokenMiddlewareCarriesOwnersClient(t *testing.T) {
 	next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		got, gotErr = auth.ClientIDFromContext(r.Context())
 	})
-	mw := apiTokenMiddleware(s.identityTokens, s.resolveClientID, next)
+	mw := apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies, next)
 
 	req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/anything", http.NoBody)
 	req.Header.Set("Authorization", "Bearer "+plaintext)
@@ -87,7 +87,7 @@ func TestAPITokenMiddlewareRejectsUnresolvableClient(t *testing.T) {
 	unresolvable := func(_ context.Context, _ string) (string, error) {
 		return "", errors.New("client identity unavailable")
 	}
-	mw := apiTokenMiddleware(s.identityTokens, unresolvable, next)
+	mw := apiTokenMiddleware(s.identityTokens, unresolvable, s.proxies, next)
 
 	req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/anything", http.NoBody)
 	req.Header.Set("Authorization", "Bearer "+plaintext)

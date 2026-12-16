@@ -378,7 +378,7 @@ func singleLogLine(s string) string {
 func (s *Server) wmiAudit(r *http.Request, event string) *slog.Logger {
 	return logging.FromContext(r.Context()).With(
 		"username", strings.ReplaceAll(strings.ReplaceAll(usernameFromContext(r), "\n", " "), "\r", " "),
-		"client_ip", strings.ReplaceAll(strings.ReplaceAll(s.getClientIP(r), "\n", " "), "\r", " "),
+		"client_ip", strings.ReplaceAll(strings.ReplaceAll(s.proxies.ClientIP(r), "\n", " "), "\r", " "),
 		"event", event,
 	)
 }

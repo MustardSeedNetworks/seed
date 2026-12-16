@@ -104,7 +104,7 @@ func (s *Server) handleTFTPSession(w http.ResponseWriter, r *http.Request) {
 			Action:    tftpAuditStop,
 			User:      usernameFromContext(r),
 			Resource:  stopping.Interface,
-			Remote:    s.getClientIP(r),
+			Remote:    s.proxies.ClientIP(r),
 			UserAgent: r.UserAgent(),
 			Detail:    map[string]string{"reason": string(tftp.StopOperator)},
 		})
@@ -171,7 +171,7 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 		Action:    tftpAuditStart,
 		User:      usernameFromContext(r),
 		Resource:  status.Interface,
-		Remote:    s.getClientIP(r),
+		Remote:    s.proxies.ClientIP(r),
 		UserAgent: r.UserAgent(),
 		Detail:    status,
 	})

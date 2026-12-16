@@ -101,13 +101,13 @@ func newStepUpSSOLimiter() *ratelimit.Limiter {
 // ssoRateLimit is the Route.Limiter middleware for /sso/login and the SSO
 // step-up's start.
 func (s *Server) ssoRateLimit(next http.Handler) http.Handler {
-	return rateLimitedBy(s.ssoLimiter, s.getClientIP)(next)
+	return rateLimitedBy(s.ssoLimiter, s.proxies.ClientIP)(next)
 }
 
 // stepUpSSORateLimit is the Route.Limiter middleware for the SSO step-up's
 // method and claim routes.
 func (s *Server) stepUpSSORateLimit(next http.Handler) http.Handler {
-	return rateLimitedBy(s.stepUpSSOLimiter, s.getClientIP)(next)
+	return rateLimitedBy(s.stepUpSSOLimiter, s.proxies.ClientIP)(next)
 }
 
 // rateLimitedBy answers 429 with Retry-After once l refuses the client.
@@ -131,7 +131,7 @@ func newEndpointLimiter() *ratelimit.Limiter {
 
 // endpointRateLimit is the Route.Limiter middleware for expensive endpoints.
 func (s *Server) endpointRateLimit(next http.Handler) http.Handler {
-	return s.endpointRateLimiter().Middleware(s.getClientIP,
+	return s.endpointRateLimiter().Middleware(s.proxies.ClientIP,
 		func(w http.ResponseWriter, r *http.Request, d ratelimit.Decision) {
 			localizer := i18n.FromRequest(r)
 			writeErr(w, r, apierr.New(
@@ -140,16 +140,4 @@ func (s *Server) endpointRateLimit(next http.Handler) http.Handler {
 				localizer.T("errors.api.rateLimitExceededHint"),
 			).WithRetryAfter(d.RetryAfter))
 		})(next)
-}
-
-// getClientIP is the client address security decisions key on: the TCP
-// peer, or the X-Forwarded-For client when the peer is a --trusted-proxies
-// hop.
-func (s *Server) getClientIP(r *http.Request) string {
-	return s.trustedProxies().ClientIP(r)
-}
-
-// peerIP is the TCP peer address, for log fields in code without a Server.
-func peerIP(r *http.Request) string {
-	return ratelimit.TrustedProxies{}.ClientIP(r)
 }

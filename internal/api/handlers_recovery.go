@@ -71,7 +71,7 @@ func (s *Server) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 
 	if s.recovery == nil {
 		logger.WarnContext(r.Context(), "Recovery attempt but recovery is not available",
@@ -134,7 +134,7 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 // respondRecoveryFailure maps a failed Recover to its response.
 func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, err error) {
 	logger := logging.FromContext(r.Context())
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	var rej *passwordpolicy.Rejection
 	switch {
 	case errors.As(err, &rej):
