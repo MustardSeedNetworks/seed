@@ -8,9 +8,24 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/redact"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/support"
 )
+
+// TestPlaceholderMatchesFoundation keeps one placeholder across a bundle:
+// seed writes its own into config.json, foundation writes its own into the log
+// tail.
+func TestPlaceholderMatchesFoundation(t *testing.T) {
+	if support.Placeholder != redact.Placeholder {
+		t.Fatalf(
+			"support.Placeholder = %q, foundation redact.Placeholder = %q",
+			support.Placeholder,
+			redact.Placeholder,
+		)
+	}
+}
 
 func TestRedactJSON(t *testing.T) {
 	tests := []struct {
@@ -77,6 +92,14 @@ func TestRedactJSON(t *testing.T) {
 			wantKept:    []string{"feed.example.com/x", "format=json"},
 			wantGone:    []string{"key-dddd4444", "sig-eeee5555"},
 			wantSecrets: []string{"key-dddd4444", "sig-eeee5555"},
+		},
+		{
+			name: "seed key classes beyond the shared vocabulary",
+			in: `{"license":"lic-aaaa1111","private":"prv-bbbb2222","recovery_hash":"hsh-cccc3333",` +
+				`"consumer_key":"ck-dddd4444","auth_type":"basic"}`,
+			wantKept:    []string{`"auth_type": "basic"`},
+			wantGone:    []string{"lic-aaaa1111", "prv-bbbb2222", "hsh-cccc3333", "ck-dddd4444"},
+			wantSecrets: []string{"lic-aaaa1111", "prv-bbbb2222", "hsh-cccc3333", "ck-dddd4444"},
 		},
 		{
 			name:     "plain urls and non-urls are untouched",
@@ -325,15 +348,21 @@ func TestScrubText(t *testing.T) {
 			kept: []string{"smtp_password", "snmp-community", "apiToken", "db_secret"},
 		},
 		{
-			name: "keywords that do not end the key are not credentials",
-			in:   "max_tokens=100 tokenizer=fast password_policy=strict secretary=jo communityname=lab",
+			name: "names that only resemble a credential are kept",
+			in:   "ping=ok author=jo spinner=on path=/etc/niac/tokens.json host=auth.example.com:8443",
 			kept: []string{
-				"max_tokens=100",
-				"tokenizer=fast",
-				"password_policy=strict",
-				"secretary=jo",
-				"communityname=lab",
+				"ping=ok",
+				"author=jo",
+				"spinner=on",
+				"path=/etc/niac/tokens.json",
+				"host=auth.example.com:8443",
 			},
+		},
+		{
+			name: "license keys, password hashes and email addresses",
+			in:   "activated MSN1.payload-abc.sig-def hash $argon2id$v=19$m=65536$c2FsdA$aGFzaA by ops@example.com",
+			gone: []string{"MSN1.payload-abc.sig-def", "$argon2id$v=19", "ops@example.com"},
+			kept: []string{"activated", "by"},
 		},
 		{
 			name: "url userinfo password in a log line",

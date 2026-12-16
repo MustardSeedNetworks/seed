@@ -10,11 +10,14 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/redact"
 )
 
 // Placeholder replaces every credential a bundle would otherwise carry. One
 // fixed string, not a length-preserving mask, so a reader can see a value was
-// removed rather than merely obscured.
+// removed rather than merely obscured. Foundation's redaction writes the same
+// string into the log tail.
 const Placeholder = "[REDACTED]"
 
 // minScrubLen is the shortest secret value scrubbed from free text by value.
@@ -22,41 +25,31 @@ const Placeholder = "[REDACTED]"
 // removed from the structured config by key.
 const minScrubLen = 4
 
-const (
-	sensitiveKeyPattern = `(?i)(password|passwd|passphrase|secret|token|api[_-]?key|consumer[_-]?key|` +
-		`community|license|credential|private|bearer|hash)`
-	pathLikeKeyPattern = `(?i)(_file|_path|_dir|_url)$`
-)
+// configKeys is foundation's credential vocabulary plus the config key
+// classes the bundle has always redacted beyond it: a bare license, private
+// or hash field, and an OAuth 1 consumer key.
+func configKeys() *redact.Redactor {
+	return redact.New(redact.Options{Names: []string{"license", "private", "hash", "consumer_key"}})
+}
 
 var (
-	sensitiveKey = regexp.MustCompile(sensitiveKeyPattern)
-	pathLikeKey  = regexp.MustCompile(pathLikeKeyPattern)
+	pathLikeKey = regexp.MustCompile(`(?i)(_file|_path|_dir|_url)$`)
+	// kindKey names which kind of credential an endpoint uses ("basic",
+	// "oauth2"), not the credential: scrubbing those words from the log tail
+	// would blank ordinary text.
+	kindKey = regexp.MustCompile(`(?i)^auth_type$`)
 	// opaqueURLKey names settings whose URL is itself the credential: a
 	// webhook or receiver endpoint carries its token in the path or query.
 	opaqueURLKey = regexp.MustCompile(`(?i)(webhook|receiver|notification)`)
 	// secretQueryParam names the query parameters that carry a credential.
 	secretQueryParam = regexp.MustCompile(`(?i)(token|secret|password|passwd|api[_-]?key|key|sig|signature|auth|code)`)
-	urlUserinfo      = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]*:)[^@\s/]+@`)
-
-	privateKeyBlock = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----`)
-	bearerPattern   = regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._~+/=-]+`)
-	jwtPattern      = regexp.MustCompile(`eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*`)
-	// credentialAssignment catches a key=value or "key": "value" pair whose key
-	// names a credential, for secrets this package was never told about. The
-	// key may carry a snake_case, kebab-case or camelCase prefix
-	// (smtp_password, snmp-community, apiToken); the keyword must end the key,
-	// so max_tokens and tokenizer are left alone.
-	credentialAssignment = regexp.MustCompile(
-		`(?i)((?:^|[^A-Za-z0-9])[A-Za-z0-9_-]*` +
-			`(?:token|secret|password|passphrase|community|api[_-]?key|license[_-]?key))` +
-			`(["']?\s*[:=]\s*)"?[^"\s,}]+"?`)
 )
 
 // IsSensitiveKey reports whether a config key names a credential. File, path,
 // directory and URL keys are never credentials even when their name contains
 // one ("token_url", "key_file"): they name where a secret lives, not the secret.
 func IsSensitiveKey(key string) bool {
-	return sensitiveKey.MatchString(key) && !pathLikeKey.MatchString(key)
+	return configKeys().Key(key) && !pathLikeKey.MatchString(key) && !kindKey.MatchString(key)
 }
 
 // RedactJSON replaces every string under a credential-named key with
@@ -192,14 +185,11 @@ func redactURL(raw string, parsed *url.URL, secrets *[]string) string {
 // happens to read like a word is removed by value, not by pattern. The
 // patterns are the backstop for a secret nobody listed.
 func ScrubText(text string, secrets []string) string {
+	known := make([]string, 0, len(secrets))
 	for _, secret := range secrets {
 		if len(secret) >= minScrubLen {
-			text = strings.ReplaceAll(text, secret, Placeholder)
+			known = append(known, secret)
 		}
 	}
-	text = privateKeyBlock.ReplaceAllString(text, Placeholder)
-	text = urlUserinfo.ReplaceAllString(text, "${1}"+Placeholder+"@")
-	text = bearerPattern.ReplaceAllString(text, "Bearer "+Placeholder)
-	text = jwtPattern.ReplaceAllString(text, Placeholder)
-	return credentialAssignment.ReplaceAllString(text, "$1$2"+Placeholder)
+	return redact.String(redact.Values(text, known))
 }
