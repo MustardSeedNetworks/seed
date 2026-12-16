@@ -56,8 +56,9 @@
 # seconds between two dhcp_no_offer phases. TestNIACDuplicateIP drives seed's
 # discovery sweep and problem detector, and TestNIACRogueDHCP its rogue DHCP
 # detector, as root in the poller's namespace because they capture: each fault
-# must raise one ip.duplicate or dhcp.rogue_server alert and resolve it once
-# the fault ends.
+# must open one wired-duplicate-ip or wired-rogue-dhcp-server anomaly and one
+# alert for it through the anomaly alert bridge, and resolve both once the
+# fault ends.
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)

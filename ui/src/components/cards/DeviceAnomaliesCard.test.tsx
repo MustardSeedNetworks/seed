@@ -1,7 +1,22 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Anomaly } from '../../types/generated/snmp-anomalies-response';
-import { DeviceAnomalyList } from './DeviceAnomaliesCard';
+import { DeviceAnomaliesCard, DeviceAnomalyList } from './DeviceAnomaliesCard';
+
+vi.mock('../../contexts/LicenseContext', () => ({
+  useLicense: () => ({ loading: false, hasFeature: () => true }),
+}));
+
+const served = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('../../api', () => ({
+  api: {
+    get: (path: string): Promise<unknown> => {
+      const body = served.get(path);
+      return body ? Promise.resolve(body) : Promise.reject(new Error(`unexpected GET ${path}`));
+    },
+  },
+}));
 
 function anomaly(defKey: string, severity: string, finding: string): Anomaly {
   return {
@@ -41,7 +56,44 @@ describe('DeviceAnomalyList', () => {
   it('says in one line that nothing was found', () => {
     render(<DeviceAnomalyList anomalies={[]} />);
     expect(screen.getByTestId('device-anomalies-empty')).toHaveTextContent(
-      'No problems on the polled devices.',
+      'No problems on the polled devices or the wire.',
+    );
+  });
+});
+
+describe('DeviceAnomaliesCard', () => {
+  it('lists the wired findings beside the SNMP ones', async () => {
+    const response = (anomalies: Anomaly[]): unknown => ({
+      timestamp: '2026-12-08T10:05:00Z',
+      anomalies,
+      activeCount: anomalies.length,
+    });
+    served.set(
+      '/api/v1/telemetry/snmp/anomalies',
+      response([
+        anomaly('snmp-fcs-errors', 'warning', 'Gi0/3: 120 FCS errors a minute, threshold 10.'),
+      ]),
+    );
+    served.set(
+      '/api/v1/telemetry/wired/anomalies',
+      response([
+        anomaly(
+          'wired-duplicate-ip',
+          'critical',
+          '10.0.0.5 is answered by 2 hardware addresses (02:00:00:00:00:01, 02:00:00:00:00:02); one owner is expected.',
+        ),
+      ]),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <DeviceAnomaliesCard />
+      </QueryClientProvider>,
+    );
+    const rows = await screen.findAllByTestId('device-anomaly-row');
+    expect(rows.map((r) => r.dataset.def)).toEqual(['wired-duplicate-ip', 'snmp-fcs-errors']);
+    expect(within(rows[0] as HTMLElement).getByTestId('device-anomaly-finding')).toHaveTextContent(
+      'answered by 2 hardware addresses',
     );
   });
 });

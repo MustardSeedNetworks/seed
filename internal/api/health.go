@@ -65,21 +65,48 @@ type SNMPAnomaliesResponse struct {
 
 // handleSNMPAnomalies serves GET /api/v1/telemetry/snmp/anomalies.
 func (s *Server) handleSNMPAnomalies(w http.ResponseWriter, r *http.Request) {
-	anomalies, err := s.snmpAnomalies.Active(r.Context())
+	if anomalies, ok := activeAnomalies(w, r, s.snmpAnomalies); ok {
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, SNMPAnomaliesResponse{
+			Timestamp:   time.Now().UTC().Truncate(time.Second),
+			Anomalies:   anomalies,
+			ActiveCount: len(anomalies),
+		})
+	}
+}
+
+// WiredAnomaliesResponse is the active anomalies Seed found on the wire
+// itself: duplicate IP addresses and rogue DHCP servers.
+type WiredAnomaliesResponse struct {
+	Timestamp   time.Time         `json:"timestamp"`
+	Anomalies   []anomaly.Anomaly `json:"anomalies"`
+	ActiveCount int               `json:"activeCount"`
+}
+
+// handleWiredAnomalies serves GET /api/v1/telemetry/wired/anomalies.
+func (s *Server) handleWiredAnomalies(w http.ResponseWriter, r *http.Request) {
+	if anomalies, ok := activeAnomalies(w, r, s.wiredAnomalies); ok {
+		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, WiredAnomaliesResponse{
+			Timestamp:   time.Now().UTC().Truncate(time.Second),
+			Anomalies:   anomalies,
+			ActiveCount: len(anomalies),
+		})
+	}
+}
+
+// activeAnomalies reads one source's active anomalies, writing the error
+// response and reporting false when they cannot be read.
+func activeAnomalies(w http.ResponseWriter, r *http.Request, reader app.SourceAnomalies) ([]anomaly.Anomaly, bool) {
+	anomalies, err := reader.Active(r.Context())
 	switch {
 	case errors.Is(err, app.ErrAnomalyStoreUnavailable):
 		writeErr(w, r, errDBNotOpen("The anomaly store is not open, so device anomalies cannot be read."))
-		return
+		return nil, false
 	case err != nil:
 		writeErr(w, r, internalErrMsg(r, err, "The device anomalies could not be read from the database."))
-		return
+		return nil, false
 	}
 	if anomalies == nil {
 		anomalies = []anomaly.Anomaly{}
 	}
-	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, SNMPAnomaliesResponse{
-		Timestamp:   time.Now().UTC().Truncate(time.Second),
-		Anomalies:   anomalies,
-		ActiveCount: len(anomalies),
-	})
+	return anomalies, true
 }

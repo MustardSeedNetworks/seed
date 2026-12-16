@@ -1,6 +1,7 @@
 /**
  * DeviceAnomaliesCard: the problems the SNMP rules found on polled devices,
- * most urgent first. Each row leads with what was measured against what
+ * and the duplicate IP addresses and rogue DHCP servers Seed found on the
+ * wire, most urgent first. Each row leads with what was measured against what
  * threshold (the finding), then what to do. The card does not render without
  * the anomaly_detection feature, and with nothing found it says so in one line.
  */
@@ -10,6 +11,7 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useSnmpAnomalies } from '../../hooks/useSnmpAnomalies';
+import { useWiredAnomalies } from '../../hooks/useWiredAnomalies';
 import { Card, type CardStatus } from '../../shared/Card';
 import type { Anomaly } from '../../types/generated/snmp-anomalies-response';
 import { ApiActionError } from '../ui/ApiActionError';
@@ -71,8 +73,12 @@ export function DeviceAnomalyList({ anomalies }: { anomalies: Anomaly[] }): JSX.
 function DeviceAnomaliesBody(): JSX.Element {
   const { t } = useTranslation('cards');
   const statusLabel = useCardStatusLabel();
-  const { data, error, refetch } = useSnmpAnomalies();
-  const status: CardStatus = data ? cardStatus(data.anomalies) : 'unknown';
+  const snmp = useSnmpAnomalies();
+  const wired = useWiredAnomalies();
+  const anomalies =
+    snmp.data && wired.data ? [...snmp.data.anomalies, ...wired.data.anomalies] : undefined;
+  const error = snmp.error ?? wired.error;
+  const status: CardStatus = anomalies ? cardStatus(anomalies) : 'unknown';
   return (
     <Card
       data-testid="device-anomalies-card"
@@ -84,11 +90,12 @@ function DeviceAnomaliesBody(): JSX.Element {
       <ApiActionError
         error={error ? toApiError(error) : null}
         onRetry={(): void => {
-          void refetch();
+          void snmp.refetch();
+          void wired.refetch();
         }}
         data-testid="device-anomalies-error"
       />
-      {data ? <DeviceAnomalyList anomalies={data.anomalies} /> : null}
+      {anomalies ? <DeviceAnomalyList anomalies={anomalies} /> : null}
     </Card>
   );
 }

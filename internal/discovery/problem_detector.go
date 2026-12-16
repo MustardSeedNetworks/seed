@@ -440,8 +440,8 @@ func createIPConflictProblem(conflict IPConflict) NetworkProblem {
 		Type:            "duplicate_ip",
 		Severity:        ProblemSeverityCritical,
 		Status:          ProblemStatusActive,
-		Title:           IPConflictTitle(conflict),
-		Description:     IPConflictDescription(conflict),
+		Title:           ipConflictTitle(conflict),
+		Description:     ipConflictDescription(conflict),
 		IPAddress:       conflict.IPAddress,
 		AffectedMACs:    strings.Join(conflict.MACs, ","),
 		FirstSeen:       conflict.FirstSeen,
@@ -572,15 +572,14 @@ func formatWiFiProblemDescription(p WiFiProblem) string {
 	}
 }
 
-// IPConflictTitle is the title of a duplicate-IP problem and of the
-// ip.duplicate alert raised for it.
-func IPConflictTitle(conflict IPConflict) string {
+// ipConflictTitle is the title of a duplicate-IP problem.
+func ipConflictTitle(conflict IPConflict) string {
 	return "Duplicate IP address " + conflict.IPAddress
 }
 
-// IPConflictDescription says why a duplicate IP address matters and what to
-// check, for the problem and the ip.duplicate alert alike.
-func IPConflictDescription(conflict IPConflict) string {
+// ipConflictDescription says why a duplicate IP address matters and what to
+// check.
+func ipConflictDescription(conflict IPConflict) string {
 	return fmt.Sprintf("%s is answered by %d hardware addresses: %s. Traffic for it reaches whichever "+
 		"answered last, so the devices behind them keep losing connections. Check which device should own "+
 		"%s and change the static address or DHCP reservation of the others.",

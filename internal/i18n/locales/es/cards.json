@@ -963,7 +963,7 @@
   },
   "deviceAnomalies": {
     "title": "Problemas de dispositivos",
-    "subtitle": "Detectados al sondear los dispositivos por SNMP: errores de interfaz, utilización, recursos, reinicios y spanning tree.",
-    "empty": "No hay problemas en los dispositivos sondeados."
+    "subtitle": "Detectados al sondear los dispositivos por SNMP y al observar la red: errores de interfaz, utilización, recursos, reinicios, spanning tree, direcciones IP duplicadas y servidores DHCP no autorizados.",
+    "empty": "No hay problemas en los dispositivos sondeados ni en la red."
   }
 }

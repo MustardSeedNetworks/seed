@@ -425,7 +425,18 @@ export const reportingSections: HelpSection[] = [
     id: 'topology',
     titleKey: 'sections.topology',
     icon: <Network className={ICON} />,
-    keywords: ['topology', 'graph', 'nodes', 'links', 'neighbors', 'map', 'interfaces', 'problems'],
+    keywords: [
+      'topology',
+      'graph',
+      'nodes',
+      'links',
+      'neighbors',
+      'map',
+      'interfaces',
+      'problems',
+      'duplicate ip',
+      'rogue dhcp',
+    ],
     blocks: [
       {
         kind: 'paragraph',
