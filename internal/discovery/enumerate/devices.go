@@ -55,6 +55,9 @@ type DeviceDiscovery struct {
 	conflicts map[string][]string
 	// conflictProbe is what the last conflict probe did.
 	conflictProbe ConflictProbeReport
+	// scanGate refuses a sweep on an interface Seed may not send on; nil
+	// sweeps any interface.
+	scanGate func(iface string) error
 }
 
 // loadOUIFile layers an on-disk IEEE registry over the embedded one. It reads
@@ -198,6 +201,14 @@ func (d *DeviceDiscovery) SetInterface(name string) error {
 // SetTargetNetworks configures extra subnets to scan.
 func (d *DeviceDiscovery) SetTargetNetworks(cidrs []string) error {
 	return d.arpScanner.SetTargetNetworks(cidrs)
+}
+
+// SetScanGate installs the check every sweep makes on its interface just
+// before it sends: an error stops the sweep and is returned from Scan.
+func (d *DeviceDiscovery) SetScanGate(gate func(iface string) error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.scanGate = gate
 }
 
 // SetSNMPCredentials lets each sweep ask the target-network addresses that

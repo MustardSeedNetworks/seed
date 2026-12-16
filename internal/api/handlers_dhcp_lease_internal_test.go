@@ -47,6 +47,7 @@ func TestDHCPLeaseReportsARealInterface(t *testing.T) {
 	}
 
 	s := &Server{}
+	ApproveInterfacesForTest(t, s, names[0])
 	body := `{"interface":"` + names[0] + `"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/telemetry/dhcp/lease",
 		strings.NewReader(body))

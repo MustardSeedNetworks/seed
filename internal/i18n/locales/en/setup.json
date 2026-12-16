@@ -40,6 +40,18 @@
   "errors": {
     "loginFailed": "Setup is complete, but signing in with the new password failed."
   },
+  "interface": {
+    "title": "Approve the interface Seed uses",
+    "subtitle": "Seed sends and captures only on interfaces an administrator approved",
+    "label": "Interface",
+    "help": "Seed starts on this interface. Approving it lets discovery, captures and tests run on it.",
+    "later": "You can approve other interfaces later from the interface menu.",
+    "buttons": {
+      "approve": "Approve and continue",
+      "approving": "Approving...",
+      "skip": "Skip for now"
+    }
+  },
   "snmp": {
     "title": "Let discovery identify what it finds",
     "subtitle": "Optional: an SNMP read community for the devices on your network",

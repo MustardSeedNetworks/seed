@@ -3,6 +3,8 @@
  * interfaces are the options, and Wi-Fi is a mode rather than a list (the page
  * set follows it), so it is one more option. It stays offered with no Wi-Fi
  * hardware so the troubleshooting page's no-hardware view is still reachable.
+ * An interface no administrator approved says so in its label, and choosing
+ * it waits on `approve` (see useInterfaceApproval).
  */
 
 import { EthernetPort, Wifi } from 'lucide-react';
@@ -19,6 +21,7 @@ export interface InterfaceSlotArgs {
   onInterfaceChange: (interfaceName: string) => void;
   switchToInterfaceType: (type: 'ethernet' | 'wifi') => void;
   recommendedEthernet?: string;
+  approve: (interfaceName: string) => Promise<boolean>;
 }
 
 const WIFI_VALUE = '\u0000wifi';
@@ -41,6 +44,7 @@ export function useInterfaceSlot({
   onInterfaceChange,
   switchToInterfaceType,
   recommendedEthernet,
+  approve,
 }: InterfaceSlotArgs): RailProductSlotProps {
   const { t } = useTranslation();
   const { setEthernetInterface } = useProfileContext();
@@ -54,6 +58,7 @@ export function useInterfaceSlot({
           friendlyEthernetName(iface.name),
           iface.name,
           iface.name === recommendedEthernet ? `(${t('interface.recommended')})` : '',
+          iface.approved ? '' : `(${t('interface.needsApproval')})`,
         ]
           .filter(Boolean)
           .join(' · '),
@@ -64,11 +69,14 @@ export function useInterfaceSlot({
     },
   ];
 
-  const select = (value: string): void => {
+  const select = async (value: string): Promise<void> => {
     // The choice is persisted to the active profile (#754), so it survives a
     // reload rather than only holding for this session.
     if (value === WIFI_VALUE) {
       switchToInterfaceType('wifi');
+      return;
+    }
+    if (!(await approve(value))) {
       return;
     }
     switchToInterfaceType('ethernet');
@@ -82,7 +90,9 @@ export function useInterfaceSlot({
     icon: isWifi ? <Wifi /> : <EthernetPort />,
     options,
     selected: isWifi ? WIFI_VALUE : currentInterface,
-    onSelect: select,
+    onSelect: (value) => {
+      void select(value);
+    },
     'data-testid': 'rail-product-slot',
   };
 }

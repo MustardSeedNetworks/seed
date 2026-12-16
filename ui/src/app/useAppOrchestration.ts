@@ -572,6 +572,7 @@ export function useAppOrchestration({ isAuthenticated, liveStream }: UseAppOrche
     setPaletteOpen,
     // network state
     interfaces,
+    refreshInterfaces: fetchInterfaces,
     networkDiscovery,
     scanError,
     recommendedEthernet,

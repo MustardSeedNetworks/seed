@@ -91,6 +91,9 @@
         },
         "score": {
           "type": "integer"
+        },
+        "approved": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -102,7 +105,8 @@
         "running",
         "hardwareAddr",
         "mtu",
-        "addresses"
+        "addresses",
+        "approved"
       ]
     }
   },

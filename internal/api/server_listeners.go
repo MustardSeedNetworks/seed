@@ -24,7 +24,8 @@ import (
 // user. SEED_MICROBURST_IFACE names the probe's own interface to measure
 // microbursts on, and SEED_VOIP_IFACE the interface whose RTP calls are
 // scored (the probe's own link or a SPAN port). Both are off by default
-// because they capture every frame on that link.
+// because they capture every frame on that link, and each starts only on an
+// interface an administrator approved (D-SEED-128).
 //
 // V1.0 NMS expansion — Stage A3.5e-4.
 func (s *Server) initListeners(store app.ListenerPersistence) {
@@ -58,29 +59,7 @@ func (s *Server) initListeners(store app.ListenerPersistence) {
 		}
 	}
 
-	if iface := os.Getenv("SEED_MICROBURST_IFACE"); iface != "" {
-		l, err := s.newMicroburstListener(iface, store.Microbursts)
-		if err != nil {
-			logger.Warn("microburst listener init failed", "error", err)
-		} else if regErr := s.registerEngineIfLicensed(l); regErr != nil {
-			logger.Warn("microburst listener registry registration failed", "error", regErr)
-		}
-	}
-
-	if iface := os.Getenv("SEED_VOIP_IFACE"); iface != "" {
-		l, err := voip.New(voip.Config{
-			Interface: iface,
-			Opener:    defaultCaptureOpener(),
-			Store:     store.VoIP,
-			Sink:      store.Events,
-			Logger:    logger,
-		})
-		if err != nil {
-			logger.Warn("voip listener init failed", "error", err)
-		} else if regErr := s.registerEngineIfLicensed(l); regErr != nil {
-			logger.Warn("voip listener registry registration failed", "error", regErr)
-		}
-	}
+	s.initCaptureListeners(store)
 
 	if addr := os.Getenv("SEED_SNMP_TRAP_BIND"); addr != "" {
 		l, err := snmptrap.New(snmptrap.Config{
@@ -94,6 +73,38 @@ func (s *Server) initListeners(store app.ListenerPersistence) {
 			logger.Warn("snmp trap listener init failed", "error", err)
 		} else if regErr := s.registerEngineIfLicensed(l); regErr != nil {
 			logger.Warn("snmp trap listener registry registration failed", "error", regErr)
+		}
+	}
+}
+
+// initCaptureListeners starts the listeners that capture on an interface,
+// each only when it is named and approved.
+func (s *Server) initCaptureListeners(store app.ListenerPersistence) {
+	logger := logging.GetLogger()
+
+	if iface := os.Getenv("SEED_MICROBURST_IFACE"); iface != "" &&
+		s.backgroundInterfaceApproved("microburst", iface, actionCapture) {
+		l, err := s.newMicroburstListener(iface, store.Microbursts)
+		if err != nil {
+			logger.Warn("microburst listener init failed", "error", err)
+		} else if regErr := s.registerEngineIfLicensed(l); regErr != nil {
+			logger.Warn("microburst listener registry registration failed", "error", regErr)
+		}
+	}
+
+	if iface := os.Getenv("SEED_VOIP_IFACE"); iface != "" &&
+		s.backgroundInterfaceApproved("voip", iface, actionCapture) {
+		l, err := voip.New(voip.Config{
+			Interface: iface,
+			Opener:    defaultCaptureOpener(),
+			Store:     store.VoIP,
+			Sink:      store.Events,
+			Logger:    logger,
+		})
+		if err != nil {
+			logger.Warn("voip listener init failed", "error", err)
+		} else if regErr := s.registerEngineIfLicensed(l); regErr != nil {
+			logger.Warn("voip listener registry registration failed", "error", regErr)
 		}
 	}
 }

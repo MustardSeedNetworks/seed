@@ -15,6 +15,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/qos"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/speedtest"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
@@ -125,18 +126,38 @@ func (s *Server) registerJobKinds() {
 	s.registerPathMonitorKind(defaultPathTracer)
 	s.registerPathDiscoveryKinds(discovery.TraceFlow, discovery.MeasurePathMTU)
 	s.registerDeviceScanKind(func() deviceScanService { return s.deviceDiscovery() })
-	s.registerMulticastListenKind(multicast.Listen)
+	// Each kind that opens a host interface checks its approval just before
+	// it does, so a withdrawn approval stops the next run (D-SEED-128).
+	multicastApproved := s.interfaceGate(actionMulticast)
+	s.registerMulticastListenKind(func(
+		ctx context.Context, req multicast.ListenRequest,
+	) (*multicast.ListenResult, error) {
+		if req.Interface != "" {
+			if err := multicastApproved(req.Interface); err != nil {
+				return nil, err
+			}
+		}
+		return multicast.Listen(ctx, req)
+	})
 	s.registerMulticastObserveKind(func(
 		ctx context.Context,
 		req multicast.ObserveRequest,
 		report func(float64),
 	) (*multicast.ObserveResult, error) {
+		if req.Interface != "" {
+			if err := multicastApproved(req.Interface); err != nil {
+				return nil, err
+			}
+		}
 		return multicast.Observe(ctx, defaultCaptureOpener(), req, report)
 	})
 	s.registerQoSKinds(
 		qos.Send,
 		qos.Listen,
 		func(ctx context.Context, req qos.SingleHostRequest) (*qos.SingleHostResult, error) {
+			if refusal := s.qosRefusal(i18n.NewLocalizer(i18n.DefaultLanguage), req); refusal != nil {
+				return nil, refusal
+			}
 			return qos.SingleHost(ctx, defaultCaptureOpener(), req)
 		},
 	)

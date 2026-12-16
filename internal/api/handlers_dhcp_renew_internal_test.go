@@ -59,6 +59,7 @@ func TestHandleRenewDHCPLease_RefusesUnsupportedPlatformsUpFront(t *testing.T) {
 func TestHandleRenewDHCPLease_RequiresAnInterface(t *testing.T) {
 	var called string
 	s := serverWithStubbedRenew(true, nil, &called)
+	ApproveInterfacesForTest(t, s, "en0")
 
 	w := postRenew(t, s, `{"interface":""}`)
 
@@ -75,6 +76,7 @@ func TestHandleRenewDHCPLease_RequiresAnInterface(t *testing.T) {
 func TestHandleRenewDHCPLease_RenewsTheNamedInterface(t *testing.T) {
 	var called string
 	s := serverWithStubbedRenew(true, nil, &called)
+	ApproveInterfacesForTest(t, s, "en0")
 
 	w := postRenew(t, s, `{"interface":"en0"}`)
 
@@ -99,6 +101,7 @@ func TestHandleRenewDHCPLease_MapsUnsupportedFromTheAttempt(t *testing.T) {
 	// attempt; that is still a 501, not a 500.
 	var called string
 	s := serverWithStubbedRenew(true, dhcp.ErrRenewUnsupported, &called)
+	ApproveInterfacesForTest(t, s, "en0")
 
 	w := postRenew(t, s, `{"interface":"en0"}`)
 
@@ -110,6 +113,7 @@ func TestHandleRenewDHCPLease_MapsUnsupportedFromTheAttempt(t *testing.T) {
 func TestHandleRenewDHCPLease_ReportsARealFailureAs500(t *testing.T) {
 	var called string
 	s := serverWithStubbedRenew(true, errors.New("networkctl: exit status 1"), &called)
+	ApproveInterfacesForTest(t, s, "en0")
 
 	w := postRenew(t, s, `{"interface":"en0"}`)
 
@@ -144,6 +148,7 @@ func TestHandleRenewDHCPLease_RejectsNamesThatCouldForgeALogEntry(t *testing.T) 
 		t.Run(name, func(t *testing.T) {
 			var called string
 			s := serverWithStubbedRenew(true, nil, &called)
+			ApproveInterfacesForTest(t, s, "en0")
 
 			w := postRenew(t, s, `{"interface":"`+iface+`"}`)
 

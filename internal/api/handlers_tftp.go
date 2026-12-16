@@ -138,6 +138,9 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 		)
 		return
 	}
+	if !s.requireApprovedInterface(w, r, in.Interface, actionTFTP) {
+		return
+	}
 	status, err := s.tftp.sessions.Start(tftp.Options{
 		Interface:   in.Interface,
 		AllowUpload: in.AllowUpload,

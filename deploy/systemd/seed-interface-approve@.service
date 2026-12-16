@@ -1,0 +1,44 @@
+# One connection on seed-interface-approve.socket: read one request, check it
+# (the peer is the seed account, the interface exists, the file stays
+# consistent) and record it in /etc/seed-policy/interfaces as root (ADR 0036).
+[Unit]
+Description=Seed - interface approval helper
+Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/architecture/decisions/0036-password-step-up-for-host-actions.md
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/seed interface record-approval
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=30
+UMask=0022
+# /usr/bin/seed carries file capabilities (postinstall.sh setcap); the kernel
+# refuses to exec it when the bounding set lacks any of them. With no IP or
+# packet socket the helper has nothing to use them on.
+CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/seed-policy
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources

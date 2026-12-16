@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/autotest"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
@@ -56,7 +60,7 @@ func submitAutotestTo(
 ) (*jobs.Runner, string) {
 	t.Helper()
 	_, runner := newJobsTestServer(t, jobs.Config{})
-	handler := newAutotestHandler(func() string { return "eth1" }, stages, store)
+	handler := newAutotestHandler(func() string { return "eth1" }, func(string) error { return nil }, stages, store)
 	if err := runner.Register(autotestJobKind, handler); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -93,6 +97,40 @@ func TestAutotestKindRunsEveryStageOnTheSelectedInterface(t *testing.T) {
 	}
 	if gotIface != "eth1" || gotReq.ExpectedVLAN != 10 {
 		t.Fatalf("stage got %q %+v, want eth1 and expectedVlan 10", gotIface, gotReq)
+	}
+}
+
+// D-SEED-128: a run on an interface no administrator approved fails before
+// any stage touches it, with the refusal's code and hint.
+func TestAutotestKindRefusesAnUnapprovedInterface(t *testing.T) {
+	t.Parallel()
+
+	s, runner := newJobsTestServer(t, jobs.Config{})
+	s.interfaces = ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
+	ran := false
+	stages := []autotest.Stage{
+		{Name: autotest.StageLink, Run: func(context.Context, string, autotest.Spec) autotest.StageReport {
+			ran = true
+			return autotest.StageReport{Outcome: autotest.OutcomePass}
+		}},
+	}
+	iface := loopbackName(t)
+	handler := newAutotestHandler(func() string { return iface }, s.interfaceGate(actionAutotest), stages,
+		keepStore{insert: func(context.Context, *autotest.Report) error { return nil }})
+	if err := runner.Register(autotestJobKind, handler); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	id, err := runner.Submit(autotestJobKind, json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	j := waitForState(t, runner, id, jobs.StateFailed)
+	if j.ErrCode != string(apierr.InterfaceNotApproved) ||
+		!strings.Contains(j.ErrHint, "seed interface approve "+iface) {
+		t.Fatalf("job failed with %q / %q, want interface_not_approved naming the command", j.ErrCode, j.ErrHint)
+	}
+	if ran {
+		t.Fatal("a stage ran on the unapproved interface")
 	}
 }
 

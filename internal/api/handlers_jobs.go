@@ -196,6 +196,10 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 		s.sendFeatureGate(w, r, feature)
 		return
 	}
+	if refusal := s.jobInterfaceRefusal(r, req); refusal != nil {
+		writeErr(w, r, refusal)
+		return
+	}
 
 	// Idempotency: a repeated Idempotency-Key replays the original job rather
 	// than creating a duplicate; the same key with a different body conflicts.

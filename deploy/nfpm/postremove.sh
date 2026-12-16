@@ -37,7 +37,7 @@ if [ "$is_purge" -eq 1 ]; then
         groupdel seed >/dev/null 2>&1 || true
     fi
 
-    rm -rf /etc/seed /var/lib/seed /var/log/seed
+    rm -rf /etc/seed /etc/seed-policy /var/lib/seed /var/log/seed
 elif [ "$is_final_remove" -eq 1 ]; then
     echo "Seed removed. Data preserved in /var/lib/seed"
 fi

@@ -1,0 +1,261 @@
+package api
+
+// handlers_interface_approval.go is the administrator's approval of host
+// interfaces (D-SEED-128, ADR 0036): POST /interfaces/approvals records one,
+// and requireApprovedInterface is the one check every operation that sends or
+// captures on a host interface makes just before it opens it.
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/ifpolicy"
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
+
+	"github.com/MustardSeedNetworks/seed/internal/diagnostics/qos"
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/validation"
+)
+
+// maxApprovalBodySize caps an approval body: one interface name.
+const maxApprovalBodySize = 4 << 10
+
+// InterfaceApprovalRequest is the body of POST /api/v1/interfaces/approvals.
+type InterfaceApprovalRequest struct {
+	Name string `json:"name"`
+}
+
+// InterfaceApprovalResponse reports what the approval did: "added", or
+// "present" when the interface was already approved.
+type InterfaceApprovalResponse struct {
+	Name    string `json:"name"`
+	Outcome string `json:"outcome" jsonschema:"enum=added,enum=present"`
+}
+
+// hostAction is an operation that sends or captures on a host interface,
+// named by its i18n key so a refusal says which action needs the approval.
+type hostAction string
+
+const (
+	actionCapture   hostAction = "errors.interfaceApproval.action.capture"
+	actionDiscovery hostAction = "errors.interfaceApproval.action.discovery"
+	actionDHCPLease hostAction = "errors.interfaceApproval.action.dhcpLease"
+	actionDHCPRenew hostAction = "errors.interfaceApproval.action.dhcpRenew"
+	actionTFTP      hostAction = "errors.interfaceApproval.action.tftp"
+	actionVLAN      hostAction = "errors.interfaceApproval.action.vlan"
+	actionAutotest  hostAction = "errors.interfaceApproval.action.autotest"
+	actionMulticast hostAction = "errors.interfaceApproval.action.multicast"
+	actionDSCP      hostAction = "errors.interfaceApproval.action.dscp"
+	actionRogueDHCP hostAction = "errors.interfaceApproval.action.rogueDHCP"
+	actionMDNS      hostAction = "errors.interfaceApproval.action.mdns"
+	actionWiFi      hostAction = "errors.interfaceApproval.action.wifiCapture"
+)
+
+// interfaceRefusal is nil when name is approved now, and otherwise the
+// refusal for action: interface_not_approved, interface_not_found, or the
+// approvals file's own fault. A fresh install has no approvals file, so it
+// approves nothing until an administrator approves an interface. Only a name
+// in the file passes: a pseudo-device such as libpcap's "any" is refused like
+// any other, and a name this host does not have is refused as missing, since
+// approving it is impossible.
+func (s *Server) interfaceRefusal(loc *i18n.Localizer, name string, action hostAction) *apierr.Error {
+	approved, err := s.interfaces.IsApproved(name)
+	if err != nil {
+		return s.approvalsUnreadable(loc, err)
+	}
+	if approved {
+		return nil
+	}
+	if host, hostErr := ifpolicy.HostInterfaces(); hostErr == nil && !slices.Contains(host, name) {
+		return apierr.New(apierr.InterfaceNotFound, loc.T("errors.network.interfaceNotFound"),
+			loc.T("errors.network.interfaceNotFoundHint")).WithField("interface")
+	}
+	data := map[string]any{
+		"interface": name,
+		"action":    loc.T(string(action)),
+		"command":   ifapproval.Command(name),
+	}
+	return apierr.New(apierr.InterfaceNotApproved,
+		loc.TWithData("errors.interfaceApproval.notApproved", data),
+		loc.TWithData("errors.interfaceApproval.notApprovedHint", data),
+	).WithField("interface")
+}
+
+// requireApprovedInterface answers a request that would send or capture on
+// an unapproved interface with the refusal, and reports whether the handler
+// may go on.
+func (s *Server) requireApprovedInterface(
+	w http.ResponseWriter, r *http.Request, name string, action hostAction,
+) bool {
+	if refusal := s.interfaceRefusal(i18n.FromRequest(r), name, action); refusal != nil {
+		writeErr(w, r, refusal)
+		return false
+	}
+	return true
+}
+
+// interfaceGate is interfaceRefusal for work that runs outside a request (a
+// job, a discovery sweep): the refusal is an error in the default language.
+func (s *Server) interfaceGate(action hostAction) func(string) error {
+	return func(name string) error {
+		if refusal := s.interfaceRefusal(i18n.NewLocalizer(i18n.DefaultLanguage), name, action); refusal != nil {
+			return refusal
+		}
+		return nil
+	}
+}
+
+// backgroundInterfaceApproved reports whether a background listener may open
+// iface. One that may not is skipped with a WARN naming the approval, never
+// started on an interface no administrator approved.
+func (s *Server) backgroundInterfaceApproved(listener, iface string, action hostAction) bool {
+	err := s.interfaceGate(action)(iface)
+	if err == nil {
+		return true
+	}
+	logging.GetLogger().Warn("Background listener not started: its interface is not approved",
+		"event", "interface.not_approved", "listener", listener,
+		"interface", logsafe.String(iface), "error", err)
+	return false
+}
+
+// jobInterfaceRefusal refuses, before a job is created, a capture or an
+// AutoTest run on an interface no administrator approved, so the client gets
+// the 403 rather than a job that fails a moment later. The job's handler
+// checks again when it opens the interface.
+func (s *Server) jobInterfaceRefusal(r *http.Request, req CreateJobRequest) *apierr.Error {
+	loc := i18n.FromRequest(r)
+	switch req.Kind {
+	case packetCaptureJobKind:
+		var params struct {
+			Interface string `json:"interface"`
+		}
+		// Malformed params are the handler's to refuse, with its own error.
+		_ = json.Unmarshal(req.Params, &params)
+		return s.interfaceRefusal(loc, cmp.Or(params.Interface, s.defaultInterface()), actionCapture)
+	case autotestJobKind:
+		return s.interfaceRefusal(loc, s.netManager().GetCurrentInterface(), actionAutotest)
+	case multicastObserveJobKind, multicastListenJobKind:
+		var params struct {
+			Interface string `json:"interface"`
+		}
+		_ = json.Unmarshal(req.Params, &params)
+		// No interface at all is the job's own error to report.
+		if name := cmp.Or(params.Interface, s.defaultInterface()); name != "" {
+			return s.interfaceRefusal(loc, name, actionMulticast)
+		}
+	case qosSingleHostJobKind:
+		var params qos.SingleHostRequest
+		_ = json.Unmarshal(req.Params, &params)
+		return s.qosRefusal(loc, params)
+	}
+	return nil
+}
+
+// qosRefusal refuses a single-host DSCP check unless both of its interfaces
+// are approved: it sends out of one and captures on the other. A request
+// missing one, or naming one twice, is the check's own error to report.
+func (s *Server) qosRefusal(loc *i18n.Localizer, req qos.SingleHostRequest) *apierr.Error {
+	if req.SendInterface == "" || req.CaptureInterface == "" || req.SendInterface == req.CaptureInterface {
+		return nil
+	}
+	if refusal := s.interfaceRefusal(loc, req.SendInterface, actionDSCP); refusal != nil {
+		return refusal
+	}
+	return s.interfaceRefusal(loc, req.CaptureInterface, actionDSCP)
+}
+
+// approvalsUnreadable is an approvals file Seed will not trust or cannot
+// parse: nothing is approved until the operator fixes it.
+func (s *Server) approvalsUnreadable(loc *i18n.Localizer, err error) *apierr.Error {
+	data := map[string]any{"path": s.interfaces.Path()}
+	if errors.Is(err, ifpolicy.ErrUntrusted) {
+		return apierr.Wrap(err, apierr.ConfigInvalid,
+			loc.TWithData("errors.interfaceApproval.untrusted", data),
+			loc.TWithData("errors.interfaceApproval.untrustedHint", data))
+	}
+	return apierr.Wrap(err, apierr.ConfigInvalid,
+		loc.TWithData("errors.interfaceApproval.unreadable", data),
+		loc.T("errors.interfaceApproval.unreadableHint"))
+}
+
+// handleInterfaceApproval records an administrator's approval of one host
+// interface and applies it at once: every check reads the approvals file, so
+// nothing restarts. The route's admin scope and requireStepUp have run.
+func (s *Server) handleInterfaceApproval(w http.ResponseWriter, r *http.Request) {
+	loc := i18n.FromRequest(r)
+	var req InterfaceApprovalRequest
+	if !decodeJSONStrict(w, r, &req, maxApprovalBodySize) {
+		return
+	}
+	if err := validation.ValidateInterface(req.Name); err != nil {
+		writeErr(w, r, apierr.Invalid("name",
+			loc.T("errors.network.invalidInterface"), loc.T("errors.network.invalidInterfaceHint")))
+		return
+	}
+	// From here on the name is the host's own, not the request's.
+	host, err := ifpolicy.HostInterfaces()
+	i := slices.Index(host, req.Name)
+	if err != nil || i < 0 {
+		writeErr(w, r, localErr(r, apierr.InterfaceNotFound, "errors.network.interfaceNotFound",
+			"errors.network.interfaceNotFoundHint").WithField("name"))
+		return
+	}
+	name := host[i]
+
+	user := usernameFromContext(r)
+	outcome, err := s.interfaces.Approve(r.Context(), name)
+	if err != nil {
+		logging.FromContext(r.Context()).WarnContext(r.Context(), "Interface approval not recorded",
+			"event", "interface.approval_failed", "user", user,
+			"interface", name, "error", err)
+		writeErr(w, r, s.approvalFailure(loc, name, err))
+		return
+	}
+	logging.FromContext(r.Context()).InfoContext(r.Context(), "Interface approved",
+		"event", "interface.approved", "user", user,
+		"interface", name, "outcome", string(outcome), "client_ip", s.getClientIP(r))
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
+		InterfaceApprovalResponse{Name: name, Outcome: string(outcome)})
+}
+
+// approvalFailure turns a failed approval into the next step: the exact
+// command when this daemon cannot record approvals itself.
+func (s *Server) approvalFailure(loc *i18n.Localizer, name string, err error) *apierr.Error {
+	data := map[string]any{"command": ifapproval.Command(name), "helper": ifapproval.HelperHint()}
+	if errors.Is(err, ifapproval.ErrNeedsOperator) {
+		hintKey := "errors.interfaceApproval.cannotRecordHint"
+		if ifapproval.HelperHint() != "" {
+			hintKey = "errors.interfaceApproval.cannotRecordHelperHint"
+		}
+		return apierr.Wrap(err, apierr.PermissionDenied,
+			loc.T("errors.interfaceApproval.cannotRecord"), loc.TWithData(hintKey, data))
+	}
+	if refused, ok := errors.AsType[*ifapproval.RefusedError](err); ok {
+		if refused.Reply.Verdict == ifpolicy.VerdictNotFound {
+			return apierr.Wrap(err, apierr.InterfaceNotFound, loc.T("errors.network.interfaceNotFound"),
+				loc.T("errors.network.interfaceNotFoundHint")).WithField("name")
+		}
+		if refused.Reply.Verdict == ifpolicy.VerdictUntrusted {
+			return s.approvalsUnreadable(loc, errors.Join(ifpolicy.ErrUntrusted, err))
+		}
+		data["reason"] = refused.Reply.Message
+		return apierr.Wrap(err, apierr.Internal,
+			loc.TWithData("errors.interfaceApproval.helperRefused", data),
+			loc.TWithData("errors.interfaceApproval.helperRefusedHint", data))
+	}
+	switch {
+	case errors.Is(err, ifpolicy.ErrUntrusted), errors.Is(err, ifpolicy.ErrMalformed):
+		return s.approvalsUnreadable(loc, err)
+	case errors.Is(err, ifpolicy.ErrBusy):
+		return apierr.Wrap(err, apierr.Unavailable,
+			loc.T("errors.interfaceApproval.busy"), loc.T("errors.interfaceApproval.busyHint"))
+	}
+	return apierr.Wrap(err, apierr.Internal, loc.T("errors.interfaceApproval.recordFailed"), loc.T(internalHintKey))
+}

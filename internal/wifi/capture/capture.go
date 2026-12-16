@@ -111,6 +111,9 @@ func New(opener capture.Opener, sink Sink, iface string, opts ...Option) *Captur
 	return c
 }
 
+// Interface is the monitor interface the capture reads, empty when disabled.
+func (c *Capture) Interface() string { return c.iface }
+
 // Run opens the capture handle and reads frames until ctx is cancelled. It
 // returns nil immediately and leaves capture disabled (with a log line) when no
 // interface is configured, the handle cannot be opened, or the interface is not

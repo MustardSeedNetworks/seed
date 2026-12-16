@@ -373,6 +373,7 @@
   "interface": {
     "ethernet": "Ethernet",
     "ethernetInterfaces": "Interfaces Ethernet",
+    "needsApproval": "requiere la aprobación de un administrador",
     "noEthernet": "Sin interfaces Ethernet",
     "noInterfaces": "No se encontraron interfaces",
     "noLink": "Sin enlace",
