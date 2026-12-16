@@ -72,7 +72,7 @@ func TestInterfaceApprovalRoute(t *testing.T) {
 		{
 			name: "admin approves a host interface",
 			req: func() *http.Request {
-				return withStepUp(t, s, authedRequest(t, s, http.MethodPost, approvalsPath, "admin", body), "admin")
+				return withStepUp(t, s, authedRequest(t, s, http.MethodPost, approvalsPath, "admin", body))
 			},
 			want:     http.StatusOK,
 			wantBody: InterfaceApprovalResponse{Name: iface, Outcome: string(ifpolicy.Added)},
@@ -80,7 +80,7 @@ func TestInterfaceApprovalRoute(t *testing.T) {
 		{
 			name: "approving it again",
 			req: func() *http.Request {
-				return withStepUp(t, s, authedRequest(t, s, http.MethodPost, approvalsPath, "admin", body), "admin")
+				return withStepUp(t, s, authedRequest(t, s, http.MethodPost, approvalsPath, "admin", body))
 			},
 			want:     http.StatusOK,
 			wantBody: InterfaceApprovalResponse{Name: iface, Outcome: string(ifpolicy.Present)},
@@ -89,7 +89,7 @@ func TestInterfaceApprovalRoute(t *testing.T) {
 			name: "an interface this host does not have",
 			req: func() *http.Request {
 				return withStepUp(t, s, authedRequest(t, s, http.MethodPost, approvalsPath, "admin",
-					`{"name":"seed-nosuch0"}`), "admin")
+					`{"name":"seed-nosuch0"}`))
 			},
 			want:     http.StatusNotFound,
 			wantCode: string(apierr.InterfaceNotFound),

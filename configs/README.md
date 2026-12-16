@@ -32,7 +32,7 @@ Resolution order (`internal/paths.ResolveConfigPath`):
 ## Precedence
 
 `flags > SEED_* env vars > config file > built-in defaults`. **Secrets**
-(`jwt_secret`, credential keys) are auto-generated on first run or supplied via
+(credential keys) are auto-generated on first run or supplied via
 `SEED_*` env vars — do not commit real secrets into a config file.
 
 ## Editing

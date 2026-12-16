@@ -1750,11 +1750,6 @@
           "description": "Bcrypt password hash (empty = requires first-boot setup)",
           "default": ""
         },
-        "jwt_secret": {
-          "type": "string",
-          "description": "JWT signing secret (empty = will be generated and persisted)",
-          "default": ""
-        },
         "sso": {
           "$ref": "#/$defs/SSOConfig"
         }

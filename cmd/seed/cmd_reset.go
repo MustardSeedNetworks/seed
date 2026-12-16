@@ -16,7 +16,6 @@ import (
 // resetFlags holds the parsed flags for the reset command.
 type resetFlags struct {
 	preserveAuth bool
-	preserveJWT  bool
 	backup       bool
 	force        bool
 }
@@ -36,9 +35,6 @@ be preserved.`,
   # Reset but keep the existing admin user and password
   seed reset-config --preserve-auth
 
-  # Reset, keep auth, also keep the JWT secret (no forced re-login)
-  seed reset-config --preserve-auth --preserve-jwt
-
   # Reset without confirmation or backup (DANGEROUS)
   seed reset-config --force --backup=false`,
 		PreRunE: func(_ *cobra.Command, _ []string) error {
@@ -49,7 +45,6 @@ be preserved.`,
 		},
 	}
 	resetCmd.Flags().Bool("preserve-auth", false, "Preserve authentication credentials")
-	resetCmd.Flags().Bool("preserve-jwt", false, "Preserve JWT secret")
 	resetCmd.Flags().Bool("backup", true, "Create backup before reset")
 	resetCmd.Flags().BoolP("force", "f", false, "Skip confirmation prompt")
 	state.rootCmd.AddCommand(resetCmd)
@@ -63,10 +58,6 @@ func parseResetFlags(cmd *cobra.Command) (resetFlags, error) {
 	flags.preserveAuth, err = cmd.Flags().GetBool("preserve-auth")
 	if err != nil {
 		return flags, fmt.Errorf("getting preserve-auth flag: %w", err)
-	}
-	flags.preserveJWT, err = cmd.Flags().GetBool("preserve-jwt")
-	if err != nil {
-		return flags, fmt.Errorf("getting preserve-jwt flag: %w", err)
 	}
 	flags.backup, err = cmd.Flags().GetBool("backup")
 	if err != nil {
@@ -121,9 +112,6 @@ func preserveExistingCredentials(newCfg, existingCfg *config.Config, flags reset
 	if flags.preserveAuth {
 		newCfg.Auth.DefaultUsername = existingCfg.Auth.DefaultUsername
 		newCfg.Auth.DefaultPasswordHash = existingCfg.Auth.DefaultPasswordHash
-	}
-	if flags.preserveJWT {
-		newCfg.Auth.JWTSecret = existingCfg.Auth.JWTSecret
 	}
 }
 

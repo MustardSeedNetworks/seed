@@ -1,4 +1,5 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { sidebarSettingsButton, skipSetupWizard, TEST_CREDENTIALS } from './helpers/auth';
 
 /**

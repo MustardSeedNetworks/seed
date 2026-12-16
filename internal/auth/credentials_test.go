@@ -42,12 +42,12 @@ func TestAuthenticateCredentials(t *testing.T) {
 		t.Run(tt.name+"/store", func(t *testing.T) {
 			store := newMockUserStore()
 			store.passwords[credentialsUser] = tt.stored
-			m := auth.NewManager("test-secret-please-change", credentialsUser, "")
+			m := auth.NewManager(credentialsUser, "")
 			m.SetUserStore(store)
 			assertLogin(t, m, tt.password, tt.wantOK)
 		})
 		t.Run(tt.name+"/memory", func(t *testing.T) {
-			m := auth.NewManager("test-secret-please-change", credentialsUser, tt.stored)
+			m := auth.NewManager(credentialsUser, tt.stored)
 			assertLogin(t, m, tt.password, tt.wantOK)
 		})
 	}
@@ -56,15 +56,14 @@ func TestAuthenticateCredentials(t *testing.T) {
 func assertLogin(t *testing.T, m *auth.Manager, password string, wantOK bool) {
 	t.Helper()
 	ctx := context.Background()
-	tok, err := m.Authenticate(ctx, credentialsUser, password)
-	onlyErr := m.VerifyPasswordOnly(ctx, credentialsUser, password)
+	err := m.VerifyPasswordOnly(ctx, credentialsUser, password)
 	if wantOK {
-		if err != nil || tok == "" || onlyErr != nil {
-			t.Fatalf("want success; Authenticate=(%q, %v) VerifyPasswordOnly=%v", tok, err, onlyErr)
+		if err != nil {
+			t.Fatalf("want success; VerifyPasswordOnly=%v", err)
 		}
 		return
 	}
-	if !errors.Is(err, auth.ErrInvalidCredentials) || !errors.Is(onlyErr, auth.ErrInvalidCredentials) {
-		t.Fatalf("want ErrInvalidCredentials; Authenticate=%v VerifyPasswordOnly=%v", err, onlyErr)
+	if !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Fatalf("want ErrInvalidCredentials; VerifyPasswordOnly=%v", err)
 	}
 }

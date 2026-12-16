@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
-	"github.com/MustardSeedNetworks/foundation/pkg/session"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -51,33 +50,26 @@ func stepUpServer(t *testing.T) (*Server, *database.DB) {
 	return s, db
 }
 
-// sessions mints one access token per user per test, as a browser holds one
+// browsers opens one session per user per test, as a browser holds one
 // cookie across requests; the step-up is bound to that session.
-type sessions struct {
+type browsers struct {
 	s      *Server
 	tokens map[string]string
 }
 
-func newSessions(s *Server) *sessions { return &sessions{s: s, tokens: map[string]string{}} }
+func newBrowsers(s *Server) *browsers { return &browsers{s: s, tokens: map[string]string{}} }
 
-func (ss *sessions) request(t *testing.T, method, path, user, body string) *http.Request {
+func (ss *browsers) request(t *testing.T, method, path, user, body string) *http.Request {
 	t.Helper()
 	token, ok := ss.tokens[user]
 	if !ok {
-		var err error
-		if token, err = ss.s.authManager().GenerateAccessToken(t.Context(), user); err != nil {
-			t.Fatalf("mint access token for %s: %v", user, err)
-		}
+		token = ss.s.TestAccessToken(t, user)
 		ss.tokens[user] = token
 	}
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
-	csrfToken, err := ss.s.csrfManager().GetOrCreate(auth.GetSessionIDFromRequest(req))
-	if err != nil {
-		t.Fatalf("mint CSRF token: %v", err)
-	}
-	req.Header.Set("X-Csrf-Token", csrfToken)
+	req.Header.Set("X-Csrf-Token", ss.s.TestCSRFToken(t, token))
 	return req
 }
 
@@ -102,7 +94,7 @@ func decodeErr(t *testing.T, w *httptest.ResponseRecorder) errBody {
 }
 
 // stepUp asks for a token in the operator's session.
-func stepUp(t *testing.T, ss *sessions, password string) (*httptest.ResponseRecorder, string) {
+func stepUp(t *testing.T, ss *browsers, password string) (*httptest.ResponseRecorder, string) {
 	t.Helper()
 	body, _ := json.Marshal(StepUpRequest{Password: password})
 	w := serveRouted(ss.s, ss.request(t, http.MethodPost, "/api/v1/auth/step-up", "oper", string(body)))
@@ -116,7 +108,7 @@ func stepUp(t *testing.T, ss *sessions, password string) (*httptest.ResponseReco
 }
 
 // setMTU posts to a guarded host action, with token when it is not empty.
-func setMTU(t *testing.T, ss *sessions, user, token string) *httptest.ResponseRecorder {
+func setMTU(t *testing.T, ss *browsers, user, token string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := ss.request(t, http.MethodPost, "/api/v1/network/mtu", user, `{}`)
 	if token != "" {
@@ -136,7 +128,7 @@ func isStepUpRefusal(t *testing.T, w *httptest.ResponseRecorder) bool {
 
 func TestHostActionNeedsAFreshStepUp(t *testing.T) {
 	s, _ := stepUpServer(t)
-	ss := newSessions(s)
+	ss := newBrowsers(s)
 
 	if w := setMTU(t, ss, "oper", ""); !isStepUpRefusal(t, w) {
 		t.Fatalf("no token: %d %s, want the step-up refusal", w.Code, w.Body)
@@ -164,7 +156,7 @@ func TestHostActionNeedsAFreshStepUp(t *testing.T) {
 
 func TestStepUpWrongPasswordCountsTowardTheUsersLock(t *testing.T) {
 	s, db := stepUpServer(t)
-	ss := newSessions(s)
+	ss := newBrowsers(s)
 
 	w, token := stepUp(t, ss, "not it")
 	if w.Code != http.StatusForbidden || token != "" {
@@ -228,15 +220,16 @@ func TestStepUpGuardsEveryHostAction(t *testing.T) {
 	}
 }
 
-// withStepUp grants req's session a step-up as username, for tests of what a
-// host action does rather than of the guard.
-func withStepUp(t *testing.T, s *Server, req *http.Request, username string) *http.Request {
+// withStepUp grants req's session a step-up, for tests of what a host action
+// does rather than of the guard.
+func withStepUp(t *testing.T, s *Server, req *http.Request) *http.Request {
 	t.Helper()
-	token, _, err := s.stepUps.GrantVerified(t.Context(), session.Claims{
-		Username:  username,
-		SessionID: auth.GetSessionIDFromRequest(req),
-		Kind:      session.KindBrowser,
-	}, func(context.Context) error { return nil })
+	access, _ := s.sessions.AccessToken(req)
+	claims, err := s.sessions.Authenticate(access)
+	if err != nil {
+		t.Fatalf("read req's session: %v", err)
+	}
+	token, _, err := s.stepUps.GrantVerified(t.Context(), claims, func(context.Context) error { return nil })
 	if err != nil {
 		t.Fatalf("grant step-up: %v", err)
 	}

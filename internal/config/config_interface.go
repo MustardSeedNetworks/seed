@@ -11,20 +11,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// UpdateCredentials updates the authentication credentials in the config.
-func (c *Config) UpdateCredentials(username, passwordHash, jwtSecret string) {
-	c.Auth.DefaultUsername = username
-	c.Auth.DefaultPasswordHash = passwordHash
-	if jwtSecret != "" {
-		c.Auth.JWTSecret = jwtSecret
-	}
-}
-
-// UpdateJWTSecret updates only the JWT secret in the config.
-func (c *Config) UpdateJWTSecret(secret string) {
-	c.Auth.JWTSecret = secret
-}
-
 // GetActiveInterface returns an active network interface with an IPv4 address.
 // It first tries the configured default, then fallbacks, then auto-detects.
 // Returns the interface name and whether fallback was used.

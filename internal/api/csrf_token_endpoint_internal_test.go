@@ -84,10 +84,7 @@ func fetchCSRFToken(t *testing.T, s *Server, bearer string) string {
 func TestCSRFTokenEndpointDoesNotInvalidateTheFirstTab(t *testing.T) {
 	s := csrfEndpointServer(t)
 
-	bearer, err := s.authManager().GenerateAccessToken(t.Context(), "admin")
-	if err != nil {
-		t.Fatalf("mint access token: %v", err)
-	}
+	bearer := s.TestAccessToken(t, "admin")
 
 	// Two tabs of one session, in the order a browser opens them.
 	firstTab := fetchCSRFToken(t, s, bearer)
@@ -121,19 +118,16 @@ func TestCSRFTokenEndpointDoesNotInvalidateTheFirstTab(t *testing.T) {
 func TestCSRFTokenEndpointStillMintsForAFreshSession(t *testing.T) {
 	s := csrfEndpointServer(t)
 
-	first, err := s.authManager().GenerateAccessToken(t.Context(), "admin")
+	session := s.TestSession(t, "admin")
+	first := session.Access
+	// A refresh yields a new bearer, which is a new session key.
+	refreshed, err := s.RefreshSession(session.Refresh)
 	if err != nil {
-		t.Fatalf("mint first access token: %v", err)
+		t.Fatalf("refresh: %v", err)
 	}
-	// A refresh yields a new bearer, which is a new session key. Every minted
-	// token carries a random jti (newTokenID), so the two differ even for the
-	// same user in the same second.
-	second, err := s.authManager().GenerateAccessToken(t.Context(), "admin")
-	if err != nil {
-		t.Fatalf("mint second access token: %v", err)
-	}
+	second := refreshed.Access
 	if first == second {
-		t.Fatalf("two mints returned the same bearer; the jti is not unique")
+		t.Fatalf("a refresh returned the same bearer")
 	}
 
 	a := fetchCSRFToken(t, s, first)

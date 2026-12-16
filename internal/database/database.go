@@ -70,6 +70,10 @@ type DB struct {
 	mu        sync.RWMutex
 	closed    bool
 
+	// sessionsEnded is told every account whose token version a write moved
+	// or that a write removed; see OnSessionsEnded.
+	sessionsEnded func(username string)
+
 	// Repositories - lazily initialized
 	profiles          *ProfileRepository
 	metrics           *MetricsRepository

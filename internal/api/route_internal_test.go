@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 
@@ -64,10 +65,7 @@ func TestRegistrarRefusalsUseSeedEnvelope(t *testing.T) {
 	})
 	handler := i18n.Middleware()(reg.Handler())
 
-	jwt, mintErr := s.authManager().GenerateToken(t.Context(), "admin")
-	if mintErr != nil {
-		t.Fatal(mintErr)
-	}
+	access := s.TestAccessToken(t, "admin")
 	tests := []struct {
 		name, method, path string
 		session            bool
@@ -92,7 +90,7 @@ func TestRegistrarRefusalsUseSeedEnvelope(t *testing.T) {
 			t.Parallel()
 			req := httptest.NewRequest(tc.method, tc.path, http.NoBody)
 			if tc.session {
-				req.Header.Set("Authorization", "Bearer "+jwt)
+				req.Header.Set("Authorization", "Bearer "+access)
 			}
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
@@ -159,22 +157,31 @@ func TestPreSessionRoutesAreUnauthenticated(t *testing.T) {
 }
 
 // TestCSRFSessionKey: a resolved PAT and a request without a session pass
-// CSRF (nothing ambient to forge); a session JWT is keyed by its hash.
+// CSRF (nothing ambient to forge); a session's access token is keyed by its
+// hash.
 func TestCSRFSessionKey(t *testing.T) {
 	t.Parallel()
-	jwtBearer := httptest.NewRequest(http.MethodPost, "/api/v1/x", http.NoBody)
-	jwtBearer.Header.Set("Authorization", "Bearer header.payload.signature")
+	s := &Server{}
+	s.withRouteDeps(t)
+	const bearer = "header.payload.signature"
+	sessionReq := httptest.NewRequest(http.MethodPost, "/api/v1/x", http.NoBody)
+	sessionReq.Header.Set("Authorization", "Bearer "+bearer)
 	pat := httptest.NewRequest(http.MethodPost, "/api/v1/x", http.NoBody)
-	pat.Header.Set("Authorization", "Bearer header.payload.signature")
+	pat.Header.Set("Authorization", "Bearer "+bearer)
 	pat = pat.WithContext(auth.WithAPITokenAuth(pat.Context()))
 
-	if key, ok := csrfSessionKey(jwtBearer); !ok || key == "" {
-		t.Errorf("session JWT: key=%q ok=%t, want a key", key, ok)
+	if key, ok := s.csrfSessionKey(sessionReq); !ok || key != csrf.SessionKey(bearer) {
+		t.Errorf("session token: key=%q ok=%t, want sha256 of the token", key, ok)
 	}
-	if key, ok := csrfSessionKey(pat); ok || key != "" {
+	cookieReq := httptest.NewRequest(http.MethodPost, "/api/v1/x", http.NoBody)
+	cookieReq.AddCookie(&http.Cookie{Name: CookieAccess, Value: bearer})
+	if key, ok := s.csrfSessionKey(cookieReq); !ok || key != csrf.SessionKey(bearer) {
+		t.Errorf("session cookie: key=%q ok=%t, want sha256 of the token", key, ok)
+	}
+	if key, ok := s.csrfSessionKey(pat); ok || key != "" {
 		t.Errorf("resolved PAT: key=%q ok=%t, want no session", key, ok)
 	}
-	if key, ok := csrfSessionKey(httptest.NewRequest(http.MethodPost, "/api/v1/x", http.NoBody)); ok || key != "" {
+	if key, ok := s.csrfSessionKey(httptest.NewRequest(http.MethodPost, "/api/v1/x", http.NoBody)); ok || key != "" {
 		t.Errorf("no credential: key=%q ok=%t, want no session", key, ok)
 	}
 }

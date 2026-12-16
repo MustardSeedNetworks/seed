@@ -42,6 +42,13 @@ func (p *Persistence) Ping(ctx context.Context, timeout time.Duration) error {
 	return db.Ping(ctx)
 }
 
+// OnSessionsEnded tells fn every account whose sessions a stored change ended:
+// a new password, cleared factors, deactivation, removal, or a token version
+// moved by single sign-on.
+func (p *Persistence) OnSessionsEnded(fn func(username string)) {
+	p.db.OnSessionsEnded(fn)
+}
+
 func (p *Persistence) handle() *database.DB {
 	if p == nil {
 		return nil

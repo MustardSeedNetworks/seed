@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
-	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
@@ -80,19 +79,11 @@ func ssoGateServer(t *testing.T) *Server {
 func authedRequest(t *testing.T, s *Server, method, path, username, body string) *http.Request {
 	t.Helper()
 
-	token, err := s.authManager().GenerateAccessToken(t.Context(), username)
-	if err != nil {
-		t.Fatalf("mint access token for %s: %v", username, err)
-	}
+	token := s.TestAccessToken(t, username)
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
-
-	csrfToken, err := s.csrfManager().GetOrCreate(auth.GetSessionIDFromRequest(req))
-	if err != nil {
-		t.Fatalf("mint CSRF token: %v", err)
-	}
-	req.Header.Set("X-Csrf-Token", csrfToken)
+	req.Header.Set("X-Csrf-Token", s.TestCSRFToken(t, token))
 
 	return req
 }

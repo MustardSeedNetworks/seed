@@ -24,8 +24,8 @@ const WindowsServiceName = "SeedNetworkDiagnostics"
 // resolveSystemPaths lays the service out under %ProgramData%\Seed, with the
 // binary in %ProgramFiles%\Seed. The folders come from the Known Folder API,
 // not the environment: an environment variable is whatever the launching
-// process says, and this tree holds the database, the TLS key and the JWT
-// secret.
+// process says, and this tree holds the database, the TLS key and the
+// credential key.
 func resolveSystemPaths(p *Paths) {
 	programData := knownFolder(windows.FOLDERID_ProgramData, "ProgramData", `C:\ProgramData`)
 	programFiles := knownFolder(windows.FOLDERID_ProgramFiles, "ProgramFiles", `C:\Program Files`)

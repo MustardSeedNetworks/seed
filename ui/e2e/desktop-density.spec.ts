@@ -27,7 +27,8 @@
  * construction) and `sr-only` (the 1px clip IS the technique).
  */
 
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 
 import { AUTH_STORAGE_STATE, disableAnimations } from './helpers/auth';
 

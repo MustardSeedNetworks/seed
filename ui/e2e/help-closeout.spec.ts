@@ -1,7 +1,8 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import enHelp from '../../internal/i18n/locales/en/help.json' with { type: 'json' };
 import esHelp from '../../internal/i18n/locales/es/help.json' with { type: 'json' };
+import { test } from './fixtures';
 import {
   disableAnimations,
   revealSidebar,

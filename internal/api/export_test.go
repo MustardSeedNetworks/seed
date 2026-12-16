@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/session"
 	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
+	"github.com/MustardSeedNetworks/foundation/pkg/totp"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -206,9 +208,59 @@ func (s *Server) HandleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	s.handleSetupStatus(w, r)
 }
 
+// The session cookie names, for tests that look for them on a response.
+const (
+	CookieAccess  = sessionCookiePrefix + "_access"
+	CookieRefresh = sessionCookiePrefix + "_refresh"
+)
+
+// TestSession opens a browser session for username the way a completed
+// sign-in does, for tests that need a real access or refresh token.
+func (s *Server) TestSession(t testing.TB, username string) session.Tokens {
+	t.Helper()
+	tokens, err := s.sessions.Start(username)
+	if err != nil {
+		t.Fatalf("start a session for %q: %v", username, err)
+	}
+	return tokens
+}
+
+// TestAccessToken is TestSession's access token, for a Bearer header.
+func (s *Server) TestAccessToken(t testing.TB, username string) string {
+	t.Helper()
+	return s.TestSession(t, username).Access
+}
+
+// AuthenticateSession verifies an access token the way the session middleware
+// does.
+func (s *Server) AuthenticateSession(access string) (session.Claims, error) {
+	return s.sessions.Authenticate(access)
+}
+
+// RefreshSession redeems a refresh token the way /auth/refresh does.
+func (s *Server) RefreshSession(refresh string) (session.Tokens, error) {
+	return s.sessions.Refresh(refresh)
+}
+
+// TestCSRFToken is the CSRF token the server hands the session access names.
+func (s *Server) TestCSRFToken(t testing.TB, access string) string {
+	t.Helper()
+	token, err := s.csrfManager().GetOrCreate(csrf.SessionKey(access))
+	if err != nil {
+		t.Fatalf("mint a CSRF token: %v", err)
+	}
+	return token
+}
+
+// SetTOTPClock makes TOTP codes verify against now, so a test can step time
+// past the replay guard instead of waiting out a 30-second period.
+func (s *Server) SetTOTPClock(now func() time.Time) {
+	s.totpCodes = totp.NewVerifier(now)
+}
+
 // Mux returns every route as a signed-in browser session reaches it, for tests
 // that exercise a handler rather than the auth chain. A request that carries no
-// credential gets a session JWT for the identity already on its context
+// credential gets a session for the identity already on its context
 // (newAuthedRequest's username), or "admin", plus that session's CSRF token, so
 // it passes Auth and CSRF the way the UI's requests do, and a password step-up
 // for that session, so a host action reaches its handler. Handler() is the
@@ -216,49 +268,59 @@ func (s *Server) HandleSetupStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) Mux() http.Handler {
 	routes := s.routes.Handler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if token, _ := auth.GetTokenFromRequest(r); token == "" && !auth.IsAPITokenAuth(r.Context()) {
-			username := auth.UsernameFromContext(r.Context())
-			if username == "" {
-				username = "admin"
-			}
-			jwt, err := s.authManager().GenerateToken(r.Context(), username)
-			if err != nil {
-				panic("Mux: minting a test session for " + username + ": " + err.Error())
-			}
-			r.Header.Set("Authorization", "Bearer "+jwt)
-			csrfToken, err := s.csrfManager().GetOrCreate(auth.GetSessionIDFromRequest(r))
-			if err != nil {
-				panic("Mux: minting a CSRF token: " + err.Error())
-			}
-			r.Header.Set("X-Csrf-Token", csrfToken)
-			grant, _, err := s.stepUps.GrantVerified(r.Context(), session.Claims{
-				Username:  username,
-				SessionID: auth.GetSessionIDFromRequest(r),
-				Kind:      session.KindBrowser,
-			}, func(context.Context) error { return nil })
-			if err != nil {
-				panic("Mux: granting a step-up: " + err.Error())
-			}
-			r.Header.Set(stepUpHeader, grant)
+		if _, ok := s.sessions.AccessToken(r); !ok && !auth.IsAPITokenAuth(r.Context()) {
+			s.signInForMux(r)
 		}
 		routes.ServeHTTP(w, r)
 	})
 }
 
+// signInForMux gives r a session for the identity on its context, or "admin",
+// with that session's CSRF token and a step-up.
+func (s *Server) signInForMux(r *http.Request) {
+	username := auth.UsernameFromContext(r.Context())
+	if username == "" {
+		username = "admin"
+	}
+	tokens, err := s.sessions.Start(username)
+	if err != nil {
+		panic("Mux: starting a test session for " + username + ": " + err.Error())
+	}
+	r.Header.Set("Authorization", "Bearer "+tokens.Access)
+	csrfToken, err := s.csrfManager().GetOrCreate(csrf.SessionKey(tokens.Access))
+	if err != nil {
+		panic("Mux: minting a CSRF token: " + err.Error())
+	}
+	r.Header.Set("X-Csrf-Token", csrfToken)
+	claims, err := s.sessions.Authenticate(tokens.Access)
+	if err != nil {
+		panic("Mux: reading the test session: " + err.Error())
+	}
+	grant, _, err := s.stepUps.GrantVerified(r.Context(), claims, func(context.Context) error { return nil })
+	if err != nil {
+		panic("Mux: granting a step-up: " + err.Error())
+	}
+	r.Header.Set(stepUpHeader, grant)
+}
+
 // withRouteDeps gives a hand-built Server what the route registry needs to
-// register and serve: the auth manager that mints and checks Mux's test
+// register and serve: the auth manager and session manager behind Mux's test
 // sessions, the CSRF manager, the step-up store and the endpoint limiter.
 func (s *Server) withRouteDeps(t *testing.T) {
 	t.Helper()
-	s.authMgr = auth.NewManager("", "", "")
+	s.authMgr = auth.NewManager("", "")
 	s.csrf = csrf.NewManager()
+	sessions, err := newSessions(s.testEpoch, s.csrf)
+	if err != nil {
+		t.Fatalf("session manager: %v", err)
+	}
+	s.sessions = sessions
+	s.sessionClient = s.testSessionClient
+	s.totpCodes = totp.NewVerifier(nil)
 	s.hashGuard = newHashGuard()
 	s.stepUps = stepup.New(nil, nil)
 	s.endpointLimiter = newEndpointLimiter()
-	t.Cleanup(func() {
-		s.authMgr.Stop()
-		s.csrf.Stop()
-	})
+	t.Cleanup(s.csrf.Stop)
 }
 
 // HandleRecoveryStatus exports handleRecoveryStatus for testing.
@@ -522,6 +584,17 @@ func MustNewServer(t testing.TB, d Deps) *Server {
 	s, err := NewServer(d)
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
+	}
+	if d.Persistence == nil {
+		// With no database a real server admits no session, so a test of its
+		// handlers gets the test server's sessions and routes over them.
+		sessions, sessionsErr := newSessions(s.testEpoch, s.csrf)
+		if sessionsErr != nil {
+			t.Fatalf("session manager: %v", sessionsErr)
+		}
+		s.sessions = sessions
+		s.sessionClient = s.testSessionClient
+		s.setupRoutes()
 	}
 	return s
 }

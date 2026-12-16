@@ -35,9 +35,9 @@ func initBackupCmd(state *cliState) {
 		Long: `Archive everything needed to rebuild this install: the config file, the
 credential keyring, the database, and the TLS certificate and key.
 
-The archive holds the install's secrets (the JWT secret in the config, the
-keyring that decrypts stored SNMP credentials, the TLS private key). Keep it
-as private as the install itself; it is created readable by you alone.
+The archive holds the install's secrets (the keyring that decrypts stored
+SNMP credentials, the TLS private key). Keep it as private as the install
+itself; it is created readable by you alone.
 
 The license activation is not included: it is bound to this device and lives
 in your home directory, so re-activate it on a rebuilt host.

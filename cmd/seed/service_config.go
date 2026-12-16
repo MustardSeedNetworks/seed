@@ -37,13 +37,6 @@ func loadAndConfigureConfigForService(configPath string, opts securedir.Options)
 		return nil, fmt.Errorf("load service config: %w", err)
 	}
 
-	if cfg.Auth.JWTSecret == "" {
-		cfg.UpdateJWTSecret(auth.GenerateJWTSecret())
-		if saveErr := savePrivateConfig(cfg, configPath, opts); saveErr != nil {
-			return nil, fmt.Errorf("persist service JWT secret: %w", saveErr)
-		}
-	}
-
 	retired, retireErr := retireLegacyDefault(cfg, func() error { return savePrivateConfig(cfg, configPath, opts) })
 	if retireErr != nil {
 		return nil, retireErr

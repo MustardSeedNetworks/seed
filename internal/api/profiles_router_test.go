@@ -86,10 +86,7 @@ func newProfileRouterFixture(t *testing.T) *profileRouterFixture {
 	t.Cleanup(server.Close)
 	server.AuthManager().SetUserStore(database.NewUserStoreAdapter(db))
 
-	token, err := server.AuthManager().GenerateAccessToken(t.Context(), "operator")
-	if err != nil {
-		t.Fatalf("generate access token: %v", err)
-	}
+	token := server.TestAccessToken(t, "operator")
 
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

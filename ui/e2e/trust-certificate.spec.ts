@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { expect, request as playwrightRequest, test } from '@playwright/test';
+import { expect, request as playwrightRequest } from '@playwright/test';
+import { test } from './fixtures';
 import { sidebarSettingsButton, skipSetupWizard } from './helpers/auth';
 
 /**

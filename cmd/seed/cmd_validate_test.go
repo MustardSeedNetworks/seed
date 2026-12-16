@@ -44,12 +44,12 @@ func TestValidationResultMarshalJSON(t *testing.T) {
 			result: ValidationResult{
 				Valid:    true,
 				Path:     "/home/user/.config/seed/seed.json",
-				Warnings: []string{"no default interface configured", "JWT secret not set"},
+				Warnings: []string{"no default interface configured"},
 			},
 			wantJSON: map[string]any{
 				"valid":    true,
 				"path":     "/home/user/.config/seed/seed.json",
-				"warnings": []any{"no default interface configured", "JWT secret not set"},
+				"warnings": []any{"no default interface configured"},
 			},
 		},
 		{
@@ -97,68 +97,14 @@ func TestCheckConfigWarnings(t *testing.T) {
 		wantNoWarning []string
 	}{
 		{
-			name: "all warnings present",
-			cfg: &config.Config{
-				Interface: config.InterfaceConfig{
-					Default: "",
-				},
-				Auth: config.AuthConfig{
-					JWTSecret: "",
-				},
-			},
-			wantWarnings: []string{
-				"no default interface configured",
-				"JWT secret not set",
-			},
+			name:         "no default interface",
+			cfg:          &config.Config{},
+			wantWarnings: []string{"no default interface configured"},
 		},
 		{
-			name: "no warnings when all configured",
-			cfg: &config.Config{
-				Interface: config.InterfaceConfig{
-					Default: "eth0",
-				},
-				Auth: config.AuthConfig{
-					JWTSecret: "super-secret-key",
-				},
-			},
-			wantNoWarning: []string{
-				"no default interface configured",
-				"JWT secret not set",
-			},
-		},
-		{
-			name: "only interface warning",
-			cfg: &config.Config{
-				Interface: config.InterfaceConfig{
-					Default: "",
-				},
-				Auth: config.AuthConfig{
-					JWTSecret: "secret",
-				},
-			},
-			wantWarnings: []string{
-				"no default interface configured",
-			},
-			wantNoWarning: []string{
-				"JWT secret not set",
-			},
-		},
-		{
-			name: "only JWT warning",
-			cfg: &config.Config{
-				Interface: config.InterfaceConfig{
-					Default: "wlan0",
-				},
-				Auth: config.AuthConfig{
-					JWTSecret: "",
-				},
-			},
-			wantWarnings: []string{
-				"JWT secret not set",
-			},
-			wantNoWarning: []string{
-				"no default interface configured",
-			},
+			name:          "default interface configured",
+			cfg:           &config.Config{Interface: config.InterfaceConfig{Default: "eth0"}},
+			wantNoWarning: []string{"no default interface configured"},
 		},
 	}
 

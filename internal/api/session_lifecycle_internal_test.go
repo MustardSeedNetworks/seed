@@ -1,0 +1,146 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+// cookiesOf indexes the cookies a response set by name.
+func cookiesOf(w *httptest.ResponseRecorder) map[string]*http.Cookie {
+	out := map[string]*http.Cookie{}
+	for _, c := range w.Result().Cookies() {
+		out[c.Name] = c
+	}
+	return out
+}
+
+func postRefresh(s *Server, refresh string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/refresh", http.NoBody)
+	req.AddCookie(&http.Cookie{Name: CookieRefresh, Value: refresh})
+	return serveRouted(s, req)
+}
+
+// signedIn reports whether access still admits a request.
+func signedIn(t *testing.T, s *Server, access string) bool {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/users/me", http.NoBody)
+	req.Header.Set("Authorization", "Bearer "+access)
+	w := serveRouted(s, req)
+	switch w.Code {
+	case http.StatusOK:
+		return true
+	case http.StatusUnauthorized:
+		return false
+	}
+	t.Fatalf("GET /users/me = %d: %s", w.Code, w.Body)
+	return false
+}
+
+// TestRefreshRotatesBothCookies: a refresh sets a new access and a new refresh
+// cookie, and the refresh token it redeemed works no more.
+func TestRefreshRotatesBothCookies(t *testing.T) {
+	s, _ := stepUpServer(t)
+	before := s.TestSession(t, "oper")
+
+	w := postRefresh(s, before.Refresh)
+	if w.Code != http.StatusOK {
+		t.Fatalf("refresh = %d: %s", w.Code, w.Body)
+	}
+	set := cookiesOf(w)
+	access, refresh := set[CookieAccess], set[CookieRefresh]
+	if access == nil || refresh == nil {
+		t.Fatalf("refresh set cookies %v, want both %s and %s", set, CookieAccess, CookieRefresh)
+	}
+	if access.Value == "" || access.Value == before.Access {
+		t.Errorf("access cookie was not rotated")
+	}
+	if refresh.Value == "" || refresh.Value == before.Refresh {
+		t.Errorf("refresh cookie was not rotated")
+	}
+	if !access.HttpOnly || !refresh.HttpOnly || !access.Secure || !refresh.Secure {
+		t.Errorf("session cookies must be HttpOnly and Secure: access %+v refresh %+v", access, refresh)
+	}
+	if !signedIn(t, s, access.Value) {
+		t.Error("the rotated access token does not admit a request")
+	}
+
+	if w = postRefresh(s, before.Refresh); w.Code != http.StatusUnauthorized {
+		t.Errorf("redeeming the old refresh token again = %d, want 401", w.Code)
+	}
+	if w = postRefresh(s, refresh.Value); w.Code != http.StatusOK {
+		t.Errorf("the rotated refresh token = %d, want 200: %s", w.Code, w.Body)
+	}
+}
+
+// TestLogoutEndsTheSession: after logout neither token of the session works,
+// both cookies are cleared, and the same user's other session lives on.
+func TestLogoutEndsTheSession(t *testing.T) {
+	s, _ := stepUpServer(t)
+	tokens := s.TestSession(t, "oper")
+	otherTab := s.TestSession(t, "oper")
+	if !signedIn(t, s, tokens.Access) {
+		t.Fatal("a fresh session does not admit a request")
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", http.NoBody)
+	req.AddCookie(&http.Cookie{Name: CookieAccess, Value: tokens.Access})
+	w := serveRouted(s, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("logout = %d: %s", w.Code, w.Body)
+	}
+	set := cookiesOf(w)
+	for _, name := range []string{CookieAccess, CookieRefresh} {
+		if c := set[name]; c == nil || c.Value != "" || c.MaxAge >= 0 {
+			t.Errorf("logout left cookie %s = %+v, want it cleared", name, c)
+		}
+	}
+
+	if signedIn(t, s, tokens.Access) {
+		t.Error("the access token still admits a request after logout")
+	}
+	if w = postRefresh(s, tokens.Refresh); w.Code != http.StatusUnauthorized {
+		t.Errorf("refresh after logout = %d, want 401", w.Code)
+	}
+	if !signedIn(t, s, otherTab.Access) {
+		t.Error("logout ended the user's other session")
+	}
+}
+
+// TestStoredChangesEndTheUsersSessions: an administrator's password change or
+// deactivation of a user ends that user's sessions at once, through the real
+// database and the server's session hook, and leaves the administrator's own.
+func TestStoredChangesEndTheUsersSessions(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"password change", `{"password":"a brand new passphrase for oper"}`},
+		{"deactivation", `{"isActive":false}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := stepUpServer(t)
+			oper := s.TestSession(t, "oper")
+			admins := newBrowsers(s)
+
+			w := serveRouted(s, admins.request(t, http.MethodPatch, "/api/v1/users/oper", "admin", tc.body))
+			if w.Code != http.StatusOK {
+				t.Fatalf("PATCH /users/oper = %d: %s", w.Code, w.Body)
+			}
+
+			if signedIn(t, s, oper.Access) {
+				t.Error("oper's access token still admits a request")
+			}
+			// The epoch alone refuses the tokens; the hook drops the session
+			// itself. Logout names the account only of a session still held.
+			held := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", http.NoBody)
+			held.Header.Set("Authorization", "Bearer "+oper.Access)
+			if account := s.sessions.Logout(httptest.NewRecorder(), held); account != "" {
+				t.Errorf("the session of %q was still held: the change did not reach the session hook", account)
+			}
+			if _, err := s.sessions.Refresh(oper.Refresh); err == nil {
+				t.Error("oper's refresh token still refreshes")
+			}
+			if !signedIn(t, s, admins.tokens["admin"]) {
+				t.Error("the administrator's own session ended")
+			}
+		})
+	}
+}

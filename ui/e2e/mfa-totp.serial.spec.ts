@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 
 import { TEST_CREDENTIALS } from './helpers/auth';
 import { totpCode, wrongTotpCode } from './helpers/totp';
@@ -56,7 +57,9 @@ test.describe('MFA TOTP', () => {
     await expect(page.getByTestId('mfa-disable-form')).toBeVisible();
     await expect(page.getByTestId('login-submit')).toHaveCount(0);
 
-    await page.getByTestId('mfa-disable-code').fill(totpCode(secret));
+    // A code is good once: enrolment spent this step's, so turn off with the
+    // next step's, which the ±1 window already accepts.
+    await page.getByTestId('mfa-disable-code').fill(totpCode(secret, 1));
     await page.getByTestId('mfa-disable-confirm').click();
     await expect(page.getByTestId('mfa-setup-totp')).toBeVisible();
     await expect(page.getByTestId('mfa-disable-totp')).toHaveCount(0);

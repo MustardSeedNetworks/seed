@@ -18,7 +18,8 @@
  *   marks whose box actually intersects the viewport.
  */
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 
 import { AUTH_STORAGE_STATE, disableAnimations } from './helpers/auth';
 import { expectFocused } from './helpers/focus';

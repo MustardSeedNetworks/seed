@@ -109,7 +109,6 @@ func redactSecrets(cfg *config.Config) *config.Config {
 
 	// Redact auth secrets
 	redacted.Auth.DefaultPasswordHash = redactedValue
-	redacted.Auth.JWTSecret = redactedValue
 
 	// Redact vulnerability scanning API key
 	redacted.Security.VulnerabilityScanning.NVDAPIKey = redactedValue

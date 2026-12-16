@@ -45,6 +45,9 @@ type mfaTestFixture struct {
 	handler http.Handler
 	db      *database.DB
 	token   string // access token for the admin user
+	// now is the TOTP verifier's clock. nextCode steps it a period, because a
+	// used code is refused for as long as it would verify.
+	now time.Time
 }
 
 func newMFAFixture(t *testing.T) *mfaTestFixture {
@@ -75,10 +78,9 @@ func newMFAFixture(t *testing.T) *mfaTestFixture {
 	// Pre-issue an access token so the authenticated MFA endpoints
 	// accept the request. The auth middleware reads the token from a
 	// cookie or Authorization header.
-	token, err := server.AuthManager().GenerateAccessToken(context.Background(), "admin")
-	require.NoError(t, err)
+	token := server.TestAccessToken(t, "admin")
 
-	return &mfaTestFixture{
+	f := &mfaTestFixture{
 		server: server,
 		// Handler(), the chain production serves: a JWT-only handler omitted
 		// CSRF, so this suite once passed all the way through the enrolment
@@ -86,7 +88,18 @@ func newMFAFixture(t *testing.T) *mfaTestFixture {
 		handler: server.Handler(),
 		db:      db,
 		token:   token,
+		now:     time.Now(),
 	}
+	server.SetTOTPClock(func() time.Time { return f.now })
+	return f
+}
+
+// nextCode steps the verifier's clock to the next period and returns the
+// code for it.
+func (f *mfaTestFixture) nextCode(t *testing.T, secret string) string {
+	t.Helper()
+	f.now = f.now.Add(30 * time.Second)
+	return codeAt(t, secret, f.now)
 }
 
 // post executes an authenticated POST against the test handler and
@@ -136,11 +149,17 @@ func (f *mfaTestFixture) csrfToken(t *testing.T, token string) string {
 	return body.Token
 }
 
-// codeNow computes the current TOTP code for the given base32 secret
-// using the same parameters as auth.VerifyTOTP.
+// codeNow computes the current TOTP code for the given base32 secret.
 func codeNow(t *testing.T, secret string) string {
 	t.Helper()
-	code, err := totp.GenerateCodeCustom(secret, time.Now(), totp.ValidateOpts{
+	return codeAt(t, secret, time.Now())
+}
+
+// codeAt computes the TOTP code for secret at a given time, with the
+// parameters the enrolment issues.
+func codeAt(t *testing.T, secret string, at time.Time) string {
+	t.Helper()
+	code, err := totp.GenerateCodeCustom(secret, at, totp.ValidateOpts{
 		Period:    30,
 		Digits:    otp.DigitsSix,
 		Algorithm: otp.AlgorithmSHA1,
@@ -180,7 +199,7 @@ func TestTOTPEnrollmentFlow(t *testing.T) {
 	assert.NotEmpty(t, setupResp.QRCodePNGBase64)
 
 	// 2. verify with a correct code
-	code := codeNow(t, setupResp.Secret)
+	code := f.nextCode(t, setupResp.Secret)
 	w = f.post(t, "/api/v1/auth/totp/verify",
 		map[string]string{"code": code}, f.token)
 	require.Equal(t, http.StatusOK, w.Code, "verify body: %s", w.Body.String())
@@ -204,7 +223,7 @@ func TestTOTPEnrollmentFlow(t *testing.T) {
 	// 5. POST the code to /login/totp and expect a real token
 	w = f.post(t, "/api/v1/auth/login/totp", map[string]string{
 		"mfaToken": loginResp.MFAToken,
-		"code":     codeNow(t, setupResp.Secret),
+		"code":     f.nextCode(t, setupResp.Secret),
 	}, "")
 	require.Equal(t, http.StatusOK, w.Code, "login/totp body: %s", w.Body.String())
 	var final api.LoginResponse
@@ -276,13 +295,13 @@ func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&setup))
 
 	w = f.post(t, "/api/v1/auth/totp/verify",
-		map[string]string{"code": codeNow(t, setup.Secret)}, f.token)
+		map[string]string{"code": f.nextCode(t, setup.Secret)}, f.token)
 	require.Equal(t, http.StatusOK, w.Code)
 
 	// Each wrong factor is named, and leaves TOTP enabled.
 	w = f.post(t, "/api/v1/auth/totp/disable", map[string]string{
 		"password": "WRONG",
-		"code":     codeNow(t, setup.Secret),
+		"code":     f.nextCode(t, setup.Secret),
 	}, f.token)
 	assertReauthRejected(t, w, "password")
 	_, enabled, _ := f.db.GetTOTP(context.Background(), "admin")
@@ -299,7 +318,7 @@ func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 	// Correct password + correct code → disabled
 	w = f.post(t, "/api/v1/auth/totp/disable", map[string]string{
 		"password": testUserPassword,
-		"code":     codeNow(t, setup.Secret),
+		"code":     f.nextCode(t, setup.Secret),
 	}, f.token)
 	assert.Equal(t, http.StatusOK, w.Code)
 	_, enabled, _ = f.db.GetTOTP(context.Background(), "admin")
@@ -334,7 +353,7 @@ func TestMFAStatus(t *testing.T) {
 	}
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&setup))
 	w = f.post(t, "/api/v1/auth/totp/verify",
-		map[string]string{"code": codeNow(t, setup.Secret)}, f.token)
+		map[string]string{"code": f.nextCode(t, setup.Secret)}, f.token)
 	require.Equal(t, http.StatusOK, w.Code)
 
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/auth/mfa/status", nil)
@@ -366,4 +385,76 @@ func decodeStrict(t *testing.T, w *httptest.ResponseRecorder, v any) {
 	dec := json.NewDecoder(w.Body)
 	dec.DisallowUnknownFields()
 	require.NoError(t, dec.Decode(v))
+}
+
+// enrolTOTP enrols the fixture's admin in TOTP and returns the secret.
+func (f *mfaTestFixture) enrolTOTP(t *testing.T) string {
+	t.Helper()
+	w := f.post(t, "/api/v1/auth/totp/setup", nil, f.token)
+	require.Equal(t, http.StatusOK, w.Code, "setup body: %s", w.Body.String())
+	var setup struct {
+		Secret string `json:"secret"`
+	}
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&setup))
+	w = f.post(t, "/api/v1/auth/totp/verify", map[string]string{"code": f.nextCode(t, setup.Secret)}, f.token)
+	require.Equal(t, http.StatusOK, w.Code, "verify body: %s", w.Body.String())
+	return setup.Secret
+}
+
+// passwordStep signs the admin in with the password and returns the pending
+// second-factor token.
+func (f *mfaTestFixture) passwordStep(t *testing.T) string {
+	t.Helper()
+	w := f.post(t, "/api/v1/auth/login", map[string]string{"username": "admin", "password": testUserPassword}, "")
+	require.Equal(t, http.StatusOK, w.Code, "login body: %s", w.Body.String())
+	var resp api.LoginResponse
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
+	require.True(t, resp.MFARequired)
+	return resp.MFAToken
+}
+
+func (f *mfaTestFixture) totpStep(t *testing.T, mfaToken, code string) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.post(t, "/api/v1/auth/login/totp", map[string]string{"mfaToken": mfaToken, "code": code}, "")
+}
+
+// TestLoginTOTPRefusesAUsedCode: a code that opened one session cannot open a
+// second, even within its period; the refusal leaves the pending token for a
+// fresh code.
+func TestLoginTOTPRefusesAUsedCode(t *testing.T) {
+	f := newMFAFixture(t)
+	secret := f.enrolTOTP(t)
+
+	code := f.nextCode(t, secret)
+	w := f.totpStep(t, f.passwordStep(t), code)
+	require.Equal(t, http.StatusOK, w.Code, "first use: %s", w.Body.String())
+
+	pending := f.passwordStep(t)
+	w = f.totpStep(t, pending, code)
+	assert.Equal(t, http.StatusUnauthorized, w.Code, "replayed code: %s", w.Body.String())
+
+	w = f.totpStep(t, pending, f.nextCode(t, secret))
+	assert.Equal(t, http.StatusOK, w.Code, "fresh code after a replay: %s", w.Body.String())
+}
+
+// TestLoginTOTPWrongCodeLeavesThePendingTokenUsable: a mistyped code is a
+// retry, not a restart, but the pending token opens one session only.
+func TestLoginTOTPWrongCodeLeavesThePendingTokenUsable(t *testing.T) {
+	f := newMFAFixture(t)
+	secret := f.enrolTOTP(t)
+	pending := f.passwordStep(t)
+
+	// The code of an hour ago is outside any skew window.
+	w := f.totpStep(t, pending, codeAt(t, secret, f.now.Add(-time.Hour)))
+	require.Equal(t, http.StatusUnauthorized, w.Code, "wrong code: %s", w.Body.String())
+
+	w = f.totpStep(t, pending, f.nextCode(t, secret))
+	require.Equal(t, http.StatusOK, w.Code, "right code after a wrong one: %s", w.Body.String())
+	var login api.LoginResponse
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&login))
+	_, err := f.server.AuthenticateSession(login.Token)
+	require.NoError(t, err, "the session the second factor opened")
+
+	w = f.totpStep(t, pending, f.nextCode(t, secret))
+	assert.Equal(t, http.StatusUnauthorized, w.Code, "a spent pending token: %s", w.Body.String())
 }

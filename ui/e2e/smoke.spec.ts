@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import { AUTH_STORAGE_STATE } from './helpers/auth';
 
 const VERSION_KEYS = ['version', 'commit', 'buildTime', 'uiBuildHash'] as const;

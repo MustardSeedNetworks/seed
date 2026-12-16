@@ -146,7 +146,7 @@ func TestVLANInterfaceRouteServesDelete(t *testing.T) {
 	const path = APIVersionPrefix + "/telemetry/vlan/interface"
 
 	w := httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, withStepUp(t, s, authedRequest(t, s, http.MethodDelete, path, "admin", vlanBody), "admin"))
+	s.Handler().ServeHTTP(w, withStepUp(t, s, authedRequest(t, s, http.MethodDelete, path, "admin", vlanBody)))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
 	w = httptest.NewRecorder()

@@ -92,29 +92,6 @@ func TestCredentialKeyFilePerms(t *testing.T) {
 	}
 }
 
-// TestCredentialEncryptionDecoupledFromJWT is the core ADR-0015 guarantee:
-// rotating Auth.JWTSecret must NOT make DEK-encrypted credentials undecryptable.
-func TestCredentialEncryptionDecoupledFromJWT(t *testing.T) {
-	dir := t.TempDir()
-	cfg := newKeyedConfig(t, dir)
-
-	enc, err := keyringOf(t, cfg).EncryptValue("decoupled")
-	if err != nil {
-		t.Fatalf("encrypt failed: %v", err)
-	}
-
-	// Rotate the JWT signing secret — a routine auth operation.
-	cfg.Auth.JWTSecret = "a-completely-different-rotated-jwt-secret"
-
-	got, err := keyringOf(t, cfg).DecryptValue(enc)
-	if err != nil {
-		t.Fatalf("decrypt after JWT rotation failed (still coupled?): %v", err)
-	}
-	if got != "decoupled" {
-		t.Fatalf("decrypt after JWT rotation mismatch: got %q", got)
-	}
-}
-
 // TestCredentialKeyEnvOverride verifies SEED_CREDENTIAL_KEY supplies the master
 // and is never written to the key file.
 func TestCredentialKeyEnvOverride(t *testing.T) {

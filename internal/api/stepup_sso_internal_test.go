@@ -14,7 +14,6 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/session"
 
-	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 )
 
@@ -30,9 +29,7 @@ type stepUpSession struct {
 
 func newStepUpSession(t *testing.T, s *Server, username string) *stepUpSession {
 	t.Helper()
-	token, err := s.authManager().GenerateAccessToken(t.Context(), username)
-	require.NoError(t, err)
-	return &stepUpSession{s: s, username: username, token: token}
+	return &stepUpSession{s: s, username: username, token: s.TestAccessToken(t, username)}
 }
 
 func (c *stepUpSession) do(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
@@ -40,9 +37,7 @@ func (c *stepUpSession) do(t *testing.T, method, path, body string) *httptest.Re
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
-	csrfToken, err := c.s.csrfManager().GetOrCreate(auth.GetSessionIDFromRequest(req))
-	require.NoError(t, err)
-	req.Header.Set("X-Csrf-Token", csrfToken)
+	req.Header.Set("X-Csrf-Token", c.s.TestCSRFToken(t, c.token))
 	w := httptest.NewRecorder()
 	c.s.Handler().ServeHTTP(w, req)
 	return w
@@ -50,9 +45,9 @@ func (c *stepUpSession) do(t *testing.T, method, path, body string) *httptest.Re
 
 func (c *stepUpSession) claims(t *testing.T) session.Claims {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	return session.Claims{Username: c.username, SessionID: auth.GetSessionIDFromRequest(req), Kind: session.KindBrowser}
+	claims, err := c.s.sessions.Authenticate(c.token)
+	require.NoError(t, err)
+	return claims
 }
 
 // start begins an SSO step-up and returns its state, the URL the popup goes
@@ -134,7 +129,7 @@ func TestSSOStepUpWithAFreshSignIn(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, cb.Code)
 	require.Equal(t, "/?sso_step_up=done", cb.Header().Get("Location"))
 	for _, ck := range cb.Result().Cookies() {
-		require.NotEqual(t, auth.CookieNameAccess, ck.Name, "a step-up never starts a session")
+		require.NotEqual(t, CookieAccess, ck.Name, "a step-up never starts a session")
 	}
 
 	w := gina.claim(t, state)
@@ -260,7 +255,7 @@ func TestSSOStepUpAndSignInStatesDoNotCross(t *testing.T) {
 	cb := ssoCallback(t, s, handshake, state, code)
 	require.Equal(t, "/?sso_step_up=done", cb.Header().Get("Location"))
 	for _, ck := range cb.Result().Cookies() {
-		require.NotEqual(t, auth.CookieNameAccess, ck.Name)
+		require.NotEqual(t, CookieAccess, ck.Name)
 	}
 }
 

@@ -22,7 +22,6 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
 
-	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
@@ -353,14 +352,11 @@ func (s *Server) completeWebAuthnLogin(
 	logger.InfoContext(r.Context(), "WebAuthn login successful",
 		"event", "webauthn_login", "username", username, "result", "success")
 
-	accessToken, tokenErr := s.generateAndSetLoginTokens(w, r, username)
+	resp, tokenErr := s.openSession(w, username)
 	if tokenErr != nil {
 		writeErr(w, r, internalErr(r, tokenErr, "errors.mfa.loginSessionFailed"))
 		return
 	}
 
-	apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
-		Token:   accessToken,
-		Expires: time.Now().Add(auth.AccessTokenDuration).Unix(),
-	})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }

@@ -62,10 +62,7 @@ func TestJobsEventsStreams(t *testing.T) {
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 
-	token, err := s.authManager().GenerateAccessToken(t.Context(), "operator")
-	if err != nil {
-		t.Fatalf("mint access token: %v", err)
-	}
+	token := s.TestAccessToken(t, "operator")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)

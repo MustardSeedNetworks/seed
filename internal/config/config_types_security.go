@@ -9,7 +9,6 @@ import "time"
 type AuthConfig struct {
 	DefaultUsername     string    `json:"default_username"`
 	DefaultPasswordHash string    `json:"default_password_hash"`
-	JWTSecret           string    `json:"jwt_secret,omitempty"`
 	SSO                 SSOConfig `json:"sso,omitzero"`
 }
 

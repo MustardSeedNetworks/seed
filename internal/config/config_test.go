@@ -245,7 +245,6 @@ func TestEnsureConfigSecurePassword(t *testing.T) {
 	// Create config with a secure password hash
 	cfg := config.DefaultConfig()
 	cfg.Auth.DefaultPasswordHash = "$2a$10$SecureHashThatIsNotDefault"
-	cfg.Auth.JWTSecret = "existing-secure-secret"
 	if err := cfg.Save(configPath); err != nil {
 		t.Fatalf("failed to save initial config: %v", err)
 	}
@@ -268,74 +267,6 @@ func TestEnsureConfigSecurePassword(t *testing.T) {
 	}
 }
 
-func TestEnsureConfigEmptyJWTSecret(t *testing.T) {
-	tmpDir := t.TempDir()
-	configPath := filepath.Join(tmpDir, "empty-jwt-config.json")
-
-	// Create config with secure password but empty JWT secret
-	cfg := config.DefaultConfig()
-	cfg.Auth.DefaultPasswordHash = "$2a$10$SecureHashThatIsNotDefault"
-	cfg.Auth.JWTSecret = "" // Empty - needs generation
-	if err := cfg.Save(configPath); err != nil {
-		t.Fatalf("failed to save initial config: %v", err)
-	}
-
-	checkSecure := func(_ string) bool { return false }
-
-	_, result, err := config.EnsureConfig(configPath, checkSecure)
-	if err != nil {
-		t.Errorf("expected no error, got %v", err)
-	}
-	if result == nil {
-		t.Fatal("expected result")
-	}
-	if !result.JWTSecretStored {
-		t.Error("expected JWTSecretStored=true when JWT secret is empty")
-	}
-}
-
-// ========== UpdateCredentials Tests ==========
-
-func TestUpdateCredentials(t *testing.T) {
-	cfg := config.DefaultConfig()
-
-	// Update credentials
-	cfg.UpdateCredentials("newuser", "newhash123", "newsecret456")
-
-	if cfg.Auth.DefaultUsername != "newuser" {
-		t.Errorf("expected username 'newuser', got %q", cfg.Auth.DefaultUsername)
-	}
-	if cfg.Auth.DefaultPasswordHash != "newhash123" {
-		t.Errorf("expected password hash 'newhash123', got %q", cfg.Auth.DefaultPasswordHash)
-	}
-	if cfg.Auth.JWTSecret != "newsecret456" {
-		t.Errorf("expected JWT secret 'newsecret456', got %q", cfg.Auth.JWTSecret)
-	}
-}
-
-func TestUpdateCredentialsEmptyJWT(t *testing.T) {
-	cfg := config.DefaultConfig()
-	cfg.Auth.JWTSecret = "originalsecret"
-
-	// Update with empty JWT secret - should preserve original
-	cfg.UpdateCredentials("newuser", "newhash", "")
-
-	if cfg.Auth.JWTSecret != "originalsecret" {
-		t.Errorf("expected JWT secret preserved, got %q", cfg.Auth.JWTSecret)
-	}
-}
-
-func TestUpdateJWTSecret(t *testing.T) {
-	cfg := config.DefaultConfig()
-	cfg.Auth.JWTSecret = "oldsecret"
-
-	cfg.UpdateJWTSecret("brandnewsecret")
-
-	if cfg.Auth.JWTSecret != "brandnewsecret" {
-		t.Errorf("expected JWT secret 'brandnewsecret', got %q", cfg.Auth.JWTSecret)
-	}
-}
-
 // ========== Persistence Tests ==========
 
 func TestCredentialsPersistence(t *testing.T) {
@@ -344,7 +275,8 @@ func TestCredentialsPersistence(t *testing.T) {
 
 	// Create and save config with credentials
 	cfg := config.DefaultConfig()
-	cfg.UpdateCredentials("persistuser", "persisted-hash", "persisted-jwt-secret")
+	cfg.Auth.DefaultUsername = "persistuser"
+	cfg.Auth.DefaultPasswordHash = "persisted-hash"
 
 	if err := cfg.Save(configPath); err != nil {
 		t.Fatalf("failed to save config: %v", err)
@@ -364,9 +296,6 @@ func TestCredentialsPersistence(t *testing.T) {
 			"expected persisted hash 'persisted-hash', got %q",
 			loaded.Auth.DefaultPasswordHash,
 		)
-	}
-	if loaded.Auth.JWTSecret != "persisted-jwt-secret" {
-		t.Errorf("expected persisted JWT secret, got %q", loaded.Auth.JWTSecret)
 	}
 }
 

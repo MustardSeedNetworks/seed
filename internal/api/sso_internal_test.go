@@ -77,7 +77,7 @@ func (b *ssoBrowser) signedIn(t *testing.T) bool {
 	u, err := url.Parse(b.base)
 	require.NoError(t, err)
 	return slices.ContainsFunc(b.client.Jar.Cookies(u), func(c *http.Cookie) bool {
-		return c.Name == auth.CookieNameAccess
+		return c.Name == CookieAccess
 	})
 }
 

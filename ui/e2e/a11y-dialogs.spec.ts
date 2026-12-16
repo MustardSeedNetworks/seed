@@ -8,8 +8,9 @@
  * make: Escape closes it and hands focus back to a control outside it, not to
  * the top of the page.
  */
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
+import { test } from './fixtures';
 
 import { AUTH_STORAGE_STATE, disableAnimations } from './helpers/auth';
 import { axeViolations } from './helpers/axe';

@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { WiFiChannelGraphResponse } from '../src/types/generated/wifi-channel-graph-response';
 import type { WiFiResponse } from '../src/types/generated/wifi-response';
+import { test } from './fixtures';
 import { skipSetupWizard } from './helpers/auth';
 
 const reason =

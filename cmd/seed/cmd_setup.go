@@ -199,9 +199,6 @@ func setupHeadless(
 	}
 
 	cfg.Auth.DefaultUsername, cfg.Auth.DefaultPasswordHash = username, hash
-	if cfg.Auth.JWTSecret == "" {
-		cfg.Auth.JWTSecret = auth.GenerateJWTSecret()
-	}
 	if err = ensureConfigDir(configPath); err != nil {
 		return setupCredentials{}, err
 	}

@@ -3,7 +3,6 @@ package api_test
 // Integration tests validate JWT authentication enforcement across API endpoints.
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -245,10 +244,7 @@ func TestEndpointAuthWithValidToken(t *testing.T) {
 	defer server.cleanup()
 
 	// Generate a valid token
-	token, err := server.server.AuthManager().GenerateToken(context.Background(), "testuser")
-	if err != nil {
-		t.Fatalf("Failed to generate test token: %v", err)
-	}
+	token := server.server.TestAccessToken(t, "testuser")
 
 	// Test a few representative endpoints with valid token
 	tests := []struct {

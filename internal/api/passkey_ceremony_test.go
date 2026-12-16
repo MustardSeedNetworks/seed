@@ -113,7 +113,7 @@ func TestPasskeyRegisterThenSignIn(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var login api.LoginResponse
 	decodeStrict(t, w, &login)
-	claims, err := f.server.AuthManager().ValidateToken(t.Context(), login.Token)
+	claims, err := f.server.AuthenticateSession(login.Token)
 	require.NoError(t, err)
 	assert.Equal(t, "admin", claims.Username)
 

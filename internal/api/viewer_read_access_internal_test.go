@@ -101,10 +101,7 @@ func answersOnlyMethodNotAllowed(t *testing.T, s *Server, path string, methods [
 func bearerRequest(t *testing.T, s *Server, method, path, username string) *http.Request {
 	t.Helper()
 
-	token, err := s.authManager().GenerateAccessToken(t.Context(), username)
-	if err != nil {
-		t.Fatalf("mint access token for %s: %v", username, err)
-	}
+	token := s.TestAccessToken(t, username)
 	req := httptest.NewRequest(method, path, strings.NewReader(`{}`))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")

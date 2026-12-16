@@ -17,7 +17,6 @@ func TestRedactSecrets(t *testing.T) {
 				Auth: config.AuthConfig{
 					DefaultUsername:     "admin",
 					DefaultPasswordHash: "secret-hash-value",
-					JWTSecret:           "super-secret-jwt",
 				},
 			},
 		},
@@ -48,7 +47,6 @@ func TestRedactSecrets(t *testing.T) {
 				Auth: config.AuthConfig{
 					DefaultUsername:     "admin",
 					DefaultPasswordHash: "hash",
-					JWTSecret:           "secret",
 				},
 			},
 		},
@@ -75,7 +73,6 @@ func TestRedactSecretsPreservesNonSensitiveData(t *testing.T) {
 		Auth: config.AuthConfig{
 			DefaultUsername:     "admin",
 			DefaultPasswordHash: "secret-hash",
-			JWTSecret:           "secret-jwt",
 		},
 	}
 
@@ -94,9 +91,6 @@ func assertAuthRedacted(t *testing.T, original, redacted *config.Config) {
 	t.Helper()
 	if original.Auth.DefaultPasswordHash != "" && redacted.Auth.DefaultPasswordHash != redactedValue {
 		t.Errorf("DefaultPasswordHash should be redacted, got %q", redacted.Auth.DefaultPasswordHash)
-	}
-	if original.Auth.JWTSecret != "" && redacted.Auth.JWTSecret != redactedValue {
-		t.Errorf("JWTSecret should be redacted, got %q", redacted.Auth.JWTSecret)
 	}
 }
 
@@ -139,7 +133,6 @@ func TestRedactSecretsDoesNotModifyOriginal(t *testing.T) {
 	original := &config.Config{
 		Auth: config.AuthConfig{
 			DefaultPasswordHash: "original-hash",
-			JWTSecret:           "original-jwt",
 		},
 		Security: config.SecurityConfig{
 			VulnerabilityScanning: config.VulnerabilityScanConfig{
@@ -150,7 +143,6 @@ func TestRedactSecretsDoesNotModifyOriginal(t *testing.T) {
 
 	// Store original values
 	originalHash := original.Auth.DefaultPasswordHash
-	originalJWT := original.Auth.JWTSecret
 	originalAPIKey := original.Security.VulnerabilityScanning.NVDAPIKey
 
 	// Call redactSecrets
@@ -163,9 +155,6 @@ func TestRedactSecretsDoesNotModifyOriginal(t *testing.T) {
 			original.Auth.DefaultPasswordHash,
 			originalHash,
 		)
-	}
-	if original.Auth.JWTSecret != originalJWT {
-		t.Errorf("Original JWTSecret was modified: got %q, want %q", original.Auth.JWTSecret, originalJWT)
 	}
 	if original.Security.VulnerabilityScanning.NVDAPIKey != originalAPIKey {
 		t.Errorf(

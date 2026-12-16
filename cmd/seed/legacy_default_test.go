@@ -62,9 +62,7 @@ func assertRetiredOnDisk(t *testing.T, path, original string, retired bool) {
 	if !auth.IsDefaultPasswordHash(reloaded.Auth.DefaultPasswordHash) {
 		t.Error("retired config is not in setup mode on disk")
 	}
-	m := auth.NewManager("test-secret-please-change-it-now!",
-		reloaded.Auth.DefaultUsername, reloaded.Auth.DefaultPasswordHash)
-	t.Cleanup(m.Stop)
+	m := auth.NewManager(reloaded.Auth.DefaultUsername, reloaded.Auth.DefaultPasswordHash)
 	if m.VerifyPasswordOnly(t.Context(), reloaded.Auth.DefaultUsername, "seed") == nil {
 		t.Error(`"seed" still logs in after retirement`)
 	}
@@ -79,7 +77,6 @@ func TestServiceConfigLoadRetiresLegacyDefault(t *testing.T) {
 	path := filepath.Join(privateTempDir(t), "seed.json")
 	cfg := config.DefaultConfig()
 	cfg.Auth.DefaultPasswordHash = legacy
-	cfg.Auth.JWTSecret = auth.GenerateJWTSecret()
 	if err = cfg.Save(path); err != nil {
 		t.Fatal(err)
 	}

@@ -1,8 +1,7 @@
 package config
 
 // keyring.go implements the credential Data-Encryption-Key (DEK) keyring
-// described in ADR-0015. It separates SNMP-credential encryption from
-// Auth.JWTSecret: the DEK is random key material persisted in a dedicated
+// described in ADR-0015. The DEK is random key material persisted in a dedicated
 // key file (or supplied via SEED_CREDENTIAL_KEY), per-version AES-256 keys are
 // derived with HKDF-SHA256, and ciphertext carries an explicit version tag
 // ("enc:v<N>:...") so the key that produced it is always known and rotation is
@@ -55,7 +54,7 @@ var ErrKeyringUnavailable = errors.New("credential keyring unavailable")
 
 // Keyring derives versioned AES-256 keys for credential encryption (ADR-0015).
 // It is immutable after construction; EncryptValue/DecryptValue are safe for
-// concurrent use and never touch Auth.JWTSecret.
+// concurrent use.
 type Keyring struct {
 	master   []byte
 	active   int

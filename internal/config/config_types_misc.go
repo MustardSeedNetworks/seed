@@ -124,9 +124,8 @@ type LoggingConfig struct {
 
 // SetupResult holds information about first-boot credential setup.
 type SetupResult struct {
-	IsFirstBoot     bool
-	GeneratedCreds  bool
-	Username        string
-	Password        string // Only set if credentials were generated (display once!)
-	JWTSecretStored bool
+	IsFirstBoot    bool
+	GeneratedCreds bool
+	Username       string
+	Password       string // Only set if credentials were generated (display once!)
 }

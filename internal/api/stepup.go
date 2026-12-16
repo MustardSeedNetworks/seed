@@ -50,12 +50,11 @@ func stepUpClaims(r *http.Request) (session.Claims, error) {
 	if auth.IsAPITokenAuth(r.Context()) {
 		return session.Claims{}, errNoSession
 	}
-	user := auth.UsernameFromContext(r.Context())
-	sid := auth.GetSessionIDFromRequest(r)
-	if user == "" || sid == "" {
+	claims, ok := auth.SessionFromContext(r.Context())
+	if !ok || claims.Kind != session.KindBrowser {
 		return session.Claims{}, errNoSession
 	}
-	return session.Claims{Username: user, SessionID: sid, Kind: session.KindBrowser}, nil
+	return claims, nil
 }
 
 // handleStepUp re-checks the caller's password and returns a step-up token.

@@ -266,7 +266,7 @@ func TestVerifyDataDir(t *testing.T) {
 func TestSavePrivateConfigRoundTrips(t *testing.T) {
 	path := filepath.Join(privateTempDir(t), "seed.json")
 	cfg := config.DefaultConfig()
-	cfg.Auth.JWTSecret = "persisted-secret"
+	cfg.Auth.DefaultUsername = "persisted-admin"
 
 	if err := savePrivateConfig(cfg, path, testDirOptions(t)); err != nil {
 		t.Fatalf("savePrivateConfig: %v", err)
@@ -275,8 +275,8 @@ func TestSavePrivateConfigRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if loaded.Auth.JWTSecret != "persisted-secret" {
-		t.Errorf("JWT secret = %q, want the saved one", loaded.Auth.JWTSecret)
+	if loaded.Auth.DefaultUsername != "persisted-admin" {
+		t.Errorf("username = %q, want the saved one", loaded.Auth.DefaultUsername)
 	}
 }
 

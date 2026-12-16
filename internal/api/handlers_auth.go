@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -117,27 +116,16 @@ func signInPaused(localizer *i18n.Localizer, messageKey string, retryAfter time.
 		WithRetryAfter(retryAfter)
 }
 
-// generateAndSetLoginTokens generates tokens and sets cookies, returns access token or error.
-func (s *Server) generateAndSetLoginTokens(
-	w http.ResponseWriter,
-	r *http.Request,
-	username string,
-) (string, error) {
-	accessToken, err := s.authManager().GenerateAccessToken(r.Context(), username)
+// openSession starts a session for username after a completed sign-in and
+// sets its cookies. username must be the stored account name: the session is
+// revoked by that exact name.
+func (s *Server) openSession(w http.ResponseWriter, username string) (LoginResponse, error) {
+	tokens, err := s.sessions.Start(username)
 	if err != nil {
-		return "", fmt.Errorf("access token: %w", err)
+		return LoginResponse{}, fmt.Errorf("start session: %w", err)
 	}
-
-	refreshToken, err := s.authManager().GenerateRefreshToken(r.Context(), username)
-	if err != nil {
-		return "", fmt.Errorf("refresh token: %w", err)
-	}
-
-	cookieConfig := auth.DefaultCookieConfig()
-	auth.SetAccessTokenCookie(w, accessToken, cookieConfig)
-	auth.SetRefreshTokenCookie(w, refreshToken, cookieConfig)
-
-	return accessToken, nil
+	s.sessions.SetCookies(w, tokens)
+	return LoginResponse{Token: tokens.Access, Expires: tokens.AccessExpires.Unix()}, nil
 }
 
 // handleLogin handles user login (fixes #544 - split from handlers.go).
@@ -178,8 +166,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if s.identityMFA.Available() {
 		_, totpEnabled, totpErr := s.identityMFA.GetTOTP(r.Context(), req.Username)
 		if totpErr == nil && totpEnabled {
-			mfaToken, err := s.authManager().
-				GenerateMFAPendingToken(r.Context(), req.Username)
+			pending, err := s.sessions.BeginSecondFactor(req.Username)
 			if err != nil {
 				writeErr(w, r, internalErr(r, err, "errors.auth.sessionCreateFailed"))
 				return
@@ -191,7 +178,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 				"factor", "totp")
 			apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
 				MFARequired: true,
-				MFAToken:    mfaToken,
+				MFAToken:    pending.Token,
 			})
 			return
 		}
@@ -204,46 +191,29 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		"event", "auth.login.success",
 	)
 
-	accessToken, err := s.generateAndSetLoginTokens(w, r, req.Username)
+	resp, err := s.openSession(w, req.Username)
 	if err != nil {
 		writeErr(w, r, internalErr(r, err, "errors.auth.sessionCreateFailed"))
 		return
 	}
 
-	apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
-		Token:   accessToken,
-		Expires: time.Now().Add(auth.AccessTokenDuration).Unix(),
-	})
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 // handleLogout handles user logout (fixes #544 - split from handlers.go).
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
-	// Revoke whichever of the two tokens is still valid. The route is not
-	// behind the auth wrapper, so a refresh cookie alone (the access cookie
-	// expired) still ends the session; only validated tokens reach the
-	// blacklist, so an anonymous caller cannot grow it.
-	if accessToken, err := auth.GetAccessTokenFromCookie(r); err == nil && accessToken != "" {
-		if _, validErr := s.authManager().ValidateToken(r.Context(), accessToken); validErr == nil {
-			s.authManager().RevokeToken(accessToken)
-		}
-	}
-	if refreshToken, err := auth.GetRefreshTokenFromCookie(r); err == nil && refreshToken != "" {
-		if _, validErr := s.authManager().ValidateRefreshToken(r.Context(), refreshToken); validErr == nil {
-			s.authManager().RevokeToken(refreshToken)
-		}
-	}
+	// The route is not behind the auth wrapper, so a refresh cookie alone (the
+	// access cookie expired) still ends the session. Logout clears both
+	// cookies.
+	s.sessions.Logout(w, r)
 
 	// Security audit log: user logout (fixes #697)
 	clientIP := s.proxies.ClientIP(r)
 	logger.InfoContext(r.Context(), "User logout",
 		"client_ip", clientIP,
 		"event", "auth.logout")
-
-	// Clear authentication cookies (fixes #478)
-	cookieConfig := auth.DefaultCookieConfig()
-	auth.ClearAuthCookies(w, cookieConfig)
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, LogoutResponse{Status: "logged out"})
 }
@@ -258,18 +228,15 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 
-	// Rate-limit refresh on the same per-IP bucket as login (#1224).
-	// Refresh tokens are signed JWTs so a valid one can't be brute-forced,
-	// but limiting still blunts CPU-abuse and refresh-token-stuffing if a
-	// token ever leaks. Bail early if this IP is already blocked.
+	// Refresh honours login's per-IP block (#1224): an address locked out
+	// for guessing passwords does not get to keep a session going either.
 	clientIP := s.proxies.ClientIP(r)
 	if s.handleLoginRateLimited(w, r, logger, localizer, clientIP) {
 		return
 	}
 
-	// Get refresh token from cookie
-	refreshToken, err := auth.GetRefreshTokenFromCookie(r)
-	if err != nil {
+	refreshToken, ok := s.sessions.RefreshToken(r)
+	if !ok {
 		// Deliberately NOT charged to the login limiter. Having no refresh
 		// cookie is the normal state of any unauthenticated page load, not a
 		// credential-guessing attempt, and refresh shares login's per-IP bucket
@@ -289,17 +256,12 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Generate new access token
-	newAccessToken, err := s.authManager().RefreshAccessToken(r.Context(), refreshToken)
+	// A refused refresh token is not charged to the login limiter either. It
+	// is 32 random bytes, so guessing one is hopeless, and the refusals that
+	// do happen are sessions that ended normally: aged out, signed out, or
+	// lost to a restart, which every open tab then reports at once (#2178).
+	tokens, err := s.sessions.Refresh(refreshToken)
 	if err != nil {
-		// Charge the limiter only for a token that is *wrong*, never for one
-		// that merely aged out. A forged or malformed token is someone probing;
-		// an expired one is a session that ended normally, which every idle tab
-		// produces. Both used to count, so normal use drained the login budget
-		// this bucket exists to protect (#2178).
-		if !errors.Is(err, auth.ErrTokenExpired) {
-			s.loginRateLimiter().Allow(clientIP)
-		}
 		logger.WarnContext(r.Context(), "Token refresh failed - invalid or expired token",
 			"client_ip", clientIP,
 			"event", "auth.refresh.failed",
@@ -316,17 +278,12 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 		"client_ip", clientIP,
 		"event", "auth.refresh.success")
 
-	// Set new access token cookie
-	cookieConfig := auth.DefaultCookieConfig()
-	auth.SetAccessTokenCookie(w, newAccessToken, cookieConfig)
-
-	// Return new access token
-	resp := LoginResponse{
-		Token:   newAccessToken,
-		Expires: time.Now().Add(auth.AccessTokenDuration).Unix(),
-	}
-
-	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
+	// Each refresh token works once, so both cookies rotate.
+	s.sessions.SetCookies(w, tokens)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
+		Token:   tokens.Access,
+		Expires: tokens.AccessExpires.Unix(),
+	})
 }
 
 // CSRFTokenResponse represents the CSRF token response.
@@ -341,9 +298,8 @@ type CSRFTokenResponse struct {
 func (s *Server) handleCSRFToken(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
-	// Get session ID from JWT (set by auth middleware)
-	sessionID := auth.GetSessionIDFromRequest(r)
-	if sessionID == "" {
+	sessionID, ok := s.sessions.CSRFKey(r)
+	if !ok {
 		logger.WarnContext(r.Context(), "CSRF token request without valid session")
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return

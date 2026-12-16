@@ -326,7 +326,7 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		s.ssoAdmitFailed(w, r, logger, p.id, err)
 		return
 	}
-	if _, err = s.generateAndSetLoginTokens(w, r, user.Username); err != nil {
+	if _, err = s.openSession(w, user.Username); err != nil {
 		logger.ErrorContext(r.Context(), "SSO session could not be issued", "username", user.Username, "error", err)
 		s.redirectWithError(w, r, "Failed to create session.")
 		return
