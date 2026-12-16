@@ -230,7 +230,8 @@ func TestBonjourBrowseRefusesAnUnapprovedInterface(t *testing.T) {
 // missing one or naming one twice is left to the check's own error.
 func TestQoSRefusalNeedsBothInterfaces(t *testing.T) {
 	s := &Server{}
-	ApproveInterfacesForTest(t, s, "eth0", "wlan0")
+	// Approved names no host has, so host[0] is unapproved on every runner.
+	ApproveInterfacesForTest(t, s, "seedtest0", "seedtest1")
 	loc := i18n.NewLocalizer(i18n.DefaultLanguage)
 	host, err := hostInterfaceNames()
 	require.NoError(t, err)
@@ -241,9 +242,9 @@ func TestQoSRefusalNeedsBothInterfaces(t *testing.T) {
 		req  qos.SingleHostRequest
 		want bool
 	}{
-		{"both approved", qos.SingleHostRequest{SendInterface: "wlan0", CaptureInterface: "eth0"}, false},
-		{"capture unapproved", qos.SingleHostRequest{SendInterface: "wlan0", CaptureInterface: host[0]}, true},
-		{"send unapproved", qos.SingleHostRequest{SendInterface: host[0], CaptureInterface: "eth0"}, true},
+		{"both approved", qos.SingleHostRequest{SendInterface: "seedtest1", CaptureInterface: "seedtest0"}, false},
+		{"capture unapproved", qos.SingleHostRequest{SendInterface: "seedtest1", CaptureInterface: host[0]}, true},
+		{"send unapproved", qos.SingleHostRequest{SendInterface: host[0], CaptureInterface: "seedtest0"}, true},
 		{"one missing", qos.SingleHostRequest{SendInterface: host[0]}, false},
 		{"one named twice", qos.SingleHostRequest{SendInterface: host[0], CaptureInterface: host[0]}, false},
 	}
