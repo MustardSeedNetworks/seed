@@ -25,8 +25,13 @@ import (
 func (s *Server) setupRoutes() {
 	s.routes = s.newRegistrar()
 	get := []string{http.MethodGet}
+	probe := []string{http.MethodGet, http.MethodHead}
 	s.routes.RegisterAll([]route.Route{
 		{Path: "/__version", Handler: s.buildVersionHandler().ServeHTTP, Methods: get},
+		// Probes for load balancers and orchestrators, public like /__version.
+		// Neither answers with anything beyond a status and a fixed reason.
+		{Path: "/health/live", Handler: s.handleHealthLive, Methods: probe},
+		{Path: "/health/ready", Handler: s.handleHealthReady, Methods: probe},
 		// The route-policy manifest (ADR-0002): a deployment and audit
 		// surface like /__version, naming no secret.
 		{Path: "/__capabilities", Handler: s.routes.ServeManifest, Methods: get},

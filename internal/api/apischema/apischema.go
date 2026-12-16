@@ -88,6 +88,8 @@ func Targets() []Target {
 		// Auth / status / recovery / config responses.
 		{&api.StatusResponse{}, "status-response.schema.json"},
 		{&api.HealthResponse{}, "health-response.schema.json"},
+		{&api.LivenessResponse{}, "liveness-response.schema.json"},
+		{&api.ReadinessResponse{}, "readiness-response.schema.json"},
 		{&api.EnginesResponse{}, "engines-response.schema.json"},
 		{&api.NeighbourCacheResponse{}, "neighbour-cache-response.schema.json"},
 		{&api.DriverStatsResponse{}, "driver-stats-response.schema.json"},

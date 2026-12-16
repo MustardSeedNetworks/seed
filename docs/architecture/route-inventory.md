@@ -52,6 +52,8 @@ today; the registry makes it explicit per route.
 | `None` | `handleGetUpdateConfig` | — | — | — |
 | `None` | `handleUpdateConfig` | operator | — | — |
 | `/__version` | `handleBuildVersion` | — | — | — |
+| `/health/live` | `handleHealthLive` | — | — | — |
+| `/health/ready` | `handleHealthReady` | — | — | — |
 | `/api/v1/alert-rules` | `handleAlertRules` | operator | — | — |
 | `/api/v1/alert-rules/` | `handleAlertRuleByID` | operator | — | — |
 | `/api/v1/alerts` | `handleAlerts` | — | — | — |

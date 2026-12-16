@@ -16,6 +16,28 @@ body:
     "csrf": false,
     "maxBodyBytes": 262144,
     "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "path": "/health/live",
+    "rateLimited": false
+  },
+  {
+    "auth": false,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "path": "/health/ready",
+    "rateLimited": false
+  },
+  {
+    "auth": false,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
       "GET"
     ],
     "path": "/__capabilities",

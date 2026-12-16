@@ -1,6 +1,12 @@
 package app
 
-import "github.com/MustardSeedNetworks/seed/internal/database"
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/database"
+)
 
 // Persistence is the application's durable store (seed#2750, ADR-0020). It is
 // opaque outside internal/app: cmd/seed builds it and internal/api holds and
@@ -22,6 +28,18 @@ func (p *Persistence) Close() error {
 		return nil
 	}
 	return p.db.Close()
+}
+
+// Ping reports whether the database answers within timeout. A server without a
+// database fails the ping.
+func (p *Persistence) Ping(ctx context.Context, timeout time.Duration) error {
+	db := p.handle()
+	if db == nil {
+		return errors.New("no database")
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return db.Ping(ctx)
 }
 
 func (p *Persistence) handle() *database.DB {
