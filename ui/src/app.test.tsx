@@ -65,7 +65,12 @@ Object.defineProperty(window, 'localStorage', {
 // Mock fetch. The binding keeps vi.fn()'s mock type — annotating it as
 // `typeof fetch` hides mockImplementation, which the tests use throughout.
 const mockFetch = vi.fn();
-global.fetch = mockFetch as unknown as typeof fetch;
+// No test here has update state, so GET /api/v1/update answers 404 as such a daemon does.
+const noUpdate = { ok: false, status: 404, json: () => Promise.resolve({}) };
+global.fetch = ((url: string, init?: RequestInit) =>
+  url.includes('/api/v1/update')
+    ? Promise.resolve(noUpdate)
+    : mockFetch(url, init)) as unknown as typeof fetch;
 
 // Mock WebSocket
 class MockWebSocket {
@@ -602,11 +607,6 @@ describe('App', () => {
     beforeEach(() => {
       // Set up authenticated state by mocking /api/v1/status to return authenticated
       mockFetch.mockImplementation((url: string) => {
-        // The update notice reads GET /api/v1/update; a daemon with no
-        // update state answers 404, not the catch-all empty object.
-        if (url.includes('/api/v1/update')) {
-          return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
-        }
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
             ok: true,
@@ -668,11 +668,6 @@ describe('App', () => {
 
     it('renders interface selector', async () => {
       mockFetch.mockImplementation((url: string) => {
-        // The update notice reads GET /api/v1/update; a daemon with no
-        // update state answers 404, not the catch-all empty object.
-        if (url.includes('/api/v1/update')) {
-          return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
-        }
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
             ok: true,
@@ -765,10 +760,6 @@ describe('App', () => {
     // Additional integration tests can be added with a proper E2E framework.
   });
 });
-
-// Note: ConnectionStatus tests are covered in the useWebSocket.test.ts hook tests
-// Full integration testing with WebSocket messages would trigger HealthCheckCard
-// which requires proper pingResults initialization (see #221 for that fix)
 
 describe('LoginForm input validation', () => {
   beforeEach(() => {
