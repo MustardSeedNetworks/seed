@@ -7,6 +7,12 @@ const (
 	// Small limit since auth payloads only contain username/password.
 	MaxBodySizeAuth int64 = 1 * 1024
 
+	// MaxBodySizePasskey is for a passkey ceremony's finish request (16 KB).
+	// The browser's own credential JSON carries the attestation, authenticator
+	// data and public key alongside the signed client data, so a registration
+	// alone runs past 1 KB before any attestation certificate chain.
+	MaxBodySizePasskey int64 = 16 * 1024
+
 	// MaxBodySizeConfig is for configuration updates (64 KB).
 	// Moderate limit for settings and config JSON.
 	MaxBodySizeConfig int64 = 64 * 1024

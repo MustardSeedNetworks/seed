@@ -80,6 +80,7 @@ func enrolPasskey(t *testing.T, f *mfaTestFixture) *softAuthenticator {
 
 	authenticator := newSoftAuthenticator(t, passkeyRPID, passkeyOrigin)
 	body := authenticator.register(t, creation.PublicKey.Challenge, handle)
+	require.Greater(t, int64(len(body)), api.MaxBodySizeAuth, "the browser's credential JSON outgrows the auth limit")
 	w = f.postCeremony(t, "/api/v1/auth/webauthn/register/finish", body, f.token, cookie)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 

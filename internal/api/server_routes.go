@@ -243,6 +243,7 @@ func (s *Server) setupCoreRoutes() {
 	getPutDel := []string{http.MethodGet, http.MethodPut, http.MethodDelete}
 	authBody := MaxBodySizeAuth  // 1 KB — auth payloads are tiny.
 	cfgBody := MaxBodySizeConfig // 64 KB — settings/config JSON.
+	passkeyBody := MaxBodySizePasskey
 	s.routes.RegisterAll([]route.Route{
 		{
 			Path:         APIVersionPrefix + "/auth/login",
@@ -360,7 +361,7 @@ func (s *Server) setupCoreRoutes() {
 			Path:         APIVersionPrefix + "/auth/webauthn/register/finish",
 			Handler:      s.handleWebAuthnRegisterFinish,
 			Methods:      post,
-			MaxBodyBytes: authBody,
+			MaxBodyBytes: passkeyBody,
 			Auth:         true,
 			CSRF:         true,
 		},
@@ -374,7 +375,7 @@ func (s *Server) setupCoreRoutes() {
 			Path:         APIVersionPrefix + "/auth/webauthn/login/finish",
 			Handler:      s.handleWebAuthnLoginFinish,
 			Methods:      post,
-			MaxBodyBytes: authBody,
+			MaxBodyBytes: passkeyBody,
 		},
 		{Path: APIVersionPrefix + "/status", Handler: s.handleStatus, Methods: get, Auth: true},
 		{
