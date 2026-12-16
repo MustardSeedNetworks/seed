@@ -62,7 +62,9 @@ func TestSetupOverExistingAdminClearsFactors(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(SetupCompleteRequest{
-		Password: "quokka lantern orbit marmalade thistle", SetupToken: strings.TrimSpace(string(code)),
+		Username:   "admin",
+		Password:   "quokka lantern orbit marmalade thistle",
+		SetupToken: strings.TrimSpace(string(code)),
 	})
 	w := httptest.NewRecorder()
 	s.handleSetupComplete(w, httptest.NewRequest(http.MethodPost, "/api/v1/setup/complete", bytes.NewReader(body)))

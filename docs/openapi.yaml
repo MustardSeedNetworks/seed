@@ -9487,7 +9487,10 @@ components:
                     type: string
                 setupToken:
                     type: string
+                username:
+                    type: string
             required:
+                - username
                 - password
                 - setupToken
             type: object
@@ -20150,7 +20153,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/SetupCompleteResponse'
-                    description: The admin password is set and first-run setup is complete.
+                    description: The admin account the operator named is created and first-run setup is complete.
                 "405":
                     content:
                         application/json:
