@@ -11,7 +11,7 @@ import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 /**
  * Settings > General: restart Seed (D-SEED-126). Administrators only, and the
  * server asks for the password step-up (ADR 0036). Once the restarted daemon
- * answers, the page reloads; sessions survive the restart.
+ * answers, the page reloads to sign-in: the restart ends every session.
  */
 export function RestartSeedSection(): React.ReactElement {
   const { t } = useTranslation('common');

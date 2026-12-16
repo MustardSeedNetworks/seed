@@ -4,9 +4,9 @@ import { ApiError, api, SessionExpiredError } from './client';
 
 /**
  * Restarting Seed (Settings > General, D-SEED-126). The daemon re-executes
- * itself in place, or runs again inside the Windows service. Sessions survive,
- * because the signing key is on disk, so the app reloads once the restarted
- * daemon answers instead of sending anyone to sign in.
+ * itself in place, or runs again inside the Windows service. Sessions live in
+ * memory, so the restart ends them: the app reloads once the restarted daemon
+ * answers, and that reload lands on sign-in.
  */
 
 /** How long a restart may take before the wait gives up. */
