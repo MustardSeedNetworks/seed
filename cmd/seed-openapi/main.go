@@ -30,7 +30,6 @@ import (
 	"github.com/invopop/jsonschema"
 	"gopkg.in/yaml.v3"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route/openapi"
 
@@ -93,10 +92,6 @@ func writeOutput(path string, doc []byte) error {
 // generate renders the OpenAPI document. Both inputs are explicit so the
 // generator is testable without a file or a live server.
 func generate(sourceData []byte, routes []route.Policy) ([]byte, error) {
-	errSchema, err := errorSchema()
-	if err != nil {
-		return nil, err
-	}
 	schemas, err := componentSchemas(apischema.Targets())
 	if err != nil {
 		return nil, err
@@ -106,8 +101,7 @@ func generate(sourceData []byte, routes []route.Policy) ([]byte, error) {
 		return nil, err
 	}
 	doc, err := openapi.Generate(withSchemas, routes, openapi.Options{
-		Header:      header,
-		ErrorSchema: errSchema,
+		Header: header,
 	})
 	if err != nil {
 		return nil, err
@@ -260,30 +254,4 @@ func checkRefs(doc []byte) error {
 	}
 	sort.Strings(dangling)
 	return fmt.Errorf("references name no component schema: %s", strings.Join(dangling, ", "))
-}
-
-// errorSchema renders apierr.Body — the fleet error shape every writeErr call
-// and every Registrar refusal produces — reflected from the Go type so the
-// document cannot describe fields the daemon does not send.
-func errorSchema() (map[string]any, error) {
-	reflector := &jsonschema.Reflector{
-		ExpandedStruct:            true,
-		DoNotReference:            true,
-		AllowAdditionalProperties: true,
-	}
-	// Round-trip through JSON so yaml.Marshal walks plain maps rather than the
-	// reflector's ordered-map types.
-	data, err := json.Marshal(reflector.Reflect(&apierr.Body{}))
-	if err != nil {
-		return nil, fmt.Errorf("marshalling the error schema: %w", err)
-	}
-	var out map[string]any
-	if unmarshalErr := json.Unmarshal(data, &out); unmarshalErr != nil {
-		return nil, fmt.Errorf("unmarshalling the error schema: %w", unmarshalErr)
-	}
-	// $schema and $id describe a JSON Schema document; an OpenAPI components
-	// entry carries neither.
-	delete(out, "$schema")
-	delete(out, "$id")
-	return out, nil
 }
