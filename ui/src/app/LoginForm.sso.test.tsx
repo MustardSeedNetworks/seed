@@ -5,6 +5,7 @@
  */
 
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LoginForm } from './LoginForm';
@@ -47,5 +48,36 @@ describe('LoginForm single sign-on', () => {
 
     await screen.findByTestId('login-submit');
     expect(screen.queryByTestId(/login-sso-/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the refusal across a remount until a sign-in is tried', async () => {
+    // The redirect is read once per page load, so this test loads the module
+    // afresh with the URL the callback sends the browser to.
+    vi.resetModules();
+    window.history.replaceState({}, '', '/?sso_error=Your%20groups%20do%20not%20grant%20access.');
+    const { LoginForm: FreshLoginForm } = await import('./LoginForm');
+    stubFetch([]);
+    const first = render(
+      <FreshLoginForm onLogin={vi.fn()} onSecondFactor={vi.fn()} isLoading={false} error={null} />,
+    );
+    expect(await screen.findByTestId('login-action-error')).toHaveTextContent(
+      'Your groups do not grant access.',
+    );
+    expect(window.location.search).toBe('');
+    first.unmount();
+
+    const onLogin = vi.fn(() => Promise.resolve({ status: 'ok' as const }));
+    render(
+      <FreshLoginForm onLogin={onLogin} onSecondFactor={vi.fn()} isLoading={false} error={null} />,
+    );
+    expect(await screen.findByTestId('login-action-error')).toHaveTextContent(
+      'Your groups do not grant access.',
+    );
+
+    await userEvent.type(screen.getByLabelText(/user/i), 'admin');
+    await userEvent.type(screen.getByLabelText(/password/i), 'hunter2hunter2');
+    await userEvent.click(screen.getByTestId('login-submit'));
+    expect(onLogin).toHaveBeenCalled();
+    expect(screen.queryByTestId('login-action-error')).not.toBeInTheDocument();
   });
 });

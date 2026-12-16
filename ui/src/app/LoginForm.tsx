@@ -56,16 +56,20 @@ export interface LoginFormProps {
   error: ActionErrorValue | null;
 }
 
-// Helper to extract and clear SSO error from URL
-function getAndClearSsoError(): string | null {
-  const params = new URLSearchParams(window.location.search);
-  const errorParam = params.get('sso_error');
-  if (errorParam) {
-    // Clean URL without reload
-    window.history.replaceState({}, '', window.location.pathname);
-    return decodeURIComponent(errorParam.replace(/%20/g, ' '));
+// Why the single sign-on callback refused, from its `?sso_error=` redirect.
+// The URL is read and cleaned once per page load and the message kept here:
+// the form can mount more than once before the user sees it, and a second
+// mount must not find the parameter already gone. A sign-in attempt spends it.
+let pendingSsoError: string | null | undefined;
+
+function ssoErrorFromRedirect(): string | null {
+  if (pendingSsoError === undefined) {
+    pendingSsoError = new URLSearchParams(window.location.search).get('sso_error');
+    if (pendingSsoError !== null) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
   }
-  return null;
+  return pendingSsoError;
 }
 
 // Recovery status with its host steps validated: a step the page cannot show
@@ -103,8 +107,7 @@ export function LoginForm({
     defaultValues: { username: '', password: '' },
     mode: 'onBlur',
   });
-  // Initialize SSO error from URL params using lazy initialization
-  const [ssoError] = useState<string | null>(getAndClearSsoError);
+  const [ssoError, setSsoError] = useState<string | null>(ssoErrorFromRedirect);
   const ssoActionError: ActionErrorValue | null = ssoError ? { message: ssoError } : null;
   // Fetch SSO providers to conditionally show buttons (fixes #769)
   const [ssoProviders, setSsoProviders] = useState<SSOProviderEntry[]>([]);
@@ -149,6 +152,8 @@ export function LoginForm({
     username,
     password,
   }) => {
+    pendingSsoError = null;
+    setSsoError(null);
     const outcome = await onLogin(username, password);
     if (outcome.status === 'mfa-required') {
       setPendingMfa({ mfaToken: outcome.mfaToken, username: outcome.username });
