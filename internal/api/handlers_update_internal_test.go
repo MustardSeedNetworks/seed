@@ -509,3 +509,19 @@ func TestUpdateInstallNeedsAStepUp(t *testing.T) {
 		t.Fatalf("a refused install left a request (%v)", err)
 	}
 }
+
+func TestUpdateModeNamesTheWholeSetting(t *testing.T) {
+	tests := []struct {
+		settings update.Settings
+		want     string
+	}{
+		{update.Settings{}, "off"},
+		{update.Settings{Check: true}, "check"},
+		{update.Settings{Check: true, Automatic: true}, "automatic"},
+	}
+	for _, tt := range tests {
+		if got := updateMode(tt.settings); got != tt.want {
+			t.Errorf("updateMode(%+v) = %q, want %q", tt.settings, got, tt.want)
+		}
+	}
+}

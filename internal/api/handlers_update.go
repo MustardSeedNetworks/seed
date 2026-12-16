@@ -203,10 +203,22 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "update settings changed",
 		"event", "update.settings_changed",
-		"check", settings.Check, "automatic", settings.Automatic,
-		"previous_check", previous.Check, "previous_automatic", previous.Automatic,
+		"mode", updateMode(settings), "previous_mode", updateMode(previous),
 		"source", logsafe.String(settings.SourceSpec()), "user", logsafe.String(usernameFromContext(r)))
 	s.writeUpdateState(w, r, http.StatusOK)
+}
+
+// updateMode names the opt-in as one of three fixed words, so the log records
+// the whole setting without echoing request values.
+func updateMode(s update.Settings) string {
+	switch {
+	case s.Automatic:
+		return "automatic"
+	case s.Check:
+		return "check"
+	default:
+		return "off"
+	}
 }
 
 // handleUpdateCheck looks for a newer release now. A source that cannot be
