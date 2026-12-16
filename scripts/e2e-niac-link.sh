@@ -177,10 +177,14 @@ printf '%s\n' \
 # polls. The first-run spec does not depend on the tier.
 (cd "$run_dir" && sudo env HOME="$run_dir" "$repo_dir/seed" license trial >/dev/null)
 started_at=$(python3 -c 'import time; print(int(time.time() * 1000))')
+# Seed approves no interface on its own (D-SEED-128): approve only the veth
+# end it scans, in a root-owned file the root daemon trusts.
+printf '%s\n' "$seed_link" | sudo tee "$root_dir/interfaces" >/dev/null
 (
   exec setsid sudo env HOME="$run_dir" SEED_LOGIN_MAX_ATTEMPTS=200 \
     sh -c 'cd "$1" && shift && exec "$@"' sh "$root_dir" \
-    "$repo_dir/seed" --config "$run_dir/config.json" >"$run_dir/seed.out" 2>&1
+    "$repo_dir/seed" --config "$run_dir/config.json" \
+    --interface-policy-file "$root_dir/interfaces" >"$run_dir/seed.out" 2>&1
 ) &
 seed_pid=$!
 
