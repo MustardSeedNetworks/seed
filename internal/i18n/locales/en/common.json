@@ -375,6 +375,7 @@
   "interface": {
     "ethernet": "Ethernet",
     "ethernetInterfaces": "Ethernet Interfaces",
+    "needsApproval": "needs administrator approval",
     "noEthernet": "No Ethernet interfaces",
     "noInterfaces": "No interfaces found",
     "noLink": "No link",
