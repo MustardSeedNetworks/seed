@@ -222,6 +222,25 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, ceremony.AuthURL, http.StatusSeeOther)
 }
 
+// providerErrorCode returns the callback's error parameter when it is one
+// of the authorization endpoint's codes (RFC 6749 §4.1.2.1, OpenID Connect
+// Core §3.1.2.6), and "unrecognized" otherwise. The parameter is
+// attacker-controlled, so only these constants reach the log.
+func providerErrorCode(raw string) string {
+	for _, code := range [...]string{
+		"invalid_request", "unauthorized_client", "access_denied", "unsupported_response_type",
+		"invalid_scope", "server_error", "temporarily_unavailable", "interaction_required",
+		"login_required", "account_selection_required", "consent_required", "invalid_request_uri",
+		"invalid_request_object", "request_not_supported", "request_uri_not_supported",
+		"registration_not_supported",
+	} {
+		if raw == code {
+			return code
+		}
+	}
+	return "unrecognized"
+}
+
 // handleSSOCallback completes the ceremony, admits the identity and starts a
 // session.
 func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
@@ -238,7 +257,7 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if providerErr := q.Get("error"); providerErr != "" {
-		logger.WarnContext(r.Context(), "SSO provider returned an error", "error", providerErr,
+		logger.WarnContext(r.Context(), "SSO provider returned an error", "error", providerErrorCode(providerErr),
 			"event", "auth.sso.provider_error")
 		s.redirectWithError(w, r, "The identity provider did not sign you in.")
 		return

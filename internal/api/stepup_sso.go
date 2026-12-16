@@ -317,7 +317,7 @@ func (s *Server) completeSSOStepUp(w http.ResponseWriter, r *http.Request, e sso
 func (s *Server) verifySSOStepUp(r *http.Request, e ssoStepUp, state string) error {
 	q := r.URL.Query()
 	if providerErr := q.Get("error"); providerErr != "" {
-		return fmt.Errorf("the identity provider answered %q", providerErr)
+		return fmt.Errorf("the identity provider answered %s", providerErrorCode(providerErr))
 	}
 	if !s.hasFeature(featureSSO) {
 		return errors.New("single sign-on is not licensed")

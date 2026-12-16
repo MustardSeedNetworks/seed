@@ -284,3 +284,14 @@ func TestStepUpMethodAndPasswordRefusalForSSOAccounts(t *testing.T) {
 	require.Equal(t, http.StatusConflict, admin.do(t, http.MethodPost, "/api/v1/auth/step-up/sso", `{}`).Code,
 		"an account with a password confirms with it")
 }
+
+func TestProviderErrorCode(t *testing.T) {
+	for raw, want := range map[string]string{
+		"access_denied":         "access_denied",
+		"login_required":        "login_required",
+		"access_denied\nforged": "unrecognized",
+		"":                      "unrecognized",
+	} {
+		require.Equal(t, want, providerErrorCode(raw), raw)
+	}
+}
