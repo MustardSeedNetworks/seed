@@ -196,7 +196,7 @@ body:
   {
     "auth": true,
     "csrf": true,
-    "maxBodyBytes": 1024,
+    "maxBodyBytes": 16384,
     "methods": [
       "POST"
     ],
@@ -216,7 +216,7 @@ body:
   {
     "auth": false,
     "csrf": false,
-    "maxBodyBytes": 1024,
+    "maxBodyBytes": 16384,
     "methods": [
       "POST"
     ],

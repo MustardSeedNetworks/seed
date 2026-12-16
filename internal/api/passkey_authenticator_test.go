@@ -87,6 +87,11 @@ func (a *softAuthenticator) register(t *testing.T, challenge string, userHandle 
 	return a.credentialJSON(t, map[string]any{
 		"clientDataJSON":    b64(a.clientData(t, "webauthn.create", challenge)),
 		"attestationObject": b64(object),
+		// The rest of what the browser's own toJSON() carries.
+		"authenticatorData":  b64(a.authenticatorData(t, true)),
+		"publicKey":          b64(make([]byte, 91)),
+		"publicKeyAlgorithm": int64(webauthncose.AlgES256),
+		"transports":         []string{"internal"},
 	})
 }
 
@@ -112,6 +117,7 @@ func (a *softAuthenticator) credentialJSON(t *testing.T, response map[string]any
 	t.Helper()
 	body, err := json.Marshal(map[string]any{
 		"id": b64(a.id), "rawId": b64(a.id), "type": "public-key", "response": response,
+		"authenticatorAttachment": "platform", "clientExtensionResults": map[string]any{},
 	})
 	require.NoError(t, err)
 	return body

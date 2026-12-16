@@ -13410,7 +13410,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Request body larger than 1024 bytes.
+                    description: Request body larger than 16384 bytes.
                 "500":
                     content:
                         application/json:
@@ -13494,7 +13494,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Request body larger than 1024 bytes.
+                    description: Request body larger than 16384 bytes.
                 "500":
                     content:
                         application/json:

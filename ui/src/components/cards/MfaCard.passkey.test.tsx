@@ -30,8 +30,11 @@ vi.mock('../../api', () => ({
   },
 }));
 
+vi.mock('@mustardseednetworks/auth-ui/webauthn', () => ({
+  supportsPasskeys: (): boolean => true,
+}));
+
 vi.mock('../../lib/webauthn', () => ({
-  isPasskeySupported: (): boolean => true,
   registerPasskey: (): Promise<void> => mockRegisterPasskey(),
 }));
 

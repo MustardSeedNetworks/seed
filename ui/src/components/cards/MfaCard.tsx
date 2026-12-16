@@ -18,12 +18,13 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import { supportsPasskeys } from '@mustardseednetworks/auth-ui/webauthn';
 import type { FormEvent, JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
-import { isPasskeySupported, registerPasskey } from '../../lib/webauthn';
+import { registerPasskey } from '../../lib/webauthn';
 import type { ActionErrorValue } from '../../shared/ActionError';
 import { Button } from '../../shared/Button';
 import { Card } from '../../shared/Card';
@@ -334,8 +335,8 @@ export function MfaCard(): JSX.Element {
             // A browser without WebAuthn cannot enrol, and an enabled button that
             // silently does nothing is what this card shipped with: the reason
             // is read on focus and hover.
-            disabledReason={isPasskeySupported() ? undefined : t('mfa.passkeyUnsupported')}
-            disabled={busy || !isPasskeySupported()}
+            disabledReason={supportsPasskeys() ? undefined : t('mfa.passkeyUnsupported')}
+            disabled={busy || !supportsPasskeys()}
             data-testid="mfa-add-passkey"
             onClick={() => {
               void addPasskey();
