@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.299.0](https://github.com/MustardSeedNetworks/seed/compare/v0.298.2...v0.299.0) (2026-12-16)
+
+
+### Features
+
+* **api:** restart seed from settings, in place, behind the step-up ([#4188](https://github.com/MustardSeedNetworks/seed/issues/4188)) ([f0b75ac](https://github.com/MustardSeedNetworks/seed/commit/f0b75acea87f7c48536afaa8779520ce002ac4ff)), closes [#4163](https://github.com/MustardSeedNetworks/seed/issues/4163)
+* **autotest:** add the AutoTest page with fix links, re-test and an unknown outcome ([#4180](https://github.com/MustardSeedNetworks/seed/issues/4180)) ([f0ff8c4](https://github.com/MustardSeedNetworks/seed/commit/f0ff8c4591ef54ac9b7342d1f68c03c91e79def5))
+* **setup:** let the operator choose the admin username ([#4157](https://github.com/MustardSeedNetworks/seed/issues/4157)) ([db79e05](https://github.com/MustardSeedNetworks/seed/commit/db79e05e3d7471345c981219e1b450fc6c90ca58))
+* **ui:** setup and recovery pages show the exact host command per os ([#4181](https://github.com/MustardSeedNetworks/seed/issues/4181)) ([910a079](https://github.com/MustardSeedNetworks/seed/commit/910a0794b81f4387d76209ccac8c69e222457f28))
+* **ui:** trust seed's certificate from the browser ([#4177](https://github.com/MustardSeedNetworks/seed/issues/4177)) ([7231388](https://github.com/MustardSeedNetworks/seed/commit/72313888c792fa665809a74f3244251cef85ef0b))
+* **wifi:** read link noise, SNR, band, width, rates and retries ([#4205](https://github.com/MustardSeedNetworks/seed/issues/4205)) ([ced34b9](https://github.com/MustardSeedNetworks/seed/commit/ced34b9c71ddb9f9ba6232ea6f7eaff0d2e19cd9))
+
+
+### Bug Fixes
+
+* **ci:** pass the App secrets to the merge-queue ejection guard ([#4179](https://github.com/MustardSeedNetworks/seed/issues/4179)) ([7c97101](https://github.com/MustardSeedNetworks/seed/commit/7c97101a6342b46a158ce72106a2f26473ba597a))
+* **cli:** resolve the installed service's config from any shell ([#4158](https://github.com/MustardSeedNetworks/seed/issues/4158)) ([c77f1e0](https://github.com/MustardSeedNetworks/seed/commit/c77f1e03cf81962ec1ef89f48fd01b8d4c4beaf3))
+* **deps:** update dependency @hookform/resolvers to v7 ([#3814](https://github.com/MustardSeedNetworks/seed/issues/3814)) ([059840f](https://github.com/MustardSeedNetworks/seed/commit/059840fa725ded689521e2f000b39f05c218eb68))
+* **ui:** open the live event stream only when the licence includes it ([#4200](https://github.com/MustardSeedNetworks/seed/issues/4200)) ([061e6a5](https://github.com/MustardSeedNetworks/seed/commit/061e6a59d83b117b1c0f9f182e6e5b882fbeb4fd))
+
+
+### Tests
+
+* **e2e:** cut render-only specs, merge duplicates, fix timed waits ([#4199](https://github.com/MustardSeedNetworks/seed/issues/4199)) ([a163fc1](https://github.com/MustardSeedNetworks/seed/commit/a163fc1b539625576d0903531baa84f80e700f23))
+* **snmp:** assert the baseline conditions NIAC's manifest declares ([#4138](https://github.com/MustardSeedNetworks/seed/issues/4138)) ([de0472f](https://github.com/MustardSeedNetworks/seed/commit/de0472ff5b9119c8b73a31f975cc5ca3f70fe8d3)), closes [#4130](https://github.com/MustardSeedNetworks/seed/issues/4130)
+* **ui:** click every control on every page, and fix what it found ([#4160](https://github.com/MustardSeedNetworks/seed/issues/4160)) ([bafb740](https://github.com/MustardSeedNetworks/seed/commit/bafb740861d631bc870320f3af7219caa521252c))
+
+
+### Continuous Integration
+
+* **checks:** run the Playwright pin check on every PR ([#4185](https://github.com/MustardSeedNetworks/seed/issues/4185)) ([be1b40d](https://github.com/MustardSeedNetworks/seed/commit/be1b40d3195e86bf6cd5468a9d4596e016d76394)), closes [#4184](https://github.com/MustardSeedNetworks/seed/issues/4184)
+* **gates:** run race and E2E on PRs that touch CI, E2E or shared UI ([#4187](https://github.com/MustardSeedNetworks/seed/issues/4187)) ([0d1ff44](https://github.com/MustardSeedNetworks/seed/commit/0d1ff44f9a17e1048e984f9655ea23c2bc9fff10)), closes [#4186](https://github.com/MustardSeedNetworks/seed/issues/4186)
+* **niac-packs:** pin the NIAC release the nightly installs ([#4195](https://github.com/MustardSeedNetworks/seed/issues/4195)) ([ea5641f](https://github.com/MustardSeedNetworks/seed/commit/ea5641f6c28a7eb4c5ba1b59c2835bff964b3e08)), closes [#4193](https://github.com/MustardSeedNetworks/seed/issues/4193)
+* **release:** move the jq note back beside its gh pr list call ([#4202](https://github.com/MustardSeedNetworks/seed/issues/4202)) ([830c8a3](https://github.com/MustardSeedNetworks/seed/commit/830c8a3f2b6d235d499c21c40499ed5d16543a16))
+* **release:** release at most once a day and skip CodeQL/License on release PRs ([#4190](https://github.com/MustardSeedNetworks/seed/issues/4190)) ([4bc2c8e](https://github.com/MustardSeedNetworks/seed/commit/4bc2c8e28c56bd3dcef375dbf7487e58c97d2c10))
+* remove Main Retry and override glob past the vulnerable range ([#4194](https://github.com/MustardSeedNetworks/seed/issues/4194)) ([7a68637](https://github.com/MustardSeedNetworks/seed/commit/7a68637da7faf04b2d97c7e4214bbef934f07616)), closes [#4192](https://github.com/MustardSeedNetworks/seed/issues/4192)
+
+
+### Miscellaneous
+
+* **deps:** lock file maintenance ([#4116](https://github.com/MustardSeedNetworks/seed/issues/4116)) ([b09e848](https://github.com/MustardSeedNetworks/seed/commit/b09e8480cc43b4be31abe5cbc44d8008dd8addd1))
+* **deps:** update crazy-max/ghaction-github-labeler action to v7 ([#4128](https://github.com/MustardSeedNetworks/seed/issues/4128)) ([e5f73c0](https://github.com/MustardSeedNetworks/seed/commit/e5f73c036eaf8602f64398aa40fd26d536552db4))
+* **deps:** update dependency @testing-library/jest-dom to v8 ([#3894](https://github.com/MustardSeedNetworks/seed/issues/3894)) ([5093874](https://github.com/MustardSeedNetworks/seed/commit/50938745c885354187553d623390d9780294effd))
+* **deps:** update Go modules and npm minors and patches ([#4206](https://github.com/MustardSeedNetworks/seed/issues/4206)) ([aef8dea](https://github.com/MustardSeedNetworks/seed/commit/aef8dea57e0eb36bd69fea0819d62d8b2b358439))
+* **deps:** update i18next to v27 and react-i18next to v18 ([#4204](https://github.com/MustardSeedNetworks/seed/issues/4204)) ([b768fe4](https://github.com/MustardSeedNetworks/seed/commit/b768fe46ed483ca49b6d947754e7c52c8b841696))
+
 ## [0.298.2](https://github.com/MustardSeedNetworks/seed/compare/v0.298.1...v0.298.2) (2026-12-15)
 
 
