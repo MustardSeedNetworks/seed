@@ -237,7 +237,7 @@ func TestScheduledUpdateWithNothingDueMakesNoRequest(t *testing.T) {
 			if n := requests.Load(); n != 0 {
 				t.Fatalf("the scheduled run made %d request(s) with nothing due", n)
 			}
-			// A request is taken whether or not it is honoured.
+			// A request that is not honoured is dropped.
 			if _, pending, err := update.PendingRequest(u.dir); err != nil || pending {
 				t.Fatalf("a request is still pending (%v)", err)
 			}
