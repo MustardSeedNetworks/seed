@@ -34,9 +34,9 @@ preamble:
       Operations with the `BearerAuth` requirement need the access token that
       `POST /api/v1/auth/login` returns, or a personal access token
       (`sd_pat_…`). The browser presents the session as the `seed_access`
-      cookie; API clients send `Authorization: Bearer`. `/__version` and
-      `/__capabilities` are deliberately unauthenticated deployment
-      introspection.
+      cookie; API clients send `Authorization: Bearer`. `/__version`,
+      `/__capabilities`, `/health/live` and `/health/ready` are deliberately
+      unauthenticated deployment introspection.
 
       ## CSRF protection
       Operations marked with the `CsrfToken` security scheme need a token from
@@ -89,6 +89,30 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/BuildVersionResponse'
+  GET /health/live:
+    summary: Liveness probe for load balancers and orchestrators
+    responses:
+      "200":
+        description: The process is up and serving.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LivenessResponse'
+  GET /health/ready:
+    summary: Readiness probe for load balancers and orchestrators
+    responses:
+      "200":
+        description: The database answers; the daemon can serve traffic.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadinessResponse'
+      "503":
+        description: A dependency check failed. The body names the check with a fixed reason, never the underlying error.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadinessResponse'
   GET /__capabilities:
     summary: Route-policy manifest of every registered route
     responses:

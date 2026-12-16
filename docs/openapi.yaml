@@ -5920,6 +5920,14 @@ components:
                 - packets
                 - bytes
             type: object
+        LivenessResponse:
+            additionalProperties: false
+            properties:
+                status:
+                    type: string
+            required:
+                - status
+            type: object
         LogEntry:
             additionalProperties: false
             properties:
@@ -7966,6 +7974,29 @@ components:
                 - success
                 - url
                 - connectTimeMs
+            type: object
+        ReadinessCheck:
+            additionalProperties: false
+            properties:
+                error:
+                    type: string
+                status:
+                    type: string
+            required:
+                - status
+            type: object
+        ReadinessResponse:
+            additionalProperties: false
+            properties:
+                checks:
+                    additionalProperties:
+                        $ref: '#/components/schemas/ReadinessCheck'
+                    type: object
+                status:
+                    type: string
+            required:
+                - status
+                - checks
             type: object
         Reading:
             additionalProperties: false
@@ -12446,9 +12477,9 @@ info:
         Operations with the `BearerAuth` requirement need the access token that
         `POST /api/v1/auth/login` returns, or a personal access token
         (`sd_pat_…`). The browser presents the session as the `seed_access`
-        cookie; API clients send `Authorization: Bearer`. `/__version` and
-        `/__capabilities` are deliberately unauthenticated deployment
-        introspection.
+        cookie; API clients send `Authorization: Bearer`. `/__version`,
+        `/__capabilities`, `/health/live` and `/health/ready` are deliberately
+        unauthenticated deployment introspection.
 
         ## CSRF protection
         Operations marked with the `CsrfToken` security scheme need a token from
@@ -23353,6 +23384,92 @@ paths:
               required: true
               schema:
                 type: string
+    /health/live:
+        get:
+            operationId: getHealthLive
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/LivenessResponse'
+                    description: The process is up and serving.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security: []
+            summary: Liveness probe for load balancers and orchestrators
+        head:
+            operationId: headHealthLive
+            responses:
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security: []
+    /health/ready:
+        get:
+            operationId: getHealthReady
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ReadinessResponse'
+                    description: The database answers; the daemon can serve traffic.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+                "503":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ReadinessResponse'
+                    description: A dependency check failed. The body names the check with a fixed reason, never the underlying error.
+            security: []
+            summary: Readiness probe for load balancers and orchestrators
+        head:
+            operationId: headHealthReady
+            responses:
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security: []
 security:
     - BearerAuth: []
 servers:

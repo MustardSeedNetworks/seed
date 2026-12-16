@@ -152,6 +152,54 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// LivenessResponse is GET /health/live: the process is up and serving.
+type LivenessResponse struct {
+	Status string `json:"status"` // always "ok"
+}
+
+// ReadinessCheck is the outcome of one dependency check in ReadinessResponse.
+type ReadinessCheck struct {
+	Status string `json:"status"` // "ok" or "error"
+	Error  string `json:"error,omitempty"`
+}
+
+// ReadinessResponse is GET /health/ready: whether the daemon can serve
+// traffic. Each check names a dependency and carries a fixed reason when it
+// fails, never the underlying error.
+type ReadinessResponse struct {
+	Status string                    `json:"status"` // "ready" or "not_ready"
+	Checks map[string]ReadinessCheck `json:"checks"`
+}
+
+// handleHealthLive is the unauthenticated liveness probe for load balancers
+// and orchestrators.
+func (s *Server) handleHealthLive(w http.ResponseWriter, r *http.Request) {
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, LivenessResponse{Status: "ok"})
+}
+
+// readinessTimeout bounds the database ping so a wedged store fails the probe
+// instead of hanging it.
+const readinessTimeout = 2 * time.Second
+
+// handleHealthReady is the unauthenticated readiness probe: 200 when the
+// database answers, 503 otherwise.
+func (s *Server) handleHealthReady(w http.ResponseWriter, r *http.Request) {
+	logger := logging.FromContext(r.Context())
+	check := ReadinessCheck{Status: "ok"}
+	if err := s.persist.Ping(r.Context(), readinessTimeout); err != nil {
+		logger.WarnContext(r.Context(), "readiness: database check failed", "error", err)
+		check = ReadinessCheck{Status: "error", Error: "database unavailable"}
+	}
+
+	resp := ReadinessResponse{Status: "ready", Checks: map[string]ReadinessCheck{"database": check}}
+	code := http.StatusOK
+	if check.Status != "ok" {
+		resp.Status = "not_ready"
+		code = http.StatusServiceUnavailable
+	}
+	apierr.WriteJSON(w, r, logger, code, resp)
+}
+
 // SystemHealthResponse is GET /telemetry/system/health: the host's resource
 // usage, the daemon's version and uptime, and which background services run.
 type SystemHealthResponse struct {
