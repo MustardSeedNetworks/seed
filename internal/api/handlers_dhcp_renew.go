@@ -89,6 +89,10 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.requireApprovedInterface(w, r, req.Interface, actionDHCPRenew) {
+		return
+	}
+
 	if err := s.renewLease(r.Context(), req.Interface); err != nil {
 		// An unsupported platform can also surface here when the managing
 		// client disappears between the check above and the attempt.

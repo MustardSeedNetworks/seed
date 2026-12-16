@@ -30,4 +30,5 @@ export interface InterfaceInfo {
   hasTDR?: boolean;
   hasDOM?: boolean;
   score?: number;
+  approved: boolean;
 }

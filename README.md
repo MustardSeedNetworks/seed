@@ -64,8 +64,10 @@ and security posture in real time. It runs on Linux, macOS (Apple silicon only) 
 
 See [HARDWARE.md](HARDWARE.md) for the full compatibility matrix.
 
-The Seed needs raw-socket access for ARP scanning and packet capture. On Linux
-either:
+The Seed needs raw-socket access for ARP scanning and packet capture. The
+packages set this up: the Linux service runs as the `seed` user with the
+capabilities it needs, and the macOS and Windows services run as root and
+SYSTEM. Only a binary you built yourself needs it, on Linux either:
 
 ```bash
 # run as root
@@ -220,6 +222,25 @@ To remove the certificate from the trust store:
 ```bash
 sudo seed install-ca --uninstall
 ```
+
+### Terminal steps that remain
+
+Everyday operation needs no terminal and no sudo: Seed restarts, changes host
+network settings, renews DHCP, approves host interfaces and trusts its
+certificate from the UI. These
+steps stay on the command line, each for a reason:
+
+| Step | Why it stays a command |
+| --- | --- |
+| `sudo setcap ...` or `sudo ./seed` | Only for a binary built from source; packages need no setup. |
+| `sudo installer`, `dpkg -i`, `rpm -i`, `install.ps1` | Installing software on the host is the host administrator's job, not Seed's. |
+| `sudo cat .../setup/setup-code` (first run) | The setup code proves you control the host. The wizard shows the exact command for your OS. |
+| The recovery trigger file | The same proof, for a lost admin password. The sign-in page shows the exact command. |
+| `seed install-ca --print-fingerprint` | Checking the certificate needs a channel the browser connection cannot fake, so it runs on the host. |
+| `sudo seed install-ca` and `--uninstall` | Adds or removes trust in the host's own store for curl and other command-line clients. Browsers use the download in the UI. |
+| `sudo seed interface approve NAME` | Only where the approval helper is off (`sudo systemctl enable --now seed-interface-approve.socket` turns it on); otherwise an administrator approves an interface in the UI. |
+| `seed setup --generate-password` | For headless installs with no browser. The wizard does the same. |
+| `make test-e2e-niac-*` | Developer test targets. |
 
 ### Operating a running install
 

@@ -233,6 +233,10 @@ func (s *Server) applyVLANOp(
 		return
 	}
 
+	if !s.requireApprovedInterface(w, r, iface, actionVLAN) {
+		return
+	}
+
 	if err := op.fn(iface, vlanID); err != nil {
 		if errors.Is(err, vlan.ErrUnsupported) {
 			writeErr(w, r, localErr(r, apierr.Precondition,

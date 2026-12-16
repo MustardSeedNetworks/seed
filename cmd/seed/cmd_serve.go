@@ -67,6 +67,7 @@ plain-HTTP listener, so clients must use the https:// scheme.`,
 		},
 	}
 	serveCmd.Flags().StringVar(&state.certDir, "cert-dir", "", certDirUsage)
+	serveCmd.Flags().StringVar(&state.interfacePolicyFile, "interface-policy-file", "", interfacePolicyFileUsage)
 	state.rootCmd.AddCommand(serveCmd)
 }
 
@@ -142,6 +143,7 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 		TrustedProxies: proxies,
 		Persistence:    persist,
 		Background:     components,
+		Interfaces:     state.interfaceStore(),
 	})
 	// Publish the port the listener settled on, so `seed license` and friends
 	// can name it when they refuse.

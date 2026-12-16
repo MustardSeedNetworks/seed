@@ -432,5 +432,35 @@
     "usePassword": "Your account has a Seed password: confirm with it.",
     "useSignOn": "Your account signs in through single sign-on and has no Seed password.",
     "useSignOnHint": "Confirm with your identity provider when Seed asks."
+  },
+  "interfaceApproval": {
+    "notApproved": "Seed may not {{action}} on {{interface}}: no administrator has approved that interface.",
+    "notApprovedHint": "An administrator approves it once: choose {{interface}} in the interface list and confirm with the password, or run `{{command}}` on this host. Then {{action}} again.",
+    "untrusted": "The interface approvals file {{path}} is not trusted, so no interface is approved.",
+    "untrustedHint": "Make the file and its directory owned by the administrator account and writable only by it (`sudo chown root {{path}} && sudo chmod 644 {{path}}`), then retry.",
+    "unreadable": "The interface approvals file {{path}} cannot be read, so no interface is approved.",
+    "unreadableHint": "Fix or remove the line the service log names: the file holds one interface name per line.",
+    "cannotRecord": "This Seed service cannot record interface approvals itself.",
+    "cannotRecordHint": "Run `{{command}}` on this host, then choose the interface again.",
+    "cannotRecordHelperHint": "Run `{{command}}` on this host, or turn the approval helper on with `{{helper}}`, then choose the interface again.",
+    "helperRefused": "The approval helper did not record the approval: {{reason}}.",
+    "helperRefusedHint": "Check its journal (`journalctl -u 'seed-interface-approve@*'`), or run `{{command}}`.",
+    "busy": "Another change to the interface approvals file is in progress.",
+    "busyHint": "Wait a few seconds, then choose the interface again.",
+    "recordFailed": "The interface approval could not be recorded.",
+    "action": {
+      "capture": "capture packets",
+      "discovery": "run an active discovery scan",
+      "dhcpLease": "run the DHCP test",
+      "dhcpRenew": "renew the DHCP lease",
+      "tftp": "start a TFTP session",
+      "vlan": "change VLAN sub-interfaces",
+      "autotest": "run AutoTest",
+      "multicast": "listen for multicast traffic",
+      "dscp": "run the DSCP check",
+      "rogueDHCP": "watch for rogue DHCP servers",
+      "mdns": "browse mDNS services",
+      "wifiCapture": "capture Wi-Fi frames"
+    }
   }
 }

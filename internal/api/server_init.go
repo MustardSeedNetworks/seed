@@ -233,6 +233,13 @@ func (s *Server) initSSEAndLogging() {
 		)
 	}
 
+	// Monitor-mode capture starts with the background components, so one on an
+	// interface no administrator approved is dropped here, with a WARN.
+	if s.background != nil && s.background.WiFiCapture != nil &&
+		!s.backgroundInterfaceApproved("wifi-capture", s.background.WiFiCapture.Interface(), actionWiFi) {
+		s.background.WiFiCapture = nil
+	}
+
 	// The cmd layer built the report scheduler before the server owned the
 	// licence manager and the device groups; give it the check the schedule
 	// routes use (#3050) and the group read a scoped schedule runs through.
@@ -286,6 +293,7 @@ func (s *Server) initDiscovery(cfg *config.Config) {
 	// discovery settings feed, never one of its own (seed#2831).
 	if s.deviceDisc != nil {
 		s.deviceDisc.SetSNMPCredentials(s.snmpCreds)
+		s.deviceDisc.SetScanGate(s.interfaceGate(actionDiscovery))
 	}
 	s.discoverySvc = enumerate.NewService(cfg, s.deviceDisc, sharedProfiler)
 	logging.GetLogger().Info("Discovery service initialized with shared profiler")

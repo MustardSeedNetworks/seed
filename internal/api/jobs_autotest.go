@@ -28,11 +28,14 @@ import (
 const autotestJobKind = "autotest"
 
 // newAutotestHandler returns the job Handler for the kind. iface names the
-// interface a run checks; stages are the checks bound to it; store keeps the
+// interface a run checks, and approved refuses it when no administrator
+// approved it; stages are the checks bound to it; store keeps the
 // finished run and finds the earlier run of the same label it re-tests. A run
 // that cannot be kept fails, rather than handing back a record id that does
 // not exist.
-func newAutotestHandler(iface func() string, stages []autotest.Stage, store autotest.Store) jobs.Handler {
+func newAutotestHandler(
+	iface func() string, approved func(string) error, stages []autotest.Stage, store autotest.Store,
+) jobs.Handler {
 	return func(ctx context.Context, params any, report func(float64)) (any, error) {
 		var req autotest.Spec
 		if raw, ok := params.(json.RawMessage); ok && len(raw) > 0 {
@@ -45,7 +48,11 @@ func newAutotestHandler(iface func() string, stages []autotest.Stage, store auto
 		if err := req.Validate(); err != nil {
 			return nil, fmt.Errorf("invalid autotest params: %w", err)
 		}
-		res := autotest.Run(ctx, iface(), req, stages, report)
+		name := iface()
+		if err := approved(name); err != nil {
+			return nil, err
+		}
+		res := autotest.Run(ctx, name, req, stages, report)
 		if res.Labelled() {
 			prev, err := store.LatestForLabel(ctx, res.JackLabel, res.AssetTag)
 			switch {
@@ -103,6 +110,7 @@ func (s *Server) autotestInternetTargets(ctx context.Context) ([]autotest.Target
 func (s *Server) registerAutotestKind() {
 	handler := newAutotestHandler(
 		func() string { return s.netManager().GetCurrentInterface() },
+		s.interfaceGate(actionAutotest),
 		s.autotestStages(),
 		s.autotestResults,
 	)

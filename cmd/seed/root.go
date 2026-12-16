@@ -19,8 +19,11 @@ type cliState struct {
 	cfgFile        string
 	trustedProxies string
 	certDir        string
-	rootCmd        *cobra.Command
-	completionCmd  *cobra.Command
+	// interfacePolicyFile is --interface-policy-file: an approvals file this
+	// daemon owns, for a daemon run by hand (D-SEED-128).
+	interfacePolicyFile string
+	rootCmd             *cobra.Command
+	completionCmd       *cobra.Command
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.
@@ -165,6 +168,7 @@ func initCommands(state *cliState) {
 	// The daemon's certificate directory. Local to the commands that serve:
 	// install-ca must keep finding the installed service's certificate.
 	state.rootCmd.Flags().StringVar(&state.certDir, "cert-dir", "", certDirUsage)
+	state.rootCmd.Flags().StringVar(&state.interfacePolicyFile, "interface-policy-file", "", interfacePolicyFileUsage)
 
 	// Add completion command
 	state.rootCmd.AddCommand(state.completionCmd)
@@ -174,6 +178,7 @@ func initCommands(state *cliState) {
 	initExportCmd(state)
 	initInstallCmd(state)
 	initInstallCACmd(state)
+	initInterfaceCmd(state)
 	initLicenseCmd(state)
 	initPlatformCmd(state)
 	initBackupCmd(state)

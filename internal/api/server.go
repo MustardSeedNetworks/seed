@@ -63,6 +63,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/ipam"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/lifecycle"
@@ -162,6 +163,9 @@ type Server struct {
 	setupCodes *setupcode.Manager // nil when its directory could not be prepared
 	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
 	stepUps    *stepup.Store      // outstanding password step-ups for host actions
+	// interfaces holds the host interfaces an administrator approved Seed to
+	// send or capture on (D-SEED-128); read on every check.
+	interfaces ifapproval.Store
 
 	// startedAt is when this run of the daemon began; /__version reports it so
 	// a client can tell the restarted daemon from the one it asked.
@@ -371,6 +375,10 @@ type Deps struct {
 	TrustedProxies ratelimit.TrustedProxies
 	Persistence    *app.Persistence
 	Background     *BackgroundComponents
+	// Interfaces is where the daemon reads and records interface approvals.
+	// Zero means ifapproval.Installed, the service's root-owned file; a daemon
+	// run with --interface-policy-file passes ifapproval.Own.
+	Interfaces ifapproval.Store
 }
 
 // ErrMissingDependency is returned by NewServer when a required Deps field is
@@ -403,8 +411,12 @@ func NewServer(d Deps) (*Server, error) {
 		background:    d.Background,
 		health:        system.NewCollector(),
 		engines:       engine.NewRegistry(nil),
+		interfaces:    d.Interfaces,
 
 		passkeyCeremonies: passkey.NewStore(),
+	}
+	if s.interfaces.Path() == "" {
+		s.interfaces = ifapproval.Installed()
 	}
 
 	// Initialize auth, WebAuthn, and rate-limiting services
