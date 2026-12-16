@@ -40,6 +40,18 @@
   "errors": {
     "loginFailed": "La configuración terminó, pero falló el inicio de sesión con la nueva contraseña."
   },
+  "interface": {
+    "title": "Apruebe la interfaz que usa Seed",
+    "subtitle": "Seed solo envía y captura en interfaces que un administrador aprobó",
+    "label": "Interfaz",
+    "help": "Seed empieza en esta interfaz. Aprobarla permite que el descubrimiento, las capturas y las pruebas se ejecuten en ella.",
+    "later": "Puede aprobar otras interfaces más tarde desde el menú de interfaces.",
+    "buttons": {
+      "approve": "Aprobar y continuar",
+      "approving": "Aprobando...",
+      "skip": "Omitir por ahora"
+    }
+  },
   "snmp": {
     "title": "Permita que el descubrimiento identifique lo que encuentra",
     "subtitle": "Opcional: una comunidad SNMP de lectura para los dispositivos de su red",

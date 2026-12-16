@@ -65,9 +65,14 @@ beforeEach(async () => {
     status: 200,
     json: async () => ({ providers: [] }),
   })) as unknown as typeof fetch);
-  // An answered EoX feed is not asked again (FirstRunEoxStep.test.tsx), so
-  // leaving the SNMP step here is what finishes setup.
-  vi.spyOn(api, 'get').mockResolvedValue({ choice: 'off' });
+  // An approved interface and an answered EoX feed are not asked about
+  // (FirstRunInterfaceStep.test.tsx, FirstRunEoxStep.test.tsx), so leaving
+  // the SNMP step here is what finishes setup.
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) =>
+    path === '/api/v1/interfaces'
+      ? { currentInterface: 'eth0', ethernet: [{ name: 'eth0', approved: true }], wifi: [] }
+      : { choice: 'off' },
+  );
 });
 
 afterEach(async () => {
