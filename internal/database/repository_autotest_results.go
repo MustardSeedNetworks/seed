@@ -28,11 +28,11 @@ func (r *AutotestResultsRepository) Insert(ctx context.Context, rep *autotest.Re
 	}
 	res, err := r.db.Exec(ctx, `
 		INSERT INTO autotest_results
-		  (id, interface, jack_label, asset_tag, verdict, started_at, duration_ms, stages)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		  (id, interface, jack_label, asset_tag, verdict, started_at, duration_ms, stages, previous_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO NOTHING`,
 		rep.ID, rep.Interface, rep.JackLabel, rep.AssetTag, string(rep.Verdict),
-		rep.StartedAt.UTC().Format(autotestTimeFormat), rep.DurationMs, string(stages))
+		rep.StartedAt.UTC().Format(autotestTimeFormat), rep.DurationMs, string(stages), rep.PreviousID)
 	if err != nil {
 		return fmt.Errorf("insert autotest result: %w", err)
 	}
@@ -49,7 +49,7 @@ func (r *AutotestResultsRepository) Insert(ctx context.Context, rep *autotest.Re
 	return nil
 }
 
-const autotestColumns = `id, interface, jack_label, asset_tag, verdict, started_at, duration_ms, stages`
+const autotestColumns = `id, interface, jack_label, asset_tag, verdict, started_at, duration_ms, stages, previous_id`
 
 // Get returns one record; a miss is autotest.ErrNotFound.
 func (r *AutotestResultsRepository) Get(ctx context.Context, id string) (*autotest.Report, error) {
@@ -86,6 +86,24 @@ func (r *AutotestResultsRepository) List(ctx context.Context) ([]autotest.Report
 	return out, nil
 }
 
+// LatestForLabel returns the newest record of a jack label and asset tag; a
+// miss is autotest.ErrNotFound.
+func (r *AutotestResultsRepository) LatestForLabel(
+	ctx context.Context, jackLabel, assetTag string,
+) (*autotest.Report, error) {
+	rep, err := scanAutotestResult(r.db.QueryRow(ctx,
+		`SELECT `+autotestColumns+` FROM autotest_results
+		 WHERE jack_label = ? AND asset_tag = ?
+		 ORDER BY started_at DESC, id LIMIT 1`, jackLabel, assetTag))
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, autotest.ErrNotFound
+	case err != nil:
+		return nil, fmt.Errorf("latest autotest result for label: %w", err)
+	}
+	return rep, nil
+}
+
 func scanAutotestResult(row interface{ Scan(dest ...any) error }) (*autotest.Report, error) {
 	var (
 		rep              autotest.Report
@@ -93,7 +111,7 @@ func scanAutotestResult(row interface{ Scan(dest ...any) error }) (*autotest.Rep
 		stages           string
 	)
 	if err := row.Scan(&rep.ID, &rep.Interface, &rep.JackLabel, &rep.AssetTag, &verdict,
-		&started, &rep.DurationMs, &stages); err != nil {
+		&started, &rep.DurationMs, &stages, &rep.PreviousID); err != nil {
 		return nil, err
 	}
 	rep.Verdict = autotest.Outcome(verdict)

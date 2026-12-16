@@ -51,3 +51,11 @@ func (a autotestStore) List(ctx context.Context) ([]autotest.Report, error) {
 	}
 	return repo.List(ctx)
 }
+
+func (a autotestStore) LatestForLabel(ctx context.Context, jackLabel, assetTag string) (*autotest.Report, error) {
+	repo, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return repo.LatestForLabel(ctx, jackLabel, assetTag)
+}

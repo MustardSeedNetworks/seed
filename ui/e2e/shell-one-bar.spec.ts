@@ -44,6 +44,7 @@ const ROUTES = [
   '/ipam',
   '/lifecycle',
   '/ip-sla',
+  '/autotest',
   '/topology',
   '/interfaces',
   '/device-configs',

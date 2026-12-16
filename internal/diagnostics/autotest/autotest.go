@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -22,12 +23,16 @@ import (
 // Outcome grades one stage, and the run as a whole.
 type Outcome string
 
-// Stage outcomes. Skipped means the stage could not give an answer here (no
-// TDR support, nothing to compare against); it never fails the run.
+// Stage outcomes. Skipped means the stage had nothing to answer here (no TDR
+// support, nothing to compare against); it never grades the run. Unknown means
+// the check itself errored or ran out of time, so the port was not judged:
+// reading that as fail would blame a working port, and as pass would clear a
+// broken one.
 const (
 	OutcomePass    Outcome = "pass"
 	OutcomeWarn    Outcome = "warn"
 	OutcomeFail    Outcome = "fail"
+	OutcomeUnknown Outcome = "unknown"
 	OutcomeSkipped Outcome = "skipped"
 )
 
@@ -72,6 +77,7 @@ const (
 	ReasonPartial         Reason = "partial"
 	ReasonNoTargets       Reason = "noTargets"
 	ReasonCancelled       Reason = "cancelled"
+	ReasonTimeout         Reason = "timeout"
 	ReasonError           Reason = "error"
 )
 
@@ -122,8 +128,8 @@ type Reading struct {
 // StageReport is one stage's answer.
 type StageReport struct {
 	Stage   StageName `json:"stage"   jsonschema:"enum=link,enum=cable,enum=dhcp,enum=dns,enum=gateway,enum=vlan,enum=internet"`
-	Outcome Outcome   `json:"outcome" jsonschema:"enum=pass,enum=warn,enum=fail,enum=skipped"`
-	Reason  Reason    `json:"reason"  jsonschema:"enum=ok,enum=noCarrier,enum=halfDuplex,enum=linkUp,enum=unsupported,enum=cableFault,enum=incompleteLease,enum=noAddress,enum=leaseExpired,enum=noLeaseFound,enum=slow,enum=noResolvers,enum=noAnswer,enum=lossy,enum=noGateway,enum=unreachable,enum=notAdvertised,enum=vlanMismatch,enum=partial,enum=noTargets,enum=cancelled,enum=error"`
+	Outcome Outcome   `json:"outcome" jsonschema:"enum=pass,enum=warn,enum=fail,enum=unknown,enum=skipped"`
+	Reason  Reason    `json:"reason"  jsonschema:"enum=ok,enum=noCarrier,enum=halfDuplex,enum=linkUp,enum=unsupported,enum=cableFault,enum=incompleteLease,enum=noAddress,enum=leaseExpired,enum=noLeaseFound,enum=slow,enum=noResolvers,enum=noAnswer,enum=lossy,enum=noGateway,enum=unreachable,enum=notAdvertised,enum=vlanMismatch,enum=partial,enum=noTargets,enum=cancelled,enum=timeout,enum=error"`
 	// Message is the underlying check's own error text, when it gave one.
 	Message    string    `json:"message,omitempty"`
 	Readings   []Reading `json:"readings,omitempty"`
@@ -137,8 +143,13 @@ type Report struct {
 	Interface string `json:"interface"`
 	JackLabel string `json:"jackLabel,omitempty"`
 	AssetTag  string `json:"assetTag,omitempty"`
-	// Verdict is fail when any stage failed, warn when any warned, else pass.
-	Verdict    Outcome       `json:"verdict"    jsonschema:"enum=pass,enum=warn,enum=fail"`
+	// Verdict is the worst stage outcome, fail > warn > unknown > pass. A run
+	// in which no stage answered is unknown.
+	Verdict Outcome `json:"verdict" jsonschema:"enum=pass,enum=warn,enum=fail,enum=unknown"`
+	// PreviousID names the run this one re-tests: the newest earlier record
+	// of the same jack label and asset tag when the run was made. It is set
+	// only on a labelled run, and the exports compare each stage with it.
+	PreviousID string        `json:"previousId,omitempty" jsonschema:"format=uuid"`
 	StartedAt  time.Time     `json:"startedAt"`
 	DurationMs int64         `json:"durationMs"`
 	Stages     []StageReport `json:"stages"`
@@ -155,6 +166,17 @@ type Stage struct {
 // reported after each stage. Once ctx is cancelled the remaining stages are
 // recorded as skipped rather than run.
 func Run(ctx context.Context, iface string, req Spec, stages []Stage, report func(float64)) *Report {
+	return run(ctx, iface, req, stages, report, stageTimeout)
+}
+
+func run(
+	ctx context.Context,
+	iface string,
+	req Spec,
+	stages []Stage,
+	report func(float64),
+	timeout time.Duration,
+) *Report {
 	start := time.Now()
 	res := &Report{
 		ID:        uuid.NewString(),
@@ -165,7 +187,7 @@ func Run(ctx context.Context, iface string, req Spec, stages []Stage, report fun
 		Stages:    make([]StageReport, 0, len(stages)),
 	}
 	for i, st := range stages {
-		res.Stages = append(res.Stages, runStage(ctx, iface, req, st))
+		res.Stages = append(res.Stages, runStage(ctx, iface, req, st, timeout))
 		report(float64(i+1) / float64(len(stages)))
 	}
 	res.DurationMs = time.Since(start).Milliseconds()
@@ -173,29 +195,33 @@ func Run(ctx context.Context, iface string, req Spec, stages []Stage, report fun
 	return res
 }
 
-func runStage(ctx context.Context, iface string, req Spec, st Stage) StageReport {
+func runStage(ctx context.Context, iface string, req Spec, st Stage, timeout time.Duration) StageReport {
 	if ctx.Err() != nil {
 		return StageReport{Stage: st.Name, Outcome: OutcomeSkipped, Reason: ReasonCancelled}
 	}
-	stageCtx, cancel := context.WithTimeout(ctx, stageTimeout)
+	stageCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	start := time.Now()
 	r := st.Run(stageCtx, iface, req)
+	// A stage that ran out its own time never answered, whatever it made of
+	// the error; a cancelled run is the caller's doing, not the stage's.
+	if errors.Is(stageCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil &&
+		r.Outcome != OutcomePass && r.Outcome != OutcomeSkipped {
+		r.Outcome, r.Reason = OutcomeUnknown, ReasonTimeout
+	}
 	r.Stage = st.Name
 	r.DurationMs = time.Since(start).Milliseconds()
 	return r
 }
 
+// verdict grades the run by its worst stage, fail > warn > unknown > pass.
+// Skipped stages do not grade it; a run in which every stage was skipped
+// answered nothing and is unknown.
 func verdict(stages []StageReport) Outcome {
-	v := OutcomePass
-	for _, s := range stages {
-		switch s.Outcome {
-		case OutcomeFail:
-			return OutcomeFail
-		case OutcomeWarn:
-			v = OutcomeWarn
-		case OutcomePass, OutcomeSkipped:
+	for _, o := range []Outcome{OutcomeFail, OutcomeWarn, OutcomeUnknown, OutcomePass} {
+		if slices.ContainsFunc(stages, func(s StageReport) bool { return s.Outcome == o }) {
+			return o
 		}
 	}
-	return v
+	return OutcomeUnknown
 }

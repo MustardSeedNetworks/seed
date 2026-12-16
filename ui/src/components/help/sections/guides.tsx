@@ -9,12 +9,71 @@
  * @copyright 2026 Mustard Seed Networks. All rights reserved.
  */
 
-import { AlertTriangle, Lightbulb } from '../../ui/Icons';
+import { AlertTriangle, CheckCircle, Lightbulb } from '../../ui/Icons';
 import type { HelpSection } from '../helpModel';
 
 const ICON = 'w-4 h-4';
 
 export const guidesSections: HelpSection[] = [
+  {
+    id: 'autotest',
+    titleKey: 'sections.autotest',
+    icon: <CheckCircle className={ICON} />,
+    keywords: [
+      'autotest',
+      'verdict',
+      'unknown',
+      're-test',
+      'retest',
+      'jack',
+      'asset tag',
+      'one button',
+    ],
+    blocks: [
+      {
+        kind: 'paragraph',
+        text: 'content.autotest.description',
+      },
+      {
+        kind: 'terms',
+        heading: 'content.common.terms',
+        items: [
+          {
+            term: 'content.autotest.terms.pass.term',
+            description: 'content.autotest.terms.pass.description',
+          },
+          {
+            term: 'content.autotest.terms.warn.term',
+            description: 'content.autotest.terms.warn.description',
+          },
+          {
+            term: 'content.autotest.terms.fail.term',
+            description: 'content.autotest.terms.fail.description',
+          },
+          {
+            term: 'content.autotest.terms.unknown.term',
+            description: 'content.autotest.terms.unknown.description',
+          },
+          {
+            term: 'content.autotest.terms.skipped.term',
+            description: 'content.autotest.terms.skipped.description',
+          },
+          {
+            term: 'content.autotest.terms.labels.term',
+            description: 'content.autotest.terms.labels.description',
+          },
+          {
+            term: 'content.autotest.terms.retest.term',
+            description: 'content.autotest.terms.retest.description',
+          },
+          {
+            term: 'content.autotest.terms.records.term',
+            description: 'content.autotest.terms.records.description',
+          },
+        ],
+      },
+    ],
+  },
   {
     id: 'troubleshooting',
     titleKey: 'sections.troubleshooting',

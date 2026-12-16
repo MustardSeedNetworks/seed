@@ -27,7 +27,7 @@ func LinkStage(read LinkReader) Stage {
 	return Stage{Name: StageLink, Run: func(_ context.Context, iface string, _ Spec) StageReport {
 		st, err := read(iface)
 		if err != nil {
-			return StageReport{Outcome: OutcomeFail, Reason: ReasonError, Message: err.Error()}
+			return StageReport{Outcome: OutcomeUnknown, Reason: ReasonError, Message: err.Error()}
 		}
 		if !st.Carrier {
 			return StageReport{Outcome: OutcomeFail, Reason: ReasonNoCarrier}
@@ -94,7 +94,7 @@ func DHCPStage(read LinkReader, lease LeaseReader) Stage {
 			return StageReport{Outcome: OutcomeFail, Reason: ReasonNoAddress, Message: err.Error()}
 		}
 		if err != nil {
-			return StageReport{Outcome: OutcomeFail, Reason: ReasonError, Message: err.Error()}
+			return StageReport{Outcome: OutcomeUnknown, Reason: ReasonError, Message: err.Error()}
 		}
 		r := StageReport{Outcome: OutcomePass, Reason: ReasonOK, Readings: compact([]Reading{
 			{Label: "server", Value: l.ServerIP},
@@ -233,7 +233,7 @@ func InternetStage(targets func(ctx context.Context) ([]Target, error), ping Pin
 	return Stage{Name: StageInternet, Run: func(ctx context.Context, iface string, _ Spec) StageReport {
 		ts, err := targets(ctx)
 		if err != nil {
-			return StageReport{Outcome: OutcomeFail, Reason: ReasonError, Message: err.Error()}
+			return StageReport{Outcome: OutcomeUnknown, Reason: ReasonError, Message: err.Error()}
 		}
 		if len(ts) == 0 {
 			return StageReport{Outcome: OutcomeSkipped, Reason: ReasonNoTargets}

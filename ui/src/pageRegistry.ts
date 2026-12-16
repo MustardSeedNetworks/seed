@@ -16,6 +16,7 @@ import {
   BarChart3,
   Bell,
   CalendarClock,
+  ClipboardCheck,
   EthernetPort,
   FileDiff,
   Grid3X3,
@@ -71,6 +72,9 @@ const DeviceConfigsPage = lazy(() =>
   import('./pages/DeviceConfigsPage').then((m) => ({ default: m.DeviceConfigsPage })),
 );
 const FlowsPage = lazy(() => import('./pages/FlowsPage').then((m) => ({ default: m.FlowsPage })));
+const AutotestPage = lazy(() =>
+  import('./pages/AutotestPage').then((m) => ({ default: m.AutotestPage })),
+);
 const AlertsPage = lazy(() =>
   import('./pages/AlertsPage').then((m) => ({ default: m.AlertsPage })),
 );
@@ -123,6 +127,7 @@ type PageI18nKey =
   | 'ipam'
   | 'lifecycle'
   | 'ipSla'
+  | 'autotest'
   | 'topology'
   | 'interfaces'
   | 'deviceConfigs'
@@ -189,6 +194,15 @@ const staticPages: PageDef[] = [
     iconColorClass: 'text-module-telemetry',
     component: NetworkPage,
     help: 'network',
+  },
+  {
+    path: '/autotest',
+    group: 'tests',
+    i18nKey: 'autotest',
+    icon: ClipboardCheck,
+    iconColorClass: 'text-module-telemetry',
+    component: AutotestPage,
+    help: 'autotest',
   },
   {
     path: '/path',
