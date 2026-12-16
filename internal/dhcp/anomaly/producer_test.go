@@ -1,0 +1,181 @@
+package dhcpanomaly_test
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/MustardSeedNetworks/seed/internal/anomaly"
+	"github.com/MustardSeedNetworks/seed/internal/dhcp"
+	dhcpanomaly "github.com/MustardSeedNetworks/seed/internal/dhcp/anomaly"
+)
+
+// platform is the shared engine as the producer sees it: a store that keeps
+// what it is given and an alert sink that counts what it is told.
+type platform struct {
+	mu       sync.Mutex
+	active   map[string]anomaly.Record
+	raised   []string
+	resolved []string
+}
+
+func (p *platform) Upsert(_ context.Context, recs []anomaly.Record) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, r := range recs {
+		p.active[r.ID] = r
+	}
+	return nil
+}
+
+func (p *platform) MarkResolved(_ context.Context, ids []string, _ time.Time) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, id := range ids {
+		delete(p.active, id)
+	}
+	return nil
+}
+
+func (*platform) LoadActive(context.Context) ([]anomaly.Record, error) { return nil, nil }
+
+func (p *platform) Raise(_ context.Context, _ anomaly.Def, rec anomaly.Record) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.raised = append(p.raised, rec.ID)
+	return nil
+}
+
+func (*platform) Escalate(context.Context, anomaly.Def, anomaly.Record) error { return nil }
+
+func (p *platform) Resolve(_ context.Context, ids []string, _ time.Time) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resolved = append(p.resolved, ids...)
+	return nil
+}
+
+func rogue(ip string, offers int, corroborated bool) dhcp.RogueServer {
+	seen := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	return dhcp.RogueServer{
+		IP: ip, MAC: "02:00:00:00:00:09", FirstSeen: seen, LastSeen: seen,
+		OfferCount: offers, Corroborated: corroborated,
+	}
+}
+
+func TestProducerKeepsOneAnomalyPerInterface(t *testing.T) {
+	t.Parallel()
+	eth0 := anomaly.RecordID(dhcpanomaly.DefRogueServer, anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: "eth0"})
+	first, second := rogue("10.0.0.9", 1, false), rogue("10.0.0.7", 3, true)
+	var flood []dhcp.RogueServer
+	for i := range dhcpanomaly.MaxListedServers + 4 {
+		flood = append(flood, rogue(fmt.Sprintf("10.0.1.%d", i+1), 1, false))
+	}
+	floodListed := make([]string, 0, dhcpanomaly.MaxListedServers)
+	for _, s := range flood[:dhcpanomaly.MaxListedServers] {
+		floodListed = append(floodListed, s.IP)
+	}
+	tests := []struct {
+		name     string
+		events   func(p *dhcpanomaly.Producer, iface *string)
+		servers  string
+		total    string
+		finding  string
+		raised   []string
+		resolved []string
+	}{
+		{
+			name:    "the first rogue opens the anomaly and raises one alert",
+			events:  func(p *dhcpanomaly.Producer, _ *string) { p.OnRogueDetected(first) },
+			servers: "10.0.0.9", total: "1",
+			finding: "A DHCP server not on the known list offered addresses on eth0: 10.0.0.9 (MAC 02:00:00:00:00:09).",
+			raised:  []string{eth0},
+		},
+		{
+			name: "a second rogue joins the evidence, most credible first, without a second alert",
+			events: func(p *dhcpanomaly.Producer, _ *string) {
+				p.OnRogueDetected(first)
+				p.OnRogueDetected(second)
+			},
+			servers: "10.0.0.7,10.0.0.9", total: "2",
+			finding: "2 DHCP servers not on the known list offered addresses on eth0",
+			raised:  []string{eth0},
+		},
+		{
+			name: "one of two stopping keeps the anomaly open",
+			events: func(p *dhcpanomaly.Producer, _ *string) {
+				p.OnRogueDetected(first)
+				p.OnRogueDetected(second)
+				p.OnRogueResolved(second)
+			},
+			servers: "10.0.0.9", total: "1",
+			finding: "offered addresses on eth0: 10.0.0.9",
+			raised:  []string{eth0},
+		},
+		{
+			name: "the last one stopping resolves it on the interface it was raised for",
+			events: func(p *dhcpanomaly.Producer, iface *string) {
+				p.OnRogueDetected(first)
+				*iface = "eth1"
+				p.OnRogueResolved(first)
+			},
+			raised:   []string{eth0},
+			resolved: []string{eth0},
+		},
+		{
+			name:   "a server never reported is ignored",
+			events: func(p *dhcpanomaly.Producer, _ *string) { p.OnRogueResolved(first) },
+		},
+		{
+			name: "a flood of identifiers rewrites one anomaly with a bounded list",
+			events: func(p *dhcpanomaly.Producer, _ *string) {
+				for _, s := range flood {
+					p.OnRogueDetected(s)
+				}
+			},
+			servers: strings.Join(floodListed, ","), total: "20",
+			finding: "and 4 more.",
+			raised:  []string{eth0},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := &platform{active: map[string]anomaly.Record{}}
+			cat, err := anomaly.NewCatalog(dhcpanomaly.Defs()...)
+			require.NoError(t, err)
+			coord := anomaly.NewCoordinator(anomaly.NewEngine(cat), p)
+			coord.SetAlertSink(p)
+			iface := "eth0"
+			producer, err := dhcpanomaly.New(coord, func() string { return iface }, nil)
+			require.NoError(t, err)
+
+			tt.events(producer, &iface)
+
+			require.Equal(t, tt.raised, p.raised)
+			require.Equal(t, tt.resolved, p.resolved)
+			if tt.servers == "" {
+				require.Empty(t, p.active)
+				return
+			}
+			require.Len(t, p.active, 1)
+			rec := p.active[eth0]
+			require.Equal(t, anomaly.SourceWired, rec.Source)
+			require.Equal(t, "eth0", rec.Anomaly.Evidence[anomaly.EvidenceTarget])
+			require.Equal(t, tt.servers, rec.Anomaly.Evidence[dhcpanomaly.EvidenceServers])
+			require.Equal(t, tt.total, rec.Anomaly.Evidence[dhcpanomaly.EvidenceTotal])
+			require.Contains(t, rec.Anomaly.Evidence[anomaly.EvidenceFinding], tt.finding)
+		})
+	}
+}
+
+func TestNewRejectsNilCoordinator(t *testing.T) {
+	t.Parallel()
+	_, err := dhcpanomaly.New(nil, func() string { return "eth0" }, nil)
+	require.Error(t, err)
+}

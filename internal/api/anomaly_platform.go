@@ -9,6 +9,8 @@ import (
 	"context"
 
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
+	dhcpanomaly "github.com/MustardSeedNetworks/seed/internal/dhcp/anomaly"
+	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	snmpanomaly "github.com/MustardSeedNetworks/seed/internal/polling/snmp/anomaly"
 	probeanomaly "github.com/MustardSeedNetworks/seed/internal/probe/anomaly"
@@ -37,7 +39,9 @@ func anomalyDefs() []anomaly.Def {
 	var defs []anomaly.Def
 	defs = append(defs, wifianomaly.Defs()...)
 	defs = append(defs, probeanomaly.Defs()...)
-	return append(defs, snmpanomaly.Defs()...)
+	defs = append(defs, snmpanomaly.Defs()...)
+	defs = append(defs, discoveryanomaly.Defs()...)
+	return append(defs, dhcpanomaly.Defs()...)
 }
 
 func (s *Server) initAnomalyPlatform(store anomaly.Store) {

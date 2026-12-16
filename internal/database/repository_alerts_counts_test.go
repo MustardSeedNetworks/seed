@@ -18,7 +18,7 @@ func TestOpenAlertCounts(t *testing.T) {
 
 	mk := func(sev string) *alerts.Alert {
 		a := &alerts.Alert{
-			Type: alerts.TypeSecurity, Severity: sev, Rule: alerts.RuleDHCPRogueServer,
+			Type: alerts.TypeSecurity, Severity: sev, Rule: alerts.RuleDHCPScopeExhaustion,
 			Source: "eth0", Title: "t", Message: "m", Metadata: "{}",
 		}
 		if err := repo.Create(ctx, a); err != nil {

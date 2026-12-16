@@ -155,8 +155,8 @@ func (s *Server) afterSweep(sweepCtx context.Context, discovered []*discovery.Di
 	s.detectProblems(ctx, discovered)
 }
 
-// detectProblems runs problem detection over the sweep, which is what raises
-// and resolves ip.duplicate alerts between operator-requested scans.
+// detectProblems runs problem detection over the sweep, which is what opens
+// and resolves duplicate-IP anomalies between operator-requested scans.
 func (s *Server) detectProblems(ctx context.Context, discovered []*discovery.DiscoveredDevice) {
 	if s.problemDet == nil {
 		return

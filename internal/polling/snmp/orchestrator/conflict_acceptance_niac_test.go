@@ -19,14 +19,14 @@ import (
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 
-	"github.com/MustardSeedNetworks/seed/internal/alerts"
-	"github.com/MustardSeedNetworks/seed/internal/alerts/condition"
+	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/capture"
 	"github.com/MustardSeedNetworks/seed/internal/capture/pcap"
-	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
+	dhcpanomaly "github.com/MustardSeedNetworks/seed/internal/dhcp/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 )
 
@@ -46,9 +46,10 @@ const discoverEvery = 3 * time.Second
 
 // TestNIACDuplicateIP is seed's consumer check for NIAC's duplicate_ip fault.
 // It drives seed's discovery sweep, with its ARP conflict probe, and the
-// problem detector as seed runs them after every sweep: one ip.duplicate
-// alert naming the owner and the claimer while the fault is active, resolved
-// once it clears, and nothing else. scripts/snmp-acceptance-niac.sh starts
+// problem detector as seed runs them after every sweep: one duplicate-IP
+// anomaly while the fault is active, and one alert for it through the anomaly
+// alert bridge naming the owner and the claimer, both resolved once it
+// clears, and nothing else. scripts/snmp-acceptance-niac.sh starts
 // the scenario and runs this as root with SEED_NIAC_DUPLICATE_TARGETS,
 // SEED_NIAC_DUPLICATE_AT and SEED_NIAC_DUPLICATE_CLEAR_AT set.
 func TestNIACDuplicateIP(t *testing.T) {
@@ -60,31 +61,38 @@ func TestNIACDuplicateIP(t *testing.T) {
 	}
 	due := unixTimes(t, "SEED_NIAC_DUPLICATE_AT", "SEED_NIAC_DUPLICATE_CLEAR_AT")
 	db := dbtest.Open(t)
-	store := db.Alerts()
+	coord := anomalyPlatform(t, db, discoveryanomaly.Defs())
+	duplicates, err := discoveryanomaly.New(coord, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	problems := discovery.NewProblemDetector()
-	problems.AddListener(condition.NewIPDuplicateAlerts(condition.NewTracker(alerts.RuleIPDuplicate, store, store)))
+	problems.AddListener(duplicates)
 	sweeper := enumerate.NewDeviceDiscovery(targets.Interface, enumerate.WithCapture(pcap.New()))
 	sweeper.SetNameResolution(false)
 	problems.SetConflictSource(sweeper.IPConflicts)
-	leg := &duplicateLeg{t: t, db: db, targets: targets, sweeper: sweeper, problems: problems}
-	duplicate := expectedCondition{Rule: alerts.RuleIPDuplicate, Source: targets.Address}
+	leg := &duplicateLeg{t: t, targets: targets, sweeper: sweeper, problems: problems}
+	duplicate := expectedCondition{Rule: discoveryanomaly.DefDuplicateIP, Source: targets.Address}
 	cleared := duplicate
 	cleared.Resolved = true
+	open := expectedAnomaly{
+		DefKey:  discoveryanomaly.DefDuplicateIP,
+		Subject: anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: targets.Address},
+	}
 
 	leg.sweep("baseline")
-	findings := conditionFindings("baseline", storedAlerts(t, db, "baseline"), nil)
+	findings := checkConflicts(t, db, "baseline", nil, nil)
 
 	awaitPast(t, due[0], due[0].Add(faultGrace), "baseline")
 	leg.sweep("duplicate")
 	leg.sweep("duplicate again")
-	stored := storedAlerts(t, db, "duplicate")
-	findings = append(findings, conditionFindings("duplicate", stored, []expectedCondition{duplicate})...)
-	findings = append(findings, duplicateEvidenceFindings("duplicate", stored, targets)...)
+	findings = append(findings, checkConflicts(t, db, "duplicate",
+		[]expectedAnomaly{open}, []expectedCondition{duplicate})...)
+	findings = append(findings, duplicateEvidenceFindings("duplicate", storedAlerts(t, db, "duplicate"), targets)...)
 
 	awaitPast(t, due[1], due[1].Add(faultGrace), "duplicate again")
 	leg.sweep("duplicate cleared")
-	findings = append(findings, conditionFindings("duplicate cleared", storedAlerts(t, db, "duplicate cleared"),
-		[]expectedCondition{cleared})...)
+	findings = append(findings, checkConflicts(t, db, "duplicate cleared", nil, []expectedCondition{cleared})...)
 
 	for _, finding := range findings {
 		t.Errorf("duplicate IP: %s", finding)
@@ -96,7 +104,8 @@ func TestNIACDuplicateIP(t *testing.T) {
 // TestNIACRogueDHCP is seed's consumer check for a rogue DHCP server: a
 // server missing from seed's known list starts offering, then stops. It
 // drives seed's rogue DHCP detector on the offers to a DHCP client the leg
-// runs: one dhcp.rogue_server alert while the rogue offers, resolved once it
+// runs: one rogue DHCP anomaly on the interface while the rogue offers, and
+// one alert for it through the anomaly alert bridge, both resolved once it
 // has been quiet for the detector's window, nothing for the authorized
 // server, and nothing else. scripts/snmp-acceptance-niac.sh starts the
 // scenario and runs this as root with SEED_NIAC_ROGUE_TARGETS,
@@ -114,14 +123,17 @@ func TestNIACRogueDHCP(t *testing.T) {
 	}
 	due := unixTimes(t, "SEED_NIAC_ROGUE_AT", "SEED_NIAC_ROGUE_CLEAR_AT")
 	db := dbtest.Open(t)
-	store := db.Alerts()
+	coord := anomalyPlatform(t, db, dhcpanomaly.Defs())
+	rogues, err := dhcpanomaly.New(coord, func() string { return targets.Interface }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	opener := pcap.New()
 	quiet := time.Duration(targets.QuietSeconds) * time.Second
 	rogue := dhcp.NewRogueDetector(&dhcp.RogueDetectorConfig{
 		Interface: targets.Interface, KnownServers: []string{targets.Authorized}, AlertOnDetection: true,
 	}, dhcp.WithCapture(opener), dhcp.WithQuietWindow(quiet))
-	rogue.SetListener(condition.NewRogueDHCPAlerts(condition.NewTracker(alerts.RuleDHCPRogueServer, store, store),
-		func() string { return targets.Interface }))
+	rogue.SetListener(rogues)
 	if err = rogue.Start(); err != nil {
 		t.Fatalf("start the rogue DHCP detector: %v", err)
 	}
@@ -129,29 +141,32 @@ func TestNIACRogueDHCP(t *testing.T) {
 	clientCtx, stopClient := context.WithCancel(t.Context())
 	t.Cleanup(stopClient)
 	go askForAddresses(clientCtx, t, opener, targets.Interface, poller)
-	offering := expectedCondition{Rule: alerts.RuleDHCPRogueServer, Source: targets.Interface}
+	offering := expectedCondition{Rule: dhcpanomaly.DefRogueServer, Source: targets.Interface}
 	stopped := offering
 	stopped.Resolved = true
+	open := expectedAnomaly{
+		DefKey:  dhcpanomaly.DefRogueServer,
+		Subject: anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: targets.Interface},
+	}
 
 	time.Sleep(2 * discoverEvery)
 	requireOffer(t, rogue, targets.Authorized, "baseline")
-	findings := conditionFindings("baseline", storedAlerts(t, db, "baseline"), nil)
+	findings := checkConflicts(t, db, "baseline", nil, nil)
 
 	awaitPast(t, due[0], due[0].Add(2*discoverEvery+faultGrace), "baseline")
-	stored := storedAlerts(t, db, "rogue offering")
-	findings = append(findings, conditionFindings("rogue offering", stored, []expectedCondition{offering})...)
-	findings = append(findings, rogueEvidenceFindings("rogue offering", stored, targets.Interface,
-		[]string{targets.Rogue})...)
+	findings = append(findings, checkConflicts(t, db, "rogue offering",
+		[]expectedAnomaly{open}, []expectedCondition{offering})...)
+	findings = append(findings, rogueEvidenceFindings("rogue offering", storedAlerts(t, db, "rogue offering"),
+		targets.Interface, []string{targets.Rogue})...)
 	time.Sleep(2 * discoverEvery)
-	findings = append(findings, conditionFindings("rogue offering again",
-		storedAlerts(t, db, "rogue offering again"), []expectedCondition{offering})...)
+	findings = append(findings, checkConflicts(t, db, "rogue offering again",
+		[]expectedAnomaly{open}, []expectedCondition{offering})...)
 
 	// The quiet window runs from the rogue's last offer, and the detector
 	// checks it twice a window.
 	awaitPast(t, due[1], due[1].Add(quiet+quiet/2+faultGrace), "rogue offering again")
 	requireOffer(t, rogue, targets.Authorized, "rogue stopped")
-	findings = append(findings, conditionFindings("rogue stopped", storedAlerts(t, db, "rogue stopped"),
-		[]expectedCondition{stopped})...)
+	findings = append(findings, checkConflicts(t, db, "rogue stopped", nil, []expectedCondition{stopped})...)
 
 	for _, finding := range findings {
 		t.Errorf("rogue DHCP: %s", finding)
@@ -191,7 +206,6 @@ func unixTimes(t *testing.T, names ...string) []time.Time {
 // duplicateLeg sweeps the duplicate-IP scenario's network.
 type duplicateLeg struct {
 	t        *testing.T
-	db       *database.DB
 	targets  duplicateTargets
 	sweeper  *enumerate.DeviceDiscovery
 	problems *discovery.ProblemDetector
@@ -242,23 +256,6 @@ func requireOffer(t *testing.T, rogue *dhcp.RogueDetector, server, phase string)
 	}
 	t.Fatalf("%s: %s made no offer in the last %s; the rogue checks would assert nothing",
 		phase, server, 3*discoverEvery)
-}
-
-// storedAlerts lists every alert seed has stored, logging each.
-func storedAlerts(t *testing.T, db *database.DB, phase string) []*alerts.Alert {
-	t.Helper()
-	all, err := db.Alerts().List(t.Context(), alerts.ListOptions{})
-	if err != nil {
-		t.Fatalf("list alerts: %v", err)
-	}
-	for _, alert := range all {
-		state := "open"
-		if alert.Resolved {
-			state = "resolved"
-		}
-		t.Logf("%s alerts: %s on %s %s: %s", phase, alert.Rule, alert.Source, state, alert.Title)
-	}
-	return all
 }
 
 // awaitPast checks the step just taken ended before the next phase is due,

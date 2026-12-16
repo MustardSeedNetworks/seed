@@ -340,7 +340,8 @@ type Server struct {
 	scrape                *scrape.Service             // Prometheus export use-case (GET /api/v1/metrics)
 	ipSLA                 *sla.Service                // IP-SLA operations and trend read use-case (P-D8, #3463)
 	healthMonitoring      *monitoring.Service         // Health-monitoring use-case (ADR-0020)
-	snmpAnomalies         app.SNMPAnomalies           // SNMP-sourced anomaly reader
+	snmpAnomalies         app.SourceAnomalies         // SNMP-sourced anomaly reader
+	wiredAnomalies        app.SourceAnomalies         // Duplicate IP and rogue DHCP anomaly reader
 	healthSettings        *healthsettings.Service     // Health-checks settings use-case (ADR-0020)
 	engineStatus          *enginestatus.Service       // Engine-status use-case (ADR-0020)
 	identityUsers         *users.Service              // User-management use-case (ADR-0020, ADR-0024)
@@ -489,7 +490,7 @@ func NewServer(d Deps) (*Server, error) {
 	// Wire the settings/profiles/network-IP/alert-rule use-cases (ADR-0020).
 	s.initSettingsUseCases()
 
-	s.initConditionAlerts()
+	s.initWiredAnomalies()
 
 	// Initialize vulnerability scanner if enabled
 	s.initVulnerabilityScanner(cfg)

@@ -6,7 +6,6 @@ package discovery
 //
 // Problem categories (based on CyberScope reference):
 // - IP Conflicts: Duplicate IP addresses on the network
-// - Duplex Mismatches: Half-duplex/full-duplex negotiation issues
 // - STP Issues: Spanning Tree topology changes
 // - Resource Thresholds: CPU, memory, disk usage alerts
 // - Interface Errors: CRC errors, collisions, input/output errors
@@ -42,7 +41,6 @@ type ProblemCategory string
 // Problem category values (see the file comment above for what each detects).
 const (
 	ProblemCategoryIPConflict      ProblemCategory = "ip_conflict"
-	ProblemCategoryDuplexMismatch  ProblemCategory = "duplex_mismatch"
 	ProblemCategorySTP             ProblemCategory = "stp"
 	ProblemCategoryResourceUsage   ProblemCategory = "resource_usage"
 	ProblemCategoryInterfaceErrors ProblemCategory = "interface_errors"
@@ -121,20 +119,6 @@ type IPConflict struct {
 	FirstSeen  time.Time `json:"firstSeen"`
 	LastSeen   time.Time `json:"lastSeen"`
 	IsResolved bool      `json:"isResolved"`
-}
-
-// DuplexMismatch represents a speed/duplex negotiation issue.
-type DuplexMismatch struct {
-	DeviceID       string    `json:"deviceId"`
-	InterfaceName  string    `json:"interfaceName"`
-	LocalDuplex    string    `json:"localDuplex"`    // half/full
-	LocalSpeed     int       `json:"localSpeed"`     // Mbps
-	RemoteDuplex   string    `json:"remoteDuplex"`   // half/full (if detectable)
-	RemoteSpeed    int       `json:"remoteSpeed"`    // Mbps
-	CollisionCount int64     `json:"collisionCount"` // High collisions indicate mismatch
-	LateCollisions int64     `json:"lateCollisions"` // Late collisions are a clear indicator
-	FirstSeen      time.Time `json:"firstSeen"`
-	LastSeen       time.Time `json:"lastSeen"`
 }
 
 // STPEvent represents a Spanning Tree Protocol event.
@@ -267,15 +251,14 @@ type ProblemSummary struct {
 
 // ProblemDetectionResult contains results from a problem detection scan.
 type ProblemDetectionResult struct {
-	Problems         []NetworkProblem      `json:"problems"`
-	IPConflicts      []IPConflict          `json:"ipConflicts"`
-	DuplexMismatches []DuplexMismatch      `json:"duplexMismatches"`
-	STPEvents        []STPEvent            `json:"stpEvents"`
-	ResourceAlerts   []ResourceThreshold   `json:"resourceAlerts"`
-	InterfaceErrors  []InterfaceErrorStats `json:"interfaceErrors"`
-	WiFiProblems     []WiFiProblem         `json:"wifiProblems"`
-	ScanTime         time.Time             `json:"scanTime"`
-	ScanDurationMS   int64                 `json:"scanDurationMs"`
+	Problems        []NetworkProblem      `json:"problems"`
+	IPConflicts     []IPConflict          `json:"ipConflicts"`
+	STPEvents       []STPEvent            `json:"stpEvents"`
+	ResourceAlerts  []ResourceThreshold   `json:"resourceAlerts"`
+	InterfaceErrors []InterfaceErrorStats `json:"interfaceErrors"`
+	WiFiProblems    []WiFiProblem         `json:"wifiProblems"`
+	ScanTime        time.Time             `json:"scanTime"`
+	ScanDurationMS  int64                 `json:"scanDurationMs"`
 }
 
 // SeverityForResourceUsage determines severity based on usage percentage.

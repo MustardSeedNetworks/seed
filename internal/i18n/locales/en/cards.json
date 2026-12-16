@@ -963,7 +963,7 @@
   },
   "deviceAnomalies": {
     "title": "Device problems",
-    "subtitle": "Found by polling devices over SNMP: interface errors, utilization, resources, restarts and spanning tree.",
-    "empty": "No problems on the polled devices."
+    "subtitle": "Found by polling devices over SNMP and by watching the wire: interface errors, utilization, resources, restarts, spanning tree, duplicate IP addresses and rogue DHCP servers.",
+    "empty": "No problems on the polled devices or the wire."
   }
 }

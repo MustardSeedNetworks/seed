@@ -347,7 +347,7 @@
         },
         "rogueDhcp": {
           "term": "Rogue DHCP Detection",
-          "description": "Detects unauthorized DHCP servers on the network that could intercept traffic or assign malicious configurations."
+          "description": "Detects unauthorized DHCP servers on the network that could intercept traffic or assign malicious configurations. Each interface with one offering shows on the Topology page's Device problems card until every such server has gone quiet."
         }
       },
       "passwordRecovery": {
@@ -736,7 +736,7 @@
         },
         "deviceProblems": {
           "term": "Device problems",
-          "description": "What the SNMP rules found on polled devices: interface, FCS and discard errors, high utilization, CPU, memory and disk, restarts and spanning-tree changes. Each row gives the measured value against its threshold and the first step to take. Pro."
+          "description": "What the SNMP rules found on polled devices: interface, FCS and discard errors, high utilization, CPU, memory and disk, restarts and spanning-tree changes. It also lists what Seed sees on the wire itself: an IP address answered by more than one hardware address, and DHCP servers not on the known list offering addresses. Each row gives the measured value against its threshold and the first step to take. Pro."
         }
       }
     },

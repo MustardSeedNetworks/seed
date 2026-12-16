@@ -1,0 +1,169 @@
+package discoveryanomaly_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/MustardSeedNetworks/seed/internal/anomaly"
+	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
+)
+
+// platform is the shared engine as the producer sees it: a store that keeps
+// what it is given and an alert sink that counts what it is told.
+type platform struct {
+	mu       sync.Mutex
+	active   map[string]anomaly.Record
+	restored []anomaly.Record
+	raised   []string
+	resolved []string
+}
+
+func (p *platform) Upsert(_ context.Context, recs []anomaly.Record) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, r := range recs {
+		p.active[r.ID] = r
+	}
+	return nil
+}
+
+func (p *platform) MarkResolved(_ context.Context, ids []string, _ time.Time) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, id := range ids {
+		delete(p.active, id)
+	}
+	return nil
+}
+
+func (p *platform) LoadActive(context.Context) ([]anomaly.Record, error) { return p.restored, nil }
+
+func (p *platform) Raise(_ context.Context, _ anomaly.Def, rec anomaly.Record) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.raised = append(p.raised, rec.ID)
+	return nil
+}
+
+func (*platform) Escalate(context.Context, anomaly.Def, anomaly.Record) error { return nil }
+
+func (p *platform) Resolve(_ context.Context, ids []string, _ time.Time) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resolved = append(p.resolved, ids...)
+	return nil
+}
+
+func conflict(ip, macs string) *discovery.NetworkProblem {
+	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	return &discovery.NetworkProblem{
+		Category: discovery.ProblemCategoryIPConflict, Type: "duplicate_ip",
+		IPAddress: ip, AffectedMACs: macs, FirstSeen: now, LastSeen: now, ResolvedAt: &now,
+	}
+}
+
+func TestProducerBridgesDuplicateIPProblems(t *testing.T) {
+	t.Parallel()
+	const ip = "10.0.0.5"
+	id := anomaly.RecordID(discoveryanomaly.DefDuplicateIP, anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: ip})
+	dup := conflict(ip, "02:00:00:00:00:01,02:00:00:00:00:02")
+	tests := []struct {
+		name     string
+		restored bool
+		events   func(l discovery.ProblemListener)
+		active   []string
+		raised   []string
+		resolved []string
+	}{
+		{
+			name:   "a conflict opens one anomaly and raises one alert",
+			events: func(l discovery.ProblemListener) { l.OnProblemDetected(dup); l.OnProblemDetected(dup) },
+			active: []string{id},
+			raised: []string{id},
+		},
+		{
+			name: "a cleared conflict resolves the anomaly and its alert",
+			events: func(l discovery.ProblemListener) {
+				l.OnProblemDetected(dup)
+				l.OnProblemResolved(dup)
+			},
+			raised:   []string{id},
+			resolved: []string{id},
+		},
+		{
+			name: "other problems are not conflicts",
+			events: func(l discovery.ProblemListener) {
+				other := *dup
+				other.Category = discovery.ProblemCategoryInterfaceErrors
+				l.OnProblemDetected(&other)
+				l.OnProblemResolved(&other)
+			},
+		},
+		{
+			name:     "a conflict still open after a restart raises no second alert",
+			restored: true,
+			events:   func(l discovery.ProblemListener) { l.OnProblemDetected(dup) },
+			active:   []string{id},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := &platform{active: map[string]anomaly.Record{}}
+			if tt.restored {
+				p.restored = []anomaly.Record{{
+					ID: id, Source: anomaly.SourceWired,
+					Anomaly: anomaly.Anomaly{
+						DefKey:   discoveryanomaly.DefDuplicateIP,
+						Severity: anomaly.SeverityCritical,
+						Subject:  anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: ip},
+						Count:    1,
+						Evidence: map[string]string{
+							anomaly.EvidenceFinding:       "10.0.0.5 is answered by 2 hardware addresses.",
+							anomaly.EvidenceTarget:        ip,
+							discoveryanomaly.EvidenceMACs: "02:00:00:00:00:01,02:00:00:00:00:02",
+						},
+					},
+				}}
+				p.active[id] = p.restored[0]
+			}
+			cat, err := anomaly.NewCatalog(discoveryanomaly.Defs()...)
+			require.NoError(t, err)
+			coord := anomaly.NewCoordinator(anomaly.NewEngine(cat), p)
+			_, err = coord.Load(t.Context())
+			require.NoError(t, err)
+			coord.SetAlertSink(p)
+			producer, err := discoveryanomaly.New(coord, nil)
+			require.NoError(t, err)
+
+			tt.events(producer)
+
+			var active []string
+			for got, rec := range p.active {
+				active = append(active, got)
+				require.Equal(t, anomaly.SourceWired, rec.Source)
+				require.Equal(
+					t,
+					"02:00:00:00:00:01,02:00:00:00:00:02",
+					rec.Anomaly.Evidence[discoveryanomaly.EvidenceMACs],
+				)
+				require.Equal(t, ip, rec.Anomaly.Evidence[anomaly.EvidenceTarget])
+				require.Contains(t, rec.Anomaly.Evidence[anomaly.EvidenceFinding], "answered by 2 hardware addresses")
+			}
+			require.ElementsMatch(t, tt.active, active)
+			require.Equal(t, tt.raised, p.raised)
+			require.Equal(t, tt.resolved, p.resolved)
+		})
+	}
+}
+
+func TestNewRejectsNilCoordinator(t *testing.T) {
+	t.Parallel()
+	_, err := discoveryanomaly.New(nil, nil)
+	require.Error(t, err)
+}

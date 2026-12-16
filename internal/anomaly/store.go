@@ -13,7 +13,8 @@ type Source string
 const (
 	// SourceWiFi is the Wi-Fi visibility/troubleshooting stack (internal/wifi).
 	SourceWiFi Source = "wifi"
-	// SourceWired is wired/link health (duplex, errors, STP/VLAN).
+	// SourceWired is what Seed sees on the wire itself: duplicate IP addresses
+	// from discovery's ARP probe and rogue DHCP servers from offer capture.
 	SourceWired Source = "wired"
 	// SourceSNMP is SNMP polling (interface errors, utilization, device down).
 	SourceSNMP Source = "snmp"

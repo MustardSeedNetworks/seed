@@ -127,6 +127,10 @@ type Def struct {
 	// [AlertSink]). Off for a type another alert already reports, so one
 	// condition never has two thresholds or two texts.
 	RaisesAlert bool `json:"raisesAlert,omitempty"`
+	// AlertsAtEveryTier keeps a type's alert at every licence tier. Alerting
+	// is otherwise Pro: the bridge raises only while its engine runs. Only
+	// meaningful with RaisesAlert.
+	AlertsAtEveryTier bool `json:"alertsAtEveryTier,omitempty"`
 }
 
 // SubjectKind classifies what an anomaly is about, so cross-source correlation
@@ -144,8 +148,11 @@ const (
 	SubjectChannel SubjectKind = "channel"
 	// SubjectDevice identifies a wired/discovered device (future sources).
 	SubjectDevice SubjectKind = "device"
-	// SubjectInterface identifies a device interface (future sources).
+	// SubjectInterface identifies a device interface, or an interface Seed
+	// captures on.
 	SubjectInterface SubjectKind = "interface"
+	// SubjectAddress identifies one IP address on the network, whoever holds it.
+	SubjectAddress SubjectKind = "address"
 	// SubjectProbe identifies one configured active-monitoring probe by its
 	// ProbeID — the correlation subject for probe breaches (ADR-0025).
 	SubjectProbe SubjectKind = "probe"

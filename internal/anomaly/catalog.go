@@ -44,6 +44,8 @@ func validateDef(d Def) error {
 		return fmt.Errorf("anomaly: catalog entry %q missing recommendation", d.ID)
 	case !validCategory(d.Category):
 		return fmt.Errorf("anomaly: catalog entry %q has unknown category %q", d.ID, d.Category)
+	case d.AlertsAtEveryTier && !d.RaisesAlert:
+		return fmt.Errorf("anomaly: catalog entry %q alerts at every tier but raises no alert", d.ID)
 	case !d.DefaultSeverity.valid():
 		return fmt.Errorf(
 			"anomaly: catalog entry %q has invalid defaultSeverity %q",

@@ -3,9 +3,9 @@ import { skipSetupWizard } from './helpers/auth';
 
 /**
  * The device-problems card on the Topology page (S6-3): what the SNMP rules
- * found on polled devices. A test host polls no devices and its daemon runs
- * unlicensed, so the licence and the anomaly list are fulfilled with the
- * shapes the Go handlers send.
+ * found on polled devices and what Seed found on the wire. A test host polls
+ * no devices and its daemon runs unlicensed, so the licence and both anomaly
+ * lists are fulfilled with the shapes the Go handlers send.
  */
 
 async function fulfil(page: Page, path: string, body: unknown): Promise<void> {
@@ -37,6 +37,30 @@ const FCS = {
   count: 2,
 };
 
+const DUPLICATE_IP = {
+  defKey: 'wired-duplicate-ip',
+  category: 'nethealth',
+  severity: 'critical',
+  subject: { kind: 'address', id: '10.0.0.5' },
+  title: 'Duplicate IP address',
+  description:
+    "More than one hardware address answered discovery's ARP probe for one IPv4 address.",
+  impact: 'Neighbours send traffic for the address to whichever device answered last.',
+  recommendation:
+    'Search the Network Discovery list on the Security page for each hardware address in the finding. Clears when the next discovery sweep hears one hardware address for the address.',
+  evidence: {
+    finding:
+      '10.0.0.5 is answered by 2 hardware addresses (02:00:00:00:00:01, 02:00:00:00:00:02); one owner is expected.',
+    target: '10.0.0.5',
+    macs: '02:00:00:00:00:01,02:00:00:00:00:02',
+    value: '2',
+    threshold: '1',
+  },
+  firstSeen: '2026-12-08T10:00:00Z',
+  lastSeen: '2026-12-08T10:00:00Z',
+  count: 1,
+};
+
 for (const width of [1440, 390]) {
   test(`a Pro operator reads what was measured and what to do at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -53,14 +77,22 @@ for (const width of [1440, 390]) {
       anomalies: [FCS],
       activeCount: 1,
     });
+    await fulfil(page, '/api/v1/telemetry/wired/anomalies', {
+      timestamp: '2026-12-08T10:05:00Z',
+      anomalies: [DUPLICATE_IP],
+      activeCount: 1,
+    });
     await skipSetupWizard(page);
     await page.goto('/topology');
 
     const card = page.getByTestId('device-anomalies-card');
-    await expect(card.getByTestId('device-anomaly-finding')).toHaveText(
+    await expect(card.getByTestId('device-anomaly-finding')).toHaveText([
+      DUPLICATE_IP.evidence.finding,
       'Gi0/3: 120 FCS errors a minute, threshold 10.',
+    ]);
+    await expect(card.getByTestId('device-anomaly-recommendation').last()).toContainText(
+      'Fixed when',
     );
-    await expect(card.getByTestId('device-anomaly-recommendation')).toContainText('Fixed when');
     await expect(card.getByText('access-sw-2')).toBeVisible();
     const box = await card.boundingBox();
     expect(box?.width ?? 0).toBeLessThanOrEqual(width);

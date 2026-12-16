@@ -347,7 +347,7 @@
         },
         "rogueDhcp": {
           "term": "Detección de DHCP Malicioso",
-          "description": "Detecta servidores DHCP no autorizados en la red que podrían interceptar tráfico o asignar configuraciones maliciosas."
+          "description": "Detecta servidores DHCP no autorizados en la red que podrían interceptar tráfico o asignar configuraciones maliciosas. Cada interfaz donde uno ofrece aparece en la tarjeta Problemas de dispositivos de la página Topología hasta que todos esos servidores dejan de ofrecer."
         }
       },
       "passwordRecovery": {
@@ -736,7 +736,7 @@
         },
         "deviceProblems": {
           "term": "Problemas de dispositivos",
-          "description": "Lo que las reglas SNMP encontraron en los dispositivos sondeados: errores de interfaz, FCS y descartes, utilización alta, CPU, memoria y disco, reinicios y cambios de spanning tree. Cada fila da el valor medido frente a su umbral y el primer paso a seguir. Pro."
+          "description": "Lo que las reglas SNMP encontraron en los dispositivos sondeados: errores de interfaz, FCS y descartes, utilización alta, CPU, memoria y disco, reinicios y cambios de spanning tree. También muestra lo que Seed ve en la propia red: una dirección IP que responden varias direcciones de hardware y servidores DHCP fuera de la lista conocida que ofrecen direcciones. Cada fila da el valor medido frente a su umbral y el primer paso a seguir. Pro."
         }
       }
     },

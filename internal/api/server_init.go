@@ -10,14 +10,16 @@ import (
 	"context"
 	"slices"
 
-	"github.com/MustardSeedNetworks/seed/internal/alerts/condition"
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
+	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	dhcpanomaly "github.com/MustardSeedNetworks/seed/internal/dhcp/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/export"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/fingerprint"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/resolve"
@@ -299,27 +301,36 @@ func (s *Server) initDiscovery(cfg *config.Config) {
 	logging.GetLogger().Info("Discovery service initialized with shared profiler")
 }
 
-// initConditionAlerts creates the problem detector and points it and the
-// rogue DHCP detector at the alert store: a duplicate IP address raises one
-// ip.duplicate alert and a rogue DHCP server one dhcp.rogue_server alert, each
-// resolved when the condition ends. Both detectors are Free, and so are their
-// alerts, like dhcp.scope.exhaustion. Without a store the detectors still run
-// and only the alerts are missing.
-func (s *Server) initConditionAlerts() {
+// initWiredAnomalies creates the problem detector and points it and the rogue
+// DHCP detector at the shared anomaly Coordinator: a duplicate IP address
+// opens one anomaly per address and rogue DHCP servers one per capture
+// interface, each resolved when the condition ends. The anomaly alert bridge
+// raises their alerts. Without the anomaly platform the detectors still run
+// and only the anomalies are missing.
+func (s *Server) initWiredAnomalies() {
 	s.problemDet = discovery.NewProblemDetector()
 	if s.deviceDisc != nil {
 		s.problemDet.SetConflictSource(s.deviceDisc.IPConflicts)
 	}
-	if s.persist == nil || s.alertWriter == nil {
+	if s.anomalyCoord == nil {
 		return
 	}
-	duplicates, rogues := app.NewConditionTrackers(s.persist, s.alertWriter)
-	s.problemDet.AddListener(condition.NewIPDuplicateAlerts(duplicates))
-	if s.rogueDet != nil {
-		s.rogueDet.SetListener(condition.NewRogueDHCPAlerts(rogues, func() string {
-			return s.rogueDet.GetConfig().Interface
-		}))
+	logger := logging.GetLogger()
+	duplicates, err := discoveryanomaly.New(s.anomalyCoord, logger)
+	if err != nil {
+		logger.Warn("duplicate IP anomaly producer init failed", "error", err)
+	} else {
+		s.problemDet.AddListener(duplicates)
 	}
+	if s.rogueDet == nil {
+		return
+	}
+	rogues, err := dhcpanomaly.New(s.anomalyCoord, func() string { return s.rogueDet.GetConfig().Interface }, logger)
+	if err != nil {
+		logger.Warn("rogue DHCP anomaly producer init failed", "error", err)
+		return
+	}
+	s.rogueDet.SetListener(rogues)
 }
 
 // initVulnerabilityScanner initializes the vulnerability scanner if enabled.
@@ -512,7 +523,8 @@ func (a licenseTierAdapter) GetTier() license.Tier {
 // database (the test harness) is honored.
 func (s *Server) initHealthUseCases() {
 	s.healthMonitoring = app.NewHealthMonitoring(s.persistence, s.anomalyEngine)
-	s.snmpAnomalies = app.NewSNMPAnomalies(s.persistence, s.anomalyEngine)
+	s.snmpAnomalies = app.NewSourceAnomalies(anomaly.SourceSNMP, s.persistence, s.anomalyEngine)
+	s.wiredAnomalies = app.NewSourceAnomalies(anomaly.SourceWired, s.persistence, s.anomalyEngine)
 	s.healthSettings = app.NewHealthSettings(
 		s.persistence, s.rescheduleProbeEngine,
 		s.config, s.configPath, s.dnsTester, s.speedtestTester,

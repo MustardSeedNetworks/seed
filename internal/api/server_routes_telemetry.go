@@ -160,6 +160,14 @@ func (s *Server) setupTelemetryRoutes() {
 			Feature: "anomaly_detection",
 			Auth:    true,
 		},
+		// Duplicate IP and rogue DHCP anomalies, gated the same way.
+		{
+			Path:    APIVersionPrefix + "/telemetry/wired/anomalies",
+			Handler: s.handleWiredAnomalies,
+			Methods: get,
+			Feature: "anomaly_detection",
+			Auth:    true,
+		},
 		// #175's bounded history read surface. Reads only, so no role gate;
 		// the window each licence tier can answer is resolved per request
 		// from the retention horizons rather than gated as a feature, so a

@@ -12404,6 +12404,23 @@ components:
             required:
                 - signal
             type: object
+        WiredAnomaliesResponse:
+            additionalProperties: false
+            properties:
+                activeCount:
+                    type: integer
+                anomalies:
+                    items:
+                        $ref: '#/components/schemas/Anomaly'
+                    type: array
+                timestamp:
+                    format: date-time
+                    type: string
+            required:
+                - timestamp
+                - anomalies
+                - activeCount
+            type: object
     securitySchemes:
         BearerAuth:
             description: |
@@ -21695,6 +21712,34 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
+    /api/v1/telemetry/wired/anomalies:
+        get:
+            operationId: getApiV1TelemetryWiredAnomalies
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WiredAnomaliesResponse'
+                    description: Active anomalies Seed found on the wire itself (duplicate IP addresses from discovery's ARP probe, rogue DHCP servers from offer capture), most urgent first. Each carries evidence.finding, what was seen against what is expected. Answers 503 when the anomaly store is not open.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
     /api/v1/tftp/session:
         delete:
             description: Requires an admin-scoped token.
