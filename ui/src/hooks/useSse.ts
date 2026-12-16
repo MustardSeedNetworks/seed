@@ -21,6 +21,7 @@
  * ```typescript
  * const { status, reconnect } = useSse({
  *   url: '/api/v1/events',
+ *   licensed: hasFeature('live_telemetry'),
  *   onMessage: handleMessage,
  *   onCardUpdate: handleCardUpdate
  * });
@@ -41,7 +42,8 @@ export type SseConnectionStatus =
   | 'connecting' // Attempting to establish connection
   | 'connected' // Successfully connected
   | 'disconnected' // Not connected (intentional or after failure)
-  | 'error'; // Connection error occurred
+  | 'error' // Connection error occurred
+  | 'off'; // The licence has no live_telemetry: the stream is not opened (#4149)
 
 /**
  * Base message structure for SSE communication. Re-exports the type
@@ -62,6 +64,11 @@ interface UseSseOptions {
   url: string;
   /** Whether the user is authenticated (controls connection behavior) */
   isAuthenticated?: boolean;
+  /**
+   * Whether the licence includes the stream (`live_telemetry`). Without it
+   * the daemon refuses the stream, so it is never opened.
+   */
+  licensed: boolean;
   /** Callback invoked for general messages */
   onMessage?: (message: SseMessage) => void;
   /** Callback invoked specifically for card update messages */
@@ -90,6 +97,7 @@ interface UseSseReturn {
 export function useSse(options: UseSseOptions): UseSseReturn {
   const { url, onMessage, onCardUpdate } = options;
   const isAuthenticated = options.isAuthenticated ?? true;
+  const { licensed } = options;
   const [status, setStatus] = useState<SseConnectionStatus>('disconnected');
   const eventSourceRef = useRef<EventSource | null>(null);
   const connectionIdRef = useRef(0);
@@ -164,6 +172,10 @@ export function useSse(options: UseSseOptions): UseSseReturn {
     if (!isAuthenticated) {
       logger.info(LogComponents.SSE, 'Skipping SSE connection - not authenticated');
       setStatus('disconnected');
+      return;
+    }
+    if (!licensed) {
+      setStatus('off');
       return;
     }
 

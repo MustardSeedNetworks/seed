@@ -134,7 +134,7 @@ const cases: [string, () => object][] = [
   ['usePlatformCapabilities', () => usePlatformCapabilities()],
   ['usePollingTargets', () => usePollingTargets()],
   ['useReports', () => useReports()],
-  ['useSse', () => useSse({ url: '/api/v1/events' })],
+  ['useSse', () => useSse({ url: '/api/v1/events', licensed: true })],
   ['useSubnetSettings', () => useSubnetSettings()],
   ['useTheme', () => useTheme()],
   ['useTopologyLinks', () => useTopologyLinks()],
@@ -176,7 +176,9 @@ describe('hook effects do not re-run on an unrelated re-render', () => {
   });
 
   it('useSse opens the event stream once', async () => {
-    const { result, rerender } = renderHook(() => useSse({ url: '/api/v1/events' }));
+    const { result, rerender } = renderHook(() =>
+      useSse({ url: '/api/v1/events', licensed: true }),
+    );
     await settle();
     expect(FakeEventSource.opened).toBe(1);
     expect(result.current.status).toBe('connecting');

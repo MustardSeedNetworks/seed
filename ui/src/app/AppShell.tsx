@@ -174,12 +174,19 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
     },
   };
   // A failed event stream with a reachable daemon is a part failing; with an
-  // unreachable one it is the whole product.
+  // unreachable one it is the whole product. A licence without the stream
+  // leaves the daemon's own reachability as the state (#4149).
+  const daemonRailState: Record<typeof daemonStatus, RailState> = {
+    connected: 'connected',
+    checking: 'reconnecting',
+    disconnected: 'disconnected',
+  };
   const railStateOf: Record<typeof sseStatus, RailState> = {
     connected: 'connected',
     connecting: 'reconnecting',
     disconnected: 'disconnected',
     error: daemonStatus === 'disconnected' ? 'disconnected' : 'degraded',
+    off: daemonRailState[daemonStatus],
   };
   const railState = railStateOf[sseStatus];
   const interfaceSlot = useInterfaceSlot({
