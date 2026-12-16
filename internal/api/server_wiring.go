@@ -74,6 +74,7 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.T
 	s.loginLimiter = newLoginLimiter()
 	s.endpointLimiter = newEndpointLimiter()
 	s.ssoLimiter = newSSOLimiter()
+	s.stepUpSSOLimiter = newStepUpSSOLimiter()
 }
 
 // initTelemetryAndWiFiServices constructs the diagnostic test tools (DNS,

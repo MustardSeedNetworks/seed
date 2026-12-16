@@ -201,6 +201,8 @@ type Server struct {
 	loginLimiter    *ratelimit.Limiter
 	endpointLimiter *ratelimit.Limiter
 	ssoLimiter      *ratelimit.Limiter
+	// stepUpSSOLimiter bounds the SSO step-up's method and claim polls.
+	stepUpSSOLimiter *ratelimit.Limiter
 
 	// --- Network services ---
 	// linkMon watches the single "primary" interface (cfg.Interface.Default).

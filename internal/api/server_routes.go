@@ -268,6 +268,7 @@ func (s *Server) setupCoreRoutes() {
 			Handler: s.handleStepUpMethod,
 			Methods: get,
 			Auth:    true,
+			Limiter: limitStepUpSSO,
 		},
 		{
 			Path:         APIVersionPrefix + "/auth/step-up/sso",
@@ -285,6 +286,7 @@ func (s *Server) setupCoreRoutes() {
 			MaxBodyBytes: authBody,
 			Auth:         true,
 			CSRF:         true,
+			Limiter:      limitStepUpSSO,
 		},
 		{
 			// Not behind the auth wrapper: an expired access cookie must not

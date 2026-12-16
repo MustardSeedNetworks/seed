@@ -59,7 +59,7 @@ body:
       "GET"
     ],
     "path": "/api/v1/auth/step-up/method",
-    "rateLimited": false
+    "rateLimited": true
   },
   {
     "auth": true,
@@ -79,7 +79,7 @@ body:
       "POST"
     ],
     "path": "/api/v1/auth/step-up/sso/claim",
-    "rateLimited": false
+    "rateLimited": true
   },
   {
     "auth": false,

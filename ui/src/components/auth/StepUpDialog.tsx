@@ -35,6 +35,8 @@ export function StepUpDialog() {
   const [passwordError, setPasswordError] = useState<string | undefined>();
   const [failure, setFailure] = useState<ActionErrorValue | null>(null);
   const [method, setMethod] = useState<StepUpMethod>({ method: 'password' });
+  const [waiting, setWaiting] = useState(false);
+  const [popupClosed, setPopupClosed] = useState(false);
   const pollRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -46,6 +48,8 @@ export function StepUpDialog() {
           setPassword('');
           setPasswordError(undefined);
           setFailure(null);
+          setWaiting(false);
+          setPopupClosed(false);
           setMethod({ method: 'password' });
           setOpen(true);
           fetchStepUpMethod().then(setMethod, (err: unknown) => setFailure(toApiError(err)));
@@ -65,6 +69,8 @@ export function StepUpDialog() {
     resolveRef.current = null;
     setOpen(false);
     setPassword('');
+    setWaiting(false);
+    setPopupClosed(false);
   };
 
   const submit = async () => {
@@ -85,8 +91,12 @@ export function StepUpDialog() {
     }
   };
 
+  // Cancel stays available throughout: it is how the user ends a wait the
+  // provider never answers.
   const confirmAtProvider = async () => {
+    pollRef.current?.abort();
     setFailure(null);
+    setPopupClosed(false);
     // Opened in the click itself, before any await, so the browser allows it.
     const popup = window.open('', 'seed-step-up', 'popup,width=520,height=680');
     if (popup === null) {
@@ -96,18 +106,19 @@ export function StepUpDialog() {
     popup.opener = null;
     const poll = new AbortController();
     pollRef.current = poll;
-    setBusy(true);
+    setWaiting(true);
     try {
-      const grant = await confirmWithIdentityProvider(popup, poll.signal);
+      const grant = await confirmWithIdentityProvider(popup, poll.signal, () =>
+        setPopupClosed(true),
+      );
       popup.close();
       finish(grant.token);
     } catch (err) {
       if (!poll.signal.aborted) {
         popup.close();
         setFailure(toApiError(err));
+        setWaiting(false);
       }
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -120,22 +131,22 @@ export function StepUpDialog() {
       title={sso ? t('stepUp.ssoTitle') : t('stepUp.title')}
       closeLabel={t('buttons.close')}
       size="sm"
-      busy={busy}
+      busy={busy && !sso}
       closeOnBackdrop={false}
       data-testid="step-up-dialog"
       footer={
         <>
-          <Button onClick={() => finish(null)} disabled={busy} data-testid="step-up-cancel">
+          <Button onClick={() => finish(null)} disabled={busy && !sso} data-testid="step-up-cancel">
             {t('buttons.cancel')}
           </Button>
           {sso ? (
             <Button
               variant="primary"
               onClick={() => void confirmAtProvider()}
-              loading={busy}
+              loading={waiting && !popupClosed}
               data-testid="step-up-sso-continue"
             >
-              {t('stepUp.ssoContinue')}
+              {popupClosed ? t('stepUp.ssoReopen') : t('stepUp.ssoContinue')}
             </Button>
           ) : (
             <Button
@@ -159,13 +170,13 @@ export function StepUpDialog() {
               ? t('stepUp.ssoWhyUnnamed')
               : t('stepUp.ssoWhy', { provider: method.provider })}
           </p>
-          {busy ? (
+          {waiting ? (
             <p
               role="status"
               className="text-sm text-text-secondary"
-              data-testid="step-up-sso-waiting"
+              data-testid={popupClosed ? 'step-up-sso-closed' : 'step-up-sso-waiting'}
             >
-              {t('stepUp.ssoWaiting')}
+              {popupClosed ? t('stepUp.ssoPopupClosed') : t('stepUp.ssoWaiting')}
             </p>
           ) : null}
           <ApiActionError error={failure} data-testid="step-up-error" />

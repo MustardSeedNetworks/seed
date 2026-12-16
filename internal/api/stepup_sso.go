@@ -9,15 +9,23 @@ package api
 // The browser runs the provider round trip in a popup. Session cookies are
 // SameSite=Strict, so the callback arrives without the session: it can only
 // mark the step-up verified, never mint a token. The dialog in the original
-// window then claims the mark with its session, and only that session can.
+// window then claims the mark. Access tokens last 15 minutes and the session
+// key derives from the token, so a refresh during the round trip changes it:
+// the mark is bound instead to the account and to a claim secret that only the
+// starting page holds. It never travels in a URL, unlike state.
 //
-//	POST /auth/step-up/sso         begin: auth URL + state, bound to the session
+//	POST /auth/step-up/sso         begin: auth URL, state and claim secret
 //	GET  /sso/callback             the provider answers; the mark is set or failed
-//	POST /auth/step-up/sso/claim   the same session spends the mark for a token
+//	POST /auth/step-up/sso/claim   the same account, with the secret, spends it
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sync"
@@ -37,6 +45,13 @@ import (
 // maxSSOStepUps bounds the step-ups in flight, as pkg/oidc bounds ceremonies.
 const maxSSOStepUps = 256
 
+// ssoStepUpClaimWindow is how long a verified mark stays claimable. The
+// dialog claims it within seconds; a longer window only helps a thief.
+const ssoStepUpClaimWindow = 2 * time.Minute
+
+// claimSecretBytes is the claim secret's entropy: 256 bits.
+const claimSecretBytes = 32
+
 const (
 	stepUpMethodLocal = "password"
 	stepUpMethodSSO   = "sso"
@@ -54,11 +69,15 @@ type StepUpMethodResponse struct {
 type StepUpSSOStartResponse struct {
 	AuthURL string `json:"authUrl"`
 	State   string `json:"state"`
+	// ClaimSecret proves to /claim that the caller is the page that began
+	// the step-up. Keep it in memory; never put it in a URL.
+	ClaimSecret string `json:"claimSecret"`
 }
 
 // StepUpSSOClaimRequest names the step-up to claim.
 type StepUpSSOClaimRequest struct {
-	State string `json:"state" validate:"required"`
+	State       string `json:"state"       validate:"required"`
+	ClaimSecret string `json:"claimSecret" validate:"required"`
 }
 
 var (
@@ -68,16 +87,18 @@ var (
 	errSSOStepUpFailed  = errors.New("the identity provider did not confirm this user")
 )
 
-// ssoStepUp is one re-authentication in flight, bound to the session that
-// began it and to the identity that account holds.
+// ssoStepUp is one re-authentication in flight, bound to the account that
+// began it, the page holding its claim secret, and the identity the account
+// holds at its provider.
 type ssoStepUp struct {
-	sessionID string
-	username  string
-	issuer    string
-	subject   string
-	expires   time.Time
-	verified  bool
-	failed    bool
+	providerID string
+	username   string
+	secretHash [sha256.Size]byte
+	issuer     string
+	subject    string
+	expires    time.Time
+	verified   bool
+	failed     bool
 }
 
 // ssoStepUpStore holds the step-ups in flight, keyed by ceremony state.
@@ -116,26 +137,27 @@ func (st *ssoStepUpStore) pending(state string) (ssoStepUp, bool) {
 	return *e, true
 }
 
-// settle records the provider's answer. A verified mark stays claimable for
-// stepup.Lifetime.
+// settle records the provider's answer. Either answer stays readable for
+// ssoStepUpClaimWindow, so the dialog learns a failure too.
 func (st *ssoStepUpStore) settle(state string, ok bool, now time.Time) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if e, found := st.byState[state]; found {
 		e.verified, e.failed = ok, !ok
-		if ok {
-			e.expires = now.Add(stepup.Lifetime)
-		}
+		e.expires = now.Add(ssoStepUpClaimWindow)
 	}
 }
 
-// claim spends the step-up for state if sessionID began it. A pending one is
-// left in place so the dialog can ask again.
-func (st *ssoStepUpStore) claim(state, sessionID string, now time.Time) error {
+// claim spends the step-up for state if username began it and secret is its
+// claim secret. A mismatch leaves the entry alone, so a guess cannot cancel
+// someone else's step-up; a pending one stays so the dialog can ask again.
+func (st *ssoStepUpStore) claim(state, username, secret string, now time.Time) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	e, ok := st.byState[state]
-	if !ok || e.sessionID != sessionID || !now.Before(e.expires) {
+	got := sha256.Sum256([]byte(secret))
+	if !ok || e.username != username || subtle.ConstantTimeCompare(got[:], e.secretHash[:]) != 1 ||
+		!now.Before(e.expires) {
 		return errSSOStepUpFailed
 	}
 	if !e.verified && !e.failed {
@@ -229,10 +251,13 @@ func (s *Server) handleStepUpSSOStart(w http.ResponseWriter, r *http.Request) {
 			"errors.stepUp.ssoUnavailable", "errors.stepUp.ssoUnavailableHint"))
 		return
 	}
+	secret := make([]byte, claimSecretBytes)
+	_, _ = rand.Read(secret) // crypto/rand.Read never returns an error
+	claimSecret := base64.RawURLEncoding.EncodeToString(secret)
 	ceremony, err := p.rp.BeginReauth(r.Context(), stepup.Lifetime)
 	if err == nil {
 		err = s.ssoStepUps.begin(ceremony.State, ssoStepUp{
-			sessionID: claims.SessionID, username: claims.Username,
+			providerID: p.id, username: claims.Username, secretHash: sha256.Sum256([]byte(claimSecret)),
 			issuer: account.OIDCIssuer, subject: account.ExternalID, expires: ceremony.Expires,
 		}, time.Now())
 	}
@@ -254,34 +279,24 @@ func (s *Server) handleStepUpSSOStart(w http.ResponseWriter, r *http.Request) {
 		r,
 		logger,
 		http.StatusOK,
-		StepUpSSOStartResponse{AuthURL: ceremony.AuthURL, State: ceremony.State},
+		StepUpSSOStartResponse{AuthURL: ceremony.AuthURL, State: ceremony.State, ClaimSecret: claimSecret},
 	)
 }
 
-// completeSSOStepUp finishes a re-authentication the callback routed here.
-// It never starts a session. The popup is sent to the UI root, which closes
-// it; the original window learns the outcome by claiming.
-func (s *Server) completeSSOStepUp(w http.ResponseWriter, r *http.Request, p *ssoProvider, e ssoStepUp, state string) {
+// completeSSOStepUp finishes a re-authentication the callback routed here by
+// its state. It never starts a session. Every way the callback can fail
+// settles the step-up as failed, so the dialog stops waiting; only Complete,
+// against the state the handshake cookie bound, can verify it. The popup is
+// sent to the UI root, which closes it; the original window learns the
+// outcome by claiming.
+func (s *Server) completeSSOStepUp(w http.ResponseWriter, r *http.Request, e ssoStepUp, state string) {
 	logger := logging.FromContext(r.Context())
 	clientIP := s.getClientIP(r)
-	ctx, cancel := context.WithTimeout(r.Context(), ssoExchangeTimeout)
-	defer cancel()
-	q := r.URL.Query()
-	identity, err := p.rp.Complete(ctx, state, q.Get("state"), q.Get("code"))
-	switch {
-	case err != nil:
-		// A provider that ignored prompt=login is not a guess at someone's
-		// password: it is logged, not charged to the sign-in limiter.
-		logger.WarnContext(r.Context(), "SSO step-up failed verification", "provider", p.id,
+	err := s.verifySSOStepUp(r, e, state)
+	if err != nil {
+		logger.WarnContext(r.Context(), "SSO step-up failed verification", "provider", e.providerID,
 			"username", e.username, "error", err, "event", "auth.stepup.sso_failed")
 		authlog.Forbidden(r.Context(), logger, r, authlog.ReasonCredentials, clientIP, e.username)
-	case identity.Issuer != e.issuer || identity.Subject != e.subject:
-		// Another identity at the same provider cannot confirm this account.
-		s.loginRateLimiter().Allow(clientIP)
-		logger.WarnContext(r.Context(), "SSO step-up answered by another identity", "provider", p.id,
-			"username", e.username, "event", "auth.stepup.sso_failed")
-		authlog.Forbidden(r.Context(), logger, r, authlog.ReasonCredentials, clientIP, e.username)
-		err = errSSOStepUpFailed
 	}
 	s.ssoStepUps.settle(state, err == nil, time.Now())
 	clearSSOHandshakeCookie(w)
@@ -290,10 +305,45 @@ func (s *Server) completeSSOStepUp(w http.ResponseWriter, r *http.Request, p *ss
 		outcome = "failed"
 	} else {
 		logger.InfoContext(r.Context(), "Identity provider re-confirmed the user for a host action",
-			"provider", p.id, "username", e.username, "event", "auth.stepup.sso_verified")
+			"provider", e.providerID, "username", e.username, "event", "auth.stepup.sso_verified")
 	}
 	target := (&url.URL{Path: "/", RawQuery: url.Values{"sso_step_up": []string{outcome}}.Encode()}).String()
 	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// verifySSOStepUp checks the provider's answer for e. A provider that
+// ignored prompt=login is not a guess at someone's password, so only another
+// identity answering is charged to the sign-in limiter.
+func (s *Server) verifySSOStepUp(r *http.Request, e ssoStepUp, state string) error {
+	q := r.URL.Query()
+	if providerErr := q.Get("error"); providerErr != "" {
+		return fmt.Errorf("the identity provider answered %q", providerErr)
+	}
+	if !s.hasFeature(featureSSO) {
+		return errors.New("single sign-on is not licensed")
+	}
+	if !s.loginRateLimiter().Peek(s.getClientIP(r)).Allowed {
+		return errors.New("too many failed sign-ins from this address")
+	}
+	cookie, err := r.Cookie(ssoHandshakeCookie)
+	if err != nil || cookie.Value != e.providerID+":"+state {
+		return errors.New("the handshake cookie does not match the step-up")
+	}
+	p, ok := s.ssoProviders.get(e.providerID)
+	if !ok {
+		return errors.New("the provider is no longer configured")
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), ssoExchangeTimeout)
+	defer cancel()
+	identity, err := p.rp.Complete(ctx, state, q.Get("state"), q.Get("code"))
+	if err != nil {
+		return err
+	}
+	if identity.Issuer != e.issuer || identity.Subject != e.subject {
+		s.loginRateLimiter().Allow(s.getClientIP(r))
+		return errors.New("another identity answered")
+	}
+	return nil
 }
 
 // handleStepUpSSOClaim spends a verified re-authentication for a step-up
@@ -311,7 +361,7 @@ func (s *Server) handleStepUpSSOClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, expires, err := s.stepUps.GrantVerified(r.Context(), claims, func(context.Context) error {
-		return s.ssoStepUps.claim(req.State, claims.SessionID, time.Now())
+		return s.ssoStepUps.claim(req.State, claims.Username, req.ClaimSecret, time.Now())
 	})
 	switch {
 	case err == nil:

@@ -454,6 +454,8 @@
     "ssoDone": "Confirmed. You can close this window.",
     "ssoDoneFailed": "Your identity provider did not confirm you. You can close this window.",
     "ssoPopupBlocked": "The browser blocked the sign-in window. Allow pop-ups for Seed and try again.",
+    "ssoPopupClosed": "The sign-in window closed. Open it again, or cancel.",
+    "ssoReopen": "Open the window again",
     "ssoTitle": "Confirm with your identity provider",
     "ssoWaiting": "Waiting for your identity provider…",
     "ssoWhy": "This changes this computer's network settings. Sign in again at {{provider}} in the window that opens to continue.",

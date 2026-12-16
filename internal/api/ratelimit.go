@@ -59,6 +59,12 @@ const (
 	// whole office can sign in from behind one NAT address.
 	ssoMaxStarts = 20
 	ssoWindow    = time.Minute
+
+	// Single sign-on step-up reads (method, claim) per client per minute.
+	// The dialog claims every 2 s while the provider is open, 30 a minute,
+	// so this leaves room for two dialogs behind one address.
+	stepUpSSOMaxReads = 60
+	stepUpSSOWindow   = time.Minute
 )
 
 // newLoginLimiter returns the per-client sign-in limiter. It charges only
@@ -86,9 +92,27 @@ func newSSOLimiter() *ratelimit.Limiter {
 	return ratelimit.New(ratelimit.Config{Limit: ssoMaxStarts, Window: ssoWindow})
 }
 
-// ssoRateLimit is the Route.Limiter middleware for /sso/login.
+// newStepUpSSOLimiter returns the per-client limiter on the SSO step-up's
+// method and claim routes.
+func newStepUpSSOLimiter() *ratelimit.Limiter {
+	return ratelimit.New(ratelimit.Config{Limit: stepUpSSOMaxReads, Window: stepUpSSOWindow})
+}
+
+// ssoRateLimit is the Route.Limiter middleware for /sso/login and the SSO
+// step-up's start.
 func (s *Server) ssoRateLimit(next http.Handler) http.Handler {
-	return s.ssoLimiter.Middleware(s.getClientIP,
+	return rateLimitedBy(s.ssoLimiter, s.getClientIP)(next)
+}
+
+// stepUpSSORateLimit is the Route.Limiter middleware for the SSO step-up's
+// method and claim routes.
+func (s *Server) stepUpSSORateLimit(next http.Handler) http.Handler {
+	return rateLimitedBy(s.stepUpSSOLimiter, s.getClientIP)(next)
+}
+
+// rateLimitedBy answers 429 with Retry-After once l refuses the client.
+func rateLimitedBy(l *ratelimit.Limiter, clientIP func(*http.Request) string) func(http.Handler) http.Handler {
+	return l.Middleware(clientIP,
 		func(w http.ResponseWriter, r *http.Request, d ratelimit.Decision) {
 			localizer := i18n.FromRequest(r)
 			writeErr(w, r, apierr.New(
@@ -96,7 +120,7 @@ func (s *Server) ssoRateLimit(next http.Handler) http.Handler {
 				localizer.T("errors.api.rateLimitExceeded"),
 				localizer.T("errors.api.rateLimitExceededHint"),
 			).WithRetryAfter(d.RetryAfter))
-		})(next)
+		})
 }
 
 // newEndpointLimiter returns the per-client limiter for expensive endpoints

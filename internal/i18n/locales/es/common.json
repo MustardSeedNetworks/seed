@@ -454,6 +454,8 @@
     "ssoDone": "Confirmado. Puede cerrar esta ventana.",
     "ssoDoneFailed": "Su proveedor de identidad no le confirmó. Puede cerrar esta ventana.",
     "ssoPopupBlocked": "El navegador bloqueó la ventana de inicio de sesión. Permita ventanas emergentes para Seed y vuelva a intentarlo.",
+    "ssoPopupClosed": "La ventana de inicio de sesión se cerró. Ábrala de nuevo o cancele.",
+    "ssoReopen": "Volver a abrir la ventana",
     "ssoTitle": "Confirme con su proveedor de identidad",
     "ssoWaiting": "Esperando a su proveedor de identidad…",
     "ssoWhy": "Esto cambia la configuración de red de este equipo. Vuelva a iniciar sesión en {{provider}} en la ventana que se abre para continuar.",

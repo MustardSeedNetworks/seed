@@ -100,12 +100,15 @@ more than five minutes old.
 OpenID Connect requires a provider to send `auth_time` when `max_age` is
 requested. A provider that leaves it out, or that answers from its existing
 session instead of asking again, fails the confirmation, and Seed logs
-`event=auth.stepup.sso_failed`. Allow pop-ups for Seed in the browser. A
-local account linked to an identity keeps confirming with its password.
+`event=auth.stepup.sso_failed`. Allow pop-ups for Seed in the browser. If the
+window is closed or the provider refuses, the dialog says so; Cancel leaves
+the change unapplied. A confirmation must be used within 2 minutes. A local
+account linked to an identity keeps confirming with its password.
 
 ## Limits and logging
 
-Starting a sign-in is limited to 20 per client per minute. A refused sign-in
+Starting a sign-in or a confirmation is limited to 20 per client per minute,
+and checking a confirmation's progress to 60. A refused sign-in
 counts against the same per-client lockout as a wrong password, and is logged
 as `event=auth.forbidden` with reason `credentials`, `role` or `locked`.
 Single sign-on is refused until first-run setup is complete.

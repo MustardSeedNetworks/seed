@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -17,12 +18,14 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 )
 
-// stepUpSession is one signed-in browser session: every request it makes
-// carries the same access token, so the same session key.
+// stepUpSession is one signed-in browser page: every request it makes
+// carries the same access token, so the same session key, and it holds the
+// claim secret of the step-up it last began.
 type stepUpSession struct {
-	s        *Server
-	username string
-	token    string
+	s           *Server
+	username    string
+	token       string
+	claimSecret string
 }
 
 func newStepUpSession(t *testing.T, s *Server, username string) *stepUpSession {
@@ -71,12 +74,32 @@ func (c *stepUpSession) start(t *testing.T) (string, *url.URL, *http.Cookie) {
 		}
 	}
 	require.NotNil(t, handshake)
+	require.NotEmpty(t, resp.ClaimSecret)
+	require.NotContains(t, resp.AuthURL, resp.ClaimSecret, "the claim secret never travels in a URL")
+	c.claimSecret = resp.ClaimSecret
 	return resp.State, authURL, handshake
 }
 
 func (c *stepUpSession) claim(t *testing.T, state string) *httptest.ResponseRecorder {
 	t.Helper()
-	return c.do(t, http.MethodPost, "/api/v1/auth/step-up/sso/claim", `{"state":"`+state+`"}`)
+	return c.claimWith(t, state, c.claimSecret)
+}
+
+func (c *stepUpSession) claimWith(t *testing.T, state, secret string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, err := json.Marshal(StepUpSSOClaimRequest{State: state, ClaimSecret: secret})
+	require.NoError(t, err)
+	return c.do(t, http.MethodPost, "/api/v1/auth/step-up/sso/claim", string(body))
+}
+
+// refreshed is the same page after its access token was refreshed: a new
+// session key, the same claim secret.
+func (c *stepUpSession) refreshed(t *testing.T) *stepUpSession {
+	t.Helper()
+	next := newStepUpSession(t, c.s, c.username)
+	require.NotEqual(t, c.claims(t).SessionID, next.claims(t).SessionID)
+	next.claimSecret = c.claimSecret
+	return next
 }
 
 // callback plays the popup's return from the identity provider. It carries
@@ -147,19 +170,80 @@ func TestSSOStepUpRefusals(t *testing.T) {
 	}
 }
 
-func TestSSOStepUpBelongsToTheSessionThatBeganIt(t *testing.T) {
+func TestSSOStepUpBelongsToThePageThatBeganIt(t *testing.T) {
 	s, idp, gina := ssoStepUpServer(t)
 	state, authURL, handshake := gina.start(t)
 	code := idp.issueCodeAt(t, authURL, "gina", []string{"seed-ops"}, time.Now())
 	require.Equal(t, "/?sso_step_up=done", ssoCallback(t, s, handshake, state, code).Header().Get("Location"))
 
 	other := newStepUpSession(t, s, "admin")
-	require.Equal(t, http.StatusForbidden, other.claim(t, state).Code, "another session cannot claim it")
+	require.Equal(t, http.StatusForbidden, other.claimWith(t, state, gina.claimSecret).Code,
+		"another account cannot claim it, even with the secret")
 	sameUserElsewhere := newStepUpSession(t, s, gina.username)
-	require.NotEqual(t, gina.claims(t).SessionID, sameUserElsewhere.claims(t).SessionID)
-	require.Equal(t, http.StatusForbidden, sameUserElsewhere.claim(t, state).Code,
-		"nor can the same user's other session")
-	require.Equal(t, http.StatusOK, gina.claim(t, state).Code, "the session that began it still can")
+	require.Equal(t, http.StatusForbidden, sameUserElsewhere.claimWith(t, state, "guess").Code,
+		"nor can the same user's other page without the secret")
+	require.Equal(t, http.StatusForbidden, gina.claimWith(t, state, "").Code)
+
+	// The refused attempts left the mark in place, and a token refresh during
+	// the round trip does not lose it.
+	w := gina.refreshed(t).claim(t, state)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+}
+
+func TestSSOStepUpCallbackFailuresEndTheWait(t *testing.T) {
+	tests := []struct {
+		name     string
+		callback func(t *testing.T, s *Server, handshake *http.Cookie, state string) *httptest.ResponseRecorder
+	}{
+		{
+			name: "the provider answered with an error",
+			callback: func(t *testing.T, s *Server, handshake *http.Cookie, state string) *httptest.ResponseRecorder {
+				t.Helper()
+				req := httptest.NewRequest(http.MethodGet, "/api/v1/sso/callback?"+url.Values{
+					"error": {"access_denied"}, "state": {state},
+				}.Encode(), http.NoBody)
+				req.AddCookie(handshake)
+				w := httptest.NewRecorder()
+				s.Handler().ServeHTTP(w, req)
+				return w
+			},
+		},
+		{
+			name: "the handshake cookie is missing",
+			callback: func(t *testing.T, s *Server, _ *http.Cookie, state string) *httptest.ResponseRecorder {
+				t.Helper()
+				req := httptest.NewRequest(http.MethodGet, "/api/v1/sso/callback?"+url.Values{
+					"code": {"any"}, "state": {state},
+				}.Encode(), http.NoBody)
+				w := httptest.NewRecorder()
+				s.Handler().ServeHTTP(w, req)
+				return w
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, _, gina := ssoStepUpServer(t)
+			state, _, handshake := gina.start(t)
+			cb := tt.callback(t, s, handshake, state)
+			require.Equal(t, http.StatusSeeOther, cb.Code)
+			require.Equal(t, "/?sso_step_up=failed", cb.Header().Get("Location"))
+			require.Equal(t, http.StatusForbidden, gina.claim(t, state).Code,
+				"the dialog learns the failure instead of waiting")
+		})
+	}
+}
+
+func TestSSOStepUpClaimWindow(t *testing.T) {
+	var st ssoStepUpStore
+	now := time.Now()
+	secret := "secret"
+	require.NoError(t, st.begin("s", ssoStepUp{
+		username: "gina", secretHash: sha256.Sum256([]byte(secret)), expires: now.Add(10 * time.Minute),
+	}, now))
+	st.settle("s", true, now)
+	require.ErrorIs(t, st.claim("s", "gina", secret, now.Add(ssoStepUpClaimWindow)), errSSOStepUpFailed,
+		"a verified mark is not claimable past its window")
 }
 
 func TestSSOStepUpAndSignInStatesDoNotCross(t *testing.T) {

@@ -226,10 +226,17 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 // session.
 func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
+	q := r.URL.Query()
+	// A state the step-up store holds is a re-authentication for a host
+	// action: it never starts a session, and a sign-in state never reaches it.
+	// It is routed before any exit below so that a failure settles it.
+	if e, isStepUp := s.ssoStepUps.pending(q.Get("state")); isStepUp {
+		s.completeSSOStepUp(w, r, e, q.Get("state"))
+		return
+	}
 	if !s.ssoGate(w, r, logger) {
 		return
 	}
-	q := r.URL.Query()
 	if providerErr := q.Get("error"); providerErr != "" {
 		logger.WarnContext(r.Context(), "SSO provider returned an error", "error", providerErr,
 			"event", "auth.sso.provider_error")
@@ -247,13 +254,6 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		s.redirectWithError(w, r, "That single sign-on provider is no longer configured.")
 		return
 	}
-	// A state the step-up store holds is a re-authentication for a host
-	// action: it never starts a session, and a sign-in state never reaches it.
-	if e, isStepUp := s.ssoStepUps.pending(boundState); isStepUp {
-		s.completeSSOStepUp(w, r, p, e, boundState)
-		return
-	}
-
 	ctx, cancel := context.WithTimeout(r.Context(), ssoExchangeTimeout)
 	defer cancel()
 	identity, err := p.rp.Complete(ctx, boundState, q.Get("state"), q.Get("code"))
