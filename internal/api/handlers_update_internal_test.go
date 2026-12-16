@@ -22,6 +22,8 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
+const updatePath = APIVersionPrefix + "/update"
+
 // releaseMirror is a release mirror naming latest as its newest tag. down
 // makes it refuse every request; requests counts every one it gets.
 type releaseMirror struct {

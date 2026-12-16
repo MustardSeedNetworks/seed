@@ -602,6 +602,11 @@ describe('App', () => {
     beforeEach(() => {
       // Set up authenticated state by mocking /api/v1/status to return authenticated
       mockFetch.mockImplementation((url: string) => {
+        // The update notice reads GET /api/v1/update; a daemon with no
+        // update state answers 404, not the catch-all empty object.
+        if (url.includes('/api/v1/update')) {
+          return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+        }
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
             ok: true,
@@ -663,6 +668,11 @@ describe('App', () => {
 
     it('renders interface selector', async () => {
       mockFetch.mockImplementation((url: string) => {
+        // The update notice reads GET /api/v1/update; a daemon with no
+        // update state answers 404, not the catch-all empty object.
+        if (url.includes('/api/v1/update')) {
+          return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+        }
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
             ok: true,

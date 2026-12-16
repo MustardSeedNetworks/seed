@@ -3,8 +3,8 @@
  * by the settings section and the update-available notice.
  */
 
-import type { JSX } from 'react';
 import type { TFunction } from 'i18next';
+import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../../styles/theme';
 import type { UpdateAttempt } from '../../../types/generated/update-response';

@@ -34,8 +34,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
 
-const updatePath = APIVersionPrefix + "/update"
-
 // UpdateProduct is Seed's update policy: the names its release assets,
 // services and install paths use.
 func UpdateProduct() update.Product {
@@ -143,9 +141,9 @@ func (s *Server) initUpdate(cfg *config.Config) {
 func (s *Server) updateRoutes() []route.Route {
 	admin := roles.Admin
 	return []route.Route{
-		{Path: updatePath, Handler: s.handleUpdate, Methods: []string{http.MethodGet}, Auth: true},
+		{Path: APIVersionPrefix + "/update", Handler: s.handleUpdate, Methods: []string{http.MethodGet}, Auth: true},
 		{
-			Path:    updatePath + "/settings",
+			Path:    APIVersionPrefix + "/update/settings",
 			Handler: s.handleUpdateSettings,
 			Methods: []string{http.MethodPut},
 			Scope:   admin,
@@ -153,7 +151,7 @@ func (s *Server) updateRoutes() []route.Route {
 			CSRF:    true,
 		},
 		{
-			Path:    updatePath + "/check",
+			Path:    APIVersionPrefix + "/update/check",
 			Handler: s.handleUpdateCheck,
 			Methods: []string{http.MethodPost},
 			Scope:   admin,
@@ -162,7 +160,7 @@ func (s *Server) updateRoutes() []route.Route {
 			CSRF:    true,
 		},
 		{
-			Path:    updatePath + "/install",
+			Path:    APIVersionPrefix + "/update/install",
 			Handler: s.requireStepUp(s.handleUpdateInstall),
 			Methods: []string{http.MethodPost},
 			Scope:   admin,
