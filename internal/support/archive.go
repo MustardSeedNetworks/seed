@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"time"
 
@@ -43,17 +42,27 @@ const (
 	publicCertMode   = 0o644
 )
 
-// archiveLimits bound what restore will expand: the manifest and one entry per
-// role, none over 64 GiB (the database is the only large one).
-var archiveLimits = supportbundle.Limits{
-	Entries:    len(knownEntries) + 1,
-	EntryBytes: 64 << 30,
-	TotalBytes: 128 << 30,
+// Restore caps: the manifest and one entry per role, none over 64 GiB (the
+// database is the only large one).
+const (
+	maxEntries    = 8
+	maxEntryBytes = 64 << 30
+	maxTotalBytes = 2 * maxEntryBytes
+)
+
+func archiveLimits() supportbundle.Limits {
+	return supportbundle.Limits{Entries: maxEntries, EntryBytes: maxEntryBytes, TotalBytes: maxTotalBytes}
 }
 
-// knownEntries are the roles a backup carries.
-var knownEntries = []string{
-	EntryConfig, EntryKeyring, EntryDatabase, EntryDatabaseWAL, EntryDatabaseSHM, EntryCertificate, EntryKey,
+// knownEntry reports whether name is a role a backup carries.
+func knownEntry(name string) bool {
+	switch name {
+	case EntryConfig, EntryKeyring, EntryDatabase, EntryDatabaseWAL, EntryDatabaseSHM,
+		EntryCertificate, EntryKey:
+		return true
+	default:
+		return false
+	}
 }
 
 // Member is one file to carry in a backup.
@@ -89,7 +98,7 @@ func Backup(w io.Writer, members []Member, seedVersion string, now time.Time) er
 
 	entries := make([]string, 0, len(sorted))
 	for _, member := range sorted {
-		if !slices.Contains(knownEntries, member.Entry) {
+		if !knownEntry(member.Entry) {
 			return fmt.Errorf("backup entry %q is not a known role", member.Entry)
 		}
 		entries = append(entries, member.Entry)
@@ -187,7 +196,7 @@ func Restore(src io.ReadSeeker, targets []Target, beforeInstall func() error) ([
 func validate(src io.Reader, targets map[string]Target) (map[string]bool, error) {
 	present := make(map[string]bool)
 	sawManifest := false
-	err := supportbundle.Read(src, archiveLimits, func(e supportbundle.Entry) error {
+	err := supportbundle.Read(src, archiveLimits(), func(e supportbundle.Entry) error {
 		if e.Name == ManifestEntry {
 			sawManifest = true
 			return readManifest(e.Body)
@@ -195,7 +204,7 @@ func validate(src io.Reader, targets map[string]Target) (map[string]bool, error)
 		if !sawManifest {
 			return fmt.Errorf("%w: %s must lead the archive", supportbundle.ErrArchive, ManifestEntry)
 		}
-		if _, ok := targets[e.Name]; !ok || !slices.Contains(knownEntries, e.Name) {
+		if _, ok := targets[e.Name]; !ok || !knownEntry(e.Name) {
 			return fmt.Errorf("%w: unexpected entry %q", supportbundle.ErrArchive, e.Name)
 		}
 		present[e.Name] = true
@@ -229,7 +238,7 @@ func readManifest(r io.Reader) error {
 // The certificate is world-readable, as the listener writes it; every other
 // file is owner-only.
 func stage(src io.Reader, targets map[string]Target, dirs targetDirs, swap *supportbundle.Swap) error {
-	return supportbundle.Read(src, archiveLimits, func(e supportbundle.Entry) error {
+	return supportbundle.Read(src, archiveLimits(), func(e supportbundle.Entry) error {
 		if e.Name == ManifestEntry {
 			return nil
 		}

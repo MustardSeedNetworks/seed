@@ -137,7 +137,7 @@ func (p *seedProgram) run(ctx context.Context) error {
 		if err != nil || !restart {
 			return err
 		}
-		logging.GetLogger().Info("Restarting Seed inside the service", "event", "service.restarting")
+		logging.GetLogger().InfoContext(ctx, "Restarting Seed inside the service", "event", "service.restarting")
 		cfg, err := loadAndConfigureConfigForService(p.configPath, securedir.Options{})
 		if err != nil {
 			return fmt.Errorf("restart refused: the config could not be read: %w", err)
@@ -161,7 +161,7 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("invalid --trusted-proxies: %w", err)
 	}
 	if proxies.Len() > 0 {
-		logging.GetLogger().Info("Trusted proxies configured", "count", proxies.Len())
+		logging.GetLogger().InfoContext(ctx, "Trusted proxies configured", "count", proxies.Len())
 	}
 
 	// Initialize database
@@ -187,7 +187,7 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 	p.server = server
 	server.SetBoundPortObserver(func(port int) {
 		if setErr := p.lock.SetPort(port); setErr != nil {
-			logging.GetLogger().Warn("Could not publish the bound port", "error", setErr)
+			logging.GetLogger().WarnContext(ctx, "Could not publish the bound port", "error", setErr)
 		}
 	})
 
@@ -195,13 +195,13 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 		if err = p.components.Start(ctx); err != nil {
 			return false, fmt.Errorf("start components: %w", err)
 		}
-		logging.GetLogger().Info("All components started successfully")
+		logging.GetLogger().InfoContext(ctx, "All components started successfully")
 	}
 
 	// Start server in goroutine
 	serverErrors := make(chan error, 1)
 	go func() {
-		logging.GetLogger().Info("Starting HTTPS server", "port", cfg.Server.Port)
+		logging.GetLogger().InfoContext(ctx, "Starting HTTPS server", "port", cfg.Server.Port)
 		serverErrors <- p.server.Start()
 	}()
 
@@ -211,7 +211,7 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 	case err = <-serverErrors:
 		return false, fmt.Errorf("the HTTPS server stopped: %w", err)
 	case <-ctx.Done():
-		logging.GetLogger().Info("Service stop requested, shutting down...")
+		logging.GetLogger().InfoContext(ctx, "Service stop requested, shutting down...")
 	case <-server.RestartRequested():
 		restart = true
 	}
@@ -226,7 +226,7 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 	}
 	stopServing(shutdownCtx, p.server, stopComponents)
 
-	logging.GetLogger().Info("Seed service stopped")
+	logging.GetLogger().InfoContext(ctx, "Seed service stopped")
 	return restart, nil
 }
 
@@ -334,10 +334,20 @@ func initServiceCmd(state *cliState) {
 point an existing registration at this binary.`,
 			installWindowsService,
 		},
-		{"uninstall", "Uninstall Windows service", `Stop and remove the Seed Windows service.`, uninstallWindowsService},
+		{
+			"uninstall",
+			"Uninstall Windows service",
+			`Stop and remove the Seed Windows service.`,
+			uninstallWindowsService,
+		},
 		{"start", "Start Windows service", `Start the Seed Windows service.`, startWindowsService},
 		{"stop", "Stop Windows service", `Stop the Seed Windows service.`, stopWindowsService},
-		{"status", "Show Windows service status", `Display the current status of the Seed Windows service.`, showWindowsServiceStatus},
+		{
+			"status",
+			"Show Windows service status",
+			`Display the current status of the Seed Windows service.`,
+			showWindowsServiceStatus,
+		},
 	}
 	for _, action := range actions {
 		serviceCmd.AddCommand(&cobra.Command{
