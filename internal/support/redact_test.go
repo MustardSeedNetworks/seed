@@ -413,3 +413,38 @@ func bundledText(t *testing.T, text string, secrets []string) string {
 	}
 	return got
 }
+
+// TestBundledConfigKeepsPathsAndParses: the bundle's text pass runs over a
+// config seed already redacted by key, and must neither break the JSON nor
+// blank the settings that only name where a secret lives. (It does mask
+// auth_type, whose name reads as a credential to the text pass.)
+func TestBundledConfigKeepsPathsAndParses(t *testing.T) {
+	raw := []byte(`{"server":{"cert_file":"/etc/seed/certs/server.crt","log_path":"/var/log/seed.log"},` +
+		`"alerts":{"auth_type":"basic","docs_url":"https://docs.example.com/alerts","password":"hunter2000"}}`)
+	redacted, secrets, err := support.RedactJSON(raw)
+	if err != nil {
+		t.Fatalf("RedactJSON: %v", err)
+	}
+	got := bundledText(t, string(redacted), secrets)
+	var doc map[string]map[string]string
+	if err = json.Unmarshal([]byte(got), &doc); err != nil {
+		t.Fatalf("bundled config is not JSON: %v\n%s", err, got)
+	}
+	want := map[string]string{
+		"cert_file": "/etc/seed/certs/server.crt",
+		"log_path":  "/var/log/seed.log",
+		"docs_url":  "https://docs.example.com/alerts",
+	}
+	for key, value := range want {
+		section := "alerts"
+		if _, ok := doc["server"][key]; ok {
+			section = "server"
+		}
+		if doc[section][key] != value {
+			t.Errorf("%s = %q, want %q", key, doc[section][key], value)
+		}
+	}
+	if strings.Contains(got, "hunter2000") {
+		t.Errorf("the password survived: %s", got)
+	}
+}

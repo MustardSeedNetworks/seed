@@ -209,6 +209,9 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 	restart := false
 	select {
 	case err = <-serverErrors:
+		if err == nil {
+			return false, errors.New("the HTTPS server stopped")
+		}
 		return false, fmt.Errorf("the HTTPS server stopped: %w", err)
 	case <-ctx.Done():
 		logging.GetLogger().InfoContext(ctx, "Service stop requested, shutting down...")
@@ -394,7 +397,7 @@ func installWindowsService() error {
 
 func uninstallWindowsService() error {
 	if err := seedService().Uninstall(); err != nil {
-		return notInstalledHint(err)
+		return err
 	}
 	untrustCertificate(context.Background())
 	fmt.Fprintln(os.Stdout, "Service uninstalled successfully.")

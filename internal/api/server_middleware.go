@@ -32,7 +32,10 @@ func newTransport(allowedOrigins []string) (route.Middleware, error) {
 	if err != nil {
 		return nil, err
 	}
-	cors, err := route.CORS{Origins: allowedOrigins}.Middleware(apierr.ErrorFunc(logging.GetLogger()))
+	cors, err := route.CORS{
+		Origins: allowedOrigins,
+		Headers: []string{stepUpHeader},
+	}.Middleware(apierr.ErrorFunc(logging.GetLogger()))
 	if err != nil {
 		return nil, err
 	}

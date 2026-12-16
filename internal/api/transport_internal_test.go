@@ -67,10 +67,9 @@ func checkCORS(t *testing.T, h http.Handler, tt corsCase) {
 	if tt.wantAllow != "" && w.Header().Get("Access-Control-Allow-Credentials") != "true" {
 		t.Error("an admitted origin must be allowed credentials")
 	}
-	if allowed := w.Header().
-		Get("Access-Control-Allow-Headers"); tt.preflight &&
-		!strings.Contains(allowed, csrf.HeaderName) {
-		t.Errorf("preflight does not admit the CSRF header: %q", allowed)
+	allowed := w.Header().Get("Access-Control-Allow-Headers")
+	if tt.preflight && (!strings.Contains(allowed, csrf.HeaderName) || !strings.Contains(allowed, stepUpHeader)) {
+		t.Errorf("preflight does not admit the CSRF and step-up headers: %q", allowed)
 	}
 	if w.Code == http.StatusForbidden && !strings.Contains(w.Body.String(), string(apierr.PermissionDenied)) {
 		t.Errorf("refusal is not the fleet error shape: %s", w.Body.String())
