@@ -197,6 +197,7 @@ for (const route of [
   '/ipam',
   '/lifecycle',
   '/ip-sla',
+  '/autotest',
   '/topology',
   '/interfaces',
   '/device-configs',

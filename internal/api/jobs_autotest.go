@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/autotest"
@@ -27,14 +28,11 @@ import (
 const autotestJobKind = "autotest"
 
 // newAutotestHandler returns the job Handler for the kind. iface names the
-// interface a run checks; stages are the checks bound to it; keep stores the
-// finished run. A run that cannot be kept fails, rather than handing back a
-// record id that does not exist.
-func newAutotestHandler(
-	iface func() string,
-	stages []autotest.Stage,
-	keep func(context.Context, *autotest.Report) error,
-) jobs.Handler {
+// interface a run checks; stages are the checks bound to it; store keeps the
+// finished run and finds the earlier run of the same label it re-tests. A run
+// that cannot be kept fails, rather than handing back a record id that does
+// not exist.
+func newAutotestHandler(iface func() string, stages []autotest.Stage, store autotest.Store) jobs.Handler {
 	return func(ctx context.Context, params any, report func(float64)) (any, error) {
 		var req autotest.Spec
 		if raw, ok := params.(json.RawMessage); ok && len(raw) > 0 {
@@ -48,7 +46,16 @@ func newAutotestHandler(
 			return nil, fmt.Errorf("invalid autotest params: %w", err)
 		}
 		res := autotest.Run(ctx, iface(), req, stages, report)
-		if err := keep(ctx, res); err != nil {
+		if res.Labelled() {
+			prev, err := store.LatestForLabel(ctx, res.JackLabel, res.AssetTag)
+			switch {
+			case err == nil:
+				res.PreviousID = prev.ID
+			case !errors.Is(err, autotest.ErrNotFound):
+				return nil, fmt.Errorf("find the previous autotest result: %w", err)
+			}
+		}
+		if err := store.Insert(ctx, res); err != nil {
 			return nil, fmt.Errorf("keep autotest result: %w", err)
 		}
 		return res, nil
@@ -97,7 +104,7 @@ func (s *Server) registerAutotestKind() {
 	handler := newAutotestHandler(
 		func() string { return s.netManager().GetCurrentInterface() },
 		s.autotestStages(),
-		func(ctx context.Context, r *autotest.Report) error { return s.autotestResults.Insert(ctx, r) },
+		s.autotestResults,
 	)
 	if err := s.jobsRunner().Register(autotestJobKind, handler); err != nil {
 		logging.GetLogger().Error("failed to register autotest job kind", "error", err)

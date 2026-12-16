@@ -1,7 +1,7 @@
 {
   "welcome": {
     "title": "Welcome to Seed",
-    "subtitle": "Set up your admin password to get started"
+    "subtitle": "Create your admin account to get started"
   },
   "setupToken": {
     "label": "Setup code",
@@ -10,9 +10,8 @@
     "why": "Only someone who can act as an administrator on the Seed host can claim Seed, so the one-time setup code never leaves that computer."
   },
   "username": {
-    "label": "Username:",
-    "admin": "admin",
-    "cannotChange": "(cannot be changed)"
+    "label": "Admin username",
+    "hint": "3 to 64 letters, digits, dots, dashes or underscores. You sign in with this name."
   },
   "password": {
     "chooseMethod": "Choose how to set your password:",

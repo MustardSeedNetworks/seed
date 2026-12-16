@@ -74,7 +74,7 @@ describe('rail layout', () => {
     expect(navGroups.map((group) => [group.group, group.items.map((item) => item.path)])).toEqual([
       ['overview', ['/dashboard', '/alerts']],
       ['thisDevice', ['/link', '/network', '/wifi']],
-      ['tests', ['/path', '/performance', '/security']],
+      ['tests', ['/autotest', '/path', '/performance', '/security']],
       ['devices', ['/polling-targets', '/device-configs', '/lifecycle']],
       ['networkMonitoring', ['/topology', '/interfaces', '/flows', '/ip-sla', '/ipam']],
       ['reports', ['/reports']],

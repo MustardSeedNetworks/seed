@@ -37,6 +37,27 @@ func TestRunGradesTheSet(t *testing.T) {
 		},
 		{"a warning warns", []autotest.Outcome{autotest.OutcomeWarn, autotest.OutcomePass}, autotest.OutcomeWarn},
 		{"a failure fails", []autotest.Outcome{autotest.OutcomeWarn, autotest.OutcomeFail}, autotest.OutcomeFail},
+		{
+			"unknown outranks pass",
+			[]autotest.Outcome{autotest.OutcomePass, autotest.OutcomeUnknown},
+			autotest.OutcomeUnknown,
+		},
+		{
+			"warn outranks unknown",
+			[]autotest.Outcome{autotest.OutcomeUnknown, autotest.OutcomeWarn, autotest.OutcomeUnknown},
+			autotest.OutcomeWarn,
+		},
+		{
+			"fail outranks unknown",
+			[]autotest.Outcome{autotest.OutcomeUnknown, autotest.OutcomeFail},
+			autotest.OutcomeFail,
+		},
+		{
+			"all skipped answered nothing",
+			[]autotest.Outcome{autotest.OutcomeSkipped, autotest.OutcomeSkipped},
+			autotest.OutcomeUnknown,
+		},
+		{"no stages answered nothing", nil, autotest.OutcomeUnknown},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,6 +165,39 @@ func TestRunBoundsEachStage(t *testing.T) {
 	}
 }
 
+// A stage that runs out its own time did not judge the port, whatever it
+// made of the expired context; a cancelled run is not a timeout.
+func TestRunGradesATimedOutStageUnknown(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		outcome autotest.Outcome
+		want    autotest.Outcome
+		reason  autotest.Reason
+	}{
+		{"failure after the deadline", autotest.OutcomeFail, autotest.OutcomeUnknown, autotest.ReasonTimeout},
+		{"warning after the deadline", autotest.OutcomeWarn, autotest.OutcomeUnknown, autotest.ReasonTimeout},
+		{"pass stands", autotest.OutcomePass, autotest.OutcomePass, autotest.ReasonOK},
+		{"skipped stands", autotest.OutcomeSkipped, autotest.OutcomeSkipped, autotest.ReasonOK},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			st := autotest.Stage{
+				Name: autotest.StageDNS,
+				Run: func(ctx context.Context, _ string, _ autotest.Spec) autotest.StageReport {
+					<-ctx.Done()
+					return autotest.StageReport{Outcome: tc.outcome, Reason: autotest.ReasonOK}
+				},
+			}
+			got := autotest.RunWithStageTimeout(t.Context(), "eth0", autotest.Spec{}, []autotest.Stage{st},
+				func(float64) {}, time.Millisecond)
+			check(t, got.Stages[0], tc.want, tc.reason)
+		})
+	}
+}
+
 func runOne(t *testing.T, st autotest.Stage, req autotest.Spec) autotest.StageReport {
 	t.Helper()
 	res := autotest.Run(t.Context(), "eth0", req, []autotest.Stage{st}, func(float64) {})
@@ -183,7 +237,7 @@ func TestLinkStage(t *testing.T) {
 			autotest.OutcomeWarn, autotest.ReasonHalfDuplex,
 		},
 		{"no carrier", &netif.LinkStatus{}, nil, autotest.OutcomeFail, autotest.ReasonNoCarrier},
-		{"read error", nil, errors.New("no such interface"), autotest.OutcomeFail, autotest.ReasonError},
+		{"read error", nil, errors.New("no such interface"), autotest.OutcomeUnknown, autotest.ReasonError},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -282,7 +336,7 @@ func TestDHCPStage(t *testing.T) {
 			autotest.ReasonNoLeaseFound,
 		},
 		{"no lease, no address", nil, noLease, false, autotest.OutcomeFail, autotest.ReasonNoAddress},
-		{"lease unreadable", nil, errors.New("permission denied"), true, autotest.OutcomeFail, autotest.ReasonError},
+		{"lease unreadable", nil, errors.New("permission denied"), true, autotest.OutcomeUnknown, autotest.ReasonError},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -450,7 +504,7 @@ func TestInternetStage(t *testing.T) {
 		{"some answer", targets, nil, ping("192.0.2.2"), autotest.OutcomeWarn, autotest.ReasonPartial},
 		{"none answer", targets, nil, ping(), autotest.OutcomeFail, autotest.ReasonUnreachable},
 		{"no targets", nil, nil, ping(), autotest.OutcomeSkipped, autotest.ReasonNoTargets},
-		{"settings unreadable", nil, errors.New("db closed"), ping(), autotest.OutcomeFail, autotest.ReasonError},
+		{"settings unreadable", nil, errors.New("db closed"), ping(), autotest.OutcomeUnknown, autotest.ReasonError},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

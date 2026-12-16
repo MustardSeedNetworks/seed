@@ -116,6 +116,7 @@ async function ensureSetupCompleted(context: BrowserContext): Promise<void> {
   const completeResponse = await api.post('/api/v1/setup/complete', {
     headers: { 'Content-Type': 'application/json' },
     data: {
+      username: TEST_CREDENTIALS.username,
       password: TEST_CREDENTIALS.password,
       setupToken,
     },

@@ -34,7 +34,7 @@ printf '%s\n' \
 # resolves its state from os.UserHomeDir() and has no other override, so a
 # machine that has ever run `seed license trial` was serving the suite an
 # activated Pro licence — every RequireFeature page unlocked and the free-tier
-# gate assertions in reports-page.spec.ts passed or failed by accident of the
+# gate assertions in license-feature-gate.spec.ts passed or failed by accident of the
 # host. CI was green only because its runners have no licence file.
 #
 # INVOCATION_ID and NOTIFY_SOCKET are dropped because paths.ModeAuto reads

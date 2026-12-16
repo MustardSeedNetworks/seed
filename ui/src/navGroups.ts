@@ -38,6 +38,7 @@ import {
   BarChart3,
   Bell,
   CalendarClock,
+  ClipboardCheck,
   EthernetPort,
   FileDiff,
   Grid3X3,
@@ -95,6 +96,12 @@ export function useNavGroups(): SeedNavGroup[] {
       group: 'tests',
       label: t('groups.tests'),
       items: [
+        {
+          path: '/autotest',
+          label: t('autotest.label'),
+          icon: ClipboardCheck,
+          accent: 'text-module-telemetry',
+        },
         { path: '/path', label: t('path.label'), icon: Route, accent: 'text-module-path' },
         {
           path: '/performance',

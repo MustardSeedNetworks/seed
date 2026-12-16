@@ -168,6 +168,55 @@ func TestAutotestResultCSVCarriesTheLabelsOnEveryStage(t *testing.T) {
 	require.Equal(t, []string{"dhcp", "fail", "noLeaseFound", "no lease"}, rows[2][7:11])
 }
 
+// seed#4132: a re-test exports before and after. CSV closes each stage row
+// with the earlier record's id and outcome; the JSON export carries only the
+// link and still re-imports as the same record; a link to a record this Seed
+// does not hold exports with nothing to compare.
+func TestAutotestResultExportsCompareARetest(t *testing.T) {
+	s := newAutotestResultsTestServer(t)
+	before := autotestRun(t, "B2-104")
+	before.StartedAt = before.StartedAt.Add(-time.Hour)
+	require.NoError(t, s.autotestResults.Insert(t.Context(), before))
+	after := autotestRun(t, "B2-104")
+	after.Stages[1].Outcome, after.Stages[1].Reason, after.Stages[1].Message =
+		autotest.OutcomePass, autotest.ReasonOK, ""
+	after.Verdict = autotest.OutcomePass
+	after.PreviousID = before.ID
+	require.NoError(t, s.autotestResults.Insert(t.Context(), after))
+
+	w := exportAutotest(t, s, after.ID, "csv")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	rows, err := csv.NewReader(w.Body).ReadAll()
+	require.NoError(t, err)
+	require.Equal(t, []string{"previousId", "previousOutcome"}, rows[0][13:])
+	require.Equal(t, []string{"dhcp", "pass"}, rows[2][7:9])
+	require.Equal(t, []string{before.ID, "fail"}, rows[2][13:])
+
+	w = exportAutotest(t, s, after.ID, "pdf")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.True(t, bytes.HasPrefix(w.Body.Bytes(), []byte("%PDF-")))
+
+	w = exportAutotest(t, s, after.ID, "json")
+	require.Equal(t, http.StatusOK, w.Code)
+	exported := w.Body.Bytes()
+	var onWire map[string]any
+	require.NoError(t, json.Unmarshal(exported, &onWire))
+	require.Equal(t, before.ID, onWire["previousId"])
+
+	dst := newAutotestResultsTestServer(t)
+	require.Equal(t, http.StatusCreated, importAutotest(t, dst, exported).Code)
+	got, err := dst.autotestResults.Get(t.Context(), after.ID)
+	require.NoError(t, err)
+	require.Equal(t, before.ID, got.PreviousID)
+	require.JSONEq(t, string(exported), exportAutotest(t, dst, after.ID, "json").Body.String())
+
+	w = exportAutotest(t, dst, after.ID, "csv")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	rows, err = csv.NewReader(w.Body).ReadAll()
+	require.NoError(t, err)
+	require.Equal(t, []string{"", ""}, rows[2][13:], "the earlier record is not held here")
+}
+
 func TestAutotestResultPDFIsPro(t *testing.T) {
 	s := newAutotestResultsTestServer(t)
 	rep := keptRun(t, s, "B2-3F-R301-P07")

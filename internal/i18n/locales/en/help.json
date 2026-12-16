@@ -40,7 +40,11 @@
     "topology": "Topology",
     "interfaces": "Interfaces",
     "deviceConfigs": "Device Configs",
-    "flows": "Flows"
+    "flows": "Flows",
+    "autotest": "AutoTest",
+    "dhcp": "DHCP",
+    "vlan": "VLAN",
+    "internet": "Internet Reachability"
   },
   "content": {
     "about": {
@@ -926,6 +930,98 @@
         "application": {
           "term": "Application",
           "description": "A name Seed gives a flow from its protocol and port. Traffic with no match is listed as Unidentified."
+        }
+      }
+    },
+    "autotest": {
+      "description": "AutoTest runs the wired checks a technician makes on arrival, in order, on the selected interface: link, cable, DHCP, DNS, gateway, VLAN and internet reachability. Every check runs even when an earlier one fails, so the run shows each answer rather than stopping at the first problem. The verdict is the worst stage outcome, fail before warn before unknown before pass.",
+      "terms": {
+        "pass": {
+          "term": "Pass",
+          "description": "The check ran and the port met it."
+        },
+        "warn": {
+          "term": "Warn",
+          "description": "The check ran and found something worth fixing that does not stop traffic, such as half duplex or a slow resolver."
+        },
+        "fail": {
+          "term": "Fail",
+          "description": "The check ran and the port did not meet it. Open the stage's fix link for what to check next."
+        },
+        "unknown": {
+          "term": "Unknown",
+          "description": "The check could not run or ran out of time, so the port was not judged either way. A run in which no stage answered is unknown too. Run it again; if it stays unknown, the stage's message names what stopped the check."
+        },
+        "skipped": {
+          "term": "Skipped",
+          "description": "The stage had nothing to answer here, for example no TDR support, or no VLAN advertised by the switch. A skipped stage does not change the verdict."
+        },
+        "labels": {
+          "term": "Jack label and asset tag",
+          "description": "Optional labels that tie a run to the physical port it tested. They are kept with the record and printed in its exports."
+        },
+        "retest": {
+          "term": "Re-test",
+          "description": "Runs AutoTest again with the same jack label and asset tag, then shows each stage before and after against the previous record for that label, so a fix can be proved on the spot."
+        },
+        "records": {
+          "term": "Records and exports",
+          "description": "Every completed run is kept as a record. CSV and JSON exports need the Starter edition and PDF needs Pro; a re-test's CSV and PDF show each stage before and after. A JSON export can be imported back on this or another Seed."
+        }
+      }
+    },
+    "dhcpHelp": {
+      "description": "The DHCP stage reads the lease the interface holds. A lease missing the gateway, the DNS servers or the subnet mask warns. No lease on an interface that has an address is usually a static configuration and is skipped; no lease and no address fails.",
+      "terms": {
+        "noAddress": {
+          "term": "No address",
+          "description": "The interface holds no lease and no address. Check that the port is in a VLAN with a DHCP server or relay (an ip helper-address on the router), that the scope has free addresses, and that port security or 802.1X is not holding the port."
+        },
+        "incompleteLease": {
+          "term": "Incomplete lease",
+          "description": "The server answered but left out the gateway, DNS servers or subnet mask. Add the missing options (router, domain name servers, subnet mask) to the DHCP scope."
+        },
+        "leaseExpired": {
+          "term": "Lease expired",
+          "description": "The lease ran past its end without a renewal. The DHCP server stopped answering renewals: check that it is up and still reachable from this VLAN."
+        },
+        "noLeaseFound": {
+          "term": "No lease found",
+          "description": "The interface has an address but no DHCP lease, which is normal for a static configuration. If the port should use DHCP, remove the static address and renew."
+        }
+      }
+    },
+    "vlanHelp": {
+      "description": "The VLAN stage reads the native and voice VLAN the switch advertised over LLDP or CDP. When the run names an expected VLAN, the native VLAN is checked against it.",
+      "terms": {
+        "vlanMismatch": {
+          "term": "VLAN mismatch",
+          "description": "The switch put the port on a different native VLAN than expected. Correct the access VLAN on the switch port, or check that the jack is patched to the port you think it is."
+        },
+        "notAdvertised": {
+          "term": "Not advertised",
+          "description": "The switch sent no LLDP or CDP VLAN information, so there was nothing to check. Enable LLDP or CDP on the switch port to have the VLAN reported."
+        },
+        "voiceVlan": {
+          "term": "Voice VLAN",
+          "description": "Reported when the switch advertises one. It is shown for reference and does not change the outcome."
+        }
+      }
+    },
+    "internetHelp": {
+      "description": "The internet stage pings each enabled ping target from the health-check settings through the interface under test. All targets answering passes, some answering warns, none answering fails.",
+      "terms": {
+        "unreachable": {
+          "term": "Unreachable",
+          "description": "No target answered. If the gateway stage passed, check the upstream route, NAT and any firewall that blocks ICMP; if it failed, fix the gateway first."
+        },
+        "partial": {
+          "term": "Partial",
+          "description": "Some targets answered and some did not. A single target that never answers may block ICMP; compare against the others before suspecting the link."
+        },
+        "noTargets": {
+          "term": "No targets",
+          "description": "No ping target is enabled, so the stage was skipped. Enable at least one target under Health Checks in Settings."
         }
       }
     }

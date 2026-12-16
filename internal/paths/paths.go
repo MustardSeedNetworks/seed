@@ -60,6 +60,9 @@ type Paths struct {
 // For ModeAuto, it detects whether to use system or user paths by checking:
 //   - If running as root (UID 0)
 //   - If running under systemd (NOTIFY_SOCKET or INVOCATION_ID env vars)
+//   - Off Windows, if the service is installed (its /etc/seed config exists),
+//     so a shell as the service account or an operator reads the service's
+//     config rather than an empty one under its own home
 //   - On Windows, if the process is the service or a Windows service install
 //     exists (os.Getuid is -1 there, so the UID test alone would put both the
 //     service and an administrator's console in user mode, two different
@@ -97,7 +100,7 @@ func detectActualMode(mode Mode) Mode {
 	if mode != ModeAuto {
 		return mode
 	}
-	if isSystemdService() || windowsSystemLayout() || os.Getuid() == 0 {
+	if isSystemdService() || windowsSystemLayout() || os.Getuid() == 0 || serviceInstalled() {
 		return ModeSystem
 	}
 	return ModeUser
