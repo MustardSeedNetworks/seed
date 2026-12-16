@@ -201,8 +201,17 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 	if !s.ssoGate(w, r, logger) {
 		return
 	}
-	p, ok := s.ssoProviders.get(r.URL.Query().Get("provider"))
-	if !ok {
+	// The provider is chosen from the configured list by equality, so no
+	// value from this request flows into the redirect below.
+	want := r.URL.Query().Get("provider")
+	var p *ssoProvider
+	for _, candidate := range s.ssoProviders.list() {
+		if candidate.id == want {
+			p = candidate
+			break
+		}
+	}
+	if p == nil {
 		writeErr(w, r, apierr.Invalid("provider", "Unknown single sign-on provider.",
 			"Use a provider listed on the sign-in page, or ask an admin to configure single sign-on."))
 		return
