@@ -7,7 +7,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -70,11 +69,7 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var req SNMPWalkRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		writeErr(w, r, apierr.New(apierr.InvalidInput, "The request body is not valid JSON for an SNMP walk.",
-			err.Error()+". Correct it and resend."))
+	if !decodeJSONStrict(w, r, &req, MaxBodySizeJSON) {
 		return
 	}
 	limit, err := walkLimit(req.Limit)

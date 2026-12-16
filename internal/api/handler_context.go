@@ -1,8 +1,6 @@
 package api
 
 import (
-	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
 
@@ -39,27 +37,6 @@ func NewHandlerContext(w http.ResponseWriter, r *http.Request) *HandlerContext {
 // ============================================================================
 // JSON Helpers
 // ============================================================================
-
-// DecodeJSON reads and decodes JSON from the request body.
-// It applies a MaxBytesReader to prevent memory exhaustion attacks.
-// Returns an error if the body exceeds maxSize or JSON is invalid.
-func (c *HandlerContext) DecodeJSON(v any, maxSize int64) error {
-	c.R.Body = http.MaxBytesReader(c.W, c.R.Body, maxSize)
-
-	decoder := json.NewDecoder(c.R.Body)
-	decoder.DisallowUnknownFields()
-
-	if err := decoder.Decode(v); err != nil {
-		return err
-	}
-
-	// Ensure no additional data after the JSON object
-	if decoder.More() {
-		return io.ErrUnexpectedEOF
-	}
-
-	return nil
-}
 
 // SendJSON sends a JSON response with the given status code.
 // Logs an error if encoding fails.
