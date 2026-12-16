@@ -167,26 +167,30 @@ func (s *Server) handleInterfaceApproval(w http.ResponseWriter, r *http.Request)
 			loc.T("errors.network.invalidInterface"), loc.T("errors.network.invalidInterfaceHint")))
 		return
 	}
-	if host, err := ifpolicy.HostInterfaces(); err != nil || !slices.Contains(host, req.Name) {
+	// From here on the name is the host's own, not the request's.
+	host, err := ifpolicy.HostInterfaces()
+	i := slices.Index(host, req.Name)
+	if err != nil || i < 0 {
 		writeErr(w, r, localErr(r, apierr.InterfaceNotFound, "errors.network.interfaceNotFound",
 			"errors.network.interfaceNotFoundHint").WithField("name"))
 		return
 	}
+	name := host[i]
 
 	user := usernameFromContext(r)
-	outcome, err := s.interfaces.Approve(r.Context(), req.Name)
+	outcome, err := s.interfaces.Approve(r.Context(), name)
 	if err != nil {
 		logging.FromContext(r.Context()).WarnContext(r.Context(), "Interface approval not recorded",
 			"event", "interface.approval_failed", "user", user,
-			"interface", req.Name, "error", err)
-		writeErr(w, r, s.approvalFailure(loc, req.Name, err))
+			"interface", name, "error", err)
+		writeErr(w, r, s.approvalFailure(loc, name, err))
 		return
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "Interface approved",
 		"event", "interface.approved", "user", user,
-		"interface", req.Name, "outcome", string(outcome), "client_ip", s.getClientIP(r))
+		"interface", name, "outcome", string(outcome), "client_ip", s.getClientIP(r))
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
-		InterfaceApprovalResponse{Name: req.Name, Outcome: string(outcome)})
+		InterfaceApprovalResponse{Name: name, Outcome: string(outcome)})
 }
 
 // approvalFailure turns a failed approval into the next step: the exact
