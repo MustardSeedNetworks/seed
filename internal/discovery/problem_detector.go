@@ -1,8 +1,8 @@
 package discovery
 
 // problem_detector.go implements automated network problem detection.
-// It scans the discovery database for issues like duplicate IPs, duplex mismatches,
-// high error rates, and WiFi problems.
+// It scans the discovery database for issues like duplicate IPs, high error
+// rates, and WiFi problems.
 
 import (
 	"context"
@@ -126,19 +126,17 @@ func (d *ProblemDetector) Scan(ctx context.Context, devices []*DiscoveredDevice)
 	d.mu.RUnlock()
 
 	result := &ProblemDetectionResult{
-		Problems:         []NetworkProblem{},
-		IPConflicts:      []IPConflict{},
-		DuplexMismatches: []DuplexMismatch{},
-		STPEvents:        []STPEvent{},
-		ResourceAlerts:   []ResourceThreshold{},
-		InterfaceErrors:  []InterfaceErrorStats{},
-		WiFiProblems:     []WiFiProblem{},
-		ScanTime:         start,
+		Problems:        []NetworkProblem{},
+		IPConflicts:     []IPConflict{},
+		STPEvents:       []STPEvent{},
+		ResourceAlerts:  []ResourceThreshold{},
+		InterfaceErrors: []InterfaceErrorStats{},
+		WiFiProblems:    []WiFiProblem{},
+		ScanTime:        start,
 	}
 
 	// Run detection checks
 	d.detectIPConflicts(ctx, result)
-	d.detectDuplexMismatches(ctx, devices, result, thresholds)
 	d.detectResourceThresholds(ctx, devices, result, thresholds)
 	d.detectInterfaceErrors(ctx, devices, result, thresholds)
 
@@ -330,19 +328,6 @@ func (d *ProblemDetector) detectIPConflicts(_ context.Context, result *ProblemDe
 	}
 }
 
-// detectDuplexMismatches finds speed/duplex negotiation issues.
-// Uses SNMP interface data when available.
-func (d *ProblemDetector) detectDuplexMismatches(
-	_ context.Context,
-	_ []*DiscoveredDevice,
-	_ *ProblemDetectionResult,
-	_ ProblemThresholds,
-) {
-	// Currently SNMP interfaces don't have duplex info in the standard MIBs
-	// This would require vendor-specific MIBs or LLDP/CDP data
-	// For now, we detect issues via high error rates in detectInterfaceErrors
-}
-
 // detectResourceThresholds checks device resources against thresholds.
 // Note: SNMPFullData doesn't currently have CPU/Memory fields - this is a placeholder
 // for when those MIBs are implemented in the SNMP collector.
@@ -450,25 +435,6 @@ func createIPConflictProblem(conflict IPConflict) NetworkProblem {
 	}
 }
 
-// createDuplexMismatchProblem creates a NetworkProblem from a DuplexMismatch.
-func createDuplexMismatchProblem(mismatch DuplexMismatch) NetworkProblem {
-	return NetworkProblem{
-		ID:       uuid.New().String(),
-		Category: ProblemCategoryDuplexMismatch,
-		Type:     "duplex_mismatch",
-		Severity: ProblemSeverityWarning,
-		Status:   ProblemStatusActive,
-		Title:    fmt.Sprintf("Duplex Mismatch: %s", mismatch.InterfaceName),
-		Description: fmt.Sprintf("Interface %s is running in %s duplex mode with %d collisions",
-			mismatch.InterfaceName, mismatch.LocalDuplex, mismatch.CollisionCount),
-		DeviceID:        mismatch.DeviceID,
-		InterfaceName:   mismatch.InterfaceName,
-		FirstSeen:       mismatch.FirstSeen,
-		LastSeen:        mismatch.LastSeen,
-		OccurrenceCount: 1,
-	}
-}
-
 // createResourceAlertProblem creates a NetworkProblem from a ResourceThreshold.
 func createResourceAlertProblem(alert ResourceThreshold, now time.Time) NetworkProblem {
 	return NetworkProblem{
@@ -541,9 +507,6 @@ func (d *ProblemDetector) aggregateProblems(result *ProblemDetectionResult) {
 
 	for _, conflict := range result.IPConflicts {
 		result.Problems = append(result.Problems, createIPConflictProblem(conflict))
-	}
-	for _, mismatch := range result.DuplexMismatches {
-		result.Problems = append(result.Problems, createDuplexMismatchProblem(mismatch))
 	}
 	for _, alert := range result.ResourceAlerts {
 		result.Problems = append(result.Problems, createResourceAlertProblem(alert, now))
