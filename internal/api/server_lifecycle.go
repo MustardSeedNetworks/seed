@@ -119,15 +119,7 @@ func (s *Server) Start() error {
 	// before Start so the startup sweep is already observed.
 	s.discoveryService().SetSweepObserver(s.afterSweep)
 
-	// Start unified discovery service.
-	if err := s.discoveryService().Start(); err != nil {
-		logging.GetLogger().
-			Warn("Discovery service failed to start (may require root)", "error", err)
-	} else {
-		status := s.discoveryService().GetStatus()
-		logging.GetLogger().Info("Discovery service started",
-			"methods", status.ActiveMethods)
-	}
+	s.startDiscoveryService()
 
 	// A running service has already swept the shared registry at startup
 	// (seed#2831); a second sweep here only collided with it. Sweep directly
@@ -140,6 +132,28 @@ func (s *Server) Start() error {
 	s.startBackgroundEngines()
 
 	return s.startHTTPS()
+}
+
+// startDiscoveryService starts the unified discovery service, whose passive
+// listeners capture on the discovery interface, unless that interface is not
+// approved: then it logs why and stays stopped until the interface is
+// approved and chosen again.
+func (s *Server) startDiscoveryService() {
+	if s.deviceDiscovery() != nil {
+		iface := s.deviceDiscovery().GetInterfaceName()
+		if err := s.interfaceGate(actionDiscovery)(iface); err != nil {
+			logging.GetLogger().Warn("Discovery service not started",
+				"event", "interface.not_approved", "interface", iface, "error", err)
+			return
+		}
+	}
+	if err := s.discoveryService().Start(); err != nil {
+		logging.GetLogger().
+			Warn("Discovery service failed to start (may require root)", "error", err)
+		return
+	}
+	logging.GetLogger().Info("Discovery service started",
+		"methods", s.discoveryService().GetStatus().ActiveMethods)
 }
 
 // startInitialScan runs the one-shot startup sweep under its own supervisor

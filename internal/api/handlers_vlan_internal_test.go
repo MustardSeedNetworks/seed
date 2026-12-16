@@ -83,6 +83,7 @@ func TestHandleVLANInterface_MapsUnsupportedFromTheAttempt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := serverWithStubbedVLAN(true, vlan.ErrUnsupported, vlan.ErrUnsupported)
+			ApproveInterfacesForTest(t, s, "eth0")
 
 			w := vlanRequest(t, s, tt.method)
 
@@ -105,6 +106,7 @@ func TestHandleVLANInterface_ReportsARealFailureAs500(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := serverWithStubbedVLAN(true, errVLANGenericFailure, errVLANGenericFailure)
+			ApproveInterfacesForTest(t, s, "eth0")
 
 			w := vlanRequest(t, s, tt.method)
 
@@ -119,6 +121,7 @@ func TestHandleVLANInterface_SuccessBody(t *testing.T) {
 	for _, method := range []string{http.MethodPost, http.MethodDelete} {
 		t.Run(method, func(t *testing.T) {
 			s := serverWithStubbedVLAN(true, nil, nil)
+			ApproveInterfacesForTest(t, s, "eth0")
 
 			w := vlanRequest(t, s, method)
 
@@ -139,6 +142,7 @@ func TestHandleVLANInterface_SuccessBody(t *testing.T) {
 func TestVLANInterfaceRouteServesDelete(t *testing.T) {
 	s := ssoGateServer(t)
 	s.vlanSeam = serverWithStubbedVLAN(true, nil, nil).vlanSeam
+	ApproveInterfacesForTest(t, s, "eth0")
 	const path = APIVersionPrefix + "/telemetry/vlan/interface"
 
 	w := httptest.NewRecorder()

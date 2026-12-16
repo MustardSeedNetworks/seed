@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/ifpolicy"
+
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
+)
+
+func TestInterfaceCommand(t *testing.T) {
+	host, err := ifpolicy.HostInterfaces()
+	if err != nil || len(host) == 0 {
+		t.Skip("no network interface available")
+	}
+	name := host[0]
+	store := ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
+	list := func(_ context.Context, out io.Writer) error { return listApprovals(store, out) }
+	approve := func(n string) func(context.Context, io.Writer) error {
+		return func(ctx context.Context, out io.Writer) error { return approveInterface(ctx, store, n, out) }
+	}
+	remove := func(n string) func(context.Context, io.Writer) error {
+		return func(_ context.Context, out io.Writer) error { return removeInterface(store, n, out) }
+	}
+
+	steps := []struct {
+		name    string
+		run     func(context.Context, io.Writer) error
+		wantOut string
+		wantErr string
+	}{
+		{name: "list nothing", run: list, wantOut: "No interface is approved"},
+		{name: "approve", run: approve(name), wantOut: "Approved " + name},
+		{name: "approve again", run: approve(name), wantOut: "already approved"},
+		{name: "list it", run: list, wantOut: name + "\n"},
+		{name: "remove", run: remove(name), wantOut: "Withdrew " + name},
+		{name: "remove again", run: remove(name), wantErr: "is not approved"},
+		{name: "approve a missing interface", run: approve("seed-nosuch0"), wantErr: "does not exist on this host"},
+	}
+	for _, step := range steps {
+		var out bytes.Buffer
+		runErr := step.run(t.Context(), &out)
+		if step.wantErr != "" {
+			if runErr == nil || !strings.Contains(runErr.Error(), step.wantErr) {
+				t.Fatalf("%s: err = %v, want %q", step.name, runErr, step.wantErr)
+			}
+			continue
+		}
+		if runErr != nil || !strings.Contains(out.String(), step.wantOut) {
+			t.Fatalf("%s: out %q, err %v; want %q", step.name, out.String(), runErr, step.wantOut)
+		}
+	}
+}
+
+// Only the administrator account edits the installed file, and the refusal
+// is the exact command to run instead, with the refused exit status.
+func TestInterfaceCommandNamesSudoWhenNotTheOwner(t *testing.T) {
+	store := ifapproval.Installed()
+	if store.Writable() {
+		t.Skip("running as root: the installed file is writable")
+	}
+	for _, run := range []func() error{
+		func() error { return approveInterface(t.Context(), store, "eth1", io.Discard) },
+		func() error { return removeInterface(store, "eth1", io.Discard) },
+	} {
+		err := run()
+		if code, ok := codeOf(err); !ok || code != exitRefused {
+			t.Fatalf("err = %v, want exit status %d", err, exitRefused)
+		}
+		if !strings.Contains(err.Error(), ifapproval.AdminCommand("interface ")) ||
+			!strings.Contains(err.Error(), " eth1`") {
+			t.Fatalf("err = %v, want the administrator command", err)
+		}
+	}
+}

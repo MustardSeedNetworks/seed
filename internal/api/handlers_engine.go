@@ -305,7 +305,7 @@ func (s *Server) handleEngineScan(w http.ResponseWriter, r *http.Request) {
 	}
 
 	opts, ok := parseEngineScanOpts(w, r)
-	if !ok {
+	if !ok || !s.requireDiscoveryInterface(w, r, opts) {
 		return
 	}
 
@@ -315,6 +315,16 @@ func (s *Server) handleEngineScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apierr.WriteJSON(w, r, logger, http.StatusOK, engineResponse(snap))
+}
+
+// requireDiscoveryInterface refuses a scan that sweeps the wired network
+// afresh when its interface is not approved. A scan that only correlates
+// what discovery already holds sends nothing and passes.
+func (s *Server) requireDiscoveryInterface(w http.ResponseWriter, r *http.Request, opts *discovery.ScanOptions) bool {
+	if !opts.IncludeWired || !opts.FreshWiredScan || s.deviceDiscovery() == nil {
+		return true
+	}
+	return s.requireApprovedInterface(w, r, s.deviceDiscovery().GetInterfaceName(), actionDiscovery)
 }
 
 // scanType indicates the type of scan to perform.
@@ -345,6 +355,9 @@ func (s *Server) executeScan(w http.ResponseWriter, r *http.Request, st scanType
 		scanName = "quick scan"
 		snap, err = s.discoveryDevices.QuickScan(r.Context())
 	case scanTypeFull:
+		if !s.requireDiscoveryInterface(w, r, discovery.DefaultFullScanOpts()) {
+			return
+		}
 		scanName = "full scan"
 		snap, err = s.discoveryDevices.FullScan(r.Context())
 	}

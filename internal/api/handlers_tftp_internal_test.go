@@ -40,6 +40,7 @@ func loopbackName(t *testing.T) string {
 func newTFTPTestServer(t *testing.T, trial bool) (*Server, *database.DB) {
 	t.Helper()
 	s, mgr, db := usersTestSetup(t)
+	ApproveInterfacesForTest(t, s, loopbackName(t))
 	if trial {
 		if r := mgr.StartTrial(); !r.Success {
 			t.Fatalf("StartTrial: %s", r.Message)

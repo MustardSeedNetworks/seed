@@ -23,6 +23,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/discovery/promote"
 	"github.com/MustardSeedNetworks/seed/internal/engine"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 )
@@ -498,10 +499,26 @@ func IssueSetupToken(t *testing.T, s *Server) string {
 	return strings.TrimSpace(string(raw))
 }
 
+// ApproveInterfacesForTest gives s an approvals file of the test's own that
+// approves names, as an administrator would.
+func ApproveInterfacesForTest(t testing.TB, s *Server, names ...string) {
+	t.Helper()
+	s.interfaces = ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
+	for _, name := range names {
+		if _, err := s.interfaces.Approve(context.Background(), name); err != nil {
+			t.Fatalf("approve %s: %v", name, err)
+		}
+	}
+}
+
 // MustNewServer builds a Server from d and fails the test on a construction
-// error; it registers no cleanup, so the caller still owns Close.
+// error; it registers no cleanup, so the caller still owns Close. A test that
+// names no approvals store gets an empty one of its own, never the host's.
 func MustNewServer(t testing.TB, d Deps) *Server {
 	t.Helper()
+	if d.Interfaces.Path() == "" {
+		d.Interfaces = ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
+	}
 	s, err := NewServer(d)
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)

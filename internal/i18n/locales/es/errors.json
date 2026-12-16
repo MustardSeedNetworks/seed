@@ -422,5 +422,30 @@
     "passwordWrongHint": "Introduzca la contraseña con la que inicia sesión en Seed. Varias contraseñas erróneas bloquean la cuenta como los inicios de sesión fallidos.",
     "required": "Confirme con su contraseña para cambiar la configuración de red de este equipo.",
     "requiredHint": "Introduzca su contraseña cuando Seed la pida y vuelva a intentarlo."
+  },
+  "interfaceApproval": {
+    "notApproved": "Seed no puede {{action}} en {{interface}}: ningún administrador ha aprobado esa interfaz.",
+    "notApprovedHint": "Un administrador la aprueba una sola vez: elija {{interface}} en la lista de interfaces y confirme con la contraseña, o ejecute `{{command}}` en este equipo. Después vuelva a {{action}}.",
+    "untrusted": "El archivo de aprobaciones de interfaces {{path}} no es de confianza, así que no hay ninguna interfaz aprobada.",
+    "untrustedHint": "Haga que el archivo y su directorio pertenezcan a la cuenta de administrador y que solo ella pueda escribirlos (`sudo chown root {{path}} && sudo chmod 644 {{path}}`), y vuelva a intentarlo.",
+    "unreadable": "No se puede leer el archivo de aprobaciones de interfaces {{path}}, así que no hay ninguna interfaz aprobada.",
+    "unreadableHint": "Corrija o elimine la línea que indica el registro del servicio: el archivo contiene un nombre de interfaz por línea.",
+    "cannotRecord": "Este servicio de Seed no puede registrar aprobaciones de interfaces por sí mismo.",
+    "cannotRecordHint": "Ejecute `{{command}}` en este equipo y vuelva a elegir la interfaz.",
+    "cannotRecordHelperHint": "Ejecute `{{command}}` en este equipo, o active el asistente de aprobación con `{{helper}}`, y vuelva a elegir la interfaz.",
+    "helperRefused": "El asistente de aprobación no registró la aprobación: {{reason}}.",
+    "helperRefusedHint": "Revise su registro (`journalctl -u 'seed-interface-approve@*'`) o ejecute `{{command}}`.",
+    "busy": "Hay otro cambio en curso en el archivo de aprobaciones de interfaces.",
+    "busyHint": "Espere unos segundos y vuelva a elegir la interfaz.",
+    "recordFailed": "No se pudo registrar la aprobación de la interfaz.",
+    "action": {
+      "capture": "capturar paquetes",
+      "discovery": "ejecutar un análisis de descubrimiento activo",
+      "dhcpLease": "ejecutar la prueba de DHCP",
+      "dhcpRenew": "renovar la concesión DHCP",
+      "tftp": "iniciar una sesión TFTP",
+      "vlan": "cambiar las subinterfaces VLAN",
+      "autotest": "ejecutar AutoTest"
+    }
   }
 }

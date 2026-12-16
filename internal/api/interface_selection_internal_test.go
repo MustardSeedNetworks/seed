@@ -20,7 +20,7 @@ func interfaceTestServer(current string, mutate func(map[string]*netif.Interface
 	if mutate != nil {
 		mutate(cfg.Interfaces)
 	}
-	return &Server{netMgr: netif.NewMockManager(cfg)}
+	return &Server{netMgr: netif.NewMockManager(cfg), interfaces: noApprovalsForTest()}
 }
 
 func TestInterfaceSelectionResponseShape(t *testing.T) {

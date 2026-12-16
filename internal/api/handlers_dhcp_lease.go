@@ -117,6 +117,10 @@ func (s *Server) handleDHCPLease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.requireApprovedInterface(w, r, iface, actionDHCPLease) {
+		return
+	}
+
 	result := dhcp.NewTester(iface).Test(r.Context())
 	apierr.WriteJSON(w, r, logger, http.StatusOK, newDHCPLeaseResponse(result))
 }
