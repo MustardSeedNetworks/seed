@@ -94,6 +94,9 @@ CREATE INDEX idx_audit_timestamp ON audit_log(timestamp);
 -- index: idx_audit_user
 CREATE INDEX idx_audit_user ON audit_log(user);
 
+-- index: idx_autotest_results_label
+CREATE INDEX idx_autotest_results_label ON autotest_results(jack_label, asset_tag, started_at);
+
 -- index: idx_autotest_results_started_at
 CREATE INDEX idx_autotest_results_started_at ON autotest_results(started_at);
 
@@ -560,15 +563,16 @@ CREATE TABLE audit_log (
 			) STRICT;
 
 -- table: autotest_results
-CREATE TABLE autotest_results (
+CREATE TABLE "autotest_results" (
 				id          TEXT NOT NULL PRIMARY KEY,
 				interface   TEXT NOT NULL,
 				jack_label  TEXT NOT NULL DEFAULT '',
 				asset_tag   TEXT NOT NULL DEFAULT '',
-				verdict     TEXT NOT NULL CHECK (verdict IN ('pass', 'warn', 'fail')),
+				verdict     TEXT NOT NULL CHECK (verdict IN ('pass', 'warn', 'fail', 'unknown')),
 				started_at  TEXT NOT NULL,
 				duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),
-				stages      TEXT NOT NULL
+				stages      TEXT NOT NULL,
+				previous_id TEXT NOT NULL DEFAULT ''
 			) STRICT;
 
 -- table: bluetooth_devices

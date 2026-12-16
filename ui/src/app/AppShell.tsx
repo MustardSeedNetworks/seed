@@ -145,6 +145,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
     channelGraphData,
     channelGraphLoading,
     openSettings,
+    openHelp,
   };
 
   const { t } = useTranslation();

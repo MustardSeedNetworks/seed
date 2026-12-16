@@ -10,14 +10,15 @@ export interface Report {
   interface: string;
   jackLabel?: string;
   assetTag?: string;
-  verdict: 'pass' | 'warn' | 'fail';
+  verdict: 'pass' | 'warn' | 'fail' | 'unknown';
+  previousId?: string;
   startedAt: string;
   durationMs: number;
   stages: StageReport[];
 }
 export interface StageReport {
   stage: 'link' | 'cable' | 'dhcp' | 'dns' | 'gateway' | 'vlan' | 'internet';
-  outcome: 'pass' | 'warn' | 'fail' | 'skipped';
+  outcome: 'pass' | 'warn' | 'fail' | 'unknown' | 'skipped';
   reason:
     | 'ok'
     | 'noCarrier'
@@ -40,6 +41,7 @@ export interface StageReport {
     | 'partial'
     | 'noTargets'
     | 'cancelled'
+    | 'timeout'
     | 'error';
   message?: string;
   readings?: Reading[];

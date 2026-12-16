@@ -97,3 +97,49 @@ func assertFactorsKept(t *testing.T, db *database.DB, otherID int64) {
 		t.Errorf("another user's passkeys = %d, want 1", len(creds))
 	}
 }
+
+// ClaimAdmin is ResetCredentials for first-run setup over a kept database: the
+// claimer may pick the name of an existing operator, viewer or deactivated
+// account, and must come out an active admin with that account's old factors
+// gone.
+func TestClaimAdmin(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := database.Open(dbtest.Path(t))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	viewer, err := db.CreateUser(ctx, "kris", "old-hash", roles.Viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.SetTOTPSecret(ctx, "kris", "JBSWY3DPEHPK3PXP"); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.DeactivateUser(ctx, "kris"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = db.ClaimAdmin(ctx, "kris", "new-hash"); err != nil {
+		t.Fatalf("ClaimAdmin: %v", err)
+	}
+	got, err := db.GetUser(ctx, "kris")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Role != roles.Admin || !got.IsActive || got.PasswordHash != "new-hash" {
+		t.Errorf("claimed account = role %q active %v hash %q, want an active admin with the new hash",
+			got.Role, got.IsActive, got.PasswordHash)
+	}
+	if got.TokenVersion <= viewer.TokenVersion {
+		t.Errorf("token version %d -> %d, want a bump", viewer.TokenVersion, got.TokenVersion)
+	}
+	if secret, _, _ := db.GetTOTP(ctx, "kris"); secret != "" {
+		t.Error("TOTP survived the claim")
+	}
+	if err = db.ClaimAdmin(ctx, "ghost", "x"); !errors.Is(err, users.ErrUserNotFound) {
+		t.Errorf("unknown user: err = %v, want ErrUserNotFound", err)
+	}
+}

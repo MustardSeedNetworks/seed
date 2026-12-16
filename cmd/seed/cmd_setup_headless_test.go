@@ -73,7 +73,14 @@ func TestSetupHeadless(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			configPath, dbPath := headlessInstall(t, tt.hash)
-			creds, setupErr := setupHeadless(t.Context(), configPath, dbPath, tt.generate, strings.NewReader(tt.stdin))
+			creds, setupErr := setupHeadless(
+				t.Context(),
+				configPath,
+				dbPath,
+				"admin",
+				tt.generate,
+				strings.NewReader(tt.stdin),
+			)
 			cfg, loadErr := config.Load(configPath)
 			if loadErr != nil {
 				t.Fatal(loadErr)
@@ -111,17 +118,22 @@ func assertAdminPassword(t *testing.T, configHash, dbPath, password string) {
 	if ok, _ := fndpw.Verify(configHash, password); !ok {
 		t.Error("config hash does not verify the password")
 	}
+	assertStoredAdmin(t, dbPath, "admin", password)
+}
+
+func assertStoredAdmin(t *testing.T, dbPath, username, password string) {
+	t.Helper()
 	db, err := database.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	admin, err := db.GetUser(t.Context(), "admin")
+	admin, err := db.GetUser(t.Context(), username)
 	if err != nil {
-		t.Fatalf("admin not in the user store: %v", err)
+		t.Fatalf("%s not in the user store: %v", username, err)
 	}
-	if ok, _ := fndpw.Verify(admin.PasswordHash, password); !ok || admin.Role != roles.Admin {
-		t.Errorf("stored admin does not verify or is not admin: %+v", admin)
+	if ok, _ := fndpw.Verify(admin.PasswordHash, password); !ok || admin.Role != roles.Admin || !admin.IsActive {
+		t.Errorf("stored %s does not verify or is not an active admin: %+v", username, admin)
 	}
 }
 
@@ -147,7 +159,14 @@ func TestSetupHeadlessResetsAnExistingAdmin(t *testing.T) {
 	}
 	_ = db.Close()
 
-	if _, err = setupHeadless(ctx, configPath, dbPath, false, strings.NewReader(headlessPassphrase)); err != nil {
+	if _, err = setupHeadless(
+		ctx,
+		configPath,
+		dbPath,
+		"admin",
+		false,
+		strings.NewReader(headlessPassphrase),
+	); err != nil {
 		t.Fatalf("setupHeadless: %v", err)
 	}
 
@@ -174,7 +193,7 @@ func TestSetupHeadlessRefusesWhileLocked(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = lock.Release() })
 
-	_, err = setupHeadless(t.Context(), configPath, dbPath, true, os.Stdin)
+	_, err = setupHeadless(t.Context(), configPath, dbPath, "admin", true, os.Stdin)
 	if _, held := errors.AsType[*instance.HeldError](err); !held || exitCodeFor(err) != exitRefused {
 		t.Fatalf("err = %v (exit %d), want a refused HeldError", err, exitCodeFor(err))
 	}
@@ -185,7 +204,7 @@ func TestSetupHeadlessRefusesWhileLocked(t *testing.T) {
 func TestSetupHeadlessLeavesAMissingDatabaseToTheDaemon(t *testing.T) {
 	configPath, _ := headlessInstall(t, "")
 	missing := filepath.Join(t.TempDir(), "not-yet.db")
-	if _, err := setupHeadless(t.Context(), configPath, missing, true, os.Stdin); err != nil {
+	if _, err := setupHeadless(t.Context(), configPath, missing, "admin", true, os.Stdin); err != nil {
 		t.Fatalf("setupHeadless: %v", err)
 	}
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {
@@ -197,5 +216,66 @@ func TestSetupHeadlessLeavesAMissingDatabaseToTheDaemon(t *testing.T) {
 	}
 	if auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash) {
 		t.Error("config still unclaimed")
+	}
+}
+
+// --username names the admin: the config records it with the hash and the
+// user store holds it as an admin, even where a viewer had that name. A
+// refused name changes nothing.
+func TestSetupHeadlessUsername(t *testing.T) {
+	tests := []struct {
+		name     string
+		username string
+		ok       bool
+	}{
+		{"chosen name", "netops", true},
+		{"existing viewer's name", "kris", true},
+		{"too short", "ab", false},
+		{"space", "net ops", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			configPath, dbPath := headlessInstallWithViewer(t, "kris")
+			creds, err := setupHeadless(t.Context(), configPath, dbPath, tt.username, false,
+				strings.NewReader(headlessPassphrase))
+			cfg, loadErr := config.Load(configPath)
+			if loadErr != nil {
+				t.Fatal(loadErr)
+			}
+			if !tt.ok {
+				assertHeadlessUnchanged(t, err, cfg)
+				return
+			}
+			if err != nil {
+				t.Fatalf("setupHeadless: %v", err)
+			}
+			if creds.Username != tt.username || cfg.Auth.DefaultUsername != tt.username {
+				t.Errorf("username = %q, config %q; want %q", creds.Username, cfg.Auth.DefaultUsername, tt.username)
+			}
+			assertStoredAdmin(t, dbPath, tt.username, headlessPassphrase)
+		})
+	}
+}
+
+// headlessInstallWithViewer is an unclaimed install over a kept database that
+// holds a viewer named viewer.
+func headlessInstallWithViewer(t *testing.T, viewer string) (string, string) {
+	t.Helper()
+	configPath, dbPath := headlessInstall(t, "")
+	db, err := database.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err = db.CreateUser(t.Context(), viewer, "old-hash", roles.Viewer); err != nil {
+		t.Fatal(err)
+	}
+	return configPath, dbPath
+}
+
+func assertHeadlessUnchanged(t *testing.T, err error, cfg *config.Config) {
+	t.Helper()
+	if err == nil || cfg.Auth.DefaultUsername != "admin" || !auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash) {
+		t.Fatalf("err = %v, config %q; want a refusal that changes nothing", err, cfg.Auth.DefaultUsername)
 	}
 }

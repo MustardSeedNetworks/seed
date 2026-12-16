@@ -106,7 +106,8 @@ test.describe('Multicast listen card', () => {
     sender.setMulticastInterface(iface.address);
     sender.setMulticastLoopback(true);
     // The card reads "running" from the job's acceptance, before the daemon
-    // has joined, so keep sending across the join rather than once.
+    // has joined, so keep sending across the join rather than once. The pacing
+    // goes once the job reports its join (#4197).
     try {
       for (let i = 0; i < 30; i++) {
         await new Promise<void>((resolve, reject) =>

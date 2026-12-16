@@ -40,13 +40,13 @@ type AutotestResultListResponse struct {
 func (s *Server) autotestResultRoutes() []route.Route {
 	return []route.Route{
 		{
-			Path:    autotestResultsPath,
+			Path:    APIVersionPrefix + "/autotest/results",
 			Handler: s.handleAutotestResults,
 			Methods: []string{http.MethodGet},
 			Auth:    true,
 		},
 		{
-			Path:    autotestResultsPath + "/import",
+			Path:    APIVersionPrefix + "/autotest/results/import",
 			Handler: s.handleAutotestResultImport,
 			Methods: []string{http.MethodPost},
 			Feature: "export_csv_json",
@@ -55,13 +55,13 @@ func (s *Server) autotestResultRoutes() []route.Route {
 			CSRF:    true,
 		},
 		{
-			Path:    autotestResultsPath + "/{resultId}",
+			Path:    APIVersionPrefix + "/autotest/results/{resultId}",
 			Handler: s.handleAutotestResult,
 			Methods: []string{http.MethodGet},
 			Auth:    true,
 		},
 		{
-			Path:    autotestResultsPath + "/{resultId}/export",
+			Path:    APIVersionPrefix + "/autotest/results/{resultId}/export",
 			Handler: s.handleAutotestResultExport,
 			Methods: []string{http.MethodGet},
 			Feature: "export_csv_json",
@@ -121,10 +121,25 @@ func (s *Server) handleAutotestResultExport(w http.ResponseWriter, r *http.Reque
 		err  error
 	)
 	switch format {
-	case "csv":
-		body, err = autotest.CSV(rep)
-	case "pdf":
-		body, err = autotest.PDF(rep)
+	case "csv", "pdf":
+		// The run this record re-tests, for the before and after. One this
+		// Seed does not hold (an imported record's) leaves nothing to compare.
+		var prev *autotest.Report
+		if rep.PreviousID != "" {
+			p, prevErr := s.autotestResults.Get(r.Context(), rep.PreviousID)
+			switch {
+			case prevErr == nil:
+				prev = p
+			case !errors.Is(prevErr, autotest.ErrNotFound):
+				writeAutotestResultError(w, r, prevErr)
+				return
+			}
+		}
+		if format == "csv" {
+			body, err = autotest.CSV(rep, prev)
+		} else {
+			body, err = autotest.PDF(rep, prev)
+		}
 	}
 	if err != nil {
 		writeAutotestResultError(w, r, err)

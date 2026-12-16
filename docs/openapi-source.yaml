@@ -2104,7 +2104,7 @@ operations:
             $ref: '#/components/schemas/SetupCompleteRequest'
     responses:
       "200":
-        description: The admin password is set and first-run setup is complete.
+        description: The admin account the operator named is created and first-run setup is complete.
         content:
           application/json:
             schema:

@@ -86,8 +86,8 @@ export default defineConfig({
     // workflow env — that override is honored below.
     ignoreHTTPSErrors: process.env.PLAYWRIGHT_IGNORE_HTTPS_ERRORS === 'true' || !process.env.CI,
     // Cookies + localStorage captured by global-setup. Specs that
-    // need an unauthenticated context (auth.spec.ts,
-    // auth-complete.spec.ts, setup-wizard.spec.ts) override with
+    // need an unauthenticated context (auth-complete.spec.ts,
+    // setup-wizard.spec.ts) override with
     // test.use({ storageState: { cookies: [], origins: [] } }).
     storageState: AUTH_STORAGE_STATE,
     // Each worker signs in from its own client address. The daemon lets one

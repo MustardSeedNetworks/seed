@@ -202,6 +202,10 @@ func (a dbMFAAdapter) ResetCredentials(ctx context.Context, username, hash strin
 	return a.db().ResetCredentials(ctx, username, hash)
 }
 
+func (a dbMFAAdapter) ClaimAdmin(ctx context.Context, username, hash string) error {
+	return a.db().ClaimAdmin(ctx, username, hash)
+}
+
 func (a dbMFAAdapter) SetTOTPSecret(ctx context.Context, username, secret string) error {
 	return a.db().SetTOTPSecret(ctx, username, secret)
 }

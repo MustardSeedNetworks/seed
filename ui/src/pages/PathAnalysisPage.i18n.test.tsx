@@ -62,6 +62,7 @@ function context(overrides: Record<string, unknown> = {}): AppContextValue {
     registerTraceHopHandler: vi.fn(() => () => undefined),
     registerPathMonitorHandler: vi.fn(() => () => undefined),
     openSettings: vi.fn(),
+    openHelp: vi.fn(),
     ...overrides,
   } as unknown as AppContextValue;
 }

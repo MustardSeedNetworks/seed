@@ -27,6 +27,7 @@ test.describe('smoke @ authenticated', { tag: '@smoke' }, () => {
 
   test('dashboard renders with page header and at least one card', async ({ page }) => {
     await page.goto('/');
+    await expect(page).toHaveURL(/\/link$/);
     await expect(page.getByTestId('page-header-title')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('card').first()).toBeVisible();
   });

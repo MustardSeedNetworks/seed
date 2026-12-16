@@ -61,7 +61,9 @@ func TestSetupHashRunsUnderTheCaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(SetupCompleteRequest{
-		Password: "quokka lantern orbit marmalade thistle", SetupToken: strings.TrimSpace(string(raw)),
+		Username:   "admin",
+		Password:   "quokka lantern orbit marmalade thistle",
+		SetupToken: strings.TrimSpace(string(raw)),
 	})
 	post := func() int {
 		w := httptest.NewRecorder()

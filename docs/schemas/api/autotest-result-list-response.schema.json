@@ -58,8 +58,13 @@
           "enum": [
             "pass",
             "warn",
-            "fail"
+            "fail",
+            "unknown"
           ]
+        },
+        "previousId": {
+          "type": "string",
+          "format": "uuid"
         },
         "startedAt": {
           "type": "string",
@@ -106,6 +111,7 @@
             "pass",
             "warn",
             "fail",
+            "unknown",
             "skipped"
           ]
         },
@@ -133,6 +139,7 @@
             "partial",
             "noTargets",
             "cancelled",
+            "timeout",
             "error"
           ]
         },
