@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"runtime"
@@ -16,14 +17,8 @@ import (
 // and the hints that name the command.
 const installCACommandName = "install-ca"
 
-// installCAFlags holds the parsed command-line flags for install-ca.
-type installCAFlags struct {
-	certPath         string
-	uninstall        bool
-	printFingerprint bool
-}
-
 func initInstallCACmd(state *cliState) {
+	var flags truststore.Flags
 	installCACmd := &cobra.Command{
 		Use:   installCACommandName,
 		Short: "Install seed's self-signed root certificate into the OS trust store",
@@ -69,36 +64,15 @@ The two values must match.`,
 
   # Install a non-default certificate file
   sudo seed install-ca --cert /etc/seed/certs/server.crt`,
-		Run: func(cmd *cobra.Command, args []string) {
-			runInstallCA(cmd, args, state)
+		Run: func(cmd *cobra.Command, _ []string) {
+			runInstallCA(cmd.Context(), flags)
 		},
 	}
-	installCACmd.Flags().String("cert", "",
-		"Path to the PEM-encoded certificate to install (default: the installed service's certificate)")
-	installCACmd.Flags().Bool("uninstall", false,
-		"Remove seed's certificate from the OS trust store")
-	installCACmd.Flags().Bool("print-fingerprint", false,
-		"Print the SHA-256 fingerprint of the certificate and exit without modifying the trust store")
+	// foundation owns the flags and the choice of action; cobra parses them.
+	goFlags := flag.NewFlagSet(installCACommandName, flag.ContinueOnError)
+	flags.Register(goFlags)
+	installCACmd.Flags().AddGoFlagSet(goFlags)
 	state.rootCmd.AddCommand(installCACmd)
-}
-
-// parseInstallCAFlags extracts the install-ca command flags.
-func parseInstallCAFlags(cmd *cobra.Command) (installCAFlags, error) {
-	var flags installCAFlags
-	var err error
-	flags.certPath, err = cmd.Flags().GetString("cert")
-	if err != nil {
-		return flags, fmt.Errorf("getting cert flag: %w", err)
-	}
-	flags.uninstall, err = cmd.Flags().GetBool("uninstall")
-	if err != nil {
-		return flags, fmt.Errorf("getting uninstall flag: %w", err)
-	}
-	flags.printFingerprint, err = cmd.Flags().GetBool("print-fingerprint")
-	if err != nil {
-		return flags, fmt.Errorf("getting print-fingerprint flag: %w", err)
-	}
-	return flags, nil
 }
 
 // caOptions is seed's policy for foundation's install-ca: the shared
@@ -140,22 +114,20 @@ func serviceStartHint(goos string) string {
 	}
 }
 
+// installCACLI is seed's policy for foundation's install-ca runner.
+func installCACLI() truststore.CLI {
+	return truststore.CLI{
+		Program: "seed",
+		Options: func(certFile string) (truststore.CAOptions, error) {
+			return caOptions(certFile), nil
+		},
+	}
+}
+
 // runInstallCA is the cobra Run callback for install-ca. foundation's errors
 // already say what failed, why and the next step, so they print unchanged.
-func runInstallCA(cmd *cobra.Command, _ []string, _ *cliState) {
-	flags, err := parseInstallCAFlags(cmd)
-	if err == nil {
-		opts := caOptions(flags.certPath)
-		switch {
-		case flags.printFingerprint:
-			err = truststore.PrintFingerprint(os.Stdout, opts)
-		case flags.uninstall:
-			err = truststore.UninstallCA(context.Background(), os.Stdout, opts)
-		default:
-			err = truststore.InstallCA(context.Background(), os.Stdout, opts)
-		}
-	}
-	if err != nil {
+func runInstallCA(ctx context.Context, flags truststore.Flags) {
+	if err := installCACLI().Exec(ctx, os.Stdout, flags); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
