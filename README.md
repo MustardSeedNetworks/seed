@@ -226,7 +226,8 @@ sudo seed install-ca --uninstall
 ### Terminal steps that remain
 
 Everyday operation needs no terminal and no sudo: Seed restarts, changes host
-network settings, renews DHCP and trusts its certificate from the UI. These
+network settings, renews DHCP, approves host interfaces and trusts its
+certificate from the UI. These
 steps stay on the command line, each for a reason:
 
 | Step | Why it stays a command |
@@ -237,6 +238,7 @@ steps stay on the command line, each for a reason:
 | The recovery trigger file | The same proof, for a lost admin password. The sign-in page shows the exact command. |
 | `seed install-ca --print-fingerprint` | Checking the certificate needs a channel the browser connection cannot fake, so it runs on the host. |
 | `sudo seed install-ca` and `--uninstall` | Adds or removes trust in the host's own store for curl and other command-line clients. Browsers use the download in the UI. |
+| `sudo seed interface approve NAME` | Only where the approval helper is off (`sudo systemctl enable --now seed-interface-approve.socket` turns it on); otherwise an administrator approves an interface in the UI. |
 | `seed setup --generate-password` | For headless installs with no browser. The wizard does the same. |
 | `make test-e2e-niac-*` | Developer test targets. |
 
