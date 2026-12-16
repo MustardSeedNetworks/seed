@@ -102,7 +102,7 @@ func (e usernameError) Unwrap() error { return e.err }
 func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 
 	if r.Method != http.MethodPost {
 		writeMethodNotAllowed(w, r)
@@ -168,7 +168,7 @@ func errSetupDone() *apierr.Error {
 // respondSetupFailure maps a failed redeem to its response.
 func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err error) {
 	logger := logging.FromContext(r.Context())
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	var rej *passwordpolicy.Rejection
 	var badName usernameError
 	switch {
@@ -299,7 +299,7 @@ func (s *Server) writePasswordRejection(
 	logger := logging.FromContext(ctx)
 	reason, key, data := rejectionText(rej)
 	logger.WarnContext(ctx, "Password change rejected by policy",
-		"client_ip", s.getClientIP(r),
+		"client_ip", s.proxies.ClientIP(r),
 		"event", "password_change",
 		"result", "rejected",
 		"reject_reason", reason,

@@ -64,7 +64,7 @@ func stepUpClaims(r *http.Request) (session.Claims, error) {
 func (s *Server) handleStepUp(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	if s.handleLoginRateLimited(w, r, logger, localizer, clientIP) {
 		return
 	}
@@ -125,7 +125,7 @@ func (s *Server) requireStepUp(next http.HandlerFunc) http.HandlerFunc {
 // password and retry; an API token is told it cannot do this at all.
 func (s *Server) refuseStepUp(w http.ResponseWriter, r *http.Request, err error) {
 	authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
-		authlog.ReasonCredentials, s.getClientIP(r), usernameFromContext(r))
+		authlog.ReasonCredentials, s.proxies.ClientIP(r), usernameFromContext(r))
 	if errors.Is(err, stepup.ErrRequired) {
 		writeErr(w, r, localErr(r, apierr.PermissionDenied,
 			"errors.stepUp.required", "errors.stepUp.requiredHint").WithField(stepUpHeader))

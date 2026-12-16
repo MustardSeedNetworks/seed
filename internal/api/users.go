@@ -197,7 +197,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	hash, err := s.hashPassword(r.Context(), s.getClientIP(r), req.Password)
+	hash, err := s.hashPassword(r.Context(), s.proxies.ClientIP(r), req.Password)
 	if isHashBusy(err) {
 		writeHashBusy(w, r)
 		return
@@ -350,7 +350,7 @@ func (s *Server) applyPasswordUpdate(
 	if !s.enforcePassword(w, r, passwordSource(r, target), target, password) {
 		return false
 	}
-	hash, err := s.hashPassword(r.Context(), s.getClientIP(r), password)
+	hash, err := s.hashPassword(r.Context(), s.proxies.ClientIP(r), password)
 	if isHashBusy(err) {
 		writeHashBusy(w, r)
 		return false
@@ -561,7 +561,7 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 			"Authentication required for protected endpoint",
 			"event", "auth.unauthorized",
 			"required_role", minRole,
-			"client_ip", s.getClientIP(r),
+			"client_ip", s.proxies.ClientIP(r),
 			"path", r.URL.Path,
 			"method", r.Method,
 		)
@@ -573,7 +573,7 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 		// IP, path, method, username); the roles ride along as extra attributes.
 		authlog.Forbidden(r.Context(),
 			logging.FromContext(r.Context()).With("required_role", minRole, "actual_role", role),
-			r, authlog.ReasonRole, s.getClientIP(r), usernameFromContext(r))
+			r, authlog.ReasonRole, s.proxies.ClientIP(r), usernameFromContext(r))
 		writeErr(w, r, errAdminRequired("This action requires the "+minRole+" role."))
 		return false
 	}

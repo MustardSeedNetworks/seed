@@ -294,7 +294,7 @@ func (s *Server) handleStepUpSSOStart(w http.ResponseWriter, r *http.Request) {
 // outcome by claiming.
 func (s *Server) completeSSOStepUp(w http.ResponseWriter, r *http.Request, e ssoStepUp, state string) {
 	logger := logging.FromContext(r.Context())
-	clientIP := s.getClientIP(r)
+	clientIP := s.proxies.ClientIP(r)
 	err := s.verifySSOStepUp(r, e, state)
 	if err != nil {
 		logger.WarnContext(r.Context(), "SSO step-up failed verification", "provider", e.providerID,
@@ -325,7 +325,7 @@ func (s *Server) verifySSOStepUp(r *http.Request, e ssoStepUp, state string) err
 	if !s.hasFeature(featureSSO) {
 		return errors.New("single sign-on is not licensed")
 	}
-	if !s.loginRateLimiter().Peek(s.getClientIP(r)).Allowed {
+	if !s.loginRateLimiter().Peek(s.proxies.ClientIP(r)).Allowed {
 		return errors.New("too many failed sign-ins from this address")
 	}
 	cookie, err := r.Cookie(ssoHandshakeCookie)
@@ -343,7 +343,7 @@ func (s *Server) verifySSOStepUp(r *http.Request, e ssoStepUp, state string) err
 		return err
 	}
 	if identity.Issuer != e.issuer || identity.Subject != e.subject {
-		s.loginRateLimiter().Allow(s.getClientIP(r))
+		s.loginRateLimiter().Allow(s.proxies.ClientIP(r))
 		return errors.New("another identity answered")
 	}
 	return nil

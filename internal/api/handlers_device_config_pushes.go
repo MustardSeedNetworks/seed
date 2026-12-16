@@ -190,7 +190,7 @@ func (s *Server) handleDeviceConfigPushes(w http.ResponseWriter, r *http.Request
 		Mode:      in.Mode,
 		Candidate: in.Candidate,
 		User:      usernameFromContext(r),
-		Remote:    s.getClientIP(r),
+		Remote:    s.proxies.ClientIP(r),
 		UserAgent: r.UserAgent(),
 	}
 	if err := s.deviceConfigPushes.Check(r.Context(), req); err != nil {
@@ -213,7 +213,7 @@ func (s *Server) handleDeviceConfigPushApply(w http.ResponseWriter, r *http.Requ
 	if auth.IsAPITokenAuth(r.Context()) {
 		// A token's credential scope is what is short, hence reason=scope.
 		authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
-			authlog.ReasonScope, s.getClientIP(r), usernameFromContext(r))
+			authlog.ReasonScope, s.proxies.ClientIP(r), usernameFromContext(r))
 		writeErr(w, r, apierr.New(apierr.PermissionDenied, "A personal access token cannot apply a configuration push.",
 			"Sign in to the web interface as an operator or administrator and apply the plan there."))
 		return
@@ -231,7 +231,7 @@ func (s *Server) handleDeviceConfigPushApply(w http.ResponseWriter, r *http.Requ
 		PlanID:     id,
 		DiffSHA256: in.PlanSHA256,
 		User:       usernameFromContext(r),
-		Remote:     s.getClientIP(r),
+		Remote:     s.proxies.ClientIP(r),
 		UserAgent:  r.UserAgent(),
 	}
 	if err := s.deviceConfigPushes.CheckApply(r.Context(), req); err != nil {

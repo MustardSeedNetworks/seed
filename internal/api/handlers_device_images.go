@@ -128,7 +128,7 @@ func (s *Server) handleDeviceImages(w http.ResponseWriter, r *http.Request) {
 		VendorHash: q.Get("hash"),
 		Body:       r.Body,
 		User:       usernameFromContext(r),
-		Remote:     s.getClientIP(r),
+		Remote:     s.proxies.ClientIP(r),
 		UserAgent:  r.UserAgent(),
 	}
 	if err := s.deviceImages.CheckUpload(r.Context(), up); err != nil {
@@ -179,7 +179,7 @@ func (s *Server) handleDeviceImageByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.deviceImages.DeleteImage(r.Context(), clientID, id,
-		usernameFromContext(r), s.getClientIP(r), r.UserAgent()); err != nil {
+		usernameFromContext(r), s.proxies.ClientIP(r), r.UserAgent()); err != nil {
 		writeDeviceImageError(w, r, err)
 		return
 	}
@@ -205,7 +205,7 @@ func (s *Server) handleDeviceImageStage(w http.ResponseWriter, r *http.Request) 
 		ImageID:   id,
 		TargetID:  in.TargetID,
 		User:      usernameFromContext(r),
-		Remote:    s.getClientIP(r),
+		Remote:    s.proxies.ClientIP(r),
 		UserAgent: r.UserAgent(),
 	}
 	if err := s.deviceConfigPushes.CheckStage(r.Context(), req); err != nil {
@@ -226,7 +226,7 @@ func (s *Server) handleDeviceImageReload(w http.ResponseWriter, r *http.Request)
 	}
 	if auth.IsAPITokenAuth(r.Context()) {
 		authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
-			authlog.ReasonScope, s.getClientIP(r), usernameFromContext(r))
+			authlog.ReasonScope, s.proxies.ClientIP(r), usernameFromContext(r))
 		writeErr(w, r, apierr.New(apierr.PermissionDenied, "A personal access token cannot reload a device.",
 			"Sign in to the web interface as an administrator and start the reload there."))
 		return
@@ -244,7 +244,7 @@ func (s *Server) handleDeviceImageReload(w http.ResponseWriter, r *http.Request)
 		ImageID:   id,
 		TargetID:  in.TargetID,
 		User:      usernameFromContext(r),
-		Remote:    s.getClientIP(r),
+		Remote:    s.proxies.ClientIP(r),
 		UserAgent: r.UserAgent(),
 	}
 	if err := s.deviceConfigPushes.CheckReload(r.Context(), req); err != nil {

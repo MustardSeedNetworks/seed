@@ -220,7 +220,7 @@ func (s *Server) handleInterfaceApproval(w http.ResponseWriter, r *http.Request)
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "Interface approved",
 		"event", "interface.approved", "user", user,
-		"interface", name, "outcome", string(outcome), "client_ip", s.getClientIP(r))
+		"interface", name, "outcome", string(outcome), "client_ip", s.proxies.ClientIP(r))
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
 		InterfaceApprovalResponse{Name: name, Outcome: string(outcome)})
 }
