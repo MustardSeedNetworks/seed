@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
@@ -117,9 +118,10 @@ Before replacing anything, restore writes a pre-restore backup of what is
 there now, beside the archive, as <archive>.pre-restore-<timestamp>.tar.gz.
 Restoring that archive undoes the restore.
 
-Files are written with owner-only permission by the user running restore. On a
-system install run it as the service user (for example
-'sudo -u seed seed restore ...') so the daemon can read what it restores.`,
+Files are written owner-only (the certificate world-readable) and take the
+owner of the directory they land in, so a restore run with sudo on a system
+install leaves files the daemon can read. A file or directory there that
+belongs to another account is refused.`,
 		Example: `  # Restore, with the daemon stopped
   seed restore seed-backup-20261121T120000Z.tar.gz
 
@@ -171,7 +173,7 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
 	}
 	restored, err := support.Restore(file, l.restoreTargets(), keepCopy)
 	if err != nil {
-		if errors.Is(err, support.ErrArchive) || errors.Is(err, support.ErrUnsafeTarget) {
+		if errors.Is(err, supportbundle.ErrArchive) || errors.Is(err, supportbundle.ErrUnsafeTarget) {
 			return fmt.Errorf("%w; nothing was changed", err)
 		}
 		return err

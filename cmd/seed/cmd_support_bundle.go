@@ -78,12 +78,12 @@ func runSupportBundle(cmd *cobra.Command, state *cliState) error {
 		output = "seed-support-" + now.Format("20060102T150405Z") + ".tar.gz"
 	}
 
-	files, err := collectBundle(cmd, l, now)
+	files, secrets, err := collectBundle(cmd, l, now)
 	if err != nil {
 		return err
 	}
 	if writeErr := writeArchive(output, func(w io.Writer) error {
-		return support.WriteBundle(w, files, now)
+		return support.WriteBundle(w, files, secrets)
 	}); writeErr != nil {
 		return writeErr
 	}
@@ -110,7 +110,9 @@ type bundleManifest struct {
 	LogFound    bool              `json:"logFound"`
 }
 
-func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File, error) {
+// collectBundle gathers the bundle's files and the credential values found
+// while redacting the config, which the bundle writer removes from every file.
+func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File, []string, error) {
 	manifest := bundleManifest{
 		CollectedAt: now.Format(time.RFC3339),
 		Build:       version.Info(),
@@ -128,11 +130,11 @@ func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File,
 	var files []support.File
 	configDoc, found, err := redactedConfig(l.ConfigPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	manifest.ConfigFound = found
 	if found {
-		files = append(files, support.File{Name: "config.json", Data: configDoc.data})
+		files = append(files, support.File{Name: "config.json", Text: string(configDoc.data)})
 		secrets = append(secrets, configDoc.secrets...)
 	}
 
@@ -142,31 +144,28 @@ func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File,
 	}
 	daemonDoc, err := json.MarshalIndent(daemon, "", "  ")
 	if err != nil {
-		return nil, fmt.Errorf("render daemon status: %w", err)
+		return nil, nil, fmt.Errorf("render daemon status: %w", err)
 	}
-	files = append(files, support.File{Name: "daemon.json", Data: append(daemonDoc, '\n')})
+	files = append(files, support.File{Name: "daemon.json", Text: string(daemonDoc) + "\n"})
 
 	var platform bytes.Buffer
 	runPlatform(&platform)
-	files = append(files, support.File{Name: "platform.txt", Data: platform.Bytes()})
+	files = append(files, support.File{Name: "platform.txt", Text: platform.String()})
 
 	logTail, logFound, err := readLogTail(l.LogFile)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	manifest.LogFound = logFound
 	if logFound {
-		files = append(files, support.File{
-			Name: "logs/seed.log",
-			Data: []byte(support.ScrubText(string(logTail), secrets)),
-		})
+		files = append(files, support.File{Name: "logs/seed.log", Text: string(logTail)})
 	}
 
 	manifestDoc, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
-		return nil, fmt.Errorf("render manifest: %w", err)
+		return nil, nil, fmt.Errorf("render manifest: %w", err)
 	}
-	return append([]support.File{{Name: "manifest.json", Data: append(manifestDoc, '\n')}}, files...), nil
+	return append([]support.File{{Name: "manifest.json", Text: string(manifestDoc) + "\n"}}, files...), secrets, nil
 }
 
 type redactedDoc struct {

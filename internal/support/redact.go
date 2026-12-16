@@ -177,19 +177,3 @@ func redactURL(raw string, parsed *url.URL, secrets *[]string) string {
 	parsed.RawQuery = query.Encode()
 	return strings.ReplaceAll(parsed.String(), url.QueryEscape(Placeholder), Placeholder)
 }
-
-// ScrubText removes known secret values from free text, then masks anything
-// still shaped like a credential.
-//
-// Known values go first because they are exact: a community string that
-// happens to read like a word is removed by value, not by pattern. The
-// patterns are the backstop for a secret nobody listed.
-func ScrubText(text string, secrets []string) string {
-	known := make([]string, 0, len(secrets))
-	for _, secret := range secrets {
-		if len(secret) >= minScrubLen {
-			known = append(known, secret)
-		}
-	}
-	return redact.String(redact.Values(text, known))
-}

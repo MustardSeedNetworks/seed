@@ -1,14 +1,17 @@
 package support_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/redact"
+	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/support"
@@ -292,7 +295,9 @@ func shape(t reflect.Type, key string, leaves *[]leaf) any {
 	return doc
 }
 
-func TestScrubText(t *testing.T) {
+// TestWriteBundleScrubsEveryFile: a bundle file leaves without the known
+// secret values and anything still shaped like a credential.
+func TestWriteBundleScrubsEveryFile(t *testing.T) {
 	const pemKey = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----"
 	jwt := "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r"
 	tests := []struct {
@@ -384,7 +389,27 @@ func TestScrubText(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			checkText(t, support.ScrubText(tc.in, tc.secrets), tc.kept, tc.gone)
+			checkText(t, bundledText(t, tc.in, tc.secrets), tc.kept, tc.gone)
 		})
 	}
+}
+
+// bundledText writes text as the one file of a bundle and reads it back.
+func bundledText(t *testing.T, text string, secrets []string) string {
+	t.Helper()
+	var archive bytes.Buffer
+	if err := support.WriteBundle(&archive, []support.File{{Name: "logs/seed.log", Text: text}}, secrets); err != nil {
+		t.Fatalf("WriteBundle: %v", err)
+	}
+	var got string
+	limits := supportbundle.Limits{Entries: 1, EntryBytes: 1 << 20, TotalBytes: 1 << 20}
+	err := supportbundle.Read(&archive, limits, func(e supportbundle.Entry) error {
+		data, err := io.ReadAll(e.Body)
+		got = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("read bundle: %v", err)
+	}
+	return got
 }
