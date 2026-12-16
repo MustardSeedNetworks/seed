@@ -80,8 +80,12 @@ amendment is the design this follows.
   interface checks the file just before it opens the interface: a packet
   capture, a discovery sweep (the engine scan routes, the discovery service's
   sweeps and its start), the DHCP test and renewal, a TFTP session, VLAN
-  sub-interfaces and AutoTest. A capture or AutoTest job is refused at
-  `POST /api/v1/jobs` and again when its handler opens the interface. The
+  sub-interfaces, AutoTest, starting the rogue DHCP detector, an mDNS browse,
+  multicast listen and observe, and the single-host DSCP check (both of its
+  interfaces). A job of those kinds is refused at `POST /api/v1/jobs` and
+  again when its handler opens the interface. Work that names no interface
+  and goes through the kernel's own routing is not gated: the two-host DSCP
+  send and listen, the speed test, iperf and the TCP port scan and probes. The
   refusal is 403 `interface_not_approved`, field `interface`, and the hint
   names the action and the exact command. Read-only state (interface lists
   and counters, the Wi-Fi scan, link status) is not gated. The gate fails
@@ -94,10 +98,15 @@ amendment is the design this follows.
   cannot parse also approves nothing, and the refusal names the file and the
   fix. The daemon reads the file on every check, so an approval applies
   without a restart and a withdrawn one stops the next action.
-- **Background work.** The discovery service does not start on an unapproved
+- **Background work.** The discovery service, the microburst and VoIP
+  listeners and monitor-mode Wi-Fi capture do not start on an unapproved
   interface (a WARN with `event=interface.not_approved`), and discovery does
   not follow a selection to one; it starts when an approved interface is
   selected.
+- **First run.** Setup asks the new administrator to approve the interface
+  Seed uses, opening on the current one; it goes through the same route and
+  password step-up, shows the exact command when the install cannot record
+  approvals itself, and can be skipped.
 - **Listing.** `GET /api/v1/interfaces` marks each interface `approved`. The
   interface selector labels the rest "needs administrator approval".
 - **Approving.** `POST /api/v1/interfaces/approvals` (session, CSRF, admin

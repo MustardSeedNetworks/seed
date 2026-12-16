@@ -445,7 +445,12 @@
       "dhcpRenew": "renovar la concesión DHCP",
       "tftp": "iniciar una sesión TFTP",
       "vlan": "cambiar las subinterfaces VLAN",
-      "autotest": "ejecutar AutoTest"
+      "autotest": "ejecutar AutoTest",
+      "multicast": "escuchar tráfico multicast",
+      "dscp": "ejecutar la comprobación de DSCP",
+      "rogueDHCP": "vigilar servidores DHCP no autorizados",
+      "mdns": "explorar servicios mDNS",
+      "wifiCapture": "capturar tramas Wi-Fi"
     }
   }
 }

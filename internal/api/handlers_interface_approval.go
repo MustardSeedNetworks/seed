@@ -16,6 +16,7 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/ifpolicy"
 	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
 
+	"github.com/MustardSeedNetworks/seed/internal/diagnostics/qos"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -49,6 +50,11 @@ const (
 	actionTFTP      hostAction = "errors.interfaceApproval.action.tftp"
 	actionVLAN      hostAction = "errors.interfaceApproval.action.vlan"
 	actionAutotest  hostAction = "errors.interfaceApproval.action.autotest"
+	actionMulticast hostAction = "errors.interfaceApproval.action.multicast"
+	actionDSCP      hostAction = "errors.interfaceApproval.action.dscp"
+	actionRogueDHCP hostAction = "errors.interfaceApproval.action.rogueDHCP"
+	actionMDNS      hostAction = "errors.interfaceApproval.action.mdns"
+	actionWiFi      hostAction = "errors.interfaceApproval.action.wifiCapture"
 )
 
 // interfaceRefusal is nil when name is approved now, and otherwise the
@@ -135,8 +141,34 @@ func (s *Server) jobInterfaceRefusal(r *http.Request, req CreateJobRequest) *api
 		return s.interfaceRefusal(loc, cmp.Or(params.Interface, s.defaultInterface()), actionCapture)
 	case autotestJobKind:
 		return s.interfaceRefusal(loc, s.netManager().GetCurrentInterface(), actionAutotest)
+	case multicastObserveJobKind, multicastListenJobKind:
+		var params struct {
+			Interface string `json:"interface"`
+		}
+		_ = json.Unmarshal(req.Params, &params)
+		// No interface at all is the job's own error to report.
+		if name := cmp.Or(params.Interface, s.defaultInterface()); name != "" {
+			return s.interfaceRefusal(loc, name, actionMulticast)
+		}
+	case qosSingleHostJobKind:
+		var params qos.SingleHostRequest
+		_ = json.Unmarshal(req.Params, &params)
+		return s.qosRefusal(loc, params)
 	}
 	return nil
+}
+
+// qosRefusal refuses a single-host DSCP check unless both of its interfaces
+// are approved: it sends out of one and captures on the other. A request
+// missing one, or naming one twice, is the check's own error to report.
+func (s *Server) qosRefusal(loc *i18n.Localizer, req qos.SingleHostRequest) *apierr.Error {
+	if req.SendInterface == "" || req.CaptureInterface == "" || req.SendInterface == req.CaptureInterface {
+		return nil
+	}
+	if refusal := s.interfaceRefusal(loc, req.SendInterface, actionDSCP); refusal != nil {
+		return refusal
+	}
+	return s.interfaceRefusal(loc, req.CaptureInterface, actionDSCP)
 }
 
 // approvalsUnreadable is an approvals file Seed will not trust or cannot

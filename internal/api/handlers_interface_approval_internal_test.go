@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -15,8 +16,13 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/ifpolicy"
 
+	"github.com/MustardSeedNetworks/seed/internal/dhcp"
+	"github.com/MustardSeedNetworks/seed/internal/diagnostics/qos"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
+	"github.com/MustardSeedNetworks/seed/internal/netif"
+	"github.com/MustardSeedNetworks/seed/internal/testutil"
+	wificapture "github.com/MustardSeedNetworks/seed/internal/wifi/capture"
 )
 
 const approvalsPath = APIVersionPrefix + "/interfaces/approvals"
@@ -176,19 +182,74 @@ func TestGatedOperationsRefuseAnUnapprovedInterface(t *testing.T) {
 	require.Empty(t, renewed, "a renewal ran on an unapproved interface")
 }
 
-// POST /jobs refuses a capture on an unapproved interface before creating
-// the job, so the client gets the 403 rather than a job that fails.
-func TestJobsRefuseACaptureOnAnUnapprovedInterface(t *testing.T) {
+// POST /jobs refuses a job that would send or capture on an unapproved
+// interface before creating it, so the client gets the 403 rather than a job
+// that fails.
+func TestJobsRefuseAnUnapprovedInterface(t *testing.T) {
 	s := approvalServer(t)
 	iface := loopbackName(t)
-	body := `{"kind":"` + packetCaptureJobKind + `","params":{"interface":"` + iface + `"}}`
+	tests := []struct {
+		kind, params, action string
+	}{
+		{packetCaptureJobKind, `{"interface":"` + iface + `"}`, "capture packets"},
+		{multicastObserveJobKind, `{"interface":"` + iface + `"}`, "listen for multicast traffic"},
+		{
+			multicastListenJobKind, `{"group":"239.1.1.1","port":5004,"interface":"` + iface + `"}`,
+			"listen for multicast traffic",
+		},
+		{
+			qosSingleHostJobKind, `{"sendInterface":"` + iface + `","captureInterface":"seed-nosuch0"}`,
+			"run the DSCP check",
+		},
+	}
+	for _, tt := range tests {
+		body := `{"kind":"` + tt.kind + `","params":` + tt.params + `}`
+		w := approve(t, s, authedRequest(t, s, http.MethodPost, jobsPath, "admin", body))
+		require.Equal(t, http.StatusForbidden, w.Code, "%s: %s", tt.kind, w.Body.String())
+		var got apierr.Error
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+		require.Equal(t, apierr.InterfaceNotApproved, got.Code, tt.kind)
+		require.Contains(t, got.Message, tt.action, tt.kind)
+	}
+}
 
-	w := approve(t, s, authedRequest(t, s, http.MethodPost, jobsPath, "admin", body))
+// Browsing mDNS sends queries out of the interface, so it needs approval.
+func TestBonjourBrowseRefusesAnUnapprovedInterface(t *testing.T) {
+	s := approvalServer(t)
+	path := APIVersionPrefix + "/discovery/bonjour?window=1&interface=" + loopbackName(t)
+
+	w := approve(t, s, authedRequest(t, s, http.MethodGet, path, "admin", ""))
 	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 	var got apierr.Error
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
 	require.Equal(t, apierr.InterfaceNotApproved, got.Code)
-	require.Contains(t, got.Message, "capture packets")
+	require.Contains(t, got.Message, "browse mDNS services")
+}
+
+// A single-host DSCP check needs both of its interfaces approved; a request
+// missing one or naming one twice is left to the check's own error.
+func TestQoSRefusalNeedsBothInterfaces(t *testing.T) {
+	s := &Server{}
+	ApproveInterfacesForTest(t, s, "eth0", "wlan0")
+	loc := i18n.NewLocalizer(i18n.DefaultLanguage)
+	host, err := hostInterfaceNames()
+	require.NoError(t, err)
+	require.NotEmpty(t, host)
+
+	tests := []struct {
+		name string
+		req  qos.SingleHostRequest
+		want bool
+	}{
+		{"both approved", qos.SingleHostRequest{SendInterface: "wlan0", CaptureInterface: "eth0"}, false},
+		{"capture unapproved", qos.SingleHostRequest{SendInterface: "wlan0", CaptureInterface: host[0]}, true},
+		{"send unapproved", qos.SingleHostRequest{SendInterface: host[0], CaptureInterface: "eth0"}, true},
+		{"one missing", qos.SingleHostRequest{SendInterface: host[0]}, false},
+		{"one named twice", qos.SingleHostRequest{SendInterface: host[0], CaptureInterface: host[0]}, false},
+	}
+	for _, tt := range tests {
+		require.Equal(t, tt.want, s.qosRefusal(loc, tt.req) != nil, tt.name)
+	}
 }
 
 // A failed approval names the next step: the command, the helper, or the
@@ -284,4 +345,57 @@ func TestBackgroundListenerNeedsAnApprovedInterface(t *testing.T) {
 
 	require.True(t, s.backgroundInterfaceApproved("voip", "eth9", actionCapture))
 	require.False(t, s.backgroundInterfaceApproved("voip", host[0], actionCapture))
+}
+
+// Starting the rogue DHCP detector captures on its interface, so it needs
+// approval, and nothing starts without it.
+func TestRogueDHCPStartRefusesAnUnapprovedInterface(t *testing.T) {
+	iface := loopbackName(t)
+	cfg := testutil.NewConfigBuilder().WithInterface(iface).Build()
+	cfg.DHCP.RogueDetection.Enabled = true
+	s := NewTestServerWithConfig(cfg)
+	s.rogueDet = dhcp.NewRogueDetector(&dhcp.RogueDetectorConfig{Interface: iface})
+
+	w := httptest.NewRecorder()
+	s.handleRogueDHCPAction(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"action":"start"}`)),
+		slog.New(slog.DiscardHandler), i18n.NewLocalizer(i18n.DefaultLanguage))
+
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var got apierr.Error
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	require.Equal(t, apierr.InterfaceNotApproved, got.Code)
+	require.Contains(t, got.Message, "watch for rogue DHCP servers")
+	require.False(t, s.rogueDetector().IsRunning())
+}
+
+// Monitor-mode capture on an interface no administrator approved is dropped
+// before the background components start; an approved one is kept.
+func TestWiFiCaptureNeedsAnApprovedInterface(t *testing.T) {
+	host, err := hostInterfaceNames()
+	require.NoError(t, err)
+	require.NotEmpty(t, host)
+	approved := ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
+	_, err = approved.Approve(t.Context(), host[0])
+	require.NoError(t, err)
+
+	for _, tt := range []struct {
+		name  string
+		store ifapproval.Store
+		kept  bool
+	}{
+		{"unapproved", ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName)), false},
+		{"approved", approved, true},
+	} {
+		dir := t.TempDir()
+		bg := &BackgroundComponents{WiFiCapture: wificapture.New(nil, nil, host[0])}
+		s := MustNewServer(t, Deps{
+			Config:     testutil.NewConfigBuilder().WithPort(8080).Build(),
+			ConfigPath: filepath.Join(dir, "seed.json"),
+			NetManager: netif.NewMockManager(netif.DefaultMockConfig()),
+			Background: bg,
+			Interfaces: tt.store,
+		})
+		t.Cleanup(s.Close)
+		require.Equal(t, tt.kept, bg.WiFiCapture != nil, tt.name)
+	}
 }
