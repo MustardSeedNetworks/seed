@@ -23,6 +23,13 @@ func (d *DeviceDiscovery) Scan(ctx context.Context) error {
 		d.mu.Unlock()
 		return ErrScanInProgress
 	}
+	gate, iface := d.scanGate, d.interfaceName
+	if gate != nil {
+		if err := gate(iface); err != nil {
+			d.mu.Unlock()
+			return err
+		}
+	}
 	d.scanning = true
 	d.mu.Unlock()
 

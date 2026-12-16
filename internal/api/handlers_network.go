@@ -7,6 +7,7 @@ package api
 import (
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
@@ -105,6 +106,9 @@ type InterfaceInfo struct {
 	HasTDR        bool     `json:"hasTDR,omitempty"`
 	HasDOM        bool     `json:"hasDOM,omitempty"`
 	Score         int      `json:"score,omitempty"`
+	// Approved says an administrator approved Seed to send and capture on
+	// this interface (D-SEED-128).
+	Approved bool `json:"approved"`
 }
 
 // toInterfaceInfos maps physical interfaces onto their flat transport view. It
@@ -156,6 +160,16 @@ func (s *Server) handleInterfaces(w http.ResponseWriter, r *http.Request) {
 		s.netManager().GetUsableInterfaces(),
 		s.netManager().GetCurrentInterface(),
 	)
+	approved, err := s.interfaces.Approved()
+	if err != nil {
+		writeErr(w, r, s.approvalsUnreadable(i18n.FromRequest(r), err))
+		return
+	}
+	for _, list := range [][]InterfaceInfo{resp.Ethernet, resp.WiFi} {
+		for i := range list {
+			list[i].Approved = slices.Contains(approved, list[i].Name)
+		}
+	}
 
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 }
@@ -341,22 +355,9 @@ func (s *Server) handlePutInterface(
 		return
 	}
 
-	// The switch stands even if discovery cannot follow it (usually no
-	// raw-socket privilege), but the operator is told why discovery stopped.
 	if s.discoveryService() != nil {
-		if discErr := s.discoveryService().SetInterface(req.Interface); discErr != nil {
-			logger.WarnContext(r.Context(), "Discovery could not move to the selected interface",
-				"event", "network.interface.discovery_failed",
-				"interface", logsafe.String(req.Interface), "error", logsafe.Err(discErr))
-			warning = localizer.TWithData(
-				"errors.network.discoveryNotMoved",
-				map[string]any{"interface": req.Interface},
-			)
-			warningHint = localizer.T("errors.network.discoveryNotMovedHint")
-			if e := classify.Cause(discErr); e != nil {
-				warning += " " + e.Message
-				warningHint = e.Hint
-			}
+		if moveWarning, moveHint := s.moveDiscovery(r, logger, localizer, req.Interface); moveWarning != "" {
+			warning, warningHint = moveWarning, moveHint
 		}
 	}
 
@@ -397,6 +398,36 @@ func (s *Server) handlePutInterface(
 		Warning:     warning,
 		WarningHint: warningHint,
 	})
+}
+
+// moveDiscovery points discovery at the selected interface and returns a
+// warning and its hint when it cannot follow, or two empty strings. The selection stands either way
+// (usually the cause is no raw-socket privilege, or an interface no
+// administrator approved), but the operator is told why discovery stayed
+// where it was.
+func (s *Server) moveDiscovery(
+	r *http.Request, logger *slog.Logger, localizer *i18n.Localizer, iface string,
+) (string, string) {
+	if refusal := s.interfaceRefusal(localizer, iface, actionDiscovery); refusal != nil {
+		return refusal.Message, refusal.Hint
+	}
+	discErr := s.discoveryService().SetInterface(iface)
+	if discErr == nil {
+		if !s.discoveryService().IsRunning() {
+			s.startDiscoveryService()
+		}
+		return "", ""
+	}
+	logger.WarnContext(r.Context(), "Discovery could not move to the selected interface",
+		"event", "network.interface.discovery_failed",
+		"interface", logsafe.String(iface), "error", logsafe.Err(discErr))
+	warning := localizer.TWithData("errors.network.discoveryNotMoved", map[string]any{"interface": iface})
+	hint := localizer.T("errors.network.discoveryNotMovedHint")
+	if e := classify.Cause(discErr); e != nil {
+		warning += " " + e.Message
+		hint = e.Hint
+	}
+	return warning, hint
 }
 
 // handleSetMTU handles POST requests to set interface MTU.

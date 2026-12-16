@@ -52,7 +52,13 @@ printf '%s\n' \
 # machine with the seed service installed has the daemon use the service's
 # root-owned certificate directory, which a developer's account cannot read
 # (seed#4005); CI runners have no service installed and never noticed.
+#
+# --interface-policy-file gives the daemon an approvals file of its own that
+# approves every host interface (D-SEED-128), so the suites can run captures,
+# AutoTest and the other gated actions.
+"$repo_dir/scripts/e2e-approve-interfaces.sh" "$run_dir"
 cd "$run_dir"
 exec env -u INVOCATION_ID -u NOTIFY_SOCKET HOME="$run_dir" XDG_DATA_HOME="$run_dir/data" \
   SEED_LOGIN_MAX_ATTEMPTS=200 "$repo_dir/seed" --config "$run_dir/config.json" \
-  --trusted-proxies 127.0.0.1,::1 --cert-dir "$run_dir/certs"
+  --trusted-proxies 127.0.0.1,::1 --cert-dir "$run_dir/certs" \
+  --interface-policy-file "$run_dir/interfaces"

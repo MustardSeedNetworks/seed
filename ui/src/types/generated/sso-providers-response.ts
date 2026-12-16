@@ -6,5 +6,9 @@
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
 export interface SSOProvidersResponse {
-  providers: string[];
+  providers: SSOProviderEntry[];
+}
+export interface SSOProviderEntry {
+  id: string;
+  displayName: string;
 }

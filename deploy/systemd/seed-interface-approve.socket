@@ -1,0 +1,18 @@
+# Root helper socket for interface approvals (ADR 0036, D-SEED-128). The seed
+# service account asks it to record an administrator's approval in the
+# root-owned /etc/seed-policy/interfaces; only root and the seed group may
+# connect.
+[Unit]
+Description=Seed - interface approval helper socket
+Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/architecture/decisions/0036-password-step-up-for-host-actions.md
+
+[Socket]
+ListenStream=/run/seed-interface-approve.sock
+SocketUser=root
+SocketGroup=seed
+SocketMode=0660
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

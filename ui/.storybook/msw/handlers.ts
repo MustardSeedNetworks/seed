@@ -17,6 +17,7 @@
  */
 import { HttpResponse, http } from 'msw';
 import { SETTINGS_RESPONSE } from '../../src/test/settingsResponse';
+import type { CategorizedInterfacesResponse } from '../../src/types/generated/categorized-interfaces-response';
 import type { DeviceCredentialListResponse } from '../../src/types/generated/device-credential-list-response';
 import type { DiscoveryOptionsResponse } from '../../src/types/generated/discovery-options-response';
 import type { LifecycleFeedResponse } from '../../src/types/generated/lifecycle-feed-response';
@@ -59,7 +60,7 @@ export const handlers = [
     }),
   ),
 
-  // SSOProvidersResponse: { providers } — internal/api/oauth.go. Empty is the
+  // SSOProvidersResponse: { providers } — internal/api/sso.go. Empty is the
   // real default: providers only appear once one is configured and enabled.
   http.get('*/api/v1/sso/providers', () => HttpResponse.json({ providers: [] })),
 
@@ -73,6 +74,28 @@ export const handlers = [
       clientId: '',
       hasClientSecret: false,
       fetched: 0,
+    }),
+  ),
+
+  // CategorizedInterfacesResponse — internal/api/handlers_network.go. A fresh
+  // install approves no interface, which is what the first-run step asks about.
+  http.get('*/api/v1/interfaces', () =>
+    HttpResponse.json<CategorizedInterfacesResponse>({
+      currentInterface: 'eth0',
+      currentType: 'ethernet',
+      ethernet: [
+        {
+          name: 'eth0',
+          type: 'ethernet',
+          up: true,
+          running: true,
+          hardwareAddr: '00:00:5e:00:53:01',
+          mtu: 1500,
+          addresses: ['192.0.2.10/24'],
+          approved: false,
+        },
+      ],
+      wifi: [],
     }),
   ),
 

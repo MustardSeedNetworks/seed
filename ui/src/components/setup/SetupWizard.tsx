@@ -34,8 +34,8 @@ import { RadioGroup } from '../../shared/RadioGroup';
 import { button, card, cn, icon as iconTokens, layout, radius, spacing } from '../../styles/theme';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { FirstRunEoxStep } from './FirstRunEoxStep';
+import { FirstRunInterfaceStep } from './FirstRunInterfaceStep';
 import { FirstRunSnmpStep } from './FirstRunSnmpStep';
-import { SetupSsoOptions } from './SetupSsoOptions';
 import { SetupTokenField } from './SetupTokenField';
 
 // API base URL for setup endpoints
@@ -79,11 +79,11 @@ export function SetupWizard({
   const [passwordMode, setPasswordMode] = useState<'generated' | 'custom'>('custom');
   const [showPassword, setShowPassword] = useState(false);
   const [copied, setCopied] = useState(false);
-  // Credentials, then the optional SNMP community discovery needs to
-  // identify what it finds (#2722), then the admin's EoX feed answer
-  // (#3460). `needsSetup` in useSetupState is a local flag flipped only by
+  // Credentials, then approving the interface Seed uses (D-SEED-128), then
+  // the optional SNMP community discovery needs to identify what it finds
+  // (#2722), then the admin's EoX feed answer (#3460). `needsSetup` in useSetupState is a local flag flipped only by
   // onComplete, so holding the call here is what keeps the later steps mounted.
-  const [step, setStep] = useState<'password' | 'snmp' | 'eox'>('password');
+  const [step, setStep] = useState<'password' | 'interface' | 'snmp' | 'eox'>('password');
 
   const {
     register,
@@ -178,9 +178,9 @@ export function SetupWizard({
     }
 
     logger.info(LogComponents.SETUP, 'Setup wizard completed - user logged in', { username });
-    // The session exists from here on, which is what the credential
-    // endpoint (operator+, CSRF) needs.
-    setStep('snmp');
+    // The session exists from here on, which is what the approval and
+    // credential endpoints (CSRF, a role) need.
+    setStep('interface');
   };
 
   // Cross-field error (passwords don't match) from valibot v.check().
@@ -192,6 +192,9 @@ export function SetupWizard({
       )
     : undefined;
 
+  if (step === 'interface') {
+    return <FirstRunInterfaceStep onDone={(): void => setStep('snmp')} />;
+  }
   if (step === 'snmp') {
     return <FirstRunSnmpStep onDone={(): void => setStep('eox')} />;
   }
@@ -405,8 +408,6 @@ export function SetupWizard({
           >
             {isSubmitting ? t('buttons.settingUp') : t('buttons.completeSetup')}
           </button>
-
-          <SetupSsoOptions />
         </form>
       </div>
     </div>

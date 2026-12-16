@@ -60,9 +60,10 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/health/monitoring"
 	healthsettings "github.com/MustardSeedNetworks/seed/internal/health/settings"
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
-	ssosync "github.com/MustardSeedNetworks/seed/internal/identity/oauth"
+	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/ipam"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/lifecycle"
@@ -72,7 +73,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/mibdb"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
-	"github.com/MustardSeedNetworks/seed/internal/oauth"
 	"github.com/MustardSeedNetworks/seed/internal/outbound"
 	"github.com/MustardSeedNetworks/seed/internal/paloalto"
 	"github.com/MustardSeedNetworks/seed/internal/pipeline/publicip"
@@ -163,6 +163,9 @@ type Server struct {
 	setupCodes *setupcode.Manager // nil when its directory could not be prepared
 	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
 	stepUps    *stepup.Store      // outstanding password step-ups for host actions
+	// interfaces holds the host interfaces an administrator approved Seed to
+	// send or capture on (D-SEED-128); read on every check.
+	interfaces ifapproval.Store
 
 	// startedAt is when this run of the daemon began; /__version reports it so
 	// a client can tell the restarted daemon from the one it asked.
@@ -171,8 +174,13 @@ type Server struct {
 	// that runs the server (RestartRequested).
 	restart  chan struct{}
 	recovery *recovery.Manager // nil when its directory could not be prepared
-	oauthMgr *oauth.Manager
-	proxies  ratelimit.TrustedProxies
+	// ssoProviders holds the configured single sign-on providers;
+	// ssoHTTPClient is their transport (nil means pkg/oidc's default).
+	ssoProviders  ssoRegistry
+	ssoHTTPClient *http.Client
+	// ssoStepUps are re-authentications in flight for host actions.
+	ssoStepUps ssoStepUpStore
+	proxies    ratelimit.TrustedProxies
 	// passkeys is nil until the HTTPS listener binds, and stays nil when the
 	// origin is not a valid relying party (an IP address, say).
 	passkeys          *passkey.Service
@@ -196,6 +204,9 @@ type Server struct {
 	// --- Rate limiting ---
 	loginLimiter    *ratelimit.Limiter
 	endpointLimiter *ratelimit.Limiter
+	ssoLimiter      *ratelimit.Limiter
+	// stepUpSSOLimiter bounds the SSO step-up's method and claim polls.
+	stepUpSSOLimiter *ratelimit.Limiter
 
 	// --- Network services ---
 	// linkMon watches the single "primary" interface (cfg.Interface.Default).
@@ -335,7 +346,7 @@ type Server struct {
 	engineStatus          *enginestatus.Service       // Engine-status use-case (ADR-0020)
 	identityUsers         *users.Service              // User-management use-case (ADR-0020, ADR-0024)
 	identityTokens        *tokens.Service             // PAT mint/list/revoke use-case (ADR-0020, ADR-0024)
-	identityOAuth         *ssosync.Service            // SSO identity-sync use-case (ADR-0020, ADR-0024)
+	identitySSO           *sso.Service                // single sign-on admission use-case (ADR-0020, ADR-0024)
 	identityMFA           mfa.Store                   // TOTP + WebAuthn factor store (ADR-0024)
 	tlsFingerprint        httpserver.FingerprintCache // Cached SHA-256 fingerprint of the active TLS cert, exposed via /__version
 
@@ -365,6 +376,10 @@ type Deps struct {
 	TrustedProxies ratelimit.TrustedProxies
 	Persistence    *app.Persistence
 	Background     *BackgroundComponents
+	// Interfaces is where the daemon reads and records interface approvals.
+	// Zero means ifapproval.Installed, the service's root-owned file; a daemon
+	// run with --interface-policy-file passes ifapproval.Own.
+	Interfaces ifapproval.Store
 }
 
 // ErrMissingDependency is returned by NewServer when a required Deps field is
@@ -397,8 +412,12 @@ func NewServer(d Deps) (*Server, error) {
 		background:    d.Background,
 		health:        system.NewCollector(),
 		engines:       engine.NewRegistry(nil),
+		interfaces:    d.Interfaces,
 
 		passkeyCeremonies: passkey.NewStore(),
+	}
+	if s.interfaces.Path() == "" {
+		s.interfaces = ifapproval.Installed()
 	}
 
 	// Initialize auth, WebAuthn, and rate-limiting services
@@ -441,8 +460,7 @@ func NewServer(d Deps) (*Server, error) {
 	// Initialize network services (DNS, device discovery subnets)
 	s.initNetworkServices(cfg)
 
-	// Initialize OAuth manager for SSO
-	s.initOAuthManager()
+	s.initSSOProviders()
 
 	// Configure database-backed services if db was passed in
 	s.initDatabaseServices(cfg)

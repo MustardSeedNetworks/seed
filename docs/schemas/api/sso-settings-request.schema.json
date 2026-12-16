@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/sso-settings-request.schema.json",
+  "$ref": "#/$defs/SSOSettingsRequest",
+  "$defs": {
+    "SSOProviderSettings": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string"
+        },
+        "hasClientSecret": {
+          "type": "boolean"
+        },
+        "redirectUrl": {
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "groupsClaim": {
+          "type": "string"
+        },
+        "roleMap": {
+          "items": {
+            "$ref": "#/$defs/SSORoleMapping"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "displayName",
+        "enabled",
+        "issuer",
+        "clientId",
+        "hasClientSecret",
+        "redirectUrl",
+        "scopes",
+        "groupsClaim",
+        "roleMap"
+      ]
+    },
+    "SSORoleMapping": {
+      "properties": {
+        "group": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "viewer",
+            "operator",
+            "admin"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "group",
+        "role"
+      ]
+    },
+    "SSOSettingsRequest": {
+      "properties": {
+        "providers": {
+          "items": {
+            "$ref": "#/$defs/SSOProviderSettings"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "providers"
+      ]
+    }
+  },
+  "title": "SSOSettingsRequest",
+  "description": "SSOSettingsRequest — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}

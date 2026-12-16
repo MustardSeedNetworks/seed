@@ -43,11 +43,46 @@ product checks the password with its own store and counter (foundation#414).
    request changed nothing, so the resend is the only one that acts.
 7. Grants log `event=auth.stepup.granted`; refusals log `event=auth.forbidden`.
    The password is never logged.
+8. **An account single sign-on created has no password** (#4159, owner
+   decision 2026-12-15). It re-confirms at its identity provider instead:
+   - `POST /api/v1/auth/step-up/sso` (session, CSRF, the sign-on limiter)
+     starts a ceremony with `prompt=login` and `max_age` = the token lifetime,
+     bound server-side to the account, its issuer and subject, and a claim
+     secret returned only in the response body.
+   - The dialog runs the provider round trip in a window it opens, so the
+     refused request waits in the original page. Cancel stays available while
+     it waits. A closed window is reported but does not end the wait: a
+     provider page that sets `Cross-Origin-Opener-Policy` makes the window
+     read as closed while it is still open.
+   - Session cookies are `SameSite=Strict`, so the callback arrives without
+     the session. It only marks the step-up verified, never mints a token or a
+     session. It does so when the ID token names the same issuer and subject
+     and carries an `auth_time` no earlier than the request and within
+     `max_age` (foundation `oidc.BeginReauth`). The callback routes a step-up
+     by its `state` before any other check, so a provider error, a missing
+     handshake cookie or a lapsed license settles it as failed and the dialog
+     stops waiting; only a verified ID token settles it as confirmed.
+   - `POST /api/v1/auth/step-up/sso/claim` mints the token for the same
+     account presenting the claim secret, within 2 minutes of the provider's
+     answer. It is not bound to the session key: that derives from the access
+     token, which lasts 15 minutes, so a refresh during the round trip would
+     change it. The secret never appears in a URL, unlike `state`. A wrong
+     secret or account leaves the step-up in place.
+   - The method and claim routes share a per-client limiter of 60 a minute;
+     the dialog claims every 2 seconds and waits out a 429's `Retry-After`.
+   - `GET /api/v1/auth/step-up/method` tells the dialog which path applies.
+     `POST /api/v1/auth/step-up` refuses such an account with 409, without
+     counting a failure.
+   - A stale or missing `auth_time` is logged (`event=auth.stepup.sso_failed`)
+     but not charged to the sign-in limiter, because it is the provider
+     ignoring `prompt=login`, not a guessed password. Another identity
+     answering is charged.
 
 **Guarded:** `POST /api/v1/network/mtu`, DHCP renew, VLAN interface create and
 delete, IP settings, Wi-Fi connect, and restarting Seed
-(`POST /api/v1/service/restart`, admin only, D-SEED-126). Each later host action
-joins this list when it lands. Link settings stay unguarded: they
+(`POST /api/v1/service/restart`, admin only, D-SEED-126), and approving a host
+interface (`POST /api/v1/interfaces/approvals`, admin only, D-SEED-128, below).
+Each later host action joins this list when it lands. Link settings stay unguarded: they
 change Seed's configuration, not the host. Downloading the certificate needs no
 step-up: it is the public certificate, installed by the browser's own computer.
 
@@ -58,3 +93,92 @@ step-up: it is the public certificate, installed by the browser's own computer.
   exposure sign-in already has.
 - Scripts that drove these routes with an API token stop working. That is the
   intent; there is no compatibility path before v1.0.0.
+
+## Amendment 2026-12-16: interface approval (D-SEED-128)
+
+Seed sends and captures only on host interfaces an administrator approved
+(owner §28 and §29). The approvals are one interface name per line in a file
+only the operator account can write: `/etc/seed-policy/interfaces` on Linux,
+`/usr/local/seed/interfaces` on macOS and `interfaces` in Seed's ProgramData
+tree on Windows. The mechanism (trust, locking, the root helper's protocol) is
+foundation's `pkg/ifpolicy` with its `Names` grammar; the path, socket, service
+account and copy are Seed's (`internal/ifapproval`). Stem's ADR-0013
+amendment is the design this follows.
+
+- **Why not `/etc/seed`.** The Linux package gives `/etc/seed` to the `seed`
+  account, which writes its configuration there. ifpolicy refuses a file under
+  a directory anyone but root could rename or replace, so the approvals live in
+  their own root-owned `/etc/seed-policy`, which the package creates
+  (`root:root 0755`) and a purge removes.
+- **What is gated.** Every operation that sends or captures on a host
+  interface checks the file just before it opens the interface: a packet
+  capture, a discovery sweep (the engine scan routes, the discovery service's
+  sweeps and its start), the DHCP test and renewal, a TFTP session, VLAN
+  sub-interfaces, AutoTest, starting the rogue DHCP detector, an mDNS browse,
+  multicast listen and observe, and the single-host DSCP check (both of its
+  interfaces). A job of those kinds is refused at `POST /api/v1/jobs` and
+  again when its handler opens the interface. Work that names no interface
+  and goes through the kernel's own routing is not gated: the two-host DSCP
+  send and listen, the speed test, iperf and the TCP port scan and probes. The
+  refusal is 403 `interface_not_approved`, field `interface`, and the hint
+  names the action and the exact command. Read-only state (interface lists
+  and counters, the Wi-Fi scan, link status) is not gated. The gate fails
+  closed: only a name in the file passes, so a pseudo-device such as
+  libpcap's `any` is refused, and a name the host does not have is refused
+  as `interface_not_found`, since approving it is impossible.
+- **Fresh install.** No file approves nothing, so the first gated action on
+  every host needs one approval. That choice is `interfaceRefusal` in
+  `internal/api/handlers_interface_approval.go`. A file Seed does not trust or
+  cannot parse also approves nothing, and the refusal names the file and the
+  fix. The daemon reads the file on every check, so an approval applies
+  without a restart and a withdrawn one stops the next action.
+- **Background work.** The discovery service, the microburst and VoIP
+  listeners and monitor-mode Wi-Fi capture do not start on an unapproved
+  interface (a WARN with `event=interface.not_approved`), and discovery does
+  not follow a selection to one; it starts when an approved interface is
+  selected.
+- **First run.** Setup asks the new administrator to approve the interface
+  Seed uses, opening on the current one; it goes through the same route and
+  password step-up, shows the exact command when the install cannot record
+  approvals itself, and can be skipped.
+- **Listing.** `GET /api/v1/interfaces` marks each interface `approved`. The
+  interface selector labels the rest "needs administrator approval".
+- **Approving.** `POST /api/v1/interfaces/approvals` (session, CSRF, admin
+  scope, the endpoint rate limiter, `requireStepUp`) checks the interface
+  exists, records it and logs `event=interface.approved` with the user, the
+  interface, the outcome (`added`, or `present` when it was already approved)
+  and the client address; a failure logs `event=interface.approval_failed`.
+  An administrator choosing an unapproved interface in the selector gets the
+  password dialog, then the interface is approved and selected. Operators and
+  viewers see the label and may still select it; the gated actions then refuse
+  with the hint.
+- **Who writes the file.** The macOS (launchd, root) and Windows (SYSTEM)
+  daemons write it themselves. The Linux package runs the daemon as `seed`, so
+  it asks a root helper: `seed-interface-approve.socket` listens on
+  `/run/seed-interface-approve.sock` (`root:seed`, `0660`, `Accept=yes`), and
+  each connection starts one `seed-interface-approve@.service` running
+  `seed interface record-approval` as root under a sandbox: only
+  `/etc/seed-policy` writable, `AF_UNIX AF_NETLINK` only, `IPAddressDeny=any`,
+  `@system-service` minus `@privileged @resources`, and a bounding set that
+  keeps the file capabilities `postinstall.sh` puts on `/usr/bin/seed`. The
+  helper serves only the `seed` uid (`SO_PEERCRED`), accepts one canonical
+  `add NAME` line, checks the interface exists and the file stays consistent,
+  and journals every request. `postinstall.sh` (and `posttrans.sh` on RPM)
+  enables the socket; `preremove.sh` disables it.
+- **No helper.** A daemon run by hand, in a container, under `seed install`'s
+  own unit, or with the socket off refuses with the exact command:
+  `sudo seed interface approve NAME`, plus
+  `sudo systemctl enable --now seed-interface-approve.socket` on Linux.
+  `seed interface list|approve|remove` edits the file directly as root. A
+  daemon run with `--interface-policy-file PATH` keeps its approvals in a file
+  its own account owns (the browser suites, a developer's foreground daemon);
+  it is a flag, not an environment variable, so whoever writes the command
+  line chooses it.
+
+The `seed` account can now ask root to approve any real interface. That adds
+no authority it lacked: the daemon already holds `CAP_NET_RAW` and
+`CAP_NET_ADMIN` on every interface, and the file constrains API clients, not a
+compromised daemon. Other local accounts cannot connect, a request without
+the step-up never reaches the helper, and nothing but one well-formed name for
+a real interface reaches a fixed root-owned file. Withdrawing an approval is
+`sudo seed interface remove NAME` until Settings manages approvals.

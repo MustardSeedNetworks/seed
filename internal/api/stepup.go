@@ -77,6 +77,18 @@ func (s *Server) handleStepUp(w http.ResponseWriter, r *http.Request) {
 		s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
 		return
 	}
+	// An account single sign-on created has no password to re-enter; it
+	// confirms at its identity provider (stepup_sso.go). Refused here before
+	// any check, so the attempt neither counts toward its lock nor reads as
+	// a wrong password.
+	switch _, accountErr := s.ssoAccount(r.Context(), claims.Username); {
+	case accountErr == nil:
+		writeErr(w, r, localErr(r, apierr.Conflict, "errors.stepUp.useSignOn", "errors.stepUp.useSignOnHint"))
+		return
+	case !errors.Is(accountErr, errPasswordAccount):
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.stepUp.unavailable", ""))
+		return
+	}
 	token, expires, err := s.stepUps.GrantVerified(r.Context(), claims, func(ctx context.Context) error {
 		return s.hashGuard.Hash(ctx, clientIP, func() error {
 			return s.authManager().VerifyStepUpPassword(ctx, claims.Username, req.Password)

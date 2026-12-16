@@ -186,6 +186,7 @@ const prodSeedProVector = "MSN1.eyJjb2RlIjoiNDAwMiIsImlhdCI6MTc4MDg3NjgwMCwibWF4
 func newLicensedJobsServer(t *testing.T, key string) *Server {
 	t.Helper()
 	srv, runner := newJobsTestServer(t, jobs.Config{})
+	ApproveInterfacesForTest(t, srv, "wlan0", "eth0")
 	fake := &fakeQoS{}
 	srv.registerQoSKinds(fake.send, fake.listen, fake.singleHost)
 	if err := runner.Register("echo", okKind("ok")); err != nil {

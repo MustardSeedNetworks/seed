@@ -127,6 +127,7 @@ func TestServerRegistersTheMulticastListenKind(t *testing.T) {
 	t.Parallel()
 
 	srv, runner := newJobsTestServer(t, jobs.Config{})
+	ApproveInterfacesForTest(t, srv, "lo0")
 	srv.registerJobKinds()
 	id, err := runner.Submit(multicastListenJobKind,
 		json.RawMessage(`{"group":"10.0.0.1","port":5004,"interface":"lo0"}`))

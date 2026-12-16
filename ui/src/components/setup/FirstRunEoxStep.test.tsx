@@ -30,7 +30,14 @@ const puts: LifecycleFeedUpdate[] = [];
 
 vi.mock('../../api', () => ({
   api: {
-    get: async (): Promise<unknown> => {
+    get: async (path: string): Promise<unknown> => {
+      if (path === '/api/v1/interfaces') {
+        return {
+          currentInterface: 'eth0',
+          ethernet: [{ name: 'eth0', approved: false }],
+          wifi: [],
+        };
+      }
       if (loadError) {
         throw loadError;
       }
@@ -46,6 +53,7 @@ vi.mock('../../api', () => ({
     },
     post: async (): Promise<unknown> => ({}),
   },
+  setStepUpPrompt: (): void => undefined,
 }));
 
 const { FirstRunEoxStep } = await import('./FirstRunEoxStep');
@@ -165,7 +173,7 @@ describe('FirstRunEoxStep', () => {
 });
 
 describe('SetupWizard — EoX question after the SNMP step', () => {
-  it('asks the EoX question instead of finishing setup when SNMP is skipped', async () => {
+  it('asks the EoX question instead of finishing setup when the earlier steps are skipped', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((async () => ({
       ok: true,
       status: 200,
@@ -196,6 +204,7 @@ describe('SetupWizard — EoX question after the SNMP step', () => {
       await user.paste(value);
     }
     await user.click(screen.getByRole('button', { name: 'Complete Setup' }));
+    await user.click(await screen.findByTestId('setup-interface-skip'));
     await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
 
     expect(await screen.findByTestId('setup-eox-step')).toBeInTheDocument();

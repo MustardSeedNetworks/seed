@@ -35,8 +35,11 @@ type packetCaptureRun func(context.Context, packetcapture.Request, func(float64)
 
 // newPacketCaptureHandler returns the job Handler for the kind. A capture
 // that names no interface runs on the configured default one, which is the
-// interface every other diagnostic uses.
-func newPacketCaptureHandler(run packetCaptureRun, defaultInterface func() string) jobs.Handler {
+// interface every other diagnostic uses. approved refuses an interface no
+// administrator approved, just before the capture opens it.
+func newPacketCaptureHandler(
+	run packetCaptureRun, defaultInterface func() string, approved func(string) error,
+) jobs.Handler {
 	return func(ctx context.Context, params any, report func(float64)) (any, error) {
 		var req packetcapture.Request
 		if raw, ok := params.(json.RawMessage); ok && len(raw) > 0 {
@@ -49,6 +52,9 @@ func newPacketCaptureHandler(run packetCaptureRun, defaultInterface func() strin
 		if req.Interface == "" {
 			req.Interface = defaultInterface()
 		}
+		if err := approved(req.Interface); err != nil {
+			return nil, err
+		}
 		return run(ctx, req, report)
 	}
 }
@@ -56,7 +62,7 @@ func newPacketCaptureHandler(run packetCaptureRun, defaultInterface func() strin
 // registerPacketCaptureKind registers the kind with an injectable run.
 func (s *Server) registerPacketCaptureKind(run packetCaptureRun) {
 	if err := s.jobsRunner().
-		Register(packetCaptureJobKind, newPacketCaptureHandler(run, s.defaultInterface)); err != nil {
+		Register(packetCaptureJobKind, newPacketCaptureHandler(run, s.defaultInterface, s.interfaceGate(actionCapture))); err != nil {
 		logging.GetLogger().Error("failed to register packet-capture job kind", "error", err)
 	}
 }

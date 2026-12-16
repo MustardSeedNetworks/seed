@@ -41,7 +41,11 @@ func (s *Server) handleBonjourBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	browser := bonjour.NewBrowser(s.getInterfaceFromRequest(r))
+	iface := s.getInterfaceFromRequest(r)
+	if !s.requireApprovedInterface(w, r, iface, actionMDNS) {
+		return
+	}
+	browser := bonjour.NewBrowser(iface)
 	if window > 0 {
 		browser.SetWindow(window)
 	}

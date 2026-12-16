@@ -100,6 +100,7 @@ func TestPacketCaptureStopKeepsTheFileAndDownloadsIt(t *testing.T) {
 	t.Parallel()
 	srv, runner := newJobsTestServer(t, jobs.Config{})
 	withDefaultInterface(srv, "eth7")
+	ApproveInterfacesForTest(t, srv, "eth7")
 	opener := &quietOpener{}
 	dir := registerTestCaptureKind(t, srv, opener)
 
@@ -194,6 +195,7 @@ func TestServerRegistersThePacketCaptureKind(t *testing.T) {
 	t.Parallel()
 	srv, runner := newJobsTestServer(t, jobs.Config{})
 	withDefaultInterface(srv, "eth0")
+	ApproveInterfacesForTest(t, srv, "eth0")
 	srv.registerJobKinds()
 	if srv.captures == nil {
 		t.Fatal("registerJobKinds left the download route without a store")

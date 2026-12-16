@@ -28,12 +28,10 @@
     "clear": "Limpiar",
     "reconnect": "Reconectar",
     "runAllTests": "Ejecutar todas las pruebas",
-    "signInWithGoogle": "Iniciar sesión con Google",
-    "signInWithMicrosoft": "Iniciar sesión con Microsoft",
-    "signInWithGitHub": "Iniciar sesión con GitHub",
     "copied": "Copiado",
     "edit": "Editar",
-    "runAllTestsPartial": "Algunas comprobaciones no terminaron: toque para volver a ejecutar todas las pruebas"
+    "runAllTestsPartial": "Algunas comprobaciones no terminaron: toque para volver a ejecutar todas las pruebas",
+    "signInWith": "Iniciar sesión con {{provider}}"
   },
   "or": "o",
   "status": {
@@ -375,6 +373,7 @@
   "interface": {
     "ethernet": "Ethernet",
     "ethernetInterfaces": "Interfaces Ethernet",
+    "needsApproval": "requiere la aprobación de un administrador",
     "noEthernet": "Sin interfaces Ethernet",
     "noInterfaces": "No se encontraron interfaces",
     "noLink": "Sin enlace",
@@ -452,6 +451,16 @@
   "stepUp": {
     "confirm": "Confirmar",
     "passwordLabel": "Su contraseña",
+    "ssoContinue": "Volver a iniciar sesión",
+    "ssoDone": "Confirmado. Puede cerrar esta ventana.",
+    "ssoDoneFailed": "Su proveedor de identidad no le confirmó. Puede cerrar esta ventana.",
+    "ssoPopupBlocked": "El navegador bloqueó la ventana de inicio de sesión. Permita ventanas emergentes para Seed y vuelva a intentarlo.",
+    "ssoPopupClosed": "La ventana de inicio de sesión se cerró. Ábrala de nuevo o cancele.",
+    "ssoReopen": "Volver a abrir la ventana",
+    "ssoTitle": "Confirme con su proveedor de identidad",
+    "ssoWaiting": "Esperando a su proveedor de identidad…",
+    "ssoWhy": "Esto cambia la configuración de red de este equipo. Vuelva a iniciar sesión en {{provider}} en la ventana que se abre para continuar.",
+    "ssoWhyUnnamed": "Esto cambia la configuración de red de este equipo. Vuelva a iniciar sesión en su proveedor de identidad en la ventana que se abre para continuar.",
     "title": "Confirme con su contraseña",
     "why": "Esto cambia la configuración de red de este equipo. Introduzca la contraseña con la que inicia sesión en Seed para continuar."
   },

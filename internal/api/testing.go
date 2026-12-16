@@ -2,6 +2,8 @@ package api
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
@@ -21,6 +23,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/speedtest"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/vlan"
 	"github.com/MustardSeedNetworks/seed/internal/engine"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/pipeline/publicip"
 	"github.com/MustardSeedNetworks/seed/internal/testutil"
@@ -94,6 +97,13 @@ func ResetMFAAttempts() {
 	mfaAttempts.Reset()
 }
 
+// noApprovalsForTest is an approvals file that does not exist, so it
+// approves nothing; a test that runs a gated action approves its interface
+// with ApproveInterfacesForTest.
+func noApprovalsForTest() ifapproval.Store {
+	return ifapproval.Own(filepath.Join(os.TempDir(), "seed-test-server-approves-nothing", ifapproval.FileName))
+}
+
 // NewTestServerWithConfig creates a test server with a specific config.
 // This allows tests to customize the server configuration.
 // Uses a mock network manager to avoid slow hardware detection while still
@@ -115,6 +125,8 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 		passkeyCeremonies: passkey.NewStore(),
 	}
 
+	s.interfaces = noApprovalsForTest()
+
 	// Initialize services
 	s.netMgr = netMgr
 	s.linkMon = netif.NewLinkMonitor(cfg.Interface.Default)
@@ -134,6 +146,8 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 
 	s.loginLimiter = newLoginLimiter()
 	s.endpointLimiter = newEndpointLimiter()
+	s.ssoLimiter = newSSOLimiter()
+	s.stepUpSSOLimiter = newStepUpSSOLimiter()
 
 	// Skip slow discovery initialization (OUI database loading, EventBus goroutines).
 	// deviceDisc, discoverySvc, discoveryEng are nil by default; handlers check for

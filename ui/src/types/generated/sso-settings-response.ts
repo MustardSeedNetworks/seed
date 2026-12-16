@@ -6,14 +6,22 @@
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
 export interface SSOSettingsResponse {
-  providers: SSOProviderInfo[];
+  providers: SSOProviderSettings[];
 }
-export interface SSOProviderInfo {
-  name: string;
+export interface SSOProviderSettings {
+  id: string;
+  displayName: string;
   enabled: boolean;
-  clientId?: string;
-  hasClientSecret?: boolean;
-  redirectUrl?: string;
-  tenantId?: string;
-  scopes?: string[];
+  issuer: string;
+  clientId: string;
+  clientSecret?: string;
+  hasClientSecret: boolean;
+  redirectUrl: string;
+  scopes: string[];
+  groupsClaim: string;
+  roleMap: SSORoleMapping[];
+}
+export interface SSORoleMapping {
+  group: string;
+  role: 'viewer' | 'operator' | 'admin';
 }

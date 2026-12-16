@@ -148,6 +148,9 @@ func (s *Server) handleRogueDHCPStart(
 		apierr.WriteJSON(w, r, logger, http.StatusOK, *resp)
 		return
 	}
+	if !s.requireApprovedInterface(w, r, s.rogueDetector().GetConfig().Interface, actionRogueDHCP) {
+		return
+	}
 	if err := s.rogueDetector().Start(); err != nil {
 		writeErr(w, r, osErrMsg(r, err, "The rogue DHCP detector could not start"))
 		return

@@ -12,6 +12,7 @@ const sampleInterfaces: InterfaceInfo[] = [
     running: true,
     hardwareAddr: '00:1b:21:aa:bb:01',
     mtu: 1500,
+    approved: true,
     addresses: ['192.168.1.10/24'],
     speedDisplay: '1 Gb/s',
     chipsetVendor: 'Intel',
@@ -27,6 +28,7 @@ const sampleInterfaces: InterfaceInfo[] = [
     running: false,
     hardwareAddr: '00:1b:21:aa:bb:02',
     mtu: 1500,
+    approved: true,
     addresses: [],
     speedDisplay: '1 Gb/s',
   },
@@ -38,6 +40,7 @@ const sampleInterfaces: InterfaceInfo[] = [
     running: true,
     hardwareAddr: '00:1b:21:aa:bb:03',
     mtu: 1500,
+    approved: true,
     addresses: ['192.168.1.11/24'],
   },
   {
@@ -47,6 +50,7 @@ const sampleInterfaces: InterfaceInfo[] = [
     running: false,
     hardwareAddr: '00:1b:21:aa:bb:04',
     mtu: 1500,
+    approved: true,
     addresses: [],
   },
 ];
