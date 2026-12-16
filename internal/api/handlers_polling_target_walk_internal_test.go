@@ -149,7 +149,7 @@ func TestHandlePollingTargetWalk_Refusals(t *testing.T) {
 		{
 			name:   "unknown field",
 			target: func(_ *testing.T, _ *database.DB, w *polling.Target) string { return w.ID },
-			body:   `{"oid":"system","community":"public"}`, want: http.StatusBadRequest, message: "unknown field",
+			body:   `{"oid":"system","community":"public"}`, want: http.StatusBadRequest, message: "does not accept: community",
 		},
 		{
 			name:   "missing target",
