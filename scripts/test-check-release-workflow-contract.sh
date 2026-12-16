@@ -79,7 +79,7 @@ assert_rejected \
 # version. Writing "v1.27.1" here would put the value in two places again and
 # break this test on any checkout whose workflow has moved on, which is the
 # exact defect #2622 is about.
-image_pin=$(grep -oE 'goreleaser/goreleaser-cross:[^[:space:]]+' "$source_workflow" | head -1)
+image_pin=$(grep -oE 'ghcr\.io/mustardseednetworks/goreleaser-cross:[^[:space:]]+' "$source_workflow" | head -1)
 assert_rejected \
   "goreleaser-cross-no-digest" \
   "$image_pin" \
@@ -87,7 +87,7 @@ assert_rejected \
 assert_rejected \
   "goreleaser-cross-floating-tag" \
   "$image_pin" \
-  "goreleaser/goreleaser-cross:latest@${image_pin#*@}"
+  "ghcr.io/mustardseednetworks/goreleaser-cross:latest@${image_pin#*@}"
 
 # The release no longer asserts the Go version it builds with.
 assert_rejected "toolchain-assertion-removed" \
