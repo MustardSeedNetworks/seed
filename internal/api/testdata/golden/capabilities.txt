@@ -52,6 +52,36 @@ body:
     "rateLimited": false
   },
   {
+    "auth": true,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/auth/step-up/method",
+    "rateLimited": true
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/auth/step-up/sso",
+    "rateLimited": true
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/auth/step-up/sso/claim",
+    "rateLimited": true
+  },
+  {
     "auth": false,
     "csrf": false,
     "maxBodyBytes": 1024,
@@ -472,7 +502,7 @@ body:
       "GET"
     ],
     "path": "/api/v1/sso/login",
-    "rateLimited": false
+    "rateLimited": true
   },
   {
     "auth": false,
@@ -486,26 +516,16 @@ body:
   },
   {
     "auth": true,
-    "csrf": false,
-    "maxBodyBytes": 262144,
-    "methods": [
-      "GET"
-    ],
-    "path": "/api/v1/sso/settings",
-    "rateLimited": false,
-    "scope": "operator"
-  },
-  {
-    "auth": true,
     "csrf": true,
     "feature": "sso",
     "maxBodyBytes": 262144,
     "methods": [
+      "GET",
       "PUT"
     ],
-    "path": "/api/v1/sso/update",
+    "path": "/api/v1/sso/settings",
     "rateLimited": false,
-    "scope": "operator"
+    "scope": "admin"
   },
   {
     "auth": true,
@@ -582,6 +602,19 @@ body:
     ],
     "path": "/api/v1/users/{username}",
     "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "feature": "sso",
+    "maxBodyBytes": 262144,
+    "methods": [
+      "PUT",
+      "DELETE"
+    ],
+    "path": "/api/v1/users/{username}/sso-identity",
+    "rateLimited": false,
+    "scope": "admin"
   },
   {
     "auth": true,

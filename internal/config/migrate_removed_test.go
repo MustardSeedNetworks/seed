@@ -113,6 +113,15 @@ func TestRemovedKeysAreStripped(t *testing.T) {
 			}},
 		},
 		{
+			name: "fixed google/microsoft/github SSO providers (§33)",
+			document: map[string]any{"auth": map[string]any{"sso": map[string]any{
+				"providers": []any{
+					map[string]any{"enabled": true, "name": "google", "client_id": "c", "client_secret": "", "redirect_url": ""},
+					map[string]any{"enabled": false, "name": "github", "client_id": "", "client_secret": "", "redirect_url": ""},
+				},
+			}}},
+		},
+		{
 			name:     "server.https when it is already satisfied",
 			document: map[string]any{"server": map[string]any{"https": true}},
 		},

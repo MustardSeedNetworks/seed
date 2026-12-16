@@ -3,11 +3,27 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/sso-providers-response.schema.json",
   "$ref": "#/$defs/SSOProvidersResponse",
   "$defs": {
+    "SSOProviderEntry": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "displayName"
+      ]
+    },
     "SSOProvidersResponse": {
       "properties": {
         "providers": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/SSOProviderEntry"
           },
           "type": "array"
         }

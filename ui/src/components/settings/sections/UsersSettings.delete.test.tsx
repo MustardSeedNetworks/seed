@@ -37,7 +37,7 @@ vi.mock('../../../api', () => ({
 }));
 
 const admin = { id: 1, username: 'root', role: 'admin', isActive: true, authProvider: 'local' };
-const bob = { id: 2, username: 'bob', role: 'viewer', isActive: true, authProvider: 'github' };
+const bob = { id: 2, username: 'bob', role: 'viewer', isActive: true, authProvider: 'local' };
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');

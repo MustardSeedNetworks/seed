@@ -30,7 +30,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/mibdb"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
-	"github.com/MustardSeedNetworks/seed/internal/oauth"
 	"github.com/MustardSeedNetworks/seed/internal/pipeline/publicip"
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
@@ -50,9 +49,6 @@ func (s *Server) AuthManager() *auth.Manager { return s.authMgr }
 func (s *Server) CSRFManager() *csrf.Manager { return s.csrf }
 
 // RecoveryManager returns the password recovery token manager.
-
-// OAuthManager returns the OAuth manager.
-func (s *Server) OAuthManager() *oauth.Manager { return s.oauthMgr }
 
 // TrustedProxies returns the trusted proxies configuration.
 func (s *Server) TrustedProxies() ratelimit.TrustedProxies { return s.proxies }
@@ -126,7 +122,6 @@ func (s *Server) MibDB() *mibdb.DB { return s.mibDB }
 
 func (s *Server) authManager() *auth.Manager                  { return s.authMgr }
 func (s *Server) csrfManager() *csrf.Manager                  { return s.csrf }
-func (s *Server) oauthManager() *oauth.Manager                { return s.oauthMgr }
 func (s *Server) trustedProxies() ratelimit.TrustedProxies    { return s.proxies }
 func (s *Server) loginRateLimiter() *ratelimit.Limiter        { return s.loginLimiter }
 func (s *Server) endpointRateLimiter() *ratelimit.Limiter     { return s.endpointLimiter }

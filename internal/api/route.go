@@ -23,8 +23,13 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// limitEndpoint names the shared endpoint rate limiter (Route.Limiter).
-const limitEndpoint = "endpoint"
+// Route.Limiter names: the shared endpoint limiter, the one on starting a
+// single sign-on, and the one on the SSO step-up's method and claim.
+const (
+	limitEndpoint  = "endpoint"
+	limitSSO       = "sso"
+	limitStepUpSSO = "stepUpSSO"
+)
 
 // newRegistrar builds the Registrar over this server's policy. It reads the
 // auth manager, CSRF manager and endpoint limiter when called, so build it
@@ -40,7 +45,9 @@ func (s *Server) newRegistrar() *route.Registrar {
 		Scope:        s.scopeGate,
 		Feature:      s.featureGate,
 		Limiters: map[string]route.Middleware{
-			limitEndpoint: s.endpointRateLimit,
+			limitEndpoint:  s.endpointRateLimit,
+			limitSSO:       s.ssoRateLimit,
+			limitStepUpSSO: s.stepUpSSORateLimit,
 		},
 	})
 }
@@ -51,10 +58,12 @@ func (s *Server) newRegistrar() *route.Registrar {
 // registers the full set. It is what cmd/seed-openapi documents.
 func RouteManifest() []route.Policy {
 	s := &Server{
-		authMgr:         auth.NewManager("", "", ""),
-		csrf:            csrf.NewManager(),
-		endpointLimiter: newEndpointLimiter(),
-		stepUps:         stepup.New(nil, nil),
+		authMgr:          auth.NewManager("", "", ""),
+		csrf:             csrf.NewManager(),
+		endpointLimiter:  newEndpointLimiter(),
+		ssoLimiter:       newSSOLimiter(),
+		stepUpSSOLimiter: newStepUpSSOLimiter(),
+		stepUps:          stepup.New(nil, nil),
 	}
 	defer s.authMgr.Stop()
 	defer s.csrf.Stop()

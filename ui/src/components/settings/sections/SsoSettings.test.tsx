@@ -1,17 +1,14 @@
 /**
- * SsoSettings.test.tsx — re-saving a configured provider (#3280).
+ * SsoSettings.test.tsx — the single sign-on provider list (msn-owner-decisions §33).
  *
- * The page sends every field back on save, and the server never returns the
- * secret. So the page must start from the stored client ID, redirect URL and
- * scopes, and send an empty secret when none was typed, which the server reads
- * as "keep the stored one".
+ * PUT /sso/settings replaces the whole list and the server never returns a
+ * client secret, so the page must send back every stored provider as it holds
+ * it, with an empty secret meaning "keep the stored one".
  */
 
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { RoleProvider } from '../../../contexts/RoleContext';
 
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
 const mockPut = vi.fn<(path: string, body: unknown) => Promise<unknown>>();
@@ -21,44 +18,34 @@ vi.mock('../../../api/client', () => ({
     put: (path: string, body: unknown): Promise<unknown> => mockPut(path, body),
   },
 }));
+const features = vi.hoisted(() => ({ list: ['sso'] }));
 vi.mock('../../../contexts/LicenseContext', () => ({
-  useLicense: (): { status: { features: string[] } } => ({ status: { features: ['sso'] } }),
+  useLicense: (): { status: { features: string[] } } => ({ status: { features: features.list } }),
 }));
 
 const { SsoSettings } = await import('./SsoSettings');
 
 const STORED = {
-  providers: [
-    {
-      name: 'google',
-      enabled: true,
-      clientId: 'stored-client-id',
-      hasClientSecret: true,
-      redirectUrl: 'https://seed.example.test/api/v1/sso/callback',
-      scopes: ['openid', 'email'],
-    },
-  ],
+  id: 'corp',
+  displayName: 'Corp',
+  enabled: true,
+  issuer: 'https://idp.example.test/',
+  clientId: 'stored-client-id',
+  hasClientSecret: true,
+  redirectUrl: 'https://seed.example.test/api/v1/sso/callback',
+  scopes: [],
+  groupsClaim: '',
+  roleMap: [{ group: 'seed-ops', role: 'operator' }],
 };
 
 async function open(): Promise<void> {
-  render(
-    <RoleProvider isAuthenticated={true}>
-      <SsoSettings />
-    </RoleProvider>,
-  );
+  render(<SsoSettings />);
   await userEvent.click(await screen.findByRole('button', { name: /single sign-on/i }));
 }
 
 beforeEach(() => {
-  mockGet.mockImplementation((path: string) => {
-    if (path.includes('/users/me')) {
-      return Promise.resolve({ username: 'u', role: 'operator', isActive: true });
-    }
-    if (path.includes('/sso/settings')) {
-      return Promise.resolve(STORED);
-    }
-    return Promise.resolve({});
-  });
+  features.list = ['sso'];
+  mockGet.mockResolvedValue({ providers: [STORED] });
   mockPut.mockResolvedValue({});
 });
 
@@ -67,40 +54,65 @@ afterEach(() => {
 });
 
 describe('SsoSettings', () => {
-  it('shows the stored provider without its secret', async () => {
+  it('shows the stored provider and its role map without the secret', async () => {
     await open();
 
     await waitFor(() =>
-      expect(screen.getByTestId('sso-client-id-google')).toHaveValue('stored-client-id'),
+      expect(screen.getByTestId('sso-client-id-corp')).toHaveValue('stored-client-id'),
     );
-    expect(screen.getByTestId('sso-redirect-google')).toHaveValue(
-      'https://seed.example.test/api/v1/sso/callback',
-    );
-    expect(screen.getByTestId('sso-client-secret-google')).toHaveValue('');
-    expect(screen.getByTestId('sso-client-secret-google')).toHaveAttribute(
+    expect(screen.getByTestId('sso-client-secret-corp')).toHaveValue('');
+    expect(screen.getByTestId('sso-client-secret-corp')).toHaveAttribute(
       'placeholder',
       'A secret is stored; type to replace it',
     );
-    expect(screen.getByTestId('sso-client-secret-github')).toHaveAttribute('placeholder', '');
+    expect(screen.getByTestId('sso-id-corp')).toBeDisabled();
+    expect(screen.getByTestId('sso-group-corp-0')).toHaveValue('seed-ops');
   });
 
-  it('re-saves the stored fields and leaves the secret to the server', async () => {
+  it('re-saves the stored provider and leaves the secret to the server', async () => {
     await open();
-
-    await waitFor(() =>
-      expect(screen.getByTestId('sso-client-id-google')).toHaveValue('stored-client-id'),
-    );
-    await userEvent.click(screen.getByTestId('sso-save-google'));
+    await waitFor(() => expect(screen.getByTestId('sso-save')).toBeEnabled());
+    await userEvent.click(screen.getByTestId('sso-save'));
 
     await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(1));
-    expect(mockPut).toHaveBeenCalledWith('/api/v1/sso/update', {
-      provider: 'google',
-      enabled: true,
-      clientId: 'stored-client-id',
-      clientSecret: '',
-      redirectUrl: 'https://seed.example.test/api/v1/sso/callback',
-      tenantId: undefined,
-      scopes: ['openid', 'email'],
+    expect(mockPut).toHaveBeenCalledWith('/api/v1/sso/settings', {
+      providers: [{ ...STORED, clientSecret: '' }],
     });
+  });
+
+  it('adds a provider with a group mapping', async () => {
+    mockGet.mockResolvedValue({ providers: [] });
+    await open();
+    await userEvent.click(await screen.findByTestId('sso-add-provider'));
+    await userEvent.type(screen.getByTestId('sso-issuer-idp-1'), 'https://auth.example.test/');
+    await userEvent.type(screen.getByTestId('sso-client-id-idp-1'), 'seed');
+    await userEvent.type(screen.getByTestId('sso-client-secret-idp-1'), 's3cret');
+    await userEvent.click(screen.getByTestId('sso-add-mapping-idp-1'));
+    await userEvent.type(screen.getByTestId('sso-group-idp-1-0'), 'netops');
+    await userEvent.click(screen.getByTestId('sso-save'));
+
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(1));
+    const [, body] = mockPut.mock.calls[0] ?? [];
+    expect(body).toMatchObject({
+      providers: [
+        {
+          id: 'idp-1',
+          issuer: 'https://auth.example.test/',
+          clientId: 'seed',
+          clientSecret: 's3cret',
+          redirectUrl: `${window.location.origin}/api/v1/sso/callback`,
+          roleMap: [{ group: 'netops', role: 'viewer' }],
+        },
+      ],
+    });
+  });
+
+  it('says single sign-on is Pro and asks the server for nothing below it', async () => {
+    features.list = [];
+    await open();
+
+    expect(await screen.findByText('Single sign-on needs a Pro license.')).toBeInTheDocument();
+    expect(mockGet).not.toHaveBeenCalled();
+    expect(screen.getByTestId('sso-add-provider')).toBeDisabled();
   });
 });

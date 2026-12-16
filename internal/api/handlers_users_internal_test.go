@@ -13,7 +13,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
-	ssosync "github.com/MustardSeedNetworks/seed/internal/identity/oauth"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 	"github.com/MustardSeedNetworks/seed/internal/license"
@@ -233,69 +232,6 @@ func TestCurrentUser_ReturnsCallerOwnRecord(t *testing.T) {
 	}
 	if got.Username != "admin" || got.Role != roles.Admin {
 		t.Errorf("unexpected: %+v", got)
-	}
-}
-
-func TestUpsertSSOUser_FirstEverIsViewerNeverAdmin(t *testing.T) {
-	t.Parallel()
-	db, err := database.Open(dbtest.Path(t))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-
-	in := ssosync.Identity{
-		Provider:    database.AuthProviderGoogle,
-		ExternalID:  "google-sub-12345",
-		Email:       "alice@example.com",
-		DisplayName: "Alice Example",
-	}
-
-	u, err := db.UpsertSSOUser(t.Context(), in)
-	if err != nil {
-		t.Fatalf("upsert: %v", err)
-	}
-	if u.Role != roles.Viewer {
-		t.Errorf("first SSO user role = %q, want viewer: SSO must never bootstrap an admin", u.Role)
-	}
-	if u.AuthProvider != database.AuthProviderGoogle || u.ExternalID != "google-sub-12345" {
-		t.Errorf("unexpected SSO fields: provider=%q external=%q", u.AuthProvider, u.ExternalID)
-	}
-
-	// Second call returns the SAME user (upsert, not duplicate).
-	u2, err := db.UpsertSSOUser(t.Context(), in)
-	if err != nil {
-		t.Fatalf("upsert second call: %v", err)
-	}
-	if u2.ID != u.ID {
-		t.Errorf("expected same id on idempotent upsert, got %d vs %d", u2.ID, u.ID)
-	}
-}
-
-func TestUpsertSSOUser_SubsequentDefaultsToViewer(t *testing.T) {
-	t.Parallel()
-	db, err := database.Open(dbtest.Path(t))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-
-	// Bootstrap a local admin first.
-	if _, createErr := db.CreateUser(t.Context(), "admin", "$2a$10$x", roles.Admin); createErr != nil {
-		t.Fatalf("bootstrap admin: %v", createErr)
-	}
-
-	in := ssosync.Identity{
-		Provider:   database.AuthProviderMicrosoft,
-		ExternalID: "ms-sub-99999",
-		Email:      "ops@example.com",
-	}
-	u, err := db.UpsertSSOUser(t.Context(), in)
-	if err != nil {
-		t.Fatalf("upsert: %v", err)
-	}
-	if u.Role != roles.Viewer {
-		t.Errorf("subsequent SSO user role = %q, want viewer", u.Role)
 	}
 }
 

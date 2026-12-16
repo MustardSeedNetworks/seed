@@ -517,6 +517,21 @@ components:
                 - window
                 - days
             type: object
+        ApiSSORoleMapping:
+            additionalProperties: false
+            properties:
+                group:
+                    type: string
+                role:
+                    enum:
+                        - viewer
+                        - operator
+                        - admin
+                    type: string
+            required:
+                - group
+                - role
+            type: object
         AppSignaturesRequest:
             additionalProperties: false
             properties:
@@ -1474,6 +1489,17 @@ components:
             required:
                 - status
                 - backup
+            type: object
+        ConfigSSORoleMapping:
+            additionalProperties: false
+            properties:
+                group:
+                    type: string
+                role:
+                    type: string
+            required:
+                - group
+                - role
             type: object
         ConfigVersionResponse:
             additionalProperties: false
@@ -8891,6 +8917,17 @@ components:
             required:
                 - providers
             type: object
+        SSOIdentityLinkRequest:
+            additionalProperties: false
+            properties:
+                issuer:
+                    type: string
+                subject:
+                    type: string
+            required:
+                - issuer
+                - subject
+            type: object
         SSOProviderConfig:
             additionalProperties: false
             properties:
@@ -8898,54 +8935,103 @@ components:
                     type: string
                 client_secret:
                     type: string
+                display_name:
+                    type: string
                 enabled:
                     type: boolean
-                name:
+                groups_claim:
+                    type: string
+                id:
+                    type: string
+                issuer:
                     type: string
                 redirect_url:
                     type: string
+                role_map:
+                    items:
+                        $ref: '#/components/schemas/ConfigSSORoleMapping'
+                    type: array
                 scopes:
                     items:
                         type: string
                     type: array
-                tenant_id:
-                    type: string
             required:
                 - enabled
-                - name
+                - id
+                - display_name
+                - issuer
                 - client_id
                 - client_secret
                 - redirect_url
             type: object
-        SSOProviderInfo:
+        SSOProviderEntry:
+            additionalProperties: false
+            properties:
+                displayName:
+                    type: string
+                id:
+                    type: string
+            required:
+                - id
+                - displayName
+            type: object
+        SSOProviderSettings:
             additionalProperties: false
             properties:
                 clientId:
                     type: string
+                clientSecret:
+                    type: string
+                displayName:
+                    type: string
                 enabled:
                     type: boolean
+                groupsClaim:
+                    type: string
                 hasClientSecret:
                     type: boolean
-                name:
+                id:
+                    type: string
+                issuer:
                     type: string
                 redirectUrl:
                     type: string
+                roleMap:
+                    items:
+                        $ref: '#/components/schemas/ApiSSORoleMapping'
+                    type: array
                 scopes:
                     items:
                         type: string
                     type: array
-                tenantId:
-                    type: string
             required:
-                - name
+                - id
+                - displayName
                 - enabled
+                - issuer
+                - clientId
+                - hasClientSecret
+                - redirectUrl
+                - scopes
+                - groupsClaim
+                - roleMap
             type: object
         SSOProvidersResponse:
             additionalProperties: false
             properties:
                 providers:
                     items:
-                        type: string
+                        $ref: '#/components/schemas/SSOProviderEntry'
+                    type: array
+            required:
+                - providers
+            type: object
+        SSOSettingsRequest:
+            additionalProperties: false
+            properties:
+                providers:
+                    items:
+                        $ref: '#/components/schemas/SSOProviderSettings'
                     type: array
             required:
                 - providers
@@ -8955,36 +9041,10 @@ components:
             properties:
                 providers:
                     items:
-                        $ref: '#/components/schemas/SSOProviderInfo'
+                        $ref: '#/components/schemas/SSOProviderSettings'
                     type: array
             required:
                 - providers
-            type: object
-        SSOUpdateRequest:
-            additionalProperties: false
-            properties:
-                clientId:
-                    type: string
-                clientSecret:
-                    type: string
-                enabled:
-                    type: boolean
-                provider:
-                    type: string
-                redirectUrl:
-                    type: string
-                scopes:
-                    items:
-                        type: string
-                    type: array
-                tenantId:
-                    type: string
-            required:
-                - provider
-                - enabled
-                - clientId
-                - clientSecret
-                - redirectUrl
             type: object
         SavedNetwork:
             additionalProperties: false
@@ -11081,6 +11141,9 @@ components:
             additionalProperties: false
             properties:
                 authProvider:
+                    enum:
+                        - local
+                        - oidc
                     type: string
                 createdAt:
                     type: string
@@ -11097,6 +11160,10 @@ components:
                 lockedUntilFuture:
                     type: boolean
                 role:
+                    type: string
+                ssoIssuer:
+                    type: string
+                ssoSubject:
                     type: string
                 updatedAt:
                     type: string
@@ -12956,6 +13023,120 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Request body larger than 1024 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/auth/step-up/method:
+        get:
+            operationId: getApiV1AuthStepUpMethod
+            responses:
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Rate limit exceeded for this route class.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/auth/step-up/sso:
+        post:
+            operationId: postApiV1AuthStepUpSso
+            responses:
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid CSRF token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 1024 bytes.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Rate limit exceeded for this route class.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/auth/step-up/sso/claim:
+        post:
+            operationId: postApiV1AuthStepUpSsoClaim
+            responses:
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid CSRF token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 1024 bytes.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Rate limit exceeded for this route class.
                 "500":
                     content:
                         application/json:
@@ -20200,7 +20381,7 @@ paths:
     /api/v1/sso/callback:
         get:
             description: |
-                The provider redirects the browser here. The state must match the oauth_state cookie /sso/login set. On success the session cookies are set and the browser is sent to the UI; every failure is a redirect too, naming the reason in sso_error.
+                The provider redirects the browser here. The state must match the ceremony the sso_handshake cookie names, and the ID token must verify against the provider's keys, issuer, audience and nonce. The identity is then admitted by the provider's group-to-role map, or by an administrator's link to a local account. On success the session cookies are set and the browser is sent to the UI; every failure is a redirect to /?sso_error=<reason> and counts against the client's sign-in lockout.
             operationId: getApiV1SsoCallback
             parameters:
                 - description: The authorization code to exchange.
@@ -20218,15 +20399,10 @@ paths:
                   name: error
                   schema:
                     type: string
-                - description: The provider's reason for error.
-                  in: query
-                  name: error_description
-                  schema:
-                    type: string
             responses:
-                "307":
+                "303":
                     description: |
-                        Redirect to / when signed in, with the seed_access and seed_refresh cookies set, or to /?sso_error=<reason> when the handshake failed.
+                        Redirect to / when signed in, with the seed_access and seed_refresh cookies set, or to /?sso_error=<reason> when the sign-in was refused.
                     headers:
                         Location:
                             description: / or /?sso_error=<reason>.
@@ -20249,21 +20425,21 @@ paths:
     /api/v1/sso/login:
         get:
             description: |
-                A browser navigation, not an API call. Sets the oauth_state and oauth_provider cookies, scoped to /api/v1/sso, and redirects to the provider's sign-in page.
+                A browser navigation, not an API call. Starts an OpenID Connect authorization-code flow with PKCE, sets the sso_handshake cookie scoped to /api/v1/sso, and redirects to the provider's sign-in page. Single sign-on is a Pro feature; on a lower tier, before setup, or while the client is locked out of sign-in, the redirect is to /?sso_error=<reason>.
             operationId: getApiV1SsoLogin
             parameters:
-                - description: A configured, enabled provider (google, microsoft or github).
+                - description: The ID of a configured, enabled provider.
                   in: query
                   name: provider
                   required: true
                   schema:
                     type: string
             responses:
-                "307":
-                    description: Redirect to the provider's authorization URL, carrying the state the callback checks.
+                "303":
+                    description: Redirect to the provider's authorization URL, or to /?sso_error=<reason>.
                     headers:
                         Location:
-                            description: The provider's authorization URL.
+                            description: The provider's authorization URL, or /?sso_error=<reason>.
                             schema:
                                 format: uri
                                 type: string
@@ -20272,13 +20448,19 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: The provider parameter is missing, or names no enabled provider.
+                    description: The provider parameter names no enabled provider.
                 "405":
                     content:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Method not allowed; the Allow header lists the accepted set.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Too many sign-ins started from this client in the last minute.
                 "500":
                     content:
                         application/json:
@@ -20296,7 +20478,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/SSOProvidersResponse'
-                    description: The configured single sign-on providers.
+                    description: |
+                        The providers the sign-in page offers. Empty when the licence does not include single sign-on.
                 "405":
                     content:
                         application/json:
@@ -20319,7 +20502,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/SSOSettingsResponse'
-                    description: Each configured SSO provider and whether it can be used.
+                    description: Every configured provider, with its group-to-role map. Client secrets are never returned. Admin only.
                 "401":
                     content:
                         application/json:
@@ -20338,15 +20521,14 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
-    /api/v1/sso/update:
         put:
-            description: Requires an operator-scoped token.
-            operationId: putApiV1SsoUpdate
+            description: Requires an admin-scoped token.
+            operationId: putApiV1SsoSettings
             requestBody:
                 content:
                     application/json:
                         schema:
-                            $ref: '#/components/schemas/SSOUpdateRequest'
+                            $ref: '#/components/schemas/SSOSettingsRequest'
                 required: true
             responses:
                 "200":
@@ -20354,7 +20536,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/StatusUpdatedResponse'
-                    description: The provider was saved and the sign-on providers reloaded.
+                    description: |
+                        The provider list was replaced and the providers reloaded. A provider sent without a clientSecret keeps the stored one. Admin only.
                 "401":
                     content:
                         application/json:
@@ -20366,7 +20549,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Operator scope required, or CSRF token missing or invalid.
+                    description: Admin scope required, or CSRF token missing or invalid.
                 "405":
                     content:
                         application/json:
@@ -22024,6 +22207,113 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/users/{username}/sso-identity:
+        delete:
+            description: Requires an admin-scoped token.
+            operationId: deleteApiV1UsersUsernameSsoIdentity
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/StatusUpdatedResponse'
+                    description: The identity was removed and the account's sessions ended. Admin only.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Admin scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+        parameters:
+            - description: Path parameter.
+              in: path
+              name: username
+              required: true
+              schema:
+                type: string
+        put:
+            description: Requires an admin-scoped token.
+            operationId: putApiV1UsersUsernameSsoIdentity
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/SSOIdentityLinkRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/StatusUpdatedResponse'
+                    description: |
+                        The identity was linked to this local account, which then signs in through single sign-on with its own role. Admin only.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Admin scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "409":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Another account holds the identity, or the account was created by single sign-on.
                 "413":
                     content:
                         application/json:

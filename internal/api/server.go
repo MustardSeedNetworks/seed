@@ -60,7 +60,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/health/monitoring"
 	healthsettings "github.com/MustardSeedNetworks/seed/internal/health/settings"
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
-	ssosync "github.com/MustardSeedNetworks/seed/internal/identity/oauth"
+	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/ipam"
@@ -72,7 +72,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/mibdb"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
-	"github.com/MustardSeedNetworks/seed/internal/oauth"
 	"github.com/MustardSeedNetworks/seed/internal/outbound"
 	"github.com/MustardSeedNetworks/seed/internal/paloalto"
 	"github.com/MustardSeedNetworks/seed/internal/pipeline/publicip"
@@ -171,8 +170,13 @@ type Server struct {
 	// that runs the server (RestartRequested).
 	restart  chan struct{}
 	recovery *recovery.Manager // nil when its directory could not be prepared
-	oauthMgr *oauth.Manager
-	proxies  ratelimit.TrustedProxies
+	// ssoProviders holds the configured single sign-on providers;
+	// ssoHTTPClient is their transport (nil means pkg/oidc's default).
+	ssoProviders  ssoRegistry
+	ssoHTTPClient *http.Client
+	// ssoStepUps are re-authentications in flight for host actions.
+	ssoStepUps ssoStepUpStore
+	proxies    ratelimit.TrustedProxies
 	// passkeys is nil until the HTTPS listener binds, and stays nil when the
 	// origin is not a valid relying party (an IP address, say).
 	passkeys          *passkey.Service
@@ -196,6 +200,9 @@ type Server struct {
 	// --- Rate limiting ---
 	loginLimiter    *ratelimit.Limiter
 	endpointLimiter *ratelimit.Limiter
+	ssoLimiter      *ratelimit.Limiter
+	// stepUpSSOLimiter bounds the SSO step-up's method and claim polls.
+	stepUpSSOLimiter *ratelimit.Limiter
 
 	// --- Network services ---
 	// linkMon watches the single "primary" interface (cfg.Interface.Default).
@@ -334,7 +341,7 @@ type Server struct {
 	engineStatus          *enginestatus.Service       // Engine-status use-case (ADR-0020)
 	identityUsers         *users.Service              // User-management use-case (ADR-0020, ADR-0024)
 	identityTokens        *tokens.Service             // PAT mint/list/revoke use-case (ADR-0020, ADR-0024)
-	identityOAuth         *ssosync.Service            // SSO identity-sync use-case (ADR-0020, ADR-0024)
+	identitySSO           *sso.Service                // single sign-on admission use-case (ADR-0020, ADR-0024)
 	identityMFA           mfa.Store                   // TOTP + WebAuthn factor store (ADR-0024)
 	tlsFingerprint        httpserver.FingerprintCache // Cached SHA-256 fingerprint of the active TLS cert, exposed via /__version
 
@@ -440,8 +447,7 @@ func NewServer(d Deps) (*Server, error) {
 	// Initialize network services (DNS, device discovery subnets)
 	s.initNetworkServices(cfg)
 
-	// Initialize OAuth manager for SSO
-	s.initOAuthManager()
+	s.initSSOProviders()
 
 	// Configure database-backed services if db was passed in
 	s.initDatabaseServices(cfg)

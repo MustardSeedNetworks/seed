@@ -6,10 +6,11 @@
 
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StepUpPrompt } from '../../api';
 import { ApiError } from '../../api/client';
+import type { StepUpMethod } from '../../api/stepUp';
 import { StepUpDialog } from './StepUpDialog';
 
 let registered: StepUpPrompt | null = null;
@@ -20,8 +21,20 @@ vi.mock('../../api', () => ({
     registered = prompt;
   },
 }));
+const fetchStepUpMethod = vi.fn<() => Promise<StepUpMethod>>();
+const confirmWithIdentityProvider =
+  vi.fn<
+    (
+      popup: Window,
+      signal: AbortSignal,
+      onPopupClosed: () => void,
+    ) => Promise<{ token: string; expiresAt: string }>
+  >();
 vi.mock('../../api/stepUp', () => ({
   requestStepUp: (password: string) => requestStepUp(password),
+  fetchStepUpMethod: () => fetchStepUpMethod(),
+  confirmWithIdentityProvider: (popup: Window, signal: AbortSignal, onPopupClosed: () => void) =>
+    confirmWithIdentityProvider(popup, signal, onPopupClosed),
 }));
 
 function openPrompt(): Promise<string | null> {
@@ -37,8 +50,14 @@ function openPrompt(): Promise<string | null> {
 }
 
 describe('StepUpDialog', () => {
+  beforeEach(() => {
+    fetchStepUpMethod.mockResolvedValue({ method: 'password' });
+  });
   afterEach(() => {
     requestStepUp.mockReset();
+    fetchStepUpMethod.mockReset();
+    confirmWithIdentityProvider.mockReset();
+    vi.restoreAllMocks();
   });
 
   it('resolves the prompt with the granted token', async () => {
@@ -83,5 +102,69 @@ describe('StepUpDialog', () => {
 
     await expect(answer).resolves.toBeNull();
     expect(requestStepUp).not.toHaveBeenCalled();
+  });
+
+  it('sends a single sign-on account to its identity provider instead of asking for a password', async () => {
+    fetchStepUpMethod.mockResolvedValue({ method: 'sso', provider: 'Corp' });
+    confirmWithIdentityProvider.mockResolvedValue({
+      token: 'grant-sso',
+      expiresAt: '2026-12-15T00:05:00Z',
+    });
+    const popup = { opener: {}, close: vi.fn() } as unknown as Window;
+    const open = vi.spyOn(window, 'open').mockReturnValue(popup);
+    render(<StepUpDialog />);
+    const answer = openPrompt();
+
+    await userEvent.click(await screen.findByTestId('step-up-sso-continue'));
+
+    await expect(answer).resolves.toBe('grant-sso');
+    expect(screen.queryByTestId('step-up-password')).toBeNull();
+    expect(open).toHaveBeenCalledOnce();
+    expect(popup.opener).toBeNull();
+    expect(confirmWithIdentityProvider).toHaveBeenCalledWith(
+      popup,
+      expect.any(AbortSignal),
+      expect.any(Function),
+    );
+    expect(popup.close).toHaveBeenCalled();
+  });
+
+  it('says so when the browser blocks the sign-in window', async () => {
+    fetchStepUpMethod.mockResolvedValue({ method: 'sso', provider: 'Corp' });
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    render(<StepUpDialog />);
+    void openPrompt();
+
+    await userEvent.click(await screen.findByTestId('step-up-sso-continue'));
+
+    expect(await screen.findByTestId('step-up-error')).toBeInTheDocument();
+    expect(confirmWithIdentityProvider).not.toHaveBeenCalled();
+  });
+
+  it('keeps Cancel available while it waits, and says when the window closed', async () => {
+    fetchStepUpMethod.mockResolvedValue({ method: 'sso', provider: 'Corp' });
+    let reportClosed: () => void = () => undefined;
+    confirmWithIdentityProvider.mockImplementation(
+      (_popup: Window, signal: AbortSignal, onPopupClosed: () => void) =>
+        new Promise((_resolve, reject) => {
+          reportClosed = onPopupClosed;
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }),
+    );
+    const popup = { opener: {}, close: vi.fn() } as unknown as Window;
+    vi.spyOn(window, 'open').mockReturnValue(popup);
+    render(<StepUpDialog />);
+    const answer = openPrompt();
+
+    await userEvent.click(await screen.findByTestId('step-up-sso-continue'));
+    expect(await screen.findByTestId('step-up-sso-waiting')).toBeInTheDocument();
+    expect(screen.getByTestId('step-up-cancel')).toBeEnabled();
+
+    act(() => reportClosed());
+    expect(await screen.findByTestId('step-up-sso-closed')).toBeInTheDocument();
+    expect(screen.getByTestId('step-up-sso-continue')).toBeEnabled();
+
+    await userEvent.click(screen.getByTestId('step-up-cancel'));
+    await expect(answer).resolves.toBeNull();
   });
 });

@@ -1639,7 +1639,13 @@
         "enabled": {
           "type": "boolean"
         },
-        "name": {
+        "id": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "issuer": {
           "type": "string"
         },
         "client_id": {
@@ -1657,18 +1663,42 @@
           },
           "type": "array"
         },
-        "tenant_id": {
+        "groups_claim": {
           "type": "string"
+        },
+        "role_map": {
+          "items": {
+            "$ref": "#/$defs/SSORoleMapping"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "enabled",
-        "name",
+        "id",
+        "display_name",
+        "issuer",
         "client_id",
         "client_secret",
         "redirect_url"
+      ]
+    },
+    "SSORoleMapping": {
+      "properties": {
+        "group": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "group",
+        "role"
       ]
     },
     "SecurityConfig": {

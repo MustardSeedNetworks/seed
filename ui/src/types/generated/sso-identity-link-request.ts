@@ -5,12 +5,7 @@
  * after Go DTO changes). The schema source of truth lives at
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
-export interface SSOUpdateRequest {
-  provider: string;
-  enabled: boolean;
-  clientId: string;
-  clientSecret: string;
-  redirectUrl: string;
-  tenantId?: string;
-  scopes?: string[];
+export interface SSOIdentityLinkRequest {
+  issuer: string;
+  subject: string;
 }
