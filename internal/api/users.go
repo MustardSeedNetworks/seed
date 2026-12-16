@@ -66,13 +66,6 @@ func errInvalidRole() *apierr.Error {
 		"Use `admin`, `operator` or `viewer`.")
 }
 
-// usernameMinLen / usernameMaxLen mirror the DB CHECK constraint
-// added by the hardening migration.
-const (
-	usernameMinLen = 3
-	usernameMaxLen = 64
-)
-
 // UserResponse is the sanitized projection returned to the UI. The
 // password hash, failed-attempts counter, and lock state are NEVER
 // exposed (lock state is internal; the UI displays only Active /
@@ -192,7 +185,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		req.Role = roles.Viewer
 	}
 
-	if err := validateUsername(req.Username); err != nil {
+	if err := users.ValidateUsername(req.Username); err != nil {
 		writeErr(w, r, apierr.Invalid("username", "The username is not valid.", err.Error()+". Correct it and resend."))
 		return
 	}
@@ -616,26 +609,6 @@ func (s *Server) licenseAllowsMultiUser() bool {
 		return true
 	}
 	return mgr.HasFeature("multi_user")
-}
-
-func validateUsername(name string) error {
-	if len(name) < usernameMinLen {
-		return errors.New("username must be at least 3 characters")
-	}
-	if len(name) > usernameMaxLen {
-		return errors.New("username must be at most 64 characters")
-	}
-	for _, r := range name {
-		switch {
-		case r >= 'a' && r <= 'z',
-			r >= 'A' && r <= 'Z',
-			r >= '0' && r <= '9',
-			r == '.', r == '-', r == '_':
-		default:
-			return errors.New("username may contain only letters, digits, dot, dash, underscore")
-		}
-	}
-	return nil
 }
 
 func toUserResponse(u *users.User) UserResponse {

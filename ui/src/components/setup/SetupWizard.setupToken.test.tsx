@@ -110,7 +110,7 @@ describe('SetupWizard — setup token', () => {
 
     await waitFor(() => {
       expect(setupCompleteBodies()).toEqual([
-        { password: PASSWORD, setupToken: 'token-from-file' },
+        { username: 'admin', password: PASSWORD, setupToken: 'token-from-file' },
       ]);
     });
   });

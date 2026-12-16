@@ -1,6 +1,6 @@
 package database_test
 
-// migration_users_oidc_test.go pins what 00044 does to existing rows: local
+// migration_users_oidc_test.go pins what 00045 does to existing rows: local
 // accounts and everything hanging off them survive the users rebuild, and an
 // account from the removed google/microsoft/github providers is deleted along
 // with its children rather than left orphaned.
@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMigration00044DropsFixedProviderAccounts(t *testing.T) {
+func TestMigration00045DropsFixedProviderAccounts(t *testing.T) {
 	t.Parallel()
 
-	db := migrateTo(t, 43)
+	db := migrateTo(t, 44)
 	ctx := t.Context()
 
 	for _, stmt := range []string{
@@ -32,7 +32,7 @@ func TestMigration00044DropsFixedProviderAccounts(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	upTo(t, db, 44)
+	upTo(t, db, 45)
 
 	require.Equal(t, []string{"admin"}, queryStrings(t, db, `SELECT username FROM users ORDER BY username`))
 	require.Equal(t, []string{"tok-admin"}, queryStrings(t, db, `SELECT id FROM api_tokens ORDER BY id`),

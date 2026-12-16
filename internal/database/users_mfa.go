@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
 
@@ -245,6 +246,18 @@ func (db *DB) UpdateWebAuthnCredential(ctx context.Context, credentialID, record
 // whoever proved control of the host gets the password and must enrol their
 // factors again, never inherit someone else's (owner decision 2026-11-28).
 func (db *DB) ResetCredentials(ctx context.Context, username, passwordHash string) error {
+	return db.resetCredentials(ctx, username, passwordHash, false)
+}
+
+// ClaimAdmin is ResetCredentials for first-run setup over a kept database. The
+// operator chooses the admin's name, which may be an existing operator,
+// viewer or deactivated account; whoever claims the install must come out an
+// active admin, so the same transaction also sets the role and reactivates.
+func (db *DB) ClaimAdmin(ctx context.Context, username, passwordHash string) error {
+	return db.resetCredentials(ctx, username, passwordHash, true)
+}
+
+func (db *DB) resetCredentials(ctx context.Context, username, passwordHash string, claim bool) error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	if db.closed {
@@ -275,6 +288,12 @@ func (db *DB) ResetCredentials(ctx context.Context, username, passwordHash strin
 		WHERE id = ?
 	`, passwordHash, now, userID); err != nil {
 		return fmt.Errorf("reset credentials: update user: %w", err)
+	}
+	if claim {
+		if _, err = tx.ExecContext(ctx, `UPDATE users SET role = ?, is_active = 1 WHERE id = ?`,
+			roles.Admin, userID); err != nil {
+			return fmt.Errorf("reset credentials: make admin: %w", err)
+		}
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM webauthn_credentials WHERE user_id = ?`, userID); err != nil {
 		return fmt.Errorf("reset credentials: delete passkeys: %w", err)

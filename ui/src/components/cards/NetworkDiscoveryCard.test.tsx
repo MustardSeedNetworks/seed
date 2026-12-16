@@ -10,8 +10,7 @@
  *
  * Exercised directly rather than through e2e: until #2674 the card's only
  * mount point was the /path route, gated behind the Pro-tier `path_analysis`
- * feature, and the E2E suite runs unlicensed (Free) -- same blocker
- * documented in e2e/reports-page.spec.ts for export_csv_json. See the
+ * feature, and the E2E suite runs unlicensed (Free). See the
  * fixme comments in e2e/error-scenarios.spec.ts. It now also mounts on
  * /network and /security, which the page suites cover.
  *

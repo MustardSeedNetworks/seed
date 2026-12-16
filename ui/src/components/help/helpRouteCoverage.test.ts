@@ -58,12 +58,13 @@ const pageFiles = {
   '/device-configs': 'DeviceConfigsPage',
   '/flows': 'FlowsPage',
   '/alerts': 'AlertsPage',
+  '/autotest': 'AutotestPage',
 } as const;
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('GUI help — current card coverage', () => {
-  it('keeps all 33 sections with translated bodies', () => {
-    expect(new Set(helpSections.map((section) => section.id)).size).toBe(33);
+  it('keeps all 37 sections with translated bodies', () => {
+    expect(new Set(helpSections.map((section) => section.id)).size).toBe(37);
     for (const language of ['en', 'es']) {
       const translate = i18next.getFixedT(language, ['help', 'cards', 'pages', 'common'] as const);
       for (const section of helpSections) {

@@ -44,9 +44,9 @@ const (
 
 	// loginMaxAttemptsEnv overrides defaultLoginMaxAttempts with a positive
 	// integer. It is the documented escape hatch for E2E runs that drive the
-	// real auth flow more than five times per window (auth.spec.ts and
-	// auth-complete.spec.ts cover XSS, SQLi, brute force and lockout and burn
-	// the default budget before the rest of the suite runs).
+	// real auth flow more than five times per window (auth-complete.spec.ts
+	// covers XSS, SQLi, brute force and lockout and burns the default budget
+	// before the rest of the suite runs).
 	loginMaxAttemptsEnv = "SEED_LOGIN_MAX_ATTEMPTS"
 
 	// Expensive endpoints (scans, exports): requests per client per minute.

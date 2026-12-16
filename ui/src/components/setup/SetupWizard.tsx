@@ -50,7 +50,7 @@ interface SetupWizardProps {
   onLogin: (username: string, password: string) => Promise<LoginOutcome>;
   /** Optional pre-generated password suggestion to offer user */
   suggestedPassword?: string;
-  /** Username from config (fixes #768 - no hardcoded 'admin') */
+  /** The configured admin name, offered as the default. */
   username?: string;
   /** How an administrator on the host reads the setup code; doing so proves control of the host */
   setupCodeStep?: HostStep;
@@ -69,7 +69,7 @@ export function SetupWizard({
   onComplete,
   onLogin,
   suggestedPassword,
-  username = 'admin',
+  username: defaultUsername = 'admin',
   setupCodeStep,
 }: SetupWizardProps): React.JSX.Element {
   const { t } = useTranslation('setup');
@@ -92,7 +92,7 @@ export function SetupWizard({
     formState: { errors, isSubmitting },
   } = useForm<SetupWizardValues>({
     resolver: valibotResolver(SetupWizardSchema),
-    defaultValues: { setupToken: '', password: '', confirmPassword: '' },
+    defaultValues: { setupToken: '', username: defaultUsername, password: '', confirmPassword: '' },
     mode: 'onBlur',
   });
 
@@ -100,6 +100,7 @@ export function SetupWizard({
   // next step stay readable while the operator fixes what it names.
   const submitAction = useApiActionError([
     watch('setupToken'),
+    watch('username'),
     watch('password'),
     watch('confirmPassword'),
   ]);
@@ -135,6 +136,7 @@ export function SetupWizard({
 
   const onSubmit: SubmitHandler<SetupWizardValues> = async ({
     setupToken,
+    username,
     password: submittedPassword,
   }) => {
     logger.info(LogComponents.SETUP, 'Setup submission started', { username });
@@ -144,7 +146,7 @@ export function SetupWizard({
       const response = await fetch(`${API_BASE}/api/v1/setup/complete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: submittedPassword, setupToken }),
+        body: JSON.stringify({ username, password: submittedPassword, setupToken }),
       });
       if (!response.ok) {
         throw await responseToApiError(response);
@@ -218,9 +220,24 @@ export function SetupWizard({
           />
 
           <div className={spacing.margin.bottom.content}>
-            <p className={cn('body-small', spacing.margin.bottom.content)}>
-              {t('username.label')} <strong>{username}</strong> {t('username.cannotChange')}
-            </p>
+            <FormField
+              id="setup-username"
+              label={t('username.label')}
+              required
+              hint={t('username.hint')}
+              {...(errors.username ? { error: errors.username.message } : {})}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="text"
+                  autoComplete="username"
+                  required={true}
+                  data-testid="setup-username"
+                  {...register('username')}
+                />
+              )}
+            </FormField>
           </div>
 
           {/* Password mode selection */}

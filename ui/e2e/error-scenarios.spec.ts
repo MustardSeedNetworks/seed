@@ -11,7 +11,6 @@ import { loginAndAwaitDashboard, skipSetupWizard, TEST_CREDENTIALS } from './hel
  * - Network timeouts
  * - 404 Not Found
  * - 401 Unauthorized (session expired)
- * - 403 Forbidden
  *
  * Validation Error Scenarios:
  * - Invalid form inputs
@@ -79,67 +78,6 @@ test.describe('API Error Scenarios', () => {
         await expect(page.getByLabel(/username/i)).toBeVisible();
       });
     });
-
-    // #2394's fix landed (useDeviceScan / NetworkDiscoveryCard now surface a
-    // failed scan via scan-action-error) but this test still cannot reach
-    // it live: NetworkDiscoveryCard's only mount point is /path, gated by
-    // <GatedPreview feature="path_analysis"> (Pro tier -- see
-    // internal/api/server_routes.go's setupPathRoutes), and the E2E suite
-    // runs unlicensed (Free). Confirmed against a live daemon: navigating to
-    // /path renders the pitch over a sample of the feature, not the live
-    // card, so discovery-scan-button never exists. Same
-    // blocker reports-page.spec.ts documents for export_csv_json (Starter+)
-    // and defers as "needs a licensed fixture, out of scope". The card's own
-    // backend routes (/api/v1/security/devices*) carry no `feature:` gate --
-    // network discovery is a Free-tier-capable feature trapped behind a
-    // Pro-only page, a placement accident from the router refactor
-    // (68130b0b) rather than a deliberate gate; filed separately.
-    //
-    // The route glob and testid scoping below are the real fix, kept for
-    // when a licensed E2E fixture exists. Real coverage of the fix lives in
-    // ui/src/hooks/useDeviceScan.test.ts (the error state) and
-    // ui/src/components/cards/NetworkDiscoveryCard.test.tsx (the banner).
-    test.fixme('should handle 500 error on device scan', async ({ page }) => {
-      await login(page);
-      await page.goto('/path');
-      await expect(page.getByTestId('page-header-title')).toBeVisible({
-        timeout: 10000,
-      });
-
-      // Mock scan endpoint returning 500. The real endpoint is
-      // /api/v1/security/devices/scan -- the previous glob
-      // (**/api/devices/scan) does not match that path (no `/v1/security`
-      // segment), so the route was never intercepted and the request always
-      // reached the real backend.
-      await page.route('**/api/v1/security/devices/scan', async (route) => {
-        await route.fulfill({
-          status: 500,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            error: 'Failed to start scan',
-          }),
-        });
-      });
-
-      // Try to trigger a scan
-      const scanButton = page.getByTestId('discovery-scan-button');
-      await expect(scanButton).toBeVisible({ timeout: 5000 });
-      await scanButton.click();
-
-      // Should show the scan's own error banner, scoped by testid -- an
-      // unscoped getByRole('alert') also matches AppShell's always-present
-      // CapabilityWarnings banner in a CI container, which is why this
-      // assertion could not fail before (#2394).
-      const scanError = page.getByTestId('scan-action-error');
-      await expect(scanError).toBeVisible({ timeout: 5000 });
-      await expect(scanError).toHaveAttribute('role', 'alert');
-
-      // App should remain functional
-      await expect(page.getByTestId('page-header-title')).toBeVisible();
-
-      // And the operator can retry without reloading.
-      await expect(scanButton).toBeEnabled();
-    });
   });
 
   test.describe('Network Timeout', () => {
@@ -150,14 +88,8 @@ test.describe('API Error Scenarios', () => {
 
         // Mock login endpoint that never responds (simulates timeout).
         // RegExp matches both /api/auth/login and /api/v1/auth/login.
-        let timeoutHandle: NodeJS.Timeout | undefined;
-        await page.route(/\/api(\/v1)?\/auth\/login$/, async (route) => {
-          // Delay indefinitely to trigger timeout
-          await new Promise((resolve) => {
-            timeoutHandle = setTimeout(resolve, 60000); // 1 minute
-          });
-          await route.abort('timedout');
-        });
+        // The handler never fulfils, so the request stays open.
+        await page.route(/\/api(\/v1)?\/auth\/login$/, () => undefined);
 
         await page.getByLabel(/username/i).fill(TEST_CREDENTIALS.username);
         await page.getByLabel(/password/i).fill(TEST_CREDENTIALS.password);
@@ -178,36 +110,11 @@ test.describe('API Error Scenarios', () => {
         // scoped match stays, because it is what actually names the deadline.
         await expect(page.getByText(/did not respond/i)).toBeVisible({ timeout: 20000 });
 
-        if (timeoutHandle) {
-          clearTimeout(timeoutHandle);
-        }
-
         // And the operator can retry: a submit button still disabled is the
         // stuck state this exists to catch. By now the deadline has fired, so
         // this needs no long wait of its own.
         await expect(page.getByTestId('login-submit')).toBeEnabled({ timeout: 5000 });
       });
-    });
-
-    test('should handle device scan timeout', async ({ page }) => {
-      await login(page);
-
-      // Mock scan endpoint with timeout
-      await page.route('**/api/devices/scan', async (route) => {
-        await new Promise((resolve) => setTimeout(resolve, 10000));
-        await route.abort('timedout');
-      });
-
-      const scanButton = page.getByTestId('discovery-scan-button');
-
-      if (await scanButton.isVisible({ timeout: 5000 })) {
-        await scanButton.click();
-
-        // Should handle timeout gracefully (loading ends or error shown)
-
-        // App should remain functional
-        await expect(page.getByTestId('page-header-title')).toBeVisible();
-      }
     });
   });
 
@@ -259,20 +166,18 @@ test.describe('API Error Scenarios', () => {
     // auth-complete.spec.ts's own 401 test uses.
     test.use({ storageState: { cookies: [], origins: [] } });
 
-    // See the 500 case above (#2394) for why this is fixme: the discovery
-    // card only mounts on /path, gated Pro-tier, and the suite runs
-    // unlicensed. Kept for when a licensed E2E fixture exists.
-    test.fixme('should handle 401 during device scan', async ({ page }) => {
+    // The discovery card also mounts on /security, which the unlicensed
+    // (Free) suite can reach; /path is Pro-gated.
+    test('should handle 401 during device scan', async ({ page }) => {
       await page.goto('/');
       await loginAndAwaitDashboard(page);
-      await page.goto('/path');
+      await page.goto('/security');
       await expect(page.getByTestId('page-header-title')).toBeVisible({
         timeout: 10000,
       });
 
       // Mock scan endpoint returning 401. The real endpoint is
-      // /api/v1/security/devices/scan (see the 500 case above for why the
-      // old glob never matched it). The api client reacts to a 401 by
+      // /api/v1/security/devices/scan. The api client reacts to a 401 by
       // attempting POST /api/v1/auth/refresh before giving up -- that must
       // also fail, or the refresh would hit the real backend with a still-
       // valid session cookie, succeed, and silently retry the scan instead
@@ -293,7 +198,7 @@ test.describe('API Error Scenarios', () => {
         });
       });
 
-      const scanButton = page.getByTestId('discovery-scan-button');
+      const scanButton = page.getByTestId('discovery-scan-button').first();
       await expect(scanButton).toBeVisible({ timeout: 5000 });
       await scanButton.click();
 
@@ -310,8 +215,6 @@ test.describe('API Error Scenarios', () => {
       await expect(page.getByTestId('login-action-error')).toBeVisible();
     });
   });
-
-  test.describe('403 Forbidden', () => {});
 });
 
 test.describe('Validation Error Scenarios', () => {

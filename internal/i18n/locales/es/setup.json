@@ -1,7 +1,7 @@
 {
   "welcome": {
     "title": "Bienvenido a Seed",
-    "subtitle": "Configure su contraseña de administrador para comenzar"
+    "subtitle": "Cree su cuenta de administrador para comenzar"
   },
   "setupToken": {
     "label": "Código de configuración",
@@ -10,9 +10,8 @@
     "why": "Solo quien puede actuar como administrador en el equipo de Seed puede configurarlo, así que el código de configuración de un solo uso nunca sale de ese equipo."
   },
   "username": {
-    "label": "Usuario:",
-    "admin": "admin",
-    "cannotChange": "(no se puede cambiar)"
+    "label": "Usuario administrador",
+    "hint": "De 3 a 64 letras, dígitos, puntos, guiones o guiones bajos. Iniciará sesión con este nombre."
   },
   "password": {
     "chooseMethod": "Elija cómo establecer su contraseña:",

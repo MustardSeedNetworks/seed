@@ -8077,6 +8077,9 @@ components:
                     type: string
                 jackLabel:
                     type: string
+                previousId:
+                    format: uuid
+                    type: string
                 stages:
                     items:
                         $ref: '#/components/schemas/StageReport'
@@ -8089,6 +8092,7 @@ components:
                         - pass
                         - warn
                         - fail
+                        - unknown
                     type: string
             required:
                 - id
@@ -9543,7 +9547,10 @@ components:
                     type: string
                 setupToken:
                     type: string
+                username:
+                    type: string
             required:
+                - username
                 - password
                 - setupToken
             type: object
@@ -9820,6 +9827,7 @@ components:
                         - pass
                         - warn
                         - fail
+                        - unknown
                         - skipped
                     type: string
                 readings:
@@ -9849,6 +9857,7 @@ components:
                         - partial
                         - noTargets
                         - cancelled
+                        - timeout
                         - error
                     type: string
                 stage:
@@ -20211,7 +20220,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/SetupCompleteResponse'
-                    description: The admin password is set and first-run setup is complete.
+                    description: The admin account the operator named is created and first-run setup is complete.
                 "405":
                     content:
                         application/json:

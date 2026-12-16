@@ -6,6 +6,10 @@ package config
 
 import "time"
 
+// DefaultAdminUsername is the admin name setup offers until the operator
+// chooses another.
+const DefaultAdminUsername = "admin"
+
 // DefaultConfig returns the default configuration.
 func DefaultConfig() *Config {
 	return &Config{
@@ -267,7 +271,7 @@ func defaultThresholdsConfig() ThresholdsConfig {
 // defaultAuthConfig returns the default authentication configuration.
 func defaultAuthConfig() AuthConfig {
 	return AuthConfig{
-		DefaultUsername:     "admin",
+		DefaultUsername:     DefaultAdminUsername,
 		DefaultPasswordHash: "",
 		JWTSecret:           "",
 	}

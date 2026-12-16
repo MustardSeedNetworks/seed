@@ -9,7 +9,7 @@
  * @copyright 2026 Mustard Seed Networks. All rights reserved.
  */
 
-import { Network, Search, Server, Zap } from '../../ui/Icons';
+import { Boxes, Globe, Network, Search, Server, Zap } from '../../ui/Icons';
 import type { HelpSection } from '../helpModel';
 
 const ICON = 'w-4 h-4';
@@ -132,6 +132,100 @@ export const upstreamSections: HelpSection[] = [
           {
             term: 'cards:multicastListen.title',
             description: 'content.cardHelp.MulticastListenCard.description',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'dhcp',
+    titleKey: 'sections.dhcp',
+    icon: <Server className={ICON} />,
+    keywords: ['dhcp', 'lease', 'address', 'scope', 'relay', 'helper'],
+    blocks: [
+      {
+        kind: 'paragraph',
+        text: 'content.dhcpHelp.description',
+      },
+      {
+        kind: 'terms',
+        heading: 'content.common.terms',
+        items: [
+          {
+            term: 'content.dhcpHelp.terms.noAddress.term',
+            description: 'content.dhcpHelp.terms.noAddress.description',
+          },
+          {
+            term: 'content.dhcpHelp.terms.incompleteLease.term',
+            description: 'content.dhcpHelp.terms.incompleteLease.description',
+          },
+          {
+            term: 'content.dhcpHelp.terms.leaseExpired.term',
+            description: 'content.dhcpHelp.terms.leaseExpired.description',
+          },
+          {
+            term: 'content.dhcpHelp.terms.noLeaseFound.term',
+            description: 'content.dhcpHelp.terms.noLeaseFound.description',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'vlan',
+    titleKey: 'sections.vlan',
+    icon: <Boxes className={ICON} />,
+    keywords: ['vlan', 'native', 'voice', 'lldp', 'cdp', 'access port'],
+    blocks: [
+      {
+        kind: 'paragraph',
+        text: 'content.vlanHelp.description',
+      },
+      {
+        kind: 'terms',
+        heading: 'content.common.terms',
+        items: [
+          {
+            term: 'content.vlanHelp.terms.vlanMismatch.term',
+            description: 'content.vlanHelp.terms.vlanMismatch.description',
+          },
+          {
+            term: 'content.vlanHelp.terms.notAdvertised.term',
+            description: 'content.vlanHelp.terms.notAdvertised.description',
+          },
+          {
+            term: 'content.vlanHelp.terms.voiceVlan.term',
+            description: 'content.vlanHelp.terms.voiceVlan.description',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'internet',
+    titleKey: 'sections.internet',
+    icon: <Globe className={ICON} />,
+    keywords: ['internet', 'reachability', 'ping', 'targets', 'icmp', 'upstream'],
+    blocks: [
+      {
+        kind: 'paragraph',
+        text: 'content.internetHelp.description',
+      },
+      {
+        kind: 'terms',
+        heading: 'content.common.terms',
+        items: [
+          {
+            term: 'content.internetHelp.terms.unreachable.term',
+            description: 'content.internetHelp.terms.unreachable.description',
+          },
+          {
+            term: 'content.internetHelp.terms.partial.term',
+            description: 'content.internetHelp.terms.partial.description',
+          },
+          {
+            term: 'content.internetHelp.terms.noTargets.term',
+            description: 'content.internetHelp.terms.noTargets.description',
           },
         ],
       },

@@ -245,3 +245,17 @@ settings:users.roles.
 # the RFC 2863 ifOperStatus / RFC 4273 bgpPeerState label:
 #   internal/alerts/narrative: msg("interfaceDown.next."+operStatusName(...))
 api:narrative.
+
+# AutotestPage: the page registry reads t(`autotest.title`) and
+# t(`autotest.description`) through ${i18nKey}; the page reads its stage,
+# reason, reading and outcome labels and the headline by value:
+#   t(`autotest.stage.${stage}`), t(`autotest.reason.${stage.reason}`),
+#   t(`autotest.reading.${label}`), t(`autotest.outcome.${verdict}`),
+#   t(`autotest.headline.${r.verdict}`)
+pages:autotest.title
+pages:autotest.description
+pages:autotest.stage.
+pages:autotest.reason.
+pages:autotest.reading.
+pages:autotest.outcome.
+pages:autotest.headline.

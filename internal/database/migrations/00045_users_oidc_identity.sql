@@ -1,4 +1,4 @@
--- 00044_users_oidc_identity.sql — single sign-on moves from the fixed
+-- 00045_users_oidc_identity.sql — single sign-on moves from the fixed
 -- google/microsoft/github providers to OpenID Connect (msn-owner-decisions §33).
 --
 -- An identity is now (oidc_issuer, external_id): the issuer URL and the
