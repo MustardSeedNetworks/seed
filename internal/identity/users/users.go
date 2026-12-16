@@ -34,9 +34,10 @@ type User struct {
 	FailedAttempts int
 	LockedUntil    *time.Time
 	TokenVersion   int
-	AuthProvider   string // 'local' | 'google' | 'microsoft' | 'github'
-	ExternalID     string // IdP subject claim (OIDC 'sub' / MS Graph 'id'); empty for local users
-	Email          string // display + cross-provider matching
+	AuthProvider   string // 'local' (password, maybe a linked identity) | 'oidc' (created at sign-in)
+	OIDCIssuer     string // issuer of the sign-in identity; empty when none is linked
+	ExternalID     string // the identity's 'sub' claim; set exactly when OIDCIssuer is
+	Email          string // display only; never used to match an identity
 	DisplayName    string // optional human name returned by the IdP
 	ClientID       string // owning tenant; the session's client claim is minted from this
 	CreatedAt      time.Time

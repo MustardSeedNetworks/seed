@@ -351,12 +351,19 @@ export interface SSOConfig {
 }
 export interface SSOProviderConfig {
   enabled: boolean;
-  name: string;
+  id: string;
+  display_name: string;
+  issuer: string;
   client_id: string;
   client_secret: string;
   redirect_url: string;
   scopes?: string[];
-  tenant_id?: string;
+  groups_claim?: string;
+  role_map?: SSORoleMapping[];
+}
+export interface SSORoleMapping {
+  group: string;
+  role: string;
 }
 export interface SecurityConfig {
   allowed_origins: string[];

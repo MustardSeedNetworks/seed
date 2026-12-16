@@ -177,7 +177,41 @@ func removedKeys() []removedKey {
 			key:         "max_connections",
 			replacement: neverReadDatabaseSetting,
 		},
+		// The fixed google/microsoft/github providers (msn-owner-decisions §33):
+		// stripped even when enabled, as there is no issuer or role map to keep.
+		{
+			path:        []string{"auth"},
+			key:         "sso",
+			replacement: fixedProvidersRemoved,
+			stripWhen:   isFixedProviderSSO,
+		},
 	}
+}
+
+// fixedProvidersRemoved is the warning for a config that still lists the
+// fixed google/microsoft/github sign-on providers.
+const fixedProvidersRemoved = "single sign-on now takes OpenID Connect providers with an issuer " +
+	"and a group-to-role map; add them again in Settings > Single sign-on"
+
+// isFixedProviderSSO reports whether an auth.sso value uses the removed
+// fixed-provider shape: a provider entry keyed by "name" instead of "id".
+func isFixedProviderSSO(value any) bool {
+	section, ok := value.(map[string]any)
+	if !ok {
+		return false
+	}
+	providers, ok := section["providers"].([]any)
+	if !ok {
+		return false
+	}
+	for _, entry := range providers {
+		if provider, isObject := entry.(map[string]any); isObject {
+			if _, old := provider["name"]; old {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // neverReadDatabaseSetting is the report for a database setting that was

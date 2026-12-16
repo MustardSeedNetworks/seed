@@ -7,11 +7,11 @@
  * is Pro-gated server-side via the multi_user feature; the Create
  * button is disabled with an explanatory tooltip on Free / Starter.
  *
- * SSO-linked users (seed#1198) appear with an Auth column indicating
- * google / microsoft / github so operators can distinguish local from
- * SSO identities. Editing role + active state works the same for both;
- * password change is local-auth only and the input is hidden for SSO
- * rows.
+ * The Auth column tells local accounts from ones single sign-on created
+ * (msn-owner-decisions §33). A single sign-on account's role comes from its
+ * provider's group-to-role map at every sign-in, so it is not edited here. An
+ * admin can link an identity (issuer + subject) to a local account, which then
+ * signs in through the provider and keeps its own role.
  */
 
 import type { TFunction } from 'i18next';
@@ -31,24 +31,13 @@ import { Input } from '../../../shared/Input';
 import { Select } from '../../../shared/Select';
 import { StatusPill, type StatusTone } from '../../../shared/StatusPill';
 import { Tooltip } from '../../../shared/Tooltip';
-import { Plus, Trash2, Users } from '../../ui/Icons';
-
-interface UserRow {
-  id: number;
-  username: string;
-  role: 'admin' | 'operator' | 'viewer';
-  isActive: boolean;
-  authProvider: 'local' | 'google' | 'microsoft' | 'github';
-  email?: string;
-  displayName?: string;
-  lastLogin?: string;
-  lockedUntilFuture?: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
+import type { SSOSettingsResponse } from '../../../types/generated/sso-settings-response';
+import type { UserResponse } from '../../../types/generated/user-response';
+import { Link2, Plus, Trash2, Unlink, Users } from '../../ui/Icons';
 
 const ROLES = ['admin', 'operator', 'viewer'] as const;
 type Role = (typeof ROLES)[number];
+type UserRow = Omit<UserResponse, 'role'> & { role: Role };
 
 function formatLastLogin(value: string | undefined): string {
   if (!value) return '—';
@@ -81,8 +70,17 @@ function toRole(value: string): Role {
   return ROLES.find((r) => r === value) ?? 'viewer';
 }
 
+function toRow(u: UserResponse): UserRow {
+  return { ...u, role: toRole(u.role) };
+}
+
 function listUsers(): Promise<UserRow[]> {
-  return api.get<UserRow[] | null>('/api/v1/users').then((list) => list ?? []);
+  return api.get<UserResponse[] | null>('/api/v1/users').then((list) => (list ?? []).map(toRow));
+}
+
+function providerLabel(u: UserRow, t: StatusT): string {
+  if (u.authProvider === 'oidc') return t('settings:users.providers.oidc');
+  return u.ssoSubject ? t('settings:users.providers.linked') : t('settings:users.providers.local');
 }
 
 export function UsersSettings(): React.ReactElement {
@@ -101,6 +99,13 @@ export function UsersSettings(): React.ReactElement {
   const [creating, setCreating] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null);
+
+  // Linking an identity to a local account.
+  const [issuers, setIssuers] = useState<{ value: string; label: string }[]>([]);
+  const [linkTarget, setLinkTarget] = useState<UserRow | null>(null);
+  const [linkIssuer, setLinkIssuer] = useState('');
+  const [linkSubject, setLinkSubject] = useState('');
+  const [linking, setLinking] = useState(false);
   const labels = useTableLabels<UserRow>({ loading: t('settings:users.title') });
 
   const isAdmin = me?.role === 'admin';
@@ -129,7 +134,7 @@ export function UsersSettings(): React.ReactElement {
       header: t('settings:users.columns.role'),
       sortValue: (u) => u.role,
       cell: (u) =>
-        isAdmin && me?.username !== u.username ? (
+        isAdmin && me?.username !== u.username && u.authProvider === 'local' ? (
           <Select
             aria-label={t('settings:users.columns.role')}
             value={u.role}
@@ -145,7 +150,7 @@ export function UsersSettings(): React.ReactElement {
       key: 'authProvider',
       header: t('settings:users.columns.authProvider'),
       sortValue: (u) => u.authProvider,
-      cell: (u) => <CategoryChip label={t(`settings:users.providers.${u.authProvider}`)} />,
+      cell: (u) => <CategoryChip label={providerLabel(u, t)} />,
     },
     {
       key: 'lastLogin',
@@ -162,12 +167,13 @@ export function UsersSettings(): React.ReactElement {
   ];
   const canCreate =
     isAdmin && licenseStatus !== null && Boolean(licenseStatus?.features?.includes?.('multi_user'));
+  const canLink = isAdmin && Boolean(licenseStatus?.features?.includes?.('sso'));
 
   const refresh = async (): Promise<void> => {
     setError(null);
     try {
       await refreshLicense();
-      const meRow = await api.get<UserRow>('/api/v1/users/me');
+      const meRow = toRow(await api.get<UserResponse>('/api/v1/users/me'));
       setMe(meRow);
       if (meRow.role === 'admin') {
         setUsers(await listUsers());
@@ -183,6 +189,50 @@ export function UsersSettings(): React.ReactElement {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // An identity is linked under one of the configured providers' issuers.
+  useEffect(() => {
+    if (!canLink) return;
+    api
+      .get<SSOSettingsResponse>('/api/v1/sso/settings')
+      .then((resp) =>
+        setIssuers(resp.providers.map((p) => ({ value: p.issuer, label: p.displayName || p.id }))),
+      )
+      .catch(() => setIssuers([]));
+  }, [canLink]);
+
+  const openLink = (target: UserRow): void => {
+    setLinkTarget(target);
+    setLinkIssuer(issuers[0]?.value ?? '');
+    setLinkSubject('');
+  };
+
+  const handleLink = async (): Promise<void> => {
+    if (!linkTarget || !linkIssuer || !linkSubject.trim()) return;
+    setLinking(true);
+    setError(null);
+    try {
+      await api.put(`/api/v1/users/${encodeURIComponent(linkTarget.username)}/sso-identity`, {
+        issuer: linkIssuer,
+        subject: linkSubject.trim(),
+      });
+      setLinkTarget(null);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('errors:users.linkFailed'));
+    }
+    setLinking(false);
+  };
+
+  const handleUnlink = async (target: UserRow): Promise<void> => {
+    setError(null);
+    try {
+      await api.delete(`/api/v1/users/${encodeURIComponent(target.username)}/sso-identity`);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('errors:users.linkFailed'));
+    }
+  };
 
   const handleCreate = async (): Promise<void> => {
     if (!newUsername.trim() || !newPassword) return;
@@ -334,21 +384,97 @@ export function UsersSettings(): React.ReactElement {
             pageSize={10}
             defaultSort={{ key: 'username', direction: 'asc' }}
             data-testid="users-table"
-            rowActions={(u) =>
-              isAdmin && me?.username !== u.username ? (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  icon={<Trash2 className="w-3 h-3" />}
-                  onClick={() => setDeleteTarget(u)}
-                  data-testid={`delete-user-${u.username}`}
-                >
-                  {t('settings:users.deleteUser')}
-                </Button>
-              ) : null
-            }
+            rowActions={(u) => (
+              <div className="flex gap-compact">
+                {canLink && u.authProvider === 'local' && issuers.length > 0 ? (
+                  u.ssoSubject ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Unlink className="w-3 h-3" />}
+                      onClick={() => void handleUnlink(u)}
+                      data-testid={`unlink-sso-${u.username}`}
+                    >
+                      {t('settings:users.unlinkSso')}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Link2 className="w-3 h-3" />}
+                      onClick={() => openLink(u)}
+                      data-testid={`link-sso-${u.username}`}
+                    >
+                      {t('settings:users.linkSso')}
+                    </Button>
+                  )
+                ) : null}
+                {isAdmin && me?.username !== u.username ? (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    icon={<Trash2 className="w-3 h-3" />}
+                    onClick={() => setDeleteTarget(u)}
+                    data-testid={`delete-user-${u.username}`}
+                  >
+                    {t('settings:users.deleteUser')}
+                  </Button>
+                ) : null}
+              </div>
+            )}
           />
         )}
+
+        {linkTarget ? (
+          <div
+            className="rounded-lg border border-surface-border bg-surface-raised pad-sm stack-xs"
+            data-testid="link-sso-form"
+          >
+            <h4 className="text-sm font-medium">
+              {t('settings:users.linkTitle', { username: linkTarget.username })}
+            </h4>
+            <p className="text-sm text-text-secondary">{t('settings:users.linkHint')}</p>
+            <FormField label={t('settings:users.linkProvider')}>
+              {(control) => (
+                <Select
+                  {...control}
+                  value={linkIssuer}
+                  options={issuers}
+                  onValueChange={setLinkIssuer}
+                  disabled={linking}
+                  data-testid="link-sso-issuer"
+                />
+              )}
+            </FormField>
+            <FormField label={t('settings:users.linkSubject')} id="link-sso-subject">
+              {(control) => (
+                <Input
+                  {...control}
+                  value={linkSubject}
+                  onChange={(e) => setLinkSubject(e.target.value)}
+                  maxLength={255}
+                  disabled={linking}
+                  data-testid="link-sso-subject"
+                />
+              )}
+            </FormField>
+            <div className="flex justify-end gap-compact">
+              <Button variant="secondary" size="sm" onClick={() => setLinkTarget(null)}>
+                {t('common:buttons.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                loading={linking}
+                disabled={linking || !linkIssuer || !linkSubject.trim()}
+                onClick={() => void handleLink()}
+                data-testid="link-sso-save"
+              >
+                {t('settings:users.linkSso')}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
       <ConfirmDialog
         open={deleteTarget !== null}

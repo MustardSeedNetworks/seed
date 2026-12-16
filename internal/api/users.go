@@ -25,6 +25,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -70,11 +71,15 @@ func errInvalidRole() *apierr.Error {
 // exposed (lock state is internal; the UI displays only Active /
 // Disabled / Locked from the boolean lockedUntilFuture flag).
 type UserResponse struct {
-	ID                int64  `json:"id"`
-	Username          string `json:"username"`
-	Role              string `json:"role"`
-	IsActive          bool   `json:"isActive"`
-	AuthProvider      string `json:"authProvider"`
+	ID           int64  `json:"id"`
+	Username     string `json:"username"`
+	Role         string `json:"role"`
+	IsActive     bool   `json:"isActive"`
+	AuthProvider string `json:"authProvider" jsonschema:"enum=local,enum=oidc"`
+	// SSOIssuer and SSOSubject are the single sign-on identity the account
+	// signs in with, when it has one.
+	SSOIssuer         string `json:"ssoIssuer,omitempty"`
+	SSOSubject        string `json:"ssoSubject,omitempty"`
 	Email             string `json:"email,omitempty"`
 	DisplayName       string `json:"displayName,omitempty"`
 	LastLogin         string `json:"lastLogin,omitempty"`         // RFC3339 or empty
@@ -269,12 +274,22 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 
 	// Pre-check availability before any mutation so the 503 precedes
 	// partial-update confusion when the store is nil.
-	if _, checkErr := s.identityUsers.Get(r.Context(), target); checkErr != nil {
+	existing, checkErr := s.identityUsers.Get(r.Context(), target)
+	if checkErr != nil {
 		if errors.Is(checkErr, users.ErrUnavailable) {
 			writeErr(w, r, errUserStoreUnavailable())
 			return
 		}
 		// ErrUserNotFound and other errors propagate from the mutation helpers below.
+	}
+	// An account single sign-on created is admitted by its provider's groups
+	// at every sign-in (msn-owner-decisions §33). A password would let it in
+	// without them, and a role set here would be replaced at the next sign-in.
+	if existing != nil && existing.AuthProvider == sso.AuthProviderOIDC && (req.Password != "" || req.Role != "") {
+		writeErr(w, r, apierr.New(apierr.Conflict,
+			"This account signs in through single sign-on, which sets its role.",
+			"Change its groups at the identity provider, or link the identity to a local account instead."))
+		return
 	}
 
 	if req.Password != "" && !s.applyPasswordUpdate(w, r, target, req.Password) {
@@ -603,6 +618,8 @@ func toUserResponse(u *users.User) UserResponse {
 		Role:         u.Role,
 		IsActive:     u.IsActive,
 		AuthProvider: u.AuthProvider,
+		SSOIssuer:    u.OIDCIssuer,
+		SSOSubject:   u.ExternalID,
 		Email:        u.Email,
 		DisplayName:  u.DisplayName,
 		CreatedAt:    u.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),

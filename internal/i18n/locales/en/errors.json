@@ -239,16 +239,17 @@
     "idRequiredHint": "Send the `profileId` of the profile to activate."
   },
   "sso": {
-    "featureRequired": "Single Sign-On configuration requires a Pro license. Existing providers continue to accept logins on any tier; only enabling or editing providers is blocked.",
-    "loadFailed": "Failed to load SSO settings",
-    "saveFailed": "Failed to save SSO provider"
+    "featureRequired": "Single sign-on needs a Pro license.",
+    "loadFailed": "Failed to load single sign-on settings",
+    "saveFailed": "Failed to save single sign-on settings"
   },
   "users": {
     "featureRequired": "Adding additional users requires a Pro license.",
     "loadFailed": "Failed to load users",
     "createFailed": "Failed to create user",
     "updateRoleFailed": "Failed to update role",
-    "deleteFailed": "Failed to delete user"
+    "deleteFailed": "Failed to delete user",
+    "linkFailed": "Failed to update the sign-on identity"
   },
   "settings": {
     "conflict": "Another user changed these settings after you loaded them.",
@@ -421,7 +422,16 @@
     "passwordWrong": "That password is not correct.",
     "passwordWrongHint": "Enter the password you sign in to Seed with. Repeated wrong passwords lock the account like failed sign-ins.",
     "required": "Confirm with your password to change this computer's network settings.",
-    "requiredHint": "Enter your password when Seed asks, then try again."
+    "requiredHint": "Enter your password when Seed asks, then try again.",
+    "ssoFailed": "Your identity provider did not confirm you.",
+    "ssoFailedHint": "Sign in again in the window that opens. If your provider does not ask for your sign-in, ask an administrator to check that it honours a fresh-login request.",
+    "ssoPending": "Your identity provider has not confirmed you yet.",
+    "ssoUnavailable": "Seed cannot send you to your identity provider right now.",
+    "ssoUnavailableHint": "Ask an administrator to check the single sign-on settings and the license.",
+    "unavailable": "Seed could not read your account to confirm this action.",
+    "usePassword": "Your account has a Seed password: confirm with it.",
+    "useSignOn": "Your account signs in through single sign-on and has no Seed password.",
+    "useSignOnHint": "Confirm with your identity provider when Seed asks."
   },
   "interfaceApproval": {
     "notApproved": "Seed may not {{action}} on {{interface}}: no administrator has approved that interface.",

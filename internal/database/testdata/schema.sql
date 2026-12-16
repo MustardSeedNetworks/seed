@@ -407,19 +407,16 @@ CREATE INDEX idx_topology_nodes_type ON topology_nodes(device_type);
 CREATE INDEX idx_topology_target_nodes_node ON topology_target_nodes(node_id);
 
 -- index: idx_users_active
-CREATE INDEX idx_users_active               ON users(is_active);
+CREATE INDEX idx_users_active    ON users(is_active);
 
 -- index: idx_users_client
-CREATE INDEX idx_users_client               ON users(client_id);
+CREATE INDEX idx_users_client    ON users(client_id);
 
 -- index: idx_users_email
-CREATE INDEX idx_users_email                ON users(email);
-
--- index: idx_users_provider_external_id
-CREATE INDEX idx_users_provider_external_id ON users(auth_provider, external_id);
+CREATE INDEX idx_users_email     ON users(email);
 
 -- index: idx_users_username
-CREATE INDEX idx_users_username             ON users(username);
+CREATE INDEX idx_users_username  ON users(username);
 
 -- index: idx_voip_streams_client
 CREATE INDEX idx_voip_streams_client ON voip_streams(client_id);
@@ -1283,14 +1280,17 @@ CREATE TABLE "users" (
 				token_version   INTEGER NOT NULL DEFAULT 1,
 				totp_secret     TEXT,
 				totp_enabled    INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0,1)),
-				auth_provider   TEXT    NOT NULL DEFAULT 'local' CHECK (auth_provider IN ('local','google','microsoft','github')),
+				auth_provider   TEXT    NOT NULL DEFAULT 'local' CHECK (auth_provider IN ('local','oidc')),
+				oidc_issuer     TEXT,
 				external_id     TEXT,
 				email           TEXT,
 				display_name    TEXT,
 				client_id       TEXT    NOT NULL DEFAULT 'default' REFERENCES clients(id),
 				created_at      TEXT    NOT NULL,
 				updated_at      TEXT    NOT NULL,
-				UNIQUE (auth_provider, external_id)
+				CHECK ((oidc_issuer IS NULL) = (external_id IS NULL)),
+				CHECK (auth_provider = 'local' OR oidc_issuer IS NOT NULL),
+				UNIQUE (oidc_issuer, external_id)
 			) STRICT;
 
 -- table: voip_streams

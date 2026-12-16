@@ -60,7 +60,7 @@ export const handlers = [
     }),
   ),
 
-  // SSOProvidersResponse: { providers } — internal/api/oauth.go. Empty is the
+  // SSOProvidersResponse: { providers } — internal/api/sso.go. Empty is the
   // real default: providers only appear once one is configured and enabled.
   http.get('*/api/v1/sso/providers', () => HttpResponse.json({ providers: [] })),
 

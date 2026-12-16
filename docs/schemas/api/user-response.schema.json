@@ -18,6 +18,16 @@
           "type": "boolean"
         },
         "authProvider": {
+          "type": "string",
+          "enum": [
+            "local",
+            "oidc"
+          ]
+        },
+        "ssoIssuer": {
+          "type": "string"
+        },
+        "ssoSubject": {
           "type": "string"
         },
         "email": {

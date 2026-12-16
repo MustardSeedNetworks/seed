@@ -20,9 +20,8 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/testutil"
 )
 
-// ssoGateServer builds a routed Server holding one viewer, one admin and a
-// provider for handleSSOUpdate to find, so a refusal can be told apart from a
-// 404 "provider not found".
+// ssoGateServer builds a routed Server holding a viewer, an operator, an admin
+// and one configured provider, licensed for single sign-on.
 func ssoGateServer(t *testing.T) *Server {
 	t.Helper()
 
@@ -34,6 +33,7 @@ func ssoGateServer(t *testing.T) *Server {
 	t.Cleanup(func() { _ = db.Close() })
 	for _, u := range []struct{ name, role string }{
 		{"viewer", roles.Viewer},
+		{"operator", roles.Operator},
 		{"admin", roles.Admin},
 	} {
 		if _, createErr := db.CreateUser(t.Context(), u.name, "$2a$10$x", u.role); createErr != nil {
@@ -43,7 +43,10 @@ func ssoGateServer(t *testing.T) *Server {
 
 	cfg := testutil.NewConfigBuilder().WithPort(8080).Build()
 	cfg.Auth.SSO.Providers = []config.SSOProviderConfig{
-		{Name: "google", Enabled: false, ClientID: "original-client-id"},
+		{
+			ID: "corp", Enabled: false, Issuer: "https://idp.example.test/", ClientID: "original-client-id",
+			RedirectURL: "https://seed.example.test/api/v1/sso/callback",
+		},
 	}
 	netMgr := netif.NewMockManager(netif.DefaultMockConfig())
 	s := MustNewServer(t, Deps{
@@ -54,7 +57,7 @@ func ssoGateServer(t *testing.T) *Server {
 	})
 	t.Cleanup(s.Close)
 
-	// /sso/update is Pro-gated as well as operator-gated, and ADR-0002 composes
+	// /sso/settings is Pro-gated as well as admin-gated, and ADR-0002 composes
 	// requireFeature(writeGated(h)): on Free the feature gate answers 422 before
 	// the role gate is reached, so a Free fixture cannot tell a working role gate
 	// from a broken one. A trial licenses the feature and leaves the role gate as
@@ -94,38 +97,38 @@ func authedRequest(t *testing.T, s *Server, method, path, username, body string)
 	return req
 }
 
-// TestSSOUpdateRefusesSpoofedUsernameHeader pins #2632: /api/v1/sso/update and
+// TestSSOSettingsRefusesSpoofedUsernameHeader pins #2632: /api/v1/sso/update and
 // /sso/settings sat under the `/api/v1/sso/` auth-bypass prefix, so the JWT
 // middleware never overwrote X-Username and callerRole resolved whatever the
 // client sent. A viewer could rewrite the OAuth provider config by naming an
 // admin in a header.
-func TestSSOUpdateRefusesSpoofedUsernameHeader(t *testing.T) {
+func TestSSOSettingsRefusesSpoofedUsernameHeader(t *testing.T) {
 	s := ssoGateServer(t)
 
-	body := `{"provider":"google","enabled":true,"clientId":"attacker-client-id",` +
-		`"clientSecret":"attacker-secret","redirectUrl":"https://attacker.example/cb"}`
-	req := authedRequest(t, s, http.MethodPut, "/api/v1/sso/update", "viewer", body)
-	req.Header.Set("X-Username", "admin")
+	body := `{"providers":[{"id":"corp","enabled":true,"issuer":"https://attacker.example/",` +
+		`"clientId":"attacker-client-id","redirectUrl":"https://attacker.example/cb"}]}`
+	for _, caller := range []string{"viewer", "operator"} {
+		req := authedRequest(t, s, http.MethodPut, "/api/v1/sso/settings", caller, body)
+		req.Header.Set("X-Username", "admin")
 
-	w := httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, req)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, req)
 
-	if w.Code != http.StatusForbidden {
-		t.Errorf("PUT /api/v1/sso/update as viewer spoofing X-Username: admin = %d, want %d",
-			w.Code, http.StatusForbidden)
+		// The role map can grant admin, so editing it is admin-only: an
+		// operator who could write it could make themselves admin.
+		if w.Code != http.StatusForbidden {
+			t.Errorf("PUT /api/v1/sso/settings as %s spoofing X-Username: admin = %d, want %d",
+				caller, w.Code, http.StatusForbidden)
+		}
 	}
 	if got := s.config.Auth.SSO.Providers[0].ClientID; got != "original-client-id" {
 		t.Errorf("provider client ID = %q, want it unchanged: the refused request rewrote the config", got)
 	}
 }
 
-// TestSSOSettingsRequiresAuthentication is the read half of #2632. A viewer
-// reading it is deliberate (#1254: minRole gates writes, every authenticated
-// caller may read), so the thing the bypass cost was authentication itself:
-// under the old `/api/v1/sso/` prefix the JWT middleware never ran, and only a
-// hand-rolled token check inside the handler stood between an anonymous caller
-// and the provider list. That check is gone now, so the middleware must be the
-// one refusing.
+// TestSSOSettingsRequiresAuthentication is the read half of #2632: under the
+// old `/api/v1/sso/` prefix the JWT middleware never ran, so the middleware
+// must be the one refusing an anonymous caller who names an admin in a header.
 func TestSSOSettingsRequiresAuthentication(t *testing.T) {
 	s := ssoGateServer(t)
 

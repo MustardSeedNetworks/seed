@@ -36,7 +36,6 @@ import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { FirstRunEoxStep } from './FirstRunEoxStep';
 import { FirstRunInterfaceStep } from './FirstRunInterfaceStep';
 import { FirstRunSnmpStep } from './FirstRunSnmpStep';
-import { SetupSsoOptions } from './SetupSsoOptions';
 import { SetupTokenField } from './SetupTokenField';
 
 // API base URL for setup endpoints
@@ -409,8 +408,6 @@ export function SetupWizard({
           >
             {isSubmitting ? t('buttons.settingUp') : t('buttons.completeSetup')}
           </button>
-
-          <SetupSsoOptions />
         </form>
       </div>
     </div>

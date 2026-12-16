@@ -28,12 +28,10 @@
     "clear": "Clear",
     "reconnect": "Reconnect",
     "runAllTests": "Run All Tests",
-    "signInWithGoogle": "Sign in with Google",
-    "signInWithMicrosoft": "Sign in with Microsoft",
-    "signInWithGitHub": "Sign in with GitHub",
     "copied": "Copied",
     "edit": "Edit",
-    "runAllTestsPartial": "Some checks did not finish — tap to run all tests again"
+    "runAllTestsPartial": "Some checks did not finish — tap to run all tests again",
+    "signInWith": "Sign in with {{provider}}"
   },
   "or": "or",
   "status": {
@@ -453,6 +451,16 @@
   "stepUp": {
     "confirm": "Confirm",
     "passwordLabel": "Your password",
+    "ssoContinue": "Sign in again",
+    "ssoDone": "Confirmed. You can close this window.",
+    "ssoDoneFailed": "Your identity provider did not confirm you. You can close this window.",
+    "ssoPopupBlocked": "The browser blocked the sign-in window. Allow pop-ups for Seed and try again.",
+    "ssoPopupClosed": "The sign-in window closed. Open it again, or cancel.",
+    "ssoReopen": "Open the window again",
+    "ssoTitle": "Confirm with your identity provider",
+    "ssoWaiting": "Waiting for your identity provider…",
+    "ssoWhy": "This changes this computer's network settings. Sign in again at {{provider}} in the window that opens to continue.",
+    "ssoWhyUnnamed": "This changes this computer's network settings. Sign in again at your identity provider in the window that opens to continue.",
     "title": "Confirm with your password",
     "why": "This changes this computer's network settings. Enter the password you sign in to Seed with to continue."
   },

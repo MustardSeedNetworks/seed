@@ -145,10 +145,6 @@ const ENGLISH_ONLY: { key: string; english: string }[] = (
  */
 const SHARED_BY_DESIGN = new Set([
   // Vendor and product names.
-  'settings:sso.providers.google',
-  'settings:sso.providers.microsoft',
-  'settings:users.providers.google',
-  'settings:users.providers.microsoft',
   'settings:vulnerability.databaseNVD',
   'settings:performance.speedtest',
   'help:portServices.postgresql',

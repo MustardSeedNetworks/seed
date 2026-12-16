@@ -13,11 +13,45 @@ import (
 
 // Valid auth providers (enforced by the DB CHECK constraint).
 const (
-	AuthProviderLocal     = "local"
-	AuthProviderGoogle    = "google"
-	AuthProviderMicrosoft = "microsoft"
-	AuthProviderGitHub    = "github"
+	AuthProviderLocal = "local"
+	AuthProviderOIDC  = "oidc"
 )
+
+// userColumns is the users select list scanUser reads, in its order.
+const userColumns = `id, username, password_hash, role, is_active, last_login,
+		       failed_attempts, locked_until, token_version,
+		       auth_provider, oidc_issuer, external_id, email, display_name, client_id,
+		       created_at, updated_at`
+
+// scanUser reads one userColumns row.
+func scanUser(row rowScanner) (*users.User, error) {
+	var u users.User
+	var lastLogin, lockedUntil, issuer, externalID, email, displayName sql.NullString
+	var createdAt, updatedAt string
+	if err := row.Scan(
+		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.IsActive,
+		&lastLogin, &u.FailedAttempts, &lockedUntil, &u.TokenVersion,
+		&u.AuthProvider, &issuer, &externalID, &email, &displayName, &u.ClientID,
+		&createdAt, &updatedAt,
+	); err != nil {
+		return nil, err
+	}
+	u.CreatedAt, _ = time.Parse(time.RFC3339, createdAt)
+	u.UpdatedAt, _ = time.Parse(time.RFC3339, updatedAt)
+	if lastLogin.Valid {
+		t, _ := time.Parse(time.RFC3339, lastLogin.String)
+		u.LastLogin = &t
+	}
+	if lockedUntil.Valid {
+		t, _ := time.Parse(time.RFC3339, lockedUntil.String)
+		u.LockedUntil = &t
+	}
+	u.OIDCIssuer = issuer.String
+	u.ExternalID = externalID.String
+	u.Email = email.String
+	u.DisplayName = displayName.String
+	return &u, nil
+}
 
 // GetUser retrieves a user by username.
 func (db *DB) GetUser(ctx context.Context, username string) (*users.User, error) {
@@ -28,54 +62,15 @@ func (db *DB) GetUser(ctx context.Context, username string) (*users.User, error)
 		return nil, errors.New("database is closed")
 	}
 
-	var user users.User
-	var lastLogin, lockedUntil, externalID, email, displayName sql.NullString
-	var createdAt, updatedAt string
-
-	err := db.readConn.QueryRowContext(ctx, `
-		SELECT id, username, password_hash, role, is_active, last_login,
-		       failed_attempts, locked_until, token_version,
-		       auth_provider, external_id, email, display_name, client_id,
-		       created_at, updated_at
-		FROM users
-		WHERE username = ?
-	`, username).Scan(
-		&user.ID, &user.Username, &user.PasswordHash, &user.Role, &user.IsActive,
-		&lastLogin, &user.FailedAttempts, &lockedUntil, &user.TokenVersion,
-		&user.AuthProvider, &externalID, &email, &displayName, &user.ClientID,
-		&createdAt, &updatedAt,
-	)
-
+	user, err := scanUser(db.readConn.QueryRowContext(ctx,
+		`SELECT `+userColumns+` FROM users WHERE username = ?`, username))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, users.ErrUserNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
-
-	// Parse timestamps
-	user.CreatedAt, _ = time.Parse(time.RFC3339, createdAt)
-	user.UpdatedAt, _ = time.Parse(time.RFC3339, updatedAt)
-
-	if lastLogin.Valid {
-		t, _ := time.Parse(time.RFC3339, lastLogin.String)
-		user.LastLogin = &t
-	}
-	if lockedUntil.Valid {
-		t, _ := time.Parse(time.RFC3339, lockedUntil.String)
-		user.LockedUntil = &t
-	}
-	if externalID.Valid {
-		user.ExternalID = externalID.String
-	}
-	if email.Valid {
-		user.Email = email.String
-	}
-	if displayName.Valid {
-		user.DisplayName = displayName.String
-	}
-
-	return &user, nil
+	return user, nil
 }
 
 // CreateUser creates a new user in the database.
@@ -194,14 +189,7 @@ func (db *DB) ListUsers(ctx context.Context) ([]*users.User, error) {
 		return nil, errors.New("database is closed")
 	}
 
-	rows, err := db.readConn.QueryContext(ctx, `
-		SELECT id, username, password_hash, role, is_active, last_login,
-		       failed_attempts, locked_until, token_version,
-		       auth_provider, external_id, email, display_name, client_id,
-		       created_at, updated_at
-		FROM users
-		ORDER BY username
-	`)
+	rows, err := db.readConn.QueryContext(ctx, `SELECT `+userColumns+` FROM users ORDER BY username`)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list users: %w", err)
 	}
@@ -209,31 +197,11 @@ func (db *DB) ListUsers(ctx context.Context) ([]*users.User, error) {
 
 	var out []*users.User
 	for rows.Next() {
-		var u users.User
-		var lastLogin, lockedUntil, externalID, email, displayName sql.NullString
-		var createdAt, updatedAt string
-		if scanErr := rows.Scan(
-			&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.IsActive,
-			&lastLogin, &u.FailedAttempts, &lockedUntil, &u.TokenVersion,
-			&u.AuthProvider, &externalID, &email, &displayName, &u.ClientID,
-			&createdAt, &updatedAt,
-		); scanErr != nil {
+		u, scanErr := scanUser(rows)
+		if scanErr != nil {
 			return nil, fmt.Errorf("failed to scan user row: %w", scanErr)
 		}
-		u.CreatedAt, _ = time.Parse(time.RFC3339, createdAt)
-		u.UpdatedAt, _ = time.Parse(time.RFC3339, updatedAt)
-		if lastLogin.Valid {
-			t, _ := time.Parse(time.RFC3339, lastLogin.String)
-			u.LastLogin = &t
-		}
-		if lockedUntil.Valid {
-			t, _ := time.Parse(time.RFC3339, lockedUntil.String)
-			u.LockedUntil = &t
-		}
-		u.ExternalID = externalID.String
-		u.Email = email.String
-		u.DisplayName = displayName.String
-		out = append(out, &u)
+		out = append(out, u)
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
 		return nil, fmt.Errorf("failed to iterate users: %w", rowsErr)

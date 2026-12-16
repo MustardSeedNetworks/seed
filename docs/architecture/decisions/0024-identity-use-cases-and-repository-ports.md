@@ -183,6 +183,18 @@ database handle: `internal/identity/mfa` declares a `Store` port, which
 the user through `users.Service`. Behaviour is unchanged: with no database the
 store reports unavailable and the routes answer as before.
 
+**Amended 2026-12-14 (msn-owner-decisions §33).** `internal/identity/oauth`
+is replaced by `internal/identity/sso`. The fixed Google, Microsoft and GitHub
+clients in `internal/oauth` are gone; the OpenID Connect ceremony (discovery,
+PKCE, ID-token verification) is foundation `pkg/oidc`, and
+`internal/api/sso.go` keeps only the handshake cookie and the response.
+Admission is no longer a thin upsert: `sso.Service.Admit` creates an account
+only when the identity's groups match the provider's group-to-role map,
+re-evaluates a created account's role at every sign-in, keys accounts on
+(issuer, subject) and never on email, and lets an admin link an identity to a
+local account that keeps its own role. Its `Repository` port still names no
+database type.
+
 ## Implementation phasing
 
 C4 lands as one cohesive PR (the three packages share the edge helpers and the

@@ -1762,12 +1762,12 @@
     },
     "SSOConfig": {
       "type": "object",
-      "description": "SSO (Single Sign-On) provider settings",
+      "description": "OpenID Connect sign-in providers (Pro)",
       "additionalProperties": false,
       "properties": {
         "providers": {
           "type": "array",
-          "description": "List of SSO providers",
+          "description": "OpenID Connect identity providers",
           "items": {
             "$ref": "#/$defs/SSOProviderConfig"
           },
@@ -1777,33 +1777,79 @@
     },
     "SSOProviderConfig": {
       "type": "object",
-      "description": "SSO provider configuration",
-      "required": ["enabled", "name"],
+      "description": "One OpenID Connect identity provider",
+      "required": ["enabled", "id", "issuer", "client_id", "redirect_url"],
       "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "Enable this SSO provider",
+          "description": "Offer this provider on the sign-in page",
           "default": false
         },
-        "name": {
+        "id": {
           "type": "string",
-          "description": "Provider name (e.g., google, microsoft)"
+          "description": "Provider identifier used in the sign-in URL",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+        },
+        "display_name": {
+          "type": "string",
+          "description": "Button label on the sign-in page",
+          "maxLength": 64,
+          "default": ""
+        },
+        "issuer": {
+          "type": "string",
+          "description": "Exact https issuer URL",
+          "pattern": "^https://"
         },
         "client_id": {
           "type": "string",
-          "description": "OAuth client ID",
-          "default": ""
+          "description": "Client ID registered with the identity provider"
         },
         "client_secret": {
           "type": "string",
-          "description": "OAuth client secret",
+          "description": "Client secret, stored as keyring ciphertext",
           "default": ""
         },
         "redirect_url": {
           "type": "string",
-          "description": "OAuth redirect URL",
+          "description": "This installation's callback URL, https://<host>/api/v1/sso/callback",
+          "pattern": "^https://"
+        },
+        "scopes": {
+          "type": "array",
+          "description": "Extra scopes requested besides openid",
+          "items": {
+            "type": "string"
+          }
+        },
+        "groups_claim": {
+          "type": "string",
+          "description": "ID-token claim holding the user's groups (default groups)",
           "default": ""
+        },
+        "role_map": {
+          "type": "array",
+          "description": "Groups whose members may sign in, and the role each grants",
+          "items": {
+            "$ref": "#/$defs/SSORoleMapping"
+          }
+        }
+      }
+    },
+    "SSORoleMapping": {
+      "type": "object",
+      "description": "Members of group get role",
+      "required": ["group", "role"],
+      "additionalProperties": false,
+      "properties": {
+        "group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string",
+          "enum": ["viewer", "operator", "admin"]
         }
       }
     },

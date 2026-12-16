@@ -19,7 +19,7 @@
 
 # Packages `make test` skips. validate-touched reads this line and skips the
 # same ones, so the inner loop never runs a package the full suite does not.
-TEST_PKG_EXCLUDE := /cmd/|/ui$$|/i18n$$|/mcp$$|/oauth$$
+TEST_PKG_EXCLUDE := /cmd/|/ui$$|/i18n$$|/mcp$$
 
 # check-stale-tests refuses to start while orphaned test binaries from an
 # earlier run are still holding the machine. Go's -test.timeout cannot kill a
@@ -102,7 +102,7 @@ test-backend-quiet:
 # buildable files under CGO=0, so it is excluded explicitly.
 test-fast: check-stale-tests ## Fast libpcap-free backend tests (CGO=0, null capture, no -race)
 	@printf "\n$(BOLD)🏃 Fast backend tests (CGO=0, no libpcap, no -race)...$(RESET)\n"
-	@PKGS=$$(go list ./... 2>/dev/null | grep -v '/cmd/' | grep -v '/ui$$' | grep -v '/i18n$$' | grep -v '/oauth$$' | grep -v '/capture/pcap$$'); \
+	@PKGS=$$(go list ./... 2>/dev/null | grep -v '/cmd/' | grep -v '/ui$$' | grep -v '/i18n$$' | grep -v '/capture/pcap$$'); \
 	CGO_ENABLED=0 go test $$PKGS
 	@printf "\n$(GREEN)✓ Fast tests complete — run 'make test' (or CI) for -race + real capture$(RESET)\n"
 

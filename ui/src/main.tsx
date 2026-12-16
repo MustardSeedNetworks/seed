@@ -19,6 +19,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './app';
+import { StepUpReturn } from './components/auth/StepUpReturn';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProfileProvider } from './contexts/profileContext';
 import { initThemeFromStorage } from './hooks/useTheme';
@@ -43,14 +44,21 @@ if (!rootElement) {
   throw new Error('Root element not found');
 }
 await i18nReady;
+// The identity provider returns a step-up's sign-in window here; it shows the
+// outcome and closes instead of loading the app (StepUpReturn).
+const stepUpOutcome = new URLSearchParams(window.location.search).get('sso_step_up');
 createRoot(rootElement).render(
   <StrictMode>
     <ErrorBoundary>
-      <QueryClientProvider client={getQueryClient()}>
-        <ProfileProvider>
-          <App />
-        </ProfileProvider>
-      </QueryClientProvider>
+      {stepUpOutcome === null ? (
+        <QueryClientProvider client={getQueryClient()}>
+          <ProfileProvider>
+            <App />
+          </ProfileProvider>
+        </QueryClientProvider>
+      ) : (
+        <StepUpReturn confirmed={stepUpOutcome === 'done'} />
+      )}
     </ErrorBoundary>
   </StrictMode>,
 );
