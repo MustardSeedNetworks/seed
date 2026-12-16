@@ -36,6 +36,8 @@ func minTierForEngine(name string) license.Tier {
 	case "alert-listener-pipeline",
 		"alert-observation-pipeline",
 		"snmp-anomaly",
+		// Below Pro the anomaly bridge still raises the types marked
+		// anomaly.Def.AlertsAtEveryTier; see alertbridge.
 		"anomaly-alerts",
 		"alert-escalation",
 		"syslog-udp",

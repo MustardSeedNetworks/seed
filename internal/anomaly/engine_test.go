@@ -66,6 +66,9 @@ func TestCatalogValidation(t *testing.T) {
 		"missing impact": mut(func(d *anomaly.Def) { d.Impact = "" }),
 		"bad category":   mut(func(d *anomaly.Def) { d.Category = "bogus" }),
 		"bad severity":   mut(func(d *anomaly.Def) { d.DefaultSeverity = "huge" }),
+		"every tier, no alert": mut(func(d *anomaly.Def) {
+			d.RaisesAlert, d.AlertsAtEveryTier = false, true
+		}),
 		"bad followup": mut(
 			func(d *anomaly.Def) { d.FollowUps = []anomaly.FollowUp{{Kind: "weird", Label: "x"}} },
 		),

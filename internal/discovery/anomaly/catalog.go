@@ -13,12 +13,13 @@ const DefDuplicateIP = "wired-duplicate-ip"
 // Defs returns the discovery anomaly definitions.
 func Defs() []anomaly.Def {
 	return []anomaly.Def{{
-		ID:              DefDuplicateIP,
-		RaisesAlert:     true,
-		Category:        anomaly.CategoryNetHealth,
-		DefaultSeverity: anomaly.SeverityCritical,
-		Standards:       []string{"RFC 826 ARP", "RFC 5227 IPv4 address conflict detection"},
-		Title:           "Duplicate IP address",
+		ID:                DefDuplicateIP,
+		RaisesAlert:       true,
+		AlertsAtEveryTier: true,
+		Category:          anomaly.CategoryNetHealth,
+		DefaultSeverity:   anomaly.SeverityCritical,
+		Standards:         []string{"RFC 826 ARP", "RFC 5227 IPv4 address conflict detection"},
+		Title:             "Duplicate IP address",
 		Description: "More than one hardware address answered discovery's ARP probe for one " +
 			"IPv4 address, where one owner is expected. The finding names the address, " +
 			"how many hardware addresses answered and which.",

@@ -47,7 +47,7 @@ func (s *Server) registerAlertEscalator(e *escalation.Escalator, err error) {
 // initAnomalyPlatform has loaded the persisted instances, so a restart never
 // re-raises an instance that is still open, and before the SNMP poller starts
 // feeding the Coordinator. Below Pro the registry never starts the bridge, so
-// it raises nothing.
+// it raises only the types that alert at every tier (duplicate IP, rogue DHCP).
 func (s *Server) registerAnomalyAlerts(b *alertbridge.Bridge, err error) {
 	if err != nil {
 		logging.GetLogger().Warn("anomaly alert bridge init failed", "error", err)

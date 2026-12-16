@@ -15,12 +15,13 @@ const DefRogueServer = "wired-rogue-dhcp-server"
 // Defs returns the DHCP anomaly definitions.
 func Defs() []anomaly.Def {
 	return []anomaly.Def{{
-		ID:              DefRogueServer,
-		RaisesAlert:     true,
-		Category:        anomaly.CategorySecurity,
-		DefaultSeverity: anomaly.SeverityCritical,
-		Standards:       []string{"RFC 2131 DHCPOFFER", "RFC 2132 option 54 server identifier"},
-		Title:           "Rogue DHCP server",
+		ID:                DefRogueServer,
+		RaisesAlert:       true,
+		AlertsAtEveryTier: true,
+		Category:          anomaly.CategorySecurity,
+		DefaultSeverity:   anomaly.SeverityCritical,
+		Standards:         []string{"RFC 2131 DHCPOFFER", "RFC 2132 option 54 server identifier"},
+		Title:             "Rogue DHCP server",
 		Description: "A DHCP server that is not on the known-servers list offered addresses " +
 			"on the interface Seed captures on. One offer is enough, and a second server " +
 			"answering the same clients as the real one counts the same way. The finding " +

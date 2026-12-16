@@ -5,8 +5,8 @@
 // text rather than a copy of it.
 //
 // Alerting is a Pro feature, so the bridge is an engine gated like the alert
-// pipelines. Until the registry starts it, it raises nothing, whatever source
-// a raising type belongs to.
+// pipelines. Until the registry starts it, it raises only the types marked
+// [anomaly.Def.AlertsAtEveryTier]; every other type raises nothing.
 package alertbridge
 
 import (
@@ -80,16 +80,19 @@ func (b *Bridge) Stop(context.Context) error {
 	return nil
 }
 
-func (b *Bridge) active() bool {
+// raises reports whether an instance of def raises its alert now: a type
+// that alerts at every tier always does, any other only while the Pro engine
+// runs.
+func (b *Bridge) raises(def anomaly.Def) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.running
+	return b.running || def.AlertsAtEveryTier
 }
 
 // Raise implements [anomaly.AlertSink]. An instance whose alert is still open,
 // as after a restart whose load of the anomaly store failed, raises nothing.
 func (b *Bridge) Raise(ctx context.Context, def anomaly.Def, rec anomaly.Record) error {
-	if !b.active() {
+	if !b.raises(def) {
 		return nil
 	}
 	err := b.writer.Create(ctx, Alert(def, rec))
@@ -111,8 +114,8 @@ func (b *Bridge) Resolve(ctx context.Context, ids []string, at time.Time) error 
 // up in severity, as the old pipeline raised a critical alert past a warning
 // one, and never down, so a recovering condition keeps the urgency it reached
 // until it clears.
-func (b *Bridge) Escalate(ctx context.Context, _ anomaly.Def, rec anomaly.Record) error {
-	if !b.active() {
+func (b *Bridge) Escalate(ctx context.Context, def anomaly.Def, rec anomaly.Record) error {
+	if !b.raises(def) {
 		return nil
 	}
 	sev := rec.Anomaly.Severity

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/anomaly/alertbridge"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
+	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	snmpanomaly "github.com/MustardSeedNetworks/seed/internal/polling/snmp/anomaly"
 	wifianomaly "github.com/MustardSeedNetworks/seed/internal/wifi/anomaly"
 )
@@ -126,11 +128,12 @@ func newHarness(t *testing.T) harness {
 }
 
 // coordinator is one daemon lifetime over the shared database: a fresh engine
-// over the merged SNMP and Wi-Fi catalog, loaded from the store when load is
+// over the merged SNMP, Wi-Fi and duplicate-IP catalog, loaded from the store when load is
 // set, with the bridge connected.
 func (h harness) coordinator(t *testing.T, load bool) *anomaly.Coordinator {
 	t.Helper()
-	cat, err := anomaly.NewCatalog(append(snmpanomaly.Defs(), wifianomaly.Defs()...)...)
+	defs := slices.Concat(snmpanomaly.Defs(), wifianomaly.Defs(), discoveryanomaly.Defs())
+	cat, err := anomaly.NewCatalog(defs...)
 	if err != nil {
 		t.Fatalf("catalog: %v", err)
 	}
@@ -203,26 +206,63 @@ func wifiOnly(t *testing.T, h harness) {
 	}, 0)
 }
 
+func duplicateIPDetection() anomaly.Detection {
+	return anomaly.Detection{
+		DefKey:  discoveryanomaly.DefDuplicateIP,
+		Source:  anomaly.SourceWired,
+		Subject: anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: "10.0.0.5"},
+		Evidence: map[string]string{
+			anomaly.EvidenceFinding: "10.0.0.5 is answered by 2 hardware addresses.",
+			anomaly.EvidenceTarget:  "10.0.0.5",
+		},
+	}
+}
+
+// duplicateIPAcrossRestarts observes a type that alerts at every tier in
+// three daemon lifetimes, the last with an empty engine.
+func duplicateIPAcrossRestarts(t *testing.T, h harness) {
+	t.Helper()
+	for i, load := range []bool{true, true, false} {
+		observe(t, h.coordinator(t, load), duplicateIPDetection(), i)
+	}
+}
+
+// duplicateIPCleared opens a duplicate IP, then clears it after a restart.
+func duplicateIPCleared(t *testing.T, h harness) {
+	t.Helper()
+	observe(t, h.coordinator(t, true), duplicateIPDetection(), 0)
+	if _, err := h.coordinator(t, true).ResolveSubject(
+		context.Background(), duplicateIPDetection().Subject, at(10),
+	); err != nil {
+		t.Fatalf("ResolveSubject: %v", err)
+	}
+}
+
 // TestBridgeLifecycle runs the bridge against the real alert and anomaly
 // stores across daemon restarts.
 func TestBridgeLifecycle(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name      string
+		started   bool
 		run       func(t *testing.T, h harness)
 		wantTotal int
 		wantOpen  int
 	}{
-		{"an open instance raises one alert across restarts", openAcrossRestarts, 1, 1},
-		{"clearing resolves the alert, and a recurrence raises a new one", clearThenRecur, 2, 1},
-		{"a source that has not opted in raises nothing", wifiOnly, 0, 0},
+		{"an open instance raises one alert across restarts", true, openAcrossRestarts, 1, 1},
+		{"clearing resolves the alert, and a recurrence raises a new one", true, clearThenRecur, 2, 1},
+		{"a source that has not opted in raises nothing", true, wifiOnly, 0, 0},
+		{"below Pro, an every-tier type raises one alert across restarts", false, duplicateIPAcrossRestarts, 1, 1},
+		{"below Pro, clearing an every-tier type resolves its alert", false, duplicateIPCleared, 1, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			h := newHarness(t)
-			if err := h.bridge.Start(context.Background()); err != nil {
-				t.Fatalf("Start: %v", err)
+			if tt.started {
+				if err := h.bridge.Start(context.Background()); err != nil {
+					t.Fatalf("Start: %v", err)
+				}
 			}
 			tt.run(t, h)
 			all := h.alerts(t)
@@ -271,8 +311,8 @@ func TestBridgeEscalates(t *testing.T) {
 }
 
 // TestBridgeRaisesNothingUntilStarted is the tier gate: below Pro the engine
-// registry never starts the bridge, so an instance of a raising type stays an
-// anomaly and never becomes an alert.
+// registry never starts the bridge, so an instance of a raising type that does
+// not alert at every tier stays an anomaly and never becomes an alert.
 func TestBridgeRaisesNothingUntilStarted(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

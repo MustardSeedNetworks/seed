@@ -127,6 +127,10 @@ type Def struct {
 	// [AlertSink]). Off for a type another alert already reports, so one
 	// condition never has two thresholds or two texts.
 	RaisesAlert bool `json:"raisesAlert,omitempty"`
+	// AlertsAtEveryTier keeps a type's alert at every licence tier. Alerting
+	// is otherwise Pro: the bridge raises only while its engine runs. Only
+	// meaningful with RaisesAlert.
+	AlertsAtEveryTier bool `json:"alertsAtEveryTier,omitempty"`
 }
 
 // SubjectKind classifies what an anomaly is about, so cross-source correlation
