@@ -24,6 +24,7 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
 	"github.com/MustardSeedNetworks/foundation/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -204,7 +205,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		"event", "update.settings_changed",
 		"check", settings.Check, "automatic", settings.Automatic,
 		"previous_check", previous.Check, "previous_automatic", previous.Automatic,
-		"source", settings.SourceSpec(), "user", usernameFromContext(r))
+		"source", logsafe.String(settings.SourceSpec()), "user", logsafe.String(usernameFromContext(r)))
 	s.writeUpdateState(w, r, http.StatusOK)
 }
 
@@ -242,7 +243,7 @@ func (s *Server) handleUpdateInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "update install requested",
-		"event", "update.requested", "user", user)
+		"event", "update.requested", "user", logsafe.String(user))
 	s.writeUpdateState(w, r, http.StatusAccepted)
 }
 
