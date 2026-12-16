@@ -55,7 +55,7 @@ Then in **Settings → Single sign-on** (admins only), add a provider:
 | --- | --- |
 | Provider ID | Lowercase letters, digits and dashes. Used in sign-in links. It cannot change once saved. |
 | Button label | Shown on the sign-in page as "Sign in with ...". |
-| Issuer URL | The provider's issuer, exactly as its `/.well-known/openid-configuration` gives it. Must be `https`. |
+| Issuer URL | The provider's issuer, exactly as its `/.well-known/openid-configuration` gives it. Must be `https`, and its authorization endpoint must be on the same host: Seed refuses to send a browser anywhere else. |
 | Client ID / Client secret | From the provider's application. The secret is stored encrypted and is never shown again; leave it empty to keep the stored one. When you change the issuer, enter the secret again: a stored secret is never sent to another issuer. |
 | Redirect URL | The callback above. Must be `https` and must match what the provider has registered. |
 | Groups claim | The ID-token claim that lists the person's groups. Empty means `groups`. |

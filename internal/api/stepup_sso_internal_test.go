@@ -295,3 +295,21 @@ func TestProviderErrorCode(t *testing.T) {
 		require.Equal(t, want, providerErrorCode(raw), raw)
 	}
 }
+
+func TestCheckAuthURLPinsTheIssuerHost(t *testing.T) {
+	s, idp := ssoServer(t)
+	providers := s.ssoProviders.list()
+	require.Len(t, providers, 1)
+	p := providers[0]
+	issuer, err := url.Parse(idp.issuer())
+	require.NoError(t, err)
+
+	require.NoError(t, p.checkAuthURL("https://"+issuer.Host+"/authorize?state=x"))
+	for _, bad := range []string{
+		"https://evil.example/authorize",
+		"http://" + issuer.Host + "/authorize",
+		"https://" + issuer.Host + "@evil.example/authorize",
+	} {
+		require.ErrorIs(t, p.checkAuthURL(bad), errAuthURLOffIssuer, bad)
+	}
+}

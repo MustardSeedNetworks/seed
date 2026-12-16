@@ -10,6 +10,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -207,6 +208,9 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ceremony, err := p.rp.Begin(r.Context())
+	if err == nil {
+		err = p.checkAuthURL(ceremony.AuthURL)
+	}
 	if err != nil {
 		logger.ErrorContext(r.Context(), "SSO sign-in could not start", "provider", p.id, "error", err,
 			"event", "auth.sso.begin_failed")
@@ -216,10 +220,32 @@ func (s *Server) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 	setSSOHandshakeCookie(w, p.id+":"+ceremony.State, int(time.Until(ceremony.Expires).Seconds()))
 	logger.InfoContext(r.Context(), "SSO sign-in started", "provider", p.id, "client_ip", s.getClientIP(r),
 		"event", "auth.sso.initiated")
-	// AuthURL is the provider's discovered authorization endpoint, which
-	// pkg/oidc requires to be https and builds from operator config, not from
-	// this request.
+	// AuthURL is the provider's discovered authorization endpoint, built from
+	// operator config, and checkAuthURL has pinned it to the issuer's host.
 	http.Redirect(w, r, ceremony.AuthURL, http.StatusSeeOther)
+}
+
+// errAuthURLOffIssuer: the discovered authorization endpoint is not on the
+// issuer's host.
+var errAuthURLOffIssuer = errors.New("the authorization endpoint is not on the issuer's https host")
+
+// checkAuthURL refuses an authorization endpoint that is not https on the
+// configured issuer's host. The endpoint comes from the provider's discovery
+// document; pinning it to the issuer means a tampered or misconfigured
+// document cannot send a browser to another site.
+func (p *ssoProvider) checkAuthURL(authURL string) error {
+	issuer, err := url.Parse(p.rp.Issuer())
+	if err != nil {
+		return fmt.Errorf("parse the issuer: %w", err)
+	}
+	u, err := url.Parse(authURL)
+	if err != nil {
+		return fmt.Errorf("parse the authorization endpoint: %w", err)
+	}
+	if u.Scheme != "https" || !strings.EqualFold(u.Host, issuer.Host) {
+		return errAuthURLOffIssuer
+	}
+	return nil
 }
 
 // providerErrorCode returns the callback's error parameter when it is one

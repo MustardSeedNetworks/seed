@@ -256,6 +256,9 @@ func (s *Server) handleStepUpSSOStart(w http.ResponseWriter, r *http.Request) {
 	claimSecret := base64.RawURLEncoding.EncodeToString(secret)
 	ceremony, err := p.rp.BeginReauth(r.Context(), stepup.Lifetime)
 	if err == nil {
+		err = p.checkAuthURL(ceremony.AuthURL)
+	}
+	if err == nil {
 		err = s.ssoStepUps.begin(ceremony.State, ssoStepUp{
 			providerID: p.id, username: claims.Username, secretHash: sha256.Sum256([]byte(claimSecret)),
 			issuer: account.OIDCIssuer, subject: account.ExternalID, expires: ceremony.Expires,
