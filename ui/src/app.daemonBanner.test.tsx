@@ -42,10 +42,9 @@ function respond(daemonUp: boolean) {
         json: () => Promise.resolve({ authenticated: true }),
       });
     }
-    if (url.includes('/api/v1/update')) {
-      return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
-    }
-    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    // Every other endpoint is absent: an empty 200 would hand each card a
+    // response missing the fields its type promises.
+    return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
   };
 }
 
