@@ -22,6 +22,7 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/foundation/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -433,6 +434,10 @@ func writeJobError(w http.ResponseWriter, r *http.Request, err error) {
 		writeErr(w, r, apierr.Wrap(err, apierr.Unavailable,
 			"Seed is already running as many jobs as it allows at once.",
 			"Wait for a running scan or test to finish, then start this one again.").WithRetryAfter(jobRetryAfter))
+	case errors.Is(err, update.ErrRunLockHeld):
+		writeErr(w, r, apierr.Wrap(err, apierr.Conflict,
+			"Seed is installing an update, so it is not starting runs.",
+			"Start it again once the update has finished and Seed is back."))
 	case errors.Is(err, jobs.ErrNotFound):
 		writeErr(w, r, errJobNotFound().WithCause(err))
 	case errors.Is(err, jobs.ErrClosed):

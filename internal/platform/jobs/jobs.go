@@ -45,7 +45,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -184,6 +186,11 @@ type Config struct {
 	// through on each state transition and read on a Get miss. nil keeps the
 	// in-memory-only fail-cleanly behavior.
 	Store Store
+	// Hold, when non-nil, is asked before a job of kind is accepted. An error
+	// refuses the job and is returned from Submit; otherwise release is called
+	// once the job reaches a terminal state. The daemon uses it to hold the
+	// update run lock for the runs an update must not interrupt.
+	Hold func(kind string) (release func(), err error)
 }
 
 // Runner schedules and tracks jobs. The zero value is not usable; call New. A
@@ -192,6 +199,7 @@ type Runner struct {
 	bus       *events.Bus
 	logger    *slog.Logger
 	store     Store // nil when persistence is disabled
+	hold      func(kind string) (func(), error)
 	cap       int
 	retention time.Duration
 
@@ -209,6 +217,7 @@ type Runner struct {
 type entry struct {
 	job         Job
 	cancel      context.CancelFunc
+	release     func()    // ends the job's Hold; a no-op without one
 	cancelled   bool      // a cancel was requested (vs. a plain handler error)
 	completedAt time.Time // when it reached a terminal state; zero while active
 	published   time.Time // when its last progress event went out
@@ -225,6 +234,7 @@ func New(bus *events.Bus, logger *slog.Logger, cfg Config) *Runner {
 		bus:       bus,
 		logger:    logger,
 		store:     cfg.Store,
+		hold:      cfg.Hold,
 		cap:       cfg.MaxConcurrent,
 		retention: cfg.Retention,
 		handlers:  make(map[string]DetailedHandler),
@@ -267,6 +277,13 @@ func (r *Runner) RegisterDetailed(kind string, h DetailedHandler) error {
 	return nil
 }
 
+// Kinds returns every registered job kind, sorted.
+func (r *Runner) Kinds() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Sorted(maps.Keys(r.handlers))
+}
+
 // Submit enqueues a job of kind with params that no client owns and returns
 // its id; see SubmitFor.
 func (r *Runner) Submit(kind string, params any) (string, error) {
@@ -275,8 +292,9 @@ func (r *Runner) Submit(kind string, params any) (string, error) {
 
 // SubmitFor enqueues a job of kind with params, owned by clientID, and returns
 // its id. It rejects with ErrUnknownKind if no handler is registered,
-// ErrAtCapacity if the concurrency cap is reached, or ErrClosed after
-// shutdown. The job runs asynchronously.
+// ErrAtCapacity if the concurrency cap is reached, ErrClosed after shutdown,
+// or the error Config.Hold refused the kind with. The job runs
+// asynchronously.
 func (r *Runner) SubmitFor(clientID, kind string, params any) (string, error) {
 	r.mu.Lock()
 	if r.closed {
@@ -292,12 +310,22 @@ func (r *Runner) SubmitFor(clientID, kind string, params any) (string, error) {
 		r.mu.Unlock()
 		return "", ErrAtCapacity
 	}
+	release := func() {}
+	if r.hold != nil {
+		held, err := r.hold(kind)
+		if err != nil {
+			r.mu.Unlock()
+			return "", err
+		}
+		release = held
+	}
 
 	id := uuid.New().String()
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &entry{
-		job:    Job{ID: id, Kind: kind, ClientID: clientID, State: StateQueued},
-		cancel: cancel,
+		job:     Job{ID: id, Kind: kind, ClientID: clientID, State: StateQueued},
+		cancel:  cancel,
+		release: release,
 	}
 	r.jobs[id] = e
 	r.active++
@@ -451,6 +479,7 @@ func (r *Runner) Close(ctx context.Context) error {
 // execute runs a job's handler to completion and records the terminal state.
 func (r *Runner) execute(ctx context.Context, e *entry, h DetailedHandler, params any) {
 	defer r.wg.Done()
+	defer e.release()
 	defer e.cancel()
 
 	r.transition(e, func(j *Job) { j.State = StateRunning })

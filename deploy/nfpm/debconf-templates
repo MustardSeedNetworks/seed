@@ -1,0 +1,11 @@
+Template: seed/automatic-updates
+Type: boolean
+Default: false
+Description: Check for and install new Seed releases automatically?
+ Seed looks for a newer release every six hours and shows it in the web UI.
+ Once a day, around 03:00, it installs it: the release's signature and build
+ provenance are verified first, it never installs while a test, capture or
+ scan is running, and a failed update rolls back.
+ .
+ Leave this off on a network without internet access. You can change it
+ later in Settings or with "sudo seed update --check on|off --automatic on|off".

@@ -71,6 +71,7 @@ func (s *Server) setupRoutes() {
 		s.deviceGroupRoutes(),
 		s.autotestResultRoutes(),
 		s.integrationRoutes(),
+		s.updateRoutes(),
 	))
 	s.setupSSEAndStatic()
 }

@@ -78,6 +78,7 @@ import { RestartSeedSection } from './sections/RestartSeedSection';
 import { SsoSettings } from './sections/SsoSettings';
 import { ThresholdsSettings } from './sections/ThresholdsSettings';
 import { TrustCertificateSection } from './sections/TrustCertificateSection';
+import { UpdateSettings } from './sections/UpdateSettings';
 import { UsersSettings } from './sections/UsersSettings';
 import { VulnerabilitySettings } from './sections/VulnerabilitySettings';
 import { WiFiSettings } from './sections/WiFiSettings';
@@ -608,13 +609,18 @@ export function SettingsDrawer({
         );
       case 'about':
         return (
-          <SettingsDrawerFooter
-            version={version}
-            fetchLogPreview={fetchLogPreview}
-            logLoading={logLoading}
-            logError={logError}
-            logPreview={logPreview}
-          />
+          <>
+            {/* Opt-in in-place update (S-U1, ADR-0037): every role reads it,
+                only an admin changes it. */}
+            <UpdateSettings />
+            <SettingsDrawerFooter
+              version={version}
+              fetchLogPreview={fetchLogPreview}
+              logLoading={logLoading}
+              logError={logError}
+              logPreview={logPreview}
+            />
+          </>
         );
     }
   };

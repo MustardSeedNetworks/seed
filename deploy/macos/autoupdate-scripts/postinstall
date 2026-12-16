@@ -1,0 +1,26 @@
+#!/bin/bash
+#
+# Post-install script for the optional "Install updates automatically" choice
+# (ADR-0037). It is unselected by default. It turns checking and automatic
+# install on only when no choice is saved yet, so reinstalling never overrides
+# what an operator set in Settings or with "seed update". A failure never fails
+# the install.
+
+INSTALL_DIR="/usr/local/seed"
+
+log() {
+    /usr/bin/logger -t "seed-installer" "$1"
+    echo "$1"
+}
+
+if [ -e "$INSTALL_DIR/data/update.json" ]; then
+    log "Update settings already saved; leaving them as they are"
+    exit 0
+fi
+
+if "$INSTALL_DIR/seed" update --check on --automatic on --workdir "$INSTALL_DIR"; then
+    log "Turned on automatic updates"
+else
+    log "Could not turn on automatic updates; run: sudo $INSTALL_DIR/seed update --check on --automatic on --workdir $INSTALL_DIR"
+fi
+exit 0

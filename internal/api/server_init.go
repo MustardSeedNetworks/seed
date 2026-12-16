@@ -190,7 +190,7 @@ func (s *Server) initSSEAndLogging() {
 	// adapts it. No job kinds are registered yet — they arrive as the real
 	// long-ops are migrated in a later slice; both Close() on shutdown.
 	s.bus = events.New(logging.GetLogger())
-	jobsCfg := jobs.Config{Retention: jobsRetention}
+	jobsCfg := jobs.Config{Retention: jobsRetention, Hold: s.updates.runs.hold}
 	var jobStore *app.JobStore
 	if db != nil {
 		// Durable backing (Phase 5c): the runner write-throughs lifecycle

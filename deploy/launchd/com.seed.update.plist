@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Installs a Seed update (ADR-0037). Runs as root because it replaces the
+  installed package. It starts when the web UI's Install button writes
+  update-request.json, and daily at 03:00 for automatic install. It decides
+  from /usr/local/seed/data alone and exits before any network call unless an
+  operator turned updates on and an install is due.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.seed.update</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/seed/seed</string>
+        <string>update</string>
+        <string>--scheduled</string>
+        <string>--workdir</string>
+        <string>/usr/local/seed</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/usr/local/seed</string>
+
+    <key>WatchPaths</key>
+    <array>
+        <string>/usr/local/seed/data/update-request.json</string>
+    </array>
+
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>3</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+
+    <key>StandardOutPath</key>
+    <string>/usr/local/seed/logs/update.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/usr/local/seed/logs/update.log</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

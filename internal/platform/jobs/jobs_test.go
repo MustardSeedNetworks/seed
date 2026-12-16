@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -644,5 +645,87 @@ func TestJobFailureLogCannotForgeARecord(t *testing.T) {
 	defer capture.mu.Unlock()
 	if got, want := capture.attrs["error"], "bad target 10.0.0.1level=ERROR msg=forged[2K"; got != want {
 		t.Errorf("logged error = %q, want %q", got, want)
+	}
+}
+
+func TestHoldRefusalRejectsTheJob(t *testing.T) {
+	t.Parallel()
+
+	refused := errors.New("an update is being installed")
+	var refuse atomic.Bool
+	refuse.Store(true)
+	f := newFixture(t, jobs.Config{
+		MaxConcurrent: 1,
+		Hold: func(string) (func(), error) {
+			if refuse.Load() {
+				return nil, refused
+			}
+			return func() {}, nil
+		},
+	})
+	if err := f.runner.Register("speedtest", okHandler(nil)); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+
+	id, err := f.runner.Submit("speedtest", nil)
+	if !errors.Is(err, refused) || id != "" {
+		t.Fatalf("Submit = %q, %v; want no job and the hold's refusal", id, err)
+	}
+	// The refused job took no slot: with a cap of one the next is accepted.
+	refuse.Store(false)
+	if _, err = f.runner.Submit("speedtest", nil); err != nil {
+		t.Fatalf("Submit after the hold is free: %v", err)
+	}
+}
+
+func TestHoldIsReleasedOnceTheJobEnds(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		handler jobs.Handler
+		state   jobs.State
+	}{
+		{"succeeded", okHandler("done"), jobs.StateSucceeded},
+		{"failed", func(context.Context, any, func(float64)) (any, error) {
+			return nil, errors.New("boom")
+		}, jobs.StateFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var mu sync.Mutex
+			held := map[string]int{}
+			released := make(chan string, 1)
+			f := newFixture(t, jobs.Config{Hold: func(kind string) (func(), error) {
+				mu.Lock()
+				held[kind]++
+				mu.Unlock()
+				return func() { released <- kind }, nil
+			}})
+			if err := f.runner.Register("iperf", tc.handler); err != nil {
+				t.Fatalf("Register: %v", err)
+			}
+			done := f.watch(t, tc.state)
+
+			id, err := f.runner.Submit("iperf", nil)
+			if err != nil {
+				t.Fatalf("Submit: %v", err)
+			}
+			awaitJob(t, done, id)
+			select {
+			case kind := <-released:
+				if kind != "iperf" {
+					t.Fatalf("released %q, want iperf", kind)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the hold was never released")
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if held["iperf"] != 1 {
+				t.Fatalf("held %d times, want once", held["iperf"])
+			}
+		})
 	}
 }

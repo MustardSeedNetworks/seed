@@ -1,0 +1,527 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/session"
+	"github.com/MustardSeedNetworks/foundation/pkg/update"
+
+	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
+)
+
+const updatePath = APIVersionPrefix + "/update"
+
+// releaseMirror is a release mirror naming latest as its newest tag. down
+// makes it refuse every request; requests counts every one it gets.
+type releaseMirror struct {
+	*httptest.Server
+
+	requests atomic.Int64
+}
+
+func newReleaseMirror(t *testing.T, latest string, down bool) *releaseMirror {
+	t.Helper()
+	m := &releaseMirror{}
+	m.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m.requests.Add(1)
+		if down || r.URL.Path != "/latest" {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(latest + "\n"))
+	}))
+	t.Cleanup(m.Close)
+	return m
+}
+
+// newUpdateTestServer registers the update routes through the real registry,
+// so every request meets the same auth, role and CSRF gates as in the daemon.
+// The saved source is the mirror, and the running version is 0.300.0.
+func newUpdateTestServer(t *testing.T, mirror *releaseMirror, settings update.Settings) *Server {
+	t.Helper()
+	s, _, db := usersTestSetup(t)
+	seedRoledUser(t, db, "operator1", roles.Operator)
+	seedRoledUser(t, db, "viewer1", roles.Viewer)
+	dir := t.TempDir()
+	settings.Source = mirror.URL
+	if err := update.SaveSettings(dir, settings); err != nil {
+		t.Fatal(err)
+	}
+	s.updates = &updater{
+		dir: dir,
+		checker: &update.Checker{
+			Product: UpdateProduct(),
+			DataDir: dir,
+			Running: "v0.300.0",
+			Client:  mirror.Client(),
+			Log:     slog.New(slog.DiscardHandler),
+		},
+		runs: newRunLock(dir),
+	}
+	s.routes = s.newRegistrar()
+	s.routes.RegisterAll(s.updateRoutes())
+	return s
+}
+
+func updateCall(t *testing.T, s *Server, method, path, user, body string) (*httptest.ResponseRecorder, UpdateResponse) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	s.routes.Handler().
+		ServeHTTP(rec, fromNewPeer(steppedUp(t, s, authedRequest(t, s, method, updatePath+path, user, body), user)))
+	var resp UpdateResponse
+	if rec.Code < http.StatusBadRequest {
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode %q: %v", rec.Body.String(), err)
+		}
+	}
+	return rec, resp
+}
+
+// steppedUp carries a fresh password step-up for req's session, as the UI
+// sends after the user re-enters their password (ADR-0036).
+func steppedUp(t *testing.T, s *Server, req *http.Request, user string) *http.Request {
+	t.Helper()
+	grant, _, err := s.stepUps.GrantVerified(req.Context(), session.Claims{
+		Username:  user,
+		SessionID: auth.GetSessionIDFromRequest(req),
+		Kind:      session.KindBrowser,
+	}, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatalf("grant a step-up: %v", err)
+	}
+	req.Header.Set(stepUpHeader, grant)
+	return req
+}
+
+// fromNewPeer gives req a client address no other request in the test used,
+// so the per-address endpoint limiter on check and install never decides it.
+func fromNewPeer(req *http.Request) *http.Request {
+	var b [2]byte
+	_, _ = rand.Read(b[:])
+	req.RemoteAddr = netip.AddrPortFrom(netip.AddrFrom4([4]byte{10, 99, b[0], b[1]}), 40000).String()
+	return req
+}
+
+// Reading is open to every role; every change is admin only and needs the
+// session's CSRF token.
+func TestUpdateRouteGates(t *testing.T) {
+	t.Parallel()
+
+	mirror := newReleaseMirror(t, "v0.301.0", false)
+	s := newUpdateTestServer(t, mirror, update.Settings{Check: true})
+	settings := `{"check":true,"automatic":false}`
+
+	for _, user := range []string{"viewer1", "operator1", "admin"} {
+		if rec, _ := updateCall(t, s, http.MethodGet, "", user, ""); rec.Code != http.StatusOK {
+			t.Errorf("GET by %s: %d, want 200 (%s)", user, rec.Code, rec.Body.String())
+		}
+	}
+	for _, route := range []struct{ method, path, body string }{
+		{http.MethodPut, "/settings", settings},
+		{http.MethodPost, "/check", ""},
+		{http.MethodPost, "/install", ""},
+	} {
+		for _, user := range []string{"viewer1", "operator1"} {
+			if rec, _ := updateCall(
+				t,
+				s,
+				route.method,
+				route.path,
+				user,
+				route.body,
+			); rec.Code != http.StatusForbidden {
+				t.Errorf("%s %s by %s: %d, want 403", route.method, route.path, user, rec.Code)
+			}
+		}
+		noCSRF := authedRequest(t, s, route.method, updatePath+route.path, "admin", route.body)
+		noCSRF.Header.Del("X-Csrf-Token")
+		rec := httptest.NewRecorder()
+		s.routes.Handler().ServeHTTP(rec, fromNewPeer(noCSRF))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s %s by admin without a CSRF token: %d, want 403", route.method, route.path, rec.Code)
+		}
+		unauthenticated := httptest.NewRecorder()
+		s.routes.Handler().ServeHTTP(unauthenticated,
+			fromNewPeer(httptest.NewRequest(route.method, updatePath+route.path, nil)))
+		if unauthenticated.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s unauthenticated: %d, want 401", route.method, route.path, unauthenticated.Code)
+		}
+	}
+	if pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
+		t.Fatalf("a refused request left an install request (%v)", err)
+	}
+
+	// The same chain admits an admin with a token, so the refusals above are
+	// the gates and not a broken fixture.
+	if rec, _ := updateCall(t, s, http.MethodPost, "/check", "admin", ""); rec.Code != http.StatusOK {
+		t.Fatalf("admin check: %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec, _ := updateCall(t, s, http.MethodPost, "/install", "admin", ""); rec.Code != http.StatusAccepted {
+		t.Fatalf("admin install: %d (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestUpdateSettingsRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		body     string
+		wantCode int
+		want     UpdateSettings
+	}{
+		{
+			name: "check only", body: `{"check":true,"automatic":false}`, wantCode: http.StatusOK,
+			want: UpdateSettings{Check: true},
+		},
+		{
+			name: "both on", body: `{"check":true,"automatic":true}`, wantCode: http.StatusOK,
+			want: UpdateSettings{Check: true, Automatic: true},
+		},
+		{name: "both off", body: `{"check":false,"automatic":false}`, wantCode: http.StatusOK},
+		{name: "automatic without checking", body: `{"check":false,"automatic":true}`, wantCode: http.StatusBadRequest},
+		{name: "automatic missing", body: `{"check":true}`, wantCode: http.StatusBadRequest},
+		{
+			name: "source is not settable here", body: `{"check":true,"automatic":false,"source":"/tmp"}`,
+			wantCode: http.StatusBadRequest,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			mirror := newReleaseMirror(t, "v0.301.0", false)
+			s := newUpdateTestServer(t, mirror, update.Settings{})
+			rec, resp := updateCall(t, s, http.MethodPut, "/settings", "admin", tc.body)
+			if rec.Code != tc.wantCode {
+				t.Fatalf("PUT %s: %d, want %d (%s)", tc.body, rec.Code, tc.wantCode, rec.Body.String())
+			}
+			// A refused change leaves both off; the source is never changed here.
+			tc.want.Source = mirror.URL
+			saved, err := update.LoadSettings(s.updates.dir)
+			if err != nil || UpdateSettings(saved) != tc.want {
+				t.Fatalf("saved %+v (%v), want %+v", saved, err, tc.want)
+			}
+			if tc.wantCode == http.StatusOK && resp.Settings != tc.want {
+				t.Fatalf("answered %+v, want %+v", resp.Settings, tc.want)
+			}
+			if _, again := updateCall(t, s, http.MethodGet, "", "viewer1", ""); again.Settings != tc.want {
+				t.Fatalf("read back %+v, want %+v", again.Settings, tc.want)
+			}
+			if mirror.requests.Load() != 0 {
+				t.Fatal("changing a setting called out")
+			}
+		})
+	}
+}
+
+// The daemon's check against a release mirror: it reports a newer release and
+// nothing else, says why when the source cannot be reached, and with checking
+// off makes no request at all.
+func TestUpdateCheck(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name          string
+		latest        string
+		down          bool
+		settings      update.Settings
+		wantCode      int
+		wantAvailable bool
+		wantError     bool
+		wantRequests  int64
+	}{
+		{
+			name: "newer", latest: "v0.301.0", settings: update.Settings{Check: true},
+			wantCode: http.StatusOK, wantAvailable: true, wantRequests: 1,
+		},
+		{
+			name: "same", latest: "v0.300.0", settings: update.Settings{Check: true},
+			wantCode: http.StatusOK, wantRequests: 1,
+		},
+		{
+			name: "older", latest: "v0.299.9", settings: update.Settings{Check: true},
+			wantCode: http.StatusOK, wantRequests: 1,
+		},
+		{
+			name: "source down", down: true, settings: update.Settings{Check: true},
+			wantCode: http.StatusOK, wantError: true, wantRequests: 1,
+		},
+		{name: "checking off", latest: "v0.301.0", wantCode: http.StatusConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			mirror := newReleaseMirror(t, tc.latest, tc.down)
+			s := newUpdateTestServer(t, mirror, tc.settings)
+			rec, resp := updateCall(t, s, http.MethodPost, "/check", "admin", "")
+			if rec.Code != tc.wantCode {
+				t.Fatalf("check: %d, want %d (%s)", rec.Code, tc.wantCode, rec.Body.String())
+			}
+			if got := mirror.requests.Load(); got != tc.wantRequests {
+				t.Fatalf("the check made %d request(s), want %d", got, tc.wantRequests)
+			}
+			if tc.wantCode != http.StatusOK {
+				return
+			}
+			avail := resp.Availability
+			if avail == nil || avail.Available != tc.wantAvailable || (avail.Error != "") != tc.wantError {
+				t.Fatalf("availability = %+v; want available=%v error=%v", avail, tc.wantAvailable, tc.wantError)
+			}
+			if avail.Running != "0.300.0" {
+				t.Fatalf("running = %q", avail.Running)
+			}
+			// A mirror has no release notes page; only GitHub does.
+			if avail.NotesURL != "" {
+				t.Fatalf("notesUrl = %q for a mirror", avail.NotesURL)
+			}
+		})
+	}
+}
+
+// Air-gapped: with both opt-ins off, no part of the daemon reaches the source,
+// whatever is asked of it, and the supervised checker's round makes no call.
+func TestUpdateOffMakesNoRequest(t *testing.T) {
+	t.Parallel()
+
+	mirror := newReleaseMirror(t, "v0.301.0", false)
+	s := newUpdateTestServer(t, mirror, update.Settings{})
+
+	if _, err := s.updates.checker.Check(t.Context()); !errors.Is(err, update.ErrCheckOff) {
+		t.Fatalf("checker round with updates off: %v, want ErrCheckOff", err)
+	}
+	updateCall(t, s, http.MethodGet, "", "admin", "")
+	updateCall(t, s, http.MethodPost, "/check", "admin", "")
+	updateCall(t, s, http.MethodPost, "/install", "admin", "")
+	if n := mirror.requests.Load(); n != 0 {
+		t.Fatalf("updates off, and the daemon made %d request(s)", n)
+	}
+}
+
+func TestUpdateInstall(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		latest   string
+		check    bool
+		checkNow bool
+		wantCode int
+	}{
+		{name: "newer release found", latest: "v0.301.0", check: true, checkNow: true, wantCode: http.StatusAccepted},
+		{name: "checking off", latest: "v0.301.0", wantCode: http.StatusConflict},
+		{name: "nothing checked yet", latest: "v0.301.0", check: true, wantCode: http.StatusConflict},
+		{name: "already current", latest: "v0.300.0", check: true, checkNow: true, wantCode: http.StatusConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			mirror := newReleaseMirror(t, tc.latest, false)
+			s := newUpdateTestServer(t, mirror, update.Settings{Check: tc.check})
+			if tc.checkNow {
+				if rec, _ := updateCall(t, s, http.MethodPost, "/check", "admin", ""); rec.Code != http.StatusOK {
+					t.Fatalf("check: %d", rec.Code)
+				}
+			}
+			rec, resp := updateCall(t, s, http.MethodPost, "/install", "admin", "")
+			if rec.Code != tc.wantCode {
+				t.Fatalf("install: %d, want %d (%s)", rec.Code, tc.wantCode, rec.Body.String())
+			}
+			pending, err := update.PendingRequest(s.updates.dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if wantPending := tc.wantCode == http.StatusAccepted; pending != wantPending ||
+				resp.RequestPending != wantPending {
+				t.Fatalf("request pending on disk %v, answered %v; want %v", pending, resp.RequestPending, wantPending)
+			}
+		})
+	}
+}
+
+// The notice follows the opt-in: a release found before checking was turned
+// off is not shown after it, and the last attempt the verb recorded is.
+func TestUpdateStateFollowsTheOptIn(t *testing.T) {
+	t.Parallel()
+
+	mirror := newReleaseMirror(t, "v0.301.0", false)
+	s := newUpdateTestServer(t, mirror, update.Settings{Check: true})
+	updateCall(t, s, http.MethodPost, "/check", "admin", "")
+	if _, resp := updateCall(t, s, http.MethodGet, "", "viewer1", ""); resp.Availability == nil {
+		t.Fatal("no availability after a check")
+	}
+	updateCall(t, s, http.MethodPut, "/settings", "admin", `{"check":false,"automatic":false}`)
+	_, resp := updateCall(t, s, http.MethodGet, "", "viewer1", "")
+	if resp.Availability != nil {
+		t.Fatalf("availability %+v shown with checking off", resp.Availability)
+	}
+
+	st := update.Status{Outcome: update.OutcomeRolledBack, From: "0.300.0", To: "0.301.0", Error: "health check"}
+	if err := update.SaveStatus(s.updates.dir, st); err != nil {
+		t.Fatal(err)
+	}
+	_, resp = updateCall(t, s, http.MethodGet, "", "viewer1", "")
+	if resp.LastAttempt == nil || resp.LastAttempt.Outcome != "rolled_back" || resp.LastAttempt.To != "0.301.0" {
+		t.Fatalf("lastAttempt = %+v", resp.LastAttempt)
+	}
+}
+
+func TestRunLock(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	l := newRunLock(dir)
+
+	release, err := l.hold(speedtestJobKind)
+	if err != nil {
+		t.Fatalf("hold a speed test: %v", err)
+	}
+	if !l.Active() {
+		t.Fatal("a speed test is running and Active is false")
+	}
+	// The update verb is another process: it cannot take the lock now.
+	if _, err = update.NewRunGuard(dir).Acquire(); !errors.Is(err, update.ErrRunLockHeld) {
+		t.Fatalf("the verb took the lock under a run: %v", err)
+	}
+	release()
+	release()
+	if l.Active() {
+		t.Fatal("Active after the run ended")
+	}
+
+	// A path monitor never ends, so it does not hold the lock.
+	if _, err = l.hold(pathMonitorJobKind); err != nil || l.Active() {
+		t.Fatalf("path-monitor: %v, active %v", err, l.Active())
+	}
+
+	// While an update holds the lock, no run starts.
+	verb, err := update.NewRunGuard(dir).Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer verb()
+	if _, err = l.hold(iperfJobKind); !errors.Is(err, update.ErrRunLockHeld) {
+		t.Fatalf("an iperf run started under an update: %v", err)
+	}
+	if l.Active() {
+		t.Fatal("a refused run counts as active")
+	}
+}
+
+// A run the job runner refuses because an update holds the lock is a 409
+// naming the update.
+func TestJobRefusedDuringAnUpdate(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	srv, runner := newJobsTestServer(t, jobs.Config{Hold: newRunLock(dir).hold})
+	srv.registerJobKinds()
+	verb, err := update.NewRunGuard(dir).Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer verb()
+
+	_, err = runner.Submit(speedtestJobKind, nil)
+	if !errors.Is(err, update.ErrRunLockHeld) {
+		t.Fatalf("Submit under an update: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	writeJobError(rec, httptest.NewRequest(http.MethodPost, jobsPath, nil), err)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status %d, want 409 (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+// Every job kind the daemon registers is classified for the run lock, so a new
+// kind cannot quietly run unprotected.
+func TestEveryJobKindIsClassifiedForTheRunLock(t *testing.T) {
+	t.Parallel()
+
+	srv, runner := newJobsTestServer(t, jobs.Config{})
+	srv.registerJobKinds()
+	kinds := runner.Kinds()
+	if len(kinds) == 0 {
+		t.Fatal("no job kinds registered")
+	}
+	for _, kind := range kinds {
+		if runKind(kind) == runUnclassified {
+			t.Errorf("job kind %q is not classified in runKind", kind)
+		}
+	}
+}
+
+func TestUpdateDir(t *testing.T) {
+	t.Parallel()
+
+	work := t.TempDir()
+	elsewhere := filepath.Join(t.TempDir(), "seed")
+	for _, tc := range []struct{ dbPath, want string }{
+		{"", filepath.Join(work, "data")},
+		{filepath.FromSlash("data/seed.db"), filepath.Join(work, "data")},
+		{filepath.Join(elsewhere, "seed.db"), elsewhere},
+	} {
+		if got := UpdateDir(tc.dbPath, work); got != tc.want {
+			t.Errorf("UpdateDir(%q) = %q, want %q", tc.dbPath, got, tc.want)
+		}
+	}
+}
+
+// The daemon creates the lock file itself, so the root updater never owns it.
+func TestRunLockClaimCreatesTheFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	newRunLock(dir).claim()
+	if _, err := os.Stat(filepath.Join(dir, update.RunLockName)); err != nil {
+		t.Fatalf("claim left no lock file: %v", err)
+	}
+}
+
+// Installing replaces Seed's binary, a host action: a session alone is not
+// enough without a fresh password step-up (ADR-0036).
+func TestUpdateInstallNeedsAStepUp(t *testing.T) {
+	t.Parallel()
+
+	mirror := newReleaseMirror(t, "v0.301.0", false)
+	s := newUpdateTestServer(t, mirror, update.Settings{Check: true})
+	updateCall(t, s, http.MethodPost, "/check", "admin", "")
+
+	rec := httptest.NewRecorder()
+	s.routes.Handler().ServeHTTP(rec,
+		fromNewPeer(authedRequest(t, s, http.MethodPost, updatePath+"/install", "admin", "")))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("install without a step-up: %d, want 403 (%s)", rec.Code, rec.Body.String())
+	}
+	if pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
+		t.Fatalf("a refused install left a request (%v)", err)
+	}
+}
+
+func TestUpdateModeNamesTheWholeSetting(t *testing.T) {
+	tests := []struct {
+		settings update.Settings
+		want     string
+	}{
+		{update.Settings{}, "off"},
+		{update.Settings{Check: true}, "check"},
+		{update.Settings{Check: true, Automatic: true}, "automatic"},
+	}
+	for _, tt := range tests {
+		if got := updateMode(tt.settings); got != tt.want {
+			t.Errorf("updateMode(%+v) = %q, want %q", tt.settings, got, tt.want)
+		}
+	}
+}

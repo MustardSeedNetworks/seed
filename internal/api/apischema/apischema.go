@@ -251,6 +251,8 @@ func Targets() []Target {
 		{&api.MerakiDevicesResponse{}, "meraki-devices-response.schema.json"},
 		{&api.PaloAltoDevicesResponse{}, "paloalto-devices-response.schema.json"},
 		{&api.IPAMScopeRequest{}, "ipam-scope-request.schema.json"},
+		{&api.UpdateResponse{}, "update-response.schema.json"},
+		{&api.UpdateSettingsRequest{}, "update-settings-request.schema.json"},
 
 		// Profile envelope DTOs. The backend treats the per-profile Config as an
 		// opaque JSON blob (json.RawMessage) — it only ever inspects the

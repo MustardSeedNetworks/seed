@@ -1,0 +1,173 @@
+# 0037 — In-place update: opt-in, a root-owned trigger, and a run lock
+
+Status: Accepted
+Date: 2026-12-14
+
+## Context
+
+Plan row S-U1 (owner decision 2026-12-14; `LICENSE_STRATEGY.md` §1.2) lets an
+operator keep Seed current without downloading and installing each release by
+hand. The contract is the fleet's: Seed does not call out unless an operator
+turns it on, and an air-gapped install never tries to.
+
+Seed deleted its own `internal/update` in #2354. The mechanism now lives once
+in foundation `pkg/update` (foundation ADR 0009), which stem adopted first
+(STM-21). That package covers:
+
+- release discovery and verification (signature and SLSA provenance);
+- install-method detection (`.deb`, `.rpm`, macOS `.pkg`, the Windows service);
+- the stop, state copy, apply, start and health sequence, with rollback;
+- the settings, request and status files;
+- the run lock.
+
+Seed owns the policy around it:
+
+- where the files live;
+- what counts as a run;
+- who may ask for an install;
+- how the root-owned installer is started.
+
+## Decision
+
+### 1. Off by default, one settings file
+
+`update.json` holds `check`, `automatic` and `source`. It sits in the
+directory that holds the database (`filepath.Dir` of the resolved
+`database.path`):
+
+| Platform | Directory |
+| --- | --- |
+| `.deb`, `.rpm` | `/var/lib/seed/data` |
+| macOS `.pkg` | `/usr/local/seed/data` |
+| Windows | `%ProgramData%\Seed\data` |
+
+The state copy that rollback restores covers that directory.
+
+`automatic` requires `check`, and every writer enforces this: the settings
+endpoint answers 400, the verb refuses, and the installers turn both on
+together. Foundation's checker calls out when either is set, so allowing
+`automatic` alone would contact the network while the UI shows "Check for
+updates" off.
+
+With both off:
+
+- the daemon's checker returns before any request;
+- `POST /update/check` and `POST /update/install` answer 409;
+- `seed update --scheduled` exits before it resolves a source.
+
+Tests cover each of these.
+
+### 2. Install-time choice, never a prompt on an unattended install
+
+| Package | Choice |
+| --- | --- |
+| `.deb` | debconf question `seed/automatic-updates`, priority high, default false. Noninteractive takes the default; preseeding works. |
+| `.rpm` | No question. Postinstall prints the command. |
+| macOS `.pkg` | Optional "Install updates automatically" choice, unselected. It is a payload-free component. |
+| Windows | `install.ps1 -AutomaticUpdates`, a switch. |
+
+Every one of them writes only when `update.json` is absent, so a reinstall
+never overrides a choice made in Settings.
+
+### 3. The daemon asks; a root-owned trigger installs
+
+The daemon runs unprivileged and cannot replace the package. An admin's
+Install writes `update-request.json` (foundation `SaveRequest`). The request
+names no version: the root-owned verb installs only a newer release that
+verifies. The trigger depends on the platform:
+
+| Platform | Trigger |
+| --- | --- |
+| systemd | `seed-update.path` (`PathChanged=`) starts `seed-update.service` (`Type=oneshot`, `seed update --scheduled`, `DEBIAN_FRONTEND=noninteractive`). `seed-update.timer` runs it daily at 03:00 with up to an hour of random delay, `Persistent=true`. |
+| launchd | `com.seed.update`, with `WatchPaths` on the request file plus `StartCalendarInterval` 03:00. |
+| Windows | Scheduled task `Seed Update`, run as SYSTEM daily at 03:00. It has no file trigger, so an Install waits for the next run (#4173). |
+
+`PathChanged=` rather than `PathExists=`: when `update.json` cannot be read,
+foundation's `Due` errors before it takes the request. With `PathExists=` the
+leftover file would retrigger the unit in a loop.
+
+Package scripts never start, stop or boot out the update job. When an update
+installs the package, those scripts run inside that job. For the same reason
+the macOS preinstall matches the daemon's exact command line
+(`pkill -xf /usr/local/seed/seed`). A substring match would also kill
+`seed update`.
+
+### 4. What counts as a run
+
+A run is a job submitted to the job runner (ADR-0005) whose kind is one of
+the following:
+
+- **Measurements:** `speedtest`, `iperf`, `qos-send`, `qos-listen`,
+  `qos-single-host`, `multicast-listen`, `multicast-observe`, `path-mtu`,
+  `path-multipath`, `autotest`. A restart mid-run corrupts the result, or
+  mixes two builds into one result.
+- **Captures and scans:** `packet-capture`, `engine-scan`, `device-scan`,
+  `vuln-scan`, `wifi-discovery-scan`, `bluetooth-scan`.
+- **Device changes:** `device-config-push-apply`, `device-image-stage`,
+  `device-image-reload`. These must not stop between steps.
+
+The daemon takes the run lock (`update.NewRunGuard(dataDir)`) through
+`jobs.Config.Hold` when the first run starts, and releases it when the last
+one ends. While an update holds the lock, submitting one of these kinds
+answers 409. While a run holds it, the verb refuses. A scheduled attempt
+records `run_active` and waits for the next day. An attempt that an Install
+triggered records the same outcome, which the notice shows.
+
+These kinds are not runs:
+
+- `path-monitor` runs until it is cancelled. Holding the lock would block
+  every update while one is open; an update ends it, as a restart does.
+- `device-config-backup`, `device-config-push-plan` and `wmi-inventory` only
+  read, fail cleanly and are run again.
+- Synchronous requests (cable test, a single ping or DNS lookup), the iperf
+  server and TFTP sessions are not jobs. A restart ends them like any other
+  restart.
+
+A test fails when a registered job kind is missing from this list.
+
+If the lock file cannot be opened (for example, the data directory is
+unwritable), the daemon logs `update.run_lock_unavailable` and lets the run
+start. The lock exists to protect runs from updates, not to stop the
+appliance from measuring.
+
+### 5. Health
+
+An update is healthy when `/__version` on the daemon's own port reports the
+target version and a non-empty `uiBuildHash`. Anything else rolls back.
+
+### 6. API
+
+The shape is shared with NIAC:
+
+| Route | Access | Behavior |
+| --- | --- | --- |
+| `GET /api/v1/update` | Any authenticated user | Returns settings, availability (only while checking is on), the last attempt from `update-status.json`, `requestPending` and `runActive`. |
+| `PUT /api/v1/update/settings` | Admin, CSRF | |
+| `POST /api/v1/update/check` | Admin, CSRF, endpoint rate limit | 409 when checking is off. |
+| `POST /api/v1/update/install` | Admin, CSRF, endpoint rate limit | 409 unless a newer release was found. 202 once the request is written. |
+
+The daemon logs `update.settings_changed`, `update.requested` and
+`update.skipped`. Foundation logs the rest.
+
+## Consequences
+
+- The state copy covers the data directory only. The configuration and
+  keyring in `/etc/seed`, and a `database.path` outside the data directory,
+  are not rolled back with the binary. A release that migrates them must stay
+  readable by the previous release.
+- Stored results do not record the Seed version that produced them. Jobs,
+  autotest and speed test rows carry no build version, so a result taken just
+  before an update cannot be told apart from one taken after it. This decision
+  does not add that column.
+- macOS: the CLI's root layout defaults to `/var/lib/seed`, but the daemon
+  works in `/usr/local/seed` (#4175). The update job and the installer
+  scripts pass `--workdir /usr/local/seed`.
+- macOS: once loaded, the update job is not reloaded by later packages, so a
+  change to `com.seed.update.plist` takes effect only after a reboot or a
+  manual `launchctl bootout` and `bootstrap`.
+- Windows: an in-place update replaces only `seed.exe`. The scheduled task,
+  firewall rule and ACL that `install.ps1` set stay at the first-installed
+  version (#4174).
+- Installs from the tarball or `seed install` have no update trigger. The
+  verb refuses them (`ErrUnsupportedInstall`) except on macOS, where the
+  binary path matches the `.pkg`.

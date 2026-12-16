@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/update-settings-request.schema.json",
+  "$ref": "#/$defs/UpdateSettingsRequest",
+  "$defs": {
+    "UpdateSettingsRequest": {
+      "properties": {
+        "check": {
+          "type": "boolean"
+        },
+        "automatic": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "check",
+        "automatic"
+      ]
+    }
+  },
+  "title": "UpdateSettingsRequest",
+  "description": "UpdateSettingsRequest — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}

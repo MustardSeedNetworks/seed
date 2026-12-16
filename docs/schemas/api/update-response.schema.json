@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/update-response.schema.json",
+  "$ref": "#/$defs/UpdateResponse",
+  "$defs": {
+    "UpdateAttempt": {
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "installed",
+            "up_to_date",
+            "rolled_back",
+            "failed",
+            "run_active"
+          ]
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "at",
+        "outcome",
+        "from"
+      ]
+    },
+    "UpdateAvailability": {
+      "properties": {
+        "checkedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "running": {
+          "type": "string"
+        },
+        "latest": {
+          "type": "string"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "notesUrl": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "checkedAt",
+        "running",
+        "available"
+      ]
+    },
+    "UpdateResponse": {
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/UpdateSettings"
+        },
+        "availability": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/UpdateAvailability"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastAttempt": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/UpdateAttempt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requestPending": {
+          "type": "boolean"
+        },
+        "runActive": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "settings",
+        "availability",
+        "lastAttempt",
+        "requestPending",
+        "runActive"
+      ]
+    },
+    "UpdateSettings": {
+      "properties": {
+        "check": {
+          "type": "boolean"
+        },
+        "automatic": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "check",
+        "automatic",
+        "source"
+      ]
+    }
+  },
+  "title": "UpdateResponse",
+  "description": "UpdateResponse — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}

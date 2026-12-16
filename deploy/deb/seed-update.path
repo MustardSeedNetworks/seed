@@ -1,0 +1,14 @@
+[Unit]
+Description=Seed - install an update when an administrator asks
+Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/DISTRIBUTION.md#5-updating
+
+# The web UI's Install button writes update-request.json into the directory
+# that holds the database; seed-update.service takes it. The service account
+# can only ask: the request names no version, and the root-owned service
+# installs only a newer release that verifies.
+[Path]
+PathChanged=/var/lib/seed/data/update-request.json
+Unit=seed-update.service
+
+[Install]
+WantedBy=paths.target

@@ -80,9 +80,10 @@ product checks the password with its own store and counter (foundation#414).
 
 **Guarded:** `POST /api/v1/network/mtu`, DHCP renew, VLAN interface create and
 delete, IP settings, Wi-Fi connect, and restarting Seed
-(`POST /api/v1/service/restart`, admin only, D-SEED-126), and approving a host
-interface (`POST /api/v1/interfaces/approvals`, admin only, D-SEED-128, below).
-Each later host action joins this list when it lands. Link settings stay unguarded: they
+(`POST /api/v1/service/restart`, admin only, D-SEED-126), installing an
+update (`POST /api/v1/update/install`, admin only, ADR-0037), and approving a
+host interface (`POST /api/v1/interfaces/approvals`, admin only, D-SEED-128,
+below). Each later host action joins this list when it lands. Link settings stay unguarded: they
 change Seed's configuration, not the host. Downloading the certificate needs no
 step-up: it is the public certificate, installed by the browser's own computer.
 

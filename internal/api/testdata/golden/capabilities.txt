@@ -2429,6 +2429,49 @@ body:
   {
     "auth": true,
     "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/update",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "PUT"
+    ],
+    "path": "/api/v1/update/settings",
+    "rateLimited": false,
+    "scope": "admin"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/update/check",
+    "rateLimited": true,
+    "scope": "admin"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/update/install",
+    "rateLimited": true,
+    "scope": "admin"
+  },
+  {
+    "auth": true,
+    "csrf": false,
     "feature": "live_telemetry",
     "maxBodyBytes": 262144,
     "methods": [
