@@ -267,3 +267,30 @@ func TestSetupCodeClaimsOnce(t *testing.T) {
 		t.Fatalf("statuses = %v, want exactly one 200", got)
 	}
 }
+
+// A pending install that cannot write its setup code answers setup/status with
+// the fleet's 503, naming the log and the headless claim, rather than a status
+// with no step to follow. Without a manager at all the answer is the same.
+func TestSetupStatusCodeUnwritable(t *testing.T) {
+	for name, prepare := range map[string]func(*testing.T, *api.Server){
+		"write fails":  api.BreakSetupCodes,
+		"no directory": func(*testing.T, *api.Server) {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := newSetupPendingServer(t)
+			prepare(t, server)
+
+			w := httptest.NewRecorder()
+			server.HandleSetupStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/setup/status", http.NoBody))
+
+			if w.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want 503 (body %s)", w.Code, w.Body.String())
+			}
+			for _, want := range []string{`"code":"unavailable"`, "`seed setup --generate-password`"} {
+				if !strings.Contains(w.Body.String(), want) {
+					t.Fatalf("body = %s, want %s", w.Body.String(), want)
+				}
+			}
+		})
+	}
+}

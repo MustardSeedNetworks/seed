@@ -8,6 +8,7 @@
  * Extracted from App.tsx to reduce component complexity (#889).
  */
 
+import type { ApiError } from '@mustardseednetworks/auth-ui/errors';
 import type { SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
 import { useEffect, useState } from 'react';
 import { checkSetupStatus } from '../components/setup/setupApi';
@@ -18,6 +19,8 @@ interface UseSetupStateReturn {
   needsSetup: boolean | null;
   /** The status served while setup is pending */
   setupStatus: SetupStatus | undefined;
+  /** Why pending setup cannot be offered (setup/status answered 503) */
+  setupUnavailable: ApiError | undefined;
   /** Mark setup as complete (clears setup state) */
   completeSetup: () => void;
 }
@@ -31,14 +34,20 @@ interface UseSetupStateReturn {
 export function useSetupState(): UseSetupStateReturn {
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
   const [setupStatus, setSetupStatus] = useState<SetupStatus | undefined>(undefined);
+  const [setupUnavailable, setSetupUnavailable] = useState<ApiError | undefined>(undefined);
 
   // Check if setup is needed on mount
   useEffect(() => {
     checkSetupStatus()
-      .then((status) => {
-        setNeedsSetup(status.needsSetup);
-        if (status.needsSetup) {
-          setSetupStatus(status);
+      .then((check) => {
+        if ('unavailable' in check) {
+          setNeedsSetup(true);
+          setSetupUnavailable(check.unavailable);
+          return;
+        }
+        setNeedsSetup(check.status.needsSetup);
+        if (check.status.needsSetup) {
+          setSetupStatus(check.status);
         }
       })
       .catch((err: unknown) => {
@@ -53,7 +62,7 @@ export function useSetupState(): UseSetupStateReturn {
     setSetupStatus(undefined);
   };
 
-  return { needsSetup, setupStatus, completeSetup };
+  return { needsSetup, setupStatus, setupUnavailable, completeSetup };
 }
 
 export default useSetupState;

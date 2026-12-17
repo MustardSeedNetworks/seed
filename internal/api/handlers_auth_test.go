@@ -360,6 +360,7 @@ func TestHandleSetupStatus(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := buildSetupStatusConfig(tt)
 			server := api.NewTestServerWithConfig(cfg)
+			api.UseSetupCodes(t, server)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v1/setup/status", http.NoBody)
 			w := httptest.NewRecorder()

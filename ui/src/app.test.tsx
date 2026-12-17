@@ -386,6 +386,33 @@ describe('App', () => {
       expect(screen.getByRole('button', { name: /login/i })).toBeInTheDocument();
     });
 
+    it("shows the daemon's reason, not the login form, when setup cannot be offered", async () => {
+      mockFetch.mockImplementation((url: string) => {
+        if (url.includes('/api/v1/setup/status')) {
+          return Promise.resolve(
+            Response.json(
+              {
+                code: 'unavailable',
+                message:
+                  'Setup is unavailable: the service could not write the one-time setup code.',
+                hint: 'The service log names why. Run `seed setup --generate-password`.',
+                requestId: 'REQ-503',
+              },
+              { status: 503 },
+            ),
+          );
+        }
+        return Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({}) });
+      });
+
+      renderWithProviders(<App />);
+
+      const shown = await screen.findByTestId('setup-unavailable');
+      expect(shown).toHaveTextContent('could not write the one-time setup code');
+      expect(shown).toHaveTextContent('seed setup --generate-password');
+      expect(screen.queryByTestId('login-submit')).not.toBeInTheDocument();
+    });
+
     it('shows no default-credentials hint', async () => {
       // The mandatory first-run setup (Argon2id, zxcvbn, HIBP) makes
       // admin/seed impossible on any install, so printing it under the form

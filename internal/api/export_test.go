@@ -540,6 +540,21 @@ func UseSetupCodes(t *testing.T, s *Server) {
 	s.setupCodes = codes
 }
 
+// BreakSetupCodes gives s a setup-code manager whose directory is gone, so
+// the next code it issues cannot be written.
+func BreakSetupCodes(t *testing.T, s *Server) {
+	t.Helper()
+	dir := t.TempDir()
+	codes, err := newSetupCodes(dir)
+	if err != nil {
+		t.Fatalf("setup codes: %v", err)
+	}
+	if err = os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	s.setupCodes = codes
+}
+
 // IssueSetupToken issues s's setup code into a test directory and returns it
 // as the operator reads it from the file.
 func IssueSetupToken(t *testing.T, s *Server) string {

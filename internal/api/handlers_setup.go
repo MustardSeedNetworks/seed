@@ -35,17 +35,19 @@ func (s *Server) setupRequired() bool {
 // handleSetupStatus serves setupcode.Status: while setup is pending it makes
 // sure a setup code is outstanding, so an expired code is replaced by asking
 // again rather than by a restart, and says how to read it on the host. Once
-// claimed it is only {"needsSetup":false}.
+// claimed it is only {"needsSetup":false}. A code that cannot be written is
+// setupcode.Unavailable: a status with no step would leave the operator
+// nothing to do.
 func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	resp := setupcode.Status{NeedsSetup: s.setupRequired()}
 	if resp.NeedsSetup {
-		s.ensureSetupCode()
-		if s.setupCodes != nil {
-			if issued, live := s.setupCodes.Outstanding(); live {
-				resp = setupcode.PendingStatus(issued)
-			}
+		issued, err := s.setupCode()
+		if err != nil {
+			writeErr(w, r, setupcode.Unavailable("seed", err))
+			return
 		}
+		resp = setupcode.PendingStatus(issued)
 	}
 	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
@@ -90,11 +92,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.setupCodes == nil {
-		writeErr(w, r, apierr.New(
-			apierr.Unavailable,
-			"Setup is unavailable: the service could not write the one-time setup code.",
-			"The service log from startup names why. Fix it and restart the service, or claim the install from a shell with `seed setup --generate-password`.",
-		))
+		writeErr(w, r, setupcode.Unavailable("seed", errNoSetupCodes))
 		return
 	}
 
