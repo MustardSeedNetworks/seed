@@ -411,12 +411,7 @@ func (s *Server) applyActive(
 			"Ask another administrator to deactivate it.").WithField("isActive"))
 		return false
 	}
-	var err error
-	if active {
-		err = s.identityUsers.Reactivate(r.Context(), target)
-	} else {
-		err = s.identityUsers.Deactivate(r.Context(), target)
-	}
+	err := s.identityUsers.SetActive(r.Context(), target, active)
 	if err == nil {
 		return true
 	}

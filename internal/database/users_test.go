@@ -365,35 +365,41 @@ func TestRestoreBootstrapAdmin(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = db.Close() })
-			ctx := t.Context()
 			for name, role := range tt.existing {
-				if _, err = db.CreateUser(ctx, name, "$argon2id$stored", role); err != nil {
+				if _, err = db.CreateUser(t.Context(), name, "$argon2id$stored", role); err != nil {
 					t.Fatal(err)
 				}
 			}
 
-			created, err := db.RestoreBootstrapAdmin(ctx, "admin", configHash)
+			created, err := db.RestoreBootstrapAdmin(t.Context(), "admin", configHash)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if created != tt.wantCreated {
 				t.Errorf("created = %v, want %v", created, tt.wantCreated)
 			}
-			u, err := db.GetUser(ctx, "admin")
-			if tt.wantRole == "" {
-				if !errors.Is(err, users.ErrUserNotFound) {
-					t.Fatalf("admin came back: %+v, err %v", u, err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if u.Role != tt.wantRole || u.PasswordHash != tt.wantHash || !u.IsActive {
-				t.Errorf("admin = role %q hash %q active %v, want role %q hash %q active",
-					u.Role, u.PasswordHash, u.IsActive, tt.wantRole, tt.wantHash)
-			}
+			assertBootstrapAdmin(t, db, tt.wantRole, tt.wantHash)
 		})
+	}
+}
+
+// assertBootstrapAdmin checks the "admin" row after a restore: absent when
+// wantRole is empty, otherwise an active account with that role and hash.
+func assertBootstrapAdmin(t *testing.T, db *database.DB, wantRole, wantHash string) {
+	t.Helper()
+	u, err := db.GetUser(t.Context(), "admin")
+	if wantRole == "" {
+		if !errors.Is(err, users.ErrUserNotFound) {
+			t.Fatalf("admin came back: %+v, err %v", u, err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Role != wantRole || u.PasswordHash != wantHash || !u.IsActive {
+		t.Errorf("admin = role %q hash %q active %v, want role %q hash %q active",
+			u.Role, u.PasswordHash, u.IsActive, wantRole, wantHash)
 	}
 }
 

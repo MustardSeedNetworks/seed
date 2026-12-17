@@ -114,12 +114,11 @@ func (a dbUsersAdapter) UpdateRole(ctx context.Context, username, role string) e
 	return a.db().UpdateUserRole(ctx, username, role)
 }
 
-func (a dbUsersAdapter) Deactivate(ctx context.Context, username string) error {
+func (a dbUsersAdapter) SetActive(ctx context.Context, username string, active bool) error {
+	if active {
+		return a.db().ReactivateUser(ctx, username)
+	}
 	return a.db().DeactivateUser(ctx, username)
-}
-
-func (a dbUsersAdapter) Reactivate(ctx context.Context, username string) error {
-	return a.db().ReactivateUser(ctx, username)
 }
 
 func (a dbUsersAdapter) Delete(ctx context.Context, username string) error {

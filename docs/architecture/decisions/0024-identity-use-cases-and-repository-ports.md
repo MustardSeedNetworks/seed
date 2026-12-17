@@ -45,7 +45,7 @@ transport in `internal/api` (ADR-0020 shape). Repository ports replace every raw
 ### Packages
 
 - **`internal/identity/users`** — `users.Service` over a `Repository` port
-  (`List` / `Create` / `Get` / `UpdatePassword` / `UpdateRole` / `Deactivate` /
+  (`List` / `Create` / `Get` / `UpdatePassword` / `UpdateRole` / `SetActive` /
   `Delete`). Drives the `/users` CRUD handlers. Thin CRUD stays thin: the port
   returns the existing `*database.User` rather than a new domain type — ADR-0020
   does not mandate a DTO rewrite, and inventing one here is churn without a

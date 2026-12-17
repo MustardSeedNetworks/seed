@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
 
 // Setting isActive true on a deactivated account reactivates it, for an
@@ -36,25 +38,8 @@ func TestUserReactivation(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s, mgr, db := usersTestSetup(t)
-			if r := mgr.StartTrial(); !r.Success {
-				t.Fatalf("StartTrial: %s", r.Message)
-			}
-			ctx := t.Context()
-			for name, role := range map[string]string{"operator1": roles.Operator, "viewer1": roles.Viewer} {
-				if _, err := db.CreateUser(ctx, name, "$2a$10$x", role); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.deactivate {
-				if _, err := db.RecordLoginFailure(ctx, tc.target, 1, time.Hour); err != nil {
-					t.Fatal(err)
-				}
-				if err := db.DeactivateUser(ctx, tc.target); err != nil {
-					t.Fatal(err)
-				}
-			}
-			before, _ := db.GetUser(ctx, tc.target)
+			s, db := reactivationServer(t, tc.target, tc.deactivate)
+			before, _ := db.GetUser(t.Context(), tc.target)
 
 			body, _ := json.Marshal(map[string]bool{"isActive": true})
 			w := httptest.NewRecorder()
@@ -66,31 +51,62 @@ func TestUserReactivation(t *testing.T) {
 			if before == nil {
 				return
 			}
-			after, err := db.GetUser(ctx, tc.target)
+			after, err := db.GetUser(t.Context(), tc.target)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if after.IsActive != tc.wantActive {
 				t.Errorf("active = %v, want %v", after.IsActive, tc.wantActive)
 			}
-			if tc.wantCode != http.StatusOK {
-				return
-			}
-			var resp UserResponse
-			if err = json.Unmarshal(w.Body.Bytes(), &resp); err != nil || !resp.IsActive {
-				t.Errorf("response isActive = %v (err %v), want true", resp.IsActive, err)
-			}
-			// Sessions ended at deactivation stay ended, and the lockout a
-			// deactivated account built up does not greet it on return.
-			if after.TokenVersion != before.TokenVersion {
-				t.Errorf("token version %d -> %d; reactivation must not revive or reissue sessions",
-					before.TokenVersion, after.TokenVersion)
-			}
-			if after.FailedAttempts != 0 || after.LockedUntil != nil {
-				t.Errorf("lockout survived reactivation: attempts %d, locked until %v",
-					after.FailedAttempts, after.LockedUntil)
+			if tc.wantCode == http.StatusOK {
+				assertReactivated(t, w, before, after)
 			}
 		})
+	}
+}
+
+// reactivationServer is usersTestSetup with an operator and a viewer, target
+// locked out and then deactivated when deactivate is set.
+func reactivationServer(t *testing.T, target string, deactivate bool) (*Server, *database.DB) {
+	t.Helper()
+	s, mgr, db := usersTestSetup(t)
+	if r := mgr.StartTrial(); !r.Success {
+		t.Fatalf("StartTrial: %s", r.Message)
+	}
+	ctx := t.Context()
+	for name, role := range map[string]string{"operator1": roles.Operator, "viewer1": roles.Viewer} {
+		if _, err := db.CreateUser(ctx, name, "$2a$10$x", role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !deactivate {
+		return s, db
+	}
+	if _, err := db.RecordLoginFailure(ctx, target, 1, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DeactivateUser(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	return s, db
+}
+
+// assertReactivated checks an accepted reactivation: the response says
+// active, sessions ended at deactivation stay ended, and the lockout the
+// account built up does not greet it on return.
+func assertReactivated(t *testing.T, w *httptest.ResponseRecorder, before, after *users.User) {
+	t.Helper()
+	var resp UserResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || !resp.IsActive {
+		t.Errorf("response isActive = %v (err %v), want true", resp.IsActive, err)
+	}
+	if after.TokenVersion != before.TokenVersion {
+		t.Errorf("token version %d -> %d; reactivation must not revive or reissue sessions",
+			before.TokenVersion, after.TokenVersion)
+	}
+	if after.FailedAttempts != 0 || after.LockedUntil != nil {
+		t.Errorf("lockout survived reactivation: attempts %d, locked until %v",
+			after.FailedAttempts, after.LockedUntil)
 	}
 }
 
@@ -100,7 +116,7 @@ func TestReactivatedUserCanSignIn(t *testing.T) {
 	if err := db.DeactivateUser(t.Context(), "oper"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.identityUsers.Reactivate(t.Context(), "oper"); err != nil {
+	if err := s.identityUsers.SetActive(t.Context(), "oper", true); err != nil {
 		t.Fatal(err)
 	}
 

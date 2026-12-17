@@ -105,8 +105,8 @@ type Repository interface {
 	Get(ctx context.Context, username string) (*User, error)
 	UpdatePassword(ctx context.Context, username, hash string) error
 	UpdateRole(ctx context.Context, username, role string) error
-	Deactivate(ctx context.Context, username string) error
-	Reactivate(ctx context.Context, username string) error
+	// SetActive deactivates (false) or reactivates (true) the user.
+	SetActive(ctx context.Context, username string, active bool) error
 	Delete(ctx context.Context, username string) error
 	// GetDashboard returns the user's saved widget ids and whether they have
 	// ever saved a layout.
@@ -168,23 +168,15 @@ func (s *Service) UpdateRole(ctx context.Context, username, role string) error {
 	return s.repo.UpdateRole(ctx, username, role)
 }
 
-// Deactivate marks the user inactive. Returns ErrUnavailable when the store is
-// not wired; ErrUserNotFound passes through verbatim.
-func (s *Service) Deactivate(ctx context.Context, username string) error {
+// SetActive deactivates the user (false), ending their sessions, or
+// reactivates them (true); a user already in that state is left as it is.
+// Returns ErrUnavailable when the store is not wired; ErrUserNotFound passes
+// through verbatim.
+func (s *Service) SetActive(ctx context.Context, username string, active bool) error {
 	if !s.repo.Available() {
 		return ErrUnavailable
 	}
-	return s.repo.Deactivate(ctx, username)
-}
-
-// Reactivate marks an inactive user active again; an active user is left as
-// it is. Returns ErrUnavailable when the store is not wired; ErrUserNotFound
-// passes through verbatim.
-func (s *Service) Reactivate(ctx context.Context, username string) error {
-	if !s.repo.Available() {
-		return ErrUnavailable
-	}
-	return s.repo.Reactivate(ctx, username)
+	return s.repo.SetActive(ctx, username, active)
 }
 
 // Delete removes the user. Returns ErrUnavailable when the store is not wired;
