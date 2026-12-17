@@ -19,6 +19,10 @@ import { signInAndPersist } from './helpers/sign-in';
  * the sign-in left them, so a test cannot leak a role or a route into the next.
  *
  * Specs that override storageState (an unauthenticated context) are left alone.
+ * A spec that names the suite session itself, test.use({ storageState:
+ * AUTH_STORAGE_STATE }), replaces the storageState fixture below with that
+ * value, so its context opens on the global-setup login, which a restart of the
+ * daemon ends; the context fixture swaps the worker's session cookies in.
  */
 const SIGNED_IN = resolve(AUTH_STORAGE_STATE);
 
@@ -83,8 +87,13 @@ export const test = base.extend<object, { workerSession: string }>({
     { context, storageState, workerSession, browser, baseURL, ignoreHTTPSErrors, extraHTTPHeaders },
     use,
   ) => {
+    const named = isSuiteSession(storageState);
+    if (named) {
+      const worker = JSON.parse(await readFile(workerSession, 'utf8')) as StoredState;
+      await context.addCookies(worker.cookies.filter((c) => SESSION_COOKIES.has(c.name)));
+    }
     await use(context);
-    if (storageState !== workerSession) {
+    if (storageState !== workerSession && !named) {
       return;
     }
     // Carry the session forward, or sign in again when the test ended it.
