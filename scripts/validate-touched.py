@@ -118,7 +118,11 @@ GATES: tuple[Gate, ...] = (
         (_sh("check-openapi-drift.sh"),),
         ("internal/*.go", "cmd/seed-openapi/*", "docs/openapi*.yaml"),
     ),
-    Gate("output-escaping", (_sh("check-output-escaping.sh"),), ("internal/api/*", "ui/src/*")),
+    Gate(
+        "output-escaping",
+        (_shared("output-escaping"),),
+        ("*.go", "ui/src/*", "scripts/output-escaping-allowlist.txt", ".github/workflows/ci.yml"),
+    ),
     Gate(
         "package-reachability",
         (_shared("package-reachability"),),
