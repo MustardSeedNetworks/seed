@@ -1,7 +1,8 @@
-import { type APIRequestContext, expect, test } from '@playwright/test';
+import { type APIRequestContext, expect } from '@playwright/test';
 import type { PathResponse } from '../src/types/generated/path-response';
 import type { SubnetDecisionRequest } from '../src/types/generated/subnet-decision-request';
 import type { SubnetResponse as Subnet } from '../src/types/generated/subnet-response';
+import { test } from './fixtures';
 
 /**
  * Site networks behind the edge router are found from the learned summary

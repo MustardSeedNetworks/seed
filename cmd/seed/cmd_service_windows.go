@@ -59,7 +59,7 @@ type seedProgram struct {
 // Start is called when the Windows Service Manager starts the service.
 func (p *seedProgram) Start(_ service.Service) error {
 	// ModeSystem, not ModeAuto: os.Getuid is -1 on Windows, so auto-detection
-	// said "user" and put the config and JWT secret under the profile of the
+	// said "user" and put the config and keys under the profile of the
 	// account the service runs as.
 	system := paths.Resolve(paths.ModeSystem)
 	sp, err := prepareServiceDirs(system, securedir.Options{})

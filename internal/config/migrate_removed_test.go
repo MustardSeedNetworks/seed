@@ -122,6 +122,12 @@ func TestRemovedKeysAreStripped(t *testing.T) {
 			}}},
 		},
 		{
+			name: "auth.jwt_secret, now a key generated at every start",
+			document: map[string]any{"auth": map[string]any{
+				"default_username": "admin", "jwt_secret": "a-secret-an-older-release-persisted",
+			}},
+		},
+		{
 			name:     "server.https when it is already satisfied",
 			document: map[string]any{"server": map[string]any{"https": true}},
 		},

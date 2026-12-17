@@ -75,49 +75,36 @@ func TestParseResetFlagsValidation(t *testing.T) {
 	tests := []struct {
 		name         string
 		preserveAuth bool
-		preserveJWT  bool
 		backup       bool
 		force        bool
 	}{
 		{
 			name:         "all false",
 			preserveAuth: false,
-			preserveJWT:  false,
 			backup:       false,
 			force:        false,
 		},
 		{
 			name:         "preserve auth",
 			preserveAuth: true,
-			preserveJWT:  false,
-			backup:       false,
-			force:        false,
-		},
-		{
-			name:         "preserve jwt",
-			preserveAuth: false,
-			preserveJWT:  true,
 			backup:       false,
 			force:        false,
 		},
 		{
 			name:         "backup enabled",
 			preserveAuth: false,
-			preserveJWT:  false,
 			backup:       true,
 			force:        false,
 		},
 		{
 			name:         "force enabled",
 			preserveAuth: false,
-			preserveJWT:  false,
 			backup:       false,
 			force:        true,
 		},
 		{
 			name:         "all enabled",
 			preserveAuth: true,
-			preserveJWT:  true,
 			backup:       true,
 			force:        true,
 		},
@@ -127,12 +114,10 @@ func TestParseResetFlagsValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := &cobra.Command{}
 			cmd.Flags().Bool("preserve-auth", tc.preserveAuth, "")
-			cmd.Flags().Bool("preserve-jwt", tc.preserveJWT, "")
 			cmd.Flags().Bool("backup", tc.backup, "")
 			cmd.Flags().Bool("force", tc.force, "")
 
 			_ = cmd.Flags().Set("preserve-auth", boolToString(tc.preserveAuth))
-			_ = cmd.Flags().Set("preserve-jwt", boolToString(tc.preserveJWT))
 			_ = cmd.Flags().Set("backup", boolToString(tc.backup))
 			_ = cmd.Flags().Set("force", boolToString(tc.force))
 
@@ -143,9 +128,6 @@ func TestParseResetFlagsValidation(t *testing.T) {
 
 			if flags.preserveAuth != tc.preserveAuth {
 				t.Errorf("preserveAuth: got %v, want %v", flags.preserveAuth, tc.preserveAuth)
-			}
-			if flags.preserveJWT != tc.preserveJWT {
-				t.Errorf("preserveJWT: got %v, want %v", flags.preserveJWT, tc.preserveJWT)
 			}
 			if flags.backup != tc.backup {
 				t.Errorf("backup: got %v, want %v", flags.backup, tc.backup)
@@ -360,7 +342,7 @@ func TestResetCmdFlagsRegistration(t *testing.T) {
 		t.Fatal("reset-config command not found")
 	}
 
-	expectedFlags := []string{"preserve-auth", "preserve-jwt", "backup", "force"}
+	expectedFlags := []string{"preserve-auth", "backup", "force"}
 	for _, flag := range expectedFlags {
 		f := resetCmd.Flags().Lookup(flag)
 		if f == nil {

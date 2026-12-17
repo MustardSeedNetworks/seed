@@ -92,6 +92,7 @@ func (s *Server) initDatabaseServices(cfg *config.Config) {
 	// Set up database-backed user store for authentication
 	userStore := app.NewAuthUserStore(s.persist)
 	s.authManager().SetUserStore(userStore)
+	s.persist.OnSessionsEnded(s.sessions.RevokeAccount)
 
 	// No user may keep the old default password as a live credential. One
 	// Argon2 per user, once, here; never on a request path.

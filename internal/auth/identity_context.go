@@ -12,7 +12,11 @@ package auth
 // middleware handed the role gate whatever the client had typed. The context
 // key is unexported and untyped-collidable, so only this package can set it.
 
-import "context"
+import (
+	"context"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/session"
+)
 
 // usernameKey addresses the authenticated caller's username.
 const usernameKey contextKey = "username"
@@ -45,4 +49,18 @@ func WithTokenScope(ctx context.Context, scope string) context.Context {
 func TokenScopeFromContext(ctx context.Context) string {
 	scope, _ := ctx.Value(tokenScopeKey).(string)
 	return scope
+}
+
+const sessionKey contextKey = "session"
+
+// WithSession records the verified browser session behind a request.
+func WithSession(ctx context.Context, claims session.Claims) context.Context {
+	return context.WithValue(ctx, sessionKey, claims)
+}
+
+// SessionFromContext returns the browser session the middleware verified, if
+// the request came from one.
+func SessionFromContext(ctx context.Context) (session.Claims, bool) {
+	claims, ok := ctx.Value(sessionKey).(session.Claims)
+	return claims, ok
 }

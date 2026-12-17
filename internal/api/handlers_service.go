@@ -19,8 +19,8 @@ type ServiceRestartResponse struct {
 
 // handleServiceRestart restarts Seed for an administrator who has re-entered
 // their password (requireStepUp, ADR 0036). It answers before the restart
-// begins: the graceful shutdown drains this response first. Sessions survive,
-// because the signing key is on disk; step-ups and CSRF tokens do not.
+// begins: the graceful shutdown drains this response first. Sessions, step-ups
+// and CSRF tokens live in memory, so the restart ends them all.
 func (s *Server) handleServiceRestart(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	logger.InfoContext(r.Context(), "Restart requested by an administrator",

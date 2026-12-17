@@ -471,7 +471,7 @@
     "confirmTitle": "¿Reiniciar Seed?",
     "restarting": "Reiniciando…",
     "title": "Reiniciar Seed",
-    "warning": "Los análisis, capturas y pruebas en curso se detienen. Su sesión sigue abierta y esta página se recarga cuando Seed vuelva.",
+    "warning": "Los análisis, capturas y pruebas en curso se detienen y se cierran todas las sesiones. Esta página se recarga cuando Seed vuelva y usted inicia sesión de nuevo.",
     "what": "Reinicie el servicio de Seed en este equipo, por ejemplo tras cambiar un ajuste que se aplica al iniciar. Seed le pide su contraseña primero."
   }
 }

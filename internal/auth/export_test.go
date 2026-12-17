@@ -1,10 +1,6 @@
 package auth
 
-import (
-	"context"
-	"os"
-	"time"
-)
+import "os"
 
 // SetHIBPEndpointForTest swaps the HIBP endpoint URL (used to point at
 // a [httptest.Server]) via the SEED_HIBP_ENDPOINT_TEST environment
@@ -25,11 +21,6 @@ func SetHIBPEndpointForTest(url string) func() {
 	}
 }
 
-// ExportCryptoRandRead exports cryptoRandRead for testing.
-func ExportCryptoRandRead(b []byte, operation string) error {
-	return cryptoRandRead(b, operation)
-}
-
 // ExportExtractTokenFromSubprotocol exports extractTokenFromSubprotocol for testing.
 func ExportExtractTokenFromSubprotocol(protocols string) string {
 	return extractTokenFromSubprotocol(protocols)
@@ -38,19 +29,4 @@ func ExportExtractTokenFromSubprotocol(protocols string) string {
 // ManagerUsername returns the username from a Manager for testing.
 func (m *Manager) ManagerUsername() string {
 	return m.username
-}
-
-// MintTokenForTest mints a token of the given type and lifetime. A negative
-// duration yields an already-expired token.
-func (m *Manager) MintTokenForTest(
-	ctx context.Context,
-	username, tokenType string,
-	duration time.Duration,
-) (string, error) {
-	return m.generateTokenWithType(ctx, username, tokenType, duration)
-}
-
-// ManagerJWTSecret returns the jwtSecret from a Manager for testing.
-func (m *Manager) ManagerJWTSecret() []byte {
-	return m.jwtSecret
 }

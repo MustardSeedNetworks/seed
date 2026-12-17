@@ -22,7 +22,6 @@ func NewConfigBuilder() *ConfigBuilder {
 	cfg.Server.Port = defaults.Server.Port
 	cfg.Interface.Default = "lo" // Loopback for tests
 	cfg.Auth.DefaultPasswordHash = defaults.Auth.PasswordHash
-	cfg.Auth.JWTSecret = defaults.Auth.JWTSecret
 
 	return &ConfigBuilder{cfg: cfg}
 }
@@ -43,12 +42,6 @@ func (b *ConfigBuilder) WithAuth(username, passwordHash string) *ConfigBuilder {
 // WithInterface sets the default network interface.
 func (b *ConfigBuilder) WithInterface(iface string) *ConfigBuilder {
 	b.cfg.Interface.Default = iface
-	return b
-}
-
-// WithJWTSecret sets the JWT secret.
-func (b *ConfigBuilder) WithJWTSecret(secret string) *ConfigBuilder {
-	b.cfg.Auth.JWTSecret = secret
 	return b
 }
 
@@ -92,10 +85,6 @@ func (b *ConfigBuilder) MustBuild(t *testing.T) *config.Config {
 func (b *ConfigBuilder) Validate() error {
 	if b.cfg.Server.Port < 1 || b.cfg.Server.Port > 65535 {
 		return fmt.Errorf("invalid port: %d", b.cfg.Server.Port)
-	}
-
-	if b.cfg.Auth.JWTSecret == "" {
-		return errors.New("JWT secret cannot be empty")
 	}
 
 	if b.cfg.Interface.Default == "" {

@@ -104,9 +104,6 @@ func checkConfigWarnings(cfg *config.Config) []string {
 	if cfg.Interface.Default == "" {
 		warnings = append(warnings, "no default interface configured (will use auto-detection)")
 	}
-	if cfg.Auth.JWTSecret == "" {
-		warnings = append(warnings, "JWT secret not set (will be auto-generated)")
-	}
 
 	return warnings
 }

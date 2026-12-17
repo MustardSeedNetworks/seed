@@ -1,4 +1,5 @@
-import { expect, type Locator, type Page, type Request, test } from '@playwright/test';
+import { expect, type Locator, type Page, type Request } from '@playwright/test';
+import { test } from './fixtures';
 
 import { AUTH_STORAGE_STATE } from './helpers/auth';
 

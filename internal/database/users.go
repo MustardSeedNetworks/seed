@@ -136,7 +136,7 @@ func (db *DB) UpdateUserPassword(ctx context.Context, username, passwordHash str
 	if rows == 0 {
 		return users.ErrUserNotFound
 	}
-
+	db.endSessions(username)
 	return nil
 }
 
@@ -329,6 +329,7 @@ func (db *DB) DeleteUser(ctx context.Context, username string) error {
 	if commitErr := tx.Commit(); commitErr != nil {
 		return fmt.Errorf("failed to commit delete: %w", commitErr)
 	}
+	db.endSessions(username)
 	return nil
 }
 
@@ -357,6 +358,7 @@ func (db *DB) DeactivateUser(ctx context.Context, username string) error {
 	if rows == 0 {
 		return users.ErrUserNotFound
 	}
+	db.endSessions(username)
 	return nil
 }
 

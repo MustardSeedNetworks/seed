@@ -47,9 +47,9 @@ func TestSettingsETag(t *testing.T) {
 	}
 
 	// Changing an EXCLUDED global field (Auth) must NOT change the token: a
-	// JWT-secret rotation must not invalidate a pending settings-edit token.
+	// password change must not invalidate a pending settings-edit token.
 	afterCovered := cfg.SettingsETag()
-	cfg.Auth.JWTSecret = "a-completely-different-secret-value"
+	cfg.Auth.DefaultPasswordHash = "$argon2id$a-completely-different-hash"
 	if global := cfg.SettingsETag(); global != afterCovered {
 		t.Fatalf("ETag changed after excluded global field changed: %q vs %q", afterCovered, global)
 	}

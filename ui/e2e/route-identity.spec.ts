@@ -16,7 +16,8 @@
  * has no rendered representation.
  */
 
-import { type APIRequestContext, expect, test } from '@playwright/test';
+import { type APIRequestContext, expect } from '@playwright/test';
+import { test } from './fixtures';
 
 import { AUTH_STORAGE_STATE, disableAnimations, sidebarSettingsButton } from './helpers/auth';
 

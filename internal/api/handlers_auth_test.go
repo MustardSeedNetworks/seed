@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -32,11 +31,7 @@ type refreshTokenTestCase struct {
 func prepareRefreshToken(t *testing.T, server *api.Server, tc refreshTokenTestCase) string {
 	t.Helper()
 	if tc.setupCookie && tc.cookieValue == "" {
-		token, err := server.AuthManager().GenerateRefreshToken(context.Background(), "admin")
-		if err != nil {
-			t.Fatalf("Failed to generate refresh token: %v", err)
-		}
-		return token
+		return server.TestSession(t, "admin").Refresh
 	}
 	return tc.cookieValue
 }
@@ -64,7 +59,7 @@ func verifyAccessCookie(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
 	cookies := w.Result().Cookies()
 	for _, cookie := range cookies {
-		if cookie.Name == auth.CookieNameAccess {
+		if cookie.Name == api.CookieAccess {
 			if cookie.Value == "" {
 				t.Error("Access token cookie has empty value")
 			}
@@ -111,7 +106,7 @@ func TestHandleRefreshToken(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/refresh", http.NoBody)
 			if tt.setupCookie {
 				req.AddCookie(&http.Cookie{
-					Name:  auth.CookieNameRefresh,
+					Name:  api.CookieRefresh,
 					Value: refreshToken,
 				})
 			}
@@ -136,10 +131,7 @@ func TestHandleLogout(t *testing.T) {
 	defer server.Close()
 
 	// Create authenticated request
-	token, err := server.AuthManager().GenerateToken(context.Background(), "admin")
-	if err != nil {
-		t.Fatalf("Failed to generate token: %v", err)
-	}
+	token := server.TestAccessToken(t, "admin")
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", http.NoBody)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -154,7 +146,7 @@ func TestHandleLogout(t *testing.T) {
 	// Verify cookies were cleared
 	cookies := w.Result().Cookies()
 	for _, cookie := range cookies {
-		if cookie.Name == auth.CookieNameAccess || cookie.Name == auth.CookieNameRefresh {
+		if cookie.Name == api.CookieAccess || cookie.Name == api.CookieRefresh {
 			if cookie.MaxAge != -1 {
 				t.Errorf("Expected cookie %s to have MaxAge -1, got %d", cookie.Name, cookie.MaxAge)
 			}
@@ -416,36 +408,39 @@ func TestRefreshToken_MissingCookieDoesNotChargeLoginBudget(t *testing.T) {
 	}
 }
 
-// TestRefreshToken_RateLimited is the #1224 regression test: repeated
-// failed refreshes from one IP must trip the shared login rate limiter
-// (5 attempts/window) and return 429, not an unbounded stream of 401s.
+// TestRefreshToken_RateLimited pins both halves of #1224 as it stands: a
+// refused refresh token is not charged to the login budget (it is 32 random
+// bytes, and the refusals that happen are sessions that ended normally), but
+// refresh still answers 429 from an address failed sign-ins have blocked.
 func TestRefreshToken_RateLimited(t *testing.T) {
 	server := api.NewTestServer()
 	defer server.Close()
 
-	// Fire invalid-token refreshes from the same IP until blocked. The
-	// limiter blocks after defaultMaxAttempts (5); the next request must
-	// be 429.
-	const attempts = 7
-	var got429 bool
-	for i := range attempts {
+	refresh := func() *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/refresh", http.NoBody)
-		req.AddCookie(&http.Cookie{Name: auth.CookieNameRefresh, Value: "invalid-token"})
+		req.AddCookie(&http.Cookie{Name: api.CookieRefresh, Value: "invalid-token"})
 		w := httptest.NewRecorder()
 		server.HandleRefreshToken(w, req)
-		if w.Code == http.StatusTooManyRequests {
-			got429 = true
-			if w.Header().Get("Retry-After") == "" {
-				t.Error("429 response missing Retry-After header")
-			}
-			break
-		}
-		if w.Code != http.StatusUnauthorized {
-			t.Fatalf("attempt %d: expected 401 or 429, got %d", i+1, w.Code)
+		return w
+	}
+	for i := range 10 {
+		if w := refresh(); w.Code != http.StatusUnauthorized {
+			t.Fatalf("refused refresh %d: status %d, want 401 and no charge to the login budget", i+1, w.Code)
 		}
 	}
 
-	if !got429 {
-		t.Errorf("refresh endpoint never rate-limited after %d failed attempts", attempts)
+	handler := server.Handler()
+	for range 5 {
+		body, _ := json.Marshal(api.LoginRequest{Username: "admin", Password: "not the password"})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	w := refresh()
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("refresh from a blocked address: status %d, want 429", w.Code)
+	}
+	if w.Header().Get("Retry-After") == "" {
+		t.Error("429 response missing Retry-After header")
 	}
 }

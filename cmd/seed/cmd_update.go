@@ -305,35 +305,47 @@ func (u *updateRun) saveStatus(st update.Status) error {
 	return update.SaveStatus(u.dir, st)
 }
 
+// update runs the updater, which takes the install request once it holds the
+// run lock. A failure before that point takes the request too, so a request
+// still causes at most one attempt.
 func (u *updateRun) update(ctx context.Context, source string) (string, error) {
+	if err := u.ensureDir(); err != nil {
+		return "", err
+	}
+	updater, err := u.newUpdater(ctx, source)
+	if err != nil {
+		_, _, takeErr := update.TakeRequest(u.dir)
+		return "", errors.Join(err, takeErr)
+	}
+	return updater.Run(ctx)
+}
+
+func (u *updateRun) newUpdater(ctx context.Context, source string) (*update.Updater, error) {
 	product := api.UpdateProduct()
 	exe, err := os.Executable()
 	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
 	}
 	if err != nil {
-		return "", fmt.Errorf("locate this binary: %w", err)
+		return nil, fmt.Errorf("locate this binary: %w", err)
 	}
 	method, err := update.Detect(ctx, update.ExecRunner, product, runtime.GOOS, exe)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	src, err := release.ParseSource(source, product.Repository, http.DefaultClient)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	verifier, err := release.NewVerifier(product.Policy())
 	if err != nil {
-		return "", err
-	}
-	if err = u.ensureDir(); err != nil {
-		return "", err
+		return nil, err
 	}
 	health := u.daemonHealth
 	if runtime.GOOS == "windows" && !update.HasService(method) {
 		health = binaryHealth(exe)
 	}
-	updater := &update.Updater{
+	return &update.Updater{
 		Product:  product,
 		Verifier: verifier,
 		Source:   src,
@@ -343,8 +355,7 @@ func (u *updateRun) update(ctx context.Context, source string) (string, error) {
 		GOARCH:   runtime.GOARCH,
 		Health:   health,
 		Log:      u.log,
-	}
-	return updater.Run(ctx)
+	}, nil
 }
 
 // daemonHealth asks the restarted service what it is: it must answer

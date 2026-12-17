@@ -311,7 +311,6 @@ func loadAndConfigureConfig(configPath string) *config.Config {
 		os.Exit(1)
 	}
 
-	ensureJWTSecret(cfg, configPath)
 	ensureCredentialKeyring(cfg, configPath)
 
 	retired, retireErr := retireLegacyDefault(cfg, func() error { return cfg.Save(configPath) })
@@ -342,23 +341,8 @@ func loadAndConfigureConfig(configPath string) *config.Config {
 	return cfg
 }
 
-// ensureJWTSecret generates and persists a JWT secret if not present.
-// Note: Called before logging is initialized, so uses [fmt.Fprintf].
-func ensureJWTSecret(cfg *config.Config, configPath string) {
-	if cfg.Auth.JWTSecret != "" {
-		return
-	}
-	cfg.UpdateJWTSecret(auth.GenerateJWTSecret())
-	if err := cfg.Save(configPath); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: Failed to persist JWT secret: %v\n", err)
-	} else {
-		fmt.Fprintln(os.Stderr, "JWT secret generated and persisted to config file")
-	}
-}
-
 // ensureCredentialKeyring loads or creates the credential DEK keyring (ADR-0015)
-// in the config directory, decoupling SNMP-credential encryption from the JWT
-// signing secret. Note: Called before logging is initialized, so uses
+// in the config directory. Note: Called before logging is initialized, so uses
 // [fmt.Fprintf]. A failure here is non-fatal: encryption falls back to an
 // in-memory key, but persisted ciphertext would not survive a restart, so the
 // warning is loud.

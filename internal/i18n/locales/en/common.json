@@ -471,7 +471,7 @@
     "confirmTitle": "Restart Seed?",
     "restarting": "Restarting…",
     "title": "Restart Seed",
-    "warning": "Scans, captures and tests in progress stop. You stay signed in, and this page reloads when Seed is back.",
+    "warning": "Scans, captures and tests in progress stop, and everyone is signed out. This page reloads when Seed is back, and you sign in again.",
     "what": "Restart Seed's service on this computer, for example after changing a setting that applies at start. Seed asks for your password first."
   }
 }

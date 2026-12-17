@@ -64,9 +64,9 @@ export default defineConfig({
   expect: {
     timeout: 10000,
   },
-  // Single real login at suite start; persisted to AUTH_STORAGE_STATE
-  // and replayed into every test via use.storageState below. See
-  // e2e/global-setup.ts and the comment in e2e/helpers/auth.ts.
+  // One real login at suite start, persisted to AUTH_STORAGE_STATE. Specs
+  // import `test` from e2e/fixtures.ts, which swaps that path for a session
+  // each worker signs in once and carries from test to test.
   globalSetup: './e2e/global-setup.ts',
   reporter: [
     ['html', { outputFolder: 'playwright-report' }],
@@ -85,9 +85,10 @@ export default defineConfig({
     // self-signed fallback, set PLAYWRIGHT_IGNORE_HTTPS_ERRORS=true in the
     // workflow env — that override is honored below.
     ignoreHTTPSErrors: process.env.PLAYWRIGHT_IGNORE_HTTPS_ERRORS === 'true' || !process.env.CI,
-    // Cookies + localStorage captured by global-setup. Specs that
-    // need an unauthenticated context (auth-complete.spec.ts,
-    // setup-wizard.spec.ts) override with
+    // Stands for the suite session; e2e/fixtures.ts resolves it to the
+    // worker's own (refresh tokens rotate, so contexts cannot share one).
+    // Specs that need an unauthenticated context (auth-complete.spec.ts,
+    // first-run-*.spec.ts) override with
     // test.use({ storageState: { cookies: [], origins: [] } }).
     storageState: AUTH_STORAGE_STATE,
     // Each worker signs in from its own client address. The daemon lets one

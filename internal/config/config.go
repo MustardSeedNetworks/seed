@@ -54,7 +54,7 @@ type Config struct {
 	Integrations IntegrationsConfig `json:"integrations,omitzero"`
 
 	// credentialKeyring holds the DEK used for SNMP-credential encryption
-	// (ADR-0015), decoupled from Auth.JWTSecret. It is never serialised; it is
+	// (ADR-0015). It is never serialised; it is
 	// initialised via InitCredentialKeyring and shared across Clone.
 	credentialKeyring *Keyring `json:"-"`
 }

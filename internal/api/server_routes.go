@@ -297,8 +297,8 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			// Not behind the auth wrapper: an expired access cookie must not
-			// stop logout from revoking the refresh token. The handler revokes
-			// only tokens it validates.
+			// stop logout from ending the session. The handler ends only a
+			// session whose token it verifies.
 			Path:         APIVersionPrefix + "/auth/logout",
 			Handler:      s.handleLogout,
 			Methods:      post,

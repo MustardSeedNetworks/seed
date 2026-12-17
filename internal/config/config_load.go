@@ -219,7 +219,6 @@ func (c *Config) SaveWithBackup(path, backupDir string, maxBackups int) (*Backup
 // 2. Load existing config or create default.
 // 3. Check if using insecure default credentials (admin/seed).
 // 4. Generate and persist secure credentials if needed.
-// 5. Ensure JWT secret is persisted.
 func EnsureConfig(
 	path string,
 	checkDefaultPassword func(hash string) bool,
@@ -258,12 +257,6 @@ func EnsureConfig(
 
 		// Return error to signal caller needs to generate credentials
 		return cfg, result, ErrInsecureCredentials
-	}
-
-	// Ensure JWT secret is set and persisted
-	if cfg.Auth.JWTSecret == "" {
-		needsSave = true
-		result.JWTSecretStored = true
 	}
 
 	if needsSave && !isFirstBoot {

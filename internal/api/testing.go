@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
+	"github.com/MustardSeedNetworks/foundation/pkg/totp"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
@@ -52,11 +54,6 @@ func (s *Server) Close() {
 		s.csrf.Stop()
 	}
 
-	// Stop auth manager (token blacklist cleanup)
-	if s.authMgr != nil {
-		s.authMgr.Stop()
-	}
-
 	// Stop link monitor
 	if s.linkMon != nil {
 		s.linkMon.Stop()
@@ -81,6 +78,26 @@ func (s *Server) Close() {
 	if s.gatewayTest != nil {
 		s.gatewayTest.Close()
 	}
+}
+
+// testEpoch is a test server's session epoch: the user store's once a test
+// wires one, otherwise 1 for any named account, so a test that never stands up
+// a database can still open a session.
+func (s *Server) testEpoch(account string) uint64 {
+	if s.authMgr.HasUserStore() || account == "" {
+		return s.authMgr.Epoch(account)
+	}
+	return 1
+}
+
+// testSessionClient is a test server's session client, gated like testEpoch:
+// the database's answer once a test wires a user store, otherwise the default
+// client.
+func (s *Server) testSessionClient(ctx context.Context, username string) (string, error) {
+	if s.authMgr.HasUserStore() {
+		return s.resolveClientID(ctx, username)
+	}
+	return auth.DefaultClientID, nil
 }
 
 // SetTestPersistence attaches a store to the test server, so tests of the
@@ -131,12 +148,15 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 	s.netMgr = netMgr
 	s.linkMon = netif.NewLinkMonitor(cfg.Interface.Default)
 
-	s.authMgr = auth.NewManager(
-		cfg.Auth.JWTSecret,
-		cfg.Auth.DefaultUsername,
-		cfg.Auth.DefaultPasswordHash,
-	)
+	s.authMgr = auth.NewManager(cfg.Auth.DefaultUsername, cfg.Auth.DefaultPasswordHash)
 	s.csrf = csrf.NewManager()
+	sessions, err := newSessions(s.testEpoch, s.csrf)
+	if err != nil {
+		panic(err)
+	}
+	s.sessions = sessions
+	s.sessionClient = s.testSessionClient
+	s.totpCodes = totp.NewVerifier(nil)
 	s.hashGuard = newHashGuard()
 	s.stepUps = stepup.New(nil, nil)
 	s.startedAt = time.Now()

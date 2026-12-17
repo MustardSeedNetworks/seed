@@ -82,9 +82,10 @@ verifies. The trigger depends on the platform:
 | launchd | `com.seed.update`, with `WatchPaths` on the request file plus `StartCalendarInterval` 03:00. |
 | Windows | Scheduled task `Seed Update`, run as SYSTEM daily at 03:00. It has no file trigger, so an Install waits for the next run (#4173). |
 
-`PathChanged=` rather than `PathExists=`: when `update.json` cannot be read,
-foundation's `Due` errors before it takes the request. With `PathExists=` the
-leftover file would retrigger the unit in a loop.
+`PathChanged=` rather than `PathExists=`: foundation's `Updater.Run` takes
+the request only once it holds the run lock, so a request made while a run
+holds it stays in place and installs on the next trigger after the run. With
+`PathExists=` that waiting file would retrigger the unit in a loop.
 
 Package scripts never start, stop or boot out the update job. When an update
 installs the package, those scripts run inside that job. For the same reason

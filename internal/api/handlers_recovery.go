@@ -190,6 +190,9 @@ func (s *Server) applyRecovery(ctx context.Context, client, password string) err
 		return fmt.Errorf("save config: %w", err)
 	}
 	s.authManager().SetPasswordHash(hash)
+	// Recovery proves control of the host, not of any session: every account
+	// signs in again.
+	s.sessions.RevokeAll()
 	// A passkey ceremony begun before the reset must not complete after it.
 	s.passkeyCeremonies.Clear()
 	return nil

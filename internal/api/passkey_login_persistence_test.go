@@ -69,7 +69,7 @@ func assertPersistedPasskeyLogin(t *testing.T, fixture *mfaTestFixture, response
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &login))
 	require.NotEmpty(t, login.Token)
 	require.NotEmpty(t, response.Header().Values("Set-Cookie"))
-	claims, err := fixture.server.AuthManager().ValidateToken(t.Context(), login.Token)
+	claims, err := fixture.server.AuthenticateSession(login.Token)
 	require.NoError(t, err)
 	require.Equal(t, "admin", claims.Username)
 	user, err := fixture.db.GetUser(t.Context(), "admin")

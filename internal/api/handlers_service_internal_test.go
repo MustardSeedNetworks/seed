@@ -39,9 +39,9 @@ func TestServiceRestartIsForAnAdministratorWhoReEnteredThePassword(t *testing.T)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _ := stepUpServer(t)
-			req := newSessions(s).request(t, http.MethodPost, restartPath, tt.user, "")
+			req := newBrowsers(s).request(t, http.MethodPost, restartPath, tt.user, "")
 			if tt.stepUp {
-				req = withStepUp(t, s, req, tt.user)
+				req = withStepUp(t, s, req)
 			}
 
 			w := serveRouted(s, req)
@@ -63,7 +63,7 @@ func TestServiceRestartAnswersWithTheStartedAtVersionReports(t *testing.T) {
 	s, _ := stepUpServer(t)
 	s.startedAt = time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC)
 
-	w := serveRouted(s, withStepUp(t, s, newSessions(s).request(t, http.MethodPost, restartPath, "admin", ""), "admin"))
+	w := serveRouted(s, withStepUp(t, s, newBrowsers(s).request(t, http.MethodPost, restartPath, "admin", "")))
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("restart status = %d: %s", w.Code, w.Body)
 	}
@@ -72,7 +72,7 @@ func TestServiceRestartAnswersWithTheStartedAtVersionReports(t *testing.T) {
 		t.Fatalf("decode restart: %v", err)
 	}
 
-	v := serveRouted(s, newSessions(s).request(t, http.MethodGet, "/__version", "admin", ""))
+	v := serveRouted(s, newBrowsers(s).request(t, http.MethodGet, "/__version", "admin", ""))
 	var version map[string]any
 	if err := json.Unmarshal(v.Body.Bytes(), &version); err != nil {
 		t.Fatalf("decode /__version: %v", err)

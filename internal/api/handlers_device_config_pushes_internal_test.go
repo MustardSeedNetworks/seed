@@ -329,10 +329,7 @@ func TestDeviceConfigPushRefusalsAreA400(t *testing.T) {
 func TestDeviceConfigPushNeedsAdminAndPro(t *testing.T) {
 	t.Parallel()
 	s, _ := routedServer(t, dcOperator, roles.Operator)
-	token, err := s.authManager().GenerateAccessToken(t.Context(), dcOperator)
-	if err != nil {
-		t.Fatalf("mint access token: %v", err)
-	}
+	token := s.TestAccessToken(t, dcOperator)
 	csrfToken := fetchCSRFToken(t, s, token)
 	mgr, err := license.NewManagerWithDir(t.TempDir())
 	if err != nil {

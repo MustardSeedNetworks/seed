@@ -1,10 +1,18 @@
-import { type APIRequestContext, expect, test } from '@playwright/test';
-import { sidebarSettingsButton, skipSetupWizard, TEST_CREDENTIALS } from './helpers/auth';
+import { type APIRequestContext, expect } from '@playwright/test';
+import { test } from './fixtures';
+import {
+  loginAndAwaitDashboard,
+  sidebarSettingsButton,
+  skipSetupWizard,
+  TEST_CREDENTIALS,
+} from './helpers/auth';
 
 /**
  * Restart Seed (D-SEED-126): an administrator restarts Seed from Settings,
  * confirmed with the password (ADR 0036). Seed re-executes in place, the page
- * reloads once /__version reports a new startedAt, and the session survives.
+ * reloads once /__version reports a new startedAt. Sessions live in memory
+ * (D-SEED-132), so the restart signs the administrator out and they sign in
+ * again.
  * Serial: the restart briefly takes the shared daemon away from other specs.
  */
 
@@ -13,7 +21,7 @@ async function startedAt(request: APIRequestContext): Promise<string> {
   return body.startedAt;
 }
 
-test('an administrator restarts Seed and stays signed in', async ({ page, request }) => {
+test('an administrator restarts Seed and signs in again', async ({ page, request }) => {
   await skipSetupWizard(page);
   await page.goto('/');
   await expect(page.getByTestId('page-header-title')).toBeVisible({ timeout: 10000 });
@@ -35,6 +43,7 @@ test('an administrator restarts Seed and stays signed in', async ({ page, reques
   await reloaded;
 
   expect(await startedAt(request)).not.toBe(before);
-  await expect(page.getByTestId('page-header-title')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('login-title')).toBeVisible({ timeout: 10000 });
+  await loginAndAwaitDashboard(page);
   await expect(page.getByTestId('settings-drawer')).toBeHidden();
 });

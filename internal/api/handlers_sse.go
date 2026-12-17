@@ -35,6 +35,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -278,20 +279,18 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
 	// Validate authentication via httpOnly cookie
-	token, source := auth.GetTokenFromRequest(r)
-	if token == "" {
+	claims, err := auth.SessionFromRequest(s.sessions, r)
+	if errors.Is(err, auth.ErrNoSession) {
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.noToken", "errors.auth.unauthorizedHint"))
 		return
 	}
-
-	claims, err := s.authManager().ValidateToken(r.Context(), token)
 	if err != nil {
-		logger.WarnContext(r.Context(), "SSE auth failed", "error", err, "source", source)
+		logger.WarnContext(r.Context(), "SSE auth failed", "error", err)
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.invalidToken", "errors.auth.unauthorizedHint"))
 		return
 	}
 
-	logger.DebugContext(r.Context(), "SSE authenticated", "username", claims.Username, "source", source)
+	logger.DebugContext(r.Context(), "SSE authenticated", "username", claims.Username)
 
 	// Check if the client supports SSE (streaming)
 	flusher, ok := w.(http.Flusher)

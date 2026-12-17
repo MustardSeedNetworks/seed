@@ -1,5 +1,5 @@
-// middleware.go carries the HTTP authentication middleware for package auth
-// and its token-extraction helpers.
+// middleware.go carries the HTTP session middleware for package auth and its
+// token-extraction helpers.
 
 package auth
 
@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/session"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -24,7 +25,7 @@ func sendUnauthorized(w http.ResponseWriter, r *http.Request, message string, ca
 	apierr.Write(w, r, logging.GetLogger(), apierr.Wrap(cause, apierr.Unauthenticated, message, signInHint))
 }
 
-// extractTokenFromSubprotocol extracts the JWT token from WebSocket subprotocol header.
+// extractTokenFromSubprotocol extracts the access token from WebSocket subprotocol header.
 // Supports formats:
 //   - "access_token, <token>"
 //   - "bearer, <token>"
@@ -54,33 +55,30 @@ func extractTokenFromSubprotocol(protocols string) string {
 	return ""
 }
 
-// extractTokenFromRequest extracts the JWT token from the request.
-// For WebSocket connections, checks Sec-WebSocket-Protocol header first.
-// Falls back to cookie/Authorization header via GetTokenFromRequest.
-func extractTokenFromRequest(r *http.Request) string {
-	// For WebSocket connections, check Sec-WebSocket-Protocol first (fixes #478)
+// accessToken is the access token r presents: for a WebSocket upgrade the
+// subprotocol header first, since a browser cannot set Authorization on one,
+// then the session cookie or an Authorization bearer.
+func accessToken(sessions *session.Manager, r *http.Request) (string, bool) {
 	if strings.HasPrefix(r.URL.Path, "/ws") {
-		// Method 1 (Preferred): Check Sec-WebSocket-Protocol header
-		// Format: "access_token, <token>" or "bearer, <token>"
 		if protocols := r.Header.Get("Sec-WebSocket-Protocol"); protocols != "" {
 			if token := extractTokenFromSubprotocol(protocols); token != "" {
-				return token
+				return token, true
 			}
 		}
 	}
-
-	// Use unified token extraction with cookie priority (fixes #478)
-	token, _ := GetTokenFromRequest(r)
-	return token
+	return sessions.AccessToken(r)
 }
 
-// handleTokenValidationError sends the appropriate error response for token validation failures.
-func handleTokenValidationError(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, ErrTokenExpired) {
-		sendUnauthorized(w, r, "Your session has expired.", err)
-		return
+// ErrNoSession is returned when a request presents no access token.
+var ErrNoSession = errors.New("auth: no session token")
+
+// SessionFromRequest verifies the session r presents.
+func SessionFromRequest(sessions *session.Manager, r *http.Request) (session.Claims, error) {
+	token, ok := accessToken(sessions, r)
+	if !ok {
+		return session.Claims{}, ErrNoSession
 	}
-	sendUnauthorized(w, r, "Your session is not valid.", err)
+	return sessions.Authenticate(token)
 }
 
 // patAuthKey marks a request already authenticated by the personal-access-token
@@ -91,7 +89,7 @@ const patAuthKey contextKey = "pat_auth"
 
 // WithAPITokenAuth marks the request as authenticated by a personal access
 // token. The marker lives in the context, not a header: a header is writable by
-// the caller, and this one decides whether the JWT and CSRF middlewares are
+// the caller, and this one decides whether the session and CSRF middlewares are
 // skipped. It is set only after the token store has resolved the token.
 func WithAPITokenAuth(ctx context.Context) context.Context {
 	return context.WithValue(ctx, patAuthKey, true)
@@ -104,45 +102,43 @@ func IsAPITokenAuth(ctx context.Context) bool {
 	return ok && authenticated
 }
 
-// Middleware returns an HTTP middleware that validates JWT tokens.
-func (m *Manager) Middleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// #2450: the PAT middleware runs in front of this one and forwards the
-		// request with the owner's identity already set. Re-reading the bearer
-		// here would validate an `sd_pat_…` string as a JWT and reject every
-		// PAT request as "Invalid token".
-		if IsAPITokenAuth(r.Context()) {
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		// Extract token from request (WebSocket subprotocol or cookie/header)
-		tokenString := extractTokenFromRequest(r)
-		if tokenString == "" {
-			sendUnauthorized(w, r, "You are not signed in.", nil)
-			return
-		}
-
-		// Validate the token
-		claims, err := m.ValidateToken(r.Context(), tokenString)
-		if err != nil {
-			handleTokenValidationError(w, r, err)
-			return
-		}
-
-		// Validate username claim exists and is not empty (fixes #711)
-		if claims.Username == "" {
-			sendUnauthorized(w, r, "Your session is not valid: it names no account.", nil)
-			return
-		}
-
-		// Add claims to request context
-		ctx := logging.WithUserID(r.Context(), claims.Username)
-		ctx = WithClientID(ctx, claims.ClientID)
-		// #2632: the identity travels on the context, not on a header the
-		// caller could have written. Nothing sets X-Username any more, so
-		// there is nothing to spoof.
-		ctx = WithUsername(ctx, claims.Username)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
+// SessionMiddleware admits a request carrying a live session and puts its
+// claims, user and owning client on the context. clientOf resolves the
+// client per request, so moving a user between clients takes effect at once;
+// a user it cannot resolve is refused.
+func SessionMiddleware(
+	sessions *session.Manager,
+	clientOf func(ctx context.Context, username string) (string, error),
+) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// #2450: the PAT middleware runs in front of this one and forwards
+			// the request with the owner's identity already set.
+			if IsAPITokenAuth(r.Context()) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			claims, err := SessionFromRequest(sessions, r)
+			if errors.Is(err, ErrNoSession) {
+				sendUnauthorized(w, r, "You are not signed in.", nil)
+				return
+			}
+			if err != nil {
+				sendUnauthorized(w, r, "Your session is not valid.", err)
+				return
+			}
+			clientID, err := clientOf(r.Context(), claims.Username)
+			if err != nil {
+				sendUnauthorized(w, r, "Your session is not valid.", err)
+				return
+			}
+			ctx := logging.WithUserID(r.Context(), claims.Username)
+			ctx = WithClientID(ctx, clientID)
+			// #2632: the identity travels on the context, not on a header the
+			// caller could have written.
+			ctx = WithUsername(ctx, claims.Username)
+			ctx = WithSession(ctx, claims)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
 }

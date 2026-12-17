@@ -1,6 +1,7 @@
-import { expect, type Page, type Request, test } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 import type { SubnetDecisionRequest } from '../src/types/generated/subnet-decision-request';
 import type { SubnetResponse } from '../src/types/generated/subnet-response';
+import { test } from './fixtures';
 import { skipSetupWizard } from './helpers/auth';
 
 /**

@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -53,8 +52,7 @@ func TestMFAWithoutDatabase(t *testing.T) {
 	t.Cleanup(api.ResetMFAAttempts)
 	server := api.NewTestServer()
 	t.Cleanup(server.Close)
-	token, err := server.AuthManager().GenerateAccessToken(context.Background(), "admin")
-	require.NoError(t, err)
+	token := server.TestAccessToken(t, "admin")
 	f := &mfaTestFixture{server: server, handler: server.Handler(), token: token}
 
 	code, _ := mfaStatusOf(t, f)

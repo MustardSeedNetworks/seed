@@ -78,11 +78,17 @@ func (r removedKey) String() string {
 
 // removedKeys is every key the loader strips rather than choking on.
 func removedKeys() []removedKey {
-	return []removedKey{
+	return append(removedDiscoveryKeys(), []removedKey{
 		{
 			key: "pipeline",
 			replacement: "discovery pipeline settings now live under networkDiscovery " +
 				"(options, timing) and snmp; re-apply them there",
+		},
+		{
+			path: []string{"auth"},
+			key:  "jwt_secret",
+			replacement: "sessions are signed with a key generated at every start and " +
+				"end when the daemon restarts; there is nothing to keep",
 		},
 		{
 			path: []string{"auth"},
@@ -111,6 +117,33 @@ func removedKeys() []removedKey {
 				return ok && enabled
 			},
 		},
+		// Database tuning the daemon never read (#2570): it always opened with
+		// WAL, a 5 s busy timeout and its own pool sizes, the only combination
+		// it is tested against.
+		{
+			path:        []string{"database"},
+			key:         "enable_wal",
+			replacement: neverReadDatabaseSetting,
+		},
+		{
+			path:        []string{"database"},
+			key:         "max_connections",
+			replacement: neverReadDatabaseSetting,
+		},
+		// The fixed google/microsoft/github providers (msn-owner-decisions §33):
+		// stripped even when enabled, as there is no issuer or role map to keep.
+		{
+			path:        []string{"auth"},
+			key:         "sso",
+			replacement: fixedProvidersRemoved,
+			stripWhen:   isFixedProviderSSO,
+		},
+	}...)
+}
+
+// removedDiscoveryKeys is the networkDiscovery part of removedKeys.
+func removedDiscoveryKeys() []removedKey {
+	return []removedKey{
 		// Discovery timers no code ever read (#491). Dropping them changes
 		// nothing a running daemon did.
 		{
@@ -163,27 +196,6 @@ func removedKeys() []removedKey {
 			path:        []string{networkDiscoveryKey, "options", "portScan"},
 			key:         "udpPorts",
 			replacement: "discovery scans TCP only; nothing replaces the UDP list",
-		},
-		// Database tuning the daemon never read (#2570): it always opened with
-		// WAL, a 5 s busy timeout and its own pool sizes, the only combination
-		// it is tested against.
-		{
-			path:        []string{"database"},
-			key:         "enable_wal",
-			replacement: neverReadDatabaseSetting,
-		},
-		{
-			path:        []string{"database"},
-			key:         "max_connections",
-			replacement: neverReadDatabaseSetting,
-		},
-		// The fixed google/microsoft/github providers (msn-owner-decisions §33):
-		// stripped even when enabled, as there is no issuer or role map to keep.
-		{
-			path:        []string{"auth"},
-			key:         "sso",
-			replacement: fixedProvidersRemoved,
-			stripWhen:   isFixedProviderSSO,
 		},
 	}
 }

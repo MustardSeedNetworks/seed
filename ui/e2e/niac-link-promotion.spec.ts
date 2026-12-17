@@ -1,4 +1,5 @@
-import { type APIRequestContext, expect, test } from '@playwright/test';
+import { type APIRequestContext, expect } from '@playwright/test';
+import { test } from './fixtures';
 
 /**
  * Discovered SNMP agents become polled targets and topology nodes with no

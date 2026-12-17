@@ -237,14 +237,29 @@ func TestScheduledUpdateWithNothingDueMakesNoRequest(t *testing.T) {
 			if n := requests.Load(); n != 0 {
 				t.Fatalf("the scheduled run made %d request(s) with nothing due", n)
 			}
-			// A request is taken whether or not it is honoured.
-			if pending, err := update.PendingRequest(u.dir); err != nil || pending {
+			// A request that is not honoured is dropped.
+			if _, pending, err := update.PendingRequest(u.dir); err != nil || pending {
 				t.Fatalf("a request is still pending (%v)", err)
 			}
 			if _, found, err := update.LoadStatus(u.dir); found || err != nil {
 				t.Fatalf("a run that did nothing recorded an attempt (%v)", err)
 			}
 		})
+	}
+}
+
+// Updater.Run takes the install request under the run lock; a failure before
+// Run gets there must take it too, or the request would outlive the attempt
+// that answered it.
+func TestUpdateSetupFailureTakesTheRequest(t *testing.T) {
+	t.Parallel()
+
+	u := savedUpdateRun(t, update.Settings{Check: true}, true)
+	if _, err := u.update(t.Context(), "not a source"); err == nil {
+		t.Fatal("update with an unusable source succeeded")
+	}
+	if _, pending, err := update.PendingRequest(u.dir); err != nil || pending {
+		t.Fatalf("request pending = %v (%v); want it taken", pending, err)
 	}
 }
 

@@ -4,7 +4,9 @@
 //   - Secret generation (32 bytes of entropy, base32-encoded per RFC 4648)
 //   - otpauth:// provisioning URI for authenticator apps
 //   - 200x200 PNG QR code rendering for that URI
-//   - VerifyTOTP with a ±1 period (30s) skew window and constant-time compare
+//
+// Codes are verified by foundation pkg/totp's Verifier, which refuses a code
+// already used.
 //
 // Wave 3 (task #85) — TOTP MFA + WebAuthn passkeys.
 
@@ -12,12 +14,9 @@ package auth
 
 import (
 	"bytes"
-	"crypto/subtle"
-	"encoding/base32"
 	"errors"
 	"fmt"
 	"image/png"
-	"time"
 
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
@@ -40,20 +39,9 @@ const (
 
 	// totpPeriodSeconds is the standard TOTP step size in seconds.
 	totpPeriodSeconds = 30
-
-	// totpSkewPeriods is the number of additional ±N periods to accept
-	// for clock drift tolerance. 1 means we accept the current code plus
-	// the immediately preceding and following codes (a ±30s window).
-	totpSkewPeriods uint = 1
-
-	// totpCodeDigits is the number of digits in a TOTP code.
-	totpCodeDigits = 6
 )
 
-// ErrInvalidTOTPInput is returned when the caller supplies an empty
-// secret, an empty code, or a code whose length is obviously wrong.
-// It is distinct from a simple "code did not verify" result so callers
-// can disambiguate input errors from authentication failures.
+// ErrInvalidTOTPInput is returned when enrolment is asked for no account.
 var ErrInvalidTOTPInput = errors.New("invalid totp input")
 
 // TOTPSetup carries everything a client needs to enroll a TOTP secret.
@@ -111,61 +99,4 @@ func GenerateTOTPSecret(accountName, issuer string) (*TOTPSetup, error) {
 		ProvisioningURI: key.URL(),
 		QRCodePNG:       buf.Bytes(),
 	}, nil
-}
-
-// VerifyTOTP validates code against secret with a ±1-period (30s)
-// skew window to tolerate clock drift between server and client.
-//
-// The comparison itself is delegated to pquerna/otp which performs a
-// constant-time compare of the computed HOTP value against the input.
-// We additionally apply a constant-time length check ourselves to
-// minimise the leakage from the input-validation step.
-//
-// Returns (false, nil) for a wrong code; (false, ErrInvalidTOTPInput)
-// for empty secret/code; (false, err) only on internal failure.
-func VerifyTOTP(secret, code string) (bool, error) {
-	return VerifyTOTPAt(secret, code, time.Now())
-}
-
-// VerifyTOTPAt is VerifyTOTP but evaluated against a caller-supplied
-// "now". It exists so tests can deterministically exercise the ±1
-// period skew window without resorting to a package-level clock var.
-// Production callers should use VerifyTOTP.
-func VerifyTOTPAt(secret, code string, at time.Time) (bool, error) {
-	if secret == "" || code == "" {
-		return false, ErrInvalidTOTPInput
-	}
-
-	// Reject inputs whose length cannot possibly verify. We do both a
-	// constant-time byte compare (so we don't leak whether the secret
-	// or code was the problem in a side-channel) AND a plain length
-	// check (so a degenerate length far outside the byte mask still
-	// fails). The byte mask is safe because totpCodeDigits fits in a
-	// byte by construction.
-	const byteMask = 0xFF
-	if subtle.ConstantTimeByteEq(
-		byte(len(code)&byteMask), byte(totpCodeDigits&byteMask),
-	) != 1 || len(code) != totpCodeDigits {
-		return false, nil
-	}
-
-	// Sanity check the secret is valid base32 (no-padding). pquerna/otp
-	// will return false on invalid secrets but we'd rather surface a
-	// clear error than silently report "wrong code".
-	if _, err := base32.StdEncoding.WithPadding(base32.NoPadding).
-		DecodeString(secret); err != nil {
-		return false, fmt.Errorf("%w: malformed secret", ErrInvalidTOTPInput)
-	}
-
-	// pquerna may return errors for things like malformed inputs. We
-	// fold those into a "not valid" result because the public contract
-	// of VerifyTOTP only surfaces ErrInvalidTOTPInput, not arbitrary
-	// internal errors from the library.
-	valid, _ := totp.ValidateCustom(code, secret, at, totp.ValidateOpts{
-		Period:    totpPeriodSeconds,
-		Skew:      totpSkewPeriods,
-		Digits:    otp.DigitsSix,
-		Algorithm: otp.AlgorithmSHA1,
-	})
-	return valid, nil
 }

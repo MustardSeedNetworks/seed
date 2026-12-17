@@ -273,7 +273,6 @@ func defaultAuthConfig() AuthConfig {
 	return AuthConfig{
 		DefaultUsername:     DefaultAdminUsername,
 		DefaultPasswordHash: "",
-		JWTSecret:           "",
 	}
 }
 

@@ -177,7 +177,6 @@ func TestConfigValidationWithTestFile(t *testing.T) {
 	cfg.Server.Port = 8443
 	cfg.Interface.Default = "eth0"
 	cfg.Auth.DefaultPasswordHash = "somehash"
-	cfg.Auth.JWTSecret = "somesecret"
 
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {

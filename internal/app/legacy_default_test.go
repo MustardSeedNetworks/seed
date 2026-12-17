@@ -45,8 +45,7 @@ func TestRetireLegacyDefaultPasswords(t *testing.T) {
 		t.Fatalf("retired = %v, want [admin]", retired)
 	}
 
-	m := auth.NewManager("test-secret-please-change-it-now!", "admin", "")
-	t.Cleanup(m.Stop)
+	m := auth.NewManager("admin", "")
 	m.SetUserStore(database.NewUserStoreAdapter(db))
 	if err = m.VerifyPasswordOnly(ctx, "admin", "seed"); err == nil {
 		t.Error(`"seed" still logs in as admin after retirement`)

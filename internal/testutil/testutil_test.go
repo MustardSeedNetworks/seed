@@ -28,10 +28,6 @@ func TestGetTestDefaults(t *testing.T) {
 			t.Errorf("expected argon2id hash, got %q", defaults1.Auth.PasswordHash)
 		}
 
-		if defaults1.Auth.JWTSecret != "test-jwt-secret-for-testing-only-32b" {
-			t.Errorf("expected JWT secret, got %q", defaults1.Auth.JWTSecret)
-		}
-
 		if defaults1.Server.Port == 0 {
 			t.Error("expected non-zero server port")
 		}
@@ -221,14 +217,6 @@ func TestMustBuild(t *testing.T) {
 		// Instead, test the Validate method
 		if err := builder.Validate(); err == nil {
 			t.Error("expected validation error for invalid port")
-		}
-	})
-
-	t.Run("rejects empty JWT secret", func(t *testing.T) {
-		builder := testutil.NewConfigBuilder().WithJWTSecret("")
-
-		if err := builder.Validate(); err == nil {
-			t.Error("expected validation error for empty JWT secret")
 		}
 	})
 

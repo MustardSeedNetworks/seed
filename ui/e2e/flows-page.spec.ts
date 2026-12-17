@@ -1,5 +1,6 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { FlowConversationResponse } from '../src/types/generated/flow-conversation-response';
+import { test } from './fixtures';
 import { skipSetupWizard } from './helpers/auth';
 
 /**

@@ -179,6 +179,30 @@ func (db *DB) IncrementTokenVersion(ctx context.Context, username string) error 
 		SET token_version = token_version + 1, updated_at = ?
 		WHERE username = ?
 	`, now, username)
+	if err != nil {
+		return err
+	}
+	db.endSessions(username)
+	return nil
+}
 
-	return err
+// OnSessionsEnded registers fn, called with an account's name after every
+// write that moves its token version or removes it. The version already ends
+// the account's sessions at their next request; fn lets the session layer drop
+// them, and any second-factor step in flight, at once.
+func (db *DB) OnSessionsEnded(fn func(username string)) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	db.sessionsEnded = fn
+}
+
+// endSessions reports usernames to the OnSessionsEnded hook. The caller holds
+// db.mu.
+func (db *DB) endSessions(usernames ...string) {
+	if db.sessionsEnded == nil {
+		return
+	}
+	for _, username := range usernames {
+		db.sessionsEnded(username)
+	}
 }

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -14,10 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/session"
 	"github.com/MustardSeedNetworks/foundation/pkg/update"
 
-	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
@@ -80,7 +77,7 @@ func updateCall(t *testing.T, s *Server, method, path, user, body string) (*http
 	t.Helper()
 	rec := httptest.NewRecorder()
 	s.routes.Handler().
-		ServeHTTP(rec, fromNewPeer(steppedUp(t, s, authedRequest(t, s, method, updatePath+path, user, body), user)))
+		ServeHTTP(rec, fromNewPeer(withStepUp(t, s, authedRequest(t, s, method, updatePath+path, user, body))))
 	var resp UpdateResponse
 	if rec.Code < http.StatusBadRequest {
 		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
@@ -88,22 +85,6 @@ func updateCall(t *testing.T, s *Server, method, path, user, body string) (*http
 		}
 	}
 	return rec, resp
-}
-
-// steppedUp carries a fresh password step-up for req's session, as the UI
-// sends after the user re-enters their password (ADR-0036).
-func steppedUp(t *testing.T, s *Server, req *http.Request, user string) *http.Request {
-	t.Helper()
-	grant, _, err := s.stepUps.GrantVerified(req.Context(), session.Claims{
-		Username:  user,
-		SessionID: auth.GetSessionIDFromRequest(req),
-		Kind:      session.KindBrowser,
-	}, func(context.Context) error { return nil })
-	if err != nil {
-		t.Fatalf("grant a step-up: %v", err)
-	}
-	req.Header.Set(stepUpHeader, grant)
-	return req
 }
 
 // fromNewPeer gives req a client address no other request in the test used,
@@ -160,7 +141,7 @@ func TestUpdateRouteGates(t *testing.T) {
 			t.Errorf("%s %s unauthenticated: %d, want 401", route.method, route.path, unauthenticated.Code)
 		}
 	}
-	if pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
+	if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
 		t.Fatalf("a refused request left an install request (%v)", err)
 	}
 
@@ -339,7 +320,7 @@ func TestUpdateInstall(t *testing.T) {
 			if rec.Code != tc.wantCode {
 				t.Fatalf("install: %d, want %d (%s)", rec.Code, tc.wantCode, rec.Body.String())
 			}
-			pending, err := update.PendingRequest(s.updates.dir)
+			_, pending, err := update.PendingRequest(s.updates.dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -505,7 +486,7 @@ func TestUpdateInstallNeedsAStepUp(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("install without a step-up: %d, want 403 (%s)", rec.Code, rec.Body.String())
 	}
-	if pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
+	if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
 		t.Fatalf("a refused install left a request (%v)", err)
 	}
 }

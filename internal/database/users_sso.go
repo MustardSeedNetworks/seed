@@ -136,12 +136,26 @@ func (db *DB) EndIssuerSessions(ctx context.Context, issuer string) (int64, erro
 	if db.closed {
 		return 0, errors.New("database is closed")
 	}
-	res, err := db.writeConn.ExecContext(ctx, `
+	rows, err := db.writeConn.QueryContext(ctx, `
 		UPDATE users SET token_version = token_version + 1, updated_at = ?
-		WHERE auth_provider = 'oidc' AND oidc_issuer = ?`,
+		WHERE auth_provider = 'oidc' AND oidc_issuer = ?
+		RETURNING username`,
 		time.Now().UTC().Format(time.RFC3339), issuer)
 	if err != nil {
 		return 0, fmt.Errorf("failed to end sessions: %w", err)
 	}
-	return res.RowsAffected()
+	defer func() { _ = rows.Close() }()
+	var ended []string
+	for rows.Next() {
+		var username string
+		if err = rows.Scan(&username); err != nil {
+			return 0, fmt.Errorf("failed to end sessions: %w", err)
+		}
+		ended = append(ended, username)
+	}
+	if err = rows.Err(); err != nil {
+		return 0, fmt.Errorf("failed to end sessions: %w", err)
+	}
+	db.endSessions(ended...)
+	return int64(len(ended)), nil
 }

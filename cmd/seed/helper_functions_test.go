@@ -51,93 +51,17 @@ func TestEnsureConfigDirDotPath(t *testing.T) {
 	}
 }
 
-func TestPreserveExistingCredentialsWithAllFlags(t *testing.T) {
-	newCfg := &config.Config{
-		Auth: config.AuthConfig{
-			DefaultUsername:     "new-user",
-			DefaultPasswordHash: "new-hash",
-			JWTSecret:           "new-jwt",
-		},
-	}
-
-	existingCfg := &config.Config{
-		Auth: config.AuthConfig{
-			DefaultUsername:     "old-user",
-			DefaultPasswordHash: "old-hash",
-			JWTSecret:           "old-jwt",
-		},
-	}
-
-	flags := resetFlags{
-		preserveAuth: true,
-		preserveJWT:  true,
-	}
-
-	preserveExistingCredentials(newCfg, existingCfg, flags)
-
-	// Both should be preserved
-	if newCfg.Auth.DefaultUsername != "old-user" {
-		t.Errorf("Username should be preserved: got %q, want %q", newCfg.Auth.DefaultUsername, "old-user")
-	}
-	if newCfg.Auth.DefaultPasswordHash != "old-hash" {
-		t.Errorf("Hash should be preserved: got %q, want %q", newCfg.Auth.DefaultPasswordHash, "old-hash")
-	}
-	if newCfg.Auth.JWTSecret != "old-jwt" {
-		t.Errorf("JWT should be preserved: got %q, want %q", newCfg.Auth.JWTSecret, "old-jwt")
-	}
-}
-
-func TestPreserveExistingCredentialsNoPreservation(t *testing.T) {
-	newCfg := &config.Config{
-		Auth: config.AuthConfig{
-			DefaultUsername:     "new-user",
-			DefaultPasswordHash: "new-hash",
-			JWTSecret:           "new-jwt",
-		},
-	}
-
-	existingCfg := &config.Config{
-		Auth: config.AuthConfig{
-			DefaultUsername:     "old-user",
-			DefaultPasswordHash: "old-hash",
-			JWTSecret:           "old-jwt",
-		},
-	}
-
-	flags := resetFlags{
-		preserveAuth: false,
-		preserveJWT:  false,
-	}
-
-	preserveExistingCredentials(newCfg, existingCfg, flags)
-
-	// Nothing should be preserved
-	if newCfg.Auth.DefaultUsername != "new-user" {
-		t.Errorf("Username should not be preserved: got %q, want %q", newCfg.Auth.DefaultUsername, "new-user")
-	}
-	if newCfg.Auth.DefaultPasswordHash != "new-hash" {
-		t.Errorf("Hash should not be preserved: got %q, want %q", newCfg.Auth.DefaultPasswordHash, "new-hash")
-	}
-	if newCfg.Auth.JWTSecret != "new-jwt" {
-		t.Errorf("JWT should not be preserved: got %q, want %q", newCfg.Auth.JWTSecret, "new-jwt")
-	}
-}
-
 func TestCheckConfigWarningsAllMissing(t *testing.T) {
 	cfg := &config.Config{
 		Interface: config.InterfaceConfig{
 			Default: "",
 		},
-		Auth: config.AuthConfig{
-			JWTSecret: "",
-		},
 	}
 
 	warnings := checkConfigWarnings(cfg)
 
-	// Should have 2 warnings
-	if len(warnings) != 2 {
-		t.Errorf("Expected 2 warnings, got %d: %v", len(warnings), warnings)
+	if len(warnings) != 1 {
+		t.Errorf("Expected 1 warning, got %d: %v", len(warnings), warnings)
 	}
 }
 
@@ -145,9 +69,6 @@ func TestCheckConfigWarningsNoneMissing(t *testing.T) {
 	cfg := &config.Config{
 		Interface: config.InterfaceConfig{
 			Default: "eth0",
-		},
-		Auth: config.AuthConfig{
-			JWTSecret: "secret",
 		},
 	}
 
@@ -168,7 +89,6 @@ func TestRedactSecretsComprehensive(t *testing.T) {
 		Auth: config.AuthConfig{
 			DefaultUsername:     "admin",
 			DefaultPasswordHash: "secret-hash",
-			JWTSecret:           "secret-jwt",
 		},
 		Security: config.SecurityConfig{
 			VulnerabilityScanning: config.VulnerabilityScanConfig{
@@ -182,9 +102,6 @@ func TestRedactSecretsComprehensive(t *testing.T) {
 	// Check auth secrets are redacted
 	if redacted.Auth.DefaultPasswordHash != GetRedactedValue() {
 		t.Errorf("Password hash should be redacted: got %q", redacted.Auth.DefaultPasswordHash)
-	}
-	if redacted.Auth.JWTSecret != GetRedactedValue() {
-		t.Errorf("JWT secret should be redacted: got %q", redacted.Auth.JWTSecret)
 	}
 
 	// Check security secrets are redacted

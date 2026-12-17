@@ -31,10 +31,7 @@ func TestMFAEnrolmentRequiresCSRFThroughTheRealChain(t *testing.T) {
 	for _, path := range enrolment {
 		t.Run(path, func(t *testing.T) {
 			s := csrfEndpointServer(t)
-			bearer, err := s.authManager().GenerateAccessToken(t.Context(), "admin")
-			if err != nil {
-				t.Fatalf("mint access token: %v", err)
-			}
+			bearer := s.TestAccessToken(t, "admin")
 
 			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{}`))
 			req.Header.Set("Authorization", "Bearer "+bearer)

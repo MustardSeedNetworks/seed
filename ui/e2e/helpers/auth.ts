@@ -9,9 +9,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * beforeEach, the suite blew past the budget after a handful of tests
  * and subsequent specs landed on a lockout.
  *
- * The fix is a single real login in e2e/global-setup.ts, persisted to
- * AUTH_STORAGE_STATE and shared across every spec via Playwright's
- * use.storageState. This collapses ~436 login attempts down to 1.
+ * The fix is one real login per worker (e2e/fixtures.ts), carried from
+ * test to test, behind the AUTH_STORAGE_STATE that use.storageState names.
+ * Refresh tokens rotate, so the session cannot be shared across workers.
  *
  * Specs that genuinely test the auth flow (auth.spec.ts,
  * auth-complete.spec.ts) opt out of the shared state with

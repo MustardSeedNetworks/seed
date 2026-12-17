@@ -427,10 +427,7 @@ func TestViewerCannotChangeDeviceConfigs(t *testing.T) {
 		t.Fatalf("StartTrial: %s", r.Message)
 	}
 	s.licenseMgr = mgr
-	token, err := s.authManager().GenerateAccessToken(t.Context(), dcViewer)
-	if err != nil {
-		t.Fatalf("mint access token: %v", err)
-	}
+	token := s.TestAccessToken(t, dcViewer)
 	csrfToken := fetchCSRFToken(t, s, token)
 
 	const target = deviceConfigTargetsPathPrefix + "dct-0123456789ab"

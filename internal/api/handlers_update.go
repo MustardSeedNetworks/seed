@@ -314,7 +314,7 @@ func (s *Server) updateState() (UpdateResponse, error) {
 			At: st.At, Outcome: string(st.Outcome), From: st.From, To: st.To, Error: st.Error,
 		}
 	}
-	if resp.RequestPending, err = update.PendingRequest(u.dir); err != nil {
+	if _, resp.RequestPending, err = update.PendingRequest(u.dir); err != nil {
 		return UpdateResponse{}, updateFileError(err, "read")
 	}
 	return resp, nil

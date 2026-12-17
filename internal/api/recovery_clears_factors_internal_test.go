@@ -43,14 +43,7 @@ func TestRecoveryClearsFactorsAndEndsSessions(t *testing.T) {
 		mfa.WebAuthnCredential{CredentialID: []byte("old"), Record: []byte("{}")}); err != nil {
 		t.Fatal(err)
 	}
-	access, err := s.authMgr.GenerateAccessToken(ctx, "admin")
-	if err != nil {
-		t.Fatal(err)
-	}
-	refresh, err := s.authMgr.GenerateRefreshToken(ctx, "admin")
-	if err != nil {
-		t.Fatal(err)
-	}
+	before := s.TestSession(t, "admin")
 
 	dir := t.TempDir()
 	if s.recovery, err = newRecovery(dir); err != nil {
@@ -83,10 +76,10 @@ func TestRecoveryClearsFactorsAndEndsSessions(t *testing.T) {
 	if creds, _ := db.ListWebAuthnCredentials(ctx, admin.ID); len(creds) != 0 {
 		t.Errorf("passkeys survived recovery: %d", len(creds))
 	}
-	if _, err = s.authMgr.ValidateToken(ctx, access); err == nil {
+	if _, err = s.sessions.Authenticate(before.Access); err == nil {
 		t.Error("an access token minted before recovery still validates")
 	}
-	if _, err = s.authMgr.ValidateRefreshToken(ctx, refresh); err == nil {
-		t.Error("a refresh token minted before recovery still validates")
+	if _, err = s.sessions.Refresh(before.Refresh); err == nil {
+		t.Error("a refresh token minted before recovery still refreshes")
 	}
 }

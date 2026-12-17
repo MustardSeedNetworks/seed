@@ -10,8 +10,8 @@
 //     POST /api/v1/auth/webauthn/register/begin
 //     POST /api/v1/auth/webauthn/register/finish
 //
-//  2. Login second factor (no JWT yet, only an mfa_pending token)
-//     POST /api/v1/auth/login/totp    → trades mfa_pending + code for real JWT
+//  2. Login second factor (no session yet, only a pending second-factor token)
+//     POST /api/v1/auth/login/totp    → trades the pending token + code for a session
 //     POST /api/v1/auth/webauthn/login/begin
 //     POST /api/v1/auth/webauthn/login/finish
 //
@@ -24,11 +24,13 @@ package api
 
 import (
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/session"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -270,8 +272,7 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	valid, err := auth.VerifyTOTP(secret, req.Code)
-	if err != nil || !valid {
+	if err := s.totpCodes.Verify(secret, req.Code); err != nil {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rejected")
 		sendReauthRejected(
@@ -363,8 +364,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, localErr(r, apierr.Precondition, "errors.mfa.notEnrolled", "errors.mfa.notEnrolledHint"))
 		return
 	}
-	valid, err := auth.VerifyTOTP(secret, req.Code)
-	if err != nil || !valid {
+	if err := s.totpCodes.Verify(secret, req.Code); err != nil {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_code")
 		sendReauthRejected(
@@ -400,12 +400,10 @@ type TOTPLoginRequest struct {
 	Code     string `json:"code"     validate:"required,numeric,len=6"`
 }
 
-// handleLoginTOTP trades an mfa_pending token + a valid TOTP code for
-// a real access token. The mfa_pending token is single-use in the
-// sense that it can't be exchanged for the same access token twice
-// (the new access token bumps token_version internally? no — but the
-// MFA token expires in 5 min). We additionally apply the per-account
-// rate limiter to defeat brute-force of the 6-digit code space.
+// handleLoginTOTP trades a pending second-factor token and a TOTP code for a
+// session. The pending token lasts five minutes and opens one session; a
+// wrong code leaves it for another try, under the per-account limiter that
+// defeats brute force of the 6-digit code space. A code works once.
 func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
@@ -420,7 +418,7 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	username, err := s.authManager().ValidateMFAPendingToken(req.MFAToken)
+	username, err := s.sessions.PendingUser(req.MFAToken)
 	if err != nil {
 		recordMFAAuditEvent(r, "", mfaFactorTOTP, "bad_mfa_token")
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.mfa.invalidToken", "errors.mfa.signInAgainHint"))
@@ -457,8 +455,7 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.mfa.notEnrolled", "errors.mfa.signInAgainHint"))
 		return
 	}
-	valid, vErr := auth.VerifyTOTP(secret, req.Code)
-	if vErr != nil || !valid {
+	if vErr := s.totpCodes.Verify(secret, req.Code); vErr != nil {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rejected")
 		writeErr(
@@ -474,19 +471,25 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	recordMFAAuditEvent(r, username, mfaFactorTOTP, "success")
-	logger.InfoContext(r.Context(), "MFA login successful",
-		"event", "auth.login.success", "username", username, "factor", mfaFactorTOTP)
-
-	accessToken, tokenErr := s.generateAndSetLoginTokens(w, r, username)
+	// FinishSecondFactor claims the pending token, so of two requests racing
+	// with valid codes only one opens a session.
+	tokens, tokenErr := s.sessions.FinishSecondFactor(req.MFAToken, func(string) error { return nil })
+	if errors.Is(tokenErr, session.ErrInvalidToken) {
+		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.mfa.invalidToken", "errors.mfa.signInAgainHint"))
+		return
+	}
 	if tokenErr != nil {
 		writeErr(w, r, internalErr(r, tokenErr, "errors.auth.sessionCreateFailed"))
 		return
 	}
+	s.sessions.SetCookies(w, tokens)
+	recordMFAAuditEvent(r, username, mfaFactorTOTP, "success")
+	logger.InfoContext(r.Context(), "MFA login successful",
+		"event", "auth.login.success", "username", username, "factor", mfaFactorTOTP)
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
-		Token:   accessToken,
-		Expires: time.Now().Add(auth.AccessTokenDuration).Unix(),
+		Token:   tokens.Access,
+		Expires: tokens.AccessExpires.Unix(),
 	})
 }
 

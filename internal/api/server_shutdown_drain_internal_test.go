@@ -137,10 +137,7 @@ func TestShutdownReleasesSSEClientsSoTheDrainCompletes(t *testing.T) {
 	t.Cleanup(s.Close)
 	go s.sseHub().Run()
 
-	token, err := s.authManager().GenerateAccessToken(t.Context(), "admin")
-	if err != nil {
-		t.Fatalf("GenerateAccessToken: %v", err)
-	}
+	token := s.TestAccessToken(t, "admin")
 
 	streaming := make(chan struct{})
 	mux := http.NewServeMux()

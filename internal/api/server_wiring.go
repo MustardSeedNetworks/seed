@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
+	"github.com/MustardSeedNetworks/foundation/pkg/totp"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
@@ -46,13 +47,16 @@ import (
 // login/endpoint rate limiters. Split out of NewServer to keep it under the
 // funlen limit; kept as one helper since these all share the "auth surface"
 // concern and construction order does not matter across them.
-func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.TrustedProxies) {
-	s.authMgr = auth.NewManager(
-		cfg.Auth.JWTSecret,
-		cfg.Auth.DefaultUsername,
-		cfg.Auth.DefaultPasswordHash,
-	)
+func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.TrustedProxies) error {
+	s.authMgr = auth.NewManager(cfg.Auth.DefaultUsername, cfg.Auth.DefaultPasswordHash)
 	s.csrf = csrf.NewManager()
+	sessions, err := newSessions(s.authMgr.Epoch, s.csrf)
+	if err != nil {
+		return err
+	}
+	s.sessions = sessions
+	s.sessionClient = s.resolveClientID
+	s.totpCodes = totp.NewVerifier(nil)
 	s.hashGuard = newHashGuard()
 	s.stepUps = stepup.New(nil, nil)
 	s.startedAt = time.Now()
@@ -75,6 +79,7 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.T
 	s.endpointLimiter = newEndpointLimiter()
 	s.ssoLimiter = newSSOLimiter()
 	s.stepUpSSOLimiter = newStepUpSSOLimiter()
+	return nil
 }
 
 // initTelemetryAndWiFiServices constructs the diagnostic test tools (DNS,

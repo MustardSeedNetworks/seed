@@ -25,8 +25,10 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
 	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
+	"github.com/MustardSeedNetworks/foundation/pkg/session"
 	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
+	"github.com/MustardSeedNetworks/foundation/pkg/totp"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/inbox"
@@ -158,11 +160,16 @@ type Server struct {
 	boundPort func(int)
 
 	// --- Auth & security services ---
-	authMgr    *auth.Manager
-	csrf       *csrf.Manager
-	setupCodes *setupcode.Manager // nil when its directory could not be prepared
-	hashGuard  *lockout.Guard     // caps concurrent Argon2 work per client and overall
-	stepUps    *stepup.Store      // outstanding password step-ups for host actions
+	authMgr  *auth.Manager
+	sessions *session.Manager
+	// sessionClient names the client that owns a session's user, per request;
+	// the test server's admits a user when no database is wired.
+	sessionClient func(ctx context.Context, username string) (string, error)
+	totpCodes     *totp.Verifier // one for every TOTP check, so a used code stays used
+	csrf          *csrf.Manager
+	setupCodes    *setupcode.Manager // nil when its directory could not be prepared
+	hashGuard     *lockout.Guard     // caps concurrent Argon2 work per client and overall
+	stepUps       *stepup.Store      // outstanding password step-ups for host actions
 	// interfaces holds the host interfaces an administrator approved Seed to
 	// send or capture on (D-SEED-128); read on every check.
 	interfaces ifapproval.Store
@@ -422,7 +429,9 @@ func NewServer(d Deps) (*Server, error) {
 	}
 
 	// Initialize auth, WebAuthn, and rate-limiting services
-	s.initAuthSecurity(cfg, d.TrustedProxies)
+	if err := s.initAuthSecurity(cfg, d.TrustedProxies); err != nil {
+		return nil, err
+	}
 
 	// The update run lock, before the job runner that holds it.
 	s.initUpdate(cfg)

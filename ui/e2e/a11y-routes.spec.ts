@@ -12,8 +12,9 @@
  * belongs to the theme row (UI-SEED-7, seed#2647) with its own acceptance, and
  * webkit and chromium disagree about the rail gradient.
  */
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import axe from 'axe-core';
+import { test } from './fixtures';
 
 import { AUTH_STORAGE_STATE, disableAnimations, sidebarSettingsButton } from './helpers/auth';
 import { axeViolations } from './helpers/axe';

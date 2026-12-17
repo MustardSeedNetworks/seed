@@ -343,7 +343,6 @@ export interface CertExpiryThreshold {
 export interface AuthConfig {
   default_username: string;
   default_password_hash: string;
-  jwt_secret?: string;
   sso?: SSOConfig;
 }
 export interface SSOConfig {

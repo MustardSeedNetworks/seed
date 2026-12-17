@@ -176,9 +176,6 @@
         "default_password_hash": {
           "type": "string"
         },
-        "jwt_secret": {
-          "type": "string"
-        },
         "sso": {
           "$ref": "#/$defs/SSOConfig"
         }

@@ -41,7 +41,7 @@ func (s *Server) newRegistrar() *route.Registrar {
 		Logger:       logging.GetLogger(),
 		Auth:         s.authenticate,
 		CSRF:         s.csrfManager(),
-		SessionKey:   csrfSessionKey,
+		SessionKey:   s.csrfSessionKey,
 		Scope:        s.scopeGate,
 		Feature:      s.featureGate,
 		Limiters: map[string]route.Middleware{
@@ -58,24 +58,24 @@ func (s *Server) newRegistrar() *route.Registrar {
 // registers the full set. It is what cmd/seed-openapi documents.
 func RouteManifest() []route.Policy {
 	s := &Server{
-		authMgr:          auth.NewManager("", "", ""),
+		authMgr:          auth.NewManager("", ""),
 		csrf:             csrf.NewManager(),
 		endpointLimiter:  newEndpointLimiter(),
 		ssoLimiter:       newSSOLimiter(),
 		stepUpSSOLimiter: newStepUpSSOLimiter(),
 		stepUps:          stepup.New(nil, nil),
 	}
-	defer s.authMgr.Stop()
 	defer s.csrf.Stop()
 	s.setupRoutes()
 	return s.routes.Policies()
 }
 
-// authenticate admits a request carrying a personal access token or a valid
-// session JWT. The PAT middleware runs first so an `sd_pat_…` bearer is
-// resolved before the JWT middleware would reject it as a malformed JWT.
+// authenticate admits a request carrying a personal access token or a live
+// session. The PAT middleware runs first so an `sd_pat_…` bearer is resolved
+// before the session middleware would reject it as a malformed token.
 func (s *Server) authenticate(next http.Handler) http.Handler {
-	return apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies, s.authManager().Middleware(next))
+	return apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies,
+		auth.SessionMiddleware(s.sessions, s.sessionClient)(next))
 }
 
 // scopeGate is the Route.Scope hook. A scope is the minimum role for a
@@ -98,16 +98,15 @@ func (s *Server) featureGate(feature string) route.Middleware {
 	}
 }
 
-// csrfSessionKey keys CSRF tokens by the session JWT, the key
+// csrfSessionKey keys CSRF tokens by the session's access token, the key
 // /api/v1/auth/csrf mints under. A personal access token is not an ambient
 // credential — a cross-site page cannot set an Authorization header — so a
 // PAT-authenticated request has no session to forge and passes (#2450). A
 // request with no session passes too: behind Auth it has already been refused,
 // and on a pre-session route there is nothing to forge (#2391).
-func csrfSessionKey(r *http.Request) (string, bool) {
+func (s *Server) csrfSessionKey(r *http.Request) (string, bool) {
 	if auth.IsAPITokenAuth(r.Context()) {
 		return "", false
 	}
-	key := auth.GetSessionIDFromRequest(r)
-	return key, key != ""
+	return s.sessions.CSRFKey(r)
 }
