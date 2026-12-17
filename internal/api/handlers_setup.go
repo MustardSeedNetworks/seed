@@ -13,9 +13,9 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -25,19 +25,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// SetupStatusResponse represents the setup status response.
-type SetupStatusResponse struct {
-	NeedsSetup        bool   `json:"needsSetup"`
-	SuggestedPassword string `json:"suggestedPassword,omitempty"`
-	// Username is the configured admin: the wizard's default while setup is
-	// pending, the claimed name afterwards.
-	Username string `json:"username"`
-	// SetupCodeStep is how an administrator on the host reads the setup code
-	// setup/complete requires: the file and the exact command for this host.
-	// The code itself is never returned here.
-	SetupCodeStep *securedir.HostStep `json:"setupCodeStep,omitempty"`
-}
-
 // setupRequired reports whether the local admin has not been created yet.
 func (s *Server) setupRequired() bool {
 	s.config.RLock()
@@ -45,38 +32,22 @@ func (s *Server) setupRequired() bool {
 	return auth.IsDefaultPasswordHash(s.config.Auth.DefaultPasswordHash)
 }
 
-// handleSetupStatus checks if initial setup is required (fixes #544 - split from handlers.go).
-// While setup is pending it makes sure a setup code is outstanding, so an
-// expired code is replaced by asking again rather than by a restart.
+// handleSetupStatus serves setupcode.Status: while setup is pending it makes
+// sure a setup code is outstanding, so an expired code is replaced by asking
+// again rather than by a restart, and says how to read it on the host. Once
+// claimed it is only {"needsSetup":false}.
 func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	needsSetup := s.setupRequired()
-
-	s.config.RLock()
-	resp := SetupStatusResponse{NeedsSetup: needsSetup, Username: s.config.Auth.DefaultUsername}
-	s.config.RUnlock()
-
-	if needsSetup {
-		if suggested, err := setupcode.GeneratePassword(); err == nil {
-			resp.SuggestedPassword = suggested
-		}
+	resp := setupcode.Status{NeedsSetup: s.setupRequired()}
+	if resp.NeedsSetup {
 		s.ensureSetupCode()
 		if s.setupCodes != nil {
 			if issued, live := s.setupCodes.Outstanding(); live {
-				step := securedir.ReadStep(issued.Path)
-				resp.SetupCodeStep = &step
+				resp = setupcode.PendingStatus(issued)
 			}
 		}
 	}
-
 	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
-}
-
-// SetupCompleteRequest represents the setup completion request.
-type SetupCompleteRequest struct {
-	Username   string `json:"username"   validate:"required"`
-	Password   string `json:"password"   validate:"required,min=8"`
-	SetupToken string `json:"setupToken" validate:"required"` // the setup code from the 0600 file
 }
 
 // SetupCompleteResponse acknowledges that the admin password is set.
@@ -114,7 +85,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, errSetupDone())
 		return
 	}
-	var req SetupCompleteRequest
+	var req setupcode.CompleteRequest
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeAuth, logger, localizer) {
 		return
 	}
@@ -127,8 +98,8 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := s.setupCodes.Redeem(r.Context(), req.SetupToken, func(ctx context.Context) error {
-		if nameErr := users.ValidateUsername(req.Username); nameErr != nil {
+	err := s.setupCodes.Redeem(r.Context(), req.Code, func(ctx context.Context) error {
+		if nameErr := credstore.ValidateUsername(req.Username); nameErr != nil {
 			return usernameError{nameErr}
 		}
 		return s.claimAdmin(ctx, clientIP, req.Username, req.Password)

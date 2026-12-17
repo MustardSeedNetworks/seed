@@ -5,37 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
-
-// RecoveryStatusResponse represents the recovery mode status. The two steps
-// are what an administrator on the host runs; the token itself is never
-// returned.
-type RecoveryStatusResponse struct {
-	Active        bool `json:"active"`
-	RemainingTime int  `json:"remainingTime,omitempty"` // Seconds remaining until token expires
-	// TriggerStep creates the file that asks for a token. Absent when recovery
-	// is not available on this install.
-	TriggerStep *securedir.HostStep `json:"triggerStep,omitempty"`
-	// TokenStep prints the outstanding token, while one is.
-	TokenStep *securedir.HostStep `json:"tokenStep,omitempty"`
-}
-
-// RecoveryCompleteRequest represents a password recovery request.
-type RecoveryCompleteRequest struct {
-	Token    string `json:"token"    validate:"required"`
-	Password string `json:"password" validate:"required,min=8"`
-}
 
 // RecoveryCompleteResponse represents a recovery completion response.
 type RecoveryCompleteResponse struct {
@@ -43,24 +22,23 @@ type RecoveryCompleteResponse struct {
 	Message string `json:"message"`
 }
 
-// handleRecoveryStatus reports whether a recovery token is waiting. It is
-// public so the login page can ask, and asking is what turns the operator's
-// trigger file into a token.
+// handleRecoveryStatus serves recovery.Status. It is public so the login page
+// can ask, and asking is what turns the operator's trigger file into a token.
+// An unclaimed install, or one without recovery, has nothing to recover and
+// answers recovery.Status{}.
 func (s *Server) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	if s.recovery == nil {
-		apierr.WriteJSON(w, r, logger, http.StatusOK, RecoveryStatusResponse{Active: false})
+	if s.recovery == nil || s.setupRequired() {
+		apierr.WriteJSON(w, r, logger, http.StatusOK, recovery.Status{})
 		return
 	}
-	window, active := pollRecovery(s.recovery)
-	trigger := securedir.CreateStep(s.recovery.TriggerPath())
-	resp := RecoveryStatusResponse{Active: active, TriggerStep: &trigger}
-	if active {
-		token := securedir.ReadStep(window.Path)
-		resp.RemainingTime = int(time.Until(window.ExpiresAt).Seconds())
-		resp.TokenStep = &token
-	}
-	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
+	// pollRecovery logs the trigger it turns into a token; Status then finds
+	// that token outstanding and only reports it. A trigger Status cannot
+	// read was logged by pollRecovery, and Status still carries the step that
+	// creates it.
+	pollRecovery(s.recovery)
+	status, _ := s.recovery.Status()
+	apierr.WriteJSON(w, r, logger, http.StatusOK, status)
 }
 
 // handleRecoveryComplete resets the admin password with a recovery token. The
@@ -98,7 +76,7 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	var req RecoveryCompleteRequest
+	var req recovery.CompleteRequest
 	if !decodeJSONStrictLocalizedWith(w, r, &req, MaxBodySizeAuth,
 		logger, localizer, "client_ip", clientIP) {
 		return

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/recovery-status-response.schema.json",
-  "$ref": "#/$defs/RecoveryStatusResponse",
+  "$ref": "#/$defs/Status",
   "$defs": {
     "HostStep": {
       "properties": {
@@ -23,19 +23,20 @@
         "shell"
       ]
     },
-    "RecoveryStatusResponse": {
+    "Status": {
       "properties": {
         "active": {
           "type": "boolean"
-        },
-        "remainingTime": {
-          "type": "integer"
         },
         "triggerStep": {
           "$ref": "#/$defs/HostStep"
         },
         "tokenStep": {
           "$ref": "#/$defs/HostStep"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -45,6 +46,6 @@
       ]
     }
   },
-  "title": "RecoveryStatusResponse",
-  "description": "RecoveryStatusResponse — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+  "title": "Status",
+  "description": "Status — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
 }

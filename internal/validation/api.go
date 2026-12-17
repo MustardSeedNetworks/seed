@@ -5,13 +5,15 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // API request validation limits.
 const (
-	// MaxUsernameLength is the maximum length of a username.
+	// MaxUsernameLength is the maximum length of a username, in runes, as
+	// foundation credstore.ValidateUsername counts it.
 	MaxUsernameLength = 64
 
 	// MaxPasswordLength is the maximum length of a password.
@@ -90,7 +92,7 @@ func ValidateLoginRequest(req *LoginRequest) []FieldError {
 
 	if req.Username == "" {
 		errors = append(errors, FieldError{Field: "username", Message: "username is required"})
-	} else if len(req.Username) > MaxUsernameLength {
+	} else if utf8.RuneCountInString(req.Username) > MaxUsernameLength {
 		errors = append(errors, FieldError{Field: "username", Message: "username too long (max 64 characters)"})
 	}
 

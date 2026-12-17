@@ -60,7 +60,7 @@ describe('LoginForm recovery', () => {
   it('opens the recovery page on its own while a token is waiting', async () => {
     stubRecoveryStatus({
       active: true,
-      remainingTime: 600,
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
       triggerStep: TRIGGER,
       tokenStep: TOKEN,
     });
@@ -69,6 +69,7 @@ describe('LoginForm recovery', () => {
     expect(await screen.findByTestId('recovery-token-step-command')).toHaveTextContent(
       TOKEN.command,
     );
+    expect(screen.getByText(/Time remaining/)).toHaveTextContent(/^Time remaining: (10:00|9:5\d)$/);
   });
 
   it.each([

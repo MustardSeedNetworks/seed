@@ -17,7 +17,7 @@
 # goes through the api client (seed#2389). The read-only ones are the
 # remaining debt — they bypass the client 401 refresh/retry.
 
-ui/src/components/setup/setupApi.ts:26  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/setup/setupApi.ts:21  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useAuth.ts:145  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
 ui/src/hooks/useAuth.ts:272  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useAuth.ts:443  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
@@ -49,9 +49,9 @@ ui/src/hooks/useSettingsDrawerLoaders.ts:292  # read-only — bypasses the clien
 ui/src/hooks/useSettingsDrawerLoaders.ts:309  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useSubnetSettings.ts:48  # read-only — bypasses the client 401 refresh/retry
 ui/src/lib/logger.ts:305  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
-ui/src/app/LoginForm.tsx:143  # read-only — bypasses the client 401 refresh/retry
-ui/src/app/LoginForm.tsx:128  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/login/RecoveryForm.tsx:103  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
+ui/src/app/LoginForm.tsx:125  # read-only — bypasses the client 401 refresh/retry
+ui/src/app/LoginForm.tsx:109  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/login/RecoveryForm.tsx:112  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
 ui/src/components/settings/sections/DiscoverySettings.tsx:96  # read-only — bypasses the client 401 refresh/retry
 ui/src/components/settings/sections/VulnerabilitySettings.tsx:73  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/setup/SetupWizard.tsx:147  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
+ui/src/components/setup/SetupWizard.tsx:111  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch

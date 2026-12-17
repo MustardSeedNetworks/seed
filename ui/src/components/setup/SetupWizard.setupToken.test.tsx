@@ -41,8 +41,7 @@ function renderWizard(step: HostStep = STEP): void {
     <SetupWizard
       onComplete={vi.fn()}
       onLogin={vi.fn(async () => ({ status: 'ok' }) as const)}
-      username="admin"
-      setupCodeStep={step}
+      status={{ needsSetup: true, defaultUsername: 'admin', setupCodeStep: step }}
     />,
   );
 }
@@ -110,7 +109,7 @@ describe('SetupWizard — setup token', () => {
 
     await waitFor(() => {
       expect(setupCompleteBodies()).toEqual([
-        { username: 'admin', password: PASSWORD, setupToken: 'token-from-file' },
+        { code: 'token-from-file', username: 'admin', password: PASSWORD },
       ]);
     });
   });

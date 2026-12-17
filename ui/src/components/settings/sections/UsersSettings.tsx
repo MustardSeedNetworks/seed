@@ -258,7 +258,7 @@ export function UsersSettings(): React.ReactElement {
     if (role === target.role) return;
     setError(null);
     try {
-      await api.patch(`/api/v1/users/${target.username}`, { role });
+      await api.patch(`/api/v1/users/${encodeURIComponent(target.username)}`, { role });
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('errors:users.updateRoleFailed'));
@@ -269,7 +269,7 @@ export function UsersSettings(): React.ReactElement {
     setDeleteTarget(null);
     setError(null);
     try {
-      await api.delete(`/api/v1/users/${target.username}`);
+      await api.delete(`/api/v1/users/${encodeURIComponent(target.username)}`);
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('errors:users.deleteFailed'));

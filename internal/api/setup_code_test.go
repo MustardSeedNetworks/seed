@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -34,7 +35,7 @@ func newSetupPendingServer(t *testing.T) *api.Server {
 
 func postSetupComplete(t *testing.T, server *api.Server, password, token string) *httptest.ResponseRecorder {
 	t.Helper()
-	body, err := json.Marshal(api.SetupCompleteRequest{Username: "admin", Password: password, SetupToken: token})
+	body, err := json.Marshal(setupcode.CompleteRequest{Username: "admin", Password: password, Code: token})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,14 +62,16 @@ func TestSetupStatusNeverReturnsTheToken(t *testing.T) {
 	if strings.Contains(w.Body.String(), token) {
 		t.Fatalf("setup status returned the setup token: %s", w.Body.String())
 	}
-	var resp api.SetupStatusResponse
+	var resp setupcode.Status
 	dec := json.NewDecoder(w.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if !resp.NeedsSetup || resp.SetupCodeStep == nil {
-		t.Errorf("response = %+v, want needsSetup and the step that reads the code", resp)
+	if !resp.NeedsSetup || resp.SetupCodeStep == nil || resp.ExpiresAt == nil ||
+		resp.DefaultUsername != setupcode.DefaultUsername {
+		t.Errorf("response = %+v, want needsSetup, the default name, the step that reads the code and its expiry",
+			resp)
 	}
 }
 
@@ -155,7 +158,7 @@ func TestSetupTokenOutlivesAPolicyRejection(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	server.HandleSetupStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/setup/status", http.NoBody))
-	var resp api.SetupStatusResponse
+	var resp setupcode.Status
 	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -165,11 +168,11 @@ func TestSetupTokenOutlivesAPolicyRejection(t *testing.T) {
 }
 
 // setupStatus returns the decoded setup status.
-func setupStatus(t *testing.T, server *api.Server) api.SetupStatusResponse {
+func setupStatus(t *testing.T, server *api.Server) setupcode.Status {
 	t.Helper()
 	w := httptest.NewRecorder()
 	server.HandleSetupStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/setup/status", http.NoBody))
-	var resp api.SetupStatusResponse
+	var resp setupcode.Status
 	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}

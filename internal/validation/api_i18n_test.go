@@ -314,6 +314,16 @@ func TestValidateLoginRequestI18n(t *testing.T) {
 			wantCount: 1,
 		},
 		{
+			name:      "64 non-ASCII characters",
+			req:       validation.LoginRequest{Username: strings.Repeat("é", 64), Password: "password"},
+			wantCount: 0,
+		},
+		{
+			name:      "65 non-ASCII characters",
+			req:       validation.LoginRequest{Username: strings.Repeat("é", 65), Password: "password"},
+			wantCount: 1,
+		},
+		{
 			name: "password too long",
 			req: validation.LoginRequest{
 				Username: "admin",

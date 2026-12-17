@@ -7,6 +7,7 @@
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
 import { responseToApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { RecoveryCompleteRequest } from '@mustardseednetworks/auth-ui/firstrun';
 import type { HostStep } from '@mustardseednetworks/auth-ui/hoststep';
 import { Eye, EyeOff, KeyRound, Lock, Timer } from 'lucide-react';
 import type React from 'react';
@@ -31,8 +32,8 @@ export interface RecoveryFormProps {
   onRecoveryComplete: () => void;
   /** Callback to return to login */
   onBackToLogin: () => void;
-  /** Remaining time in seconds */
-  remainingTime?: number;
+  /** RFC 3339 time the outstanding token stops working. */
+  expiresAt?: string;
   /** Creates the trigger file that asks the daemon for a token. */
   triggerStep?: HostStep;
   /** Prints the outstanding token; present only while one is. */
@@ -45,10 +46,18 @@ interface RecoveryFormFields {
   confirmPassword: string;
 }
 
+// secondsUntil is the whole seconds left before expiresAt, or 0 without one.
+function secondsUntil(expiresAt: string | undefined): number {
+  if (!expiresAt) {
+    return 0;
+  }
+  return Math.max(0, Math.floor((Date.parse(expiresAt) - Date.now()) / 1000));
+}
+
 export function RecoveryForm({
   onRecoveryComplete,
   onBackToLogin,
-  remainingTime: initialRemainingTime = 0,
+  expiresAt,
   triggerStep,
   tokenStep,
 }: RecoveryFormProps): React.ReactElement {
@@ -56,7 +65,7 @@ export function RecoveryForm({
   const { t: tErrors } = useTranslation('errors');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [remainingTime, setRemainingTime] = useState(initialRemainingTime);
+  const [remainingTime, setRemainingTime] = useState(() => secondsUntil(expiresAt));
 
   const {
     register,
@@ -103,7 +112,7 @@ export function RecoveryForm({
       const response = await fetch(`${API_BASE}/api/v1/recovery/complete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: token.trim(), password }),
+        body: JSON.stringify({ token: token.trim(), password } satisfies RecoveryCompleteRequest),
       });
       if (!response.ok) {
         throw await responseToApiError(response);
@@ -153,7 +162,7 @@ export function RecoveryForm({
           >
             <Timer className={icon.size.sm} />
             <span className="ml-inline">
-              {t('recovery.timeRemaining')}: {formatTime(remainingTime)}
+              {t('recovery.timeRemaining', { value: formatTime(remainingTime) })}
             </span>
           </div>
         ) : null}

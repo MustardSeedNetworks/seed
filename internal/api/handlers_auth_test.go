@@ -7,10 +7,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -222,10 +224,10 @@ func TestHandleSetupComplete(t *testing.T) {
 			setupToken := api.IssueSetupToken(t, server)
 
 			// Create request
-			reqBody := api.SetupCompleteRequest{
-				Username:   "admin",
-				Password:   tt.password,
-				SetupToken: setupToken,
+			reqBody := setupcode.CompleteRequest{
+				Username: "admin",
+				Password: tt.password,
+				Code:     setupToken,
 			}
 			body, _ := json.Marshal(reqBody)
 			req := httptest.NewRequest(
@@ -274,7 +276,7 @@ func TestHandleSetupCompleteSaveFailure(t *testing.T) {
 
 	setupToken := api.IssueSetupToken(t, server)
 	body, _ := json.Marshal(
-		api.SetupCompleteRequest{Username: "admin", Password: "MySecure123!Pass", SetupToken: setupToken},
+		setupcode.CompleteRequest{Username: "admin", Password: "MySecure123!Pass", Code: setupToken},
 	)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/setup/complete", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -315,36 +317,27 @@ func buildSetupStatusConfig(tc setupStatusTestCase) *config.Config {
 	return testutil.NewConfigBuilder().Build()
 }
 
-// verifySetupStatusResponse validates the setup status response.
+// verifySetupStatusResponse validates the setup status response: once claimed
+// the body is only {"needsSetup":false}, so it names no account.
 func verifySetupStatusResponse(t *testing.T, w *httptest.ResponseRecorder, expectSetup bool) {
 	t.Helper()
 
 	if w.Code != http.StatusOK {
 		t.Errorf("Expected status %d, got %d", http.StatusOK, w.Code)
 	}
+	if !expectSetup {
+		if got := strings.TrimSpace(w.Body.String()); got != `{"needsSetup":false}` {
+			t.Errorf("claimed body = %s, want only {\"needsSetup\":false}", got)
+		}
+		return
+	}
 
-	var resp api.SetupStatusResponse
+	var resp setupcode.Status
 	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatalf("Failed to decode response: %v", err)
 	}
-
-	if resp.NeedsSetup != expectSetup {
-		t.Errorf("Expected needsSetup=%v, got %v", expectSetup, resp.NeedsSetup)
-	}
-
-	verifySuggestedPassword(t, resp.SuggestedPassword, expectSetup)
-}
-
-// verifySuggestedPassword checks the suggested password field based on setup state.
-func verifySuggestedPassword(t *testing.T, suggestedPassword string, expectSetup bool) {
-	t.Helper()
-
-	hasSuggestion := suggestedPassword != ""
-	if expectSetup && !hasSuggestion {
-		t.Error("Expected suggested password when setup is needed")
-	}
-	if !expectSetup && hasSuggestion {
-		t.Error("Expected no suggested password when setup is complete")
+	if !resp.NeedsSetup {
+		t.Error("Expected needsSetup=true")
 	}
 }
 

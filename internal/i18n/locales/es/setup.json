@@ -7,23 +7,14 @@
     "label": "Código de configuración",
     "placeholder": "XXXXX-XXXXX-XXXXX-XXXXX",
     "help": "Pegue el código que imprime el comando. Caduca a los 15 minutos; recargue esta página para obtener uno nuevo.",
+    "expires": "Este código caduca a las {{time}}.",
     "why": "Solo quien puede actuar como administrador en el equipo de Seed puede configurarlo, así que el código de configuración de un solo uso nunca sale de ese equipo."
   },
   "username": {
     "label": "Usuario administrador",
-    "hint": "De 3 a 64 letras, dígitos, puntos, guiones o guiones bajos. Iniciará sesión con este nombre."
+    "hint": "De 1 a 64 caracteres, sin espacios. Iniciará sesión con este nombre."
   },
   "password": {
-    "chooseMethod": "Elija cómo establecer su contraseña:",
-    "custom": {
-      "title": "Crear mi propia contraseña",
-      "description": "Elija una contraseña que recordará"
-    },
-    "generated": {
-      "title": "Usar contraseña segura generada",
-      "description": "Contraseña fuerte generada automáticamente",
-      "saveWarning": "¡Guarde esta contraseña en un lugar seguro antes de continuar!"
-    },
     "label": "Contraseña",
     "minLength": "Al menos 12 caracteres. Una frase de contraseña larga con palabras no relacionadas funciona mejor; se rechazan las contraseñas comunes o fáciles de adivinar.",
     "placeholder": "Ingrese la contraseña de administrador",
@@ -33,7 +24,6 @@
     }
   },
   "buttons": {
-    "copy": "Copiar",
     "settingUp": "Configurando...",
     "completeSetup": "Completar Configuración"
   },

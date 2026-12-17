@@ -57,7 +57,7 @@ export async function skipSetupWizard(page: Page): Promise<void> {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ needsSetup: false, username: 'admin' }),
+      body: JSON.stringify({ needsSetup: false }),
     });
   });
 }
@@ -78,7 +78,7 @@ export async function loginViaUI(
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ needsSetup: false, username: 'admin' }),
+      body: JSON.stringify({ needsSetup: false }),
     });
   });
   await page.goto('/');

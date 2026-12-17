@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -67,14 +68,14 @@ func postSetup(t *testing.T, s *Server, body any) *httptest.ResponseRecorder {
 // and the running daemon signs the new name in.
 func TestSetupClaimsTheChosenUsername(t *testing.T) {
 	t.Parallel()
-	for _, username := range []string{"netops", "kris"} {
+	for _, username := range []string{"netops", "kris", "x", "ops@example.com"} {
 		t.Run(username, func(t *testing.T) {
 			t.Parallel()
 			s, db, code := claimableServer(t)
 			w := postSetup(
 				t,
 				s,
-				SetupCompleteRequest{Username: username, Password: setupTestPassword, SetupToken: code},
+				setupcode.CompleteRequest{Username: username, Password: setupTestPassword, Code: code},
 			)
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d (body %s)", w.Code, w.Body.String())
@@ -116,10 +117,10 @@ func assertClaimedAs(t *testing.T, s *Server, db *database.DB, username string) 
 func TestSetupRefusesAnInvalidUsername(t *testing.T) {
 	t.Parallel()
 	for name, username := range map[string]string{
-		"missing":   "",
-		"too short": "ab",
-		"space":     "net ops",
-		"at sign":   "ops@site",
+		"missing":  "",
+		"too long": strings.Repeat("a", 65),
+		"space":    "net ops",
+		"control":  "ad\x00min",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -127,7 +128,7 @@ func TestSetupRefusesAnInvalidUsername(t *testing.T) {
 			w := postSetup(
 				t,
 				s,
-				SetupCompleteRequest{Username: username, Password: setupTestPassword, SetupToken: code},
+				setupcode.CompleteRequest{Username: username, Password: setupTestPassword, Code: code},
 			)
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (body %s)", w.Code, w.Body.String())
@@ -135,7 +136,7 @@ func TestSetupRefusesAnInvalidUsername(t *testing.T) {
 			if !s.setupRequired() {
 				t.Fatal("daemon claimed with a refused username")
 			}
-			w = postSetup(t, s, SetupCompleteRequest{Username: "netops", Password: setupTestPassword, SetupToken: code})
+			w = postSetup(t, s, setupcode.CompleteRequest{Username: "netops", Password: setupTestPassword, Code: code})
 			if w.Code != http.StatusOK {
 				t.Fatalf("retry with the same code: status = %d (body %s)", w.Code, w.Body.String())
 			}
@@ -143,17 +144,23 @@ func TestSetupRefusesAnInvalidUsername(t *testing.T) {
 	}
 }
 
-// The setup code is checked before the name, as in stem, niac and trellis: a
-// caller without the code learns nothing about the username rule.
+// The setup code is checked before the name and the password, as in stem,
+// niac and trellis: a caller without the code learns nothing about either
+// rule, not even that a field is missing.
 func TestSetupChecksTheCodeBeforeTheUsername(t *testing.T) {
 	t.Parallel()
-	s, _, _ := claimableServer(t)
-	w := postSetup(
-		t,
-		s,
-		SetupCompleteRequest{Username: "net ops", Password: setupTestPassword, SetupToken: "not-the-code"},
-	)
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403 for the wrong code (body %s)", w.Code, w.Body.String())
+	for name, req := range map[string]setupcode.CompleteRequest{
+		"refused name":           {Username: "net ops", Password: setupTestPassword, Code: "not-the-code"},
+		"missing name, password": {Code: "not-the-code"},
+		"missing everything":     {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, _, _ := claimableServer(t)
+			w := postSetup(t, s, req)
+			if w.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403 for the wrong code (body %s)", w.Code, w.Body.String())
+			}
+		})
 	}
 }

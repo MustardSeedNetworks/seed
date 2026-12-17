@@ -20,7 +20,7 @@ test('setup ends by asking the EoX feed question, answered off by default', asyn
     route.fulfill({
       json: {
         needsSetup: true,
-        username: TEST_CREDENTIALS.username,
+        defaultUsername: TEST_CREDENTIALS.username,
         setupCodeStep: { file: '/tmp/t', command: 'sudo cat /tmp/t', shell: 'posix' },
       },
     }),

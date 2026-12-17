@@ -16,11 +16,7 @@ import { SetupWizard } from './SetupWizard';
 
 function renderWizard() {
   return render(
-    <SetupWizard
-      onComplete={() => {}}
-      onLogin={async () => ({ status: 'ok' }) as const}
-      suggestedPassword="Correct-Horse-Battery-9"
-    />,
+    <SetupWizard onComplete={() => {}} onLogin={async () => ({ status: 'ok' }) as const} />,
   );
 }
 

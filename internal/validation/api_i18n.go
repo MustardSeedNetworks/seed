@@ -3,6 +3,7 @@ package validation
 import (
 	"encoding/json"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -110,7 +111,7 @@ func ValidateLoginRequestI18n(req *LoginRequest) []FieldErrorWithKey {
 			Field:      "username",
 			MessageKey: "validation.login.usernameRequired",
 		})
-	} else if len(req.Username) > MaxUsernameLength {
+	} else if utf8.RuneCountInString(req.Username) > MaxUsernameLength {
 		errors = append(errors, FieldErrorWithKey{
 			Field:      "username",
 			MessageKey: "validation.login.usernameTooLong",

@@ -35,11 +35,14 @@ async function submit(user: ReturnType<typeof userEvent.setup>, onLogin = vi.fn(
     <SetupWizard
       onComplete={vi.fn()}
       onLogin={onLogin}
-      username="admin"
-      setupCodeStep={{
-        file: '/var/lib/seed/setup-code',
-        command: 'sudo cat /var/lib/seed/setup-code',
-        shell: 'posix',
+      status={{
+        needsSetup: true,
+        defaultUsername: 'admin',
+        setupCodeStep: {
+          file: '/var/lib/seed/setup-code',
+          command: 'sudo cat /var/lib/seed/setup-code',
+          shell: 'posix',
+        },
       }}
     />,
   );

@@ -1,13 +1,12 @@
-import { Tooltip } from '../../shared/Tooltip';
 /**
  * Initial Setup Wizard Component
  *
  * Guides users through the first-time setup process for the Seed application.
  *
  * Flow:
- * 1. User pastes the setup token the daemon wrote to a file on its host
- * 2. User enters password (or accepts suggested password) and confirms it
- * 3. SetupWizard sends POST /api/v1/setup/complete with the token and password
+ * 1. User pastes the setup code the daemon wrote to a file on its host
+ * 2. User picks the admin name and enters and confirms a password
+ * 3. SetupWizard sends POST /api/v1/setup/complete with the code, name and password
  * 4. Server hashes and stores password
  * 5. Component automatically logs in user
  * 6. The optional SNMP community, then the EoX feed question
@@ -19,10 +18,10 @@ import { Tooltip } from '../../shared/Tooltip';
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
 import { responseToApiError } from '@mustardseednetworks/auth-ui/errors';
-import type { HostStep } from '@mustardseednetworks/auth-ui/hoststep';
-import { Activity, Copy, Eye, EyeOff, Lock, Zap } from 'lucide-react';
+import type { SetupCompleteRequest, SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
+import { Activity, Eye, EyeOff } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import type { LoginOutcome } from '../../hooks/useAuth';
@@ -30,7 +29,6 @@ import { LogComponents, logger } from '../../lib/logger';
 import { SetupWizardSchema, type SetupWizardValues } from '../../schemas/auth';
 import { FormField } from '../../shared/FormField';
 import { Input } from '../../shared/Input';
-import { RadioGroup } from '../../shared/RadioGroup';
 import { button, card, cn, icon as iconTokens, layout, radius, spacing } from '../../styles/theme';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { FirstRunEoxStep } from './FirstRunEoxStep';
@@ -49,12 +47,12 @@ interface SetupWizardProps {
   onComplete: () => void;
   /** Function to attempt login after password is set */
   onLogin: (username: string, password: string) => Promise<LoginOutcome>;
-  /** Optional pre-generated password suggestion to offer user */
-  suggestedPassword?: string;
-  /** The configured admin name, offered as the default. */
-  username?: string;
-  /** How an administrator on the host reads the setup code; doing so proves control of the host */
-  setupCodeStep?: HostStep;
+  /**
+   * The pending setup status: the admin name to offer, how an administrator
+   * on the host reads the setup code (doing so proves control of the host),
+   * and when that code expires.
+   */
+  status?: SetupStatus;
 }
 
 /**
@@ -66,19 +64,10 @@ interface SetupWizardProps {
 /**
  * First-run setup flow that forces the user to create credentials before using the app.
  */
-export function SetupWizard({
-  onComplete,
-  onLogin,
-  suggestedPassword,
-  username: defaultUsername = 'admin',
-  setupCodeStep,
-}: SetupWizardProps): React.JSX.Element {
+export function SetupWizard({ onComplete, onLogin, status }: SetupWizardProps): React.JSX.Element {
   const { t } = useTranslation('setup');
   const { t: tCommon } = useTranslation('common');
-  // Default to custom password entry - more secure UX
-  const [passwordMode, setPasswordMode] = useState<'generated' | 'custom'>('custom');
   const [showPassword, setShowPassword] = useState(false);
-  const [copied, setCopied] = useState(false);
   // Credentials, then approving the interface Seed uses (D-SEED-128), then
   // the optional SNMP community discovery needs to identify what it finds
   // (#2722), then the admin's EoX feed answer (#3460). `needsSetup` in useSetupState is a local flag flipped only by
@@ -88,55 +77,30 @@ export function SetupWizard({
   const {
     register,
     handleSubmit,
-    setValue,
     watch,
     formState: { errors, isSubmitting },
   } = useForm<SetupWizardValues>({
     resolver: valibotResolver(SetupWizardSchema),
-    defaultValues: { setupToken: '', username: defaultUsername, password: '', confirmPassword: '' },
+    defaultValues: {
+      code: '',
+      username: status?.defaultUsername ?? 'admin',
+      password: '',
+      confirmPassword: '',
+    },
     mode: 'onBlur',
   });
 
-  // Kept until the token or a password is edited, so the server's reason and
+  // Kept until the code or a password is edited, so the server's reason and
   // next step stay readable while the operator fixes what it names.
   const submitAction = useApiActionError([
-    watch('setupToken'),
+    watch('code'),
     watch('username'),
     watch('password'),
     watch('confirmPassword'),
   ]);
 
-  // Update password fields when switching to generated mode
-  useEffect(() => {
-    if (passwordMode === 'generated' && suggestedPassword) {
-      setValue('password', suggestedPassword, { shouldValidate: true, shouldDirty: true });
-      setValue('confirmPassword', suggestedPassword, { shouldValidate: true, shouldDirty: true });
-    }
-  }, [passwordMode, suggestedPassword, setValue]);
-
-  const handleCopyPassword = async (): Promise<void> => {
-    if (suggestedPassword) {
-      await navigator.clipboard.writeText(suggestedPassword);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
-  const handlePasswordModeChange = (mode: 'generated' | 'custom'): void => {
-    setPasswordMode(mode);
-    if (mode === 'generated' && suggestedPassword) {
-      setValue('password', suggestedPassword, { shouldValidate: true, shouldDirty: true });
-      setValue('confirmPassword', suggestedPassword, { shouldValidate: true, shouldDirty: true });
-      setShowPassword(true);
-    } else {
-      setValue('password', '', { shouldValidate: false });
-      setValue('confirmPassword', '', { shouldValidate: false });
-      setShowPassword(false);
-    }
-  };
-
   const onSubmit: SubmitHandler<SetupWizardValues> = async ({
-    setupToken,
+    code,
     username,
     password: submittedPassword,
   }) => {
@@ -147,7 +111,11 @@ export function SetupWizard({
       const response = await fetch(`${API_BASE}/api/v1/setup/complete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password: submittedPassword, setupToken }),
+        body: JSON.stringify({
+          code,
+          username,
+          password: submittedPassword,
+        } satisfies SetupCompleteRequest),
       });
       if (!response.ok) {
         throw await responseToApiError(response);
@@ -218,9 +186,10 @@ export function SetupWizard({
           className={cn(card.base, card.variant.default, card.padding.lg)}
         >
           <SetupTokenField
-            registration={register('setupToken')}
-            error={errors.setupToken?.message}
-            {...(setupCodeStep ? { step: setupCodeStep } : {})}
+            registration={register('code')}
+            error={errors.code?.message}
+            {...(status?.setupCodeStep ? { step: status.setupCodeStep } : {})}
+            {...(status?.expiresAt ? { expiresAt: status.expiresAt } : {})}
           />
 
           <div className={spacing.margin.bottom.content}>
@@ -244,146 +213,65 @@ export function SetupWizard({
             </FormField>
           </div>
 
-          {/* Password mode selection */}
-          <div className={cn(spacing.margin.bottom.section, 'stack-sm')}>
-            <RadioGroup
-              label={t('password.chooseMethod')}
-              name="passwordMode"
-              value={passwordMode}
-              onValueChange={(mode): void =>
-                handlePasswordModeChange(mode === 'generated' ? 'generated' : 'custom')
-              }
-              options={[
-                {
-                  value: 'custom',
-                  label: (
-                    <span className="flex items-center gap-compact">
-                      <Lock className={iconTokens.size.sm} />
-                      {t('password.custom.title')}
-                    </span>
-                  ),
-                  description: t('password.custom.description'),
-                },
-                ...(suggestedPassword
-                  ? [
-                      {
-                        value: 'generated',
-                        label: (
-                          <span className="flex items-center gap-compact">
-                            <Zap className={iconTokens.size.sm} />
-                            {t('password.generated.title')}
-                          </span>
-                        ),
-                        description: t('password.generated.description'),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-            {passwordMode === 'generated' && (
-              <div
-                className={cn(
-                  spacing.margin.top.inline,
-                  spacing.pad.sm,
-                  'bg-surface-sunken',
-                  radius.default,
-                )}
-              >
-                <div className={cn(layout.inline.default)}>
-                  <code className="flex-1 font-mono body-small text-brand-primary select-all break-all">
-                    {suggestedPassword}
-                  </code>
-                  <Tooltip text={t('buttons.copy')}>
-                    <button
-                      aria-label={t('buttons.copy')}
-                      type="button"
-                      onClick={handleCopyPassword}
-                      className={cn(
-                        button.size.xs,
-                        'text-text-muted hover:text-text-primary border border-surface-border',
-                        radius.md,
-                        'hover:bg-surface-base transition-colors shrink-0 p-1.5',
-                      )}
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
-                  </Tooltip>
+          <div className={spacing.margin.bottom.content}>
+            <FormField
+              id="setup-password"
+              label={t('password.label')}
+              required
+              hint={t('password.minLength')}
+            >
+              {(control) => (
+                <div className="relative">
+                  <Input
+                    {...control}
+                    type={showPassword ? 'text' : 'password'}
+                    required={true}
+                    minLength={12}
+                    data-testid="setup-password"
+                    {...register('password')}
+                    className="pr-10"
+                    placeholder={t('password.placeholder')}
+                  />
+                  <button
+                    type="button"
+                    onClick={(): void => setShowPassword(!showPassword)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center text-text-muted hover:text-text-primary"
+                    aria-label={
+                      showPassword
+                        ? tCommon('buttons.hidePassword')
+                        : tCommon('buttons.showPassword')
+                    }
+                  >
+                    {showPassword ? (
+                      <EyeOff className={iconTokens.size.md} />
+                    ) : (
+                      <Eye className={iconTokens.size.md} />
+                    )}
+                  </button>
                 </div>
-                {copied ? (
-                  <p className={cn('caption text-status-success', spacing.margin.top.inline)}>
-                    {tCommon('buttons.copied')}
-                  </p>
-                ) : null}
-                <p className={cn('caption text-status-warning', spacing.margin.top.inline)}>
-                  {t('password.generated.saveWarning')}
-                </p>
-              </div>
-            )}
+              )}
+            </FormField>
           </div>
 
-          {passwordMode === 'custom' && (
-            <>
-              <div className={spacing.margin.bottom.content}>
-                <FormField
-                  id="setup-password"
-                  label={t('password.label')}
-                  required
-                  hint={t('password.minLength')}
-                >
-                  {(control) => (
-                    <div className="relative">
-                      <Input
-                        {...control}
-                        type={showPassword ? 'text' : 'password'}
-                        required={true}
-                        minLength={12}
-                        data-testid="setup-password"
-                        {...register('password')}
-                        className="pr-10"
-                        placeholder={t('password.placeholder')}
-                      />
-                      <button
-                        type="button"
-                        onClick={(): void => setShowPassword(!showPassword)}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center text-text-muted hover:text-text-primary"
-                        aria-label={
-                          showPassword
-                            ? tCommon('buttons.hidePassword')
-                            : tCommon('buttons.showPassword')
-                        }
-                      >
-                        {showPassword ? (
-                          <EyeOff className={iconTokens.size.md} />
-                        ) : (
-                          <Eye className={iconTokens.size.md} />
-                        )}
-                      </button>
-                    </div>
-                  )}
-                </FormField>
-              </div>
-
-              <div className={spacing.margin.bottom.section}>
-                <FormField
-                  id="setup-confirm-password"
-                  label={t('password.confirm.label')}
-                  required
-                  {...(errors.confirmPassword ? { error: errors.confirmPassword.message } : {})}
-                >
-                  {(control) => (
-                    <Input
-                      {...control}
-                      type={showPassword ? 'text' : 'password'}
-                      required={true}
-                      data-testid="setup-confirm-password"
-                      {...register('confirmPassword')}
-                      placeholder={t('password.confirm.placeholder')}
-                    />
-                  )}
-                </FormField>
-              </div>
-            </>
-          )}
+          <div className={spacing.margin.bottom.section}>
+            <FormField
+              id="setup-confirm-password"
+              label={t('password.confirm.label')}
+              required
+              {...(errors.confirmPassword ? { error: errors.confirmPassword.message } : {})}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type={showPassword ? 'text' : 'password'}
+                  required={true}
+                  data-testid="setup-confirm-password"
+                  {...register('confirmPassword')}
+                  placeholder={t('password.confirm.placeholder')}
+                />
+              )}
+            </FormField>
+          </div>
 
           {crossFieldError ? (
             <div

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/setup-status-response.schema.json",
-  "$ref": "#/$defs/SetupStatusResponse",
+  "$ref": "#/$defs/Status",
   "$defs": {
     "HostStep": {
       "properties": {
@@ -23,29 +23,29 @@
         "shell"
       ]
     },
-    "SetupStatusResponse": {
+    "Status": {
       "properties": {
         "needsSetup": {
           "type": "boolean"
         },
-        "suggestedPassword": {
-          "type": "string"
-        },
-        "username": {
+        "defaultUsername": {
           "type": "string"
         },
         "setupCodeStep": {
           "$ref": "#/$defs/HostStep"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "needsSetup",
-        "username"
+        "needsSetup"
       ]
     }
   },
-  "title": "SetupStatusResponse",
-  "description": "SetupStatusResponse — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+  "title": "Status",
+  "description": "Status — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
 }

@@ -9,6 +9,8 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 	"github.com/invopop/jsonschema"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
@@ -74,9 +76,9 @@ func Targets() []Target {
 	rows := []reg{
 		// Request DTOs — strict-decode + validator surface (#1102).
 		{&api.LoginRequest{}, "login.schema.json"},
-		{&api.SetupCompleteRequest{}, "setup-complete.schema.json"},
+		{&setupcode.CompleteRequest{}, "setup-complete.schema.json"},
 		{&api.SetupCompleteResponse{}, "setup-complete-response.schema.json"},
-		{&api.RecoveryCompleteRequest{}, "recovery-complete.schema.json"},
+		{&recovery.CompleteRequest{}, "recovery-complete.schema.json"},
 		{&api.SetMTURequest{}, "set-mtu.schema.json"},
 		{&api.SetMTUResponse{}, "set-mtu-response.schema.json"},
 		{&api.InterfaceApprovalRequest{}, "interface-approval-request.schema.json"},
@@ -104,10 +106,10 @@ func Targets() []Target {
 		{&api.WebAuthnCreationOptionsResponse{}, "webauthn-creation-options-response.schema.json"},
 		{&api.WebAuthnRequestOptionsResponse{}, "webauthn-request-options-response.schema.json"},
 		{&api.CSRFTokenResponse{}, "csrf-token-response.schema.json"},
-		{&api.SetupStatusResponse{}, "setup-status-response.schema.json"},
+		{&setupcode.Status{}, "setup-status-response.schema.json"},
 		{&api.LicenseStatusResponse{}, "license-status-response.schema.json"},
 		{&apierr.Body{}, "error-response.schema.json"},
-		{&api.RecoveryStatusResponse{}, "recovery-status-response.schema.json"},
+		{&recovery.Status{}, "recovery-status-response.schema.json"},
 		{&api.RecoveryCompleteResponse{}, "recovery-complete-response.schema.json"},
 		{&api.ConfigVersionResponse{}, "config-version-response.schema.json"},
 		{&api.BackupListResponse{}, "backup-list-response.schema.json"},

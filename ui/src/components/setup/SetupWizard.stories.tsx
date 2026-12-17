@@ -15,8 +15,6 @@ const noop = (): void => {
  * Features:
  * - Setup token from a host file, proving the operator controls the host
  * - Admin password creation with validation
- * - Generated password suggestion option
- * - Custom password entry mode
  * - Password visibility toggle
  * - Password confirmation requirement
  * - Automatic login after setup
@@ -28,10 +26,15 @@ const meta: Meta<typeof SetupWizard> = {
   title: 'Setup/SetupWizard',
   component: SetupWizard,
   args: {
-    setupCodeStep: {
-      file: '/var/lib/seed/setup/setup-code',
-      command: 'sudo -u seed cat /var/lib/seed/setup/setup-code',
-      shell: 'posix',
+    status: {
+      needsSetup: true,
+      defaultUsername: 'admin',
+      setupCodeStep: {
+        file: '/var/lib/seed/setup/setup-code',
+        command: 'sudo -u seed cat /var/lib/seed/setup/setup-code',
+        shell: 'posix',
+      },
+      expiresAt: '2026-12-17T12:15:00Z',
     },
   },
   parameters: {
@@ -44,49 +47,14 @@ export default meta;
 type Story = StoryObj<typeof SetupWizard>;
 
 /**
- * Initial setup wizard state with custom password mode.
- * User will create their own password.
+ * Initial setup wizard state: the operator creates their own password.
  */
-export const CustomPasswordMode: Story = {
+export const Default: Story = {
   args: {
     onComplete: () => {
       // Handle setup completion
     },
     onLogin: async (_username: string, _password: string) => ({ status: 'ok' }) as const,
-  },
-};
-
-/**
- * Setup wizard with suggested secure password option.
- * Shows generated password that user can accept or customize.
- */
-export const WithSuggestedPassword: Story = {
-  args: {
-    onComplete: () => {
-      // Handle setup completion
-    },
-    onLogin: async (_username: string, _password: string) => ({ status: 'ok' }) as const,
-    suggestedPassword: 'Xk9mP#2vL@q7Tn4w',
-  },
-};
-
-/**
- * Generated password mode selected.
- * Shows the secure password with copy button and warning to save it.
- */
-export const GeneratedPasswordSelected: Story = {
-  render: () => {
-    return (
-      <div className="relative min-h-screen">
-        <SetupWizard
-          onComplete={() => {
-            // Handle setup completion
-          }}
-          onLogin={async () => ({ status: 'ok' }) as const}
-          suggestedPassword="Xk9mP#2vL@q7Tn4w"
-        />
-      </div>
-    );
   },
 };
 
@@ -208,7 +176,6 @@ export const MobileViewport: Story = {
       // Handle setup completion
     },
     onLogin: async () => ({ status: 'ok' }) as const,
-    suggestedPassword: 'Xk9mP#2vL@q7Tn4w',
   },
   parameters: {
     viewport: {
@@ -227,7 +194,6 @@ export const TabletViewport: Story = {
       // Handle setup completion
     },
     onLogin: async () => ({ status: 'ok' }) as const,
-    suggestedPassword: 'Xk9mP#2vL@q7Tn4w',
   },
   parameters: {
     viewport: {
@@ -285,7 +251,6 @@ export const InteractiveSetupFlow: Story = {
           await new Promise((resolve) => setTimeout(resolve, 1000));
           return { status: 'ok' } as const;
         }}
-        suggestedPassword="Xk9mP#2vL@q7Tn4w"
       />
     );
   },

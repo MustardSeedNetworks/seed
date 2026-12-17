@@ -1,14 +1,14 @@
 /**
  * Setup State Hook
  *
- * Manages state for the initial setup wizard flow including
- * setup status, suggested password, and the host step that reads the setup
- * code.
+ * Manages state for the initial setup wizard flow: whether setup is pending
+ * and, while it is, the setup status the wizard shows (the default admin
+ * name, the host step that reads the setup code, and when the code expires).
  *
  * Extracted from App.tsx to reduce component complexity (#889).
  */
 
-import { type HostStep, isHostStep } from '@mustardseednetworks/auth-ui/hoststep';
+import type { SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
 import { useEffect, useState } from 'react';
 import { checkSetupStatus } from '../components/setup/setupApi';
 import { LogComponents, logger } from '../lib/logger';
@@ -16,12 +16,8 @@ import { LogComponents, logger } from '../lib/logger';
 interface UseSetupStateReturn {
   /** Whether the system needs initial setup (null = loading) */
   needsSetup: boolean | null;
-  /** Suggested password from the backend (shown to user during setup) */
-  suggestedPassword: string | undefined;
-  /** Username from config (fixes #768) */
-  setupUsername: string | undefined;
-  /** The command an administrator runs on the host to read the setup code */
-  setupCodeStep: HostStep | undefined;
+  /** The status served while setup is pending */
+  setupStatus: SetupStatus | undefined;
   /** Mark setup as complete (clears setup state) */
   completeSetup: () => void;
 }
@@ -34,23 +30,15 @@ interface UseSetupStateReturn {
  */
 export function useSetupState(): UseSetupStateReturn {
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
-  const [suggestedPassword, setSuggestedPassword] = useState<string | undefined>(undefined);
-  const [setupUsername, setSetupUsername] = useState<string | undefined>(undefined);
-  const [setupCodeStep, setSetupCodeStep] = useState<HostStep | undefined>(undefined);
+  const [setupStatus, setSetupStatus] = useState<SetupStatus | undefined>(undefined);
 
   // Check if setup is needed on mount
   useEffect(() => {
     checkSetupStatus()
       .then((status) => {
         setNeedsSetup(status.needsSetup);
-        if (status.suggestedPassword) {
-          setSuggestedPassword(status.suggestedPassword);
-        }
-        if (status.username) {
-          setSetupUsername(status.username);
-        }
-        if (isHostStep(status.setupCodeStep)) {
-          setSetupCodeStep(status.setupCodeStep);
+        if (status.needsSetup) {
+          setSetupStatus(status);
         }
       })
       .catch((err: unknown) => {
@@ -60,20 +48,12 @@ export function useSetupState(): UseSetupStateReturn {
       });
   }, []);
 
-  // Mark setup as complete
   const completeSetup = (): void => {
     setNeedsSetup(false);
-    setSuggestedPassword(undefined);
-    setSetupCodeStep(undefined);
+    setSetupStatus(undefined);
   };
 
-  return {
-    needsSetup,
-    suggestedPassword,
-    setupUsername,
-    setupCodeStep,
-    completeSetup,
-  };
+  return { needsSetup, setupStatus, completeSetup };
 }
 
 export default useSetupState;

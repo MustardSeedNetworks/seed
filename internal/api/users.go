@@ -21,6 +21,7 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
+	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -185,7 +186,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		req.Role = roles.Viewer
 	}
 
-	if err := users.ValidateUsername(req.Username); err != nil {
+	if err := credstore.ValidateUsername(req.Username); err != nil {
 		writeErr(w, r, apierr.Invalid("username", "The username is not valid.", err.Error()+". Correct it and resend."))
 		return
 	}
