@@ -1301,7 +1301,7 @@ jobs:
     # toolchain. It ships the arm64 cross compiler, which this job used to
     # apt-install from the mirror on every run (#3496). Keep the two pins equal.
     container:
-      image: goreleaser/goreleaser-cross:v1.27.3-6-v2.20.5@sha256:df50f4e327cc219a279ed0612f28eec1b6a477e132e93e7bccb4ced3e97c5e34
+      image: ghcr.io/mustardseednetworks/goreleaser-cross:v1.27.3-6-v2.20.5@sha256:df50f4e327cc219a279ed0612f28eec1b6a477e132e93e7bccb4ced3e97c5e34
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
