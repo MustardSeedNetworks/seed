@@ -55,6 +55,9 @@ var (
 var (
 	ErrUserNotFound = errors.New("user not found")
 	ErrUserExists   = errors.New("user already exists")
+	// ErrUserInactive means the account is deactivated: it has no password to
+	// check and no session epoch, so it signs in by no path.
+	ErrUserInactive = errors.New("user is deactivated")
 	ErrInvalidRole  = errors.New("invalid role")
 	ErrLastAdmin    = errors.New("cannot demote or delete the last admin")
 	// ErrInvalidDashboard wraps the reason a dashboard layout was refused.

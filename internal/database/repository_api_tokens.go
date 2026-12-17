@@ -42,15 +42,16 @@ func (r *APITokenRepository) Insert(ctx context.Context, t tokens.Record) error 
 	return nil
 }
 
-// FindActiveByHash returns the active (non-revoked) token row matching
-// the given hash, or [sql.ErrNoRows] if no match.
+// FindActiveByHash returns the token row matching the given hash when the
+// token is not revoked and its owner is active, or [sql.ErrNoRows].
 func (r *APITokenRepository) FindActiveByHash(ctx context.Context, hash string) (tokens.Record, error) {
 	row := r.db.readConn.QueryRowContext(ctx, `
-		SELECT id, owner_username, name, token_hash, prefix, created_at,
-		       COALESCE(last_used_at, ''), COALESCE(revoked_at, ''),
-		       COALESCE(scope, '')
-		FROM api_tokens
-		WHERE token_hash = ? AND revoked_at IS NULL
+		SELECT t.id, t.owner_username, t.name, t.token_hash, t.prefix, t.created_at,
+		       COALESCE(t.last_used_at, ''), COALESCE(t.revoked_at, ''),
+		       COALESCE(t.scope, '')
+		FROM api_tokens t
+		JOIN users u ON u.username = t.owner_username
+		WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.is_active = 1
 	`, hash)
 	return scanAPIToken(row)
 }

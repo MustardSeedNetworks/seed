@@ -141,6 +141,9 @@ func (s *Server) loadPasskeyUser(ctx context.Context, username string) (*passkey
 	if err != nil {
 		return nil, nil, err
 	}
+	if !user.IsActive {
+		return nil, nil, users.ErrUserInactive
+	}
 	stored, err := s.identityMFA.ListWebAuthnCredentials(ctx, user.ID)
 	if err != nil {
 		return nil, nil, err
