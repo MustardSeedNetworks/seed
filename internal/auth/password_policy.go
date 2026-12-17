@@ -10,8 +10,17 @@ package auth
 
 import (
 	"context"
+	"os"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
+)
+
+const (
+	// hibpEnvEnable is the operator opt-in: any value but exactly "1" keeps
+	// the check offline.
+	hibpEnvEnable = "SEED_ENABLE_HIBP"
+	// hibpUserAgent identifies seed to the HIBP API, which its terms require.
+	hibpUserAgent = "seed/security-check"
 )
 
 // CheckPassword applies the fleet password policy to candidate. userInputs are
@@ -25,10 +34,11 @@ func CheckPassword(ctx context.Context, candidate string, userInputs []string) (
 }
 
 // breachChecker returns the HIBP client when the operator opted in, and nil
-// otherwise, which makes passwordpolicy skip the lookup and stay offline.
+// otherwise, which makes passwordpolicy skip the lookup and stay offline. A
+// failed lookup never rejects: passwordpolicy records it as not checked.
 func breachChecker() passwordpolicy.BreachChecker {
-	if hibpDisabled() {
+	if os.Getenv(hibpEnvEnable) != "1" {
 		return nil
 	}
-	return hibpChecker{}
+	return passwordpolicy.NewHIBP(hibpUserAgent)
 }

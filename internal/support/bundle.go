@@ -1,52 +1,36 @@
 package support
 
 import (
-	"archive/tar"
-	"compress/gzip"
-	"fmt"
 	"io"
-	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
 )
 
-// bundleFileMode is the permission bits recorded on every bundle entry.
-const bundleFileMode = 0o600
-
-// File is one already-redacted document in a support bundle.
+// File is one document in a support bundle. A structured document (the
+// config) is redacted by its caller first; every file is scrubbed again on
+// the way into the archive.
 type File struct {
 	Name string
-	Data []byte
+	Text string
 }
 
-// WriteBundle writes files to w as a gzipped tar. Callers redact before they
-// hand a file over: this package's job here is only to refuse a name that
-// could escape the directory the bundle is unpacked into.
-func WriteBundle(w io.Writer, files []File, now time.Time) error {
-	gz := gzip.NewWriter(w)
-	tw := tar.NewWriter(gz)
+// WriteBundle writes files to w as a gzipped tar through foundation's bundle
+// writer, which refuses a name that could escape the directory the bundle is
+// unpacked into and passes every file through the redactor after removing
+// each of secrets wherever it appears. Secrets shorter than minScrubLen are
+// left to the structural redaction: removing "on" or "1" by value would
+// rewrite unrelated words.
+func WriteBundle(w io.Writer, files []File, secrets []string) error {
+	bundle := supportbundle.NewBundle(w, nil)
 	for _, file := range files {
-		if !LocalName(file.Name) {
-			return fmt.Errorf("bundle entry %q is not a relative path", file.Name)
-		}
-		header := &tar.Header{
-			Name:     file.Name,
-			Mode:     bundleFileMode,
-			Size:     int64(len(file.Data)),
-			ModTime:  now,
-			Typeflag: tar.TypeReg,
-			Format:   tar.FormatPAX,
-		}
-		if err := tw.WriteHeader(header); err != nil {
-			return fmt.Errorf("write header %s: %w", file.Name, err)
-		}
-		if _, err := tw.Write(file.Data); err != nil {
-			return fmt.Errorf("write %s: %w", file.Name, err)
+		if err := bundle.Add(file.Name, file.Text); err != nil {
+			return err
 		}
 	}
-	if err := tw.Close(); err != nil {
-		return fmt.Errorf("close tar: %w", err)
+	for _, secret := range secrets {
+		if len(secret) >= minScrubLen {
+			bundle.Secrets(secret)
+		}
 	}
-	if err := gz.Close(); err != nil {
-		return fmt.Errorf("close gzip: %w", err)
-	}
-	return nil
+	return bundle.Close()
 }

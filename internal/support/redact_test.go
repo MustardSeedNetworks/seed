@@ -1,14 +1,17 @@
 package support_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/redact"
+	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/support"
@@ -292,7 +295,9 @@ func shape(t reflect.Type, key string, leaves *[]leaf) any {
 	return doc
 }
 
-func TestScrubText(t *testing.T) {
+// TestWriteBundleScrubsEveryFile: a bundle file leaves without the known
+// secret values and anything still shaped like a credential.
+func TestWriteBundleScrubsEveryFile(t *testing.T) {
 	const pemKey = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----"
 	jwt := "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r"
 	tests := []struct {
@@ -384,7 +389,62 @@ func TestScrubText(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			checkText(t, support.ScrubText(tc.in, tc.secrets), tc.kept, tc.gone)
+			checkText(t, bundledText(t, tc.in, tc.secrets), tc.kept, tc.gone)
 		})
+	}
+}
+
+// bundledText writes text as the one file of a bundle and reads it back.
+func bundledText(t *testing.T, text string, secrets []string) string {
+	t.Helper()
+	var archive bytes.Buffer
+	if err := support.WriteBundle(&archive, []support.File{{Name: "logs/seed.log", Text: text}}, secrets); err != nil {
+		t.Fatalf("WriteBundle: %v", err)
+	}
+	var got string
+	limits := supportbundle.Limits{Entries: 1, EntryBytes: 1 << 20, TotalBytes: 1 << 20}
+	err := supportbundle.Read(&archive, limits, func(e supportbundle.Entry) error {
+		data, err := io.ReadAll(e.Body)
+		got = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("read bundle: %v", err)
+	}
+	return got
+}
+
+// TestBundledConfigKeepsPathsAndParses: the bundle's text pass runs over a
+// config seed already redacted by key, and must neither break the JSON nor
+// blank the settings that only name where a secret lives. (It does mask
+// auth_type, whose name reads as a credential to the text pass.)
+func TestBundledConfigKeepsPathsAndParses(t *testing.T) {
+	raw := []byte(`{"server":{"cert_file":"/etc/seed/certs/server.crt","log_path":"/var/log/seed.log"},` +
+		`"alerts":{"auth_type":"basic","docs_url":"https://docs.example.com/alerts","password":"hunter2000"}}`)
+	redacted, secrets, err := support.RedactJSON(raw)
+	if err != nil {
+		t.Fatalf("RedactJSON: %v", err)
+	}
+	got := bundledText(t, string(redacted), secrets)
+	var doc map[string]map[string]string
+	if err = json.Unmarshal([]byte(got), &doc); err != nil {
+		t.Fatalf("bundled config is not JSON: %v\n%s", err, got)
+	}
+	want := map[string]string{
+		"cert_file": "/etc/seed/certs/server.crt",
+		"log_path":  "/var/log/seed.log",
+		"docs_url":  "https://docs.example.com/alerts",
+	}
+	for key, value := range want {
+		section := "alerts"
+		if _, ok := doc["server"][key]; ok {
+			section = "server"
+		}
+		if doc[section][key] != value {
+			t.Errorf("%s = %q, want %q", key, doc[section][key], value)
+		}
+	}
+	if strings.Contains(got, "hunter2000") {
+		t.Errorf("the password survived: %s", got)
 	}
 }

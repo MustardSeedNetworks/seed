@@ -155,6 +155,9 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 		panic(err)
 	}
 	s.sessions = sessions
+	if s.transport, err = newTransport(cfg.Security.AllowedOrigins); err != nil {
+		panic(err)
+	}
 	s.sessionClient = s.testSessionClient
 	s.totpCodes = totp.NewVerifier(nil)
 	s.hashGuard = newHashGuard()

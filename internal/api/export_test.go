@@ -98,11 +98,6 @@ func ExportParseCSV(s string) []string {
 	return parseCSV(s)
 }
 
-// ExportIsValidOctet exposes isValidOctet for testing.
-func ExportIsValidOctet(s string) bool {
-	return isValidOctet(s)
-}
-
 // ExportBodyLimitMiddleware exposes bodyLimitMiddleware for testing.
 func ExportBodyLimitMiddleware(next http.Handler) http.Handler {
 	return bodyLimitMiddleware(next)

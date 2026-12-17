@@ -46,8 +46,8 @@ func TestDecodeJSONStrict_RejectsUnknownField(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("expected 400, got %d", w.Code)
 	}
-	if !strings.Contains(w.Body.String(), "not valid JSON") {
-		t.Errorf("response should mention invalid JSON: %s", w.Body.String())
+	if !strings.Contains(w.Body.String(), "does not accept: extra") {
+		t.Errorf("response should name the unknown field: %s", w.Body.String())
 	}
 }
 
@@ -79,7 +79,7 @@ func TestDecodeJSONStrict_RejectsOversizedBody(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("expected 400, got %d", w.Code)
 	}
-	if !strings.Contains(w.Body.String(), "larger than this endpoint accepts") {
+	if !strings.Contains(w.Body.String(), "larger than the 50 bytes this endpoint accepts") {
 		t.Errorf("response should mention size: %s", w.Body.String())
 	}
 }

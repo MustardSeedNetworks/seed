@@ -3009,6 +3009,23 @@ components:
         Error:
             properties:
                 code:
+                    enum:
+                        - address_conflict
+                        - config_invalid
+                        - conflict
+                        - interface_down
+                        - interface_not_approved
+                        - interface_not_found
+                        - internal
+                        - invalid_input
+                        - not_found
+                        - permission_denied
+                        - precondition
+                        - rate_limited
+                        - session_conflict
+                        - unauthenticated
+                        - unavailable
+                        - unreachable
                     type: string
                 details:
                     items:

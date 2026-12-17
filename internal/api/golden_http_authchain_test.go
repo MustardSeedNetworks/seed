@@ -31,15 +31,15 @@ import (
 )
 
 // stableSecurityHeaderNames is the deterministic subset of response headers worth
-// snapshotting: set globally by securityHeadersMiddleware on every response.
+// snapshotting: set globally by route.SecurityHeaders on every response.
 // Volatile headers (Date, Content-Length, etc.) are intentionally excluded.
 func stableSecurityHeaderNames() []string {
 	return []string{
 		"Content-Security-Policy",
+		"Permissions-Policy",
 		"Referrer-Policy",
 		"X-Content-Type-Options",
 		"X-Frame-Options",
-		"X-Xss-Protection",
 	}
 }
 

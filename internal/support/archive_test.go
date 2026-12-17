@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
+
 	"github.com/MustardSeedNetworks/seed/internal/support"
 )
 
@@ -94,7 +96,7 @@ func (i install) leftovers(t *testing.T) []string {
 	t.Helper()
 	var found []string
 	err := filepath.WalkDir(i.dir, func(path string, _ os.DirEntry, err error) error {
-		if err == nil && strings.HasSuffix(path, ".restore-tmp") {
+		if err == nil && supportbundle.SideFile(filepath.ToSlash(path)) {
 			found = append(found, path)
 		}
 		return err
@@ -330,7 +332,7 @@ func TestRestoreRefusesHostileArchives(t *testing.T) {
 				hookCalls++
 				return nil
 			})
-			if !errors.Is(err, support.ErrArchive) {
+			if !errors.Is(err, supportbundle.ErrArchive) {
 				t.Fatalf("Restore error = %v, want ErrArchive", err)
 			}
 			if hookCalls != 0 {
@@ -393,7 +395,7 @@ func TestWriteBundleRefusesEscapingNames(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := support.WriteBundle(io.Discard, []support.File{{Name: tc.file, Data: []byte("x")}}, archiveEpoch())
+			err := support.WriteBundle(io.Discard, []support.File{{Name: tc.file, Text: "x"}}, nil)
 			if (err != nil) != tc.wantErr {
 				t.Errorf("WriteBundle(%q) error = %v, wantErr %v", tc.file, err, tc.wantErr)
 			}
@@ -488,7 +490,7 @@ func runLinkCase(t *testing.T, plant func(t *testing.T, dst install, outside str
 	plant(t, dst, outside, &hook)
 
 	_, err := support.Restore(bytes.NewReader(goodArchive(t)), dst.targets, hook)
-	if !errors.Is(err, support.ErrUnsafeTarget) {
+	if !errors.Is(err, supportbundle.ErrUnsafeTarget) {
 		t.Fatalf("Restore error = %v, want ErrUnsafeTarget", err)
 	}
 	if got := readFile(t, victim); got != "victim-content" {
@@ -516,7 +518,7 @@ func TestRestoreRefusesFilesOwnedByAnotherUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := support.Restore(bytes.NewReader(goodArchive(t)), dst.targets, nil)
-	if !errors.Is(err, support.ErrUnsafeTarget) || !strings.Contains(err.Error(), "uid 12345") {
+	if !errors.Is(err, supportbundle.ErrUnsafeTarget) || !strings.Contains(err.Error(), "uid 12345") {
 		t.Fatalf("Restore error = %v, want an ownership refusal naming uid 12345", err)
 	}
 	if got, _ := dst.read(t, support.EntryConfig); got != "owned-by-someone-else" {

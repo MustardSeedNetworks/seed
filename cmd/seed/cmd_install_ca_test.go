@@ -107,11 +107,27 @@ func TestInstallCAPrintFingerprintFromAnyDirectory(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	var out bytes.Buffer
-	if err := truststore.PrintFingerprint(&out, caOptions(path)); err != nil {
-		t.Fatalf("PrintFingerprint: %v", err)
+	err := installCACLI().Exec(t.Context(), &out, truststore.Flags{Cert: path, PrintFingerprint: true})
+	if err != nil {
+		t.Fatalf("install-ca --print-fingerprint: %v", err)
 	}
 	if got := strings.TrimSpace(out.String()); got != want {
 		t.Errorf("fingerprint = %s, want %s", got, want)
+	}
+}
+
+// Asking for two actions at once is a usage error, refused before the trust
+// store or the certificate is touched.
+func TestInstallCARefusesTwoActions(t *testing.T) {
+	path, _ := writeFixtureCert(t)
+	var out bytes.Buffer
+	err := installCACLI().Exec(t.Context(), &out,
+		truststore.Flags{Cert: path, Uninstall: true, PrintFingerprint: true})
+	if !errors.Is(err, truststore.ErrUsage) {
+		t.Fatalf("err = %v, want truststore.ErrUsage", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("wrote %q, want nothing", out.String())
 	}
 }
 

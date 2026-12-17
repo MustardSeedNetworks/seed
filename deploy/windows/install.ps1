@@ -156,24 +156,13 @@ if ($PathEntries -notcontains $InstallDir.TrimEnd("\")) {
 }
 
 Write-Host "  Installing Windows service..."
-if ($null -eq $ExistingService) {
-    & $InstalledBinary service install
-    if ($LASTEXITCODE -ne 0) {
-        $ExitCode = $LASTEXITCODE
-        Write-Error "Seed service installation failed with exit code $ExitCode."
-        exit $ExitCode
-    }
-} else {
-    # Not sc.exe: Windows PowerShell 5.1 drops the embedded quotes around a
-    # path with spaces when it builds a native command line.
-    $Service = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
-    $Result = Invoke-CimMethod -InputObject $Service -MethodName Change `
-        -Arguments @{ PathName = "`"$InstalledBinary`" service run" }
-    if ($Result.ReturnValue -ne 0) {
-        $ExitCode = $Result.ReturnValue
-        Write-Error "Seed service reconfiguration failed with Win32_Service.Change result $ExitCode."
-        exit $ExitCode
-    }
+# Creates the service, or points an existing one at this binary with every
+# setting reapplied.
+& $InstalledBinary service install
+if ($LASTEXITCODE -ne 0) {
+    $ExitCode = $LASTEXITCODE
+    Write-Error "Seed service installation failed with exit code $ExitCode."
+    exit $ExitCode
 }
 
 Write-Host "  Adding firewall rule for port 8443..."

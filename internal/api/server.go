@@ -155,6 +155,9 @@ type Server struct {
 	// routes is the capability registry (ADR-0002): every route and its
 	// policy, served behind the global headers by Handler.
 	routes *route.Registrar
+	// transport is the browser policy every response passes through
+	// (newTransport): hardening headers, non-API body cap, CORS.
+	transport route.Middleware
 
 	// boundPort receives the port startHTTPS bound (the +1..+9 fallback, #69).
 	boundPort func(int)
@@ -508,8 +511,11 @@ func NewServer(d Deps) (*Server, error) {
 	// Initialize vulnerability scanner if enabled
 	s.initVulnerabilityScanner(cfg)
 
-	// Configure security: allowed origins for CORS
-	s.initSecurityOrigins(cfg)
+	transport, err := newTransport(cfg.Security.AllowedOrigins)
+	if err != nil {
+		return nil, fmt.Errorf("security.allowed_origins: %w", err)
+	}
+	s.transport = transport
 
 	// Setup routes (sseHub already initialized and running above)
 	s.setupRoutes()
