@@ -484,6 +484,8 @@
     "description": "Manage local user accounts and single sign-on identities.",
     "addUser": "Add user",
     "deleteUser": "Delete user",
+    "deactivateUser": "Deactivate",
+    "reactivateUser": "Reactivate",
     "currentUser": "(you)",
     "columns": {
       "username": "Username",

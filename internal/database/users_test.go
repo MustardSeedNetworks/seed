@@ -8,6 +8,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
 
@@ -327,68 +328,79 @@ func TestLoginTracking(t *testing.T) {
 	})
 }
 
-// migrateUserTestDB holds test dependencies for migrate user tests.
-type migrateUserTestDB struct {
-	db  *database.DB
-	ctx context.Context
+// TestRestoreBootstrapAdmin covers the startup step that rebuilds the
+// config's admin: only a users table with no admin gets it back, so an admin
+// another admin deleted stays deleted.
+func TestRestoreBootstrapAdmin(t *testing.T) {
+	t.Parallel()
+	const configHash = "$argon2id$config"
+	tests := []struct {
+		name        string
+		existing    map[string]string // username -> role
+		wantCreated bool
+		wantRole    string // role of "admin" afterwards; "" means absent
+		wantHash    string
+	}{
+		{name: "empty table", wantCreated: true, wantRole: roles.Admin, wantHash: configHash},
+		{
+			name:     "admin already present",
+			existing: map[string]string{"admin": roles.Admin},
+			wantRole: roles.Admin, wantHash: "$argon2id$stored",
+		},
+		{
+			name:     "config admin deleted, another admin remains",
+			existing: map[string]string{"other": roles.Admin, "viewer1": roles.Viewer},
+		},
+		{
+			name:        "only non-admins left",
+			existing:    map[string]string{"viewer1": roles.Viewer},
+			wantCreated: true, wantRole: roles.Admin, wantHash: configHash,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			db, err := database.Open(dbtest.Path(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = db.Close() })
+			for name, role := range tt.existing {
+				if _, err = db.CreateUser(t.Context(), name, "$argon2id$stored", role); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			created, err := db.RestoreBootstrapAdmin(t.Context(), "admin", configHash)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if created != tt.wantCreated {
+				t.Errorf("created = %v, want %v", created, tt.wantCreated)
+			}
+			assertBootstrapAdmin(t, db, tt.wantRole, tt.wantHash)
+		})
+	}
 }
 
-// setupMigrateUserTest creates a test database for migrate user tests.
-func setupMigrateUserTest(t *testing.T) *migrateUserTestDB {
+// assertBootstrapAdmin checks the "admin" row after a restore: absent when
+// wantRole is empty, otherwise an active account with that role and hash.
+func assertBootstrapAdmin(t *testing.T, db *database.DB, wantRole, wantHash string) {
 	t.Helper()
-
-	db, openErr := database.Open(dbtest.Path(t))
-	if openErr != nil {
-		t.Fatalf("Failed to open database: %v", openErr)
+	u, err := db.GetUser(t.Context(), "admin")
+	if wantRole == "" {
+		if !errors.Is(err, users.ErrUserNotFound) {
+			t.Fatalf("admin came back: %+v, err %v", u, err)
+		}
+		return
 	}
-
-	t.Cleanup(func() { _ = db.Close() })
-
-	return &migrateUserTestDB{
-		db:  db,
-		ctx: context.Background(),
-	}
-}
-
-// migrateUser migrates a user and fails the test if an error occurs.
-func (mut *migrateUserTestDB) migrateUser(t *testing.T, username, passwordHash string) {
-	t.Helper()
-
-	err := mut.db.MigrateUserFromConfig(mut.ctx, username, passwordHash)
 	if err != nil {
-		t.Fatalf("Failed to migrate user: %v", err)
+		t.Fatal(err)
 	}
-}
-
-// getUser retrieves a user and fails the test if an error occurs.
-func (mut *migrateUserTestDB) getUser(t *testing.T, username string) *users.User {
-	t.Helper()
-
-	user, err := mut.db.GetUser(mut.ctx, username)
-	if err != nil {
-		t.Fatalf("Failed to get user: %v", err)
+	if u.Role != wantRole || u.PasswordHash != wantHash || !u.IsActive {
+		t.Errorf("admin = role %q hash %q active %v, want role %q hash %q active",
+			u.Role, u.PasswordHash, u.IsActive, wantRole, wantHash)
 	}
-	return user
-}
-
-func TestMigrateUserFromConfig(t *testing.T) {
-	mut := setupMigrateUserTest(t)
-
-	t.Run("MigrateNewUser", func(t *testing.T) {
-		mut.migrateUser(t, "migrated", "$2a$10$migratedhash")
-
-		user := mut.getUser(t, "migrated")
-		assertUserFields(t, user, "migrated", "admin")
-	})
-
-	t.Run("MigrateExistingUser", func(t *testing.T) {
-		// Should not error when user already exists
-		mut.migrateUser(t, "migrated", "$2a$10$differenthash")
-
-		// Password should not have changed
-		user := mut.getUser(t, "migrated")
-		assertPasswordHash(t, user, "$2a$10$migratedhash")
-	})
 }
 
 // closedDBTestDB holds test dependencies for closed database tests.

@@ -249,6 +249,7 @@
     "createFailed": "Failed to create user",
     "updateRoleFailed": "Failed to update role",
     "deleteFailed": "Failed to delete user",
+    "updateActiveFailed": "Failed to change whether the account is active",
     "linkFailed": "Failed to update the sign-on identity"
   },
   "settings": {

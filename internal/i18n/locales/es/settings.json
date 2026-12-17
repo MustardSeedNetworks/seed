@@ -484,6 +484,8 @@
     "description": "Administre las cuentas locales y las identidades de inicio de sesión único.",
     "addUser": "Agregar usuario",
     "deleteUser": "Eliminar usuario",
+    "deactivateUser": "Desactivar",
+    "reactivateUser": "Reactivar",
     "currentUser": "(tú)",
     "columns": {
       "username": "Nombre de usuario",

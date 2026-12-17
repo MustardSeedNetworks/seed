@@ -1107,15 +1107,6 @@ func TestUserStoreAdapter(t *testing.T) {
 			t.Error("user should not be locked after one failure")
 		}
 	})
-
-	t.Run("MigrateUserFromConfig", func(t *testing.T) {
-		err := adapter.MigrateUserFromConfig(ctx, "migrated", "$2a$10$migratedhash")
-		require.NoError(t, err)
-
-		// Migrating again should succeed (no-op)
-		err = adapter.MigrateUserFromConfig(ctx, "migrated", "$2a$10$differenthash")
-		require.NoError(t, err)
-	})
 }
 
 func TestDatabaseStats(t *testing.T) {

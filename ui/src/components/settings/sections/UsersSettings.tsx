@@ -2,7 +2,8 @@
  * UsersSettings Component
  *
  * Settings → Users panel for the multi_user feature (seed#1191). Admin
- * accounts can list / create / promote / demote / delete users; non-
+ * accounts can list / create / promote / demote / deactivate / reactivate /
+ * delete users; non-
  * admins see their own row only via /api/v1/users/me. Creating users
  * is Pro-gated server-side via the multi_user feature; the Create
  * button is disabled with an explanatory tooltip on Free / Starter.
@@ -265,6 +266,16 @@ export function UsersSettings(): React.ReactElement {
     }
   };
 
+  const handleActiveChange = async (target: UserRow, isActive: boolean): Promise<void> => {
+    setError(null);
+    try {
+      await api.patch(`/api/v1/users/${encodeURIComponent(target.username)}`, { isActive });
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('errors:users.updateActiveFailed'));
+    }
+  };
+
   const handleDelete = async (target: UserRow): Promise<void> => {
     setDeleteTarget(null);
     setError(null);
@@ -408,6 +419,18 @@ export function UsersSettings(): React.ReactElement {
                       {t('settings:users.linkSso')}
                     </Button>
                   )
+                ) : null}
+                {isAdmin && me?.username !== u.username ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleActiveChange(u, !u.isActive)}
+                    data-testid={`${u.isActive ? 'deactivate' : 'reactivate'}-user-${u.username}`}
+                  >
+                    {u.isActive
+                      ? t('settings:users.deactivateUser')
+                      : t('settings:users.reactivateUser')}
+                  </Button>
                 ) : null}
                 {isAdmin && me?.username !== u.username ? (
                   <Button

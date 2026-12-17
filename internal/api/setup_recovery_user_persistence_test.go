@@ -17,16 +17,15 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
-	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/testutil"
 )
 
 const persistedPassword = "MySecure123!Pass"
 
 // TestSetupAndRecoveryPersistTheAdminUser pins the user-store seam of the
-// first-run setup and password-recovery handlers: setup creates the admin row
-// or updates an existing one, recovery rewrites its hash, and both still
-// succeed with no database. The auth manager carries no UserStore here, so any
+// first-run setup and password-recovery handlers: both create the admin row,
+// or make an existing one an active admin with the new password, and both
+// still succeed with no database. The auth manager carries no UserStore here, so any
 // row written comes from the handler itself.
 func TestSetupAndRecoveryPersistTheAdminUser(t *testing.T) {
 	for _, state := range []string{"no database", "no user row", "existing user row"} {
@@ -88,12 +87,10 @@ func checkRecoveryPersistence(t *testing.T, state string) {
 	if db == nil {
 		return
 	}
-	if state == "no user row" {
-		_, err = db.GetUser(t.Context(), username)
-		require.ErrorIs(t, err, users.ErrUserNotFound)
-		return
-	}
-	assertPersistedPassword(t, db, username, "operator")
+	// Recovery proves control of the host, so like setup it leaves an admin
+	// that signs in: recreated if another admin deleted it, promoted if one
+	// demoted it.
+	assertPersistedPassword(t, db, username, "admin")
 }
 
 func assertPersistedPassword(t *testing.T, db *database.DB, username, wantRole string) {

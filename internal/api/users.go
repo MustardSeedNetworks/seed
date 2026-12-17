@@ -102,7 +102,7 @@ type CreateUserRequest struct {
 type UpdateUserRequest struct {
 	Password string `json:"password,omitempty"`
 	Role     string `json:"role,omitempty"`
-	IsActive *bool  `json:"isActive,omitempty"` // pointer so caller can set false explicitly
+	IsActive *bool  `json:"isActive,omitempty"` // admin only: false deactivates, true reactivates
 }
 
 // handleUsers routes /api/v1/users (GET = list, POST = create).
@@ -299,7 +299,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 	if req.Role != "" && !s.applyRoleUpdate(w, r, target, req.Role) {
 		return
 	}
-	if req.IsActive != nil && !*req.IsActive && !s.applyDeactivation(w, r, caller, target) {
+	if req.IsActive != nil && !s.applyActive(w, r, caller, target, *req.IsActive) {
 		return
 	}
 
@@ -328,7 +328,8 @@ func (s *Server) checkUserUpdateAuthorization(
 		return false
 	}
 	if caller == target && !s.callerIsAdmin(r) && (req.Role != "" || req.IsActive != nil) {
-		writeErr(w, r, errAdminRequired("Only an administrator can change a role or deactivate an account."))
+		writeErr(w, r, errAdminRequired(
+			"Only an administrator can change a role or deactivate or reactivate an account."))
 		return false
 	}
 	return true
@@ -399,23 +400,27 @@ func (s *Server) applyRoleUpdate(
 	return false
 }
 
-func (s *Server) applyDeactivation(
-	w http.ResponseWriter, r *http.Request, caller, target string,
+// applyActive deactivates or reactivates target. The caller is already known
+// to be an admin (checkUserUpdateAuthorization). Deactivating your own
+// account is refused, so an admin cannot lock themselves out mid-session.
+func (s *Server) applyActive(
+	w http.ResponseWriter, r *http.Request, caller, target string, active bool,
 ) bool {
-	if caller == target {
+	if !active && caller == target {
 		writeErr(w, r, apierr.New(apierr.Conflict, "You cannot deactivate the account you are signed in with.",
 			"Ask another administrator to deactivate it.").WithField("isActive"))
 		return false
 	}
-	if err := s.identityUsers.Deactivate(r.Context(), target); err != nil {
-		if errors.Is(err, users.ErrUserNotFound) {
-			writeErr(w, r, errUserNotFound(target))
-			return false
-		}
-		writeErr(w, r, internalErrMsg(r, err, "The account could not be deactivated in the user store."))
+	err := s.identityUsers.SetActive(r.Context(), target, active)
+	if err == nil {
+		return true
+	}
+	if errors.Is(err, users.ErrUserNotFound) {
+		writeErr(w, r, errUserNotFound(target))
 		return false
 	}
-	return true
+	writeErr(w, r, internalErrMsg(r, err, "The account's active state could not be saved to the user store."))
+	return false
 }
 
 func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target string) {

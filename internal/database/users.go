@@ -158,26 +158,46 @@ func (db *DB) GetUserCount(ctx context.Context) (int, error) {
 	return count, nil
 }
 
-// MigrateUserFromConfig migrates a user from config to database if not already present.
-// This provides backward compatibility during the transition.
-func (db *DB) MigrateUserFromConfig(ctx context.Context, username, passwordHash string) error {
-	// Check if user already exists
-	_, err := db.GetUser(ctx, username)
-	if err == nil {
-		// User exists, no migration needed
-		return nil
-	}
-	if !errors.Is(err, users.ErrUserNotFound) {
-		return fmt.Errorf("failed to check existing user: %w", err)
-	}
-
-	// Create the user
-	_, err = db.CreateUser(ctx, username, passwordHash, "admin")
-	if err != nil && !errors.Is(err, users.ErrUserExists) {
-		return fmt.Errorf("failed to migrate user: %w", err)
+// RestoreBootstrapAdmin creates username as an admin with passwordHash when
+// the users table holds no admin at all: a new database, or one that was lost
+// while the config kept its copy of the admin. Any admin row, active or not,
+// means the table is the record, so an admin another admin deleted stays
+// deleted. Reports whether it created the account.
+func (db *DB) RestoreBootstrapAdmin(ctx context.Context, username, passwordHash string) (bool, error) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return false, errors.New("database is closed")
 	}
 
-	return nil
+	tx, err := db.writeConn.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("restore admin: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var admins int
+	if err = tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM users WHERE role = ?`, roles.Admin).Scan(&admins); err != nil {
+		return false, fmt.Errorf("restore admin: count admins: %w", err)
+	}
+	if admins > 0 {
+		return false, nil
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	if _, err = tx.ExecContext(ctx, `
+		INSERT INTO users (username, password_hash, role, is_active, token_version, created_at, updated_at)
+		VALUES (?, ?, ?, 1, 1, ?, ?)
+	`, username, passwordHash, roles.Admin, now, now); err != nil {
+		if isUniqueConstraintError(err) {
+			return false, users.ErrUserExists
+		}
+		return false, fmt.Errorf("restore admin: insert: %w", err)
+	}
+	if err = tx.Commit(); err != nil {
+		return false, fmt.Errorf("restore admin: commit: %w", err)
+	}
+	return true, nil
 }
 
 // ListUsers returns every user, ordered by username.
@@ -359,6 +379,42 @@ func (db *DB) DeactivateUser(ctx context.Context, username string) error {
 		return users.ErrUserNotFound
 	}
 	db.endSessions(username)
+	return nil
+}
+
+// ReactivateUser sets is_active = 1 and clears the lockout the account may
+// have built up while inactive. token_version is left alone: sessions that
+// deactivation ended stay ended, and the user signs in again. API tokens that
+// were never revoked work again, as they only stopped while the account was
+// inactive.
+func (db *DB) ReactivateUser(ctx context.Context, username string) error {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+
+	if db.closed {
+		return errors.New("database is closed")
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	res, err := db.writeConn.ExecContext(ctx, `
+		UPDATE users
+		SET is_active = 1, failed_attempts = 0, locked_until = NULL, updated_at = ?
+		WHERE username = ? AND is_active = 0
+	`, now, username)
+	if err != nil {
+		return fmt.Errorf("failed to reactivate user: %w", err)
+	}
+	if rows, _ := res.RowsAffected(); rows > 0 {
+		return nil
+	}
+	var exists int
+	err = db.writeConn.QueryRowContext(ctx, `SELECT 1 FROM users WHERE username = ?`, username).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return users.ErrUserNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("failed to read user: %w", err)
+	}
 	return nil
 }
 

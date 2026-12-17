@@ -80,11 +80,8 @@ func (a *UserStoreAdapter) IsLocked(ctx context.Context, username string) (bool,
 	return a.db.IsUserLocked(ctx, username)
 }
 
-// MigrateUserFromConfig migrates a user from config to the database.
-// This is called on startup to ensure config users exist in the database.
-func (a *UserStoreAdapter) MigrateUserFromConfig(
-	ctx context.Context,
-	username, passwordHash string,
-) error {
-	return a.db.MigrateUserFromConfig(ctx, username, passwordHash)
+// RestoreBootstrapAdmin creates the config's admin when the users table has
+// no admin. See DB.RestoreBootstrapAdmin.
+func (a *UserStoreAdapter) RestoreBootstrapAdmin(ctx context.Context, username, passwordHash string) (bool, error) {
+	return a.db.RestoreBootstrapAdmin(ctx, username, passwordHash)
 }
