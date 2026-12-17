@@ -8,9 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	wifianomaly "github.com/MustardSeedNetworks/seed/internal/wifi/anomaly"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/visibility"
 )
 
@@ -24,17 +25,16 @@ func mac(t *testing.T, s string) net.HardwareAddr {
 }
 
 // beacon builds a synthetic beacon frame advertising one BSS.
-func beacon(t *testing.T, bssid, ssid string, sec dot11.Security) *dot11.Frame {
+func beacon(t *testing.T, bssid, ssid string, sec dot11.Protection) *dot11.Frame {
 	t.Helper()
 	return &dot11.Frame{
-		Kind:       dot11.KindBeacon,
-		BSSID:      mac(t, bssid),
-		Band:       dot11.Band24GHz,
-		ChannelNum: 6,
+		Kind:  dot11.KindBeacon,
+		BSSID: mac(t, bssid),
+		Radio: dot11.Radio{Band: dot11.Band24GHz, Channel: 6},
 		BSS: &dot11.BSS{
-			SSID:     ssid,
-			Security: sec,
-			Standard: dot11.Standard80211ac,
+			SSID:       ssid,
+			Protection: sec,
+			Standard:   dot11.Standard80211ac,
 		},
 	}
 }
@@ -82,7 +82,7 @@ func TestIngestAndEvaluateProducesAnomaly(t *testing.T) {
 	now := time.Now()
 	// An open network on 2.4 GHz channel 6: trips wifi-open-network (and is on a
 	// valid non-overlapping channel, so no adjacent-channel noise).
-	svc.Ingest(beacon(t, "00:11:22:33:44:55", "guest", dot11.SecurityOpen), now)
+	svc.Ingest(beacon(t, "00:11:22:33:44:55", "guest", dot11.Protection{}), now)
 	svc.Evaluate(context.Background(), now)
 
 	if len(svc.Tree()) == 0 {
@@ -101,7 +101,7 @@ func TestEvaluateCoalesces(t *testing.T) {
 	coord := wifiCoord(t, newFakeAnomalyStore())
 	svc := visibility.New(visibility.WithCoordinator(coord))
 	now := time.Now()
-	b := beacon(t, "00:11:22:33:44:55", "guest", dot11.SecurityOpen)
+	b := beacon(t, "00:11:22:33:44:55", "guest", dot11.Protection{})
 	svc.Ingest(b, now)
 	svc.Evaluate(context.Background(), now)
 	svc.Ingest(b, now.Add(time.Second))
@@ -134,8 +134,8 @@ func TestCustomDetectorAndOptions(t *testing.T) {
 	now := time.Now()
 	// Two WPA3/PMF BSSes sharing 2.4 GHz channel 6 → co-channel contention.
 	for _, m := range []string{"00:11:22:33:44:01", "00:11:22:33:44:02"} {
-		b := beacon(t, m, "corp", dot11.SecurityWPA3)
-		b.BSS.PMFRequired = true
+		b := beacon(t, m, "corp", dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMSAE}})
+		b.BSS.Protection.PMFRequired = true
 		svc.Ingest(b, now)
 	}
 	svc.Evaluate(context.Background(), now)
@@ -195,7 +195,7 @@ func TestRunEvaluatesUntilCancelled(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- svc.Run(ctx) }()
 
-	svc.Ingest(beacon(t, "00:11:22:33:44:55", "guest", dot11.SecurityOpen), time.Now())
+	svc.Ingest(beacon(t, "00:11:22:33:44:55", "guest", dot11.Protection{}), time.Now())
 	// Give the ticker a few cycles to evaluate.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -275,7 +275,7 @@ func TestPersistsAnomaliesToStore(t *testing.T) {
 	fake := newFakeAnomalyStore()
 	svc := visibility.New(visibility.WithCoordinator(wifiCoord(t, fake)))
 	now := time.Now()
-	svc.Ingest(beacon(t, "00:11:22:33:44:55", "guest", dot11.SecurityOpen), now)
+	svc.Ingest(beacon(t, "00:11:22:33:44:55", "guest", dot11.Protection{}), now)
 	svc.Evaluate(context.Background(), now)
 
 	rows := fake.snapshot()

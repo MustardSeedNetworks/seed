@@ -130,6 +130,35 @@ func TestPasskeyRegisterThenSignIn(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
 
+// TestPasskeyRegistrationExcludesEnrolledCredentials pins foundation#472: a
+// second registration names the passkey already enrolled, so an authenticator
+// holding it refuses instead of silently replacing it.
+func TestPasskeyRegistrationExcludesEnrolledCredentials(t *testing.T) {
+	f := newPasskeyFixture(t)
+	first := f.post(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	var none api.WebAuthnCreationOptionsResponse
+	decodeStrict(t, first, &none)
+	assert.Empty(t, none.PublicKey.ExcludeCredentials)
+
+	enrolPasskey(t, f)
+	user, err := f.db.GetUser(t.Context(), "admin")
+	require.NoError(t, err)
+	stored, err := f.db.ListWebAuthnCredentials(t.Context(), user.ID)
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	credential, err := passkey.UnmarshalCredential(stored[0].Record)
+	require.NoError(t, err)
+
+	w := f.post(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var creation api.WebAuthnCreationOptionsResponse
+	decodeStrict(t, w, &creation)
+	require.Len(t, creation.PublicKey.ExcludeCredentials, 1)
+	assert.Equal(t, "public-key", creation.PublicKey.ExcludeCredentials[0].Type)
+	assert.Equal(t, base64.RawURLEncoding.EncodeToString(credential.ID), creation.PublicKey.ExcludeCredentials[0].ID)
+}
+
 func TestPasskeySignInRejectsForeignCeremonyAndHandle(t *testing.T) {
 	f := newPasskeyFixture(t)
 	authenticator := enrolPasskey(t, f)

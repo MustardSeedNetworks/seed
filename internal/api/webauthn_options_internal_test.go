@@ -3,6 +3,8 @@ package api
 import (
 	"testing"
 
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
@@ -21,6 +23,18 @@ func TestWebAuthnOptionsMatchLibraryWire(t *testing.T) {
 
 	creation, _, err := service.BeginRegistration(user)
 	require.NoError(t, err)
+	require.JSONEq(t,
+		string(mustMarshal(t, creation)),
+		string(mustMarshal(t, newWebAuthnCreationOptions(creation, user.handle))))
+
+	// An account that already holds passkeys has them listed as exclusions.
+	user.credentials = []webauthn.Credential{
+		{ID: []byte{1, 2, 3}, Transport: []protocol.AuthenticatorTransport{protocol.USB, protocol.NFC}},
+		{ID: []byte{4, 5, 6}},
+	}
+	creation, _, err = service.BeginRegistration(user)
+	require.NoError(t, err)
+	require.Len(t, creation.Response.CredentialExcludeList, 2)
 	require.JSONEq(t,
 		string(mustMarshal(t, creation)),
 		string(mustMarshal(t, newWebAuthnCreationOptions(creation, user.handle))))

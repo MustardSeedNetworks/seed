@@ -6,28 +6,29 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
-	"net"
+	"os"
 	"strings"
 	"time"
 
-	"github.com/mdlayher/genetlink"
-	"github.com/mdlayher/netlink"
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+	"github.com/MustardSeedNetworks/foundation/pkg/nl80211"
 	"github.com/mdlayher/wifi"
-	"golang.org/x/sys/unix"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
+	"github.com/MustardSeedNetworks/seed/internal/wifi/protection"
 )
 
-// scanTimeout bounds one trigger-and-dump; a scan across 2.4 and 5 GHz takes a
-// few seconds, a stuck wireless stack must not hang the caller.
-const scanTimeout = 30 * time.Second
+// scanTimeout bounds one triggered scan; a scan across 2.4 and 5 GHz takes a
+// few seconds, a stuck wireless stack must not hang the caller. Reading the
+// table gets its own, shorter budget so a scan that used all of scanTimeout
+// still returns the last results.
+const (
+	scanTimeout = 30 * time.Second
+	readTimeout = 5 * time.Second
+)
 
 const (
 	mBmPerDBm            = 100
-	macLen               = 6
-	capabilityPrivacyBit = 0x0010 // 802.11 Capability Information: Privacy
 	signalPercentMaximum = 100
 	signalDbmRange       = 70
 	signalDbmMinimum     = -100
@@ -38,187 +39,123 @@ const (
 // the Wi-Fi anomaly rules read (ADR-0030: the nmcli and iw text it replaces
 // carried none of them beyond the security suite).
 func scanPlatform(iface string, _ Helper) ([]*ScannedNetwork, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), scanTimeout)
-	defer cancel()
-
-	client, err := wifi.New()
+	client, err := nl80211.Dial()
 	if err != nil {
 		return nil, fmt.Errorf("open nl80211: %w", err)
 	}
 	defer client.Close()
 
-	ifi, err := wirelessInterface(client, iface)
+	ifi, err := scanInterface(client, iface)
 	if err != nil {
 		return nil, err
 	}
 
-	// Triggering needs CAP_NET_ADMIN, and fails with EBUSY while another scan
-	// (usually wpa_supplicant's) runs. The kernel table still holds the most
-	// recent scan's results in both cases, so read those.
-	if scanErr := client.Scan(ctx, ifi); scanErr != nil {
-		if !errors.Is(scanErr, unix.EPERM) && !errors.Is(scanErr, unix.EBUSY) {
-			return nil, fmt.Errorf("trigger scan on %s: %w", iface, scanErr)
-		}
+	// Triggering needs CAP_NET_ADMIN, and waits out a scan another process
+	// (usually wpa_supplicant) already started. The kernel table still holds
+	// the most recent scan's results when either stops us, so read those.
+	scanCtx, cancelScan := context.WithTimeout(context.Background(), scanTimeout)
+	scanErr := client.TriggerScan(scanCtx, ifi.Index)
+	cancelScan()
+	switch {
+	case scanErr == nil:
+	case errors.Is(scanErr, os.ErrPermission), errors.Is(scanErr, context.DeadlineExceeded):
 		logging.GetLogger().Debug("wifi scan not triggered; reading the last results",
 			"interface", iface, "error", scanErr)
+	default:
+		return nil, fmt.Errorf("trigger scan on %s: %w", iface, scanErr)
 	}
 
-	msgs, err := dumpScan(ctx, ifi.Index)
+	readCtx, cancelRead := context.WithTimeout(context.Background(), readTimeout)
+	defer cancelRead()
+	found, err := client.ScanResults(readCtx, ifi.Index)
 	if err != nil {
 		return nil, fmt.Errorf("read scan results on %s: %w", iface, err)
 	}
-	networks, err := parseScanDump(msgs)
-	if err != nil {
-		return nil, fmt.Errorf("parse scan results on %s: %w", iface, err)
+	now := time.Now()
+	networks := make([]*ScannedNetwork, 0, len(found))
+	for _, b := range found {
+		networks = append(networks, networkFromBSS(b, now))
 	}
 
 	// Survey noise is per channel and most drivers report it only for the one
 	// the radio is tuned to; elsewhere NoiseFloor stays 0, never a guess.
-	if surveys, surveyErr := client.SurveyInfo(ifi); surveyErr == nil {
+	// foundation's nl80211 has no survey, so this read stays on mdlayher/wifi.
+	if surveys, surveyErr := surveyInfo(ifi); surveyErr == nil {
 		applySurveyNoise(networks, surveys)
 	}
 	return networks, nil
 }
 
-func wirelessInterface(client *wifi.Client, name string) (*wifi.Interface, error) {
-	interfaces, err := client.Interfaces()
+func scanInterface(client *nl80211.Client, name string) (nl80211.Interface, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+	defer cancel()
+	interfaces, err := client.Interfaces(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list wireless interfaces: %w", err)
+		return nl80211.Interface{}, fmt.Errorf("list wireless interfaces: %w", err)
 	}
 	for _, ifi := range interfaces {
 		if ifi.Name == name {
 			return ifi, nil
 		}
 	}
-	return nil, fmt.Errorf("%s is not a wireless interface", name)
+	return nl80211.Interface{}, fmt.Errorf("%s is not a wireless interface", name)
 }
 
-// dumpScan issues NL80211_CMD_GET_SCAN itself because mdlayher/wifi's
-// AccessPoints keeps only the SSID, BSS Load and RSN elements.
-func dumpScan(ctx context.Context, ifindex int) ([]genetlink.Message, error) {
-	conn, err := genetlink.Dial(nil)
+func surveyInfo(ifi nl80211.Interface) ([]*wifi.SurveyInfo, error) {
+	client, err := wifi.New()
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close()
-	if deadline, ok := ctx.Deadline(); ok {
-		if deadlineErr := conn.SetDeadline(deadline); deadlineErr != nil {
-			return nil, deadlineErr
-		}
-	}
-
-	family, err := conn.GetFamily(unix.NL80211_GENL_NAME)
-	if err != nil {
-		return nil, err
-	}
-	if ifindex <= 0 || ifindex > math.MaxInt32 {
-		return nil, fmt.Errorf("interface index %d out of range", ifindex)
-	}
-	ae := netlink.NewAttributeEncoder()
-	ae.Uint32(unix.NL80211_ATTR_IFINDEX, uint32(ifindex))
-	data, err := ae.Encode()
-	if err != nil {
-		return nil, err
-	}
-	return conn.Execute(genetlink.Message{
-		Header: genetlink.Header{Command: unix.NL80211_CMD_GET_SCAN, Version: family.Version},
-		Data:   data,
-	}, family.ID, netlink.Request|netlink.Dump)
+	defer client.Close()
+	return client.SurveyInfo(&wifi.Interface{Index: int(ifi.Index), Name: ifi.Name})
 }
 
-// scanEntry is one NL80211_ATTR_BSS as the kernel reports it.
-type scanEntry struct {
-	bssid      net.HardwareAddr
-	freqMHz    int
-	signalMBm  int
-	hasMBm     bool
-	signalPct  int
-	capability uint16
-	ies        []byte
-	beaconIEs  []byte
-}
-
-func parseScanDump(msgs []genetlink.Message) ([]*ScannedNetwork, error) {
-	networks := make([]*ScannedNetwork, 0, len(msgs))
-	for _, m := range msgs {
-		ad, err := netlink.NewAttributeDecoder(m.Data)
-		if err != nil {
-			return nil, err
-		}
-		for ad.Next() {
-			if ad.Type() != unix.NL80211_ATTR_BSS {
-				continue
-			}
-			var e scanEntry
-			ad.Nested(e.decode)
-			if len(e.bssid) == macLen {
-				networks = append(networks, e.network())
-			}
-		}
-		if decodeErr := ad.Err(); decodeErr != nil {
-			return nil, decodeErr
-		}
-	}
-	return networks, nil
-}
-
-func (e *scanEntry) decode(ad *netlink.AttributeDecoder) error {
-	for ad.Next() {
-		switch ad.Type() {
-		case unix.NL80211_BSS_BSSID:
-			e.bssid = net.HardwareAddr(ad.Bytes())
-		case unix.NL80211_BSS_FREQUENCY:
-			e.freqMHz = int(ad.Uint32())
-		case unix.NL80211_BSS_SIGNAL_MBM:
-			e.signalMBm = int(ad.Int32())
-			e.hasMBm = true
-		case unix.NL80211_BSS_SIGNAL_UNSPEC:
-			e.signalPct = int(ad.Uint8())
-		case unix.NL80211_BSS_CAPABILITY:
-			e.capability = ad.Uint16()
-		case unix.NL80211_BSS_INFORMATION_ELEMENTS:
-			e.ies = ad.Bytes()
-		case unix.NL80211_BSS_BEACON_IES:
-			e.beaconIEs = ad.Bytes()
-		}
-	}
-	return nil
-}
-
-func (e *scanEntry) network() *ScannedNetwork {
-	ies := e.ies
+// networkFromBSS reads one kernel scan entry. The probe response's elements
+// are preferred; a BSS the kernel kept only a beacon for falls back to it.
+func networkFromBSS(b nl80211.BSS, seen time.Time) *ScannedNetwork {
+	ies := b.IEs
 	if len(ies) == 0 {
-		ies = e.beaconIEs
+		ies = b.BeaconIEs
 	}
-	bss := dot11.DecodeIEs(ies, e.capability&capabilityPrivacyBit != 0, e.freqMHz)
+	bss := dot11.ParseBSS(ies, b.Capability, b.FreqMHz)
 
-	signal := e.signalMBm / mBmPerDBm
-	if !e.hasMBm {
+	channel := bss.Channel
+	if channel == 0 {
+		// 5 and 6 GHz beacons carry no DS Parameter Set element, and an AP
+		// may omit HT Operation too; the scan frequency names the channel.
+		_, channel = dot11.BandAndChannel(b.FreqMHz)
+	}
+
+	var signal int
+	switch {
+	case b.HasSignalMBm:
+		signal = int(b.SignalMBm) / mBmPerDBm
+	case b.HasSignalUnspec:
 		// Only a few full-MAC drivers report an unspecified 0-100 figure.
-		signal = percentToDbm(e.signalPct)
+		signal = percentToDbm(int(b.SignalUnspec))
 	}
 
 	return &ScannedNetwork{
 		SSID:               bss.SSID,
-		BSSID:              strings.ToUpper(e.bssid.String()),
+		BSSID:              strings.ToUpper(b.BSSID.String()),
 		Signal:             signal,
-		Channel:            bss.ChannelNum,
-		Frequency:          e.freqMHz,
-		Security:           bss.Security.String(),
-		ChannelWidth:       bss.ChannelWidthM,
-		HTMode:             htModeFor(bss.Standard, bss.ChannelWidthM),
-		IsDFS:              isDFSFrequency(e.freqMHz),
-		LastSeen:           time.Now(),
+		Channel:            channel,
+		Frequency:          b.FreqMHz,
+		Security:           protection.Classify(bss.Protection).String(),
+		ChannelWidth:       bss.ChannelWidthMHz,
+		HTMode:             htModeFor(bss.Standard, bss.ChannelWidthMHz),
+		IsDFS:              isDFSFrequency(b.FreqMHz),
+		LastSeen:           seen,
 		Hidden:             bss.Hidden,
 		Standard:           bss.Standard.String(),
 		CountryCode:        bss.CountryCode,
-		PMFRequired:        bss.PMFRequired,
+		PMFRequired:        bss.Protection.PMFRequired,
 		WPSEnabled:         bss.WPSEnabled,
-		RRMNeighbor:        bss.RRMNeighbor,
+		RRMNeighbor:        bss.RRMEnabled,
 		BTMSupported:       bss.BTMSupported,
 		FTSupported:        bss.FTSupported,
 		HasBSSLoad:         bss.HasBSSLoad,
-		ChannelUtil:        bss.ChannelUtilByte,
+		ChannelUtil:        int(bss.ChannelUtilization),
 		AdvertisedStations: bss.StationCount,
 	}
 }
@@ -234,7 +171,7 @@ func htModeFor(standard dot11.Standard, width int) string {
 		phy = "VHT"
 	case dot11.Standard80211ax:
 		phy = "HE"
-	case dot11.Standard80211be, dot11.Standard80211bn:
+	case dot11.Standard80211be:
 		phy = "EHT"
 	case dot11.StandardUnknown, dot11.Standard80211a, dot11.Standard80211b, dot11.Standard80211g:
 		return ""

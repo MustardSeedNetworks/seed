@@ -23,10 +23,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/airspace"
 	wifianomaly "github.com/MustardSeedNetworks/seed/internal/wifi/anomaly"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
 )
 
 const (

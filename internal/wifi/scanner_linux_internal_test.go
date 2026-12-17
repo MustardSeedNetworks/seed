@@ -5,13 +5,11 @@ package wifi
 import (
 	"bytes"
 	"testing"
+	"time"
 
-	"github.com/mdlayher/genetlink"
-	"github.com/mdlayher/netlink"
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+	"github.com/MustardSeedNetworks/foundation/pkg/nl80211"
 	"github.com/mdlayher/wifi"
-	"golang.org/x/sys/unix"
-
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
 )
 
 // element assembles one 802.11 information element.
@@ -32,62 +30,15 @@ func heOnly24(ssid string) []byte {
 	}, nil)
 }
 
-type bssAttrs struct {
-	bssid      []byte
-	freq       uint32
-	mbm        *int32
-	pct        *uint8
-	capability uint16
-	ies        []byte
-	beaconIEs  []byte
-}
-
-func scanMessage(t *testing.T, b bssAttrs) genetlink.Message {
-	t.Helper()
-	ae := netlink.NewAttributeEncoder()
-	ae.Uint32(unix.NL80211_ATTR_IFINDEX, 4)
-	ae.Nested(unix.NL80211_ATTR_BSS, func(nae *netlink.AttributeEncoder) error {
-		if b.bssid != nil {
-			nae.Bytes(unix.NL80211_BSS_BSSID, b.bssid)
-		}
-		nae.Uint32(unix.NL80211_BSS_FREQUENCY, b.freq)
-		if b.mbm != nil {
-			nae.Int32(unix.NL80211_BSS_SIGNAL_MBM, *b.mbm)
-		}
-		if b.pct != nil {
-			nae.Uint8(unix.NL80211_BSS_SIGNAL_UNSPEC, *b.pct)
-		}
-		nae.Uint16(unix.NL80211_BSS_CAPABILITY, b.capability)
-		if b.ies != nil {
-			nae.Bytes(unix.NL80211_BSS_INFORMATION_ELEMENTS, b.ies)
-		}
-		if b.beaconIEs != nil {
-			nae.Bytes(unix.NL80211_BSS_BEACON_IES, b.beaconIEs)
-		}
-		return nil
-	})
-	data, err := ae.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return genetlink.Message{Data: data}
-}
-
 // testBSSID is from the RFC 7042 documentation range.
 func testBSSID() []byte { return []byte{0x00, 0x00, 0x5e, 0x00, 0x53, 0x01} }
 
-func TestParseScanDumpDecodesInformationElements(t *testing.T) {
-	msgs := []genetlink.Message{scanMessage(t, bssAttrs{
-		bssid: testBSSID(), freq: 2437, mbm: new(int32(-5400)), capability: 0x0431, ies: heOnly24("corp"),
-	})}
-	networks, err := parseScanDump(msgs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(networks) != 1 {
-		t.Fatalf("got %d networks, want 1", len(networks))
-	}
-	n := networks[0]
+func TestNetworkFromBSSDecodesInformationElements(t *testing.T) {
+	seen := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	n := networkFromBSS(nl80211.BSS{
+		BSSID: testBSSID(), FreqMHz: 2437, SignalMBm: -5400, HasSignalMBm: true,
+		Capability: 0x0431, IEs: heOnly24("corp"),
+	}, seen)
 	checks := []struct {
 		field     string
 		got, want any
@@ -108,6 +59,7 @@ func TestParseScanDumpDecodesInformationElements(t *testing.T) {
 		{"Security", n.Security, "WEP"}, // Privacy set in 0x0431, no RSN element
 		{"IsDFS", n.IsDFS, false},
 		{"NoiseFloor", n.NoiseFloor, 0},
+		{"LastSeen", n.LastSeen, seen},
 	}
 	for _, c := range checks {
 		if c.got != c.want {
@@ -116,95 +68,100 @@ func TestParseScanDumpDecodesInformationElements(t *testing.T) {
 	}
 }
 
-func TestParseScanDumpEntries(t *testing.T) {
+func TestNetworkFromBSS(t *testing.T) {
 	hidden := element(0, 0, 0, 0, 0)
+	// An RSN element offering PSK and SAE, with MFPC set: WPA3 transition mode.
+	transition := bytes.Join([][]byte{
+		element(0, 'w', '3'),
+		element(48, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4,
+			2, 0, 0x00, 0x0f, 0xac, 2, 0x00, 0x0f, 0xac, 8, 0x80, 0x00),
+	}, nil)
 	tests := []struct {
 		name  string
-		attrs bssAttrs
-		check func(t *testing.T, got []*ScannedNetwork)
+		bss   nl80211.BSS
+		check func(t *testing.T, got *ScannedNetwork)
 	}{
 		{
-			name:  "beacon elements stand in when the probe response carried none",
-			attrs: bssAttrs{bssid: testBSSID(), freq: 2437, mbm: new(int32(-6000)), beaconIEs: heOnly24("beacon")},
-			check: func(t *testing.T, got []*ScannedNetwork) {
+			name: "beacon elements stand in when the probe response carried none",
+			bss: nl80211.BSS{
+				BSSID: testBSSID(), FreqMHz: 2437, SignalMBm: -6000, HasSignalMBm: true,
+				BeaconIEs: heOnly24("beacon"),
+			},
+			check: func(t *testing.T, got *ScannedNetwork) {
 				t.Helper()
-				if got[0].SSID != "beacon" {
-					t.Errorf("SSID = %q, want beacon", got[0].SSID)
+				if got.SSID != "beacon" {
+					t.Errorf("SSID = %q, want beacon", got.SSID)
 				}
 			},
 		},
 		{
-			name:  "unspecified signal maps onto dBm",
-			attrs: bssAttrs{bssid: testBSSID(), freq: 2437, pct: new(uint8(50)), ies: hidden},
-			check: func(t *testing.T, got []*ScannedNetwork) {
+			name: "unspecified signal maps onto dBm",
+			bss:  nl80211.BSS{BSSID: testBSSID(), FreqMHz: 2437, SignalUnspec: 50, HasSignalUnspec: true, IEs: hidden},
+			check: func(t *testing.T, got *ScannedNetwork) {
 				t.Helper()
-				if got[0].Signal != -65 {
-					t.Errorf("Signal = %d, want -65", got[0].Signal)
+				if got.Signal != -65 {
+					t.Errorf("Signal = %d, want -65", got.Signal)
 				}
-				if !got[0].Hidden || got[0].Security != "Open" {
-					t.Errorf("hidden/security = %v/%s, want true/Open", got[0].Hidden, got[0].Security)
-				}
-			},
-		},
-		{
-			name:  "measured dBm wins over an unspecified figure",
-			attrs: bssAttrs{bssid: testBSSID(), freq: 2437, mbm: new(int32(-4800)), pct: new(uint8(10)), ies: hidden},
-			check: func(t *testing.T, got []*ScannedNetwork) {
-				t.Helper()
-				if got[0].Signal != -48 {
-					t.Errorf("Signal = %d, want -48", got[0].Signal)
+				if !got.Hidden || got.Security != "Open" {
+					t.Errorf("hidden/security = %v/%s, want true/Open", got.Hidden, got.Security)
 				}
 			},
 		},
 		{
-			name:  "DFS channel and legacy 802.11a",
-			attrs: bssAttrs{bssid: testBSSID(), freq: 5260, mbm: new(int32(-7000)), ies: element(0, 'x')},
-			check: func(t *testing.T, got []*ScannedNetwork) {
+			name: "measured dBm wins over an unspecified figure",
+			bss: nl80211.BSS{
+				BSSID: testBSSID(), FreqMHz: 2437, SignalMBm: -4800, HasSignalMBm: true,
+				SignalUnspec: 10, HasSignalUnspec: true, IEs: hidden,
+			},
+			check: func(t *testing.T, got *ScannedNetwork) {
 				t.Helper()
-				if !got[0].IsDFS || got[0].Channel != 52 || got[0].HTMode != "" {
+				if got.Signal != -48 {
+					t.Errorf("Signal = %d, want -48", got.Signal)
+				}
+			},
+		},
+		{
+			name: "no signal reported reads as zero",
+			bss:  nl80211.BSS{BSSID: testBSSID(), FreqMHz: 2437, IEs: hidden},
+			check: func(t *testing.T, got *ScannedNetwork) {
+				t.Helper()
+				if got.Signal != 0 {
+					t.Errorf("Signal = %d, want 0", got.Signal)
+				}
+			},
+		},
+		{
+			name: "DFS channel from the scan frequency, legacy 802.11a",
+			bss: nl80211.BSS{
+				BSSID:        testBSSID(),
+				FreqMHz:      5260,
+				SignalMBm:    -7000,
+				HasSignalMBm: true,
+				IEs:          element(0, 'x'),
+			},
+			check: func(t *testing.T, got *ScannedNetwork) {
+				t.Helper()
+				if !got.IsDFS || got.Channel != 52 || got.HTMode != "" {
 					t.Errorf("DFS/channel/HTMode = %v/%d/%q, want true/52/empty",
-						got[0].IsDFS, got[0].Channel, got[0].HTMode)
+						got.IsDFS, got.Channel, got.HTMode)
 				}
 			},
 		},
 		{
-			name:  "an entry without a BSSID is dropped",
-			attrs: bssAttrs{freq: 2437, mbm: new(int32(-6000)), ies: hidden},
-			check: func(t *testing.T, got []*ScannedNetwork) {
+			name: "RSN transition mode",
+			bss:  nl80211.BSS{BSSID: testBSSID(), FreqMHz: 5180, Capability: 0x0011, IEs: transition},
+			check: func(t *testing.T, got *ScannedNetwork) {
 				t.Helper()
-				if len(got) != 0 {
-					t.Errorf("got %d networks, want 0", len(got))
+				if got.Security != "WPA2/WPA3" || got.PMFRequired {
+					t.Errorf("security/PMFRequired = %s/%v, want WPA2/WPA3/false", got.Security, got.PMFRequired)
 				}
 			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := parseScanDump([]genetlink.Message{scanMessage(t, tt.attrs)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			tt.check(t, got)
+			tt.check(t, networkFromBSS(tt.bss, time.Now()))
 		})
-	}
-}
-
-func TestParseScanDumpSkipsMessagesWithoutBSS(t *testing.T) {
-	ae := netlink.NewAttributeEncoder()
-	ae.Uint32(unix.NL80211_ATTR_IFINDEX, 4)
-	data, err := ae.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := parseScanDump([]genetlink.Message{{Data: data}})
-	if err != nil || len(got) != 0 {
-		t.Fatalf("got %d networks, err %v; want none, nil", len(got), err)
-	}
-}
-
-func TestParseScanDumpRejectsMalformedAttributes(t *testing.T) {
-	if _, err := parseScanDump([]genetlink.Message{{Data: []byte{0xff, 0x00, 0x01}}}); err == nil {
-		t.Fatal("malformed attributes parsed without error")
 	}
 }
 

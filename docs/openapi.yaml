@@ -11949,6 +11949,10 @@ components:
                     $ref: '#/components/schemas/WebAuthnAuthenticatorSelection'
                 challenge:
                     type: string
+                excludeCredentials:
+                    items:
+                        $ref: '#/components/schemas/WebAuthnCredentialDescriptor'
+                    type: array
                 pubKeyCredParams:
                     items:
                         $ref: '#/components/schemas/WebAuthnCredentialParameter'
@@ -11975,6 +11979,30 @@ components:
                     $ref: '#/components/schemas/WebAuthnCreationOptions'
             required:
                 - publicKey
+            type: object
+        WebAuthnCredentialDescriptor:
+            additionalProperties: false
+            properties:
+                id:
+                    type: string
+                transports:
+                    items:
+                        enum:
+                            - usb
+                            - nfc
+                            - ble
+                            - smart-card
+                            - hybrid
+                            - internal
+                        type: string
+                    type: array
+                type:
+                    enum:
+                        - public-key
+                    type: string
+            required:
+                - type
+                - id
             type: object
         WebAuthnCredentialParameter:
             additionalProperties: false

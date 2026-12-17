@@ -20,8 +20,9 @@ import (
 
 	"github.com/gopacket/gopacket/layers"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+
 	"github.com/MustardSeedNetworks/seed/internal/capture"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
 )
 
 // defaultSnapLen is the per-packet capture length. Radiotap + a full management
@@ -216,7 +217,8 @@ func (c *Capture) loop(ctx context.Context, handle capture.Handle) {
 			return
 		}
 		frame, derr := dot11.Decode(data)
-		if derr != nil {
+		if derr != nil || frame.Radio.BadFCS {
+			// A corrupt frame would put a garbled BSSID or SSID in the model.
 			continue
 		}
 		c.sink.Ingest(frame, c.now())

@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+
 	"github.com/MustardSeedNetworks/seed/internal/wifi/airspace"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
 )
 
 func mac(t *testing.T, s string) net.HardwareAddr {
@@ -22,12 +23,10 @@ func beacon(t *testing.T, bssid, ssid string, info dot11.BSS) *dot11.Frame {
 	t.Helper()
 	info.SSID = ssid
 	return &dot11.Frame{
-		Kind:       dot11.KindBeacon,
-		BSSID:      mac(t, bssid),
-		Band:       dot11.Band24GHz,
-		ChannelNum: 6,
-		SignalDBm:  -50,
-		BSS:        &info,
+		Kind:  dot11.KindBeacon,
+		BSSID: mac(t, bssid),
+		Radio: dot11.Radio{Band: dot11.Band24GHz, Channel: 6, SignalDBm: -50, HasSignal: true},
+		BSS:   &info,
 	}
 }
 
@@ -40,7 +39,7 @@ func dataFromClient(t *testing.T, bssid, client string) *dot11.Frame {
 		ToDS:        true,
 		Receiver:    mac(t, bssid),
 		Transmitter: mac(t, client),
-		SignalDBm:   -60,
+		Radio:       dot11.Radio{SignalDBm: -60, HasSignal: true},
 	}
 }
 
@@ -56,7 +55,10 @@ func TestSSIDGroupsTwoRadiosOneAP(t *testing.T) {
 			t,
 			"00:11:22:33:44:01",
 			"CorpWiFi",
-			dot11.BSS{Security: dot11.SecurityWPA2, Standard: dot11.Standard80211ax, PMFRequired: true},
+			dot11.BSS{
+				Protection: dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMPSK}, PMFRequired: true},
+				Standard:   dot11.Standard80211ax,
+			},
 		),
 		baseTime(),
 	)
@@ -65,7 +67,10 @@ func TestSSIDGroupsTwoRadiosOneAP(t *testing.T) {
 			t,
 			"00:11:22:33:44:09",
 			"CorpWiFi",
-			dot11.BSS{Security: dot11.SecurityWPA2, Standard: dot11.Standard80211ax},
+			dot11.BSS{
+				Protection: dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMPSK}},
+				Standard:   dot11.Standard80211ax,
+			},
 		),
 		baseTime(),
 	)
@@ -108,8 +113,24 @@ func TestSSIDGroupsTwoRadiosOneAP(t *testing.T) {
 func TestDistinctAPsSameSSID(t *testing.T) {
 	t.Parallel()
 	a := airspace.New()
-	a.Observe(beacon(t, "00:11:22:33:44:01", "Campus", dot11.BSS{Security: dot11.SecurityWPA3}), baseTime())
-	a.Observe(beacon(t, "00:11:22:33:44:21", "Campus", dot11.BSS{Security: dot11.SecurityWPA3}), baseTime())
+	a.Observe(
+		beacon(
+			t,
+			"00:11:22:33:44:01",
+			"Campus",
+			dot11.BSS{Protection: dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMSAE}}},
+		),
+		baseTime(),
+	)
+	a.Observe(
+		beacon(
+			t,
+			"00:11:22:33:44:21",
+			"Campus",
+			dot11.BSS{Protection: dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMSAE}}},
+		),
+		baseTime(),
+	)
 
 	tree := a.Tree()
 	if len(tree) != 1 || tree[0].APCount != 2 {
@@ -121,8 +142,8 @@ func TestBeaconFieldsDecodedIntoView(t *testing.T) {
 	t.Parallel()
 	a := airspace.New()
 	a.Observe(beacon(t, "00:11:22:33:44:01", "Secure", dot11.BSS{
-		Security: dot11.SecurityWPA3, Standard: dot11.Standard80211be,
-		PMFRequired: true, RRMNeighbor: true, BTMSupported: true, FTSupported: true, CountryCode: "US",
+		Protection: dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMSAE}, PMFRequired: true},
+		Standard:   dot11.Standard80211be, RRMEnabled: true, BTMSupported: true, FTSupported: true, CountryCode: "US",
 	}), baseTime())
 
 	b := a.Tree()[0].APs[0].BSSes[0]
@@ -146,7 +167,15 @@ func TestClientOnlyBSSThenBeacon(t *testing.T) {
 		t.Fatal("client-only BSS should still carry its station")
 	}
 	// Beacon later fills in the SSID.
-	a.Observe(beacon(t, "00:11:22:33:44:01", "Late", dot11.BSS{Security: dot11.SecurityWPA2}), baseTime())
+	a.Observe(
+		beacon(
+			t,
+			"00:11:22:33:44:01",
+			"Late",
+			dot11.BSS{Protection: dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMPSK}}},
+		),
+		baseTime(),
+	)
 	tree := a.Tree()
 	if len(tree) != 1 || tree[0].SSID != "Late" || tree[0].StationCount != 1 {
 		t.Errorf("beacon should fill SSID + keep the client: %+v", tree)
@@ -158,7 +187,15 @@ func TestPruneAgesOutStaleStationsAndClientOnlyBSS(t *testing.T) {
 	a := airspace.New()
 	a.Observe(dataFromClient(t, "00:11:22:33:44:01", "aa:bb:cc:dd:ee:ff"), baseTime())
 	// A beaconed BSS with a stale client.
-	a.Observe(beacon(t, "00:11:22:33:44:02", "Keep", dot11.BSS{Security: dot11.SecurityWPA2}), baseTime())
+	a.Observe(
+		beacon(
+			t,
+			"00:11:22:33:44:02",
+			"Keep",
+			dot11.BSS{Protection: dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMPSK}}},
+		),
+		baseTime(),
+	)
 	a.Observe(dataFromClient(t, "00:11:22:33:44:02", "11:22:33:44:55:66"), baseTime())
 
 	a.Prune(baseTime().Add(time.Minute)) // cutoff after baseTime → everything stale
@@ -182,8 +219,24 @@ func TestPruneAgesOutStaleStationsAndClientOnlyBSS(t *testing.T) {
 func TestTreeIsDeterministic(t *testing.T) {
 	t.Parallel()
 	a := airspace.New()
-	a.Observe(beacon(t, "00:11:22:33:44:21", "Zeta", dot11.BSS{Security: dot11.SecurityWPA2}), baseTime())
-	a.Observe(beacon(t, "00:11:22:33:44:01", "Alpha", dot11.BSS{Security: dot11.SecurityWPA2}), baseTime())
+	a.Observe(
+		beacon(
+			t,
+			"00:11:22:33:44:21",
+			"Zeta",
+			dot11.BSS{Protection: dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMPSK}}},
+		),
+		baseTime(),
+	)
+	a.Observe(
+		beacon(
+			t,
+			"00:11:22:33:44:01",
+			"Alpha",
+			dot11.BSS{Protection: dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMPSK}}},
+		),
+		baseTime(),
+	)
 	first := a.Tree()
 	second := a.Tree()
 	if len(first) != 2 || first[0].SSID != "Alpha" || first[1].SSID != "Zeta" {
@@ -208,4 +261,29 @@ func groupAPCount(tree []airspace.SSIDGroup) int {
 		return 0
 	}
 	return tree[0].APCount
+}
+
+// TestChannelPrefersTheAdvertisedChannel pins that a beacon heard off-channel
+// lands on the channel the AP states, and that the dwell channel stands in only
+// when the elements state none.
+func TestChannelPrefersTheAdvertisedChannel(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		advertised int
+		want       int
+	}{
+		{"advertised channel wins", 11, 11},
+		{"dwell channel stands in", 0, 6},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			a := airspace.New()
+			a.Observe(beacon(t, "00:11:22:33:44:01", "Corp", dot11.BSS{Channel: tt.advertised}), baseTime())
+			if got := a.Tree()[0].APs[0].BSSes[0].Channel; got != tt.want {
+				t.Errorf("channel = %d, want %d", got, tt.want)
+			}
+		})
+	}
 }
