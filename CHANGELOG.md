@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.300.0](https://github.com/MustardSeedNetworks/seed/compare/v0.299.0...v0.300.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* adopt foundation v0.54.0 shared mechanisms (D-SEED-137) ([#4220](https://github.com/MustardSeedNetworks/seed/issues/4220))
+* **auth:** adopt foundation session and totp ([#4219](https://github.com/MustardSeedNetworks/seed/issues/4219))
+
+### Features
+
+* **anomaly:** raise duplicate IP and rogue DHCP as wired anomalies ([#4209](https://github.com/MustardSeedNetworks/seed/issues/4209)) ([ab9297e](https://github.com/MustardSeedNetworks/seed/commit/ab9297ed48055d378ae58de8acfd7496fb51b91b))
+* **api:** serve unauthenticated /health/live and /health/ready probes ([#4216](https://github.com/MustardSeedNetworks/seed/issues/4216)) ([56b4a32](https://github.com/MustardSeedNetworks/seed/commit/56b4a32a567bd1c7e5a93d1c6824a01b644577cc))
+* **auth:** admit single sign-on by OpenID Connect group mapping ([#4159](https://github.com/MustardSeedNetworks/seed/issues/4159)) ([e4730ca](https://github.com/MustardSeedNetworks/seed/commit/e4730cabe765417a5a27a59c36fbf7f801e5ae56))
+* **interfaces:** administrator approves a host interface in one click ([#4208](https://github.com/MustardSeedNetworks/seed/issues/4208)) ([aaf8c6f](https://github.com/MustardSeedNetworks/seed/commit/aaf8c6f010aed926a2ebe3e346f7f0690a262f54))
+* **update:** opt-in update check, notice and install ([#4207](https://github.com/MustardSeedNetworks/seed/issues/4207)) ([ca197fb](https://github.com/MustardSeedNetworks/seed/commit/ca197fb7133d5d3d27e2c75392ef85c1ab882ebf))
+
+
+### Code Refactoring
+
+* adopt foundation v0.54.0 shared mechanisms (D-SEED-137) ([#4220](https://github.com/MustardSeedNetworks/seed/issues/4220)) ([b41adfc](https://github.com/MustardSeedNetworks/seed/commit/b41adfc8abee70957ba68df21de50c5747a37da3))
+* **api:** key every client address on foundation ClientIP ([#4214](https://github.com/MustardSeedNetworks/seed/issues/4214)) ([8cf3225](https://github.com/MustardSeedNetworks/seed/commit/8cf3225907518ba33491fe11a7c1abcef6e27685))
+* **auth:** adopt foundation session and totp ([#4219](https://github.com/MustardSeedNetworks/seed/issues/4219)) ([a54f8d5](https://github.com/MustardSeedNetworks/seed/commit/a54f8d5c7673b86fb8f2a73ce74dc31b80e43689))
+* **support:** delegate bundle redaction to foundation redact ([#4212](https://github.com/MustardSeedNetworks/seed/issues/4212)) ([1b1e283](https://github.com/MustardSeedNetworks/seed/commit/1b1e283b349fafe96b7ef1046e01be53d8ee583e))
+* **ui:** run passkey ceremonies through auth-ui webauthn ([#4211](https://github.com/MustardSeedNetworks/seed/issues/4211)) ([89ecb85](https://github.com/MustardSeedNetworks/seed/commit/89ecb853532d6510b39a6cfc58270981f6f0facd))
+
 ## [0.299.0](https://github.com/MustardSeedNetworks/seed/compare/v0.298.2...v0.299.0) (2026-12-16)
 
 
