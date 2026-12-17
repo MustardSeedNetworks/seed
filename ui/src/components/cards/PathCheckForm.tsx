@@ -6,14 +6,14 @@
  * the reason instead of the form.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
 import type { BoundedJobState, UseBoundedJobReturn } from '../../hooks/useBoundedJob';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
 import { ApiActionError } from '../ui/ApiActionError';
 
 export function isBusy<Result>(state: BoundedJobState<Result>): boolean {

@@ -19,17 +19,17 @@
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { supportsPasskeys } from '@mustardseednetworks/auth-ui/webauthn';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card } from '@mustardseednetworks/ui-shared/Card';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type { FormEvent, JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { registerPasskey } from '../../lib/webauthn';
-import type { ActionErrorValue } from '../../shared/ActionError';
-import { Button } from '../../shared/Button';
-import { Card } from '../../shared/Card';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
 import { icon as iconTokens } from '../../styles/theme';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { Shield } from '../ui/Icons';

@@ -1,8 +1,8 @@
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Checkbox } from '../../../../shared/Checkbox';
-import { Input } from '../../../../shared/Input';
-import { Tooltip } from '../../../../shared/Tooltip';
 import { cn, layout, radius, spacing } from '../../../../styles/theme';
 import type { SaveStatus, SubnetConfig } from '../../../../types/settings';
 import { AutoSaveIndicator } from '../AutoSaveIndicator';

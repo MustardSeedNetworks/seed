@@ -11,11 +11,11 @@
  * fetch, such as Cisco's API without a client, with its reason shown as given.
  */
 
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLifecycleFeed } from '../../../hooks/useLifecycleFeed';
 import { LogComponents, logger } from '../../../lib/logger';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
 import { ApiActionError } from '../../ui/ApiActionError';
 import { CalendarClock } from '../../ui/Icons';

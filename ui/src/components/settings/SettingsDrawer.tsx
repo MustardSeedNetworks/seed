@@ -26,6 +26,8 @@
  * State: All settings state, save status, validation errors, iperf3 suggestions
  */
 
+import { RightDrawer } from '@mustardseednetworks/ui-shared/RightDrawer';
+import { SettingsTabs } from '@mustardseednetworks/ui-shared/SettingsTabs';
 import { Bell, Gauge, Info, KeyRound, Network, SlidersHorizontal } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -39,8 +41,6 @@ import { useSettingsDrawerSavers } from '../../hooks/useSettingsDrawerSavers';
 import { useSubnetSettings } from '../../hooks/useSubnetSettings';
 import { useTheme } from '../../hooks/useTheme';
 import { useVulnerabilitySettings } from '../../hooks/useVulnerabilitySettings';
-import { RightDrawer } from '../../shared/RightDrawer';
-import { SettingsTabs } from '../../shared/SettingsTabs';
 import type { IperfSuggestion } from '../../types/generated/iperf-suggestion';
 import type { ThresholdSettings } from '../../types/generated/settings-response';
 import type {

@@ -12,19 +12,18 @@
  * and Wi-Fi sections (#1254).
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Tooltip, type TooltipDescription } from '@mustardseednetworks/ui-shared/Tooltip';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
 import { useRole } from '../../../contexts/RoleContext';
 import { type GuestAuditTarget, useGuestNetworkAudit } from '../../../hooks/useGuestNetworkAudit';
 import { LogComponents, logger } from '../../../lib/logger';
-import { Button } from '../../../shared/Button';
-import { Checkbox } from '../../../shared/Checkbox';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { Tooltip, type TooltipDescription } from '../../../shared/Tooltip';
 import { cn, layout, radius, spacing } from '../../../styles/theme';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { Info, ShieldAlert } from '../../ui/Icons';

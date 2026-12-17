@@ -16,10 +16,10 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useRef, useState } from 'react';
 import { jobFailure } from '../lib/jobFailure';
 import { cancelJob, submitJob } from '../lib/jobsClient';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { EngineScanRequest } from '../types/generated/engine-scan-request';
 import type { JobResponse } from '../types/generated/job-response';
 import { useJobEvents } from './useJobEvents';

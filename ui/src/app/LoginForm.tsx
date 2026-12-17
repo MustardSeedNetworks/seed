@@ -21,6 +21,9 @@
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
 import { isRecoveryStatus, type RecoveryStatus } from '@mustardseednetworks/auth-ui/firstrun';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
@@ -30,9 +33,6 @@ import { TrustCertificate } from '../components/trust/TrustCertificate';
 import { ApiActionError, useApiActionError } from '../components/ui/ApiActionError';
 import type { LoginOutcome, SecondFactorOutcome } from '../hooks/useAuth';
 import { LoginSchema } from '../schemas/auth';
-import type { ActionErrorValue } from '../shared/ActionError';
-import { FormField } from '../shared/FormField';
-import { Input } from '../shared/Input';
 import { button, cn, layout, radius, spacing } from '../styles/theme';
 import type {
   SSOProviderEntry,

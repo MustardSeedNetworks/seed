@@ -8,13 +8,12 @@
  * searches packet sizes and reports which of those it found.
  */
 
+import { Card } from '@mustardseednetworks/ui-shared/Card';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
-
 import type { BoundedJobState } from '../../hooks/useBoundedJob';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { type PMTUDResult, usePathMTU } from '../../hooks/usePathChecks';
-import { Card } from '../../shared/Card';
 import { cn, status as statusColor } from '../../styles/theme';
 import { Maximize2 } from '../ui/Icons';
 import { isBusy, PathCheckForm } from './PathCheckForm';

@@ -1,4 +1,4 @@
-import { Tooltip } from '../../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { Info } from '../../ui/Icons';
 /**
  * CableTestSettings Component
@@ -19,6 +19,9 @@ import { Info } from '../../ui/Icons';
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import type { TFunction } from 'i18next';
 import type React from 'react';
 import { useEffect, useState } from 'react';
@@ -26,9 +29,6 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
 import { useRole } from '../../../contexts/RoleContext';
 import { LogComponents, logger } from '../../../lib/logger';
-import type { ActionErrorValue } from '../../../shared/ActionError';
-import { Checkbox } from '../../../shared/Checkbox';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import {
   cn,
   icon as iconTokens,

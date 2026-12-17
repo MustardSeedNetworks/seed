@@ -9,13 +9,12 @@
  * routes, how many traces took each, and the hop where they split.
  */
 
+import { Card } from '@mustardseednetworks/ui-shared/Card';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
-
 import type { BoundedJobState } from '../../hooks/useBoundedJob';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { type MultiPathResult, type PathVariant, useMultiPath } from '../../hooks/usePathChecks';
-import { Card } from '../../shared/Card';
 import { cn, radius } from '../../styles/theme';
 import { Network } from '../ui/Icons';
 import { isBusy, PathCheckForm } from './PathCheckForm';

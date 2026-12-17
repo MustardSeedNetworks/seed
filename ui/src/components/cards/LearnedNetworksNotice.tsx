@@ -8,11 +8,11 @@
  * was learned; Add switches it on, Dismiss means it is never offered again.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDecideNetwork, usePendingNetworks } from '../../hooks/useLearnedNetworks';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
 import { cn, radius, spacing } from '../../styles/theme';
 
 export function LearnedNetworksNotice(): JSX.Element | null {

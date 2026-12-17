@@ -1,8 +1,8 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
-import { Button } from '../../shared/Button';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
 
 type Defect = 'accessibility' | 'interaction';
 

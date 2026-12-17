@@ -9,11 +9,11 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useRef, useState } from 'react';
 import { jobFailure } from '../lib/jobFailure';
 import { cancelJob, getJob, submitJob } from '../lib/jobsClient';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { JobResponse } from '../types/generated/job-response';
 import { useJobEvents } from './useJobEvents';
 

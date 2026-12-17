@@ -8,6 +8,9 @@
  * holds no state of its own — all wiring lives in the orchestration hook.
  */
 
+import { documentTitle } from '@mustardseednetworks/ui-shared/documentTitle';
+import { PageHeader } from '@mustardseednetworks/ui-shared/PageHeader';
+import type { RailState, RailStatus } from '@mustardseednetworks/ui-shared/RailFooter';
 import type { JSX } from 'react';
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,9 +33,6 @@ import { useIsPhone } from '../hooks/useIsPhone';
 import { useNavGroups } from '../navGroups';
 import { type PageConfig, usePages } from '../pageRegistry';
 import { NotFoundPage } from '../pages/NotFoundPage';
-import { documentTitle } from '../shared/documentTitle';
-import { PageHeader } from '../shared/PageHeader';
-import type { RailState, RailStatus } from '../shared/RailFooter';
 import { cn, section } from '../styles/theme';
 import { PageLoader } from '../ui/PageLoader';
 import { renderBreadcrumbLink } from '../ui/renderBreadcrumbLink';

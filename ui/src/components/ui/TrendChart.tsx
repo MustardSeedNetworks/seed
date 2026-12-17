@@ -7,11 +7,11 @@
  * answering, breaks the line rather than being drawn across.
  */
 
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocale } from '../../hooks/useLocale';
-import { FormField } from '../../shared/FormField';
-import { Select } from '../../shared/Select';
 
 export const HISTORY_RANGES = ['1h', '24h', '7d'] as const;
 export type HistoryRange = (typeof HISTORY_RANGES)[number];

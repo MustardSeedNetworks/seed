@@ -11,8 +11,8 @@
  * - Error: Shows "Error" with error color
  */
 
+import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
-import { Toggle } from '../../../shared/Toggle';
 import { cn, radius, spacing } from '../../../styles/theme';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 

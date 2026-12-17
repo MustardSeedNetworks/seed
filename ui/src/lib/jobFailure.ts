@@ -5,8 +5,9 @@
  * body rather than a thrown ApiError, so the card builds the value itself and
  * renders it with the same ApiActionError as a rejected request.
  */
+
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import i18n from '../i18n';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { JobResponse } from '../types/generated/job-response';
 
 export function jobFailure(job: JobResponse): ActionErrorValue {

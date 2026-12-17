@@ -1,4 +1,5 @@
-import { Tooltip } from '../../../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+
 /**
  * OPC-UA / Modbus TCP industrial endpoint editors.
  *
@@ -7,12 +8,12 @@ import { Tooltip } from '../../../../shared/Tooltip';
  * so the parent only forwards testsSettings + setter.
  */
 
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import type React from 'react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useArrayItem } from '../../../../hooks/useArrayItem';
-import { Input } from '../../../../shared/Input';
-import { Select } from '../../../../shared/Select';
 import { cn, layout, spacing } from '../../../../styles/theme';
 import type { TestsSettings } from '../../../../types/settings';
 

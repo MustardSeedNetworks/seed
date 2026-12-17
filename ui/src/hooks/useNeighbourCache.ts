@@ -8,11 +8,10 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useState } from 'react';
-
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type {
   NeighbourCacheResponse,
   NeighbourEntry,

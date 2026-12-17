@@ -1,8 +1,8 @@
 import type { HostStep } from '@mustardseednetworks/auth-ui/hoststep';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '../../shared/Button';
 import { cn, radius } from '../../styles/theme';
 
 interface HostStepCommandProps {

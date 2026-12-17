@@ -9,11 +9,11 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useRef, useState } from 'react';
 import { api, SessionExpiredError } from '../api';
 import type { NetworkDiscoveryData } from '../components/cards/NetworkDiscoveryCard';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { DeviceDiscoveryStatusResponse } from '../types/generated/device-discovery-status-response';
 
 interface UseDeviceScanArgs {

@@ -1,5 +1,5 @@
+import type { CardStatus } from '@mustardseednetworks/ui-shared/Card';
 import { useTranslation } from 'react-i18next';
-import type { CardStatus } from '../shared/Card';
 
 export type { CardStatus };
 

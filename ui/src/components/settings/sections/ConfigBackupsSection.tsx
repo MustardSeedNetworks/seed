@@ -1,4 +1,4 @@
-import { Tooltip } from '../../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 /**
  * ConfigBackupsSection Component
  *
@@ -23,6 +23,8 @@ import { Tooltip } from '../../../shared/Tooltip';
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,8 +32,6 @@ import { api } from '../../../api';
 import { useRole } from '../../../contexts/RoleContext';
 import { formatBytes } from '../../../lib/format';
 import { LogComponents, logger } from '../../../lib/logger';
-import type { ActionErrorValue } from '../../../shared/ActionError';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
 import { button, cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
 import type { BackupInfo } from '../../../types/generated/backup-list-response';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';

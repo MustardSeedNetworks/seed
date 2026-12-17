@@ -42,9 +42,10 @@
  *     </CardSlot>
  *   </CardGrid>
  */
+
+import { Card } from '@mustardseednetworks/ui-shared/Card';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import type { ReactNode } from 'react';
-import { Card } from '../shared/Card';
-import { EmptyState } from '../shared/EmptyState';
 import { cn, layout } from '../styles/theme';
 
 /**

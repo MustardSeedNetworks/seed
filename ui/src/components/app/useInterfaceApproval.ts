@@ -5,9 +5,10 @@
  * recorded, and the interface list is read again so the label goes. Anyone
  * else may still choose it; the actions that need approval then say so.
  */
+
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { api } from '../../api/client';
 import { useRole } from '../../contexts/RoleContext';
-import type { ActionErrorValue } from '../../shared/ActionError';
 import type { InterfaceInfo } from '../../types/generated/categorized-interfaces-response';
 import type { InterfaceApprovalResponse } from '../../types/generated/interface-approval-response';
 import { useApiActionError } from '../ui/ApiActionError';

@@ -15,9 +15,14 @@
  * DSCP, EF, AF and CS class names are protocol nouns (Do-Not-Translate).
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card, type CardStatus } from '@mustardseednetworks/ui-shared/Card';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
 import { useLicense } from '../../contexts/LicenseContext';
 import { useRole } from '../../contexts/RoleContext';
 import type { UseBoundedJobReturn } from '../../hooks/useBoundedJob';
@@ -32,12 +37,6 @@ import {
   isSingleHostResult,
   useDscpCheck,
 } from '../../hooks/useDscpCheck';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { Card, type CardStatus } from '../../shared/Card';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
-import { RadioGroup } from '../../shared/RadioGroup';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Gauge } from '../ui/Icons';
 import { DscpCheckResult, verdictOf } from './DscpCheckResult';

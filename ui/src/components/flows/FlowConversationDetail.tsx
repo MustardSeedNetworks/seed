@@ -7,6 +7,9 @@
  * its row counts; the pane says how far back flows go and how many it shows.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type FlowConversationKey, useFlowConversation } from '../../hooks/useFlowConversation';
@@ -14,9 +17,6 @@ import type { FlowRange } from '../../hooks/useFlowTops';
 import { useLocale } from '../../hooks/useLocale';
 import { useTableLabels } from '../../hooks/useTableLabels';
 import { formatBytes } from '../../lib/format';
-import { Alert } from '../../shared/Alert';
-import { DataTable, type DataTableColumn } from '../../shared/DataTable';
-import { EmptyState } from '../../shared/EmptyState';
 import type {
   Direction,
   Flow,

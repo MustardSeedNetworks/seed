@@ -11,9 +11,12 @@
  * IGMP, MLD and IPTV are protocol nouns (Do-Not-Translate).
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card } from '@mustardseednetworks/ui-shared/Card';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
 import { useRole } from '../../contexts/RoleContext';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import {
@@ -22,10 +25,6 @@ import {
   useMulticastListen,
 } from '../../hooks/useMulticastListen';
 import { formatBytes } from '../../lib/format';
-import { Button } from '../../shared/Button';
-import { Card } from '../../shared/Card';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Tv } from '../ui/Icons';
 import { SummaryTable } from './SummaryTable';

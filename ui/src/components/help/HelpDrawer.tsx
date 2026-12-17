@@ -1,11 +1,11 @@
 /** Contextual, translated help for the current Seed page. */
 
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { RightDrawer } from '@mustardseednetworks/ui-shared/RightDrawer';
+import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { type ReactElement, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FormField } from '../../shared/FormField';
-import { RightDrawer } from '../../shared/RightDrawer';
-import { SearchInput } from '../../shared/SearchInput';
-import { Select } from '../../shared/Select';
 import { HelpSectionBody } from './HelpSectionBody';
 import { sectionSearchText } from './helpModel';
 import { helpSections } from './helpSections';

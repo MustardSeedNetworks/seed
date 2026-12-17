@@ -1,9 +1,9 @@
 import type { HostStep } from '@mustardseednetworks/auth-ui/hoststep';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type React from 'react';
 import type { UseFormRegisterReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
 import { cn, spacing } from '../../styles/theme';
 import { HostStepCommand } from '../ui/HostStepCommand';
 

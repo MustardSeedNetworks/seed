@@ -1,8 +1,8 @@
+import { Card, CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
+import { Skeleton } from '@mustardseednetworks/ui-shared/Skeleton';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Signal, Wifi, WifiOff } from 'lucide-react';
 import type { JSX } from 'react';
-import { Card, CardDivider, CardRow, CardValue } from '../../shared/Card';
-import { Skeleton } from '../../shared/Skeleton';
 import { cn, spacing } from '../../styles/theme';
 
 /**

@@ -25,18 +25,18 @@
  *        shares its budget with operator actions, so it never runs on mount (#2691).
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card, type CardStatus } from '@mustardseednetworks/ui-shared/Card';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { StatusIndicator } from '@mustardseednetworks/ui-shared/StatusPill';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { useSettings } from '../../contexts/useSettings';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { Card, type CardStatus } from '../../shared/Card';
-import { CollapsibleSection } from '../../shared/CollapsibleSection';
-import { StatusIndicator } from '../../shared/StatusPill';
-import { Tooltip } from '../../shared/Tooltip';
 import { useTestRunSignal, useTestRunStore } from '../../stores/testRunStore';
 import { cn, icon as iconTokens, layout, spacing, status as statusColor } from '../../styles/theme';
 import type {

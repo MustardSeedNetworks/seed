@@ -6,17 +6,17 @@
  * pass still to come.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import type { TFunction } from 'i18next';
 import { type FormEvent, type JSX, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDeviceCredentials } from '../../hooks/useDeviceCredentials';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { Checkbox } from '../../shared/Checkbox';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
-import { Modal } from '../../shared/Modal';
-import { Select } from '../../shared/Select';
 import type { Credentials } from '../../types/generated/device-credential-list-response';
 import type { PollingTargetRequest } from '../../types/generated/polling-target-request';
 import type { PollingTargetResponse } from '../../types/generated/polling-target-response';

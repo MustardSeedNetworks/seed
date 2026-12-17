@@ -1,4 +1,4 @@
-import { Tooltip } from '../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 /**
  * PathDiscoveryCard Component
  *
@@ -24,6 +24,10 @@ import { Tooltip } from '../../shared/Tooltip';
  */
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Card, CardDivider, CardValue } from '@mustardseednetworks/ui-shared/Card';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -32,10 +36,6 @@ import { api } from '../../api';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { LogComponents, logger } from '../../lib/logger';
 import { PathDiscoverySchema } from '../../schemas/auth';
-import type { ActionErrorValue } from '../../shared/ActionError';
-import { Card, CardDivider, CardValue } from '../../shared/Card';
-import { Input } from '../../shared/Input';
-import { Select } from '../../shared/Select';
 import {
   button as buttonTokens,
   cn,

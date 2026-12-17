@@ -19,20 +19,20 @@ import type { MintTokenResponse } from '../../../types/generated/mint-token-resp
 // be shown or checked in this view (seed#2393).
 export type { MintTokenResponse };
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { api } from '../../../api/client';
 import { useLicense } from '../../../contexts/LicenseContext';
 import { useRole } from '../../../contexts/RoleContext';
 import { useTableLabels } from '../../../hooks/useTableLabels';
-import { Button } from '../../../shared/Button';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { ConfirmDialog } from '../../../shared/ConfirmDialog';
-import { DataTable, type DataTableColumn } from '../../../shared/DataTable';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { StatusPill } from '../../../shared/StatusPill';
-import { Tooltip } from '../../../shared/Tooltip';
 import { Key, Plus, Trash2 } from '../../ui/Icons';
 
 interface ApiToken {

@@ -9,6 +9,12 @@
  * The feed that fetches the same data is an admin setting, in Settings.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { type ChangeEvent, type JSX, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../api/client';
@@ -16,12 +22,6 @@ import { Cpu, Upload } from '../components/ui/Icons';
 import { useRole } from '../contexts/RoleContext';
 import { NotJsonError, useLifecycle } from '../hooks/useLifecycle';
 import { useTableLabels } from '../hooks/useTableLabels';
-import { Alert } from '../shared/Alert';
-import { Button } from '../shared/Button';
-import { DataTable, type DataTableColumn } from '../shared/DataTable';
-import { EmptyState } from '../shared/EmptyState';
-import { StatusPill, type StatusTone } from '../shared/StatusPill';
-import { Tooltip } from '../shared/Tooltip';
 import type {
   LifecycleComponent,
   LifecycleDevice,

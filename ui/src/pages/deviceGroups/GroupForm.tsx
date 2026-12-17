@@ -6,17 +6,17 @@
  * member it shows ticked.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
+import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { type FormEvent, type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTableLabels } from '../../hooks/useTableLabels';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { DataTable, type DataTableColumn } from '../../shared/DataTable';
-import { EmptyState } from '../../shared/EmptyState';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
-import { Modal } from '../../shared/Modal';
-import { SearchInput } from '../../shared/SearchInput';
 import type { DeviceGroupRequest } from '../../types/generated/device-group-request';
 import type { DeviceGroupResponse } from '../../types/generated/device-group-response';
 import type { PollingTargetResponse } from '../../types/generated/polling-target-response';

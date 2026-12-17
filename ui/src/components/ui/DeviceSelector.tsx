@@ -20,6 +20,8 @@
  * />
  */
 
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import type { TFunction } from 'i18next';
 import type { LucideIcon } from 'lucide-react';
 import type React from 'react';
@@ -32,8 +34,6 @@ import {
 } from '../../hooks/useDiscoveredDevices';
 import { accessibleNameIncluding } from '../../lib/accessibleName';
 import { LogComponents, logger } from '../../lib/logger';
-import { Input } from '../../shared/Input';
-import { SearchInput } from '../../shared/SearchInput';
 import { cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 import {
   ChevronDown,

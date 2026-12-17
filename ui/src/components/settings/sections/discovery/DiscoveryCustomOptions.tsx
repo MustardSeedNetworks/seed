@@ -1,6 +1,6 @@
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Checkbox } from '../../../../shared/Checkbox';
 import { cn, radius, spacing } from '../../../../styles/theme';
 import type { NetworkDiscoverySettings } from '../../../../types/settings';
 import { DiscoveryPortScanDetails } from './DiscoveryPortScanDetails';

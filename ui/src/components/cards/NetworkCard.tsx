@@ -20,12 +20,12 @@
  * insight into network layer 3 configuration and DHCP performance.
  */
 
+import { CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardStatus } from '../../hooks/useCardStatusLabel';
 import { formatTime, isValidNumber } from '../../lib/format';
-import { CardDivider, CardRow, CardValue } from '../../shared/Card';
-import { CollapsibleSection } from '../../shared/CollapsibleSection';
 import { border, cn, icon as iconTokens, spacing } from '../../styles/theme';
 import { Network } from '../ui/Icons';
 import { SimpleBaseCard } from './BaseCard';

@@ -5,11 +5,11 @@
  * the mapping from the wire shape to those props has somewhere to be tested.
  */
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { ReportInfo, ReportsResponse } from '../types/generated/reports-response';
 
 const reportsEndpoint = '/api/v1/reports';

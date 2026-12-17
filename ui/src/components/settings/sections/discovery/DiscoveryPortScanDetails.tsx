@@ -1,8 +1,8 @@
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import { FormField } from '../../../../shared/FormField';
-import { Input } from '../../../../shared/Input';
-import { Select } from '../../../../shared/Select';
 import { cn, radius, spacing } from '../../../../styles/theme';
 import type { NetworkDiscoverySettings, PortPreset } from '../../../../types/settings';
 import { PORT_PRESETS } from './DiscoveryCustomOptions.constants';

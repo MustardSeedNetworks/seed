@@ -24,12 +24,18 @@
  * State: Uses SettingsContext for threshold configuration, receives data from parent
  */
 
+import {
+  Card,
+  CardDivider,
+  CardRow,
+  type CardStatus,
+  CardValue,
+} from '@mustardseednetworks/ui-shared/Card';
+import { StatusIndicator } from '@mustardseednetworks/ui-shared/StatusPill';
 import { useTranslation } from 'react-i18next';
 import { useSettings } from '../../contexts/useSettings';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { formatTime, isValidNumber } from '../../lib/format';
-import { Card, CardDivider, CardRow, type CardStatus, CardValue } from '../../shared/Card';
-import { StatusIndicator } from '../../shared/StatusPill';
 import { cn, icon as iconTokens, layout, spacing, status as statusColor } from '../../styles/theme';
 import { Router } from '../ui/Icons';
 import { TelemetryTrend } from './TelemetryTrend';

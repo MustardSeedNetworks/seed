@@ -10,6 +10,13 @@
  * push and pull files over (P-D4).
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
+import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DeviceConfigsPreview } from '../components/previews/DeviceConfigsPreview';
@@ -25,13 +32,6 @@ import {
   useDeviceConfigTargets,
 } from '../hooks/useDeviceConfigs';
 import { useTableLabels } from '../hooks/useTableLabels';
-import { Alert } from '../shared/Alert';
-import { Button } from '../shared/Button';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
-import { DataTable, type DataTableColumn } from '../shared/DataTable';
-import { EmptyState } from '../shared/EmptyState';
-import { SearchInput } from '../shared/SearchInput';
-import { StatusPill } from '../shared/StatusPill';
 import type {
   DeviceConfigBackup,
   DeviceConfigTarget,

@@ -4,7 +4,7 @@
  * earlier record a re-test is compared against.
  */
 
-import type { StatusTone } from '../../shared/StatusPill';
+import type { StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
 import type { Report, StageReport } from '../../types/generated/autotest-response';
 import type { RollupState } from '../../ui/StatusRollup';
 

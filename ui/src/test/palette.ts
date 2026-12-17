@@ -3,6 +3,7 @@
  * and measure WCAG contrast between them. Shared by the theme tests.
  */
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,9 +29,11 @@ function blocks(css: string, selector: string): string[] {
 }
 
 export function palette(mode: Mode): Map<string, string> {
-  const css = ['theme/msn-shared.css', 'theme/product-seed.css', 'index.css'].map((file) =>
-    readFileSync(join(src, file), 'utf8'),
-  );
+  const css = [
+    createRequire(import.meta.url).resolve('@mustardseednetworks/ui-shared/theme.css'),
+    join(src, 'theme/product-seed.css'),
+    join(src, 'index.css'),
+  ].map((file) => readFileSync(file, 'utf8'));
   // Every :root first, then every .dark, as the cascade applies them.
   const selectors = mode === 'light' ? [':root'] : [':root', '.dark'];
   const tokens = new Map<string, string>();

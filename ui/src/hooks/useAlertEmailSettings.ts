@@ -11,11 +11,11 @@
  * password on save means "leave the stored one alone".
  */
 
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { SettingsResponse } from '../types/generated/settings-response';
 import type { SaveStatus } from '../types/settings';
 

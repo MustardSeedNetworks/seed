@@ -1,6 +1,6 @@
-import { Modal } from '../../shared/Modal';
-import { SearchInput } from '../../shared/SearchInput';
-import { Tooltip } from '../../shared/Tooltip';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
+import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 /** Full-screen log filtering, streaming and export. */
 
 import { useState } from 'react';

@@ -34,12 +34,12 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useRef, useState } from 'react';
 import { api } from '../api';
 import { jobFailure } from '../lib/jobFailure';
 import { getJob, isTerminalJobState, submitJob } from '../lib/jobsClient';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { JobResponse } from '../types/generated/job-response';
 import type { VulnScanRequest } from '../types/generated/vuln-scan-request';
 import type { VulnerabilityStatusResponse } from '../types/generated/vulnerability-status-response';

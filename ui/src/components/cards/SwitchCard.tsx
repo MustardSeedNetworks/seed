@@ -26,9 +26,9 @@
  * State: Receives data from parent component via props
  */
 
+import { CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import { CardDivider, CardRow, CardValue } from '../../shared/Card';
 import { border, cn, icon as iconTokens, layout, radius, spacing } from '../../styles/theme';
 import { Network } from '../ui/Icons';
 import { SimpleBaseCard } from './BaseCard';

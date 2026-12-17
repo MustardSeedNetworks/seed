@@ -13,6 +13,7 @@
  * return value. Gating (setup wizard / loading / login) stays in `App`.
  */
 
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import type { NetworkDiscoveryData } from '../components/cards/NetworkDiscoveryCard';
@@ -30,7 +31,6 @@ import { useSse } from '../hooks/useSse';
 import { useSsePolling } from '../hooks/useSsePolling';
 import { useTheme } from '../hooks/useTheme';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 import { useTestRunSignal, useTestRunStore } from '../stores/testRunStore';
 import type { InterfaceInfo } from '../types/generated/categorized-interfaces-response';
 import type { SetInterfaceResponse } from '../types/generated/set-interface-response';

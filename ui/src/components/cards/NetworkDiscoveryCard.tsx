@@ -1,4 +1,8 @@
 // biome-ignore-all lint/complexity/noExcessiveCognitiveComplexity: Complex component
+
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Card, CardValue } from '@mustardseednetworks/ui-shared/Card';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,9 +12,6 @@ import { useEngineScan } from '../../hooks/useEngineScan';
 import { useNetworkDiscoveryAutoScan } from '../../hooks/useNetworkDiscoveryAutoScan';
 import { accessibleNameIncluding } from '../../lib/accessibleName';
 import { LogComponents, logger } from '../../lib/logger';
-import type { ActionErrorValue } from '../../shared/ActionError';
-import { Card, CardValue } from '../../shared/Card';
-import { Tooltip } from '../../shared/Tooltip';
 import { button, cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Maximize2, RefreshCw, ScanSearch } from '../ui/Icons';

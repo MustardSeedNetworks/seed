@@ -31,13 +31,13 @@
  * State: Manages multiple arrays of test configurations with CRUD callbacks
  */
 
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { useArrayItem } from '../../../hooks/useArrayItem';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { Input } from '../../../shared/Input';
-import { Toggle } from '../../../shared/Toggle';
 import { cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
 import type { CardSettings, SaveStatus, TestsSettings } from '../../../types/settings';
 import { HeartPulse } from '../../ui/Icons';

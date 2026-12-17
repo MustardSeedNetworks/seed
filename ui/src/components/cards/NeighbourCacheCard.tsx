@@ -11,17 +11,17 @@
  * MAC on the segment they are plugged into.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card } from '@mustardseednetworks/ui-shared/Card';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useNeighbourCache } from '../../hooks/useNeighbourCache';
 import { useTableLabels } from '../../hooks/useTableLabels';
 import { LogComponents, logger } from '../../lib/logger';
-import { Button } from '../../shared/Button';
-import { Card } from '../../shared/Card';
-import { DataTable, type DataTableColumn } from '../../shared/DataTable';
-import { EmptyState } from '../../shared/EmptyState';
-import { SearchInput } from '../../shared/SearchInput';
 import type { NeighbourEntry } from '../../types/generated/neighbour-cache-response';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Network } from '../ui/Icons';

@@ -7,12 +7,12 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import { Card, type CardStatus } from '@mustardseednetworks/ui-shared/Card';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useSnmpAnomalies } from '../../hooks/useSnmpAnomalies';
 import { useWiredAnomalies } from '../../hooks/useWiredAnomalies';
-import { Card, type CardStatus } from '../../shared/Card';
 import type { Anomaly } from '../../types/generated/snmp-anomalies-response';
 import { ApiActionError } from '../ui/ApiActionError';
 import { RequireFeature } from '../ui/RequireFeature';

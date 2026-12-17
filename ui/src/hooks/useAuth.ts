@@ -38,10 +38,10 @@
 
 import type { AuthFailure } from '@mustardseednetworks/auth-ui/contracts';
 import { responseToApiError, toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, beginSession, clearCSRFToken } from '../api';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { LoginResponse } from '../types/generated/login-response';
 
 /** Internal authentication state */

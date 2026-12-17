@@ -10,14 +10,14 @@
  * Bluetooth / BLE / RSSI are protocol nouns (Do-Not-Translate).
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card, type CardStatus } from '@mustardseednetworks/ui-shared/Card';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBluetoothScan } from '../../hooks/useBluetoothScan';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { LogComponents, logger } from '../../lib/logger';
-import { Button } from '../../shared/Button';
-import { Card, type CardStatus } from '../../shared/Card';
 import { cn, icon as iconTokens } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Bluetooth, Loader, Maximize2, X } from '../ui/Icons';

@@ -7,18 +7,19 @@
  * nothing is stored until Save. Buttons move a widget rather than dragging
  * it, so the editor works the same from a keyboard and on a phone.
  */
+
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card } from '@mustardseednetworks/ui-shared/Card';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
+import { Skeleton } from '@mustardseednetworks/ui-shared/Skeleton';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiActionError } from '../components/ui/ApiActionError';
 import { ChevronDown, ChevronUp, LayoutDashboard, Plus, X } from '../components/ui/Icons';
 import { useDashboardLayout } from '../hooks/useDashboardLayout';
-import type { ActionErrorValue } from '../shared/ActionError';
-import { Button } from '../shared/Button';
-import { Card } from '../shared/Card';
-import { EmptyState } from '../shared/EmptyState';
-import { FormField } from '../shared/FormField';
-import { Select } from '../shared/Select';
-import { Skeleton } from '../shared/Skeleton';
 import { CardGrid } from '../ui/CardGrid';
 import { DashboardWidget, widgetLabel } from './dashboard/DashboardWidget';
 import {

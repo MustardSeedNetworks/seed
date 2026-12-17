@@ -13,14 +13,14 @@
  * cannot be read, is not asked about.
  */
 
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { Network } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { LogComponents, logger } from '../../lib/logger';
-import { FormField } from '../../shared/FormField';
-import { Select } from '../../shared/Select';
 import { button, card, cn, layout, spacing } from '../../styles/theme';
 import type { CategorizedInterfacesResponse } from '../../types/generated/categorized-interfaces-response';
 import type { InterfaceApprovalResponse } from '../../types/generated/interface-approval-response';

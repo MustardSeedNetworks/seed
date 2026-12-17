@@ -1,11 +1,11 @@
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { LogComponents, logger } from '../../../lib/logger';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { Toggle } from '../../../shared/Toggle';
-import { Tooltip } from '../../../shared/Tooltip';
 import { icon as iconTokens, layout } from '../../../styles/theme';
 import type { DiscoveryServiceStatusResponse } from '../../../types/generated/discovery-service-status-response';
 import type {

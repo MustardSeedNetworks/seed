@@ -5,9 +5,9 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { DashboardLayout } from '../types/generated/dashboard-layout';
 import type { DashboardLayoutRequest } from '../types/generated/dashboard-layout-request';
 

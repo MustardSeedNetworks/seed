@@ -6,13 +6,13 @@
  * HealthChecksSettings only forwards testsSettings + setter.
  */
 
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import type React from 'react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useArrayItem } from '../../../hooks/useArrayItem';
-import { Checkbox } from '../../../shared/Checkbox';
-import { Input } from '../../../shared/Input';
-import { Select } from '../../../shared/Select';
 import { cn, layout, radius, spacing } from '../../../styles/theme';
 import type { SqlEndpoint, TestsSettings } from '../../../types/settings';
 

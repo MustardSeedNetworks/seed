@@ -11,6 +11,11 @@
  * reason, which is shown as given.
  */
 
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
@@ -24,11 +29,6 @@ import {
   useAlertEscalationSettings,
 } from '../../../hooks/useAlertEscalationSettings';
 import { LogComponents, logger } from '../../../lib/logger';
-import { Checkbox } from '../../../shared/Checkbox';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { Tooltip } from '../../../shared/Tooltip';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
 import { ApiActionError } from '../../ui/ApiActionError';
 import { Bell } from '../../ui/Icons';

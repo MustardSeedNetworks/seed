@@ -1,8 +1,8 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type CertificateFormat, downloadCertificate } from '../../api';
-import { Button } from '../../shared/Button';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 
 const FILE_NAMES: Record<CertificateFormat, string> = {

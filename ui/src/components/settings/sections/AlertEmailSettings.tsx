@@ -9,17 +9,17 @@
  * The password is write-only; an empty field on save keeps the stored one.
  */
 
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
+import { Textarea } from '@mustardseednetworks/ui-shared/Textarea';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { type AlertEmailTLS, useAlertEmailSettings } from '../../../hooks/useAlertEmailSettings';
 import { LogComponents, logger } from '../../../lib/logger';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { Select } from '../../../shared/Select';
-import { Textarea } from '../../../shared/Textarea';
-import { Tooltip } from '../../../shared/Tooltip';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
 import { ApiActionError } from '../../ui/ApiActionError';
 import { Mail } from '../../ui/Icons';

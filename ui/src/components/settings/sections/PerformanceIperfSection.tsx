@@ -1,8 +1,8 @@
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { RadioGroup } from '../../../shared/RadioGroup';
-import { Toggle } from '../../../shared/Toggle';
-import { Tooltip } from '../../../shared/Tooltip';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
+import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { Info } from '../../ui/Icons';
 /**
  * The iperf3 (LAN speed) half of the performance settings section.

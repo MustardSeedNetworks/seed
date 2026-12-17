@@ -1,4 +1,5 @@
-import { Tooltip } from '../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+
 /**
  * DNSCard Component
  *
@@ -25,14 +26,14 @@ import { Tooltip } from '../../shared/Tooltip';
  * State: Receives test data and thresholds from parent component and settings context
  */
 
+import { Card, CardDivider, type CardStatus, CardValue } from '@mustardseednetworks/ui-shared/Card';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { StatusIndicator } from '@mustardseednetworks/ui-shared/StatusPill';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSettings } from '../../contexts/useSettings';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { formatTime } from '../../lib/format';
-import { Card, CardDivider, type CardStatus, CardValue } from '../../shared/Card';
-import { CollapsibleSection } from '../../shared/CollapsibleSection';
-import { StatusIndicator } from '../../shared/StatusPill';
 import { cn, icon as iconTokens, layout, spacing, status as statusColor } from '../../styles/theme';
 import type { DNSLookupResult } from '../../types/generated/dns-response';
 import { Globe } from '../ui/Icons';

@@ -1,9 +1,9 @@
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
+import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type { JSX } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal } from '../../shared/Modal';
-import { SearchInput } from '../../shared/SearchInput';
-import { Tooltip } from '../../shared/Tooltip';
 /**
  * DiscoveryModal - Full-screen modal for network device discovery.
  *

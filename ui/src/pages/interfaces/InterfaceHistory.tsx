@@ -8,17 +8,17 @@
  * being drawn across.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card } from '@mustardseednetworks/ui-shared/Card';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { Skeleton } from '@mustardseednetworks/ui-shared/Skeleton';
 import { type JSX, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Activity, X } from '../../components/ui/Icons';
 import { type HistoryRange, TrendChart, TrendWindowSelect } from '../../components/ui/TrendChart';
 import { useInterfaceHistory } from '../../hooks/useInterfaceHistory';
 import { formatBitRate, formatPerSecond } from '../../lib/format';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { Card } from '../../shared/Card';
-import { EmptyState } from '../../shared/EmptyState';
-import { Skeleton } from '../../shared/Skeleton';
 import type { InterfaceStatsResponse } from '../../types/generated/interface-stats-list-response';
 
 const BITS_PER_OCTET = 8;

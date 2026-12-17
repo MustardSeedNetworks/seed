@@ -16,10 +16,10 @@
  * ```
  */
 
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
-import { Input } from '../../../shared/Input';
 import { button, cn, layout, radius, status as statusColor } from '../../../styles/theme';
 
 export function VlanControl() {
