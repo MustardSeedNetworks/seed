@@ -106,6 +106,7 @@ type Repository interface {
 	UpdatePassword(ctx context.Context, username, hash string) error
 	UpdateRole(ctx context.Context, username, role string) error
 	Deactivate(ctx context.Context, username string) error
+	Reactivate(ctx context.Context, username string) error
 	Delete(ctx context.Context, username string) error
 	// GetDashboard returns the user's saved widget ids and whether they have
 	// ever saved a layout.
@@ -174,6 +175,16 @@ func (s *Service) Deactivate(ctx context.Context, username string) error {
 		return ErrUnavailable
 	}
 	return s.repo.Deactivate(ctx, username)
+}
+
+// Reactivate marks an inactive user active again; an active user is left as
+// it is. Returns ErrUnavailable when the store is not wired; ErrUserNotFound
+// passes through verbatim.
+func (s *Service) Reactivate(ctx context.Context, username string) error {
+	if !s.repo.Available() {
+		return ErrUnavailable
+	}
+	return s.repo.Reactivate(ctx, username)
 }
 
 // Delete removes the user. Returns ErrUnavailable when the store is not wired;

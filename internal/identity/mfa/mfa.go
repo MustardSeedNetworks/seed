@@ -27,16 +27,13 @@ type Store interface {
 	Resetter
 }
 
-// Resetter is the write behind recovery and first-run setup: whoever proved
-// control of the host gets the password, and every second factor (TOTP
-// enrolled or staged, all passkeys), the lockout and existing sessions are
-// cleared in one durable write. Both return users.ErrUserNotFound for an
+// Resetter is the write behind recovery and first-run setup over a kept
+// database: whoever proved control of the host gets the password, the account
+// becomes an active admin whatever it was before, and every second factor
+// (TOTP enrolled or staged, all passkeys), the lockout and existing sessions
+// are cleared in one durable write. It returns users.ErrUserNotFound for an
 // unknown name.
 type Resetter interface {
-	// ResetCredentials is recovery's reset; the account keeps its role.
-	ResetCredentials(ctx context.Context, username, hash string) error
-	// ClaimAdmin is setup's reset over a kept database: the account the
-	// operator named also becomes an active admin, whatever it was before.
 	ClaimAdmin(ctx context.Context, username, hash string) error
 }
 

@@ -42,6 +42,7 @@ func (f *fakeRepo) Get(_ context.Context, _ string) (*users.User, error) {
 func (f *fakeRepo) UpdatePassword(_ context.Context, _, _ string) error { return f.err }
 func (f *fakeRepo) UpdateRole(_ context.Context, _, _ string) error     { return f.err }
 func (f *fakeRepo) Deactivate(_ context.Context, _ string) error        { return f.err }
+func (f *fakeRepo) Reactivate(_ context.Context, _ string) error        { return f.err }
 func (f *fakeRepo) Delete(_ context.Context, _ string) error            { return f.err }
 
 func (f *fakeRepo) GetDashboard(_ context.Context, _ string) ([]string, bool, error) {
@@ -78,6 +79,9 @@ func TestService_UnavailableReturnsErrUnavailable(t *testing.T) {
 	}
 	if err := svc.Deactivate(ctx, "x"); !errors.Is(err, users.ErrUnavailable) {
 		t.Errorf("Deactivate: got %v, want ErrUnavailable", err)
+	}
+	if err := svc.Reactivate(ctx, "x"); !errors.Is(err, users.ErrUnavailable) {
+		t.Errorf("Reactivate: got %v, want ErrUnavailable", err)
 	}
 	if err := svc.Delete(ctx, "x"); !errors.Is(err, users.ErrUnavailable) {
 		t.Errorf("Delete: got %v, want ErrUnavailable", err)
@@ -140,6 +144,7 @@ func TestService_HappyPaths(t *testing.T) {
 		{"UpdatePassword", func(s *users.Service) error { return s.UpdatePassword(ctx, "admin", "newhash") }},
 		{"UpdateRole", func(s *users.Service) error { return s.UpdateRole(ctx, "admin", roles.Viewer) }},
 		{"Deactivate", func(s *users.Service) error { return s.Deactivate(ctx, "admin") }},
+		{"Reactivate", func(s *users.Service) error { return s.Reactivate(ctx, "admin") }},
 		{"Delete", func(s *users.Service) error { return s.Delete(ctx, "admin") }},
 	}
 	for _, m := range mutators {

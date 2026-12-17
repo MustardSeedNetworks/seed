@@ -249,6 +249,7 @@
     "createFailed": "Error al crear el usuario",
     "updateRoleFailed": "Error al actualizar el rol",
     "deleteFailed": "Error al eliminar el usuario",
+    "updateActiveFailed": "Error al cambiar si la cuenta está activa",
     "linkFailed": "Error al actualizar la identidad de inicio de sesión"
   },
   "settings": {

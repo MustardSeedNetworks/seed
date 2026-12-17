@@ -12,7 +12,6 @@ import (
 	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
-	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -133,11 +132,13 @@ func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, 
 }
 
 // applyRecovery is the write Recover runs while it holds the token: policy,
-// hash, then the user store in one transaction (hash, no TOTP, no passkeys, no
-// lockout, a bumped token version that ends every session), then the config
-// file and the in-memory credential. Every failure is returned, so the token
-// survives it. With no user row for the admin (or no user store) the config
-// hash is the only copy and there are no stored factors to clear.
+// hash, then the user store, then the config file and the in-memory
+// credential. The store write is setup's (storeAdmin): the config admin comes
+// out an active admin with the new password, no TOTP, no passkeys, no lockout
+// and a bumped token version, and is created when another admin deleted it,
+// since whoever proved control of the host must end up able to sign in and
+// manage it. Every failure is returned, so the token survives it. With no
+// user store the config hash is the only copy.
 func (s *Server) applyRecovery(ctx context.Context, client, password string) error {
 	s.config.RLock()
 	username := s.config.Auth.DefaultUsername
@@ -150,11 +151,8 @@ func (s *Server) applyRecovery(ctx context.Context, client, password string) err
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	if s.identityMFA.Available() {
-		resetErr := s.identityMFA.ResetCredentials(ctx, username, hash)
-		if resetErr != nil && !errors.Is(resetErr, users.ErrUserNotFound) {
-			return fmt.Errorf("reset admin credentials: %w", resetErr)
-		}
+	if err = s.storeAdmin(ctx, username, hash); err != nil {
+		return err
 	}
 
 	s.config.Lock()

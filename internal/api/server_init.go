@@ -103,22 +103,7 @@ func (s *Server) initDatabaseServices(cfg *config.Config) {
 			"users", retired, "event", "auth.password.legacy_default_retired")
 	}
 
-	// The config holds a second copy of the bootstrap admin's hash (setup
-	// writes both, and setup without a user store writes only the config).
-	// Recreate the admin row when the database is new or was lost, so a
-	// claimed install never ends up with no account to sign in to.
-	if cfg.Auth.DefaultPasswordHash != "" &&
-		cfg.Auth.DefaultPasswordHash != auth.SetupModePlaceholder {
-		if err := userStore.MigrateUserFromConfig(
-			context.Background(),
-			cfg.Auth.DefaultUsername,
-			cfg.Auth.DefaultPasswordHash,
-		); err != nil {
-			logging.GetLogger().Error("Failed to migrate user from config", "error", err)
-		} else {
-			logging.GetLogger().Info("User migrated from config to database", "username", cfg.Auth.DefaultUsername)
-		}
-	}
+	s.restoreBootstrapAdmin(context.Background(), cfg, userStore)
 
 	// Initialize MIB database for SNMP OID resolution
 	s.initMibDatabase()
@@ -586,5 +571,25 @@ func (s *Server) initTopologyReconcilers(cfg app.TopologyReconcilers) {
 		logger.Warn("arp reconciler init failed", "error", err)
 	} else if regErr := s.registerEngineIfLicensed(r); regErr != nil {
 		logger.Warn("arp reconciler registry registration failed", "error", regErr)
+	}
+}
+
+// restoreBootstrapAdmin rebuilds the admin from the config's copy (setup
+// writes both, and headless setup with no database file yet writes only the
+// config) when the users table has no admin: a new or lost database. It never
+// recreates an admin that another admin deleted; recovery is the way back
+// for an operator locked out of every admin.
+func (s *Server) restoreBootstrapAdmin(ctx context.Context, cfg *config.Config, userStore app.AuthUserStore) {
+	if auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash) {
+		return
+	}
+	created, err := userStore.RestoreBootstrapAdmin(ctx, cfg.Auth.DefaultUsername, cfg.Auth.DefaultPasswordHash)
+	switch {
+	case err != nil:
+		logging.GetLogger().ErrorContext(ctx, "Failed to restore the admin from config", "error", err,
+			"username", cfg.Auth.DefaultUsername)
+	case created:
+		logging.GetLogger().InfoContext(ctx, "Admin restored from config into an empty users table",
+			"username", cfg.Auth.DefaultUsername)
 	}
 }

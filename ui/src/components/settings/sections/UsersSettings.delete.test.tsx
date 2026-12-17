@@ -1,6 +1,7 @@
 /**
  * UsersSettings.delete.test.tsx — deleting a user goes through the shared
- * confirmation dialog, and the role control is the shared Select.
+ * confirmation dialog, the role control is the shared Select, and an admin
+ * can deactivate and reactivate other accounts from their row.
  *
  * Deleting a user revokes their sessions and API tokens and cannot be undone,
  * so nothing may be sent before the operator confirms.
@@ -38,6 +39,13 @@ vi.mock('../../../api', () => ({
 
 const admin = { id: 1, username: 'root', role: 'admin', isActive: true, authProvider: 'local' };
 const bob = { id: 2, username: 'bob', role: 'viewer', isActive: true, authProvider: 'local' };
+const carol = {
+  id: 3,
+  username: 'carol',
+  role: 'operator',
+  isActive: false,
+  authProvider: 'local',
+};
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
@@ -53,7 +61,7 @@ beforeEach(async () => {
     if (path.includes('/license')) {
       return Promise.resolve({ tier: 'Pro', features: ['multi_user'] });
     }
-    return Promise.resolve([admin, bob]);
+    return Promise.resolve([admin, bob, carol]);
   });
 });
 
@@ -100,5 +108,25 @@ describe('UsersSettings', () => {
     await waitFor(() => {
       expect(mockPatch).toHaveBeenCalledWith('/api/v1/users/bob', { role: 'operator' });
     });
+  });
+
+  it('deactivates an active user and reactivates an inactive one', async () => {
+    await openPanel();
+    await userEvent.click(await screen.findByTestId('deactivate-user-bob'));
+    await waitFor(() => {
+      expect(mockPatch).toHaveBeenCalledWith('/api/v1/users/bob', { isActive: false });
+    });
+
+    await userEvent.click(screen.getByTestId('reactivate-user-carol'));
+    await waitFor(() => {
+      expect(mockPatch).toHaveBeenCalledWith('/api/v1/users/carol', { isActive: true });
+    });
+  });
+
+  it('offers no active toggle on your own row', async () => {
+    await openPanel();
+    await screen.findByTestId('deactivate-user-bob');
+
+    expect(screen.queryByTestId('deactivate-user-root')).toBeNull();
   });
 });

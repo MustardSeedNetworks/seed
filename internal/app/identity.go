@@ -71,11 +71,11 @@ func ResolveClientID(ctx context.Context, persist *Persistence, username string)
 	return db.GetClientID(ctx, username)
 }
 
-// AuthUserStore is the login-path user store, plus the startup migration of the
-// config file's admin into the users table.
+// AuthUserStore is the login-path user store, plus the startup step that
+// rebuilds the config file's admin when the users table has none.
 type AuthUserStore interface {
 	auth.UserStore
-	MigrateUserFromConfig(ctx context.Context, username, passwordHash string) error
+	RestoreBootstrapAdmin(ctx context.Context, username, passwordHash string) (bool, error)
 }
 
 // NewAuthUserStore builds the auth manager's user store over persist.
@@ -116,6 +116,10 @@ func (a dbUsersAdapter) UpdateRole(ctx context.Context, username, role string) e
 
 func (a dbUsersAdapter) Deactivate(ctx context.Context, username string) error {
 	return a.db().DeactivateUser(ctx, username)
+}
+
+func (a dbUsersAdapter) Reactivate(ctx context.Context, username string) error {
+	return a.db().ReactivateUser(ctx, username)
 }
 
 func (a dbUsersAdapter) Delete(ctx context.Context, username string) error {
@@ -229,10 +233,6 @@ type dbMFAAdapter struct {
 }
 
 func (a dbMFAAdapter) Available() bool { return a.db() != nil }
-
-func (a dbMFAAdapter) ResetCredentials(ctx context.Context, username, hash string) error {
-	return a.db().ResetCredentials(ctx, username, hash)
-}
 
 func (a dbMFAAdapter) ClaimAdmin(ctx context.Context, username, hash string) error {
 	return a.db().ClaimAdmin(ctx, username, hash)
