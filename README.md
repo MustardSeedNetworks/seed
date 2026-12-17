@@ -144,12 +144,14 @@ firewall rule for port 8443 covers the Domain and Private profiles only.
 2. On the seed host, copy the one-time setup code the daemon wrote at
    startup: `sudo cat /var/lib/seed/setup/setup-code` for the system service
    (the wizard shows the exact path). Only someone who can read that file
-   can finish setup. A code expires after 15 minutes; reloading the wizard
-   writes a new one.
+   can finish setup. A code expires after 15 minutes (the wizard shows when);
+   reloading the wizard writes a new one.
 3. Walk the first-run setup wizard: paste the code, choose the admin
-   username (`admin` is offered) and create its password — there is no
-   shipped default password. Passwords need at least
-   12 characters and must not be easy to guess; a long passphrase works best.
+   username (`admin` is offered; any name of 1 to 64 characters without
+   spaces) and create its password — there is no shipped default password.
+   Passwords need at least 12 characters and must not be easy to guess; a
+   long passphrase works best, or let the browser's password manager suggest
+   one.
 
 For a headless install, create the admin from the shell instead, with
 `seed serve` stopped: `seed setup --generate-password` prints a random
@@ -239,7 +241,7 @@ steps stay on the command line, each for a reason:
 | `seed install-ca --print-fingerprint` | Checking the certificate needs a channel the browser connection cannot fake, so it runs on the host. |
 | `sudo seed install-ca` and `--uninstall` | Adds or removes trust in the host's own store for curl and other command-line clients. Browsers use the download in the UI. |
 | `sudo seed interface approve NAME` | Only where the approval helper is off (`sudo systemctl enable --now seed-interface-approve.socket` turns it on); otherwise an administrator approves an interface in the UI. |
-| `seed setup --generate-password` | For headless installs with no browser. The wizard does the same. |
+| `seed setup --generate-password` | For headless installs with no browser: creates the admin, as the wizard does, and prints a random password once. |
 | `make test-e2e-niac-*` | Developer test targets. |
 
 ### Operating a running install

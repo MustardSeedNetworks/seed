@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
@@ -471,5 +473,44 @@ func assertUserRefusal(t *testing.T, w *httptest.ResponseRecorder, wantStatus in
 	}
 	if got.Code != wantCode || got.Hint == "" {
 		t.Errorf("refusal = %+v, want %s with a hint", got, wantCode)
+	}
+}
+
+// Every account follows foundation's username rule, so a name such as an
+// email address, a single character or one holding a slash is created and
+// then addressed by its escaped path segment.
+func TestUserCreate_FoundationUsernameRule(t *testing.T) {
+	t.Parallel()
+	s, mgr, _ := usersTestSetup(t)
+	if r := mgr.StartTrial(); !r.Success {
+		t.Fatalf("StartTrial: %s", r.Message)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc(APIVersionPrefix+"/users/{username}", s.handleUserByName)
+
+	for _, name := range []string{"x", "ops@example.com", "a/b", "opé"} {
+		body, _ := json.Marshal(CreateUserRequest{Username: name, Password: "GoodPassw0rd!ABC", Role: roles.Viewer})
+		w := httptest.NewRecorder()
+		s.handleUsers(w, newAuthedRequest(http.MethodPost, APIVersionPrefix+"/users", body, "admin"))
+		if w.Code != http.StatusCreated {
+			t.Fatalf("create %q: status = %d, want 201; body=%s", name, w.Code, w.Body.String())
+		}
+
+		w = httptest.NewRecorder()
+		mux.ServeHTTP(w, newAuthedRequest(http.MethodGet,
+			APIVersionPrefix+"/users/"+url.PathEscape(name), nil, "admin"))
+		var got UserResponse
+		if err := json.NewDecoder(w.Body).Decode(&got); err != nil || got.Username != name {
+			t.Errorf("get %q: status %d, user %q, err %v", name, w.Code, got.Username, err)
+		}
+	}
+
+	for _, name := range []string{"", "net ops", "ad\x00min", strings.Repeat("a", 65)} {
+		body, _ := json.Marshal(CreateUserRequest{Username: name, Password: "GoodPassw0rd!ABC", Role: roles.Viewer})
+		w := httptest.NewRecorder()
+		s.handleUsers(w, newAuthedRequest(http.MethodPost, APIVersionPrefix+"/users", body, "admin"))
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("create %q: status = %d, want 400", name, w.Code)
+		}
 	}
 }

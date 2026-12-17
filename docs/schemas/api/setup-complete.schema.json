@@ -1,29 +1,29 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/setup-complete.schema.json",
-  "$ref": "#/$defs/SetupCompleteRequest",
+  "$ref": "#/$defs/CompleteRequest",
   "$defs": {
-    "SetupCompleteRequest": {
+    "CompleteRequest": {
       "properties": {
+        "code": {
+          "type": "string"
+        },
         "username": {
           "type": "string"
         },
         "password": {
-          "type": "string"
-        },
-        "setupToken": {
           "type": "string"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "code",
         "username",
-        "password",
-        "setupToken"
+        "password"
       ]
     }
   },
-  "title": "SetupCompleteRequest",
-  "description": "SetupCompleteRequest — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+  "title": "CompleteRequest",
+  "description": "CompleteRequest — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
 }

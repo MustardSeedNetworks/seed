@@ -1270,7 +1270,7 @@ CREATE TABLE user_dashboards (
 -- table: users
 CREATE TABLE "users" (
 				id              INTEGER PRIMARY KEY AUTOINCREMENT,
-				username        TEXT    NOT NULL UNIQUE CHECK (LENGTH(username) >= 3 AND LENGTH(username) <= 64),
+				username        TEXT    NOT NULL UNIQUE CHECK (LENGTH(username) >= 1 AND LENGTH(username) <= 64),
 				password_hash   TEXT    NOT NULL,
 				role            TEXT    NOT NULL DEFAULT 'viewer' CHECK (role IN ('admin','operator','viewer')),
 				is_active       INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),

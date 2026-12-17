@@ -3,6 +3,7 @@ package validation_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,6 +77,16 @@ func TestValidateLoginRequest(t *testing.T) {
 				Username: string(make([]byte, 65)),
 				Password: "password",
 			},
+			wantCount: 1,
+		},
+		{
+			name:      "64 non-ASCII characters",
+			req:       validation.LoginRequest{Username: strings.Repeat("é", 64), Password: "password"},
+			wantCount: 0,
+		},
+		{
+			name:      "65 non-ASCII characters",
+			req:       validation.LoginRequest{Username: strings.Repeat("é", 65), Password: "password"},
 			wantCount: 1,
 		},
 		{

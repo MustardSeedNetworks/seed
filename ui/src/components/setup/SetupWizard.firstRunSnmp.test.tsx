@@ -26,11 +26,14 @@ function renderWizard(overrides: { onComplete?: () => void } = {}) {
     <SetupWizard
       onComplete={onComplete}
       onLogin={onLogin}
-      username="admin"
-      setupCodeStep={{
-        file: '/var/lib/seed/setup/setup-code',
-        command: 'sudo cat /var/lib/seed/setup/setup-code',
-        shell: 'posix',
+      status={{
+        needsSetup: true,
+        defaultUsername: 'admin',
+        setupCodeStep: {
+          file: '/var/lib/seed/setup/setup-code',
+          command: 'sudo cat /var/lib/seed/setup/setup-code',
+          shell: 'posix',
+        },
       }}
     />,
   );

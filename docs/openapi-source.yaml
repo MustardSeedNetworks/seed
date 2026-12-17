@@ -1469,13 +1469,14 @@ operations:
         description: >
           Whether a recovery token is outstanding. `triggerStep` is the exact
           command, for the daemon's host, that creates the trigger file asking
-          for a token; while one is outstanding, `tokenStep` prints it. Each
-          step is `{file, command, shell}`, where `shell` is `posix` (a
-          terminal) or `powershell-admin`.
+          for a token; while one is outstanding, `tokenStep` prints it and
+          `expiresAt` is when it lapses. Each step is `{file, command, shell}`,
+          where `shell` is `posix` (a terminal) or `powershell-admin`. An
+          install not yet set up answers `{"active": false}`.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RecoveryStatusResponse'
+              $ref: '#/components/schemas/RecoveryStatus'
   GET /api/v1/reporting/export:
     responses:
       "200":
@@ -2125,7 +2126,7 @@ operations:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/SetupCompleteRequest'
+            $ref: '#/components/schemas/SetupcodeCompleteRequest'
     responses:
       "200":
         description: The admin account the operator named is created and first-run setup is complete.
@@ -2139,12 +2140,14 @@ operations:
         description: >
           Whether first-run setup is still required. While it is,
           `setupCodeStep` is the exact command, for the daemon's host, that
-          prints the one-time setup code, as `{file, command, shell}`; the
-          code itself never crosses the network.
+          prints the one-time setup code, as `{file, command, shell}`,
+          `expiresAt` is when that code lapses, and `defaultUsername` is the
+          name the wizard offers; the code itself never crosses the network.
+          Once set up the body is only `{"needsSetup": false}`.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SetupStatusResponse'
+              $ref: '#/components/schemas/SetupcodeStatus'
   GET /api/v1/sso/login:
     summary: Start a single sign-on handshake with a provider
     description: >

@@ -230,7 +230,9 @@ func TestSetupHeadlessUsername(t *testing.T) {
 	}{
 		{"chosen name", "netops", true},
 		{"existing viewer's name", "kris", true},
-		{"too short", "ab", false},
+		{"one character", "x", true},
+		{"email style", "ops@example.com", true},
+		{"empty", "", false},
 		{"space", "net ops", false},
 	}
 	for _, tt := range tests {

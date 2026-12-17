@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -60,10 +62,10 @@ func TestSetupHashRunsUnderTheCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, _ := json.Marshal(SetupCompleteRequest{
-		Username:   "admin",
-		Password:   "quokka lantern orbit marmalade thistle",
-		SetupToken: strings.TrimSpace(string(raw)),
+	body, _ := json.Marshal(setupcode.CompleteRequest{
+		Username: "admin",
+		Password: "quokka lantern orbit marmalade thistle",
+		Code:     strings.TrimSpace(string(raw)),
 	})
 	post := func() int {
 		w := httptest.NewRecorder()
@@ -106,7 +108,7 @@ func TestRecoveryHashRunsUnderTheCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, _ := json.Marshal(RecoveryCompleteRequest{
+	body, _ := json.Marshal(recovery.CompleteRequest{
 		Token: strings.TrimSpace(string(raw)), Password: "quokka lantern orbit marmalade thistle",
 	})
 	post := func() int {

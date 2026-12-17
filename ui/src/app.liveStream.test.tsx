@@ -40,7 +40,7 @@ function respond(features: string[]) {
     if (url.includes('/api/v1/setup/status')) {
       return Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({ needsSetup: false, username: 'admin' }),
+        json: () => Promise.resolve({ needsSetup: false }),
       });
     }
     if (url.includes('/api/v1/status')) {

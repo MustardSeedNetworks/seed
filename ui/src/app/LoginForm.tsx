@@ -20,7 +20,7 @@
  */
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
-import { type HostStep, isHostStep } from '@mustardseednetworks/auth-ui/hoststep';
+import { isRecoveryStatus, type RecoveryStatus } from '@mustardseednetworks/auth-ui/firstrun';
 import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
@@ -34,7 +34,6 @@ import type { ActionErrorValue } from '../shared/ActionError';
 import { FormField } from '../shared/FormField';
 import { Input } from '../shared/Input';
 import { button, cn, layout, radius, spacing } from '../styles/theme';
-import type { RecoveryStatusResponse } from '../types/generated/recovery-status-response';
 import type {
   SSOProviderEntry,
   SSOProvidersResponse,
@@ -70,24 +69,6 @@ function ssoErrorFromRedirect(): string | null {
     }
   }
   return pendingSsoError;
-}
-
-// Recovery status with its host steps validated: a step the page cannot show
-// whole (file, command and shell) is dropped rather than half-shown.
-interface RecoveryStatus {
-  active: boolean;
-  remainingTime?: number;
-  triggerStep?: HostStep;
-  tokenStep?: HostStep;
-}
-
-function toRecoveryStatus(data: RecoveryStatusResponse): RecoveryStatus {
-  return {
-    active: data.active,
-    ...(data.remainingTime === undefined ? {} : { remainingTime: data.remainingTime }),
-    ...(isHostStep(data.triggerStep) ? { triggerStep: data.triggerStep } : {}),
-    ...(isHostStep(data.tokenStep) ? { tokenStep: data.tokenStep } : {}),
-  };
 }
 
 export function LoginForm({
@@ -126,9 +107,10 @@ export function LoginForm({
   // Fetch recovery status on mount
   useEffect(() => {
     fetch(`${API_BASE}/api/v1/recovery/status`)
-      .then((res) => (res.ok ? res.json() : { active: false }))
-      .then((data: RecoveryStatusResponse) => {
-        const status = toRecoveryStatus(data);
+      .then((res): Promise<unknown> | RecoveryStatus => (res.ok ? res.json() : { active: false }))
+      .then((data) => {
+        // A status the page cannot show whole is treated as no recovery.
+        const status: RecoveryStatus = isRecoveryStatus(data) ? data : { active: false };
         setRecoveryStatus(status);
         // Auto-show recovery form if a token is waiting
         if (status.tokenStep) {
@@ -254,9 +236,7 @@ export function LoginForm({
       <RecoveryForm
         onRecoveryComplete={handleRecoveryComplete}
         onBackToLogin={handleBackToLogin}
-        {...(recoveryStatus.remainingTime === undefined
-          ? {}
-          : { remainingTime: recoveryStatus.remainingTime })}
+        {...(recoveryStatus.expiresAt ? { expiresAt: recoveryStatus.expiresAt } : {})}
         {...(recoveryStatus.triggerStep ? { triggerStep: recoveryStatus.triggerStep } : {})}
         {...(recoveryStatus.tokenStep ? { tokenStep: recoveryStatus.tokenStep } : {})}
       />

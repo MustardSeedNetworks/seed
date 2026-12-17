@@ -5,7 +5,7 @@
  * after Go DTO changes). The schema source of truth lives at
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
-export interface RecoveryCompleteRequest {
+export interface CompleteRequest {
   token: string;
   password: string;
 }

@@ -36,8 +36,11 @@ function renderWizard(): void {
     <SetupWizard
       onComplete={vi.fn()}
       onLogin={onLogin}
-      username="admin"
-      setupCodeStep={{ file: '/f', command: 'sudo cat /f', shell: 'posix' }}
+      status={{
+        needsSetup: true,
+        defaultUsername: 'admin',
+        setupCodeStep: { file: '/f', command: 'sudo cat /f', shell: 'posix' },
+      }}
     />,
   );
 }
@@ -72,15 +75,25 @@ describe('SetupWizard — username', () => {
 
     await waitFor(() => {
       expect(setupCompleteBodies()).toEqual([
-        { username: 'netops', password: PASSWORD, setupToken: 'code' },
+        { code: 'code', username: 'netops', password: PASSWORD },
       ]);
     });
     expect(onLogin).toHaveBeenCalledWith('netops', PASSWORD);
   });
 
+  it.each(['x', 'ops@example.com', 'opé'])('accepts %j, as the server does', async (username) => {
+    renderWizard();
+
+    await fillAndSubmit(username);
+
+    await waitFor(() => {
+      expect(setupCompleteBodies()).toEqual([{ code: 'code', username, password: PASSWORD }]);
+    });
+  });
+
   it.each([
-    ['ab', 'Username must be at least 3 characters'],
-    ['net ops', 'Username may contain only letters, digits, dot, dash, underscore'],
+    ['net ops', 'Username cannot contain spaces or control characters'],
+    ['a'.repeat(65), 'Username must be at most 64 characters'],
   ])('refuses %j before sending', async (username, message) => {
     renderWizard();
 

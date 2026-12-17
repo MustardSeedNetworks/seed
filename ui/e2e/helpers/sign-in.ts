@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { isSetupStatus, type SetupCompleteRequest } from '@mustardseednetworks/auth-ui/firstrun';
 import type { BrowserContext } from '@playwright/test';
 
 import { TEST_CREDENTIALS } from './auth.ts';
@@ -98,10 +99,12 @@ async function ensureSetupCompleted(context: BrowserContext): Promise<void> {
       `sign-in: /api/v1/setup/status returned ${statusResponse.status()}: ${body.slice(0, 200)}`,
     );
   }
-  const status = (await statusResponse.json()) as {
-    needsSetup: boolean;
-    setupCodeStep?: { file: string; command: string; shell: string };
-  };
+  const status: unknown = await statusResponse.json();
+  if (!isSetupStatus(status)) {
+    throw new Error(
+      `sign-in: /api/v1/setup/status is not a setup status: ${JSON.stringify(status)}`,
+    );
+  }
   if (!status.needsSetup) {
     return;
   }
@@ -111,15 +114,15 @@ async function ensureSetupCompleted(context: BrowserContext): Promise<void> {
   // A harness that runs the daemon as root copies the root-only token file
   // somewhere the browser run can read and names the copy here.
   const tokenFile = process.env.SEED_E2E_SETUP_TOKEN_FILE ?? status.setupCodeStep.file;
-  const setupToken = (await readFile(tokenFile, 'utf8')).trim();
+  const code = (await readFile(tokenFile, 'utf8')).trim();
 
   const completeResponse = await api.post('/api/v1/setup/complete', {
     headers: { 'Content-Type': 'application/json' },
     data: {
+      code,
       username: TEST_CREDENTIALS.username,
       password: TEST_CREDENTIALS.password,
-      setupToken,
-    },
+    } satisfies SetupCompleteRequest,
   });
   if (!completeResponse.ok()) {
     const body = await completeResponse.text();

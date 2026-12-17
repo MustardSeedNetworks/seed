@@ -83,21 +83,23 @@ export const RecoveryCompleteSchema = v.pipe(
 );
 
 /**
- * Setup wizard: initial-admin creation. The username follows the server's
- * rule for every local account (identity/users.ValidateUsername).
+ * A new account's name, the first-run admin included: foundation's rule for
+ * every account (credstore.ValidateUsername), 1 to 64 characters with no
+ * whitespace or control characters. Counted in code points, as the server
+ * counts runes.
  */
+export const NewUsernameSchema = v.pipe(
+  v.string('Username is required'),
+  v.minLength(1, 'Username is required'),
+  v.check((name) => [...name].length <= 64, 'Username must be at most 64 characters'),
+  v.regex(/^[^\s\p{Cc}]+$/u, 'Username cannot contain spaces or control characters'),
+);
+
+/** Setup wizard: initial-admin creation. */
 export const SetupWizardSchema = v.pipe(
   v.object({
-    setupToken: v.pipe(v.string(), v.trim(), v.minLength(1, 'Setup token is required')),
-    username: v.pipe(
-      v.string('Username is required'),
-      v.minLength(3, 'Username must be at least 3 characters'),
-      v.maxLength(64, 'Username must be at most 64 characters'),
-      v.regex(
-        /^[A-Za-z0-9._-]+$/,
-        'Username may contain only letters, digits, dot, dash, underscore',
-      ),
-    ),
+    code: v.pipe(v.string(), v.trim(), v.minLength(1, 'Setup code is required')),
+    username: NewUsernameSchema,
     password: v.pipe(
       v.string('Password is required'),
       v.minLength(12, 'Password must be at least 12 characters'),

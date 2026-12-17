@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/recovery-complete.schema.json",
-  "$ref": "#/$defs/RecoveryCompleteRequest",
+  "$ref": "#/$defs/CompleteRequest",
   "$defs": {
-    "RecoveryCompleteRequest": {
+    "CompleteRequest": {
       "properties": {
         "token": {
           "type": "string"
@@ -20,6 +20,6 @@
       ]
     }
   },
-  "title": "RecoveryCompleteRequest",
-  "description": "RecoveryCompleteRequest — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+  "title": "CompleteRequest",
+  "description": "CompleteRequest — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
 }

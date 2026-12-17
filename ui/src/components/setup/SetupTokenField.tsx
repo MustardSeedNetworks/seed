@@ -8,10 +8,12 @@ import { cn, spacing } from '../../styles/theme';
 import { HostStepCommand } from '../ui/HostStepCommand';
 
 interface SetupTokenFieldProps {
-  registration: UseFormRegisterReturn<'setupToken'>;
+  registration: UseFormRegisterReturn<'code'>;
   error?: string;
   /** How an administrator on the host reads the code; doing so proves host access. */
   step?: HostStep;
+  /** RFC 3339 time the outstanding code stops working. */
+  expiresAt?: string;
 }
 
 /**
@@ -22,12 +24,19 @@ export function SetupTokenField({
   registration,
   error,
   step,
+  expiresAt,
 }: SetupTokenFieldProps): React.JSX.Element {
   const { t } = useTranslation('setup');
+  const expires = expiresAt ? new Date(expiresAt) : undefined;
   return (
     <div className={cn(spacing.margin.bottom.content, 'stack')}>
       {step ? (
         <HostStepCommand step={step} reason={t('setupToken.why')} testId="setup-code-step" />
+      ) : null}
+      {expires && !Number.isNaN(expires.getTime()) ? (
+        <p className="caption text-text-muted" data-testid="setup-code-expires">
+          {t('setupToken.expires', { time: expires.toLocaleTimeString() })}
+        </p>
       ) : null}
       <FormField
         id="setup-token"

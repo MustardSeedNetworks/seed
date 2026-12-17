@@ -216,7 +216,7 @@ describe('App', () => {
       if (url.includes('/api/v1/setup/status')) {
         return Promise.resolve({
           ok: true,
-          json: () => Promise.resolve({ needsSetup: false, username: 'admin' }),
+          json: () => Promise.resolve({ needsSetup: false }),
         });
       }
       // Profile endpoints (required for ProfileContext)
@@ -408,7 +408,7 @@ describe('App', () => {
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
             ok: true,
-            json: () => Promise.resolve({ needsSetup: false, username: 'admin' }),
+            json: () => Promise.resolve({ needsSetup: false }),
           });
         }
         // Everything else is behind the session the visitor does not have.
@@ -441,7 +441,7 @@ describe('App', () => {
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
             ok: true,
-            json: () => Promise.resolve({ needsSetup: false, username: 'admin' }),
+            json: () => Promise.resolve({ needsSetup: false }),
           });
         }
         // Handle both /api/status and /api/v1/status for auth check
@@ -500,7 +500,7 @@ describe('App', () => {
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
             ok: true,
-            json: () => Promise.resolve({ needsSetup: false, username: 'admin' }),
+            json: () => Promise.resolve({ needsSetup: false }),
           });
         }
         // Handle both /api/status and /api/v1/status for auth check
@@ -552,7 +552,7 @@ describe('App', () => {
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
             ok: true,
-            json: () => Promise.resolve({ needsSetup: false, username: 'admin' }),
+            json: () => Promise.resolve({ needsSetup: false }),
           });
         }
         // Handle both /api/status and /api/v1/status for auth check
@@ -610,7 +610,7 @@ describe('App', () => {
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
             ok: true,
-            json: () => Promise.resolve({ needsSetup: false, username: 'admin' }),
+            json: () => Promise.resolve({ needsSetup: false }),
           });
         }
         // Handle both /api/status and /api/v1/status for auth check
@@ -671,7 +671,7 @@ describe('App', () => {
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
             ok: true,
-            json: () => Promise.resolve({ needsSetup: false, username: 'admin' }),
+            json: () => Promise.resolve({ needsSetup: false }),
           });
         }
         // Handle both /api/status and /api/v1/status for auth check
@@ -770,7 +770,7 @@ describe('LoginForm input validation', () => {
       if (url.includes('/api/v1/setup/status')) {
         return Promise.resolve({
           ok: true,
-          json: () => Promise.resolve({ needsSetup: false, username: 'admin' }),
+          json: () => Promise.resolve({ needsSetup: false }),
         });
       }
       // Handle both /api/status and /api/v1/status for auth check

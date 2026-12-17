@@ -7,23 +7,14 @@
     "label": "Setup code",
     "placeholder": "XXXXX-XXXXX-XXXXX-XXXXX",
     "help": "Paste the code the command prints. It expires after 15 minutes; reload this page for a new one.",
+    "expires": "This code expires at {{time}}.",
     "why": "Only someone who can act as an administrator on the Seed host can claim Seed, so the one-time setup code never leaves that computer."
   },
   "username": {
     "label": "Admin username",
-    "hint": "3 to 64 letters, digits, dots, dashes or underscores. You sign in with this name."
+    "hint": "1 to 64 characters, no spaces. You sign in with this name."
   },
   "password": {
-    "chooseMethod": "Choose how to set your password:",
-    "custom": {
-      "title": "Create my own password",
-      "description": "Choose a password you'll remember"
-    },
-    "generated": {
-      "title": "Use generated secure password",
-      "description": "Automatically generated strong password",
-      "saveWarning": "Save this password somewhere safe before continuing!"
-    },
     "label": "Password",
     "minLength": "At least 12 characters. A long passphrase of unrelated words works best; common or guessable passwords are refused.",
     "placeholder": "Enter admin password",
@@ -33,7 +24,6 @@
     }
   },
   "buttons": {
-    "copy": "Copy",
     "settingUp": "Setting up...",
     "completeSetup": "Complete Setup"
   },

@@ -8046,13 +8046,14 @@ components:
                 - success
                 - message
             type: object
-        RecoveryStatusResponse:
+        RecoveryStatus:
             additionalProperties: false
             properties:
                 active:
                     type: boolean
-                remainingTime:
-                    type: integer
+                expiresAt:
+                    format: date-time
+                    type: string
                 tokenStep:
                     $ref: '#/components/schemas/HostStep'
                 triggerStep:
@@ -9611,20 +9612,6 @@ components:
                 - displayOptions
                 - identity
             type: object
-        SetupCompleteRequest:
-            additionalProperties: false
-            properties:
-                password:
-                    type: string
-                setupToken:
-                    type: string
-                username:
-                    type: string
-            required:
-                - username
-                - password
-                - setupToken
-            type: object
         SetupCompleteResponse:
             additionalProperties: false
             properties:
@@ -9635,20 +9622,34 @@ components:
             required:
                 - status
             type: object
-        SetupStatusResponse:
+        SetupcodeCompleteRequest:
             additionalProperties: false
             properties:
-                needsSetup:
-                    type: boolean
-                setupCodeStep:
-                    $ref: '#/components/schemas/HostStep'
-                suggestedPassword:
+                code:
+                    type: string
+                password:
                     type: string
                 username:
                     type: string
             required:
-                - needsSetup
+                - code
                 - username
+                - password
+            type: object
+        SetupcodeStatus:
+            additionalProperties: false
+            properties:
+                defaultUsername:
+                    type: string
+                expiresAt:
+                    format: date-time
+                    type: string
+                needsSetup:
+                    type: boolean
+                setupCodeStep:
+                    $ref: '#/components/schemas/HostStep'
+            required:
+                - needsSetup
             type: object
         SignalThreshold:
             additionalProperties: false
@@ -18166,9 +18167,9 @@ paths:
                     content:
                         application/json:
                             schema:
-                                $ref: '#/components/schemas/RecoveryStatusResponse'
+                                $ref: '#/components/schemas/RecoveryStatus'
                     description: |
-                        Whether a recovery token is outstanding. `triggerStep` is the exact command, for the daemon's host, that creates the trigger file asking for a token; while one is outstanding, `tokenStep` prints it. Each step is `{file, command, shell}`, where `shell` is `posix` (a terminal) or `powershell-admin`.
+                        Whether a recovery token is outstanding. `triggerStep` is the exact command, for the daemon's host, that creates the trigger file asking for a token; while one is outstanding, `tokenStep` prints it and `expiresAt` is when it lapses. Each step is `{file, command, shell}`, where `shell` is `posix` (a terminal) or `powershell-admin`. An install not yet set up answers `{"active": false}`.
                 "405":
                     content:
                         application/json:
@@ -20581,7 +20582,7 @@ paths:
                 content:
                     application/json:
                         schema:
-                            $ref: '#/components/schemas/SetupCompleteRequest'
+                            $ref: '#/components/schemas/SetupcodeCompleteRequest'
                 required: true
             responses:
                 "200":
@@ -20617,9 +20618,9 @@ paths:
                     content:
                         application/json:
                             schema:
-                                $ref: '#/components/schemas/SetupStatusResponse'
+                                $ref: '#/components/schemas/SetupcodeStatus'
                     description: |
-                        Whether first-run setup is still required. While it is, `setupCodeStep` is the exact command, for the daemon's host, that prints the one-time setup code, as `{file, command, shell}`; the code itself never crosses the network.
+                        Whether first-run setup is still required. While it is, `setupCodeStep` is the exact command, for the daemon's host, that prints the one-time setup code, as `{file, command, shell}`, `expiresAt` is when that code lapses, and `defaultUsername` is the name the wizard offers; the code itself never crosses the network. Once set up the body is only `{"needsSetup": false}`.
                 "405":
                     content:
                         application/json:

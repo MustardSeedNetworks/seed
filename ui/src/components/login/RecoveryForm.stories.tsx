@@ -15,7 +15,7 @@ export const Default: Story = {
   args: {
     onRecoveryComplete: () => {},
     onBackToLogin: () => {},
-    remainingTime: 600,
+    expiresAt: new Date(Date.now() + 600_000).toISOString(),
     triggerStep: {
       file: '/var/lib/seed/recovery/recover',
       command: 'sudo -u seed touch /var/lib/seed/recovery/recover',

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -59,7 +60,7 @@ func checkSetupPersistence(t *testing.T, state string) {
 	server, db, username := newPersistenceServer(t, state)
 	setupToken := api.IssueSetupToken(t, server)
 	body, err := json.Marshal(
-		api.SetupCompleteRequest{Username: username, Password: persistedPassword, SetupToken: setupToken},
+		setupcode.CompleteRequest{Username: username, Password: persistedPassword, Code: setupToken},
 	)
 	require.NoError(t, err)
 	w := httptest.NewRecorder()

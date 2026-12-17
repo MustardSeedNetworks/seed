@@ -5,11 +5,11 @@
  * after Go DTO changes). The schema source of truth lives at
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
-export interface RecoveryStatusResponse {
+export interface Status {
   active: boolean;
-  remainingTime?: number;
   triggerStep?: HostStep;
   tokenStep?: HostStep;
+  expiresAt?: string;
 }
 export interface HostStep {
   file: string;

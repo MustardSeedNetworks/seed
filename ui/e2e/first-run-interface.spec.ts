@@ -22,7 +22,7 @@ test('setup asks the new administrator to approve the interface Seed uses', asyn
     route.fulfill({
       json: {
         needsSetup: true,
-        username: TEST_CREDENTIALS.username,
+        defaultUsername: TEST_CREDENTIALS.username,
         setupCodeStep: { file: '/tmp/t', command: 'sudo cat /tmp/t', shell: 'posix' },
       },
     }),

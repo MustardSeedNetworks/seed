@@ -186,11 +186,14 @@ describe('SetupWizard — EoX question after the SNMP step', () => {
       <SetupWizard
         onComplete={onComplete}
         onLogin={vi.fn(async () => ({ status: 'ok' }) as const)}
-        username="admin"
-        setupCodeStep={{
-          file: '/var/lib/seed/setup/setup-code',
-          command: 'sudo cat /var/lib/seed/setup/setup-code',
-          shell: 'posix',
+        status={{
+          needsSetup: true,
+          defaultUsername: 'admin',
+          setupCodeStep: {
+            file: '/var/lib/seed/setup/setup-code',
+            command: 'sudo cat /var/lib/seed/setup/setup-code',
+            shell: 'posix',
+          },
         }}
       />,
     );

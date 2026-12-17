@@ -44,7 +44,7 @@ function AppBody({ auth, setup }: AppBodyProps): JSX.Element {
   const { t } = useTranslation('common');
   const { isAuthenticated, login, completeSecondFactor, logout, logoutFailed, isLoading, error } =
     auth;
-  const { needsSetup, suggestedPassword, setupUsername, setupCodeStep, completeSetup } = setup;
+  const { needsSetup, setupStatus, completeSetup } = setup;
 
   // All authenticated runtime wiring. Called unconditionally (before any gating
   // return) so hook order is stable and effect timing matches the pre-refactor
@@ -69,9 +69,7 @@ function AppBody({ auth, setup }: AppBodyProps): JSX.Element {
       <SetupWizard
         onComplete={completeSetup}
         onLogin={login}
-        suggestedPassword={suggestedPassword}
-        username={setupUsername}
-        setupCodeStep={setupCodeStep}
+        {...(setupStatus ? { status: setupStatus } : {})}
       />
     );
   } else if (needsSetup === null) {

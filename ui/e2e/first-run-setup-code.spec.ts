@@ -1,3 +1,4 @@
+import type { SetupCompleteRequest, SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
 import { expect, test } from '@playwright/test';
 import { disableAnimations, TEST_CREDENTIALS } from './helpers/auth';
 
@@ -26,17 +27,17 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
     route.fulfill({
       json: {
         needsSetup: true,
-        username: TEST_CREDENTIALS.username,
+        defaultUsername: TEST_CREDENTIALS.username,
         setupCodeStep: { file: CODE_FILE, command: CODE_COMMAND, shell: 'posix' },
-      },
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      } satisfies SetupStatus,
     }),
   );
-  type SetupBody = { username: string; password: string; setupToken: string };
-  const posted: SetupBody[] = [];
+  const posted: SetupCompleteRequest[] = [];
   await page.route(/\/api\/v1\/setup\/complete$/, async (route) => {
-    const body = route.request().postDataJSON() as SetupBody;
+    const body = route.request().postDataJSON() as SetupCompleteRequest;
     posted.push(body);
-    if (body.setupToken !== CODE) {
+    if (body.code !== CODE) {
       await route.fulfill({
         status: 403,
         json: {
@@ -81,6 +82,7 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
   await expect(page.getByTestId('setup-code-step-command')).toHaveText(CODE_COMMAND);
   await expect(page.getByTestId('setup-code-step-shell')).toContainText('in a terminal');
   await expect(page.getByTestId('setup-code-step-copy')).toBeVisible();
+  await expect(page.getByTestId('setup-code-expires')).toContainText('This code expires at');
   await expect(page.getByTestId('setup-username')).toHaveValue(TEST_CREDENTIALS.username);
 
   const submit = async (code: string, password: string, username = 'netops'): Promise<void> => {
@@ -93,7 +95,7 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
 
   // A name the server would refuse never leaves the page.
   await submit(CODE, TEST_CREDENTIALS.password, 'net ops');
-  await expect(page.getByText('Username may contain only letters')).toBeVisible();
+  await expect(page.getByText('Username cannot contain spaces')).toBeVisible();
 
   await submit('WRONG-WRONG-WRONG-WRONG', TEST_CREDENTIALS.password);
   await expect(page.getByTestId('setup-action-error')).toContainText('Invalid setup code');
@@ -105,7 +107,7 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await expect(page.getByTestId('setup-eox-step')).toBeVisible();
 
-  expect(posted.map((p) => [p.username, p.setupToken])).toEqual([
+  expect(posted.map((p) => [p.username, p.code])).toEqual([
     ['netops', 'WRONG-WRONG-WRONG-WRONG'],
     ['netops', CODE],
     [TEST_CREDENTIALS.username, CODE],

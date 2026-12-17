@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
 	"github.com/MustardSeedNetworks/foundation/pkg/instance"
 	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
 	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
@@ -159,7 +160,7 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
 func setupHeadless(
 	ctx context.Context, configPath, dbPath, username string, generate bool, stdin io.Reader,
 ) (setupCredentials, error) {
-	if err := users.ValidateUsername(username); err != nil {
+	if err := credstore.ValidateUsername(username); err != nil {
 		return setupCredentials{}, fmt.Errorf("--username: %w", err)
 	}
 	lock, err := instance.Acquire(lockDir(configPath))

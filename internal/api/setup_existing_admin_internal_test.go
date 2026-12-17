@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -61,10 +62,10 @@ func TestSetupOverExistingAdminClearsFactors(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body, _ := json.Marshal(SetupCompleteRequest{
-		Username:   "admin",
-		Password:   "quokka lantern orbit marmalade thistle",
-		SetupToken: strings.TrimSpace(string(code)),
+	body, _ := json.Marshal(setupcode.CompleteRequest{
+		Username: "admin",
+		Password: "quokka lantern orbit marmalade thistle",
+		Code:     strings.TrimSpace(string(code)),
 	})
 	w := httptest.NewRecorder()
 	s.handleSetupComplete(w, httptest.NewRequest(http.MethodPost, "/api/v1/setup/complete", bytes.NewReader(body)))

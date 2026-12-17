@@ -10,10 +10,14 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
 	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/testutil"
 )
 
 const recoveryPassword = "quokka lantern orbit marmalade thistle"
@@ -31,14 +35,14 @@ func postRecovery(t *testing.T, server *api.Server, token, password string) *htt
 	return w
 }
 
-func recoveryStatus(t *testing.T, server *api.Server) api.RecoveryStatusResponse {
+func recoveryStatus(t *testing.T, server *api.Server) recovery.Status {
 	t.Helper()
 	w := httptest.NewRecorder()
 	server.HandleRecoveryStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/recovery/status", http.NoBody))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d", w.Code)
 	}
-	var resp api.RecoveryStatusResponse
+	var resp recovery.Status
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
@@ -87,11 +91,11 @@ func TestRecoveryStatusFollowsTheTrigger(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	server.HandleRecoveryStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/recovery/status", http.NoBody))
-	var resp api.RecoveryStatusResponse
+	var resp recovery.Status
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if !resp.Active || resp.RemainingTime <= 0 || resp.TokenStep == nil ||
+	if !resp.Active || resp.ExpiresAt == nil || !resp.ExpiresAt.After(time.Now()) || resp.TokenStep == nil ||
 		filepath.Dir(resp.TokenStep.File) != canonicalDir(t, dir) {
 		t.Fatalf("status = %+v, want an active window naming a token in %s", resp, dir)
 	}
@@ -194,5 +198,31 @@ func TestHandleRecoveryCompleteInvalidJSON(t *testing.T) {
 	server.HandleRecoveryComplete(w, req)
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", w.Code)
+	}
+}
+
+// An install not yet set up has nothing to recover: its status is exactly
+// {"active":false} and a trigger file is left alone rather than turned into a
+// token.
+func TestRecoveryStatusBeforeSetup(t *testing.T) {
+	server := api.NewTestServerWithConfig(testutil.NewConfigBuilder().
+		WithAuth(testutil.GetTestDefaults().Auth.Username, auth.SetupModePlaceholder).
+		Build())
+	server.SetConfigPath(filepath.Join(t.TempDir(), "config.json"))
+	t.Cleanup(server.Close)
+	dir := api.UseRecovery(t, server)
+	trigger := filepath.Join(dir, "recover")
+	if err := os.WriteFile(trigger, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	w := httptest.NewRecorder()
+	server.HandleRecoveryStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/recovery/status", http.NoBody))
+
+	if got := strings.TrimSpace(w.Body.String()); got != `{"active":false}` {
+		t.Errorf("status = %s, want only {\"active\":false}", got)
+	}
+	if _, err := os.Stat(trigger); err != nil {
+		t.Errorf("trigger consumed before setup: %v", err)
 	}
 }
