@@ -270,15 +270,12 @@ jobs:
         # runner, on 2026-09-03 (#2374). 55 keeps about 4pp of headroom.
         # Measure on Linux with SKIP_NETWORK_TESTS=1 before moving it.
         # Ratchet: 55 now, 60 in 2027-Q2, 70 long-term.
-        # bc -l may print 1 or 1.0. The shared step runs this under sh.
+        # awk compares the decimals; the fleet CI image has no bc.
         MIN_COVERAGE=55
-        below=$(echo "$COVERAGE < $MIN_COVERAGE" | bc -l)
-        case "$below" in
-          1*)
-            echo "ERROR: Coverage ${COVERAGE}% is below minimum threshold of ${MIN_COVERAGE}%"
-            exit 1
-            ;;
-        esac
+        if awk -v c="$COVERAGE" -v m="$MIN_COVERAGE" 'BEGIN { exit !(c < m) }'; then
+          echo "ERROR: Coverage ${COVERAGE}% is below minimum threshold of ${MIN_COVERAGE}%"
+          exit 1
+        fi
         echo "Coverage check passed (${COVERAGE}% >= ${MIN_COVERAGE}%)"
       tidy-command: |
         go mod tidy
