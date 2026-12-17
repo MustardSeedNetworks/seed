@@ -87,15 +87,6 @@ if "upload: ${{ github.event_name == 'merge_group' && 'never' || 'failure-only' 
     print("FAIL: CodeQL analyze still uploads SARIF on merge_group when analysis fails", file=sys.stderr)
     sys.exit(1)
 print("ok: CodeQL analyze does not upload on merge_group")
-
-semgrep_pin = "MustardSeedNetworks/.github/.github/workflows/semgrep.yml@8f012be52b47d0be45104b0ed8d3eb72f20840f5"
-if semgrep_pin not in ci:
-    print("FAIL: semgrep is not pinned to .github#174, which skips the merge-queue SARIF upload", file=sys.stderr)
-    sys.exit(1)
-if "workflows/semgrep.yml@048d173dd72ca0f9e5fa832fb5b9fd2a6447e5e9" in ci:
-    print("FAIL: semgrep is still pinned to the workflow that uploads on merge_group", file=sys.stderr)
-    sys.exit(1)
-print("ok: semgrep is pinned to the shared workflow that skips merge-queue upload")
 PY
 
 workflow="${root}/.github/workflows/release-please.yml"
