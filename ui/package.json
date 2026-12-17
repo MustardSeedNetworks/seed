@@ -34,7 +34,7 @@
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/manrope": "5.3.2",
     "@hookform/resolvers": "7.0.12",
-    "@mustardseednetworks/auth-ui": "https://github.com/MustardSeedNetworks/foundation/releases/download/auth-ui-v0.7.0/mustardseednetworks-auth-ui-0.7.0.tgz",
+    "@mustardseednetworks/auth-ui": "https://github.com/MustardSeedNetworks/foundation/releases/download/auth-ui-v0.8.2/mustardseednetworks-auth-ui-0.8.2.tgz",
     "@tailwindcss/postcss": "4.3.5",
     "@tanstack/react-query": "5.108.7",
     "@tanstack/react-virtual": "3.14.32",

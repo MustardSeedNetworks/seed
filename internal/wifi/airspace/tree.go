@@ -163,10 +163,10 @@ func toBSSView(b *bss) BSSView {
 		FTSupported:        b.ft,
 		WPSEnabled:         b.wps,
 		ChannelWidthMHz:    b.channelWidthM,
-		ChannelUtil:        b.chanUtil,
+		ChannelUtil:        int(b.chanUtil),
 		AdvertisedStations: b.advertStations,
 		HasBSSLoad:         b.hasBSSLoad,
-		SignalDBm:          int(b.signalDBm),
+		SignalDBm:          b.signalDBm,
 		Beacons:            b.beacons,
 		RecentDeauths:      len(b.deauthTimes),
 		LastSeen:           b.lastSeen,
@@ -175,7 +175,7 @@ func toBSSView(b *bss) BSSView {
 	for _, s := range b.stations {
 		v.Stations = append(v.Stations, StationView{
 			MAC:       s.mac,
-			SignalDBm: int(s.signalDBm),
+			SignalDBm: s.signalDBm,
 			Frames:    s.frames,
 			LastSeen:  s.lastSeen,
 		})

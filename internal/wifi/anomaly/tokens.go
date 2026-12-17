@@ -47,7 +47,7 @@ func securityTier(s string) int {
 }
 
 // SecurityRecognized reports whether s is a security suite the detector knows
-// how to classify. It exists so a test can assert every dot11.Security String()
+// how to classify. It exists so a test can assert every protection.Suite String()
 // value is handled, catching drift between the decoder and these rules.
 func SecurityRecognized(s string) bool { return securityTier(s) != tierUnknown }
 

@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	wifianomaly "github.com/MustardSeedNetworks/seed/internal/wifi/anomaly"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/troubleshooting"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/visibility"
 )
@@ -54,11 +55,10 @@ func openBeacon(t *testing.T) *dot11.Frame {
 		t.Fatal(err)
 	}
 	return &dot11.Frame{
-		Kind:       dot11.KindBeacon,
-		BSSID:      mac,
-		Band:       dot11.Band24GHz,
-		ChannelNum: 6,
-		BSS:        &dot11.BSS{SSID: "guest", Security: dot11.SecurityOpen, Standard: dot11.Standard80211ac},
+		Kind:  dot11.KindBeacon,
+		BSSID: mac,
+		Radio: dot11.Radio{Band: dot11.Band24GHz, Channel: 6},
+		BSS:   &dot11.BSS{SSID: "guest", Standard: dot11.Standard80211ac},
 	}
 }
 
@@ -253,8 +253,7 @@ func airspaceWithOneClient(t *testing.T) *visibility.Service {
 		Kind:        dot11.KindAssocRequest,
 		BSSID:       bssid,
 		Transmitter: sta,
-		Band:        dot11.Band24GHz,
-		ChannelNum:  6,
+		Radio:       dot11.Radio{Band: dot11.Band24GHz, Channel: 6},
 	}, now)
 	return svc
 }

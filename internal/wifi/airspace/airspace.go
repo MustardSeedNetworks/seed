@@ -1,4 +1,4 @@
-// Package airspace aggregates decoded 802.11 frames (internal/wifi/dot11) into
+// Package airspace aggregates decoded 802.11 frames (foundation pkg/dot11) into
 // a live, cross-referenced SSID → AP → BSSID → client model — the Wi-Fi
 // analogue of the wired discovery device tree (ADR-0012). It is pure data and
 // pure aggregation: CGO-free, no I/O, no hidden clock (callers pass the
@@ -11,7 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+
+	"github.com/MustardSeedNetworks/seed/internal/wifi/protection"
 )
 
 // apGroupMask groups the BSSIDs of one physical AP. Many APs assign their
@@ -23,7 +25,7 @@ const apGroupMask = 0xF0
 // station is a client observed on a BSS (internal aggregation state).
 type station struct {
 	mac       string
-	signalDBm int8
+	signalDBm int
 	firstSeen time.Time
 	lastSeen  time.Time
 	frames    int
@@ -37,7 +39,7 @@ type bss struct {
 	hidden      bool
 	band        dot11.Band
 	channel     int
-	security    dot11.Security
+	security    protection.Suite
 	standard    dot11.Standard
 	countryCode string
 	pmfRequired bool
@@ -45,11 +47,11 @@ type bss struct {
 	btm         bool
 	ft          bool
 	wps         bool
-	signalDBm   int8
+	signalDBm   int
 	// Channel width + BSS Load (802.11e), decoded from the beacon IEs.
 	channelWidthM  int
-	chanUtil       int // raw 0..255 channel utilization from the BSS Load IE
-	advertStations int // station count the AP advertises in the BSS Load IE
+	chanUtil       uint8 // raw 0..255 channel utilization from the BSS Load IE
+	advertStations int   // station count the AP advertises in the BSS Load IE
 	hasBSSLoad     bool
 	firstSeen      time.Time
 	lastSeen       time.Time
@@ -120,26 +122,32 @@ func (a *Airspace) applyBeacon(f *dot11.Frame, at time.Time) {
 		b.ssid = info.SSID
 	}
 	b.hidden = info.Hidden && info.SSID == ""
-	b.band = f.Band
-	if f.ChannelNum != 0 {
-		b.channel = f.ChannelNum
+	b.band = f.Radio.Band
+	// The channel the AP states is authoritative: a 2.4 GHz beacon is often
+	// heard from an adjacent channel, which is what the radiotap dwell channel
+	// reports. That one stands in only when the elements state none.
+	switch {
+	case info.Channel != 0:
+		b.channel = info.Channel
+	case f.Radio.Channel != 0:
+		b.channel = f.Radio.Channel
 	}
-	b.security = info.Security
+	b.security = protection.Classify(info.Protection)
 	b.standard = info.Standard
 	b.countryCode = info.CountryCode
-	b.pmfRequired = info.PMFRequired
-	b.rrmNeighbor = info.RRMNeighbor
+	b.pmfRequired = info.Protection.PMFRequired
+	b.rrmNeighbor = info.RRMEnabled
 	b.btm = info.BTMSupported
 	b.ft = info.FTSupported
 	b.wps = info.WPSEnabled
-	b.channelWidthM = info.ChannelWidthM
+	b.channelWidthM = info.ChannelWidthMHz
 	if info.HasBSSLoad {
 		b.hasBSSLoad = true
-		b.chanUtil = info.ChannelUtilByte
+		b.chanUtil = info.ChannelUtilization
 		b.advertStations = info.StationCount
 	}
-	if f.SignalDBm != 0 {
-		b.signalDBm = f.SignalDBm
+	if f.Radio.HasSignal {
+		b.signalDBm = f.Radio.SignalDBm
 	}
 	b.beacons++
 	b.lastSeen = at
@@ -160,8 +168,8 @@ func (a *Airspace) applyStation(f *dot11.Frame, at time.Time) {
 		s = &station{mac: sta, firstSeen: at}
 		b.stations[sta] = s
 	}
-	if f.SignalDBm != 0 {
-		s.signalDBm = f.SignalDBm
+	if f.Radio.HasSignal {
+		s.signalDBm = f.Radio.SignalDBm
 	}
 	s.frames++
 	s.lastSeen = at

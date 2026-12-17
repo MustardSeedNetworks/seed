@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/airspace"
 	wifianomaly "github.com/MustardSeedNetworks/seed/internal/wifi/anomaly"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/visibility"
 )
 
@@ -71,7 +72,7 @@ func TestScanOnlyAirspaceRaisesAnomalies(t *testing.T) {
 func TestCapturedBSSWinsOverScan(t *testing.T) {
 	svc := visibility.New()
 	now := time.Now()
-	f := beacon(t, capturedBSID, "corp", dot11.SecurityWPA2)
+	f := beacon(t, capturedBSID, "corp", dot11.Protection{RSN: true, AKMs: []dot11.AKM{dot11.AKMPSK}})
 	svc.Ingest(f, now)
 	svc.Ingest(&dot11.Frame{
 		Kind:        dot11.KindData,

@@ -1,7 +1,7 @@
 // Package wificapture is the monitor-mode 802.11 capture producer for the Wi-Fi
 // visibility feature. It opens a live-capture handle on a monitor-capable
 // interface (via the CGO-confined internal/capture port), reads radiotap frames,
-// decodes them with internal/wifi/dot11, and feeds the decoded frames to a sink
+// decodes them with foundation pkg/dot11, and feeds the decoded frames to a sink
 // (the internal/wifi/visibility service).
 //
 // The package is CGO-free: the libpcap binding is injected as a capture.Opener
@@ -20,8 +20,9 @@ import (
 
 	"github.com/gopacket/gopacket/layers"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+
 	"github.com/MustardSeedNetworks/seed/internal/capture"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
 )
 
 // defaultSnapLen is the per-packet capture length. Radiotap + a full management
@@ -216,7 +217,8 @@ func (c *Capture) loop(ctx context.Context, handle capture.Handle) {
 			return
 		}
 		frame, derr := dot11.Decode(data)
-		if derr != nil {
+		if derr != nil || frame.Radio.BadFCS {
+			// A corrupt frame would put a garbled BSSID or SSID in the model.
 			continue
 		}
 		c.sink.Ingest(frame, c.now())

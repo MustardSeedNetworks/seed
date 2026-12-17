@@ -14,10 +14,11 @@ import (
 
 	"github.com/MustardSeedNetworks/foundation/pkg/supervise"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+
 	"github.com/MustardSeedNetworks/seed/internal/capture"
 	"github.com/MustardSeedNetworks/seed/internal/capture/capturetest"
 	wificapture "github.com/MustardSeedNetworks/seed/internal/wifi/capture"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
 )
 
 // --- fakes ----------------------------------------------------------------
@@ -76,7 +77,7 @@ func (s *fakeSink) ClearSource()       { s.mu.Lock(); s.cleared = true; s.source
 func (s *fakeSink) frameCount() int { s.mu.Lock(); defer s.mu.Unlock(); return len(s.frames) }
 
 // beaconBytes builds radiotap + an 802.11 beacon advertising ssid (mirrors the
-// frame format the dot11 decoder is tested against).
+// frame format foundation pkg/dot11 decodes).
 func beaconBytes(ssid string) []byte {
 	bssid := net.HardwareAddr{0x00, 0x11, 0x22, 0x33, 0x44, 0x55}
 	frame := []byte{0x80, 0x00, 0x00, 0x00} // FC mgmt/beacon + duration
@@ -134,9 +135,19 @@ func runCapture(t *testing.T, c *wificapture.Capture) func() {
 
 // --- tests ----------------------------------------------------------------
 
+// badFCSBeaconBytes is beaconBytes behind a radiotap header whose Flags field
+// says the frame failed its checksum.
+func badFCSBeaconBytes(ssid string) []byte {
+	const flagsPresent, badFCS = 0x02, 0x40
+	radiotap := []byte{0x00, 0x00, 0x09, 0x00, flagsPresent, 0x00, 0x00, 0x00, badFCS}
+	return append(radiotap, beaconBytes(ssid)[8:]...)
+}
+
 func TestCaptureIngestsDecodedFramesAndSkipsGarbage(t *testing.T) {
 	h := &fakeHandle{
-		frames:   [][]byte{beaconBytes("corp"), {0x01, 0x02, 0x03}, beaconBytes("guest")},
+		frames: [][]byte{
+			beaconBytes("corp"), {0x01, 0x02, 0x03}, badFCSBeaconBytes("corrupt"), beaconBytes("guest"),
+		},
 		linkType: layers.LinkTypeIEEE80211Radio,
 	}
 	sink := &fakeSink{}
@@ -147,8 +158,15 @@ func TestCaptureIngestsDecodedFramesAndSkipsGarbage(t *testing.T) {
 	stop()
 
 	if sink.frameCount() != 2 {
-		t.Errorf("ingested %d frames, want 2 (2 beacons, 1 garbage skipped)", sink.frameCount())
+		t.Errorf("ingested %d frames, want 2 (2 beacons, garbage and bad FCS skipped)", sink.frameCount())
 	}
+	sink.mu.Lock()
+	for _, f := range sink.frames {
+		if f.BSS == nil || f.BSS.SSID == "corrupt" {
+			t.Errorf("ingested %+v, want only the good beacons", f.BSS)
+		}
+	}
+	sink.mu.Unlock()
 	if sink.setCalls == 0 || !sink.cleared {
 		t.Errorf("expected SetSource on start and ClearSource on stop: set=%d cleared=%v", sink.setCalls, sink.cleared)
 	}

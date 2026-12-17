@@ -8,7 +8,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/airspace"
 	wifianomaly "github.com/MustardSeedNetworks/seed/internal/wifi/anomaly"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/dot11"
+	"github.com/MustardSeedNetworks/seed/internal/wifi/protection"
 )
 
 // bss is a terse builder for an airspace.BSSView in tests.
@@ -477,16 +477,12 @@ func TestCleanAirspaceHasNoAnomalies(t *testing.T) {
 	}
 }
 
-// TestSecurityTierCoversEveryDot11Suite guards against drift between the
+// TestSecurityTierCoversEveryProtectionSuite guards against drift between the
 // airspace Tree's stringified Security and the detector's string mapping: every
-// dot11.Security String() value must be classified (weak/strong/unknown), never
-// silently dropped.
-func TestSecurityTierCoversEveryDot11Suite(t *testing.T) {
-	suites := []dot11.Security{
-		dot11.SecurityOpen, dot11.SecurityWEP, dot11.SecurityWPA,
-		dot11.SecurityWPA2, dot11.SecurityWPA3, dot11.SecurityWPA2WPA3,
-	}
-	for _, s := range suites {
+// protection.Suite the classifier can produce must be classified (weak or
+// strong), never silently dropped.
+func TestSecurityTierCoversEveryProtectionSuite(t *testing.T) {
+	for s := protection.Open; s <= protection.WPA2WPA3; s++ {
 		if !wifianomaly.SecurityRecognized(s.String()) {
 			t.Errorf("detector does not classify security suite %q", s.String())
 		}

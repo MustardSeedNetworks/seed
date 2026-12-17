@@ -27,8 +27,9 @@ type WebAuthnCreationOptions struct {
 	Challenge              string                         `json:"challenge"`
 	PubKeyCredParams       []WebAuthnCredentialParameter  `json:"pubKeyCredParams"`
 	TimeoutMs              int                            `json:"timeout"`
+	ExcludeCredentials     []WebAuthnCredentialDescriptor `json:"excludeCredentials,omitempty"`
 	AuthenticatorSelection WebAuthnAuthenticatorSelection `json:"authenticatorSelection"`
-	Attestation            string                         `json:"attestation"            jsonschema:"enum=none"`
+	Attestation            string                         `json:"attestation"                  jsonschema:"enum=none"`
 }
 
 // WebAuthnRelyingParty names the relying party; id is the RP ID (a hostname).
@@ -49,6 +50,15 @@ type WebAuthnUserEntity struct {
 type WebAuthnCredentialParameter struct {
 	Type string `json:"type" jsonschema:"enum=public-key"`
 	Alg  int    `json:"alg"`
+}
+
+// WebAuthnCredentialDescriptor names a credential the account already holds.
+// Registration lists them as excludeCredentials, so an authenticator that holds
+// one refuses to create a second for the same account instead of replacing it.
+type WebAuthnCredentialDescriptor struct {
+	Type       string   `json:"type"                 jsonschema:"enum=public-key"`
+	ID         string   `json:"id"`
+	Transports []string `json:"transports,omitempty" jsonschema:"enum=usb,enum=nfc,enum=ble,enum=smart-card,enum=hybrid,enum=internal"`
 }
 
 // WebAuthnAuthenticatorSelection asks for a discoverable credential that
@@ -91,9 +101,10 @@ func newWebAuthnCreationOptions(c *protocol.CredentialCreation, userHandle []byt
 			DisplayName: o.User.DisplayName,
 			ID:          base64.RawURLEncoding.EncodeToString(userHandle),
 		},
-		Challenge:        o.Challenge.String(),
-		PubKeyCredParams: params,
-		TimeoutMs:        o.Timeout,
+		Challenge:          o.Challenge.String(),
+		PubKeyCredParams:   params,
+		TimeoutMs:          o.Timeout,
+		ExcludeCredentials: newWebAuthnDescriptors(o.CredentialExcludeList),
 		AuthenticatorSelection: WebAuthnAuthenticatorSelection{
 			RequireResidentKey: selection.RequireResidentKey != nil && *selection.RequireResidentKey,
 			ResidentKey:        string(selection.ResidentKey),
@@ -101,6 +112,25 @@ func newWebAuthnCreationOptions(c *protocol.CredentialCreation, userHandle []byt
 		},
 		Attestation: string(o.Attestation),
 	}}
+}
+
+func newWebAuthnDescriptors(list []protocol.CredentialDescriptor) []WebAuthnCredentialDescriptor {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]WebAuthnCredentialDescriptor, 0, len(list))
+	for _, d := range list {
+		var transports []string
+		for _, t := range d.Transport {
+			transports = append(transports, string(t))
+		}
+		out = append(out, WebAuthnCredentialDescriptor{
+			Type:       string(d.Type),
+			ID:         d.CredentialID.String(),
+			Transports: transports,
+		})
+	}
+	return out
 }
 
 // newWebAuthnRequestOptions publishes go-webauthn's assertion options.

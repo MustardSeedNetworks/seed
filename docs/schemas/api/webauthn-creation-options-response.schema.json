@@ -49,6 +49,12 @@
         "timeout": {
           "type": "integer"
         },
+        "excludeCredentials": {
+          "items": {
+            "$ref": "#/$defs/WebAuthnCredentialDescriptor"
+          },
+          "type": "array"
+        },
         "authenticatorSelection": {
           "$ref": "#/$defs/WebAuthnAuthenticatorSelection"
         },
@@ -81,6 +87,39 @@
       "type": "object",
       "required": [
         "publicKey"
+      ]
+    },
+    "WebAuthnCredentialDescriptor": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "public-key"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "transports": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "usb",
+              "nfc",
+              "ble",
+              "smart-card",
+              "hybrid",
+              "internal"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "type",
+        "id"
       ]
     },
     "WebAuthnCredentialParameter": {
