@@ -6,8 +6,8 @@ the merge group already tested that commit, and release-please still needs a
 successful workflow result on main.
 
 `changes`, `backend`, `race`, `frontend`, `storybook`, and `e2e` call the
-reusable workflows in `MustardSeedNetworks/.github`, pinned to
-`e092081a97245d29978e229be7425179cc1dcde1`. macOS and Windows run inside
+reusable workflows in `MustardSeedNetworks/.github`, pinned to one
+release commit (the `# vX.Y.Z` comment on each `uses:` line). macOS and Windows run inside
 `backend`. The E2E daemon, the sharded browser
 suite, and smoke run inside `e2e`. `CI Complete` stays a job in this file so
 the required check keeps that exact name.

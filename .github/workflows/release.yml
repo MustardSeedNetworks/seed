@@ -175,7 +175,7 @@ jobs:
       # apt-get it started (#1950).
       - name: Install missing build dependencies
         if: steps.probe-build-deps.outputs.needed == 'true'
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@76eb579ee0cbdef0a2aef9d9df1ae9ca38cad6bd # v1.14.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@685d595a9e28c1e746e5725d1ff4f23f0b782ca6 # v1.16.3
         timeout-minutes: 10
         with:
           packages: build-essential autoconf automake libtool
@@ -309,7 +309,7 @@ jobs:
       # on (#1950). `update` stays on and strict, so an arch-mismatch drift
       # still fails loud rather than silently shipping a broken cross-build.
       - name: Install libpcap headers for amd64 + arm64
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@76eb579ee0cbdef0a2aef9d9df1ae9ca38cad6bd # v1.14.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@685d595a9e28c1e746e5725d1ff4f23f0b782ca6 # v1.16.3
         timeout-minutes: 10
         with:
           packages: libpcap-dev libpcap-dev:arm64 flex bison
