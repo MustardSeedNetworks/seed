@@ -6,16 +6,16 @@
  * one in place rather than sending them to the API.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { type FormEvent, type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
 import { useDeviceCredentials } from '../../hooks/useDeviceCredentials';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
-import { Modal } from '../../shared/Modal';
-import { Select } from '../../shared/Select';
 import type {
   DeviceConfigPlatform,
   DeviceConfigTarget,

@@ -2,11 +2,12 @@
  * The phone top bar: the product mark and name, and the button that opens the
  * rail as a drawer. Below the `lg` breakpoint it stands in for the rail.
  */
+
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { Menu, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SeedLogo } from '../components/app/SeedLogo';
 import { iconSizes } from '../constants/sizes';
-import { Tooltip } from '../shared/Tooltip';
 import { ProductTitle } from './ProductTitle';
 
 interface MobileTopBarProps {

@@ -7,15 +7,15 @@
  * over, which is how a replaced device is accepted again.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   confirmDeviceConfigHostKey,
   forgetDeviceConfigHostKey,
 } from '../../hooks/useDeviceConfigs';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import type { DeviceConfigTarget } from '../../types/deviceConfigs';
 
 export function HostKey({

@@ -43,7 +43,7 @@ const { tooltipRenders, context } = vi.hoisted(() => {
   };
 });
 
-vi.mock('../../shared/Tooltip', () => ({
+vi.mock('@mustardseednetworks/ui-shared/Tooltip', () => ({
   Tooltip: ({ children }: { children: ReactNode }): ReactNode => {
     tooltipRenders();
     return children;

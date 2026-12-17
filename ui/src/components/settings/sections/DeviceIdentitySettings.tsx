@@ -9,6 +9,9 @@
  * a debounced write of free text would rename the header mid-word.
  */
 
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
@@ -17,9 +20,6 @@ import {
   useDeviceIdentity,
   useSaveDeviceIdentity,
 } from '../../../hooks/useDeviceIdentity';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
 import type { SaveStatus } from '../../../types/settings';
 import { Server } from '../../ui/Icons';

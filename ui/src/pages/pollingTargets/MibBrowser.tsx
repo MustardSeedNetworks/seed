@@ -8,9 +8,9 @@
  * it stopped there.
  */
 
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { type FormEvent, type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from '../../shared/Tooltip';
 import type { SNMPWalkResponse, SNMPWalkRow } from '../../types/generated/snmp-walk-response';
 
 type WalkState =

@@ -9,13 +9,13 @@
  * turning checking off turns both off.
  */
 
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
 import type { JSX } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { useUpdateActions, useUpdateState } from '../../../hooks/useUpdate';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { Toggle } from '../../../shared/Toggle';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
 import type { UpdateResponse } from '../../../types/generated/update-response';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';

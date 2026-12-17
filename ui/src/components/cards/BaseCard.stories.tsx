@@ -1,6 +1,6 @@
+import { CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Globe, Server, Wifi } from 'lucide-react';
-import { CardRow, CardValue } from '../../shared/Card';
 import { cn, spacing } from '../../styles/theme';
 import { BaseCard, SimpleBaseCard } from './BaseCard';
 

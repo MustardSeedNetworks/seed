@@ -8,6 +8,8 @@
  * state and, when enabled, the local listener.
  */
 
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Card, CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
 import type { TFunction } from 'i18next';
 import type React from 'react';
 import { useEffect, useState } from 'react';
@@ -19,8 +21,6 @@ import { useBoundedJob } from '../../hooks/useBoundedJob';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useIperfServerSync } from '../../hooks/useIperfServerSync';
 import { LogComponents, logger } from '../../lib/logger';
-import type { ActionErrorValue } from '../../shared/ActionError';
-import { Card, CardDivider, CardRow, CardValue } from '../../shared/Card';
 import {
   reportSkippedWhenAwaited,
   useTestRunSignal,

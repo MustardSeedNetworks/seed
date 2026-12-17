@@ -1,4 +1,5 @@
-import { Tooltip } from '../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+
 /**
  * LogViewerCard - Dashboard card for system logs.
  *
@@ -15,12 +16,12 @@ import { Tooltip } from '../../shared/Tooltip';
  * ```
  */
 
+import { Card, CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
 import type { JSX } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useLogs } from '../../hooks/useLogs';
-import { Card, CardDivider, CardRow, CardValue } from '../../shared/Card';
 import { cn, icon as iconTokens, radius, spacing, status as statusColor } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
 import { AlertCircle, AlertTriangle, FileText, Maximize2 } from '../ui/Icons';

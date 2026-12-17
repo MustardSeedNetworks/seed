@@ -10,6 +10,11 @@
  * list.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { type JSX, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlowConversationDetail } from '../components/flows/FlowConversationDetail';
@@ -26,11 +31,6 @@ import {
 import { useLocale } from '../hooks/useLocale';
 import { useTableLabels } from '../hooks/useTableLabels';
 import { formatBytes } from '../lib/format';
-import { Alert } from '../shared/Alert';
-import { DataTable, type DataTableColumn } from '../shared/DataTable';
-import { EmptyState } from '../shared/EmptyState';
-import { FormField } from '../shared/FormField';
-import { Select } from '../shared/Select';
 import { DetailEmpty } from '../ui/ListDetail';
 
 /** IANA protocol numbers worth a name; anything else shows as "IP n". */

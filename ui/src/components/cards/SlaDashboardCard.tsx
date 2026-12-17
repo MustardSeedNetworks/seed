@@ -21,14 +21,14 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { Shield } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
-import type { ActionErrorValue } from '../../shared/ActionError';
-import { Card } from '../../shared/Card';
 import { cn, icon as iconTokens, radius, spacing, status as statusColor } from '../../styles/theme';
 import type { ProbeAnomaliesResponse } from '../../types/generated/probe-anomalies-response';
 import { ApiActionError } from '../ui/ApiActionError';

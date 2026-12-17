@@ -14,18 +14,18 @@
  * monitored today.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLicense } from '../../../contexts/LicenseContext';
 import { useProfileContext } from '../../../contexts/profileContext';
 import { useRole } from '../../../contexts/RoleContext';
-import { Button } from '../../../shared/Button';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { ConfirmDialog } from '../../../shared/ConfirmDialog';
-import { Input } from '../../../shared/Input';
-import { StatusPill } from '../../../shared/StatusPill';
-import { Tooltip } from '../../../shared/Tooltip';
 import { Check, Plus, Trash2, Wifi } from '../../ui/Icons';
 
 type IfaceKind = 'ethernet' | 'wifi';

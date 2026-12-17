@@ -1,14 +1,15 @@
-import { ConfirmDialog } from '../../shared/ConfirmDialog';
-import { Modal } from '../../shared/Modal';
-import { SearchInput } from '../../shared/SearchInput';
-import { Tooltip } from '../../shared/Tooltip';
+import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
+import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+
 /** Create, edit, switch and transfer saved profiles. */
 
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProfileContext } from '../../contexts/profileContext';
-import type { ActionErrorValue } from '../../shared/ActionError';
 import { cn, radius, spacing } from '../../styles/theme';
 import type { Profile, ProfileRequest } from '../../types/profile';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';

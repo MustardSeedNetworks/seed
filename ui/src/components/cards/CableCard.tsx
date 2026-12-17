@@ -1,4 +1,4 @@
-import { Tooltip } from '../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 /**
  * CableCard Component
  *
@@ -34,8 +34,13 @@ import type { CablePairResult, CablePinout } from '../../types/generated/cable-r
 
 export type { CablePairResult, CablePinout };
 
+import {
+  CardDivider,
+  CardRow,
+  type CardStatus,
+  CardValue,
+} from '@mustardseednetworks/ui-shared/Card';
 import { useTranslation } from 'react-i18next';
-import { CardDivider, CardRow, type CardStatus, CardValue } from '../../shared/Card';
 import {
   cn,
   icon as iconTokens,

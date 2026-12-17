@@ -16,12 +16,12 @@
  * ```
  */
 
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
 import { LogComponents, logger } from '../../../lib/logger';
-import { Input } from '../../../shared/Input';
 import { button, cn, layout, radius, status as statusColor } from '../../../styles/theme';
 import type { SetMTURequest } from '../../../types/generated/set-mtu';
 import type { SetMTUResponse } from '../../../types/generated/set-mtu-response';

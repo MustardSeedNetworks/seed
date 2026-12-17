@@ -11,13 +11,13 @@
  * Configuration of the target list lives in Settings -> Security.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card, type CardStatus } from '@mustardseednetworks/ui-shared/Card';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useGuestNetworkAudit } from '../../hooks/useGuestNetworkAudit';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { Card, type CardStatus } from '../../shared/Card';
 import { icon as iconTokens } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Shield } from '../ui/Icons';

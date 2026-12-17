@@ -18,9 +18,9 @@ import type { GuestAuditReport } from '../types/generated/guest-audit-report';
 
 export type { GuestAuditTarget };
 
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 
 export interface GuestAuditSettings {
   enabled: boolean;

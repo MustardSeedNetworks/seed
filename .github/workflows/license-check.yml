@@ -35,4 +35,4 @@ jobs:
     if: >-
       !(github.head_ref == 'release-please--branches--main' &&
         github.event.pull_request.head.repo.full_name == github.repository)
-    uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@930db53e51713d3ec308d2396f5a2d9675bb77b6 # v1.19.2
+    uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@12df47700b547f97a047cdb62374ecd9be3938a7 # v1.19.3

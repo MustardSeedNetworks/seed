@@ -23,10 +23,10 @@
  * consumer directly, so this had not surfaced before.
  */
 
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { ActionErrorValue } from '../../shared/ActionError';
 import { NetworkDiscoveryCard } from './NetworkDiscoveryCard';
 import type { NetworkDiscoveryData } from './networkDiscoveryCardTypes';
 

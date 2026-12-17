@@ -8,11 +8,11 @@
  * succeeds rather than patched locally.
  */
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { jobFailure } from '../lib/jobFailure';
 import { cancelJob, submitJob } from '../lib/jobsClient';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { Spec as AutotestSpec } from '../types/generated/autotest-request';
 import type { Report } from '../types/generated/autotest-response';
 import type { AutotestResultListResponse } from '../types/generated/autotest-result-list-response';

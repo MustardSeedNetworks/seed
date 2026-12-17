@@ -1,7 +1,7 @@
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ScheduleDraft } from '../../hooks/useReportSchedules';
-import type { ActionErrorValue } from '../../shared/ActionError';
 import type { ReportScheduleInfo } from '../../types/generated/report-schedule-info';
 import { ScheduledReportsCard } from './ScheduledReportsCard';
 

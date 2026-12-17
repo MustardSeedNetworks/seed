@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "./theme/msn-shared.css";
+@import "@mustardseednetworks/ui-shared/theme.css";
 @import "./theme/product-seed.css";
 
 /* Tailwind v4 CSS-first configuration */
@@ -155,6 +155,7 @@
 /* Source detection for Tailwind */
 @source "../index.html";
 @source "./**/*.{js,ts,jsx,tsx}";
+@source "../node_modules/@mustardseednetworks/ui-shared/dist";
 
 body {
   font-family: "Manrope Variable", "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;

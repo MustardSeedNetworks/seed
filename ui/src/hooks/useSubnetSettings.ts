@@ -8,12 +8,12 @@
  * SettingsDrawer.
  */
 
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api';
 import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { SaveStatus, SubnetConfig } from '../types/settings';
 
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';

@@ -1,5 +1,5 @@
+import type { DataTableLabels } from '@mustardseednetworks/ui-shared/DataTable';
 import { useTranslation } from 'react-i18next';
-import type { DataTableLabels } from '../shared/DataTable';
 
 interface TableLabelOptions<T> {
   /** Status line while loading, e.g. "Loading groups". */

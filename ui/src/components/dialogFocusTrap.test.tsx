@@ -7,12 +7,12 @@
  * one is checked here, including the two dialogs ProfileManagement opens on top
  * of itself.
  */
+
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-
-import { Modal } from '../shared/Modal';
 import { DiscoveryModal } from './cards/DiscoveryModal';
 import { LogViewerModal } from './cards/LogViewerModal';
 import { ProfileManagement } from './profiles/ProfileManagement';

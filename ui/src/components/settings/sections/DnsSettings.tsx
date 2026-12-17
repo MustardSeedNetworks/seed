@@ -27,13 +27,13 @@
  * State: Receives test settings and save status from parent, callbacks for updates
  */
 
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { Toggle } from '../../../shared/Toggle';
 import {
   cn,
   icon as iconTokens,

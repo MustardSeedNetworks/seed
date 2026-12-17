@@ -7,11 +7,11 @@
  * passes them in; the hook owns the network calls.
  */
 
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import type React from 'react';
 import { api } from '../api';
 import { normalizeTestsSettingsForSave } from '../components/settings/settingsDrawerNormalizer';
 import { useApiActionError } from '../components/ui/ApiActionError';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { ThresholdSettings } from '../types/generated/settings-response';
 import type {
   CableTestSettings as CableTestSettingsType,

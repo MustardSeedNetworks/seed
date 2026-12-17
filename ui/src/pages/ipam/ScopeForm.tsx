@@ -7,14 +7,14 @@
  * rather than shown as the server's English reason.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { type FormEvent, type JSX, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
-import { Modal } from '../../shared/Modal';
 import type { IPAMScopeRequest } from '../../types/generated/ipam-scope-request';
 
 export interface ScopeFormProps {

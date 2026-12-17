@@ -8,15 +8,15 @@
  * nouns (Do-Not-Translate per the language memo).
  */
 
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
+import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import type { TFunction } from 'i18next';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTableLabels } from '../../hooks/useTableLabels';
-import { DataTable, type DataTableColumn } from '../../shared/DataTable';
-import { EmptyState } from '../../shared/EmptyState';
-import { Modal } from '../../shared/Modal';
-import { SearchInput } from '../../shared/SearchInput';
 import { cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 import type {
   BluetoothDevice,

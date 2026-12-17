@@ -1,19 +1,19 @@
-import { Tooltip } from '../../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 
 /** Wireless interface selection, scanning and saved network configuration. */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
 import { useRole } from '../../../contexts/RoleContext';
 import { LogComponents, logger } from '../../../lib/logger';
-import type { ActionErrorValue } from '../../../shared/ActionError';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { Select } from '../../../shared/Select';
 import {
   cn,
   icon as iconTokens,

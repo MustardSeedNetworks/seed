@@ -1,6 +1,7 @@
-import { Tooltip } from '../../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { ApiActionError } from '../../ui/ApiActionError';
 import { Info } from '../../ui/Icons';
+
 /**
  * AlertDeliverySettings Component
  *
@@ -19,13 +20,13 @@ import { Info } from '../../ui/Icons';
  *     save means "leave the stored secret alone".
  */
 
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { useAlertWebhookSettings } from '../../../hooks/useAlertWebhookSettings';
 import { LogComponents, logger } from '../../../lib/logger';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
 import { Bell } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';

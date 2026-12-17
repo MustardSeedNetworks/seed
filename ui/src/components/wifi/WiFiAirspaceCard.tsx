@@ -1,7 +1,7 @@
+import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { useTranslation } from 'react-i18next';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useWifiAirspace } from '../../hooks/useWifiVisibility';
-import { Card } from '../../shared/Card';
 import { WiFiAirspaceTree } from './WiFiAirspaceTree';
 import { WiFiCaptureStatus } from './WiFiCaptureStatus';
 import { WiFiNeedsCapture } from './WiFiNeedsCapture';

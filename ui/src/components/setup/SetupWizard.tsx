@@ -19,6 +19,8 @@
 import { valibotResolver } from '@hookform/resolvers/valibot';
 import { responseToApiError } from '@mustardseednetworks/auth-ui/errors';
 import type { SetupCompleteRequest, SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { Activity, Eye, EyeOff } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
@@ -27,8 +29,6 @@ import { useTranslation } from 'react-i18next';
 import type { LoginOutcome } from '../../hooks/useAuth';
 import { LogComponents, logger } from '../../lib/logger';
 import { SetupWizardSchema, type SetupWizardValues } from '../../schemas/auth';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
 import { button, card, cn, icon as iconTokens, layout, radius, spacing } from '../../styles/theme';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { FirstRunEoxStep } from './FirstRunEoxStep';

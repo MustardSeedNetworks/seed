@@ -23,9 +23,10 @@
  *     <DetailPane eyebrow="Selected target" title="core-01" meta="…">…</DetailPane>
  *   </ListDetail>
  */
+
+import { Card } from '@mustardseednetworks/ui-shared/Card';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import type { ReactNode } from 'react';
-import { Card } from '../shared/Card';
-import { EmptyState } from '../shared/EmptyState';
 import { cn } from '../styles/theme';
 import type { RollupState } from './StatusRollup';
 

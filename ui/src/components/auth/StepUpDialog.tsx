@@ -1,5 +1,10 @@
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { isStepUpPasswordWrong } from '@mustardseednetworks/auth-ui/stepup';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { setStepUpPrompt } from '../../api';
@@ -9,11 +14,6 @@ import {
   requestStepUp,
   type StepUpMethod,
 } from '../../api/stepUp';
-import type { ActionErrorValue } from '../../shared/ActionError';
-import { Button } from '../../shared/Button';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
-import { Modal } from '../../shared/Modal';
 import { ApiActionError } from '../ui/ApiActionError';
 
 /**

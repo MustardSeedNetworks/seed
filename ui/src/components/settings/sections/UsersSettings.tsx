@@ -14,6 +14,16 @@
  * signs in through the provider and keeps its own role.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { CategoryChip } from '@mustardseednetworks/ui-shared/CategoryChip';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
+import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type { TFunction } from 'i18next';
 import type React from 'react';
 import { useEffect, useState } from 'react';
@@ -21,16 +31,6 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api/client';
 import { useLicense } from '../../../contexts/LicenseContext';
 import { useTableLabels } from '../../../hooks/useTableLabels';
-import { Button } from '../../../shared/Button';
-import { CategoryChip } from '../../../shared/CategoryChip';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { ConfirmDialog } from '../../../shared/ConfirmDialog';
-import { DataTable, type DataTableColumn } from '../../../shared/DataTable';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { Select } from '../../../shared/Select';
-import { StatusPill, type StatusTone } from '../../../shared/StatusPill';
-import { Tooltip } from '../../../shared/Tooltip';
 import type { SSOSettingsResponse } from '../../../types/generated/sso-settings-response';
 import type { UserResponse } from '../../../types/generated/user-response';
 import { Link2, Plus, Trash2, Unlink, Users } from '../../ui/Icons';

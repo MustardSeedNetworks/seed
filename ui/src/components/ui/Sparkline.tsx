@@ -1,5 +1,5 @@
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from '../../shared/Tooltip';
 /**
  * Sparkline Component
  *

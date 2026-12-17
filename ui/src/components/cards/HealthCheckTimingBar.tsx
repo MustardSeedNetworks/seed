@@ -1,5 +1,5 @@
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from '../../shared/Tooltip';
 import { cn, radius, spacing, status as statusColor, timing } from '../../styles/theme';
 import type { TestResult } from '../../types/generated/health-check-run-response';
 

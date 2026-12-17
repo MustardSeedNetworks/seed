@@ -7,9 +7,10 @@
  * `warning` is a switch the server accepted with a caveat (200 with `warning`
  * and `warningHint`); `error` is a switch it refused.
  */
+
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
 import { useTranslation } from 'react-i18next';
-import type { ActionErrorValue } from '../../shared/ActionError';
-import { Alert } from '../../shared/Alert';
 import { ApiActionError } from './ApiActionError';
 
 interface InterfaceNoticeProps {

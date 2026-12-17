@@ -11,6 +11,10 @@
  * Opening an interface shows its history above the table (InterfaceHistory).
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Network } from '../components/ui/Icons';
@@ -18,10 +22,6 @@ import { AccentLink } from '../components/ui/Typography';
 import { useInterfaceStats } from '../hooks/useInterfaceStats';
 import { useTableLabels } from '../hooks/useTableLabels';
 import { formatBitRate, formatPerSecond } from '../lib/format';
-import { Alert } from '../shared/Alert';
-import { DataTable, type DataTableColumn } from '../shared/DataTable';
-import { EmptyState } from '../shared/EmptyState';
-import { StatusPill, type StatusTone } from '../shared/StatusPill';
 import type { InterfaceStatsResponse } from '../types/generated/interface-stats-list-response';
 import { InterfaceHistory } from './interfaces/InterfaceHistory';
 

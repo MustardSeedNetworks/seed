@@ -21,10 +21,10 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 
 /** Log severity levels */
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';

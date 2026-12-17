@@ -9,16 +9,16 @@
  * such threshold, since a fully assigned static network is not a fault.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus } from '../components/ui/Icons';
 import { useRole } from '../contexts/RoleContext';
 import { useIpam } from '../hooks/useIpam';
-import { Alert } from '../shared/Alert';
-import { Button } from '../shared/Button';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
-import { EmptyState } from '../shared/EmptyState';
-import { StatusPill } from '../shared/StatusPill';
 import type { IPAMScope, IPAMSubnet } from '../types/generated/ipam-subnets-response';
 import {
   DetailEmpty,

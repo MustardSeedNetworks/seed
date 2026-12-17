@@ -8,10 +8,10 @@
  * modal whose width is the viewport's minus the modal's own padding.
  */
 
+import { CategoryChip } from '@mustardseednetworks/ui-shared/CategoryChip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CategoryChip } from '../../shared/CategoryChip';
-import { Tooltip } from '../../shared/Tooltip';
 import { cn, radius, severity as severityTheme } from '../../styles/theme';
 import type {
   DiscoveredDevice,

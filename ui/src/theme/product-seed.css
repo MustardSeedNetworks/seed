@@ -24,7 +24,7 @@
 	 * toward it, so the bare hue measures under 4.5:1 as 12px text on a /20
 	 * wash over the sunken surface. The brand value is the same hue, darkened
 	 * by the smallest step to 4.6:1 there; pillText.test.ts measures every
-	 * surface up to /20. The status four live in msn-shared.css. */
+	 * surface up to /20. The status four live in the ui-shared theme. */
   --color-brand-primary-strong: #24602d;
 
   /* Seed's five module accents. Same role change as Stem's six: badges and
@@ -81,7 +81,7 @@
   --gauge-amber: #d97706;
 
   /* Disabled controls (owner 2026-10-14, #1944): a fill, an edge and
-   * text-disabled (msn-shared.css), never a dimmed layer. WCAG 1.4.3 and
+   * text-disabled (ui-shared theme), never a dimmed layer. WCAG 1.4.3 and
    * 1.4.11 exempt inactive controls; the fill stays a step off the page so
    * text-disabled keeps 2.7:1 on it, and the edge is lighter than
    * surface-border so a disabled field does not read as an active one. */

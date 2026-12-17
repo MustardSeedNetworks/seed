@@ -1,5 +1,6 @@
-import { Tooltip } from '../../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { Info } from '../../ui/Icons';
+
 /**
  * Performance testing configuration: which tests run automatically, and the
  * speedtest.net server to use. The iperf3 (LAN speed) half lives in
@@ -11,13 +12,13 @@ import { Info } from '../../ui/Icons';
  * fieldset would reach into the iperf child and disable its "find hosts" read.
  */
 
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { Toggle } from '../../../shared/Toggle';
 import { cn, icon as iconTokens, layout, spacing } from '../../../styles/theme';
 import type { IperfSuggestion } from '../../../types/generated/iperf-suggestion';
 import type {

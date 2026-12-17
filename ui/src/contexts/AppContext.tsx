@@ -9,12 +9,13 @@
  *
  * App.tsx still owns the hooks and fetchers; pages only read.
  */
+
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { createContext, useContext } from 'react';
 import type { NetworkDiscoveryData } from '../components/cards/NetworkDiscoveryCard';
 import type { TraceHopMessage } from '../components/cards/PathDiscoveryCard';
 import type { CardState } from '../hooks/useCardState';
 import type { PathMonitorUpdate } from '../hooks/usePathMonitor';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { WiFiChannelGraphResponse } from '../types/generated/wifi-channel-graph-response';
 import type { CardSettings, DisplayOptions } from '../types/settings';
 

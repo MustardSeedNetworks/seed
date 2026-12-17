@@ -1,7 +1,7 @@
+import type { CardStatus } from '@mustardseednetworks/ui-shared/Card';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import i18n from '../i18n';
-import type { CardStatus } from '../shared/Card';
 import { useCardStatusLabel } from './useCardStatusLabel';
 
 const statuses: CardStatus[] = ['success', 'warning', 'error', 'info', 'loading', 'unknown'];

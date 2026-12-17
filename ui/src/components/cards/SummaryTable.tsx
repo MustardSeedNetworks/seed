@@ -4,10 +4,9 @@
  * when there are no rows.
  */
 
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import type { JSX } from 'react';
-
 import { useTableLabels } from '../../hooks/useTableLabels';
-import { DataTable, type DataTableColumn } from '../../shared/DataTable';
 
 export interface SummaryColumn {
   label: string;

@@ -6,9 +6,9 @@
  * can copy the request ID the service log holds the cause under.
  */
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import { ActionError, type ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { type UseActionError, useActionError } from '@mustardseednetworks/ui-shared/useActionError';
 import { useTranslation } from 'react-i18next';
-import { ActionError, type ActionErrorValue } from '../../shared/ActionError';
-import { type UseActionError, useActionError } from '../../shared/useActionError';
 
 interface ApiActionErrorProps {
   error: ActionErrorValue | null;

@@ -7,10 +7,10 @@
  * it waits on `approve` (see useInterfaceApproval).
  */
 
+import type { RailProductSlotProps } from '@mustardseednetworks/ui-shared/RailProductSlot';
 import { EthernetPort, Wifi } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useProfileContext } from '../../contexts/profileContext';
-import type { RailProductSlotProps } from '../../shared/RailProductSlot';
 import type { InterfaceInfo } from '../../types/generated/categorized-interfaces-response';
 
 export interface InterfaceSlotArgs {

@@ -4,17 +4,17 @@
  */
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
+import { Textarea } from '@mustardseednetworks/ui-shared/Textarea';
 import type React from 'react';
 import { type SubmitHandler, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { ProfileEditorSchema } from '../../schemas/auth';
-import type { ActionErrorValue } from '../../shared/ActionError';
-import { Button } from '../../shared/Button';
-import { Checkbox } from '../../shared/Checkbox';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
-import { Modal } from '../../shared/Modal';
-import { Textarea } from '../../shared/Textarea';
 import type { Profile, ProfileRequest } from '../../types/profile';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 

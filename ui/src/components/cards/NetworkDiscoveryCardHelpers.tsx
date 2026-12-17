@@ -1,4 +1,4 @@
-import { Tooltip } from '../../shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 /**
  * Pre-render helpers shared between NetworkDiscoveryCard and its summary.
  *

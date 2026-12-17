@@ -1,6 +1,6 @@
+import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Toggle } from '../../../../shared/Toggle';
 import type { NetworkDiscoverySettings } from '../../../../types/settings';
 
 interface DiscoveryTogglesProps {

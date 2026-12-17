@@ -1,7 +1,8 @@
-import { Button } from '../../shared/Button';
-import { Tooltip } from '../../shared/Tooltip';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Info } from '../ui/Icons';
+
 /**
  * InsecurePortScanCard — the on-demand insecure-port audit (#347).
  *
@@ -19,16 +20,15 @@ import { Info } from '../ui/Icons';
  * a viewer's scan could only 403.
  */
 
+import { Card } from '@mustardseednetworks/ui-shared/Card';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type { JSX } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
 import { useRole } from '../../contexts/RoleContext';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useInsecurePortScan } from '../../hooks/useInsecurePortScan';
-import { Card } from '../../shared/Card';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
 import { cn, radius, spacing, status as statusColor } from '../../styles/theme';
 import type { ServiceInfo } from '../../types/generated/port-scan-response';
 import { AlertTriangle, CheckCircle, ShieldAlert } from '../ui/Icons';

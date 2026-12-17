@@ -5,10 +5,10 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionResult } from '@mustardseednetworks/ui-shared/useActionError';
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
 import { getQueryClient } from '../lib/queryClient';
-import type { ActionResult } from '../shared/useActionError';
 import {
   profileKeys,
   useActiveProfileQuery,

@@ -1,11 +1,12 @@
 /** The catch-all route: an unknown address says so instead of landing on Link. */
+
+import { documentTitle } from '@mustardseednetworks/ui-shared/documentTitle';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { PageHeader } from '@mustardseednetworks/ui-shared/PageHeader';
 import { SearchX } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'wouter';
-import { documentTitle } from '../shared/documentTitle';
-import { EmptyState } from '../shared/EmptyState';
-import { PageHeader } from '../shared/PageHeader';
 import { renderBreadcrumbLink } from '../ui/renderBreadcrumbLink';
 
 export function NotFoundPage() {

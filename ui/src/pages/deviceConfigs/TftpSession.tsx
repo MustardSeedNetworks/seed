@@ -8,17 +8,17 @@
  * being sent to a 403.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card } from '@mustardseednetworks/ui-shared/Card';
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { type FormEvent, type JSX, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
 import { useProfileInterfaces } from '../../contexts/useProfileInterfaces';
 import { useTftpSession } from '../../hooks/useTftpSession';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { Card } from '../../shared/Card';
-import { Checkbox } from '../../shared/Checkbox';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
 import type { TftpSessionRunning, TftpStartRequest } from '../../types/tftp';
 import { DetailFacts } from '../../ui/ListDetail';
 

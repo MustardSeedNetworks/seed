@@ -10,19 +10,18 @@
  * exists in every locale.
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Card, type CardStatus } from '@mustardseednetworks/ui-shared/Card';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import type { TFunction } from 'i18next';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
 import { useBonjourBrowse } from '../../hooks/useBonjourBrowse';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useTableLabels } from '../../hooks/useTableLabels';
-import { Alert } from '../../shared/Alert';
-import { Button } from '../../shared/Button';
-import { Card, type CardStatus } from '../../shared/Card';
-import { DataTable, type DataTableColumn } from '../../shared/DataTable';
-import { EmptyState } from '../../shared/EmptyState';
-import { SearchInput } from '../../shared/SearchInput';
 import type {
   ServiceInstance as BonjourService,
   BrowseResult,

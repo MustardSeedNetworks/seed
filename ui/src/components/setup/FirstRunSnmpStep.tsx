@@ -13,14 +13,14 @@
  * the product because one optional secret is unavailable.
  */
 
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { KeyRound } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { LogComponents, logger } from '../../lib/logger';
-import { FormField } from '../../shared/FormField';
-import { Input } from '../../shared/Input';
 import { button, card, cn, layout, spacing } from '../../styles/theme';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 

@@ -10,6 +10,13 @@
  * reflects whoever clicked the button.
  */
 
+import { Alert as InlineAlert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { CategoryChip } from '@mustardseednetworks/ui-shared/CategoryChip';
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
 import type { TFunction } from 'i18next';
 import { Check, CheckCircle2 } from 'lucide-react';
 import { type JSX, useState } from 'react';
@@ -17,13 +24,6 @@ import { useTranslation } from 'react-i18next';
 import { useRole } from '../contexts/RoleContext';
 import { useAlerts } from '../hooks/useAlerts';
 import { useTableLabels } from '../hooks/useTableLabels';
-import { Alert as InlineAlert } from '../shared/Alert';
-import { Button } from '../shared/Button';
-import { CategoryChip } from '../shared/CategoryChip';
-import { Checkbox } from '../shared/Checkbox';
-import { DataTable, type DataTableColumn } from '../shared/DataTable';
-import { EmptyState } from '../shared/EmptyState';
-import { StatusPill, type StatusTone } from '../shared/StatusPill';
 import type { Alert, AlertDelivery } from '../types/generated/alert-list-response';
 import {
   DetailEmpty,

@@ -15,6 +15,7 @@
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { COMMON_PORTS } from '../components/cards/NetworkDiscoveryCardHelpers';
@@ -27,7 +28,6 @@ import type {
 } from '../components/cards/networkDiscoveryCardTypes';
 import { submitJob } from '../lib/jobsClient';
 import { LogComponents, logger } from '../lib/logger';
-import type { ActionErrorValue } from '../shared/ActionError';
 import type { DiscoveryOptionsResponse } from '../types/generated/discovery-options-response';
 import type { PortScanRequest } from '../types/generated/port-scan-request';
 import type { PortScanResponse, ServiceInfo } from '../types/generated/port-scan-response';

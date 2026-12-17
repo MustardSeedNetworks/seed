@@ -4,14 +4,15 @@
  * it sits with the device's identity rather than under Tests. It used to be
  * the rail footer's account menu, then a Settings tab of its own.
  */
+
+import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
 import { Users } from 'lucide-react';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProfileContext } from '../../../contexts/profileContext';
-import type { ActionErrorValue } from '../../../shared/ActionError';
-import { Button } from '../../../shared/Button';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { RadioGroup } from '../../../shared/RadioGroup';
 import { icon as iconTokens, layout } from '../../../styles/theme';
 import { ApiActionError } from '../../ui/ApiActionError';
 

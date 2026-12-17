@@ -26,11 +26,11 @@ import type { LinkHistoryEvent, LinkResponse } from '../../types/generated/link-
 
 export type { LinkHistoryEvent };
 
+import { CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
+import { Skeleton } from '@mustardseednetworks/ui-shared/Skeleton';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardStatus } from '../../hooks/useCardStatusLabel';
-import { CardDivider, CardRow, CardValue } from '../../shared/Card';
-import { Skeleton } from '../../shared/Skeleton';
 import { cn, icon as iconTokens, layout, radius, spacing } from '../../styles/theme';
 import { Cable } from '../ui/Icons';
 import { BaseCard } from './BaseCard';

@@ -11,6 +11,8 @@
  * AppShell level alongside the existing test/state plumbing.
  */
 
+import { RailFooter, type RailFooterProps } from '@mustardseednetworks/ui-shared/RailFooter';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type { LucideIcon } from 'lucide-react';
 import { createElement, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,8 +21,6 @@ import msnLogo from '../assets/msn-logo.svg';
 import { SeedLogo } from '../components/app/SeedLogo';
 import { iconSizes } from '../constants/sizes';
 import { accessibleNameIncluding } from '../lib/accessibleName';
-import { RailFooter, type RailFooterProps } from '../shared/RailFooter';
-import { Tooltip } from '../shared/Tooltip';
 import { prefetchRoute } from '../utils/prefetch';
 import { safeGetItem, safeSetItem } from '../utils/storage';
 import { MobileTopBar } from './MobileTopBar';

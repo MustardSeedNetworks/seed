@@ -1,7 +1,7 @@
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import { FormField } from '../../../../shared/FormField';
-import { Input } from '../../../../shared/Input';
 import { cn, layout, spacing } from '../../../../styles/theme';
 import type { SaveStatus, SnmpSettings } from '../../../../types/settings';
 import { AutoSaveIndicator } from '../AutoSaveIndicator';

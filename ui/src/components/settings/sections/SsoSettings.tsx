@@ -13,17 +13,17 @@
  * and a provider sent without one keeps the stored secret.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
+import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api/client';
 import { useLicense } from '../../../contexts/LicenseContext';
-import { Button } from '../../../shared/Button';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { Select } from '../../../shared/Select';
-import { Toggle } from '../../../shared/Toggle';
 import type { SSOSettingsRequest } from '../../../types/generated/sso-settings-request';
 import type {
   SSOProviderSettings,

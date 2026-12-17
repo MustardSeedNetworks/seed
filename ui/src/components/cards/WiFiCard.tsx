@@ -1,7 +1,7 @@
+import { CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
 import { useTranslation } from 'react-i18next';
 import { useSettings } from '../../contexts/useSettings';
 import type { CardStatus } from '../../hooks/useCardStatusLabel';
-import { CardDivider, CardRow, CardValue } from '../../shared/Card';
 import { cn, icon as iconTokens, layout, spacing } from '../../styles/theme';
 import { Wifi } from '../ui/Icons';
 import { SimpleBaseCard } from './BaseCard';

@@ -1,11 +1,11 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { restartSeed } from '../../../api/restart';
 import { useRole } from '../../../contexts/RoleContext';
-import { Button } from '../../../shared/Button';
-import { CollapsibleSection } from '../../../shared/CollapsibleSection';
-import { Modal } from '../../../shared/Modal';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 
 /**

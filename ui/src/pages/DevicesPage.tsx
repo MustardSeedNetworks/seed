@@ -7,11 +7,11 @@
  * a reload.
  */
 
+import { SettingsTabs } from '@mustardseednetworks/ui-shared/SettingsTabs';
 import { Boxes, Target } from 'lucide-react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'wouter';
-import { SettingsTabs } from '../shared/SettingsTabs';
 import { DeviceGroupsPage } from './DeviceGroupsPage';
 import { PollingTargetsPage } from './PollingTargetsPage';
 

@@ -5,12 +5,12 @@
  * own save action and status.
  */
 
+import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeedDraft } from '../../../hooks/useLifecycleFeed';
-import { FormField } from '../../../shared/FormField';
-import { Input } from '../../../shared/Input';
-import { RadioGroup } from '../../../shared/RadioGroup';
 import type { LifecycleFeedResponse } from '../../../types/generated/lifecycle-feed-response';
 
 interface EoxFeedFieldsProps {

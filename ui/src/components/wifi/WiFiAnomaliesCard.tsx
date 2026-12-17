@@ -1,7 +1,7 @@
+import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useWifiAnomalies } from '../../hooks/useWifiVisibility';
-import { Card } from '../../shared/Card';
 import type { WiFiAnomaliesResponse } from '../../types/generated/wifi-anomalies-response';
 import { WiFiAnomalyStream } from './WiFiAnomalyStream';
 import { WiFiNeedsCapture } from './WiFiNeedsCapture';

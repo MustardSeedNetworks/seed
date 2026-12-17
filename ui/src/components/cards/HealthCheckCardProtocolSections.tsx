@@ -7,12 +7,12 @@
  * ping/TCP/UDP/HTTP sections inline.
  */
 
+import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { StatusIndicator } from '@mustardseednetworks/ui-shared/StatusPill';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type { TFunction } from 'i18next';
 import type { JSX } from 'react';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
-import { CollapsibleSection } from '../../shared/CollapsibleSection';
-import { StatusIndicator } from '../../shared/StatusPill';
-import { Tooltip } from '../../shared/Tooltip';
 import { cn, layout, radius, spacing, status as statusColor } from '../../styles/theme';
 import type { HealthCheckRunResponse } from '../../types/generated/health-check-run-response';
 import { failuresFirst } from './healthCheckResultOrder';

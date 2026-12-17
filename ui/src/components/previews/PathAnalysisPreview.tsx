@@ -9,9 +9,9 @@
  * `requireFeature` answers with 402 on this tier.
  */
 
+import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { useTranslation } from 'react-i18next';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
-import { Card } from '../../shared/Card';
 import type { PathResponse } from '../../types';
 import { PathTimeline } from '../cards/PathDiscoveryTimeline';
 

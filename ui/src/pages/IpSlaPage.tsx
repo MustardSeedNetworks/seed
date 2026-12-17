@@ -8,6 +8,11 @@
  * runs that completed (and packet loss).
  */
 
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { Skeleton } from '@mustardseednetworks/ui-shared/Skeleton';
+import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Timer } from '../components/ui/Icons';
@@ -20,11 +25,6 @@ import {
 import { useIpSla, useIpSlaHistory } from '../hooks/useIpSla';
 import { useLocale } from '../hooks/useLocale';
 import { useTableLabels } from '../hooks/useTableLabels';
-import { Alert } from '../shared/Alert';
-import { DataTable, type DataTableColumn } from '../shared/DataTable';
-import { EmptyState } from '../shared/EmptyState';
-import { Skeleton } from '../shared/Skeleton';
-import { StatusPill, type StatusTone } from '../shared/StatusPill';
 import type { IPSLARunResponse } from '../types/generated/ip-sla-history-response';
 import type { IPSLAOperationResponse } from '../types/generated/ip-sla-operations-response';
 import { DetailEmpty, DetailFacts, DetailPane } from '../ui/ListDetail';
