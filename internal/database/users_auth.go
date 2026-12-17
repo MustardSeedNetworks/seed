@@ -139,7 +139,9 @@ func (db *DB) GetClientID(ctx context.Context, username string) (string, error) 
 	return clientID, nil
 }
 
-// GetTokenVersion returns the current token version for a user.
+// GetTokenVersion returns the current token version for a user: the session
+// epoch. A deactivated user has none (users.ErrUserInactive), so no session of
+// theirs starts, refreshes or validates.
 func (db *DB) GetTokenVersion(ctx context.Context, username string) (int, error) {
 	db.mu.RLock()
 	defer db.mu.RUnlock()
@@ -148,16 +150,19 @@ func (db *DB) GetTokenVersion(ctx context.Context, username string) (int, error)
 		return 0, errors.New("database is closed")
 	}
 
-	var version int
+	var version, active int
 	err := db.readConn.QueryRowContext(ctx, `
-		SELECT token_version FROM users WHERE username = ?
-	`, username).Scan(&version)
+		SELECT token_version, is_active FROM users WHERE username = ?
+	`, username).Scan(&version, &active)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, users.ErrUserNotFound
 	}
 	if err != nil {
 		return 0, fmt.Errorf("failed to get token version: %w", err)
+	}
+	if active == 0 {
+		return 0, users.ErrUserInactive
 	}
 
 	return version, nil

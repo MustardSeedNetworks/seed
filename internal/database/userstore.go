@@ -5,6 +5,8 @@ package database
 import (
 	"context"
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
 
 // User authentication security defaults.
@@ -34,11 +36,15 @@ func NewUserStoreAdapter(db *DB) *UserStoreAdapter {
 	}
 }
 
-// GetPasswordHash returns the password hash for a user.
+// GetPasswordHash returns the password hash of an active user; a deactivated
+// one has none to check (users.ErrUserInactive).
 func (a *UserStoreAdapter) GetPasswordHash(ctx context.Context, username string) (string, error) {
 	user, err := a.db.GetUser(ctx, username)
 	if err != nil {
 		return "", err
+	}
+	if !user.IsActive {
+		return "", users.ErrUserInactive
 	}
 	return user.PasswordHash, nil
 }

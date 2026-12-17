@@ -103,8 +103,10 @@ func (s *Server) initDatabaseServices(cfg *config.Config) {
 			"users", retired, "event", "auth.password.legacy_default_retired")
 	}
 
-	// Migrate admin user from config to database if needed
-	// This ensures backward compatibility during the transition
+	// The config holds a second copy of the bootstrap admin's hash (setup
+	// writes both, and setup without a user store writes only the config).
+	// Recreate the admin row when the database is new or was lost, so a
+	// claimed install never ends up with no account to sign in to.
 	if cfg.Auth.DefaultPasswordHash != "" &&
 		cfg.Auth.DefaultPasswordHash != auth.SetupModePlaceholder {
 		if err := userStore.MigrateUserFromConfig(
