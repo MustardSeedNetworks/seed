@@ -121,12 +121,12 @@ func TestNetworkFromBSS(t *testing.T) {
 			},
 		},
 		{
-			name: "no signal reported reads as zero",
+			name: "no signal reported ranks weakest",
 			bss:  nl80211.BSS{BSSID: testBSSID(), FreqMHz: 2437, IEs: hidden},
 			check: func(t *testing.T, got *ScannedNetwork) {
 				t.Helper()
-				if got.Signal != 0 {
-					t.Errorf("Signal = %d, want 0", got.Signal)
+				if got.Signal != -100 {
+					t.Errorf("Signal = %d, want -100", got.Signal)
 				}
 			},
 		},

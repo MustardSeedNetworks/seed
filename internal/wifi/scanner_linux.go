@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -58,7 +59,8 @@ func scanPlatform(iface string, _ Helper) ([]*ScannedNetwork, error) {
 	cancelScan()
 	switch {
 	case scanErr == nil:
-	case errors.Is(scanErr, os.ErrPermission), errors.Is(scanErr, context.DeadlineExceeded):
+	case errors.Is(scanErr, os.ErrPermission),
+		errors.Is(scanErr, context.DeadlineExceeded), errors.Is(scanErr, os.ErrDeadlineExceeded):
 		logging.GetLogger().Debug("wifi scan not triggered; reading the last results",
 			"interface", iface, "error", scanErr)
 	default:
@@ -107,7 +109,11 @@ func surveyInfo(ifi nl80211.Interface) ([]*wifi.SurveyInfo, error) {
 		return nil, err
 	}
 	defer client.Close()
-	return client.SurveyInfo(&wifi.Interface{Index: int(ifi.Index), Name: ifi.Name})
+	survey := &wifi.Interface{Index: int(ifi.Index), Name: ifi.Name}
+	if netIfi, lookupErr := net.InterfaceByName(ifi.Name); lookupErr == nil {
+		survey.HardwareAddr = netIfi.HardwareAddr
+	}
+	return client.SurveyInfo(survey)
 }
 
 // networkFromBSS reads one kernel scan entry. The probe response's elements
@@ -126,7 +132,8 @@ func networkFromBSS(b nl80211.BSS, seen time.Time) *ScannedNetwork {
 		_, channel = dot11.BandAndChannel(b.FreqMHz)
 	}
 
-	var signal int
+	// A BSS with no signal attribute ranks weakest, not strongest.
+	signal := signalDbmMinimum
 	switch {
 	case b.HasSignalMBm:
 		signal = int(b.SignalMBm) / mBmPerDBm

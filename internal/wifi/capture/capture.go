@@ -1,7 +1,7 @@
 // Package wificapture is the monitor-mode 802.11 capture producer for the Wi-Fi
 // visibility feature. It opens a live-capture handle on a monitor-capable
 // interface (via the CGO-confined internal/capture port), reads radiotap frames,
-// decodes them with internal/wifi/dot11, and feeds the decoded frames to a sink
+// decodes them with foundation pkg/dot11, and feeds the decoded frames to a sink
 // (the internal/wifi/visibility service).
 //
 // The package is CGO-free: the libpcap binding is injected as a capture.Opener

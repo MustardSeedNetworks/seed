@@ -77,7 +77,7 @@ func (s *fakeSink) ClearSource()       { s.mu.Lock(); s.cleared = true; s.source
 func (s *fakeSink) frameCount() int { s.mu.Lock(); defer s.mu.Unlock(); return len(s.frames) }
 
 // beaconBytes builds radiotap + an 802.11 beacon advertising ssid (mirrors the
-// frame format the dot11 decoder is tested against).
+// frame format foundation pkg/dot11 decodes).
 func beaconBytes(ssid string) []byte {
 	bssid := net.HardwareAddr{0x00, 0x11, 0x22, 0x33, 0x44, 0x55}
 	frame := []byte{0x80, 0x00, 0x00, 0x00} // FC mgmt/beacon + duration
