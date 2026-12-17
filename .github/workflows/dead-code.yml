@@ -55,7 +55,7 @@ jobs:
           cache: true
 
       - name: Install libpcap-dev
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@76eb579ee0cbdef0a2aef9d9df1ae9ca38cad6bd # v1.14.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@685d595a9e28c1e746e5725d1ff4f23f0b782ca6 # v1.16.3
         timeout-minutes: 10
         # The hand-rolled wrapper this replaces ran `timeout ... sudo apt-get`,
         # which cannot reap the root-owned apt-get it starts: an unprivileged
@@ -77,7 +77,7 @@ jobs:
       # identifiers inside a package being compiled, and a package nobody
       # imports still looks used from within its own tests.
       - name: Check package reachability
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@dc3b40c7d252be5a3b02479b9c4629c6fa9774fc # .github#371, untagged
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@685d595a9e28c1e746e5725d1ff4f23f0b782ca6 # v1.16.3
         with:
           checks: package-reachability
 
