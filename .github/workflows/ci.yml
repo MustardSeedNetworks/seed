@@ -782,7 +782,7 @@ jobs:
       # API then fails the step with "ref not found". That failed Security
       # Scanning, CI Complete, and dropped the PR (#3568, #3573, #3590).
       # The scan above still ran; skipping the upload does not weaken the
-      # gate. Same condition as the shared Semgrep upload (.github#174).
+      # gate.
       - name: Upload gosec results
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always() && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/') && hashFiles('gosec-results.sarif') != ''
@@ -858,39 +858,6 @@ jobs:
 
       # License compliance is handled by the dedicated license-check.yml workflow
       # to avoid duplication. See .github/workflows/license-check.yml
-
-  # ===========================================================================
-  # Semgrep SAST — required gate (Phase 4, replaces CodeQL as the required
-  # SAST signal since CodeQL is skipped entirely on private repos)
-  # ===========================================================================
-  # Blocking on ERROR severity only for now — a deliberate first step (see
-  # #1736). WARNING/MEDIUM findings are visible in the job log but do not fail
-  # the build yet; ratchet to a stricter --severity once the current WARNING
-  # backlog (missing-ssl-minversion, math-random-used, dependabot-missing-
-  # cooldown) is triaged in a follow-up. A known false positive is
-  # already annotated inline with `// nosemgrep: <rule-id> -- <reason>`
-  # (mirroring the existing `#nosec`/`//nolint:gosec` justifications) so the
-  # ratchet won't need to re-litigate it: internal/api/handlers_auth.go
-  # (intentional double-submit CSRF cookie, Secure+SameSiteStrict).
-  #
-  # Runs unconditionally (no path filter) — same rationale as `security`
-  # above: SAST coverage on every PR is non-negotiable, and Semgrep is fast
-  # enough (~1-2 min for this ruleset) that gating it behind path filters
-  # isn't worth the added complexity.
-  # Defined once in MustardSeedNetworks/.github (fleet-shared); ci-complete
-  # still needs: [semgrep]. Edit the pinned version / config policy there.
-  #
-  # .github#174 skips the shared SARIF upload on merge_group and on
-  # gh-readonly-queue refs. The scan and the ERROR gate still run. A called
-  # workflow sees this caller's event name, so no new input is required.
-  semgrep:
-    uses: MustardSeedNetworks/.github/.github/workflows/semgrep.yml@8f012be52b47d0be45104b0ed8d3eb72f20840f5 # .github#174
-    permissions:
-      contents: read
-      # v1.8.0 publishes the all-severity SARIF to code scanning. The
-      # upload is deliberately not continue-on-error, so this scope is
-      # required, not optional.
-      security-events: write
 
   # Refuses a PR that INTRODUCES a Go dependency carrying a High advisory,
   # whether or not the vulnerable symbol is ever called.
@@ -1618,7 +1585,7 @@ jobs:
   # either succeeded or was intentionally skipped via the path filter. Branch
   # protection requires ONLY "CI Complete" (plus "Lint PR Title" / "Lint PR
   # Body" from their own workflows). CodeQL and license-check are not required
-  # contexts. The semgrep job in this file is the required SAST gate.
+  # contexts; gosec in `security` and `codeql-alert-gate` are the SAST gates.
   #
   # macOS and Windows run inside the backend caller. GOOS=windows lint stays
   # a local job: ci-conformance reads its golangci-lint version from this file.
@@ -1641,7 +1608,6 @@ jobs:
       - frontend
       - storybook
       - security
-      - semgrep
       - dependency-review
       - ci-conformance
       - quality

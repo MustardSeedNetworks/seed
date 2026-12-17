@@ -47,7 +47,6 @@ sooner and the full suite still runs once, on the exact commit that lands.
 | `frontend`      | React/TS checks          | Shared `ci-frontend`: tsc typecheck, Biome, design-token gate, Vitest, lockfile integrity                                                                |
 | `storybook`     | Component tests          | Shared `ci-storybook`: interactions and axe accessibility                                                                                                |
 | `security`      | Security scans           | govulncheck (hard gate), gosec via golangci-lint (blocking gate; G103/G204/G304/G702 are SARIF-only via the standalone step), npm audit, gitleaks, Trivy |
-| `semgrep`       | SAST                     | Semgrep rules                                                                                                                                            |
 | `quality`       | Code quality gates       | banned vocabulary, file size ratchet, output escaping, sensitive files                                                                                   |
 | `bridge-format` | Darwin bridge format     | clang-format on the cgo bridge headers (seed has no C)                                                                                                   |
 | `workflow-lint` | Workflow static analysis | actionlint; zizmor (blocks on High)                                                                                                                      |
@@ -80,7 +79,7 @@ them: `build-ui` (the production bundle and the first-load budget),
 `lint-windows` (the conformance check reads its golangci-lint pin from this
 file), `bench`,
 `security`, `quality`, `release-notes`, `bridge-format`, `workflow-lint`,
-`i18n`, `docs`, `build`, `iperf3`, and `phone-width`. `semgrep`,
+`i18n`, `docs`, `build`, `iperf3`, and `phone-width`.
 `dependency-review`, `ci-conformance`, and `codeql-alert-gate` were already
 calls into `MustardSeedNetworks/.github`. `ci-complete` stays local so branch
 protection and `release.yml` keep matching the check name `CI Complete`.
@@ -168,6 +167,24 @@ the linked issue.
 The npm version is declared in the composite and as the shared workflows'
 `npm-version` default. `packageManager` in `package.json` is what `engines`
 checks it against.
+
+## Releases
+
+release-please opens the release PR and arms it at most once a day: only
+when the latest release is at least 20 hours old. Until then the PR keeps
+accumulating merged changes.
+
+To ship a security fix sooner, merge the release PR by hand once its checks
+are green:
+
+```bash
+pr=$(gh pr list --head release-please--branches--main \
+  --json number --jq '.[0].number')
+gh pr merge --auto "$pr"
+```
+
+To hold a release, label the release PR `release: hold`; the daily arm step
+then leaves it alone.
 
 ## CI Must Pass Before Merge
 
