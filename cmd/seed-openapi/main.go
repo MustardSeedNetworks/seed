@@ -11,7 +11,7 @@
 // schemas are the DTOs of internal/api/apischema, the same registry
 // cmd/seed-schema writes docs/schemas/api from, published as components. Prose,
 // and which schema each operation carries, come from the source file. The
-// document itself is rendered by foundation's shared emitter; this command
+// document itself is rendered by roots' shared emitter; this command
 // supplies only what is seed's: the registry, the schemas, the source, the
 // error envelope and the header.
 package main
@@ -30,8 +30,8 @@ import (
 	"github.com/invopop/jsonschema"
 	"gopkg.in/yaml.v3"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route/openapi"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route/openapi"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/api/apischema"

@@ -1,4 +1,4 @@
-// Package airspace aggregates decoded 802.11 frames (foundation pkg/dot11) into
+// Package airspace aggregates decoded 802.11 frames (roots pkg/dot11) into
 // a live, cross-referenced SSID → AP → BSSID → client model — the Wi-Fi
 // analogue of the wired discovery device tree (ADR-0012). It is pure data and
 // pure aggregation: CGO-free, no I/O, no hidden clock (callers pass the
@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+	"github.com/MustardSeedNetworks/roots/pkg/dot11"
 
 	"github.com/MustardSeedNetworks/seed/internal/wifi/protection"
 )

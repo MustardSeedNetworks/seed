@@ -161,7 +161,7 @@ async function postAuth(
 }
 
 /**
- * The AuthFailure reason foundation's auth-ui names for a server code. Anything
+ * The AuthFailure reason roots' auth-ui names for a server code. Anything
  * the server could not answer (unavailable, internal, unreachable, network)
  * is "unavailable": the credentials were never judged.
  */

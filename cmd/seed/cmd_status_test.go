@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/instance"
+	"github.com/MustardSeedNetworks/roots/pkg/instance"
 )
 
 func TestStatusExitCodes(t *testing.T) {

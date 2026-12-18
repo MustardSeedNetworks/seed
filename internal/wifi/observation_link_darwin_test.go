@@ -5,7 +5,7 @@ package wifi_test
 import (
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/corewlan"
+	"github.com/MustardSeedNetworks/roots/pkg/corewlan"
 
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/wifihelper"

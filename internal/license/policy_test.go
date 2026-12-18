@@ -15,7 +15,7 @@ import (
 // (product name "seed", codes 4001/4002, tier feature sets) the way stem/niac
 // pin theirs. If the production key rotates, regenerate these vectors and the
 // embedded key together. Generic crypto properties (forgery, tampering,
-// wrong-product, expiry, bad input) are covered in foundation's pkg/license
+// wrong-product, expiry, bad input) are covered in roots' pkg/license
 // tests; this file only exercises Seed's product-specific wiring.
 const (
 	prodSeedStarterVector = "MSN1.eyJjb2RlIjoiNDAwMSIsImlhdCI6MTc4MDg3NjgwMCwibWF4RGV2aWNlcyI6MywicHJvZHVjdCI6InNlZWQiLCJzZXJpYWwiOiIxMjM0NTY3IiwidGllciI6MSwidiI6MX0.KEv70KrphG0Y7ATG_OPJhf4I0YJNcF7KNAVY4GPSj_Mdvxkhi4aEi6_h4Ux2EV-vkiA3lV0l_Bo7yTN9zI29CA"

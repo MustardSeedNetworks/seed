@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+	"github.com/MustardSeedNetworks/roots/pkg/dot11"
 
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	wifianomaly "github.com/MustardSeedNetworks/seed/internal/wifi/anomaly"

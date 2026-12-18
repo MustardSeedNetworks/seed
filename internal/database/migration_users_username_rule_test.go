@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMigration00046AdmitsFoundationUsernames(t *testing.T) {
+func TestMigration00046AdmitsRootsUsernames(t *testing.T) {
 	t.Parallel()
 
 	db := migrateTo(t, 45)

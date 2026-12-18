@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
-	"github.com/MustardSeedNetworks/foundation/pkg/nl80211"
+	"github.com/MustardSeedNetworks/roots/pkg/dot11"
+	"github.com/MustardSeedNetworks/roots/pkg/nl80211"
 	"github.com/mdlayher/wifi"
 )
 

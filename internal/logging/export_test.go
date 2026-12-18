@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 )
 
 // ExportSetGlobalLogger sets the global logger for testing.

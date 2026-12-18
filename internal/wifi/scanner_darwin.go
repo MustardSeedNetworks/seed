@@ -5,7 +5,7 @@ package wifi
 import (
 	"fmt"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/corewlan"
+	"github.com/MustardSeedNetworks/roots/pkg/corewlan"
 )
 
 // defaultNoiseFloorDBm is used when CoreWLAN reports no noise measurement for a

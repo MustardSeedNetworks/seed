@@ -2,7 +2,7 @@
 //
 // CheckPassword is the chokepoint every handler that stores a password calls:
 // setup, recovery, user create, self change and admin reset. The rules are
-// foundation's passwordpolicy (length, upper byte bound, zxcvbn score floor);
+// roots' passwordpolicy (length, upper byte bound, zxcvbn score floor);
 // seed only decides whether the breach lookup runs, which it does solely when
 // the operator opts in with SEED_ENABLE_HIBP=1.
 
@@ -12,7 +12,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
+	"github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
 )
 
 const (

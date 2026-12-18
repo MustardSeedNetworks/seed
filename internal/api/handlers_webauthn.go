@@ -1,7 +1,7 @@
 package api
 
 // handlers_webauthn.go holds the passkey endpoints: enrolment for a signed-in
-// user and passwordless sign-in. foundation/pkg/passkey owns the ceremonies and
+// user and passwordless sign-in. roots/pkg/passkey owns the ceremonies and
 // the fleet's verification policy (discoverable credentials, user
 // verification, single-use browser-bound challenges); this file owns seed's
 // routes, the cookie that binds a ceremony to its browser, and storage. The
@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/go-webauthn/webauthn/webauthn"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/roots/pkg/passkey"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
@@ -51,7 +51,7 @@ func userHandleFromID(rowID int64) []byte {
 	return id
 }
 
-// passkeyCeremonyTTL matches foundation's ceremony timeout: the cookie lives
+// passkeyCeremonyTTL matches roots' ceremony timeout: the cookie lives
 // no longer than the challenge it names.
 const passkeyCeremonyTTL = 5 * time.Minute
 

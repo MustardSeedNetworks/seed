@@ -12,10 +12,10 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/instance"
-	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
-	"github.com/MustardSeedNetworks/foundation/pkg/winservice"
+	"github.com/MustardSeedNetworks/roots/pkg/instance"
+	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/winservice"
 	"github.com/spf13/cobra"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
@@ -49,7 +49,7 @@ const (
 )
 
 // seedService is the service as the SCM registers it. It runs as LocalSystem,
-// so foundation refuses to register a binary outside the install directory:
+// so roots refuses to register a binary outside the install directory:
 // one an unprivileged user can replace would be a path to SYSTEM.
 func seedService() winservice.Service {
 	return winservice.Service{

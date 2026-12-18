@@ -1,7 +1,7 @@
 package api
 
 // Password step-up for actions that change the host (D-SEED-124, owner §29,
-// foundation pkg/stepup). A signed-in user re-enters their own password and
+// roots pkg/stepup). A signed-in user re-enters their own password and
 // gets a token bound to their session, good for one guarded request within
 // five minutes. A stolen session cookie alone then cannot change the host,
 // and an API token cannot at all: automation must not change the host
@@ -17,10 +17,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
-	"github.com/MustardSeedNetworks/foundation/pkg/session"
-	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
+	"github.com/MustardSeedNetworks/roots/pkg/session"
+	"github.com/MustardSeedNetworks/roots/pkg/stepup"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"

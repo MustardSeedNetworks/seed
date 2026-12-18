@@ -1,6 +1,6 @@
 package api
 
-// In-place update endpoints (S-U1, ADR-0037, foundation pkg/update):
+// In-place update endpoints (S-U1, ADR-0037, roots pkg/update):
 //
 //   GET  /api/v1/update           the opt-in, the last check, the last attempt
 //   PUT  /api/v1/update/settings  turn checking and automatic install on or off
@@ -22,10 +22,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
-	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
-	"github.com/MustardSeedNetworks/foundation/pkg/update"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -352,7 +352,7 @@ func newRunLock(dir string) *runLock {
 	return &runLock{guard: update.NewRunGuard(dir)}
 }
 
-// claim creates the lock file as the service account. Foundation opens it
+// claim creates the lock file as the service account. Roots opens it
 // with O_CREATE and mode 0600, so a file the root updater created first would
 // be root's, and every later hold here would fail open. The database already
 // sits in this directory, so the daemon gets there first on every install.

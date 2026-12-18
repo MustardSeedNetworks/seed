@@ -13,7 +13,7 @@ import (
 // API request validation limits.
 const (
 	// MaxUsernameLength is the maximum length of a username, in runes, as
-	// foundation credstore.ValidateUsername counts it.
+	// roots credstore.ValidateUsername counts it.
 	MaxUsernameLength = 64
 
 	// MaxPasswordLength is the maximum length of a password.

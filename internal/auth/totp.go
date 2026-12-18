@@ -5,7 +5,7 @@
 //   - otpauth:// provisioning URI for authenticator apps
 //   - 200x200 PNG QR code rendering for that URI
 //
-// Codes are verified by foundation pkg/totp's Verifier, which refuses a code
+// Codes are verified by roots pkg/totp's Verifier, which refuses a code
 // already used.
 //
 // Wave 3 (task #85) — TOTP MFA + WebAuthn passkeys.

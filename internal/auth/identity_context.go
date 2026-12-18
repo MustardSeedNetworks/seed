@@ -15,7 +15,7 @@ package auth
 import (
 	"context"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/session"
+	"github.com/MustardSeedNetworks/roots/pkg/session"
 )
 
 // usernameKey addresses the authenticated caller's username.

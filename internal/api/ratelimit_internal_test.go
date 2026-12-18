@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
+	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 )
 
 func TestLoginLimiterPolicy(t *testing.T) {

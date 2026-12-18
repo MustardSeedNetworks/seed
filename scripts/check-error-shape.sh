@@ -2,7 +2,7 @@
 # check-error-shape.sh — one error contract for the HTTP API (#2749).
 #
 # Every 4xx/5xx from internal/api carries the fleet error shape
-# (foundation apierr: {code, message, hint, requestId}) written by writeErr.
+# (roots apierr: {code, message, hint, requestId}) written by writeErr.
 # net/http's plain-text writers reply
 # with text/plain bodies that the UI's ApiError cannot parse, so a
 # single call reintroduces a second error shape. This gate bans them

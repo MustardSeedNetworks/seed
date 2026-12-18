@@ -212,7 +212,7 @@ func runLicenseTrial(_ *cliState) {
 	_, _ = fmt.Fprintln(os.Stdout, res.Message)
 }
 
-// activationFailure is what a refused key or trial prints: why (foundation's
+// activationFailure is what a refused key or trial prints: why (roots'
 // typed reason, as its message) and the next step when there is one.
 func activationFailure(action string, res *license.ActivationResult) string {
 	out := action + " failed: " + res.Message

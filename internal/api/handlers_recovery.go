@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
-	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
+	"github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
+	"github.com/MustardSeedNetworks/roots/pkg/recovery"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"

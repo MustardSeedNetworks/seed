@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 )

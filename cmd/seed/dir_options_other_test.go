@@ -5,7 +5,7 @@ package main
 import (
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 )
 
 // testDirOptions is empty off Windows, where securedir already trusts the

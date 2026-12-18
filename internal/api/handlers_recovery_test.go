@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/recovery"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -112,7 +112,7 @@ func TestRecoveryStatusFollowsTheTrigger(t *testing.T) {
 }
 
 // The recovery page shows the trigger step whenever recovery is available and
-// the token step only while a token is outstanding, each the exact foundation
+// the token step only while a token is outstanding, each the exact roots
 // command for its file.
 func TestRecoveryStatusHostSteps(t *testing.T) {
 	none := func(string) *securedir.HostStep { return nil }

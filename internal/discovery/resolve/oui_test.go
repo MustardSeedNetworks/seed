@@ -38,7 +38,7 @@ func TestOUILookup(t *testing.T) {
 	}{
 		{"00:00:0C:12:34:56", "Cisco"},        // Cisco Systems, Inc
 		{"00:03:93:AB:CD:EF", "Apple"},        // Apple, Inc.
-		{"B8:27:EB:00:00:00", "Raspberry Pi"}, // Raspberry Pi Foundation
+		{"B8:27:EB:00:00:00", "Raspberry Pi"}, // Raspberry Pi Roots
 		{"00:50:56:12:34:56", "VMware"},       // VMware, Inc.
 		{"00-00-0C-12-34-56", "Cisco"},        // Hyphen format normalises
 	}

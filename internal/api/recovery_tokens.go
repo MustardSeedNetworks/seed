@@ -2,15 +2,15 @@ package api
 
 // Password recovery for an operator with access to the host: create the
 // trigger file in the private recovery directory, read the one-time token the
-// daemon writes beside it, and submit it with a new password. foundation's
+// daemon writes beside it, and submit it with a new password. roots'
 // recovery owns the trigger and the token; seed owns the write.
 
 import (
 	"path/filepath"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
-	"github.com/MustardSeedNetworks/foundation/pkg/recovery"
-	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
+	"github.com/MustardSeedNetworks/roots/pkg/credstore"
+	"github.com/MustardSeedNetworks/roots/pkg/recovery"
+	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )

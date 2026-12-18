@@ -11,7 +11,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
+	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
 )
@@ -88,7 +88,7 @@ type manifest struct {
 }
 
 // Backup writes members to w as a gzipped tar led by a manifest, through
-// foundation's archive writer. Every source is opened through an [os.Root] on
+// roots' archive writer. Every source is opened through an [os.Root] on
 // its own directory and must be a regular file, so a link is refused rather
 // than followed. The archive holds regular files only, never a directory
 // entry.
@@ -191,7 +191,7 @@ func Restore(src io.ReadSeeker, targets []Target, beforeInstall func() error) ([
 
 // validate reads every entry to its end, checking it is a known role this
 // install restores, led by a manifest seed can read, and returns the roles
-// the archive carries. foundation's reader refuses anything but a regular
+// the archive carries. roots' reader refuses anything but a regular
 // file, an unsafe or duplicate name, oversized entries and a corrupt archive.
 func validate(src io.Reader, targets map[string]Target) (map[string]bool, error) {
 	present := make(map[string]bool)
@@ -262,7 +262,7 @@ type targetDirs map[string]*os.Root
 // open returns the root on p's directory and p's base name, creating the
 // directory when it does not exist yet (a fresh host has no certs/). The
 // directory is refused if it is a link, which is how a planted certs/ or data/
-// would redirect a restore; foundation's swap refuses a link at the file.
+// would redirect a restore; roots' swap refuses a link at the file.
 func (d targetDirs) open(p string) (*os.Root, string, error) {
 	dir := filepath.Dir(p)
 	if root, ok := d[dir]; ok {

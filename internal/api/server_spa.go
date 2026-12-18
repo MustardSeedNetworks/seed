@@ -10,7 +10,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 )
 
 // spaFileResult holds the result of opening a file for SPA serving.

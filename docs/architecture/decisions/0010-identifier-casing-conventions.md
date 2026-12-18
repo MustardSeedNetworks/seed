@@ -108,7 +108,7 @@ scenarios) may legitimately choose YAML. Only the _casing_ convention is mirrore
 The original Decision carried two snake-case exceptions **on the wire**: the config-blob "snake
 by design" payload (§2, last sentence) and the protocol/external-key allow-list (§5). On review
 they are **pragmatic shortcuts, not best practice**, and they conflict with our own
-**ADR-0020 (clean hexagonal API foundation)**: a ports-and-adapters boundary presents _one_
+**ADR-0020 (clean hexagonal API roots)**: a ports-and-adapters boundary presents _one_
 uniform contract and maps everything foreign at the edge. We are pre-`v1.0.0` (no wire-compat
 burden), so we fix this now rather than grandfather it.
 

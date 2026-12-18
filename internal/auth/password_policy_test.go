@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
-	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
+	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
+	"github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 )
@@ -53,7 +53,7 @@ func TestCheckPassword(t *testing.T) {
 	}
 }
 
-// TestBreachCheckRequiresExplicitOptIn pins seed's policy over foundation's
+// TestBreachCheckRequiresExplicitOptIn pins seed's policy over roots'
 // HIBP client: the lookup is wired in only for SEED_ENABLE_HIBP=1 exactly,
 // and then names seed to the API.
 func TestBreachCheckRequiresExplicitOptIn(t *testing.T) {

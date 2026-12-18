@@ -64,7 +64,7 @@ duplicate types** to delete.
   UI's camelCase conventions for `config.Config`'s snake_case file format.
 - The generated `Config` type is landed and drift-gated, so a future, intentional
   effort (e.g. generating a profile-config editor, or a camelCase config-tag
-  normalization) has a foundation to build on.
+  normalization) has a roots to build on.
 - **Open follow-up (not blocking):** the UI sends a profile config that
   `Config.ApplyProfileJSON` parses into the snake_case `config.Config`. Whether
   the UI's camelCase profile types serialize to the snake_case keys

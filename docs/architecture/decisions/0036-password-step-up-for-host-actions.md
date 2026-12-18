@@ -13,11 +13,11 @@ now a live session with the operator role was enough for all of them, so a
 session cookie left in an unlocked browser, or stolen, could reconfigure the
 host's network.
 
-NIAC took the same decision (niac-go ADR 0010) on foundation's `pkg/stepup`.
+NIAC took the same decision (niac-go ADR 0010) on roots' `pkg/stepup`.
 Seed differs in one way that matters: it has many users, each with a lock
-counter in the users table, where NIAC has one account behind foundation's
-lockout guard. Foundation v0.50.0 added `stepup.Store.GrantVerified` so a
-product checks the password with its own store and counter (foundation#414).
+counter in the users table, where NIAC has one account behind roots'
+lockout guard. Roots v0.50.0 added `stepup.Store.GrantVerified` so a
+product checks the password with its own store and counter (roots#414).
 
 ## Decision
 
@@ -26,7 +26,7 @@ product checks the password with its own store and counter (foundation#414).
    a wrong password counts toward the same five-failure lock as sign-in, and
    a right one does **not** clear the count, because a step-up is not a
    completed sign-in. Argon2 work goes through the `hashGuard` caps.
-2. A right password returns foundation's token: bound to the session, valid
+2. A right password returns roots' token: bound to the session, valid
    for five minutes, spent on first use. The session key is the one CSRF uses,
    so a token refresh between grant and use spends the grant; the UI asks again.
 3. Guarded requests carry it in `X-Seed-Step-Up`. Without a valid one the
@@ -58,7 +58,7 @@ product checks the password with its own store and counter (foundation#414).
      the session. It only marks the step-up verified, never mints a token or a
      session. It does so when the ID token names the same issuer and subject
      and carries an `auth_time` no earlier than the request and within
-     `max_age` (foundation `oidc.BeginReauth`). The callback routes a step-up
+     `max_age` (roots `oidc.BeginReauth`). The callback routes a step-up
      by its `state` before any other check, so a provider error, a missing
      handshake cookie or a lapsed license settles it as failed and the dialog
      stops waiting; only a verified ID token settles it as confirmed.
@@ -102,7 +102,7 @@ Seed sends and captures only on host interfaces an administrator approved
 only the operator account can write: `/etc/seed-policy/interfaces` on Linux,
 `/usr/local/seed/interfaces` on macOS and `interfaces` in Seed's ProgramData
 tree on Windows. The mechanism (trust, locking, the root helper's protocol) is
-foundation's `pkg/ifpolicy` with its `Names` grammar; the path, socket, service
+roots' `pkg/ifpolicy` with its `Names` grammar; the path, socket, service
 account and copy are Seed's (`internal/ifapproval`). Stem's ADR-0013
 amendment is the design this follows.
 

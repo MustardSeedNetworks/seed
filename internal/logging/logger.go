@@ -1,7 +1,7 @@
 // Package logging provides structured logging with automatic redaction of sensitive data.
 //
 // This package wraps Go's log/slog with automatic sensitive data redaction
-// (foundation pkg/redact),
+// (roots pkg/redact),
 // request ID correlation, and configurable output formats (text/JSON).
 //
 // # Attacker-controlled values are safe to log
@@ -27,9 +27,9 @@ import (
 	"os"
 	"sync"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
-	"github.com/MustardSeedNetworks/foundation/pkg/logsetup"
-	"github.com/MustardSeedNetworks/foundation/pkg/redact"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/logsetup"
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
@@ -127,7 +127,7 @@ var (
 )
 
 // newRedactor is the shared redactor plus the names seed's own copy redacted
-// beyond the shared vocabulary, so the move to foundation redacts no less:
+// beyond the shared vocabulary, so the move to roots redacts no less:
 // "auth" anywhere in a name (oauth=, author), client_id, and any field whose
 // name contains "key" inside a logged map or struct.
 func newRedactor() *redact.Redactor {

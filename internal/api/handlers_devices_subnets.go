@@ -7,9 +7,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	discoverysettings "github.com/MustardSeedNetworks/seed/internal/discovery/settings"

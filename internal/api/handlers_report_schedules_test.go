@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	fnd "github.com/MustardSeedNetworks/foundation/pkg/license"
+	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 

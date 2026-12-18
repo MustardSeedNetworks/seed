@@ -3,8 +3,8 @@ package api
 import (
 	"context"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/supervise"
-	"github.com/MustardSeedNetworks/foundation/pkg/update"
+	"github.com/MustardSeedNetworks/roots/pkg/supervise"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/platform/outbox"

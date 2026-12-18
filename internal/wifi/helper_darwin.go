@@ -5,7 +5,7 @@ package wifi
 import (
 	"errors"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/corewlan"
+	"github.com/MustardSeedNetworks/roots/pkg/corewlan"
 
 	"github.com/MustardSeedNetworks/seed/internal/wifi/wifihelper"
 )

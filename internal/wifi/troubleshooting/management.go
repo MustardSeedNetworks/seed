@@ -3,8 +3,8 @@ package troubleshooting
 import (
 	"errors"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
-	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/wifi"

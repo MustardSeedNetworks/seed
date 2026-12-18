@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
-	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/truststore"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 )
@@ -321,7 +321,7 @@ func TestDaemonCertDirUnreadableInstall(t *testing.T) {
 }
 
 // install-ca trusts exactly the certificate seed's listener generates for this
-// host and refuses any other, so the options it passes foundation must be the
+// host and refuses any other, so the options it passes roots must be the
 // listener's own: a certificate generated with them passes the trust-anchor
 // check, a look-alike self-signed CA does not.
 func TestInstallCATrustsOnlySeedsGeneratedCertificate(t *testing.T) {

@@ -4,8 +4,8 @@ Seed's process logger, built on `log/slog`.
 
 ## Redaction
 
-Every record is redacted before it reaches a sink. The mechanism is foundation
-`pkg/redact` (ADR 0008 in foundation); this package only wires it. The
+Every record is redacted before it reaches a sink. The mechanism is roots
+`pkg/redact` (ADR 0008 in roots); this package only wires it. The
 redactor:
 
 - masks the value under any attribute key that names a credential
@@ -21,7 +21,7 @@ Log values as attributes, not by formatting them into the message:
 logging.InfoContext(ctx, "login failed", "user", name, "error", err)
 ```
 
-To change what is redacted, change foundation `pkg/redact` and bump the
+To change what is redacted, change roots `pkg/redact` and bump the
 dependency. Do not add a redaction rule here.
 
 ## Pipeline

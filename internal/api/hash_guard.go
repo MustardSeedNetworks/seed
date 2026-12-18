@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/lockout"
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	"github.com/MustardSeedNetworks/roots/pkg/lockout"
+	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 )
 
 // Hashing caps for every Argon2 derivation a caller can trigger: the login

@@ -1,4 +1,4 @@
-# ADR-0020: Clean-hexagonal `internal/api` foundation
+# ADR-0020: Clean-hexagonal `internal/api` roots
 
 Domain-meaningful use-case packages, adapters in the composition root.
 

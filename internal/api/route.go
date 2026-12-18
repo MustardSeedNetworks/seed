@@ -1,7 +1,7 @@
 package api
 
 // route.go wires seed's policy into the fleet's capability registry
-// (foundation pkg/httpserver/route, ADR-0002). Routes are declared as data and
+// (roots pkg/httpserver/route, ADR-0002). Routes are declared as data and
 // the shared Registrar composes each one's policy in its one canonical order —
 // limiter → auth → method gate → CSRF → feature → scope → body cap — wrapped in
 // request ID, access log and panic recovery. This file supplies only what that
@@ -13,10 +13,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
-	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/stepup"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"

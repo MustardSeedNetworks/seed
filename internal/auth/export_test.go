@@ -1,6 +1,6 @@
 package auth
 
-import "github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
+import "github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
 
 // ExportBreachChecker exposes breachChecker for testing.
 func ExportBreachChecker() passwordpolicy.BreachChecker {

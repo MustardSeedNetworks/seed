@@ -2755,7 +2755,7 @@ C84052     (base 16)		PAX Computer Technology(Shenzhen) Ltd.
 
 68-EE-4B   (hex)		Sharetronic Data Technology Co.,Ltd
 68EE4B     (base 16)		Sharetronic Data Technology Co.,Ltd
-				Room 1209, 12 / F, Building 1, Yaohua Foundation Building, Shennan Avenue, Futian District
+				Room 1209, 12 / F, Building 1, Yaohua Roots Building, Shennan Avenue, Futian District
 				Shenzhen  Guangdong  518040
 				CN
 
@@ -108713,8 +108713,8 @@ F89066     (base 16)		Nain Inc.
 				Hyderabad  Telangana  500072
 				IN
 
-94-29-0C   (hex)		Shenyang wisdom Foundation Technology Development Co., Ltd.
-94290C     (base 16)		Shenyang wisdom Foundation Technology Development Co., Ltd.
+94-29-0C   (hex)		Shenyang wisdom Roots Technology Development Co., Ltd.
+94290C     (base 16)		Shenyang wisdom Roots Technology Development Co., Ltd.
 				No. 262 North Main Street, Huanggu District, the Yellow River
 				shenyang    110000
 				CN
@@ -118457,8 +118457,8 @@ E031D0     (base 16)		SZ Telstar CO., LTD
 				Shenzhen  Guangdong  518000
 				CN
 
-A4-F3-C1   (hex)		Open Source Robotics Foundation, Inc.
-A4F3C1     (base 16)		Open Source Robotics Foundation, Inc.
+A4-F3-C1   (hex)		Open Source Robotics Roots, Inc.
+A4F3C1     (base 16)		Open Source Robotics Roots, Inc.
 				419 N Shoreline Blvd
 				Mountain View  CA  94043
 				US
@@ -125096,8 +125096,8 @@ B4B5AF     (base 16)		Minsung Electronics
 				Shenzhen  Guangdong  518102
 				CN
 
-00-1B-1E   (hex)		HART Communication Foundation
-001B1E     (base 16)		HART Communication Foundation
+00-1B-1E   (hex)		HART Communication Roots
+001B1E     (base 16)		HART Communication Roots
 				STE 1-350
 				Austin  TX  78759
 				US
@@ -125234,8 +125234,8 @@ B4B5AF     (base 16)		Minsung Electronics
 				Santa Clara  CA  95054
 				US
 
-00-1A-51   (hex)		Alfred Mann Foundation
-001A51     (base 16)		Alfred Mann Foundation
+00-1A-51   (hex)		Alfred Mann Roots
+001A51     (base 16)		Alfred Mann Roots
 				P.O. Box 905
 				Santa Clarita  CA  91380-9005
 				US
@@ -214568,8 +214568,8 @@ D86194     (base 16)		Objetivos y Sevicios de Valor Añadido
 				Madrid    28010
 				ES
 
-58-9C-FC   (hex)		FreeBSD Foundation
-589CFC     (base 16)		FreeBSD Foundation
+58-9C-FC   (hex)		FreeBSD Roots
+589CFC     (base 16)		FreeBSD Roots
 				P.O. Box 20247
 				Boulder  CO   80308-3247
 				US
@@ -216482,8 +216482,8 @@ A007B6     (base 16)		Advanced Technical Support, Inc.
 				OULU    90590
 				FI
 
-B8-27-EB   (hex)		Raspberry Pi Foundation
-B827EB     (base 16)		Raspberry Pi Foundation
+B8-27-EB   (hex)		Raspberry Pi Roots
+B827EB     (base 16)		Raspberry Pi Roots
 				Mitchell Wood House
 				Caldecote  Cambridgeshire  CB23 7NU
 				US

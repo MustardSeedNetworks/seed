@@ -66,10 +66,10 @@ The `/__capabilities` manifest exposes `methods`/`maxBodyBytes` for fleet audit.
 
 ## Amendment (2026-10-10) — the fleet's shared registrar; auth and CSRF per route
 
-Seed now registers every route through foundation's `pkg/httpserver/route`
+Seed now registers every route through roots' `pkg/httpserver/route`
 Registrar (S-FDN-1, seed#2752), the registry stem and niac already use. The
 local `register()`, `methodGate`, panic recovery, request-ID and access-log
-middlewares are deleted, and `check-route-policy.sh` runs foundation's pinned
+middlewares are deleted, and `check-route-policy.sh` runs roots' pinned
 copy of the rule.
 
 Auth and CSRF are no longer global. Each route declares them, and the
@@ -82,11 +82,11 @@ takes a state-changing method, except logout and the client log sink. A hidden
 404. The capability manifest of every route was compared against the old
 middlewares' decisions before the switch, and no route's protection changed.
 
-Canonical order, per route, is foundation's:
+Canonical order, per route, is roots':
 `limiter → auth → method gate → CSRF → feature → scope → body cap → handler`,
 inside request ID → access log → panic recovery around the mux. Two
 consequences are visible on the wire. A wrong method now answers 405 before a
-CSRF token is demanded. The `/__capabilities` manifest takes foundation's shape
+CSRF token is demanded. The `/__capabilities` manifest takes roots' shape
 (`scope` replaces `minRole`; `auth` and `csrf` are listed). The access log names
 the matched pattern, not the raw path, and a client-supplied `X-Request-ID` is
 replaced rather than trusted.

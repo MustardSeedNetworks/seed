@@ -21,7 +21,7 @@ const sampleData: SampleData = {
 };
 
 /**
- * BaseCard is the foundation for all dashboard cards. It handles:
+ * BaseCard is the roots for all dashboard cards. It handles:
  * - Loading states with skeletons
  * - Error states with error messages
  * - Empty/no-data states

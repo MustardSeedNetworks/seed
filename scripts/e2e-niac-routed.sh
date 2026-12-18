@@ -43,7 +43,7 @@ python3 -c 'import yaml' 2>/dev/null || {
 }
 
 run_dir=$(mktemp -d "${TMPDIR:-/tmp}/seed-niac-routed.XXXXXX")
-# The daemons run as root, and securedir (foundation) refuses a certificate
+# The daemons run as root, and securedir (roots) refuses a certificate
 # directory with an ancestor another account owns, so their working and
 # certificate directories live in a root-owned tree, not under run_dir.
 root_dir=$(sudo mktemp -d "${TMPDIR:-/tmp}/seed-niac-routed-root.XXXXXX")

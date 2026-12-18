@@ -26,7 +26,7 @@ permissions:
 jobs:
   # The gate is defined once in the fleet-shared repo; this repo only wires it.
   # To change license policy for the fleet, edit that workflow, not this file.
-  # foundation + modernc.org/mathutil are already ignored there fleet-wide.
+  # roots + modernc.org/mathutil are already ignored there fleet-wide.
   license-check:
     # release-please's PR touches ui/package.json and the lockfile only to
     # bump the version string, which the path filter cannot tell from a
@@ -35,4 +35,4 @@ jobs:
     if: >-
       !(github.head_ref == 'release-please--branches--main' &&
         github.event.pull_request.head.repo.full_name == github.repository)
-    uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@5ddf2cae78f9c3a5a1434fe3f5ae5321de1ac400 # v1.19.4
+    uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@4c1fa78cdf9e3003d5fef9a85e60f20e73b0e06c # v1.19.5

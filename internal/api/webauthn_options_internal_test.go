@@ -7,13 +7,13 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/stretchr/testify/require"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/roots/pkg/passkey"
 )
 
 // TestWebAuthnOptionsMatchLibraryWire pins the published option types to what
-// go-webauthn serializes under foundation's passkey policy: the browser must
+// go-webauthn serializes under roots' passkey policy: the browser must
 // receive every member the library fills, so a member the transport types
-// drop (a library upgrade, a policy change in foundation) fails here.
+// drop (a library upgrade, a policy change in roots) fails here.
 func TestWebAuthnOptionsMatchLibraryWire(t *testing.T) {
 	service, err := passkey.New(passkey.Config{
 		RPID: "seed.example.com", Origin: "https://seed.example.com:8443", DisplayName: "Seed",

@@ -10,20 +10,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/redact"
-	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
+	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/support"
 )
 
-// TestPlaceholderMatchesFoundation keeps one placeholder across a bundle:
-// seed writes its own into config.json, foundation writes its own into the log
+// TestPlaceholderMatchesRoots keeps one placeholder across a bundle:
+// seed writes its own into config.json, roots writes its own into the log
 // tail.
-func TestPlaceholderMatchesFoundation(t *testing.T) {
+func TestPlaceholderMatchesRoots(t *testing.T) {
 	if support.Placeholder != redact.Placeholder {
 		t.Fatalf(
-			"support.Placeholder = %q, foundation redact.Placeholder = %q",
+			"support.Placeholder = %q, roots redact.Placeholder = %q",
 			support.Placeholder,
 			redact.Placeholder,
 		)

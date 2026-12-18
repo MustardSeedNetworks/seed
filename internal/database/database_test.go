@@ -369,7 +369,7 @@ func TestProbeRepository_CRUDAndResults(t *testing.T) {
 }
 
 // TestStageA11ClientsArtifacts asserts that the Stage A1.1
-// multi-tenancy foundation landed correctly: the clients table
+// multi-tenancy roots landed correctly: the clients table
 // exists with the seeded default row, and every targeted table
 // has a client_id column. See SEED_ARCHITECTURE.md section 3.0.
 func TestStageA11ClientsArtifacts(t *testing.T) {

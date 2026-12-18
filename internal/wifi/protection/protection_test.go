@@ -3,7 +3,7 @@ package protection_test
 import (
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
+	"github.com/MustardSeedNetworks/roots/pkg/dot11"
 
 	"github.com/MustardSeedNetworks/seed/internal/wifi/protection"
 )

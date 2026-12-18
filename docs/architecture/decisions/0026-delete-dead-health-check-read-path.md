@@ -4,7 +4,7 @@
 [ADR-0025](0025-probe-is-the-active-monitoring-anomaly-source.md) §4 ("the health-check stack is
 legacy to delete, not revive") and completes the read-side convergence begun in
 [ADR-0021](0021-persist-and-converge-anomaly-engine.md). Builds on
-[ADR-0020](0020-clean-hexagonal-api-foundation.md) (the `internal/health/monitoring` use-case seam
+[ADR-0020](0020-clean-hexagonal-api-roots.md) (the `internal/health/monitoring` use-case seam
 this prunes).
 
 ## Context

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/buildinfo"
+	"github.com/MustardSeedNetworks/roots/pkg/buildinfo"
 )
 
 const restartPath = APIVersionPrefix + "/service/restart"

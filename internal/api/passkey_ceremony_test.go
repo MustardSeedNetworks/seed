@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/roots/pkg/passkey"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 )
@@ -130,7 +130,7 @@ func TestPasskeyRegisterThenSignIn(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
 
-// TestPasskeyRegistrationExcludesEnrolledCredentials pins foundation#472: a
+// TestPasskeyRegistrationExcludesEnrolledCredentials pins roots#472: a
 // second registration names the passkey already enrolled, so an authenticator
 // holding it refuses instead of silently replacing it.
 func TestPasskeyRegistrationExcludesEnrolledCredentials(t *testing.T) {

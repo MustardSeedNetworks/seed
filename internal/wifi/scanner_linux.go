@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/dot11"
-	"github.com/MustardSeedNetworks/foundation/pkg/nl80211"
+	"github.com/MustardSeedNetworks/roots/pkg/dot11"
+	"github.com/MustardSeedNetworks/roots/pkg/nl80211"
 	"github.com/mdlayher/wifi"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -81,7 +81,7 @@ func scanPlatform(iface string, _ Helper) ([]*ScannedNetwork, error) {
 
 	// Survey noise is per channel and most drivers report it only for the one
 	// the radio is tuned to; elsewhere NoiseFloor stays 0, never a guess.
-	// foundation's nl80211 has no survey, so this read stays on mdlayher/wifi.
+	// roots' nl80211 has no survey, so this read stays on mdlayher/wifi.
 	if surveys, surveyErr := surveyInfo(ifi); surveyErr == nil {
 		applySurveyNoise(networks, surveys)
 	}

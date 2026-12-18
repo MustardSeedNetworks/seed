@@ -36,7 +36,7 @@ func (c *Config) Validate() error {
 }
 
 // validateCORSConfig refuses `*` in Security.AllowedOrigins (#1256). Seed's
-// CORS guard (foundation route.CORS) always responds with
+// CORS guard (roots route.CORS) always responds with
 // `Access-Control-Allow-Credentials: true`, and per the CORS spec wildcard
 // origin with credentials is an invalid pair. route.CORS refuses it too; this
 // check names the config key before the daemon gets that far.

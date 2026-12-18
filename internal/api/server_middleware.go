@@ -1,15 +1,15 @@
 package api
 
 // server_middleware.go contains the http.Handler middlewares applied in front
-// of the route registry: foundation's security headers and CORS guard, and the
+// of the route registry: roots' security headers and CORS guard, and the
 // non-API body size limit. Panic recovery belongs to the Registrar.
 
 import (
 	"net/http"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -20,7 +20,7 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 
 	"img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; " +
 	"form-action 'self'; frame-ancestors 'none'"
 
-// newTransport returns seed's browser policy for every response: foundation's
+// newTransport returns seed's browser policy for every response: roots'
 // hardening headers, the body cap on non-API paths, and the cross-origin gate.
 // Only the origins the operator listed in security.allowed_origins are
 // admitted; private-network and loopback pages are not admitted by default,

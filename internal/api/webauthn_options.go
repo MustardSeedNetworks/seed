@@ -9,7 +9,7 @@ import (
 // The passkey ceremony options in the WebAuthn JSON serialization: every
 // binary field is base64url without padding, and the browser decodes them to
 // ArrayBuffers before calling navigator.credentials. go-webauthn builds the
-// options under foundation/pkg/passkey's policy; these transport types publish
+// options under roots/pkg/passkey's policy; these transport types publish
 // exactly the members it fills, so the schema carries no `any` user handle or
 // open extension map. TestWebAuthnOptionsMatchLibraryWire fails if the library
 // or the policy starts sending a member these types drop.

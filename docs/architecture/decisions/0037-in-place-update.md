@@ -11,7 +11,7 @@ hand. The contract is the fleet's: Seed does not call out unless an operator
 turns it on, and an air-gapped install never tries to.
 
 Seed deleted its own `internal/update` in #2354. The mechanism now lives once
-in foundation `pkg/update` (foundation ADR 0009), which stem adopted first
+in roots `pkg/update` (roots ADR 0009), which stem adopted first
 (STM-21). That package covers:
 
 - release discovery and verification (signature and SLSA provenance);
@@ -45,7 +45,7 @@ The state copy that rollback restores covers that directory.
 
 `automatic` requires `check`, and every writer enforces this: the settings
 endpoint answers 400, the verb refuses, and the installers turn both on
-together. Foundation's checker calls out when either is set, so allowing
+together. Roots' checker calls out when either is set, so allowing
 `automatic` alone would contact the network while the UI shows "Check for
 updates" off.
 
@@ -72,7 +72,7 @@ never overrides a choice made in Settings.
 ### 3. The daemon asks; a root-owned trigger installs
 
 The daemon runs unprivileged and cannot replace the package. An admin's
-Install writes `update-request.json` (foundation `SaveRequest`). The request
+Install writes `update-request.json` (roots `SaveRequest`). The request
 names no version: the root-owned verb installs only a newer release that
 verifies. The trigger depends on the platform:
 
@@ -82,7 +82,7 @@ verifies. The trigger depends on the platform:
 | launchd | `com.seed.update`, with `WatchPaths` on the request file plus `StartCalendarInterval` 03:00. |
 | Windows | Scheduled task `Seed Update`, run as SYSTEM daily at 03:00. It has no file trigger, so an Install waits for the next run (#4173). |
 
-`PathChanged=` rather than `PathExists=`: foundation's `Updater.Run` takes
+`PathChanged=` rather than `PathExists=`: roots' `Updater.Run` takes
 the request only once it holds the run lock, so a request made while a run
 holds it stays in place and installs on the next trigger after the run. With
 `PathExists=` that waiting file would retrigger the unit in a loop.
@@ -148,7 +148,7 @@ The shape is shared with NIAC:
 | `POST /api/v1/update/install` | Admin, CSRF, endpoint rate limit | 409 unless a newer release was found. 202 once the request is written. |
 
 The daemon logs `update.settings_changed`, `update.requested` and
-`update.skipped`. Foundation logs the rest.
+`update.skipped`. Roots logs the rest.
 
 ## Consequences
 

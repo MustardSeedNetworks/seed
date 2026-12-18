@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 
-// Package licensetest writes sealed activation state the way the foundation
+// Package licensetest writes sealed activation state the way the roots
 // manager does, so tests can stand up the expired and forged licence files
 // that no manager call produces. The file is sealed with the device
 // fingerprint and the policy salt, both readable by any local process, which
@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	fnd "github.com/MustardSeedNetworks/foundation/pkg/license"
+	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 
 	"github.com/MustardSeedNetworks/seed/internal/license"
 )

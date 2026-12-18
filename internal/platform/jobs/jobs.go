@@ -53,9 +53,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
-	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 )
@@ -117,7 +117,7 @@ type Job struct {
 	Progress float64 // fraction in [0,1]
 	Result   any     // set on success; nil otherwise
 	// Err, ErrCode and ErrHint are set only when State is failed: what
-	// happened, its closed-set code (foundation apierr, ADR-0006) and the
+	// happened, its closed-set code (roots apierr, ADR-0006) and the
 	// operator's next step. The cause behind them is logged, never stored.
 	Err     string
 	ErrCode string
