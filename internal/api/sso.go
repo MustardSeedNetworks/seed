@@ -2,7 +2,7 @@ package api
 
 // sso.go is the OpenID Connect sign-in handshake (msn-owner-decisions §33).
 // The ceremony — discovery, PKCE, state, nonce and ID-token verification — is
-// foundation pkg/oidc. Who the verified identity may sign in as is
+// roots pkg/oidc. Who the verified identity may sign in as is
 // internal/identity/sso. This file is the transport between them: the
 // handshake cookie, the tier and setup gates, session issuance and the
 // redirects back to the UI.
@@ -19,9 +19,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
-	"github.com/MustardSeedNetworks/foundation/pkg/oidc"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
+	"github.com/MustardSeedNetworks/roots/pkg/oidc"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/identity/sso"

@@ -3,7 +3,7 @@ package support
 import (
 	"io"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
+	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 )
 
 // File is one document in a support bundle. A structured document (the
@@ -14,7 +14,7 @@ type File struct {
 	Text string
 }
 
-// WriteBundle writes files to w as a gzipped tar through foundation's bundle
+// WriteBundle writes files to w as a gzipped tar through roots' bundle
 // writer, which refuses a name that could escape the directory the bundle is
 // unpacked into and passes every file through the redactor after removing
 // each of secrets wherever it appears. Secrets shorter than minScrubLen are

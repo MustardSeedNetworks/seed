@@ -28,7 +28,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 )
 
 // bodyMode controls how a route's response body participates in the snapshot.
@@ -126,7 +126,7 @@ func TestGoldenHTTP(t *testing.T) {
 }
 
 // assertErrorShape fails unless body is the fleet's one error shape
-// (foundation apierr, ADR-0006): a closed-set code, what happened, the next
+// (roots apierr, ADR-0006): a closed-set code, what happened, the next
 // step and the request ID that ties it to the log line holding the cause.
 func assertErrorShape(t *testing.T, body []byte) {
 	t.Helper()

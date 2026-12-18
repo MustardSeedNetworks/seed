@@ -3,7 +3,7 @@ package api_test
 import (
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/roots/pkg/passkey"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/config"

@@ -31,10 +31,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
-	"github.com/MustardSeedNetworks/foundation/pkg/oidc"
-	"github.com/MustardSeedNetworks/foundation/pkg/stepup"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
+	"github.com/MustardSeedNetworks/roots/pkg/oidc"
+	"github.com/MustardSeedNetworks/roots/pkg/stepup"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/sso"

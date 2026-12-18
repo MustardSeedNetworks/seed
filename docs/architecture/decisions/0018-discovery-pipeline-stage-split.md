@@ -113,7 +113,7 @@ them at the subpackages directly once the dust settles.
 
 ### Strangle order (leaf-first, lowest risk first)
 
-1. **Foundation — `model`.** Move `DiscoveredDevice`, the protocol-info structs,
+1. **Roots — `model`.** Move `DiscoveredDevice`, the protocol-info structs,
    enums, the inter-stage DTOs (`DeviceProfile`, SNMP data, `DeviceVulnerabilities`,
    `WiFiPresence`, `BluetoothPresence`, `ScanOptions`/`ScanResult`/`EngineStats`),
    and the stage port interfaces into `internal/discovery/model`. Add aliases in the
@@ -163,7 +163,7 @@ them at the subpackages directly once the dust settles.
 
 ## Implementation note (2026-06-07): ports-first, root-as-kernel
 
-During implementation a lower-risk refinement of the foundation step emerged. The
+During implementation a lower-risk refinement of the roots step emerged. The
 hub type `DiscoveredDevice` aggregates a field of every stage's result type
 (`*DeviceProfile`, `*SNMPFullData`, `*DeviceVulnerabilities`, the protocol-info
 structs). Moving those result types into a `model` leaf is therefore impossible

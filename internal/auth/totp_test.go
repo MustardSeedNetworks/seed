@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	fndtotp "github.com/MustardSeedNetworks/foundation/pkg/totp"
+	fndtotp "github.com/MustardSeedNetworks/roots/pkg/totp"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 )
@@ -32,7 +32,7 @@ func codeAt(t *testing.T, secret string, at time.Time) string {
 }
 
 // TestGenerateTOTPSecret_RoundTrip verifies that a freshly generated
-// secret can be used to derive a code that foundation's verifier accepts.
+// secret can be used to derive a code that roots' verifier accepts.
 func TestGenerateTOTPSecret_RoundTrip(t *testing.T) {
 	setup, err := auth.GenerateTOTPSecret("alice@example.com", "")
 	require.NoError(t, err)

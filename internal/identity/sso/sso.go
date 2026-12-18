@@ -1,6 +1,6 @@
 // Package sso decides who an OpenID Connect sign-in admits (ADR-0020,
 // ADR-0024, msn-owner-decisions §33). The handler owns the transport: the
-// foundation pkg/oidc ceremony, cookies and session issuance. This package
+// roots pkg/oidc ceremony, cookies and session issuance. This package
 // owns the policy:
 //
 //   - An identity is (issuer, subject). Email is display only and never
@@ -42,7 +42,7 @@ var (
 // AuthProviderOIDC marks an account created at sign-in from the group map.
 const AuthProviderOIDC = "oidc"
 
-// Identity is a verified sign-in, as foundation pkg/oidc returns it.
+// Identity is a verified sign-in, as roots pkg/oidc returns it.
 type Identity struct {
 	Issuer      string
 	Subject     string

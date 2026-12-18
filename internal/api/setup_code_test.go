@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
-	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -76,7 +76,7 @@ func TestSetupStatusNeverReturnsTheToken(t *testing.T) {
 }
 
 // The setup page shows the host step only while there is a code to read, and
-// the step is foundation's exact read command for the file the daemon wrote.
+// the step is roots' exact read command for the file the daemon wrote.
 func TestSetupStatusCodeStep(t *testing.T) {
 	tests := []struct {
 		name     string

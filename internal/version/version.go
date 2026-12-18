@@ -1,9 +1,9 @@
 // Package version provides build-time version information.
-// The ldflags variables live here; foundation's buildinfo resolves them and
+// The ldflags variables live here; roots' buildinfo resolves them and
 // owns the /__version contract.
 package version
 
-import "github.com/MustardSeedNetworks/foundation/pkg/buildinfo"
+import "github.com/MustardSeedNetworks/roots/pkg/buildinfo"
 
 // These variables are set via ldflags at build time.
 // Example: -ldflags "-X github.com/MustardSeedNetworks/seed/internal/version.Version=v1.0.0".

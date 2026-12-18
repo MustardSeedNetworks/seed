@@ -482,7 +482,7 @@ func TestInitLoggerWithCustomWriter(t *testing.T) {
 	logging.ExportClearGlobalLogger()
 }
 
-// The cases seed's own redactor removed, before the move to foundation
+// The cases seed's own redactor removed, before the move to roots
 // pkg/redact. The shared redactor plus seed's extra names must remove them
 // all.
 func TestRedactsWhatSeedsOwnCopyDid(t *testing.T) {

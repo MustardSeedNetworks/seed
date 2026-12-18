@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"

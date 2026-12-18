@@ -90,7 +90,7 @@ jobs:
       # isc-dhcp-client: the probe-fault leg's host DHCP client, whose lease
       # files are the ones seed's DHCP tests read.
       - name: Install libpcap-dev, PyYAML and the DHCP client
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@5ddf2cae78f9c3a5a1434fe3f5ae5321de1ac400 # v1.19.4
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4c1fa78cdf9e3003d5fef9a85e60f20e73b0e06c # v1.19.5
         timeout-minutes: 10
         with:
           packages: libpcap-dev python3-yaml isc-dhcp-client
@@ -138,7 +138,7 @@ jobs:
         uses: ./.github/actions/setup-node
 
       - name: Install libpcap-dev and PyYAML
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@5ddf2cae78f9c3a5a1434fe3f5ae5321de1ac400 # v1.19.4
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4c1fa78cdf9e3003d5fef9a85e60f20e73b0e06c # v1.19.5
         timeout-minutes: 10
         with:
           packages: libpcap-dev python3-yaml
@@ -150,7 +150,7 @@ jobs:
       # Split from the browser download so apt runs under the fleet composite's
       # timeout and lock handling; see the Storybook job in ci.yml.
       - name: Install Chromium OS dependencies
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@5ddf2cae78f9c3a5a1434fe3f5ae5321de1ac400 # v1.19.4
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4c1fa78cdf9e3003d5fef9a85e60f20e73b0e06c # v1.19.5
         timeout-minutes: 10
         with:
           command: cd ui && node ./node_modules/playwright/cli.js install-deps chromium

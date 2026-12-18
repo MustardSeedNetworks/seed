@@ -12,9 +12,9 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/ifpolicy"
-	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/ifpolicy"
+	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/qos"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"

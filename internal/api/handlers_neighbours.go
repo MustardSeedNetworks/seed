@@ -13,7 +13,7 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )

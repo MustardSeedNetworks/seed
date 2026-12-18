@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 )
 
 // TestMFAEnrolmentRequiresCSRFThroughTheRealChain pins the server half of the

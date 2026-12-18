@@ -57,7 +57,7 @@ export class SessionExpiredError extends Error {
 
 /**
  * Thrown for every non-2xx response other than an expired session. It is the
- * fleet error shape (foundation `ApiError`, ADR-0006): a closed-set `code`,
+ * fleet error shape (roots `ApiError`, ADR-0006): a closed-set `code`,
  * what happened (`message`), the next step (`hint`), the input at fault
  * (`field`) and the `requestId` the server logged the cause under, so a screen
  * passes it to `ActionError` as it is and branches on `code` or `field`, never
@@ -114,7 +114,7 @@ let csrfToken: string | null = null;
 /**
  * In-flight CSRF fetch, so concurrent callers share one mint.
  *
- * `GET /auth/csrf` calls foundation's `Manager.Generate`, which *replaces* the
+ * `GET /auth/csrf` calls roots' `Manager.Generate`, which *replaces* the
  * session's stored token, so two concurrent fetches leave the first caller
  * holding a token the server has already discarded. Two mutations that both
  * 401 wake from the same refresh and both need a token, which is exactly that

@@ -2,7 +2,7 @@
 //
 // auth.go carries the Manager itself and credential verification, the HTTP
 // session middleware lives in middleware.go, and password generation in
-// password_generate.go. Sessions themselves are foundation pkg/session's.
+// password_generate.go. Sessions themselves are roots pkg/session's.
 package auth
 
 import (
@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"sync"
 
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -103,7 +103,7 @@ func (m *Manager) VerifyPasswordOnly(ctx context.Context, username, password str
 }
 
 // VerifyStepUpPassword re-checks a signed-in user's password before an action
-// that changes the host (foundation pkg/stepup). A wrong password counts
+// that changes the host (roots pkg/stepup). A wrong password counts
 // toward that user's lock exactly as a failed sign-in does; a right one does
 // not clear the count, because a step-up is not a completed sign-in and
 // clearing it would let step-ups forgive concurrent wrong guesses at the

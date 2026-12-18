@@ -83,7 +83,7 @@ python3 -c 'import yaml' 2>/dev/null || {
 }
 
 run_dir=$(mktemp -d "${TMPDIR:-/tmp}/seed-snmp-acceptance.XXXXXX")
-# The simulator runs as root, and securedir (foundation) refuses a certificate
+# The simulator runs as root, and securedir (roots) refuses a certificate
 # directory with an ancestor another account owns, so its certificates live in
 # a root-owned directory, not under run_dir.
 root_dir=$(sudo mktemp -d "${TMPDIR:-/tmp}/seed-snmp-acceptance-root.XXXXXX")

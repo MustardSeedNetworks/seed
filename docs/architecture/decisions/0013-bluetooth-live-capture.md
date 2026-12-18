@@ -94,7 +94,7 @@ granted Bluetooth to, in their login session. The root daemon is refused with
 `CBManagerStateUnauthorized`, so it cannot scan in-process (owner decision
 2026-10-17, option A).
 
-- **Binding.** The CoreBluetooth binding is `foundation/pkg/corebluetooth`,
+- **Binding.** The CoreBluetooth binding is `roots/pkg/corebluetooth`,
   beside `pkg/corewlan`.
 - **Helper.** The Seed Wi-Fi Helper, which already holds the Location grant
   for CoreWLAN, also runs the LE scan. The daemon sends a `bleScan` request

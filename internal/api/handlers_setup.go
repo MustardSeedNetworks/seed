@@ -9,14 +9,14 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
+	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
-	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
-	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
+	"github.com/MustardSeedNetworks/roots/pkg/credstore"
+	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
+	"github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
+	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"

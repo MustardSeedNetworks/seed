@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/appid"
 	"github.com/MustardSeedNetworks/seed/internal/flows"

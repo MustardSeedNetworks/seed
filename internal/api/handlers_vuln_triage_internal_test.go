@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 
 	"github.com/stretchr/testify/require"
 

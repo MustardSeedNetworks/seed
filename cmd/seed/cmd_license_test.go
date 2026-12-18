@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	fnd "github.com/MustardSeedNetworks/foundation/pkg/license"
+	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/license/licensetest"
@@ -62,7 +62,7 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 	}
 }
 
-// A refused key prints foundation's typed reason and, when it has one, the
+// A refused key prints roots' typed reason and, when it has one, the
 // next step on its own line.
 func TestActivationFailure(t *testing.T) {
 	t.Parallel()

@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 )
 
-// TestTransportCORS pins seed's cross-origin policy over foundation's guard:
+// TestTransportCORS pins seed's cross-origin policy over roots' guard:
 // only listed origins are admitted, a private-network or loopback page is not
 // admitted by default, and the daemon's own origin is not cross-origin.
 func TestTransportCORS(t *testing.T) {

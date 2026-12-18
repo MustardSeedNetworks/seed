@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/session"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/session"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -20,7 +20,7 @@ import (
 const signInHint = "Sign in again, then retry."
 
 // sendUnauthorized writes the middleware's 401 in the fleet error shape
-// (foundation apierr); cause, when set, is logged under the request ID.
+// (roots apierr); cause, when set, is logged under the request ID.
 func sendUnauthorized(w http.ResponseWriter, r *http.Request, message string, cause error) {
 	apierr.Write(w, r, logging.GetLogger(), apierr.Wrap(cause, apierr.Unauthenticated, message, signInHint))
 }

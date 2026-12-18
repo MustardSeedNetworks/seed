@@ -2,7 +2,7 @@
 
 package detection
 
-import "github.com/MustardSeedNetworks/foundation/pkg/corewlan"
+import "github.com/MustardSeedNetworks/roots/pkg/corewlan"
 
 // wirelessInterfaces names the host's Wi-Fi adapters.
 //

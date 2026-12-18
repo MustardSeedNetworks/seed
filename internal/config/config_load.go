@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/atomicfile"
+	"github.com/MustardSeedNetworks/roots/pkg/atomicfile"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )

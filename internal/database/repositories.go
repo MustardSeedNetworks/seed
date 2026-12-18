@@ -78,7 +78,7 @@ func (db *DB) Logs() *LogRepository {
 }
 
 // Clients returns the client repository (Stage A1.1 multi-tenancy
-// foundation). The seeded default client is the fallback for
+// roots). The seeded default client is the fallback for
 // single-tenant deployments.
 func (db *DB) Clients() *ClientRepository {
 	db.mu.Lock()
@@ -91,7 +91,7 @@ func (db *DB) Clients() *ClientRepository {
 }
 
 // Probes returns the probe repository (Stage A1.2 unified probe
-// engine foundation). Handles probes config + probe_results;
+// engine roots). Handles probes config + probe_results;
 // future probe_rollups_hourly / probe_rollups_daily land in Stage A2.
 func (db *DB) Probes() *ProbeRepository {
 	db.mu.Lock()

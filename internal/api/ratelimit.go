@@ -28,13 +28,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 )
 
-// Rate limiting policy. The mechanism is foundation pkg/ratelimit (ADR 0007);
+// Rate limiting policy. The mechanism is roots pkg/ratelimit (ADR 0007);
 // these are seed's numbers.
 const (
 	// defaultLoginMaxAttempts failed sign-ins per client per loginWindow.

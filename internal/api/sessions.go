@@ -1,6 +1,6 @@
 package api
 
-// Sessions are foundation pkg/session's: a 15-minute access token and a
+// Sessions are roots pkg/session's: a 15-minute access token and a
 // rotating refresh token in HttpOnly cookies, bound to the account's token
 // version and held in memory, so a restart ends every one. The signing key is
 // random per start for the same reason, which is why auth.jwt_secret is gone.
@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
-	"github.com/MustardSeedNetworks/foundation/pkg/session"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/session"
 )
 
 const (

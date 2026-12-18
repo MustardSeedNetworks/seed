@@ -18,10 +18,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
-	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
+	"github.com/MustardSeedNetworks/roots/pkg/credstore"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -558,7 +558,7 @@ func (s *Server) callerIsAdmin(r *http.Request) bool {
 // Denials emit structured `event=auth.unauthorized` / `event=auth.forbidden`
 // records (#1257) so SIEM pipelines across seed/stem/niac can filter
 // authorization failures uniformly. The forbidden record comes from
-// foundation's authlog with reason=role, against niac's reason=scope, so one
+// roots' authlog with reason=role, against niac's reason=scope, so one
 // rule matches both and a detection can still split on mechanism.
 func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole string) bool {
 	role, ok := s.callerRole(r)

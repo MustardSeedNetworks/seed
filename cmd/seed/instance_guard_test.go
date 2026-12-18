@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/instance"
+	"github.com/MustardSeedNetworks/roots/pkg/instance"
 )
 
 // isolateConfigDir points every path resolver at a temp directory so the test

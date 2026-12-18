@@ -83,7 +83,7 @@ export const RecoveryCompleteSchema = v.pipe(
 );
 
 /**
- * A new account's name, the first-run admin included: foundation's rule for
+ * A new account's name, the first-run admin included: roots' rule for
  * every account (credstore.ValidateUsername), 1 to 64 characters with no
  * whitespace or control characters. Counted in code points, as the server
  * counts runes.

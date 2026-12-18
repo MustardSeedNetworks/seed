@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 )
@@ -39,7 +39,7 @@ func (c *HandlerContext) DecodeJSONOrFail(dst any, maxSize int64) bool {
 const invalidRequestBodyKey = "errors.api.invalidRequestBody"
 
 // decodeJSONStrictLocalized is decodeJSONStrict with seed's localized message
-// in place of foundation's English one, and a WARN "Invalid request body" log
+// in place of roots' English one, and a WARN "Invalid request body" log
 // line carrying the decode cause.
 func decodeJSONStrictLocalized(
 	w http.ResponseWriter,

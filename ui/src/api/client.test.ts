@@ -247,7 +247,7 @@ describe('api client ApiError', () => {
 });
 
 /**
- * `GET /auth/csrf` mints with foundation's `Manager.Generate`, which replaces
+ * `GET /auth/csrf` mints with roots' `Manager.Generate`, which replaces
  * the session's stored token, so a second concurrent mint invalidates the token
  * the first caller is holding. Two mutations that both 401 wake from the same
  * refresh and both need a token — the case the client has to fetch only once.

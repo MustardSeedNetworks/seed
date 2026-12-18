@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 )
 
 // TestDHCPLeaseRejectsAnUnknownInterface pins that a name this host does not

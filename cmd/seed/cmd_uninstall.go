@@ -11,7 +11,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
+	"github.com/MustardSeedNetworks/roots/pkg/truststore"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"

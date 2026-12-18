@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
@@ -476,10 +476,10 @@ func assertUserRefusal(t *testing.T, w *httptest.ResponseRecorder, wantStatus in
 	}
 }
 
-// Every account follows foundation's username rule, so a name such as an
+// Every account follows roots' username rule, so a name such as an
 // email address, a single character or one holding a slash is created and
 // then addressed by its escaped path segment.
-func TestUserCreate_FoundationUsernameRule(t *testing.T) {
+func TestUserCreate_RootsUsernameRule(t *testing.T) {
 	t.Parallel()
 	s, mgr, _ := usersTestSetup(t)
 	if r := mgr.StartTrial(); !r.Success {

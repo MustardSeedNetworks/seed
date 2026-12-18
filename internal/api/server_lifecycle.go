@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
-	"github.com/MustardSeedNetworks/foundation/pkg/supervise"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/supervise"
 
 	"github.com/MustardSeedNetworks/seed/internal/engine"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -192,7 +192,7 @@ func (s *Server) SetBoundPortObserver(observe func(int)) {
 	s.boundPort = observe
 }
 
-// selfSignedCertDir is where foundation's httpserver writes the generated pair
+// selfSignedCertDir is where roots' httpserver writes the generated pair
 // (server.crt / server.key) when the operator configured no certificate and
 // [Deps.CertDir] is unset.
 const selfSignedCertDir = paths.DefaultCertDir
@@ -207,7 +207,7 @@ func SelfSignedCertOptions() httpserver.CertOptions {
 	}
 }
 
-// startHTTPS binds foundation's HTTPS listener (port fallback per #69, TLS 1.3,
+// startHTTPS binds roots' HTTPS listener (port fallback per #69, TLS 1.3,
 // the self-signed default and the same-port plaintext 308 redirect) and serves
 // on it. It is the only listener: a plaintext request on the TLS port gets a
 // redirect to https and nothing else.

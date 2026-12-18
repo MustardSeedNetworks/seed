@@ -27,7 +27,7 @@ See the [Re-Architecture Blueprint](../RE_ARCHITECTURE_BLUEPRINT.md) for the ful
 | [0017](0017-transactional-outbox-relay.md) | Transactional outbox relay — durable post-commit event delivery | Accepted |
 | [0018](0018-discovery-pipeline-stage-split.md) | Discovery pipeline stage split — capabilities as staged ports | Accepted |
 | [0019](0019-ed25519-signed-license-tokens.md) | Replace forgeable rotor-cipher license key with Ed25519-signed tokens | Amended |
-| [0020](0020-clean-hexagonal-api-foundation.md) | Clean-hexagonal `internal/api` foundation — use-cases + composition root | Accepted |
+| [0020](0020-clean-hexagonal-api-roots.md) | Clean-hexagonal `internal/api` roots — use-cases + composition root | Accepted |
 | [0021](0021-persist-and-converge-anomaly-engine.md) | Persist the anomaly engine in SQL and converge every source on it | Accepted |
 | [0022](0022-passive-ingress-listeners.md) | Passive-ingress listeners share the engine lifecycle and a sink seam | Accepted |
 | [0023](0023-snmp-polling-orchestrator.md) | SNMP polling as one engine driving per-target collector chains | Accepted |
@@ -47,7 +47,7 @@ See the [Re-Architecture Blueprint](../RE_ARCHITECTURE_BLUEPRINT.md) for the ful
 | [0037](0037-in-place-update.md) | In-place update — opt-in, a root-owned trigger, and a run lock | Accepted |
 
 Fleet decisions recorded outside this repository: the API style. Seed, stem and
-niac serve REST/JSON over foundation's shared route registrar, and trellis
+niac serve REST/JSON over roots' shared route registrar, and trellis
 serves Connect-RPC over its proto contract
 (`msn-docs-internal/05-Engineering/API_STYLES.md`, owner decision 10,
 2026-09-17; revisit at trellis v1).

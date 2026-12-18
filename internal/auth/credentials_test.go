@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 )
@@ -14,7 +14,7 @@ import (
 const credentialsUser = "operator"
 
 // TestAuthenticateCredentials drives both login paths (UserStore-backed
-// and in-memory) through foundation's password records. A bcrypt record
+// and in-memory) through roots' password records. A bcrypt record
 // is no longer accepted: pre-v1 installs carry no legacy hashes.
 func TestAuthenticateCredentials(t *testing.T) {
 	const correct = "Correct-Horse-Battery-9"

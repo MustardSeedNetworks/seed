@@ -319,7 +319,7 @@ internal/
 ├── network/         → Link, DHCP, DNS, cable, path probes
 ├── wifi/            → Wi-Fi visibility and troubleshooting
 ├── discovery/       → Device discovery and enumeration
-├── license/         → Tier policy over the shared foundation module
+├── license/         → Tier policy over the shared roots module
 ├── config/          → JSON + env loading
 ├── auth/            → JWT + first-run setup
 ├── logging/         → Structured logging

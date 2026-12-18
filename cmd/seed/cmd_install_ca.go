@@ -7,7 +7,7 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
+	"github.com/MustardSeedNetworks/roots/pkg/truststore"
 	"github.com/spf13/cobra"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
@@ -68,14 +68,14 @@ The two values must match.`,
 			runInstallCA(cmd.Context(), flags)
 		},
 	}
-	// foundation owns the flags and the choice of action; cobra parses them.
+	// roots owns the flags and the choice of action; cobra parses them.
 	goFlags := flag.NewFlagSet(installCACommandName, flag.ContinueOnError)
 	flags.Register(goFlags)
 	installCACmd.Flags().AddGoFlagSet(goFlags)
 	state.rootCmd.AddCommand(installCACmd)
 }
 
-// caOptions is seed's policy for foundation's install-ca: the shared
+// caOptions is seed's policy for roots' install-ca: the shared
 // certificate locator, exactly the certificate the listener generates (so
 // install-ca trusts nothing else), the record of what it trusted (so
 // uninstall removes only that), the command that makes the service generate
@@ -114,7 +114,7 @@ func serviceStartHint(goos string) string {
 	}
 }
 
-// installCACLI is seed's policy for foundation's install-ca runner.
+// installCACLI is seed's policy for roots' install-ca runner.
 func installCACLI() truststore.CLI {
 	return truststore.CLI{
 		Program: "seed",
@@ -124,7 +124,7 @@ func installCACLI() truststore.CLI {
 	}
 }
 
-// runInstallCA is the cobra Run callback for install-ca. foundation's errors
+// runInstallCA is the cobra Run callback for install-ca. roots' errors
 // already say what failed, why and the next step, so they print unchanged.
 func runInstallCA(ctx context.Context, flags truststore.Flags) {
 	if err := installCACLI().Exec(ctx, os.Stdout, flags); err != nil {

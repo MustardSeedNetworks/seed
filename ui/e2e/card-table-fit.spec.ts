@@ -42,7 +42,7 @@ const NEIGHBOURS = {
     {
       ip: '192.168.1.42',
       mac: 'b8:27:eb:44:2c:d0',
-      vendor: 'Raspberry Pi Foundation',
+      vendor: 'Raspberry Pi Roots',
       interface: 'bridge100',
       state: 'reachable',
       family: 'ipv4',

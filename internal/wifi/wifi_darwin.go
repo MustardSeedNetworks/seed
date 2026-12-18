@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/corewlan"
+	"github.com/MustardSeedNetworks/roots/pkg/corewlan"
 )
 
 // isWirelessPlatform reports whether the named interface is the Wi-Fi adapter.

@@ -75,10 +75,10 @@ func fetchCSRFToken(t *testing.T, s *Server, bearer string) string {
 }
 
 // TestCSRFTokenEndpointDoesNotInvalidateTheFirstTab pins #2660. The endpoint
-// minted with foundation's Generate, which *replaces* the session's stored
+// minted with roots' Generate, which *replaces* the session's stored
 // token. Both tabs of one session share a bearer, so they share a session key:
 // the second tab's fetch silently invalidated the first tab's token and the
-// operator's next write there answered 403. foundation exposes GetOrCreate for
+// operator's next write there answered 403. roots exposes GetOrCreate for
 // exactly this — a token endpoint hands back the session's live token instead
 // of rotating it on every read.
 func TestCSRFTokenEndpointDoesNotInvalidateTheFirstTab(t *testing.T) {

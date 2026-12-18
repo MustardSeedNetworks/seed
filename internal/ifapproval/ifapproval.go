@@ -2,7 +2,7 @@
 // Seed may send or capture on (D-SEED-128, ADR 0036). The approvals are one
 // interface name per line in a file only the operator can write; the daemon
 // reads it on every check, so an approval applies without a restart. The
-// mechanism (trust, locking, the root helper's protocol) is foundation's
+// mechanism (trust, locking, the root helper's protocol) is roots'
 // pkg/ifpolicy; the path, socket, service account and copy are Seed's.
 package ifapproval
 
@@ -14,7 +14,7 @@ import (
 	"runtime"
 	"slices"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/ifpolicy"
+	"github.com/MustardSeedNetworks/roots/pkg/ifpolicy"
 
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )

@@ -54,7 +54,7 @@ func TestPlatformServicesUseHTTPSOnlyEntrypoint(t *testing.T) {
 }
 
 // TestServerLifecycleBindsOneRedirectingTLSListener pins the F-6 contract:
-// seed binds exactly one listener, foundation's httpserver.Listen, which
+// seed binds exactly one listener, roots' httpserver.Listen, which
 // serves TLS and answers a plaintext request on the same port with a 308 to
 // https and nothing else. internal/api's TestProductionListenerServesApplicationOnlyOverTLS
 // asserts that behaviour on a real socket.

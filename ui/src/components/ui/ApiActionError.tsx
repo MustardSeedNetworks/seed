@@ -1,7 +1,7 @@
 /**
  * ApiActionError: the shared ActionError with seed's translated labels, for a
  * failed primary action (save, scan, run, sign in). Pair it with
- * `useApiActionError`, which normalises what was thrown through foundation's
+ * `useApiActionError`, which normalises what was thrown through roots'
  * `toApiError`, so the operator reads the server's message and next step and
  * can copy the request ID the service log holds the cause under.
  */
@@ -39,7 +39,7 @@ export function ApiActionError({
   );
 }
 
-/** The error state for one action, normalised with foundation's toApiError. */
+/** The error state for one action, normalised with roots' toApiError. */
 export function useApiActionError(inputs: readonly unknown[]): UseActionError {
   return useActionError(inputs, { normalise: toApiError });
 }

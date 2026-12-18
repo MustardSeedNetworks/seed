@@ -35,7 +35,7 @@ command -v niac >/dev/null || {
 }
 
 run_dir=$(mktemp -d "${TMPDIR:-/tmp}/seed-niac-link.XXXXXX")
-# The daemons run as root, and securedir (foundation) refuses a certificate
+# The daemons run as root, and securedir (roots) refuses a certificate
 # directory with an ancestor another account owns, so their working and
 # certificate directories live in a root-owned tree, not under run_dir.
 root_dir=$(sudo mktemp -d "${TMPDIR:-/tmp}/seed-niac-link-root.XXXXXX")

@@ -11,12 +11,12 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/redact"
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
 )
 
 // Placeholder replaces every credential a bundle would otherwise carry. One
 // fixed string, not a length-preserving mask, so a reader can see a value was
-// removed rather than merely obscured. Foundation's redaction writes the same
+// removed rather than merely obscured. Roots' redaction writes the same
 // string into the log tail.
 const Placeholder = "[REDACTED]"
 
@@ -25,7 +25,7 @@ const Placeholder = "[REDACTED]"
 // removed from the structured config by key.
 const minScrubLen = 4
 
-// configKeys is foundation's credential vocabulary plus the config key
+// configKeys is roots' credential vocabulary plus the config key
 // classes the bundle has always redacted beyond it: a bare license, private
 // or hash field, and an OAuth 1 consumer key.
 func configKeys() *redact.Redactor {

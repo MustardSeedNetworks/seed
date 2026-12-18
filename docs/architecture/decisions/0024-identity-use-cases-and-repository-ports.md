@@ -186,7 +186,7 @@ store reports unavailable and the routes answer as before.
 **Amended 2026-12-14 (msn-owner-decisions §33).** `internal/identity/oauth`
 is replaced by `internal/identity/sso`. The fixed Google, Microsoft and GitHub
 clients in `internal/oauth` are gone; the OpenID Connect ceremony (discovery,
-PKCE, ID-token verification) is foundation `pkg/oidc`, and
+PKCE, ID-token verification) is roots `pkg/oidc`, and
 `internal/api/sso.go` keeps only the handshake cookie and the response.
 Admission is no longer a thin upsert: `sso.Service.Admit` creates an account
 only when the identity's groups match the provider's group-to-role map,

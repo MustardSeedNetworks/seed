@@ -20,7 +20,7 @@ function decodeBase32(secret: string): Buffer {
 
 /**
  * RFC 6238 code for `secret`, `step` periods away from now — the parameters
- * foundation pkg/totp verifies with (SHA-1, six digits, 30 s period).
+ * roots pkg/totp verifies with (SHA-1, six digits, 30 s period).
  */
 export function totpCode(secret: string, step = 0): string {
   const counter = Buffer.alloc(8);

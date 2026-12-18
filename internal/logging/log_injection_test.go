@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/logsetup"
+	"github.com/MustardSeedNetworks/roots/pkg/logsetup"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )

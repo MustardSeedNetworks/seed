@@ -1,7 +1,7 @@
 package api
 
 // The first-run setup code proves the caller can read the host's data
-// directory. foundation's setupcode writes it to a 0600 file in a private
+// directory. roots' setupcode writes it to a 0600 file in a private
 // directory of its own and never sends it over HTTP: setup/status answers any
 // network peer, so a code served there would let whoever reached the port
 // first claim admin. A cross-site form cannot read the file either.
@@ -10,8 +10,8 @@ import (
 	"errors"
 	"path/filepath"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
-	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
+	"github.com/MustardSeedNetworks/roots/pkg/credstore"
+	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )

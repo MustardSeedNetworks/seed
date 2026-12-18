@@ -12,7 +12,7 @@ import (
 	"os/user"
 	"strconv"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/ifpolicy"
+	"github.com/MustardSeedNetworks/roots/pkg/ifpolicy"
 )
 
 // platformHelper records through the root helper's socket (ADR 0036): the

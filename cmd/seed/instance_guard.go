@@ -10,8 +10,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/instance"
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/instance"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
@@ -103,7 +103,7 @@ func sameConfigPath(a, b string) bool {
 // log directories when configPath is its config, so an elevated command never
 // works inside a directory someone else could have prepared. Verifying each
 // checks the ancestor chain through Root too. The certificate directory is left
-// out: foundation writes the private key readable by SYSTEM alone, so an
+// out: roots writes the private key readable by SYSTEM alone, so an
 // Administrators console cannot open it to judge it, and the service itself
 // verifies the whole tree at start. Any other config path is the caller's own,
 // and a layout with no Root (everywhere but Windows) has no such tree.

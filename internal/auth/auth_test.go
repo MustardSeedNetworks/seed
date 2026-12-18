@@ -8,7 +8,7 @@ import (
 	"errors"
 	"testing"
 
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/testutil"

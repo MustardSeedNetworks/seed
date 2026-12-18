@@ -159,7 +159,7 @@ ADR-0011's architecture; it implements its persistence clause and enforces its s
 
 ## Implementation phasing (as-built status)
 
-Phase 1 (this slice) lands the **persistence foundation** the rest builds on: the `anomaly.Store`
+Phase 1 (this slice) lands the **persistence roots** the rest builds on: the `anomaly.Store`
 port + `Record`/`Source` model, the `anomalies` migration, the `database.AnomalyRepository`
 implementation, and the persistence-aware `anomaly.Coordinator` (write-through on material change,
 batched `Flush`, resolve-on-`Prune`). The four-level severity ladder (`Info → Warning → Error →

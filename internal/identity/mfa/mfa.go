@@ -42,7 +42,7 @@ type Resetter interface {
 var ErrCredentialNotFound = errors.New("webauthn credential not found")
 
 // WebAuthnCredential is a single registered authenticator. A user may have
-// several. Record is the complete credential as foundation/pkg/passkey
+// several. Record is the complete credential as roots/pkg/passkey
 // serializes it; the store keeps it opaque and indexes it by CredentialID.
 type WebAuthnCredential struct {
 	ID           int64

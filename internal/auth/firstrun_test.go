@@ -5,7 +5,7 @@ package auth_test
 import (
 	"testing"
 
-	fndpw "github.com/MustardSeedNetworks/foundation/pkg/password"
+	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 )

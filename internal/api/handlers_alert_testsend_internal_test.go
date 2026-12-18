@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/gosnmp/gosnmp"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"

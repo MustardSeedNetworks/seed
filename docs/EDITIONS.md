@@ -70,7 +70,7 @@ keygen and the binary agree on", not as "what Seed does".
 ## 3. Validation is local
 
 Keys are validated **offline**, against a device fingerprint, using the shared
-crypto in [`foundation/pkg/license`](https://github.com/MustardSeedNetworks/foundation).
+crypto in [`roots/pkg/license`](https://github.com/MustardSeedNetworks/roots).
 Seed does not contact a licence server, at startup or ever. That is a
 requirement rather than a preference: air-gapped clinical, industrial and
 government deployments are a target, and a phone-home would disqualify Seed

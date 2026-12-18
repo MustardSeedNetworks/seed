@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/supervise"
+	"github.com/MustardSeedNetworks/roots/pkg/supervise"
 	"github.com/google/uuid"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"

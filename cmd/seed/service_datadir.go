@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 // The Windows service keeps its state in one tree under %ProgramData%, and
-// reaches it only through foundation's securedir, which fails closed on a
+// reaches it only through roots' securedir, which fails closed on a
 // directory a user could have planted, a link anywhere in the path, an owner
 // or ACL outside SYSTEM and Administrators, and a hard link or FIFO inside.
 // securedir judges who can change a path, not who can read it; Ensure is what

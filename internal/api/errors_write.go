@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -16,7 +16,7 @@ import (
 // response carries.
 const internalHintKey = "errors.api.internalHint"
 
-// writeErr writes err in the fleet's one error shape (foundation apierr,
+// writeErr writes err in the fleet's one error shape (roots apierr,
 // ADR-0006): {code, message, hint, field, requestId, retryAfter}, with the
 // status the code maps to. apierr logs the failure and its cause under the
 // request ID, so a handler never logs a failure it also writes. An err that

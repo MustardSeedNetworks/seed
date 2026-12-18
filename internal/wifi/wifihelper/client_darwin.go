@@ -12,8 +12,8 @@ import (
 	"net"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/corebluetooth"
-	"github.com/MustardSeedNetworks/foundation/pkg/corewlan"
+	"github.com/MustardSeedNetworks/roots/pkg/corebluetooth"
+	"github.com/MustardSeedNetworks/roots/pkg/corewlan"
 )
 
 // Serve connects to the daemon's socket and answers its requests until the

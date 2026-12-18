@@ -5,12 +5,12 @@ package license
 import (
 	"time"
 
-	fnd "github.com/MustardSeedNetworks/foundation/pkg/license"
+	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
-// The manager, activation state and parsed-license types are the foundation
+// The manager, activation state and parsed-license types are the roots
 // core's, aliased so Seed callers keep referring to them as license.Manager
 // etc. Their Tier fields are plain ints on the wire; convert with license.Tier
 // when a Seed tier name is needed (see Tier.String).
@@ -31,7 +31,7 @@ type (
 // directory, verifying tokens against the embedded production key.
 //
 // On Windows with a service install, that directory is the service's, not the
-// caller's profile: foundation's default is ~/.config/seed, which is the SYSTEM
+// caller's profile: roots' default is ~/.config/seed, which is the SYSTEM
 // profile for the service and the administrator's for a console, so an
 // activation made at the console would never reach the service.
 func NewManager() (*Manager, error) {

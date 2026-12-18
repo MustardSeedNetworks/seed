@@ -1,10 +1,10 @@
 // Package protection names the access-protection suite a BSS offers. It is
-// seed's reading of the facts foundation's dot11 decodes: the decoder reports
+// seed's reading of the facts roots' dot11 decodes: the decoder reports
 // which elements and AKM suites a beacon carries, and this package decides
 // what an operator calls that (WPA2, WPA3, transition mode).
 package protection
 
-import "github.com/MustardSeedNetworks/foundation/pkg/dot11"
+import "github.com/MustardSeedNetworks/roots/pkg/dot11"
 
 // Suite is a protection suite, weakest to strongest. Unknown is the zero
 // value: a BSS seen only through client traffic, with no beacon decoded yet.

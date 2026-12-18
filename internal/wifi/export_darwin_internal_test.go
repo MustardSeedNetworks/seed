@@ -2,7 +2,7 @@
 
 package wifi
 
-import "github.com/MustardSeedNetworks/foundation/pkg/corewlan"
+import "github.com/MustardSeedNetworks/roots/pkg/corewlan"
 
 func ObserveCurrentForTest(read func() (*corewlan.Network, error), h Helper) Observation {
 	return observeCurrent(read, h)
