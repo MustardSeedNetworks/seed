@@ -353,10 +353,11 @@ func (db *DB) DeleteUser(ctx context.Context, username string) error {
 	return nil
 }
 
-// DeactivateUser sets is_active = 0 and increments token_version so any
-// outstanding sessions/tokens are immediately invalidated. Use this
-// instead of DeleteUser when the user record needs to remain for audit
-// trails or reactivation.
+// DeactivateUser sets is_active = 0, increments token_version and revokes
+// every API token the user owns, in one transaction, so outstanding sessions
+// and tokens stop at once and none come back if the account is reactivated.
+// Use this instead of DeleteUser when the user record needs to remain for
+// audit trails or reactivation.
 func (db *DB) DeactivateUser(ctx context.Context, username string) error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -365,18 +366,32 @@ func (db *DB) DeactivateUser(ctx context.Context, username string) error {
 		return errors.New("database is closed")
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := db.writeConn.ExecContext(ctx, `
+	tx, err := db.writeConn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("deactivate user: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	now := time.Now().UTC()
+	res, err := tx.ExecContext(ctx, `
 		UPDATE users
 		SET is_active = 0, token_version = token_version + 1, updated_at = ?
 		WHERE username = ?
-	`, now, username)
+	`, now.Format(time.RFC3339), username)
 	if err != nil {
 		return fmt.Errorf("failed to deactivate user: %w", err)
 	}
-	rows, _ := res.RowsAffected()
-	if rows == 0 {
+	if rows, _ := res.RowsAffected(); rows == 0 {
 		return users.ErrUserNotFound
+	}
+	if _, err = tx.ExecContext(ctx, `
+		UPDATE api_tokens SET revoked_at = ?
+		WHERE owner_username = ? AND revoked_at IS NULL
+	`, now.Format(time.RFC3339Nano), username); err != nil {
+		return fmt.Errorf("deactivate user: revoke api tokens: %w", err)
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("deactivate user: commit: %w", err)
 	}
 	db.endSessions(username)
 	return nil
@@ -384,9 +399,8 @@ func (db *DB) DeactivateUser(ctx context.Context, username string) error {
 
 // ReactivateUser sets is_active = 1 and clears the lockout the account may
 // have built up while inactive. token_version is left alone: sessions that
-// deactivation ended stay ended, and the user signs in again. API tokens that
-// were never revoked work again, as they only stopped while the account was
-// inactive.
+// deactivation ended stay ended, and the user signs in again. Deactivation
+// revoked every API token, and none is restored: the user mints new ones.
 func (db *DB) ReactivateUser(ctx context.Context, username string) error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
