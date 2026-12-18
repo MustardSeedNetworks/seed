@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { setSessionExpiredCallback } from './api';
 import { useAppOrchestration } from './app/useAppOrchestration';
 import { StepUpDialog } from './components/auth/StepUpDialog';
+import { ApiActionError } from './components/ui/ApiActionError';
 import { LicenseProvider, useLicense } from './contexts/LicenseContext';
 import { RoleProvider } from './contexts/RoleContext';
 import { useAuth } from './hooks/useAuth';
@@ -44,7 +45,7 @@ function AppBody({ auth, setup }: AppBodyProps): JSX.Element {
   const { t } = useTranslation('common');
   const { isAuthenticated, login, completeSecondFactor, logout, logoutFailed, isLoading, error } =
     auth;
-  const { needsSetup, setupStatus, completeSetup } = setup;
+  const { needsSetup, setupStatus, setupUnavailable, completeSetup } = setup;
 
   // All authenticated runtime wiring. Called unconditionally (before any gating
   // return) so hook order is stable and effect timing matches the pre-refactor
@@ -64,7 +65,18 @@ function AppBody({ auth, setup }: AppBodyProps): JSX.Element {
 
   // Show setup wizard if needed (before auth check)
   let content: JSX.Element;
-  if (needsSetup === true) {
+  if (setupUnavailable) {
+    // Setup is pending but the daemon could not write the setup code; its
+    // answer says what to do on the host. A sign-in form would ask for an
+    // account that does not exist yet.
+    content = (
+      <div className="min-h-screen flex-center px-4">
+        <div className="w-full max-w-md">
+          <ApiActionError error={setupUnavailable} data-testid="setup-unavailable" />
+        </div>
+      </div>
+    );
+  } else if (needsSetup === true) {
     content = (
       <SetupWizard
         onComplete={completeSetup}

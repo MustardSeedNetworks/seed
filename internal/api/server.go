@@ -467,7 +467,9 @@ func NewServer(d Deps) (*Server, error) {
 	s.initDatabaseDependentServices()
 
 	if auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash) {
-		s.ensureSetupCode()
+		// Without the code setup cannot complete, but the rest of the daemon
+		// runs, and setup/status tries again.
+		_, _ = s.setupCode()
 	}
 
 	// Set up link state change callback

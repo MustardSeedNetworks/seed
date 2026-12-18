@@ -7,6 +7,7 @@ package api
 // first claim admin. A cross-site form cannot read the file either.
 
 import (
+	"errors"
 	"path/filepath"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
@@ -31,24 +32,29 @@ func newSetupCodes(dataDir string) (*setupcode.Manager, error) {
 		setupcode.Options{Trust: trust})
 }
 
-// ensureSetupCode issues a setup code unless one is still outstanding, and
-// logs where the operator reads it. A code expires after
-// setupcode.DefaultTTL; the next setup-status request issues a fresh one, so
-// an expired code never needs a restart. Without the manager or the file,
-// setup cannot complete, which is logged rather than ending the daemon.
-func (s *Server) ensureSetupCode() {
+// errNoSetupCodes means the setup code directory could not be prepared at
+// startup; the startup log names why.
+var errNoSetupCodes = errors.New("the setup code directory could not be prepared at startup")
+
+// setupCode returns the outstanding setup code, issuing one when there is none
+// and logging where the operator reads it. A code expires after
+// setupcode.DefaultTTL; the next setup-status request issues a fresh one, so an
+// expired code never needs a restart. A code that cannot be written is logged
+// and returned as an error rather than ending the daemon.
+func (s *Server) setupCode() (setupcode.Issued, error) {
 	if s.setupCodes == nil {
-		return
+		return setupcode.Issued{}, errNoSetupCodes
 	}
-	if _, live := s.setupCodes.Outstanding(); live {
-		return
+	if issued, live := s.setupCodes.Outstanding(); live {
+		return issued, nil
 	}
 	issued, err := s.setupCodes.Issue()
 	if err != nil {
 		logging.GetLogger().Error("Failed to write the setup code; setup cannot complete",
 			"event", "auth.setup.code_failed", "error", err)
-		return
+		return setupcode.Issued{}, err
 	}
 	logging.GetLogger().Info("Setup pending: enter the setup code from this file in the setup wizard",
 		"event", "auth.setup.code_issued", "path", issued.Path, "expires_at", issued.ExpiresAt)
+	return issued, nil
 }
