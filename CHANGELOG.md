@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.301.0](https://github.com/MustardSeedNetworks/seed/compare/v0.300.0...v0.301.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **wifi:** adopt foundation v0.55.0 dot11 and nl80211 (D-SEED-137) ([#4225](https://github.com/MustardSeedNetworks/seed/issues/4225))
+
+### Features
+
+* **setup:** serve the shared first-run and recovery contract ([#4230](https://github.com/MustardSeedNetworks/seed/issues/4230)) ([486ee40](https://github.com/MustardSeedNetworks/seed/commit/486ee407c3e2ddcbe02fe855a76f172bcde7d69d))
+
+
+### Bug Fixes
+
+* **auth:** a deactivated user signs in by no path ([#4227](https://github.com/MustardSeedNetworks/seed/issues/4227)) ([d509126](https://github.com/MustardSeedNetworks/seed/commit/d509126285cd4d3fe0f6007492670203fca2b353))
+* **users:** keep deleted admins deleted and allow reactivation ([#4235](https://github.com/MustardSeedNetworks/seed/issues/4235)) ([9cf8b39](https://github.com/MustardSeedNetworks/seed/commit/9cf8b39bb805b8cc134b98e13a2d7e36175c2a91))
+
+
+### Code Refactoring
+
+* **ui:** import shared components from the foundation package ([#4234](https://github.com/MustardSeedNetworks/seed/issues/4234)) ([6e2eb99](https://github.com/MustardSeedNetworks/seed/commit/6e2eb99f572362e6e00a0310ca60a3c9f48e25c5)), closes [#4233](https://github.com/MustardSeedNetworks/seed/issues/4233)
+* **wifi:** adopt foundation v0.55.0 dot11 and nl80211 (D-SEED-137) ([#4225](https://github.com/MustardSeedNetworks/seed/issues/4225)) ([9091cb4](https://github.com/MustardSeedNetworks/seed/commit/9091cb435dc203fca6e374245fc6570de77d8c2e))
+
+
+### Continuous Integration
+
+* drop Semgrep and document the same-day release override ([#4224](https://github.com/MustardSeedNetworks/seed/issues/4224)) ([7d15203](https://github.com/MustardSeedNetworks/seed/commit/7d1520360c856c82b358be154c6a28d2a3484eb6)), closes [#4223](https://github.com/MustardSeedNetworks/seed/issues/4223)
+* pin every .github ref to the v1.16.3 release ([#4229](https://github.com/MustardSeedNetworks/seed/issues/4229)) ([1316034](https://github.com/MustardSeedNetworks/seed/commit/13160341024d8f4700d1077e7eb34c1d1ec93753))
+* pull goreleaser-cross from the ghcr.io mirror ([#4221](https://github.com/MustardSeedNetworks/seed/issues/4221)) ([462fbb3](https://github.com/MustardSeedNetworks/seed/commit/462fbb3fb553ea107c35e0c81eb337eb1104dde2))
+* run the output-escaping gate from the shared repo checks ([#4232](https://github.com/MustardSeedNetworks/seed/issues/4232)) ([535ab39](https://github.com/MustardSeedNetworks/seed/commit/535ab39f46dd253aa1df75708e810b8362fb42be))
+
+
+### Miscellaneous
+
+* **deps:** update mustardseednetworks/.github action to v1.19.4 ([#4236](https://github.com/MustardSeedNetworks/seed/issues/4236)) ([7fd57f7](https://github.com/MustardSeedNetworks/seed/commit/7fd57f72e53bea65724de4e84654fe537e62c560))
+
 ## [0.300.0](https://github.com/MustardSeedNetworks/seed/compare/v0.299.0...v0.300.0) (2026-12-17)
 
 
