@@ -31,10 +31,11 @@ import type { ReactNode } from 'react';
 import { cn } from '../styles/theme';
 
 /**
- * A record's state uses the same vocabulary as the rollup — one language.
- * `idle` is the rollup's "nothing running"; a record always has a state.
+ * A record's state uses the same vocabulary as the rollup — one language, so
+ * it is the rollup's type itself (the fleet conformance check holds it there).
+ * `idle`, "nothing running", draws like unknown: neither alarm nor health.
  */
-export type RecordState = Exclude<RollupState, 'idle'>;
+export type RecordState = RollupState;
 
 const STATE_BAR: Record<RecordState, string> = {
   ok: 'bg-status-success',
@@ -42,6 +43,7 @@ const STATE_BAR: Record<RecordState, string> = {
   crit: 'bg-status-error',
   // Unknown is not a problem to alarm about, but it is not health either.
   unknown: 'bg-text-disabled',
+  idle: 'bg-text-disabled',
 };
 
 const STATE_VALUE: Record<RecordState, string> = {
@@ -49,6 +51,7 @@ const STATE_VALUE: Record<RecordState, string> = {
   warn: 'text-status-warning',
   crit: 'text-status-error',
   unknown: 'text-text-muted',
+  idle: 'text-text-muted',
 };
 
 export function ListDetail({ children }: { children: ReactNode }) {
