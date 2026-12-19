@@ -15,6 +15,6 @@ runs:
     # step-level timeout of at least 10 minutes as the outer backstop —
     # the composite's own worst case is 2 x 270 + 10 = 550s.
     - name: Install libpcap-dev
-      uses: MustardSeedNetworks/.github/.github/actions/apt-install@4f238e92acb99cd36a35254fe299ba7bdae45d28 # v1.19.7
+      uses: MustardSeedNetworks/.github/.github/actions/apt-install@7e4f05bb06029ee0c11ef04646a255aa0ea9235a # v1.19.8
       with:
         packages: libpcap-dev
