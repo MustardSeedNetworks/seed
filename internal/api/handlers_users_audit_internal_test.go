@@ -97,8 +97,8 @@ func TestRequireRole_EmitsForbiddenEvent(t *testing.T) {
 
 // TestRequireRole_EmitsUnauthorizedEvent covers the 401 (no caller)
 // path so SIEM can also alarm on unauthenticated probes of protected
-// endpoints — distinct event name so the two failure modes are
-// filterable independently.
+// endpoints: the fleet's auth.forbidden record with reason=credentials, so
+// it is filterable apart from the reason=role 403.
 func TestRequireRole_EmitsUnauthorizedEvent(t *testing.T) {
 	s, _, _ := usersTestSetup(t)
 
@@ -112,13 +112,13 @@ func TestRequireRole_EmitsUnauthorizedEvent(t *testing.T) {
 
 	var unauthz map[string]any
 	for _, r := range records {
-		if r["event"] == "auth.unauthorized" {
+		if r["event"] == "auth.forbidden" && r["reason"] == "credentials" {
 			unauthz = r
 			break
 		}
 	}
 	if unauthz == nil {
-		t.Fatalf("expected an event=auth.unauthorized record, got %v", records)
+		t.Fatalf("expected an event=auth.forbidden reason=credentials record, got %v", records)
 	}
 	if unauthz["required_role"] != roles.Operator {
 		t.Errorf("required_role = %v, want operator", unauthz["required_role"])

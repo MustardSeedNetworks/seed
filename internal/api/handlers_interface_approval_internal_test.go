@@ -264,20 +264,20 @@ func TestApprovalFailureNamesTheNextStep(t *testing.T) {
 		wantCode apierr.Code
 		wantHint string
 	}{
-		{"no helper", ifapproval.ErrNeedsOperator, apierr.PermissionDenied, ifapproval.Command("eth1")},
+		{"no helper", ifpolicy.ErrNeedsOperator, apierr.PermissionDenied, ifapproval.Command("eth1")},
 		{
 			"helper: no such interface",
-			&ifapproval.RefusedError{Reply: ifpolicy.Reply{Verdict: ifpolicy.VerdictNotFound}},
+			&ifpolicy.RefusedError{Reply: ifpolicy.Reply{Verdict: ifpolicy.VerdictNotFound}},
 			apierr.InterfaceNotFound, "",
 		},
 		{
 			"helper: untrusted file",
-			&ifapproval.RefusedError{Reply: ifpolicy.Reply{Verdict: ifpolicy.VerdictUntrusted}},
+			&ifpolicy.RefusedError{Reply: ifpolicy.Reply{Verdict: ifpolicy.VerdictUntrusted}},
 			apierr.ConfigInvalid, "sudo chown root",
 		},
 		{
 			"helper: other refusal",
-			&ifapproval.RefusedError{Reply: ifpolicy.Reply{Verdict: ifpolicy.VerdictFailed, Message: "disk full"}},
+			&ifpolicy.RefusedError{Reply: ifpolicy.Reply{Verdict: ifpolicy.VerdictFailed, Message: "disk full"}},
 			apierr.Internal, "journalctl",
 		},
 		{"malformed file", ifpolicy.ErrMalformed, apierr.ConfigInvalid, "one interface name per line"},

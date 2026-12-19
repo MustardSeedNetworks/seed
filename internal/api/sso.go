@@ -332,8 +332,8 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clearSSOHandshakeCookie(w)
-	logger.InfoContext(r.Context(), "SSO sign-in", "provider", p.id, "username", user.Username, "role", user.Role,
-		"client_ip", s.proxies.ClientIP(r), "event", "auth.sso.success")
+	authlog.Succeeded(r.Context(), logger.With("factor", "sso", "provider", p.id, "role", user.Role), r,
+		authlog.EventLogin, s.proxies.ClientIP(r), user.Username)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

@@ -10,6 +10,7 @@ package auth
 
 import (
 	"context"
+	"fmt"
 	"os"
 
 	"github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
@@ -25,20 +26,31 @@ const (
 
 // CheckPassword applies the fleet password policy to candidate. userInputs are
 // the identity strings (username, email, display name) a password must not be
-// built from. A rejection is a *passwordpolicy.Rejection; callers translate it.
-func CheckPassword(ctx context.Context, candidate string, userInputs []string) (passwordpolicy.Result, error) {
-	return passwordpolicy.Check(ctx, candidate, passwordpolicy.Context{
-		UserInputs: userInputs,
-		Breach:     breachChecker(),
-	})
+// built from. setupComplete gates the opted-in breach lookup: nothing calls out
+// before first-run setup, so the first administrator password gets the local
+// checks only. A rejection is a *passwordpolicy.Rejection; callers translate it.
+func CheckPassword(
+	ctx context.Context, candidate string, userInputs []string, setupComplete func() (bool, error),
+) (passwordpolicy.Result, error) {
+	policy, err := policyContext(userInputs, setupComplete)
+	if err != nil {
+		return passwordpolicy.Result{}, err
+	}
+	return passwordpolicy.Check(ctx, candidate, policy)
 }
 
-// breachChecker returns the HIBP client when the operator opted in, and nil
-// otherwise, which makes passwordpolicy skip the lookup and stay offline. A
-// failed lookup never rejects: passwordpolicy records it as not checked.
-func breachChecker() passwordpolicy.BreachChecker {
+// policyContext carries the HIBP client only when the operator opted in;
+// without it passwordpolicy skips the lookup and stays offline. A failed
+// lookup never rejects: passwordpolicy records it as not checked.
+func policyContext(userInputs []string, setupComplete func() (bool, error)) (passwordpolicy.Context, error) {
+	policy := passwordpolicy.Context{UserInputs: userInputs, Breach: nil}
 	if os.Getenv(hibpEnvEnable) != "1" {
-		return nil
+		return policy, nil
 	}
-	return passwordpolicy.NewHIBP(hibpUserAgent)
+	hibp, err := passwordpolicy.NewHIBP(hibpUserAgent, setupComplete)
+	if err != nil {
+		return passwordpolicy.Context{}, fmt.Errorf("breach lookup: %w", err)
+	}
+	policy.Breach = hibp
+	return policy, nil
 }

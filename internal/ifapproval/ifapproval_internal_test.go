@@ -18,7 +18,7 @@ func ownStore(t *testing.T) Store {
 
 func TestOwnStoreApprovesAndWithdraws(t *testing.T) {
 	store := ownStore(t)
-	if names, err := store.Approved(); err != nil || len(names) != 0 {
+	if names, err := store.Load(); err != nil || len(names) != 0 {
 		t.Fatalf("a missing file approves %v (%v), want nothing", names, err)
 	}
 	for _, want := range []ifpolicy.Outcome{ifpolicy.Added, ifpolicy.Present} {

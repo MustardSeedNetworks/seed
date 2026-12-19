@@ -134,7 +134,7 @@ func requireWritable(store ifapproval.Store, action, name string) error {
 }
 
 func listApprovals(store ifapproval.Store, out io.Writer) error {
-	names, err := store.Approved()
+	names, err := store.Load()
 	if err != nil {
 		return err
 	}

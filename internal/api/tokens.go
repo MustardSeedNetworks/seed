@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -439,15 +440,9 @@ func apiTokenMiddleware(
 		// cannot leave their automation pointed at the old one.
 		clientID, clientErr := resolveClient(r.Context(), rec.OwnerUsername)
 		if clientErr != nil {
-			logging.FromContext(r.Context()).WarnContext(r.Context(),
-				"Rejecting API token whose owner has no resolvable client",
-				"event", "auth.unauthorized",
-				"username", rec.OwnerUsername,
-				"client_ip", proxies.ClientIP(r),
-				"path", r.URL.Path,
-				"method", r.Method,
-				"error", clientErr,
-			)
+			authlog.Forbidden(r.Context(),
+				logging.FromContext(r.Context()).With("cause", "token owner has no client", "error", clientErr),
+				r, authlog.ReasonCredentials, proxies.ClientIP(r), rec.OwnerUsername)
 			writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or revoked API token", patRejectedHint))
 			return
 		}

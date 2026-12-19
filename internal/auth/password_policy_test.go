@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/roots/pkg/callout"
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 	"github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
 
@@ -38,7 +39,7 @@ func TestCheckPassword(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := auth.CheckPassword(t.Context(), tt.password, []string{"admin"})
+			res, err := auth.CheckPassword(t.Context(), tt.password, []string{"admin"}, claimed)
 			if tt.wantReason == nil {
 				if err != nil {
 					t.Fatalf("CheckPassword: %v (score %d)", err, res.Score)
@@ -53,6 +54,24 @@ func TestCheckPassword(t *testing.T) {
 	}
 }
 
+func claimed() (bool, error) { return true, nil }
+
+// TestCheckPasswordNoLookupBeforeSetup: with the opt-in, the first
+// administrator password still gets the local checks only. The lookup
+// reports setup pending and makes no connection.
+func TestCheckPasswordNoLookupBeforeSetup(t *testing.T) {
+	t.Setenv("SEED_ENABLE_HIBP", "1")
+	res, err := auth.CheckPassword(t.Context(), "violet-harbour-lantern-73", []string{"admin"},
+		func() (bool, error) { return false, nil })
+	if err != nil {
+		t.Fatalf("CheckPassword before setup: %v", err)
+	}
+	if res.BreachChecked || !errors.Is(res.BreachErr, callout.ErrSetupPending) {
+		t.Fatalf("breach lookup before setup: checked=%v err=%v; want not checked, setup pending",
+			res.BreachChecked, res.BreachErr)
+	}
+}
+
 // TestBreachCheckRequiresExplicitOptIn pins seed's policy over roots'
 // HIBP client: the lookup is wired in only for SEED_ENABLE_HIBP=1 exactly,
 // and then names seed to the API.
@@ -60,7 +79,10 @@ func TestBreachCheckRequiresExplicitOptIn(t *testing.T) {
 	for _, value := range []string{"", "0", "false", "true", "invalid", " 1 ", "1"} {
 		t.Run(value, func(t *testing.T) {
 			t.Setenv("SEED_ENABLE_HIBP", value)
-			checker := auth.ExportBreachChecker()
+			checker, err := auth.ExportBreachChecker(claimed)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if value != "1" {
 				if checker != nil {
 					t.Fatalf("checker = %#v, want none without the opt-in", checker)

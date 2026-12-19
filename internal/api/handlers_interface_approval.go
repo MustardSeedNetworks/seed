@@ -229,7 +229,7 @@ func (s *Server) handleInterfaceApproval(w http.ResponseWriter, r *http.Request)
 // command when this daemon cannot record approvals itself.
 func (s *Server) approvalFailure(loc *i18n.Localizer, name string, err error) *apierr.Error {
 	data := map[string]any{"command": ifapproval.Command(name), "helper": ifapproval.HelperHint()}
-	if errors.Is(err, ifapproval.ErrNeedsOperator) {
+	if errors.Is(err, ifpolicy.ErrNeedsOperator) {
 		hintKey := "errors.interfaceApproval.cannotRecordHint"
 		if ifapproval.HelperHint() != "" {
 			hintKey = "errors.interfaceApproval.cannotRecordHelperHint"
@@ -237,7 +237,7 @@ func (s *Server) approvalFailure(loc *i18n.Localizer, name string, err error) *a
 		return apierr.Wrap(err, apierr.PermissionDenied,
 			loc.T("errors.interfaceApproval.cannotRecord"), loc.TWithData(hintKey, data))
 	}
-	if refused, ok := errors.AsType[*ifapproval.RefusedError](err); ok {
+	if refused, ok := errors.AsType[*ifpolicy.RefusedError](err); ok {
 		if refused.Reply.Verdict == ifpolicy.VerdictNotFound {
 			return apierr.Wrap(err, apierr.InterfaceNotFound, loc.T("errors.network.interfaceNotFound"),
 				loc.T("errors.network.interfaceNotFoundHint")).WithField("name")

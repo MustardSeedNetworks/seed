@@ -2,9 +2,10 @@ package auth
 
 import "github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
 
-// ExportBreachChecker exposes breachChecker for testing.
-func ExportBreachChecker() passwordpolicy.BreachChecker {
-	return breachChecker()
+// ExportBreachChecker exposes the breach checker policyContext builds.
+func ExportBreachChecker(setupComplete func() (bool, error)) (passwordpolicy.BreachChecker, error) {
+	policy, err := policyContext(nil, setupComplete)
+	return policy.Breach, err
 }
 
 // ExportExtractTokenFromSubprotocol exports extractTokenFromSubprotocol for testing.

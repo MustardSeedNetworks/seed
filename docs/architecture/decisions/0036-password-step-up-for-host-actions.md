@@ -41,7 +41,7 @@ product checks the password with its own store and counter (roots#414).
    refusal, asks the signed-in user for their password once
    (`StepUpDialog`), and resends the same request with the token. The refused
    request changed nothing, so the resend is the only one that acts.
-7. Grants log `event=auth.stepup.granted`; refusals log `event=auth.forbidden`.
+7. Grants log `event=auth.step_up` (roots `authlog.Succeeded`, with the fleet's keys); refusals log `event=auth.forbidden`.
    The password is never logged.
 8. **An account single sign-on created has no password** (#4159, owner
    decision 2026-12-15). It re-confirms at its identity provider instead:

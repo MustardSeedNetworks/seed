@@ -368,8 +368,8 @@ func (s *Server) handleStepUpSSOClaim(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
-		logger.InfoContext(r.Context(), "Step-up granted after re-authentication at the identity provider",
-			"username", claims.Username, "event", "auth.stepup.granted")
+		authlog.Succeeded(r.Context(), logger.With("factor", "sso"), r, authlog.EventStepUp,
+			s.proxies.ClientIP(r), claims.Username)
 		apierr.WriteJSON(w, r, logger, http.StatusOK, StepUpResponse{
 			Token: token, ExpiresAt: expires.UTC().Format(time.RFC3339),
 		})

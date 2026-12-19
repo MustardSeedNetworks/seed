@@ -160,7 +160,7 @@ func (s *Server) handleInterfaces(w http.ResponseWriter, r *http.Request) {
 		s.netManager().GetUsableInterfaces(),
 		s.netManager().GetCurrentInterface(),
 	)
-	approved, err := s.interfaces.Approved()
+	approved, err := s.interfaces.Load()
 	if err != nil {
 		writeErr(w, r, s.approvalsUnreadable(i18n.FromRequest(r), err))
 		return

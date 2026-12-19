@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 	"github.com/MustardSeedNetworks/roots/pkg/session"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -484,8 +485,8 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.sessions.SetCookies(w, tokens)
 	recordMFAAuditEvent(r, username, mfaFactorTOTP, "success")
-	logger.InfoContext(r.Context(), "MFA login successful",
-		"event", "auth.login.success", "username", username, "factor", mfaFactorTOTP)
+	authlog.Succeeded(r.Context(), logger.With("factor", mfaFactorTOTP), r, authlog.EventLogin,
+		s.proxies.ClientIP(r), username)
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
 		Token:   tokens.Access,
