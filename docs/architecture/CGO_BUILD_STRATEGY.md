@@ -91,10 +91,11 @@ build-tagged real adapter via `defaultCaptureOpener` (`wire_capture_real.go`
 
 ## 4. CI caching (finding #2 — shipped)
 
-`.github/actions/setup-go/action.yml` now:
+The fleet's shared `setup-go` composite (`MustardSeedNetworks/.github`) now:
 
 1. resolves the active `GOCACHE`/`GOMODCACHE` (honoring per-job overrides),
-2. persists both via `actions/cache@v4.3.0` using the official Go pattern —
+2. persists both via `actions/cache` using the official Go pattern (saving on
+   the default branch only) —
    key `${os}-go-${pathtag}-${hash(go.sum)}` with a `${os}-go-${pathtag}-`
    `restore-keys` prefix fallback,
 3. still runs `go mod download`.

@@ -85,12 +85,12 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: ./.github/actions/setup-go
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@4f238e92acb99cd36a35254fe299ba7bdae45d28 # v1.19.7
 
       # isc-dhcp-client: the probe-fault leg's host DHCP client, whose lease
       # files are the ones seed's DHCP tests read.
       - name: Install libpcap-dev, PyYAML and the DHCP client
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4c1fa78cdf9e3003d5fef9a85e60f20e73b0e06c # v1.19.5
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4f238e92acb99cd36a35254fe299ba7bdae45d28 # v1.19.7
         timeout-minutes: 10
         with:
           packages: libpcap-dev python3-yaml isc-dhcp-client
@@ -132,13 +132,13 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: ./.github/actions/setup-go
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@4f238e92acb99cd36a35254fe299ba7bdae45d28 # v1.19.7
 
       - name: Set up Node.js
-        uses: ./.github/actions/setup-node
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@4f238e92acb99cd36a35254fe299ba7bdae45d28 # v1.19.7
 
       - name: Install libpcap-dev and PyYAML
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4c1fa78cdf9e3003d5fef9a85e60f20e73b0e06c # v1.19.5
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4f238e92acb99cd36a35254fe299ba7bdae45d28 # v1.19.7
         timeout-minutes: 10
         with:
           packages: libpcap-dev python3-yaml
@@ -150,7 +150,7 @@ jobs:
       # Split from the browser download so apt runs under the fleet composite's
       # timeout and lock handling; see the Storybook job in ci.yml.
       - name: Install Chromium OS dependencies
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4c1fa78cdf9e3003d5fef9a85e60f20e73b0e06c # v1.19.5
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4f238e92acb99cd36a35254fe299ba7bdae45d28 # v1.19.7
         timeout-minutes: 10
         with:
           command: cd ui && node ./node_modules/playwright/cli.js install-deps chromium

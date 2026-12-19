@@ -81,7 +81,7 @@ Once Phase 2 ships and stays stable through one release cycle:
   - seed Frontend job's `tsc` step drops ~12s of wall time per PR.
   - stem similarly drops ~1.8s.
   - niac is small enough that it's noise — net-zero.
-- Update `.github/actions/setup-node` cache key if the cache shape changes.
+- Update the shared `setup-node` composite's cache key (`MustardSeedNetworks/.github`) if the cache shape changes.
 
 ## Risks / things to watch
 

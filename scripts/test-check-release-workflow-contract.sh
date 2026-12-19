@@ -91,8 +91,8 @@ assert_rejected \
 
 # The release no longer asserts the Go version it builds with.
 assert_rejected "toolchain-assertion-removed" \
-  "        run: scripts/assert-release-go.sh dist" \
-  "        run: true"
+  "          args: dist" \
+  "          args: ''"
 assert_rejected "toolchain-gate-renamed" \
   "      - name: Assert release toolchain matches go.mod" \
   "      - name: Toolchain"
@@ -126,23 +126,36 @@ assert_rejected \
   "workflow-extra-permission" \
   $'permissions:\n  contents: read' \
   $'permissions:\n  contents: read\n  id-token: write'
-# setup-node moved into the local composite so release.yml and ci.yml cannot
-# drift apart on the Node pin. The contract still has to reach it there, so
-# this stages a mutated copy of the composite and checks the checker follows
-# the `uses: ./...` ref into it instead of skipping local actions.
-composite_dir=".github/actions/setup-node"
-setup_node_ref=$(grep -oE 'actions/setup-node@[0-9a-f]{40}' "$composite_dir/action.yml" | sort -u)
-if [ "$(printf '%s\n' "$setup_node_ref" | grep -c .)" -ne 1 ]; then
-  echo "expected exactly one SHA-pinned actions/setup-node ref in $composite_dir/action.yml" >&2
+# Local composites on the release path are followed, not skipped. None is on
+# it today (setup-node is the shared .github composite, pinned by SHA), so
+# stage one: a release workflow that calls it must pass while the composite
+# pins its action by SHA and fail once that pin is mutable.
+fixture_root="$fixture_dir/root"
+composite_dir="$fixture_root/.github/actions/fixture-composite"
+mkdir -p "$composite_dir" "$fixture_root/.github"
+cp .goreleaser.yml "$fixture_root/"
+cp .github/release-please-config.json .github/release-artifacts.txt "$fixture_root/.github/"
+checkout_ref=$(grep -oE 'actions/checkout@[0-9a-f]{40}' "$source_workflow" | head -1)
+OLD="      - name: Assert release toolchain matches go.mod" python3 - "$source_workflow" "$fixture_dir/composite.yml" <<'PY'
+import os
+import pathlib
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text()
+old = os.environ["OLD"]
+if source.count(old) != 1:
+    raise SystemExit(f"composite anchor occurs {source.count(old)} times, want 1")
+step = "      - uses: ./.github/actions/fixture-composite\n\n"
+pathlib.Path(sys.argv[2]).write_text(source.replace(old, step + old, 1))
+PY
+printf 'runs:\n  using: composite\n  steps:\n    - uses: %s\n' "$checkout_ref" >"$composite_dir/action.yml"
+if ! RELEASE_REPO_ROOT="$fixture_root" RELEASE_WORKFLOW_PATH="$fixture_dir/composite.yml" "$checker" >/dev/null; then
+  echo "release workflow contract rejected a SHA-pinned local composite" >&2
   exit 1
 fi
-
-fixture_root="$fixture_dir/root"
-mkdir -p "$fixture_root/$composite_dir"
-sed "s|$setup_node_ref|actions/setup-node@v6|" \
-  "$composite_dir/action.yml" >"$fixture_root/$composite_dir/action.yml"
-if RELEASE_REPO_ROOT="$fixture_root" "$checker" >/dev/null 2>&1; then
-  echo "release workflow contract accepted mutation: mutable-setup-node-action" >&2
+printf 'runs:\n  using: composite\n  steps:\n    - uses: actions/checkout@v7\n' >"$composite_dir/action.yml"
+if RELEASE_REPO_ROOT="$fixture_root" RELEASE_WORKFLOW_PATH="$fixture_dir/composite.yml" "$checker" >/dev/null 2>&1; then
+  echo "release workflow contract accepted mutation: mutable-action-in-local-composite" >&2
   exit 1
 fi
 

@@ -146,7 +146,7 @@ GATES: tuple[Gate, ...] = (
     Gate("tsconfig-flags", (_shared("tsconfig-flags"),), ("ui/tsconfig*", ".github/workflows/ci.yml")),
     Gate(
         "types-drift",
-        (_sh("check-types-drift.sh"),),
+        (_shared("types-drift"),),
         ("docs/schemas/api/*", "ui/src/types/generated/*", "ui/scripts/gen-types.mjs"),
     ),
     Gate("ui-fetch", (_py("check-ui-fetch.py"),), ("ui/src/*", "scripts/ui-fetch-baseline.txt")),
