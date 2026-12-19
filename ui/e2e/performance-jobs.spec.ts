@@ -1,6 +1,6 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-import { skipSetupWizard } from './helpers/auth';
 
 /**
  * The Performance card runs the speed test and the iperf3 client as jobs

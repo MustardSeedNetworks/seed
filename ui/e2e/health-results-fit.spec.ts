@@ -1,6 +1,6 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import { skipSetupWizard } from './helpers/auth';
 
 /**
  * Health check results must fit their card and list failures first (#461).

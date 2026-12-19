@@ -9,10 +9,10 @@
  * Connectivity.
  */
 
+import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-
-import { AUTH_STORAGE_STATE, disableAnimations, sidebarSettingsButton } from './helpers/auth';
+import { sidebarSettingsButton } from './helpers/auth';
 
 test.use({
   storageState: AUTH_STORAGE_STATE,

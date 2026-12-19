@@ -20,6 +20,7 @@
  * />
  */
 
+import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import type { TFunction } from 'i18next';
@@ -32,7 +33,6 @@ import {
   getDeviceDisplayName,
   useDiscoveredDevices,
 } from '../../hooks/useDiscoveredDevices';
-import { accessibleNameIncluding } from '../../lib/accessibleName';
 import { LogComponents, logger } from '../../lib/logger';
 import { cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 import {

@@ -10,11 +10,15 @@
 
 import { documentTitle } from '@mustardseednetworks/ui-shared/documentTitle';
 import { PageHeader } from '@mustardseednetworks/ui-shared/PageHeader';
+import { PageLoader } from '@mustardseednetworks/ui-shared/PageLoader';
 import type { RailState, RailStatus } from '@mustardseednetworks/ui-shared/RailFooter';
+import { useBuildVersion } from '@mustardseednetworks/ui-shared/useBuildVersion';
+import { useConnectionStatus } from '@mustardseednetworks/ui-shared/useConnectionStatus';
 import type { JSX } from 'react';
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
+import { pingDaemon, probeVersion } from '../api/buildVersion';
 import { AppFooter } from '../components/app/AppFooter';
 import { CapabilityWarnings } from '../components/app/CapabilityWarnings';
 import { ConnectionNotice } from '../components/app/ConnectionNotice';
@@ -26,15 +30,12 @@ import { CommandPalette } from '../components/ui/CommandPalette';
 import { Fab } from '../components/ui/Fab';
 import { InterfaceNotice } from '../components/ui/InterfaceNotice';
 import { AppContext, type AppContextValue } from '../contexts/AppContext';
-import { useBuildVersion } from '../hooks/useBuildVersion';
-import { useConnectionStatus } from '../hooks/useConnectionStatus';
 import { useDeviceIdentity } from '../hooks/useDeviceIdentity';
 import { useIsPhone } from '../hooks/useIsPhone';
 import { useNavGroups } from '../navGroups';
 import { type PageConfig, usePages } from '../pageRegistry';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { cn, section } from '../styles/theme';
-import { PageLoader } from '../ui/PageLoader';
 import { renderBreadcrumbLink } from '../ui/renderBreadcrumbLink';
 import { type SidebarFooterConfig, SidebarLayout } from '../ui/Sidebar';
 import type { AppOrchestration } from './useAppOrchestration';
@@ -65,8 +66,8 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
   const pages = usePages();
   const isPhone = useIsPhone();
   const { name: deviceName } = useDeviceIdentity();
-  const { version: appVersion } = useBuildVersion();
-  const daemonStatus = useConnectionStatus();
+  const { version: appVersion } = useBuildVersion(probeVersion);
+  const { status: daemonStatus } = useConnectionStatus(pingDaemon);
   const [location] = useLocation();
   const {
     cards,
@@ -243,7 +244,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
             </div>
           ) : null}
 
-          <Suspense fallback={<PageLoader />}>
+          <Suspense fallback={<PageLoader label={t('status.loading')} />}>
             <Switch>
               <Route path="/">
                 <Redirect to="/link" replace={true} />

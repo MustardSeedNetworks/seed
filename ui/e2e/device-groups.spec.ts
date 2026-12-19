@@ -1,6 +1,6 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { type APIRequestContext, expect } from '@playwright/test';
 import { test } from './fixtures';
-import { skipSetupWizard } from './helpers/auth';
 
 /**
  * Device groups (UI-SEED-25), the Groups tab on Devices, against the E2E

@@ -1,15 +1,16 @@
 import { readFile } from 'node:fs/promises';
 import { isSetupStatus, type SetupCompleteRequest } from '@mustardseednetworks/auth-ui/firstrun';
+import { loginViaApi } from '@mustardseednetworks/ui-shared/e2e/auth';
 import type { BrowserContext } from '@playwright/test';
 
 import { TEST_CREDENTIALS } from './auth.ts';
 
 /**
- * Sign a fresh seed daemon in and persist the session as a Playwright
- * storageState. Two callers share it so they cannot drift apart:
- * e2e/global-setup.ts (the suite) and e2e/phone-width-sign-in.ts (the
- * fleet's 390px gate, which drives its own Playwright and runs this file
- * under plain `node` — hence the explicit `.ts` import above).
+ * Sign a fresh seed daemon in. Its callers share it so they cannot drift
+ * apart: e2e/global-setup.ts (the suite), e2e/fixtures.ts (each worker) and
+ * e2e/phone-width-sign-in.ts (the fleet's 390px gate, which drives its own Playwright and runs this file
+ * under plain `node` — hence the explicit `.ts` import above). Each caller
+ * persists the context's storageState once, after this returns.
  *
  * **Cookie scoping (#1165):** the auth cookies are issued with
  * Secure=true + SameSite=Strict + HttpOnly=true (see
@@ -30,24 +31,12 @@ import { TEST_CREDENTIALS } from './auth.ts';
  *   3. navigate to "/" so the SPA mounts and the useAuth status check
  *      sees the cookies
  *   4. plant the seed.authenticated localStorage flag the SPA expects
- *   5. persist storageState ONCE at the end
+ * and the caller persists storageState ONCE at the end.
  */
-export async function signInAndPersist(context: BrowserContext, outPath: string): Promise<void> {
+export async function signIn(context: BrowserContext): Promise<void> {
   await ensureSetupCompleted(context);
 
-  const loginResponse = await context.request.post('/api/v1/auth/login', {
-    headers: { 'Content-Type': 'application/json' },
-    data: {
-      username: TEST_CREDENTIALS.username,
-      password: TEST_CREDENTIALS.password,
-    },
-  });
-  if (!loginResponse.ok()) {
-    const body = await loginResponse.text();
-    throw new Error(
-      `sign-in: /api/v1/auth/login returned ${loginResponse.status()}: ${body.slice(0, 200)}`,
-    );
-  }
+  await loginViaApi(context.request, TEST_CREDENTIALS);
 
   // If this ever needs an init script, register it with
   // `context.addInitScript()` BEFORE this line — never with
@@ -79,8 +68,6 @@ export async function signInAndPersist(context: BrowserContext, outPath: string)
   } finally {
     await page.close();
   }
-
-  await context.storageState({ path: outPath });
 }
 
 /**

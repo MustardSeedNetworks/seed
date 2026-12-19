@@ -21,10 +21,9 @@
  * layout assertion that has never been seen to fail is not evidence of anything.
  */
 
+import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-
-import { AUTH_STORAGE_STATE, disableAnimations } from './helpers/auth';
 
 /** The published minimum, and the comfortable target beside it. */
 const WIDTHS = [

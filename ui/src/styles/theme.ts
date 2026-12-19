@@ -18,7 +18,7 @@ import { twMerge } from 'tailwind-merge';
  * Token modules:
  *  - theme_spacing.ts    — margin / padding / gap / stack tokens
  *  - theme_typography.ts — heading / body / size / weight / family / leading
- *  - theme_components.ts — button, input, card, badge, toast, alert, modal, section
+ *  - theme_components.ts — button, input, card, badge, alert, modal, section
  *  - theme_colors.ts     — status, severity, timing, category, moduleColor, brand, gauge
  *  - theme_layout.ts     — sizing, icon, radius, border, layout
  *
@@ -46,7 +46,7 @@ export {
   status,
   timing,
 } from './themeColors';
-export { alert, badge, button, card, input, modal, section, toast } from './themeComponents';
+export { alert, badge, button, card, input, modal, section } from './themeComponents';
 export { border, icon, layout, radius, sizing } from './themeLayout';
 // Re-export domain token modules so existing call sites keep working.
 export { spacing } from './themeSpacing';

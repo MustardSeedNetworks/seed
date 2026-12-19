@@ -15,11 +15,11 @@
  * <ProfileSelector />
  */
 
+import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
 import type { ActionResult } from '@mustardseednetworks/ui-shared/useActionError';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { accessibleNameIncluding } from '../../lib/accessibleName';
 import { cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 import type { Profile } from '../../types/profile';
 import { ApiActionError, useApiActionError } from './ApiActionError';

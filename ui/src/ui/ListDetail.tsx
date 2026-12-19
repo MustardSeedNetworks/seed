@@ -26,12 +26,15 @@
 
 import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import type { RollupState } from '@mustardseednetworks/ui-shared/StatusRollup';
 import type { ReactNode } from 'react';
 import { cn } from '../styles/theme';
-import type { RollupState } from './StatusRollup';
 
-/** A record's state uses the same vocabulary as the rollup — one language. */
-export type RecordState = RollupState;
+/**
+ * A record's state uses the same vocabulary as the rollup — one language.
+ * `idle` is the rollup's "nothing running"; a record always has a state.
+ */
+export type RecordState = Exclude<RollupState, 'idle'>;
 
 const STATE_BAR: Record<RecordState, string> = {
   ok: 'bg-status-success',

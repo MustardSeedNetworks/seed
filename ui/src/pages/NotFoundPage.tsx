@@ -1,9 +1,9 @@
 /** The catch-all route: an unknown address says so instead of landing on Link. */
 
+import { ButtonLink } from '@mustardseednetworks/ui-shared/Button';
 import { documentTitle } from '@mustardseednetworks/ui-shared/documentTitle';
-import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { NotFound } from '@mustardseednetworks/ui-shared/NotFound';
 import { PageHeader } from '@mustardseednetworks/ui-shared/PageHeader';
-import { SearchX } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'wouter';
@@ -17,30 +17,26 @@ export function NotFoundPage() {
   }, [t]);
 
   return (
-    <section data-testid="not-found-page">
-      <PageHeader
-        kicker={t('pages:notFound.kicker')}
-        title={t('pages:notFound.label')}
-        breadcrumbs={[
-          { label: t('common:accessibility.home'), href: '/' },
-          { label: t('pages:notFound.label') },
-        ]}
-        breadcrumbsLabel={t('common:accessibility.breadcrumb')}
-        renderBreadcrumbLink={renderBreadcrumbLink}
-      />
-      <EmptyState
-        icon={<SearchX className="h-6 w-6" />}
-        title={t('pages:notFound.emptyTitle')}
-        hint={t('pages:notFound.emptyHint')}
-        action={
-          <Link
-            to="/link"
-            className="inline-flex items-center justify-center rounded-lg border border-surface-border bg-surface-raised px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-surface-hover"
-          >
-            {t('pages:notFound.back')}
-          </Link>
-        }
-      />
-    </section>
+    <NotFound
+      title={t('pages:notFound.emptyTitle')}
+      hint={t('pages:notFound.emptyHint')}
+      header={
+        <PageHeader
+          kicker={t('pages:notFound.kicker')}
+          title={t('pages:notFound.label')}
+          breadcrumbs={[
+            { label: t('common:accessibility.home'), href: '/' },
+            { label: t('pages:notFound.label') },
+          ]}
+          breadcrumbsLabel={t('common:accessibility.breadcrumb')}
+          renderBreadcrumbLink={renderBreadcrumbLink}
+        />
+      }
+      action={
+        <ButtonLink variant="secondary" renderLink={(props) => <Link to="/link" {...props} />}>
+          {t('pages:notFound.back')}
+        </ButtonLink>
+      }
+    />
   );
 }

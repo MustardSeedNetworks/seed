@@ -1,11 +1,7 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { type APIRequestContext, expect } from '@playwright/test';
 import { test } from './fixtures';
-import {
-  loginAndAwaitDashboard,
-  sidebarSettingsButton,
-  skipSetupWizard,
-  TEST_CREDENTIALS,
-} from './helpers/auth';
+import { loginAndAwaitDashboard, sidebarSettingsButton, TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * Restart Seed (D-SEED-126): an administrator restarts Seed from Settings,

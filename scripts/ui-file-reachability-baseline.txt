@@ -25,10 +25,6 @@ src/components/ui/InterfaceSelector.tsx             # story + identity test only
 src/components/ui/LimitedFeature.tsx                # PlatformGates test only
 src/components/ui/ProfileSelector.tsx               # story only
 src/components/ui/Slider.tsx                        # story + tests only
-src/components/ui/Toast.constants.tsx               # imported only by Toast.tsx
-src/components/ui/Toast.tsx                         # story + i18n test only; no ToastProvider in the app
-src/components/ui/toastContext.ts                   # imported only by Toast.tsx and useToast.ts
-src/components/ui/useToast.ts                       # story + i18n test only
 src/hooks/useDiscoveredDevices.ts                   # imported only by DeviceSelector.tsx
 
 # Nothing imports these at all.

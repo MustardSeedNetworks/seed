@@ -20,12 +20,12 @@ import { CategoryChip } from '@mustardseednetworks/ui-shared/CategoryChip';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { TFunction } from 'i18next';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DeviceAnomaliesCard } from '../components/cards/DeviceAnomaliesCard';
 import { Activity, Cable, Network, RefreshCw } from '../components/ui/Icons';
-import { useTableLabels } from '../hooks/useTableLabels';
 import { useTopologyLinks, useTopologyNode, useTopologyNodes } from '../hooks/useTopology';
 import type {
   TopologyInterface,

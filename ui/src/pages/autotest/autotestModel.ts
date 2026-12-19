@@ -5,8 +5,8 @@
  */
 
 import type { StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import type { RollupState } from '@mustardseednetworks/ui-shared/StatusRollup';
 import type { Report, StageReport } from '../../types/generated/autotest-response';
-import type { RollupState } from '../../ui/StatusRollup';
 
 export type Outcome = StageReport['outcome'];
 export type Verdict = Report['verdict'];

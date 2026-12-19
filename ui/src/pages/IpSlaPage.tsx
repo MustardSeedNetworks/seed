@@ -13,6 +13,8 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { Skeleton } from '@mustardseednetworks/ui-shared/Skeleton';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Timer } from '../components/ui/Icons';
@@ -23,8 +25,6 @@ import {
   TrendWindowSelect,
 } from '../components/ui/TrendChart';
 import { useIpSla, useIpSlaHistory } from '../hooks/useIpSla';
-import { useLocale } from '../hooks/useLocale';
-import { useTableLabels } from '../hooks/useTableLabels';
 import type { IPSLARunResponse } from '../types/generated/ip-sla-history-response';
 import type { IPSLAOperationResponse } from '../types/generated/ip-sla-operations-response';
 import { DetailEmpty, DetailFacts, DetailPane } from '../ui/ListDetail';

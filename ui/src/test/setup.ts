@@ -8,7 +8,8 @@
  *
  * Key Utilities:
  * - createMockLocalStorage(): Mock localStorage with spy functions
- * - Mock implementations: localStorage, fetch, WebSocket, matchMedia
+ * - Mock implementations: localStorage, fetch, WebSocket (the browser stubs
+ *   jsdom lacks come from the shared test kit)
  * - Test setup: beforeEach/afterEach hooks for test isolation
  * - Environment mocks: Simulates browser APIs for testing
  *
@@ -28,6 +29,12 @@
 
 import '@testing-library/jest-dom/vitest';
 
+import { installBrowserStubs } from '@mustardseednetworks/ui-shared/test/browserStubs';
+import { installMissingKeyGate } from '@mustardseednetworks/ui-shared/test/i18nMissingKeyGate';
+import i18next from 'i18next';
+import { afterEach, beforeEach, vi } from 'vitest';
+import { i18nReady } from '../i18n';
+
 // ============================================================
 // Real i18n
 // ============================================================
@@ -36,11 +43,7 @@ import '@testing-library/jest-dom/vitest';
 // on the actual locale files. The mock this replaces returned the key
 // itself for anything not in its table and ignored t()'s options argument
 // entirely, so defaultValue and interpolation silently vanished.
-import i18next from 'i18next';
-import { afterEach, beforeEach, vi } from 'vitest';
-import { i18nReady } from '../i18n';
-import { compareUtf16 } from '../lib/compareUtf16';
-
+//
 // The app fetches Spanish on first use; the suite reads both locales directly,
 // so it loads Spanish up front.
 await i18nReady;
@@ -48,118 +51,14 @@ await i18next.loadLanguages('es');
 
 // Loading the real locale files is only half of it. Corrupting every string in
 // both locales -- all 4,290 of them -- still leaves 285 of 311 tests passing,
-// because almost nothing asserts on rendered copy (#1942).
-//
-// Asserting copy string by string is not the answer; a human reviews wording.
-// What no human catches is a key that does not resolve, because i18next then
-// renders the key itself and `settings.mode.reflector` appears in the UI as
-// though it were a label.
-//
-// So every test becomes a missing-key detector: i18next reports each miss and
-// the test that provoked it fails. That turns the whole suite into the gate
-// rather than adding one test that guards one string.
-const missingI18nKeys = new Set<string>();
+// because almost nothing asserts on rendered copy (#1942). What no human
+// catches is a key that does not resolve, because i18next then renders the key
+// itself, so every test fails on any key it renders that does not resolve.
+installMissingKeyGate(i18next);
 
-// missingKeyHandler rather than the `missingKey` event: only the handler is
-// told whether a defaultValue was supplied. An optional lookup -- one passing
-// an explicit empty defaultValue -- is deliberate
-// rather than a defect: pageRegistry does this for the eyebrow of every page
-// that has none, and reporting those seven would be noise that trains people
-// to ignore the gate.
-i18next.options.missingKeyHandler = (_lngs, namespace, key, _fallback, _update, options) => {
-  if (options?.defaultValue !== undefined) {
-    return;
-  }
-  missingI18nKeys.add(`${namespace}:${key}`);
-};
-
-beforeEach(() => {
-  missingI18nKeys.clear();
-});
-
-afterEach(() => {
-  if (missingI18nKeys.size === 0) {
-    return;
-  }
-  const missed = [...missingI18nKeys].sort(compareUtf16);
-  missingI18nKeys.clear();
-  throw new Error(
-    `i18n key(s) did not resolve and would render raw in the UI:\n  ${missed.join('\n  ')}`,
-  );
-});
-
-// ============================================================
-// JSDoM polyfills — common browser APIs not implemented by JSDoM
-// Universal baseline shared across seed/stem/niac test setups.
-// ============================================================
-
-// matchMedia: dark-mode detection, responsive hooks, prefers-reduced-motion
-Object.defineProperty(window, 'matchMedia', {
-  writable: true,
-  value: (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: vi.fn(), // legacy API still used by some libs
-    removeListener: vi.fn(), // legacy
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  }),
-});
-
-// ResizeObserver: used by xyflow, codemirror, recharts, headlessui, and the
-// discovery table's virtualiser. A class, because callers construct it with
-// `new`, and Vitest 4 refuses to construct a mock whose implementation is an
-// arrow function.
-class ResizeObserverStub implements ResizeObserver {
-  /** Kept so a test can read the callback it was constructed with. */
-  readonly callback: ResizeObserverCallback;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-  }
-
-  observe(): void {}
-  unobserve(): void {}
-  disconnect(): void {}
-}
-
-global.ResizeObserver = ResizeObserverStub;
-
-// IntersectionObserver: used by lazy loading, infinite scroll
-global.IntersectionObserver = vi.fn().mockImplementation(() => ({
-  observe: vi.fn(),
-  unobserve: vi.fn(),
-  disconnect: vi.fn(),
-  takeRecords: vi.fn(() => []),
-  root: null,
-  rootMargin: '',
-  thresholds: [],
-})) as unknown as typeof IntersectionObserver;
-
-// EventSource: required by useSse (#1134) — mounted at the top level in app.tsx,
-// so EVERY component test that renders the root App tree hits this. JSDoM does
-// not implement EventSource. Without this polyfill, tests throw
-// "ReferenceError: EventSource is not defined". Tests that need to assert SSE
-// behavior should mock this further per-suite.
-const eventSourceMock = vi.fn().mockImplementation(() => ({
-  addEventListener: vi.fn(),
-  removeEventListener: vi.fn(),
-  close: vi.fn(),
-  dispatchEvent: vi.fn(() => true),
-  url: '/api/v1/events',
-  readyState: 1, // OPEN
-  withCredentials: false,
-  onerror: null,
-  onmessage: null,
-  onopen: null,
-  CONNECTING: 0,
-  OPEN: 1,
-  CLOSED: 2,
-}));
-Object.assign(eventSourceMock, { CONNECTING: 0, OPEN: 1, CLOSED: 2 });
-global.EventSource = eventSourceMock as unknown as typeof EventSource;
+// matchMedia, ResizeObserver, IntersectionObserver, EventSource,
+// scrollIntoView and canvas getContext, none of which jsdom implements.
+installBrowserStubs();
 
 // ============================================================
 // Mock localStorage

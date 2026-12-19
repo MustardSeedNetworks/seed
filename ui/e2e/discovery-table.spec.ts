@@ -1,6 +1,6 @@
+import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import { AUTH_STORAGE_STATE, disableAnimations } from './helpers/auth';
 import { expectFocused } from './helpers/focus';
 
 /**

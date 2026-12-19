@@ -1,3 +1,4 @@
+import type { RollupFigure, RollupState } from '@mustardseednetworks/ui-shared/StatusRollup';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { CableCard } from '../components/cards/CableCard';
@@ -6,7 +7,7 @@ import { LinkCard, type LinkData } from '../components/cards/LinkCard';
 import { WiFiCard } from '../components/cards/WiFiCard';
 import { useAppContext } from '../contexts/AppContext';
 import { CardGrid, CardSlot } from '../ui/CardGrid';
-import { type RollupFigure, type RollupState, StatusRollup } from '../ui/StatusRollup';
+import { StatusRollup } from '../ui/StatusRollup';
 
 /**
  * Link — Card grid.

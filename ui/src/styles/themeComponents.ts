@@ -1,6 +1,6 @@
 /**
  * theme_components.ts — variant tokens for the core interactive components:
- * button, input, card, badge, toast, alert, modal, and section. Re-exported
+ * button, input, card, badge, alert, modal, and section. Re-exported
  * through theme.ts.
  */
 
@@ -86,14 +86,6 @@ export const badge = {
     info: 'bg-status-info/10 text-status-info-strong',
     primary: 'bg-brand-primary/10 text-brand-primary-strong',
   },
-} as const;
-
-/**
- * Toast/Notification variants - for non-modal notifications
- */
-export const toast = {
-  container: 'px-4 py-3 shadow-lg',
-  animation: 'animate-slide-in',
 } as const;
 
 /**

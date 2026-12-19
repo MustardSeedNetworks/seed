@@ -1,8 +1,8 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page, type Request } from '@playwright/test';
 import type { SubnetDecisionRequest } from '../src/types/generated/subnet-decision-request';
 import type { SubnetResponse } from '../src/types/generated/subnet-response';
 import { test } from './fixtures';
-import { skipSetupWizard } from './helpers/auth';
 
 /**
  * The discovery card asks the operator about each learned network (seed#3108).

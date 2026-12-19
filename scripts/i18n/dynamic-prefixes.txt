@@ -148,6 +148,10 @@ validation:server.
 validation:threshold.
 validation:vlan.
 
+# common:table.* — the DataTable's fixed strings, read by ui-shared's
+# useTableLabels inside node_modules, which the analyzer does not scan.
+common:table.
+
 # common.* trees — UI primitive baseline + chrome + shell. Many
 # components use dynamic helpers that resolve into common.*.
 common:buttons.
@@ -162,7 +166,6 @@ common:login.
 common:logs.
 common:footer.
 common:errorBoundary.
-common:dataTable.
 common:capabilities.
 common:profile.
 common:discovery.

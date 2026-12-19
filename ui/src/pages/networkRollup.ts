@@ -1,6 +1,6 @@
+import type { RollupState } from '@mustardseednetworks/ui-shared/StatusRollup';
 import type { DnsData } from '../components/cards/DnsCard';
 import type { GatewayData } from '../components/cards/GatewayCard';
-import type { RollupState } from '../ui/StatusRollup';
 
 /**
  * The Network band, derived from the measurements it displays.

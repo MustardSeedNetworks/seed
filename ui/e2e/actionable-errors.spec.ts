@@ -1,6 +1,7 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import { sidebarSettingsButton, skipSetupWizard, TEST_CREDENTIALS } from './helpers/auth';
+import { sidebarSettingsButton, TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * Failed primary actions render the API's {message, hint, requestId} inline

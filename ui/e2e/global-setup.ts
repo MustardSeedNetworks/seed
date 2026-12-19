@@ -1,10 +1,9 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AUTH_STORAGE_STATE } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { chromium, type FullConfig } from '@playwright/test';
-
-import { AUTH_STORAGE_STATE } from './helpers/auth';
-import { signInAndPersist } from './helpers/sign-in';
+import { signIn } from './helpers/sign-in';
 
 // ESM equivalent of __dirname; Playwright executes this file as ESM so
 // the CommonJS globals are not available.
@@ -23,7 +22,7 @@ const __dirname = dirname(__filename);
  * still exercise the real form.
  *
  * In CI the seed binary starts fresh each run, so there is no admin user
- * until signInAndPersist completes the first-run setup; see
+ * until signIn completes the first-run setup; see
  * helpers/sign-in.ts for why it all happens in a single browser context.
  */
 async function globalSetup(config: FullConfig): Promise<void> {
@@ -43,7 +42,8 @@ async function globalSetup(config: FullConfig): Promise<void> {
       ignoreHTTPSErrors: true,
     });
     try {
-      await signInAndPersist(context, outPath);
+      await signIn(context);
+      await context.storageState({ path: outPath });
     } finally {
       await context.close();
     }

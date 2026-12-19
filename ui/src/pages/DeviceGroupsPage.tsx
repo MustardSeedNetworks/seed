@@ -14,6 +14,7 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { TFunction } from 'i18next';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +22,6 @@ import { Plus } from '../components/ui/Icons';
 import { useRole } from '../contexts/RoleContext';
 import { useDeviceGroupSummary, useDeviceGroups } from '../hooks/useDeviceGroups';
 import { usePollingTargets } from '../hooks/usePollingTargets';
-import { useTableLabels } from '../hooks/useTableLabels';
 import type { DeviceGroupResponse } from '../types/generated/device-group-response';
 import type {
   DeviceGroupAlertCounts,

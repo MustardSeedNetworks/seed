@@ -12,11 +12,11 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { TFunction } from 'i18next';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useTableLabels } from '../../hooks/useTableLabels';
 import { cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 import type {
   BluetoothDevice,
@@ -193,7 +193,7 @@ export function BluetoothDeviceModal({
           value={filter}
           onValueChange={setFilter}
           label={t('bluetooth.searchPlaceholder')}
-          clearLabel={t('common:dataTable.clearFilter')}
+          clearLabel={t('common:table.clearFilter')}
           placeholder={t('bluetooth.searchPlaceholder')}
         />
         <DataTable
@@ -203,7 +203,7 @@ export function BluetoothDeviceModal({
           caption={t('bluetooth.modalTitle')}
           empty={
             <EmptyState
-              title={devices.length === 0 ? t('bluetooth.empty') : t('common:dataTable.noMatches')}
+              title={devices.length === 0 ? t('bluetooth.empty') : t('common:table.noMatches')}
             />
           }
           labels={labels}

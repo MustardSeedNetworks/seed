@@ -15,13 +15,13 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type ChangeEvent, type JSX, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../api/client';
 import { Cpu, Upload } from '../components/ui/Icons';
 import { useRole } from '../contexts/RoleContext';
 import { NotJsonError, useLifecycle } from '../hooks/useLifecycle';
-import { useTableLabels } from '../hooks/useTableLabels';
 import type {
   LifecycleComponent,
   LifecycleDevice,

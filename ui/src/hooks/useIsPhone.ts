@@ -10,7 +10,7 @@
  * twice and every spec that touches the control has to disambiguate by
  * viewport.
  *
- * Mirrors the matchMedia use in `useTheme.ts`; SSR-safe by defaulting to false
+ * Mirrors the matchMedia use in the shared theme store; SSR-safe by defaulting to false
  * when `window` has no matchMedia (jsdom without the test-setup shim).
  */
 import { useEffect, useState } from 'react';

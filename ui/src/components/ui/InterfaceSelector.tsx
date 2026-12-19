@@ -1,4 +1,5 @@
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+
 /**
  * InterfaceSelector Component
  *
@@ -21,10 +22,10 @@ import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
  * />
  */
 
+import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { accessibleNameIncluding } from '../../lib/accessibleName';
 import { cn, icon as iconTokens, radius, spacing, status as statusColor } from '../../styles/theme';
 import type { InterfaceInfo } from '../../types/generated/categorized-interfaces-response';
 

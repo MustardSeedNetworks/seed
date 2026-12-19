@@ -1,6 +1,5 @@
+import { AUTH_STORAGE_STATE } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { defineConfig, devices } from '@playwright/test';
-
-import { AUTH_STORAGE_STATE } from './e2e/helpers/auth';
 
 /**
  * Playwright E2E Test Configuration

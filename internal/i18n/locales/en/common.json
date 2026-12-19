@@ -69,6 +69,7 @@
     "rollupWarn": "Degraded",
     "rollupCrit": "Critical",
     "rollupNoData": "No data",
+    "rollupIdle": "Idle",
     "reconnecting": "Reconnecting…",
     "degraded": "Degraded"
   },
@@ -137,16 +138,8 @@
     "dismissAlert": "Dismiss alert",
     "closeCommandPalette": "Close command palette",
     "closeModal": "Close modal",
-    "notifications": "Notifications",
-    "dismissNotification": "Dismiss notification",
     "breadcrumb": "Breadcrumb",
     "home": "Home",
-    "notification": {
-      "success": "Notification: success",
-      "error": "Notification: error",
-      "warning": "Notification: warning",
-      "info": "Notification: info"
-    },
     "status": {
       "success": "Status: success",
       "warning": "Status: warning",
@@ -221,18 +214,20 @@
   "errorBoundary": {
     "title": "Something went wrong",
     "defaultMessage": "An unexpected error occurred",
-    "tryAgain": "Try again"
+    "reload": "Reload"
   },
-  "dataTable": {
-    "actionsColumn": "Actions",
+  "table": {
+    "actions": "Actions",
     "selectAll": "Select all rows on this page",
+    "selectRow": "Select row",
     "pagination": "Table pages",
     "previousPage": "Previous page",
     "nextPage": "Next page",
     "pageStatus": "Page {{page}} of {{pageCount}} ({{total}} rows)",
     "filterRows": "Filter rows",
     "clearFilter": "Clear filter",
-    "noMatches": "No rows match the filter"
+    "noMatches": "No rows match the filter",
+    "loading": "Loading"
   },
   "capabilities": {
     "warning": {
@@ -404,7 +399,8 @@
   "commandPalette": {
     "label": "Command palette",
     "placeholder": "Search pages and actions…",
-    "actions": "Actions"
+    "actions": "Actions",
+    "escapeKey": "esc"
   },
   "trend": {
     "windowLabel": "Window",

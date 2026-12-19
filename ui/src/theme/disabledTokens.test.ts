@@ -7,14 +7,19 @@
  * exempts inactive controls, so the floor is legibility, not AA: the label
  * keeps 2.5:1 on its fill.
  */
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { contrast, loadPalette, rgb } from '@mustardseednetworks/ui-shared/test/palette';
 import { describe, expect, it } from 'vitest';
-import { contrast, palette, rgb } from '../test/palette';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const SEED_CSS = [join(here, 'product-seed.css'), join(here, '../index.css')];
 
 const LABEL_FLOOR = 2.5;
 
 describe('disabled control tokens', () => {
   for (const mode of ['light', 'dark'] as const) {
-    const tokens = palette(mode);
+    const tokens = loadPalette(mode, SEED_CSS);
     const hex = (name: string): string => {
       const value = tokens.get(name);
       expect(value, `--color-${name} is not defined in ${mode} mode`).toBeDefined();

@@ -1,8 +1,8 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect } from '@playwright/test';
 import type { WiFiChannelGraphResponse } from '../src/types/generated/wifi-channel-graph-response';
 import type { WiFiResponse } from '../src/types/generated/wifi-response';
 import { test } from './fixtures';
-import { skipSetupWizard } from './helpers/auth';
 
 const reason =
   'macOS Location Services withheld the network details from Seed. The Wi-Fi connection may still be active.';

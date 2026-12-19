@@ -1,6 +1,7 @@
+import { AUTH_STORAGE_STATE } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import { AUTH_STORAGE_STATE, TEST_CREDENTIALS } from './helpers/auth';
+import { TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * Interface approval (D-SEED-128). The suite daemon approves every host

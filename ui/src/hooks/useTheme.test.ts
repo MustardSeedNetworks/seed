@@ -1,91 +1,50 @@
+import { setSystemColorScheme } from '@mustardseednetworks/ui-shared/test/browserStubs';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import html from '../../index.html?raw';
-import { initThemeFromStorage, useTheme } from './useTheme';
+import { logger } from '../lib/logger';
+import { themeStore, useTheme } from './useTheme';
 
-function stubSystemDark(matches: boolean): void {
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn().mockReturnValue({
-      matches,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }),
-  );
-}
-
+// The store's own behaviour is tested in ui-shared; these hold seed's wiring:
+// its storage key, its logger and its first-paint call.
 beforeEach(() => {
   localStorage.clear();
+  setSystemColorScheme('light');
   document.documentElement.classList.remove('dark');
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-describe('initThemeFromStorage', () => {
-  it('leaves <html> light when light is stored', () => {
-    document.documentElement.classList.add('dark');
-    localStorage.setItem('seed-theme', 'light');
-    initThemeFromStorage();
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
-  });
-
-  it('adds dark when dark is stored', () => {
+describe('seed theme store', () => {
+  it('applies the theme stored under seed-theme before React mounts', () => {
     localStorage.setItem('seed-theme', 'dark');
-    initThemeFromStorage();
+    themeStore.applyStoredTheme();
     expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
 
-  it.each([
-    [true, true],
-    [false, false],
-  ])('follows prefers-color-scheme (dark=%s) when system is stored', (systemDark, expected) => {
-    stubSystemDark(systemDark);
-    localStorage.setItem('seed-theme', 'system');
-    initThemeFromStorage();
-    expect(document.documentElement.classList.contains('dark')).toBe(expected);
-  });
-
-  it.each([
-    [true, true],
-    [false, false],
-  ])(
-    'follows the OS (dark=%s) when nothing, or an unknown value, is stored',
-    (systemDark, expected) => {
-      stubSystemDark(systemDark);
-      initThemeFromStorage();
-      expect(document.documentElement.classList.contains('dark')).toBe(expected);
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('seed-theme', 'sepia');
-      initThemeFromStorage();
-      expect(document.documentElement.classList.contains('dark')).toBe(expected);
-    },
-  );
-
-  it('follows the OS when storage throws', () => {
-    stubSystemDark(false);
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new DOMException('blocked', 'SecurityError');
-    });
-    initThemeFromStorage();
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
-  });
-});
-
-describe('useTheme store', () => {
-  it('shares one state between the rail toggle and the Settings control', () => {
-    stubSystemDark(false);
-    initThemeFromStorage();
+  it('persists a choice under seed-theme and shares it between readers', () => {
     const rail = renderHook(() => useTheme());
     const settings = renderHook(() => useTheme());
     expect(settings.result.current.theme).toBe('system');
     act(() => rail.result.current.toggleTheme());
-    expect(settings.result.current.theme).toBe('dark');
     expect(settings.result.current.isDark).toBe(true);
-    act(() => settings.result.current.setTheme('light'));
-    expect(rail.result.current.isDark).toBe(false);
-    expect(localStorage.getItem('seed-theme')).toBe('light');
+    expect(localStorage.getItem('seed-theme')).toBe('dark');
+  });
+
+  it('logs a refused write through seed logger and keeps the choice for the page', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+      throw new DOMException('quota', 'QuotaExceededError');
+    });
+    const { result } = renderHook(() => useTheme());
+    act(() => result.current.setTheme('dark'));
+    expect(result.current.theme).toBe('dark');
+    expect(warn).toHaveBeenCalledWith(
+      expect.anything(),
+      'localStorage write failed',
+      expect.objectContaining({ key: 'seed-theme' }),
+    );
   });
 });
 
