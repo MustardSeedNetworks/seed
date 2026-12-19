@@ -91,7 +91,7 @@ build-tagged real adapter via `defaultCaptureOpener` (`wire_capture_real.go`
 
 ## 4. CI caching (finding #2 — shipped)
 
-The fleet's shared `setup-go` composite (MustardSeedNetworks/.github) now:
+The fleet's shared `setup-go` composite (`MustardSeedNetworks/.github`) now:
 
 1. resolves the active `GOCACHE`/`GOMODCACHE` (honoring per-job overrides),
 2. persists both via `actions/cache` using the official Go pattern (saving on
