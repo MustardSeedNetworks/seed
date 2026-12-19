@@ -188,7 +188,9 @@ func setupHeadless(
 	if err != nil {
 		return setupCredentials{}, err
 	}
-	if _, err = auth.CheckPassword(ctx, password, []string{creds.Username}); err != nil {
+	if _, err = auth.CheckPassword(ctx, password, []string{creds.Username}, func() (bool, error) {
+		return !auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash), nil
+	}); err != nil {
 		return setupCredentials{}, fmt.Errorf("password refused: %w", err)
 	}
 	hash, err := fndpw.Hash(password)

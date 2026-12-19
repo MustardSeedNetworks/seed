@@ -58,15 +58,9 @@ func newUpdateTestServer(t *testing.T, mirror *releaseMirror, settings update.Se
 		t.Fatal(err)
 	}
 	s.updates = &updater{
-		dir: dir,
-		checker: &update.Checker{
-			Product: UpdateProduct(),
-			DataDir: dir,
-			Running: "v0.300.0",
-			Client:  mirror.Client(),
-			Log:     slog.New(slog.DiscardHandler),
-		},
-		runs: newRunLock(dir),
+		dir:     dir,
+		checker: newMirrorChecker(t, mirror, dir, func() (bool, error) { return true, nil }),
+		runs:    newRunLock(dir),
 	}
 	s.routes = s.newRegistrar()
 	s.routes.RegisterAll(s.updateRoutes())
@@ -274,6 +268,41 @@ func TestUpdateCheck(t *testing.T) {
 
 // Air-gapped: with both opt-ins off, no part of the daemon reaches the source,
 // whatever is asked of it, and the supervised checker's round makes no call.
+// newMirrorChecker is the daemon's checker, at v0.300.0, reaching mirror.
+func newMirrorChecker(
+	t *testing.T, mirror *releaseMirror, dir string, setupComplete func() (bool, error),
+) *update.Checker {
+	t.Helper()
+	checker, err := update.NewChecker(UpdateProduct(), dir, "v0.300.0", setupComplete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport, ok := mirror.Client().Transport.(*http.Transport)
+	if !ok {
+		t.Fatal("the mirror's client has no *http.Transport")
+	}
+	checker.Transport = transport
+	checker.Log = slog.New(slog.DiscardHandler)
+	return checker
+}
+
+// TestUpdateCheckWaitsForSetup: with checking on, a daemon whose admin is not
+// set up asks no release source (FR-F1).
+func TestUpdateCheckWaitsForSetup(t *testing.T) {
+	t.Parallel()
+
+	mirror := newReleaseMirror(t, "v0.301.0", false)
+	dir := t.TempDir()
+	if err := update.SaveSettings(dir, update.Settings{Check: true, Source: mirror.URL}); err != nil {
+		t.Fatal(err)
+	}
+	checker := newMirrorChecker(t, mirror, dir, func() (bool, error) { return false, nil })
+	_, _ = checker.Check(t.Context())
+	if n := mirror.requests.Load(); n != 0 {
+		t.Fatalf("unclaimed daemon made %d release requests", n)
+	}
+}
+
 func TestUpdateOffMakesNoRequest(t *testing.T) {
 	t.Parallel()
 

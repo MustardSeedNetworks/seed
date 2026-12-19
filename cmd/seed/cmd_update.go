@@ -23,6 +23,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
 
@@ -164,8 +166,15 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 	u := &updateRun{
 		layout: l,
 		dir:    filepath.Dir(l.DBPath),
-		out:    cmd.OutOrStdout(),
-		log:    slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil)),
+		setupComplete: func() (bool, error) {
+			cfg, loadErr := config.Load(l.ConfigPath)
+			if loadErr != nil {
+				return false, fmt.Errorf("read the setup state from %s: %w", l.ConfigPath, loadErr)
+			}
+			return !auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash), nil
+		},
+		out: cmd.OutOrStdout(),
+		log: slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil)),
 	}
 	switch {
 	case req.configures():
@@ -192,6 +201,9 @@ type updateRun struct {
 	dir string
 	out io.Writer
 	log *slog.Logger
+	// setupComplete reads the config on every call: a claim the daemon makes
+	// after the verb starts opens the update gate.
+	setupComplete func() (bool, error)
 }
 
 // settings reads the opt-in; a data directory not created yet is the default.
@@ -257,7 +269,7 @@ func (u *updateRun) scheduled(ctx context.Context) error {
 		u.log.InfoContext(ctx, "updates are off", "event", "update.skipped", "reason", "off")
 		return nil
 	}
-	trigger, settings, dropped, err := update.Due(u.dir)
+	trigger, settings, dropped, err := update.Due(u.dir, u.setupComplete)
 	if err != nil {
 		return err
 	}
@@ -333,7 +345,11 @@ func (u *updateRun) newUpdater(ctx context.Context, source string) (*update.Upda
 	if err != nil {
 		return nil, err
 	}
-	src, err := release.ParseSource(source, product.Repository, http.DefaultClient)
+	gate, err := update.CalloutGate(u.dir, u.setupComplete)
+	if err != nil {
+		return nil, err
+	}
+	src, err := release.ParseSource(source, product.Repository, &http.Client{Transport: gate.Transport(nil)})
 	if err != nil {
 		return nil, err
 	}

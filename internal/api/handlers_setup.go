@@ -25,6 +25,11 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
+// setupComplete is setupRequired as the callout gate's predicate.
+func (s *Server) setupComplete() (bool, error) {
+	return !s.setupRequired(), nil
+}
+
 // setupRequired reports whether the local admin has not been created yet.
 func (s *Server) setupRequired() bool {
 	s.config.RLock()
@@ -230,7 +235,7 @@ func (s *Server) storeAdmin(ctx context.Context, username, hash string) error {
 // checkPassword runs the shared password policy on a password about to be
 // stored. A refusal is a *passwordpolicy.Rejection.
 func (s *Server) checkPassword(ctx context.Context, username, password string) error {
-	result, err := auth.CheckPassword(ctx, password, []string{username})
+	result, err := auth.CheckPassword(ctx, password, []string{username}, s.setupComplete)
 	if result.BreachErr != nil {
 		logging.FromContext(ctx).WarnContext(ctx,
 			"HIBP breach check failed; password not checked against the corpus",

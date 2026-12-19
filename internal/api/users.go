@@ -555,22 +555,16 @@ func (s *Server) callerIsAdmin(r *http.Request) bool {
 // requester's role ranks at or above min. Returns true when the request
 // may proceed.
 //
-// Denials emit structured `event=auth.unauthorized` / `event=auth.forbidden`
-// records (#1257) so SIEM pipelines across seed/stem/niac can filter
-// authorization failures uniformly. The forbidden record comes from
-// roots' authlog with reason=role, against niac's reason=scope, so one
-// rule matches both and a detection can still split on mechanism.
+// Denials emit roots' authlog `event=auth.forbidden` record (#1257) so SIEM
+// pipelines across the fleet filter authorization failures uniformly:
+// reason=credentials for a caller with no session, reason=role for one whose
+// role is too low (niac's is reason=scope), so one rule matches all of them
+// and a detection can still split on mechanism.
 func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole string) bool {
 	role, ok := s.callerRole(r)
 	if !ok {
-		logging.FromContext(r.Context()).WarnContext(r.Context(),
-			"Authentication required for protected endpoint",
-			"event", "auth.unauthorized",
-			"required_role", minRole,
-			"client_ip", s.proxies.ClientIP(r),
-			"path", r.URL.Path,
-			"method", r.Method,
-		)
+		authlog.Forbidden(r.Context(), logging.FromContext(r.Context()).With("required_role", minRole), r,
+			authlog.ReasonCredentials, s.proxies.ClientIP(r), "")
 		writeErr(w, r, errAuthRequired())
 		return false
 	}

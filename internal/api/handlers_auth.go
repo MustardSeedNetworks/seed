@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -184,12 +185,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	logger.InfoContext(r.Context(),
-		"Login successful",
-		"username", req.Username,
-		"client_ip", clientIP,
-		"event", "auth.login.success",
-	)
+	authlog.Succeeded(r.Context(), logger.With("factor", "password"), r, authlog.EventLogin, clientIP, req.Username)
 
 	resp, err := s.openSession(w, req.Username)
 	if err != nil {
@@ -211,9 +207,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 	// Security audit log: user logout (fixes #697)
 	clientIP := s.proxies.ClientIP(r)
-	logger.InfoContext(r.Context(), "User logout",
-		"client_ip", clientIP,
-		"event", "auth.logout")
+	authlog.Succeeded(r.Context(), logger, r, authlog.EventLogout, clientIP, "")
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, LogoutResponse{Status: "logged out"})
 }

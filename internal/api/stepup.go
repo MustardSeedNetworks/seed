@@ -95,8 +95,14 @@ func (s *Server) handleStepUp(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
-		logger.InfoContext(r.Context(), "Password re-entered to confirm a host action",
-			"username", claims.Username, "client_ip", clientIP, "event", "auth.stepup.granted")
+		authlog.Succeeded(
+			r.Context(),
+			logger.With("factor", "password"),
+			r,
+			authlog.EventStepUp,
+			clientIP,
+			claims.Username,
+		)
 		apierr.WriteJSON(w, r, logger, http.StatusOK, StepUpResponse{
 			Token: token, ExpiresAt: expires.UTC().Format(time.RFC3339),
 		})

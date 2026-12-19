@@ -17,6 +17,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -120,23 +121,23 @@ type updater struct {
 
 // initUpdate builds the checker and the run lock over the database's
 // directory. It runs before the job runner is built, which holds the lock.
-func (s *Server) initUpdate(cfg *config.Config) {
+func (s *Server) initUpdate(cfg *config.Config) error {
 	workDir, err := filepath.Abs(".")
 	if err != nil {
 		workDir = "."
 	}
 	dir := UpdateDir(cfg.Database.Path, workDir)
-	checker := &update.Checker{
-		Product: UpdateProduct(),
-		DataDir: dir,
-		Running: version.GetVersion(),
-		Log:     logging.GetLogger(),
+	checker, err := update.NewChecker(UpdateProduct(), dir, version.GetVersion(), s.setupComplete)
+	if err != nil {
+		return fmt.Errorf("update checker: %w", err)
 	}
+	checker.Log = logging.GetLogger()
 	s.updates = &updater{dir: dir, checker: checker, runs: newRunLock(dir)}
 	s.updates.runs.claim()
 	if s.background != nil {
 		s.background.UpdateChecker = checker
 	}
+	return nil
 }
 
 func (s *Server) updateRoutes() []route.Route {

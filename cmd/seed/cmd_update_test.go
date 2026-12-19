@@ -97,9 +97,10 @@ func sameFlag(got, want *bool) bool {
 func newUpdateRun(t *testing.T) *updateRun {
 	t.Helper()
 	return &updateRun{
-		dir: filepath.Join(t.TempDir(), "data"),
-		out: io.Discard,
-		log: slog.New(slog.DiscardHandler),
+		dir:           filepath.Join(t.TempDir(), "data"),
+		out:           io.Discard,
+		log:           slog.New(slog.DiscardHandler),
+		setupComplete: func() (bool, error) { return true, nil },
 	}
 }
 

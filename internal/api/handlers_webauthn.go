@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 
 	"github.com/go-webauthn/webauthn/webauthn"
 
@@ -351,9 +352,9 @@ func (s *Server) completeWebAuthnLogin(
 	}
 
 	recordMFAAuditEvent(r, username, "webauthn", "success")
-	s.loginRateLimiter().Reset(s.proxies.ClientIP(r))
-	logger.InfoContext(r.Context(), "WebAuthn login successful",
-		"event", "webauthn_login", "username", username, "result", "success")
+	clientIP := s.proxies.ClientIP(r)
+	s.loginRateLimiter().Reset(clientIP)
+	authlog.Succeeded(r.Context(), logger.With("factor", "webauthn"), r, authlog.EventLogin, clientIP, username)
 
 	resp, tokenErr := s.openSession(w, username)
 	if tokenErr != nil {

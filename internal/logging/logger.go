@@ -30,7 +30,6 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 	"github.com/MustardSeedNetworks/roots/pkg/logsetup"
 	"github.com/MustardSeedNetworks/roots/pkg/redact"
-	"gopkg.in/natefinch/lumberjack.v2"
 )
 
 const (
@@ -167,19 +166,17 @@ func initLogger(cfg *LoggingConfig, broadcaster *LogBroadcaster) error {
 		writers = append(writers, os.Stdout)
 	}
 
-	// Add file writer with rotation if configured (fixes #714)
-	// Log rotation policy:
-	// - Rotates when file reaches MaxSize MB
-	// - Keeps up to MaxBackups old log files
-	// - Deletes files older than MaxAge days
-	// - Compresses rotated files if Compress is true
+	// The log holds addresses, usernames and request detail: logsetup creates
+	// the file owner-only, and its directory when missing (fixes #714).
 	if cfg.File != "" {
-		fileWriter := &lumberjack.Logger{
-			Filename:   cfg.File,
-			MaxSize:    cfg.MaxSize,    // MB per log file before rotation
-			MaxBackups: cfg.MaxBackups, // Number of old files to keep
-			MaxAge:     cfg.MaxAge,     // Days to keep old files
-			Compress:   cfg.Compress,   // Compress rotated files
+		fileWriter, fileErr := logsetup.RotatingFile(cfg.File, logsetup.Rotation{
+			MaxSizeMB:  cfg.MaxSize,
+			MaxBackups: cfg.MaxBackups,
+			MaxAgeDays: cfg.MaxAge,
+			Compress:   cfg.Compress,
+		})
+		if fileErr != nil {
+			return fileErr
 		}
 		writers = append(writers, fileWriter)
 	}

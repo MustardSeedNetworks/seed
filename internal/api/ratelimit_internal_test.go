@@ -168,8 +168,8 @@ func TestAPITokenRejectionLogsForwardedClient(t *testing.T) {
 		mw.ServeHTTP(httptest.NewRecorder(), req)
 	})
 
-	if got := logClientIP(records, "auth.unauthorized"); got != "198.51.100.10" {
-		t.Errorf("auth.unauthorized client_ip = %q, want the forwarded client 198.51.100.10", got)
+	if got := logClientIP(records, "auth.forbidden"); got != "198.51.100.10" {
+		t.Errorf("auth.forbidden client_ip = %q, want the forwarded client 198.51.100.10", got)
 	}
 }
 

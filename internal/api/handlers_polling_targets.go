@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -118,13 +119,8 @@ func (s *Server) handlePollingTargetByID(w http.ResponseWriter, r *http.Request)
 func (s *Server) callerClient(w http.ResponseWriter, r *http.Request) (string, bool) {
 	clientID, err := auth.ClientIDFromContext(r.Context())
 	if err != nil {
-		// method, path, client_ip and user_agent are already on the "http
-		// request" line for this request id (internal/logging/middleware.go),
-		// so this one carries only what that line does not: why it was denied.
-		logging.FromContext(r.Context()).WarnContext(r.Context(),
-			"Request carries no client claim",
-			"event", "auth.unauthorized",
-		)
+		authlog.Forbidden(r.Context(), logging.FromContext(r.Context()).With("cause", "no client claim"), r,
+			authlog.ReasonCredentials, s.proxies.ClientIP(r), "")
 		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Authentication required", "Sign in again, then retry."))
 		return "", false
 	}

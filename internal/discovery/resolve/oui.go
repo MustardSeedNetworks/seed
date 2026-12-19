@@ -33,6 +33,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/atomicfile"
+
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -203,6 +205,14 @@ const (
 	IEEEOUIURL = "https://standards-oui.ieee.org/oui/oui.txt"
 	// IEEEOUICsvURL is the CSV format URL.
 	IEEEOUICsvURL = "https://standards-oui.ieee.org/oui/oui.csv"
+
+	// maxOUIDownloadBytes bounds the download, which is held in memory until
+	// it replaces the file: the registry is about 6 MB.
+	maxOUIDownloadBytes = 64 << 20
+
+	// ouiFileMode is the downloaded registry's mode, as the scratch file it
+	// replaced was created.
+	ouiFileMode os.FileMode = 0o600
 )
 
 // DownloadOUIDatabase downloads the IEEE OUI database from the official source.
@@ -239,30 +249,16 @@ func (db *OUIDatabase) DownloadOUIDatabase(ctx context.Context, destPath string)
 		return fmt.Errorf("failed to create directory: %w", mkdirErr)
 	}
 
-	// Create temporary file for atomic write
-	tmpFile, err := os.CreateTemp(destDir, "oui-*.tmp")
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxOUIDownloadBytes+1))
 	if err != nil {
-		return fmt.Errorf("failed to create temp file: %w", err)
+		return fmt.Errorf("failed to download OUI database: %w", err)
 	}
-	tmpPath := tmpFile.Name()
-	defer func() {
-		_ = tmpFile.Close()
-		_ = os.Remove(tmpPath) // Clean up temp file on error
-	}()
-
-	// Copy response body to temp file
-	written, err := io.Copy(tmpFile, resp.Body)
-	if err != nil {
-		return fmt.Errorf("failed to write OUI database: %w", err)
+	if len(body) > maxOUIDownloadBytes {
+		return fmt.Errorf("OUI database download exceeds %d bytes", maxOUIDownloadBytes)
 	}
-
-	if closeErr := tmpFile.Close(); closeErr != nil {
-		return fmt.Errorf("failed to close temp file: %w", closeErr)
-	}
-
-	// Atomic rename
-	if renameErr := os.Rename(tmpPath, destPath); renameErr != nil {
-		return fmt.Errorf("failed to move OUI database: %w", renameErr)
+	written := len(body)
+	if writeErr := atomicfile.WriteFile(destPath, body, ouiFileMode); writeErr != nil {
+		return fmt.Errorf("failed to write OUI database: %w", writeErr)
 	}
 
 	if loadErr := db.reloadFromIEEEFormat(destPath); loadErr != nil {

@@ -437,7 +437,9 @@ func NewServer(d Deps) (*Server, error) {
 	}
 
 	// The update run lock, before the job runner that holds it.
-	s.initUpdate(cfg)
+	if err := s.initUpdate(cfg); err != nil {
+		return nil, err
+	}
 
 	// Initialize network services
 	s.netMgr = d.NetManager
