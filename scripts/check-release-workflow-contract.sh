@@ -75,9 +75,9 @@ require_job_condition() {
 }
 
 # Every external action reachable from the release path must be SHA-pinned.
-# Local composites are followed rather than skipped: the Node/npm pin lives in
-# .github/actions/setup-node, so skipping them would leave the actions it calls
-# unchecked on the path that produces signed, attested artifacts.
+# Local composites are followed rather than skipped: skipping them would leave
+# the actions they call unchecked on the path that produces signed, attested
+# artifacts.
 validate_action_pins() {
   local file="$1"
   local line
@@ -107,7 +107,8 @@ require "if: \${{ !cancelled() && github.event_name == 'push' && !inputs.dry_run
 # the toolchain switch, so the version is gated before goreleaser runs and the
 # binaries are checked after it.
 require "- name: Assert release toolchain matches go.mod"
-require "run: scripts/assert-release-go.sh dist"
+require "checks: release-go"
+require "args: dist"
 
 # Publishing is reserved for pushed tags: only a push can satisfy the
 # verify-tag assertion that the commit passed CI Complete, and a v* tag can be

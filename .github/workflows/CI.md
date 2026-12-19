@@ -145,7 +145,7 @@ keep it at `error` — neither uses `await act(`.
 ## The Node.js pin lives in one file
 
 `.nvmrc` is the single source of truth for the Node version. Jobs that stay in
-this repo use `./.github/actions/setup-node`, and that composite reads
+this repo use the shared `MustardSeedNetworks/.github/.github/actions/setup-node`, and that composite reads
 `.nvmrc` via `node-version-file` — it has **no `node-version` input**, so no
 caller can override it and no second copy of the version can exist. The shared
 backend, frontend, Storybook, and E2E workflows read the same `.nvmrc` and
@@ -256,5 +256,5 @@ zizmor --min-severity high .github/workflows/
 ## CI Environment
 
 - **Go**: version from `go.mod`
-- **Node**: pinned in `.github/actions/setup-node` and `.nvmrc`
+- **Node**: pinned in `.nvmrc`, read by the shared `setup-node` composite
 - **OS**: Ubuntu latest (CI), macOS (local dev)
