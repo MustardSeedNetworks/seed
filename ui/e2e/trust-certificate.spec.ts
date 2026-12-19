@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, request as playwrightRequest } from '@playwright/test';
 import { test } from './fixtures';
-import { sidebarSettingsButton, skipSetupWizard } from './helpers/auth';
+import { sidebarSettingsButton } from './helpers/auth';
 
 /**
  * Trust this certificate (D-SEED-125, owner §29): the browser's own computer

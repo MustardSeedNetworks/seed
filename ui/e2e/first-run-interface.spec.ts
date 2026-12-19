@@ -1,5 +1,6 @@
+import { disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, test } from '@playwright/test';
-import { disableAnimations, TEST_CREDENTIALS } from './helpers/auth';
+import { TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * First-run interface approval (D-SEED-128), against the E2E daemon.

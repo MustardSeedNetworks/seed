@@ -1,6 +1,6 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import { skipSetupWizard } from './helpers/auth';
 
 /**
  * The device-problems card on the Topology page (S6-3): what the SNMP rules

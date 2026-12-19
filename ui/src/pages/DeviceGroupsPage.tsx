@@ -14,6 +14,7 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { TFunction } from 'i18next';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +22,6 @@ import { Plus } from '../components/ui/Icons';
 import { useRole } from '../contexts/RoleContext';
 import { useDeviceGroupSummary, useDeviceGroups } from '../hooks/useDeviceGroups';
 import { usePollingTargets } from '../hooks/usePollingTargets';
-import { useTableLabels } from '../hooks/useTableLabels';
 import type { DeviceGroupResponse } from '../types/generated/device-group-response';
 import type {
   DeviceGroupAlertCounts,
@@ -255,7 +255,10 @@ function AlertCounts({ counts }: { counts: DeviceGroupAlertCounts }): JSX.Elemen
 }
 
 /** A member is healthy only when its last poll succeeded; never polled is unknown. */
-function memberState(member: DeviceGroupMemberResponse): RecordState {
+/** A member is always being polled, so it is never `idle`. */
+type MemberState = Exclude<RecordState, 'idle'>;
+
+function memberState(member: DeviceGroupMemberResponse): MemberState {
   if (!member.target.enabled || !member.target.lastPolledAt) {
     return 'unknown';
   }
@@ -265,7 +268,7 @@ function memberState(member: DeviceGroupMemberResponse): RecordState {
   return member.openAlerts > 0 ? 'warn' : 'ok';
 }
 
-const MEMBER_TONE: Record<RecordState, StatusTone> = {
+const MEMBER_TONE: Record<MemberState, StatusTone> = {
   ok: 'success',
   warn: 'warning',
   crit: 'error',
@@ -277,7 +280,7 @@ const MEMBER_STATE_LABEL = {
   warn: 'deviceGroups.memberState.warn',
   crit: 'deviceGroups.memberState.crit',
   unknown: 'deviceGroups.memberState.unknown',
-} as const satisfies Record<RecordState, string>;
+} as const satisfies Record<MemberState, string>;
 
 function MemberList({ members }: { members: DeviceGroupMemberResponse[] | null }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);

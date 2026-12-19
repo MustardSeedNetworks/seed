@@ -4,13 +4,13 @@
  *
  * #2839: these components reach every route, and their copy lives in prop
  * values and string literals — the shape the shared JSX-text gate cannot see.
- * Under `es` a screen reader announced "Close modal", "Notifications" and
- * "Status: success" on every page. Each case asserts the Spanish name and that
+ * Under `es` a screen reader announced "Close modal" and "Status: success" on
+ * every page. Each case asserts the Spanish name and that
  * the English one is gone: a key that silently falls back renders English,
  * which a single-locale test cannot see.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Server } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,8 +24,6 @@ import { SidebarLayout } from '../../ui/Sidebar';
 import { CommandPalette } from './CommandPalette';
 import { DeviceSelector } from './DeviceSelector';
 import { Fab } from './Fab';
-import { ToastProvider } from './Toast';
-import { useToast } from './useToast';
 
 beforeEach(async () => {
   await i18n.changeLanguage('es');
@@ -42,19 +40,8 @@ function withQuery(node: ReactNode): ReactNode {
   return <QueryClientProvider client={client}>{node}</QueryClientProvider>;
 }
 
-function ToastTrigger(): React.JSX.Element {
-  const { addToast } = useToast();
-  return (
-    <button type="button" onClick={() => addToast('hola', 'success', 0)}>
-      go
-    </button>
-  );
-}
-
 describe('shared chrome — Spanish, with no English left behind', () => {
   it('labels the command palette, its search, its actions and the theme toggle', () => {
-    // cmdk scrolls the active item into view, which jsdom does not implement.
-    Element.prototype.scrollIntoView = (): void => {};
     render(
       <CommandPalette
         groups={[]}
@@ -74,8 +61,6 @@ describe('shared chrome — Spanish, with no English left behind', () => {
       expect(screen.queryByText(english)).not.toBeInTheDocument();
     }
     expect(screen.queryByPlaceholderText('Search pages and actions…')).not.toBeInTheDocument();
-    // The prototype stub must not leak into other test files.
-    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
   it('shows the DeviceSelector placeholder', () => {
@@ -105,22 +90,6 @@ describe('shared chrome — Spanish, with no English left behind', () => {
       }),
     ).toBeInTheDocument();
     useTestRunStore.getState().reset();
-  });
-
-  it('labels the toast region, each toast and its dismiss button', async () => {
-    render(
-      <ToastProvider>
-        <ToastTrigger />
-      </ToastProvider>,
-    );
-    fireEvent.click(screen.getByText('go'));
-
-    await waitFor(() => {
-      expect(screen.getByRole('region', { name: 'Notificaciones' })).toBeInTheDocument();
-    });
-    expect(screen.getByRole('alert', { name: 'Notificación: éxito' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Descartar notificación' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('Notification: success')).not.toBeInTheDocument();
   });
 
   it('labels the breadcrumb trail and its home link on the not-found page', () => {

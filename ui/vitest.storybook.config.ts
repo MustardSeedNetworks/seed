@@ -19,6 +19,14 @@ const announceTestStart: Reporter = {
 };
 
 export default defineConfig({
+  /* Vite's first dependency scan misses auth-ui/firstrun (reached from the
+     login and setup stories). It found it mid-run, re-optimized and reloaded
+     the browser, and every story file still queued failed with "iframe did not
+     become ready". Pre-bundling it keeps the run to one optimization, as stem
+     and niac-go do for their story-only dependencies. */
+  optimizeDeps: {
+    include: ['@mustardseednetworks/auth-ui/firstrun'],
+  },
   test: {
     reporters: process.env.CI ? ['default', announceTestStart] : ['default'],
     projects: [

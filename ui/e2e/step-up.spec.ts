@@ -1,6 +1,7 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import { sidebarSettingsButton, skipSetupWizard, TEST_CREDENTIALS } from './helpers/auth';
+import { sidebarSettingsButton, TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * Step-up for host actions (D-SEED-124): changing this computer's network

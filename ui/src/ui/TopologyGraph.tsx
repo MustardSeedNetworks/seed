@@ -22,9 +22,9 @@
  * phone-width gate.
  */
 
+import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
-import { accessibleNameIncluding } from '../lib/accessibleName';
 import type { TopologyLink, TopologyNode } from '../types/generated/topology-node-detail-response';
 import { type GraphLinkInput, type GraphNodeInput, layoutTopology } from './topologyLayout';
 

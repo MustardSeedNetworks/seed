@@ -1,24 +1,15 @@
 /**
- * Safe wrappers around localStorage. Used by the persistent sidebar
- * to remember the collapsed state across reloads.
+ * localStorage that never throws, with refusals reported through seed's
+ * logger. Used by the persistent sidebar and the theme store.
  */
+import { createSafeStorage, type StorageRefused } from '@mustardseednetworks/ui-shared/storage';
 import { describeThrown, LogComponents, logger } from '../lib/logger';
 
-export function safeGetItem(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch (err) {
-    logger.warn(LogComponents.UI, 'localStorage read failed', { key, error: describeThrown(err) });
-    return null;
-  }
-}
+export const logStorageRefused: StorageRefused = (access, key, error) => {
+  logger.warn(LogComponents.UI, `localStorage ${access} failed`, {
+    key,
+    error: describeThrown(error),
+  });
+};
 
-export function safeSetItem(key: string, value: string): boolean {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch (err) {
-    logger.warn(LogComponents.UI, 'localStorage write failed', { key, error: describeThrown(err) });
-    return false;
-  }
-}
+export const { getItem: safeGetItem, setItem: safeSetItem } = createSafeStorage(logStorageRefused);

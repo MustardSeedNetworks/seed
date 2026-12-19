@@ -1,11 +1,7 @@
+import { disableAnimations, skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import {
-  disableAnimations,
-  sidebarHelpButton,
-  sidebarSettingsButton,
-  skipSetupWizard,
-} from './helpers/auth';
+import { sidebarHelpButton, sidebarSettingsButton } from './helpers/auth';
 
 /**
  * Theme Toggle and Help Modal E2E Tests

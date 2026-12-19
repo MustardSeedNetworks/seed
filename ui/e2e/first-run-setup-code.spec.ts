@@ -1,6 +1,7 @@
 import type { SetupCompleteRequest, SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
+import { disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, test } from '@playwright/test';
-import { disableAnimations, TEST_CREDENTIALS } from './helpers/auth';
+import { TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * First run with the setup code (AUTHB-SEED), against the E2E daemon.

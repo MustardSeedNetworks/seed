@@ -1,11 +1,7 @@
+import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-import {
-  AUTH_STORAGE_STATE,
-  disableAnimations,
-  loginAndAwaitDashboard,
-  TEST_CREDENTIALS,
-} from './helpers/auth';
+import { loginAndAwaitDashboard, TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * Complete Authentication Lifecycle E2E Tests

@@ -1,15 +1,10 @@
+import { disableAnimations, skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import enHelp from '../../internal/i18n/locales/en/help.json' with { type: 'json' };
 import esHelp from '../../internal/i18n/locales/es/help.json' with { type: 'json' };
 import { test } from './fixtures';
-import {
-  disableAnimations,
-  revealSidebar,
-  sidebarHelpButton,
-  sidebarSettingsButton,
-  skipSetupWizard,
-} from './helpers/auth';
+import { revealSidebar, sidebarHelpButton, sidebarSettingsButton } from './helpers/auth';
 import { expectFocused } from './helpers/focus';
 
 async function tabTo(page: Page, target: Locator, key = 'Tab'): Promise<void> {

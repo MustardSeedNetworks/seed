@@ -12,13 +12,24 @@
  * faint brand gradient (index.css), which only Storybook axe sees.
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  contrast,
+  loadPalette,
+  type Rgb,
+  rgb,
+  SURFACES,
+} from '@mustardseednetworks/ui-shared/test/palette';
 import { describe, expect, it } from 'vitest';
-import { contrast, palette, type Rgb, rgb, src } from '../test/palette';
+
+// A path, not `new URL(..., import.meta.url)`, which Vite rewrites into a
+// served asset URL under jsdom.
+const src = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SEED_CSS = [join(src, 'theme/product-seed.css'), join(src, 'index.css')];
 
 // The strongest wash a pill may use. Every site in the tree is at /20 or below.
 const MAX_WASH = 0.2;
-const SURFACES = ['base', 'raised', 'hover', 'sunken', 'deep'] as const;
 const STATUS = ['status-success', 'status-warning', 'status-error', 'status-info'];
 const CATS = ['cat-1', 'cat-2', 'cat-3', 'cat-4', 'cat-5', 'cat-6', 'cat-7', 'cat-8'];
 const PILL_HUES = [...STATUS, 'brand-primary', 'severity-high', ...CATS];
@@ -30,7 +41,7 @@ function wash([hr, hg, hb]: Rgb, [gr, gg, gb]: Rgb, alpha: number): Rgb {
 
 describe('pill text tokens', () => {
   for (const mode of ['light', 'dark'] as const) {
-    const tokens = palette(mode);
+    const tokens = loadPalette(mode, SEED_CSS);
     it.each(PILL_HUES)(`${mode}: text-%s-strong is 4.5:1 on its wash over every surface`, (hue) => {
       const text = tokens.get(`${hue}-strong`);
       const base = tokens.get(hue);

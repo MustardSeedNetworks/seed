@@ -16,6 +16,7 @@ import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type JSX, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
@@ -25,7 +26,6 @@ import {
   type PathMonitorUpdate,
   usePathMonitor,
 } from '../../hooks/usePathMonitor';
-import { useTableLabels } from '../../hooks/useTableLabels';
 import { cn, status as statusColor } from '../../styles/theme';
 import type { HopStats } from '../../types/generated/path-monitor-update';
 import { ApiActionError } from '../ui/ApiActionError';

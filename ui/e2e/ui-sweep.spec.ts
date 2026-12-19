@@ -1,7 +1,6 @@
+import { AUTH_STORAGE_STATE } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
 import { test } from './fixtures';
-
-import { AUTH_STORAGE_STATE } from './helpers/auth';
 
 /**
  * Every page, every control (owner, 2026-12-09, §29: "every page gets an
@@ -89,7 +88,7 @@ async function expectPageAlive(page: Page, where: string) {
   // A link to a page that does not exist is a dead control. Every page,
   // Not Found included, renders its header, so wait for it after a reload.
   await expect(page.getByTestId('page-header-title'), `page header on ${where}`).toBeVisible();
-  await expect(page.getByTestId('not-found-page'), `Not Found page on ${where}`).toHaveCount(0);
+  await expect(page.getByTestId('not-found'), `Not Found page on ${where}`).toHaveCount(0);
 }
 
 /**

@@ -25,6 +25,7 @@
  * Props: theme (string), setTheme (callback), isDark (boolean for current state)
  */
 
+import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { SegmentedControl } from '@mustardseednetworks/ui-shared/SegmentedControl';
@@ -33,7 +34,6 @@ import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import i18n, { languages } from '../../../i18n';
-import { accessibleNameIncluding } from '../../../lib/accessibleName';
 import { LogComponents, logger } from '../../../lib/logger';
 import { cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';

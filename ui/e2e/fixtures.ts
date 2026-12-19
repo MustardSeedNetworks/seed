@@ -1,9 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { AUTH_STORAGE_STATE } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { type Browser, type BrowserContext, test as base } from '@playwright/test';
-
-import { AUTH_STORAGE_STATE } from './helpers/auth';
-import { signInAndPersist } from './helpers/sign-in';
+import { signIn } from './helpers/sign-in';
 
 /**
  * Each worker signs in once and carries its own session from test to test.
@@ -43,10 +42,11 @@ type SignInOptions = Pick<
  * X-Forwarded-For (playwright.config.ts), so the password hash is charged to
  * the worker's address like the rest of its traffic.
  */
-async function signIn(browser: Browser, options: SignInOptions, path: string): Promise<void> {
+async function signInWorker(browser: Browser, options: SignInOptions, path: string): Promise<void> {
   const context = await browser.newContext(options);
   try {
-    await signInAndPersist(context, path);
+    await signIn(context);
+    await context.storageState({ path });
   } finally {
     await context.close();
   }
@@ -73,7 +73,7 @@ export const test = base.extend<object, { workerSession: string }>({
     async ({ browser }, use, workerInfo) => {
       const path = resolve(`playwright/.auth/worker-${workerInfo.parallelIndex}.json`);
       const { baseURL, ignoreHTTPSErrors, extraHTTPHeaders } = workerInfo.project.use;
-      await signIn(browser, { baseURL, ignoreHTTPSErrors, extraHTTPHeaders }, path);
+      await signInWorker(browser, { baseURL, ignoreHTTPSErrors, extraHTTPHeaders }, path);
       await use(path);
     },
     { scope: 'worker' },
@@ -100,6 +100,6 @@ export const test = base.extend<object, { workerSession: string }>({
     if (await carrySession(context, workerSession)) {
       return;
     }
-    await signIn(browser, { baseURL, ignoreHTTPSErrors, extraHTTPHeaders }, workerSession);
+    await signInWorker(browser, { baseURL, ignoreHTTPSErrors, extraHTTPHeaders }, workerSession);
   },
 });

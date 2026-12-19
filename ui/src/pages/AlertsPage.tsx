@@ -17,13 +17,13 @@ import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { TFunction } from 'i18next';
 import { Check, CheckCircle2 } from 'lucide-react';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../contexts/RoleContext';
 import { useAlerts } from '../hooks/useAlerts';
-import { useTableLabels } from '../hooks/useTableLabels';
 import type { Alert, AlertDelivery } from '../types/generated/alert-list-response';
 import {
   DetailEmpty,

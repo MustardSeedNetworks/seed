@@ -21,16 +21,18 @@
  * The overflow walk is PER ELEMENT rather than `document.scrollWidth`
  * (UI-FLEET-2 finding 1): a card clips or overpaints its own content without
  * the document ever overflowing, which is exactly the failure this row is
- * about. Its exemptions are AUTHORED, never a pixel tolerance:
- * `data-phone-width-exempt` (the fleet attribute), `text-overflow: ellipsis`
- * (truncation is the prescribed fit, and a truncated cell overflows by
- * construction) and `sr-only` (the 1px clip IS the technique).
+ * about. The walk and the header measurement are the fleet's
+ * (ui-shared e2e/density); its exemptions are authored ones, and the 1px
+ * tolerance below only absorbs fractional-layout rounding.
  */
 
+import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
+import {
+  findHorizontalOverflow,
+  measureHeaderFootprint,
+} from '@mustardseednetworks/ui-shared/e2e/density';
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-
-import { AUTH_STORAGE_STATE, disableAnimations } from './helpers/auth';
 
 /** Every `pageRegistry` route. A subset would only prove the subset. */
 const ROUTES = [
@@ -104,51 +106,24 @@ test.describe('desktop density', () => {
           await page.setViewportSize({ width, height: 900 });
           await settle(page, route);
 
-          const measured = await page.evaluate(() => {
-            const header = document.querySelector('[data-testid="page-header"]');
-            const footer = document.querySelector('[data-testid="app-footer"]');
-
-            return {
-              header: header ? Math.round(header.getBoundingClientRect().height) : -1,
-              footer: footer ? Math.round(footer.getBoundingClientRect().height) : -1,
-            };
+          const header = await measureHeaderFootprint(page);
+          const footer = await page.evaluate(() => {
+            const el = document.querySelector('[data-testid="app-footer"]');
+            return el ? Math.round(el.getBoundingClientRect().height) : -1;
           });
 
-          expect(measured.header, 'page header is measured').toBeGreaterThan(0);
-          expect(measured.header, 'page header height').toBeLessThanOrEqual(HEADER_CEILING);
-          expect(measured.footer, 'footer height').toBeLessThanOrEqual(FOOTER_CEILING);
+          expect(header, 'page header is measured').toBeGreaterThan(0);
+          expect(header, 'page header height').toBeLessThanOrEqual(HEADER_CEILING);
+          expect(footer, 'footer height').toBeLessThanOrEqual(FOOTER_CEILING);
         });
 
         test(`${route} fits its content to its boxes`, async ({ page }) => {
           await page.setViewportSize({ width, height: 900 });
           await settle(page, route);
 
-          const offenders = await page.evaluate(() => {
-            const found: string[] = [];
-            for (const element of Array.from(document.querySelectorAll('*'))) {
-              const el = element as HTMLElement;
-              if (el.clientWidth === 0 || el.scrollWidth - el.clientWidth <= 1) {
-                continue;
-              }
-              // A shared control's invisible touch-target pseudo-element, not clipped content.
-              if (el.hasAttribute('data-touch-target-overflow')) {
-                continue;
-              }
-              if (el.classList.contains('sr-only') || el.closest('[data-phone-width-exempt]')) {
-                continue;
-              }
-              if (getComputedStyle(el).textOverflow === 'ellipsis') {
-                continue;
-              }
-              const classes = (el.className || '').toString().split(/\s+/).slice(0, 3).join('.');
-              found.push(
-                `${el.tagName.toLowerCase()}.${classes} ${el.scrollWidth}>${el.clientWidth} ` +
-                  `"${(el.textContent || '').trim().slice(0, 40)}"`,
-              );
-            }
-
-            return found;
-          });
+          // Seed flagged anything over 1px before the walk was shared; the
+          // shared default of 2px would let a 2px clip through.
+          const offenders = await findHorizontalOverflow(page, { tolerancePx: 1 });
 
           expect(offenders, 'elements whose content is wider than their box').toEqual([]);
         });

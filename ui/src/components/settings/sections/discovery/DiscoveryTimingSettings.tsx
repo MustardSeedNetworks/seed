@@ -1,11 +1,11 @@
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type React from 'react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDefaults } from '../../../../hooks/useDefaults';
-import { useLocale } from '../../../../hooks/useLocale';
 import { cn, spacing } from '../../../../styles/theme';
 import type { NetworkDiscoverySettings } from '../../../../types/settings';
 

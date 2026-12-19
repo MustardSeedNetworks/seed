@@ -1,6 +1,7 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import { loginAndAwaitDashboard, skipSetupWizard, TEST_CREDENTIALS } from './helpers/auth';
+import { loginAndAwaitDashboard, TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * Comprehensive Error Scenario E2E Tests

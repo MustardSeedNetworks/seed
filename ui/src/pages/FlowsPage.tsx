@@ -15,6 +15,8 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type JSX, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlowConversationDetail } from '../components/flows/FlowConversationDetail';
@@ -28,8 +30,6 @@ import {
   type FlowTops,
   useFlowTops,
 } from '../hooks/useFlowTops';
-import { useLocale } from '../hooks/useLocale';
-import { useTableLabels } from '../hooks/useTableLabels';
 import { formatBytes } from '../lib/format';
 import { DetailEmpty } from '../ui/ListDetail';
 

@@ -27,12 +27,12 @@ import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { api } from '../../../api/client';
 import { useLicense } from '../../../contexts/LicenseContext';
 import { useRole } from '../../../contexts/RoleContext';
-import { useTableLabels } from '../../../hooks/useTableLabels';
 import { Key, Plus, Trash2 } from '../../ui/Icons';
 
 interface ApiToken {

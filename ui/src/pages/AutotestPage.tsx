@@ -17,6 +17,9 @@ import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
+import type { RollupFigure } from '@mustardseednetworks/ui-shared/StatusRollup';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type FormEvent, type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiActionError } from '../components/ui/ApiActionError';
@@ -25,11 +28,9 @@ import { useAppContext } from '../contexts/AppContext';
 import { useLicense } from '../contexts/LicenseContext';
 import { useRole } from '../contexts/RoleContext';
 import { useAutotest } from '../hooks/useAutotest';
-import { useLocale } from '../hooks/useLocale';
-import { useTableLabels } from '../hooks/useTableLabels';
 import type { Spec as AutotestSpec } from '../types/generated/autotest-request';
 import type { Reading, Report, StageReport } from '../types/generated/autotest-response';
-import { type RollupFigure, StatusRollup } from '../ui/StatusRollup';
+import { StatusRollup } from '../ui/StatusRollup';
 import { helpSectionFor } from './autotest/autotestHelp';
 import {
   beforeOutcomes,

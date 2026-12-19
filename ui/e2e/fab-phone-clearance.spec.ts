@@ -15,10 +15,9 @@
  * guess what the circle did.
  */
 
+import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-
-import { AUTH_STORAGE_STATE, disableAnimations } from './helpers/auth';
 
 const PHONE = { width: 390, height: 844 };
 

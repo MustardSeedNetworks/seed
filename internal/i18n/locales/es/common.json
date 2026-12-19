@@ -69,6 +69,7 @@
     "rollupWarn": "Degradado",
     "rollupCrit": "Crítico",
     "rollupNoData": "Sin datos",
+    "rollupIdle": "Inactivo",
     "reconnecting": "Reconectando…",
     "degraded": "Degradado"
   },
@@ -137,16 +138,8 @@
     "dismissAlert": "Descartar alerta",
     "closeCommandPalette": "Cerrar paleta de comandos",
     "closeModal": "Cerrar ventana",
-    "notifications": "Notificaciones",
-    "dismissNotification": "Descartar notificación",
     "breadcrumb": "Ruta de navegación",
     "home": "Inicio",
-    "notification": {
-      "success": "Notificación: éxito",
-      "error": "Notificación: error",
-      "warning": "Notificación: advertencia",
-      "info": "Notificación: información"
-    },
     "status": {
       "success": "Estado: correcto",
       "warning": "Estado: advertencia",
@@ -221,18 +214,20 @@
   "errorBoundary": {
     "title": "Algo salió mal",
     "defaultMessage": "Ocurrió un error inesperado",
-    "tryAgain": "Reintentar"
+    "reload": "Recargar"
   },
-  "dataTable": {
-    "actionsColumn": "Acciones",
+  "table": {
+    "actions": "Acciones",
     "selectAll": "Seleccionar todas las filas de esta página",
+    "selectRow": "Seleccionar fila",
     "pagination": "Páginas de la tabla",
     "previousPage": "Página anterior",
     "nextPage": "Página siguiente",
     "pageStatus": "Página {{page}} de {{pageCount}} ({{total}} filas)",
     "filterRows": "Filtrar filas",
     "clearFilter": "Borrar filtro",
-    "noMatches": "Ninguna fila coincide con el filtro"
+    "noMatches": "Ninguna fila coincide con el filtro",
+    "loading": "Cargando"
   },
   "capabilities": {
     "warning": {
@@ -404,7 +399,8 @@
   "commandPalette": {
     "label": "Paleta de comandos",
     "placeholder": "Buscar páginas y acciones…",
-    "actions": "Acciones"
+    "actions": "Acciones",
+    "escapeKey": "esc"
   },
   "trend": {
     "windowLabel": "Periodo",

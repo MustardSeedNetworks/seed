@@ -12,10 +12,9 @@
  * app load, the way an operator moves between pages.
  */
 
+import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-
-import { AUTH_STORAGE_STATE, disableAnimations } from './helpers/auth';
 
 /** Every `pageRegistry` route, in sidebar order. */
 const ROUTES = [

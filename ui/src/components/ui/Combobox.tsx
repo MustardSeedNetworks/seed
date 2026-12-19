@@ -16,11 +16,12 @@
  *     placeholder="Select interface…"
  *   />
  */
+
+import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
 import { Command } from 'cmdk';
 import { Check, ChevronsUpDown } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { accessibleNameIncluding } from '../../lib/accessibleName';
 
 export interface ComboboxProps<T> {
   value: T | null;

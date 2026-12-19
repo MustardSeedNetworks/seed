@@ -17,6 +17,7 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DeviceConfigsPreview } from '../components/previews/DeviceConfigsPreview';
@@ -31,7 +32,6 @@ import {
   useDeviceConfigDiff,
   useDeviceConfigTargets,
 } from '../hooks/useDeviceConfigs';
-import { useTableLabels } from '../hooks/useTableLabels';
 import type {
   DeviceConfigBackup,
   DeviceConfigTarget,

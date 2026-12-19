@@ -9,9 +9,9 @@
 
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocale } from '../../hooks/useLocale';
 
 export const HISTORY_RANGES = ['1h', '24h', '7d'] as const;
 export type HistoryRange = (typeof HISTORY_RANGES)[number];

@@ -16,11 +16,11 @@ import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useNeighbourCache } from '../../hooks/useNeighbourCache';
-import { useTableLabels } from '../../hooks/useTableLabels';
 import { LogComponents, logger } from '../../lib/logger';
 import type { NeighbourEntry } from '../../types/generated/neighbour-cache-response';
 import { ApiActionError } from '../ui/ApiActionError';
@@ -123,15 +123,15 @@ export function NeighbourCacheCard(): JSX.Element {
             <SearchInput
               value={filter}
               onValueChange={setFilter}
-              label={t('common:dataTable.filterRows')}
-              clearLabel={t('common:dataTable.clearFilter')}
+              label={t('common:table.filterRows')}
+              clearLabel={t('common:table.clearFilter')}
             />
             <DataTable
               rows={visible}
               columns={columns}
               getRowKey={(entry) => `${entry.ip}-${entry.interface ?? ''}`}
               caption={t('neighbours.tableCaption')}
-              empty={<EmptyState title={t('common:dataTable.noMatches')} />}
+              empty={<EmptyState title={t('common:table.noMatches')} />}
               labels={labels}
               pageSize={10}
               defaultSort={{ key: 'address', direction: 'asc' }}

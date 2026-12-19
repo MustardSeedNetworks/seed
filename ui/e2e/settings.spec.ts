@@ -1,6 +1,7 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
-import { sidebarSettingsButton, skipSetupWizard } from './helpers/auth';
+import { sidebarSettingsButton } from './helpers/auth';
 
 /**
  * Settings drawer E2E: it closes, and a change made in it survives closing

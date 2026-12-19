@@ -21,12 +21,12 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { Plus } from 'lucide-react';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../contexts/RoleContext';
 import { usePollingTargets } from '../hooks/usePollingTargets';
-import { useTableLabels } from '../hooks/useTableLabels';
 import type { PollingTargetResponse } from '../types/generated/polling-target-response';
 import {
   DetailEmpty,

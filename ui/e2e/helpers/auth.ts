@@ -1,3 +1,4 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
@@ -18,11 +19,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * `test.use({ storageState: { cookies: [], origins: [] } })` and use
  * loginViaUI() / their own flows.
  *
- * skipSetupWizard() still exists for specs that need to short-
- * circuit the first-run setup wizard without driving the form — the
- * storageState already covers auth, so this helper now only mocks
- * /api/setup/status. Kept as a single call site so future setup-
- * surface changes only require one edit.
+ * AUTH_STORAGE_STATE, disableAnimations() and skipSetupWizard() come from
+ * @mustardseednetworks/ui-shared/e2e/auth; this file keeps seed's
+ * credentials and its UI sign-in and rail helpers.
  */
 
 /**
@@ -40,28 +39,6 @@ export const TEST_CREDENTIALS = {
   password: 'Seed-E2E-Strong-Passphrase-2026!', // gitleaks:allow — test fixture, provisioned in global-setup.ts
 } as const;
 
-/** Path (relative to ui/) where global-setup persists the storage state. */
-export const AUTH_STORAGE_STATE = 'playwright/.auth/user.json';
-
-/**
- * Skip the first-run setup wizard. Authentication is already handled
- * by the shared storageState wired up in playwright.config.ts.
- *
- * Must be called before page.goto so the route handler is registered.
- */
-export async function skipSetupWizard(page: Page): Promise<void> {
-  // Match both legacy /api/setup/status and v1-prefixed /api/v1/setup/status.
-  // UI calls the v1 form; the legacy form is kept for resilience until any
-  // remaining legacy callers are excised.
-  await page.route(/\/api(\/v1)?\/setup\/status$/, (route) => {
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ needsSetup: false }),
-    });
-  });
-}
-
 /**
  * Drive the real login form. Reserve for specs that genuinely test
  * the auth flow end-to-end (auth.spec.ts, auth-complete.spec.ts).
@@ -71,16 +48,7 @@ export async function loginViaUI(
   page: Page,
   creds: { username: string; password: string } = TEST_CREDENTIALS,
 ): Promise<void> {
-  // Match both legacy /api/setup/status and v1-prefixed /api/v1/setup/status.
-  // UI calls the v1 form; the legacy form is kept for resilience until any
-  // remaining legacy callers are excised.
-  await page.route(/\/api(\/v1)?\/setup\/status$/, (route) => {
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ needsSetup: false }),
-    });
-  });
+  await skipSetupWizard(page);
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
@@ -138,49 +106,6 @@ export function sidebarSettingsButton(page: Page): Locator {
 
 export function sidebarHelpButton(page: Page): Locator {
   return page.getByTestId('rail-help').filter({ visible: true });
-}
-
-/**
- * Disable CSS transitions/animations for the page. The settings-drawer
- * open + accordion-expand transitions otherwise race Playwright's
- * scroll-into-view under parallel CI load, hanging clicks on deep
- * elements (e.g. the theme-toggle) until the 30s test timeout. Must be
- * called before page.goto so the style is installed on every navigation.
- *
- * The style is installed as soon as <html> is parsed rather than
- * unconditionally at document start. An init script runs before the
- * document element exists, so the previous
- * `document.documentElement.appendChild(style)` threw
- * "null is not an object" on every navigation and the style was never
- * installed — animations have in fact been running throughout the suite
- * on both engines. On WebKit the throw was worse than a no-op: it aborts
- * the remaining init scripts registered on the same page, silently
- * voiding anything a spec set up after calling this helper.
- */
-export async function disableAnimations(page: Page): Promise<void> {
-  // `page` here is the spec's fixture page, and that matters: on WebKit with
-  // @playwright/test 1.62.1 an init script registered on a page from
-  // `context.newPage()` silently never runs (seed#2286). Fixture pages are
-  // fine, and `context.addInitScript()` before `newPage()` is fine. Do not
-  // move this onto a hand-made page.
-  await page.addInitScript(() => {
-    const install = (): void => {
-      const style = document.createElement('style');
-      style.textContent =
-        '*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}';
-      (document.head ?? document.documentElement).appendChild(style);
-    };
-    if (document.documentElement) {
-      install();
-      return;
-    }
-    new MutationObserver((_records, observer) => {
-      if (document.documentElement) {
-        observer.disconnect();
-        install();
-      }
-    }).observe(document, { childList: true });
-  });
 }
 
 /**

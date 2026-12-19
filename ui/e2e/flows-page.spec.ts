@@ -1,7 +1,7 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page } from '@playwright/test';
 import type { FlowConversationResponse } from '../src/types/generated/flow-conversation-response';
 import { test } from './fixtures';
-import { skipSetupWizard } from './helpers/auth';
 
 /**
  * Flow explorer (UI-SEED-23): the top talkers, conversations and applications

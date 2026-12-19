@@ -5,8 +5,8 @@
  */
 
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { JSX } from 'react';
-import { useTableLabels } from '../../hooks/useTableLabels';
 
 export interface SummaryColumn {
   label: string;

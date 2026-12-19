@@ -1,6 +1,7 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page, type Route } from '@playwright/test';
 import { test } from './fixtures';
-import { sidebarSettingsButton, skipSetupWizard } from './helpers/auth';
+import { sidebarSettingsButton } from './helpers/auth';
 
 /**
  * An admin reactivates a deactivated account from Settings → Account → Users.

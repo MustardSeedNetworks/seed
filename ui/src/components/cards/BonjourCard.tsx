@@ -16,12 +16,12 @@ import { Card, type CardStatus } from '@mustardseednetworks/ui-shared/Card';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { TFunction } from 'i18next';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBonjourBrowse } from '../../hooks/useBonjourBrowse';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
-import { useTableLabels } from '../../hooks/useTableLabels';
 import type {
   ServiceInstance as BonjourService,
   BrowseResult,
@@ -214,15 +214,15 @@ function ServiceTable({ result }: { result: BrowseResult }): JSX.Element {
       <SearchInput
         value={filter}
         onValueChange={setFilter}
-        label={t('common:dataTable.filterRows')}
-        clearLabel={t('common:dataTable.clearFilter')}
+        label={t('common:table.filterRows')}
+        clearLabel={t('common:table.clearFilter')}
       />
       <DataTable
         rows={visible}
         columns={columns}
         getRowKey={(service) => `${service.instance}.${service.type}`}
         caption={t('bonjour.tableCaption')}
-        empty={<EmptyState title={t('common:dataTable.noMatches')} />}
+        empty={<EmptyState title={t('common:table.noMatches')} />}
         labels={labels}
         pageSize={10}
         data-testid="bonjour-services"

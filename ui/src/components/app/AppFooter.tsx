@@ -16,9 +16,9 @@
  * come back when there are documents to link to.
  */
 
+import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
-import { accessibleNameIncluding } from '../../lib/accessibleName';
 import { cn, spacing } from '../../styles/theme';
 
 const LINK = 'caption text-text-muted hover:text-text-primary link-target';

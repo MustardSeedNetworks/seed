@@ -1,4 +1,8 @@
-import { expect, type Page } from '@playwright/test';
+import {
+  expectNoClippedText,
+  expectNoHorizontalScroll,
+  setLanguage,
+} from '@mustardseednetworks/ui-shared/e2e/languageLayout';
 import { test } from './fixtures';
 
 /**
@@ -22,46 +26,17 @@ import { test } from './fixtures';
 
 const LOCAL_STORAGE_KEY = 'language';
 
-const setLanguage = async (page: Page, lang: 'en' | 'es'): Promise<void> => {
-  await page.addInitScript(
-    ({ key, value }) => {
-      localStorage.setItem(key, value);
-    },
-    { key: LOCAL_STORAGE_KEY, value: lang },
-  );
-};
-
-const noHorizontalScroll = async (page: Page): Promise<void> => {
-  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(scrollWidth - clientWidth).toBeLessThan(2);
-};
-
-const noClippedText = async (page: Page, selector: string): Promise<void> => {
-  const clipped = await page.locator(selector).evaluateAll((els: Element[]) =>
-    els
-      .filter((el) => {
-        const e = el as HTMLElement;
-        return e.scrollWidth > e.clientWidth && (e.textContent ?? '').trim().length > 0;
-      })
-      .map((el) => (el.textContent ?? '').trim().slice(0, 80)),
-  );
-  expect(clipped, `${selector} elements with clipped text:\n  ${clipped.join('\n  ')}`).toEqual([]);
-};
-
 test.describe('Language layout sanity', () => {
   for (const lang of ['en', 'es'] as const) {
     test.describe(`${lang.toUpperCase()} dashboard`, () => {
       test.beforeEach(async ({ page }) => {
-        await setLanguage(page, lang);
+        await setLanguage(page, LOCAL_STORAGE_KEY, lang);
         await page.goto('/');
         await page.waitForLoadState('domcontentloaded');
       });
 
       test('no horizontal scrollbar on dashboard', async ({ page }) => {
-        await noHorizontalScroll(page);
+        await expectNoHorizontalScroll(page);
       });
 
       test("section headings don't get clipped", async ({ page }) => {
@@ -69,7 +44,7 @@ test.describe('Language layout sanity', () => {
         // "Network" → "Red", "Testing & Discovery" → "Pruebas y
         // descubrimiento" (~50% wider). High-risk because chrome is
         // sized for EN word count.
-        await noClippedText(page, 'h1, h2, h3');
+        await expectNoClippedText(page, 'h1, h2, h3');
       });
     });
   }

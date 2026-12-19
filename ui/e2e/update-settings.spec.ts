@@ -1,6 +1,7 @@
+import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import { sidebarSettingsButton, skipSetupWizard } from './helpers/auth';
+import { sidebarSettingsButton } from './helpers/auth';
 
 /**
  * The opt-in in-place update (S-U1, ADR-0037).

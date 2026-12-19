@@ -10,12 +10,12 @@
 import { Alert } from '@mustardseednetworks/ui-shared/Alert';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
+import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type FlowConversationKey, useFlowConversation } from '../../hooks/useFlowConversation';
 import type { FlowRange } from '../../hooks/useFlowTops';
-import { useLocale } from '../../hooks/useLocale';
-import { useTableLabels } from '../../hooks/useTableLabels';
 import { formatBytes } from '../../lib/format';
 import type {
   Direction,
