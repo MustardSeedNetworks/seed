@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.301.1](https://github.com/MustardSeedNetworks/seed/compare/v0.301.0...v0.301.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **setup:** shared 503 when the setup code cannot be written ([#4237](https://github.com/MustardSeedNetworks/seed/issues/4237)) ([678f560](https://github.com/MustardSeedNetworks/seed/commit/678f5608b3d157618e296ae2aef005a738db9132))
+* **users:** revoke API tokens when an account is deactivated ([#4238](https://github.com/MustardSeedNetworks/seed/issues/4238)) ([70d49d1](https://github.com/MustardSeedNetworks/seed/commit/70d49d12c00abcac2dce158a4ae7d059b880dedd))
+
+
+### Code Refactoring
+
+* import roots instead of foundation ([#4241](https://github.com/MustardSeedNetworks/seed/issues/4241)) ([9d30b3b](https://github.com/MustardSeedNetworks/seed/commit/9d30b3b18b0d412f74fb03c56c07f9aa360d5356)), closes [#4240](https://github.com/MustardSeedNetworks/seed/issues/4240)
+
 ## [0.301.0](https://github.com/MustardSeedNetworks/seed/compare/v0.300.0...v0.301.0) (2026-12-18)
 
 
