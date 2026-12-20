@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -52,11 +53,56 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			writeLicenseStatus(&out, licensetest.PaidManager(t, license.TierPro, tc.exp, tc.deviceHash))
+			writeLicenseStatus(
+				&out,
+				io.Discard,
+				licensetest.PaidManager(t, license.TierPro, tc.exp, tc.deviceHash),
+				false,
+			)
 			for _, w := range tc.want {
 				if !strings.Contains(out.String(), w) {
 					t.Errorf("output lacks %q:\n%s", w, out.String())
 				}
+			}
+		})
+	}
+}
+
+// The key is a credential (seed#4145): status names it by a short ID and
+// prints it only on --show-token, with a warning on the other stream.
+func TestLicenseStatusPrintsTheKeyOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+
+	fp, err := fnd.GenerateFingerprint()
+	if err != nil {
+		t.Fatalf("fingerprint: %v", err)
+	}
+	mgr := licensetest.PaidManager(t, license.TierPro, time.Now().Add(24*time.Hour), fp.Hash())
+	key := license.FormatKey(mgr.GetState().LicenseKey)
+
+	for _, tc := range []struct {
+		name      string
+		showToken bool
+	}{
+		{"default", false},
+		{"show-token", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var out, warn bytes.Buffer
+			writeLicenseStatus(&out, &warn, mgr, tc.showToken)
+
+			if !strings.Contains(out.String(), "Key ID:      "+keyID(key)+"\n") {
+				t.Errorf("output lacks the key ID:\n%s", out.String())
+			}
+			if got := strings.Contains(out.String(), key); got != tc.showToken {
+				t.Errorf("output contains the key = %v, want %v:\n%s", got, tc.showToken, out.String())
+			}
+			if got := strings.Contains(warn.String(), "credential"); got != tc.showToken {
+				t.Errorf("warning written = %v, want %v: %q", got, tc.showToken, warn.String())
+			}
+			if strings.Contains(warn.String(), key) {
+				t.Error("the warning stream carries the key")
 			}
 		})
 	}
