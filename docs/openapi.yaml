@@ -952,6 +952,8 @@ components:
                     type: string
                 commit:
                     type: string
+                product:
+                    type: string
                 releaseTrain:
                     type: string
                 tlsFingerprint:
@@ -961,6 +963,7 @@ components:
                 version:
                     type: string
             required:
+                - product
                 - version
                 - commit
                 - buildTime
