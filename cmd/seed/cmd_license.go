@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -42,19 +44,30 @@ A 14-day trial of the full Pro tier is available without a key.`,
   seed license deactivate`,
 	}
 
-	licenseCmd.AddCommand(&cobra.Command{
+	statusCmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show current license status",
-		Long: `Print the current license tier, key, activation date, expiry,
+		Long: `Print the current license tier, key ID, activation date, expiry,
 device hash, and unlocked feature count. With no license active, prints the
-Free-tier banner.`,
+Free-tier banner.
+
+The key itself is a credential: anyone holding it can activate the license.
+Status shows only a short key ID unless --show-token is given.`,
 		Example: `  # Show the active license / trial status
-  seed license status`,
+  seed license status
+
+  # Print the full key too, e.g. to move it to a replacement device
+  seed license status --show-token`,
 		PreRunE: func(_ *cobra.Command, _ []string) error {
 			return requireElevation(paths.ResolveConfigPath("", paths.ModeAuto))
 		},
-		Run: func(_ *cobra.Command, _ []string) { runLicenseStatus(state) },
-	})
+		Run: func(cmd *cobra.Command, _ []string) {
+			showToken, _ := cmd.Flags().GetBool("show-token")
+			runLicenseStatus(showToken)
+		},
+	}
+	statusCmd.Flags().Bool("show-token", false, "Also print the full license key (a credential)")
+	licenseCmd.AddCommand(statusCmd)
 
 	activateCmd := &cobra.Command{
 		Use:   "activate",
@@ -102,16 +115,25 @@ features.`,
 	state.rootCmd.AddCommand(licenseCmd)
 }
 
-func runLicenseStatus(_ *cliState) {
+func runLicenseStatus(showToken bool) {
 	mgr, err := license.NewManager()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
-	writeLicenseStatus(os.Stdout, mgr)
+	writeLicenseStatus(os.Stdout, os.Stderr, mgr, showToken)
 }
 
-func writeLicenseStatus(w io.Writer, mgr *license.Manager) {
+// keyID names a license key without disclosing it: the first 12 hex digits of
+// its SHA-256, enough to tell two keys apart in a support exchange.
+func keyID(key string) string {
+	sum := sha256.Sum256([]byte(license.FormatKey(key)))
+	return hex.EncodeToString(sum[:])[:12]
+}
+
+// writeLicenseStatus prints the status to w. The key is printed only when
+// showToken is set, with a warning to warn, because it is a credential.
+func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool) {
 	if status := mgr.LoadStatus(); !status.Usable() {
 		_, _ = fmt.Fprintf(w, "Tier:        Free (license state is %s)\n", status)
 		_, _ = fmt.Fprintf(w, "Reason:      %v\n", mgr.LoadError())
@@ -151,10 +173,18 @@ func writeLicenseStatus(w io.Writer, mgr *license.Manager) {
 	}
 
 	_, _ = fmt.Fprintf(w, "Tier:        %s\n", license.Tier(state.Tier))
-	_, _ = fmt.Fprintf(w, "Key:         %s\n", license.FormatKey(state.LicenseKey))
+	_, _ = fmt.Fprintf(w, "Key ID:      %s\n", keyID(state.LicenseKey))
+	if showToken {
+		_, _ = fmt.Fprintln(
+			warn,
+			"Warning: the key below is a credential. Anyone who has it can activate this license; "+
+				"keep it out of logs, tickets and screen shares.",
+		)
+		_, _ = fmt.Fprintf(w, "Key:         %s\n", license.FormatKey(state.LicenseKey))
+	}
 	_, _ = fmt.Fprintf(w, "Activated:   %s\n", state.ActivatedAt.Format("2006-01-02"))
 	_, _ = fmt.Fprintf(w, "Expires:     %s\n", state.ExpiresAt.Format("2006-01-02"))
-	_, _ = fmt.Fprintf(w, "Device:      %s\n", state.DeviceHash)
+	_, _ = fmt.Fprintf(w, "Device:      this device (%s)\n", state.DeviceHash)
 	if len(state.Features) > 0 {
 		_, _ = fmt.Fprintf(w, "Features:    %d unlocked\n", len(state.Features))
 	}
