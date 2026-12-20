@@ -52,7 +52,14 @@ concurrency:
   # main no longer runs this file; ci-main-smoke.yml repeats the same rule
   # for the runs that do.
   group: ${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  #
+  # On a PR only a push (`synchronize`) cancels, because only a push makes the
+  # running commit stale. `opened` and `reopened` carry the same commit: the
+  # full-ci close/reopen started a reopened run in the same second as the
+  # delayed opened run, one cancelled the other, and the cancelled
+  # `CI Complete` on the head commit kept the PR out of the merge queue until
+  # someone reran it (support plan G-60). Those runs now queue and both finish.
+  cancel-in-progress: ${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize') || (github.event_name != 'pull_request' && github.ref != 'refs/heads/main') }}
 
 permissions:
   contents: read
@@ -356,7 +363,11 @@ jobs:
       - name: Lint install.ps1 (PSScriptAnalyzer)
         shell: pwsh
         run: |
-          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force -Repository PSGallery
+          # The windows-latest image ships PSScriptAnalyzer. Installing it from
+          # PSGallery on every run made the gate depend on the gallery being
+          # reachable, and seed's merge queue ejected #4243 when it was not.
+          Import-Module PSScriptAnalyzer -MinimumVersion 1.25.0
+          Write-Host "PSScriptAnalyzer $((Get-Module PSScriptAnalyzer).Version)"
           # Write-Host is the installer's console UI, not a pipeline output.
           $findings = Invoke-ScriptAnalyzer -Path deploy/windows/install.ps1 -Severity Error, Warning `
             -ExcludeRule PSAvoidUsingWriteHost
