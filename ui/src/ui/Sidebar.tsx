@@ -11,6 +11,7 @@
  * AppShell level alongside the existing test/state plumbing.
  */
 
+import { SIBLINGS_PATH } from '@mustardseednetworks/ui-shared/AppSwitcher';
 import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
 import { RailFooter, type RailFooterProps } from '@mustardseednetworks/ui-shared/RailFooter';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
@@ -18,6 +19,7 @@ import type { LucideIcon } from 'lucide-react';
 import { createElement, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'wouter';
+import { api } from '../api/client';
 import msnLogo from '../assets/msn-logo.svg';
 import { SeedLogo } from '../components/app/SeedLogo';
 import { iconSizes } from '../constants/sizes';
@@ -25,6 +27,8 @@ import { prefetchRoute } from '../utils/prefetch';
 import { safeGetItem, safeSetItem } from '../utils/storage';
 import { MobileTopBar } from './MobileTopBar';
 import { ProductTitle } from './ProductTitle';
+
+const loadSiblings = (): Promise<unknown> => api.get<unknown>(SIBLINGS_PATH);
 
 export interface SidebarNavItem {
   path: string;
@@ -251,6 +255,7 @@ export function SidebarLayout({ groups, children, footer, deviceName }: SidebarL
       {...footer}
       collapsed={collapsed}
       variant={variant}
+      apps={{ label: t('shell.apps', 'Mustard Seed apps'), load: loadSiblings }}
       mark={{ src: msnLogo, name: t('footer.company') }}
       collapse={{
         collapseLabel: t('accessibility.collapseSidebar'),

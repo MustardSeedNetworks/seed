@@ -16,6 +16,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/totp"
 
 	"github.com/MustardSeedNetworks/roots/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/fleet"
 	"github.com/MustardSeedNetworks/roots/pkg/passkey"
 	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 
@@ -60,6 +61,11 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.T
 	s.hashGuard = newHashGuard()
 	s.stepUps = stepup.New(nil, nil)
 	s.startedAt = time.Now()
+	dir, err := fleet.NewDirectory(fleet.Seed)
+	if err != nil {
+		return err
+	}
+	s.fleet = dir
 	s.restart = make(chan struct{}, 1)
 	dataDir := paths.Resolve(paths.ModeAuto).DataDir
 	codes, err := newSetupCodes(dataDir)

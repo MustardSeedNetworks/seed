@@ -199,6 +199,9 @@
       "back": "Use a different account"
     }
   },
+  "shell": {
+    "apps": "Mustard Seed apps"
+  },
   "footer": {
     "runTestsHint": "Tap the play button to run all tests.",
     "networkDiscoveryHint": "Use the Network Discovery card to scan for devices on your network.",

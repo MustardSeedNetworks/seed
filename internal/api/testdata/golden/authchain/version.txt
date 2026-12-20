@@ -9,6 +9,7 @@ body:
 {
   "buildTime": "\u003cvolatile\u003e",
   "commit": "\u003cvolatile\u003e",
+  "product": "seed",
   "releaseTrain": "unknown",
   "startedAt": "\u003cvolatile\u003e",
   "tlsFingerprint": "",
