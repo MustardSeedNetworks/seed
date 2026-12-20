@@ -62,9 +62,9 @@ Tests cover each of these.
 | Package | Choice |
 | --- | --- |
 | `.deb` | debconf question `seed/automatic-updates`, priority high, default false. Noninteractive takes the default; preseeding works. |
-| `.rpm` | No question. Postinstall prints the command. |
+| `.rpm` | No question. Settings turns updates on. |
 | macOS `.pkg` | Optional "Install updates automatically" choice, unselected. It is a payload-free component. |
-| Windows | `install.ps1 -AutomaticUpdates`, a switch. |
+| Windows | No choice in the `.msi` (FR-F3); Settings turns updates on. |
 
 Every one of them writes only when `update.json` is absent, so a reinstall
 never overrides a choice made in Settings.
@@ -167,7 +167,7 @@ The daemon logs `update.settings_changed`, `update.requested` and
   change to `com.seed.update.plist` takes effect only after a reboot or a
   manual `launchctl bootout` and `bootstrap`.
 - Windows: an in-place update replaces only `seed.exe`. The scheduled task,
-  firewall rule and ACL that `install.ps1` set stay at the first-installed
+  firewall rule and ACL that the `.msi` set stay at the first-installed
   version (#4174).
 - Installs from the tarball or `seed install` have no update trigger. The
   verb refuses them (`ErrUnsupportedInstall`) except on macOS, where the

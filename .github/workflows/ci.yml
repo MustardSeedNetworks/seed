@@ -128,8 +128,9 @@ jobs:
         # fromJSON(needs.changes.outputs.filters).windows_service: the shared
         # workflow only declares an output for its fixed filter names.
         windows_service:
-          - 'deploy/windows/**'
           - 'cmd/seed/cmd_service*'
+          - 'cmd/seed/cmd_setup*'
+          - 'cmd/seed/cmd_install_ca*'
           - 'cmd/seed/service_*'
           - 'cmd/seed/elevation_*'
           - 'cmd/seed/instance_guard*'
@@ -324,23 +325,23 @@ jobs:
           skip-cache: true
 
   # ===========================================================================
-  # Windows service — install.ps1 and the SCM-started service, for real
+  # Windows service — the MSI and the SCM-started service, for real
   # ===========================================================================
   # Nothing else in CI registers the service or runs the installer, so a
   # regression in either (data written to System32, a data directory a user can
-  # read, an installer that accepts a pre-planted directory) shipped unnoticed.
-  # This job builds seed.exe the way `make build` does, lays it out like the
-  # release zip, installs it elevated (windows-latest runs as an administrator),
-  # and checks what the running service did to the machine. Scoped to the paths
-  # that can break it; the merge queue runs it unconditionally.
-  #
-  # Two shells on purpose: install.ps1 runs under Windows PowerShell 5.1, which
-  # is what an operator has, and the assertions run under PowerShell 7 for
-  # -SkipCertificateCheck.
+  # read) shipped unnoticed. This job builds seed.exe the way `make build`
+  # does, builds the MSI from the fleet WiX source (.github windows-msi, FR-F3)
+  # the way release.yml does, and the fleet smoke test installs it silently,
+  # checks the service, firewall rule, data-directory ACL, certificate trust
+  # and first-run link, uninstalls, and fails unless the trust store,
+  # firewall, services, tasks and PATH are back as they were. Seed's own
+  # checks then install it once more and look at what the running service did
+  # to the machine. Scoped to the paths that can break it; the merge queue runs
+  # it unconditionally.
   windows-service:
     name: Windows Service
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     needs: [changes, build-ui]
     if: >-
       !cancelled()
@@ -360,31 +361,18 @@ jobs:
           name: frontend-dist
           path: internal/api/ui/
 
-      - name: Lint install.ps1 (PSScriptAnalyzer)
-        shell: pwsh
-        run: |
-          # The windows-latest image ships PSScriptAnalyzer. Installing it from
-          # PSGallery on every run made the gate depend on the gallery being
-          # reachable, and seed's merge queue ejected #4243 when it was not.
-          Import-Module PSScriptAnalyzer -MinimumVersion 1.25.0
-          Write-Host "PSScriptAnalyzer $((Get-Module PSScriptAnalyzer).Version)"
-          # Write-Host is the installer's console UI, not a pipeline output.
-          $findings = Invoke-ScriptAnalyzer -Path deploy/windows/install.ps1 -Severity Error, Warning `
-            -ExcludeRule PSAvoidUsingWriteHost
-          $findings | Format-Table -AutoSize | Out-String | Write-Host
-          if ($findings) { throw "PSScriptAnalyzer reported $(@($findings).Count) finding(s)." }
-
       - name: Test the service path logic
         shell: bash
         env:
           CGO_ENABLED: "0"
         run: |
           go test -count=1 ./internal/paths ./internal/license
-          go test -count=1 -run 'TestCheckServiceExecutable|TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree' ./cmd/seed
+          go test -count=1 -run 'TestCheckServiceExecutable|TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete' ./cmd/seed
 
       # The Makefile's GO_LDFLAGS, with a version that names this run so the
-      # assertion below cannot be satisfied by a stale binary.
-      - name: Build seed.exe and lay out the release archive
+      # assertion below cannot be satisfied by a stale binary. The MSI drops
+      # the suffix: its version is x.y.z.
+      - name: Build seed.exe
         id: build
         shell: bash
         env:
@@ -397,81 +385,59 @@ jobs:
           BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           UI_BUILD_HASH=$(./scripts/ui-build-hash.sh)
           PKG=github.com/MustardSeedNetworks/seed/internal/version
-          mkdir -p dist/seed
+          mkdir -p dist
           go build -trimpath -buildvcs=false \
             -ldflags="-s -w -X ${PKG}.Version=${VERSION} -X ${PKG}.Commit=${COMMIT} -X ${PKG}.BuildTime=${BUILD_TIME} -X ${PKG}.UIBuildHash=${UI_BUILD_HASH}" \
-            -o dist/seed/seed.exe ./cmd/seed
-          cp deploy/windows/install.ps1 dist/seed/install.ps1
-          cp -r configs dist/seed/configs
-          cp -r internal/api/ui dist/seed/ui
+            -o dist/seed.exe ./cmd/seed
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
-      - name: Install refuses a data directory another user owns
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          $dataDir = Join-Path ([Environment]::GetFolderPath("CommonApplicationData")) "Seed"
-          $installer = Join-Path $env:GITHUB_WORKSPACE "dist\seed\install.ps1"
+      - name: Build the MSI
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@cdf41927adf1a004feb2065c545a476d8ec55277 # v1.20.0
+        with:
+          product-name: Seed
+          version: ${{ steps.build.outputs.version }}
+          upgrade-code: 30FD0766-C044-453A-8E22-0E96F336FEDE
+          binary: dist/seed.exe
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          service-display-name: Seed Network Diagnostic Service
+          service-description: Network diagnostics and monitoring service by Mustard Seed Networks
+          port: '8443'
+          npcap: 'true'
+          update-task-name: Seed Update
+          update-task-args: update --scheduled
+          output: dist/seed-windows-amd64.msi
 
-          function Invoke-Installer {
-            $out = New-TemporaryFile
-            $err = New-TemporaryFile
-            $proc = Start-Process powershell.exe -Wait -PassThru -NoNewWindow `
-              -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$installer`"" `
-              -RedirectStandardOutput $out -RedirectStandardError $err
-            [pscustomobject]@{
-              ExitCode = $proc.ExitCode
-              Text     = (Get-Content -Raw $out) + (Get-Content -Raw $err)
-            }
-          }
+      - name: Install, check, uninstall
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi-smoke@cdf41927adf1a004feb2065c545a476d8ec55277 # v1.20.0
+        with:
+          msi: dist/seed-windows-amd64.msi
+          product-name: Seed
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          port: '8443'
+          update-task-name: Seed Update
 
-          function Assert-Refused($result, $what) {
-            if ($result.ExitCode -eq 0) { throw "install.ps1 accepted $what" }
-            if ($result.Text -notlike "*$dataDir*") { throw "the refusal for $what does not name ${dataDir}:`n$($result.Text)" }
-            if (Get-Service SeedNetworkDiagnostics -ErrorAction SilentlyContinue) { throw "a refused install still registered the service" }
-            if (Test-Path "$env:ProgramFiles\Seed") { throw "a refused install still copied files" }
-            Write-Host "refused $what (exit $($result.ExitCode))"
-          }
-
-          # A directory the runner (an administrator) creates is already owned
-          # by Administrators, so hand it to an ordinary user first.
-          New-LocalUser -Name seedci -NoPassword | Out-Null
-          New-Item -ItemType Directory -Path $dataDir | Out-Null
-          icacls.exe $dataDir /setowner seedci | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw "icacls /setowner failed" }
-          $owner = (Get-Acl $dataDir).Owner
-          if ($owner -notlike "*seedci") { throw "test setup: owner is $owner, not seedci" }
-          Assert-Refused (Invoke-Installer) "a data directory owned by another user ($owner)"
-          Remove-Item -Recurse -Force $dataDir
-
-          # An administrator-owned directory holding a junction.
-          New-Item -ItemType Directory -Path $dataDir | Out-Null
-          New-Item -ItemType Junction -Path (Join-Path $dataDir "link") -Target $env:RUNNER_TEMP | Out-Null
-          Assert-Refused (Invoke-Installer) "a data directory containing a reparse point"
-          Remove-Item -Recurse -Force $dataDir
-          Remove-LocalUser -Name seedci
-
-      - name: Install
-        shell: powershell
-        run: |
-          & (Join-Path $env:GITHUB_WORKSPACE "dist\seed\install.ps1")
-
-      - name: Service runs and keeps its data under ProgramData
+      - name: Service keeps its data under ProgramData
         shell: pwsh
         env:
           EXPECTED_VERSION: ${{ steps.build.outputs.version }}
         run: |
           $ErrorActionPreference = "Stop"
           $dataDir = Join-Path ([Environment]::GetFolderPath("CommonApplicationData")) "Seed"
-
-          $service = Get-Service SeedNetworkDiagnostics
-          if ($service.Status -ne "Running") { throw "service is $($service.Status), not Running" }
+          $msi = Join-Path $env:GITHUB_WORKSPACE "dist\seed-windows-amd64.msi"
+          $p = Start-Process msiexec.exe -ArgumentList "/i", "`"$msi`"", "/qn" -Wait -PassThru
+          if ($p.ExitCode -notin 0, 3010) { throw "msiexec /i exited $($p.ExitCode)" }
 
           $deadline = (Get-Date).AddSeconds(90)
           $version = $null
           while ($null -eq $version) {
             try {
-              $version = Invoke-RestMethod -Uri "https://127.0.0.1:8443/__version" -SkipCertificateCheck -TimeoutSec 5
+              $version = Invoke-RestMethod -Uri "https://localhost:8443/__version" -TimeoutSec 5
             } catch {
               if ((Get-Date) -gt $deadline) { throw "no answer from /__version within 90s: $_" }
               Start-Sleep -Seconds 2
@@ -481,7 +447,7 @@ jobs:
           if ($version.version -ne $env:EXPECTED_VERSION) { throw "version is $($version.version), expected $env:EXPECTED_VERSION" }
           if ([string]::IsNullOrEmpty($version.uiBuildHash) -or $version.uiBuildHash -eq "unknown") { throw "uiBuildHash is empty: the UI was not embedded" }
 
-          foreach ($file in "config\seed.json", "data\seed.db", "logs\seed.log", "certs\server.crt", "certs\server.key") {
+          foreach ($file in "config\seed.json", "data\seed.db", "logs\seed.log", "certs\server.crt", "certs\server.key", "data\setup\setup-code") {
             if (-not (Test-Path -LiteralPath (Join-Path $dataDir $file))) { throw "missing $dataDir\$file" }
           }
 
@@ -492,19 +458,6 @@ jobs:
           foreach ($stray in "$system32\data", "$system32\logs", "$system32\certs", "$profile\.config\seed", "$profile\.local\share\seed") {
             if (Test-Path -LiteralPath $stray) { throw "service wrote outside ProgramData: $stray" }
           }
-
-          $admins = "S-1-5-32-544"
-          $system = "S-1-5-18"
-          $acl = Get-Acl -LiteralPath $dataDir
-          if (-not $acl.AreAccessRulesProtected) { throw "$dataDir inherits permissions" }
-          if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $admins) { throw "$dataDir is not owned by Administrators" }
-          $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
-          $sids = ($rules | ForEach-Object { $_.IdentityReference.Value } | Sort-Object) -join ","
-          if ($sids -ne (($system, $admins | Sort-Object) -join ",")) { throw "$dataDir ACL is $sids, not exactly SYSTEM and Administrators" }
-          if (@($rules | Where-Object { $_.FileSystemRights -ne "FullControl" -or $_.AccessControlType -ne "Allow" }).Count -ne 0) { throw "an ACE is not Allow FullControl" }
-
-          $rule = Get-NetFirewallRule -DisplayName Seed
-          if ($rule.Profile -ne "Domain, Private") { throw "firewall rule applies to $($rule.Profile)" }
 
           # An elevated console must read the service's config, not the user
           # profile's (which does not exist here, so a wrong path cannot pass).
@@ -525,15 +478,9 @@ jobs:
           if ($status.port -ne 8443) { throw "status sees port $($status.port), not 8443" }
           if ($status.version -ne $env:EXPECTED_VERSION) { throw "status sees version $($status.version), expected $env:EXPECTED_VERSION" }
 
-      - name: Stop and uninstall
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          & "$env:ProgramFiles\Seed\seed.exe" service stop
-          if ($LASTEXITCODE -ne 0) { throw "service stop failed" }
-          & "$env:ProgramFiles\Seed\seed.exe" service uninstall
-          if ($LASTEXITCODE -ne 0) { throw "service uninstall failed" }
-          if (Get-Service SeedNetworkDiagnostics -ErrorAction SilentlyContinue) { throw "service still registered" }
+          $p = Start-Process msiexec.exe -ArgumentList "/x", "`"$msi`"", "/qn", "PURGE=1" -Wait -PassThru
+          if ($p.ExitCode -notin 0, 3010) { throw "msiexec /x exited $($p.ExitCode)" }
+          if (Get-Service SeedNetworkDiagnostics -ErrorAction SilentlyContinue) { throw "service still registered after uninstall" }
 
       - name: Diagnostics
         if: failure()
@@ -545,20 +492,13 @@ jobs:
           Get-ChildItem -Recurse -Force $dataDir -ErrorAction SilentlyContinue | Format-Table FullName, Length, Attributes -AutoSize | Out-String -Width 200
           Get-Acl $dataDir -ErrorAction SilentlyContinue | Format-List | Out-String
           Get-Content "$dataDir\logs\seed.log" -Tail 200 -ErrorAction SilentlyContinue
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP "msi-logs") -Filter *.log -ErrorAction SilentlyContinue |
+            ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
           Get-WinEvent -FilterHashtable @{ LogName = "Application"; StartTime = (Get-Date).AddMinutes(-30) } -MaxEvents 50 -ErrorAction SilentlyContinue |
-            Where-Object { $_.ProviderName -match "Seed|Service Control Manager|\.NET|Application Error" } |
+            Where-Object { $_.ProviderName -match "Seed|Service Control Manager|MsiInstaller|\.NET|Application Error" } |
             Format-List TimeCreated, ProviderName, Message | Out-String -Width 200
           Get-WinEvent -FilterHashtable @{ LogName = "System"; ProviderName = "Service Control Manager"; StartTime = (Get-Date).AddMinutes(-30) } -MaxEvents 20 -ErrorAction SilentlyContinue |
             Format-List TimeCreated, Message | Out-String -Width 200
-
-      - name: Remove the service if a step failed before uninstall
-        if: always()
-        shell: pwsh
-        run: |
-          if (Get-Service SeedNetworkDiagnostics -ErrorAction SilentlyContinue) {
-            Stop-Service SeedNetworkDiagnostics -Force -ErrorAction SilentlyContinue
-            sc.exe delete SeedNetworkDiagnostics
-          }
 
 
   # ===========================================================================

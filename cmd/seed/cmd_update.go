@@ -23,8 +23,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
-	"github.com/MustardSeedNetworks/seed/internal/auth"
-	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
 
@@ -164,17 +162,11 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 		return err
 	}
 	u := &updateRun{
-		layout: l,
-		dir:    filepath.Dir(l.DBPath),
-		setupComplete: func() (bool, error) {
-			cfg, loadErr := config.Load(l.ConfigPath)
-			if loadErr != nil {
-				return false, fmt.Errorf("read the setup state from %s: %w", l.ConfigPath, loadErr)
-			}
-			return !auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash), nil
-		},
-		out: cmd.OutOrStdout(),
-		log: slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil)),
+		layout:        l,
+		dir:           filepath.Dir(l.DBPath),
+		setupComplete: setupComplete(l.ConfigPath),
+		out:           cmd.OutOrStdout(),
+		log:           slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil)),
 	}
 	switch {
 	case req.configures():

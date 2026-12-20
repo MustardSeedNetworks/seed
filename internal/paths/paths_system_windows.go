@@ -13,11 +13,11 @@ import (
 
 // systemDirName is the directory under %ProgramData% and %ProgramFiles% that
 // belongs to Seed. It is capitalised, unlike the Unix appName, because it is
-// the name an administrator sees in Explorer; deploy/windows/install.ps1
-// creates the same directories.
+// the name an administrator sees in Explorer, and the MSI's install-dir-name
+// and data-dir-name (release.yml).
 const systemDirName = "Seed"
 
-// WindowsServiceName is the Service Control Manager name install.ps1 and
+// WindowsServiceName is the Service Control Manager name the MSI and
 // `seed service install` register.
 const WindowsServiceName = "SeedNetworkDiagnostics"
 

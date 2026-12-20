@@ -111,8 +111,8 @@ sudo ./seed           # listens on https://localhost:8443
 ```
 
 Or grab an artifact from the [releases page](https://github.com/MustardSeedNetworks/seed/releases):
-`.deb`/`.rpm`/`.tar.gz` for Linux (amd64 and arm64), `.zip` for Windows, or on
-macOS the `.pkg`. Packages are built only by `release.yml` on a tag — there is
+`.deb`/`.rpm`/`.tar.gz` for Linux (amd64 and arm64), the `.msi` (x64) or a
+`.zip` for Windows, or on macOS the `.pkg`. Packages are built only by `release.yml` on a tag — there is
 no local packaging target.
 
 On macOS, Seed supports **Apple silicon (arm64) only**; there is no Intel build.
@@ -130,21 +130,28 @@ The `.pkg` includes the Wi-Fi helper, so Wi-Fi scanning works on macOS: approve
 the Location Services prompt for Seed Wi-Fi Helper when it appears. See
 [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) for how to verify the package.
 
-On Windows, extract the `.zip` and run `install.ps1` from an elevated
-PowerShell. It installs `seed.exe` to `C:\Program Files\Seed` and registers
-the service, and the service keeps its config, database, logs, certificates
-and setup code under `C:\ProgramData\Seed`, readable only by SYSTEM and
-Administrators. `install.ps1` stops without changing anything if that
-directory already exists and is owned by someone else or contains a link. The
-firewall rule for port 8443 covers the Domain and Private profiles only.
+On Windows, run the `.msi`. It installs `seed.exe` to `C:\Program Files\Seed`
+and registers the service, and the service keeps its config, database, logs,
+certificates and setup code under `C:\ProgramData\Seed`, readable only by
+SYSTEM and Administrators. It adds a firewall rule for port 8443 on the Domain
+and Private profiles only (`FIREWALL=0` skips it), trusts Seed's certificate
+(`TRUSTCERT=0` skips it), and when Npcap is missing offers the official Npcap
+installer, which packet capture needs. Uninstalling keeps
+`C:\ProgramData\Seed` unless you pass `PURGE=1`. For an unattended install:
+`msiexec /i seed-<version>-windows-amd64.msi /qn`. The MSI is not code-signed
+yet, so SmartScreen warns before it runs.
 
 ### First run
 
-1. Open `https://<device-ip>:8443` (accept the self-signed cert).
-2. On the seed host, copy the one-time setup code the daemon wrote at
-   startup: `sudo cat /var/lib/seed/setup/setup-code` for the system service
-   (the wizard shows the exact path). Only someone who can read that file
-   can finish setup. A code expires after 15 minutes (the wizard shows when);
+1. The installers hand you the first-run link, which carries the one-time
+   setup code the daemon wrote at startup: the `.msi` and the `.pkg` open it
+   in your browser, and the `.deb`/`.rpm` print it. `seed setup link`, as root
+   or from an elevated prompt, prints it again for a fresh code.
+2. Otherwise open `https://<device-ip>:8443` (accept the self-signed cert)
+   and, on the seed host, copy the setup code:
+   `sudo cat /var/lib/seed/setup/setup-code` for the system service (the
+   wizard shows the exact path). Only someone who can read that file can
+   finish setup. A code expires after 15 minutes (the wizard shows when);
    reloading the wizard writes a new one.
 3. Walk the first-run setup wizard: paste the code, choose the admin
    username (`admin` is offered; any name of 1 to 64 characters without
@@ -188,8 +195,8 @@ Seed did not generate: trust the authority that issued that one instead.
 
 The installers also trust the certificate on the Seed host itself: the macOS
 package has a pre-selected "Trust Seed's certificate on this Mac" choice under
-Customize, and `install.ps1` on Windows asks (default yes;
-`-TrustCertificate:$false` skips it). Uninstalling removes that trust.
+Customize, and the `.msi` on Windows trusts it unless you pass `TRUSTCERT=0`.
+Uninstalling removes that trust.
 
 `seed install-ca` adds the certificate to this host's system store, which
 curl and other command-line clients on the host read:
@@ -235,7 +242,7 @@ steps stay on the command line, each for a reason:
 | Step                                                 | Why it stays a command                                                                                                                                                       |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sudo setcap ...` or `sudo ./seed`                   | Only for a binary built from source; packages need no setup.                                                                                                                 |
-| `sudo installer`, `dpkg -i`, `rpm -i`, `install.ps1` | Installing software on the host is the host administrator's job, not Seed's.                                                                                                 |
+| `sudo installer`, `dpkg -i`, `rpm -i`, `msiexec`     | Installing software on the host is the host administrator's job, not Seed's.                                                                                                 |
 | `sudo cat .../setup/setup-code` (first run)          | The setup code proves you control the host. The wizard shows the exact command for your OS.                                                                                  |
 | The recovery trigger file                            | The same proof, for a lost admin password. The sign-in page shows the exact command.                                                                                         |
 | `seed install-ca --print-fingerprint`                | Checking the certificate needs a channel the browser connection cannot fake, so it runs on the host.                                                                         |

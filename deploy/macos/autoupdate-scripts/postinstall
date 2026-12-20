@@ -21,6 +21,6 @@ fi
 if "$INSTALL_DIR/seed" update --check on --automatic on --workdir "$INSTALL_DIR"; then
     log "Turned on automatic updates"
 else
-    log "Could not turn on automatic updates; run: sudo $INSTALL_DIR/seed update --check on --automatic on --workdir $INSTALL_DIR"
+    log "Could not turn on automatic updates; turn them on in the web UI under Settings."
 fi
 exit 0

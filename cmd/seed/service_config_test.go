@@ -190,7 +190,7 @@ func TestPrepareServiceDirsCreatesTheTree(t *testing.T) {
 	}
 }
 
-// install.ps1 creates the root before the service ever starts; the service
+// The MSI creates the root before the service ever starts; the service
 // takes it over rather than refusing it.
 func TestPrepareServiceDirsTakesOverTheInstallersRoot(t *testing.T) {
 	opts := testDirOptions(t)

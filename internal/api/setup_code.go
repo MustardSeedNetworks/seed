@@ -28,8 +28,14 @@ func newSetupCodes(dataDir string) (*setupcode.Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	return setupcode.New(filepath.Join(dataDir, setupCodeDir), setupcode.DefaultTTL,
+	return setupcode.New(SetupCodeDir(dataDir), setupcode.DefaultTTL,
 		setupcode.Options{Trust: trust})
+}
+
+// SetupCodeDir is where the daemon running over dataDir keeps its setup code,
+// which the installer verbs read and reset.
+func SetupCodeDir(dataDir string) string {
+	return filepath.Join(dataDir, setupCodeDir)
 }
 
 // errNoSetupCodes means the setup code directory could not be prepared at

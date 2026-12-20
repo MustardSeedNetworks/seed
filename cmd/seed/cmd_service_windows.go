@@ -379,7 +379,7 @@ func notInstalledHint(err error) error {
 func installWindowsService() error {
 	created, err := seedService().Install()
 	if errors.Is(err, winservice.ErrOutsideInstallDir) {
-		return fmt.Errorf("%w; run install.ps1 from the release archive, which copies seed.exe there", err)
+		return fmt.Errorf("%w; install Seed with the MSI, which puts seed.exe there", err)
 	}
 	if err != nil {
 		return err

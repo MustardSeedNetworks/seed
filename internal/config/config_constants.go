@@ -12,8 +12,8 @@ const (
 
 // Default configuration value constants.
 const (
-	// defaultHTTPSPort is the default port for HTTPS server (standard HTTPS alternate port).
-	defaultHTTPSPort = 8443
+	// DefaultHTTPSPort is the default port for HTTPS server (standard HTTPS alternate port).
+	DefaultHTTPSPort = 8443
 
 	// defaultStartupRetries is the number of retries when finding interface at startup.
 	defaultStartupRetries = 3

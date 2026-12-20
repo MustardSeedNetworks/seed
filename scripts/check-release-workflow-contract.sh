@@ -132,7 +132,7 @@ require_job_condition "publish-release" \
 # so three things keep it from being dropped: the job must exist and feed the
 # provenance job (which publish-release waits for), its publishing steps carry
 # the same push predicate as goreleaser's, and the artifact list names it.
-require_job_condition "macos-pkg" "needs: [goreleaser]"
+require_job_condition "macos-pkg" "needs: [goreleaser, windows-msi]"
 require_job_condition "macos-pkg" "runs-on: macos-latest"
 require_job_condition "provenance" "needs: [goreleaser, macos-pkg]"
 require "deploy/macos/build-pkg.sh"
@@ -143,6 +143,16 @@ for step in "Install Syft and Cosign" "SBOM, sign, and publish the .pkg" "Add th
 done
 require_step_condition "Upload dry-run .pkg for inspection" \
   "if: \${{ github.event_name != 'push' || inputs.dry_run }}"
+
+# The Windows .msi (FR-F3) is built outside goreleaser too, from its windows
+# amd64 archive, and macos-pkg publishes it beside the .pkg so checksums.txt
+# keeps a single writer. Pinned the same three ways: the job feeds macos-pkg,
+# the publish step signs and uploads it, and it is a provenance subject.
+require_job_condition "windows-msi" "needs: [goreleaser]"
+require_job_condition "windows-msi" "runs-on: windows-latest"
+require "uses: MustardSeedNetworks/.github/.github/actions/windows-msi@"
+require '"${MSI}" "${MSI}.sbom.json" "${MSI}.cosign.bundle" "${MSI}.sbom.json.cosign.bundle"'
+require '(cd dist && shasum -a 256 "${PKG}" "${MSI}") >> subjects.txt'
 # The .pkg must be Developer ID signed, notarized and stapled on a tag push.
 # The resolve step is what makes that fail closed: with any secret missing a
 # push errors out, and only a non-push run may fall back to an unsigned build.
@@ -187,10 +197,12 @@ if ! awk '
   echo "release workflow contract: notarize and staple must run before the SBOM and cosign steps" >&2
   exit 1
 fi
-if ! grep -Fxq 'seed-{version}-darwin-arm64.pkg' "$release_artifacts"; then
-  echo "release workflow contract: $release_artifacts must list seed-{version}-darwin-arm64.pkg" >&2
-  exit 1
-fi
+for installer in 'seed-{version}-darwin-arm64.pkg' 'seed-{version}-windows-amd64.msi'; do
+  if ! grep -Fxq "$installer" "$release_artifacts"; then
+    echo "release workflow contract: $release_artifacts must list $installer" >&2
+    exit 1
+  fi
+done
 # Renovate owns these four values; the gate owns their shape. See require_pin.
 require_pin 'IPERF3_VERSION' '^ +IPERF3_VERSION: "[0-9]+\.[0-9]+(\.[0-9]+)?"$'
 require_pin 'IPERF3_SHA256' '^ +IPERF3_SHA256: "[0-9a-f]{64}"$'
@@ -239,12 +251,9 @@ for setting in 'draft: true' 'use_existing_draft: true'; do
 done
 require "run: gh release edit \"\$TARGET_TAG\" --draft=false"
 
-# The Windows zip must ship the real installer as install.ps1. build.ps1 is the
-# packaging script that builds the zip; shipping it under that name left
-# Windows users with no installer.
-if ! grep -A1 -F -- 'src: deploy/windows/install.ps1' "$goreleaser_config" | grep -Fq 'dst: install.ps1' ||
-  grep -Fq 'deploy/windows/build.ps1' "$goreleaser_config"; then
-  echo "release workflow contract: windows archive must ship deploy/windows/install.ps1 as install.ps1 ($goreleaser_config)" >&2
+# The MSI installs Seed on Windows; the zip carries no installer script.
+if grep -Fq 'install.ps1' "$goreleaser_config"; then
+  echo "release workflow contract: the windows archive must not ship install.ps1; the MSI installs Seed (FR-F3) ($goreleaser_config)" >&2
   exit 1
 fi
 require_job_condition "publish-release" "needs: [goreleaser, provenance]"

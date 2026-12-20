@@ -30,22 +30,15 @@
 
     <h2>Next Steps:</h2>
     <ol>
-        <li>Open your browser and navigate to:<br>
+        <li>On a fresh install the setup page has opened in your browser. Create your admin
+            account there.</li>
+        <li>Otherwise, sign in at:<br>
             <div class="command">https://localhost:8443</div>
         </li>
-        <li>If this is a fresh install, you'll be prompted to set up your admin password.</li>
-        <li>Accept the self-signed certificate warning to access the web interface.</li>
     </ol>
 
-    <h2>Useful Commands:</h2>
-    <p><strong>View logs:</strong></p>
+    <h2>Logs:</h2>
     <div class="command">tail -f /usr/local/seed/logs/seed.log</div>
-
-    <p><strong>Stop service:</strong></p>
-    <div class="command">sudo launchctl unload /Library/LaunchDaemons/com.seed.plist</div>
-
-    <p><strong>Start service:</strong></p>
-    <div class="command">sudo launchctl load /Library/LaunchDaemons/com.seed.plist</div>
 
     <div class="note">
         <strong>Note:</strong> Seed runs as a background service and will start automatically
