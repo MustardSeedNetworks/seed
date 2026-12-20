@@ -53,6 +53,12 @@ printf '%s\n' \
 # root-owned certificate directory, which a developer's account cannot read
 # (seed#4005); CI runners have no service installed and never noticed.
 #
+# --data-dir keeps the daemon's setup code, captures and TFTP files in the
+# run directory. A machine with the seed service installed has /etc/seed, and
+# paths.ModeAuto then resolves the service's /var/lib/seed, which a
+# developer's account cannot write: the daemon wrote no setup code and setup
+# never completed (seed#4258).
+#
 # --interface-policy-file gives the daemon an approvals file of its own that
 # approves every host interface (D-SEED-128), so the suites can run captures,
 # AutoTest and the other gated actions.
@@ -60,5 +66,5 @@ printf '%s\n' \
 cd "$run_dir"
 exec env -u INVOCATION_ID -u NOTIFY_SOCKET HOME="$run_dir" XDG_DATA_HOME="$run_dir/data" \
   SEED_LOGIN_MAX_ATTEMPTS=200 "$repo_dir/seed" --config "$run_dir/config.json" \
-  --trusted-proxies 127.0.0.1,::1 --cert-dir "$run_dir/certs" \
+  --trusted-proxies 127.0.0.1,::1 --cert-dir "$run_dir/certs" --data-dir "$run_dir/data" \
   --interface-policy-file "$run_dir/interfaces"

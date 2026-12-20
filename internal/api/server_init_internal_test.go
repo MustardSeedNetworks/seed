@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -127,5 +128,36 @@ func TestDatabaseServicesRegisterTheEnginesAndUseCases(t *testing.T) {
 	}
 	if _, err := s.healthSettings.HealthCheckProbes(t.Context()); err != nil {
 		t.Errorf("health probes did not reach the probes table: %v", err)
+	}
+}
+
+// seed#4258: on a host with the seed service installed, a daemon run as the
+// developer resolved the service's data directory, could not write its setup
+// code there, and first-run setup never completed. A daemon given a data
+// directory keeps its setup code in it.
+func TestNewServerKeepsTheSetupCodeInItsDataDir(t *testing.T) {
+	// The setup-code manager names its file by the canonical path, and a
+	// macOS temp directory sits behind the /var link.
+	dataDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("resolve temp dir: %v", err)
+	}
+	s := MustNewServer(t, Deps{
+		Config:     testutil.NewConfigBuilder().Build(),
+		ConfigPath: filepath.Join(t.TempDir(), "seed.json"),
+		NetManager: netif.NewMockManager(netif.DefaultMockConfig()),
+		DataDir:    dataDir,
+	})
+	t.Cleanup(s.Close)
+
+	if s.setupCodes == nil {
+		t.Fatal("no setup-code manager over the data directory")
+	}
+	issued, err := s.setupCodes.Issue()
+	if err != nil {
+		t.Fatalf("issue setup code: %v", err)
+	}
+	if rel, relErr := filepath.Rel(dataDir, issued.Path); relErr != nil || strings.HasPrefix(rel, "..") {
+		t.Fatalf("setup code written to %s, outside the data directory %s", issued.Path, dataDir)
 	}
 }

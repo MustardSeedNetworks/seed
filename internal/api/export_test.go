@@ -585,11 +585,15 @@ func ApproveInterfacesForTest(t testing.TB, s *Server, names ...string) {
 
 // MustNewServer builds a Server from d and fails the test on a construction
 // error; it registers no cleanup, so the caller still owns Close. A test that
-// names no approvals store gets an empty one of its own, never the host's.
+// names no approvals store or data directory gets an empty one of its own,
+// never the host's.
 func MustNewServer(t testing.TB, d Deps) *Server {
 	t.Helper()
 	if d.Interfaces.Path() == "" {
 		d.Interfaces = ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
+	}
+	if d.DataDir == "" {
+		d.DataDir = t.TempDir()
 	}
 	s, err := NewServer(d)
 	if err != nil {

@@ -31,7 +31,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
-	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/tftp"
 	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
@@ -73,11 +72,10 @@ type tftpStartInput struct {
 // initTFTP builds the session manager over <data dir>/tftp, with uploads
 // received into <data dir>/tftp-incoming. It starts nothing.
 func (s *Server) initTFTP() {
-	dataDir := paths.Resolve(paths.ModeAuto).DataDir
 	s.tftp.audit = app.NewTFTPAudit(s.persistence)
 	s.tftp.sessions = tftp.NewManager(tftp.Config{
-		Dir:        filepath.Join(dataDir, "tftp"),
-		UploadDir:  filepath.Join(dataDir, "tftp-incoming"),
+		Dir:        filepath.Join(s.dataDir, "tftp"),
+		UploadDir:  filepath.Join(s.dataDir, "tftp-incoming"),
 		OnTransfer: s.auditTFTPTransfer,
 		OnStop:     s.auditTFTPStop,
 		Logger:     logging.GetLogger(),

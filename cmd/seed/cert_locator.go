@@ -15,6 +15,10 @@ import (
 const certDirUsage = "directory holding this daemon's certificate and key, instead of the installed service's " +
 	"(for a test or demo run; the directory must belong to the account running seed)"
 
+// dataDirUsage is the help text for the daemon's --data-dir flag.
+const dataDirUsage = "directory holding this daemon's setup code, captures and TFTP files, instead of the " +
+	"installed service's (for a test or demo run; the directory must belong to the account running seed)"
+
 // certLocator is the one answer to "where is seed's certificate". The daemon
 // resolves its certificate directory from it and install-ca finds the file to
 // trust with it, so the two cannot name different files. certFile is

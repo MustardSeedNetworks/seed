@@ -60,13 +60,14 @@ plain-HTTP listener, so clients must use the https:// scheme.`,
   # Start behind a trusted reverse proxy (CIDR list)
   seed serve --trusted-proxies 10.0.0.0/8,192.168.1.0/24
 
-  # Keep the certificate in a directory of your own (test and demo runs)
-  seed serve --cert-dir ./run/certs`,
+  # Keep the certificate and the data in directories of your own (test and demo runs)
+  seed serve --cert-dir ./run/certs --data-dir ./run/data`,
 		Run: func(cmd *cobra.Command, args []string) {
 			serve(cmd, args, state)
 		},
 	}
 	serveCmd.Flags().StringVar(&state.certDir, "cert-dir", "", certDirUsage)
+	serveCmd.Flags().StringVar(&state.dataDir, "data-dir", "", dataDirUsage)
 	serveCmd.Flags().StringVar(&state.interfacePolicyFile, "interface-policy-file", "", interfacePolicyFileUsage)
 	state.rootCmd.AddCommand(serveCmd)
 }
@@ -138,6 +139,7 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 		ConfigPath:     configPath,
 		LogPath:        logPath,
 		CertDir:        certDir,
+		DataDir:        state.dataDir,
 		NetManager:     netMgr,
 		ICMPAvailable:  icmpAvailable,
 		TrustedProxies: proxies,

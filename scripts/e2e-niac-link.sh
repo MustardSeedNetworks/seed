@@ -183,7 +183,7 @@ printf '%s\n' "$seed_link" | sudo tee "$root_dir/interfaces" >/dev/null
 (
   exec setsid sudo env HOME="$run_dir" SEED_LOGIN_MAX_ATTEMPTS=200 \
     sh -c 'cd "$1" && shift && exec "$@"' sh "$root_dir" \
-    "$repo_dir/seed" --config "$run_dir/config.json" \
+    "$repo_dir/seed" --config "$run_dir/config.json" --data-dir "$root_dir/data" \
     --interface-policy-file "$root_dir/interfaces" >"$run_dir/seed.out" 2>&1
 ) &
 seed_pid=$!
@@ -211,7 +211,7 @@ done
   exit 1
 }
 
-# Seed as root keeps its setup token in the system data directory, mode 0600,
+# Seed as root keeps its setup token in its root-owned data directory, mode 0600,
 # which the unprivileged browser run cannot read. Hand it over the way an
 # operator would: read it as root.
 setup_token_file=$(curl -skf "$base_url/api/v1/setup/status" |
