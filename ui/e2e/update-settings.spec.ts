@@ -4,19 +4,20 @@ import { test } from './fixtures';
 import { sidebarSettingsButton } from './helpers/auth';
 
 /**
- * The opt-in in-place update (S-U1, ADR-0037).
+ * The in-place update (S-U1, ADR-0037): off, check or automatic.
  *
- * The toggle round trip runs against the E2E daemon: turning checking on only
- * saves update.json, and the daemon's checker reads it at its next round, six
- * hours away, so the suite never reaches a release source. The test ends with
- * both settings off, as the shared daemon started.
+ * The mode round trip runs against the E2E daemon: choosing Check only saves
+ * update.json, and the daemon's checker reads it at its next round, six hours
+ * away, so the suite never reaches a release source. Global setup answered
+ * the first-run update question off, and the test ends on off again.
  *
- * The notice needs a newer release, which the daemon never finds offline, so
- * those tests serve the update state from a fixture.
+ * The notice, the release notes and Roll back need a newer release or an
+ * earlier update, which the daemon never has offline, so those tests serve the
+ * update state from a fixture.
  */
 
 const AVAILABLE = {
-  settings: { check: true, automatic: false, source: '' },
+  settings: { mode: 'check', source: '' },
   availability: {
     checkedAt: '2026-12-14T12:00:00Z',
     running: '0.300.0',
@@ -27,6 +28,7 @@ const AVAILABLE = {
   lastAttempt: null,
   requestPending: false,
   runActive: false,
+  rollback: null,
 };
 
 async function openUpdates(page: Page): Promise<void> {
@@ -42,12 +44,17 @@ async function openUpdates(page: Page): Promise<void> {
   await expect(page.getByTestId('update-section')).toBeVisible();
 }
 
-async function toggle(page: Page, testId: string): Promise<void> {
+async function choose(page: Page, mode: 'off' | 'check' | 'automatic'): Promise<void> {
   const put = page.waitForResponse(
     (r) => r.request().method() === 'PUT' && r.url().endsWith('/api/v1/update/settings'),
   );
-  await page.getByTestId(testId).click();
-  expect((await put).status()).toBe(200);
+  // The radio follows the saved state, so it reads checked only once the PUT
+  // has answered.
+  await page.getByTestId(`update-mode-${mode}`).click();
+  const response = await put;
+  expect(response.status()).toBe(200);
+  expect(response.request().postDataJSON()).toEqual({ mode });
+  await expect(page.getByTestId(`update-mode-${mode}`)).toBeChecked();
 }
 
 test.describe('In-place update', () => {
@@ -55,27 +62,56 @@ test.describe('In-place update', () => {
     await skipSetupWizard(page);
   });
 
-  test('an admin turns checking and automatic install on, and both off', async ({ page }) => {
+  test('an admin chooses check, then automatic, then off again', async ({ page }) => {
     await openUpdates(page);
-    const check = page.getByTestId('update-check-toggle');
-    const automatic = page.getByTestId('update-automatic-toggle');
-    await expect(check).toHaveAttribute('aria-checked', 'false');
-    await expect(automatic).toBeDisabled();
+    await expect(page.getByTestId('update-mode-off')).toBeChecked();
+    await expect(page.getByTestId('update-check-now')).toHaveCount(0);
 
-    await toggle(page, 'update-check-toggle');
-    await expect(check).toHaveAttribute('aria-checked', 'true');
-    await toggle(page, 'update-automatic-toggle');
+    await choose(page, 'check');
+    await expect(page.getByTestId('update-check-now')).toBeVisible();
+    await choose(page, 'automatic');
 
     await openUpdates(page);
-    await expect(check).toHaveAttribute('aria-checked', 'true');
-    await expect(automatic).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('update-mode-automatic')).toBeChecked();
 
-    // Checking off takes automatic install with it.
-    await toggle(page, 'update-check-toggle');
+    await choose(page, 'off');
     await openUpdates(page);
-    await expect(check).toHaveAttribute('aria-checked', 'false');
-    await expect(automatic).toHaveAttribute('aria-checked', 'false');
-    await expect(automatic).toBeDisabled();
+    await expect(page.getByTestId('update-mode-off')).toBeChecked();
+    await expect(page.getByTestId('update-check-now')).toHaveCount(0);
+  });
+
+  test('an admin reads the notes as text and rolls back after confirming', async ({ page }) => {
+    const body = '## Fixes\n<b>not bold</b>';
+    let rollbacks = 0;
+    const state = {
+      ...AVAILABLE,
+      rollback: { version: '0.299.0', replacedBy: '0.300.0', at: '2026-12-13T03:10:00Z' },
+    };
+    await page.route('**/api/v1/update', (route) => route.fulfill({ json: state }));
+    await page.route('**/api/v1/update/changelog', (route) =>
+      route.fulfill({
+        json: {
+          target: '0.301.0',
+          releases: [{ tag: 'v0.301.0', body, publishedAt: '2026-12-14T00:00:00Z' }],
+        },
+      }),
+    );
+    await page.route('**/api/v1/update/rollback', (route) => {
+      rollbacks += 1;
+      return route.fulfill({ status: 202, json: { ...state, requestPending: true } });
+    });
+    await openUpdates(page);
+
+    await expect(page.getByTestId('update-changelog-body')).toHaveText(body);
+    await expect(page.getByTestId('update-changelog-body').locator('b')).toHaveCount(0);
+
+    await page.getByTestId('update-rollback-open').click();
+    const dialog = page.getByTestId('confirm-dialog');
+    await expect(dialog).toContainText('Everything saved since then is discarded');
+    expect(rollbacks).toBe(0);
+    await dialog.getByRole('button', { name: 'Roll back' }).click();
+    await expect(page.getByTestId('update-rollback-open')).toBeDisabled();
+    expect(rollbacks).toBe(1);
   });
 
   test('the notice offers an admin the notes and Install', async ({ page }) => {

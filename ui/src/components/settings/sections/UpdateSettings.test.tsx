@@ -1,0 +1,211 @@
+/**
+ * The update choice (S-U1, ADR-0037): one of off, check and automatic, saved
+ * as `{mode}`; the release notes only once a newer release is found, as plain
+ * text; and Roll back only while there is a point to return to, behind a
+ * confirmation that names what is discarded.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type CurrentUser, RoleProvider } from '../../../contexts/RoleContext';
+import type { UpdateChangelogResponse } from '../../../types/generated/update-changelog-response';
+import type { UpdateResponse } from '../../../types/generated/update-response';
+
+let role: CurrentUser['role'] = 'admin';
+let state: UpdateResponse;
+let changelog: UpdateChangelogResponse;
+const puts: unknown[] = [];
+const posts: string[] = [];
+const gets: string[] = [];
+
+function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
+  return {
+    settings: { mode: 'off', source: '' },
+    availability: null,
+    lastAttempt: null,
+    requestPending: false,
+    runActive: false,
+    rollback: null,
+    ...over,
+  };
+}
+
+const found: Partial<UpdateResponse> = {
+  settings: { mode: 'check', source: '' },
+  availability: {
+    checkedAt: '2026-12-14T12:00:00Z',
+    running: '0.300.0',
+    latest: '0.302.0',
+    available: true,
+    notesUrl: 'https://github.com/MustardSeedNetworks/seed/releases/tag/v0.302.0',
+  },
+};
+
+const rollbackPoint: UpdateResponse['rollback'] = {
+  version: '0.300.0',
+  replacedBy: '0.301.0',
+  at: '2026-12-15T03:10:00Z',
+};
+
+vi.mock('../../../api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/client')>();
+  return {
+    ...actual,
+    api: {
+      get: async (path: string): Promise<unknown> => {
+        gets.push(path);
+        if (path.includes('/users/me')) {
+          return { username: 'u', role, isActive: true };
+        }
+        if (path.endsWith('/update/changelog')) {
+          return changelog;
+        }
+        return state;
+      },
+      put: async (_path: string, body: { mode: UpdateResponse['settings']['mode'] }) => {
+        puts.push(body);
+        state = { ...state, settings: { ...state.settings, mode: body.mode } };
+        return state;
+      },
+      post: async (path: string): Promise<unknown> => {
+        posts.push(path);
+        state = { ...state, requestPending: true };
+        return state;
+      },
+    },
+  };
+});
+
+const { UpdateSettings } = await import('./UpdateSettings');
+
+function renderSection(): void {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <RoleProvider isAuthenticated={true}>
+        <UpdateSettings />
+      </RoleProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('UpdateSettings', () => {
+  beforeEach(() => {
+    role = 'admin';
+    state = makeState();
+    changelog = { target: '0.302.0', releases: [] };
+    puts.length = 0;
+    posts.length = 0;
+    gets.length = 0;
+  });
+
+  it('saves each choice as a mode', async () => {
+    const user = userEvent.setup();
+    renderSection();
+
+    const off = await screen.findByTestId('update-mode-off');
+    await waitFor(() => expect(off).toBeEnabled());
+    expect(off).toBeChecked();
+    expect(screen.queryByTestId('update-check-now')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('update-mode-check'));
+    await waitFor(() => expect(screen.getByTestId('update-mode-check')).toBeChecked());
+    expect(screen.getByTestId('update-check-now')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('update-mode-automatic')).toBeEnabled());
+    await user.click(screen.getByTestId('update-mode-automatic'));
+    await waitFor(() => expect(screen.getByTestId('update-mode-off')).toBeEnabled());
+    await user.click(screen.getByTestId('update-mode-off'));
+
+    await waitFor(() => expect(puts).toHaveLength(3));
+    expect(puts).toEqual([{ mode: 'check' }, { mode: 'automatic' }, { mode: 'off' }]);
+  });
+
+  it('shows a viewer the state without letting it change', async () => {
+    role = 'viewer';
+    state = makeState({ ...found, rollback: rollbackPoint });
+    renderSection();
+
+    expect(await screen.findByTestId('update-admin-only')).toBeInTheDocument();
+    expect(screen.getByTestId('update-mode-check')).toBeDisabled();
+    expect(screen.queryByTestId('update-check-now')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('update-changelog')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('update-rollback')).not.toBeInTheDocument();
+  });
+
+  it('renders each release body as text, never as markup', async () => {
+    state = makeState(found);
+    changelog = {
+      target: '0.302.0',
+      releases: [
+        {
+          tag: 'v0.302.0',
+          body: '## Fixes\n<img src=x onerror=alert(1)>\n- one',
+          publishedAt: '2026-12-18T00:00:00Z',
+          truncated: true,
+        },
+        { tag: 'v0.301.0', body: 'Plain notes' },
+      ],
+    };
+    renderSection();
+
+    const bodies = await screen.findAllByTestId('update-changelog-body');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]?.tagName).toBe('PRE');
+    expect(bodies[0]?.textContent).toBe('## Fixes\n<img src=x onerror=alert(1)>\n- one');
+    expect(bodies[0]?.querySelector('img')).toBeNull();
+    expect(screen.getByTestId('update-changelog')).toHaveTextContent(/cut short/);
+  });
+
+  it('links the release page when the source published no notes', async () => {
+    state = makeState(found);
+    changelog = {
+      target: '0.302.0',
+      releases: [],
+      notesUrl: 'https://github.com/MustardSeedNetworks/seed/releases/tag/v0.302.0',
+    };
+    renderSection();
+
+    expect(await screen.findByTestId('update-changelog-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('update-changelog-link')).toHaveAttribute(
+      'href',
+      'https://github.com/MustardSeedNetworks/seed/releases/tag/v0.302.0',
+    );
+  });
+
+  it.each([
+    ['updates are off', makeState({ ...found, settings: { mode: 'off', source: '' } })],
+    ['nothing newer was found', makeState({ settings: { mode: 'check', source: '' } })],
+  ])('does not ask for the notes while %s', async (_name, given) => {
+    state = given;
+    renderSection();
+
+    await waitFor(() => expect(screen.getByTestId('update-mode-off')).toBeEnabled());
+    expect(screen.queryByTestId('update-changelog')).not.toBeInTheDocument();
+    expect(gets.some((path) => path.endsWith('/changelog'))).toBe(false);
+  });
+
+  it('rolls back only after the confirmation names what is discarded', async () => {
+    const user = userEvent.setup();
+    state = makeState({ rollback: rollbackPoint });
+    renderSection();
+
+    await user.click(await screen.findByTestId('update-rollback-open'));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('0.300.0');
+    expect(dialog).toHaveTextContent(/Everything saved since then is discarded/);
+    expect(posts).toEqual([]);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Roll back' }));
+    await waitFor(() => expect(posts).toEqual(['/api/v1/update/rollback']));
+    await waitFor(() => expect(screen.getByTestId('update-rollback-open')).toBeDisabled());
+  });
+
+  it('offers no Roll back without a point to return to', async () => {
+    state = makeState();
+    renderSection();
+
+    await waitFor(() => expect(screen.getByTestId('update-mode-off')).toBeEnabled());
+    expect(screen.queryByTestId('update-rollback')).not.toBeInTheDocument();
+  });
+});

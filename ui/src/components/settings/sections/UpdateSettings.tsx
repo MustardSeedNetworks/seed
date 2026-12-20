@@ -1,31 +1,36 @@
 /**
  * UpdateSettings Component
  *
- * Purpose: the opt-in in-place update (S-U1, ADR-0037). Both settings start
- * off, and while they are off Seed makes no update request, so the section
- * says that first. Every role sees the state; only an admin can change it, as
- * the API enforces. Each toggle saves at once. Installing updates automatically
- * needs checking on, so that toggle is disabled until checking is on, and
- * turning checking off turns both off.
+ * Purpose: the in-place update (S-U1, ADR-0037), one choice of three. Off
+ * makes no update request at all (the air-gapped choice); Check looks for a
+ * newer release and shows it here with its notes; Automatic also installs it
+ * once a day. Every role sees the state; only an admin can change it, read
+ * the notes or roll back, as the API enforces. The choice saves at once.
  */
 
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
-import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
+import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
 import type { JSX } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
-import { useUpdateActions, useUpdateState } from '../../../hooks/useUpdate';
+import { type UpdateMode, useUpdateActions, useUpdateState } from '../../../hooks/useUpdate';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
 import type { UpdateResponse } from '../../../types/generated/update-response';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { RefreshCw } from '../../ui/Icons';
+import { UpdateChangelog } from './UpdateChangelog';
 import { UpdateLastAttempt } from './UpdateLastAttempt';
+import { UpdateRollback } from './UpdateRollback';
+
+function isUpdateMode(value: string): value is UpdateMode {
+  return value === 'off' || value === 'check' || value === 'automatic';
+}
 
 function CheckResult({ state }: { state: UpdateResponse }): JSX.Element | null {
   const { t } = useTranslation('settings');
   const { availability } = state;
-  if (!state.settings.check) {
+  if (state.settings.mode === 'off') {
     return null;
   }
   if (availability === null) {
@@ -56,27 +61,17 @@ export function UpdateSettings(): JSX.Element {
   const { t } = useTranslation('settings');
   const { isAdmin } = useRole();
   const query = useUpdateState();
-  const { saveSettings, checkNow } = useUpdateActions();
+  const { setMode, checkNow } = useUpdateActions();
   const [busy, setBusy] = useState(false);
   const action = useApiActionError([]);
   const state = query.data;
+  const callsOut = state !== undefined && state.settings.mode !== 'off';
+  const latest = state?.availability?.available ? state.availability.latest : undefined;
 
   const run = async (change: () => Promise<UpdateResponse>): Promise<void> => {
     setBusy(true);
     await action.run(change);
     setBusy(false);
-  };
-
-  const setCheck = (check: boolean): void => {
-    void run(() =>
-      saveSettings({
-        check,
-        automatic: check && (state?.settings.automatic ?? false),
-      }),
-    );
-  };
-  const setAutomatic = (automatic: boolean): void => {
-    void run(() => saveSettings({ check: true, automatic }));
   };
 
   return (
@@ -99,21 +94,37 @@ export function UpdateSettings(): JSX.Element {
           </p>
         ) : null}
 
-        <Toggle
-          data-testid="update-check-toggle"
-          checked={state?.settings.check ?? false}
-          onChange={setCheck}
-          label={t('update.check')}
-          description={t('update.checkHelp')}
+        <RadioGroup
+          label={t('update.mode.label')}
+          name="update-mode"
+          data-testid="update-mode"
+          value={state?.settings.mode ?? ''}
           disabled={!isAdmin || state === undefined || busy}
-        />
-        <Toggle
-          data-testid="update-automatic-toggle"
-          checked={state?.settings.automatic ?? false}
-          onChange={setAutomatic}
-          label={t('update.automatic')}
-          description={t('update.automaticHelp')}
-          disabled={!isAdmin || state === undefined || busy || !state.settings.check}
+          onValueChange={(mode): void => {
+            if (isUpdateMode(mode)) {
+              void run(() => setMode(mode));
+            }
+          }}
+          options={[
+            {
+              value: 'off',
+              label: t('update.mode.off'),
+              description: t('update.mode.offHelp'),
+              'data-testid': 'update-mode-off',
+            },
+            {
+              value: 'check',
+              label: t('update.mode.check'),
+              description: t('update.mode.checkHelp'),
+              'data-testid': 'update-mode-check',
+            },
+            {
+              value: 'automatic',
+              label: t('update.mode.automatic'),
+              description: t('update.mode.automaticHelp'),
+              'data-testid': 'update-mode-automatic',
+            },
+          ]}
         />
         {isAdmin ? null : (
           <p data-testid="update-admin-only" className="caption text-text-muted">
@@ -123,7 +134,7 @@ export function UpdateSettings(): JSX.Element {
 
         {state ? (
           <>
-            {state.settings.check ? (
+            {callsOut ? (
               <p data-testid="update-source" className="caption text-text-muted">
                 {t('update.source', {
                   source: state.settings.source || 'github',
@@ -137,7 +148,7 @@ export function UpdateSettings(): JSX.Element {
 
         <ApiActionError error={action.error} data-testid="update-error" />
 
-        {isAdmin && state?.settings.check ? (
+        {isAdmin && callsOut ? (
           <div className={layout.inline.default}>
             <button
               type="button"
@@ -155,6 +166,17 @@ export function UpdateSettings(): JSX.Element {
               {busy ? t('update.checking') : t('update.checkNow')}
             </button>
           </div>
+        ) : null}
+
+        {isAdmin && callsOut && latest ? (
+          <UpdateChangelog target={latest} notesUrl={state.availability?.notesUrl} />
+        ) : null}
+
+        {isAdmin && state?.rollback ? (
+          <UpdateRollback
+            point={state.rollback}
+            busy={busy || state.requestPending || state.runActive}
+          />
         ) : null}
       </div>
     </CollapsibleSection>

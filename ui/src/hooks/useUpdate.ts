@@ -1,16 +1,16 @@
 /**
  * useUpdate
  *
- * The opt-in in-place update (S-U1, ADR-0037). One query backs both the
- * settings section and the update-available notice, so turning checking off in
- * Settings hides the notice at once. Every change answers with the whole state,
- * which replaces the cached copy rather than refetching it.
+ * The in-place update (S-U1, ADR-0037). One query backs both the settings
+ * section and the update-available notice, so turning updates off in Settings
+ * hides the notice at once. Every change answers with the whole state, which
+ * replaces the cached copy rather than refetching it.
  */
 
 import { type UseQueryResult, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
-import type { UpdateResponse } from '../types/generated/update-response';
-import type { UpdateSettingsRequest } from '../types/generated/update-settings-request';
+import type { UpdateChangelogResponse } from '../types/generated/update-changelog-response';
+import type { UpdateResponse, UpdateSettings } from '../types/generated/update-response';
 
 const UPDATE_PATH = '/api/v1/update';
 
@@ -18,6 +18,8 @@ export const updateKey = ['update'] as const;
 
 /** How often the open UI rereads the state: the verb's outcome and a run starting or ending. */
 const REFRESH_MS = 60_000;
+
+export type UpdateMode = UpdateSettings['mode'];
 
 export function useUpdateState(): UseQueryResult<UpdateResponse> {
   return useQuery({
@@ -27,10 +29,30 @@ export function useUpdateState(): UseQueryResult<UpdateResponse> {
   });
 }
 
+/**
+ * The notes from the running release up to `target`, the newer release the
+ * last check found. The server answers 409 while updates are off or before a
+ * newer release is found, so the caller enables it only once one is; the notes
+ * of a published release do not change, so one fetch per target is enough.
+ */
+export function useUpdateChangelog(
+  target: string | undefined,
+  enabled: boolean,
+): UseQueryResult<UpdateChangelogResponse> {
+  return useQuery({
+    queryKey: [...updateKey, 'changelog', target],
+    queryFn: () => api.get<UpdateChangelogResponse>(`${UPDATE_PATH}/changelog`),
+    enabled: enabled && target !== undefined,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+}
+
 interface UpdateActions {
-  saveSettings: (settings: UpdateSettingsRequest) => Promise<UpdateResponse>;
+  setMode: (mode: UpdateMode) => Promise<UpdateResponse>;
   checkNow: () => Promise<UpdateResponse>;
   install: () => Promise<UpdateResponse>;
+  rollback: () => Promise<UpdateResponse>;
 }
 
 /** The admin's changes. Each resolves with the new state, already cached. */
@@ -41,9 +63,10 @@ export function useUpdateActions(): UpdateActions {
     return state;
   };
   return {
-    saveSettings: async (settings) =>
-      accept(await api.put<UpdateResponse>(`${UPDATE_PATH}/settings`, settings)),
+    setMode: async (mode) =>
+      accept(await api.put<UpdateResponse>(`${UPDATE_PATH}/settings`, { mode })),
     checkNow: async () => accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/check`)),
     install: async () => accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/install`)),
+    rollback: async () => accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/rollback`)),
   };
 }
