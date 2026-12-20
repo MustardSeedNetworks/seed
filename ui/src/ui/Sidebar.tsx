@@ -255,7 +255,7 @@ export function SidebarLayout({ groups, children, footer, deviceName }: SidebarL
       {...footer}
       collapsed={collapsed}
       variant={variant}
-      apps={{ label: t('shell.apps', 'Mustard Seed apps'), load: loadSiblings }}
+      apps={{ label: t('shell.apps'), load: loadSiblings }}
       mark={{ src: msnLogo, name: t('footer.company') }}
       collapse={{
         collapseLabel: t('accessibility.collapseSidebar'),

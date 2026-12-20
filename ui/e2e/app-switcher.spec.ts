@@ -23,7 +23,7 @@ test.describe('Rail app switcher', () => {
 
     const link = page.getByTestId('rail-apps-stem');
     const { hostname } = new URL(page.url());
-    await expect(link).toHaveAttribute('href', new RegExp(`${hostname}:8444/$`));
+    await expect(link).toHaveAttribute('href', `https://${hostname}:8444/`);
     await expect(link).toHaveAttribute('target', '_blank');
   });
 
