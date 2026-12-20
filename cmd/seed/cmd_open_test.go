@@ -16,6 +16,7 @@ import (
 type openCase struct {
 	name     string
 	goos     string
+	menu     bool // launched from a menu: stdout is not a terminal
 	inst     fleet.Instance
 	findErr  error
 	openErr  error
@@ -102,6 +103,34 @@ func TestRunOpen(t *testing.T) {
 			wantOut: "Seed is running at https://localhost:8443/",
 		},
 		{
+			name:    "menu launch, running on a fallback port",
+			goos:    "linux",
+			menu:    true,
+			inst:    fleet.Instance{Product: fleet.Seed, Port: 8447},
+			wantURL: "https://localhost:8447/",
+		},
+		{
+			name:    "menu launch, not running: the browser shows it cannot connect",
+			goos:    "darwin",
+			menu:    true,
+			findErr: fleet.ErrNotRunning,
+			wantURL: "https://localhost:8443/",
+		},
+		{
+			name:    "menu launch, untrusted certificate: the browser warns",
+			goos:    "windows",
+			menu:    true,
+			findErr: fleet.ErrUnverified,
+			wantURL: "https://localhost:8443/",
+		},
+		{
+			name:    "menu launch, probe error",
+			goos:    "linux",
+			menu:    true,
+			findErr: errProbe,
+			wantURL: "https://localhost:8443/",
+		},
+		{
 			name:     "browser fails",
 			goos:     "linux",
 			inst:     fleet.Instance{Product: fleet.Seed, Port: 8443},
@@ -128,7 +157,7 @@ func TestRunOpen(t *testing.T) {
 			}
 
 			var out bytes.Buffer
-			err := runOpen(t.Context(), &out, find, open, tc.goos)
+			err := runOpen(t.Context(), &out, find, open, tc.goos, !tc.menu)
 
 			checkOpen(t, tc, err, out.String(), opened)
 		})

@@ -9,12 +9,14 @@ import (
 	"io"
 	"net"
 	"net/url"
+	"os"
 	"runtime"
 	"strconv"
 
 	"github.com/MustardSeedNetworks/roots/pkg/fleet"
 	"github.com/MustardSeedNetworks/roots/pkg/openurl"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 // The app-menu shortcuts run `seed open`; these are the two things it needs
@@ -34,6 +36,12 @@ to 8452). Before the admin account exists the page is the first-run setup.
 
 The Seed entry in the app menu, Start Menu or Applications folder runs this.
 
+Run from a terminal, it reports what it found. Run from a menu or Finder,
+where nothing would show printed output, it always opens the browser: at the
+running service, or at Seed's default address when it cannot find one, so the
+browser shows that the page cannot be reached or that its certificate is not
+trusted.
+
 Exit status:
   0  opened, or printed the address when there is no browser to open it in
   1  Seed is not running
@@ -43,13 +51,29 @@ Exit status:
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SilenceUsage = true
-			return runOpen(cmd.Context(), cmd.OutOrStdout(), fleet.Find, openurl.Open, runtime.GOOS)
+			interactive := term.IsTerminal(int(os.Stdout.Fd()))
+			return runOpen(cmd.Context(), cmd.OutOrStdout(), fleet.Find, openurl.Open, runtime.GOOS, interactive)
 		},
 	})
 }
 
-func runOpen(ctx context.Context, w io.Writer, find findInstance, open openBrowser, goos string) error {
+// runOpen opens Seed's page. Outside a terminal (interactive false) printed
+// output would go unseen, so every outcome opens the browser: a service it
+// cannot find gets Seed's canonical port, where the browser itself shows the
+// page cannot be reached or the certificate is not trusted.
+func runOpen(
+	ctx context.Context,
+	w io.Writer,
+	find findInstance,
+	open openBrowser,
+	goos string,
+	interactive bool,
+) error {
 	inst, err := find(ctx, fleet.Seed, "localhost")
+	if err != nil && !interactive {
+		product, _ := fleet.Lookup(fleet.Seed)
+		inst, err = fleet.Instance{Port: product.Port}, nil
+	}
 	switch {
 	case errors.Is(err, fleet.ErrNotRunning):
 		if _, printErr := fmt.Fprintf(
