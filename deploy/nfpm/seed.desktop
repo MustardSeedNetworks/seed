@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Seed
+GenericName=Network Diagnostics
+Comment=Open the Seed network diagnostics page in your browser
+Exec=seed open
+Icon=seed
+Terminal=false
+Categories=Network;Monitor;
+Keywords=network;diagnostics;wifi;
