@@ -103,8 +103,10 @@ func TestNIACPack(t *testing.T) {
 	results := pollPack(t.Context(), targets.Agents, poller, watch)
 	// One poll is a baseline for the anomaly rules: nothing to compare with
 	// yet, so it may detect only what the manifest declares the pack serves
-	// from the start, and must detect each of those.
+	// from the start and the pack's findings one poll reads, and must detect
+	// each of those.
 	want, baselineFindings := baselineDetections(manifest.Baseline)
+	want = append(want, firstPollDetections(targets.Findings)...)
 	baselineFindings = append(baselineFindings, detectionFindings(want, store.take())...)
 	for _, finding := range baselineFindings {
 		t.Errorf("%s baseline: %s", targets.Pack, finding)

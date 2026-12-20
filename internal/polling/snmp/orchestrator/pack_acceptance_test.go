@@ -665,6 +665,19 @@ func (f packFinding) detection() (expectedDetection, bool) {
 	return expectedDetection{Def: def, Subject: f.Device + "/" + f.Interface, Fault: "authors " + f.Type + " on"}, true
 }
 
+// firstPollDetections is what the pack's own findings make the baseline poll
+// detect: a half-duplex port is the port's configuration, read from its first
+// poll, while every counter finding needs two polls to rate.
+func firstPollDetections(authored []packFinding) []expectedDetection {
+	var want []expectedDetection
+	for _, f := range authored {
+		if d, ok := f.detection(); ok && f.Type == "half_duplex" {
+			want = append(want, d)
+		}
+	}
+	return want
+}
+
 // packDetections is what the pack's polls must detect: the topology change
 // NIAC signals, and each of the pack's own findings the rules see.
 func packDetections(change packSTPChange, authored []packFinding) []expectedDetection {
