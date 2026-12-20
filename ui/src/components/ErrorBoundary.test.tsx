@@ -25,7 +25,7 @@ describe('ErrorBoundary', () => {
     );
 
     expect(screen.getByTestId('error-boundary-fallback')).toBeInTheDocument();
-    expect(screen.getByText('Algo salió mal')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Algo salió mal' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Recargar' })).toBeInTheDocument();
     expect(logged).toHaveBeenCalledWith(
       expect.anything(),

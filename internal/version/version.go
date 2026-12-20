@@ -3,7 +3,10 @@
 // owns the /__version contract.
 package version
 
-import "github.com/MustardSeedNetworks/roots/pkg/buildinfo"
+import (
+	"github.com/MustardSeedNetworks/roots/pkg/buildinfo"
+	"github.com/MustardSeedNetworks/roots/pkg/fleet"
+)
 
 // These variables are set via ldflags at build time.
 // Example: -ldflags "-X github.com/MustardSeedNetworks/seed/internal/version.Version=v1.0.0".
@@ -19,7 +22,13 @@ var (
 // Build is the running binary's build metadata: the ldflags values, with what
 // they left empty filled from the Go toolchain.
 func Build() buildinfo.Info {
-	return buildinfo.Info{Version: Version, Commit: Commit, BuildTime: BuildTime, UIBuildHash: UIBuildHash}.Resolve()
+	return buildinfo.Info{
+		Product:     fleet.Seed,
+		Version:     Version,
+		Commit:      Commit,
+		BuildTime:   BuildTime,
+		UIBuildHash: UIBuildHash,
+	}.Resolve()
 }
 
 // GetVersion returns the semantic version from build info.

@@ -19,6 +19,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/fleet"
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 	"github.com/MustardSeedNetworks/roots/pkg/lockout"
@@ -180,6 +181,9 @@ type Server struct {
 	// startedAt is when this run of the daemon began; /__version reports it so
 	// a client can tell the restarted daemon from the one it asked.
 	startedAt time.Time
+	// fleet finds the sibling Mustard Seed products on this host for the
+	// rail's app switcher.
+	fleet *fleet.Directory
 	// restart carries an administrator's restart request to the process loop
 	// that runs the server (RestartRequested).
 	restart  chan struct{}

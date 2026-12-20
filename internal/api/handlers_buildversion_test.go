@@ -26,10 +26,14 @@ func TestHandleBuildVersionGET(t *testing.T) {
 		t.Fatalf("decode response: %v", err)
 	}
 
-	for _, key := range []string{"version", "commit", "buildTime", "uiBuildHash"} {
+	for _, key := range []string{"product", "version", "commit", "buildTime", "uiBuildHash"} {
 		if body[key] == "" {
 			t.Errorf("response missing or empty field %q (got %#v)", key, body)
 		}
+	}
+
+	if body["product"] != "seed" {
+		t.Errorf("product = %q, want seed", body["product"])
 	}
 
 	// tlsFingerprint must always be present for a stable response shape. The

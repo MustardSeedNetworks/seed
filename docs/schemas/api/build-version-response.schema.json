@@ -5,6 +5,9 @@
   "$defs": {
     "BuildVersionResponse": {
       "properties": {
+        "product": {
+          "type": "string"
+        },
         "version": {
           "type": "string"
         },
@@ -27,6 +30,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "product",
         "version",
         "commit",
         "buildTime",

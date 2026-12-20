@@ -6,6 +6,7 @@
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
 export interface BuildVersionResponse {
+  product: string;
   version: string;
   commit: string;
   buildTime: string;

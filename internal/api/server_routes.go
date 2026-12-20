@@ -51,6 +51,7 @@ func (s *Server) setupRoutes() {
 	s.setupReportingRoutes()
 	s.setupTopologyRoutes()
 	s.routes.RegisterAll(slices.Concat(
+		s.fleetRoutes(),
 		s.alertRoutes(),
 		s.vulnerabilityRoutes(),
 		s.flowRoutes(),
