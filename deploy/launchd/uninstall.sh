@@ -120,18 +120,16 @@ fi
 # Step 2: Remove launchd plist
 log_step "2/3 Removing launchd configuration..."
 # The Wi-Fi helper runs as a per-user LaunchAgent, so it has to be booted out
-# of the console user's GUI session before its plist is removed.
+# of every GUI session before its plist is removed. The agent starts the app
+# through `open`, so booting it out leaves the app running: end that too.
 HELPER_LABEL="net.mustardseed.seed.wifihelper"
 HELPER_PLIST_PATH="/Library/LaunchAgents/$HELPER_LABEL.plist"
 HELPER_APP="/Library/Application Support/Seed/Seed Wi-Fi Helper.app"
 
-CONSOLE_USER=$(stat -f%Su /dev/console 2>/dev/null || echo "root")
-if [[ "$CONSOLE_USER" != "root" && -n "$CONSOLE_USER" ]]; then
-    CONSOLE_UID=$(id -u "$CONSOLE_USER" 2>/dev/null || echo "")
-    if [[ -n "$CONSOLE_UID" ]]; then
-        launchctl bootout "gui/$CONSOLE_UID/$HELPER_LABEL" 2>/dev/null || true
-    fi
-fi
+for gui_uid in $(ps -axo uid=,comm= | awk '$1 != 0 && $2 ~ /\/loginwindow$/ { print $1 }' | sort -u); do
+    launchctl bootout "gui/$gui_uid/$HELPER_LABEL" 2>/dev/null || true
+done
+pkill -f "^$HELPER_APP/Contents/MacOS/seed-wifi-helper( |$)" 2>/dev/null || true
 
 if [[ -f "$HELPER_PLIST_PATH" ]]; then
     rm -f "$HELPER_PLIST_PATH"

@@ -53,6 +53,10 @@ char *peer_verify(int fd, const char *requirement) {
     CFRelease(req);
     CFRelease(code);
 
+    if (status == errSecCSStaticCodeChanged) {
+      return peer_err(@"peer is running code that has since been replaced on disk; the helper "
+                      @"must be restarted (OSStatus -67034)");
+    }
     if (status != errSecSuccess) {
       return peer_err([NSString stringWithFormat:@"peer does not satisfy the required signature "
                                                  @"(OSStatus %d)",

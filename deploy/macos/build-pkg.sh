@@ -65,7 +65,8 @@ fi
 VERSION="${2:-}"
 if [[ -z "$VERSION" ]]; then
     VERSION=$("$BINARY_PATH" version 2>/dev/null | head -1 || echo "0.0.0")
-    # Strip 'v' prefix if present
+    # `seed version` prints "Seed v0.301.1"; keep only the number.
+    VERSION="${VERSION#Seed }"
     VERSION="${VERSION#v}"
 fi
 
@@ -161,6 +162,7 @@ fi
 log_step "4/6 Preparing installation scripts..."
 cp "$SCRIPT_DIR/scripts/preinstall" "$BUILD_DIR/scripts/"
 cp "$SCRIPT_DIR/scripts/postinstall" "$BUILD_DIR/scripts/"
+cp "$SCRIPT_DIR/scripts/wifi-helper-agent.sh" "$BUILD_DIR/scripts/"
 chmod 755 "$BUILD_DIR/scripts/preinstall"
 chmod 755 "$BUILD_DIR/scripts/postinstall"
 
@@ -205,6 +207,13 @@ pkgbuild \
 # Create distribution.xml with version substituted
 sed "s/__VERSION__/$VERSION/g" "$SCRIPT_DIR/distribution.xml" > "$BUILD_DIR/distribution.xml"
 
+# Checked before productbuild so a rejected payload never becomes an
+# installable package.
+if pkgutil --payload-files "$BUILD_DIR/seed-component.pkg" | grep '/\._'; then
+    log_error "Payload contains AppleDouble ._ files (listed above)"
+    exit 1
+fi
+
 # Build final product package
 log_step "6/6 Building final package..."
 PKG_OUTPUT="$REPO_ROOT/dist/seed-${VERSION}-darwin-${ARCH}.pkg"
@@ -227,11 +236,6 @@ productbuild \
 
 # Clean up intermediate files
 rm -rf "$BUILD_DIR"
-
-if pkgutil --payload-files "$PKG_OUTPUT" | grep '/\._'; then
-    log_error "Payload contains AppleDouble ._ files (listed above)"
-    exit 1
-fi
 
 echo
 log_info "Package built successfully!"

@@ -15,7 +15,13 @@
          registers as com.apple.locationd.executable-<path> — a different client
          from the bundle, holding no grant. The scan then succeeds and returns
          nothing identifiable. `open -W` keeps launchd's view of the process
-         lifetime correct, and --args passes through to the binary. -->
+         lifetime correct, and --args passes through to the binary.
+
+         Booting this agent out stops `open`, not the app LaunchServices
+         started, and a later `open` attaches to that app if it is still
+         running. So whatever replaces the bundle (the package's pre- and
+         postinstall) ends the app too. `-n` would avoid attaching, but with
+         KeepAlive a restarted `open` would then start a second helper. -->
     <key>ProgramArguments</key>
     <array>
         <string>/usr/bin/open</string>

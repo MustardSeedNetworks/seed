@@ -136,8 +136,6 @@ else
         <key>SuccessfulExit</key>
         <false/>
     </dict>
-    <key>StandardOutPath</key>
-    <string>/usr/local/seed/logs/seed.log</string>
     <key>StandardErrorPath</key>
     <string>/usr/local/seed/logs/seed.error.log</string>
     <key>EnvironmentVariables</key>
