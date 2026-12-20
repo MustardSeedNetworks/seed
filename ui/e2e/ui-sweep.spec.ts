@@ -258,7 +258,7 @@ test('the rail lists exactly the pages this sweep covers', async ({ page }) => {
 /**
  * The work in flight for the running crawl: a packet capture on the daemon's
  * interface (lo in the suite), which runs without hardware and reports its
- * progress to every open job stream four times a second. It records only
+ * progress to every open job stream while it runs. It records only
  * connection openings, so the whole crawl stays far under the capture's
  * 64 MiB cap and the capture is still running when the last page is clicked.
  */
@@ -310,13 +310,16 @@ for (const state of ['idle', 'running'] as const) {
       test.describe.configure({ mode: 'default' });
 
       // Its own session, so the capture is stopped even when a page under
-      // test signed the worker's session out.
+      // test signed the worker's session out, and its own client address, so
+      // the start neither waits on nor spends the rate-limit bucket of the
+      // worker's other specs.
       test.beforeAll(async ({ playwright }, testInfo) => {
-        const { baseURL, ignoreHTTPSErrors, extraHTTPHeaders } = testInfo.project.use;
+        test.setTimeout(150_000);
+        const { baseURL, ignoreHTTPSErrors } = testInfo.project.use;
         const request = await playwright.request.newContext({
           baseURL,
           ignoreHTTPSErrors,
-          extraHTTPHeaders,
+          extraHTTPHeaders: { 'X-Forwarded-For': `198.51.100.${100 + testInfo.parallelIndex}` },
         });
         await loginViaApi(request, TEST_CREDENTIALS);
         capture = { request, id: await startCapture(request) };
@@ -379,6 +382,8 @@ const PRIMARY_ACTIONS: Record<string, string> = {
 test('each page shows its primary action without scrolling', async ({ page }) => {
   for (const [railId, testId] of Object.entries(PRIMARY_ACTIONS)) {
     await page.goto(`/${railId}`);
-    await expect(page.getByTestId(testId), `${testId} on /${railId}`).toBeInViewport();
+    await expect(page.getByTestId(testId), `${testId} on /${railId}`).toBeInViewport({
+      ratio: 1,
+    });
   }
 });
