@@ -75,9 +75,9 @@ func (e usernameError) Unwrap() error { return e.err }
 
 // handleSetupComplete creates the bootstrap admin under the name the operator
 // chose. The setup code is checked first, in constant time, and only a caller
-// holding it reaches the username rule, the password policy and the Argon2
-// hash, so an unauthenticated peer cannot make the daemon hash anything. A
-// refused name or password leaves the code valid.
+// holding it reaches the username rule, the update choice, the password policy
+// and the Argon2 hash, so an unauthenticated peer cannot make the daemon hash
+// anything. A refused name, update choice or password leaves the code valid.
 func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
@@ -97,10 +97,6 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeAuth, logger, localizer) {
 		return
 	}
-	if updatesErr := req.Updates.Validate(); updatesErr != nil {
-		writeErr(w, r, apierr.Invalid("updates", "Choose whether Seed checks for updates.", `Send "on" or "off".`))
-		return
-	}
 	if s.setupCodes == nil {
 		writeErr(w, r, setupcode.Unavailable("seed", errNoSetupCodes))
 		return
@@ -109,6 +105,9 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	err := s.setupCodes.Redeem(r.Context(), req.Code, func(ctx context.Context) error {
 		if nameErr := credstore.ValidateUsername(req.Username); nameErr != nil {
 			return usernameError{nameErr}
+		}
+		if updatesErr := req.Updates.Validate(); updatesErr != nil {
+			return updatesErr
 		}
 		// Saved before the claim: until it is saved a missing choice reads as
 		// on, and the claim opens the update gate.
@@ -162,6 +161,8 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 			r,
 			apierr.Invalid("username", "The username is not valid.", badName.Error()+". Correct it and resend."),
 		)
+	case errors.Is(err, setupcode.ErrUpdates):
+		writeErr(w, r, apierr.Invalid("updates", "Choose whether Seed checks for updates.", `Send "on" or "off".`))
 	case errors.As(err, &rej):
 		s.writePasswordRejection(w, r, "setup", rej)
 	case isHashBusy(err):

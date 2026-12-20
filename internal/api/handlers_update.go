@@ -342,7 +342,11 @@ func (s *Server) handleUpdateChangelog(w http.ResponseWriter, r *http.Request) {
 				"Try again later, or read them on the release page.").WithCause(err))
 			return
 		}
-		resp := &UpdateChangelogResponse{Target: avail.Latest, NotesURL: avail.NotesURL, Releases: []UpdateReleaseNotes{}}
+		resp := &UpdateChangelogResponse{
+			Target:   avail.Latest,
+			NotesURL: avail.NotesURL,
+			Releases: []UpdateReleaseNotes{},
+		}
 		for _, n := range notes {
 			resp.Releases = append(resp.Releases, UpdateReleaseNotes{
 				Tag: n.Tag, Body: n.Body, PublishedAt: n.PublishedAt, Truncated: n.Truncated,
@@ -422,9 +426,11 @@ func (s *Server) updateState() (UpdateResponse, error) {
 }
 
 func errUpdateCheckingOff() *apierr.Error {
-	return apierr.New(apierr.Conflict,
+	return apierr.New(
+		apierr.Conflict,
 		"Updates are off.",
-		"Choose Check or Automatic under Updates in Settings first. While updates are off Seed makes no update request.")
+		"Choose Check or Automatic under Updates in Settings first. While updates are off Seed makes no update request.",
+	)
 }
 
 // updateFileError is an update file in the data directory that could not be
