@@ -10,9 +10,12 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
+	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/autotest"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
+	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
+	"github.com/MustardSeedNetworks/seed/internal/testutil"
 )
 
 // keepStore is the record store a run sees: insert keeps, latest answers the
@@ -264,4 +267,51 @@ func fixedStage(name autotest.StageName, o autotest.Outcome) autotest.Stage {
 	return autotest.Stage{Name: name, Run: func(context.Context, string, autotest.Spec) autotest.StageReport {
 		return autotest.StageReport{Outcome: o}
 	}}
+}
+
+// seed#4257: NewServer registered the job kinds before it built the use-case
+// stores, so the autotest handler held a nil record store and a run with empty
+// params panicked at Insert. A run through the real constructor must end with
+// its record kept.
+func TestAutotestJobThroughNewServerKeepsItsRecord(t *testing.T) {
+	// An interface no host has, so every stage answers at once from the mock
+	// link and a socket that cannot open, never from the runner's own network.
+	const iface = "seedtest0"
+	link := *netif.DefaultMockConfig().Interfaces["eth0"]
+	link.Name = iface
+	approvals := ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
+	if _, err := approvals.Approve(t.Context(), iface); err != nil {
+		t.Fatalf("approve %s: %v", iface, err)
+	}
+	s := MustNewServer(t, Deps{
+		Config:     testutil.NewConfigBuilder().WithInterface(iface).Build(),
+		ConfigPath: filepath.Join(t.TempDir(), "seed.json"),
+		NetManager: netif.NewMockManager(netif.MockManagerConfig{
+			CurrentInterface: iface,
+			Interfaces:       map[string]*netif.InterfaceInfo{iface: &link},
+		}),
+		Persistence: app.NewPersistence(newTestDB(t)),
+		Interfaces:  approvals,
+	})
+	t.Cleanup(s.Close)
+
+	id, err := s.jobsRunner().Submit(autotestJobKind, json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("submit: %v", err)
+	}
+	var job jobs.Job
+	waitFor(t, "the autotest run ends", func() bool {
+		job, _ = s.jobsRunner().Get(id)
+		return job.State.Terminal()
+	})
+	if job.State != jobs.StateSucceeded {
+		t.Fatalf("autotest job %s: %s", job.State, job.Err)
+	}
+	rep, ok := job.Result.(*autotest.Report)
+	if !ok {
+		t.Fatalf("result is %T, want *autotest.Report", job.Result)
+	}
+	if _, getErr := s.autotestResults.Get(t.Context(), rep.ID); getErr != nil {
+		t.Fatalf("the run's record was not kept: %v", getErr)
+	}
 }

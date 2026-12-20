@@ -175,8 +175,8 @@ func (s *Server) initSSEAndLogging() {
 	// Initialize the in-process event bus and the unified job runner (ADR-0004 /
 	// ADR-0005). The runner publishes job state changes onto the bus; the
 	// /api/v1/jobs surface (POST/GET/DELETE + the /jobs/events SSE stream)
-	// adapts it. No job kinds are registered yet — they arrive as the real
-	// long-ops are migrated in a later slice; both Close() on shutdown.
+	// adapts it. Both Close() on shutdown. The job kinds are registered by
+	// NewServer once the use-cases they run on are wired.
 	s.bus = events.New(logging.GetLogger())
 	jobsCfg := jobs.Config{Retention: jobsRetention, Hold: s.updates.runs.hold}
 	var jobStore *app.JobStore
@@ -197,7 +197,6 @@ func (s *Server) initSSEAndLogging() {
 	} else {
 		s.jobIdemp = newJobIdempotencyCache(jobIdempotencyCapacity)
 	}
-	s.registerJobKinds()
 
 	// Reconcile jobs left in-flight by a previous process: their handler
 	// goroutines died with that process, so they can never complete and are

@@ -506,6 +506,10 @@ func NewServer(d Deps) (*Server, error) {
 	// Wire the ADR-0020 use-cases now the discovery components exist.
 	s.initUseCases()
 
+	// A job kind's handler binds the use-cases it runs on when it is
+	// registered, so the kinds come after the use-cases exist (seed#4257).
+	s.registerJobKinds()
+
 	// Seed the factory health-check targets on first run (ADR-0027 follow-up).
 	// Runs after initUseCases (so s.healthSettings is wired — the seed goes
 	// through the use-case) and before initProbeEngine (so the engine loads the
