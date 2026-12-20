@@ -1,14 +1,23 @@
-import { AUTH_STORAGE_STATE } from '@mustardseednetworks/ui-shared/e2e/auth';
-import { expect, type Locator, type Page, type Request } from '@playwright/test';
+import { AUTH_STORAGE_STATE, loginViaApi } from '@mustardseednetworks/ui-shared/e2e/auth';
+import {
+  type APIRequestContext,
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+} from '@playwright/test';
 import { test } from './fixtures';
+import { TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * Every page, every control (owner, 2026-12-09, §29: "every page gets an
  * automated click-every-control E2E, so a broken button can't ship"). The
  * pattern is niac-go's ui-sweep.spec.ts (niac-go#3428).
  *
- * Pages come from the rail, not a list kept here, so a page added without
- * coverage fails the first test. On each page every visible control in the
+ * Every page is crawled twice: with the daemon idle, and with work in flight
+ * (a packet capture, see CAPTURE), as niac-go crawls with its simulation
+ * stopped and running. Pages come from the rail, not a list kept here, so a
+ * page added without coverage fails the first test. On each page every visible control in the
  * page body is clicked once per kind, and the guard fails the test on the
  * error boundary, an uncaught exception, a console error, or any 4xx/5xx not
  * listed as expected.
@@ -151,11 +160,11 @@ function trackRequests(page: Page): () => number {
 }
 
 /**
- * Open the page and wait until its controls stop appearing: cards load after
- * the header, so a count taken at once misses most of the page.
+ * Wait until the page's controls stop appearing: cards load after the header,
+ * so a count taken at once misses most of the page, and the requests a card
+ * makes start only once it has mounted.
  */
-async function openSettled(page: Page, path: string) {
-  await page.goto(path);
+async function settle(page: Page, where: string) {
   await expect(page.getByTestId('page-header-title')).toBeVisible();
   const controls = page.locator('#main-content').locator(CONTROLS);
   let last = -1;
@@ -167,9 +176,14 @@ async function openSettled(page: Page, path: string) {
         last = count;
         return settled;
       },
-      { message: `controls on ${path} settle`, intervals: [500], timeout: 15_000 },
+      { message: `controls on ${where} settle`, intervals: [500], timeout: 15_000 },
     )
     .toBe(true);
+}
+
+async function openSettled(page: Page, path: string) {
+  await page.goto(path);
+  await settle(page, path);
 }
 
 /** Click each kind of control in the page body once and check the page survives it. */
@@ -208,8 +222,10 @@ async function crawlPage(page: Page, path: string) {
     await expectPageAlive(page, `${path} after "${kind}"`);
     await closeOverlays(page);
     // A link took the page elsewhere: let it finish loading, then come back
-    // before counting again.
+    // before counting again. Its cards mount, and start their requests, after
+    // its header, so a count of none taken before they mount says nothing.
     if (new URL(page.url()).pathname !== path) {
+      await settle(page, page.url());
       await expect
         .poll(inFlight, { message: `requests on ${page.url()} finish`, timeout: 15_000 })
         .toBe(0);
@@ -239,12 +255,99 @@ test('the rail lists exactly the pages this sweep covers', async ({ page }) => {
   expect(ids.map((id) => id.replace(/^sidebar-nav-/, ''))).toEqual(RAIL_PAGES);
 });
 
-for (const railId of RAIL_PAGES) {
-  test(`every control on /${railId} works`, async ({ page }) => {
-    test.setTimeout(5 * 60_000);
-    const problems = guard(page);
-    await crawlPage(page, `/${railId}`);
-    expect(problems).toEqual([]);
+/**
+ * The work in flight for the running crawl: a packet capture on the daemon's
+ * interface (lo in the suite), which runs without hardware and reports its
+ * progress to every open job stream while it runs. It records only
+ * connection openings, so the whole crawl stays far under the capture's
+ * 64 MiB cap and the capture is still running when the last page is clicked.
+ */
+const CAPTURE = { filter: 'tcp[tcpflags] & tcp-syn != 0', durationSeconds: 900 };
+
+/** The job's state, and why it ended when it has. */
+async function jobState(request: APIRequestContext, id: string): Promise<string> {
+  const response = await request.get(`/api/v1/jobs/${id}`);
+  expect(response.ok(), `GET /api/v1/jobs/${id}`).toBe(true);
+  const job = (await response.json()) as { state: string; error?: string };
+  return job.error ? `${job.state}: ${job.error}` : job.state;
+}
+
+async function csrfToken(request: APIRequestContext): Promise<string> {
+  const response = await request.get('/api/v1/auth/csrf');
+  expect(response.ok(), 'GET /api/v1/auth/csrf').toBe(true);
+  return ((await response.json()) as { token: string }).token;
+}
+
+/**
+ * Start the capture and wait until it holds the interface. POST /jobs shares
+ * the daemon's 5-per-minute bucket with every rate-limited route, and specs
+ * the worker ran before may have spent it, so a 429 is waited out.
+ */
+async function startCapture(request: APIRequestContext): Promise<string> {
+  let id = '';
+  await expect(async () => {
+    const response = await request.post('/api/v1/jobs', {
+      headers: { 'X-CSRF-Token': await csrfToken(request) },
+      data: { kind: 'packet-capture', params: CAPTURE },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    ({ id } = (await response.json()) as { id: string });
+  }, 'start the packet capture').toPass({ intervals: [15_000], timeout: 90_000 });
+  await expect
+    .poll(() => jobState(request, id), { message: 'the packet capture runs' })
+    .toBe('running');
+  return id;
+}
+
+for (const state of ['idle', 'running'] as const) {
+  test.describe(`with the daemon ${state}`, () => {
+    let capture: { request: APIRequestContext; id: string } | undefined;
+
+    if (state === 'running') {
+      // One capture for the whole crawl, in one worker: a start per page would
+      // spend the rate-limit bucket four times over. A failed page still lets
+      // the rest run, in a new worker with a capture of its own.
+      test.describe.configure({ mode: 'default' });
+
+      // Its own session, so the capture is stopped even when a page under
+      // test signed the worker's session out, and its own client address, so
+      // the start neither waits on nor spends the rate-limit bucket of the
+      // worker's other specs.
+      test.beforeAll(async ({ playwright }, testInfo) => {
+        test.setTimeout(150_000);
+        const { baseURL, ignoreHTTPSErrors } = testInfo.project.use;
+        const request = await playwright.request.newContext({
+          baseURL,
+          ignoreHTTPSErrors,
+          extraHTTPHeaders: { 'X-Forwarded-For': `198.51.100.${100 + testInfo.parallelIndex}` },
+        });
+        await loginViaApi(request, TEST_CREDENTIALS);
+        capture = { request, id: await startCapture(request) };
+      });
+
+      test.afterAll(async () => {
+        if (!capture) return;
+        const { request, id } = capture;
+        const response = await request.delete(`/api/v1/jobs/${id}`, {
+          headers: { 'X-CSRF-Token': await csrfToken(request) },
+        });
+        expect(response.status(), `DELETE /api/v1/jobs/${id}`).toBe(202);
+        await request.dispose();
+      });
+    }
+
+    for (const railId of RAIL_PAGES) {
+      test(`every control on /${railId} works`, async ({ page }) => {
+        test.setTimeout(5 * 60_000);
+        const problems = guard(page);
+        await crawlPage(page, `/${railId}`);
+        expect(problems).toEqual([]);
+        // A capture that ended early would have made this the idle crawl.
+        if (capture) {
+          expect(await jobState(capture.request, capture.id), 'the work in flight').toBe('running');
+        }
+      });
+    }
   });
 }
 
@@ -259,4 +362,28 @@ test('the page help button opens help for that page and Escape closes it', async
   await expect(drawer).toBeHidden();
   await expect(page.getByTestId('page-header-help-button')).toBeFocused();
   expect(problems).toEqual([]);
+});
+
+/**
+ * The action a page exists for, where it has one, is on screen without
+ * scrolling (§29). Pages without a single primary action (a dashboard, a list
+ * of results) are not listed.
+ */
+const PRIMARY_ACTIONS: Record<string, string> = {
+  autotest: 'autotest-run',
+  path: 'discovery-scan-button',
+  performance: 'health-check-run',
+  security: 'discovery-scan-button',
+  'polling-targets': 'target-add',
+  lifecycle: 'lifecycle-import',
+  ipam: 'scope-add',
+};
+
+test('each page shows its primary action without scrolling', async ({ page }) => {
+  for (const [railId, testId] of Object.entries(PRIMARY_ACTIONS)) {
+    await page.goto(`/${railId}`);
+    await expect(page.getByTestId(testId), `${testId} on /${railId}`).toBeInViewport({
+      ratio: 1,
+    });
+  }
 });

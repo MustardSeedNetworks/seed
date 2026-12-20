@@ -183,6 +183,7 @@
     "noMatchingLogs": "No hay registros que coincidan con los filtros",
     "noLogs": "Aún no hay registros",
     "fullScreen": "Pantalla Completa",
+    "openFullScreen": "Abrir vista de pantalla completa",
     "viewLogs": "Ver Registros",
     "clearHint": "Borrar todos los registros del búfer",
     "exportCsvHint": "Exportar registros a un archivo CSV",

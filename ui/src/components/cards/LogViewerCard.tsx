@@ -133,7 +133,7 @@ export function LogViewerCard({ className = '' }: LogViewerCardProps): JSX.Eleme
                 radius.md,
                 'hover:bg-surface-border hover:text-text-primary transition-colors flex-center cursor-pointer',
               )}
-              aria-label={t('logs.fullScreen')}
+              aria-label={t('logs.openFullScreen')}
             >
               <Maximize2 className={iconTokens.size.sm} aria-hidden="true" />
             </button>
