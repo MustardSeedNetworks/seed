@@ -330,8 +330,9 @@ type resourceTargets struct {
 // phaseDetections are the anomalies the leg's fault phase must raise on the
 // faulted server: memory_percent and disk_percent on its RAM and disk rows,
 // cpu_percent on the device, and fcs_errors and high_utilization on its
-// interface. bad_mask has no anomaly rule; the route.withdrawn alert is its
-// check.
+// interface. bad_mask is checked by the route.withdrawn alert: its anomaly,
+// wired-bad-mask, is raised by discovery's problem detector, which this
+// polling leg does not run.
 func (t resourceTargets) phaseDetections() []expectedDetection {
 	storage := func(index uint32) string { return fmt.Sprintf("%s/storage/%d", t.Device, index) }
 	port := t.Device + "/" + t.Interface
@@ -640,9 +641,11 @@ type packFinding struct {
 	Value     int    `json:"value"`
 }
 
-// detection is the anomaly seed raises for the finding once two polls rate
-// the port's counters; false for a busy port under the utilization threshold,
-// or a fault the pack's polls cannot see (PoE loss, a service fault).
+// detection is the anomaly seed raises for the finding: for a counter fault
+// once two polls rate the port's counters, for half_duplex from the port's
+// dot3StatsDuplexStatus. False for a busy port under the utilization
+// threshold, or a fault the pack's polls cannot see (PoE loss, a service
+// fault).
 func (f packFinding) detection() (expectedDetection, bool) {
 	var def string
 	switch {
@@ -652,6 +655,8 @@ func (f packFinding) detection() (expectedDetection, bool) {
 		def = snmpanomaly.DefInterfaceErrors
 	case f.Type == "packet_discards":
 		def = snmpanomaly.DefPacketDiscards
+	case f.Type == "half_duplex":
+		def = snmpanomaly.DefHalfDuplex
 	case f.Type == "high_utilization" && float64(f.Value) >= snmpanomaly.UtilizationPercent:
 		def = snmpanomaly.DefHighUtilization
 	default:

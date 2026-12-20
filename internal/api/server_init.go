@@ -17,6 +17,7 @@ import (
 	dhcpanomaly "github.com/MustardSeedNetworks/seed/internal/dhcp/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/export"
+	"github.com/MustardSeedNetworks/seed/internal/diagnostics/gateway"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
@@ -289,8 +290,9 @@ func (s *Server) initDiscovery(cfg *config.Config) {
 }
 
 // initWiredAnomalies creates the problem detector and points it and the rogue
-// DHCP detector at the shared anomaly Coordinator: a duplicate IP address
-// opens one anomaly per address and rogue DHCP servers one per capture
+// DHCP detector at the shared anomaly Coordinator: a duplicate IP address or
+// a bad subnet mask opens one anomaly per address, an SNMPv3 device that
+// answers a community one per device, and rogue DHCP servers one per capture
 // interface, each resolved when the condition ends. The anomaly alert bridge
 // raises their alerts. Without the anomaly platform the detectors still run
 // and only the anomalies are missing.
@@ -299,15 +301,16 @@ func (s *Server) initWiredAnomalies() {
 	if s.deviceDisc != nil {
 		s.problemDet.SetConflictSource(s.deviceDisc.IPConflicts)
 	}
+	s.problemDet.SetGatewaySource(hostGateway)
 	if s.anomalyCoord == nil {
 		return
 	}
 	logger := logging.GetLogger()
-	duplicates, err := discoveryanomaly.New(s.anomalyCoord, logger)
+	wired, err := discoveryanomaly.New(s.anomalyCoord, logger)
 	if err != nil {
-		logger.Warn("duplicate IP anomaly producer init failed", "error", err)
+		logger.Warn("wired anomaly producer init failed", "error", err)
 	} else {
-		s.problemDet.AddListener(duplicates)
+		s.problemDet.AddListener(wired)
 	}
 	if s.rogueDet == nil {
 		return
@@ -592,4 +595,15 @@ func (s *Server) restoreBootstrapAdmin(ctx context.Context, cfg *config.Config, 
 		logging.GetLogger().InfoContext(ctx, "Admin restored from config into an empty users table",
 			"username", cfg.Auth.DefaultUsername)
 	}
+}
+
+// hostGateway is the seed host's IPv4 default gateway, or "" when it has
+// none or the routing table cannot be read: the bad-mask check then decides
+// a network's mask from its routers and neighbours alone.
+func hostGateway() string {
+	gw, err := gateway.DetectGateway()
+	if err != nil {
+		return ""
+	}
+	return gw
 }

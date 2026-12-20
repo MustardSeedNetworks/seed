@@ -10,6 +10,8 @@ package discovery
 // - Resource Thresholds: CPU, memory, disk usage alerts
 // - Interface Errors: CRC errors, collisions, input/output errors
 // - WiFi Issues: Rogue APs, channel interference, weak signals
+// - Addressing: an interface mask that disagrees with its network
+// - Security: an SNMPv3 device that also answers a community string
 
 import (
 	"time"
@@ -47,6 +49,7 @@ const (
 	ProblemCategoryWiFi            ProblemCategory = "wifi"
 	ProblemCategoryConnectivity    ProblemCategory = "connectivity"
 	ProblemCategorySecurity        ProblemCategory = "security"
+	ProblemCategoryAddressing      ProblemCategory = "addressing"
 )
 
 // Problem threshold defaults.

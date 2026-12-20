@@ -52,6 +52,9 @@ type ProblemDetector struct {
 	// conflicts reports the duplicate addresses discovery last found, keyed by
 	// IP; nil finds none.
 	conflicts func() map[string][]string
+	// gateway reports the seed host's IPv4 default gateway, which decides an
+	// interface mask on its network; nil or "" means none is known.
+	gateway func() string
 	// errorSamples holds each interface's last error-counter reading, keyed
 	// by errorSampleKey, so the next scan can rate against it.
 	errorSamples map[string]errorSample
@@ -108,6 +111,14 @@ func (d *ProblemDetector) SetConflictSource(source func() map[string][]string) {
 	d.conflicts = source
 }
 
+// SetGatewaySource sets where the seed host's IPv4 default gateway comes
+// from. It is injected so a scan never reads the host's routing table itself.
+func (d *ProblemDetector) SetGatewaySource(source func() string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.gateway = source
+}
+
 // AddListener adds a problem event listener.
 func (d *ProblemDetector) AddListener(l ProblemListener) {
 	d.mu.Lock()
@@ -123,7 +134,12 @@ func (d *ProblemDetector) Scan(ctx context.Context, devices []*DiscoveredDevice)
 
 	d.mu.RLock()
 	thresholds := d.thresholds
+	gatewaySource := d.gateway
 	d.mu.RUnlock()
+	var gateway string
+	if gatewaySource != nil {
+		gateway = gatewaySource()
+	}
 
 	result := &ProblemDetectionResult{
 		Problems:        []NetworkProblem{},
@@ -142,6 +158,8 @@ func (d *ProblemDetector) Scan(ctx context.Context, devices []*DiscoveredDevice)
 
 	// Aggregate all issues into Problems list
 	d.aggregateProblems(result)
+	result.Problems = append(result.Problems, detectBadMasks(devices, gateway, start)...)
+	result.Problems = append(result.Problems, detectCommunityExposure(devices, start)...)
 
 	result.ScanDurationMS = time.Since(start).Milliseconds()
 

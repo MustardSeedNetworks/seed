@@ -257,6 +257,18 @@ func (e *Engine) clearSubject(subject SubjectRef) []instanceKey {
 	return cleared
 }
 
+// clearInstance drops the one live instance k, returning it, or nothing when
+// it is not active.
+func (e *Engine) clearInstance(k instanceKey) []instanceKey {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, ok := e.active[k]; !ok {
+		return nil
+	}
+	delete(e.active, k)
+	return []instanceKey{k}
+}
+
 // project builds the Anomaly view of one tracked instance, merging catalog copy
 // with instance evidence/lifecycle and degrading capability-gated auto
 // follow-ups to prompts. The caller holds e.mu.
