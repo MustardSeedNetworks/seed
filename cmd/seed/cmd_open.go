@@ -57,7 +57,8 @@ Exit status:
 	})
 }
 
-// runOpen opens Seed's page. Outside a terminal (interactive false) printed
+// runOpen opens Seed's page; it is the interim copy of roots fleet.Launch
+// (support plan F-85), which replaces it once roots ships it. Outside a terminal (interactive false) printed
 // output would go unseen, so every outcome opens the browser: a service it
 // cannot find gets Seed's canonical port, where the browser itself shows the
 // page cannot be reached or the certificate is not trusted.
