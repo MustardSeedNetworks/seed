@@ -210,11 +210,8 @@ type Server struct {
 	renewLeaseFn     func(ctx context.Context, interfaceName string) error
 	vlanSeam         vlanSeam
 
-	// licenseDir is where activation state is persisted. Empty means the real
-	// user config directory, which is what production wants and what a test
-	// must never get: license.NewManager() resolves ~/.config/seed, so a test
-	// that starts a trial writes to the developer's machine and every later
-	// test in the run reads it back. Tests set this to t.TempDir().
+	// licenseDir is Deps.LicenseDir: empty means the real user config
+	// directory, which production wants and a test must never get.
 	licenseDir string
 
 	// --- Rate limiting ---
@@ -402,6 +399,11 @@ type Deps struct {
 	// Zero means ifapproval.Installed, the service's root-owned file; a daemon
 	// run with --interface-policy-file passes ifapproval.Own.
 	Interfaces ifapproval.Store
+	// LicenseDir is where license activation state is read and written. Zero
+	// means the user's real config directory (~/.config/seed, or the service's
+	// on Windows), which only the daemon wants: a test that leaves it zero reads
+	// the developer's own activation and can run as Pro.
+	LicenseDir string
 }
 
 // ErrMissingDependency is returned by NewServer when a required Deps field is
@@ -436,6 +438,7 @@ func NewServer(d Deps) (*Server, error) {
 		health:        system.NewCollector(),
 		engines:       engine.NewRegistry(nil),
 		interfaces:    d.Interfaces,
+		licenseDir:    d.LicenseDir,
 
 		passkeyCeremonies: passkey.NewStore(),
 	}
