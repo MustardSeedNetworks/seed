@@ -200,6 +200,9 @@
       "back": "Usar otra cuenta"
     }
   },
+  "shell": {
+    "apps": "Aplicaciones de Mustard Seed"
+  },
   "footer": {
     "runTestsHint": "Toca el botón de reproducción para ejecutar todas las pruebas.",
     "networkDiscoveryHint": "Usa la tarjeta de Descubrimiento de Red para buscar dispositivos en tu red.",

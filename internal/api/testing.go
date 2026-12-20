@@ -11,6 +11,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/totp"
 
 	"github.com/MustardSeedNetworks/roots/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/fleet"
 	"github.com/MustardSeedNetworks/roots/pkg/passkey"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
@@ -163,6 +164,9 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 	s.hashGuard = newHashGuard()
 	s.stepUps = stepup.New(nil, nil)
 	s.startedAt = time.Now()
+	if s.fleet, err = fleet.NewDirectory(fleet.Seed); err != nil {
+		panic(err)
+	}
 	s.restart = make(chan struct{}, 1)
 	// setupCodes stays nil: a test that exercises setup calls UseSetupCodes
 	// or IssueSetupToken, which point it at the test's own directory.

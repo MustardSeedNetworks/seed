@@ -517,6 +517,14 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/FlowIndicatorsResponse'
+  GET /api/v1/fleet/siblings:
+    responses:
+      "200":
+        description: Mustard Seed products running on the address the request arrived on.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FleetSiblingsResponse'
   GET /api/v1/flows/top-applications:
     responses:
       "200":

@@ -3388,6 +3388,16 @@ components:
                 - serialNumber
                 - version
             type: object
+        FleetSiblingsResponse:
+            additionalProperties: false
+            properties:
+                siblings:
+                    items:
+                        $ref: '#/components/schemas/Instance'
+                    type: array
+            required:
+                - siblings
+            type: object
         FlowApplicationsResponse:
             additionalProperties: false
             properties:
@@ -4729,6 +4739,23 @@ components:
                     items:
                         $ref: '#/components/schemas/OPCUATestResult'
                     type: array
+            type: object
+        Instance:
+            additionalProperties: false
+            properties:
+                displayName:
+                    type: string
+                port:
+                    type: integer
+                product:
+                    type: string
+                version:
+                    type: string
+            required:
+                - product
+                - displayName
+                - port
+                - version
             type: object
         IntThreshold:
             additionalProperties: false
@@ -15577,6 +15604,34 @@ paths:
                                 type: string
                     description: |
                         The live telemetry stream (Pro), open until the client disconnects. Frames are unnamed; each `data` is a JSON message `{type, payload}`. The first is `initial_state` (interface, whether it is wireless, and the current card data); then `card_update`, `linkState`, `traceHop`, `pathMonitor`, `deviceScanComplete` and `profileChanged` as they happen. A `: heartbeat` comment is sent every 30 s.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/fleet/siblings:
+        get:
+            operationId: getApiV1FleetSiblings
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FleetSiblingsResponse'
+                    description: Mustard Seed products running on the address the request arrived on.
                 "401":
                     content:
                         application/json:

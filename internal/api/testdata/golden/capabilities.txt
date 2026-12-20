@@ -1687,6 +1687,16 @@ body:
     "methods": [
       "GET"
     ],
+    "path": "/api/v1/fleet/siblings",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
     "path": "/api/v1/alerts",
     "rateLimited": false
   },

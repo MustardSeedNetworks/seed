@@ -3,7 +3,10 @@
 // owns the /__version contract.
 package version
 
-import "github.com/MustardSeedNetworks/roots/pkg/buildinfo"
+import (
+	"github.com/MustardSeedNetworks/roots/pkg/buildinfo"
+	"github.com/MustardSeedNetworks/roots/pkg/fleet"
+)
 
 // These variables are set via ldflags at build time.
 // Example: -ldflags "-X github.com/MustardSeedNetworks/seed/internal/version.Version=v1.0.0".
@@ -20,7 +23,7 @@ var (
 // they left empty filled from the Go toolchain.
 func Build() buildinfo.Info {
 	return buildinfo.Info{
-		Product:     "seed",
+		Product:     fleet.Seed,
 		Version:     Version,
 		Commit:      Commit,
 		BuildTime:   BuildTime,
