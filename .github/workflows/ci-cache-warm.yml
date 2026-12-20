@@ -26,7 +26,7 @@ jobs:
   warm:
     permissions:
       contents: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-cache-warm.yml@71dab7d5ffe7b0008ea5b944b7f54579bd146b1e # v1.19.11
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-cache-warm.yml@cdf41927adf1a004feb2065c545a476d8ec55277 # v1.20.0
     with:
       apt-packages: libpcap-dev
       # Benchmarks point GOCACHE at the workspace; warm that layout too.
