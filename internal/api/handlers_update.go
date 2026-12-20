@@ -32,6 +32,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/version"
@@ -438,8 +439,8 @@ func errUpdateCheckingOff() *apierr.Error {
 func updateFileError(err error, verb string) *apierr.Error {
 	return apierr.Wrap(err, apierr.Internal,
 		"Seed could not "+verb+" its update settings.",
-		"The service log names the file and the cause. Deleting a damaged update.json restores the default: "+
-			"checking and automatic install off.")
+		"The service log names the file and the cause. To replace a damaged or outdated update.json, run: "+
+			ifapproval.AdminCommand("update --mode check"))
 }
 
 // runLock is the daemon's hold on the update run lock. The job runner takes it

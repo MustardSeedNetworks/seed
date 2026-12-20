@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -170,6 +171,29 @@ func TestUpdateConfigure(t *testing.T) {
 			requireSaved(t, u.dir, tc.want)
 		})
 	}
+}
+
+// An update.json from before update modes does not load. Reading it names the
+// command that replaces it, and that command works on the file as it is.
+func TestUpdateReplacesSettingsFromBeforeModes(t *testing.T) {
+	t.Parallel()
+
+	u := newUpdateRun(t)
+	if err := u.ensureDir(); err != nil {
+		t.Fatal(err)
+	}
+	legacy := []byte(`{"check":true,"automatic":false,"source":"/srv/seed-releases"}`)
+	if err := os.WriteFile(filepath.Join(u.dir, update.SettingsName), legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := u.settings(); err == nil || !strings.Contains(err.Error(), "seed update --mode check") {
+		t.Fatalf("settings() = %v, want an error naming seed update --mode check", err)
+	}
+	if err := u.configure(updateRequest{mode: update.ModeCheck}); err != nil {
+		t.Fatalf("configure: %v", err)
+	}
+	requireSaved(t, u.dir, update.Settings{Mode: update.ModeCheck})
 }
 
 // countingMirror is a release mirror that counts every request it gets.

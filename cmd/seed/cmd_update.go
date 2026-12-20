@@ -23,6 +23,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
 
@@ -197,17 +198,31 @@ func (u *updateRun) settings() (update.Settings, error) {
 	if _, err := os.Stat(u.dir); errors.Is(err, fs.ErrNotExist) {
 		return update.DefaultSettings(), nil
 	}
-	return update.LoadSettings(u.dir)
+	settings, err := update.LoadSettings(u.dir)
+	if err != nil {
+		return update.Settings{}, fmt.Errorf("%w\nTo replace it, run: %s", err, replaceSettingsCommand)
+	}
+	return settings, nil
 }
+
+// replaceSettingsCommand writes a fresh update.json. It works on a file Seed
+// cannot read, such as one from before update modes, because configure does
+// not need the old file.
+var replaceSettingsCommand = ifapproval.AdminCommand("update --mode check")
 
 // configure saves the update mode and, when given, the source.
 func (u *updateRun) configure(req updateRequest) error {
 	if err := u.ensureDir(); err != nil {
 		return err
 	}
+	// A file that does not load (damaged, or written before update modes) is
+	// replaced rather than kept: this command is how an administrator repairs
+	// it. Its source is kept only when it loads.
 	settings, err := update.LoadSettings(u.dir)
 	if err != nil {
-		return err
+		u.log.Warn("replacing update settings that could not be read", "event", "update.settings_replaced",
+			"error", err)
+		settings = update.DefaultSettings()
 	}
 	previous := settings.Mode
 	settings.Mode = req.mode
