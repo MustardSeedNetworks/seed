@@ -141,6 +141,13 @@ if [[ -d "$HELPER_APP" ]]; then
     log_info "Removed $HELPER_APP"
 fi
 
+# The Applications entry the .pkg installs, which runs `seed open`.
+LAUNCHER_APP="/Applications/Seed.app"
+if [[ -d "$LAUNCHER_APP" ]]; then
+    rm -rf "$LAUNCHER_APP"
+    log_info "Removed $LAUNCHER_APP"
+fi
+
 # The Location Services entry survives removing the bundle; macOS keeps it
 # until the user clears it themselves, so say so rather than leave it puzzling.
 log_info "Note: 'Seed Wi-Fi Helper' may remain listed in System Settings >"
