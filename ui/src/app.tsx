@@ -20,7 +20,6 @@ import { useTranslation } from 'react-i18next';
 import { setSessionExpiredCallback } from './api';
 import { useAppOrchestration } from './app/useAppOrchestration';
 import { StepUpDialog } from './components/auth/StepUpDialog';
-import { ApiActionError } from './components/ui/ApiActionError';
 import { LicenseProvider, useLicense } from './contexts/LicenseContext';
 import { RoleProvider } from './contexts/RoleContext';
 import { useAuth } from './hooks/useAuth';
@@ -29,8 +28,8 @@ import { useSetupState } from './hooks/useSetupState';
 // Each gate outcome is its own chunk: a signed-in session never downloads the
 // setup wizard or the login form, and the login screen never waits for the
 // dashboard shell.
-const SetupWizard = lazy(() =>
-  import('./components/setup/SetupWizard').then((m) => ({ default: m.SetupWizard })),
+const SetupPage = lazy(() =>
+  import('./components/setup/SetupPage').then((m) => ({ default: m.SetupPage })),
 );
 const LoginForm = lazy(() => import('./app/LoginForm').then((m) => ({ default: m.LoginForm })));
 const AppShell = lazy(() => import('./app/AppShell').then((m) => ({ default: m.AppShell })));
@@ -45,7 +44,7 @@ function AppBody({ auth, setup }: AppBodyProps): JSX.Element {
   const { t } = useTranslation('common');
   const { isAuthenticated, login, completeSecondFactor, logout, logoutFailed, isLoading, error } =
     auth;
-  const { needsSetup, setupStatus, setupUnavailable, completeSetup } = setup;
+  const { needsSetup, completeSetup } = setup;
 
   // All authenticated runtime wiring. Called unconditionally (before any gating
   // return) so hook order is stable and effect timing matches the pre-refactor
@@ -65,25 +64,11 @@ function AppBody({ auth, setup }: AppBodyProps): JSX.Element {
 
   // Show setup wizard if needed (before auth check)
   let content: JSX.Element;
-  if (setupUnavailable) {
-    // Setup is pending but the daemon could not write the setup code; its
-    // answer says what to do on the host. A sign-in form would ask for an
-    // account that does not exist yet.
-    content = (
-      <div className="min-h-screen flex-center px-4">
-        <div className="w-full max-w-md">
-          <ApiActionError error={setupUnavailable} data-testid="setup-unavailable" />
-        </div>
-      </div>
-    );
-  } else if (needsSetup === true) {
-    content = (
-      <SetupWizard
-        onComplete={completeSetup}
-        onLogin={login}
-        {...(setupStatus ? { status: setupStatus } : {})}
-      />
-    );
+  if (needsSetup === true) {
+    // Before the sign-in gate: the setup page also explains a setup that
+    // cannot be offered yet, rather than a sign-in form for an account that
+    // does not exist.
+    content = <SetupPage onLogin={login} onDone={completeSetup} />;
   } else if (needsSetup === null) {
     // Show loading while checking setup status
     content = loadingScreen;
