@@ -433,12 +433,83 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Hand the Windows amd64 archive to windows-msi
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-msi-inputs
+          path: dist/seed-*-windows-amd64.zip
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Upload dry-run artifact bundle for inspection
         if: ${{ github.event_name != 'push' || inputs.dry_run }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: goreleaser-dryrun-${{ github.run_id }}
           path: dist/
+          retention-days: 14
+
+  # =========================================================================
+  # Windows MSI (FR-F3) — built from goreleaser's windows amd64 archive with
+  # the fleet WiX source, so the installer carries the same seed.exe the zip
+  # does. x64 only: the fleet source builds an x64 package, so arm64 Windows
+  # ships the zip alone. Unsigned until a code-signing certificate exists
+  # (the action says so in the job summary). macos-pkg publishes it with the
+  # .pkg, so checksums.txt keeps a single writer.
+  # =========================================================================
+  windows-msi:
+    name: Windows MSI
+    needs: [goreleaser]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Download the Windows amd64 archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-msi-inputs
+          path: ${{ runner.temp }}/windows-msi-inputs/
+
+      - name: Unpack seed.exe
+        id: unpack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archives = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP "windows-msi-inputs") -Filter "seed-*-windows-amd64.zip")
+          if ($archives.Count -ne 1) { throw "expected one Windows amd64 archive, found $($archives.Count)" }
+          $version = $archives[0].BaseName -replace '^seed-', '' -replace '-windows-amd64$', ''
+          $dir = Join-Path $env:RUNNER_TEMP "windows"
+          Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $dir
+          "exe=$(Join-Path $dir 'seed.exe')" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "msi=seed-$version-windows-amd64.msi" >> $env:GITHUB_OUTPUT
+
+      - name: Build the MSI
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@cdf41927adf1a004feb2065c545a476d8ec55277 # v1.20.0
+        with:
+          product-name: Seed
+          version: ${{ steps.unpack.outputs.version }}
+          upgrade-code: 30FD0766-C044-453A-8E22-0E96F336FEDE
+          binary: ${{ steps.unpack.outputs.exe }}
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          service-display-name: Seed Network Diagnostic Service
+          service-description: Network diagnostics and monitoring service by Mustard Seed Networks
+          port: '8443'
+          npcap: 'true'
+          update-task-name: Seed Update
+          update-task-args: update --scheduled
+          output: ${{ runner.temp }}/${{ steps.unpack.outputs.msi }}
+
+      - name: Upload the MSI
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-msi
+          path: ${{ runner.temp }}/${{ steps.unpack.outputs.msi }}
+          if-no-files-found: error
           retention-days: 14
 
   # =========================================================================
@@ -452,15 +523,16 @@ jobs:
   # =========================================================================
   macos-pkg:
     name: macOS .pkg
-    needs: [goreleaser]
+    needs: [goreleaser, windows-msi]
     runs-on: macos-latest
     timeout-minutes: 20
     permissions:
       contents: write
       id-token: write # cosign keyless OIDC
     outputs:
-      # base64 of goreleaser's provenance subjects plus the .pkg, the
-      # subject-checksums input of the provenance job. Set only on a release.
+      # base64 of goreleaser's provenance subjects plus the .pkg and the .msi,
+      # the subject-checksums input of the provenance job. Set only on a
+      # release.
       hashes: ${{ steps.hashes.outputs.hashes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -472,6 +544,12 @@ jobs:
         with:
           name: macos-pkg-inputs
           path: ${{ runner.temp }}/macos-pkg-inputs/
+
+      - name: Download the Windows MSI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-msi
+          path: ${{ runner.temp }}/windows-msi/
 
       - name: Resolve the signing mode
         shell: bash
@@ -661,17 +739,34 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          # The .msi rides along: this is the one job that appends to
+          # checksums.txt, so the two installers cannot overwrite each other.
+          msis=("${RUNNER_TEMP}"/windows-msi/seed-*-windows-amd64.msi)
+          if [ "${#msis[@]}" -ne 1 ]; then
+            echo "::error::expected one MSI from windows-msi, found ${#msis[@]}"
+            exit 1
+          fi
+          MSI="$(basename "${msis[0]}")"
+          if [ "${MSI}" != "${PKG/darwin-arm64.pkg/windows-amd64.msi}" ]; then
+            echo "::error::${MSI} is not the same release as ${PKG}"
+            exit 1
+          fi
+          cp "${msis[0]}" "dist/${MSI}"
+          echo "MSI=${MSI}" >> "$GITHUB_ENV"
           cd dist
           cp "${RUNNER_TEMP}/macos-pkg-inputs/checksums.txt" checksums.txt
-          SYFT_FILE_METADATA_CATALOGER_ENABLED=true \
-            syft "${PKG}" --output "spdx-json=${PKG}.sbom.json"
-          cosign sign-blob --yes --bundle "${PKG}.cosign.bundle" "${PKG}"
-          cosign sign-blob --yes --bundle "${PKG}.sbom.json.cosign.bundle" "${PKG}.sbom.json"
-          shasum -a 256 "${PKG}" "${PKG}.sbom.json" >> checksums.txt
+          for installer in "${PKG}" "${MSI}"; do
+            SYFT_FILE_METADATA_CATALOGER_ENABLED=true \
+              syft "${installer}" --output "spdx-json=${installer}.sbom.json"
+            cosign sign-blob --yes --bundle "${installer}.cosign.bundle" "${installer}"
+            cosign sign-blob --yes --bundle "${installer}.sbom.json.cosign.bundle" "${installer}.sbom.json"
+            shasum -a 256 "${installer}" "${installer}.sbom.json" >> checksums.txt
+          done
           cosign sign-blob --yes --bundle checksums.txt.cosign.bundle checksums.txt
           gh release upload "${REF_NAME}" --clobber --repo "${GITHUB_REPOSITORY}" \
             checksums.txt checksums.txt.cosign.bundle \
-            "${PKG}" "${PKG}.sbom.json" "${PKG}.cosign.bundle" "${PKG}.sbom.json.cosign.bundle"
+            "${PKG}" "${PKG}.sbom.json" "${PKG}.cosign.bundle" "${PKG}.sbom.json.cosign.bundle" \
+            "${MSI}" "${MSI}.sbom.json" "${MSI}.cosign.bundle" "${MSI}.sbom.json.cosign.bundle"
 
       - name: Add the .pkg to the provenance subjects
         if: ${{ github.event_name == 'push' && !inputs.dry_run }}
@@ -681,10 +776,10 @@ jobs:
           GORELEASER_HASHES: ${{ needs.goreleaser.outputs.hashes }}
         run: |
           # "<sha256>  <filename>" lines, the subject-checksums format:
-          # goreleaser's validated primary assets, then the .pkg.
+          # goreleaser's validated primary assets, then the .pkg and the .msi.
           set -euo pipefail
           printf '%s' "${GORELEASER_HASHES}" | base64 --decode > subjects.txt
-          (cd dist && shasum -a 256 "${PKG}") >> subjects.txt
+          (cd dist && shasum -a 256 "${PKG}" "${MSI}") >> subjects.txt
           echo "hashes=$(base64 < subjects.txt | tr -d '\n')" >> "$GITHUB_OUTPUT"
 
   # =========================================================================
@@ -720,7 +815,7 @@ jobs:
           HASHES: ${{ needs.macos-pkg.outputs.hashes }}
         run: |
           set -euo pipefail
-          # goreleaser's primary assets plus the macOS .pkg.
+          # goreleaser's primary assets plus the macOS .pkg and Windows .msi.
           printf '%s' "${HASHES}" | base64 -d > subjects.txt
           echo "Subjects:"
           cat subjects.txt

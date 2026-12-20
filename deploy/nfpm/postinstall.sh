@@ -24,36 +24,14 @@ fi
 
 PORT=8443
 
-open_firewall() {
-    opened=""
+# The active firewall, if any, for the note that the port is not open.
+active_firewall() {
     if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-        if ufw allow ${PORT}/tcp comment 'Seed WebUI HTTPS' >/dev/null 2>&1; then
-            opened="ufw"
-        fi
-    fi
-    if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
-        firewall-cmd --permanent --add-port=${PORT}/tcp >/dev/null 2>&1 || true
-        firewall-cmd --reload >/dev/null 2>&1 || true
-        opened="${opened:+$opened, }firewalld"
-    fi
-    if [ -n "$opened" ]; then
-        echo "Opened TCP ${PORT} on: $opened (SEED_OPEN_FIREWALL set)"
-    fi
-}
-
-firewall_hint() {
-    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-        echo "  sudo ufw allow ${PORT}/tcp"
+        echo "ufw"
     elif command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
-        echo "  sudo firewall-cmd --permanent --add-port=${PORT}/tcp && sudo firewall-cmd --reload"
+        echo "firewalld"
     fi
 }
-
-# Network exposure is the operator's choice. We do NOT open the firewall by
-# default; set SEED_OPEN_FIREWALL=1 to opt in (e.g. automated provisioning).
-case "${SEED_OPEN_FIREWALL:-0}" in
-    1 | true | yes | TRUE | YES) open_firewall ;;
-esac
 
 # RPM passes a count of installed versions and starts seed from posttrans.sh
 # instead: %post runs before the old package's %preun, and the %preun of every
@@ -71,7 +49,7 @@ esac
 if [ "$automatic_updates" = true ] && [ ! -L /var/lib/seed/data ] &&
     [ ! -L /var/lib/seed/data/update.json ] && [ ! -e /var/lib/seed/data/update.json ]; then
     "$BINARY" update --check on --automatic on --workdir /var/lib/seed || \
-        echo "warning: could not turn on automatic updates; run: sudo seed update --check on --automatic on"
+        echo "warning: could not turn on automatic updates; turn them on in the web UI under Settings."
 fi
 
 if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
@@ -85,10 +63,13 @@ if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     systemctl enable --now seed-interface-approve.socket >/dev/null 2>&1 || true
     systemctl enable seed.service >/dev/null 2>&1 || true
     if systemctl is-active --quiet seed.service 2>/dev/null; then
-        systemctl restart seed.service || true
-    else
-        systemctl start seed.service || true
+        systemctl stop seed.service || true
     fi
+    # The service creates its setup-code directory afresh, under its own
+    # account, when it starts: this repairs one an earlier manual run left
+    # with the wrong owner.
+    "$BINARY" setup reset >/dev/null || true
+    systemctl start seed.service || true
 fi
 
 cat <<'EOF'
@@ -97,37 +78,48 @@ cat <<'EOF'
   Seed installed successfully
 ==========================================
 
-Web interface: https://localhost:8443
+EOF
 
-Commands:
-  View logs:  journalctl -u seed -f
-  Restart:    sudo systemctl restart seed
-  Status:     sudo systemctl status seed
-  Stop:       sudo systemctl stop seed
+# RPM prints the first-run link from posttrans.sh, once it has started seed.
+# The link carries the one-time setup code, which only root and the seed
+# account can read, so the operator never has to. Once the admin exists there
+# is nothing to set up: point at the sign-in page instead.
+if [ "$start_service" = yes ]; then
+    status=0
+    link=$("$BINARY" setup link --wait 30s 2>/dev/null) || status=$?
+    case "$status" in
+        0)
+            echo "Finish setup in your browser (the link works once, for 15 minutes):"
+            echo "  $link"
+            echo "From another computer, use this host's name or address in place of localhost."
+            ;;
+        3) echo "Sign in at https://localhost:8443" ;;
+        *)
+            echo "Web interface: https://localhost:8443"
+            echo "The setup page explains how to finish setup once the seed service is running."
+            ;;
+    esac
+fi
+
+cat <<'EOF'
 
 Browser warns the connection is not private? In the web UI use
 "Trust Seed's certificate" under the sign-in form (or Settings > General >
 Trust this certificate) on the computer you browse from, and install the
 download there.
 
-Seed does not check for updates unless you turn it on, in Settings or with:
-  sudo seed update --check on --automatic on
+Logs: journalctl -u seed -f
+
+Seed does not check for updates unless you turn it on in the web UI under
+Settings.
 
 EOF
 
-# When we did not open the firewall, tell the operator how (only if one is active).
-case "${SEED_OPEN_FIREWALL:-0}" in
-    1 | true | yes | TRUE | YES) : ;;
-    *)
-        hint=$(firewall_hint)
-        if [ -n "$hint" ]; then
-            echo "An active firewall was detected; TCP ${PORT} is NOT open to the network."
-            echo "To allow remote access to the web interface, run:"
-            echo "$hint"
-            echo "(or re-install with SEED_OPEN_FIREWALL=1 to open it automatically)"
-            echo ""
-        fi
-        ;;
-esac
+firewall=$(active_firewall)
+if [ -n "$firewall" ]; then
+    echo "$firewall is active and TCP ${PORT} is NOT open to the network. To reach the"
+    echo "web interface from another computer, allow TCP ${PORT} in $firewall."
+    echo ""
+fi
 
 exit 0

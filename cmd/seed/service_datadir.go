@@ -44,7 +44,7 @@ func canonicalServicePaths(sp *paths.Paths, opts securedir.Options) (*paths.Path
 
 // prepareServiceDirs makes the service's directory tree private and returns the
 // canonical layout to use from here on. It runs at service start as SYSTEM,
-// which may take over a directory install.ps1 created (the descriptor Ensure
+// which may take over a directory the MSI created (the descriptor Ensure
 // writes is the installer's: SYSTEM and Administrators, protected) or create
 // the tree itself. An SCM-started service has C:\Windows\System32 as its
 // working directory, so nothing the service writes may rely on one.

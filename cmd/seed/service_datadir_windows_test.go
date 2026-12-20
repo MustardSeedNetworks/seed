@@ -34,7 +34,7 @@ func TestVerifyDataDirOnWindows(t *testing.T) {
 		sddl    string
 		wantErr bool
 	}{
-		{"install.ps1 descriptor", installerACL, false},
+		{"the MSI descriptor", installerACL, false},
 		{"users can write", usersWrite, true},
 	}
 	for _, tt := range tests {

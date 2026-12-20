@@ -8,4 +8,4 @@ Description: Check for and install new Seed releases automatically?
  scan is running, and a failed update rolls back.
  .
  Leave this off on a network without internet access. You can change it
- later in Settings or with "sudo seed update --check on|off --automatic on|off".
+ later in the web UI under Settings.

@@ -31,6 +31,10 @@ func TestHandleBuildVersionGET(t *testing.T) {
 			t.Errorf("response missing or empty field %q (got %#v)", key, body)
 		}
 	}
+	// A launcher probing a port tells the products apart by this field.
+	if body["product"] != "seed" {
+		t.Errorf("product = %q, want seed", body["product"])
+	}
 
 	if body["product"] != "seed" {
 		t.Errorf("product = %q, want seed", body["product"])

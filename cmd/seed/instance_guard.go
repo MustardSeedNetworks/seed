@@ -86,7 +86,7 @@ type untrustedDataDirError struct {
 
 func (e *untrustedDataDirError) Error() string {
 	return fmt.Sprintf("refusing to use the Seed service data: %v. "+
-		"Reinstall with install.ps1, which creates it with the right permissions", e.err)
+		"Reinstall with the MSI, which creates it with the right permissions", e.err)
 }
 
 func (e *untrustedDataDirError) Unwrap() error { return e.err }

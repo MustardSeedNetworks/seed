@@ -280,6 +280,27 @@ assert_config_rejected \
   .github/release-artifacts.txt \
   $'seed-{version}-darwin-arm64.pkg\n' \
   ''
+assert_config_rejected \
+  "release-artifacts-drops-msi" RELEASE_ARTIFACTS_PATH \
+  .github/release-artifacts.txt \
+  $'seed-{version}-windows-amd64.msi\n' \
+  ''
+assert_rejected \
+  "msi-job-removed-from-build" \
+  "uses: MustardSeedNetworks/.github/.github/actions/windows-msi@" \
+  "uses: MustardSeedNetworks/.github/.github/actions/windows-msi-removed@"
+assert_rejected \
+  "msi-not-published" \
+  '"${MSI}" "${MSI}.sbom.json" "${MSI}.cosign.bundle" "${MSI}.sbom.json.cosign.bundle"' \
+  ''
+assert_rejected \
+  "msi-not-attested" \
+  '(cd dist && shasum -a 256 "${PKG}" "${MSI}") >> subjects.txt' \
+  '(cd dist && shasum -a 256 "${PKG}") >> subjects.txt'
+assert_rejected \
+  "pkg-publishes-before-msi-is-built" \
+  "needs: [goreleaser, windows-msi]" \
+  "needs: [goreleaser]"
 assert_rejected \
   "snapshot-no-longer-complements-publish" \
   $'      - name: Run goreleaser (snapshot/dry-run)\n        if: ${{ github.event_name != \'push\' || inputs.dry_run }}' \
@@ -316,10 +337,10 @@ assert_config_rejected \
   '  use_existing_draft: true' \
   '  use_existing_draft: false'
 assert_config_rejected \
-  "windows-zip-ships-build-script" GORELEASER_CONFIG_PATH \
+  "windows-zip-ships-install-script" GORELEASER_CONFIG_PATH \
   .goreleaser.yml \
-  'src: deploy/windows/install.ps1' \
-  'src: deploy/windows/build.ps1'
+  $'      - src: internal/api/ui\n        dst: ui\n\n# Linux' \
+  $'      - src: internal/api/ui\n        dst: ui\n      - src: deploy/windows/install.ps1\n        dst: install.ps1\n\n# Linux'
 assert_config_rejected \
   "goreleaser-publishes" GORELEASER_CONFIG_PATH \
   .goreleaser.yml \

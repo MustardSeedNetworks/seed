@@ -52,6 +52,10 @@ log "Installed launchd plist from package"
 chmod 644 "$PLIST_DEST"
 chown root:wheel "$PLIST_DEST"
 
+# Clear the setup-code directory so the service creates it afresh, owned and
+# locked down as it requires, even after an earlier manual run left it wrong.
+"$INSTALL_DIR/$BINARY_NAME" setup reset || true
+
 # Load and start service
 log "Loading launchd service..."
 if ! launchctl bootstrap system "$PLIST_DEST"; then

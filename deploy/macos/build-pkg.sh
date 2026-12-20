@@ -204,6 +204,18 @@ pkgbuild \
     --scripts "$BUILD_DIR/autoupdate-scripts" \
     "$BUILD_DIR/seed-autoupdate.pkg"
 
+# The last choice, hidden and always installed, opens the first-run page in
+# the console user's browser once the service and the trust choice are done.
+mkdir -p "$BUILD_DIR/open-scripts"
+cp "$SCRIPT_DIR/open-scripts/postinstall" "$BUILD_DIR/open-scripts/"
+chmod 755 "$BUILD_DIR/open-scripts/postinstall"
+pkgbuild \
+    --nopayload \
+    --identifier "$PKG_ID.open-setup.pkg" \
+    --version "$VERSION" \
+    --scripts "$BUILD_DIR/open-scripts" \
+    "$BUILD_DIR/seed-open-setup.pkg"
+
 # Create distribution.xml with version substituted
 sed "s/__VERSION__/$VERSION/g" "$SCRIPT_DIR/distribution.xml" > "$BUILD_DIR/distribution.xml"
 

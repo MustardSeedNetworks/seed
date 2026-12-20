@@ -68,6 +68,7 @@ password. Run it while seed serve is stopped.`,
 	addWorkDirFlag(setupCmd)
 	setupCmd.MarkFlagsMutuallyExclusive("generate-password", "password-stdin")
 	setupCmd.MarkFlagsOneRequired("generate-password", "password-stdin")
+	addSetupInstallerCommands(setupCmd)
 	state.rootCmd.AddCommand(setupCmd)
 }
 

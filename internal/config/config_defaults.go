@@ -14,7 +14,7 @@ const DefaultAdminUsername = "admin"
 func DefaultConfig() *Config {
 	return &Config{
 		Version: ConfigVersion,
-		Server:  ServerConfig{Port: defaultHTTPSPort},
+		Server:  ServerConfig{Port: DefaultHTTPSPort},
 		Interface: InterfaceConfig{
 			Default:          "",
 			Fallbacks:        []string{},

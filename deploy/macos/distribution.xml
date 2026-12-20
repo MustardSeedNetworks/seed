@@ -24,13 +24,17 @@
 
     <pkg-ref id="com.seed.autoupdate.pkg"/>
 
+    <pkg-ref id="com.seed.open-setup.pkg"/>
+
     <!-- The trust choice is listed after Seed so it installs after the
-         service has started and written its certificate. -->
+         service has started and written its certificate. open-setup is last
+         so the first-run page opens with the certificate already trusted. -->
     <choices-outline>
         <line choice="default">
             <line choice="com.seed.pkg"/>
             <line choice="com.seed.trust"/>
             <line choice="com.seed.autoupdate"/>
+            <line choice="com.seed.open-setup"/>
         </line>
     </choices-outline>
 
@@ -63,8 +67,15 @@
         <pkg-ref id="com.seed.autoupdate.pkg"/>
     </choice>
 
+    <!-- Hidden and always installed: opens the first-run page in the console
+         user's browser. Skipped by a command-line install. -->
+    <choice id="com.seed.open-setup" visible="false" start_selected="true" start_enabled="false">
+        <pkg-ref id="com.seed.open-setup.pkg"/>
+    </choice>
+
     <pkg-ref id="com.seed.pkg" version="__VERSION__" onConclusion="none">seed-component.pkg</pkg-ref>
     <pkg-ref id="com.seed.trust.pkg" version="__VERSION__" onConclusion="none">seed-trust.pkg</pkg-ref>
     <pkg-ref id="com.seed.autoupdate.pkg" version="__VERSION__" onConclusion="none">seed-autoupdate.pkg</pkg-ref>
+    <pkg-ref id="com.seed.open-setup.pkg" version="__VERSION__" onConclusion="none">seed-open-setup.pkg</pkg-ref>
 
 </installer-gui-script>

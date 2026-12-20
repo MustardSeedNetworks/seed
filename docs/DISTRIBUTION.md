@@ -160,9 +160,9 @@ The installer asks once, defaulting to off:
 | Package | How to turn updates on at install |
 | --- | --- |
 | `.deb` | A debconf question; noninteractive installs take "no". Preseed with `echo "seed seed/automatic-updates boolean true" \| sudo debconf-set-selections`. |
-| `.rpm` | No question; postinstall prints the command above. |
+| `.rpm` | No question; turn updates on in Settings. |
 | macOS `.pkg` | The unselected "Install updates automatically" choice under **Customize**. |
-| Windows | `.\install.ps1 -AutomaticUpdates`. |
+| Windows `.msi` | No choice; turn updates on in Settings. The MSI registers the `Seed Update` task either way. |
 
 Every one of them sets the choice only when none is saved yet, so a reinstall
 or upgrade keeps what was set in Settings.
@@ -186,10 +186,9 @@ Limits:
 - Configuration and the keyring in `/etc/seed` (or `%ProgramData%\Seed`
   outside `data`), and a `database.path` outside the default data directory,
   are not part of the state copy that rollback restores.
-- Windows replaces only `seed.exe`. Changes a newer `install.ps1` would make
-  (the scheduled task, the firewall rule, the data-directory ACL) need that
-  script to be run again by hand (#4174). Uninstalling leaves the task; remove
-  it with `Unregister-ScheduledTask -TaskName "Seed Update"`.
+- Windows replaces only `seed.exe`. Changes a newer `.msi` would make (the
+  scheduled task, the firewall rule, the data-directory ACL) need that MSI to
+  be run by hand (#4174). Uninstalling the MSI removes the task.
 - macOS loads `com.seed.update` once. A later package that changes it takes
   effect after a reboot.
 - An install from the tarball or `seed install` has no update job, and

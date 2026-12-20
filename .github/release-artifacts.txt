@@ -3,14 +3,16 @@
 # scripts/check-release-artifacts.py). {version} is the tag without its "v".
 # Each line's .sbom.json and .cosign.bundle files, checksums.txt and the
 # provenance are required without being listed. Change this file in the same
-# PR that changes what .goreleaser.yml publishes. The .pkg is not a goreleaser
-# artifact: release.yml's macos-pkg job builds and attaches it.
+# PR that changes what .goreleaser.yml publishes. The .pkg and the .msi are not
+# goreleaser artifacts: release.yml's macos-pkg and windows-msi jobs build them,
+# and macos-pkg attaches both.
 
 seed-{version}-darwin-arm64.tar.gz
 seed-{version}-darwin-arm64.pkg
 seed-{version}-linux-amd64.tar.gz
 seed-{version}-linux-arm64.tar.gz
 seed-{version}-windows-amd64.zip
+seed-{version}-windows-amd64.msi
 seed-{version}-windows-arm64.zip
 seed_{version}_amd64.deb
 seed_{version}_arm64.deb
