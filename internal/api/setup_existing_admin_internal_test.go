@@ -32,6 +32,7 @@ func TestSetupOverExistingAdminClearsFactors(t *testing.T) {
 	s.config = cfg
 	s.configPath = filepath.Join(t.TempDir(), "config.json")
 	s.passkeyCeremonies = passkey.NewStore()
+	s.updates = &updater{dir: t.TempDir()}
 
 	admin, err := db.GetUser(ctx, "admin")
 	if err != nil {
@@ -66,6 +67,7 @@ func TestSetupOverExistingAdminClearsFactors(t *testing.T) {
 		Username: "admin",
 		Password: "quokka lantern orbit marmalade thistle",
 		Code:     strings.TrimSpace(string(code)),
+		Updates:  setupcode.UpdatesOn,
 	})
 	w := httptest.NewRecorder()
 	s.handleSetupComplete(w, httptest.NewRequest(http.MethodPost, "/api/v1/setup/complete", bytes.NewReader(body)))

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"io"
 	"log/slog"
 	"net/http"
@@ -38,23 +39,20 @@ func TestParseUpdateFlags(t *testing.T) {
 		name          string
 		args          []string
 		wantErr       string
-		wantCheck     *bool
-		wantAutomatic *bool
+		wantMode      update.Mode
 		wantScheduled bool
 	}{
 		{name: "install now", args: nil},
-		{name: "check on", args: []string{"--check", "on"}, wantCheck: new(true)},
-		{
-			name:          "both off",
-			args:          []string{"--check", "off", "--automatic", "off"},
-			wantCheck:     new(false),
-			wantAutomatic: new(false),
-		},
+		{name: "mode off", args: []string{"--mode", "off"}, wantMode: update.ModeOff},
+		{name: "mode check", args: []string{"--mode", "check"}, wantMode: update.ModeCheck},
+		{name: "mode automatic", args: []string{"--mode", "automatic"}, wantMode: update.ModeAutomatic},
 		{name: "scheduled", args: []string{"--scheduled"}, wantScheduled: true},
-		{name: "not on or off", args: []string{"--check", "yes"}, wantErr: `--check takes "on" or "off"`},
+		{name: "unknown mode", args: []string{"--mode", "bogus"}, wantErr: `--mode: update mode must be`},
+		{name: "empty mode", args: []string{"--mode", ""}, wantErr: `--mode: update mode must be`},
+		{name: "old on/off value", args: []string{"--mode", "on"}, wantErr: `--mode: update mode must be`},
 		{
-			name:    "scheduled with an opt-in",
-			args:    []string{"--scheduled", "--automatic", "on"},
+			name:    "scheduled with a mode",
+			args:    []string{"--scheduled", "--mode", "check"},
 			wantErr: "--scheduled takes no other update flag",
 		},
 		{
@@ -79,19 +77,11 @@ func TestParseUpdateFlags(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parseUpdateFlags: %v", err)
 			}
-			if !sameFlag(req.check, tc.wantCheck) || !sameFlag(req.automatic, tc.wantAutomatic) ||
-				req.scheduled != tc.wantScheduled {
+			if req.mode != tc.wantMode || req.scheduled != tc.wantScheduled || req.configures() != (tc.wantMode != "") {
 				t.Fatalf("parsed %+v", req)
 			}
 		})
 	}
-}
-
-func sameFlag(got, want *bool) bool {
-	if got == nil || want == nil {
-		return got == want
-	}
-	return *got == *want
 }
 
 func newUpdateRun(t *testing.T) *updateRun {
@@ -105,8 +95,8 @@ func newUpdateRun(t *testing.T) *updateRun {
 }
 
 // savedUpdateRun is an updateRun whose data directory holds settings and, when
-// request is set, an install request.
-func savedUpdateRun(t *testing.T, settings update.Settings, request bool) *updateRun {
+// action is set, a request for it.
+func savedUpdateRun(t *testing.T, settings update.Settings, action update.Action) *updateRun {
 	t.Helper()
 	u := newUpdateRun(t)
 	if err := u.ensureDir(); err != nil {
@@ -115,8 +105,11 @@ func savedUpdateRun(t *testing.T, settings update.Settings, request bool) *updat
 	if err := update.SaveSettings(u.dir, settings); err != nil {
 		t.Fatal(err)
 	}
-	if request {
-		if err := update.SaveRequest(u.dir, update.Request{RequestedAt: time.Now(), By: "admin"}); err != nil {
+	if action != "" {
+		if err := update.SaveRequest(
+			u.dir,
+			update.Request{Action: action, RequestedAt: time.Now(), By: "admin"},
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -135,59 +128,46 @@ func TestUpdateConfigure(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name    string
-		start   update.Settings
-		req     updateRequest
-		want    update.Settings
-		wantErr string
+		name  string
+		start update.Settings
+		req   updateRequest
+		want  update.Settings
 	}{
 		{
-			name: "both on",
-			req:  updateRequest{check: new(true), automatic: new(true)},
-			want: update.Settings{Check: true, Automatic: true},
+			name: "automatic",
+			req:  updateRequest{mode: update.ModeAutomatic},
+			want: update.Settings{Mode: update.ModeAutomatic},
 		},
 		{
-			name: "check keeps the saved source",
-			start: update.Settings{
-				Check: false, Source: "/srv/seed-releases",
-			},
-			req:  updateRequest{check: new(true)},
-			want: update.Settings{Check: true, Source: "/srv/seed-releases"},
+			name:  "check keeps the saved source",
+			start: update.Settings{Mode: update.ModeOff, Source: "/srv/seed-releases"},
+			req:   updateRequest{mode: update.ModeCheck},
+			want:  update.Settings{Mode: update.ModeCheck, Source: "/srv/seed-releases"},
 		},
 		{
-			name:    "automatic without checking",
-			req:     updateRequest{automatic: new(true)},
-			wantErr: "needs checking on",
+			name:  "off from automatic",
+			start: update.Settings{Mode: update.ModeAutomatic},
+			req:   updateRequest{mode: update.ModeOff},
+			want:  update.Settings{Mode: update.ModeOff},
 		},
 		{
-			name:    "checking off under automatic",
-			start:   update.Settings{Check: true, Automatic: true},
-			req:     updateRequest{check: new(false)},
-			wantErr: "needs checking on",
-		},
-		{
-			name:  "both off",
-			start: update.Settings{Check: true, Automatic: true},
-			req:   updateRequest{check: new(false), automatic: new(false)},
-			want:  update.Settings{},
+			name: "mode with a new source",
+			req:  updateRequest{mode: update.ModeCheck, source: "/srv/seed-releases"},
+			want: update.Settings{Mode: update.ModeCheck, Source: "/srv/seed-releases"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			u := savedUpdateRun(t, tc.start, false)
-			err := u.configure(tc.req)
-			if tc.wantErr == "" {
-				if err != nil {
-					t.Fatalf("configure: %v", err)
-				}
-				requireSaved(t, u.dir, tc.want)
-				return
+			start := tc.start
+			if start.Mode == "" {
+				start.Mode = update.ModeCheck
 			}
-			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("configure error = %v, want %q", err, tc.wantErr)
+			u := savedUpdateRun(t, start, "")
+			if err := u.configure(tc.req); err != nil {
+				t.Fatalf("configure: %v", err)
 			}
-			requireSaved(t, u.dir, tc.start)
+			requireSaved(t, u.dir, tc.want)
 		})
 	}
 }
@@ -219,18 +199,21 @@ func TestScheduledUpdateWithNothingDueMakesNoRequest(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		settings update.Settings
-		request  bool
+		action   update.Action
 	}{
-		{name: "both off"},
-		{name: "checking on, no request", settings: update.Settings{Check: true}},
-		{name: "a request left after checking was turned off", request: true},
+		{name: "off", settings: update.Settings{Mode: update.ModeOff}},
+		{name: "check, no request", settings: update.Settings{Mode: update.ModeCheck}},
+		{
+			name:     "an install request left after updates were turned off",
+			settings: update.Settings{Mode: update.ModeOff}, action: update.ActionInstall,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			mirror, requests := countingMirror(t)
 			tc.settings.Source = mirror
-			u := savedUpdateRun(t, tc.settings, tc.request)
+			u := savedUpdateRun(t, tc.settings, tc.action)
 
 			if err := u.scheduled(t.Context()); err != nil {
 				t.Fatalf("scheduled: %v", err)
@@ -249,13 +232,81 @@ func TestScheduledUpdateWithNothingDueMakesNoRequest(t *testing.T) {
 	}
 }
 
+// An administrator's Roll back is due whatever the update mode, because it
+// makes no network request; an Install is due only while updates are on.
+func TestUpdateDueByRequest(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name        string
+		mode        update.Mode
+		action      update.Action
+		wantTrigger update.Trigger
+		wantDropped bool
+	}{
+		{name: "rollback with updates off", mode: update.ModeOff, action: update.ActionRollback, wantTrigger: update.TriggerRollback},
+		{name: "rollback with check", mode: update.ModeCheck, action: update.ActionRollback, wantTrigger: update.TriggerRollback},
+		{name: "install with updates off", mode: update.ModeOff, action: update.ActionInstall, wantDropped: true},
+		{name: "install with check", mode: update.ModeCheck, action: update.ActionInstall, wantTrigger: update.TriggerRequest},
+		{name: "automatic, no request", mode: update.ModeAutomatic, wantTrigger: update.TriggerAutomatic},
+		{name: "check, no request", mode: update.ModeCheck},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			u := savedUpdateRun(t, update.Settings{Mode: tc.mode}, tc.action)
+			trigger, _, dropped, err := update.Due(u.dir, u.setupComplete)
+			if err != nil || trigger != tc.wantTrigger || dropped != tc.wantDropped {
+				t.Fatalf("Due = %q dropped=%v (%v); want %q dropped=%v",
+					trigger, dropped, err, tc.wantTrigger, tc.wantDropped)
+			}
+		})
+	}
+}
+
+// The scheduled verb reaches the update for a Roll back request under
+// ModeOff instead of exiting as "not due". The install itself needs an install
+// method and a rollback point that a test host does not have, so the run
+// is stopped at the updater and only the decision is checked.
+func TestScheduledRollbackIsDueWithUpdatesOff(t *testing.T) {
+	t.Parallel()
+
+	u := savedUpdateRun(t, update.Settings{Mode: update.ModeOff}, update.ActionRollback)
+	var logs bytes.Buffer
+	u.log = slog.New(slog.NewTextHandler(&logs, nil))
+
+	_ = u.scheduled(t.Context())
+
+	if !strings.Contains(logs.String(), "event=update.due trigger=rollback") {
+		t.Fatalf("the scheduled run did not reach the rollback:\n%s", logs.String())
+	}
+	if strings.Contains(logs.String(), "not_due") {
+		t.Fatalf("the scheduled run exited as not due:\n%s", logs.String())
+	}
+}
+
+// Run from the shell, the verb records an Install request, which also lifts a
+// hold left by a Roll back.
+func TestUpdateRunRequestsAnInstall(t *testing.T) {
+	t.Parallel()
+
+	u := newUpdateRun(t)
+	if err := u.request(update.ActionInstall); err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	req, pending, err := update.PendingRequest(u.dir)
+	if err != nil || !pending || req.Action != update.ActionInstall || req.By != "cli" {
+		t.Fatalf("pending request = %+v found=%v (%v)", req, pending, err)
+	}
+}
+
 // Updater.Run takes the install request under the run lock; a failure before
 // Run gets there must take it too, or the request would outlive the attempt
 // that answered it.
 func TestUpdateSetupFailureTakesTheRequest(t *testing.T) {
 	t.Parallel()
 
-	u := savedUpdateRun(t, update.Settings{Check: true}, true)
+	u := savedUpdateRun(t, update.DefaultSettings(), update.ActionInstall)
 	if _, err := u.update(t.Context(), "not a source"); err == nil {
 		t.Fatal("update with an unusable source succeeded")
 	}

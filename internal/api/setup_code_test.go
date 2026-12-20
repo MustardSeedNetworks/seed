@@ -29,13 +29,16 @@ func newSetupPendingServer(t *testing.T) *api.Server {
 		Build()
 	server := api.NewTestServerWithConfig(cfg)
 	server.SetConfigPath(filepath.Join(t.TempDir(), "config.yaml"))
+	server.SetUpdateDir(t.TempDir())
 	t.Cleanup(server.Close)
 	return server
 }
 
 func postSetupComplete(t *testing.T, server *api.Server, password, token string) *httptest.ResponseRecorder {
 	t.Helper()
-	body, err := json.Marshal(setupcode.CompleteRequest{Username: "admin", Password: password, Code: token})
+	body, err := json.Marshal(
+		setupcode.CompleteRequest{Username: "admin", Password: password, Code: token, Updates: setupcode.UpdatesOn},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

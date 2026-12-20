@@ -39,6 +39,7 @@ func newPersistenceServer(t *testing.T, state string) (*api.Server, *database.DB
 	username := testutil.GetTestDefaults().Auth.Username
 	cfg := testutil.NewConfigBuilder().WithAuth(username, auth.SetupModePlaceholder).Build()
 	server := api.NewTestServerWithConfig(cfg)
+	server.SetUpdateDir(t.TempDir())
 	t.Cleanup(server.Close)
 	if state == "no database" {
 		return server, nil, username
@@ -59,7 +60,12 @@ func checkSetupPersistence(t *testing.T, state string) {
 	server, db, username := newPersistenceServer(t, state)
 	setupToken := api.IssueSetupToken(t, server)
 	body, err := json.Marshal(
-		setupcode.CompleteRequest{Username: username, Password: persistedPassword, Code: setupToken},
+		setupcode.CompleteRequest{
+			Username: username,
+			Password: persistedPassword,
+			Code:     setupToken,
+			Updates:  setupcode.UpdatesOn,
+		},
 	)
 	require.NoError(t, err)
 	w := httptest.NewRecorder()
