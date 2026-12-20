@@ -103,17 +103,15 @@ describe('discovery cards — Spanish, with no English left behind', () => {
     expect(screen.queryByLabelText('Network discovery scanning in progress')).toBeNull();
   });
 
-  it('names the populated card, its full-screen and scan buttons, with a counted device', () => {
+  it('names the populated card, its view-all and scan buttons, with a counted device', () => {
     render(<NetworkDiscoveryCard data={discovery(new Date().toISOString())} onScan={() => {}} />);
 
     expect(
       screen.getByLabelText('Descubrimiento de red: 1 dispositivo encontrado'),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/devices found/)).toBeNull();
-    expect(
-      screen.getByRole('button', { name: 'Abrir vista de pantalla completa' }),
-    ).toBeInTheDocument();
-    expect(screen.queryByLabelText('Open full screen view')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ver 1 dispositivo' })).toBeInTheDocument();
+    expect(screen.queryByText(/View .*device/)).toBeNull();
     // Visible label is "Escanear", which is not the word "escaneo", so the
     // accessible name has to keep it (WCAG 2.5.3) as well as the longer cue.
     expect(

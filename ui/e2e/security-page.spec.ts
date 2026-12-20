@@ -70,8 +70,8 @@ test.describe('Security Page', () => {
 
   test('should render the Bluetooth card with a scan button', async ({ page }) => {
     await expect(page.getByTestId('bluetooth-scan-button')).toBeVisible({ timeout: 5000 });
-    // The maximize-to-modal control is disabled until a scan finds devices.
-    await expect(page.getByTestId('bluetooth-card-maximize')).toBeDisabled();
+    // The device list and its View all button appear once a scan finds devices.
+    await expect(page.getByTestId('bluetooth-view-all')).toHaveCount(0);
   });
 
   test('should scan and show decoded devices in the full-screen modal', async ({ page }) => {
@@ -84,8 +84,11 @@ test.describe('Security Page', () => {
       timeout: 5000,
     });
 
+    // The card lists them itself (D-SEED-142), strongest first.
+    await expect(page.getByTestId('bluetooth-top-devices')).toContainText('AirPods Pro');
+
     // Open the full-screen device table and confirm the decoded fields render.
-    await page.getByTestId('bluetooth-card-maximize').click();
+    await page.getByTestId('bluetooth-view-all').click();
     const modal = page.getByTestId('bluetooth-modal');
     await expect(modal).toBeVisible();
     await expect(modal).toContainText('AirPods Pro');

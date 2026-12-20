@@ -2,8 +2,8 @@
 
 import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Card, CardValue } from '@mustardseednetworks/ui-shared/Card';
-import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +14,7 @@ import { useNetworkDiscoveryAutoScan } from '../../hooks/useNetworkDiscoveryAuto
 import { LogComponents, logger } from '../../lib/logger';
 import { button, cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
-import { Maximize2, RefreshCw, ScanSearch } from '../ui/Icons';
+import { RefreshCw, ScanSearch } from '../ui/Icons';
 import { DiscoveryEmptyState, discoveryPhase } from './DiscoveryEmptyState';
 import { DiscoveryModal } from './DiscoveryModal';
 import { LearnedNetworksNotice } from './LearnedNetworksNotice';
@@ -232,23 +232,19 @@ export function NetworkDiscoveryCard({
       aria-label={t('discovery.ariaDevicesFound', { count: deviceCount })}
       headerAction={
         <div className="flex items-center gap-compact">
-          {/* Full Screen button */}
-          <Tooltip text={t('discovery.fullScreen')}>
-            <button
-              type="button"
-              onClick={(): void => setIsModalOpen(true)}
-              data-testid="discovery-card-maximize"
-              className={cn(
-                'p-1.5',
-                'bg-surface-hover text-text-secondary',
-                radius.md,
-                'hover:bg-surface-border hover:text-text-primary transition-colors flex-center cursor-pointer',
-              )}
-              aria-label={t('discovery.openFullScreen')}
-            >
-              <Maximize2 className={iconTokens.size.sm} aria-hidden="true" />
-            </button>
-          </Tooltip>
+          {/* A labelled button, not a bare icon: the result of a scan must be
+              findable (D-SEED-142). The table also holds the scan actions, so
+              it opens before anything is found too. */}
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={(): void => setIsModalOpen(true)}
+            data-testid="discovery-card-maximize"
+          >
+            {deviceCount > 0
+              ? t('discovery.viewAll', { count: deviceCount })
+              : t('discovery.viewAllDevices')}
+          </Button>
 
           {/* Scan button */}
           <button

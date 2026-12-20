@@ -38,8 +38,8 @@ const DIALOGS: Dialog[] = [
     prepare: async (page) => {
       await mockBluetoothScanJob(page);
       await page.getByTestId('bluetooth-scan-button').click();
-      const open = page.getByTestId('bluetooth-card-maximize');
-      await expect(open).toBeEnabled();
+      const open = page.getByTestId('bluetooth-view-all');
+      await expect(open).toBeVisible();
       return open;
     },
     dialog: (page) =>

@@ -23,22 +23,13 @@ import type {
   BluetoothDiscoveryStats,
 } from '../../types/generated/bluetooth-scan-response';
 import { BluetoothConnected, Bluetooth as BluetoothIcon } from '../ui/Icons';
+import { deviceKey, displayName, rssiLabel } from './bluetoothDevice';
 
 interface BluetoothDeviceModalProps {
   isOpen: boolean;
   onClose: () => void;
   devices: BluetoothDevice[];
   stats: BluetoothDiscoveryStats | null;
-}
-
-/** displayName falls back through name → alias → address so a row is never blank. */
-function displayName(d: BluetoothDevice): string {
-  return d.name || d.alias || d.address || '(unknown)';
-}
-
-/** rssiLabel renders the raw RSSI in dBm (RSSI is a protocol noun, kept verbatim). */
-function rssiLabel(rssi: number): string {
-  return rssi === 0 ? '—' : `${rssi} dBm`;
 }
 
 /** distanceLabel renders the estimated distance to one decimal, or a dash. */
@@ -60,10 +51,6 @@ function DetailRow({
       <span className="caption text-text-secondary break-all">{value}</span>
     </div>
   );
-}
-
-function deviceKey(d: BluetoothDevice): string {
-  return d.id || d.address;
 }
 
 function expandedDetail(
