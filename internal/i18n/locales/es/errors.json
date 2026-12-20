@@ -69,7 +69,15 @@
     "interfaceDown": "{{interface}} está inactiva, por lo que las pruebas en ella fallarán hasta que tenga enlace.",
     "interfaceDownHint": "Conecte el cable o active la interfaz y actualice la página.",
     "discoveryNotMoved": "La detección de dispositivos no pudo pasar a {{interface}}.",
-    "discoveryNotMovedHint": "El registro del servicio contiene la causa en event=network.interface.discovery_failed; corríjala y vuelva a seleccionar la interfaz."
+    "discoveryNotMovedHint": "El registro del servicio contiene la causa en event=network.interface.discovery_failed; corríjala y vuelva a seleccionar la interfaz.",
+    "interfaceUnusable": {
+      "missing": "La interfaz seleccionada {{interface}} ya no existe en este equipo.",
+      "down": "La interfaz seleccionada {{interface}} está desactivada.",
+      "no_link": "La interfaz seleccionada {{interface}} no tiene enlace: no hay cable o no está unida a una red.",
+      "no_ipv4": "La interfaz seleccionada {{interface}} no tiene dirección IPv4."
+    },
+    "interfaceUnusableSwitchHint": "Cambie a una interfaz activa: {{active}}.",
+    "interfaceUnusableNoneHint": "Ninguna interfaz tiene dirección IPv4. Conecte un cable o únase a una red e inténtelo de nuevo."
   },
   "license": {
     "tierTooLow": "Esta función requiere el nivel {{tier}}",

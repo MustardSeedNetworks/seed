@@ -20,16 +20,13 @@ log() {
 
 log "Starting pre-install for Seed..."
 
-# Stop existing service if running
-# Stop the Wi-Fi helper agent before replacing its bundle, or the running
-# process keeps the old executable mapped.
-CONSOLE_USER=$(stat -f%Su /dev/console 2>/dev/null || echo "root")
-if [ "$CONSOLE_USER" != "root" ] && [ -n "$CONSOLE_USER" ]; then
-    CONSOLE_UID=$(id -u "$CONSOLE_USER" 2>/dev/null || echo "")
-    if [ -n "$CONSOLE_UID" ]; then
-        launchctl bootout "gui/$CONSOLE_UID/net.mustardseed.seed.wifihelper" 2>/dev/null || true
-    fi
-fi
+# Stop the Wi-Fi helper, agent and app, in every GUI session before its bundle
+# is replaced: a helper left running keeps the old executable, and the daemon
+# refuses its signature from then on.
+# shellcheck source=deploy/macos/scripts/wifi-helper-agent.sh
+. "$(dirname "$0")/wifi-helper-agent.sh"
+log "Stopping the Wi-Fi helper..."
+stop_wifi_helper
 
 log "Stopping existing service for upgrade..."
 launchctl bootout system/com.seed 2>/dev/null || true

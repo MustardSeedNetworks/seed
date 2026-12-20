@@ -71,6 +71,10 @@ func (s *Server) handleDevicesScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.requireScannableInterface(w, r, s.deviceDiscovery().GetInterfaceName(), actionDiscovery) {
+		return
+	}
+
 	// Check if scan is already in progress
 	if s.deviceDiscovery().IsScanning() {
 		apierr.WriteJSON(

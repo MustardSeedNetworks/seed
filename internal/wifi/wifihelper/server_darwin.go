@@ -34,6 +34,7 @@ var (
 type Server struct {
 	requirement string
 	log         *slog.Logger
+	rejected    *rejections
 
 	listener *net.UnixListener
 
@@ -50,7 +51,7 @@ func NewServer(path, requirement string, log *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 
-	s := &Server{requirement: requirement, log: log, listener: l}
+	s := &Server{requirement: requirement, log: log, rejected: newRejections(time.Now), listener: l}
 	go s.accept()
 	return s, nil
 }
@@ -65,9 +66,7 @@ func (s *Server) accept() {
 		}
 
 		if verifyErr := VerifyPeer(conn, s.requirement); verifyErr != nil {
-			s.log.WarnContext(context.Background(), "rejected wifi helper connection",
-				slog.String("event", "wifi.helper.rejected"),
-				slog.String("error", verifyErr.Error()))
+			s.logRejection(peerPID(conn), verifyErr)
 			_ = conn.Close()
 			continue
 		}
@@ -83,6 +82,20 @@ func (s *Server) accept() {
 		s.log.InfoContext(context.Background(), "wifi helper connected",
 			slog.String("event", "wifi.helper.connected"))
 	}
+}
+
+// logRejection logs a refused helper once per peer and reason, then at
+// doubling intervals: a refused helper keeps reconnecting for as long as it runs.
+func (s *Server) logRejection(pid int, err error) {
+	ok, suppressed := s.rejected.record(pid, err.Error())
+	if !ok {
+		return
+	}
+	s.log.WarnContext(context.Background(), "rejected wifi helper connection",
+		slog.String("event", "wifi.helper.rejected"),
+		slog.Int("pid", pid),
+		slog.String("error", err.Error()),
+		slog.Int("repeats_since_last_logged", suppressed))
 }
 
 // Close stops listening and drops any connected helper.

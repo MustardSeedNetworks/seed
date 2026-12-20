@@ -2,10 +2,12 @@
  * BluetoothCard — discover and surface nearby Bluetooth devices.
  *
  * Runs a scan through the unified jobs spine (useBluetoothScan → bluetooth-scan
- * job) and shows a compact summary: how many devices were found, how many are
- * connected, and a button to open the full-screen device table (decoded vendor
- * / GATT service / appearance per device, BT.1). Self-contained — it owns its
- * own scan state, like the other security cards.
+ * job) and shows what it found on the card itself: how many devices, how many
+ * are connected, the strongest few, and a labelled button to the full-screen
+ * device table (decoded vendor / GATT service / appearance per device, BT.1).
+ * The table used to sit behind an icon-only header button that the operator
+ * never found, so a scan read as "18 found" with nothing shown (D-SEED-142).
+ * Self-contained — it owns its own scan state, like the other security cards.
  *
  * Bluetooth / BLE / RSSI are protocol nouns (Do-Not-Translate).
  */
@@ -20,8 +22,12 @@ import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { LogComponents, logger } from '../../lib/logger';
 import { cn, icon as iconTokens } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
-import { Bluetooth, Loader, Maximize2, X } from '../ui/Icons';
+import { Bluetooth, Loader, X } from '../ui/Icons';
 import { BluetoothDeviceModal } from './BluetoothDeviceModal';
+import { deviceKey, displayName, rssiLabel, strongest } from './bluetoothDevice';
+
+/** How many devices the card lists before the full table. */
+const CARD_DEVICES = 5;
 
 export function BluetoothCard(): React.ReactElement {
   const { t } = useTranslation('cards');
@@ -58,18 +64,6 @@ export function BluetoothCard(): React.ReactElement {
       status={cardStatus}
       statusLabel={labelFor(cardStatus)}
       data-testid="card"
-      headerAction={
-        <Button
-          variant="ghost"
-          size="xs"
-          iconOnly
-          icon={<Maximize2 className={iconTokens.size.sm} />}
-          onClick={() => setIsModalOpen(true)}
-          disabled={devices.length === 0}
-          data-testid="bluetooth-card-maximize"
-          aria-label={t('bluetooth.viewAll')}
-        />
-      }
     >
       <div className="stack-sm">
         <p className="body-small text-text-muted">{t('bluetooth.description')}</p>
@@ -87,6 +81,27 @@ export function BluetoothCard(): React.ReactElement {
                 : ''}
             </span>
           </div>
+        ) : null}
+
+        {devices.length > 0 ? (
+          <>
+            <ul className="stack-xs" data-testid="bluetooth-top-devices">
+              {strongest(devices, CARD_DEVICES).map((d) => (
+                <li key={deviceKey(d)} className="flex-between body-small gap-compact">
+                  <span className="text-text-primary truncate">{displayName(d)}</span>
+                  <span className="text-text-muted shrink-0">{rssiLabel(d.rssi)}</span>
+                </li>
+              ))}
+            </ul>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsModalOpen(true)}
+              data-testid="bluetooth-view-all"
+            >
+              {t('bluetooth.viewAll', { count: devices.length })}
+            </Button>
+          </>
         ) : null}
 
         {running ? (

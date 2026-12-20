@@ -17,6 +17,8 @@ import (
 	"os"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/unix"
 )
 
 // ErrPeerRejected means the process on the other end of the socket does not
@@ -48,6 +50,20 @@ func VerifyPeer(conn *net.UnixConn, requirement string) error {
 		return fmt.Errorf("wifihelper: peer socket control: %w", ctrlErr)
 	}
 	return verifyErr
+}
+
+// peerPID names the process on the other end of conn, for logs only: a pid can
+// be recycled, so identification itself goes through the audit token.
+func peerPID(conn *net.UnixConn) int {
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return 0
+	}
+	pid := 0
+	_ = raw.Control(func(fd uintptr) {
+		pid, _ = unix.GetsockoptInt(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERPID)
+	})
+	return pid
 }
 
 // socketUmask keeps group and other from writing to the socket the daemon

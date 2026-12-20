@@ -100,6 +100,47 @@ func (s *Server) requireApprovedInterface(
 	return true
 }
 
+// requireScannableInterface is requireApprovedInterface for a wired scan: an
+// approved interface must also be up, linked and holding an IPv4 address, or
+// the scan is refused before it starts, naming the interface and the ones that
+// would work, rather than failing inside the sweep behind a generic error.
+func (s *Server) requireScannableInterface(
+	w http.ResponseWriter, r *http.Request, name string, action hostAction,
+) bool {
+	if !s.requireApprovedInterface(w, r, name, action) {
+		return false
+	}
+	if s.netManager() == nil {
+		return true
+	}
+	if refusal := s.interfaceUnusable(i18n.FromRequest(r), name); refusal != nil {
+		writeErr(w, r, refusal)
+		return false
+	}
+	return true
+}
+
+// discoveryScanGate is the check every discovery sweep makes on its
+// interface, whatever started it (a job, the scheduled rescan, a request): the
+// interface must be approved, and up, linked and holding an IPv4 address. The
+// refusal names the interface and the ones that would work, in place of the
+// sweep failing deep inside on "no IPv4 address found".
+func (s *Server) discoveryScanGate() func(string) error {
+	approved := s.interfaceGate(actionDiscovery)
+	return func(name string) error {
+		if err := approved(name); err != nil {
+			return err
+		}
+		if s.netManager() == nil {
+			return nil
+		}
+		if refusal := s.interfaceUnusable(i18n.NewLocalizer(i18n.DefaultLanguage), name); refusal != nil {
+			return refusal
+		}
+		return nil
+	}
+}
+
 // interfaceGate is interfaceRefusal for work that runs outside a request (a
 // job, a discovery sweep): the refusal is an error in the default language.
 func (s *Server) interfaceGate(action hostAction) func(string) error {

@@ -5036,6 +5036,10 @@ components:
         InterfaceSelectionResponse:
             additionalProperties: false
             properties:
+                activeInterfaces:
+                    items:
+                        type: string
+                    type: array
                 available:
                     type: boolean
                 friendlyName:
@@ -5044,13 +5048,13 @@ components:
                     type: string
                 isWireless:
                     type: boolean
-                suggestedInterface:
-                    type: string
                 type:
                     type: string
                 up:
                     type: boolean
                 warning:
+                    type: string
+                warningHint:
                     type: string
             required:
                 - interface

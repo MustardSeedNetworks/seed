@@ -22,8 +22,9 @@
         <false/>
     </dict>
 
-    <key>StandardOutPath</key>
-    <string>/usr/local/seed/logs/seed.log</string>
+    <!-- No StandardOutPath: seed writes and rotates logs/seed.log itself, so
+         pointing stdout there wrote every line twice and kept appending to
+         the file rotation had moved away. -->
 
     <key>StandardErrorPath</key>
     <string>/usr/local/seed/logs/seed.error.log</string>
