@@ -330,9 +330,9 @@ type resourceTargets struct {
 // phaseDetections are the anomalies the leg's fault phase must raise on the
 // faulted server: memory_percent and disk_percent on its RAM and disk rows,
 // cpu_percent on the device, and fcs_errors and high_utilization on its
-// interface. bad_mask is checked by the route.withdrawn alert: its anomaly,
-// wired-bad-mask, is raised by discovery's problem detector, which this
-// polling leg does not run.
+// interface. Here bad_mask is checked by the route.withdrawn alert; its
+// anomaly, wired-bad-mask, comes from discovery's problem detector, which
+// TestNIACBadMask drives.
 func (t resourceTargets) phaseDetections() []expectedDetection {
 	storage := func(index uint32) string { return fmt.Sprintf("%s/storage/%d", t.Device, index) }
 	port := t.Device + "/" + t.Interface

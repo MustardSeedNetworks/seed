@@ -109,7 +109,8 @@ func TestNIACPack(t *testing.T) {
 	for _, finding := range baselineFindings {
 		t.Errorf("%s baseline: %s", targets.Pack, finding)
 	}
-	t.Logf("%s: baseline declares %d conditions, %d findings", targets.Pack, len(manifest.Baseline), len(baselineFindings))
+	t.Logf("%s: baseline declares %d conditions, %d findings",
+		targets.Pack, len(manifest.Baseline), len(baselineFindings))
 
 	t.Run("observations", func(t *testing.T) {
 		// One line per agent, so a finding can be traced to the devices behind it.
