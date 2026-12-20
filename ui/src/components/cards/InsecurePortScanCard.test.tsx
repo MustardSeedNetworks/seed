@@ -69,7 +69,7 @@ describe('InsecurePortScanCard', () => {
     renderCard();
 
     await userEvent.type(await screen.findByLabelText('Target address'), '192.0.2.10');
-    await userEvent.click(screen.getByRole('button', { name: 'Scan' }));
+    await userEvent.click(screen.getByTestId('insecure-ports-scan'));
 
     // The backend owns the port list; the card must ask for it by name.
     await waitFor(() => {
@@ -99,7 +99,7 @@ describe('InsecurePortScanCard', () => {
     renderCard();
 
     await userEvent.type(await screen.findByLabelText('Target address'), '192.0.2.10');
-    await userEvent.click(screen.getByRole('button', { name: 'Scan' }));
+    await userEvent.click(screen.getByTestId('insecure-ports-scan'));
 
     expect(await screen.findByText(/An open X11 display/)).toBeInTheDocument();
   });
@@ -114,7 +114,7 @@ describe('InsecurePortScanCard', () => {
     renderCard();
 
     await userEvent.type(await screen.findByLabelText('Target address'), '192.0.2.10');
-    await userEvent.click(screen.getByRole('button', { name: 'Scan' }));
+    await userEvent.click(screen.getByTestId('insecure-ports-scan'));
 
     // 1099 has copy; the unnamed service falls back, not the risk text.
     expect(await screen.findByText('Port 1099 — unidentified service')).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe('InsecurePortScanCard', () => {
     renderCard();
 
     await userEvent.type(await screen.findByLabelText('Target address'), '192.0.2.10');
-    await userEvent.click(screen.getByRole('button', { name: 'Scan' }));
+    await userEvent.click(screen.getByTestId('insecure-ports-scan'));
 
     expect(await screen.findByText('No insecure ports open on 192.0.2.10.')).toBeInTheDocument();
   });
@@ -140,7 +140,7 @@ describe('InsecurePortScanCard', () => {
     await waitFor(() => {
       expect(input).toBeDisabled();
     });
-    const scan = screen.getByRole('button', { name: 'Scan' });
+    const scan = screen.getByTestId('insecure-ports-scan');
     expect(scan).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(scan);
     await userEvent.keyboard('{Enter} ');

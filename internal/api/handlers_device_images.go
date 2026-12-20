@@ -164,7 +164,7 @@ func (s *Server) listDeviceImages(w http.ResponseWriter, r *http.Request) {
 	}
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
 		jsonKeyCount: len(list),
-		"images":     list,
+		"images":     emptyIfNil(list),
 	})
 }
 

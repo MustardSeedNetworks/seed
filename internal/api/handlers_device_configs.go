@@ -157,7 +157,7 @@ func (s *Server) handleDeviceConfigTargets(w http.ResponseWriter, r *http.Reques
 	}
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
 		jsonKeyCount: len(list),
-		"targets":    list,
+		"targets":    emptyIfNil(list),
 	})
 }
 
@@ -297,7 +297,7 @@ func (s *Server) handleDeviceConfigBackups(w http.ResponseWriter, r *http.Reques
 	}
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, map[string]any{
 		jsonKeyCount: len(list),
-		"backups":    list,
+		"backups":    emptyIfNil(list),
 	})
 }
 

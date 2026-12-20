@@ -186,7 +186,7 @@ describe('SecurityPage — real locale copy', () => {
     expect(screen.getByText('No second factor enrolled')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Set up TOTP' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Add passkey' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Scan' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Scan for insecure ports' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Scan for devices' })).toBeVisible();
   });
 
@@ -219,7 +219,12 @@ describe('SecurityPage — real locale copy', () => {
     ]) {
       expect(screen.queryByText(english)).toBeNull();
     }
-    for (const english of ['Set up TOTP', 'Add passkey', 'Scan', 'Scan for devices']) {
+    for (const english of [
+      'Set up TOTP',
+      'Add passkey',
+      'Scan for insecure ports',
+      'Scan for devices',
+    ]) {
       expect(screen.queryByRole('button', { name: english })).toBeNull();
     }
 

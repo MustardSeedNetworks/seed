@@ -116,7 +116,7 @@ describe('LogsPage — real locale copy', () => {
     expect(screen.getByText('Live')).toBeVisible();
     expect(screen.getByText('logs')).toBeVisible();
     expect(screen.getByText('errors')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Full Screen' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open full screen view' })).toBeVisible();
   });
 
   it('renders Spanish under es, with no English left behind', async () => {
@@ -148,7 +148,7 @@ describe('LogsPage — real locale copy', () => {
     expect(screen.getByText('linux/amd64 - 4 CPU')).toBeVisible();
     expect(screen.getByText('Registros del sistema')).toBeVisible();
     expect(screen.getByText('En vivo')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Pantalla Completa' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Abrir vista de pantalla completa' })).toBeVisible();
   });
 
   it('leaves the kernel’s own words and CPU alone under es', async () => {

@@ -189,6 +189,7 @@ export function InsecurePortScanCard(): JSX.Element {
           disabledReason={canWrite ? undefined : readOnlyReason}
           loading={scanning}
           className="w-full"
+          data-testid="insecure-ports-scan"
         >
           {scanning ? t('insecurePorts.scanning') : t('insecurePorts.scan')}
         </Button>

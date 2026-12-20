@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -498,5 +499,37 @@ func TestDeviceConfigPushApplyRefusals(t *testing.T) {
 	}
 	if got := decodeInto[deviceconfig.Plan](t, callPushPlan(t, s, dcAdmin, planID)); got.AppliedAt != nil {
 		t.Errorf("a refused apply spent the plan: %+v", got)
+	}
+}
+
+// TestDeviceConfigListsAreEmptyArrays pins the wire shape of an empty list:
+// [], never null, so the Device configs page can filter and map it without a
+// guard (a null targets list crashed the page on a fresh Pro install).
+func TestDeviceConfigListsAreEmptyArrays(t *testing.T) {
+	s, _, _ := newDeviceConfigPushTestServer(t)
+	// Backups and plans are listed per target: one with none of either.
+	byTarget := "?targetId=" + createDeviceConfigTarget(t, s, "10.0.0.1", createSSHCredential(t, s, "s3cret")).ID
+	empty, _, _ := newDeviceConfigPushTestServer(t)
+	cases := []struct {
+		name    string
+		handler http.HandlerFunc
+		path    string
+	}{
+		{"targets", empty.handleDeviceConfigTargets, deviceConfigTargetsPath},
+		{"images", s.handleDeviceImages, deviceImagesPath},
+		{"backups", s.handleDeviceConfigBackups, deviceConfigsPath + byTarget},
+		{"plans", s.handleDeviceConfigPushes, deviceConfigPushesPath + byTarget},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := callDeviceConfig(t, tc.handler, http.MethodGet, tc.path, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s: %d %s", tc.path, rec.Code, rec.Body.String())
+			}
+			body := decodeInto[map[string]json.RawMessage](t, rec)
+			if got := string(body[tc.name]); got != "[]" {
+				t.Errorf("GET %s %q = %s, want []", tc.path, tc.name, got)
+			}
+		})
 	}
 }
