@@ -34,7 +34,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
-	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/pipeline/publicip"
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 	probeanomaly "github.com/MustardSeedNetworks/seed/internal/probe/anomaly"
@@ -67,14 +66,13 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.T
 	}
 	s.fleet = dir
 	s.restart = make(chan struct{}, 1)
-	dataDir := paths.Resolve(paths.ModeAuto).DataDir
-	codes, err := newSetupCodes(dataDir)
+	codes, err := newSetupCodes(s.dataDir)
 	if err != nil {
 		logging.GetLogger().Error("Setup codes unavailable; first-run setup cannot complete",
 			"event", "auth.setup.code_failed", "error", err)
 	}
 	s.setupCodes = codes
-	rec, err := newRecovery(dataDir)
+	rec, err := newRecovery(s.dataDir)
 	if err != nil {
 		logging.GetLogger().Error("Password recovery unavailable", "event", "auth.recovery.unavailable", "error", err)
 	}

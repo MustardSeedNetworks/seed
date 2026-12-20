@@ -22,7 +22,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/packetcapture"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
-	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
@@ -70,7 +69,7 @@ func (s *Server) registerPacketCaptureKind(run packetCaptureRun) {
 // registerDefaultPacketCaptureKind wires the kind to the capture port and a
 // store in the data directory, which the download route reads.
 func (s *Server) registerDefaultPacketCaptureKind() {
-	s.captures = packetcapture.NewStore(filepath.Join(paths.Resolve(paths.ModeAuto).DataDir, "captures"))
+	s.captures = packetcapture.NewStore(filepath.Join(s.dataDir, "captures"))
 	opener := defaultCaptureOpener()
 	s.registerPacketCaptureKind(func(
 		ctx context.Context,

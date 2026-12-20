@@ -78,6 +78,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
 	"github.com/MustardSeedNetworks/seed/internal/outbound"
 	"github.com/MustardSeedNetworks/seed/internal/paloalto"
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/pipeline/publicip"
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
@@ -150,6 +151,7 @@ type Server struct {
 	configPath string
 	logPath    string
 	certDir    string
+	dataDir    string
 
 	// HTTP server components
 	httpServer *http.Server
@@ -385,7 +387,12 @@ type Deps struct {
 	// certificate is configured. Zero means "certs" relative to the working
 	// directory, which is what the foreground daemon has always used; the
 	// Windows service sets it because its working directory is System32.
-	CertDir        string
+	CertDir string
+	// DataDir holds the daemon's state outside its database: the first-run
+	// setup code, packet captures and TFTP files. Zero means the data directory
+	// paths.ModeAuto resolves, the installed service's when one is installed;
+	// a test or demo daemon run with --data-dir passes its own.
+	DataDir        string
 	NetManager     *netif.Manager
 	ICMPAvailable  bool
 	TrustedProxies ratelimit.TrustedProxies
@@ -422,6 +429,7 @@ func NewServer(d Deps) (*Server, error) {
 		configPath:    d.ConfigPath,
 		logPath:       d.LogPath,
 		certDir:       cmp.Or(d.CertDir, selfSignedCertDir),
+		dataDir:       cmp.Or(d.DataDir, paths.Resolve(paths.ModeAuto).DataDir),
 		icmpAvailable: d.ICMPAvailable,
 		startTime:     time.Now(),
 		background:    d.Background,
