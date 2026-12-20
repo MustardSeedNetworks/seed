@@ -148,9 +148,6 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
 		return err
 	}
 	choice := setupcode.Updates(updates)
-	if err = choice.Validate(); err != nil {
-		return fmt.Errorf("--updates: %w", err)
-	}
 	// The database is resolved the way the daemon resolves it (relative to
 	// its working directory), so the admin lands in the file serve opens.
 	l, err := resolveLayout(state, cmd)
@@ -180,6 +177,9 @@ func setupHeadless(
 ) (setupCredentials, error) {
 	if err := credstore.ValidateUsername(username); err != nil {
 		return setupCredentials{}, fmt.Errorf("--username: %w", err)
+	}
+	if err := updates.Validate(); err != nil {
+		return setupCredentials{}, fmt.Errorf("--updates: %w", err)
 	}
 	lock, err := instance.Acquire(lockDir(configPath))
 	if err != nil {
