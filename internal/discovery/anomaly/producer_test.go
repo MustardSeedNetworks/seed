@@ -167,3 +167,111 @@ func TestNewRejectsNilCoordinator(t *testing.T) {
 	_, err := discoveryanomaly.New(nil, nil)
 	require.Error(t, err)
 }
+
+func newProducer(t *testing.T) (*platform, *discoveryanomaly.Producer) {
+	t.Helper()
+	p := &platform{active: map[string]anomaly.Record{}}
+	cat, err := anomaly.NewCatalog(discoveryanomaly.Defs()...)
+	require.NoError(t, err)
+	coord := anomaly.NewCoordinator(anomaly.NewEngine(cat), p)
+	_, err = coord.Load(t.Context())
+	require.NoError(t, err)
+	coord.SetAlertSink(p)
+	producer, err := discoveryanomaly.New(coord, nil)
+	require.NoError(t, err)
+	return p, producer
+}
+
+// maskedAddress is the address the bad-mask cases flag.
+const maskedAddress = "10.0.0.5"
+
+func badMask() *discovery.NetworkProblem {
+	const ip = maskedAddress
+	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	return &discovery.NetworkProblem{
+		Category:       discovery.ProblemCategoryAddressing,
+		Type:           discovery.ProblemTypeBadMask,
+		IPAddress:      ip,
+		DeviceID:       "02:00:00:00:00:05",
+		Description:    ip + " on sw1 has mask /16 (255.255.0.0); the gateway 10.0.0.1 uses /24 (255.255.255.0) on the same network.",
+		CurrentValue:   16,
+		ThresholdValue: 24,
+		Metadata: map[string]any{
+			discovery.MetadataReferenceSource: "the gateway 10.0.0.1",
+			discovery.MetadataDeviceName:      "sw1",
+		},
+		FirstSeen:  now,
+		LastSeen:   now,
+		ResolvedAt: &now,
+	}
+}
+
+func TestProducerRaisesABadMask(t *testing.T) {
+	t.Parallel()
+	const ip = maskedAddress
+	p, producer := newProducer(t)
+	producer.OnProblemDetected(badMask())
+
+	id := anomaly.RecordID(discoveryanomaly.DefBadMask, anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: ip})
+	rec, ok := p.active[id]
+	require.True(t, ok, "active: %v", p.active)
+	require.Equal(t, anomaly.SourceWired, rec.Source)
+	require.Equal(t, map[string]string{
+		anomaly.EvidenceFinding:                  badMask().Description,
+		anomaly.EvidenceTarget:                   ip,
+		anomaly.EvidenceDevice:                   "sw1",
+		discoveryanomaly.EvidenceReferenceSource: "the gateway 10.0.0.1",
+		"value":                                  "16",
+		"threshold":                              "24",
+	}, rec.Anomaly.Evidence)
+	require.Equal(t, []string{id}, p.raised)
+}
+
+// An address both duplicated and badly masked carries two anomalies, and the
+// mask clearing resolves only its own.
+func TestProducerResolvesOnlyTheProblemThatCleared(t *testing.T) {
+	t.Parallel()
+	const ip = maskedAddress
+	p, producer := newProducer(t)
+	producer.OnProblemDetected(conflict(ip, "02:00:00:00:00:01,02:00:00:00:00:02"))
+	producer.OnProblemDetected(badMask())
+	producer.OnProblemResolved(badMask())
+
+	subject := anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: ip}
+	require.Equal(t, []string{anomaly.RecordID(discoveryanomaly.DefBadMask, subject)}, p.resolved)
+	_, open := p.active[anomaly.RecordID(discoveryanomaly.DefDuplicateIP, subject)]
+	require.True(t, open, "the duplicate IP anomaly was resolved with the mask")
+}
+
+func TestProducerRaisesAnSNMPv3DeviceAnsweringACommunity(t *testing.T) {
+	t.Parallel()
+	const ip = "10.0.0.1"
+	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	problem := &discovery.NetworkProblem{
+		Category: discovery.ProblemCategorySecurity, Type: discovery.ProblemTypeSNMPCommunity,
+		IPAddress: ip, DeviceID: "02:00:00:00:00:01",
+		Description: ip + " (core) answered SNMPv3, and also answered an SNMPv2c request made with a " +
+			"configured community string, which crosses the network in cleartext.",
+		Metadata:  map[string]any{discovery.MetadataDeviceName: "core"},
+		FirstSeen: now, LastSeen: now, ResolvedAt: &now,
+	}
+	p, producer := newProducer(t)
+	producer.OnProblemDetected(problem)
+
+	id := anomaly.RecordID(
+		discoveryanomaly.DefSNMPv3AnswersV2c,
+		anomaly.SubjectRef{Kind: anomaly.SubjectDevice, ID: ip},
+	)
+	rec, ok := p.active[id]
+	require.True(t, ok, "active: %v", p.active)
+	require.Equal(t, map[string]string{
+		anomaly.EvidenceFinding: problem.Description,
+		anomaly.EvidenceTarget:  ip,
+		anomaly.EvidenceDevice:  "core",
+		"value":                 "1",
+		"threshold":             "0",
+	}, rec.Anomaly.Evidence)
+
+	producer.OnProblemResolved(problem)
+	require.Equal(t, []string{id}, p.resolved)
+}

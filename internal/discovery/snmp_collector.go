@@ -33,6 +33,11 @@ type SNMPFullData struct {
 	// asking the operator which credential to poll it with (seed#2692).
 	Credential snmp.CredentialRef `json:"-"`
 
+	// AnswersCommunity is true when a device that answered over SNMPv3 also
+	// answered SNMPv2c with one of the communities the operator configured.
+	// Only a v3 device is asked. Which community answered is never kept.
+	AnswersCommunity bool `json:"-"`
+
 	// Interfaces contains all network interfaces with speeds, MACs, status.
 	Interfaces []SNMPInterface `json:"interfaces,omitempty"`
 
@@ -162,14 +167,18 @@ type SNMPCollector struct {
 	session   *snmp.Session
 	mibConfig SNMPMIBSelection
 	timeout   time.Duration
+	// communityProbe asks a v3 device whether it also answers a configured
+	// community; snmp.AnswersCommunity outside tests.
+	communityProbe func(ctx context.Context, ip string, cfg *snmp.Session) bool
 }
 
 // NewSNMPCollector creates a new SNMP collector.
 func NewSNMPCollector(creds SNMPCredentialProvider, mibConfig SNMPMIBSelection) *SNMPCollector {
 	return &SNMPCollector{
-		creds:     creds,
-		mibConfig: mibConfig,
-		timeout:   snmpCollectorTimeoutS * time.Second,
+		creds:          creds,
+		mibConfig:      mibConfig,
+		timeout:        snmpCollectorTimeoutS * time.Second,
+		communityProbe: snmp.AnswersCommunity,
 	}
 }
 
@@ -213,8 +222,21 @@ func (c *SNMPCollector) Collect(ctx context.Context, ip string) (*SNMPFullData, 
 	tasks := run.buildCollectionTasks(collectCtx, ip, data, &mu)
 	run.executeCollectionTasks(&wg, tasks)
 	wg.Wait()
+	run.checkCommunityExposure(collectCtx, ip, data)
 
 	return data, nil
+}
+
+// checkCommunityExposure asks a device that answered over SNMPv3 whether it
+// also answers a community the operator configured, in cleartext. The
+// credential sweep never asks this, since it stops at the first credential
+// that answers and tries v3 first. A device that answered v2c, or nothing,
+// is not asked, and with no community configured nothing is sent.
+func (c *SNMPCollector) checkCommunityExposure(ctx context.Context, ip string, data *SNMPFullData) {
+	if data.Credential.Version != snmp.VersionV3 || len(c.session.Communities) == 0 {
+		return
+	}
+	data.AnswersCommunity = c.communityProbe(ctx, ip, c.session)
 }
 
 // buildCollectionTasks creates the list of MIB collection tasks based on configuration.

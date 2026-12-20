@@ -491,3 +491,53 @@ func TestCoordinatorConcurrentProducers(t *testing.T) {
 		t.Errorf("probe instances after wifi prune = %d, want 26 (untouched)", got)
 	}
 }
+
+// TestCoordinatorResolveInstance asserts resolving one def on a subject leaves
+// the subject's other defs open, and that an instance not open is a no-op.
+func TestCoordinatorResolveInstance(t *testing.T) {
+	cat, err := anomaly.NewCatalog(
+		anomaly.Def{
+			ID: "open-ssid", Category: anomaly.CategorySecurity,
+			DefaultSeverity: anomaly.SeverityWarning, Title: "Open network",
+			Description: "No encryption.", Impact: "Traffic is cleartext.", Recommendation: "Enable WPA2/WPA3.",
+		},
+		anomaly.Def{
+			ID:              "weak-cipher",
+			Category:        anomaly.CategorySecurity,
+			DefaultSeverity: anomaly.SeverityWarning,
+			Title:           "Weak cipher",
+			Description:     "Deprecated cipher suite.",
+			Impact:          "Traffic can be decrypted.",
+			Recommendation:  "Use AES-CCMP.",
+		},
+	)
+	if err != nil {
+		t.Fatalf("NewCatalog: %v", err)
+	}
+	store := newFakeStore()
+	c := anomaly.NewCoordinator(anomaly.NewEngine(cat), store)
+	ctx := context.Background()
+	subject := anomaly.SubjectRef{Kind: anomaly.SubjectBSSID, ID: "A"}
+	for _, def := range []string{"open-ssid", "weak-cipher"} {
+		if obsErr := c.Observe(ctx, anomaly.Detection{DefKey: def, Subject: subject, Source: anomaly.SourceWiFi},
+			time.Unix(1000, 0)); obsErr != nil {
+			t.Fatalf("Observe %s: %v", def, obsErr)
+		}
+	}
+
+	cleared, err := c.ResolveInstance(ctx, "open-ssid", subject, time.Unix(2000, 0))
+	if err != nil || !cleared {
+		t.Fatalf("ResolveInstance = %v, %v; want true, nil", cleared, err)
+	}
+	if _, ok := store.resolved["open-ssid|bssid|A"]; !ok {
+		t.Errorf("open-ssid on A not resolved; resolved=%v", store.resolved)
+	}
+	if _, ok := store.resolved["weak-cipher|bssid|A"]; ok {
+		t.Error("resolving open-ssid also resolved weak-cipher on the same subject")
+	}
+
+	cleared, err = c.ResolveInstance(ctx, "open-ssid", subject, time.Unix(3000, 0))
+	if err != nil || cleared {
+		t.Fatalf("second ResolveInstance = %v, %v; want false, nil", cleared, err)
+	}
+}

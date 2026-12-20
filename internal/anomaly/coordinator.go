@@ -151,6 +151,16 @@ func (c *Coordinator) ResolveSubject(ctx context.Context, subject SubjectRef, at
 	return len(keys), c.resolveKeys(ctx, keys, at)
 }
 
+// ResolveInstance is ResolveSubject for one def: it clears the live instance
+// of def on subject, if there is one, and leaves the subject's other defs
+// open. A source that raises several defs on one subject, such as an address
+// that is both duplicated and badly masked, recovers each on its own. Returns
+// whether an instance was cleared.
+func (c *Coordinator) ResolveInstance(ctx context.Context, def string, subject SubjectRef, at time.Time) (bool, error) {
+	keys := c.engine.clearInstance(instanceKey{def: def, kind: subject.Kind, id: subject.ID})
+	return len(keys) > 0, c.resolveKeys(ctx, keys, at)
+}
+
 // resolveKeys marks already-cleared instance keys resolved in the store as of
 // `at`, resolves their alerts, and drops any pending dirty marks, so a later
 // Flush cannot resurrect a resolved row. Every cleared id goes to the sink, not

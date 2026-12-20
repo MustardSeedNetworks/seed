@@ -527,6 +527,7 @@ func TestPackDetections(t *testing.T) {
 		{Device: "acc3", Interface: "Hu1/0/49", Type: "interface_errors", Value: 4},
 		{Device: "acc4", Interface: "Hu1/0/49", Type: "high_utilization", Value: 88},
 		{Device: "acc4", Interface: "Hu1/0/50", Type: "high_utilization", Value: 79},
+		{Device: "PLT-ACC-SW01", Interface: "GigabitEthernet1/0/10", Type: "half_duplex"},
 		{Device: "ap-sw", Interface: "Te1/0/1", Type: "poe_loss"},
 	})
 	want := []expectedDetection{
@@ -535,6 +536,7 @@ func TestPackDetections(t *testing.T) {
 		{snmpanomaly.DefFCSErrors, "acc2/Hu1/0/49", "authors fcs_errors on"},
 		{snmpanomaly.DefInterfaceErrors, "acc3/Hu1/0/49", "authors interface_errors on"},
 		{snmpanomaly.DefHighUtilization, "acc4/Hu1/0/49", "authors high_utilization on"},
+		{snmpanomaly.DefHalfDuplex, "PLT-ACC-SW01/GigabitEthernet1/0/10", "authors half_duplex on"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("detections = %v, want %v", got, want)

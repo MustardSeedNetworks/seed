@@ -227,3 +227,11 @@ func ExportFirstRouteTable(readers ...func() (RouteTable, error)) (RouteTable, e
 	}
 	return firstRouteTable(context.Background(), "", nil, wrapped...)
 }
+
+// AnswersCommunityWith is answersCommunity, so a test can count the GETs the
+// community probe sends without an agent.
+func AnswersCommunityWith(
+	ctx context.Context, communities []Community, get func(ctx context.Context, community string) error,
+) bool {
+	return answersCommunity(ctx, communities, get)
+}
