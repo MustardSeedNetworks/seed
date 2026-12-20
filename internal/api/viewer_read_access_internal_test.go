@@ -64,7 +64,7 @@ const probeBudget = 2 * time.Second
 
 // answersOnlyMethodNotAllowed reports whether every method the route declares
 // comes back 405 — the signature of a route and its handler disagreeing.
-func answersOnlyMethodNotAllowed(t *testing.T, s *Server, path string, methods []string) bool {
+func answersOnlyMethodNotAllowed(t *testing.T, s *Server, token, path string, methods []string) bool {
 	t.Helper()
 
 	for _, method := range methods {
@@ -74,7 +74,7 @@ func answersOnlyMethodNotAllowed(t *testing.T, s *Server, path string, methods [
 		// over them in microseconds and never noticed it could not handle one.
 		// Fixing the wrapper made them stream, and the sweep hung.
 		ctx, cancel := context.WithTimeout(t.Context(), probeBudget)
-		req := bearerRequest(t, s, method, path, "admin").WithContext(ctx)
+		req := bearerRequest(method, path, token).WithContext(ctx)
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, req)
 		cancel()
@@ -98,10 +98,13 @@ func answersOnlyMethodNotAllowed(t *testing.T, s *Server, path string, methods [
 // no token and answers 401. A test that drives the full chain with X-Username
 // alone asserts nothing: every response is 401, and 401 is neither the 403 nor
 // the 405 such a test is looking for.
-func bearerRequest(t *testing.T, s *Server, method, path, username string) *http.Request {
-	t.Helper()
-
-	token := s.TestAccessToken(t, username)
+//
+// A sweep mints its one token before its subtests start and shares it. An
+// account holds at most 32 sessions and a new one ends the oldest, so a token
+// minted per parallel subtest could be ended by the next 32 before its own
+// request ran: the 401 that ejected seed#4256 from the merge queue
+// (seed#4261).
+func bearerRequest(method, path, token string) *http.Request {
 	req := httptest.NewRequest(method, path, strings.NewReader(`{}`))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
@@ -127,6 +130,7 @@ func TestViewerCanReadEveryRoleGatedRoute(t *testing.T) {
 	t.Parallel()
 
 	s, _ := routedServer(t, "viewer1", roles.Viewer)
+	token := s.TestAccessToken(t, "viewer1")
 
 	// Counted before the subtests run, since t.Parallel defers them.
 	checked := 0
@@ -148,7 +152,7 @@ func TestViewerCanReadEveryRoleGatedRoute(t *testing.T) {
 		checked++
 		t.Run(rt.Path, func(t *testing.T) {
 			t.Parallel()
-			req := bearerRequest(t, s, http.MethodGet, path, "viewer1")
+			req := bearerRequest(http.MethodGet, path, token)
 			w := httptest.NewRecorder()
 			s.Handler().ServeHTTP(w, req)
 
@@ -205,6 +209,7 @@ func TestRouteMethodsMatchTheirHandlers(t *testing.T) {
 	t.Parallel()
 
 	s, _ := routedServer(t, "admin", roles.Admin)
+	token := s.TestAccessToken(t, "admin")
 
 	for _, rt := range s.routes.Policies() {
 		if len(rt.Methods) == 0 {
@@ -223,7 +228,7 @@ func TestRouteMethodsMatchTheirHandlers(t *testing.T) {
 
 		t.Run(rt.Path, func(t *testing.T) {
 			t.Parallel()
-			if answersOnlyMethodNotAllowed(t, s, path, rt.Methods) {
+			if answersOnlyMethodNotAllowed(t, s, token, path, rt.Methods) {
 				t.Errorf("%s answers 405 to every method it declares (%v) — the route "+
 					"and its handler disagree, so the endpoint is unreachable",
 					rt.Path, rt.Methods)
