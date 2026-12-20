@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@cdf41927adf1a004feb2065c545a476d8ec55277 # v1.20.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@68586147295bbdb3a4b3358d2dda77df0e74f319 # v1.21.0
 
       - name: Install libpcap-dev
         uses: ./.github/actions/setup-libpcap
