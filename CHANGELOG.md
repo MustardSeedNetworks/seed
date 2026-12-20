@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.302.0](https://github.com/MustardSeedNetworks/seed/compare/v0.301.1...v0.302.0) (2026-12-20)
+
+
+### Features
+
+* adopt the shared roots mechanisms and the setup gate ([#4248](https://github.com/MustardSeedNetworks/seed/issues/4248)) ([5a86fad](https://github.com/MustardSeedNetworks/seed/commit/5a86fad2671cc21a3b03bdb8f9d55f6f7d67e15d))
+* **anomaly:** raise a bad subnet mask and an SNMPv3 agent that answers a community ([#4251](https://github.com/MustardSeedNetworks/seed/issues/4251)) ([e81f1e5](https://github.com/MustardSeedNetworks/seed/commit/e81f1e500b70e38f78186295fe66ed9496b6c2ff))
+* list sibling Mustard Seed apps in the rail (SW-SEED) ([#4256](https://github.com/MustardSeedNetworks/seed/issues/4256)) ([cee8fad](https://github.com/MustardSeedNetworks/seed/commit/cee8fad1dab583675854813b180e8dedd6ab19b8))
+* **ui:** adopt the ui-shared shell kit (F-63, F-65, F-69, F-70) ([#4246](https://github.com/MustardSeedNetworks/seed/issues/4246)) ([4b014df](https://github.com/MustardSeedNetworks/seed/commit/4b014dfc1027641a5acf52ac9819e27a211b6687))
+
+
+### Bug Fixes
+
+* **ui:** keep the default profile and empty device-config lists working, and sweep every page with work in flight ([#4254](https://github.com/MustardSeedNetworks/seed/issues/4254)) ([4f5724c](https://github.com/MustardSeedNetworks/seed/commit/4f5724c8da3dece3de21730ace2e28bd2981203e))
+
+
+### Continuous Integration
+
+* adopt shared setup composites and repo-check tools (.github v1.19.7) ([#4243](https://github.com/MustardSeedNetworks/seed/issues/4243)) ([efd6030](https://github.com/MustardSeedNetworks/seed/commit/efd60308e47727de21634dfddebc398142f8bc1a))
+* cancel PR runs only on push, lint install.ps1 offline and warm main's caches ([#4253](https://github.com/MustardSeedNetworks/seed/issues/4253)) ([3e9eddb](https://github.com/MustardSeedNetworks/seed/commit/3e9eddb00492b6dd1c0cc52a4ae28b1d180c1611))
+* pin .github v1.19.8 ([#4250](https://github.com/MustardSeedNetworks/seed/issues/4250)) ([6440179](https://github.com/MustardSeedNetworks/seed/commit/6440179f86111330ada93660eb0b7cc29a4d7deb))
+
+
+### Miscellaneous
+
+* **deps:** update mustardseednetworks/.github action to v1.20.0 ([#4244](https://github.com/MustardSeedNetworks/seed/issues/4244)) ([b60b5d2](https://github.com/MustardSeedNetworks/seed/commit/b60b5d2bda114b8cddcf62c227b0104fe31bc8fa))
+
 ## [0.301.1](https://github.com/MustardSeedNetworks/seed/compare/v0.301.0...v0.301.1) (2026-12-19)
 
 
