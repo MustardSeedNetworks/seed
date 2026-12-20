@@ -37,6 +37,9 @@
         "expiresAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "defaultUpdates": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

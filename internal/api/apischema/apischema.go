@@ -255,6 +255,7 @@ func Targets() []Target {
 		{&api.IPAMScopeRequest{}, "ipam-scope-request.schema.json"},
 		{&api.UpdateResponse{}, "update-response.schema.json"},
 		{&api.UpdateSettingsRequest{}, "update-settings-request.schema.json"},
+		{&api.UpdateChangelogResponse{}, "update-changelog-response.schema.json"},
 
 		// Profile envelope DTOs. The backend treats the per-profile Config as an
 		// opaque JSON blob (json.RawMessage) — it only ever inspects the

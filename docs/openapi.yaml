@@ -9663,16 +9663,21 @@ components:
                     type: string
                 password:
                     type: string
+                updates:
+                    type: string
                 username:
                     type: string
             required:
                 - code
                 - username
                 - password
+                - updates
             type: object
         SetupcodeStatus:
             additionalProperties: false
             properties:
+                defaultUpdates:
+                    type: string
                 defaultUsername:
                     type: string
                 expiresAt:
@@ -11250,6 +11255,8 @@ components:
                         - rolled_back
                         - failed
                         - run_active
+                        - reverted
+                        - held
                     type: string
                 to:
                     type: string
@@ -11279,6 +11286,37 @@ components:
                 - running
                 - available
             type: object
+        UpdateChangelogResponse:
+            additionalProperties: false
+            properties:
+                notesUrl:
+                    type: string
+                releases:
+                    items:
+                        $ref: '#/components/schemas/UpdateReleaseNotes'
+                    type: array
+                target:
+                    type: string
+            required:
+                - target
+                - releases
+            type: object
+        UpdateReleaseNotes:
+            additionalProperties: false
+            properties:
+                body:
+                    type: string
+                publishedAt:
+                    format: date-time
+                    type: string
+                tag:
+                    type: string
+                truncated:
+                    type: boolean
+            required:
+                - tag
+                - body
+            type: object
         UpdateResponse:
             additionalProperties: false
             properties:
@@ -11292,6 +11330,10 @@ components:
                         - type: "null"
                 requestPending:
                     type: boolean
+                rollback:
+                    oneOf:
+                        - $ref: '#/components/schemas/UpdateRollback'
+                        - type: "null"
                 runActive:
                     type: boolean
                 settings:
@@ -11302,31 +11344,45 @@ components:
                 - lastAttempt
                 - requestPending
                 - runActive
+                - rollback
+            type: object
+        UpdateRollback:
+            additionalProperties: false
+            properties:
+                at:
+                    format: date-time
+                    type: string
+                replacedBy:
+                    type: string
+                version:
+                    type: string
+            required:
+                - version
+                - replacedBy
+                - at
             type: object
         UpdateSettings:
             additionalProperties: false
             properties:
-                automatic:
-                    type: boolean
-                check:
-                    type: boolean
+                mode:
+                    enum:
+                        - "off"
+                        - check
+                        - automatic
+                    type: string
                 source:
                     type: string
             required:
-                - check
-                - automatic
+                - mode
                 - source
             type: object
         UpdateSettingsRequest:
             additionalProperties: false
             properties:
-                automatic:
-                    type: boolean
-                check:
-                    type: boolean
+                mode:
+                    type: string
             required:
-                - check
-                - automatic
+                - mode
             type: object
         UpdateUserRequest:
             additionalProperties: false
@@ -22373,6 +22429,13 @@ paths:
         get:
             operationId: getApiV1Update
             responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateResponse'
+                    description: |
+                        `settings.mode` is `off`, `check` or `automatic`. `rollback` is the installed release a Roll back returns to, or null when there is none (always null on Windows). An update.json Seed cannot read answers 500; its hint names the command that replaces it.
                 "401":
                     content:
                         application/json:
@@ -22391,6 +22454,43 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
+            summary: Update mode, the last check and attempt, and the rollback point
+    /api/v1/update/changelog:
+        get:
+            operationId: getApiV1UpdateChangelog
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateChangelogResponse'
+                    description: |
+                        The notes of every release up to `target`, newest first, cached per target. A body is the source's plain text, never markup. When the source publishes no notes, `releases` is empty and `notesUrl` links them where there is a page. Readable by every signed-in role; while the update mode is `off` it answers 409 and makes no outbound call.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Rate limit exceeded for this route class.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            summary: Release notes from the running release up to the available one
     /api/v1/update/check:
         post:
             description: Requires an admin-scoped token.
@@ -22479,11 +22579,75 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
+    /api/v1/update/rollback:
+        post:
+            description: Requires an admin-scoped token.
+            operationId: postApiV1UpdateRollback
+            responses:
+                "202":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateResponse'
+                    description: |
+                        The rollback is requested; the updater takes it on its next run. Everything saved since the rollback point was taken is discarded. Answers 409 when there is no rollback point.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Admin scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Rate limit exceeded for this route class.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+            summary: Return to the release installed before the last update
     /api/v1/update/settings:
         put:
             description: Requires an admin-scoped token.
             operationId: putApiV1UpdateSettings
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateSettingsRequest'
+                required: true
             responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/UpdateResponse'
+                    description: The update state after the change.
                 "401":
                     content:
                         application/json:
@@ -22517,6 +22681,7 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
+            summary: Set the update mode
     /api/v1/users:
         get:
             operationId: getApiV1Users

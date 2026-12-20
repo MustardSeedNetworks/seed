@@ -2156,6 +2156,60 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/SetupcodeStatus'
+  GET /api/v1/update:
+    summary: Update mode, the last check and attempt, and the rollback point
+    responses:
+      "200":
+        description: >
+          `settings.mode` is `off`, `check` or `automatic`. `rollback` is the
+          installed release a Roll back returns to, or null when there is none
+          (always null on Windows). An update.json Seed cannot read answers 500;
+          its hint names the command that replaces it.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResponse'
+  PUT /api/v1/update/settings:
+    summary: Set the update mode
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UpdateSettingsRequest'
+    responses:
+      "200":
+        description: The update state after the change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResponse'
+  GET /api/v1/update/changelog:
+    summary: Release notes from the running release up to the available one
+    responses:
+      "200":
+        description: >
+          The notes of every release up to `target`, newest first, cached per
+          target. A body is the source's plain text, never markup. When the
+          source publishes no notes, `releases` is empty and `notesUrl` links
+          them where there is a page. Readable by every signed-in role; while
+          the update mode is `off` it answers 409 and makes no outbound call.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateChangelogResponse'
+  POST /api/v1/update/rollback:
+    summary: Return to the release installed before the last update
+    responses:
+      "202":
+        description: >
+          The rollback is requested; the updater takes it on its next run.
+          Everything saved since the rollback point was taken is discarded.
+          Answers 409 when there is no rollback point.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResponse'
   GET /api/v1/sso/login:
     summary: Start a single sign-on handshake with a provider
     description: >
