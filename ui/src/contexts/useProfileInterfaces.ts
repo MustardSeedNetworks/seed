@@ -9,6 +9,7 @@ import { LogComponents, logger } from '../lib/logger';
 import { getQueryClient } from '../lib/queryClient';
 import { profileKeys } from '../stores/profileQueries';
 import { useProfileStore } from '../stores/profileStore';
+import type { ProfileRequest } from '../types/generated/profile-request';
 import type { Profile, ProfileInterfaceSelection } from '../types/profile';
 
 export interface ProfileInterfaceHelpers {
@@ -78,12 +79,17 @@ export function useProfileInterfaces(): ProfileInterfaceHelpers {
     const currentInterfaces = currentProfile.config?.interfaces ?? { ethernet: [], wifi: [] };
     const updatedConfig = { ...currentProfile.config, interfaces: updater(currentInterfaces) };
 
+    // PUT replaces the whole profile: a field left out is cleared, and an
+    // isDefault left out demoted the only profile on a fresh install, leaving
+    // no active profile at all.
+    const request: ProfileRequest = {
+      name: currentProfile.name,
+      description: currentProfile.description,
+      config: updatedConfig,
+      isDefault: currentProfile.isDefault,
+    };
     try {
-      await api.put(`/api/v1/profiles/${currentProfile.id}`, {
-        name: currentProfile.name,
-        description: currentProfile.description,
-        config: updatedConfig,
-      });
+      await api.put(`/api/v1/profiles/${currentProfile.id}`, request);
 
       useProfileStore.getState().setActiveProfile({ ...currentProfile, config: updatedConfig });
 
