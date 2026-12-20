@@ -45,7 +45,7 @@ export function useInterfaceSlot({
   switchToInterfaceType,
   recommendedEthernet,
   approve,
-}: InterfaceSlotArgs): RailProductSlotProps {
+}: InterfaceSlotArgs): RailProductSlotProps & { onSelect: (value: string) => void } {
   const { t } = useTranslation();
   const { setEthernetInterface } = useProfileContext();
 
@@ -72,7 +72,9 @@ export function useInterfaceSlot({
   const select = async (value: string): Promise<void> => {
     // The choice is persisted to the active profile (#754), so it survives a
     // reload rather than only holding for this session.
-    if (value === WIFI_VALUE) {
+    // Wi-Fi is a mode, so an offer to switch to a named Wi-Fi interface
+    // (InterfaceUnusableNotice) means switching to the mode.
+    if (value === WIFI_VALUE || interfaces.find((iface) => iface.name === value)?.type === 'wifi') {
       switchToInterfaceType('wifi');
       return;
     }

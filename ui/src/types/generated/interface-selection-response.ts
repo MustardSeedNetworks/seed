@@ -13,5 +13,6 @@ export interface InterfaceSelectionResponse {
   up: boolean;
   friendlyName?: string;
   warning?: string;
-  suggestedInterface?: string;
+  warningHint?: string;
+  activeInterfaces?: string[];
 }

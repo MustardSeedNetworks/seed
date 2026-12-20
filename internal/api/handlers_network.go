@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
@@ -25,18 +26,20 @@ type SetInterfaceRequest struct {
 }
 
 // InterfaceSelectionResponse is the GET /api/v1/interface body: the selected
-// interface and whether it is still usable. Type, Up and FriendlyName are
-// empty when the selected interface no longer exists; Warning and
-// SuggestedInterface are set only when it is unavailable.
+// interface and whether a scan can run on it. Type, Up and FriendlyName are
+// empty when the selected interface no longer exists. When it is not
+// available, Warning names it and says why, WarningHint says what to do, and
+// ActiveInterfaces lists the interfaces a scan would run on now.
 type InterfaceSelectionResponse struct {
-	Interface          string `json:"interface"`
-	IsWireless         bool   `json:"isWireless"`
-	Available          bool   `json:"available"`
-	Type               string `json:"type,omitempty"`
-	Up                 bool   `json:"up"`
-	FriendlyName       string `json:"friendlyName,omitempty"`
-	Warning            string `json:"warning,omitempty"`
-	SuggestedInterface string `json:"suggestedInterface,omitempty"`
+	Interface        string   `json:"interface"`
+	IsWireless       bool     `json:"isWireless"`
+	Available        bool     `json:"available"`
+	Type             string   `json:"type,omitempty"`
+	Up               bool     `json:"up"`
+	FriendlyName     string   `json:"friendlyName,omitempty"`
+	Warning          string   `json:"warning,omitempty"`
+	WarningHint      string   `json:"warningHint,omitempty"`
+	ActiveInterfaces []string `json:"activeInterfaces,omitempty"`
 }
 
 // SetInterfaceResponse is the PUT /api/v1/interface body. Warning is set when
@@ -289,6 +292,45 @@ func (s *Server) handleInterface(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// unusableMessage is the message key for each reason an interface cannot scan.
+func unusableMessage(reason netif.Unusable) string {
+	switch reason {
+	case netif.UnusableMissing:
+		return "errors.network.interfaceUnusable.missing"
+	case netif.UnusableDown:
+		return "errors.network.interfaceUnusable.down"
+	case netif.UnusableNoLink:
+		return "errors.network.interfaceUnusable.no_link"
+	case netif.UnusableNoIPv4:
+	}
+	return "errors.network.interfaceUnusable.no_ipv4"
+}
+
+// interfaceUnusable is nil when a scan can run on name now, and otherwise the
+// refusal naming it, saying what is wrong with it and listing the interfaces
+// that would work. It re-reads the host's interfaces first: the selection is
+// remembered across link changes, so cached state is what went stale.
+func (s *Server) interfaceUnusable(loc *i18n.Localizer, name string) *apierr.Error {
+	mgr := s.netManager()
+	if err := mgr.RefreshInterfaces(); err != nil {
+		return apierr.New(apierr.Unavailable,
+			loc.T("errors.network.refreshFailed"), loc.T("errors.service.notAvailableHint"))
+	}
+	reason := mgr.Usability(name)
+	if reason == "" {
+		return nil
+	}
+	hint := loc.T("errors.network.interfaceUnusableNoneHint")
+	if active := mgr.ActiveInterfaces(); len(active) > 0 {
+		hint = loc.TWithData("errors.network.interfaceUnusableSwitchHint",
+			map[string]any{"active": strings.Join(active, ", ")})
+	}
+	return apierr.New(apierr.InterfaceDown,
+		loc.TWithData(unusableMessage(reason), map[string]any{"interface": name}),
+		hint,
+	).WithField("interface")
+}
+
 // handleGetInterface returns current interface information.
 func (s *Server) handleGetInterface(w http.ResponseWriter, r *http.Request) {
 	currentIface := s.netManager().GetCurrentInterface()
@@ -300,22 +342,21 @@ func (s *Server) handleGetInterface(w http.ResponseWriter, r *http.Request) {
 		isWireless = s.wifiManager().IsWireless()
 	}
 
+	unusable := s.interfaceUnusable(i18n.FromRequest(r), currentIface)
 	resp := InterfaceSelectionResponse{
 		Interface:  currentIface,
 		IsWireless: isWireless,
-		// #756: Check if the configured interface is still available
-		Available: ifaceInfo != nil && ifaceInfo.Up,
+		Available:  currentIface != "" && unusable == nil,
 	}
 	if ifaceInfo != nil {
 		resp.Type = string(ifaceInfo.Type)
 		resp.Up = ifaceInfo.Up
 		resp.FriendlyName = ifaceInfo.FriendlyName
 	}
-
-	// #756: If interface is unavailable, suggest alternatives
-	if !resp.Available && currentIface != "" {
-		resp.Warning = "Selected interface is no longer available"
-		resp.SuggestedInterface = s.netManager().FindFirstAvailable(nil)
+	if unusable != nil {
+		resp.Warning = unusable.Message
+		resp.WarningHint = unusable.Hint
+		resp.ActiveInterfaces = s.netManager().ActiveInterfaces()
 	}
 
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)

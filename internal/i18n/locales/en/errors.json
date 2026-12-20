@@ -69,7 +69,15 @@
     "interfaceDown": "{{interface}} is down, so tests on it will fail until it has a link.",
     "interfaceDownHint": "Connect the cable or enable the interface, then refresh the page.",
     "discoveryNotMoved": "Device discovery could not move to {{interface}}.",
-    "discoveryNotMovedHint": "The service log has the cause under event=network.interface.discovery_failed; fix it, then select the interface again."
+    "discoveryNotMovedHint": "The service log has the cause under event=network.interface.discovery_failed; fix it, then select the interface again.",
+    "interfaceUnusable": {
+      "missing": "The selected interface {{interface}} no longer exists on this host.",
+      "down": "The selected interface {{interface}} is down.",
+      "no_link": "The selected interface {{interface}} has no link: no cable, or not joined to a network.",
+      "no_ipv4": "The selected interface {{interface}} has no IPv4 address."
+    },
+    "interfaceUnusableSwitchHint": "Switch to an active interface: {{active}}.",
+    "interfaceUnusableNoneHint": "No interface has an IPv4 address. Connect a cable or join a network, then try again."
   },
   "license": {
     "tierTooLow": "This feature requires the {{tier}} tier",

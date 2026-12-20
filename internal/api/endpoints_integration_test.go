@@ -272,6 +272,9 @@ type devicesTestServer struct {
 }
 
 // newDevicesTestServer creates a test server configured for device endpoints.
+// devicesTestInterface is an interface name no test host has.
+const devicesTestInterface = "seedtest0"
+
 func newDevicesTestServer(t *testing.T) *devicesTestServer {
 	t.Helper()
 
@@ -280,6 +283,9 @@ func newDevicesTestServer(t *testing.T) *devicesTestServer {
 
 	cfg := testutil.NewConfigBuilder().Build()
 	cfg.NetworkDiscovery.Enabled = true
+	// No host has this interface, so a scan request gets the same refusal on
+	// every machine the test runs on.
+	cfg.Interface.Default = devicesTestInterface
 
 	if err := cfg.Save(configPath); err != nil {
 		t.Fatalf("Failed to save test config: %v", err)
@@ -360,10 +366,19 @@ func (s *devicesTestServer) testScanDevices(t *testing.T) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	// Should accept the request (may fail to actually scan without network)
-	validCodes := resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusServiceUnavailable
-	if !validCodes {
-		t.Errorf("Unexpected status code: %d", resp.StatusCode)
+	// A scan on an interface the host does not have is refused up front, by
+	// name, rather than started and failed in the background.
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusNotFound)
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	if decodeErr := json.NewDecoder(resp.Body).Decode(&body); decodeErr != nil {
+		t.Fatalf("decode refusal: %v", decodeErr)
+	}
+	if body.Code != "interface_not_found" {
+		t.Errorf("code = %q, want interface_not_found", body.Code)
 	}
 }
 

@@ -43,13 +43,28 @@ func TestInterfaceSelectionResponseShape(t *testing.T) {
 			mutate:  func(m map[string]*netif.InterfaceInfo) { m["eth0"].Up = false },
 			want: `{"interface":"eth0","isWireless":false,"available":false,"type":"ethernet",` +
 				`"up":false,"friendlyName":"Ethernet 0",` +
-				`"warning":"Selected interface is no longer available","suggestedInterface":"wlan0"}`,
+				`"warning":"The selected interface eth0 is down.",` +
+				`"warningHint":"Switch to an active interface: wlan0.","activeInterfaces":["wlan0"]}`,
 		},
 		{
 			name:    "selected interface gone",
 			current: "eth9",
 			want: `{"interface":"eth9","isWireless":false,"available":false,"up":false,` +
-				`"warning":"Selected interface is no longer available","suggestedInterface":"eth0"}`,
+				`"warning":"The selected interface eth9 no longer exists on this host.",` +
+				`"warningHint":"Switch to an active interface: eth0, wlan0.","activeInterfaces":["eth0","wlan0"]}`,
+		},
+		{
+			// D-SEED-140: en1 on the owner's Mac was up, unplugged and addressless.
+			name:    "selected, up and without an IPv4 address",
+			current: "eth0",
+			mutate: func(m map[string]*netif.InterfaceInfo) {
+				m["eth0"].Running = false
+				m["eth0"].Addresses = nil
+			},
+			want: `{"interface":"eth0","isWireless":false,"available":false,"type":"ethernet",` +
+				`"up":true,"friendlyName":"Ethernet 0",` +
+				`"warning":"The selected interface eth0 has no link: no cable, or not joined to a network.",` +
+				`"warningHint":"Switch to an active interface: wlan0.","activeInterfaces":["wlan0"]}`,
 		},
 	}
 	for _, tt := range tests {

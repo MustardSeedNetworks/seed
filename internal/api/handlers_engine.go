@@ -324,7 +324,7 @@ func (s *Server) requireDiscoveryInterface(w http.ResponseWriter, r *http.Reques
 	if !opts.IncludeWired || !opts.FreshWiredScan || s.deviceDiscovery() == nil {
 		return true
 	}
-	return s.requireApprovedInterface(w, r, s.deviceDiscovery().GetInterfaceName(), actionDiscovery)
+	return s.requireScannableInterface(w, r, s.deviceDiscovery().GetInterfaceName(), actionDiscovery)
 }
 
 // scanType indicates the type of scan to perform.
