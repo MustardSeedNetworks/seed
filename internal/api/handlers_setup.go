@@ -17,6 +17,7 @@ import (
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 	"github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -96,6 +97,10 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeAuth, logger, localizer) {
 		return
 	}
+	if updatesErr := req.Updates.Validate(); updatesErr != nil {
+		writeErr(w, r, apierr.Invalid("updates", "Choose whether Seed checks for updates.", `Send "on" or "off".`))
+		return
+	}
 	if s.setupCodes == nil {
 		writeErr(w, r, setupcode.Unavailable("seed", errNoSetupCodes))
 		return
@@ -104,6 +109,11 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	err := s.setupCodes.Redeem(r.Context(), req.Code, func(ctx context.Context) error {
 		if nameErr := credstore.ValidateUsername(req.Username); nameErr != nil {
 			return usernameError{nameErr}
+		}
+		// Saved before the claim: until it is saved a missing choice reads as
+		// on, and the claim opens the update gate.
+		if saveErr := update.SaveSetupChoice(s.updates.dir, req.Updates); saveErr != nil {
+			return fmt.Errorf("save the update choice: %w", saveErr)
 		}
 		return s.claimAdmin(ctx, clientIP, req.Username, req.Password)
 	})

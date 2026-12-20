@@ -26,6 +26,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
+	"github.com/MustardSeedNetworks/roots/pkg/release"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -63,11 +64,10 @@ func UpdateDir(dbPath, workDir string) string {
 	return filepath.Dir(dbPath)
 }
 
-// UpdateSettings is the persisted opt-in. Automatic needs Check.
+// UpdateSettings is the persisted update choice.
 type UpdateSettings struct {
-	Check     bool   `json:"check"`
-	Automatic bool   `json:"automatic"`
-	Source    string `json:"source"`
+	Mode   string `json:"mode"   jsonschema:"enum=off,enum=check,enum=automatic"`
+	Source string `json:"source"`
 }
 
 // UpdateAvailability is what the last check found.
@@ -85,7 +85,7 @@ type UpdateAvailability struct {
 // UpdateAttempt is the outcome of the last install the verb attempted.
 type UpdateAttempt struct {
 	At      time.Time `json:"at"`
-	Outcome string    `json:"outcome"         jsonschema:"enum=installed,enum=up_to_date,enum=rolled_back,enum=failed,enum=run_active"`
+	Outcome string    `json:"outcome"         jsonschema:"enum=installed,enum=up_to_date,enum=rolled_back,enum=failed,enum=run_active,enum=reverted,enum=held"`
 	From    string    `json:"from"`
 	To      string    `json:"to,omitempty"`
 	Error   string    `json:"error,omitempty"`
@@ -102,12 +102,40 @@ type UpdateResponse struct {
 	RequestPending bool `json:"requestPending"`
 	// RunActive is a run the update must not interrupt; an install waits.
 	RunActive bool `json:"runActive"`
+	// Rollback is the update a Roll back restores from; null when there is
+	// none, which is always so on Windows.
+	Rollback *UpdateRollback `json:"rollback" jsonschema:"nullable"`
 }
 
-// UpdateSettingsRequest is the PUT body. Both answers are required.
+// UpdateRollback is the release a Roll back restores, and when the update it
+// undoes ran: everything saved since then is discarded.
+type UpdateRollback struct {
+	Version    string    `json:"version"`
+	ReplacedBy string    `json:"replacedBy"`
+	At         time.Time `json:"at"`
+}
+
+// UpdateSettingsRequest is the PUT body.
 type UpdateSettingsRequest struct {
-	Check     *bool `json:"check"     validate:"required"`
-	Automatic *bool `json:"automatic" validate:"required"`
+	Mode string `json:"mode" validate:"required,oneof=off check automatic"`
+}
+
+// UpdateChangelogResponse is GET /api/v1/update/changelog: the notes of every
+// release from the running one up to Target, newest first. Releases is empty
+// when the source publishes none; NotesURL then links them, when there is one.
+// A body is the source's unsigned text, never markup.
+type UpdateChangelogResponse struct {
+	Target   string               `json:"target"`
+	Releases []UpdateReleaseNotes `json:"releases"`
+	NotesURL string               `json:"notesUrl,omitempty"`
+}
+
+// UpdateReleaseNotes is one release's notes; Truncated is a body cut short.
+type UpdateReleaseNotes struct {
+	Tag         string    `json:"tag"`
+	Body        string    `json:"body"`
+	PublishedAt time.Time `json:"publishedAt,omitzero"`
+	Truncated   bool      `json:"truncated,omitempty"`
 }
 
 // updater is the daemon's half of the in-place update.
@@ -117,6 +145,12 @@ type updater struct {
 	runs    *runLock
 	// mu orders the read-modify-write of the settings file.
 	mu sync.Mutex
+
+	// changelog caches the notes up to one target: the GitHub API allows an
+	// address 60 unauthenticated requests an hour, and the notes of a
+	// published release do not change.
+	changelogMu sync.Mutex
+	changelog   *UpdateChangelogResponse
 }
 
 // initUpdate builds the checker and the run lock over the database's
@@ -162,8 +196,25 @@ func (s *Server) updateRoutes() []route.Route {
 			CSRF:    true,
 		},
 		{
+			Path:    APIVersionPrefix + "/update/changelog",
+			Handler: s.handleUpdateChangelog,
+			Methods: []string{http.MethodGet},
+			Scope:   admin,
+			Limiter: limitEndpoint,
+			Auth:    true,
+		},
+		{
 			Path:    APIVersionPrefix + "/update/install",
 			Handler: s.requireStepUp(s.handleUpdateInstall),
+			Methods: []string{http.MethodPost},
+			Scope:   admin,
+			Limiter: limitEndpoint,
+			Auth:    true,
+			CSRF:    true,
+		},
+		{
+			Path:    APIVersionPrefix + "/update/rollback",
+			Handler: s.requireStepUp(s.handleUpdateRollback),
 			Methods: []string{http.MethodPost},
 			Scope:   admin,
 			Limiter: limitEndpoint,
@@ -182,12 +233,6 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONStrict(w, r, &req, MaxBodySizeConfig) || !validateStruct(w, r, &req, i18n.FromRequest(r)) {
 		return
 	}
-	if *req.Automatic && !*req.Check {
-		writeErr(w, r, apierr.New(apierr.InvalidInput,
-			"Installing updates automatically needs checking for updates on.",
-			"Turn on checking for updates, or leave automatic install off.").WithField("automatic"))
-		return
-	}
 	u := s.updates
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -196,30 +241,17 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, updateFileError(err, "read"))
 		return
 	}
-	previous := settings
-	settings.Check, settings.Automatic = *req.Check, *req.Automatic
+	previous := settings.Mode
+	settings.Mode = update.Mode(req.Mode)
 	if err = update.SaveSettings(u.dir, settings); err != nil {
 		writeErr(w, r, updateFileError(err, "save"))
 		return
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "update settings changed",
 		"event", "update.settings_changed",
-		"mode", updateMode(settings), "previous_mode", updateMode(previous),
+		"mode", string(settings.Mode), "previous_mode", string(previous),
 		"source", logsafe.String(settings.SourceSpec()), "user", logsafe.String(usernameFromContext(r)))
 	s.writeUpdateState(w, r, http.StatusOK)
-}
-
-// updateMode names the opt-in as one of three fixed words, so the log records
-// the whole setting without echoing request values.
-func updateMode(s update.Settings) string {
-	switch {
-	case s.Automatic:
-		return "automatic"
-	case s.Check:
-		return "check"
-	default:
-		return "off"
-	}
 }
 
 // handleUpdateCheck looks for a newer release now. A source that cannot be
@@ -250,25 +282,86 @@ func (s *Server) handleUpdateInstall(w http.ResponseWriter, r *http.Request) {
 			"Check for updates first; Install is offered once a newer release is found."))
 		return
 	}
+	s.saveUpdateRequest(w, r, update.ActionInstall)
+}
+
+// handleUpdateRollback writes the rollback request the trigger takes. It makes
+// no network request, so it does not need the update mode to call out: an
+// install that turned updates off can still undo its last update.
+func (s *Server) handleUpdateRollback(w http.ResponseWriter, r *http.Request) {
+	if _, found, err := update.LoadRollbackPoint(s.updates.dir); err != nil {
+		writeErr(w, r, updateFileError(err, "read"))
+		return
+	} else if !found {
+		writeErr(w, r, apierr.New(apierr.Conflict,
+			"There is no update to roll back.",
+			"Seed keeps the release it replaced only after an in-place update, and not on Windows."))
+		return
+	}
+	s.saveUpdateRequest(w, r, update.ActionRollback)
+}
+
+func (s *Server) saveUpdateRequest(w http.ResponseWriter, r *http.Request, action update.Action) {
 	user := usernameFromContext(r)
-	if err := update.SaveRequest(s.updates.dir, update.Request{RequestedAt: time.Now().UTC(), By: user}); err != nil {
+	req := update.Request{Action: action, RequestedAt: time.Now().UTC(), By: user}
+	if err := update.SaveRequest(s.updates.dir, req); err != nil {
 		writeErr(w, r, updateFileError(err, "save"))
 		return
 	}
-	logging.FromContext(r.Context()).InfoContext(r.Context(), "update install requested",
-		"event", "update.requested", "user", logsafe.String(user))
+	logging.FromContext(r.Context()).InfoContext(r.Context(), "update requested",
+		"event", "update.requested", "action", string(action), "user", logsafe.String(user))
 	s.writeUpdateState(w, r, http.StatusAccepted)
 }
 
-// requireUpdateChecking replies 409 unless the operator has turned checking
-// on, so neither action can make Seed call out against the opt-in.
+// handleUpdateChangelog answers the notes between the running release and the
+// one the last check found, from the cache when it holds that target.
+func (s *Server) handleUpdateChangelog(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUpdateChecking(w, r) {
+		return
+	}
+	avail, ok := s.updates.checker.Last()
+	if !ok || !avail.Available {
+		writeErr(w, r, apierr.New(apierr.Conflict,
+			"No newer release has been found.",
+			"Check for updates first; its notes are shown once a newer release is found."))
+		return
+	}
+	u := s.updates
+	u.changelogMu.Lock()
+	defer u.changelogMu.Unlock()
+	if u.changelog == nil || u.changelog.Target != avail.Latest {
+		notes, err := u.checker.Changelog(r.Context(), avail.Latest)
+		switch {
+		case errors.Is(err, update.ErrCheckOff):
+			writeErr(w, r, errUpdateCheckingOff())
+			return
+		case errors.Is(err, release.ErrNoNotes):
+		case err != nil:
+			writeErr(w, r, apierr.New(apierr.Unreachable,
+				"The release notes could not be fetched.",
+				"Try again later, or read them on the release page.").WithCause(err))
+			return
+		}
+		resp := &UpdateChangelogResponse{Target: avail.Latest, NotesURL: avail.NotesURL, Releases: []UpdateReleaseNotes{}}
+		for _, n := range notes {
+			resp.Releases = append(resp.Releases, UpdateReleaseNotes{
+				Tag: n.Tag, Body: n.Body, PublishedAt: n.PublishedAt, Truncated: n.Truncated,
+			})
+		}
+		u.changelog = resp
+	}
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, u.changelog)
+}
+
+// requireUpdateChecking replies 409 while updates are off, so no action can
+// make Seed call out against the operator's choice.
 func (s *Server) requireUpdateChecking(w http.ResponseWriter, r *http.Request) bool {
 	settings, err := update.LoadSettings(s.updates.dir)
 	if err != nil {
 		writeErr(w, r, updateFileError(err, "read"))
 		return false
 	}
-	if !settings.Check {
+	if !settings.CallsOut() {
 		writeErr(w, r, errUpdateCheckingOff())
 		return false
 	}
@@ -291,12 +384,12 @@ func (s *Server) updateState() (UpdateResponse, error) {
 		return UpdateResponse{}, updateFileError(err, "read")
 	}
 	resp := UpdateResponse{
-		Settings:  UpdateSettings{Check: settings.Check, Automatic: settings.Automatic, Source: settings.SourceSpec()},
+		Settings:  UpdateSettings{Mode: string(settings.Mode), Source: settings.SourceSpec()},
 		RunActive: u.runs.Active(),
 	}
 	// A check from before checking was turned off is not shown: the notice
 	// follows the opt-in, not the last round.
-	if avail, ok := u.checker.Last(); ok && settings.Check {
+	if avail, ok := u.checker.Last(); ok && settings.CallsOut() {
 		resp.Availability = &UpdateAvailability{
 			CheckedAt: avail.CheckedAt,
 			Running:   avail.Running,
@@ -318,13 +411,20 @@ func (s *Server) updateState() (UpdateResponse, error) {
 	if _, resp.RequestPending, err = update.PendingRequest(u.dir); err != nil {
 		return UpdateResponse{}, updateFileError(err, "read")
 	}
+	point, found, err := update.LoadRollbackPoint(u.dir)
+	if err != nil {
+		return UpdateResponse{}, updateFileError(err, "read")
+	}
+	if found {
+		resp.Rollback = &UpdateRollback{Version: point.Version, ReplacedBy: point.ReplacedBy, At: point.At}
+	}
 	return resp, nil
 }
 
 func errUpdateCheckingOff() *apierr.Error {
 	return apierr.New(apierr.Conflict,
-		"Checking for updates is off.",
-		"Turn on checking for updates in Settings first. While it is off Seed makes no update request.")
+		"Updates are off.",
+		"Choose Check or Automatic under Updates in Settings first. While updates are off Seed makes no update request.")
 }
 
 // updateFileError is an update file in the data directory that could not be

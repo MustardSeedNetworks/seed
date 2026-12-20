@@ -16,6 +16,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -40,7 +41,9 @@ func initSetupCmd(state *cliState) {
 dashes or underscores, the same rule as the web wizard. Exactly one of
 --generate-password (print a random password once) or --password-stdin (read
 the first line of standard input) is required. The password must pass the same
-policy as the web wizard. The command refuses an
+policy as the web wizard. --updates is the wizard's update choice: "on" (the
+default) lets Seed check for newer releases, "off" makes no update request,
+which is what an air-gapped install wants. The command refuses an
 install that is already set up; use password recovery for a forgotten
 password. Run it while seed serve is stopped.`,
 		Example: `  # Generate a strong password and print it once
@@ -48,6 +51,9 @@ password. Run it while seed serve is stopped.`,
 
   # Name the admin account
   seed setup --username netops --generate-password
+
+  # An air-gapped install: never check for updates
+  seed setup --generate-password --updates off
 
   # Generate a password and emit machine-readable output
   seed setup --generate-password --json
@@ -65,6 +71,7 @@ password. Run it while seed serve is stopped.`,
 	setupCmd.Flags().Bool("generate-password", false, "Generate a random password and print it once")
 	setupCmd.Flags().Bool("password-stdin", false, "Read the password from the first line of standard input")
 	setupCmd.Flags().Bool("json", false, "Output the result as JSON")
+	setupCmd.Flags().String("updates", string(setupcode.UpdatesOn), `Check for updates: "on" or "off"`)
 	addWorkDirFlag(setupCmd)
 	setupCmd.MarkFlagsMutuallyExclusive("generate-password", "password-stdin")
 	setupCmd.MarkFlagsOneRequired("generate-password", "password-stdin")
@@ -136,13 +143,21 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
 	if err != nil {
 		return err
 	}
+	updates, err := cmd.Flags().GetString("updates")
+	if err != nil {
+		return err
+	}
+	choice := setupcode.Updates(updates)
+	if err = choice.Validate(); err != nil {
+		return fmt.Errorf("--updates: %w", err)
+	}
 	// The database is resolved the way the daemon resolves it (relative to
 	// its working directory), so the admin lands in the file serve opens.
 	l, err := resolveLayout(state, cmd)
 	if err != nil {
 		return err
 	}
-	creds, err := setupHeadless(cmd.Context(), l.ConfigPath, l.DBPath, username, generate, cmd.InOrStdin())
+	creds, err := setupHeadless(cmd.Context(), l.ConfigPath, l.DBPath, username, generate, choice, cmd.InOrStdin())
 	if err != nil {
 		if errors.Is(err, errAlreadySetUp) {
 			return withExitCode(exitRefused, err)
@@ -156,10 +171,12 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
 // held for the whole write, so a daemon cannot start underneath it; the name
 // and password pass the web wizard's rules; the user store gets the admin (or,
 // after a config reset over a kept database, the account by that name is made
-// an admin with its factors cleared); and only then are the name and hash
-// written to the config, the write that marks the install claimed.
+// an admin with its factors cleared); the update choice is saved beside the
+// database; and only then are the name and hash written to the config, the
+// write that marks the install claimed and opens the update gate.
 func setupHeadless(
-	ctx context.Context, configPath, dbPath, username string, generate bool, stdin io.Reader,
+	ctx context.Context, configPath, dbPath, username string, generate bool, updates setupcode.Updates,
+	stdin io.Reader,
 ) (setupCredentials, error) {
 	if err := credstore.ValidateUsername(username); err != nil {
 		return setupCredentials{}, fmt.Errorf("--username: %w", err)
@@ -200,6 +217,9 @@ func setupHeadless(
 	}
 	if err = storeSetupAdmin(ctx, dbPath, creds.Username, hash); err != nil {
 		return setupCredentials{}, err
+	}
+	if err = update.SaveSetupChoice(filepath.Dir(dbPath), updates); err != nil {
+		return setupCredentials{}, fmt.Errorf("saving the update choice: %w", err)
 	}
 
 	cfg.Auth.DefaultUsername, cfg.Auth.DefaultPasswordHash = username, hash
