@@ -274,14 +274,22 @@ func fixedStage(name autotest.StageName, o autotest.Outcome) autotest.Stage {
 // params panicked at Insert. A run through the real constructor must end with
 // its record kept.
 func TestAutotestJobThroughNewServerKeepsItsRecord(t *testing.T) {
+	// An interface no host has, so every stage answers at once from the mock
+	// link and a socket that cannot open, never from the runner's own network.
+	const iface = "seedtest0"
+	link := *netif.DefaultMockConfig().Interfaces["eth0"]
+	link.Name = iface
 	approvals := ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
-	if _, err := approvals.Approve(t.Context(), "eth0"); err != nil {
-		t.Fatalf("approve eth0: %v", err)
+	if _, err := approvals.Approve(t.Context(), iface); err != nil {
+		t.Fatalf("approve %s: %v", iface, err)
 	}
 	s := MustNewServer(t, Deps{
-		Config:      testutil.NewConfigBuilder().Build(),
-		ConfigPath:  filepath.Join(t.TempDir(), "seed.json"),
-		NetManager:  netif.NewMockManager(netif.DefaultMockConfig()),
+		Config:     testutil.NewConfigBuilder().WithInterface(iface).Build(),
+		ConfigPath: filepath.Join(t.TempDir(), "seed.json"),
+		NetManager: netif.NewMockManager(netif.MockManagerConfig{
+			CurrentInterface: iface,
+			Interfaces:       map[string]*netif.InterfaceInfo{iface: &link},
+		}),
 		Persistence: app.NewPersistence(newTestDB(t)),
 		Interfaces:  approvals,
 	})
