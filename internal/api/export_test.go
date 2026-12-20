@@ -464,11 +464,8 @@ func (s *Server) GetEngine() any {
 
 // SetLicenseManagerForTest replaces the server's license manager.
 //
-// NewServer builds its manager with license.NewManager(), which persists
-// activation state in the real user config directory. A test that activates or
-// starts a trial through it writes to the developer's machine and leaks the
-// grant into every later test in the run. Tests pass a manager built with
-// license.NewManagerWithDir(t.TempDir()) instead.
+// MustNewServer already roots the server's own manager in a temp directory;
+// this is for a test that needs to hold the manager it activates.
 func (s *Server) SetLicenseManagerForTest(m *license.Manager) {
 	s.licenseMgr = m
 }
@@ -585,8 +582,8 @@ func ApproveInterfacesForTest(t testing.TB, s *Server, names ...string) {
 
 // MustNewServer builds a Server from d and fails the test on a construction
 // error; it registers no cleanup, so the caller still owns Close. A test that
-// names no approvals store or data directory gets an empty one of its own,
-// never the host's.
+// names no approvals store, data directory or license directory gets an empty
+// one of its own, never the host's.
 func MustNewServer(t testing.TB, d Deps) *Server {
 	t.Helper()
 	if d.Interfaces.Path() == "" {
@@ -594,6 +591,9 @@ func MustNewServer(t testing.TB, d Deps) *Server {
 	}
 	if d.DataDir == "" {
 		d.DataDir = t.TempDir()
+	}
+	if d.LicenseDir == "" {
+		d.LicenseDir = t.TempDir()
 	}
 	s, err := NewServer(d)
 	if err != nil {

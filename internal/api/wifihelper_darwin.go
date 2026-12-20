@@ -40,7 +40,17 @@ const (
 // startWiFiHelper begins listening for the helper agent. A failure here is not
 // fatal: seed still runs, and Wi-Fi calls report why they cannot see network
 // names rather than reporting an empty airspace.
+//
+// Only a root daemon hosts the socket. Its directory is root-owned so that no
+// unprivileged process can serve the helper, and on a Mac with the service
+// installed the socket there is the service's: a daemon run as a user (a
+// developer's, a test's) must leave it alone rather than try to replace it.
 func (s *Server) startWiFiHelper() {
+	if os.Geteuid() != 0 {
+		logging.GetLogger().Info("Wi-Fi helper socket not started: only the root service hosts it",
+			"event", "wifi.helper.skipped")
+		return
+	}
 	if err := os.MkdirAll(wifiHelperSocketDir, wifiHelperSocketPerm); err != nil {
 		logging.GetLogger().Warn("Wi-Fi helper socket directory unavailable",
 			"event", "wifi.helper.unavailable", "error", err)
