@@ -358,6 +358,55 @@ func TestPanicInHandlerFailsJobCleanly(t *testing.T) {
 	}
 }
 
+// lockedBuffer is a log sink the runner's goroutines may write to while the
+// test reads it.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func panickingHandler(context.Context, any, func(float64)) (any, error) {
+	panic("handler boom")
+}
+
+// seed#4257: a recovered panic logged only its value, so the nil dereference
+// behind a failed job could not be found. The log carries the stack, naming
+// the frame that panicked.
+func TestPanicInHandlerLogsItsStack(t *testing.T) {
+	t.Parallel()
+
+	logs := &lockedBuffer{}
+	bus := events.New(slog.New(slog.DiscardHandler))
+	runner := jobs.New(bus, slog.New(slog.NewTextHandler(logs, nil)), jobs.Config{})
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = runner.Close(ctx)
+		_ = bus.Close(ctx)
+	})
+	f := &fixture{runner: runner, bus: bus}
+	_ = runner.Register("panicker", panickingHandler)
+	failed := f.watch(t, jobs.StateFailed)
+
+	id, _ := runner.Submit("panicker", nil)
+	awaitJob(t, failed, id)
+	if out := logs.String(); !strings.Contains(out, "stack=") || !strings.Contains(out, "jobs_test.panickingHandler") {
+		t.Fatalf("panic log names no stack frame of the handler:\n%s", out)
+	}
+}
+
 func TestStateChangeEventsEmitted(t *testing.T) {
 	t.Parallel()
 

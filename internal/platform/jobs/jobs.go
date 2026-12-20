@@ -47,6 +47,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -642,7 +643,7 @@ func safeRun(
 	func() {
 		defer func() {
 			if rec := recover(); rec != nil {
-				logger.ErrorContext(ctx, "job handler panicked", "panic", rec)
+				logger.ErrorContext(ctx, "job handler panicked", "panic", rec, "stack", string(debug.Stack()))
 				result = nil
 				err = fmt.Errorf("%w: %v", errPanic, rec)
 			}
