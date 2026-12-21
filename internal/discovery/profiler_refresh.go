@@ -1,0 +1,63 @@
+package discovery
+
+import (
+	"context"
+	"sync"
+
+	"github.com/MustardSeedNetworks/seed/internal/logging"
+)
+
+// ipMIBRefreshConcurrency bounds the IP-MIB walks one refresh runs at once.
+const ipMIBRefreshConcurrency = 8
+
+// RefreshIPAddresses walks IP-MIB's address table again on every device whose
+// SNMP data holds an answer. Profiling reads it once and QueueProfile skips a
+// profiled device, so without this a mask changed at runtime would never be
+// flagged, and a fixed one never resolved. Only the address table is walked:
+// it is what changes and what the bad-mask check reads.
+//
+// A device that does not answer, or answers with no addresses, keeps the ones
+// it last reported. Reading a failed walk as an empty table would resolve its
+// problems though nothing was fixed.
+func (p *DeviceProfiler) RefreshIPAddresses(ctx context.Context) {
+	if p.ipAddresses == nil {
+		return
+	}
+	p.mu.RLock()
+	ips := make([]string, 0, len(p.snmpData))
+	for ip, data := range p.snmpData {
+		if data.System != nil {
+			ips = append(ips, ip)
+		}
+	}
+	p.mu.RUnlock()
+
+	sem := make(chan struct{}, ipMIBRefreshConcurrency)
+	var wg sync.WaitGroup
+	for _, ip := range ips {
+		wg.Go(func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			p.refreshIPAddresses(ctx, ip)
+		})
+	}
+	wg.Wait()
+}
+
+func (p *DeviceProfiler) refreshIPAddresses(ctx context.Context, ip string) {
+	addrs, err := p.ipAddresses(ctx, ip)
+	if err != nil || len(addrs) == 0 {
+		logging.GetLogger().DebugContext(ctx, "IP-MIB refresh kept the last addresses",
+			"ip", ip, "error", err)
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	// Replaced, not changed in place: devices already handed out hold the
+	// old record, and readers of it take no lock.
+	if cur := p.snmpData[ip]; cur != nil {
+		updated := *cur
+		updated.IPAddresses = addrs
+		p.snmpData[ip] = &updated
+	}
+}

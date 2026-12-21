@@ -27,7 +27,9 @@ func polled(name string, routing bool, addrs ...string) *discovery.DiscoveredDev
 		data.IPAddresses = append(data.IPAddresses, discovery.SNMPIPAddress{Address: addr, Prefix: prefix, IfIndex: 1})
 	}
 	if routing {
-		data.Routing = []discovery.SNMPRoute{{Destination: "192.168.50.0", Prefix: 24, NextHop: "10.0.0.254", Type: "remote"}}
+		data.Routing = []discovery.SNMPRoute{
+			{Destination: "192.168.50.0", Prefix: 24, NextHop: "10.0.0.254", Type: "remote"},
+		}
 	}
 	ip, _, _ := strings.Cut(addrs[0], "/")
 	return &discovery.DiscoveredDevice{MAC: "02:00:00:00:00:" + name, IP: ip, SNMPData: data}

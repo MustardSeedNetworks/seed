@@ -24,9 +24,12 @@ import (
 
 // DeviceProfiler automatically profiles newly discovered devices.
 type DeviceProfiler struct {
-	config          *ProfilerConfig
-	snmpCreds       SNMPCredentialProvider
-	snmpCollector   *SNMPCollector           // For full MIB collection
+	config        *ProfilerConfig
+	snmpCreds     SNMPCredentialProvider
+	snmpCollector *SNMPCollector // For full MIB collection
+	// ipAddresses walks one device's IP-MIB address table; nil when nothing
+	// collects it.
+	ipAddresses     func(ctx context.Context, ip string) ([]SNMPIPAddress, error)
 	netbiosResolver *resolve.NetBIOSResolver // For NetBIOS name queries
 	mdnsResolver    *resolve.MDNSResolver    // For mDNS name queries
 	httpClient      *http.Client
@@ -96,6 +99,9 @@ func NewDeviceProfiler(cfg *ProfilerConfig, snmpCreds SNMPCredentialProvider) *D
 			mibConfig = *cfg.SNMPMIBs
 		}
 		p.snmpCollector = NewSNMPCollector(snmpCreds, mibConfig)
+		if mibConfig.IPAddresses {
+			p.ipAddresses = p.snmpCollector.CollectIPAddresses
+		}
 		logging.GetLogger().Info("SNMP collector initialized for automatic MIB polling")
 	}
 

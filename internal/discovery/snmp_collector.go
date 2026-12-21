@@ -227,6 +227,23 @@ func (c *SNMPCollector) Collect(ctx context.Context, ip string) (*SNMPFullData, 
 	return data, nil
 }
 
+// CollectIPAddresses walks only a device's IP-MIB address table, with the
+// credentials and timeout Collect would use.
+func (c *SNMPCollector) CollectIPAddresses(ctx context.Context, ip string) ([]SNMPIPAddress, error) {
+	if c.creds == nil {
+		return nil, errors.New("SNMP credential provider is nil")
+	}
+	cfg, err := c.creds.SNMPSession(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("resolve SNMP credentials: %w", err)
+	}
+	run := *c
+	run.session = cfg
+	ctx, cancel := context.WithTimeout(ctx, run.timeout)
+	defer cancel()
+	return run.collectIPAddresses(ctx, ip)
+}
+
 // checkCommunityExposure asks a device that answered over SNMPv3 whether it
 // also answers a community the operator configured, in cleartext. The
 // credential sweep never asks this, since it stops at the first credential
