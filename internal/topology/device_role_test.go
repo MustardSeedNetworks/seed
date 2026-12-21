@@ -65,6 +65,12 @@ func TestDeviceRole_ClassifiesByWhatTheDeviceDoes(t *testing.T) {
 			0x4E, topology.RoleFirewall,
 		},
 		{"printer", "HP LaserJet Enterprise M507 printer", 0x40, topology.RolePrinter},
+		// #4153: a UniFi Dream Machine is the site gateway and serves
+		// no sysServices bits.
+		{
+			"unifi dream machine", "Ubiquiti UniFi UDM-Pro 6.0.19 Linux 4.19.152 al324",
+			0, topology.RoleRouter,
+		},
 		// Prose beats bits where they disagree: a router that also
 		// bridges says so in its own description.
 		{"router in prose over datalink bit", "Cisco 8200 Series Router", 0x06, topology.RoleRouter},
