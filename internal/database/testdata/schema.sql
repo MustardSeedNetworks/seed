@@ -217,9 +217,6 @@ CREATE INDEX idx_logs_request_id ON logs(request_id);
 -- index: idx_logs_timestamp
 CREATE INDEX idx_logs_timestamp ON logs(timestamp);
 
--- index: idx_metrics_client
-CREATE INDEX idx_metrics_client ON metrics(client_id);
-
 -- index: idx_metrics_daily_bucket
 CREATE INDEX idx_metrics_daily_bucket ON metrics_daily(day_bucket);
 
@@ -244,14 +241,8 @@ CREATE INDEX idx_metrics_hourly_target ON metrics_hourly(target_kind, target_id,
 -- index: idx_metrics_hourly_type
 CREATE INDEX idx_metrics_hourly_type ON metrics_hourly(metric_type, hour_bucket);
 
--- index: idx_metrics_interface
-CREATE INDEX idx_metrics_interface ON metrics(interface_name);
-
 -- index: idx_metrics_interface_type_time
 CREATE INDEX idx_metrics_interface_type_time ON metrics(interface_name, metric_type, timestamp);
-
--- index: idx_metrics_target
-CREATE INDEX idx_metrics_target ON metrics(target_kind, target_id);
 
 -- index: idx_metrics_timestamp
 CREATE INDEX idx_metrics_timestamp ON metrics(timestamp);
