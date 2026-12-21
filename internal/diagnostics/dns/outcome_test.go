@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -183,4 +184,26 @@ func TestLookupOutcome(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An empty hostname means the tester's own test hostname, read under the lock
+// while other goroutines replace it.
+func TestLookupFallsBackToTestHostnameConcurrently(t *testing.T) {
+	tester := dns.NewTester("", stubHost, dns.Thresholds{Warning: time.Minute, Critical: time.Hour})
+	dns.ExportSetResolver(tester, resolverAt(serveStubDNS(t)))
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() {
+			for range 3 {
+				tester.SetTestHostname(stubHost)
+				if got := tester.ForwardLookup(ctx, ""); !slices.Equal(got.Resolved, []string{"192.0.2.1"}) {
+					t.Errorf("resolved %v (error %q), want [192.0.2.1]", got.Resolved, got.Error)
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
