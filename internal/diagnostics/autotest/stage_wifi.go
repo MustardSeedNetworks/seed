@@ -3,6 +3,7 @@ package autotest
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
 )
@@ -79,7 +80,10 @@ func gradeWiFiLink(info *wifi.Info, th WiFiThresholds) StageReport {
 		r.Readings = append(r.Readings, Reading{Label: "channel", Value: strconv.Itoa(info.Channel)})
 	}
 	if info.TxRateMbps != nil {
-		r.Readings = append(r.Readings, Reading{Label: "txRate", Value: strconv.FormatFloat(*info.TxRateMbps, 'f', -1, 64) + " Mbps"})
+		r.Readings = append(
+			r.Readings,
+			Reading{Label: "txRate", Value: strconv.FormatFloat(*info.TxRateMbps, 'f', -1, 64) + " Mbps"},
+		)
 	}
 	r.Readings = compact(r.Readings)
 
@@ -98,12 +102,16 @@ func gradeWiFiLink(info *wifi.Info, th WiFiThresholds) StageReport {
 
 // gradeWiFiNeighbours compares the joined BSS with the others of its network
 // in the scan. A usable BSS is one above the warning threshold: a faster band
-// the client could not hold is no advice.
+// the client could not hold is no advice. A hidden network has no name to
+// match, and the scanners spell a BSSID in either case.
 func gradeWiFiNeighbours(info *wifi.Info, nets []*wifi.ScannedNetwork, th WiFiThresholds) (Outcome, Reason) {
+	if info.SSID == "" {
+		return OutcomePass, ReasonOK
+	}
 	joinedBand := info.Band()
 	slower := false
 	for _, n := range nets {
-		if n.SSID != info.SSID || n.BSSID == info.BSSID || n.Signal <= th.Warning {
+		if n.SSID != info.SSID || strings.EqualFold(n.BSSID, info.BSSID) || n.Signal <= th.Warning {
 			continue
 		}
 		if n.Signal >= info.Signal+strongerBSSMarginDB {

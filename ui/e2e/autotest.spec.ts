@@ -54,6 +54,26 @@ const FIXED = {
   stages: stages('pass'),
 };
 
+/** A run on a Wi-Fi interface held by a weaker access point of its network. */
+const STICKY = {
+  ...FAILING,
+  id: '6f1c1d3e-0000-4000-8000-000000000003',
+  interface: 'wlan0',
+  verdict: 'warn',
+  stages: [
+    {
+      stage: 'wifi',
+      outcome: 'warn',
+      reason: 'strongerBss',
+      durationMs: 3600,
+      readings: [
+        { label: 'ssid', value: 'corp' },
+        { label: 'signal', value: '-68 dBm' },
+      ],
+    },
+  ],
+};
+
 /** Routes the record list and the job submission; each run returns the next report. */
 async function routeRuns(page: Page, runs: (typeof FAILING)[]): Promise<{ bodies: unknown[] }> {
   const kept: (typeof FAILING)[] = [];
@@ -114,6 +134,23 @@ test.describe('AutoTest', () => {
     const drawer = page.getByTestId('help-drawer');
     await expect(drawer).toBeVisible();
     await expect(drawer.getByRole('heading', { name: 'DHCP', exact: true })).toBeVisible();
+  });
+
+  test('a Wi-Fi finding names the stronger access point and opens Wi-Fi help', async ({ page }) => {
+    await routeRuns(page, [STICKY]);
+    await page.goto('/autotest');
+    await page.getByTestId('autotest-jack').fill(JACK);
+    await page.getByTestId('autotest-run').click();
+
+    const stage = page.getByTestId('autotest-stage-wifi');
+    await expect(stage).toHaveAttribute('data-outcome', 'warn');
+    await expect(stage).toContainText('A stronger access point of this network is in reach');
+    await expect(stage).toContainText('Network (SSID)');
+
+    await page.getByTestId('autotest-fix-wifi').click();
+    const drawer = page.getByTestId('help-drawer');
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText('Stronger access point in reach')).toBeVisible();
   });
 
   test('a re-test of the same jack shows each stage before and after', async ({ page }) => {
