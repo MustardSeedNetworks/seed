@@ -543,6 +543,24 @@ func TestPackDetections(t *testing.T) {
 	}
 }
 
+func TestFirstPollDetections(t *testing.T) {
+	t.Parallel()
+	got := firstPollDetections([]packFinding{
+		{Device: "acc2", Interface: "Hu1/0/49", Type: "fcs_errors", Value: 12},
+		{Device: "PLT-ACC-SW01", Interface: "GigabitEthernet1/0/10", Type: "half_duplex"},
+		{Device: "ap-sw", Interface: "Te1/0/1", Type: "poe_loss"},
+	})
+	want := []expectedDetection{
+		{snmpanomaly.DefHalfDuplex, "PLT-ACC-SW01/GigabitEthernet1/0/10", "authors half_duplex on"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("detections = %v, want %v", got, want)
+	}
+	if none := firstPollDetections(nil); len(none) != 0 {
+		t.Errorf("detections = %v, want none", none)
+	}
+}
+
 func TestUnexplainedAlerts(t *testing.T) {
 	t.Parallel()
 	got := unexplainedAlerts([]*alerts.Alert{{Rule: "iface.down", Source: "app01", Title: "t"}})
