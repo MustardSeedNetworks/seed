@@ -24,10 +24,15 @@
 # pack's transit network and drives the UI through learning the site networks
 # behind the edge router (seed#2695, seed#2832).
 #
-# On a PR only when a harness changes, since together they take about a
-# quarter of an hour and add nothing to an unrelated change. A dispatch can
-# name another NIAC release, which is how a known regression is shown to fail
-# the run.
+# On a PR the packs run only when a harness or the probe code it proves
+# changes, since together they take about a quarter of an hour and add nothing
+# to an unrelated change. NIAC Packs Gate reports on every PR and queue entry,
+# so the ruleset can require it (D-SEED-161): it passes a PR that skipped the
+# packs, fails one whose packs failed, and passes a merge-queue entry at once.
+# In the queue ci-changes marks every filter true, and a pack run per entry is
+# too costly; the PR-head run is the proof, as with the other path-filtered
+# jobs. A dispatch can name another NIAC release, which is how a known
+# regression is shown to fail the run.
 name: NIAC Packs
 
 on:
@@ -35,21 +40,7 @@ on:
     # 05:23 UTC: after SNMP Integration, off the hour.
     - cron: '23 5 * * *'
   pull_request:
-    paths:
-      - .github/workflows/niac-packs.yml
-      - scripts/snmp-acceptance-niac.sh
-      - scripts/snmp-acceptance-niac-probe.sh
-      - internal/diagnostics/autotest/probe_fault_acceptance*_test.go
-      - internal/diagnostics/autotest/testdata/niac-probe-faults.yaml
-      - internal/polling/snmp/orchestrator/pack_acceptance_niac_test.go
-      - internal/polling/snmp/orchestrator/pack_acceptance_test.go
-      - internal/polling/snmp/orchestrator/resource_acceptance_niac_test.go
-      - internal/polling/snmp/orchestrator/anomaly_alert_acceptance_test.go
-      - internal/polling/snmp/orchestrator/conflict_acceptance_niac_test.go
-      - internal/polling/snmp/orchestrator/conflict_acceptance_test.go
-      - .github/actions/install-niac-release/**
-      - scripts/e2e-niac-routed.sh
-      - ui/e2e/niac-routed-learned-subnets.spec.ts
+  merge_group:
   workflow_dispatch:
     inputs:
       niac_release:
@@ -66,11 +57,50 @@ env:
 
 concurrency:
   group: niac-packs-${{ github.ref }}
-  cancel-in-progress: true
+  # As in ci.yml (G-60): on a PR only a push makes the running commit stale.
+  # The full-ci close/reopen starts a second run on the same commit, and
+  # cancelling the first would leave a cancelled NIAC Packs Gate on the head.
+  cancel-in-progress: ${{ github.event_name != 'pull_request' || github.event.action == 'synchronize' }}
 
 jobs:
+  # Which PRs run the packs: the harnesses, their fixtures and the probe code
+  # the probe-fault leg proves. Only a PR is classified; a schedule or a
+  # dispatch always runs the packs, and the queue never does (see the header).
+  changes:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+    with:
+      filters: |
+        niac_packs:
+          - '.github/workflows/niac-packs.yml'
+          - 'scripts/snmp-acceptance-niac.sh'
+          - 'scripts/snmp-acceptance-niac-probe.sh'
+          - 'internal/diagnostics/autotest/probe_fault_acceptance*_test.go'
+          - 'internal/diagnostics/autotest/testdata/niac-probe-faults.yaml'
+          - 'internal/polling/snmp/orchestrator/pack_acceptance_niac_test.go'
+          - 'internal/polling/snmp/orchestrator/pack_acceptance_test.go'
+          - 'internal/polling/snmp/orchestrator/resource_acceptance_niac_test.go'
+          - 'internal/polling/snmp/orchestrator/anomaly_alert_acceptance_test.go'
+          - 'internal/polling/snmp/orchestrator/conflict_acceptance_niac_test.go'
+          - 'internal/polling/snmp/orchestrator/conflict_acceptance_test.go'
+          - '.github/actions/install-niac-release/**'
+          - 'scripts/e2e-niac-routed.sh'
+          - 'ui/e2e/niac-routed-learned-subnets.spec.ts'
+          - 'internal/diagnostics/autotest/**'
+          - 'internal/diagnostics/dhcp/**'
+          - 'internal/diagnostics/dns/**'
+          - 'internal/diagnostics/gateway/**'
+
   packs:
     name: Six packs against the pinned NIAC release
+    needs: changes
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      || (needs.changes.result == 'success' && fromJSON(needs.changes.outputs.filters).niac_packs == 'true')) }}
     runs-on: ubuntu-latest
     # The budget: about 11 minutes on dev-srv-ubuntu (2026-10-04), most of it
     # the per-pack neighbour settling and fault timing the manifests set.
@@ -117,6 +147,10 @@ jobs:
 
   routed:
     name: Routed site learning against the pinned NIAC release
+    needs: changes
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      || (needs.changes.result == 'success' && fromJSON(needs.changes.outputs.filters).niac_packs == 'true')) }}
     runs-on: ubuntu-latest
     # About 9 minutes on dev-srv-ubuntu (2026-10-10): the UI and Go builds,
     # then 5.5 minutes of spec, most of it waiting on one discovery sweep per
@@ -178,4 +212,40 @@ jobs:
             echo "::group::$f"
             cat "$f"
             echo "::endgroup::"
+          done
+
+  # The one check the ruleset requires. Skipped packs pass; failed or
+  # cancelled ones fail, and so does a PR whose path filter failed, since then
+  # nothing decided whether the packs had to run.
+  gate:
+    name: NIAC Packs Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [changes, packs, routed]
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Verify the pack results
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CHANGES: ${{ needs.changes.result }}
+          PACKS: ${{ needs.packs.result }}
+          ROUTED: ${{ needs.routed.result }}
+        run: |
+          echo "event=$EVENT_NAME changes=$CHANGES packs=$PACKS routed=$ROUTED"
+          if [ "$EVENT_NAME" = "merge_group" ]; then
+            echo "Merge queue: the PR-head run is the proof."
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$CHANGES" != "success" ]; then
+            echo "::error::The path filter did not succeed ($CHANGES)."
+            exit 1
+          fi
+          for result in "$PACKS" "$ROUTED"; do
+            case "$result" in
+              success | skipped) ;;
+              *)
+                echo "::error::NIAC packs did not pass ($result)."
+                exit 1
+                ;;
+            esac
           done

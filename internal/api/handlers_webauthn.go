@@ -60,8 +60,12 @@ const passkeyCeremonyTTL = 5 * time.Minute
 // has its own cookie scoped to its own finish route, so it travels with no
 // other request.
 func passkeyCookieScope(purpose passkey.Purpose) (string, string) {
-	if purpose == passkey.Registration {
+	switch purpose {
+	case passkey.Registration:
 		return "seed_passkey_register", APIVersionPrefix + "/auth/webauthn/register/finish"
+	case passkey.Recovery:
+		return "seed_passkey_recovery", APIVersionPrefix + "/recovery/passkey/finish"
+	case passkey.Login:
 	}
 	return "seed_passkey_login", APIVersionPrefix + "/auth/webauthn/login/finish"
 }
@@ -248,6 +252,27 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 // WebAuthn login
 // ----------------------------------------------------------------------
 
+// resolvePasskeyOwner maps a discoverable assertion to the active account
+// holding the credential, and stores its username in owner once the user
+// handle matches.
+func (s *Server) resolvePasskeyOwner(ctx context.Context, owner *string) webauthn.DiscoverableUserHandler {
+	return func(credentialID, userHandle []byte) (webauthn.User, error) {
+		username, err := s.identityMFA.WebAuthnCredentialOwner(ctx, credentialID)
+		if err != nil {
+			return nil, err
+		}
+		user, _, err := s.loadPasskeyUser(ctx, username)
+		if err != nil {
+			return nil, err
+		}
+		if string(user.handle) != string(userHandle) {
+			return nil, mfa.ErrCredentialNotFound
+		}
+		*owner = username
+		return user, nil
+	}
+}
+
 // handleWebAuthnLoginBegin starts a username-free sign-in: the browser offers
 // whichever discoverable passkey it holds for this relying party.
 func (s *Server) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request) {
@@ -307,22 +332,7 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 	}
 
 	var username string
-	resolve := func(credentialID, userHandle []byte) (webauthn.User, error) {
-		owner, err := s.identityMFA.WebAuthnCredentialOwner(r.Context(), credentialID)
-		if err != nil {
-			return nil, err
-		}
-		user, _, err := s.loadPasskeyUser(r.Context(), owner)
-		if err != nil {
-			return nil, err
-		}
-		if string(user.handle) != string(userHandle) {
-			return nil, mfa.ErrCredentialNotFound
-		}
-		username = owner
-		return user, nil
-	}
-	_, credential, err := s.passkeys.FinishLogin(resolve, session, r)
+	_, credential, err := s.passkeys.FinishLogin(s.resolvePasskeyOwner(r.Context(), &username), session, r)
 	if err != nil {
 		recordMFAAuditEvent(r, username, "webauthn", "rejected")
 		s.loginRateLimiter().Allow(clientIP)

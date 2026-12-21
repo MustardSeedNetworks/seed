@@ -2,6 +2,8 @@ package app_test
 
 import (
 	"context"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,21 +48,23 @@ func TestRunDataRetentionScalesTheWindow(t *testing.T) {
 }
 
 // TestRunDataRetentionPurgesRawIngest pins that the raw ingest tables age out
-// on the operator's window (#3009): every SNMP poll and every syslog message or
-// trap writes a row, so without a purge both tables grow without bound.
+// (#3009): every SNMP poll and every syslog message or trap writes a row, so
+// without a purge both tables grow without bound. Listener events keep the
+// operator's window; SNMP observations keep a fixed two days (D-SEED-160).
 func TestRunDataRetentionPurgesRawIngest(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	db := dbtest.Open(t)
 	now := time.Now().UTC()
 
-	for _, days := range []int{9, 11} {
-		observedAt := now.AddDate(0, 0, -days)
+	for _, days := range []int{1, 3} {
 		require.NoError(t, db.SNMPObservations().Insert(ctx, &observation.SNMPObservation{
-			TargetID: "sw1", Kind: "if_table", ObservedAt: observedAt, PayloadJSON: "{}",
+			TargetID: "sw1", Kind: "if_table", ObservedAt: now.AddDate(0, 0, -days), PayloadJSON: "{}",
 		}))
+	}
+	for _, days := range []int{9, 11} {
 		require.NoError(t, db.ListenerEvents().Insert(ctx, &listener.EventRecord{
-			Kind: "syslog", SourceAddr: "192.0.2.1", ObservedAt: observedAt, PayloadJSON: "{}",
+			Kind: "syslog", SourceAddr: "192.0.2.1", ObservedAt: now.AddDate(0, 0, -days), PayloadJSON: "{}",
 		}))
 	}
 
@@ -74,4 +78,56 @@ func TestRunDataRetentionPurgesRawIngest(t *testing.T) {
 	require.NoError(t, db.QueryRow(ctx, `SELECT COUNT(*) FROM listener_events`).Scan(&events))
 	require.Equal(t, 1, observations)
 	require.Equal(t, 1, events)
+}
+
+// TestSNMPObservationsStopGrowing is the D-SEED-160 growth test: seed.db on
+// a 90-device lab probe reached 13 GB under the default 90-day window, much
+// of it observation snapshots nothing reads. A month of hourly polling must
+// leave only two days of rows, and a second month must reuse the pages the
+// first one freed instead of growing the file.
+func TestSNMPObservationsStopGrowing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	persist := app.NewPersistence(db)
+	targets := []string{"sw1", "sw2", "sw3"}
+	payload := `{"rows":"` + strings.Repeat("x", 3000) + `"}`
+
+	pollAMonth := func() {
+		now := time.Now().UTC()
+		for hour := range 30 * 24 {
+			for _, target := range targets {
+				require.NoError(t, db.SNMPObservations().Insert(ctx, &observation.SNMPObservation{
+					TargetID: target, Kind: "if_table",
+					ObservedAt: now.Add(-time.Duration(hour) * time.Hour), PayloadJSON: payload,
+				}))
+			}
+		}
+		_, err := app.RunDataRetention(ctx, persist, 90, 0)
+		require.NoError(t, err)
+	}
+	pageCount := func() int {
+		var n int
+		require.NoError(t, db.QueryRow(ctx, `PRAGMA page_count`).Scan(&n))
+		return n
+	}
+
+	pollAMonth()
+	var rows int
+	require.NoError(t, db.QueryRow(ctx, `SELECT COUNT(*) FROM snmp_observations`).Scan(&rows))
+	require.LessOrEqual(t, rows, len(targets)*(2*24+1), "two days of hourly snapshots")
+	firstMonth := pageCount()
+
+	pollAMonth()
+	require.LessOrEqual(t, pageCount(), firstMonth+firstMonth/10, "the second month reused freed pages")
+}
+
+func TestCheckDataDisk(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	d, err := app.CheckDataDisk(app.NewPersistence(db))
+	require.NoError(t, err)
+	require.Equal(t, filepath.Dir(db.Path()), d.Dir)
+	require.Positive(t, d.Total)
+	require.Positive(t, d.DBBytes)
 }

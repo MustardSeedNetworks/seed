@@ -153,8 +153,9 @@ type Server struct {
 	certDir    string
 	dataDir    string
 
-	// HTTP server components
-	httpServer *http.Server
+	// serving is the bound HTTPS listener, set once startHTTPS has bound it
+	// and read by Shutdown from another goroutine.
+	serving atomic.Pointer[httpserver.Serving]
 	// routes is the capability registry (ADR-0002): every route and its
 	// policy, served behind the global headers by Handler.
 	routes *route.Registrar
@@ -201,7 +202,10 @@ type Server struct {
 	// origin is not a valid relying party (an IP address, say).
 	passkeys          *passkey.Service
 	passkeyCeremonies *passkey.Store
-	licenseMgr        *license.Manager // offline license manager (Phase D-2); nil in tests
+	// passkeyGrants holds the password resets a passkey proof earned on
+	// "Forgot password" (POST /recovery/passkey/finish), in memory only.
+	passkeyGrants *recovery.Grants
+	licenseMgr    *license.Manager // offline license manager (Phase D-2); nil in tests
 
 	// renewSupportedFn/renewLeaseFn are the DHCP-renewal seam; vlanSeam is the
 	// analogous VLAN seam (handlers_vlan.go). Nil/zero in production; a test
@@ -441,6 +445,7 @@ func NewServer(d Deps) (*Server, error) {
 		licenseDir:    d.LicenseDir,
 
 		passkeyCeremonies: passkey.NewStore(),
+		passkeyGrants:     recovery.NewGrants(),
 	}
 	if s.interfaces.Path() == "" {
 		s.interfaces = ifapproval.Installed()

@@ -2,7 +2,9 @@ package snmpclient_test
 
 import (
 	"context"
+	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,7 +81,6 @@ func TestDial_ConnectFailureUnreachableAddress(t *testing.T) {
 	t.Parallel()
 	factory := snmpclient.NewFactory(snmpclient.Options{
 		Timeout: 100 * time.Millisecond,
-		Retries: 0,
 	})
 	client, err := factory(
 		snmp.Target{IPAddress: "192.0.2.1", SNMPVersion: "v2c"},
@@ -148,16 +149,79 @@ func TestApplyAuth_UnsupportedVersionErrors(t *testing.T) {
 	}
 }
 
-func TestNewFactory_NegativeRetriesClampedToDefault(t *testing.T) {
+// TestNewFactory_RetriesReachTheWire counts the requests a silent agent
+// receives for one Get: zero Options must retry (#3547), as the doc promises.
+func TestNewFactory_RetriesReachTheWire(t *testing.T) {
 	t.Parallel()
-	// Smoke test: factory accepts negative retries and clamps to
-	// default. We assert by constructing a client successfully —
-	// if the clamp wasn't applied, gosnmp would crash on the next
-	// Get.
-	factory := snmpclient.NewFactory(snmpclient.Options{Retries: -5})
-	if _, err := factory(snmp.Target{IPAddress: "127.0.0.1"}, snmp.ResolvedCredentials{}); err != nil {
-		t.Errorf("factory should clamp negative retries: %v", err)
+	cases := []struct {
+		name    string
+		retries int
+		ctxWait time.Duration
+		want    int
+	}{
+		{name: "zero uses the default", retries: 0, want: 3},
+		{name: "negative uses the default", retries: -5, want: 3},
+		{name: "explicit", retries: 1, want: 2},
+		// The first attempt's timeout is clamped to the deadline; no retry
+		// may start after it.
+		{name: "ctx deadline ends the retries", retries: 0, ctxWait: 30 * time.Millisecond, want: 1},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := requestsForGet(t, tc.retries, tc.ctxWait); got != tc.want {
+				t.Errorf("silent agent received %d requests, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// requestsForGet sends one Get to a UDP socket that never answers and returns
+// how many datagrams arrived. A non-zero ctxWait bounds the Get's ctx.
+func requestsForGet(t *testing.T, retries int, ctxWait time.Duration) int {
+	t.Helper()
+	conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	var received atomic.Int32
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			if _, _, readErr := conn.ReadFrom(buf); readErr != nil {
+				return
+			}
+			received.Add(1)
+		}
+	}()
+
+	addr, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("local addr %T is not UDP", conn.LocalAddr())
+	}
+	factory := snmpclient.NewFactory(snmpclient.Options{
+		Port:    addr.AddrPort().Port(),
+		Timeout: 50 * time.Millisecond,
+		Retries: retries,
+	})
+	client, err := factory(
+		snmp.Target{IPAddress: "127.0.0.1", SNMPVersion: "v2c"},
+		snmp.ResolvedCredentials{SNMPCommunity: "test"},
+	)
+	if err != nil {
+		t.Fatalf("factory: %v", err)
+	}
+	ctx := context.Background()
+	if ctxWait > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, ctxWait)
+		defer cancel()
+	}
+	if _, getErr := client.Get(ctx, []string{"1.3.6.1.2.1.1.1.0"}); getErr == nil {
+		t.Fatal("expected Get against a silent agent to time out")
+	}
+	return int(received.Load())
 }
 
 // dialErr drives one Get against a target that nothing is listening on, so
@@ -171,7 +235,11 @@ func dialErr(t *testing.T, target snmp.Target, creds snmp.ResolvedCredentials) e
 	if err != nil {
 		t.Fatalf("factory: %v", err)
 	}
-	_, getErr := client.Get(context.Background(), []string{"1.3.6.1.2.1.1.1.0"})
+	// A dial that gets past the credential checks only has to be seen to
+	// start; the deadline keeps it from waiting out every retry.
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, getErr := client.Get(ctx, []string{"1.3.6.1.2.1.1.1.0"})
 	if getErr == nil {
 		t.Fatal("expected an error")
 	}

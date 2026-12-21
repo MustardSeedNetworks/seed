@@ -132,10 +132,16 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	return drainErr
 }
 
-// drainHTTP waits for the in-flight requests to finish, bounded by ctx.
+// drainHTTP waits for the in-flight requests to finish, bounded by ctx, and
+// closes whatever outlives it. Before the listener is bound there is nothing
+// to drain.
 func (s *Server) drainHTTP(ctx context.Context) error {
+	serving := s.serving.Load()
+	if serving == nil {
+		return nil
+	}
 	logging.GetLogger().InfoContext(ctx, "Draining in-flight requests...")
-	if err := s.httpServer.Shutdown(ctx); err != nil {
+	if err := serving.Drain(ctx); err != nil {
 		return fmt.Errorf("drain http server: %w", err)
 	}
 	return nil
@@ -274,6 +280,8 @@ func (s *Server) startMaintenance(retentionDays int) {
 			// table does not grow without bound. Pending rows are never touched.
 			s.sweepOutbox(context.Background())
 
+			s.warnIfDataDiskLow()
+
 			// Data-retention policy (metrics/alerts/etc.) is only applied when
 			// enabled; a zero window must never be interpreted as "delete all".
 			if retentionDays <= 0 || s.persistence() == nil {
@@ -311,5 +319,22 @@ func (s *Server) startMaintenance(retentionDays int) {
 					"duration", result.Duration)
 			}
 		}
+	}
+}
+
+// warnIfDataDiskLow logs once a maintenance tick while the database's disk is
+// low, so the operator hears of it before writes fail (D-SEED-160).
+func (s *Server) warnIfDataDiskLow() {
+	if s.persistence() == nil {
+		return
+	}
+	d, err := app.CheckDataDisk(s.persistence())
+	if err != nil {
+		logging.GetLogger().Warn("Data disk check failed", "error", err)
+		return
+	}
+	if d.Low {
+		logging.GetLogger().Warn("Data disk is low on free space",
+			"dir", d.Dir, "free_bytes", d.Free, "total_bytes", d.Total, "database_bytes", d.DBBytes)
 	}
 }

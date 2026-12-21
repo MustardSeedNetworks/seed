@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
@@ -18,9 +20,9 @@ import (
 // fails the test in seconds rather than at the Go test deadline.
 const shutdownDrainTimeout = 3 * time.Second
 
-// serveOnLoopback puts handler behind the server's own httpServer field on a
-// loopback listener, which is what Shutdown drains. Tests drive real requests
-// against the returned base URL.
+// serveOnLoopback serves handler through roots' Serving on a loopback
+// listener and records it as the server's own, which is what Shutdown drains.
+// Tests drive real requests against the returned base URL.
 func serveOnLoopback(t *testing.T, s *Server, handler http.Handler) string {
 	t.Helper()
 
@@ -28,18 +30,12 @@ func serveOnLoopback(t *testing.T, s *Server, handler http.Handler) string {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	s.httpServer = &http.Server{Handler: handler, ReadHeaderTimeout: shutdownDrainTimeout}
-
-	served := make(chan struct{})
-	go func() {
-		defer close(served)
-		if serveErr := s.httpServer.Serve(ln); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			t.Errorf("Serve = %v, want http.ErrServerClosed", serveErr)
-		}
-	}()
+	serving := httpserver.Start(&http.Server{Handler: handler, ReadHeaderTimeout: shutdownDrainTimeout}, ln)
+	s.serving.Store(serving)
 	t.Cleanup(func() {
-		_ = s.httpServer.Close()
-		<-served
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_ = serving.Drain(ctx)
 	})
 
 	return "http://" + ln.Addr().String()
@@ -283,5 +279,17 @@ func TestRegisterClientGivesUpAfterTheHubStops(t *testing.T) {
 		}
 	case <-time.After(shutdownDrainTimeout):
 		t.Fatal("registerClient blocked after the hub stopped")
+	}
+}
+
+// A stop signal can arrive before the listener is bound; the drain then has
+// nothing to wait for and must not block or fail the shutdown.
+func TestDrainBeforeTheListenerIsBound(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownDrainTimeout)
+	defer cancel()
+	if err := (&Server{}).drainHTTP(ctx); err != nil {
+		t.Fatalf("drainHTTP before bind = %v, want nil", err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/roots/pkg/passkey"
+	"github.com/MustardSeedNetworks/roots/pkg/recovery"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -32,6 +33,7 @@ func TestSetupOverExistingAdminClearsFactors(t *testing.T) {
 	s.config = cfg
 	s.configPath = filepath.Join(t.TempDir(), "config.json")
 	s.passkeyCeremonies = passkey.NewStore()
+	s.passkeyGrants = recovery.NewGrants()
 	s.updates = &updater{dir: t.TempDir()}
 
 	admin, err := db.GetUser(ctx, "admin")

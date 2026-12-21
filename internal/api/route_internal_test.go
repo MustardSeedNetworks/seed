@@ -135,6 +135,10 @@ func TestPreSessionRoutesAreUnauthenticated(t *testing.T) {
 		APIVersionPrefix + "/setup/complete",
 		APIVersionPrefix + "/recovery/status",
 		APIVersionPrefix + "/recovery/complete",
+		// "Forgot password" with a passkey: no session exists yet.
+		APIVersionPrefix + "/recovery/passkey/begin",
+		APIVersionPrefix + "/recovery/passkey/finish",
+		APIVersionPrefix + "/recovery/passkey/complete",
 		APIVersionPrefix + "/sso/providers",
 		APIVersionPrefix + "/sso/login",
 		APIVersionPrefix + "/sso/callback",

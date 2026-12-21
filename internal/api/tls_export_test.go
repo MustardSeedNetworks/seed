@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"path/filepath"
+	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
 
@@ -44,14 +45,13 @@ func EnsureSelfSignedCert() (string, string, error) {
 
 // StartHTTPSForTest starts the production TLS listener with a focused handler.
 func (s *Server) StartHTTPSForTest(handler http.Handler, initialized chan<- struct{}) error {
-	s.httpServer = &http.Server{Handler: handler}
 	close(initialized)
-	return s.startHTTPS()
+	return s.startHTTPS(&http.Server{Handler: handler, ReadHeaderTimeout: time.Minute})
 }
 
 // ShutdownHTTPSForTest stops the focused production listener.
 func (s *Server) ShutdownHTTPSForTest(ctx context.Context) error {
-	return s.httpServer.Shutdown(ctx)
+	return s.drainHTTP(ctx)
 }
 
 // PasskeysEnabledForTest reports whether the bound listener initialized passkeys.

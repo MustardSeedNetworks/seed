@@ -109,13 +109,17 @@ export function interfaceReadiness(copy: InterfaceReadinessCopy): ReadinessCapab
         ],
       };
     },
-    async approve(route, password, signal) {
+    async approve(target, password, signal) {
+      // Seed's readiness items name a route; it serves no procedures.
+      if (target.route === undefined) {
+        throw new Error(`Seed has no procedure ${target.procedure} to approve.`);
+      }
       const name = interfaceToApprove(
         await api.get<CategorizedInterfacesResponse>(INTERFACES_PATH, { signal }),
       );
       const grant = await requestStepUp(password);
       await api.post<unknown>(
-        route,
+        target.route,
         { name },
         { signal, headers: { [STEP_UP_HEADER]: grant.token } },
       );

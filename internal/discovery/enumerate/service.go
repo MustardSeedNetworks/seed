@@ -19,6 +19,10 @@ import (
 // something that needs the device-discovery subsystem and it is not running.
 var errDiscoveryUnavailable = errors.New("device discovery is not available")
 
+// ipMIBRefreshTimeout bounds the IP-MIB refresh each sweep runs before its
+// observer, the same budget the observer gets.
+const ipMIBRefreshTimeout = 30 * time.Second
+
 // Service is the unified discovery orchestrator that applies direct
 // configuration settings to control which discovery methods are active.
 type Service struct {
@@ -310,6 +314,13 @@ func (s *Service) Scan(ctx context.Context) error {
 
 	// Queue all discovered devices for profiling (port scan, SNMP, HTTP detection)
 	s.queueDevicesForProfiling()
+
+	// Profiled devices are not profiled again, so their interface addresses
+	// are re-read here for the observer's bad-mask check. The sweep has
+	// usually spent its own deadline by now (seed#3540).
+	refreshCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ipMIBRefreshTimeout)
+	s.profiler.RefreshIPAddresses(refreshCtx)
+	cancel()
 
 	// Fresh copies, enriched: the registry copies above carry no SNMP data,
 	// which is all the observer's readers use (seed#2695, seed#2692), and

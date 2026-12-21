@@ -44,7 +44,9 @@ type Options struct {
 	// the effective timeout is min(Options.Timeout, ctx-remaining).
 	Timeout time.Duration
 
-	// Retries before giving up on a single request.
+	// Retries before giving up on a single request. Zero or negative means
+	// the default (2): every caller wants retries over UDP, and a ctx
+	// deadline already bounds how long they may take.
 	Retries int
 
 	// MaxRepetitions for GETBULK during Walk. Larger reduces
@@ -63,7 +65,7 @@ func NewFactory(opts Options) snmp.ClientFactory {
 	if opts.Timeout <= 0 {
 		opts.Timeout = defaultTimeout
 	}
-	if opts.Retries < 0 {
+	if opts.Retries <= 0 {
 		opts.Retries = defaultRetries
 	}
 	if opts.MaxRepetitions == 0 {
@@ -128,8 +130,8 @@ func (c *client) walk(ctx context.Context, prefix string, limit int) ([]snmp.Var
 	prefix = strings.TrimPrefix(prefix, ".")
 	var out []snmp.Varbind
 	cb := func(pdu gosnmp.SnmpPDU) error {
-		// Honor ctx between PDUs — gosnmp itself doesn't accept ctx
-		// so this is the cancellation seam for long walks.
+		// gosnmp checks ctx between requests; this also stops a walk
+		// between the PDUs of one response.
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
@@ -165,6 +167,7 @@ func (c *client) dial(ctx context.Context) (*gosnmp.GoSNMP, error) {
 		Timeout:        timeout,
 		Retries:        c.opts.Retries,
 		MaxRepetitions: c.opts.MaxRepetitions,
+		Context:        ctx,
 	}
 	if applyErr := applyAuth(g, c.target.SNMPVersion, c.creds); applyErr != nil {
 		return nil, applyErr

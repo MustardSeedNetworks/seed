@@ -32,6 +32,7 @@ func deletedConfigAdminServer(t *testing.T) (*Server, *database.DB) {
 	s.config = cfg
 	s.configPath = filepath.Join(t.TempDir(), "config.json")
 	s.passkeyCeremonies = passkey.NewStore()
+	s.passkeyGrants = recovery.NewGrants()
 	s.authMgr.SetUserStore(database.NewUserStoreAdapter(db))
 	s.loginLimiter = newLoginLimiter()
 

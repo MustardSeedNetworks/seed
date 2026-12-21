@@ -50,6 +50,7 @@ func TestSetupHashRunsUnderTheCaps(t *testing.T) {
 	s.configPath = filepath.Join(t.TempDir(), "config.json")
 	s.updates = &updater{dir: t.TempDir()}
 	s.passkeyCeremonies = passkey.NewStore()
+	s.passkeyGrants = recovery.NewGrants()
 	codes, err := newSetupCodes(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -96,6 +97,7 @@ func TestRecoveryHashRunsUnderTheCaps(t *testing.T) {
 	s.config = cfg
 	s.configPath = filepath.Join(t.TempDir(), "config.json")
 	s.passkeyCeremonies = passkey.NewStore()
+	s.passkeyGrants = recovery.NewGrants()
 	s.loginLimiter = newLoginLimiter()
 	dir := t.TempDir()
 	var err error

@@ -37,10 +37,19 @@ const (
 	// windows (3 months, as metrics).
 	defaultVoIPDays = 90
 
-	// defaultRawIngestDays is the default retention period for raw SNMP
-	// observations and listener events (3 months, as the metrics derived
-	// from them).
+	// defaultRawIngestDays is the default retention period for listener
+	// events (3 months, as the metrics derived from them).
 	defaultRawIngestDays = 90
+
+	// defaultSNMPObservationDays is how long raw SNMP observations are kept,
+	// whatever the operator's retention window (D-SEED-160). Each poll stores
+	// a full snapshot of every collector's table, and nothing reads history:
+	// the topology reconcilers and the alert pipeline read past their own
+	// high-water marks, the start-up replay reads the latest two per kind, and
+	// IP-SLA reads the latest per target. Under the 90-day window a 90-device
+	// site (614 interfaces) grew the table by about 0.7 GB a day; two days
+	// bounds it at roughly 15 MB per polled device.
+	defaultSNMPObservationDays = 2
 )
 
 // SQL query fragment constants.
@@ -113,7 +122,7 @@ func DefaultRetentionPolicy() RetentionPolicy {
 		AnomalyResolvedDays: defaultAnomalyResolvedDays,
 		MicroburstDays:      defaultMicroburstDays,
 		VoIPDays:            defaultVoIPDays,
-		SNMPObservationDays: defaultRawIngestDays,
+		SNMPObservationDays: defaultSNMPObservationDays,
 		ListenerEventDays:   defaultRawIngestDays,
 	}
 }
