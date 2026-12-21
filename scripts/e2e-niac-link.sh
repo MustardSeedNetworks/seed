@@ -93,7 +93,7 @@ fi
   exit 1
 }
 
-niac template use "$template" "$run_dir/scenario.yaml" >/dev/null
+niac scenario use "$template" "$run_dir/scenario.yaml" >/dev/null
 
 # The addresses the specs expect: each device's first address inside seed's
 # subnet. A device with none there (a second interface on another network)
@@ -150,7 +150,7 @@ sudo ip addr add "$seed_cidr" dev "$seed_link"
 sudo ip link set "$seed_link" up
 
 setsid sudo ip netns exec "$netns" niac daemon --once "$niac_link" "$run_dir/scenario.yaml" \
-  --storage disabled --cert-dir "$root_dir/niac-certs" >"$run_dir/niac.log" 2>&1 &
+  --attachment-policy "$niac_link=direct" --storage disabled --cert-dir "$root_dir/niac-certs" >"$run_dir/niac.log" 2>&1 &
 niac_pid=$!
 
 attempt=0
