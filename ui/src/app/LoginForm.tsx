@@ -28,6 +28,7 @@ import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { PasskeyRecoveryPage } from '../components/login/PasskeyRecoveryPage';
 import { RecoveryForm } from '../components/login/RecoveryForm';
 import { TrustCertificate } from '../components/trust/TrustCertificate';
 import { ApiActionError, useApiActionError } from '../components/ui/ApiActionError';
@@ -98,7 +99,9 @@ export function LoginForm({
   // this point; the mfaToken is the whole of what carries the login forward.
   const [pendingMfa, setPendingMfa] = useState<{ mfaToken: string; username: string } | null>(null);
   const [mfaCode, setMfaCode] = useState('');
-  const [showRecoveryForm, setShowRecoveryForm] = useState(false);
+  // Which recovery page shows: none, the passkey page "Forgot password?"
+  // opens, or the recovery-file page it falls back to.
+  const [recoveryView, setRecoveryView] = useState<'none' | 'passkey' | 'file'>('none');
   // The failure stays until the credentials (or the code) change, so a lockout
   // that says when to retry is still on screen while the operator reads it.
   const loginAction = useApiActionError([watch('username'), watch('password')]);
@@ -114,7 +117,7 @@ export function LoginForm({
         setRecoveryStatus(status);
         // Auto-show recovery form if a token is waiting
         if (status.tokenStep) {
-          setShowRecoveryForm(true);
+          setRecoveryView('file');
         }
       })
       .catch(() => setRecoveryStatus({ active: false }));
@@ -162,7 +165,7 @@ export function LoginForm({
 
   // Handle back to login from recovery form
   const handleBackToLogin = (): void => {
-    setShowRecoveryForm(false);
+    setRecoveryView('none');
   };
 
   // Second factor: the password was accepted and the server is waiting for a
@@ -229,9 +232,22 @@ export function LoginForm({
     );
   }
 
-  // The recovery page: the token step while a token is waiting, otherwise the
-  // trigger step the operator asked for with "Forgot password?".
-  if (showRecoveryForm && (recoveryStatus?.tokenStep || recoveryStatus?.triggerStep)) {
+  // "Forgot password?" opens passkey recovery first; an account with no
+  // passkey falls back to the recovery file.
+  if (recoveryView === 'passkey') {
+    return (
+      <PasskeyRecoveryPage
+        onSignIn={handleBackToLogin}
+        {...(recoveryStatus?.triggerStep
+          ? { onUseRecoveryFile: (): void => setRecoveryView('file') }
+          : {})}
+      />
+    );
+  }
+
+  // The recovery-file page: the token step while a token is waiting,
+  // otherwise the trigger step.
+  if (recoveryView === 'file' && (recoveryStatus?.tokenStep || recoveryStatus?.triggerStep)) {
     return (
       <RecoveryForm
         onRecoveryComplete={handleRecoveryComplete}
@@ -404,7 +420,7 @@ export function LoginForm({
             <button
               type="button"
               data-testid="forgot-password"
-              onClick={(): void => setShowRecoveryForm(true)}
+              onClick={(): void => setRecoveryView('passkey')}
               className="caption text-text-muted hover:text-text-primary"
             >
               {t('recovery.forgotPassword')}

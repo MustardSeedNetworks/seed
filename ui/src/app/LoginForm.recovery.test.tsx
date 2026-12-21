@@ -47,14 +47,25 @@ beforeEach(async () => {
 });
 
 describe('LoginForm recovery', () => {
-  it('leads a forgotten password to the trigger command', async () => {
+  it('leads a forgotten password to passkey recovery, then the trigger command', async () => {
     stubRecoveryStatus({ active: false, triggerStep: TRIGGER });
     renderForm();
 
     await userEvent.click(await screen.findByTestId('forgot-password'));
+    expect(screen.getByTestId('passkey-recovery')).toBeInTheDocument();
 
+    await userEvent.click(screen.getByTestId('passkey-recovery-use-file'));
     expect(screen.getByTestId('recovery-trigger-step-command')).toHaveTextContent(TRIGGER.command);
     expect(screen.getByTestId('recovery-reload')).toBeInTheDocument();
+  });
+
+  it('returns from passkey recovery to sign-in', async () => {
+    stubRecoveryStatus({ active: false, triggerStep: TRIGGER });
+    renderForm();
+
+    await userEvent.click(await screen.findByTestId('forgot-password'));
+    await userEvent.click(screen.getByTestId('passkey-recovery-cancel'));
+    expect(screen.getByTestId('forgot-password')).toBeInTheDocument();
   });
 
   it('opens the recovery page on its own while a token is waiting', async () => {
