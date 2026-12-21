@@ -153,8 +153,9 @@ type Server struct {
 	certDir    string
 	dataDir    string
 
-	// HTTP server components
-	httpServer *http.Server
+	// serving is the bound HTTPS listener, set once startHTTPS has bound it
+	// and read by Shutdown from another goroutine.
+	serving atomic.Pointer[httpserver.Serving]
 	// routes is the capability registry (ADR-0002): every route and its
 	// policy, served behind the global headers by Handler.
 	routes *route.Registrar

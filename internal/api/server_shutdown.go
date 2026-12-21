@@ -132,10 +132,16 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	return drainErr
 }
 
-// drainHTTP waits for the in-flight requests to finish, bounded by ctx.
+// drainHTTP waits for the in-flight requests to finish, bounded by ctx, and
+// closes whatever outlives it. Before the listener is bound there is nothing
+// to drain.
 func (s *Server) drainHTTP(ctx context.Context) error {
+	serving := s.serving.Load()
+	if serving == nil {
+		return nil
+	}
 	logging.GetLogger().InfoContext(ctx, "Draining in-flight requests...")
-	if err := s.httpServer.Shutdown(ctx); err != nil {
+	if err := serving.Drain(ctx); err != nil {
 		return fmt.Errorf("drain http server: %w", err)
 	}
 	return nil
