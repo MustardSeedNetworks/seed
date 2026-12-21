@@ -137,6 +137,7 @@ jobs:
           - 'cmd/seed/dir_options_*'
           - 'internal/license/**'
           - 'internal/paths/**'
+          - 'scripts/windows-service-check.ps1'
           - 'go.mod'
           - 'go.sum'
           - '.github/workflows/ci.yml'
@@ -341,7 +342,8 @@ jobs:
   windows-service:
     name: Windows Service
     runs-on: windows-latest
-    timeout-minutes: 30
+    # A passing run takes 4-7 min.
+    timeout-minutes: 15
     needs: [changes, build-ui]
     if: >-
       !cancelled()
@@ -422,79 +424,33 @@ jobs:
           port: '8443'
           update-task-name: Seed Update
 
-      # A clean run takes about 12 s. msiexec and the seed.exe calls have no
-      # bound of their own, and one hung for 35 min on seed#4271 (G-67): the
-      # step timeout fails it instead, and Diagnostics below then runs.
-      - name: Service keeps its data under ProgramData
+      # The checks run as four steps, so a hang is named by its step in the
+      # jobs API even when the runner uploads no log: two runs (seed#4313,
+      # seed#4320) hung here past the old single step's 10-min bound without
+      # it firing (G-72). The script bounds every msiexec and seed.exe call.
+      - name: Install the service MSI
         shell: pwsh
-        timeout-minutes: 10
+        timeout-minutes: 6
         env:
           EXPECTED_VERSION: ${{ steps.build.outputs.version }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          $dataDir = Join-Path ([Environment]::GetFolderPath("CommonApplicationData")) "Seed"
-          $msi = Join-Path $env:GITHUB_WORKSPACE "dist\seed-windows-amd64.msi"
-          # Verbose logs go where Diagnostics reads them.
-          $logs = New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP "msi-logs")
-          function Invoke-Msiexec([string]$name, [string[]]$arguments) {
-            $log = Join-Path $logs "service-data-$name.log"
-            $p = Start-Process msiexec.exe -ArgumentList ($arguments + "/l*v", "`"$log`"") -PassThru
-            $null = $p.Handle # keeps ExitCode readable after the process exits
-            if (-not $p.WaitForExit(300000)) {
-              Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-              throw "msiexec $name did not finish within 5 minutes"
-            }
-            if ($p.ExitCode -notin 0, 3010) { throw "msiexec $name exited $($p.ExitCode)" }
-          }
-          Invoke-Msiexec install "/i", "`"$msi`"", "/qn"
+        run: ./scripts/windows-service-check.ps1 -Stage install
 
-          $deadline = (Get-Date).AddSeconds(90)
-          $version = $null
-          while ($null -eq $version) {
-            try {
-              $version = Invoke-RestMethod -Uri "https://localhost:8443/__version" -TimeoutSec 5
-            } catch {
-              if ((Get-Date) -gt $deadline) { throw "no answer from /__version within 90s: $_" }
-              Start-Sleep -Seconds 2
-            }
-          }
-          $version | ConvertTo-Json | Write-Host
-          if ($version.version -ne $env:EXPECTED_VERSION) { throw "version is $($version.version), expected $env:EXPECTED_VERSION" }
-          if ([string]::IsNullOrEmpty($version.uiBuildHash) -or $version.uiBuildHash -eq "unknown") { throw "uiBuildHash is empty: the UI was not embedded" }
+      - name: Service keeps its data under ProgramData
+        shell: pwsh
+        timeout-minutes: 2
+        run: ./scripts/windows-service-check.ps1 -Stage data
 
-          foreach ($file in "config\seed.json", "data\seed.db", "logs\seed.log", "certs\server.crt", "certs\server.key", "data\setup\setup-code") {
-            if (-not (Test-Path -LiteralPath (Join-Path $dataDir $file))) { throw "missing $dataDir\$file" }
-          }
+      - name: Console reads the service's config and status
+        shell: pwsh
+        timeout-minutes: 4
+        env:
+          EXPECTED_VERSION: ${{ steps.build.outputs.version }}
+        run: ./scripts/windows-service-check.ps1 -Stage console
 
-          # What the audit found: cwd-relative paths landing in System32, and
-          # the config in the service account's profile.
-          $system32 = Join-Path $env:SystemRoot "System32"
-          $profile = Join-Path $system32 "config\systemprofile"
-          foreach ($stray in "$system32\data", "$system32\logs", "$system32\certs", "$profile\.config\seed", "$profile\.local\share\seed") {
-            if (Test-Path -LiteralPath $stray) { throw "service wrote outside ProgramData: $stray" }
-          }
-
-          # An elevated console must read the service's config, not the user
-          # profile's (which does not exist here, so a wrong path cannot pass).
-          $seed = "$env:ProgramFiles\Seed\seed.exe"
-          $validation = & $seed validate-config --json | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw "validate-config exited $LASTEXITCODE" }
-          if ($validation.path -ne (Join-Path $dataDir "config\seed.json")) { throw "validate-config read $($validation.path), not the service config" }
-          $exported = & $seed export-config | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw "export-config exited $LASTEXITCODE" }
-          if ($exported.server.port -ne 8443) { throw "export-config sees port $($exported.server.port), not the service's 8443" }
-
-          # status reads the single-instance lock the service holds and asks it
-          # for /__version, so this fails if the service took no lock or the
-          # console looked in the wrong tree.
-          $status = & $seed status --json | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw "status exited $LASTEXITCODE" }
-          if (-not $status.running) { throw "status reports the service not running" }
-          if ($status.port -ne 8443) { throw "status sees port $($status.port), not 8443" }
-          if ($status.version -ne $env:EXPECTED_VERSION) { throw "status sees version $($status.version), expected $env:EXPECTED_VERSION" }
-
-          Invoke-Msiexec uninstall "/x", "`"$msi`"", "/qn", "PURGE=1"
-          if (Get-Service SeedNetworkDiagnostics -ErrorAction SilentlyContinue) { throw "service still registered after uninstall" }
+      - name: Uninstall with PURGE
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./scripts/windows-service-check.ps1 -Stage uninstall
 
       - name: Diagnostics
         if: failure()
@@ -506,7 +462,7 @@ jobs:
           Get-ChildItem -Recurse -Force $dataDir -ErrorAction SilentlyContinue | Format-Table FullName, Length, Attributes -AutoSize | Out-String -Width 200
           Get-Acl $dataDir -ErrorAction SilentlyContinue | Format-List | Out-String
           Get-Content "$dataDir\logs\seed.log" -Tail 200 -ErrorAction SilentlyContinue
-          Get-ChildItem (Join-Path $env:RUNNER_TEMP "msi-logs") -Filter *.log -ErrorAction SilentlyContinue |
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP "msi-logs") -File -ErrorAction SilentlyContinue |
             ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
           Get-WinEvent -FilterHashtable @{ LogName = "Application"; StartTime = (Get-Date).AddMinutes(-30) } -MaxEvents 50 -ErrorAction SilentlyContinue |
             Where-Object { $_.ProviderName -match "Seed|Service Control Manager|MsiInstaller|\.NET|Application Error" } |
