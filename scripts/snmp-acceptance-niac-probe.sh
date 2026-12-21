@@ -12,8 +12,10 @@
 # fault ten seconds later for 25 seconds, and a poll once it clears.
 # TestNIACProbeDHCPFault takes dhcp_no_offer on a macvlan of the poller's link
 # that carries no address, as root: it runs the host's DHCP client, inside a
-# mount namespace whose /run and /var/lib/dhcp are its own, so it neither
-# reads the runner's leases nor leaves its own. TestNIACProbeFaults takes the
+# mount namespace whose /run and lease directories are its own, so it neither
+# reads the runner's leases nor leaves its own. Debian keeps dhclient leases in
+# /var/lib/dhcp, Fedora in /var/lib/dhclient, dhcpcd in /var/lib/dhcpcd; each
+# one the host has is masked. TestNIACProbeFaults takes the
 # DNS, captive-portal and latency faults as the invoking user; the poller's
 # namespace allows it the unprivileged ICMP socket a host allows by default.
 
@@ -114,7 +116,11 @@ run_probe_test() {
   {
     if [ "$privileged" = yes ]; then
       sudo ip netns exec "$poll_ns" sh -c \
-        'mount -t tmpfs seed-probe /run && mount -t tmpfs seed-probe /var/lib/dhcp && exec "$@"' sh "$@"
+        'mount -t tmpfs seed-probe /run &&
+         for d in /var/lib/dhcp /var/lib/dhclient /var/lib/dhcpcd; do
+           [ ! -d "$d" ] || mount -t tmpfs seed-probe "$d" || exit
+         done &&
+         exec "$@"' sh "$@"
     else
       sudo ip netns exec "$poll_ns" sudo -u "$(id -un)" "$@"
     fi

@@ -1,20 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { FirstRunEoxStep } from './FirstRunEoxStep';
+import { SetupEoxStep } from './SetupEoxStep';
 
 /**
- * The last step of first-run setup: the admin's answer to the opt-in EoX
+ * The last product step of first-run setup: the admin's answer to the opt-in EoX
  * feed (UI-SEED-47). Off is the default answer (owner 2026-10-14).
  */
-const meta: Meta<typeof FirstRunEoxStep> = {
-  title: 'Setup/FirstRunEoxStep',
-  component: FirstRunEoxStep,
+const meta: Meta<typeof SetupEoxStep> = {
+  title: 'Setup/SetupEoxStep',
+  component: SetupEoxStep,
   parameters: { layout: 'fullscreen' },
   tags: ['autodocs'],
 };
 
 export default meta;
-type Story = StoryObj<typeof FirstRunEoxStep>;
+type Story = StoryObj<typeof SetupEoxStep>;
 
 /** As an admin first sees it: the feed unanswered, the answer on Off. */
 export const Asked: Story = {

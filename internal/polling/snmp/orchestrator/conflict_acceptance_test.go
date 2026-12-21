@@ -16,15 +16,17 @@ import (
 	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 )
 
-// The address-conflict legs run two scenarios the harness writes: a
-// duplicate IPv4 address NIAC injects and clears on one host, and a DHCP
+// The addressing legs run three scenarios the harness writes: a
+// duplicate IPv4 address NIAC injects and clears on one host, a DHCP
 // server that is not on seed's known list starting and then stopping its
-// offers. Seed's discovery sweep and problem detector must open one
-// duplicate-IP anomaly and resolve it after the clear, and its rogue DHCP
-// detector one rogue DHCP anomaly, resolved once the server has been quiet
-// for the detector's window. Each anomaly must raise one alert through the
-// anomaly alert bridge, resolved with it. The live halves need a running
-// simulation and privilege for ARP and DHCP capture, and live in
+// offers, and one server's mask widened and then restored. Seed's discovery
+// sweep and problem detector must open one duplicate-IP anomaly and resolve it
+// after the clear, and one bad-mask anomaly for the widened address, resolved
+// once the mask is restored; its rogue DHCP detector one rogue DHCP anomaly,
+// resolved once the server has been quiet for the detector's window. Each
+// anomaly must raise one alert through the anomaly alert bridge, resolved with
+// it. The live halves need a running simulation and privilege for ARP and DHCP
+// capture, and live in
 // conflict_acceptance_niac_test.go; this file decides the verdict.
 
 // duplicateTargets is what scripts/snmp-acceptance-niac.sh hands the
@@ -35,6 +37,19 @@ type duplicateTargets struct {
 	Address    string `json:"address"`
 	OwnerMAC   string `json:"ownerMac"`
 	ClaimerMAC string `json:"claimerMac"`
+}
+
+// maskTargets is what scripts/snmp-acceptance-niac.sh hands the bad-mask leg:
+// the interface seed sweeps from, every SNMP agent on the network, and the
+// faulted address with the prefix length NIAC serves for it and the one its
+// network uses.
+type maskTargets struct {
+	Interface   string      `json:"interface"`
+	Agents      []packAgent `json:"agents"`
+	Device      string      `json:"device"`
+	Address     string      `json:"address"`
+	PrefixBits  int         `json:"prefixBits"`
+	NetworkBits int         `json:"networkBits"`
 }
 
 // expectedCondition is one alert a check point expects stored: its rule (the
@@ -146,6 +161,27 @@ func duplicateEvidenceFindings(phase string, stored []*alerts.Alert, targets dup
 		if macs := strings.Split(evidence[discoveryanomaly.EvidenceMACs], ","); !slices.Equal(macs, want) {
 			return []string{fmt.Sprintf("%s evidence: %s is claimed by %v, want %v",
 				phase, targets.Address, macs, want)}
+		}
+	}
+	return nil
+}
+
+// maskEvidenceFindings checks the bad-mask alert for the faulted address
+// carries the prefix length NIAC served and the one its network uses.
+func maskEvidenceFindings(phase string, stored []*alerts.Alert, targets maskTargets) []string {
+	for _, alert := range stored {
+		if alert.Rule != discoveryanomaly.DefBadMask || alert.Source != targets.Address {
+			continue
+		}
+		evidence, err := alertEvidence(alert)
+		if err != nil {
+			return []string{fmt.Sprintf("%s evidence: %v", phase, err)}
+		}
+		if evidence["value"] != strconv.Itoa(targets.PrefixBits) ||
+			evidence["threshold"] != strconv.Itoa(targets.NetworkBits) {
+			return []string{fmt.Sprintf("%s evidence: %s is /%s against /%s, want /%d against /%d",
+				phase, targets.Address, evidence["value"], evidence["threshold"],
+				targets.PrefixBits, targets.NetworkBits)}
 		}
 	}
 	return nil

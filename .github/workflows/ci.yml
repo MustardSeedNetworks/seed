@@ -1500,6 +1500,8 @@ jobs:
     permissions:
       contents: read
     uses: MustardSeedNetworks/.github/.github/workflows/gitleaks.yml@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+    with:
+      config-test: scripts/test-gitleaks-config.sh
 
   # ===========================================================================
   # CI Complete — dispatcher / branch-protection aggregator

@@ -22,12 +22,15 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/capture"
 	"github.com/MustardSeedNetworks/seed/internal/capture/pcap"
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	dhcpanomaly "github.com/MustardSeedNetworks/seed/internal/dhcp/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
+	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
+	"github.com/MustardSeedNetworks/seed/internal/testutil"
 )
 
 // rogueTargets is what the harness hands the rogue DHCP leg: the DHCP server
@@ -99,6 +102,77 @@ func TestNIACDuplicateIP(t *testing.T) {
 	}
 	t.Logf("duplicate IP: %s claimed by %s and %s: %d findings",
 		targets.Address, targets.OwnerMAC, targets.ClaimerMAC, len(findings))
+}
+
+// TestNIACBadMask is seed's consumer check for NIAC's bad_mask fault. It
+// drives seed's discovery sweep, discovery's SNMP collector with the
+// profiler's MIB selection over every device the sweep found, and the problem
+// detector over the result: one bad-mask anomaly for the widened address
+// while the fault is active, and one alert for it through the anomaly alert
+// bridge carrying both prefix lengths, both resolved once the mask is
+// restored, and nothing for the healthy servers. The poller has no default
+// route, so no gateway speaks for the network. scripts/snmp-acceptance-niac.sh
+// starts the scenario and runs this as root with SEED_NIAC_MASK_TARGETS,
+// SEED_NIAC_MASK_AT and SEED_NIAC_MASK_CLEAR_AT set.
+func TestNIACBadMask(t *testing.T) {
+	requireRoot(t)
+	var targets maskTargets
+	readTargets(t, "SEED_NIAC_MASK_TARGETS", &targets)
+	if targets.Interface == "" || targets.Address == "" || len(targets.Agents) < 3 ||
+		targets.PrefixBits == targets.NetworkBits {
+		t.Fatal("the harness names no faulted address with a changed prefix among three agents; " +
+			"the check would assert nothing")
+	}
+	due := unixTimes(t, "SEED_NIAC_MASK_AT", "SEED_NIAC_MASK_CLEAR_AT")
+	db := dbtest.Open(t)
+	coord := anomalyPlatform(t, db, discoveryanomaly.Defs())
+	wired, err := discoveryanomaly.New(coord, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	problems := discovery.NewProblemDetector()
+	problems.AddListener(wired)
+	sweeper := enumerate.NewDeviceDiscovery(targets.Interface, enumerate.WithCapture(pcap.New()))
+	sweeper.SetNameResolution(false)
+	session := &snmp.Session{SNMPConfig: config.DefaultConfig().SNMP}
+	for _, agent := range targets.Agents {
+		community := snmp.Community{String: agent.Community}
+		if !slices.Contains(session.Communities, community) {
+			session.Communities = append(session.Communities, community)
+		}
+	}
+	leg := &maskLeg{
+		t: t, targets: targets, sweeper: sweeper, problems: problems,
+		collector: discovery.NewSNMPCollector(testutil.StaticSNMPCredentials{Session: session},
+			*discovery.DefaultProfilerConfig().SNMPMIBs),
+	}
+	masked := expectedCondition{Rule: discoveryanomaly.DefBadMask, Source: targets.Address}
+	restored := masked
+	restored.Resolved = true
+	open := expectedAnomaly{
+		DefKey:  discoveryanomaly.DefBadMask,
+		Subject: anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: targets.Address},
+	}
+
+	leg.sweep("baseline")
+	findings := checkConflicts(t, db, "baseline", nil, nil)
+
+	awaitPast(t, due[0], due[0].Add(faultGrace), "baseline")
+	leg.sweep("bad mask")
+	leg.sweep("bad mask again")
+	findings = append(findings, checkConflicts(t, db, "bad mask",
+		[]expectedAnomaly{open}, []expectedCondition{masked})...)
+	findings = append(findings, maskEvidenceFindings("bad mask", storedAlerts(t, db, "bad mask"), targets)...)
+
+	awaitPast(t, due[1], due[1].Add(faultGrace), "bad mask again")
+	leg.sweep("mask restored")
+	findings = append(findings, checkConflicts(t, db, "mask restored", nil, []expectedCondition{restored})...)
+
+	for _, finding := range findings {
+		t.Errorf("bad mask: %s", finding)
+	}
+	t.Logf("bad mask: %s on %s served as /%d on a /%d network: %d findings",
+		targets.Address, targets.Device, targets.PrefixBits, targets.NetworkBits, len(findings))
 }
 
 // TestNIACRogueDHCP is seed's consumer check for a rogue DHCP server: a
@@ -240,6 +314,62 @@ func (l *duplicateLeg) sweep(phase string) {
 		len(result.IPConflicts))
 	for _, conflict := range result.IPConflicts {
 		t.Logf("%s: %s is answered by %v", phase, conflict.IPAddress, conflict.MACs)
+	}
+}
+
+// maskLeg sweeps the bad-mask scenario's network.
+type maskLeg struct {
+	t         *testing.T
+	targets   maskTargets
+	sweeper   *enumerate.DeviceDiscovery
+	collector *discovery.SNMPCollector
+	problems  *discovery.ProblemDetector
+}
+
+// sweep runs one discovery sweep, reads every device it found over SNMP, and
+// runs the problem detector over the result. An agent the sweep did not find,
+// or whose IP-MIB served no address, would leave the mask checks asserting
+// nothing, so it stops the leg.
+func (l *maskLeg) sweep(phase string) {
+	t := l.t
+	t.Helper()
+	started := time.Now()
+	if err := l.sweeper.Scan(t.Context()); err != nil {
+		t.Fatalf("%s sweep: %v", phase, err)
+	}
+	devices := l.sweeper.GetDevices()
+	for _, dev := range devices {
+		data, err := l.collector.Collect(t.Context(), dev.IP)
+		if err != nil {
+			t.Fatalf("%s: read %s over SNMP: %v", phase, dev.IP, err)
+		}
+		dev.SNMPData = data
+	}
+	for _, agent := range l.targets.Agents {
+		i := slices.IndexFunc(devices, func(d *discovery.DiscoveredDevice) bool { return d.IP == agent.Address })
+		if i < 0 {
+			t.Fatalf("%s: the sweep did not find %s at %s; the mask checks would assert nothing",
+				phase, agent.Name, agent.Address)
+		}
+		data := devices[i].SNMPData
+		if data.System == nil || len(data.IPAddresses) == 0 {
+			t.Fatalf("%s: %s served no IP-MIB address (errors %v); the mask checks would assert nothing",
+				phase, agent.Name, data.Errors)
+		}
+		for _, a := range data.IPAddresses {
+			t.Logf("%s: %s reads %s/%d on ifIndex %d, beside %d routes", phase, agent.Name, a.Address, a.Prefix,
+				a.IfIndex, len(data.Routing))
+		}
+	}
+	result, err := l.problems.Scan(t.Context(), devices)
+	if err != nil {
+		t.Fatalf("%s problem scan: %v", phase, err)
+	}
+	t.Logf("%s: swept and read %d devices in %s", phase, len(devices), time.Since(started).Round(time.Millisecond))
+	for _, problem := range result.Problems {
+		if problem.Type == discovery.ProblemTypeBadMask {
+			t.Logf("%s: bad mask: %s", phase, problem.Description)
+		}
 	}
 }
 

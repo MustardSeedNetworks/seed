@@ -18,7 +18,7 @@ if [ -e "$INSTALL_DIR/data/update.json" ]; then
     exit 0
 fi
 
-if "$INSTALL_DIR/seed" update --check on --automatic on --workdir "$INSTALL_DIR"; then
+if "$INSTALL_DIR/seed" update --mode automatic --workdir "$INSTALL_DIR"; then
     log "Turned on automatic updates"
 else
     log "Could not turn on automatic updates; turn them on in the web UI under Settings."

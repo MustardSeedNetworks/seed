@@ -39,23 +39,42 @@ async function ceremony<T>(
   }
 }
 
+/** Asks the daemon to begin enrolling a passkey for the signed-in user. */
+export async function beginPasskeyRegistration(
+  signal?: AbortSignal,
+): Promise<PublicKeyCredentialCreationOptionsJSON> {
+  const options = await api.post<WebAuthnCreationOptionsResponse>(
+    '/api/v1/auth/webauthn/register/begin',
+    {},
+    signal ? { signal } : undefined,
+  );
+  return options.publicKey;
+}
+
 /**
- * registerPasskey runs the creation ceremony and enrols the result.
- *
- * The username is not sent to finish: register/finish reads it from the session
- * (`usernameFromContext`), because enrolment happens while already logged in.
+ * Enrols the credential the browser created. The username is not sent:
+ * register/finish reads it from the session (`usernameFromContext`), because
+ * enrolment happens while already logged in.
  */
+export async function finishPasskeyRegistration(
+  credential: RegistrationResponseJSON,
+  signal?: AbortSignal,
+): Promise<void> {
+  await api.post(
+    '/api/v1/auth/webauthn/register/finish',
+    credential,
+    signal ? { signal } : undefined,
+  );
+}
+
+/** registerPasskey runs the creation ceremony and enrols the result. */
 export async function registerPasskey(): Promise<void> {
   await ceremony(
     'This browser cannot create a passkey.',
     'Passkey creation was cancelled.',
     async () => {
-      const options = await api.post<WebAuthnCreationOptionsResponse>(
-        '/api/v1/auth/webauthn/register/begin',
-        {},
-      );
-      const credential = await createPasskeyCredential(options.publicKey);
-      await api.post('/api/v1/auth/webauthn/register/finish', credential);
+      const credential = await createPasskeyCredential(await beginPasskeyRegistration());
+      await finishPasskeyRegistration(credential);
     },
   );
 }

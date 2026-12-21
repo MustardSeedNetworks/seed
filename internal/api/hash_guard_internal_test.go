@@ -48,6 +48,7 @@ func TestSetupHashRunsUnderTheCaps(t *testing.T) {
 	cfg.Auth.DefaultPasswordHash = auth.SetupModePlaceholder
 	s.config = cfg
 	s.configPath = filepath.Join(t.TempDir(), "config.json")
+	s.updates = &updater{dir: t.TempDir()}
 	s.passkeyCeremonies = passkey.NewStore()
 	codes, err := newSetupCodes(t.TempDir())
 	if err != nil {
@@ -66,6 +67,7 @@ func TestSetupHashRunsUnderTheCaps(t *testing.T) {
 		Username: "admin",
 		Password: "quokka lantern orbit marmalade thistle",
 		Code:     strings.TrimSpace(string(raw)),
+		Updates:  setupcode.UpdatesOn,
 	})
 	post := func() int {
 		w := httptest.NewRecorder()

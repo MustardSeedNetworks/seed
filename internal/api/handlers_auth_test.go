@@ -220,6 +220,7 @@ func TestHandleSetupComplete(t *testing.T) {
 				Build()
 
 			server := api.NewTestServerWithConfig(cfg)
+			server.SetUpdateDir(t.TempDir())
 
 			setupToken := api.IssueSetupToken(t, server)
 
@@ -228,6 +229,7 @@ func TestHandleSetupComplete(t *testing.T) {
 				Username: "admin",
 				Password: tt.password,
 				Code:     setupToken,
+				Updates:  setupcode.UpdatesOn,
 			}
 			body, _ := json.Marshal(reqBody)
 			req := httptest.NewRequest(
@@ -268,6 +270,7 @@ func TestHandleSetupCompleteSaveFailure(t *testing.T) {
 		WithAuth(defaults.Auth.Username, auth.SetupModePlaceholder).
 		Build()
 	server := api.NewTestServerWithConfig(cfg)
+	server.SetUpdateDir(t.TempDir())
 	notADir := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -276,7 +279,12 @@ func TestHandleSetupCompleteSaveFailure(t *testing.T) {
 
 	setupToken := api.IssueSetupToken(t, server)
 	body, _ := json.Marshal(
-		setupcode.CompleteRequest{Username: "admin", Password: "MySecure123!Pass", Code: setupToken},
+		setupcode.CompleteRequest{
+			Username: "admin",
+			Password: "MySecure123!Pass",
+			Code:     setupToken,
+			Updates:  setupcode.UpdatesOn,
+		},
 	)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/setup/complete", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

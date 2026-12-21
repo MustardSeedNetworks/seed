@@ -82,36 +82,6 @@ export const RecoveryCompleteSchema = v.pipe(
   v.check((c) => c.password === c.confirmPassword, 'Passwords do not match'),
 );
 
-/**
- * A new account's name, the first-run admin included: roots' rule for
- * every account (credstore.ValidateUsername), 1 to 64 characters with no
- * whitespace or control characters. Counted in code points, as the server
- * counts runes.
- */
-export const NewUsernameSchema = v.pipe(
-  v.string('Username is required'),
-  v.minLength(1, 'Username is required'),
-  v.check((name) => [...name].length <= 64, 'Username must be at most 64 characters'),
-  v.regex(/^[^\s\p{Cc}]+$/u, 'Username cannot contain spaces or control characters'),
-);
-
-/** Setup wizard: initial-admin creation. */
-export const SetupWizardSchema = v.pipe(
-  v.object({
-    code: v.pipe(v.string(), v.trim(), v.minLength(1, 'Setup code is required')),
-    username: NewUsernameSchema,
-    password: v.pipe(
-      v.string('Password is required'),
-      v.minLength(12, 'Password must be at least 12 characters'),
-      v.maxLength(512, 'Password is too long'),
-    ),
-    confirmPassword: v.string(),
-  }),
-  v.check((c) => c.password === c.confirmPassword, 'Passwords do not match'),
-);
-
-export type SetupWizardValues = v.InferInput<typeof SetupWizardSchema>;
-
 /** Profile editor: name + optional description for network profiles. */
 export const ProfileEditorSchema = v.object({
   name: v.pipe(

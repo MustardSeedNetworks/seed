@@ -26,6 +26,10 @@ function outcomeText(t: TFunction<'settings'>, attempt: UpdateAttempt): string {
       return t('update.outcome.failed', { to });
     case 'run_active':
       return t('update.outcome.run_active', { to });
+    case 'reverted':
+      return t('update.outcome.reverted', { to });
+    case 'held':
+      return t('update.outcome.held', { to });
   }
 }
 

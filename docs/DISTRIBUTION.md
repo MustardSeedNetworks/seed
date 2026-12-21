@@ -134,35 +134,47 @@ that never reaches the internet works exactly like one that does — see
 
 ## 5. Updating
 
-Seed does not check for updates and never contacts a release source until an
-operator turns it on. An air-gapped install that leaves it off makes no update
-request at all. The design is [ADR-0037](architecture/decisions/0037-in-place-update.md).
+Seed makes no update request before first-run setup is complete, and the setup
+wizard asks whether to check for updates. An air-gapped install that answers
+off never contacts a release source. The design is
+[ADR-0037](architecture/decisions/0037-in-place-update.md).
 
-Two settings, in **Settings → About** (every role sees them; only an admin
-changes them) or on the command line as root or Administrator:
+One setting, the update mode, in **Settings → About** (every role sees it and
+can read the release notes; only an admin changes it, installs or rolls back)
+or on the command line as root or Administrator:
 
-| Setting | What it does |
+| Mode | What it does |
 | --- | --- |
-| Check for updates | Every six hours the daemon asks the release source for the newest release, and shows a notice when one is newer. Admins get an Install button on the notice. |
-| Install updates automatically | Once a day around 03:00, the newest release is installed. Requires checking to be on. |
+| Off | No update request at all. |
+| Check (the default) | Every six hours the daemon asks the release source for the newest release and shows a notice with its release notes when one is newer. Admins get an Install button. |
+| Automatic | As Check, and once a day around 03:00 the newest release is installed. |
+
+After an in-place update, admins also get **Roll back**, which restores the
+release it replaced (not on Windows).
 
 ```bash
-sudo seed update --check on --automatic on   # turn both on
-sudo seed update --check off --automatic off # turn both off
-sudo seed update --source /srv/seed-releases # a local mirror for an isolated network
-sudo seed update                             # install the newest release now
+sudo seed update --mode automatic                         # install updates automatically
+sudo seed update --mode check                             # show them; install from the notice
+sudo seed update --mode off                               # never call out
+sudo seed update --mode check --source /srv/seed-releases # a local mirror for an isolated network
+sudo seed update                                          # install the newest release now
 ```
+
+An `update.json` from before update modes cannot be read; Seed refuses to use
+it and says how to replace it: run `sudo seed update --mode check` (add
+`--source <dir or URL>` if this install updates from a mirror).
 
 On macOS, add `--workdir /usr/local/seed` (#4175).
 
-The installer asks once, defaulting to off:
+The installer asks once whether to install updates automatically, defaulting
+to no (Check stays the mode):
 
-| Package | How to turn updates on at install |
+| Package | How to choose automatic updates at install |
 | --- | --- |
 | `.deb` | A debconf question; noninteractive installs take "no". Preseed with `echo "seed seed/automatic-updates boolean true" \| sudo debconf-set-selections`. |
-| `.rpm` | No question; turn updates on in Settings. |
+| `.rpm` | No question; choose the mode in Settings. |
 | macOS `.pkg` | The unselected "Install updates automatically" choice under **Customize**. |
-| Windows `.msi` | No choice; turn updates on in Settings. The MSI registers the `Seed Update` task either way. |
+| Windows `.msi` | No choice; choose the mode in Settings. The MSI registers the `Seed Update` task either way. |
 
 Every one of them sets the choice only when none is saved yet, so a reinstall
 or upgrade keeps what was set in Settings.

@@ -10,12 +10,16 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
@@ -96,8 +100,8 @@ func TestUpdateRouteGates(t *testing.T) {
 	t.Parallel()
 
 	mirror := newReleaseMirror(t, "v0.301.0", false)
-	s := newUpdateTestServer(t, mirror, update.Settings{Check: true})
-	settings := `{"check":true,"automatic":false}`
+	s := newUpdateTestServer(t, mirror, update.Settings{Mode: update.ModeCheck})
+	settings := `{"mode":"check"}`
 
 	for _, user := range []string{"viewer1", "operator1", "admin"} {
 		if rec, _ := updateCall(t, s, http.MethodGet, "", user, ""); rec.Code != http.StatusOK {
@@ -108,6 +112,7 @@ func TestUpdateRouteGates(t *testing.T) {
 		{http.MethodPut, "/settings", settings},
 		{http.MethodPost, "/check", ""},
 		{http.MethodPost, "/install", ""},
+		{http.MethodPost, "/rollback", ""},
 	} {
 		for _, user := range []string{"viewer1", "operator1"} {
 			if rec, _ := updateCall(
@@ -156,44 +161,41 @@ func TestUpdateSettingsRoundTrip(t *testing.T) {
 		name     string
 		body     string
 		wantCode int
-		want     UpdateSettings
+		want     string
 	}{
+		{name: "off", body: `{"mode":"off"}`, wantCode: http.StatusOK, want: "off"},
+		{name: "check", body: `{"mode":"check"}`, wantCode: http.StatusOK, want: "check"},
+		{name: "automatic", body: `{"mode":"automatic"}`, wantCode: http.StatusOK, want: "automatic"},
+		{name: "unknown mode", body: `{"mode":"always"}`, wantCode: http.StatusBadRequest, want: "automatic"},
+		{name: "wrong case", body: `{"mode":"Check"}`, wantCode: http.StatusBadRequest, want: "automatic"},
+		{name: "empty mode", body: `{"mode":""}`, wantCode: http.StatusBadRequest, want: "automatic"},
+		{name: "mode missing", body: `{}`, wantCode: http.StatusBadRequest, want: "automatic"},
+		{name: "the old pair", body: `{"check":true,"automatic":false}`, wantCode: http.StatusBadRequest, want: "automatic"},
 		{
-			name: "check only", body: `{"check":true,"automatic":false}`, wantCode: http.StatusOK,
-			want: UpdateSettings{Check: true},
-		},
-		{
-			name: "both on", body: `{"check":true,"automatic":true}`, wantCode: http.StatusOK,
-			want: UpdateSettings{Check: true, Automatic: true},
-		},
-		{name: "both off", body: `{"check":false,"automatic":false}`, wantCode: http.StatusOK},
-		{name: "automatic without checking", body: `{"check":false,"automatic":true}`, wantCode: http.StatusBadRequest},
-		{name: "automatic missing", body: `{"check":true}`, wantCode: http.StatusBadRequest},
-		{
-			name: "source is not settable here", body: `{"check":true,"automatic":false,"source":"/tmp"}`,
-			wantCode: http.StatusBadRequest,
+			name: "source is not settable here", body: `{"mode":"check","source":"/tmp"}`,
+			wantCode: http.StatusBadRequest, want: "automatic",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			mirror := newReleaseMirror(t, "v0.301.0", false)
-			s := newUpdateTestServer(t, mirror, update.Settings{})
+			s := newUpdateTestServer(t, mirror, update.Settings{Mode: update.ModeAutomatic})
 			rec, resp := updateCall(t, s, http.MethodPut, "/settings", "admin", tc.body)
 			if rec.Code != tc.wantCode {
 				t.Fatalf("PUT %s: %d, want %d (%s)", tc.body, rec.Code, tc.wantCode, rec.Body.String())
 			}
-			// A refused change leaves both off; the source is never changed here.
-			tc.want.Source = mirror.URL
+			// A refused change leaves the saved mode; the source is never changed here.
+			want := UpdateSettings{Mode: tc.want, Source: mirror.URL}
 			saved, err := update.LoadSettings(s.updates.dir)
-			if err != nil || UpdateSettings(saved) != tc.want {
-				t.Fatalf("saved %+v (%v), want %+v", saved, err, tc.want)
+			if err != nil || (UpdateSettings{Mode: string(saved.Mode), Source: saved.Source}) != want {
+				t.Fatalf("saved %+v (%v), want %+v", saved, err, want)
 			}
-			if tc.wantCode == http.StatusOK && resp.Settings != tc.want {
-				t.Fatalf("answered %+v, want %+v", resp.Settings, tc.want)
+			if tc.wantCode == http.StatusOK && resp.Settings != want {
+				t.Fatalf("answered %+v, want %+v", resp.Settings, want)
 			}
-			if _, again := updateCall(t, s, http.MethodGet, "", "viewer1", ""); again.Settings != tc.want {
-				t.Fatalf("read back %+v, want %+v", again.Settings, tc.want)
+			if _, again := updateCall(t, s, http.MethodGet, "", "viewer1", ""); again.Settings != want {
+				t.Fatalf("read back %+v, want %+v", again.Settings, want)
 			}
 			if mirror.requests.Load() != 0 {
 				t.Fatal("changing a setting called out")
@@ -219,22 +221,25 @@ func TestUpdateCheck(t *testing.T) {
 		wantRequests  int64
 	}{
 		{
-			name: "newer", latest: "v0.301.0", settings: update.Settings{Check: true},
+			name: "newer", latest: "v0.301.0", settings: update.Settings{Mode: update.ModeCheck},
 			wantCode: http.StatusOK, wantAvailable: true, wantRequests: 1,
 		},
 		{
-			name: "same", latest: "v0.300.0", settings: update.Settings{Check: true},
+			name: "same", latest: "v0.300.0", settings: update.Settings{Mode: update.ModeCheck},
 			wantCode: http.StatusOK, wantRequests: 1,
 		},
 		{
-			name: "older", latest: "v0.299.9", settings: update.Settings{Check: true},
+			name: "older", latest: "v0.299.9", settings: update.Settings{Mode: update.ModeCheck},
 			wantCode: http.StatusOK, wantRequests: 1,
 		},
 		{
-			name: "source down", down: true, settings: update.Settings{Check: true},
+			name: "source down", down: true, settings: update.Settings{Mode: update.ModeCheck},
 			wantCode: http.StatusOK, wantError: true, wantRequests: 1,
 		},
-		{name: "checking off", latest: "v0.301.0", wantCode: http.StatusConflict},
+		{
+			name: "updates off", latest: "v0.301.0", settings: update.Settings{Mode: update.ModeOff},
+			wantCode: http.StatusConflict,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -293,7 +298,7 @@ func TestUpdateCheckWaitsForSetup(t *testing.T) {
 
 	mirror := newReleaseMirror(t, "v0.301.0", false)
 	dir := t.TempDir()
-	if err := update.SaveSettings(dir, update.Settings{Check: true, Source: mirror.URL}); err != nil {
+	if err := update.SaveSettings(dir, update.Settings{Mode: update.ModeCheck, Source: mirror.URL}); err != nil {
 		t.Fatal(err)
 	}
 	checker := newMirrorChecker(t, mirror, dir, func() (bool, error) { return false, nil })
@@ -307,7 +312,7 @@ func TestUpdateOffMakesNoRequest(t *testing.T) {
 	t.Parallel()
 
 	mirror := newReleaseMirror(t, "v0.301.0", false)
-	s := newUpdateTestServer(t, mirror, update.Settings{})
+	s := newUpdateTestServer(t, mirror, update.Settings{Mode: update.ModeOff})
 
 	if _, err := s.updates.checker.Check(t.Context()); !errors.Is(err, update.ErrCheckOff) {
 		t.Fatalf("checker round with updates off: %v, want ErrCheckOff", err)
@@ -315,6 +320,7 @@ func TestUpdateOffMakesNoRequest(t *testing.T) {
 	updateCall(t, s, http.MethodGet, "", "admin", "")
 	updateCall(t, s, http.MethodPost, "/check", "admin", "")
 	updateCall(t, s, http.MethodPost, "/install", "admin", "")
+	updateCall(t, s, http.MethodGet, "/changelog", "admin", "")
 	if n := mirror.requests.Load(); n != 0 {
 		t.Fatalf("updates off, and the daemon made %d request(s)", n)
 	}
@@ -326,20 +332,20 @@ func TestUpdateInstall(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		latest   string
-		check    bool
+		mode     update.Mode
 		checkNow bool
 		wantCode int
 	}{
-		{name: "newer release found", latest: "v0.301.0", check: true, checkNow: true, wantCode: http.StatusAccepted},
-		{name: "checking off", latest: "v0.301.0", wantCode: http.StatusConflict},
-		{name: "nothing checked yet", latest: "v0.301.0", check: true, wantCode: http.StatusConflict},
-		{name: "already current", latest: "v0.300.0", check: true, checkNow: true, wantCode: http.StatusConflict},
+		{name: "newer release found", latest: "v0.301.0", mode: update.ModeCheck, checkNow: true, wantCode: http.StatusAccepted},
+		{name: "updates off", latest: "v0.301.0", mode: update.ModeOff, wantCode: http.StatusConflict},
+		{name: "nothing checked yet", latest: "v0.301.0", mode: update.ModeCheck, wantCode: http.StatusConflict},
+		{name: "already current", latest: "v0.300.0", mode: update.ModeCheck, checkNow: true, wantCode: http.StatusConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			mirror := newReleaseMirror(t, tc.latest, false)
-			s := newUpdateTestServer(t, mirror, update.Settings{Check: tc.check})
+			s := newUpdateTestServer(t, mirror, update.Settings{Mode: tc.mode})
 			if tc.checkNow {
 				if rec, _ := updateCall(t, s, http.MethodPost, "/check", "admin", ""); rec.Code != http.StatusOK {
 					t.Fatalf("check: %d", rec.Code)
@@ -367,12 +373,12 @@ func TestUpdateStateFollowsTheOptIn(t *testing.T) {
 	t.Parallel()
 
 	mirror := newReleaseMirror(t, "v0.301.0", false)
-	s := newUpdateTestServer(t, mirror, update.Settings{Check: true})
+	s := newUpdateTestServer(t, mirror, update.Settings{Mode: update.ModeCheck})
 	updateCall(t, s, http.MethodPost, "/check", "admin", "")
 	if _, resp := updateCall(t, s, http.MethodGet, "", "viewer1", ""); resp.Availability == nil {
 		t.Fatal("no availability after a check")
 	}
-	updateCall(t, s, http.MethodPut, "/settings", "admin", `{"check":false,"automatic":false}`)
+	updateCall(t, s, http.MethodPut, "/settings", "admin", `{"mode":"off"}`)
 	_, resp := updateCall(t, s, http.MethodGet, "", "viewer1", "")
 	if resp.Availability != nil {
 		t.Fatalf("availability %+v shown with checking off", resp.Availability)
@@ -506,7 +512,7 @@ func TestUpdateInstallNeedsAStepUp(t *testing.T) {
 	t.Parallel()
 
 	mirror := newReleaseMirror(t, "v0.301.0", false)
-	s := newUpdateTestServer(t, mirror, update.Settings{Check: true})
+	s := newUpdateTestServer(t, mirror, update.Settings{Mode: update.ModeCheck})
 	updateCall(t, s, http.MethodPost, "/check", "admin", "")
 
 	rec := httptest.NewRecorder()
@@ -520,18 +526,232 @@ func TestUpdateInstallNeedsAStepUp(t *testing.T) {
 	}
 }
 
-func TestUpdateModeNamesTheWholeSetting(t *testing.T) {
-	tests := []struct {
-		settings update.Settings
-		want     string
-	}{
-		{update.Settings{}, "off"},
-		{update.Settings{Check: true}, "check"},
-		{update.Settings{Check: true, Automatic: true}, "automatic"},
+// keepRollbackPoint writes the daemon's copy of a rollback point the way the
+// update verb does, so the routes see what an in-place update leaves.
+func keepRollbackPoint(t *testing.T, dir string) {
+	t.Helper()
+	point, err := json.Marshal(update.RollbackPoint{Version: "0.299.0", ReplacedBy: "0.300.0", At: time.Now().UTC()})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		if got := updateMode(tt.settings); got != tt.want {
-			t.Errorf("updateMode(%+v) = %q, want %q", tt.settings, got, tt.want)
+	if err = os.WriteFile(filepath.Join(dir, update.RollbackName), point, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func allUpdateModes() []update.Mode {
+	return []update.Mode{update.ModeOff, update.ModeCheck, update.ModeAutomatic}
+}
+
+// With no rollback point kept there is nothing to offer or to request, in any
+// update mode.
+func TestUpdateRollbackWithoutAPoint(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range allUpdateModes() {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+
+			s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: mode})
+			if _, resp := updateCall(t, s, http.MethodGet, "", "viewer1", ""); resp.Rollback != nil {
+				t.Fatalf("rollback offered with no point: %+v", resp.Rollback)
+			}
+			if rec, _ := updateCall(t, s, http.MethodPost, "/rollback", "admin", ""); rec.Code != http.StatusConflict {
+				t.Fatalf("rollback: %d, want 409 (%s)", rec.Code, rec.Body.String())
+			}
+			if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
+				t.Fatalf("a refused rollback left a request (%v)", err)
+			}
+		})
+	}
+}
+
+// A rollback makes no network request, so it is accepted whatever the update
+// mode once a rollback point is kept.
+func TestUpdateRollbackRequest(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range allUpdateModes() {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+
+			mirror := newReleaseMirror(t, "v0.301.0", false)
+			s := newUpdateTestServer(t, mirror, update.Settings{Mode: mode})
+			keepRollbackPoint(t, s.updates.dir)
+			if _, before := updateCall(t, s, http.MethodGet, "", "viewer1", ""); before.Rollback == nil ||
+				before.Rollback.Version != "0.299.0" || before.Rollback.ReplacedBy != "0.300.0" {
+				t.Fatalf("rollback before the request = %+v", before.Rollback)
+			}
+			rec, resp := updateCall(t, s, http.MethodPost, "/rollback", "admin", "")
+			if rec.Code != http.StatusAccepted || !resp.RequestPending || resp.Rollback == nil {
+				t.Fatalf("rollback: %d %+v (%s), want 202 pending with the point", rec.Code, resp, rec.Body.String())
+			}
+			req, pending, err := update.PendingRequest(s.updates.dir)
+			if err != nil || !pending || req.Action != update.ActionRollback || req.By != "admin" {
+				t.Fatalf("request = %+v found=%v (%v), want a rollback by admin", req, pending, err)
+			}
+			if n := mirror.requests.Load(); n != 0 {
+				t.Fatalf("a rollback request made %d release request(s)", n)
+			}
+		})
+	}
+}
+
+// Rolling back replaces Seed's binary and discards state: like an install, it
+// needs a fresh password step-up.
+func TestUpdateRollbackNeedsAStepUp(t *testing.T) {
+	t.Parallel()
+
+	mirror := newReleaseMirror(t, "v0.301.0", false)
+	s := newUpdateTestServer(t, mirror, update.Settings{Mode: update.ModeCheck})
+	keepRollbackPoint(t, s.updates.dir)
+
+	rec := httptest.NewRecorder()
+	s.routes.Handler().ServeHTTP(rec,
+		fromNewPeer(authedRequest(t, s, http.MethodPost, updatePath+"/rollback", "admin", "")))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("rollback without a step-up: %d, want 403 (%s)", rec.Code, rec.Body.String())
+	}
+	if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
+		t.Fatalf("a refused rollback left a request (%v)", err)
+	}
+}
+
+func changelogCall(t *testing.T, s *Server, user string) (*httptest.ResponseRecorder, UpdateChangelogResponse) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	s.routes.Handler().
+		ServeHTTP(rec, fromNewPeer(authedRequest(t, s, http.MethodGet, updatePath+"/changelog", user, "")))
+	var resp UpdateChangelogResponse
+	if rec.Code == http.StatusOK {
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode %q: %v", rec.Body.String(), err)
 		}
+	}
+	return rec, resp
+}
+
+// The notes are public release text, so like the rest of the update state the
+// changelog is open to every signed-in role and closed to everyone else.
+func TestUpdateChangelogGates(t *testing.T) {
+	t.Parallel()
+
+	mirror := newReleaseMirror(t, "v0.301.0", false)
+	s := newUpdateTestServer(t, mirror, update.Settings{Mode: update.ModeCheck})
+	updateCall(t, s, http.MethodPost, "/check", "admin", "")
+
+	for _, user := range []string{"viewer1", "operator1", "admin"} {
+		if rec, _ := changelogCall(t, s, user); rec.Code != http.StatusOK {
+			t.Errorf("changelog by %s: %d, want 200 (%s)", user, rec.Code, rec.Body.String())
+		}
+	}
+	unauthenticated := httptest.NewRecorder()
+	s.routes.Handler().ServeHTTP(unauthenticated,
+		fromNewPeer(httptest.NewRequest(http.MethodGet, updatePath+"/changelog", nil)))
+	if unauthenticated.Code != http.StatusUnauthorized {
+		t.Errorf("changelog unauthenticated: %d, want 401", unauthenticated.Code)
+	}
+}
+
+// An update.json from before update modes cannot be read; the refusal names
+// the command that replaces it rather than a bare internal error.
+func TestUpdateLegacySettingsFileNamesTheFix(t *testing.T) {
+	t.Parallel()
+
+	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeCheck})
+	legacy := `{"check":true,"automatic":false,"source":"github"}`
+	if err := os.WriteFile(filepath.Join(s.updates.dir, update.SettingsName), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	s.routes.Handler().ServeHTTP(rec, fromNewPeer(authedRequest(t, s, http.MethodGet, updatePath, "viewer1", "")))
+	var body apierr.Body
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode %q: %v", rec.Body.String(), err)
+	}
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(body.Hint, ifapproval.ReplaceUpdateSettings()) {
+		t.Fatalf("GET /update with a legacy update.json = %d %+v, want 500 naming %q",
+			rec.Code, body, ifapproval.ReplaceUpdateSettings())
+	}
+}
+
+// The changelog is refused while updates are off or nothing newer was found,
+// and neither case makes a request.
+func TestUpdateChangelogRefused(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		latest   string
+		mode     update.Mode
+		checkNow bool
+	}{
+		{name: "updates off", latest: "v0.301.0", mode: update.ModeOff},
+		{name: "nothing checked yet", latest: "v0.301.0", mode: update.ModeCheck},
+		{name: "already current", latest: "v0.300.0", mode: update.ModeCheck, checkNow: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			mirror := newReleaseMirror(t, tc.latest, false)
+			s := newUpdateTestServer(t, mirror, update.Settings{Mode: tc.mode})
+			if tc.checkNow {
+				updateCall(t, s, http.MethodPost, "/check", "admin", "")
+			}
+			checks := mirror.requests.Load()
+			if rec, _ := changelogCall(t, s, "viewer1"); rec.Code != http.StatusConflict {
+				t.Fatalf("changelog: %d, want 409 (%s)", rec.Code, rec.Body.String())
+			}
+			if n := mirror.requests.Load(); n != checks {
+				t.Fatalf("the refused changelog made %d release request(s)", n-checks)
+			}
+		})
+	}
+}
+
+// A source that publishes no notes, like a mirror, answers 200 with an empty
+// list rather than null, and makes no request of its own.
+func TestUpdateChangelogWithoutNotes(t *testing.T) {
+	t.Parallel()
+
+	mirror := newReleaseMirror(t, "v0.301.0", false)
+	s := newUpdateTestServer(t, mirror, update.Settings{Mode: update.ModeCheck})
+	updateCall(t, s, http.MethodPost, "/check", "admin", "")
+	checks := mirror.requests.Load()
+
+	rec, resp := changelogCall(t, s, "admin")
+	if rec.Code != http.StatusOK || resp.Target == "" || resp.Releases == nil || len(resp.Releases) != 0 {
+		t.Fatalf("changelog: %d %+v (%s), want a target and an empty, non-null release list",
+			rec.Code, resp, rec.Body.String())
+	}
+	if n := mirror.requests.Load(); n != checks {
+		t.Fatalf("the changelog made %d release request(s)", n-checks)
+	}
+}
+
+func TestUpdateChangelogIsCachedPerTarget(t *testing.T) {
+	t.Parallel()
+
+	mirror := newReleaseMirror(t, "v0.301.0", false)
+	s := newUpdateTestServer(t, mirror, update.Settings{Mode: update.ModeCheck})
+	updateCall(t, s, http.MethodPost, "/check", "admin", "")
+	_, first := changelogCall(t, s, "admin")
+	if first.Target == "" {
+		t.Fatal("the first changelog has no target")
+	}
+
+	// A second call answers from the cache: the marker only the cache holds
+	// comes back, whatever the source would say now.
+	s.updates.changelog.NotesURL = "https://example.test/cached"
+	rec, second := changelogCall(t, s, "admin")
+	if rec.Code != http.StatusOK || second.NotesURL != "https://example.test/cached" {
+		t.Fatalf("second changelog: %d %+v, want the cached answer", rec.Code, second)
+	}
+
+	// A cache held for another target is replaced.
+	s.updates.changelog = &UpdateChangelogResponse{Target: "0.250.0", NotesURL: "https://example.test/stale"}
+	_, third := changelogCall(t, s, "admin")
+	if third.Target != first.Target || third.NotesURL == "https://example.test/stale" {
+		t.Fatalf("changelog after a new target = %+v, want target %q", third, first.Target)
 	}
 }

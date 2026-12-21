@@ -660,11 +660,16 @@
     "about": "Acerca de"
   },
   "update": {
-    "description": "Seed no busca actualizaciones a menos que lo active. Mientras ambas opciones estén desactivadas, Seed no hace ninguna solicitud de actualización.",
-    "check": "Buscar actualizaciones",
-    "checkHelp": "Cada seis horas, consultar al origen de versiones si hay un Seed más reciente y mostrarlo aquí.",
-    "automatic": "Instalar actualizaciones automáticamente",
-    "automaticHelp": "Una vez al día, hacia las 03:00, instalar la versión más reciente. Requiere la búsqueda activada.",
+    "description": "Elija cómo maneja Seed las nuevas versiones. Mientras las actualizaciones estén desactivadas, Seed no hace ninguna solicitud de actualización.",
+    "mode": {
+      "label": "Actualizaciones",
+      "off": "Desactivadas",
+      "offHelp": "Seed no hace ninguna solicitud de actualización. Elija esta opción en una red que no debe conectarse al exterior.",
+      "check": "Buscar",
+      "checkHelp": "Cada seis horas, consultar al origen de versiones si hay un Seed más reciente y mostrarlo aquí. La instalación sigue siendo manual.",
+      "automatic": "Automáticas",
+      "automaticHelp": "Buscar como arriba y, una vez al día, hacia las 03:00, instalar la versión más reciente."
+    },
     "adminOnly": "Solo un administrador puede cambiar estas opciones.",
     "source": "Origen de versiones: {{source}}",
     "checkNow": "Buscar ahora",
@@ -680,7 +685,9 @@
       "up_to_date": "ya estaba actualizado",
       "rolled_back": "{{to}} no superó la comprobación de estado y se revirtió",
       "failed": "falló",
-      "run_active": "esperó porque había una prueba, captura o escaneo en curso"
+      "run_active": "esperó porque había una prueba, captura o escaneo en curso",
+      "reverted": "se volvió a {{to}} a petición de un administrador",
+      "held": "se omitió la versión que un administrador revirtió"
     },
     "available": "Seed {{latest}} está disponible; este Seed ejecuta {{running}}.",
     "releaseNotes": "Notas de la versión",
@@ -688,6 +695,22 @@
     "installing": "Solicitando...",
     "requestPending": "Instalación solicitada. Seed se reinicia cuando se aplica la actualización.",
     "runActive": "Hay una prueba, captura o escaneo en curso. La actualización espera a que termine.",
-    "loadFailed": "No se pudo cargar el estado de actualización: {{reason}}"
+    "loadFailed": "No se pudo cargar el estado de actualización: {{reason}}",
+    "changelog": {
+      "title": "Novedades hasta {{target}}",
+      "loading": "Cargando las notas de la versión...",
+      "loadFailed": "No se pudieron cargar las notas de la versión: {{reason}}",
+      "none": "El origen de versiones no publicó notas para estas versiones.",
+      "readOnline": "Leer las notas de la versión",
+      "releaseOn": "{{tag}}, publicada el {{date}}",
+      "truncated": "Estas notas están recortadas; la página de la versión tiene el resto."
+    },
+    "rollback": {
+      "available": "Seed puede volver a {{version}}, la versión que {{current}} reemplazó.",
+      "button": "Volver a {{version}}",
+      "confirmTitle": "¿Volver a {{version}}?",
+      "confirmMessage": "Seed se reinicia en {{version}} con sus datos tal como estaban antes de la actualización del {{time}}. Todo lo guardado desde entonces se descarta y no se puede deshacer.",
+      "confirm": "Volver a la versión anterior"
+    }
   }
 }

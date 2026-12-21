@@ -1,7 +1,6 @@
 /**
- * The opt-in update (S-U1, ADR-0037): the notice shows only while checking is
- * on and a newer release was found, only an admin gets Install, and the
- * settings toggles keep "automatic needs checking" in every request they send.
+ * The in-place update (S-U1, ADR-0037): the notice shows only while updates
+ * are not off and a newer release was found, and only an admin gets Install.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -13,12 +12,11 @@ import type { UpdateResponse } from '../../types/generated/update-response';
 
 let role: CurrentUser['role'] = 'admin';
 let state: UpdateResponse;
-const puts: unknown[] = [];
 const posts: string[] = [];
 
 function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
   return {
-    settings: { check: true, automatic: false, source: '' },
+    settings: { mode: 'check', source: '' },
     availability: {
       checkedAt: '2026-12-14T12:00:00Z',
       running: '0.300.0',
@@ -29,6 +27,7 @@ function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
     lastAttempt: null,
     requestPending: false,
     runActive: false,
+    rollback: null,
     ...over,
   };
 }
@@ -42,11 +41,6 @@ vi.mock('../../api/client', async (importOriginal) => {
         if (path.includes('/users/me')) {
           return { username: 'u', role, isActive: true };
         }
-        return state;
-      },
-      put: async (_path: string, body: UpdateResponse['settings']): Promise<unknown> => {
-        puts.push(body);
-        state = { ...state, settings: { ...state.settings, ...body } };
         return state;
       },
       post: async (path: string): Promise<unknown> => {
@@ -76,7 +70,6 @@ describe('UpdateNotice', () => {
   beforeEach(() => {
     role = 'admin';
     state = makeState();
-    puts.length = 0;
     posts.length = 0;
   });
 
@@ -127,7 +120,7 @@ describe('UpdateNotice', () => {
   });
 
   it.each([
-    ['checking is off', makeState({ settings: { check: false, automatic: false, source: '' } })],
+    ['updates are off', makeState({ settings: { mode: 'off', source: '' } })],
     [
       'nothing newer',
       makeState({
@@ -142,7 +135,7 @@ describe('UpdateNotice', () => {
     ['never checked', makeState({ availability: null })],
   ])('stays hidden when %s', async (_name, given) => {
     state = given;
-    // The settings section shares the query; once its toggle is enabled the
+    // The settings section shares the query; once its choice is enabled the
     // state has loaded, so the notice's absence is a decision, not a race.
     renderWith(
       <>
@@ -150,50 +143,7 @@ describe('UpdateNotice', () => {
         <UpdateNotice />
       </>,
     );
-    await waitFor(() => expect(screen.getByTestId('update-check-toggle')).toBeEnabled());
+    await waitFor(() => expect(screen.getByTestId('update-mode-off')).toBeEnabled());
     expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument();
-  });
-});
-
-describe('UpdateSettings', () => {
-  beforeEach(() => {
-    role = 'admin';
-    state = makeState({
-      settings: { check: false, automatic: false, source: '' },
-      availability: null,
-    });
-    puts.length = 0;
-    posts.length = 0;
-  });
-
-  it('turns checking on, then automatic, and both off together', async () => {
-    const user = userEvent.setup();
-    renderWith(<UpdateSettings />);
-
-    const check = await screen.findByTestId('update-check-toggle');
-    await waitFor(() => expect(check).toBeEnabled());
-    expect(screen.getByTestId('update-automatic-toggle')).toBeDisabled();
-
-    await user.click(check);
-    await waitFor(() => expect(screen.getByTestId('update-automatic-toggle')).toBeEnabled());
-    await user.click(screen.getByTestId('update-automatic-toggle'));
-    await waitFor(() => expect(check).toBeEnabled());
-    await user.click(check);
-
-    await waitFor(() => expect(puts).toHaveLength(3));
-    expect(puts).toEqual([
-      { check: true, automatic: false },
-      { check: true, automatic: true },
-      { check: false, automatic: false },
-    ]);
-  });
-
-  it('shows a viewer the state without letting it change', async () => {
-    role = 'viewer';
-    renderWith(<UpdateSettings />);
-
-    expect(await screen.findByTestId('update-admin-only')).toBeInTheDocument();
-    expect(screen.getByTestId('update-check-toggle')).toBeDisabled();
-    expect(screen.queryByTestId('update-check-now')).not.toBeInTheDocument();
   });
 });

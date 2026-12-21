@@ -1,11 +1,10 @@
 /**
- * FirstRunEoxStep.test.tsx — the first-run EoX feed question (UI-SEED-47, #3460).
+ * SetupEoxStep.test.tsx — the first-run EoX feed question (UI-SEED-47, #3460).
  *
  * Owner 2026-10-14: the feed is off until an admin answers on, and "no" is the
  * default answer. These pin that the question opens on Off and saving it
  * records off, that an answered or unreadable feed is not asked, that a
- * refusal is shown and never a dead end, and that the wizard asks it after
- * the SNMP step rather than finishing setup.
+ * refusal is shown and never a dead end.
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -30,14 +29,7 @@ const puts: LifecycleFeedUpdate[] = [];
 
 vi.mock('../../api', () => ({
   api: {
-    get: async (path: string): Promise<unknown> => {
-      if (path === '/api/v1/interfaces') {
-        return {
-          currentInterface: 'eth0',
-          ethernet: [{ name: 'eth0', approved: false }],
-          wifi: [],
-        };
-      }
+    get: async (): Promise<unknown> => {
       if (loadError) {
         throw loadError;
       }
@@ -51,17 +43,14 @@ vi.mock('../../api', () => ({
       stored = { ...stored, choice: body.choice, clientId: body.clientId ?? '' };
       return stored;
     },
-    post: async (): Promise<unknown> => ({}),
   },
-  setStepUpPrompt: (): void => undefined,
 }));
 
-const { FirstRunEoxStep } = await import('./FirstRunEoxStep');
-const { SetupWizard } = await import('./SetupWizard');
+const { SetupEoxStep } = await import('./SetupEoxStep');
 
 function renderStep(): { onDone: () => void } {
   const onDone = vi.fn();
-  render(<FirstRunEoxStep onDone={onDone} />);
+  render(<SetupEoxStep onDone={onDone} />);
   return { onDone };
 }
 
@@ -78,7 +67,7 @@ afterEach(async () => {
   await i18n.changeLanguage('en');
 });
 
-describe('FirstRunEoxStep', () => {
+describe('SetupEoxStep', () => {
   it('opens on Off and saving it unchanged records off, then leaves setup', async () => {
     const user = userEvent.setup();
     const { onDone } = renderStep();
@@ -163,57 +152,11 @@ describe('FirstRunEoxStep', () => {
     await i18n.changeLanguage('es');
     renderStep();
 
-    expect(await screen.findByText('Fechas de fin de vida del hardware')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Opcional: obténgalas de Cisco para el hardware que Seed encuentre'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Guardar y continuar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Omitir por ahora' })).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Hardware end-of-life dates|Save and continue|Skip for now/),
-    ).toBeNull();
-  });
-});
-
-describe('SetupWizard — EoX question after the SNMP step', () => {
-  it('asks the EoX question instead of finishing setup when the earlier steps are skipped', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation((async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ providers: [] }),
-    })) as unknown as typeof fetch);
-    const onComplete = vi.fn();
-    const password = 'Correct-Horse-9!';
-    const user = userEvent.setup();
-    render(
-      <SetupWizard
-        onComplete={onComplete}
-        onLogin={vi.fn(async () => ({ status: 'ok' }) as const)}
-        status={{
-          needsSetup: true,
-          defaultUsername: 'admin',
-          setupCodeStep: {
-            file: '/var/lib/seed/setup/setup-code',
-            command: 'sudo cat /var/lib/seed/setup/setup-code',
-            shell: 'posix',
-          },
-        }}
-      />,
-    );
-
-    for (const [label, value] of [
-      ['Setup code*', 't-1'],
-      ['Password*', password],
-      ['Confirm Password*', password],
-    ] as const) {
-      await user.click(screen.getByLabelText(label));
-      await user.paste(value);
-    }
-    await user.click(screen.getByRole('button', { name: 'Complete Setup' }));
-    await user.click(await screen.findByTestId('setup-interface-skip'));
-    await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
-
-    expect(await screen.findByTestId('setup-eox-step')).toBeInTheDocument();
-    expect(onComplete).not.toHaveBeenCalled();
-
-    await user.click(screen.getByTestId('setup-eox-skip'));
-    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/fetch them from Cisco|Save and continue|Skip for now/)).toBeNull();
   });
 });

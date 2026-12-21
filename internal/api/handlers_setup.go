@@ -17,6 +17,7 @@ import (
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 	"github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -74,9 +75,9 @@ func (e usernameError) Unwrap() error { return e.err }
 
 // handleSetupComplete creates the bootstrap admin under the name the operator
 // chose. The setup code is checked first, in constant time, and only a caller
-// holding it reaches the username rule, the password policy and the Argon2
-// hash, so an unauthenticated peer cannot make the daemon hash anything. A
-// refused name or password leaves the code valid.
+// holding it reaches the username rule, the update choice, the password policy
+// and the Argon2 hash, so an unauthenticated peer cannot make the daemon hash
+// anything. A refused name, update choice or password leaves the code valid.
 func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
@@ -104,6 +105,14 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	err := s.setupCodes.Redeem(r.Context(), req.Code, func(ctx context.Context) error {
 		if nameErr := credstore.ValidateUsername(req.Username); nameErr != nil {
 			return usernameError{nameErr}
+		}
+		if updatesErr := req.Updates.Validate(); updatesErr != nil {
+			return updatesErr
+		}
+		// Saved before the claim: until it is saved a missing choice reads as
+		// on, and the claim opens the update gate.
+		if saveErr := update.SaveSetupChoice(s.updates.dir, req.Updates); saveErr != nil {
+			return fmt.Errorf("save the update choice: %w", saveErr)
 		}
 		return s.claimAdmin(ctx, clientIP, req.Username, req.Password)
 	})
@@ -152,6 +161,8 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 			r,
 			apierr.Invalid("username", "The username is not valid.", badName.Error()+". Correct it and resend."),
 		)
+	case errors.Is(err, setupcode.ErrUpdates):
+		writeErr(w, r, apierr.Invalid("updates", "Choose whether Seed checks for updates.", `Send "on" or "off".`))
 	case errors.As(err, &rej):
 		s.writePasswordRejection(w, r, "setup", rej)
 	case isHashBusy(err):
@@ -161,13 +172,13 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 			"event", "auth.setup.code_expired")
 		writeErr(w, r, apierr.Wrap(err, apierr.Precondition,
 			"The setup code has expired; each code lasts 15 minutes.",
-			"Reload this page to get a new code, then run the command it shows again to read it."))
+			"Reload this page to get a new code, then run the command it shows again to read it.").WithField("code"))
 	case errors.Is(err, setupcode.ErrMismatch), errors.Is(err, setupcode.ErrNoCode):
 		logger.WarnContext(r.Context(), "Setup complete attempted with an invalid code", "client_ip", clientIP,
 			"event", "auth.setup.invalid_token")
 		writeErr(w, r, apierr.New(apierr.PermissionDenied, "The setup code does not match.",
 			"Run the command this page shows again and copy the code it prints; "+
-				"the code changes every time the page issues a new one."))
+				"the code changes every time the page issues a new one.").WithField("code"))
 	case errors.Is(err, errAlreadyClaimed):
 		writeErr(w, r, errSetupDone())
 	default:

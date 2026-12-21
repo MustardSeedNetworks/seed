@@ -16,7 +16,9 @@
             "up_to_date",
             "rolled_back",
             "failed",
-            "run_active"
+            "run_active",
+            "reverted",
+            "held"
           ]
         },
         "from": {
@@ -97,6 +99,16 @@
         },
         "runActive": {
           "type": "boolean"
+        },
+        "rollback": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/UpdateRollback"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -106,16 +118,40 @@
         "availability",
         "lastAttempt",
         "requestPending",
-        "runActive"
+        "runActive",
+        "rollback"
+      ]
+    },
+    "UpdateRollback": {
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "replacedBy": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "replacedBy",
+        "at"
       ]
     },
     "UpdateSettings": {
       "properties": {
-        "check": {
-          "type": "boolean"
-        },
-        "automatic": {
-          "type": "boolean"
+        "mode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "check",
+            "automatic"
+          ]
         },
         "source": {
           "type": "string"
@@ -124,8 +160,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "check",
-        "automatic",
+        "mode",
         "source"
       ]
     }

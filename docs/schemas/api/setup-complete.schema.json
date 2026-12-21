@@ -13,6 +13,9 @@
         },
         "password": {
           "type": "string"
+        },
+        "updates": {
+          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -20,7 +23,8 @@
       "required": [
         "code",
         "username",
-        "password"
+        "password",
+        "updates"
       ]
     }
   },

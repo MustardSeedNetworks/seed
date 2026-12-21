@@ -98,6 +98,13 @@ paths = [
     '''.*\.spec\.ts$''',
     '''docs/.*''',
 ]
+# auth-ui's SetupTestIds requires a `readinessPassword` key, so the setup
+# wizard's test-id map holds `readinessPassword: 'setup-readiness-password'`.
+# Only a kebab-case setup test id passes; scripts/test-gitleaks-config.sh
+# proves a real password literal still fails.
+regexes = [
+    '''^setup-[a-z-]+$''',
+]
 
 [[rules]]
 id = "private-key-pem"

@@ -156,6 +156,7 @@
 @source "../index.html";
 @source "./**/*.{js,ts,jsx,tsx}";
 @source "../node_modules/@mustardseednetworks/ui-shared/dist";
+@source "../node_modules/@mustardseednetworks/auth-ui/dist";
 
 body {
   font-family: "Manrope Variable", "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
