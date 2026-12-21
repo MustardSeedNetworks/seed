@@ -256,4 +256,15 @@ SEED_E2E_SNMP_COMMUNITY="$snmp_community" \
 E2E_BASE_URL="$base_url" \
 PLAYWRIGHT_IGNORE_HTTPS_ERRORS=true \
   node --disable-warning=DEP0205 ./node_modules/playwright/cli.js test \
-  e2e/niac-link-promotion.spec.ts e2e/credential-picker.spec.ts --project=chromium
+  e2e/niac-link-promotion.spec.ts --project=chromium
+
+# Its own run, after promotion: Playwright orders files by name, and a device
+# this spec adds on an agent's address would stand in for the one promotion
+# must create.
+SEED_E2E_NIAC_LINK=1 \
+SEED_E2E_SNMP_IPS="$snmp_ips" \
+SEED_E2E_SNMP_COMMUNITY="$snmp_community" \
+E2E_BASE_URL="$base_url" \
+PLAYWRIGHT_IGNORE_HTTPS_ERRORS=true \
+  node --disable-warning=DEP0205 ./node_modules/playwright/cli.js test \
+  e2e/credential-picker.spec.ts --project=chromium

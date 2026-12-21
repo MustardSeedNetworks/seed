@@ -94,7 +94,9 @@ test.describe('with an SNMP agent', () => {
     const row = page.locator('[data-testid^="target-row-"]').filter({ hasText: device });
     await row.click();
     await page.getByTestId('target-test').click();
-    await expect(page.getByTestId('target-last-status')).toHaveText('ok', { timeout: 60_000 });
+    await expect(page.getByTestId('target-last-status').getByRole('definition')).toHaveText('ok', {
+      timeout: 60_000,
+    });
 
     // The vault refuses to strand a device: the server's reason and next step.
     await page.getByTestId('credentials-manage').click();
