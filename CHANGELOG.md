@@ -5,6 +5,54 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.303.0](https://github.com/MustardSeedNetworks/seed/compare/v0.302.0...v0.303.0) (2026-12-21)
+
+
+### Features
+
+* **install:** open Seed from the app menu with seed open (LS-SEED) ([#4274](https://github.com/MustardSeedNetworks/seed/issues/4274)) ([be88667](https://github.com/MustardSeedNetworks/seed/commit/be88667fe1c242b474708950bfc700abde99ba1d))
+* **install:** ship the Windows MSI and the first-run setup link (FR-F3) ([#4259](https://github.com/MustardSeedNetworks/seed/issues/4259)) ([dd3e6e1](https://github.com/MustardSeedNetworks/seed/commit/dd3e6e1393877e115e2e069cb1093ff58bce91d6))
+* **update:** update modes, release notes, rollback and the shared first-run wizard ([#4277](https://github.com/MustardSeedNetworks/seed/issues/4277)) ([4f3c9ca](https://github.com/MustardSeedNetworks/seed/commit/4f3c9ca58b73d9970cd674d4abf9639017bd3d3b))
+
+
+### Bug Fixes
+
+* **api:** keep test servers off the host's license and the service's Wi-Fi helper socket ([#4269](https://github.com/MustardSeedNetworks/seed/issues/4269)) ([e48aa6d](https://github.com/MustardSeedNetworks/seed/commit/e48aa6d37d2fa034e2e9acb76428715dc9280b55))
+* **deps:** update frontend dependencies ([#4287](https://github.com/MustardSeedNetworks/seed/issues/4287)) ([569b1ce](https://github.com/MustardSeedNetworks/seed/commit/569b1ce5c0f07623e634f636349868645491f7f9))
+* **e2e:** give the test daemon a data directory of its own ([#4265](https://github.com/MustardSeedNetworks/seed/issues/4265)) ([ccab766](https://github.com/MustardSeedNetworks/seed/commit/ccab766eed45fe678e883d118d9a8e20f06dae96)), closes [#4258](https://github.com/MustardSeedNetworks/seed/issues/4258)
+* **jobs:** register job kinds after the use-cases they bind, and log a panic's stack ([#4264](https://github.com/MustardSeedNetworks/seed/issues/4264)) ([8addc4d](https://github.com/MustardSeedNetworks/seed/commit/8addc4d21c4e34fe867ec95e4dcf919e2e8d4212))
+* **license:** show a key ID in license status and print the key only on --show-token ([#4270](https://github.com/MustardSeedNetworks/seed/issues/4270)) ([a3b7957](https://github.com/MustardSeedNetworks/seed/commit/a3b79570fa6187f02f128ca3140d5b61bf4bff5f))
+* **macos:** helper upgrade, dead interface, log spam and hidden scan results (D-SEED-139..142) ([#4260](https://github.com/MustardSeedNetworks/seed/issues/4260)) ([b886d03](https://github.com/MustardSeedNetworks/seed/commit/b886d0387acef2d055ad8a272958537b00f9207c))
+
+
+### Code Refactoring
+
+* **api:** serve and drain the HTTPS listener through roots httpserver.Start ([#4282](https://github.com/MustardSeedNetworks/seed/issues/4282)) ([e51b560](https://github.com/MustardSeedNetworks/seed/commit/e51b560c2a4bdae4c3043b1449fb71b2f7935bfe))
+
+
+### Tests
+
+* **acceptance:** prove bad mask and half duplex against NIAC 0.154 ([#4278](https://github.com/MustardSeedNetworks/seed/issues/4278)) ([f1dff4b](https://github.com/MustardSeedNetworks/seed/commit/f1dff4bc3617073cb9c089fd65f9de23f765e6b5))
+* **api:** mint one session per route sweep, not one per subtest ([#4267](https://github.com/MustardSeedNetworks/seed/issues/4267)) ([8cc1a7a](https://github.com/MustardSeedNetworks/seed/commit/8cc1a7ac9d975b1963717eac7bd46bab06e5c1fc)), closes [#4261](https://github.com/MustardSeedNetworks/seed/issues/4261)
+
+
+### Continuous Integration
+
+* bound the Windows Service step's msiexec and seed.exe waits ([#4280](https://github.com/MustardSeedNetworks/seed/issues/4280)) ([b26b74f](https://github.com/MustardSeedNetworks/seed/commit/b26b74f5fb793546594475687e2287ceb6912eee))
+* drop the common:table. i18n allowlist now the shared checker counts ui-shared's keys ([#4263](https://github.com/MustardSeedNetworks/seed/issues/4263)) ([4cf956e](https://github.com/MustardSeedNetworks/seed/commit/4cf956e64391af08efb91038ad3423e6bebb80d6))
+* scan for secrets with the fleet's reusable gitleaks workflow ([#4279](https://github.com/MustardSeedNetworks/seed/issues/4279)) ([482b017](https://github.com/MustardSeedNetworks/seed/commit/482b01722ec7df486d38216e2c38a28004d44eee))
+
+
+### Miscellaneous
+
+* **deps:** lock file maintenance ([#4294](https://github.com/MustardSeedNetworks/seed/issues/4294)) ([cc71acf](https://github.com/MustardSeedNetworks/seed/commit/cc71acf9129615855d2d24bdfeb79e99d5f4032c))
+* **deps:** update dependency zizmor to v1.33.1 ([#4288](https://github.com/MustardSeedNetworks/seed/issues/4288)) ([6ee1bdc](https://github.com/MustardSeedNetworks/seed/commit/6ee1bdcb9b78c04073b712d86082842109ad4412))
+* **deps:** update github actions ([#4286](https://github.com/MustardSeedNetworks/seed/issues/4286)) ([7fd8476](https://github.com/MustardSeedNetworks/seed/commit/7fd8476d1daaf4d6d908742ee4a589fe68b816ae))
+* **deps:** update module github.com/golangci/golangci-lint/v2/cmd/golangci-lint to v2.16.0 ([#4290](https://github.com/MustardSeedNetworks/seed/issues/4290)) ([9159778](https://github.com/MustardSeedNetworks/seed/commit/9159778f39706c4e17ba90781f939a88b7582179))
+* **deps:** update mustardseednetworks/.github action to v1.21.0 ([#4275](https://github.com/MustardSeedNetworks/seed/issues/4275)) ([ba8134b](https://github.com/MustardSeedNetworks/seed/commit/ba8134b9c784fc262716eecc7b63686b8767492a))
+* **deps:** update mustardseednetworks/.github action to v1.22.0 ([#4281](https://github.com/MustardSeedNetworks/seed/issues/4281)) ([9393f8c](https://github.com/MustardSeedNetworks/seed/commit/9393f8c4f535009c9191d87cd42e2519679a94f6))
+* **deps:** update node.js to v26.15.0 ([#4291](https://github.com/MustardSeedNetworks/seed/issues/4291)) ([6a3b2a3](https://github.com/MustardSeedNetworks/seed/commit/6a3b2a3080f759bd18a498e43dc1d4fa07235a83))
+
 ## [0.302.0](https://github.com/MustardSeedNetworks/seed/compare/v0.301.1...v0.302.0) (2026-12-20)
 
 
