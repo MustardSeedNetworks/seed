@@ -34,7 +34,7 @@ func initOpenCmd(state *cliState) {
 default browser, on whichever port it bound (8443, or the next free port up
 to 8452). Before the admin account exists the page is the first-run setup.
 
-The Seed entry in the app menu, Start Menu or Applications folder runs this.
+Seed's entry in the app menu, Start Menu or Applications folder runs this.
 
 Run from a terminal, it reports what it found. Run from a menu or Finder,
 where nothing would show printed output, it always opens the browser: at the
