@@ -108,7 +108,7 @@ func TestUserCreate_Success(t *testing.T) {
 	body, _ := json.Marshal(
 		CreateUserRequest{Username: "operator1", Password: "GoodPassw0rd!ABC", Role: roles.Operator},
 	)
-	req := newAuthedRequest(http.MethodPost, APIVersionPrefix+"/users", body, "admin")
+	req := newSteppedUpRequest(t, s, http.MethodPost, APIVersionPrefix+"/users", body, "admin")
 	w := httptest.NewRecorder()
 	s.handleUsers(w, req)
 
@@ -358,7 +358,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			if tc.body != "" {
 				body = []byte(tc.body)
 			}
-			req := newAuthedRequest(tc.method, APIVersionPrefix+tc.path, body, "admin")
+			req := newSteppedUpRequest(t, s, tc.method, APIVersionPrefix+tc.path, body, "admin")
 			w := httptest.NewRecorder()
 			if tc.path == "/users" {
 				s.handleUsers(w, req)
@@ -469,7 +469,7 @@ func TestUserCreate_RootsUsernameRule(t *testing.T) {
 	for _, name := range []string{"x", "ops@example.com", "a/b", "opé"} {
 		body, _ := json.Marshal(CreateUserRequest{Username: name, Password: "GoodPassw0rd!ABC", Role: roles.Viewer})
 		w := httptest.NewRecorder()
-		s.handleUsers(w, newAuthedRequest(http.MethodPost, APIVersionPrefix+"/users", body, "admin"))
+		s.handleUsers(w, newSteppedUpRequest(t, s, http.MethodPost, APIVersionPrefix+"/users", body, "admin"))
 		if w.Code != http.StatusCreated {
 			t.Fatalf("create %q: status = %d, want 201; body=%s", name, w.Code, w.Body.String())
 		}

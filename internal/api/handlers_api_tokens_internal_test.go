@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/session"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
@@ -82,6 +83,20 @@ func newAuthedRequest(method, path string, body []byte, username string) *http.R
 	return req.WithContext(auth.WithUsername(req.Context(), username))
 }
 
+// newSteppedUpRequest is newAuthedRequest from a browser session that has
+// just confirmed a step-up, as an account grant needs (D-SEED-167).
+func newSteppedUpRequest(t *testing.T, s *Server, method, path string, body []byte, username string) *http.Request {
+	t.Helper()
+	req := newAuthedRequest(method, path, body, username)
+	claims := session.Claims{Username: username, SessionID: "test-session-" + username, Kind: session.KindBrowser}
+	token, _, err := s.stepUps.GrantVerified(req.Context(), claims, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatalf("grant a step-up: %v", err)
+	}
+	req.Header.Set(stepUpHeader, token)
+	return req.WithContext(auth.WithSession(req.Context(), claims))
+}
+
 func TestMintRequiresPro_NoLicense(t *testing.T) {
 	t.Parallel()
 	s, _, _ := apiTokenTestSetup(t)
@@ -89,7 +104,7 @@ func TestMintRequiresPro_NoLicense(t *testing.T) {
 	// (HasFeature "rest_api") returns false → mint is rejected with 422.
 
 	body, _ := json.Marshal(MintTokenRequest{Name: "ci"})
-	req := newAuthedRequest(http.MethodPost, APIVersionPrefix+"/tokens", body, "alice")
+	req := newSteppedUpRequest(t, s, http.MethodPost, APIVersionPrefix+"/tokens", body, "alice")
 	w := httptest.NewRecorder()
 	s.handleAPITokens(w, req)
 
@@ -113,7 +128,7 @@ func TestMintRequiresPro_TrialAllowed(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(MintTokenRequest{Name: "ci-bot"})
-	req := newAuthedRequest(http.MethodPost, APIVersionPrefix+"/tokens", body, "alice")
+	req := newSteppedUpRequest(t, s, http.MethodPost, APIVersionPrefix+"/tokens", body, "alice")
 	w := httptest.NewRecorder()
 	s.handleAPITokens(w, req)
 
@@ -138,7 +153,7 @@ func TestMintRejectsEmptyName(t *testing.T) {
 	mgr.StartTrial()
 
 	body, _ := json.Marshal(MintTokenRequest{Name: "   "})
-	req := newAuthedRequest(http.MethodPost, APIVersionPrefix+"/tokens", body, "alice")
+	req := newSteppedUpRequest(t, s, http.MethodPost, APIVersionPrefix+"/tokens", body, "alice")
 	w := httptest.NewRecorder()
 	s.handleAPITokens(w, req)
 	if w.Code != http.StatusBadRequest {
@@ -168,7 +183,7 @@ func TestListAndRevokeRoundTrip(t *testing.T) {
 	// Mint.
 	body, _ := json.Marshal(MintTokenRequest{Name: "tok1"})
 	w := httptest.NewRecorder()
-	s.handleAPITokens(w, newAuthedRequest(http.MethodPost, APIVersionPrefix+"/tokens", body, "alice"))
+	s.handleAPITokens(w, newSteppedUpRequest(t, s, http.MethodPost, APIVersionPrefix+"/tokens", body, "alice"))
 	if w.Code != http.StatusCreated {
 		t.Fatalf("mint failed: %d %s", w.Code, w.Body.String())
 	}
@@ -214,7 +229,7 @@ func TestRevokeForeignTokenFails(t *testing.T) {
 	// Alice mints.
 	body, _ := json.Marshal(MintTokenRequest{Name: "alice-tok"})
 	w := httptest.NewRecorder()
-	s.handleAPITokens(w, newAuthedRequest(http.MethodPost, APIVersionPrefix+"/tokens", body, "alice"))
+	s.handleAPITokens(w, newSteppedUpRequest(t, s, http.MethodPost, APIVersionPrefix+"/tokens", body, "alice"))
 	var minted MintTokenResponse
 	_ = json.NewDecoder(w.Body).Decode(&minted)
 

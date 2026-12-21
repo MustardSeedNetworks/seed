@@ -244,6 +244,10 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, refusal)
 		return
 	}
+	// A token is access that outlives the session, at any scope (D-SEED-167).
+	if !s.requireGrantStepUp(w, r) {
+		return
+	}
 
 	id, secret, mintErr := mintTokenMaterial()
 	if mintErr != nil {

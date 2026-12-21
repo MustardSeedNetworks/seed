@@ -200,6 +200,10 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.enforcePassword(w, r, "user_create", req.Username, req.Password) {
 		return
 	}
+	// Any new account is a grant of access (D-SEED-167).
+	if !s.requireGrantStepUp(w, r) {
+		return
+	}
 
 	hash, err := s.hashPassword(r.Context(), s.proxies.ClientIP(r), req.Password)
 	if isHashBusy(err) {
@@ -296,7 +300,10 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 		return
 	}
 
-	if req.Password != "" && !s.applyPasswordUpdate(w, r, target, req.Password, req.CurrentPassword) {
+	if !s.authorizeAccountChange(w, r, target, existing, &req) {
+		return
+	}
+	if req.Password != "" && !s.applyPasswordUpdate(w, r, target, req.Password) {
 		return
 	}
 	if req.Role != "" && !s.applyRoleUpdate(w, r, target, req.Role) {
@@ -347,16 +354,12 @@ func passwordSource(r *http.Request, target string) string {
 	return "admin_reset"
 }
 
-// applyPasswordUpdate checks the caller may set target's password, then
-// validates strength, hashes, and persists via the use-case. current is the
-// caller's re-entered password, needed for a change to their own. Returns
-// false (and writes the error response) on any failure.
+// applyPasswordUpdate validates strength, hashes, and persists via the
+// use-case; authorizeAccountChange has already checked the caller's proof.
+// Returns false (and writes the error response) on any failure.
 func (s *Server) applyPasswordUpdate(
-	w http.ResponseWriter, r *http.Request, target, password, current string,
+	w http.ResponseWriter, r *http.Request, target, password string,
 ) bool {
-	if !s.authorizePasswordChange(w, r, target, current) {
-		return false
-	}
 	if !s.enforcePassword(w, r, passwordSource(r, target), target, password) {
 		return false
 	}
