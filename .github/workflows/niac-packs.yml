@@ -57,7 +57,10 @@ env:
 
 concurrency:
   group: niac-packs-${{ github.ref }}
-  cancel-in-progress: true
+  # As in ci.yml (G-60): on a PR only a push makes the running commit stale.
+  # The full-ci close/reopen starts a second run on the same commit, and
+  # cancelling the first would leave a cancelled NIAC Packs Gate on the head.
+  cancel-in-progress: ${{ github.event_name != 'pull_request' || github.event.action == 'synchronize' }}
 
 jobs:
   # Which PRs run the packs: the harnesses, their fixtures and the probe code
