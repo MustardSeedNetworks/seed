@@ -93,6 +93,43 @@ describe('CredentialsManager', () => {
     );
   });
 
+  it('keeps a stored v3 protocol on edit, so a rename cannot strip its security', async () => {
+    const legacy: Credentials = {
+      id: 'cred-000000000003',
+      clientId: 'c',
+      name: 'legacy v3',
+      kind: 'v3',
+      securityLevel: 'authPriv',
+      snmpV3User: 'noc',
+      snmpV3AuthProto: 'MD5',
+      snmpV3PrivProto: 'AES256C',
+      createdAt: '',
+      updatedAt: '',
+    };
+    vault.current.credentials = [legacy];
+    open();
+    await userEvent.click(screen.getByTestId('credential-edit'));
+
+    expect(screen.getByTestId('credential-auth-proto')).toHaveValue('MD5');
+    expect(screen.getByTestId('credential-priv-proto')).toHaveValue('AES256C');
+    await userEvent.click(screen.getByTestId('credential-save'));
+    expect(screen.getByTestId('credential-form-error')).toHaveTextContent(/passphrase/i);
+
+    await userEvent.type(screen.getByTestId('credential-auth-secret'), 'auth-pass');
+    await userEvent.type(screen.getByTestId('credential-priv-secret'), 'priv-pass');
+    await userEvent.click(screen.getByTestId('credential-save'));
+    await waitFor(() =>
+      expect(vault.current.replace).toHaveBeenCalledWith(legacy.id, {
+        name: 'legacy v3',
+        snmpV3User: 'noc',
+        snmpV3AuthProto: 'MD5',
+        snmpV3AuthSecret: 'auth-pass',
+        snmpV3PrivProto: 'AES256C',
+        snmpV3PrivSecret: 'priv-pass',
+      }),
+    );
+  });
+
   it('refuses v3 privacy without authentication', async () => {
     open();
     await userEvent.click(screen.getByTestId('credential-add'));

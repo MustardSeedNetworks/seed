@@ -49,11 +49,17 @@ const KINDS = [
   { value: 'v3', label: 'v3' },
 ] as const;
 
-// The names snmp.getAuthProtocol / getPrivProtocol accept. MD5 and DES are
-// left out: both are broken, and the client logs MD5 as deprecated. A
-// credential stored with one opens blank, so re-keying it picks a sound one.
+// The names snmp.getAuthProtocol / getPrivProtocol accept. MD5 and DES are not
+// offered for a new credential: both are broken. A credential already stored
+// with one keeps it on the list (protoOptions), since dropping it to None
+// would quietly save the credential with less security than it had.
 const AUTH_PROTOS = ['SHA', 'SHA224', 'SHA256', 'SHA384', 'SHA512'];
-const PRIV_PROTOS = ['AES', 'AES192', 'AES256'];
+const PRIV_PROTOS = ['AES', 'AES192', 'AES256', 'AES192C', 'AES256C'];
+
+function protoOptions(offered: string[], stored: string | undefined, none: string) {
+  const names = stored && !offered.includes(stored) ? [...offered, stored] : offered;
+  return [{ value: '', label: none }, ...names.map((p) => ({ value: p, label: p }))];
+}
 
 function isSnmp(c: Credentials): boolean {
   return c.kind === 'v2c' || c.kind === 'v3';
@@ -65,9 +71,9 @@ function draftFor(c: Credentials | null): Draft {
     name: c?.name ?? '',
     community: '',
     user: c?.snmpV3User ?? '',
-    authProto: AUTH_PROTOS.includes(c?.snmpV3AuthProto ?? '') ? (c?.snmpV3AuthProto ?? '') : '',
+    authProto: c?.snmpV3AuthProto ?? '',
     authSecret: '',
-    privProto: PRIV_PROTOS.includes(c?.snmpV3PrivProto ?? '') ? (c?.snmpV3PrivProto ?? '') : '',
+    privProto: c?.snmpV3PrivProto ?? '',
     privSecret: '',
   };
 }
@@ -381,10 +387,11 @@ function CredentialForm({ editing, onSubmit, onCancel }: CredentialFormProps): J
                   {...control}
                   value={draft.authProto}
                   onValueChange={(value): void => update('authProto', value)}
-                  options={[
-                    { value: '', label: t('pollingTargets.credentials.none') },
-                    ...AUTH_PROTOS.map((p) => ({ value: p, label: p })),
-                  ]}
+                  options={protoOptions(
+                    AUTH_PROTOS,
+                    editing?.snmpV3AuthProto,
+                    t('pollingTargets.credentials.none'),
+                  )}
                   data-testid="credential-auth-proto"
                 />
               )}
@@ -402,10 +409,11 @@ function CredentialForm({ editing, onSubmit, onCancel }: CredentialFormProps): J
                   {...control}
                   value={draft.privProto}
                   onValueChange={(value): void => update('privProto', value)}
-                  options={[
-                    { value: '', label: t('pollingTargets.credentials.none') },
-                    ...PRIV_PROTOS.map((p) => ({ value: p, label: p })),
-                  ]}
+                  options={protoOptions(
+                    PRIV_PROTOS,
+                    editing?.snmpV3PrivProto,
+                    t('pollingTargets.credentials.none'),
+                  )}
                   data-testid="credential-priv-proto"
                 />
               )}
