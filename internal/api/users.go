@@ -317,7 +317,6 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "user updated",
 		"actor", caller, "target", target, "event", "auth.user.updated")
-	s.keepCallerSignedIn(w, r, caller, target, req.Password != "")
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, toUserResponse(updated))
 }
 
@@ -380,6 +379,7 @@ func (s *Server) applyPasswordUpdate(
 	}
 	// A recovery grant earned before this change must not overwrite it.
 	s.passkeyGrants.Clear()
+	s.keepCallerSignedIn(w, r, target)
 	return true
 }
 

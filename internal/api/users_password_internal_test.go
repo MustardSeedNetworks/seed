@@ -147,6 +147,28 @@ func TestSelfPasswordChangeKeepsOnlyTheCallersSession(t *testing.T) {
 	}
 }
 
+// TestSelfPasswordChangeKeepsTheCallerSignedInWhenTheRestFails: the password
+// is written before the role, so a bad role in the same request still hands
+// the caller their new session.
+func TestSelfPasswordChangeKeepsTheCallerSignedInWhenTheRestFails(t *testing.T) {
+	s, db := stepUpServer(t)
+	ss := newBrowsers(s)
+	before := passwordHash(t, db, "admin")
+	body := `{"password":"` + newPassphrase + `","currentPassword":"` + stepUpPassword + `","role":"bogus"}`
+
+	w := changePassword(t, ss, "admin", "admin", body, "")
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for the role: %s", w.Code, w.Body)
+	}
+	if passwordHash(t, db, "admin") == before {
+		t.Fatal("the password was not changed")
+	}
+	access, ok := cookiesOf(w)[CookieAccess]
+	if !ok || !signedIn(t, s, access.Value) {
+		t.Error("the caller was left without a working session")
+	}
+}
+
 // TestAdminPasswordResetNeedsAStepUp: an administrator setting another user's
 // password confirms with their own password first; no current password of
 // the target is asked. The target's sessions end and the admin's stays.

@@ -97,16 +97,16 @@ func refusePasswordChange(w http.ResponseWriter, r *http.Request, clientIP strin
 		"Sign in to Seed in a browser and do this from there; an API token cannot."))
 }
 
-// keepCallerSignedIn opens a new session for a caller whose request changed
-// their own password, and does nothing otherwise. The change ended every
-// session of the account, this one included: the user who proved the current
-// password stays signed in and nobody else does. If no session can be opened
-// the change still stands; the cookies are cleared and the user signs in with
-// the new password.
-func (s *Server) keepCallerSignedIn(
-	w http.ResponseWriter, r *http.Request, username, target string, passwordChanged bool,
-) {
-	if !passwordChanged || username != target {
+// keepCallerSignedIn opens a new session for a caller who just changed their
+// own password, and does nothing when the password was someone else's. The
+// change ended every session of the account, this one included: the user who
+// proved the current password stays signed in and nobody else does. It runs
+// right after the write, so a later failure in the same request cannot leave
+// the caller signed out. If no session can be opened the change still stands;
+// the cookies are cleared and the user signs in with the new password.
+func (s *Server) keepCallerSignedIn(w http.ResponseWriter, r *http.Request, target string) {
+	username := usernameFromContext(r)
+	if username != target {
 		return
 	}
 	if _, err := s.openSession(w, username); err != nil {
