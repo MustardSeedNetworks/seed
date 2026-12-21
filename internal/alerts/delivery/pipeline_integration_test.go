@@ -51,6 +51,11 @@ type staticObservations struct {
 	rows []*observation.SNMPObservation
 }
 
+// LatestPerTarget primes nothing: these tests drive ScanOnce, not Start.
+func (*staticObservations) LatestPerTarget(context.Context, string) ([]*observation.SNMPObservation, error) {
+	return nil, nil
+}
+
 func (s *staticObservations) List(
 	_ context.Context,
 	opts observation.ListOptions,

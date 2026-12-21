@@ -79,6 +79,25 @@ func (r *SNMPObservationsRepository) List(
 	return queryRows(ctx, r.db, query, args, scanSNMPObservation, "list snmp_observations")
 }
 
+// LatestPerTarget returns each polling target's most recent observation of
+// kind, across every client; a target with none contributes nothing. Each
+// target is one seek on idx_snmp_observations_latest, so the cost follows the
+// number of targets, not the table's size.
+func (r *SNMPObservationsRepository) LatestPerTarget(
+	ctx context.Context,
+	kind string,
+) ([]*observation.SNMPObservation, error) {
+	return queryRows(ctx, r.db, `
+		SELECT o.id, o.client_id, o.target_id, o.kind, o.observed_at, o.payload_json, o.ingested_at
+		FROM polling_targets pt
+		JOIN snmp_observations o ON o.id = (
+			SELECT latest.id FROM snmp_observations latest
+			WHERE latest.client_id = pt.client_id AND latest.target_id = pt.id AND latest.kind = ?
+			ORDER BY latest.observed_at DESC, latest.id DESC LIMIT 1
+		)
+	`, []any{kind}, scanSNMPObservation, "latest snmp_observations per target")
+}
+
 // observationPurgeBatch caps one purge statement. A whole backlog in one
 // statement held the single writer for 32 s on a 2.1-million-row table
 // (D-SEED-160), stalling every collector's insert; batches let them in.
