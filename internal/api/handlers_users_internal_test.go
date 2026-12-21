@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/recovery"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
@@ -46,7 +47,7 @@ func usersTestSetup(t *testing.T) (*Server, *license.Manager, *database.DB) {
 		t.Fatalf("seed admin: %v", createErr)
 	}
 
-	s := &Server{}
+	s := &Server{passkeyGrants: recovery.NewGrants()}
 	s.withRouteDeps(t)
 	s.persist = app.NewPersistence(db)
 	s.licenseMgr = mgr

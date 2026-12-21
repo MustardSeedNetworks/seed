@@ -1471,6 +1471,32 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/RecoveryCompleteResponse'
+  POST /api/v1/recovery/passkey/begin:
+    responses:
+      "200":
+        description: Request options for navigator.credentials.get(), for "Forgot password" on an account with a passkey. Username-free, like passkey sign-in. Sets the HttpOnly seed_passkey_recovery cookie that binds the ceremony to this browser; the proof earns only a password reset, never a session.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebAuthnRequestOptionsResponse'
+  POST /api/v1/recovery/passkey/finish:
+    responses:
+      "200":
+        description: The assertion verified against the ceremony the seed_passkey_recovery cookie names. Answers a single-use grant, valid for five minutes, and sets the HttpOnly seed_recovery_grant cookie that binds it to this browser. A passkey no active account holds is 401.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyGrant'
+  POST /api/v1/recovery/passkey/complete:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PasskeyCompleteRequest'
+    responses:
+      "204":
+        description: The new password is saved and every session the account had has ended; its TOTP and passkeys are kept. A spent, expired or foreign grant is 401; a password the policy refuses is 400 on field "password" and leaves the grant usable until it expires.
   GET /api/v1/recovery/status:
     responses:
       "200":

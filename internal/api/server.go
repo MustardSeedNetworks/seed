@@ -201,7 +201,10 @@ type Server struct {
 	// origin is not a valid relying party (an IP address, say).
 	passkeys          *passkey.Service
 	passkeyCeremonies *passkey.Store
-	licenseMgr        *license.Manager // offline license manager (Phase D-2); nil in tests
+	// passkeyGrants holds the password resets a passkey proof earned on
+	// "Forgot password" (POST /recovery/passkey/finish), in memory only.
+	passkeyGrants *recovery.Grants
+	licenseMgr    *license.Manager // offline license manager (Phase D-2); nil in tests
 
 	// renewSupportedFn/renewLeaseFn are the DHCP-renewal seam; vlanSeam is the
 	// analogous VLAN seam (handlers_vlan.go). Nil/zero in production; a test
@@ -441,6 +444,7 @@ func NewServer(d Deps) (*Server, error) {
 		licenseDir:    d.LicenseDir,
 
 		passkeyCeremonies: passkey.NewStore(),
+		passkeyGrants:     recovery.NewGrants(),
 	}
 	if s.interfaces.Path() == "" {
 		s.interfaces = ifapproval.Installed()

@@ -125,7 +125,8 @@ func (db *DB) UpdateUserPassword(ctx context.Context, username, passwordHash str
 
 	result, err := db.writeConn.ExecContext(ctx, `
 		UPDATE users
-		SET password_hash = ?, token_version = token_version + 1, updated_at = ?
+		SET password_hash = ?, token_version = token_version + 1,
+		    failed_attempts = 0, locked_until = NULL, updated_at = ?
 		WHERE username = ?
 	`, passwordHash, now, username)
 	if err != nil {

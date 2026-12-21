@@ -121,6 +121,26 @@ func assertUserCount(t *testing.T, uct *userCRUDTestDB, expected int) {
 	}
 }
 
+// A new password is a new credential: failures counted against the old
+// one no longer lock the account (passkey recovery sets it for a user
+// who forgot it and likely locked themselves out trying).
+func TestUpdateUserPasswordClearsLockout(t *testing.T) {
+	uct := setupUserCRUDTest(t)
+	if _, err := uct.db.CreateUser(uct.ctx, "admin", "$2a$10$locked", "admin"); err != nil {
+		t.Fatalf("Failed to create user: %v", err)
+	}
+	locked, err := uct.db.RecordLoginFailure(uct.ctx, "admin", 1, time.Hour)
+	if err != nil || !locked {
+		t.Fatalf("RecordLoginFailure = %v, %v; want locked", locked, err)
+	}
+	if err = uct.db.UpdateUserPassword(uct.ctx, "admin", "$2a$10$unlocked"); err != nil {
+		t.Fatalf("Failed to update password: %v", err)
+	}
+	if locked, err = uct.db.IsUserLocked(uct.ctx, "admin"); err != nil || locked {
+		t.Fatalf("IsUserLocked = %v, %v; want unlocked", locked, err)
+	}
+}
+
 func TestUserCRUD(t *testing.T) {
 	uct := setupUserCRUDTest(t)
 
