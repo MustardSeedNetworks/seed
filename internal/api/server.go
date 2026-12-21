@@ -265,6 +265,10 @@ type Server struct {
 
 	// alertDelivery is the outbound alert webhook (#368); nil unless configured.
 	alertDelivery *alertdelivery.Manager
+	// alertReplay is the observation alert pipeline, which primes its state
+	// after start-up; /health/ready is not ready until it has. Nil when the
+	// pipeline could not be built.
+	alertReplay interface{ ReplayPending() bool }
 	// alertWriter is the alert write chain (store, correlation, delivery)
 	// the pipelines emit through, kept for use-cases that raise alerts of
 	// their own; nil until initAlertPipelines runs.

@@ -265,6 +265,8 @@ func (s *Server) initAlertPipelines(
 		logger.Warn("observation alert pipeline init failed", "error", err)
 	} else if regErr := s.registerEngineIfLicensed(p); regErr != nil {
 		logger.Warn("observation alert pipeline registry registration failed", "error", regErr)
+	} else {
+		s.alertReplay = p
 	}
 
 	s.registerAlertEscalator(app.NewAlertEscalator(s.persist, s.alertDelivery, logger))

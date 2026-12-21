@@ -195,6 +195,12 @@ type sinceObservations struct {
 	rows []*observation.SNMPObservation
 }
 
+func (f *sinceObservations) LatestPerTarget(
+	_ context.Context, kind string,
+) ([]*observation.SNMPObservation, error) {
+	return latestPerTarget(f.rows, kind), nil
+}
+
 func (f *sinceObservations) List(
 	_ context.Context, opts observation.ListOptions,
 ) ([]*observation.SNMPObservation, error) {

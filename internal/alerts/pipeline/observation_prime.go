@@ -4,32 +4,29 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
 )
 
-// primeFromHistory reads recent observations and walks them through
-// the same payload-decode logic the scan loop uses, but stops short
-// of firing alerts. The point is to populate the previous-state caches
-// so the first real scan after restart compares against real previous
-// values instead of zero.
-func (p *ObservationPipeline) primeFromHistory(ctx context.Context) error {
+// primeFromHistory reads every target's latest observation of each kind
+// and walks it through the same payload-decode logic the scan loop uses,
+// but stops short of firing alerts. The point is to populate the
+// previous-state caches so the first real scan after restart compares
+// against real previous values instead of zero. It returns how many
+// observations it primed from.
+func (p *ObservationPipeline) primeFromHistory(ctx context.Context) (int, error) {
+	primed := 0
 	for _, kind := range observationKinds() {
-		observations, err := p.obs.List(ctx, observation.ListOptions{
-			Kind:  kind,
-			Limit: p.replayDepth,
-		})
+		observations, err := p.obs.LatestPerTarget(ctx, kind)
 		if err != nil {
-			return fmt.Errorf("replay %s: %w", kind, err)
+			return primed, fmt.Errorf("replay %s: %w", kind, err)
 		}
-		// Walk oldest-first so the most recent observation overwrites
-		// older state — matches what the scan loop would have done.
-		for _, obs := range slices.Backward(observations) {
+		for _, obs := range observations {
 			p.primeOne(kind, obs)
 		}
+		primed += len(observations)
 	}
-	return nil
+	return primed, nil
 }
 
 // primeOne dispatches to the per-kind primer. Unknown kinds are

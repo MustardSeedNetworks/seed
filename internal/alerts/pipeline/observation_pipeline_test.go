@@ -36,6 +36,30 @@ func (f *fakeObservations) List(
 	return out, nil
 }
 
+func (f *fakeObservations) LatestPerTarget(
+	_ context.Context,
+	kind string,
+) ([]*observation.SNMPObservation, error) {
+	return latestPerTarget(f.rows, kind), nil
+}
+
+// latestPerTarget is the repository's LatestPerTarget over rows: each
+// (client, target)'s newest observation of kind.
+func latestPerTarget(rows []*observation.SNMPObservation, kind string) []*observation.SNMPObservation {
+	latest := make(map[[2]string]*observation.SNMPObservation)
+	for _, row := range rows {
+		key := [2]string{row.ClientID, row.TargetID}
+		if prev := latest[key]; row.Kind == kind && (prev == nil || !row.ObservedAt.Before(prev.ObservedAt)) {
+			latest[key] = row
+		}
+	}
+	out := make([]*observation.SNMPObservation, 0, len(latest))
+	for _, row := range latest {
+		out = append(out, row)
+	}
+	return out
+}
+
 func iftableObs(target string, observed time.Time, rows []map[string]any) *observation.SNMPObservation {
 	b, _ := json.Marshal(map[string]any{"Rows": rows})
 	return &observation.SNMPObservation{

@@ -355,11 +355,12 @@ CREATE INDEX idx_scheduled_reports_next_run ON scheduled_reports(next_run);
 -- index: idx_snmp_observations_client_kind
 CREATE INDEX idx_snmp_observations_client_kind ON snmp_observations(client_id, kind, observed_at);
 
+-- index: idx_snmp_observations_latest
+CREATE INDEX idx_snmp_observations_latest
+	ON snmp_observations(client_id, target_id, kind, observed_at);
+
 -- index: idx_snmp_observations_observed_at
 CREATE INDEX idx_snmp_observations_observed_at ON snmp_observations(observed_at);
-
--- index: idx_snmp_observations_target
-CREATE INDEX idx_snmp_observations_target ON snmp_observations(target_id, observed_at);
 
 -- index: idx_speedtest_interface
 CREATE INDEX idx_speedtest_interface ON speedtest_results(interface_name);
