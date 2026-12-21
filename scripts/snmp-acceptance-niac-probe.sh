@@ -15,7 +15,9 @@
 # mount namespace whose /run and lease directories are its own, so it neither
 # reads the runner's leases nor leaves its own. Debian keeps dhclient leases in
 # /var/lib/dhcp, Fedora in /var/lib/dhclient, dhcpcd in /var/lib/dhcpcd; each
-# one the host has is masked. TestNIACProbeFaults takes the
+# one the host has is masked. A mask keeps the directory's SELinux label
+# (rootcontext): an unlabeled tmpfs is user_tmp_t, where Fedora's confined
+# dhclient may not write. TestNIACProbeFaults takes the
 # DNS, captive-portal and latency faults as the invoking user; the poller's
 # namespace allows it the unprivileged ICMP socket a host allows by default.
 
@@ -116,9 +118,10 @@ run_probe_test() {
   {
     if [ "$privileged" = yes ]; then
       sudo ip netns exec "$poll_ns" sh -c \
-        'mount -t tmpfs seed-probe /run &&
-         for d in /var/lib/dhcp /var/lib/dhclient /var/lib/dhcpcd; do
-           [ ! -d "$d" ] || mount -t tmpfs seed-probe "$d" || exit
+        'for d in /run /var/lib/dhcp /var/lib/dhclient /var/lib/dhcpcd; do
+           [ -d "$d" ] || continue
+           label=$(stat -c %C "$d") && [ "$label" != "?" ] || label=
+           mount -t tmpfs ${label:+-o "rootcontext=$label"} seed-probe "$d" || exit
          done &&
          exec "$@"' sh "$@"
     else

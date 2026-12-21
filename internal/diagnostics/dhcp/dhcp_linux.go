@@ -6,6 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -34,6 +36,19 @@ const (
 	// client has written.
 	leasePollInterval = 100 * time.Millisecond
 
+	// probeRunDir holds the lease and pid files of a DHCP probe. A confined
+	// dhclient may write only its distribution's own locations, and /run with
+	// a dhclient* name is the one both confinements allow: Fedora/RHEL's
+	// SELinux labels a file dhclient creates there dhcpc_var_run_t, and the
+	// Debian/Ubuntu AppArmor profile permits /run/dhclient*.pid and
+	// /run/dhclient*.lease*. A temporary directory is user_tmp_t, which the
+	// SELinux policy denies dhcpc_t.
+	probeRunDir = "/run"
+
+	// probeIDLen is how many characters of a random string name one probe's
+	// files.
+	probeIDLen = 8
+
 	networkdDay  = 24 * time.Hour
 	networkdWeek = 7 * networkdDay
 )
@@ -61,7 +76,9 @@ func testDHCPPlatform(ctx context.Context, interfaceName string) *TestResult {
 	if err != nil {
 		// No lease on file: ask a DHCP server for one. This needs root.
 		var probeErr error
-		if leaseInfo, probeErr = probeLease(ctx, interfaceName, dhclientProbe(interfaceName)); probeErr != nil {
+		if _, lookErr := exec.LookPath("dhclient"); lookErr != nil {
+			err = errors.New("no DHCP lease on file, and dhclient is not installed to ask for one")
+		} else if leaseInfo, probeErr = probeLease(ctx, probeRunDir, interfaceName, dhclientProbe(interfaceName)); probeErr != nil {
 			err = probeErr
 		}
 	}
@@ -117,22 +134,38 @@ func dhclientProbe(iface string) leaseCommand {
 	}
 }
 
+// probeFileBase returns the path, less its extension, of one probe's lease
+// and pid files in dir. The random part keeps two probes of the same
+// interface apart, and means a file left by a probe that died is never read as
+// this one's lease. dhclient creates both files itself, which is what gives
+// them its own label; Seed creating them first would not. The interface name
+// comes from the host's own list (hostInterface), never from the caller, so
+// it cannot carry a path.
+func probeFileBase(dir, iface string) string {
+	return filepath.Join(dir, "dhclient-seed-probe-"+iface+"-"+rand.Text()[:probeIDLen])
+}
+
 // probeLease runs one DHCP exchange with the client command builds and
-// returns the lease it was given. A foreground dhclient keeps running once it
+// returns the lease it was given. Its lease and pid files live in dir under
+// probeFileBase's name and are removed when it returns. A foreground dhclient keeps running once it
 // has bound, so the lease is read from its lease file as soon as it is
 // written and the client is then stopped; waiting for it to exit would only
 // ever end at the deadline. A client that exits, or is stopped by ctx, before
 // writing a lease returns an error carrying the last thing it said.
-func probeLease(ctx context.Context, interfaceName string, command leaseCommand) (*LeaseInfo, error) {
-	dir, err := os.MkdirTemp("", "seed-dhcp-probe-")
+func probeLease(ctx context.Context, dir, interfaceName string, command leaseCommand) (*LeaseInfo, error) {
+	iface, err := hostInterface(interfaceName)
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
-	leaseFile := filepath.Join(dir, "dhclient.leases")
+	base := probeFileBase(dir, iface.Name)
+	leaseFile, pidFile := base+".lease", base+".pid"
+	defer func() {
+		_ = os.Remove(leaseFile)
+		_ = os.Remove(pidFile)
+	}()
 
 	var output bytes.Buffer
-	client := command(ctx, leaseFile, filepath.Join(dir, "dhclient.pid"))
+	client := command(ctx, leaseFile, pidFile)
 	client.Stdout, client.Stderr = &output, &output
 	if err = client.Start(); err != nil {
 		return nil, fmt.Errorf("start the DHCP client: %w", err)
