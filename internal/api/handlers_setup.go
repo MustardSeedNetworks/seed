@@ -172,13 +172,13 @@ func (s *Server) respondSetupFailure(w http.ResponseWriter, r *http.Request, err
 			"event", "auth.setup.code_expired")
 		writeErr(w, r, apierr.Wrap(err, apierr.Precondition,
 			"The setup code has expired; each code lasts 15 minutes.",
-			"Reload this page to get a new code, then run the command it shows again to read it."))
+			"Reload this page to get a new code, then run the command it shows again to read it.").WithField("code"))
 	case errors.Is(err, setupcode.ErrMismatch), errors.Is(err, setupcode.ErrNoCode):
 		logger.WarnContext(r.Context(), "Setup complete attempted with an invalid code", "client_ip", clientIP,
 			"event", "auth.setup.invalid_token")
 		writeErr(w, r, apierr.New(apierr.PermissionDenied, "The setup code does not match.",
 			"Run the command this page shows again and copy the code it prints; "+
-				"the code changes every time the page issues a new one."))
+				"the code changes every time the page issues a new one.").WithField("code"))
 	case errors.Is(err, errAlreadyClaimed):
 		writeErr(w, r, errSetupDone())
 	default:

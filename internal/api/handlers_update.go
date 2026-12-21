@@ -2,16 +2,18 @@ package api
 
 // In-place update endpoints (S-U1, ADR-0037, roots pkg/update):
 //
-//   GET  /api/v1/update           the opt-in, the last check, the last attempt
-//   PUT  /api/v1/update/settings  turn checking and automatic install on or off
+//   GET  /api/v1/update           the mode, the last check, the last attempt
+//   PUT  /api/v1/update/settings  choose off, check or automatic, and the source
 //   POST /api/v1/update/check     look for a newer release now
+//   GET  /api/v1/update/changelog the release notes up to the newer release
 //   POST /api/v1/update/install   ask the root-owned trigger to install it
+//   POST /api/v1/update/rollback  ask it to restore the release it replaced
 //
 // Any signed-in user may read; changing anything is admin only. The daemon
-// runs unprivileged and never installs: it writes the opt-in and the install
+// runs unprivileged and never installs: it writes the mode and the install
 // request into the directory that holds its database, and the privileged
 // `seed update` verb, started by a systemd path unit, a launchd WatchPaths job
-// or the Windows scheduled task, does the rest. While checking is off the
+// or the Windows scheduled task, does the rest. While the mode is off the
 // daemon makes no update request at all.
 
 import (
@@ -200,7 +202,6 @@ func (s *Server) updateRoutes() []route.Route {
 			Path:    APIVersionPrefix + "/update/changelog",
 			Handler: s.handleUpdateChangelog,
 			Methods: []string{http.MethodGet},
-			Scope:   admin,
 			Limiter: limitEndpoint,
 			Auth:    true,
 		},
@@ -439,8 +440,8 @@ func errUpdateCheckingOff() *apierr.Error {
 func updateFileError(err error, verb string) *apierr.Error {
 	return apierr.Wrap(err, apierr.Internal,
 		"Seed could not "+verb+" its update settings.",
-		"The service log names the file and the cause. To replace a damaged or outdated update.json, run: "+
-			ifapproval.AdminCommand("update --mode check"))
+		"The service log names the file and the cause. To replace a damaged or outdated update.json, "+
+			ifapproval.ReplaceUpdateSettings()+".")
 }
 
 // runLock is the daemon's hold on the update run lock. The job runner takes it

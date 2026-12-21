@@ -121,7 +121,7 @@ describe('UpdateSettings', () => {
     expect(puts).toEqual([{ mode: 'check' }, { mode: 'automatic' }, { mode: 'off' }]);
   });
 
-  it('shows a viewer the state without letting it change', async () => {
+  it('shows a viewer the state and the notes without letting it change', async () => {
     role = 'viewer';
     state = makeState({ ...found, rollback: rollbackPoint });
     renderSection();
@@ -129,7 +129,7 @@ describe('UpdateSettings', () => {
     expect(await screen.findByTestId('update-admin-only')).toBeInTheDocument();
     expect(screen.getByTestId('update-mode-check')).toBeDisabled();
     expect(screen.queryByTestId('update-check-now')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('update-changelog')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('update-changelog')).toBeInTheDocument();
     expect(screen.queryByTestId('update-rollback')).not.toBeInTheDocument();
   });
 

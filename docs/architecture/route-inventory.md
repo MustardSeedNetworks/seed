@@ -5,6 +5,8 @@
 (`sap→telemetry`, `roots→path`, `shell→security`, `canopy→wifi`, `harvest→reporting`); the
 route set and policy trio are otherwise unchanged. Live source of truth is the
 `/__capabilities` manifest (golden: `internal/api/testdata/golden/capabilities.txt`).
+**Update routes refreshed:** 2026-12-20 — the eight pre-roots update handlers (listed
+with no path) became the six `/api/v1/update*` routes of roots `pkg/update` (FR-SEED).
 **Status:** Phase-0 artifact — source data for the Phase-1 capability registry and the golden-harness gating matrix.
 **Regenerate:** re-run the extraction over the two route files (paren-balanced parse of `s.mux.Handle*` calls).
 
@@ -27,10 +29,10 @@ today; the registry makes it explicit per route.
 
 | Metric | Count |
 | --- | --- |
-| API routes | **183** (+1 SPA static `/`) |
-| Operator-gated (`writeGated`) | 54 |
+| API routes | **181** (+1 SPA static `/`) |
+| Operator-gated (`writeGated`) | 53 |
 | Feature-gated (`requireFeature`) | 9 routes across 7 features |
-| Rate-limited | 13 |
+| Rate-limited | 17 |
 
 **Licensed features in use:** `airmapper_baseline_diff`, `anomaly_detection`,
 `compliance_advanced`, `export_csv_json`, `live_telemetry`, `path_analysis`, `sso`.
@@ -43,14 +45,6 @@ today; the registry makes it explicit per route.
 
 | Path | Handler | Min role | Feature | Rate-limit |
 | ------ | --------- | ---------- | --------- | ----------- |
-| `None` | `handleUpdateCheck` | — | — | — |
-| `None` | `handleUpdateStatus` | — | — | — |
-| `None` | `handleUpdateInfo` | — | — | — |
-| `None` | `handleUpdateDownload` | operator | — | — |
-| `None` | `handleUpdateApply` | operator | — | — |
-| `None` | `handleUpdateRollback` | operator | — | — |
-| `None` | `handleGetUpdateConfig` | — | — | — |
-| `None` | `handleUpdateConfig` | operator | — | — |
 | `/__version` | `handleBuildVersion` | — | — | — |
 | `/health/live` | `handleHealthLive` | — | — | — |
 | `/health/ready` | `handleHealthReady` | — | — | — |
@@ -206,6 +200,12 @@ today; the registry makes it explicit per route.
 | `/api/v1/topology/links` | `handleTopologyLinks` | — | — | — |
 | `/api/v1/topology/nodes` | `handleTopologyNodes` | — | — | — |
 | `/api/v1/topology/nodes/` | `handleTopologyNodeByID` | — | — | — |
+| `/api/v1/update` | `handleUpdate` | — | — | — |
+| `/api/v1/update/changelog` | `handleUpdateChangelog` | — | — | yes |
+| `/api/v1/update/check` | `handleUpdateCheck` | admin | — | yes |
+| `/api/v1/update/install` | `handleUpdateInstall` | admin | — | yes |
+| `/api/v1/update/rollback` | `handleUpdateRollback` | admin | — | yes |
+| `/api/v1/update/settings` | `handleUpdateSettings` | admin | — | — |
 | `/api/v1/users` | `handleUsers` | — | — | — |
 | `/api/v1/users/` | `handleUserByName` | — | — | — |
 | `/api/v1/users/me` | `handleCurrentUser` | — | — | — |

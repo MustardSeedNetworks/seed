@@ -2476,8 +2476,7 @@ body:
       "GET"
     ],
     "path": "/api/v1/update/changelog",
-    "rateLimited": true,
-    "scope": "admin"
+    "rateLimited": true
   },
   {
     "auth": true,

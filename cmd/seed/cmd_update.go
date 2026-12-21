@@ -200,15 +200,10 @@ func (u *updateRun) settings() (update.Settings, error) {
 	}
 	settings, err := update.LoadSettings(u.dir)
 	if err != nil {
-		return update.Settings{}, fmt.Errorf("%w\nTo replace it, run: %s", err, replaceSettingsCommand)
+		return update.Settings{}, fmt.Errorf("%w\nTo replace it, %s", err, ifapproval.ReplaceUpdateSettings())
 	}
 	return settings, nil
 }
-
-// replaceSettingsCommand writes a fresh update.json. It works on a file Seed
-// cannot read, such as one from before update modes, because configure does
-// not need the old file.
-var replaceSettingsCommand = ifapproval.AdminCommand("update --mode check")
 
 // configure saves the update mode and, when given, the source.
 func (u *updateRun) configure(req updateRequest) error {

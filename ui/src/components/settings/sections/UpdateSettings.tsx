@@ -168,7 +168,7 @@ export function UpdateSettings(): JSX.Element {
           </div>
         ) : null}
 
-        {isAdmin && callsOut && latest ? (
+        {callsOut && latest ? (
           <UpdateChangelog target={latest} notesUrl={state.availability?.notesUrl} />
         ) : null}
 

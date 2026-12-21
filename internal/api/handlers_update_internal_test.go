@@ -10,13 +10,16 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
@@ -650,6 +653,28 @@ func TestUpdateChangelogGates(t *testing.T) {
 	}
 }
 
+// An update.json from before update modes cannot be read; the refusal names
+// the command that replaces it rather than a bare internal error.
+func TestUpdateLegacySettingsFileNamesTheFix(t *testing.T) {
+	t.Parallel()
+
+	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeCheck})
+	legacy := `{"check":true,"automatic":false,"source":"github"}`
+	if err := os.WriteFile(filepath.Join(s.updates.dir, update.SettingsName), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	s.routes.Handler().ServeHTTP(rec, fromNewPeer(authedRequest(t, s, http.MethodGet, updatePath, "viewer1", "")))
+	var body apierr.Body
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode %q: %v", rec.Body.String(), err)
+	}
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(body.Hint, ifapproval.ReplaceUpdateSettings()) {
+		t.Fatalf("GET /update with a legacy update.json = %d %+v, want 500 naming %q",
+			rec.Code, body, ifapproval.ReplaceUpdateSettings())
+	}
+}
+
 // The changelog is refused while updates are off or nothing newer was found,
 // and neither case makes a request.
 func TestUpdateChangelogRefused(t *testing.T) {
@@ -674,7 +699,7 @@ func TestUpdateChangelogRefused(t *testing.T) {
 				updateCall(t, s, http.MethodPost, "/check", "admin", "")
 			}
 			checks := mirror.requests.Load()
-			if rec, _ := changelogCall(t, s, "admin"); rec.Code != http.StatusConflict {
+			if rec, _ := changelogCall(t, s, "viewer1"); rec.Code != http.StatusConflict {
 				t.Fatalf("changelog: %d, want 409 (%s)", rec.Code, rec.Body.String())
 			}
 			if n := mirror.requests.Load(); n != checks {

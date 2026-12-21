@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
+
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/spf13/cobra"
 )
@@ -187,8 +189,8 @@ func TestUpdateReplacesSettingsFromBeforeModes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := u.settings(); err == nil || !strings.Contains(err.Error(), "seed update --mode check") {
-		t.Fatalf("settings() = %v, want an error naming seed update --mode check", err)
+	if _, err := u.settings(); err == nil || !strings.Contains(err.Error(), ifapproval.ReplaceUpdateSettings()) {
+		t.Fatalf("settings() = %v, want an error naming %q", err, ifapproval.ReplaceUpdateSettings())
 	}
 	if err := u.configure(updateRequest{mode: update.ModeCheck}); err != nil {
 		t.Fatalf("configure: %v", err)

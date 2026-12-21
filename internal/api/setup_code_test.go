@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 
@@ -139,8 +140,17 @@ func TestSetupCompleteRequiresTheFileToken(t *testing.T) {
 			} else {
 				api.UseSetupCodes(t, server)
 			}
-			if w := postSetupComplete(t, server, password, tt.token(issued)); w.Code != tt.want {
+			w := postSetupComplete(t, server, password, tt.token(issued))
+			if w.Code != tt.want {
 				t.Fatalf("status = %d, want %d (body %s)", w.Code, tt.want, w.Body.String())
+			}
+			if tt.want != http.StatusForbidden {
+				return
+			}
+			// The field sends the wizard back to the step that takes the code.
+			var body apierr.Body
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Field != "code" {
+				t.Fatalf("refusal body %s (%v), want field \"code\"", w.Body.String(), err)
 			}
 		})
 	}
