@@ -118,6 +118,15 @@ func TestMintRequiresPro_NoLicense(t *testing.T) {
 	if got.Code != apierr.Precondition || got.Message == "" || !strings.Contains(got.Hint, "seed license trial") {
 		t.Errorf("body = %+v, want precondition naming the Pro tier with the trial command", got)
 	}
+	// The licence refusal comes before step-up, so the step-up token is
+	// still unspent for a retry once the tier allows minting.
+	claims, err := stepUpClaims(req)
+	if err != nil {
+		t.Fatalf("step-up claims: %v", err)
+	}
+	if redeemErr := s.stepUps.Redeem(claims, req.Header.Get(stepUpHeader)); redeemErr != nil {
+		t.Errorf("step-up token was spent on a refused mint: %v", redeemErr)
+	}
 }
 
 func TestMintRequiresPro_TrialAllowed(t *testing.T) {
