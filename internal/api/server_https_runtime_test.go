@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -74,8 +73,9 @@ func TestProductionListenerServesApplicationOnlyOverTLS(t *testing.T) {
 	assertPlaintextRedirectsToHTTPS(t, actualPort)
 
 	shutdown()
-	if listenerErr == nil || !strings.Contains(listenerErr.Error(), http.ErrServerClosed.Error()) {
-		t.Fatalf("listener exit = %v, want %v", listenerErr, http.ErrServerClosed)
+	// A drained listener is a clean stop, not an error.
+	if listenerErr != nil {
+		t.Fatalf("listener exit = %v, want nil after the drain", listenerErr)
 	}
 }
 
