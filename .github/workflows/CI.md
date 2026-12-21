@@ -45,7 +45,7 @@ sooner and the full suite still runs once, on the exact commit that lands.
 | `build-ui`      | Shared frontend build    | Builds `internal/api/ui/` once and uploads it as an artifact                                                                                             |
 | `backend`       | Go checks                | Shared `ci-backend`: lint, vet, fmt, tests, macOS, Windows, coverage floor (55%)                                                                         |
 | `lint-windows`  | Windows lint             | `GOOS=windows` golangci-lint; stays local so ci-conformance can read the pin                                                                             |
-| `race`          | Go race detector         | Shared `ci-race`: `go test -race` in four shards (database, api, cmd/seed, the rest), split from `backend` so it fails distinctly                                                                           |
+| `race`          | Go race detector         | Shared `ci-race`: `go test -race` in four shards (database, api, cmd/seed, the rest), split from `backend` so it fails distinctly                        |
 | `frontend`      | React/TS checks          | Shared `ci-frontend`: tsc typecheck, Biome, design-token gate, Vitest, lockfile integrity                                                                |
 | `storybook`     | Component tests          | Shared `ci-storybook`: interactions and axe accessibility                                                                                                |
 | `security`      | Security scans           | govulncheck (hard gate), gosec via golangci-lint (blocking gate; G103/G204/G304/G702 are SARIF-only via the standalone step), npm audit, gitleaks, Trivy |
