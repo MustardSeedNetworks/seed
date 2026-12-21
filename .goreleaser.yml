@@ -243,6 +243,24 @@ nfpms:
         dst: /usr/lib/systemd/system/seed-interface-approve@.service
         file_info:
           mode: 0o644
+      # The app-menu entry runs `seed open` (LS-SEED). Package-owned, so
+      # removing the package removes it.
+      - src: ./deploy/nfpm/seed.desktop
+        dst: /usr/share/applications/seed.desktop
+        file_info:
+          mode: 0o644
+      - src: ./ui/public/favicon.svg
+        dst: /usr/share/icons/hicolor/scalable/apps/seed.svg
+        file_info:
+          mode: 0o644
+      - src: ./ui/public/android-chrome-192x192.png
+        dst: /usr/share/icons/hicolor/192x192/apps/seed.png
+        file_info:
+          mode: 0o644
+      - src: ./ui/public/android-chrome-512x512.png
+        dst: /usr/share/icons/hicolor/512x512/apps/seed.png
+        file_info:
+          mode: 0o644
       - dst: /etc/seed-policy
         type: dir
         file_info:

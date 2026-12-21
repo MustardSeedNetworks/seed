@@ -158,6 +158,35 @@ if [[ "${SEED_SKIP_WIFI_HELPER:-0}" != "1" && -n "${NOTARY_KEY_ID:-}" ]]; then
     xcrun stapler validate "$HELPER_APP"
 fi
 
+# /Applications/Seed.app, the Launchpad and Finder entry, runs `seed open`. The
+# icon is the UI's own; the largest source is 512 px, so the iconset stops at
+# 512x512 (256@2x).
+log_step "3d/6 Building Seed.app..."
+LAUNCHER_APP="$BUILD_DIR/payload/Applications/Seed.app"
+mkdir -p "$LAUNCHER_APP/Contents/MacOS" "$LAUNCHER_APP/Contents/Resources"
+sed -e "s|<string>0\.0\.0</string>|<string>$VERSION</string>|g" \
+    "$SCRIPT_DIR/launcher/Info.plist" > "$LAUNCHER_APP/Contents/Info.plist"
+plutil -lint "$LAUNCHER_APP/Contents/Info.plist" > /dev/null
+cp "$SCRIPT_DIR/launcher/seed-open" "$LAUNCHER_APP/Contents/MacOS/seed-open"
+chmod 755 "$LAUNCHER_APP/Contents/MacOS/seed-open"
+ICONSET="$BUILD_DIR/Seed.iconset"
+mkdir -p "$ICONSET"
+for spec in 16x16:16 16x16@2x:32 32x32:32 32x32@2x:64 128x128:128 128x128@2x:256 \
+    256x256:256 256x256@2x:512 512x512:512; do
+    px="${spec#*:}"
+    sips -z "$px" "$px" "$REPO_ROOT/ui/public/android-chrome-512x512.png" \
+        --out "$ICONSET/icon_${spec%:*}.png" > /dev/null
+done
+iconutil -c icns "$ICONSET" -o "$LAUNCHER_APP/Contents/Resources/Seed.icns"
+rm -rf "$ICONSET"
+if security find-identity -v -p codesigning | grep -q "$SIGN_IDENTITY"; then
+    codesign --force --timestamp --options runtime \
+        --identifier net.mustardseed.seed.open \
+        --sign "$SIGN_IDENTITY" \
+        "$LAUNCHER_APP"
+    codesign --verify --strict "$LAUNCHER_APP"
+fi
+
 # Copy scripts
 log_step "4/6 Preparing installation scripts..."
 cp "$SCRIPT_DIR/scripts/preinstall" "$BUILD_DIR/scripts/"
@@ -170,10 +199,19 @@ chmod 755 "$BUILD_DIR/scripts/postinstall"
 cp "$SCRIPT_DIR/resources/welcome.html" "$BUILD_DIR/resources/"
 cp "$SCRIPT_DIR/resources/conclusion.html" "$BUILD_DIR/resources/"
 
-# Build component package
+# Build component package. Every bundle installs where the payload puts it:
+# the LaunchAgent names the Wi-Fi helper by path, and Seed.app belongs in
+# /Applications, so the installer must not update a copy it finds elsewhere.
 log_step "5/6 Building component package..."
+pkgbuild --analyze --root "$BUILD_DIR/payload" "$BUILD_DIR/component.plist"
+i=0
+while plutil -extract "$i" xml1 -o /dev/null "$BUILD_DIR/component.plist" 2> /dev/null; do
+    plutil -replace "$i.BundleIsRelocatable" -bool NO "$BUILD_DIR/component.plist"
+    i=$((i + 1))
+done
 pkgbuild \
     --root "$BUILD_DIR/payload" \
+    --component-plist "$BUILD_DIR/component.plist" \
     --identifier "$PKG_ID.pkg" \
     --version "$VERSION" \
     --scripts "$BUILD_DIR/scripts" \

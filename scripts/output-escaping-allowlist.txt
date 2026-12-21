@@ -5,6 +5,7 @@
 # fails the check, so remove it when the code goes.
 
 cmd/seed/cmd_license.go | CLI: `seed license status` to an io.Writer (stdout)
+cmd/seed/cmd_open.go | CLI: `seed open` prints the address to an io.Writer (stdout)
 cmd/seed/cmd_status.go | CLI: `seed status` to an io.Writer (stdout)
 cmd/verify-release-assets/main.go | release tool: writes a checksums file, not an HTTP response
 internal/api/handlers_sse.go | SSE data frame: JSON-marshaled payload over text/event-stream, read by EventSource as data, never rendered as HTML (audited 2026-05-28, #1225)

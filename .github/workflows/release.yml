@@ -661,6 +661,14 @@ jobs:
           codesign -dvv "${daemon}" 2>&1 | grep -F "Authority=Developer ID Application"
           codesign -dvv "${daemon}" 2>&1 | grep -F "flags=0x10000(runtime)"
           lipo -archs "${daemon}" | grep -Fx arm64
+          # Seed.app is the Launchpad entry; it runs `seed open`.
+          pkgutil --payload-files "dist/${PKG}" | grep -Fx "./Applications/Seed.app"
+          launcher="$(find "${expanded}" -type d -path '*/Applications/Seed.app')"
+          test "$(echo "${launcher}" | wc -l)" -eq 1
+          test -x "${launcher}/Contents/MacOS/seed-open"
+          test -f "${launcher}/Contents/Resources/Seed.icns"
+          codesign --verify --strict "${launcher}"
+          codesign -dvv "${launcher}" 2>&1 | grep -F "Authority=Developer ID Application"
 
       - name: Notarize and staple the .pkg
         if: ${{ env.SIGN == 'true' }}
