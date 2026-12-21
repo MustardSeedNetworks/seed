@@ -372,6 +372,9 @@ function memberPoll(member: DeviceGroupMemberResponse, t: TFunction<['pages', 'c
   if (!target.lastPolledAt) {
     return t('pollingTargets.noPollYet');
   }
+  if (target.lastStatus === 'partial') {
+    return target.lastError || t('pollingTargets.lastPollPartial');
+  }
   if (target.lastStatus !== 'ok') {
     return target.lastError || t('pollingTargets.lastPollFailed');
   }

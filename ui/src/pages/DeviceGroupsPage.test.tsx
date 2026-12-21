@@ -38,7 +38,7 @@ const targets: PollingTargetResponse[] = [
   target('t-core', 'core-01'),
   target('t-edge', 'edge-02', { lastStatus: 'timeout', lastError: 'SNMP timeout' }),
   target('t-new', 'acc-03', { lastPolledAt: undefined }),
-  target('t-part', 'dist-04', { lastStatus: 'partial', lastError: 'lldp: timeout' }),
+  target('t-part', 'dist-04', { lastStatus: 'partial' }),
 ];
 
 vi.mock('../hooks/usePollingTargets', () => ({
@@ -219,6 +219,7 @@ describe('DeviceGroupsPage', () => {
     expect(within(row('acc-03')).getByText('Not polled')).toBeVisible();
     expect(row('acc-03')).toHaveTextContent('No poll completed yet');
     expect(within(row('dist-04')).getByText('Partial poll')).toBeVisible();
+    expect(row('dist-04')).toHaveTextContent('Partial poll: some collectors failed');
     expect(screen.getByTestId('group-open-alerts')).toHaveTextContent(
       '2 open · 1 critical, 1 warning',
     );
