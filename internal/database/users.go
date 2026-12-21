@@ -113,7 +113,20 @@ func (db *DB) CreateUser(ctx context.Context, username, passwordHash, role strin
 }
 
 // UpdateUserPassword updates a user's password hash and increments token version.
+// A failed-login lock stays in place: an admin reset or a self change is not
+// proof the locked-out party is back.
 func (db *DB) UpdateUserPassword(ctx context.Context, username, passwordHash string) error {
+	return db.setUserPassword(ctx, username, passwordHash, false)
+}
+
+// RecoverUserPassword is UpdateUserPassword for a completed passkey recovery,
+// and also clears the failed-login lock: the user proved the account with a
+// passkey, and someone who forgot a password has likely locked it trying.
+func (db *DB) RecoverUserPassword(ctx context.Context, username, passwordHash string) error {
+	return db.setUserPassword(ctx, username, passwordHash, true)
+}
+
+func (db *DB) setUserPassword(ctx context.Context, username, passwordHash string, unlock bool) error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -126,9 +139,11 @@ func (db *DB) UpdateUserPassword(ctx context.Context, username, passwordHash str
 	result, err := db.writeConn.ExecContext(ctx, `
 		UPDATE users
 		SET password_hash = ?, token_version = token_version + 1,
-		    failed_attempts = 0, locked_until = NULL, updated_at = ?
+		    failed_attempts = CASE WHEN ? THEN 0 ELSE failed_attempts END,
+		    locked_until = CASE WHEN ? THEN NULL ELSE locked_until END,
+		    updated_at = ?
 		WHERE username = ?
-	`, passwordHash, now, username)
+	`, passwordHash, unlock, unlock, now, username)
 	if err != nil {
 		return fmt.Errorf("failed to update password: %w", err)
 	}

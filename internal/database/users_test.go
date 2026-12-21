@@ -121,23 +121,38 @@ func assertUserCount(t *testing.T, uct *userCRUDTestDB, expected int) {
 	}
 }
 
-// A new password is a new credential: failures counted against the old
-// one no longer lock the account (passkey recovery sets it for a user
-// who forgot it and likely locked themselves out trying).
-func TestUpdateUserPasswordClearsLockout(t *testing.T) {
-	uct := setupUserCRUDTest(t)
-	if _, err := uct.db.CreateUser(uct.ctx, "admin", "$2a$10$locked", "admin"); err != nil {
-		t.Fatalf("Failed to create user: %v", err)
+// Only a completed passkey recovery clears a failed-login lock (hub ruling on
+// seed#4284). An admin reset or a self change sets the password and leaves the
+// lock in place.
+func TestPasswordChangeLockout(t *testing.T) {
+	tests := []struct {
+		name       string
+		set        func(*database.DB, context.Context, string, string) error
+		wantLocked bool
+	}{
+		{"update keeps the lock", (*database.DB).UpdateUserPassword, true},
+		{"passkey recovery clears it", (*database.DB).RecoverUserPassword, false},
 	}
-	locked, err := uct.db.RecordLoginFailure(uct.ctx, "admin", 1, time.Hour)
-	if err != nil || !locked {
-		t.Fatalf("RecordLoginFailure = %v, %v; want locked", locked, err)
-	}
-	if err = uct.db.UpdateUserPassword(uct.ctx, "admin", "$2a$10$unlocked"); err != nil {
-		t.Fatalf("Failed to update password: %v", err)
-	}
-	if locked, err = uct.db.IsUserLocked(uct.ctx, "admin"); err != nil || locked {
-		t.Fatalf("IsUserLocked = %v, %v; want unlocked", locked, err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uct := setupUserCRUDTest(t)
+			if _, err := uct.db.CreateUser(uct.ctx, "admin", "$2a$10$locked", "admin"); err != nil {
+				t.Fatalf("Failed to create user: %v", err)
+			}
+			locked, err := uct.db.RecordLoginFailure(uct.ctx, "admin", 1, time.Hour)
+			if err != nil || !locked {
+				t.Fatalf("RecordLoginFailure = %v, %v; want locked", locked, err)
+			}
+			if err = tt.set(uct.db, uct.ctx, "admin", "$2a$10$new"); err != nil {
+				t.Fatalf("set password: %v", err)
+			}
+			if locked, err = uct.db.IsUserLocked(uct.ctx, "admin"); err != nil || locked != tt.wantLocked {
+				t.Fatalf("IsUserLocked = %v, %v; want %v", locked, err, tt.wantLocked)
+			}
+			if err = tt.set(uct.db, uct.ctx, "nobody", "$2a$10$new"); !errors.Is(err, users.ErrUserNotFound) {
+				t.Errorf("unknown user: got %v, want ErrUserNotFound", err)
+			}
+		})
 	}
 }
 

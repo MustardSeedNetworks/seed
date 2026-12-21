@@ -191,7 +191,7 @@ func (s *Server) applyPasskeyRecovery(ctx context.Context, client, username, pas
 	if err != nil {
 		return err
 	}
-	if err = s.identityUsers.UpdatePassword(ctx, username, hash); err != nil {
+	if err = s.identityUsers.RecoverPassword(ctx, username, hash); err != nil {
 		return err
 	}
 	s.passkeyCeremonies.Clear()
