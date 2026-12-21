@@ -16,6 +16,8 @@ import (
 // TestLicenseStatusNamesOnlyTheLiveTier pins seed#2704 on the CLI: a paid
 // licence that has expired or belongs to another device grants Free, and
 // `seed license status` must say so instead of printing the tier it held.
+// A perpetual key has no expiry and prints "never", not the zero date
+// (seed#4146).
 func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 	t.Parallel()
 
@@ -35,6 +37,11 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 			exp:        time.Now().Add(24 * time.Hour),
 			deviceHash: fp.Hash(),
 			want:       []string{"Tier:        Pro\n", "Features:"},
+		},
+		{
+			name:       "perpetual Pro licence",
+			deviceHash: fp.Hash(),
+			want:       []string{"Tier:        Pro\n", "Expires:     never\n"},
 		},
 		{
 			name:       "expired Pro licence",
