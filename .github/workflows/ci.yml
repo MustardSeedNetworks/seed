@@ -693,7 +693,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - name: Set up Go
         uses: MustardSeedNetworks/.github/.github/actions/setup-go@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
@@ -757,28 +756,6 @@ jobs:
           cd ui && npm ci
           cd .. && ./scripts/test-npm-audit-retry.sh
           make security-frontend-quiet
-
-      # gitleaks-action requires a paid licence for organization repos. Use the
-      # MIT-licensed gitleaks CLI directly instead — same engine, same config,
-      # and identical to the version pinned in .pre-commit-config.yaml. Scans
-      # the full history of HEAD only: fetch-depth: 0 also fetches every other
-      # branch, and gitleaks' default --all would fail this PR on another
-      # branch's finding (#2991).
-      - name: Run gitleaks
-        env:
-          GITLEAKS_VERSION: "8.30.0"
-          # SHA-256 of gitleaks_8.30.0_linux_x64.tar.gz from the upstream
-          # checksums.txt. Rotate this together with GITLEAKS_VERSION on upgrade.
-          GITLEAKS_SHA256: "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e"
-        run: |
-          set -euo pipefail
-          curl -sSfL -o gitleaks.tar.gz \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
-          tar -xzf gitleaks.tar.gz gitleaks
-          ./gitleaks git . --config .gitleaks.toml --redact --no-banner --exit-code 1 \
-            --log-opts="--full-history HEAD"
-          GITLEAKS=./gitleaks ./scripts/test-gitleaks-config.sh
 
       - name: Run Trivy vulnerability scanner
         # exit-code is 0 here so the SARIF always gets written; we still
@@ -1529,6 +1506,17 @@ jobs:
       security-events: read
 
 
+  # The fleet's secret scan (.github gitleaks.yml, G-66). It scans only the
+  # commits this run tests, so one unmerged branch with a finding cannot fail
+  # every other PR. Always runs: a secret can land in any file.
+  gitleaks:
+    name: Gitleaks
+    permissions:
+      contents: read
+    uses: MustardSeedNetworks/.github/.github/workflows/gitleaks.yml@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+    with:
+      config-test: scripts/test-gitleaks-config.sh
+
   # ===========================================================================
   # CI Complete — dispatcher / branch-protection aggregator
   # ===========================================================================
@@ -1563,6 +1551,7 @@ jobs:
       - frontend
       - storybook
       - security
+      - gitleaks
       - dependency-review
       - ci-conformance
       - quality
