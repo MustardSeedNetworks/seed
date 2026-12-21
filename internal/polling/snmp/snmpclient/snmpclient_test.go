@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gosnmp/gosnmp"
+
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpclient"
 )
@@ -341,4 +343,70 @@ func TestApplyAuth_UnsetV3ProtocolsUseDefaults(t *testing.T) {
 	if strings.Contains(err.Error(), "protocol") {
 		t.Errorf("error = %v, want unset protocols to default rather than fail", err)
 	}
+}
+
+// The GETBULK a walk sends carries the factory's max-repetitions, and zero
+// options send net-snmp's 10: some agents never answer 50 (#4151).
+func TestNewFactory_MaxRepetitionsReachTheWire(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		reps uint32
+		want uint32
+	}{
+		{name: "zero uses the default", want: 10},
+		{name: "explicit", reps: 25, want: 25},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := walkMaxRepetitions(t, tc.reps); got != tc.want {
+				t.Errorf("GETBULK max-repetitions = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// walkMaxRepetitions starts a walk against a UDP socket that never answers
+// and returns the max-repetitions of the first request it receives.
+func walkMaxRepetitions(t *testing.T, reps uint32) uint32 {
+	t.Helper()
+	conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	first := make(chan []byte, 1)
+	go func() {
+		buf := make([]byte, 2048)
+		n, _, readErr := conn.ReadFrom(buf)
+		if readErr == nil {
+			first <- buf[:n]
+		}
+	}()
+
+	addr, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("local addr %T is not UDP", conn.LocalAddr())
+	}
+	client, err := snmpclient.NewFactory(snmpclient.Options{
+		Port:           addr.AddrPort().Port(),
+		Timeout:        50 * time.Millisecond,
+		Retries:        1,
+		MaxRepetitions: reps,
+	})(snmp.Target{IPAddress: "127.0.0.1", SNMPVersion: "v2c"}, snmp.ResolvedCredentials{SNMPCommunity: "test"})
+	if err != nil {
+		t.Fatalf("factory: %v", err)
+	}
+	if _, walkErr := client.Walk(t.Context(), "1.3.6.1.2.1.2.2"); walkErr == nil {
+		t.Fatal("walk of a silent agent succeeded")
+	}
+
+	pkt, err := (&gosnmp.GoSNMP{Version: gosnmp.Version2c}).SnmpDecodePacket(<-first)
+	if err != nil {
+		t.Fatalf("decode request: %v", err)
+	}
+	if pkt.PDUType != gosnmp.GetBulkRequest {
+		t.Fatalf("request PDU = %v, want GetBulkRequest", pkt.PDUType)
+	}
+	return pkt.MaxRepetitions
 }

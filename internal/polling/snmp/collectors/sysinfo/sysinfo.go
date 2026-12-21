@@ -35,8 +35,11 @@ const (
 // the Publisher can derive both uptime-duration and a boot-time
 // estimate.
 type Observation struct {
-	ClientID       string
-	TargetID       string
+	ClientID string
+	TargetID string
+	// TargetIP is the address seed polled the agent at: a node seed
+	// polls is reachable there before any of its own tables say so.
+	TargetIP       string
 	ObservedAt     time.Time
 	SysDescr       string
 	SysObjectID    string
@@ -118,6 +121,7 @@ func buildObservation(target snmp.Target, observedAt time.Time, vbs []snmp.Varbi
 	obs := Observation{
 		ClientID:   target.ClientID,
 		TargetID:   target.ID,
+		TargetIP:   target.IPAddress,
 		ObservedAt: observedAt,
 	}
 	for _, vb := range vbs {

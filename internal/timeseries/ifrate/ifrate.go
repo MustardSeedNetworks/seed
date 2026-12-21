@@ -107,9 +107,12 @@ func etherLikeUnit(metric string) string {
 // ifCounterDiscontinuityTime. EtherLike maps an EtherLike metric type to
 // its Counter32 and holds only the counters the agent served; it is nil for
 // an interface that is not Ethernet. SpeedBps is the line rate, 0 when the
-// agent does not report one.
+// agent does not report one. IfType is the IANAifType; an interface with no
+// physical line (see [lineRateBps]) is rated without a line rate whatever
+// SpeedBps says.
 type Reading struct {
 	IfIndex       uint32
+	IfType        uint32
 	InOctets      uint64
 	OutOctets     uint64
 	WideOctets    bool
@@ -353,7 +356,7 @@ func etherLikeRates(prev, cur map[string]uint64, prevUp, curUp uint32, seconds f
 // other discontinuity.
 func octetRates(rd Reading, in, out uint64, seconds float64) (*Octets, bool) {
 	octets := &Octets{In: float64(in) / seconds, Out: float64(out) / seconds}
-	lineOctets := lineRateBps(rd.SpeedBps) / bitsPerOctet
+	lineOctets := lineRateBps(rd) / bitsPerOctet
 	if lineOctets == 0 {
 		return octets, true
 	}
@@ -370,12 +373,24 @@ func octetRates(rd Reading, in, out uint64, seconds float64) (*Octets, bool) {
 	return octets, true
 }
 
+// IANAifType values of interfaces with no physical line. Their ifSpeed is a
+// placeholder (Linux reports 10 Mb/s for lo), so it neither bounds a rate nor
+// makes a utilization (#4155).
+const (
+	ifTypeSoftwareLoopback = 24
+	ifTypePropVirtual      = 53
+	ifTypeTunnel           = 131
+)
+
 // lineRateBps is the interface's line rate, or 0 when unknown. An agent
 // that serves no ifHighSpeed reports a link faster than ifSpeed can hold
 // as ifSpeed's maximum (RFC 2863 ifSpeed), which is a floor, not a rate.
-func lineRateBps(speedBps uint64) float64 {
-	if speedBps == math.MaxUint32 {
+func lineRateBps(rd Reading) float64 {
+	switch {
+	case rd.SpeedBps == math.MaxUint32:
+		return 0
+	case rd.IfType == ifTypeSoftwareLoopback, rd.IfType == ifTypePropVirtual, rd.IfType == ifTypeTunnel:
 		return 0
 	}
-	return float64(speedBps)
+	return float64(rd.SpeedBps)
 }

@@ -323,6 +323,7 @@ func TestRaterLineRate(t *testing.T) {
 	tests := []struct {
 		name       string
 		speedBps   uint64
+		ifType     uint32
 		wide       bool
 		in, out    uint64
 		wantOctets *ifrate.Octets
@@ -364,6 +365,23 @@ func TestRaterLineRate(t *testing.T) {
 			wantOctets: &ifrate.Octets{In: float64(1<<40) / 60},
 		},
 		{
+			// #4155: Linux reports lo at 10 Mb/s; its traffic is not a
+			// share of that, and more of it than 10 Mb/s is not a reset.
+			name:     "loopback: rated past its placeholder speed, no utilization",
+			speedBps: 10_000_000, ifType: 24, wide: true, in: 6_000_000_000,
+			wantOctets: &ifrate.Octets{In: 100_000_000},
+		},
+		{
+			name:     "tunnel: no utilization",
+			speedBps: 100_000_000, ifType: 131, wide: true, in: 6000,
+			wantOctets: &ifrate.Octets{In: 100},
+		},
+		{
+			name:     "Ethernet at the same speed is still bounded",
+			speedBps: 10_000_000, ifType: 6, wide: true, in: 6_000_000_000,
+			wantNone: true,
+		},
+		{
 			name:     "32-bit counter the line could wrap twice is not rated",
 			speedBps: gig, in: 6000,
 		},
@@ -377,9 +395,9 @@ func TestRaterLineRate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			r := ifrate.NewRater()
-			r.Observe(snap(0, 100000, ifrate.Reading{SpeedBps: tt.speedBps, WideOctets: tt.wide}))
+			r.Observe(snap(0, 100000, ifrate.Reading{SpeedBps: tt.speedBps, IfType: tt.ifType, WideOctets: tt.wide}))
 			got := r.Observe(snap(60, 106000, ifrate.Reading{
-				SpeedBps: tt.speedBps, WideOctets: tt.wide,
+				SpeedBps: tt.speedBps, IfType: tt.ifType, WideOctets: tt.wide,
 				InOctets: tt.in, OutOctets: tt.out, InErrors: 60,
 			}))
 			if tt.wantNone {

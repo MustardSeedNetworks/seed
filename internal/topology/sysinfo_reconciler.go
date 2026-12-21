@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -66,6 +67,7 @@ type nodeUpserter interface {
 		clientID, targetID, nodeID string,
 		lastSeen time.Time,
 	) error
+	FillNodePrimaryIP(ctx context.Context, nodeID, ip string) error
 }
 
 // settingsKV is the high-water-mark store.
@@ -235,7 +237,7 @@ func (r *SysInfoReconciler) reconcileOnceInner(ctx context.Context) error {
 		if obs.ObservedAt.After(maxObservedAt) {
 			maxObservedAt = obs.ObservedAt
 		}
-		node, buildErr := r.buildNode(obs)
+		node, targetIP, buildErr := r.buildNode(obs)
 		if buildErr != nil {
 			r.logger.WarnContext(ctx, "skip sysinfo observation",
 				"target_id", obs.TargetID, "error", buildErr)
@@ -255,6 +257,14 @@ func (r *SysInfoReconciler) reconcileOnceInner(ctx context.Context) error {
 		if mapErr != nil {
 			r.logger.WarnContext(ctx, "upsert target_node mapping failed",
 				"target_id", obs.TargetID, "node_id", stored.ID, "error", mapErr)
+		}
+		// The polled address is where the node is reached until a table
+		// names a better one: an ARP binding overwrites it (#4153).
+		if targetIP != "" {
+			if fillErr := r.nodes.FillNodePrimaryIP(ctx, stored.ID, targetIP); fillErr != nil {
+				r.logger.WarnContext(ctx, "fill primary_ip from target failed",
+					"target_id", obs.TargetID, "node_id", stored.ID, "error", fillErr)
+			}
 		}
 		upserted++
 	}
@@ -278,6 +288,7 @@ func (r *SysInfoReconciler) reconcileOnceInner(ctx context.Context) error {
 type sysInfoPayload struct {
 	ClientID    string `json:"ClientID"`
 	TargetID    string `json:"TargetID"`
+	TargetIP    string `json:"TargetIP"`
 	SysDescr    string `json:"SysDescr"`
 	SysObjectID string `json:"SysObjectID"`
 	SysName     string `json:"SysName"`
@@ -290,16 +301,16 @@ type sysInfoPayload struct {
 // ready for upsert.
 func (r *SysInfoReconciler) buildNode(
 	obs *observation.SNMPObservation,
-) (*Node, error) {
+) (*Node, string, error) {
 	var p sysInfoPayload
 	if err := json.Unmarshal([]byte(obs.PayloadJSON), &p); err != nil {
-		return nil, fmt.Errorf("unmarshal sysinfo payload: %w", err)
+		return nil, "", fmt.Errorf("unmarshal sysinfo payload: %w", err)
 	}
 	if p.SysName == "" && p.SysObjectID == "" {
 		// Without any identifying scalar there's no value in a node row;
 		// downstream reconcilers (if_table, lldp) still attach against
 		// the same identity once it's populated on a future poll.
-		return nil, errors.New("no SysName / SysObjectID — observation has no identity")
+		return nil, "", errors.New("no SysName / SysObjectID — observation has no identity")
 	}
 
 	hash := identityHashFor(obs.ClientID, p.SysObjectID, p.SysName, obs.TargetID)
@@ -315,7 +326,7 @@ func (r *SysInfoReconciler) buildNode(
 		// The vendor is no longer the device type (seed#2456) but it
 		// is still worth showing, so it moves here rather than being
 		// dropped.
-		"vendor": vendorFromObjectID(p.SysObjectID),
+		"vendor": vendorOf(p.SysObjectID, p.SysDescr),
 	})
 
 	node := &Node{
@@ -328,7 +339,7 @@ func (r *SysInfoReconciler) buildNode(
 		LastSeen:     obs.ObservedAt,
 		MetadataJSON: string(metadata),
 	}
-	return node, nil
+	return node, p.TargetIP, nil
 }
 
 // identityHashFor computes the merge key for a node. Same (client,
@@ -352,41 +363,110 @@ func identityHashFor(clientID, sysObjectID, sysName, targetID string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// vendorFromObjectID maps a few common enterprise OID prefixes to a
-// vendor name. It is NOT the device type: seed#2456 replaced that
-// use with [deviceRoleFrom], because a Catalyst switch, a 9800
-// wireless controller and an 8200 router all sit under enterprise 9.
-// The answer lands in the node's metadata.
+// vendorOf names the node's maker: by its sysObjectID's enterprise number
+// (IANA Private Enterprise Numbers), else by a maker sysDescr names, else
+// "unknown". It is NOT the device type: seed#2456 replaced that use with
+// [deviceRoleFrom], because a Catalyst switch, a 9800 wireless controller and
+// an 8200 router all sit under enterprise 9. The answer lands in the node's
+// metadata.
 //
-// It is also only as honest as the agent: niac's generated walks
+// net-snmp's generic Linux agent OID says only "linux", so a sysDescr that
+// names the maker of the box it runs on (a UniFi UDM-Pro) wins over it
+// (#4153). It is also only as honest as the agent: niac's generated walks
 // advertise a Cisco sysObjectID for nine non-Cisco devices
-// (MustardSeedNetworks/niac-go#2154), which is one more reason the
-// role does not depend on this.
-func vendorFromObjectID(oid string) string {
-	switch {
-	case oid == "":
+// (MustardSeedNetworks/niac-go#2154), which is one more reason the role does
+// not depend on this.
+func vendorOf(oid, sysDescr string) string {
+	if oid == "" && sysDescr == "" {
 		return ""
-	case len(oid) > len(ciscoPrefix) && oid[:len(ciscoPrefix)] == ciscoPrefix:
-		return "cisco"
-	case len(oid) > len(juniperPrefix) && oid[:len(juniperPrefix)] == juniperPrefix:
-		return "juniper"
-	case len(oid) > len(aristaPrefix) && oid[:len(aristaPrefix)] == aristaPrefix:
-		return "arista"
-	case len(oid) > len(linuxPrefix) && oid[:len(linuxPrefix)] == linuxPrefix:
-		return "linux"
-	case len(oid) > len(mikrotikPrefix) && oid[:len(mikrotikPrefix)] == mikrotikPrefix:
-		return "mikrotik"
+	}
+	byOID := vendorFromObjectID(oid)
+	if byOID != "" && byOID != vendorLinux {
+		return byOID
+	}
+	lower := strings.ToLower(sysDescr)
+	for _, m := range descrVendors() {
+		if strings.Contains(lower, m.needle) {
+			return m.vendor
+		}
+	}
+	if byOID != "" {
+		return byOID
 	}
 	return "unknown"
 }
 
 const (
-	ciscoPrefix    = "1.3.6.1.4.1.9."
-	juniperPrefix  = "1.3.6.1.4.1.2636."
-	aristaPrefix   = "1.3.6.1.4.1.30065."
-	linuxPrefix    = "1.3.6.1.4.1.8072.3.2.10"
-	mikrotikPrefix = "1.3.6.1.4.1.14988."
+	enterprisesPrefix = "1.3.6.1.4.1."
+	vendorLinux       = "linux"
 )
+
+// vendorFromObjectID is the vendor an enterprise number names, or "".
+// net-snmp's own number is a vendor only for its Linux agent OID.
+func vendorFromObjectID(oid string) string {
+	rest, ok := strings.CutPrefix(oid, enterprisesPrefix)
+	if !ok {
+		return ""
+	}
+	if rest == "8072.3.2.10" || strings.HasPrefix(rest, "8072.3.2.10.") {
+		return vendorLinux
+	}
+	number, _, _ := strings.Cut(rest, ".")
+	return enterpriseVendors()[number]
+}
+
+// enterpriseVendors maps IANA Private Enterprise Numbers to vendor names.
+func enterpriseVendors() map[string]string {
+	return map[string]string{
+		"9":     "cisco",
+		"11":    "hpe",
+		"674":   "dell",
+		"1916":  "extreme",
+		"1991":  "ruckus", // Foundry, then Brocade: today's Ruckus ICX
+		"2636":  "juniper",
+		"4526":  "netgear",
+		"6027":  "dell", // Force10
+		"11863": "tp-link",
+		"12356": "fortinet",
+		"14823": "aruba",
+		"14988": "mikrotik",
+		"25053": "ruckus",
+		"25461": "paloalto",
+		"29671": "meraki",
+		"30065": "arista",
+		"41112": "ubiquiti",
+		"47196": "aruba", // Aruba, a Hewlett Packard Enterprise company
+	}
+}
+
+// descrVendor is one sysDescr rule: the lowercased needle names the vendor.
+type descrVendor struct {
+	needle string
+	vendor string
+}
+
+// descrVendors is scanned in order. Needles are maker names, not product
+// words, so a needle cannot match a sentence about something else.
+func descrVendors() []descrVendor {
+	return []descrVendor{
+		{"ubiquiti", "ubiquiti"},
+		{"unifi", "ubiquiti"},
+		{"ruckus", "ruckus"},
+		{"cisco", "cisco"},
+		{"juniper", "juniper"},
+		{"arista", "arista"},
+		{"mikrotik", "mikrotik"},
+		{"routeros", "mikrotik"},
+		{"fortinet", "fortinet"},
+		{"fortigate", "fortinet"},
+		{"palo alto", "paloalto"},
+		{"meraki", "meraki"},
+		{"aruba", "aruba"},
+		{"netgear", "netgear"},
+		{"tp-link", "tp-link"},
+		{"extreme networks", "extreme"},
+	}
+}
 
 // loadHighWater reads the persisted timestamp; returns zero time
 // when no row has been processed yet (first-run case).
