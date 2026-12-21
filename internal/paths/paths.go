@@ -84,12 +84,14 @@ func Resolve(mode Mode) *Paths {
 	return p
 }
 
-// WindowsSystemConfigDir returns the system config directory and true when
-// ModeAuto resolves to the Windows system layout, and "", false everywhere else.
-// Code that cannot take a path from [Resolve], such as the license manager,
-// uses it to follow the same layout as the config.
-func WindowsSystemConfigDir() (string, bool) {
-	if !windowsSystemLayout() {
+// ServiceConfigDir returns the installed service's config directory and true
+// when this host has a Seed service install, and "", false otherwise. Code that
+// cannot take a path from [Resolve], such as the license manager, uses it so
+// the service and every shell on the host, whoever runs it, resolve one
+// directory. Unlike ModeAuto it ignores the UID and systemd: root on a host
+// with no install, or a developer's unit, keeps its own directory.
+func ServiceConfigDir() (string, bool) {
+	if !windowsSystemLayout() && !serviceInstalled() {
 		return "", false
 	}
 	return Resolve(ModeSystem).ConfigDir, true

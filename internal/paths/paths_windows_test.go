@@ -75,7 +75,7 @@ func TestResolve_AutoMode_IgnoresPlantedConfigDir_Windows(t *testing.T) {
 	if p := paths.Resolve(paths.ModeAuto); p.Mode != paths.ModeUser {
 		t.Errorf("a planted %s selected mode %v, want ModeUser", system.ConfigDir, p.Mode)
 	}
-	if dir, ok := paths.WindowsSystemConfigDir(); ok {
-		t.Errorf("WindowsSystemConfigDir = %q, true; want false with no service registered", dir)
+	if dir, ok := paths.ServiceConfigDir(); ok {
+		t.Errorf("ServiceConfigDir = %q, true; want false with no service registered", dir)
 	}
 }
