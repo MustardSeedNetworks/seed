@@ -1021,7 +1021,7 @@ operations:
   GET /api/v1/alert-rules:
     responses:
       "200":
-        description: Operator-defined alert rules, applied on top of the built-in rule set. enabled_only=true lists only the enabled ones. A rule with a groupId fires only for events from that device group's members.
+        description: The listener alert rules, the whole rule set. A fresh install holds the built-ins (severe syslog, linkDown and authenticationFailure traps) as rules like any other. enabled_only=true lists only the enabled ones. A rule with a groupId fires only for events from that device group's members.
         content:
           application/json:
             schema:
@@ -1035,11 +1035,25 @@ operations:
             $ref: '#/components/schemas/AlertRuleRequest'
     responses:
       "200":
-        description: The created rule; Location names it. name, alertType, alertSeverity and alertTitle are required, and unknown fields are a 400. A groupId that is not one of the caller's device groups is a 400.
+        description: The created rule, added beside the existing ones; Location names it. name, alertType, alertSeverity and alertTitle are required, and unknown fields are a 400. A groupId that is not one of the caller's device groups is a 400.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/AlertRuleResponse'
+  PUT /api/v1/alert-rules:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AlertRuleSetRequest'
+    responses:
+      "200":
+        description: The new rule set. The body replaces every rule, the built-ins included, in one transaction; it takes the shape GET returns, ignoring count and each rule's id and timestamps. Every rule is checked first, so a missing rules list, a rule POST would refuse, a name used twice, or a groupId that is not one of the caller's device groups is a 400 and changes nothing. Admin only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertRuleListResponse'
   GET /api/v1/alert-rules/{ruleId}:
     responses:
       "200":

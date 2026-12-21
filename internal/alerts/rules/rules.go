@@ -58,6 +58,9 @@ type Store interface {
 	Create(ctx context.Context, r Rule) (Rule, error)
 	Update(ctx context.Context, r Rule) error
 	Delete(ctx context.Context, id int64) error
+	// ReplaceAll makes rs the whole rule set in one transaction and returns
+	// how many rules it replaced; on any error nothing changes.
+	ReplaceAll(ctx context.Context, rs []Rule) (int, error)
 }
 
 // Service is the alert-rule use-case.
@@ -120,4 +123,25 @@ func (s *Service) Update(ctx context.Context, id int64, r Rule) (Rule, error) {
 // Delete removes the rule at id (ErrNotFound when absent).
 func (s *Service) Delete(ctx context.Context, id int64) error {
 	return s.store.Delete(ctx, id)
+}
+
+// ReplaceAll makes rs the whole rule set, the built-ins included: a rule left
+// out of rs is deleted. It returns how many rules were replaced and the new
+// set as stored.
+func (s *Service) ReplaceAll(ctx context.Context, rs []Rule) (int, []Rule, error) {
+	set := make([]Rule, len(rs))
+	for i, r := range rs {
+		r.ID = 0
+		r.ThresholdCount = minThreshold(r.ThresholdCount)
+		set[i] = r
+	}
+	replaced, err := s.store.ReplaceAll(ctx, set)
+	if err != nil {
+		return 0, nil, err
+	}
+	current, err := s.store.List(ctx, false)
+	if err != nil {
+		return 0, nil, err
+	}
+	return replaced, current, nil
 }

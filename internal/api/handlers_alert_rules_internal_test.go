@@ -14,7 +14,20 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 )
 
+// newAlertRulesTestServer returns a server over an alert_rules table emptied
+// of the seeded built-ins, so a test counts only its own rows.
 func newAlertRulesTestServer(t *testing.T) (*Server, *database.DB) {
+	t.Helper()
+	s, db := newSeededAlertRulesTestServer(t)
+	if _, err := db.AlertRules().ReplaceAll(context.Background(), nil); err != nil {
+		t.Fatalf("clear alert_rules: %v", err)
+	}
+	return s, db
+}
+
+// newSeededAlertRulesTestServer returns a server over a freshly migrated
+// database, which holds the six built-in rules.
+func newSeededAlertRulesTestServer(t *testing.T) (*Server, *database.DB) {
 	t.Helper()
 	db := newTestDB(t)
 	s := &Server{}

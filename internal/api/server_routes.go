@@ -166,12 +166,20 @@ func (s *Server) setupTopologyRoutes() {
 		},
 		// A5.8 read-only engine registry surface.
 		{Path: APIVersionPrefix + "/engines", Handler: s.handleEngines, Methods: get, Auth: true},
-		// A5.10 operator-defined alert rules: both writeGated.
+		// A5.10 alert rules: writeGated. Replacing the whole set, the
+		// built-ins included, is admin (D-SEED-172).
 		{
 			Path:    APIVersionPrefix + "/alert-rules",
 			Handler: s.handleAlertRules,
 			Methods: getPost,
 			Scope:   op,
+			Auth:    true,
+			CSRF:    true,
+		},
+		{
+			Path:    http.MethodPut + " " + APIVersionPrefix + "/alert-rules",
+			Handler: s.handleAlertRules,
+			Scope:   roles.Admin,
 			Auth:    true,
 			CSRF:    true,
 		},

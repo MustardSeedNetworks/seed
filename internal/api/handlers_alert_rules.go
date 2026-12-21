@@ -1,13 +1,15 @@
 package api
 
-// /api/v1/alert-rules — Stage A5.10. Operator-defined alert rules.
-// The Stage A4.5/A4.6 pipelines retain their hardcoded fallback
-// rule set; rows in alert_rules are applied additively. A rule with a
-// groupId fires only for events from that device group's members (P-D10);
-// the group must be one of the caller's own.
+// /api/v1/alert-rules — Stage A5.10. The listener alert rules. The rows are
+// the whole rule set: the built-ins are rows seeded by migration 00049
+// (D-SEED-172), so POST adds a rule beside them and PUT on the collection
+// replaces every rule, the built-ins included. A rule with a groupId fires
+// only for events from that device group's members (P-D10); the group must be
+// one of the caller's own.
 //
 //   GET    /api/v1/alert-rules            list (filter ?enabled_only)
-//   POST   /api/v1/alert-rules            create
+//   POST   /api/v1/alert-rules            create (operator)
+//   PUT    /api/v1/alert-rules            replace the whole set (admin)
 //   GET    /api/v1/alert-rules/{id}       fetch one
 //   PUT    /api/v1/alert-rules/{id}       full update
 //   DELETE /api/v1/alert-rules/{id}       delete
@@ -15,6 +17,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -63,6 +66,23 @@ type AlertRuleResponse struct {
 	UpdatedAt            string `json:"updatedAt"`
 }
 
+// AlertRuleSetRequest is the PUT /alert-rules body: the whole rule set, in
+// the shape GET returns, so a listed set can be sent back as it came. count
+// and each rule's id and timestamps are read and ignored.
+type AlertRuleSetRequest struct {
+	Count int                `json:"count,omitempty"`
+	Rules []AlertRuleSetItem `json:"rules"`
+}
+
+// AlertRuleSetItem is one rule of a PUT /alert-rules set.
+type AlertRuleSetItem struct {
+	AlertRuleRequest
+
+	ID        int64  `json:"id,omitempty"`
+	CreatedAt string `json:"createdAt,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
 // AlertRuleListResponse is the GET /alert-rules envelope.
 type AlertRuleListResponse struct {
 	Count int                 `json:"count"`
@@ -75,6 +95,8 @@ func (s *Server) handleAlertRules(w http.ResponseWriter, r *http.Request) {
 		s.listAlertRules(w, r)
 	case http.MethodPost:
 		s.createAlertRule(w, r)
+	case http.MethodPut:
+		s.replaceAlertRules(w, r)
 	default:
 		writeMethodNotAllowed(w, r)
 	}
@@ -192,6 +214,54 @@ func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
 	apierr.WriteJSON(w, r, logger, http.StatusOK, encodeAlertRule(rule))
 }
 
+// replaceAlertRules makes the request's set the whole rule set. Every rule is
+// checked before anything is written, and the write is one transaction, so a
+// bad rule anywhere leaves the old set in force.
+func (s *Server) replaceAlertRules(w http.ResponseWriter, r *http.Request) {
+	logger := logging.FromContext(r.Context())
+	if !s.alertRules.Available() {
+		writeErr(w, r, errDBNotOpen("Alert rules are unavailable: the database is not open"))
+		return
+	}
+	set, err := decodeAlertRuleSet(r)
+	if err != nil {
+		writeErr(w, r, apierr.New(
+			apierr.InvalidInput,
+			"The alert rule set is not valid: "+err.Error(),
+			"Correct the set and resend it; no rule was changed.",
+		))
+		return
+	}
+	for _, in := range set {
+		if !s.ownGroup(w, r, in.GroupID) {
+			return
+		}
+	}
+	replaced, current, err := s.alertRules.ReplaceAll(r.Context(), set)
+	if err != nil {
+		if ve, ok := errors.AsType[*rules.ValidationError](err); ok {
+			writeErr(w, r, apierr.New(
+				apierr.InvalidInput,
+				"The alert rule set is not valid: "+ve.Msg,
+				"Correct the set and resend it; no rule was changed.",
+			))
+			return
+		}
+		writeErr(w, r, internalErrMsg(r, err, "The alert rules could not be replaced"))
+		return
+	}
+	logger.InfoContext(r.Context(), "Alert rule set replaced",
+		"event", "alert_rules.replace",
+		"username", usernameFromContext(r),
+		"client_ip", s.proxies.ClientIP(r),
+		"rules_before", replaced,
+		"rules_after", len(current))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, AlertRuleListResponse{
+		Count: len(current),
+		Rules: encodeAlertRules(current),
+	})
+}
+
 func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request, id int64) {
 	logger := logging.FromContext(r.Context())
 	if !s.alertRules.Available() {
@@ -282,13 +352,47 @@ func decodeAlertRuleInput(r *http.Request) (*AlertRuleRequest, error) {
 	if err := dec.Decode(&in); err != nil {
 		return nil, errors.New("invalid JSON body: " + err.Error())
 	}
-	if in.Name == "" {
-		return nil, errors.New("'name' required")
-	}
-	if in.AlertType == "" || in.AlertSeverity == "" || in.AlertTitle == "" {
-		return nil, errors.New("'alertType' + 'alertSeverity' + 'alertTitle' required")
+	if err := checkAlertRuleInput(&in); err != nil {
+		return nil, err
 	}
 	return &in, nil
+}
+
+// decodeAlertRuleSet reads a PUT /alert-rules body into use-case rules,
+// checking each the way POST checks one. An empty list is a valid set; a
+// missing one is not.
+func decodeAlertRuleSet(r *http.Request) ([]rules.Rule, error) {
+	if r.Body == nil {
+		return nil, errors.New("body required")
+	}
+	var in AlertRuleSetRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		return nil, errors.New("invalid JSON body: " + err.Error())
+	}
+	if in.Rules == nil {
+		return nil, errors.New("'rules' required")
+	}
+	set := make([]rules.Rule, len(in.Rules))
+	for i := range in.Rules {
+		if err := checkAlertRuleInput(&in.Rules[i].AlertRuleRequest); err != nil {
+			return nil, fmt.Errorf("rule %d: %w", i+1, err)
+		}
+		set[i] = inputToRule(&in.Rules[i].AlertRuleRequest)
+	}
+	return set, nil
+}
+
+// checkAlertRuleInput holds the fields every rule must carry.
+func checkAlertRuleInput(in *AlertRuleRequest) error {
+	if in.Name == "" {
+		return errors.New("'name' required")
+	}
+	if in.AlertType == "" || in.AlertSeverity == "" || in.AlertTitle == "" {
+		return errors.New("'alertType' + 'alertSeverity' + 'alertTitle' required")
+	}
+	return nil
 }
 
 // inputToRule maps the wire input to the use-case model. The ThresholdCount

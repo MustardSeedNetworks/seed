@@ -64,11 +64,11 @@ func (p *ListenerPipeline) reloadLoop(ctx context.Context) {
 }
 
 // ReloadRules pulls every enabled alert_rules row, compiles them into
-// runtime rules, and swaps them in atomically. Falls back to
-// DefaultListenerRules when the DB has no enabled rows. The pinned rules
-// run on top of either set. Returns the
-// list error from the repo unchanged so callers can decide to log /
-// retry. Safe to call concurrently with ScanOnce.
+// runtime rules, and swaps them in atomically, with the pinned rules on top.
+// The table is the whole rule set: the built-ins are rows like any other
+// (migration 00049), so no enabled row means no listener alert but the
+// pinned ones. Returns the list error from the repo unchanged so callers can
+// decide to log / retry. Safe to call concurrently with ScanOnce.
 func (p *ListenerPipeline) ReloadRules(ctx context.Context) error {
 	if p.alertRules == nil || p.staticRules {
 		return nil
@@ -87,20 +87,10 @@ func (p *ListenerPipeline) ReloadRules(ctx context.Context) error {
 		}
 	}
 	compiled := CompileRulesFromDB(rows, groups)
-	var next []Rule
-	var usingDefaults bool
-	if len(compiled) == 0 {
-		next = p.defaults
-		usingDefaults = true
-	} else {
-		next = compiled
-	}
 	p.mu.Lock()
-	p.rules = withPinned(next)
+	p.rules = withPinned(compiled)
 	p.mu.Unlock()
-	p.logger.DebugContext(ctx, "alert_rules reloaded",
-		"db_rows", len(rows), "compiled", len(compiled),
-		"active_rules", len(next), "defaults_fallback", usingDefaults)
+	p.logger.DebugContext(ctx, "alert_rules reloaded", "db_rows", len(rows), "compiled", len(compiled))
 	return nil
 }
 
