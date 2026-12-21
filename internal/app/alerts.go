@@ -120,11 +120,12 @@ func (a alertRuleStore) Delete(ctx context.Context, id int64) error {
 	return mapAlertRuleErr(a.db().AlertRules().Delete(ctx, id))
 }
 
-func (a alertRuleStore) ReplaceAll(ctx context.Context, rs []rules.Rule) (int, error) {
+func (a alertRuleStore) ReplaceAll(ctx context.Context, rs []rules.Rule, by rules.Actor) (int, error) {
 	rows := make([]*alerts.Rule, len(rs))
 	for i, r := range rs {
 		rows[i] = toDBRule(r)
 	}
-	n, err := a.db().AlertRules().ReplaceAll(ctx, rows)
+	n, err := a.db().AlertRules().ReplaceAll(ctx, rows,
+		database.AuditLogEntry{User: by.User, IPAddress: by.IP, UserAgent: by.UserAgent})
 	return n, mapAlertRuleErr(err)
 }

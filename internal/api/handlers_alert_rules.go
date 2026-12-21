@@ -215,8 +215,8 @@ func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
 }
 
 // replaceAlertRules makes the request's set the whole rule set. Every rule is
-// checked before anything is written, and the write is one transaction, so a
-// bad rule anywhere leaves the old set in force.
+// checked before anything is written, and the write and its audit_log entry
+// are one transaction, so a bad rule anywhere leaves the old set in force.
 func (s *Server) replaceAlertRules(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if !s.alertRules.Available() {
@@ -237,7 +237,9 @@ func (s *Server) replaceAlertRules(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	replaced, current, err := s.alertRules.ReplaceAll(r.Context(), set)
+	replaced, current, err := s.alertRules.ReplaceAll(r.Context(), set, rules.Actor{
+		User: usernameFromContext(r), IP: s.proxies.ClientIP(r), UserAgent: r.UserAgent(),
+	})
 	if err != nil {
 		if ve, ok := errors.AsType[*rules.ValidationError](err); ok {
 			writeErr(w, r, apierr.New(
@@ -251,11 +253,7 @@ func (s *Server) replaceAlertRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logger.InfoContext(r.Context(), "Alert rule set replaced",
-		"event", "alert_rules.replace",
-		"username", usernameFromContext(r),
-		"client_ip", s.proxies.ClientIP(r),
-		"rules_before", replaced,
-		"rules_after", len(current))
+		"event", "alert_rules.replace", "rules_before", replaced, "rules_after", len(current))
 	apierr.WriteJSON(w, r, logger, http.StatusOK, AlertRuleListResponse{
 		Count: len(current),
 		Rules: encodeAlertRules(current),

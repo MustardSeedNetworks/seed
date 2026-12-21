@@ -19,7 +19,7 @@ import (
 func newAlertRulesTestServer(t *testing.T) (*Server, *database.DB) {
 	t.Helper()
 	s, db := newSeededAlertRulesTestServer(t)
-	if _, err := db.AlertRules().ReplaceAll(context.Background(), nil); err != nil {
+	if _, err := db.AlertRules().ReplaceAll(context.Background(), nil, database.AuditLogEntry{}); err != nil {
 		t.Fatalf("clear alert_rules: %v", err)
 	}
 	return s, db

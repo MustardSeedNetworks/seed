@@ -1,9 +1,7 @@
 package database_test
 
-// 00049 seeds the built-in listener rules as alert_rules rows. A fresh
-// install gets them enabled; an install that already ran an enabled operator
-// rule had the built-ins switched off, so they arrive disabled; an operator
-// row of the same name is kept.
+// 00049 seeds the built-in listener rules as alert_rules rows, enabled on
+// every install; an operator row of the same name is kept.
 
 import (
 	"context"
@@ -32,11 +30,11 @@ func TestMigration00049SeedsBuiltinAlertRules(t *testing.T) {
 		},
 		{
 			name: "an enabled operator rule", seed: [][2]any{{"mine", 1}},
-			wantEnabled: 1, wantRows: 7, wantTitle: "Syslog {{.Severity}} from {{.SourceAddr}}",
+			wantEnabled: 7, wantRows: 7, wantTitle: "Syslog {{.Severity}} from {{.SourceAddr}}",
 		},
 		{
-			name: "operator row with a built-in name", seed: [][2]any{{"Syslog error", 1}},
-			wantEnabled: 1, wantRows: 6, wantTitle: "mine",
+			name: "operator row with a built-in name", seed: [][2]any{{"Syslog error", 0}},
+			wantEnabled: 5, wantRows: 6, wantTitle: "mine",
 		},
 	}
 	for _, tt := range tests {

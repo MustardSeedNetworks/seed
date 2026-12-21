@@ -6,17 +6,16 @@
 --
 -- The rows reproduce the Go rules: syslog severity emergency, alert,
 -- critical and error (one row each, since a row matches one severity) and the
--- SNMP linkDown and authenticationFailure traps. An install that already had
--- an enabled rule was running without the built-ins, so they arrive disabled
--- there; elsewhere they arrive enabled. A name an operator already uses keeps
--- the operator's row.
+-- SNMP linkDown and authenticationFailure traps. They arrive enabled on
+-- every install, including one whose operator rule had switched them off: that
+-- was the bug. A name an operator already uses keeps the operator's row.
 
 -- +goose Up
 INSERT INTO alert_rules
 	(name, enabled, match_kind, match_severity, match_payload_contains,
 	 alert_type, alert_severity, alert_title, alert_message,
 	 window_seconds, threshold_count, created_at, updated_at)
-SELECT b.name, NOT EXISTS (SELECT 1 FROM alert_rules WHERE enabled = 1),
+SELECT b.name, 1,
 	b.match_kind, b.match_severity, b.match_payload_contains,
 	b.alert_type, b.alert_severity, b.alert_title, b.alert_message,
 	0, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')

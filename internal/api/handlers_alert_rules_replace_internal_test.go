@@ -232,4 +232,9 @@ func TestAlertRulesPUTNeedsAdminAndCSRF(t *testing.T) {
 	if got := ruleNames(t, db); !slices.Equal(got, []string{"only"}) {
 		t.Errorf("rules after the admin PUT = %v, want only the new rule", got)
 	}
+	audits, err := db.GetAuditLogs(t.Context(), database.AuditLogOptions{ResourceType: database.AlertRulesAuditResource})
+	if err != nil || len(audits) != 1 || audits[0].User != "root" ||
+		audits[0].OldValueJSON != `{"count":6}` || audits[0].NewValueJSON != `{"count":1}` {
+		t.Errorf("audit = %+v (%v), want one replace by root from 6 to 1 rules", audits, err)
+	}
 }

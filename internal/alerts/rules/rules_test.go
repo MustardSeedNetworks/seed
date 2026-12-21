@@ -69,7 +69,7 @@ func (f *fakeRuleStore) Delete(_ context.Context, id int64) error {
 	return nil
 }
 
-func (f *fakeRuleStore) ReplaceAll(_ context.Context, rs []rules.Rule) (int, error) {
+func (f *fakeRuleStore) ReplaceAll(_ context.Context, rs []rules.Rule, _ rules.Actor) (int, error) {
 	replaced := len(f.byID)
 	f.byID = map[int64]rules.Rule{}
 	for _, r := range rs {
@@ -88,7 +88,7 @@ func TestReplaceAllNormalizesAndReturnsTheNewSet(t *testing.T) {
 	if _, err := svc.Create(ctx(), rules.Rule{Name: "old"}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	replaced, set, err := svc.ReplaceAll(ctx(), []rules.Rule{{ID: 99, Name: "new", ThresholdCount: 0}})
+	replaced, set, err := svc.ReplaceAll(ctx(), []rules.Rule{{ID: 99, Name: "new", ThresholdCount: 0}}, rules.Actor{User: "root"})
 	if err != nil {
 		t.Fatalf("ReplaceAll: %v", err)
 	}

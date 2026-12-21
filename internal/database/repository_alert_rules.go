@@ -57,11 +57,17 @@ func (r *AlertRulesRepository) Create(ctx context.Context, rule *alerts.Rule) er
 	return insertRule(ctx, r.db.Exec, rule, time.Now().UTC())
 }
 
+// AlertRulesAuditResource is the audit_log resource type of a rule-set
+// replacement.
+const AlertRulesAuditResource = "alert_rules"
+
 // ReplaceAll makes rules the whole rule set (D-SEED-172): every rule is
-// validated first, then one transaction deletes every row and inserts the new
-// set, so a bad rule anywhere in it changes nothing. It returns how many rows
-// the set replaced. The IDs and timestamps of rules are overwritten.
-func (r *AlertRulesRepository) ReplaceAll(ctx context.Context, rules []*alerts.Rule) (int, error) {
+// validated first, then one transaction deletes every row, inserts the new
+// set and records the audit entry by (its user, address and agent) with the
+// counts before and after, so a bad rule anywhere in it changes nothing. It
+// returns how many rows the set replaced. The IDs and timestamps of rules
+// are overwritten.
+func (r *AlertRulesRepository) ReplaceAll(ctx context.Context, rules []*alerts.Rule, by AuditLogEntry) (int, error) {
 	names := make(map[string]bool, len(rules))
 	for i, rule := range rules {
 		if err := validateRule(rule); err != nil {
@@ -86,7 +92,12 @@ func (r *AlertRulesRepository) ReplaceAll(ctx context.Context, rules []*alerts.R
 				return err
 			}
 		}
-		return nil
+		by.Action = "alert_rules.replace"
+		by.ResourceType = AlertRulesAuditResource
+		by.OldValueJSON = fmt.Sprintf(`{"count":%d}`, replaced)
+		by.NewValueJSON = fmt.Sprintf(`{"count":%d}`, len(rules))
+		by.Timestamp = now
+		return recordAuditLog(ctx, tx.ExecContext, &by)
 	})
 	return replaced, err
 }
