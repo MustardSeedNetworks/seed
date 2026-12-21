@@ -149,7 +149,7 @@ export function CredentialsManager({ canWrite, onClose }: CredentialsManagerProp
         open
         title={t('pollingTargets.credentials.confirmDelete', { name: view.target.name })}
         message={
-          <div className="space-y-3">
+          <div className="stack">
             <p>{t('pollingTargets.credentials.deleteMessage')}</p>
             <ApiActionError error={deleteAction.error} data-testid="credential-delete-error" />
           </div>
@@ -198,7 +198,7 @@ export function CredentialsManager({ canWrite, onClose }: CredentialsManagerProp
         </>
       }
     >
-      <p className="mb-4 text-sm text-text-secondary">{t('pollingTargets.credentials.intro')}</p>
+      <p className="mb-content text-sm text-text-secondary">{t('pollingTargets.credentials.intro')}</p>
       {vault.error ? (
         <Alert tone="error">
           {t('pollingTargets.credentialsLoadFailed', { reason: vault.error })}
@@ -209,11 +209,11 @@ export function CredentialsManager({ canWrite, onClose }: CredentialsManagerProp
           {t('pollingTargets.credentials.empty')}
         </p>
       ) : null}
-      <ul className="divide-y divide-border" data-testid="credential-list">
+      <ul className="divide-y divide-hairline" data-testid="credential-list">
         {snmp.map((c) => (
           <li
             key={c.id}
-            className="flex items-center justify-between gap-3 py-3"
+            className="flex-between gap-default py-3"
             data-testid={`credential-row-${c.id}`}
           >
             <div className="min-w-0">
@@ -222,7 +222,7 @@ export function CredentialsManager({ canWrite, onClose }: CredentialsManagerProp
               </p>
               <p className="text-xs text-text-muted">{describeCredential(c, t)}</p>
             </div>
-            <div className="flex shrink-0 gap-2">
+            <div className="flex shrink-0 gap-compact">
               <Button
                 size="sm"
                 disabled={Boolean(readOnlyReason)}
@@ -328,7 +328,7 @@ function CredentialForm({ editing, onSubmit, onCancel }: CredentialFormProps): J
     >
       <form
         id="credential-form"
-        className="space-y-4"
+        className="stack-lg"
         onSubmit={(e): void => {
           void handleSubmit(e);
         }}
