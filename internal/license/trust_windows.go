@@ -2,11 +2,20 @@
 
 package license
 
-import "github.com/MustardSeedNetworks/roots/pkg/securedir"
+import (
+	"golang.org/x/sys/windows"
 
-// serviceTrust is empty on Windows: the service runs as LocalSystem, which
-// securedir already trusts, and its directories are prepared with the same
-// options (cmd/seed/cmd_service_windows.go).
-func serviceTrust() securedir.Options {
-	return securedir.Options{}
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+)
+
+// licenseTrust trusts the account running the process: securedir's Windows
+// trust set has no implicit effective user, so a directory that account owns
+// would otherwise be refused. The service runs as LocalSystem, which securedir
+// already trusts, as it does Administrators for an elevated `seed license`.
+func licenseTrust() securedir.Options {
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return securedir.Options{}
+	}
+	return securedir.Options{ExtraTrustedSIDs: []string{user.User.Sid.String()}}
 }

@@ -16,11 +16,12 @@ import (
 // (seed#4147), so it is trusted beside the process's own account.
 const serviceAccount = "seed"
 
-// serviceTrust trusts the service account, looked up by name: a UID taken from
+// licenseTrust trusts the service account beside the process's own account
+// (which securedir trusts implicitly on unix), looked up by name: a UID taken from
 // the directory's owner would trust whoever owns it. A host without the account
 // (macOS, where launchd runs the service as root, or no service install)
 // trusts the process's account and root alone.
-func serviceTrust() securedir.Options {
+func licenseTrust() securedir.Options {
 	u, err := user.Lookup(serviceAccount)
 	if err != nil {
 		return securedir.Options{}
