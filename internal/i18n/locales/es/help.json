@@ -578,7 +578,7 @@
         },
         "snr": {
           "term": "Señal / SNR",
-          "description": "La señal se mide en dBm; la SNR compara la señal con el ruido de fondo. Una SNR mayor suele indicar un enlace más limpio."
+          "description": "La señal se mide en dBm; la SNR compara la señal con el ruido de fondo. Una SNR mayor suele indicar un enlace más limpio. AutoTest avisa por debajo de 25 dB de SNR, el mínimo habitual para voz y datos, y falla por debajo de 15 dB."
         },
         "band": {
           "term": "Banda más lenta",

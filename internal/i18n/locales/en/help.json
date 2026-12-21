@@ -578,7 +578,7 @@
         },
         "snr": {
           "term": "Signal / SNR",
-          "description": "Signal is measured in dBm; SNR compares the signal with background noise. Higher SNR generally indicates a cleaner link."
+          "description": "Signal is measured in dBm; SNR compares the signal with background noise. Higher SNR generally indicates a cleaner link. AutoTest warns below 25 dB SNR, the usual floor for voice and data, and fails below 15 dB."
         },
         "band": {
           "term": "Slower band",
