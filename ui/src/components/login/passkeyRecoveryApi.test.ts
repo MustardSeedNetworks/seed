@@ -18,7 +18,7 @@ function stubFetch(status: number, body: unknown): ReturnType<typeof vi.fn> {
   return fetchMock;
 }
 
-const signal = new AbortController().signal;
+const { signal } = new AbortController();
 
 afterEach(() => {
   vi.unstubAllGlobals();

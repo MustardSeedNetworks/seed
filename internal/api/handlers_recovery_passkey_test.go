@@ -1,8 +1,10 @@
 package api_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -163,4 +165,63 @@ func TestPasskeyRecoveryNeedsARelyingParty(t *testing.T) {
 	f := newMFAFixture(t)
 	w := f.post(t, "/api/v1/recovery/passkey/begin", nil, "")
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
+}
+
+// Every step takes the login rate limiter: an address that spent its sign-in
+// budget cannot start, finish or spend a recovery either.
+func TestPasskeyRecoveryTakesTheLoginLimiter(t *testing.T) {
+	f := newPasskeyFixture(t)
+	grant, cookie := proveRecoveryPasskey(t, f, enrolPasskey(t, f))
+	for range 5 {
+		loginStatus(t, f, "not the password")
+	}
+
+	for _, step := range []string{"begin", "finish"} {
+		w := f.post(t, "/api/v1/recovery/passkey/"+step, struct{}{}, "")
+		assert.Equal(t, http.StatusTooManyRequests, w.Code, "%s: %s", step, w.Body.String())
+	}
+	resp := completeRecovery(t, f, grant, recoveredPassword, cookie)
+	assert.Equal(t, http.StatusTooManyRequests, resp.StatusCode)
+}
+
+// A refused finish is charged to the sign-in budget, so passkeys cannot be
+// tried without limit.
+func TestPasskeyRecoveryChargesRefusedProofs(t *testing.T) {
+	f := newPasskeyFixture(t)
+	enrolPasskey(t, f)
+	stranger := newSoftAuthenticator(t, passkeyRPID, passkeyOrigin)
+	stranger.handle = []byte("no-such-account")
+
+	for range 5 {
+		w := f.post(t, "/api/v1/recovery/passkey/begin", nil, "")
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		cookie := ceremonyCookie(t, w, "seed_passkey_recovery", "/api/v1/recovery/passkey/finish")
+		var request api.WebAuthnRequestOptionsResponse
+		decodeStrict(t, w, &request)
+		body := stranger.assert(t, request.PublicKey.Challenge, stranger.handle)
+		w = f.postCeremony(t, "/api/v1/recovery/passkey/finish", body, "", cookie)
+		require.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
+	}
+	w := f.post(t, "/api/v1/recovery/passkey/begin", nil, "")
+	assert.Equal(t, http.StatusTooManyRequests, w.Code, w.Body.String())
+}
+
+// A password changed some other way voids a grant earned before it, so a
+// stale proof cannot overwrite the newer password.
+func TestPasskeyRecoveryGrantDiesWithAnotherPasswordChange(t *testing.T) {
+	f := newPasskeyFixture(t)
+	grant, cookie := proveRecoveryPasskey(t, f, enrolPasskey(t, f))
+
+	body, err := json.Marshal(api.UpdateUserRequest{Password: "amber-quartz-meadow-falcon-88"})
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/users/admin", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	req.Header.Set("X-Csrf-Token", f.csrfToken(t, f.token))
+	w := httptest.NewRecorder()
+	f.handler.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	resp := completeRecovery(t, f, grant, recoveredPassword, cookie)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }

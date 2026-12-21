@@ -93,13 +93,15 @@ describe('LoginForm recovery', () => {
       name: 'a step without a command',
       status: { active: false, triggerStep: { ...TRIGGER, command: '' } },
     },
-  ])('offers no recovery for $name', async ({ status }) => {
+  ])('offers passkey recovery but no recovery file for $name', async ({ status }) => {
     stubRecoveryStatus(status);
     renderForm();
 
     expect(await screen.findByTestId('login-submit')).toBeInTheDocument();
-    // Let the status fetch settle before asserting the link stayed away.
+    // Let the status fetch settle before asserting the file link stayed away.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(screen.queryByTestId('forgot-password')).toBeNull();
+    await userEvent.click(screen.getByTestId('forgot-password'));
+    expect(screen.getByTestId('passkey-recovery')).toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-recovery-use-file')).toBeNull();
   });
 });

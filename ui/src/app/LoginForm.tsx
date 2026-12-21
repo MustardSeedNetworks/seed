@@ -416,16 +416,14 @@ export function LoginForm({
             {isLoading ? t('status.loggingIn') : t('buttons.login')}
           </button>
 
-          {recoveryStatus?.triggerStep ? (
-            <button
-              type="button"
-              data-testid="forgot-password"
-              onClick={(): void => setRecoveryView('passkey')}
-              className="caption text-text-muted hover:text-text-primary"
-            >
-              {t('recovery.forgotPassword')}
-            </button>
-          ) : null}
+          <button
+            type="button"
+            data-testid="forgot-password"
+            onClick={(): void => setRecoveryView('passkey')}
+            className="caption text-text-muted hover:text-text-primary"
+          >
+            {t('recovery.forgotPassword')}
+          </button>
 
           {ssoProviders.length > 0 ? (
             <div className="flex flex-col stack">
