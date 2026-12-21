@@ -23,13 +23,14 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 )
 
-// Default network parameters. Real production may override via
-// FactoryOptions; tests usually accept these.
+// Default network parameters, for the Options a caller leaves zero.
+// MaxRepetitions is net-snmp's default: some agents (a Ruckus ICX7150 or a
+// UniFi UDM-Pro under authPriv) never answer a GETBULK of 50 (#4151).
 const (
 	defaultPort           uint16        = 161
 	defaultTimeout        time.Duration = 5 * time.Second
 	defaultRetries        int           = 2
-	defaultMaxRepetitions uint32        = 50
+	defaultMaxRepetitions uint32        = 10
 )
 
 // Options tunes the gosnmp dial. Pass to NewFactory; zero-valued
@@ -49,10 +50,9 @@ type Options struct {
 	// deadline already bounds how long they may take.
 	Retries int
 
-	// MaxRepetitions for GETBULK during Walk. Larger reduces
-	// round trips on big tables (ifTable, fdb) but risks ICMP
-	// fragmentation on poorly-MTU-tuned WAN paths. 50 is a safe
-	// default; pin to 25 on lossy links.
+	// MaxRepetitions for GETBULK during Walk. Larger reduces round trips
+	// on big tables (ifTable, fdb), but some agents time out on a large
+	// response, and it risks IP fragmentation on poorly MTU-tuned paths.
 	MaxRepetitions uint32
 }
 
