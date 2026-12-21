@@ -46,6 +46,7 @@ const (
 	maxPriorityValue    = 191             // RFC 3164 §4.1.1
 	severityMask        = 0x07            // PRI = facility<<3 | severity
 	severityBits        = 3               // PRI = facility<<3 | severity
+	rfc5424HeaderFields = 6               // TIMESTAMP HOSTNAME APP-NAME PROCID MSGID SD+MSG
 
 	// SeverityInformational is the fallback severity when a frame
 	// has no PRI byte (RFC 3164 §4.1.1 advice). Operators reading
@@ -317,25 +318,97 @@ func Parse(frame []byte) Parsed {
 	}
 	p.SeverityName = severityName(p.Severity)
 
-	// Heuristic split: "HEADER TAG: MSG" -> tag = field before ":"
-	// in the first line. Hostname is the first whitespace-delimited
-	// token after the timestamp (or PRI). Pure BSD-style is fine
-	// because RFC 5424 frames also start with this token pattern.
-	rest = strings.TrimSpace(rest)
-	if colon := strings.IndexByte(rest, ':'); colon > 0 && colon < 128 {
-		header := rest[:colon]
-		fields := strings.Fields(header)
-		if len(fields) > 0 {
-			p.Tag = fields[len(fields)-1]
-			if len(fields) > 1 {
-				p.Hostname = fields[len(fields)-2]
-			}
-		}
-		p.Message = strings.TrimSpace(rest[colon+1:])
+	if v5424, ok := strings.CutPrefix(rest, "1 "); ok {
+		parseRFC5424(&p, v5424)
 	} else {
-		p.Message = rest
+		parseRFC3164(&p, rest)
 	}
 	return p
+}
+
+// parseRFC3164 splits "TIMESTAMP HOSTNAME TAG: CONTENT" (RFC 3164 §4.1.2).
+// A frame with no recognised timestamp has no reliable header, so all of it
+// is message (RFC 3164 §4.3.3), apart from a leading tag.
+func parseRFC3164(p *Parsed, rest string) {
+	if ts, ok := cutTimestamp(rest); ok {
+		p.Hostname, rest, _ = strings.Cut(ts, " ")
+	}
+	p.Tag, p.Message = cutTag(strings.TrimSpace(rest))
+}
+
+// cutTimestamp strips a leading "Mmm dd hh:mm:ss" or RFC 3339 timestamp and
+// the space after it.
+func cutTimestamp(s string) (string, bool) {
+	if len(s) > len(time.Stamp) && s[len(time.Stamp)] == ' ' {
+		if _, err := time.Parse(time.Stamp, s[:len(time.Stamp)]); err == nil {
+			return s[len(time.Stamp)+1:], true
+		}
+	}
+	if tok, after, found := strings.Cut(s, " "); found {
+		if _, err := time.Parse(time.RFC3339Nano, tok); err == nil {
+			return after, true
+		}
+	}
+	return s, false
+}
+
+// cutTag splits a leading "tag:" or "tag[pid]:" token from the content.
+// Content that does not open with one has no tag.
+func cutTag(s string) (string, string) {
+	tok, after, _ := strings.Cut(s, " ")
+	name, ok := strings.CutSuffix(tok, ":")
+	if !ok {
+		return "", s
+	}
+	if open := strings.IndexByte(name, '['); open >= 0 && strings.HasSuffix(name, "]") {
+		name = name[:open]
+	}
+	if name == "" || strings.ContainsAny(name, ":[]") {
+		return "", s
+	}
+	return name, strings.TrimSpace(after)
+}
+
+// parseRFC5424 reads "TIMESTAMP HOSTNAME APP-NAME PROCID MSGID SD [MSG]"
+// (RFC 5424 §6), the VERSION already consumed. "-" is the nil value.
+func parseRFC5424(p *Parsed, rest string) {
+	fields := strings.SplitN(rest, " ", rfc5424HeaderFields)
+	if len(fields) < rfc5424HeaderFields {
+		p.Message = rest
+		return
+	}
+	p.Hostname = nilValue(fields[1])
+	p.Tag = nilValue(fields[2])
+	p.Message = strings.TrimSpace(skipStructuredData(fields[5]))
+}
+
+func nilValue(s string) string {
+	if s == "-" {
+		return ""
+	}
+	return s
+}
+
+// skipStructuredData returns what follows STRUCTURED-DATA: "-" or one or
+// more "[...]" elements, inside which a backslash escapes ']' (§6.3.3).
+func skipStructuredData(s string) string {
+	if rest, ok := strings.CutPrefix(s, "-"); ok {
+		return rest
+	}
+	for strings.HasPrefix(s, "[") {
+		i := 1
+		for i < len(s) && s[i] != ']' {
+			if s[i] == '\\' {
+				i++
+			}
+			i++
+		}
+		if i >= len(s) {
+			return ""
+		}
+		s = s[i+1:]
+	}
+	return s
 }
 
 func severityName(s int) string { return severityNameByValue(s) }

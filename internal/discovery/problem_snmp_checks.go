@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
 )
 
 // Problem types the SNMP checks raise.
@@ -103,13 +105,17 @@ func ownsAddress(dev *DiscoveredDevice, ip string) bool {
 }
 
 // routes reports whether dev speaks for its networks' masks: it is the seed
-// host's default gateway, it reports a routing table, or discovery saw it
-// advertise itself as a router.
+// host's default gateway, discovery saw it advertise itself as a router, or
+// it routes to a network it is not on. Hosts report a routing table too, with
+// their connected networks and often a default route, so neither makes one a
+// router.
 func routes(dev *DiscoveredDevice, gateway string) bool {
 	if dev.IsRouter || ownsAddress(dev, gateway) {
 		return true
 	}
-	return dev.SNMPData != nil && len(dev.SNMPData.Routing) > 0
+	return dev.SNMPData != nil && slices.ContainsFunc(dev.SNMPData.Routing, func(r SNMPRoute) bool {
+		return r.Type == snmp.RouteTypeRemote && r.Prefix > 0
+	})
 }
 
 // maskReference is the prefix length an address's network uses, and where

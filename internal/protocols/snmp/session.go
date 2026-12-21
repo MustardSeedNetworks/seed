@@ -105,3 +105,30 @@ func NewSession(transport *config.SNMPConfig) *Session {
 	}
 	return s
 }
+
+// Pinned returns a copy of the session holding only the credential ref names,
+// so an exchange with a device that already answered sends nothing else. It
+// reports false when ref names no credential the session still holds.
+func (s *Session) Pinned(ref CredentialRef) (*Session, bool) {
+	if ref.ID == "" {
+		return nil, false
+	}
+	pinned := &Session{SNMPConfig: s.SNMPConfig}
+	switch ref.Version {
+	case VersionV3:
+		for _, c := range s.V3Credentials {
+			if c.ID == ref.ID {
+				pinned.V3Credentials = []V3Credential{c}
+				return pinned, true
+			}
+		}
+	case VersionV2c:
+		for _, c := range s.Communities {
+			if c.ID == ref.ID {
+				pinned.Communities = []Community{c}
+				return pinned, true
+			}
+		}
+	}
+	return nil, false
+}
