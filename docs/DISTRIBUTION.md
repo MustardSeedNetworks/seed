@@ -22,7 +22,8 @@ Releases are public on GitHub. Every tag produces, for each target:
 | --- | --- |
 | Linux amd64 / arm64 | `.deb`, `.rpm`, `.tar.gz` |
 | macOS arm64 (Apple silicon only) | `.pkg`, `.tar.gz` |
-| Windows amd64 / arm64 | `.zip` |
+| Windows amd64 | `.msi`, `.zip` |
+| Windows arm64 | `.zip` |
 
 Alongside each artifact:
 
@@ -57,8 +58,8 @@ Versions come from git tags, and tags come from
 conventional commits. Nothing is tagged by hand.
 
 **There is no local packaging target.** `make build` produces a host binary;
-`.deb`, `.rpm`, `.tar.gz` and `.zip` are produced only by the release
-workflow. A locally built package would not carry the release ldflags, the
+`.deb`, `.rpm`, `.pkg`, `.msi`, `.tar.gz` and `.zip` are produced only by the
+release workflow. A locally built package would not carry the release ldflags, the
 signature or the SBOM, which is why the targets that used to exist were
 removed rather than kept as a convenience.
 
@@ -108,6 +109,15 @@ The `.tar.gz` carries the same binary with `install.sh`, `upgrade.sh` and
 ```bash
 mkdir seed && tar -xzf seed-<version>-darwin-arm64.tar.gz -C seed
 cd seed && sudo ./install.sh
+```
+
+On Windows (amd64), run the `.msi` as an administrator. It installs the Seed
+service and registers the `Seed Update` task (§5). The `.zip` carries the
+binary, `configs/` and `ui/` and no installer script, and it is the only
+Windows arm64 artifact.
+
+```powershell
+msiexec /i seed-<version>-windows-amd64.msi
 ```
 
 Verify what you installed before trusting it:
