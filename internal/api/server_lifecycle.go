@@ -68,14 +68,12 @@ func (s *Server) Handler() http.Handler {
 // Start brings the server fully online: it starts the link monitor(s),
 // discovery service, VLAN traffic monitor, and background engines, kicks off
 // an initial discovery scan when network discovery is enabled, then blocks
-// serving HTTPS via startHTTPS until the listener stops or errors. A failure
-// to start any individual subsystem is logged and does not abort startup;
-// only the final HTTPS listen error is returned.
+// serving HTTPS via startHTTPS until the listener is drained or fails. A failure
+// to start any individual subsystem is logged and does not abort startup.
+// It returns nil once Shutdown has drained the listener, and the listener's
+// error if it fails to bind or stops serving on its own.
 func (s *Server) Start() error {
-	addr := fmt.Sprintf(":%d", s.config.Server.Port)
-
-	s.httpServer = &http.Server{
-		Addr:         addr,
+	srv := &http.Server{
 		Handler:      s.Handler(),
 		ReadTimeout:  serverReadTimeoutSec * time.Second,
 		WriteTimeout: serverWriteTimeoutMin * time.Minute, // Increased for large file downloads/exports (fixes #529)
@@ -128,7 +126,7 @@ func (s *Server) Start() error {
 
 	s.startBackgroundEngines()
 
-	return s.startHTTPS()
+	return s.startHTTPS(srv)
 }
 
 // startDiscoveryService starts the unified discovery service, whose passive
@@ -209,9 +207,10 @@ func SelfSignedCertOptions() httpserver.CertOptions {
 
 // startHTTPS binds roots' HTTPS listener (port fallback per #69, TLS 1.3,
 // the self-signed default and the same-port plaintext 308 redirect) and serves
-// on it. It is the only listener: a plaintext request on the TLS port gets a
-// redirect to https and nothing else.
-func (s *Server) startHTTPS() error {
+// srv on it until Shutdown drains it or the listener fails. It is the only
+// listener: a plaintext request on the TLS port gets a redirect to https and
+// nothing else.
+func (s *Server) startHTTPS(srv *http.Server) error {
 	certFile := s.config.Server.CertFile
 	keyFile := s.config.Server.KeyFile
 	if (certFile == "") != (keyFile == "") {
@@ -235,15 +234,17 @@ func (s *Server) startHTTPS() error {
 		return fmt.Errorf("https server: listener address %s is not TCP", ln.Addr())
 	}
 	actualPort := tcpAddr.Port
-	s.httpServer.Addr = ln.Addr().String()
+	srv.Addr = ln.Addr().String()
 	s.initPasskeys(actualPort)
 	if s.boundPort != nil {
 		s.boundPort(actualPort)
 	}
 
 	logging.GetLogger().
-		Info("Starting HTTPS server", "addr", s.httpServer.Addr, "tls_version", "1.3")
-	if err := s.httpServer.Serve(ln); err != nil {
+		Info("Starting HTTPS server", "addr", srv.Addr, "tls_version", "1.3")
+	serving := httpserver.Start(srv, ln)
+	s.serving.Store(serving)
+	if err := <-serving.Err(); err != nil {
 		return fmt.Errorf("https server: %w", err)
 	}
 	return nil

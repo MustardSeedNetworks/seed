@@ -520,6 +520,36 @@ body:
   {
     "auth": false,
     "csrf": false,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/recovery/passkey/begin",
+    "rateLimited": false
+  },
+  {
+    "auth": false,
+    "csrf": false,
+    "maxBodyBytes": 16384,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/recovery/passkey/finish",
+    "rateLimited": false
+  },
+  {
+    "auth": false,
+    "csrf": false,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/recovery/passkey/complete",
+    "rateLimited": false
+  },
+  {
+    "auth": false,
+    "csrf": false,
     "maxBodyBytes": 262144,
     "methods": [
       "GET"

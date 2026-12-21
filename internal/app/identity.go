@@ -110,6 +110,10 @@ func (a dbUsersAdapter) UpdatePassword(ctx context.Context, username, hash strin
 	return a.db().UpdateUserPassword(ctx, username, hash)
 }
 
+func (a dbUsersAdapter) RecoverPassword(ctx context.Context, username, hash string) error {
+	return a.db().RecoverUserPassword(ctx, username, hash)
+}
+
 func (a dbUsersAdapter) UpdateRole(ctx context.Context, username, role string) error {
 	return a.db().UpdateUserRole(ctx, username, role)
 }

@@ -237,6 +237,7 @@ func (s *Server) storeAdmin(ctx context.Context, username, hash string) error {
 			return fmt.Errorf("reset existing admin: %w", resetErr)
 		}
 		s.passkeyCeremonies.Clear()
+		s.passkeyGrants.Clear()
 		return nil
 	default:
 		return fmt.Errorf("create admin: %w", err)

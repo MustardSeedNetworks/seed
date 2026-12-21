@@ -77,6 +77,88 @@ func TestParse_RFC3164Frame(t *testing.T) {
 	}
 }
 
+// TestParse_HeaderFields pins the hostname/tag/message split for both
+// framings. The timestamp carries colons of its own, so a parser that
+// splits at the first colon gets every timestamped frame wrong (#3560).
+func TestParse_HeaderFields(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, frame, host, tag, msg string
+	}{
+		{
+			name:  "rfc3164 logger frame from the issue",
+			frame: "<154>Oct 16 23:55:41 dev-srv-ubuntu netadmin: core-sw-01 %LINK-3-UPDOWN: Interface Gi1/0/1, changed state to down",
+			host:  "dev-srv-ubuntu",
+			tag:   "netadmin",
+			msg:   "core-sw-01 %LINK-3-UPDOWN: Interface Gi1/0/1, changed state to down",
+		},
+		{
+			name:  "rfc3164 tag with pid",
+			frame: "<30>Oct 11 22:14:15 router-1 sshd[1234]: Accepted publickey for admin",
+			host:  "router-1",
+			tag:   "sshd",
+			msg:   "Accepted publickey for admin",
+		},
+		{
+			name:  "rfc3164 space-padded day",
+			frame: "<30>Oct  1 02:04:05 ap-7 hostapd: wlan0: STA associated",
+			host:  "ap-7",
+			tag:   "hostapd",
+			msg:   "wlan0: STA associated",
+		},
+		{
+			name:  "rfc3164 content without a tag",
+			frame: "<30>Oct 11 22:14:15 router-1 link flap on port 3",
+			host:  "router-1",
+			msg:   "link flap on port 3",
+		},
+		{
+			name:  "bsd framing with an RFC 3339 timestamp",
+			frame: "<13>2026-10-16T23:55:41.123+00:00 fw-1 kernel: dropped 10.0.0.1:443",
+			host:  "fw-1",
+			tag:   "kernel",
+			msg:   "dropped 10.0.0.1:443",
+		},
+		{
+			name:  "no timestamp keeps the whole frame as message",
+			frame: "<30>sshd[7]: session opened",
+			tag:   "sshd",
+			msg:   "session opened",
+		},
+		{
+			name:  "rfc5424 with structured data",
+			frame: `<165>1 2026-10-16T23:55:41.003Z mymachine.example.com evntslog - ID47 [exampleSDID@32473 iut="3" eventSource="Application"] An application event: started`,
+			host:  "mymachine.example.com",
+			tag:   "evntslog",
+			msg:   "An application event: started",
+		},
+		{
+			name:  "rfc5424 nil fields and escaped bracket in sd",
+			frame: `<34>1 2026-10-16T23:55:41Z - - - - [a@1 k="x\]y"][b@1 z="1"] body: here`,
+			msg:   "body: here",
+		},
+		{
+			name:  "rfc5424 without structured data or message",
+			frame: "<34>1 2026-10-16T23:55:41Z host-2 app 99 MSG -",
+			host:  "host-2",
+			tag:   "app",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := syslog.Parse([]byte(tc.frame))
+			if p.Hostname != tc.host || p.Tag != tc.tag || p.Message != tc.msg {
+				t.Errorf("Parse() host/tag/msg = %q/%q/%q, want %q/%q/%q",
+					p.Hostname, p.Tag, p.Message, tc.host, tc.tag, tc.msg)
+			}
+			if p.Raw != tc.frame {
+				t.Errorf("Raw = %q, want the frame verbatim", p.Raw)
+			}
+		})
+	}
+}
+
 func TestParse_NoPriDefaultsToInformational(t *testing.T) {
 	t.Parallel()
 	p := syslog.Parse([]byte("plain message without pri"))

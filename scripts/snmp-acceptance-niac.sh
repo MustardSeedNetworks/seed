@@ -50,13 +50,16 @@
 # Then the probe-fault leg (scripts/snmp-acceptance-niac-probe.sh) checks
 # seed's DHCP, DNS, HTTP and gateway tests against NIAC's probe-type faults.
 #
-# Last, the address-conflict legs run two scenarios this script writes: one
+# Last, the addressing legs run three scenarios this script writes: one
 # host also answers ARP for another's address (NIAC's duplicate_ip) for 30
-# seconds, and a DHCP server missing from seed's known list offers for 30
-# seconds between two dhcp_no_offer phases. TestNIACDuplicateIP drives seed's
-# discovery sweep and problem detector, and TestNIACRogueDHCP its rogue DHCP
-# detector, as root in the poller's namespace because they capture: each fault
-# must open one wired-duplicate-ip or wired-rogue-dhcp-server anomaly and one
+# seconds, a DHCP server missing from seed's known list offers for 30
+# seconds between two dhcp_no_offer phases, and one of the resource-pressure
+# servers serves a mask a byte wider than its two peers' (bad_mask) for 90
+# seconds. TestNIACDuplicateIP drives seed's discovery sweep and problem
+# detector, TestNIACRogueDHCP its rogue DHCP detector, and TestNIACBadMask the
+# sweep, discovery's SNMP collector and the problem detector, as root in the
+# poller's namespace because they capture: each fault must open one
+# wired-duplicate-ip, wired-rogue-dhcp-server or wired-bad-mask anomaly and one
 # alert for it through the anomaly alert bridge, and resolve both once the
 # fault ends.
 set -eu
@@ -432,16 +435,16 @@ with open(f"{run_dir}/{pack}.yaml", "w", encoding="utf-8") as config:
     config.write(generated["content"].rstrip("\n") + "\n")
     config.write(yaml.safe_dump(timeline, sort_keys=False))
 
-# The pack's own findings on the devices seed polls: interface faults it
-# authors so a cold-start demo has something to find. The test decides which
-# of them the anomaly rules see.
+# The pack's own findings on the interfaces of devices seed polls, so a
+# cold-start demo has something to find. They come from the manifest, not the
+# scenario's interface faults: a half-duplex port is authored as the port's
+# duplex, and only the manifest lists it as a finding (niac-go#3595). The test
+# decides which of them the anomaly rules see.
 findings = [
-    {"device": device["name"], "interface": interface["name"], "type": authored["type"],
+    {"device": authored["device"], "interface": authored["interface"], "type": authored["type"],
      "value": authored.get("value", 0)}
-    for device in scenario.get("devices") or []
-    if device["name"] in agent_names
-    for interface in device.get("interfaces") or []
-    for authored in interface.get("faults") or []
+    for authored in generated["manifest"].get("interfaces", {}).get("faults") or []
+    if authored["device"] in agent_names and authored.get("interface")
 ]
 json.dump({
     "pack": pack, "agents": agents, "links": agent_links, "fault": fault, "stp": stp_change, "findings": findings,
@@ -621,14 +624,16 @@ stop_pack
 
 . "$repo_dir/scripts/snmp-acceptance-niac-probe.sh"
 
-printf '\n== address conflicts\n'
-# Two scenarios, each with its own NIAC run. In the first, CONFLICT-CLAIMER
+printf '\n== addressing\n'
+# Three scenarios, each with its own NIAC run. In the first, CONFLICT-CLAIMER
 # also answers ARP for CONFLICT-OWNER's address from 20 to 50 seconds
 # (duplicate_ip). In the second, CONFLICT-ROGUE, which seed is not told about, is held silent by
 # dhcp_no_offer until 20 seconds, offers until 50, and is silenced again, while
 # CONFLICT-DHCP, the authorized server, offers throughout. The rogue detector
 # counts a server gone after 15 quiet seconds here; its default is a day. A
-# /26 keeps each sweep to a few seconds.
+# /26 keeps each sweep to a few seconds. In the third, NIAC's resource-pressure
+# servers, the first one's mask is widened by a byte from 60 to 150 seconds
+# (bad_mask).
 python3 - "$run_dir" <<'EOF'
 import ipaddress
 import json
@@ -714,6 +719,40 @@ write("rogue-dhcp", scenario(network, [authorized, rogue], [{
     "phases": [{"name": "stopped", "duration_ms": 86400000, "faults": [silent]}],
 }]), {"authorized": authorized_ip, "rogue": rogue_ip, "quietSeconds": quiet_seconds},
     (f"{poller(network, [authorized, rogue])}/{network.prefixlen}", vlan, fault_at, fault_at + fault_seconds))
+
+# The bad-mask leg reuses NIAC's resource-pressure servers, its own timeline
+# replaced by one phase that widens the first server's mask by a byte, so the
+# poller stays on its link. A sweep of the /24 takes far longer than one of a
+# /26, so the phase starts later and lasts longer.
+resource = yaml.safe_load(open(f"{run_dir}/resource-pressure.scenario.yaml", encoding="utf-8"))
+resource.pop("behavior_timelines", None)
+(subnet,) = [n["subnet"] for n in resource["networks"] if n["name"] == resource["attachments"][0]["connect"]]
+network = ipaddress.ip_network(subnet)
+servers = [
+    (d, d["interfaces"][0]) for d in resource["devices"]
+    if (d.get("snmp_agent") or {}).get("enabled") and d.get("interfaces") and d["interfaces"][0].get("address")
+]
+faulted, faulted_if = servers[0]
+masked = ipaddress.ip_interface(faulted_if["address"])
+mask_at, mask_seconds = 60, 90
+resource["behavior_timelines"] = [{
+    "name": "seed-bad-mask",
+    "start_offset_ms": mask_at * 1000,
+    "repeat_count": 1,
+    "phases": [{
+        "name": "bad-mask", "duration_ms": mask_seconds * 1000, "reset": True,
+        "faults": [{"device": faulted["name"], "interface": faulted_if["name"], "type": "bad_mask",
+                    "prefix_bits": masked.network.prefixlen - 8}],
+    }],
+}]
+write("bad-mask", resource, {
+    "agents": [{
+        "name": d["name"], "address": str(ipaddress.ip_interface(i["address"]).ip),
+        "community": d["snmp_agent"].get("community", ""),
+    } for d, i in servers],
+    "device": faulted["name"], "address": str(masked.ip),
+    "prefixBits": masked.network.prefixlen - 8, "networkBits": masked.network.prefixlen,
+}, (f"{poller(network, resource['devices'])}/{network.prefixlen}", vlan, mask_at, mask_at + mask_seconds))
 EOF
 
 # run_conflict_leg NAME TEST TARGETS_VAR AT_VAR CLEAR_AT_VAR starts one
@@ -746,7 +785,7 @@ EOF
     result=FAIL
     failed="$failed $1"
   fi
-  grep -E 'swept|answered by|alerts:|offered|made no offer|would assert|could not run|done|findings' \
+  grep -E 'swept|answered by|reads|bad mask|alerts:|anomalies:|offered|made no offer|would assert|could not run|done|findings' \
     "$run_dir/$1.acceptance.log" | sed 's/^ *//' || true
   printf '%s: %s in %ss\n' "$1" "$result" "$(($(date +%s) - conflict_started))"
   stop_pack
@@ -756,9 +795,11 @@ run_conflict_leg duplicate-ip TestNIACDuplicateIP \
   SEED_NIAC_DUPLICATE_TARGETS SEED_NIAC_DUPLICATE_AT SEED_NIAC_DUPLICATE_CLEAR_AT
 run_conflict_leg rogue-dhcp TestNIACRogueDHCP \
   SEED_NIAC_ROGUE_TARGETS SEED_NIAC_ROGUE_AT SEED_NIAC_ROGUE_CLEAR_AT
+run_conflict_leg bad-mask TestNIACBadMask \
+  SEED_NIAC_MASK_TARGETS SEED_NIAC_MASK_AT SEED_NIAC_MASK_CLEAR_AT
 
 if [ -n "$failed" ]; then
   printf '\nfindings on:%s\n' "$failed" >&2
   exit 1
 fi
-printf '\nzero findings on %s pack(s), the resource-pressure faults, the probe faults and the address conflicts\n' "$#"
+printf '\nzero findings on %s pack(s), the resource-pressure faults, the probe faults, the address conflicts and the bad mask\n' "$#"

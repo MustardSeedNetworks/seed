@@ -39,7 +39,9 @@ func RunDataRetention(
 		AnomalyRollupDailyDays: rollupDailyDays,
 		MicroburstDays:         retentionDays,
 		VoIPDays:               retentionDays,
-		SNMPObservationDays:    retentionDays,
-		ListenerEventDays:      retentionDays,
+		// Raw SNMP observations keep their own fixed 2-day window
+		// (D-SEED-160): they are snapshots nothing reads as history.
+		SNMPObservationDays: database.DefaultRetentionPolicy().SNMPObservationDays,
+		ListenerEventDays:   retentionDays,
 	})
 }

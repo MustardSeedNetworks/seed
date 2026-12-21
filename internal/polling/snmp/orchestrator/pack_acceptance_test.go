@@ -330,9 +330,9 @@ type resourceTargets struct {
 // phaseDetections are the anomalies the leg's fault phase must raise on the
 // faulted server: memory_percent and disk_percent on its RAM and disk rows,
 // cpu_percent on the device, and fcs_errors and high_utilization on its
-// interface. bad_mask is checked by the route.withdrawn alert: its anomaly,
-// wired-bad-mask, is raised by discovery's problem detector, which this
-// polling leg does not run.
+// interface. Here bad_mask is checked by the route.withdrawn alert; its
+// anomaly, wired-bad-mask, comes from discovery's problem detector, which
+// TestNIACBadMask drives.
 func (t resourceTargets) phaseDetections() []expectedDetection {
 	storage := func(index uint32) string { return fmt.Sprintf("%s/storage/%d", t.Device, index) }
 	port := t.Device + "/" + t.Interface
@@ -663,6 +663,19 @@ func (f packFinding) detection() (expectedDetection, bool) {
 		return expectedDetection{}, false
 	}
 	return expectedDetection{Def: def, Subject: f.Device + "/" + f.Interface, Fault: "authors " + f.Type + " on"}, true
+}
+
+// firstPollDetections is what the pack's own findings make the baseline poll
+// detect: a half-duplex port is the port's configuration, read from its first
+// poll, while every counter finding needs two polls to rate.
+func firstPollDetections(authored []packFinding) []expectedDetection {
+	var want []expectedDetection
+	for _, f := range authored {
+		if d, ok := f.detection(); ok && f.Type == "half_duplex" {
+			want = append(want, d)
+		}
+	}
+	return want
 }
 
 // packDetections is what the pack's polls must detect: the topology change

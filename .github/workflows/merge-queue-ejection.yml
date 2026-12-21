@@ -16,7 +16,7 @@ jobs:
     permissions:
       issues: write
       pull-requests: write
-    uses: MustardSeedNetworks/.github/.github/workflows/merge-queue-ejection.yml@68586147295bbdb3a4b3358d2dda77df0e74f319 # v1.21.0
+    uses: MustardSeedNetworks/.github/.github/workflows/merge-queue-ejection.yml@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
     secrets:
       APP_CLIENT_ID: ${{ secrets.APP_CLIENT_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

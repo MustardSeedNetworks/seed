@@ -25,7 +25,7 @@ import { HostStepCommand } from '../ui/HostStepCommand';
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
 
 // Minimum password length (matches setup-wizard, mirrored in schema)
-const MIN_PASSWORD_LENGTH = 12;
+export const MIN_PASSWORD_LENGTH = 12;
 
 export interface RecoveryFormProps {
   /** Callback when recovery is complete */

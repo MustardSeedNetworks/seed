@@ -195,7 +195,13 @@
     "checkFailed": "Seed no pudo comprobar la contraseña con su política."
   },
   "recovery": {
-    "failed": "No se pudo completar la recuperación de la contraseña."
+    "failed": "No se pudo completar la recuperación de la contraseña.",
+    "passkeyUnavailable": "La recuperación con llave de acceso no está disponible aquí.",
+    "passkeyUnavailableHint": "Pida a un administrador que restablezca la contraseña o use el archivo de recuperación en el equipo.",
+    "passkeyNoAccount": "Esa llave de acceso no pertenece a ninguna cuenta aquí.",
+    "passkeyNoAccountHint": "Pruebe otra llave de acceso, pida a un administrador que restablezca la contraseña o use el archivo de recuperación en el equipo.",
+    "grantExpired": "La prueba con la llave de acceso caducó antes de guardar la contraseña.",
+    "grantExpiredHint": "Empiece de nuevo e inicie sesión con la llave de acceso."
   },
   "subnet": {
     "alreadyExists": "La subred ya existe",

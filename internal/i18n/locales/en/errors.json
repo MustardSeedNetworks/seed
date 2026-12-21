@@ -195,7 +195,13 @@
     "checkFailed": "Seed could not check the password against its policy."
   },
   "recovery": {
-    "failed": "The password recovery could not be completed."
+    "failed": "The password recovery could not be completed.",
+    "passkeyUnavailable": "Passkey recovery is not available here.",
+    "passkeyUnavailableHint": "Ask an administrator to reset the password, or use the recovery file on the host.",
+    "passkeyNoAccount": "That passkey belongs to no account here.",
+    "passkeyNoAccountHint": "Try another passkey, ask an administrator to reset the password, or use the recovery file on the host.",
+    "grantExpired": "The passkey proof expired before the password was saved.",
+    "grantExpiredHint": "Start again and sign in with the passkey."
   },
   "subnet": {
     "alreadyExists": "Subnet already exists",

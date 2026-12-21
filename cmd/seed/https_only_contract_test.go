@@ -60,7 +60,9 @@ func TestPlatformServicesUseHTTPSOnlyEntrypoint(t *testing.T) {
 // asserts that behaviour on a real socket.
 func TestServerLifecycleBindsOneRedirectingTLSListener(t *testing.T) {
 	contents := readRepositoryFile(t, "internal", "api", "server_lifecycle.go")
-	for _, required := range []string{"httpserver.Listen(", ".Serve(ln)"} {
+	// httpserver.Start serves the listener Listen returned with Serve, never
+	// ServeTLS (roots F-45).
+	for _, required := range []string{"httpserver.Listen(", "httpserver.Start(srv, ln)"} {
 		if !strings.Contains(contents, required) {
 			t.Fatalf("server lifecycle does not contain %q", required)
 		}

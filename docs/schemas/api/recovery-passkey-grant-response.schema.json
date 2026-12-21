@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/recovery-passkey-grant-response.schema.json",
+  "$ref": "#/$defs/PasskeyGrant",
+  "$defs": {
+    "PasskeyGrant": {
+      "properties": {
+        "grant": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "grant",
+        "expiresAt"
+      ]
+    }
+  },
+  "title": "PasskeyGrant",
+  "description": "PasskeyGrant — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}

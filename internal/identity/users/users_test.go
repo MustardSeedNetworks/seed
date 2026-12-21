@@ -39,10 +39,11 @@ func (f *fakeRepo) Get(_ context.Context, _ string) (*users.User, error) {
 	return f.user, f.err
 }
 
-func (f *fakeRepo) UpdatePassword(_ context.Context, _, _ string) error { return f.err }
-func (f *fakeRepo) UpdateRole(_ context.Context, _, _ string) error     { return f.err }
-func (f *fakeRepo) SetActive(_ context.Context, _ string, _ bool) error { return f.err }
-func (f *fakeRepo) Delete(_ context.Context, _ string) error            { return f.err }
+func (f *fakeRepo) UpdatePassword(_ context.Context, _, _ string) error  { return f.err }
+func (f *fakeRepo) RecoverPassword(_ context.Context, _, _ string) error { return f.err }
+func (f *fakeRepo) UpdateRole(_ context.Context, _, _ string) error      { return f.err }
+func (f *fakeRepo) SetActive(_ context.Context, _ string, _ bool) error  { return f.err }
+func (f *fakeRepo) Delete(_ context.Context, _ string) error             { return f.err }
 
 func (f *fakeRepo) GetDashboard(_ context.Context, _ string) ([]string, bool, error) {
 	return f.stored, f.stored != nil, f.err
@@ -72,6 +73,9 @@ func TestService_UnavailableReturnsErrUnavailable(t *testing.T) {
 	}
 	if err := svc.UpdatePassword(ctx, "x", "h"); !errors.Is(err, users.ErrUnavailable) {
 		t.Errorf("UpdatePassword: got %v, want ErrUnavailable", err)
+	}
+	if err := svc.RecoverPassword(ctx, "x", "h"); !errors.Is(err, users.ErrUnavailable) {
+		t.Errorf("RecoverPassword: got %v, want ErrUnavailable", err)
 	}
 	if err := svc.UpdateRole(ctx, "x", roles.Viewer); !errors.Is(err, users.ErrUnavailable) {
 		t.Errorf("UpdateRole: got %v, want ErrUnavailable", err)
@@ -138,6 +142,7 @@ func TestService_HappyPaths(t *testing.T) {
 		call func(*users.Service) error
 	}{
 		{"UpdatePassword", func(s *users.Service) error { return s.UpdatePassword(ctx, "admin", "newhash") }},
+		{"RecoverPassword", func(s *users.Service) error { return s.RecoverPassword(ctx, "admin", "newhash") }},
 		{"UpdateRole", func(s *users.Service) error { return s.UpdateRole(ctx, "admin", roles.Viewer) }},
 		{"Deactivate", func(s *users.Service) error { return s.SetActive(ctx, "admin", false) }},
 		{"Reactivate", func(s *users.Service) error { return s.SetActive(ctx, "admin", true) }},

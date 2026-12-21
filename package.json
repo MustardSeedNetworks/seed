@@ -5,7 +5,7 @@
   "description": "Seed - Network Diagnostics - Mustard Seed Networks",
   "type": "module",
   "engines": {
-    "node": "26.14.0",
+    "node": "26.15.0",
     "npm": "12.2.3"
   },
   "scripts": {
@@ -41,7 +41,7 @@
   },
   "overrides": {
     "fast-uri": "4.2.4",
-    "js-yaml": "5.5.0"
+    "js-yaml": "5.6.0"
   },
   "packageManager": "npm@12.2.3"
 }

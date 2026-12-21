@@ -369,6 +369,8 @@ func (s *Server) applyPasswordUpdate(
 		writeErr(w, r, internalErrMsg(r, updErr, "The new password could not be saved to the user store."))
 		return false
 	}
+	// A recovery grant earned before this change must not overwrite it.
+	s.passkeyGrants.Clear()
 	return true
 }
 

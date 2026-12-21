@@ -1,6 +1,7 @@
 package orchestrator_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	dhcpanomaly "github.com/MustardSeedNetworks/seed/internal/dhcp/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
+	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
 )
 
 // The rogue leg's servers as the harness writes them.
@@ -23,6 +25,41 @@ const (
 // duplicateFixture is the duplicate-IP leg's targets as the harness writes them.
 func duplicateFixture() duplicateTargets {
 	return duplicateTargets{Address: "10.254.210.10", OwnerMAC: "02:00:00:00:C1:10", ClaimerMAC: "02:00:00:00:C1:20"}
+}
+
+// maskFixture is the bad-mask leg's targets as the harness writes them for
+// NIAC's resource-pressure servers.
+func maskFixture() maskTargets {
+	return maskTargets{
+		Agents: []packAgent{
+			{Name: "DEMO-APP01", Address: "10.254.200.11"},
+			{Name: "DEMO-APP02", Address: "10.254.200.12"},
+			{Name: "DEMO-APP03", Address: "10.254.200.13"},
+		},
+		Device: "DEMO-APP01", Address: "10.254.200.11", PrefixBits: 16, NetworkBits: 24,
+	}
+}
+
+// maskDevices is what discovery reads from the fixture's servers: each serves
+// its address in IP-MIB and its connected route, the faulted one with prefix
+// bits instead of the network's.
+func maskDevices(fixture maskTargets, bits int) []*discovery.DiscoveredDevice {
+	devices := make([]*discovery.DiscoveredDevice, 0, len(fixture.Agents))
+	for i, agent := range fixture.Agents {
+		prefix := fixture.NetworkBits
+		if agent.Address == fixture.Address {
+			prefix = bits
+		}
+		devices = append(devices, &discovery.DiscoveredDevice{
+			IP: agent.Address, MAC: fmt.Sprintf("02:00:00:00:AB:%02X", i+1),
+			SNMPData: &discovery.SNMPFullData{
+				System:      &snmp.SystemInfo{SysName: agent.Name},
+				IPAddresses: []discovery.SNMPIPAddress{{Address: agent.Address, Prefix: prefix, IfIndex: 1}},
+				Routing:     []discovery.SNMPRoute{{Destination: "10.254.200.0", Prefix: prefix, IfIndex: 1}},
+			},
+		})
+	}
+	return devices
 }
 
 func storedAlert(rule, source string, resolved bool, metadata string) *alerts.Alert {
@@ -111,6 +148,25 @@ func TestDuplicateEvidenceFindings(t *testing.T) {
 	}
 }
 
+func TestMaskEvidenceFindings(t *testing.T) {
+	t.Parallel()
+	fixture := maskFixture()
+	served := `{"target":"10.254.200.11","value":"16","threshold":"24"}`
+	other := `{"target":"10.254.200.11","value":"16","threshold":"16"}`
+	if got := maskEvidenceFindings("bad mask", []*alerts.Alert{
+		storedAlert(discoveryanomaly.DefBadMask, fixture.Address, false, served),
+	}, fixture); got != nil {
+		t.Fatalf("both prefixes carried: findings %q", got)
+	}
+	got := maskEvidenceFindings("bad mask", []*alerts.Alert{
+		storedAlert(discoveryanomaly.DefBadMask, fixture.Address, false, other),
+	}, fixture)
+	want := []string{"bad mask evidence: 10.254.200.11 is /16 against /16, want /16 against /24"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("findings = %q, want %q", got, want)
+	}
+}
+
 func TestRogueEvidenceFindings(t *testing.T) {
 	t.Parallel()
 	rogue := `{"target":"sap1.200","servers":"10.254.211.3","total":"1"}`
@@ -190,7 +246,7 @@ func TestAnomalyFindings(t *testing.T) {
 // carrying the fault's evidence, then both resolved.
 func TestConflictEventsRaiseOneBridgedAlert(t *testing.T) {
 	t.Parallel()
-	fixture := duplicateFixture()
+	fixture, masks := duplicateFixture(), maskFixture()
 	const iface = "sap1.200"
 	seen := time.Now().UTC()
 	conflict := &discovery.NetworkProblem{
@@ -232,6 +288,36 @@ func TestConflictEventsRaiseOneBridgedAlert(t *testing.T) {
 			},
 			evidence: func(stored []*alerts.Alert) []string {
 				return duplicateEvidenceFindings("open", stored, fixture)
+			},
+		},
+		{
+			name: "bad mask",
+			defs: discoveryanomaly.Defs(),
+			open: expectedAnomaly{
+				DefKey:  discoveryanomaly.DefBadMask,
+				Subject: anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: masks.Address},
+			},
+			alert: expectedCondition{Rule: discoveryanomaly.DefBadMask, Source: masks.Address},
+			start: func(t *testing.T, coord *anomaly.Coordinator) func() {
+				t.Helper()
+				p, err := discoveryanomaly.New(coord, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				problems := discovery.NewProblemDetector()
+				problems.AddListener(p)
+				scan := func(bits int) {
+					if _, scanErr := problems.Scan(t.Context(), maskDevices(masks, bits)); scanErr != nil {
+						t.Fatal(scanErr)
+					}
+				}
+				scan(masks.NetworkBits)
+				scan(masks.PrefixBits)
+				scan(masks.PrefixBits)
+				return func() { scan(masks.NetworkBits) }
+			},
+			evidence: func(stored []*alerts.Alert) []string {
+				return maskEvidenceFindings("open", stored, masks)
 			},
 		},
 		{
