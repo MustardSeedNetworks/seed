@@ -187,7 +187,7 @@ func deviceFamilies(targets []*polling.Target) []promtext.Family {
 			continue
 		}
 		labels := []string{"target_id", t.ID, "name", t.Name}
-		up.Samples = append(up.Samples, sample(boolValue(t.LastStatus == "ok"), labels...))
+		up.Samples = append(up.Samples, sample(boolValue(polling.Answered(t.LastStatus)), labels...))
 		if !t.LastSuccessAt.IsZero() {
 			lastOK.Samples = append(lastOK.Samples, sample(unixSeconds(t.LastSuccessAt), labels...))
 		}

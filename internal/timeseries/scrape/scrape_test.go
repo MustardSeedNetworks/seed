@@ -49,15 +49,17 @@ func TestBuild(t *testing.T) {
 			notWant: []string{`probe_id="p3"`, `seed_probe_latency_seconds{probe_id="p2"`},
 		},
 		{
-			name: "polling targets: ok is up, error is down, never polled is absent",
+			name: "polling targets: ok and partial are up, error is down, never polled is absent",
 			in: scrape.Input{Targets: []*polling.Target{
 				{ID: "t1", Name: "core-sw1", Enabled: true, LastStatus: "ok", LastPolledAt: at, LastSuccessAt: at},
 				{ID: "t2", Name: "edge-rtr", Enabled: true, LastStatus: "error"},
 				{ID: "t3", Name: "new", Enabled: true},
 				{ID: "t4", Name: "disabled", Enabled: false, LastStatus: "ok"},
+				{ID: "t5", Name: "udm", Enabled: true, LastStatus: polling.StatusPartial},
 			}},
 			want: []string{
 				`seed_device_up{target_id="t1",name="core-sw1"} 1`,
+				`seed_device_up{target_id="t5",name="udm"} 1`,
 				`seed_device_up{target_id="t2",name="edge-rtr"} 0`,
 				`seed_device_last_success_timestamp_seconds{target_id="t1",name="core-sw1"} 1.765e+09`,
 				`seed_device_last_poll_timestamp_seconds{target_id="t1",name="core-sw1"} 1.765e+09`,
