@@ -109,7 +109,11 @@ test.describe('In-place update', () => {
     const dialog = page.getByTestId('confirm-dialog');
     await expect(dialog).toContainText('Everything saved since then is discarded');
     expect(rollbacks).toBe(0);
+    const rollbackRequest = page.waitForRequest('**/api/v1/update/rollback');
     await dialog.getByRole('button', { name: 'Roll back' }).click();
+    // The button disables while the request is in flight, so wait for the
+    // request itself rather than reading the count after the disable.
+    await rollbackRequest;
     await expect(page.getByTestId('update-rollback-open')).toBeDisabled();
     expect(rollbacks).toBe(1);
   });
