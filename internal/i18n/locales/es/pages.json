@@ -422,7 +422,32 @@
     "mibTruncated": "Se detuvo en {{count}} objetos. Recorra un subárbol más estrecho para ver el resto.",
     "mibNoRows": "El dispositivo no devolvió nada bajo {{oid}}.",
     "tabDevices": "Dispositivos",
-    "tabsLabel": "Vistas de dispositivos"
+    "tabsLabel": "Vistas de dispositivos",
+    "credentials": {
+      "manage": "Credenciales",
+      "title": "Credenciales SNMP",
+      "intro": "Los dispositivos se autentican con estas. Los secretos se guardan cifrados y no se vuelven a mostrar.",
+      "add": "Añadir credencial",
+      "addTitle": "Añadir credencial SNMP",
+      "editTitle": "Editar {{name}}",
+      "empty": "Aún no hay credenciales SNMP. Añada una y elíjala en un dispositivo.",
+      "readOnly": "Solo lectura: se requiere el rol de operador para cambiar credenciales",
+      "secretsAgain": "Los secretos nunca se muestran. Vuelva a introducirlos: al guardar se reemplaza todo lo almacenado para esta credencial.",
+      "community": "Cadena de comunidad",
+      "user": "Usuario",
+      "authProto": "Autenticación",
+      "authSecret": "Frase de autenticación",
+      "privProto": "Privacidad",
+      "privSecret": "Frase de privacidad",
+      "none": "Ninguno",
+      "nameRequired": "La credencial necesita un nombre.",
+      "communityRequired": "Una credencial v2c necesita una cadena de comunidad.",
+      "userRequired": "Una credencial v3 necesita un usuario.",
+      "authSecretRequired": "Introduzca la frase de autenticación del protocolo elegido.",
+      "privNeedsAuth": "La privacidad necesita autenticación y su propia frase.",
+      "confirmDelete": "¿Eliminar la credencial \"{{name}}\"?",
+      "deleteMessage": "Los dispositivos que la usan ya no se pueden sondear, por lo que el servidor la rechaza mientras algún dispositivo la use."
+    }
   },
   "deviceGroups": {
     "addGroup": "Añadir grupo",

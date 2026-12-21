@@ -422,7 +422,32 @@
     "mibTruncated": "Stopped at {{count}} objects. Walk a narrower subtree to see the rest.",
     "mibNoRows": "The device returned nothing under {{oid}}.",
     "tabDevices": "Devices",
-    "tabsLabel": "Device views"
+    "tabsLabel": "Device views",
+    "credentials": {
+      "manage": "Credentials",
+      "title": "SNMP credentials",
+      "intro": "Devices authenticate with these. Secrets are stored encrypted and never shown again.",
+      "add": "Add credential",
+      "addTitle": "Add SNMP credential",
+      "editTitle": "Edit {{name}}",
+      "empty": "No SNMP credentials yet. Add one, then pick it on a device.",
+      "readOnly": "Read-only — operator role required to change credentials",
+      "secretsAgain": "Secrets are never shown. Enter them again: saving replaces everything stored for this credential.",
+      "community": "Community string",
+      "user": "User",
+      "authProto": "Authentication",
+      "authSecret": "Authentication passphrase",
+      "privProto": "Privacy",
+      "privSecret": "Privacy passphrase",
+      "none": "None",
+      "nameRequired": "A credential needs a name.",
+      "communityRequired": "A v2c credential needs a community string.",
+      "userRequired": "A v3 credential needs a user.",
+      "authSecretRequired": "Enter the authentication passphrase for the chosen protocol.",
+      "privNeedsAuth": "Privacy needs authentication and its own passphrase.",
+      "confirmDelete": "Delete credential \"{{name}}\"?",
+      "deleteMessage": "Devices that use it can no longer be polled, so the server refuses while any device still does."
+    }
   },
   "deviceGroups": {
     "addGroup": "Add group",
