@@ -20,6 +20,8 @@
     "code": "Código de configuración",
     "codeStepPosix": "En el equipo de Seed, ejecute esto en una terminal y pegue el código que imprime:",
     "codeStepPowershell": "En el equipo de Seed, ejecute esto en PowerShell como administrador y pegue el código que imprime:",
+    "copy": "Copiar",
+    "copied": "Copiado",
     "codeFromLink": "El enlace de configuración trajo el código, así que no hay nada que pegar.",
     "expires": "Este código caduca a las {{time}}.",
     "username": "Usuario administrador",
@@ -47,6 +49,7 @@
     "totpConfirm": "Verificar y activar",
     "totpDone": "Aplicación de autenticación añadida. Seed le pide un código cada vez que inicia sesión.",
     "passkeyDone": "Llave de acceso añadida. Puede iniciar sesión con ella la próxima vez.",
+    "passkeyRecovers": "Esta llave de acceso también puede restablecer su contraseña si la olvida.",
     "passkeyUnsupported": "Este navegador no puede crear una llave de acceso. Use una aplicación de autenticación o añada una llave más tarde desde otro navegador.",
     "passkeyCancelled": "No se creó ninguna llave de acceso: el aviso del navegador se canceló o caducó. Inténtelo de nuevo cuando quiera.",
     "qrAlt": "Código QR para su aplicación de autenticación"

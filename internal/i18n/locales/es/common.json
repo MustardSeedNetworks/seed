@@ -304,7 +304,24 @@
     "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX",
     "tokenWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que el token de recuperación nunca sale de ese equipo. Copie el token que imprime el comando.",
     "triggerWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que la recuperación empieza allí. Cree el archivo de activación y vuelva a cargar esta página.",
-    "tokenLocation": "Léalo en el equipo de Seed desde"
+    "tokenLocation": "Léalo en el equipo de Seed desde",
+    "passkey": {
+      "title": "Restablezca su contraseña",
+      "intro": "Inicie sesión con una llave de acceso que añadió a esta cuenta y elija una contraseña nueva. El inicio de sesión en dos pasos y las llaves de acceso no cambian.",
+      "start": "Usar llave de acceso",
+      "password": "Nueva contraseña",
+      "submit": "Guardar contraseña",
+      "required": "Introduzca una contraseña nueva.",
+      "done": "Contraseña guardada. Todas las sesiones de esta cuenta han terminado; inicie sesión con la contraseña nueva.",
+      "signIn": "Iniciar sesión",
+      "noPasskey": "Esa llave de acceso no pertenece a ninguna cuenta aquí. Pida a un administrador que restablezca la contraseña o use el archivo de recuperación en el equipo.",
+      "cancelled": "El aviso de la llave de acceso se cerró sin una llave. ¿No tiene llave de acceso para esta cuenta? Pida ayuda a un administrador o use el archivo de recuperación en el equipo.",
+      "unsupported": "Este navegador no puede usar llaves de acceso. Pida a un administrador que restablezca la contraseña o use el archivo de recuperación en el equipo.",
+      "grantExpired": "La prueba con la llave de acceso caducó antes de guardar la contraseña. Vuelva a usar la llave de acceso.",
+      "rateLimited": "Demasiados intentos. Espere {{seconds}} segundos y vuelva a intentarlo.",
+      "rateLimitedNoWait": "Demasiados intentos. Espere un minuto y vuelva a intentarlo.",
+      "useRecoveryFile": "¿No tiene llave de acceso? Use el archivo de recuperación en el equipo"
+    }
   },
   "common": {
     "cancel": "Cancelar",

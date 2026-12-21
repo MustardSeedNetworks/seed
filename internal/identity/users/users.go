@@ -93,6 +93,15 @@ func ValidateDashboard(widgets []string) error {
 	return nil
 }
 
+// PasswordWriter sets a user's password hash; both writes end the user's
+// sessions.
+type PasswordWriter interface {
+	UpdatePassword(ctx context.Context, username, hash string) error
+	// RecoverPassword is UpdatePassword that also clears a failed-login lock,
+	// for a completed passkey recovery only.
+	RecoverPassword(ctx context.Context, username, hash string) error
+}
+
 // Repository is the user-store surface the use-case drives, defined at the
 // consumer (ADR-0020) and satisfied by an adapter over *database.DB in
 // internal/app. Available reports whether a user store is wired (resolved per
@@ -103,7 +112,7 @@ type Repository interface {
 	List(ctx context.Context) ([]*User, error)
 	Create(ctx context.Context, username, hash, role string) (*User, error)
 	Get(ctx context.Context, username string) (*User, error)
-	UpdatePassword(ctx context.Context, username, hash string) error
+	PasswordWriter
 	UpdateRole(ctx context.Context, username, role string) error
 	// SetActive deactivates (false) or reactivates (true) the user.
 	SetActive(ctx context.Context, username string, active bool) error
@@ -157,6 +166,16 @@ func (s *Service) UpdatePassword(ctx context.Context, username, hash string) err
 		return ErrUnavailable
 	}
 	return s.repo.UpdatePassword(ctx, username, hash)
+}
+
+// RecoverPassword persists the password a completed passkey recovery set and
+// clears the account's failed-login lock. Returns ErrUnavailable when the
+// store is not wired.
+func (s *Service) RecoverPassword(ctx context.Context, username, hash string) error {
+	if !s.repo.Available() {
+		return ErrUnavailable
+	}
+	return s.repo.RecoverPassword(ctx, username, hash)
 }
 
 // UpdateRole sets the user's role. Returns ErrUnavailable when the store is not

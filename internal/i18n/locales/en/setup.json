@@ -20,6 +20,8 @@
     "code": "Setup code",
     "codeStepPosix": "On the Seed host, run this in a terminal and paste the code it prints:",
     "codeStepPowershell": "On the Seed host, run this in PowerShell as administrator and paste the code it prints:",
+    "copy": "Copy",
+    "copied": "Copied",
     "codeFromLink": "The setup link carried the setup code, so there is nothing to paste.",
     "expires": "This code expires at {{time}}.",
     "username": "Admin username",
@@ -47,6 +49,7 @@
     "totpConfirm": "Verify and turn on",
     "totpDone": "Authenticator app added. Seed asks for a code each time you sign in.",
     "passkeyDone": "Passkey added. You can sign in with it next time.",
+    "passkeyRecovers": "This passkey can also reset your password if you forget it.",
     "passkeyUnsupported": "This browser cannot create a passkey. Use an authenticator app, or add a passkey later from another browser.",
     "passkeyCancelled": "No passkey was created: the browser prompt was cancelled or timed out. Try again when ready.",
     "qrAlt": "QR code for your authenticator app"

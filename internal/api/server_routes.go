@@ -586,6 +586,27 @@ func (s *Server) setupCoreRoutes() {
 			Handler: s.handleRecoveryComplete,
 			Methods: post,
 		},
+		// Passkey recovery is "Forgot password" for an account with a
+		// passkey. Like login it runs before any session exists, so it
+		// carries no CSRF token; each step takes the login rate limiter.
+		{
+			Path:         APIVersionPrefix + "/recovery/passkey/begin",
+			Handler:      s.handlePasskeyRecoveryBegin,
+			Methods:      post,
+			MaxBodyBytes: authBody,
+		},
+		{
+			Path:         APIVersionPrefix + "/recovery/passkey/finish",
+			Handler:      s.handlePasskeyRecoveryFinish,
+			Methods:      post,
+			MaxBodyBytes: passkeyBody,
+		},
+		{
+			Path:         APIVersionPrefix + "/recovery/passkey/complete",
+			Handler:      s.handlePasskeyRecoveryComplete,
+			Methods:      post,
+			MaxBodyBytes: authBody,
+		},
 		// Single sign-on (msn-owner-decisions §33). The handshake is public by
 		// nature. Starting one takes the per-client sign-on limiter, which
 		// bounds how many pkg/oidc ceremonies one client can hold open; login

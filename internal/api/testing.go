@@ -13,6 +13,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 	"github.com/MustardSeedNetworks/roots/pkg/fleet"
 	"github.com/MustardSeedNetworks/roots/pkg/passkey"
+	"github.com/MustardSeedNetworks/roots/pkg/recovery"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -141,6 +142,7 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 		engines:       engine.NewRegistry(nil),
 
 		passkeyCeremonies: passkey.NewStore(),
+		passkeyGrants:     recovery.NewGrants(),
 	}
 
 	s.interfaces = noApprovalsForTest()
