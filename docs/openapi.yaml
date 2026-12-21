@@ -9993,10 +9993,18 @@ components:
                         - cancelled
                         - timeout
                         - error
+                        - wired
+                        - notAssociated
+                        - withheld
+                        - weakSignal
+                        - lowSnr
+                        - slowerBand
+                        - strongerBss
                     type: string
                 stage:
                     enum:
                         - link
+                        - wifi
                         - cable
                         - dhcp
                         - dns

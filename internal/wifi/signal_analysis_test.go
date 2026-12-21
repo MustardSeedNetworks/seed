@@ -146,9 +146,9 @@ func TestChannelWidthModes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotBand := wifi.GetBand(tt.freq)
+			gotBand := wifi.BandOf(tt.freq)
 			if gotBand != tt.wantBand {
-				t.Errorf("GetBand(%d) = %q, want %q", tt.freq, gotBand, tt.wantBand)
+				t.Errorf("BandOf(%d) = %q, want %q", tt.freq, gotBand, tt.wantBand)
 			}
 
 			gotWidth := wifi.DetectChannelWidth(tt.freq, tt.htMode)
@@ -342,9 +342,9 @@ func TestScannedNetworkComplete(t *testing.T) {
 			}
 
 			// Verify band from frequency
-			band := wifi.GetBand(tt.network.Frequency)
+			band := wifi.BandOf(tt.network.Frequency)
 			if band == "" {
-				t.Errorf("GetBand(%d) returned empty string", tt.network.Frequency)
+				t.Errorf("BandOf(%d) returned empty string", tt.network.Frequency)
 			}
 
 			// Verify LastSeen is set
@@ -403,7 +403,7 @@ func TestChannelBandMapping(t *testing.T) {
 				return
 			}
 
-			gotBand := wifi.GetBand(freq)
+			gotBand := wifi.BandOf(freq)
 			if gotBand != tt.wantBand {
 				t.Errorf(
 					"Channel %d -> Freq %d -> Band %q, want %q",
@@ -549,14 +549,14 @@ func TestFrequencyRangeValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			band := wifi.GetBand(tt.freq)
+			band := wifi.BandOf(tt.freq)
 			gotValid := band != ""
 
 			if gotValid != tt.wantValid {
 				t.Errorf("frequency %d valid = %v, want %v", tt.freq, gotValid, tt.wantValid)
 			}
 			if band != tt.wantBand {
-				t.Errorf("GetBand(%d) = %q, want %q", tt.freq, band, tt.wantBand)
+				t.Errorf("BandOf(%d) = %q, want %q", tt.freq, band, tt.wantBand)
 			}
 		})
 	}

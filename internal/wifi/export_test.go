@@ -4,11 +4,6 @@ package wifi
 
 import "time"
 
-// GetBand exports getBand for testing.
-func GetBand(freq int) string {
-	return getBand(freq)
-}
-
 // DetectChannelWidth exports detectChannelWidth for testing.
 func DetectChannelWidth(freq int, htMode string) int {
 	return detectChannelWidth(freq, htMode)

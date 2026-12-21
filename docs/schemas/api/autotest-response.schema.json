@@ -78,6 +78,7 @@
           "type": "string",
           "enum": [
             "link",
+            "wifi",
             "cable",
             "dhcp",
             "dns",
@@ -121,7 +122,14 @@
             "noTargets",
             "cancelled",
             "timeout",
-            "error"
+            "error",
+            "wired",
+            "notAssociated",
+            "withheld",
+            "weakSignal",
+            "lowSnr",
+            "slowerBand",
+            "strongerBss"
           ]
         },
         "message": {
