@@ -14,7 +14,8 @@ import (
 )
 
 // polled is an SNMP-polled device holding addrs, each "address/prefix" on
-// ifIndex 1; routing gives it a routing table.
+// ifIndex 1; routing gives it a route to a remote network, which makes it a
+// router.
 func polled(name string, routing bool, addrs ...string) *discovery.DiscoveredDevice {
 	data := &discovery.SNMPFullData{
 		System:     &snmp.SystemInfo{SysName: name},
@@ -26,7 +27,7 @@ func polled(name string, routing bool, addrs ...string) *discovery.DiscoveredDev
 		data.IPAddresses = append(data.IPAddresses, discovery.SNMPIPAddress{Address: addr, Prefix: prefix, IfIndex: 1})
 	}
 	if routing {
-		data.Routing = []discovery.SNMPRoute{{Destination: "0.0.0.0", Prefix: 0, NextHop: "10.0.0.1"}}
+		data.Routing = []discovery.SNMPRoute{{Destination: "192.168.50.0", Prefix: 24, NextHop: "10.0.0.254", Type: "remote"}}
 	}
 	ip, _, _ := strings.Cut(addrs[0], "/")
 	return &discovery.DiscoveredDevice{MAC: "02:00:00:00:00:" + name, IP: ip, SNMPData: data}
@@ -180,6 +181,55 @@ func TestBadMask(t *testing.T) {
 				sources[addr], _ = p.Metadata[discovery.MetadataReferenceSource].(string)
 			}
 			require.Equal(t, tt.want, sources, "flagged %v", slices.Sorted(maps.Keys(got)))
+		})
+	}
+}
+
+// TestBadMaskRouterNeedsATransitRoute pins what makes a device a router: a
+// remote route to a network other than the default. Hosts report a routing
+// table too, with their connected networks and often a default route; a NIAC
+// or net-snmp host doing that must still be judged by the majority.
+func TestBadMaskRouterNeedsATransitRoute(t *testing.T) {
+	t.Parallel()
+	connected := discovery.SNMPRoute{Destination: "10.0.0.0", Prefix: 24, NextHop: "0.0.0.0", Type: "local"}
+	defaultRoute := discovery.SNMPRoute{Destination: "0.0.0.0", Prefix: 0, NextHop: "10.0.0.1", Type: "remote"}
+	transit := discovery.SNMPRoute{Destination: "192.168.50.0", Prefix: 24, NextHop: "10.0.0.254", Type: "remote"}
+	tests := []struct {
+		name   string
+		routes []discovery.SNMPRoute
+		want   map[string]string
+	}{
+		{
+			name:   "connected routes only is a host",
+			routes: []discovery.SNMPRoute{connected},
+			want:   map[string]string{"10.0.0.20": "3 of 3 neighbours"},
+		},
+		{
+			name:   "connected and default routes is a host",
+			routes: []discovery.SNMPRoute{connected, defaultRoute},
+			want:   map[string]string{"10.0.0.20": "3 of 3 neighbours"},
+		},
+		{
+			name:   "a remote route to another network is a router",
+			routes: []discovery.SNMPRoute{connected, defaultRoute, transit},
+			want:   map[string]string{"10.0.0.20": "3 routers"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			devices := []*discovery.DiscoveredDevice{
+				polled("h1", false, "10.0.0.2/24"), polled("h2", false, "10.0.0.3/24"),
+				polled("h3", false, "10.0.0.4/24"), polled("a", false, "10.0.0.20/16"),
+			}
+			for _, d := range devices {
+				d.SNMPData.Routing = tt.routes
+			}
+			sources := map[string]string{}
+			for addr, p := range badMasks(t, "", devices...) {
+				sources[addr], _ = p.Metadata[discovery.MetadataReferenceSource].(string)
+			}
+			require.Equal(t, tt.want, sources)
 		})
 	}
 }

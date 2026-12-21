@@ -646,6 +646,10 @@ func parseIPCidrRouteIndex(oid string) (string, string, string) {
 	return dest, mask, nextHop
 }
 
+// RouteTypeRemote is the route type of a route through a next hop, as opposed
+// to a connected (local) one.
+const RouteTypeRemote = "remote"
+
 // parseRouteType converts route type value to string.
 func parseRouteType(value string) string {
 	switch value {
@@ -656,7 +660,7 @@ func parseRouteType(value string) string {
 	case "3":
 		return IDSubtypeLocal
 	case "4":
-		return "remote"
+		return RouteTypeRemote
 	case "5":
 		return "blackhole"
 	default:
