@@ -183,7 +183,11 @@ func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool)
 		_, _ = fmt.Fprintf(w, "Key:         %s\n", license.FormatKey(state.LicenseKey))
 	}
 	_, _ = fmt.Fprintf(w, "Activated:   %s\n", state.ActivatedAt.Format("2006-01-02"))
-	_, _ = fmt.Fprintf(w, "Expires:     %s\n", state.ExpiresAt.Format("2006-01-02"))
+	expires := "never"
+	if !state.ExpiresAt.IsZero() {
+		expires = state.ExpiresAt.Format("2006-01-02")
+	}
+	_, _ = fmt.Fprintf(w, "Expires:     %s\n", expires)
 	_, _ = fmt.Fprintf(w, "Device:      this device (%s)\n", state.DeviceHash)
 	if len(state.Features) > 0 {
 		_, _ = fmt.Fprintf(w, "Features:    %d unlocked\n", len(state.Features))
