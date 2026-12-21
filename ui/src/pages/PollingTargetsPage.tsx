@@ -22,7 +22,7 @@ import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
-import { Plus } from 'lucide-react';
+import { KeyRound, Plus } from 'lucide-react';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../contexts/RoleContext';
@@ -38,6 +38,7 @@ import {
   RecordRow,
   type RecordState,
 } from '../ui/ListDetail';
+import { CredentialsManager } from './pollingTargets/CredentialsManager';
 import { MibBrowser } from './pollingTargets/MibBrowser';
 import { emptyInput, TargetForm, targetToInput } from './pollingTargets/TargetForm';
 
@@ -82,6 +83,7 @@ export function PollingTargetsPage(): JSX.Element {
   const { targets, loading, error, create, update, remove, poll, walk } = usePollingTargets();
   const [editing, setEditing] = useState<PollingTargetResponse | null>(null);
   const [showCreate, setShowCreate] = useState<boolean>(false);
+  const [showCredentials, setShowCredentials] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<PollingTargetResponse | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [facet, setFacet] = useState<Facet>('all');
@@ -125,16 +127,25 @@ export function PollingTargetsPage(): JSX.Element {
             ? t('common:status.loading')
             : t('pollingTargets.targetCount', { count: targets.length })}
         </p>
-        <Button
-          variant="primary"
-          icon={<Plus className="h-4 w-4" />}
-          disabled={Boolean(readOnlyReason)}
-          disabledReason={readOnlyReason}
-          onClick={(): void => setShowCreate(true)}
-          data-testid="target-add"
-        >
-          {t('pollingTargets.addTarget')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            icon={<KeyRound className="h-4 w-4" />}
+            onClick={(): void => setShowCredentials(true)}
+            data-testid="credentials-manage"
+          >
+            {t('pollingTargets.credentials.manage')}
+          </Button>
+          <Button
+            variant="primary"
+            icon={<Plus className="h-4 w-4" />}
+            disabled={Boolean(readOnlyReason)}
+            disabledReason={readOnlyReason}
+            onClick={(): void => setShowCreate(true)}
+            data-testid="target-add"
+          >
+            {t('pollingTargets.addTarget')}
+          </Button>
+        </div>
       </div>
 
       <ListDetail>
@@ -302,6 +313,10 @@ export function PollingTargetsPage(): JSX.Element {
             setEditing(null);
           }}
         />
+      ) : null}
+
+      {showCredentials ? (
+        <CredentialsManager canWrite={canWrite} onClose={(): void => setShowCredentials(false)} />
       ) : null}
 
       <ConfirmDialog

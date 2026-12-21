@@ -19,6 +19,8 @@
 # ui/e2e/niac-link-promotion.spec.ts runs next against the same daemon: it
 # saves the scenario's community and requires the agents to become polled
 # polling targets and topology nodes (seed#2692).
+# ui/e2e/credential-picker.spec.ts then adds a device through the credential
+# picker, polls it, and sees the vault refuse to delete a credential in use.
 set -eu
 
 template=${1:-basic-network}
@@ -254,4 +256,4 @@ SEED_E2E_SNMP_COMMUNITY="$snmp_community" \
 E2E_BASE_URL="$base_url" \
 PLAYWRIGHT_IGNORE_HTTPS_ERRORS=true \
   node --disable-warning=DEP0205 ./node_modules/playwright/cli.js test \
-  e2e/niac-link-promotion.spec.ts --project=chromium
+  e2e/niac-link-promotion.spec.ts e2e/credential-picker.spec.ts --project=chromium
