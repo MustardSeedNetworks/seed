@@ -46,6 +46,9 @@ func descrRoles() []descrRole {
 		{RoleWirelessController, []string{"wlan controller"}},
 		{RoleAccessPoint, []string{"access point"}},
 		{RoleFirewall, []string{"firewall"}},
+		// A UniFi Dream Machine (UDM, UDM-Pro, UDM-SE) is the site's
+		// gateway; its agent serves no sysServices bits (#4153).
+		{RoleRouter, []string{"unifi", "udm"}},
 		{RolePrinter, []string{"printer"}},
 		{RoleRouter, []string{"router"}},
 		{RoleSwitch, []string{"switch"}},
@@ -71,7 +74,7 @@ func descrRoles() []descrRole {
 // that also bridges is doing both.
 //
 // Vendor is no longer a role and no longer lives in this field; see
-// [vendorFromObjectID], whose answer goes to the node's metadata.
+// [vendorOf], whose answer goes to the node's metadata.
 func deviceRoleFrom(sysDescr string, sysServices uint32) string {
 	lower := strings.ToLower(sysDescr)
 	for _, candidate := range descrRoles() {
