@@ -62,7 +62,7 @@ permissions:
 
 env:
   # renovate: datasource=github-releases depName=MustardSeedNetworks/niac-go
-  NIAC_RELEASE: v0.150.1
+  NIAC_RELEASE: v0.154.0
 
 concurrency:
   group: niac-packs-${{ github.ref }}
