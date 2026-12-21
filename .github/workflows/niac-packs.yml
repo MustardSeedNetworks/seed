@@ -140,12 +140,13 @@ jobs:
       # means one of them was handed a lease or pid path a confined dhclient
       # may not write (D-SEED-159). Two denials are expected and skipped: the
       # profile's network-class noise, and exec of /usr/bin/true, the no-op
-      # -sf script, whose refusal still configures nothing.
+      # -sf script, whose refusal still configures nothing (Ubuntu resolves
+      # /bin/true to /usr/bin/gnutrue).
       - name: Check dhclient wrote its files under AppArmor
         run: |
           sudo aa-status | grep -F 'sbin/dhclient'
           denied=$(sudo dmesg | grep 'apparmor="DENIED"' | grep 'comm="dhclient"' |
-            grep -v 'class="net"' | grep -v 'operation="exec".*name="/usr/bin/true"' || true)
+            grep -v 'class="net"' | grep -Ev 'operation="exec".*name="/usr/bin/(gnu)?true"' || true)
           if [ -n "$denied" ]; then
             printf '%s\n' "$denied"
             exit 1
