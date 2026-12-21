@@ -3,44 +3,72 @@
     "title": "Welcome to Seed",
     "subtitle": "Create your admin account to get started"
   },
-  "setupToken": {
-    "label": "Setup code",
-    "placeholder": "XXXXX-XXXXX-XXXXX-XXXXX",
-    "help": "Paste the code the command prints. It expires after 15 minutes; reload this page for a new one.",
+  "wizard": {
+    "progress": "Setup steps",
+    "stepOf": "Step {{step}} of {{total}}",
+    "loading": "Loading...",
+    "continue": "Continue",
+    "back": "Back",
+    "retry": "Retry",
+    "statusErrorTitle": "Setup cannot start yet",
+    "rateLimited": "Too many attempts. Wait {{seconds}} seconds and try again.",
+    "rateLimitedNoWait": "Too many attempts. Wait a moment and try again."
+  },
+  "account": {
+    "title": "Create the admin account",
+    "intro": "Only someone who can act as an administrator on the Seed host can claim Seed, so the one-time setup code never leaves that computer.",
+    "code": "Setup code",
+    "codeStepPosix": "On the Seed host, run this in a terminal and paste the code it prints:",
+    "codeStepPowershell": "On the Seed host, run this in PowerShell as administrator and paste the code it prints:",
+    "codeFromLink": "The setup link carried the setup code, so there is nothing to paste.",
     "expires": "This code expires at {{time}}.",
-    "why": "Only someone who can act as an administrator on the Seed host can claim Seed, so the one-time setup code never leaves that computer."
+    "username": "Admin username",
+    "password": "Password",
+    "passwordHint": "At least 12 characters. A long passphrase of unrelated words works best; common or guessable passwords are refused.",
+    "required": "Fill this in to continue."
   },
-  "username": {
-    "label": "Admin username",
-    "hint": "1 to 64 characters, no spaces. You sign in with this name."
+  "updates": {
+    "title": "Updates",
+    "label": "Automatic updates",
+    "on": "On (recommended)",
+    "onDescription": "Seed checks for a newer release and shows it in Settings. You can choose automatic install there.",
+    "off": "Off (air-gapped)",
+    "offDescription": "Seed makes no update request. You can change this later in Settings.",
+    "submit": "Create account"
   },
-  "password": {
-    "label": "Password",
-    "minLength": "At least 12 characters. A long passphrase of unrelated words works best; common or guessable passwords are refused.",
-    "placeholder": "Enter admin password",
-    "confirm": {
-      "label": "Confirm Password",
-      "placeholder": "Confirm your password"
-    }
+  "secure": {
+    "title": "Secure your account",
+    "intro": "Add a second step to signing in, so a stolen password alone cannot open Seed.",
+    "totp": "Use an authenticator app",
+    "passkey": "Add a passkey",
+    "skip": "Skip for now",
+    "totpSecret": "Scan the code with your authenticator app, or type this key into it:",
+    "totpCode": "Code from the app",
+    "totpConfirm": "Verify and turn on",
+    "totpDone": "Authenticator app added. Seed asks for a code each time you sign in.",
+    "passkeyDone": "Passkey added. You can sign in with it next time.",
+    "passkeyUnsupported": "This browser cannot create a passkey. Use an authenticator app, or add a passkey later from another browser.",
+    "passkeyCancelled": "No passkey was created: the browser prompt was cancelled or timed out. Try again when ready.",
+    "qrAlt": "QR code for your authenticator app"
   },
-  "buttons": {
-    "settingUp": "Setting up...",
-    "completeSetup": "Complete Setup"
-  },
-  "errors": {
-    "loginFailed": "Setup is complete, but signing in with the new password failed."
-  },
-  "interface": {
-    "title": "Approve the interface Seed uses",
-    "subtitle": "Seed sends and captures only on interfaces an administrator approved",
-    "label": "Interface",
-    "help": "Seed starts on this interface. Approving it lets discovery, captures and tests run on it.",
-    "later": "You can approve other interfaces later from the interface menu.",
-    "buttons": {
-      "approve": "Approve and continue",
-      "approving": "Approving...",
-      "skip": "Skip for now"
-    }
+  "readiness": {
+    "title": "Get the host ready",
+    "intro": "Seed sends and captures only on interfaces an administrator approved.",
+    "allReady": "The host is ready.",
+    "pending": "You can continue now and finish this later from the interface menu.",
+    "stateReady": "Ready",
+    "stateMissing": "Missing",
+    "stateApprove": "Needs approval",
+    "stateConsent": "Needs permission",
+    "installer": "Installer:",
+    "approve": "Approve",
+    "approvePassword": "Enter your password again to approve",
+    "approveSubmit": "Approve",
+    "consentOn": "On {{os}}:",
+    "openSettings": "Open settings",
+    "recheck": "Check again",
+    "interfaceTitle": "Interface {{name}}",
+    "interfaceDetail": "Seed starts on this interface. Approving it lets discovery, captures and tests run on it."
   },
   "snmp": {
     "title": "Let discovery identify what it finds",

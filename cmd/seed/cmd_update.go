@@ -23,12 +23,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
 
 const (
-	updateCheckFlag     = "check"
-	updateAutomaticFlag = "automatic"
+	updateModeFlag      = "mode"
 	updateSourceFlag    = "source"
 	updateScheduledFlag = "scheduled"
 )
@@ -42,13 +42,15 @@ func initUpdateCmd(state *cliState) {
 	updateCmd := &cobra.Command{
 		Use:   "update",
 		Short: "Check for, configure and install Seed updates",
-		Long: `Install the newest Seed release in place, or turn the update opt-ins on or off.
+		Long: `Install the newest Seed release in place, or choose how Seed updates.
 
-Updates are off until an operator turns them on. "Check for updates" lets the
-service look for a newer release and show it in the web UI; "install updates
-automatically" also lets the update timer install it, and needs checking on.
-While both are off neither the service nor this command makes any update
-request, which is what an air-gapped install wants.
+The update mode is one of:
+  off        neither the service nor this command makes any update request,
+             which is what an air-gapped install wants
+  check      the service looks for a newer release and shows it in the web UI,
+             where an administrator installs it (the default; first-run setup
+             chooses check or off)
+  automatic  the update timer also installs a newer release unattended
 
 Every release is verified offline against its signature, checksum and build
 provenance before anything is touched; no check can be skipped. The running
@@ -65,17 +67,17 @@ Sources:
   /srv/seed-releases      an air-gapped directory with the same layout
 
 Run it as root (an elevated Administrator prompt on Windows).`,
-		Example: `  # Turn checking and automatic install on
-  sudo seed update --check on --automatic on
+		Example: `  # Install updates automatically
+  sudo seed update --mode automatic
 
   # Check only: the web UI shows a newer release and an Install button
-  sudo seed update --check on --automatic off
+  sudo seed update --mode check
 
   # Install the newest release now, from the saved source
   sudo seed update
 
   # Update from an air-gapped directory, and keep it as the source
-  sudo seed update --check on --source /srv/seed-releases
+  sudo seed update --mode check --source /srv/seed-releases
 
   # What the update timer and the Install button's trigger run
   sudo seed update --scheduled`,
@@ -86,35 +88,38 @@ Run it as root (an elevated Administrator prompt on Windows).`,
 		},
 	}
 	flags := updateCmd.Flags()
-	flags.String(updateCheckFlag, "", `turn checking for updates "on" or "off"`)
-	flags.String(updateAutomaticFlag, "", `turn installing updates automatically "on" or "off" (needs checking on)`)
+	flags.String(updateModeFlag, "", `how Seed updates: "off", "check" or "automatic"`)
 	flags.String(updateSourceFlag, "",
 		`where releases come from: "github", an https:// mirror or an absolute directory; `+
-			"saved with --check or --automatic, otherwise used for this install only")
+			"saved with --mode, otherwise used for this install only")
 	flags.Bool(updateScheduledFlag, false,
-		"run as the update timer does: install only when an Install request or automatic install is due")
+		"run as the update timer does: act only when an Install or Roll back request, or an automatic install, is due")
 	addWorkDirFlag(updateCmd)
 	state.rootCmd.AddCommand(updateCmd)
 }
 
 // updateRequest is the verb's flags, parsed and checked.
 type updateRequest struct {
-	check, automatic *bool
-	source           string
-	scheduled        bool
+	mode      update.Mode
+	source    string
+	scheduled bool
 }
 
-func (r updateRequest) configures() bool { return r.check != nil || r.automatic != nil }
+func (r updateRequest) configures() bool { return r.mode != "" }
 
 func parseUpdateFlags(cmd *cobra.Command) (updateRequest, error) {
 	flags := cmd.Flags()
 	var req updateRequest
 	var err error
-	if req.check, err = onOffFlag(cmd, updateCheckFlag); err != nil {
-		return req, err
-	}
-	if req.automatic, err = onOffFlag(cmd, updateAutomaticFlag); err != nil {
-		return req, err
+	if flags.Changed(updateModeFlag) {
+		mode, modeErr := flags.GetString(updateModeFlag)
+		if modeErr != nil {
+			return req, modeErr
+		}
+		req.mode = update.Mode(mode)
+		if err = (update.Settings{Mode: req.mode}).Validate(); err != nil {
+			return req, fmt.Errorf("--%s: %w", updateModeFlag, err)
+		}
 	}
 	if req.source, err = flags.GetString(updateSourceFlag); err != nil {
 		return req, err
@@ -131,22 +136,6 @@ func parseUpdateFlags(cmd *cobra.Command) (updateRequest, error) {
 		}
 	}
 	return req, nil
-}
-
-// onOffFlag reads an "on"/"off" flag; nil when it was not given.
-func onOffFlag(cmd *cobra.Command, name string) (*bool, error) {
-	value, err := cmd.Flags().GetString(name)
-	if err != nil || !cmd.Flags().Changed(name) {
-		return nil, err
-	}
-	switch value {
-	case "on":
-		return new(true), nil
-	case "off":
-		return new(false), nil
-	default:
-		return nil, fmt.Errorf(`--%s takes "on" or "off", not %q`, name, value)
-	}
 }
 
 func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
@@ -182,6 +171,11 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 			}
 			source = settings.SourceSpec()
 		}
+		// Run from the shell, the verb is an administrator's Install: it
+		// installs a release an earlier Roll back held back.
+		if err = u.request(update.ActionInstall); err != nil {
+			return err
+		}
 		return u.install(cmd.Context(), source, false)
 	}
 }
@@ -198,47 +192,54 @@ type updateRun struct {
 	setupComplete func() (bool, error)
 }
 
-// settings reads the opt-in; a data directory not created yet is the default.
+// settings reads the update choice; a data directory not created yet holds
+// none, which is the default.
 func (u *updateRun) settings() (update.Settings, error) {
 	if _, err := os.Stat(u.dir); errors.Is(err, fs.ErrNotExist) {
-		return update.Settings{}, nil
+		return update.DefaultSettings(), nil
 	}
-	return update.LoadSettings(u.dir)
+	settings, err := update.LoadSettings(u.dir)
+	if err != nil {
+		return update.Settings{}, fmt.Errorf("%w\nTo replace it, %s", err, ifapproval.ReplaceUpdateSettings())
+	}
+	return settings, nil
 }
 
-// configure saves the opt-in. The rule every writer keeps: automatic install
-// needs checking on.
+// configure saves the update mode and, when given, the source.
 func (u *updateRun) configure(req updateRequest) error {
 	if err := u.ensureDir(); err != nil {
 		return err
 	}
+	// A file that does not load (damaged, or written before update modes) is
+	// replaced rather than kept: this command is how an administrator repairs
+	// it. Its source is kept only when it loads.
 	settings, err := update.LoadSettings(u.dir)
 	if err != nil {
-		return err
+		u.log.Warn("replacing update settings that could not be read", "event", "update.settings_replaced",
+			"error", err)
+		settings = update.DefaultSettings()
 	}
-	previous := settings
-	if req.check != nil {
-		settings.Check = *req.check
-	}
-	if req.automatic != nil {
-		settings.Automatic = *req.automatic
-	}
+	previous := settings.Mode
+	settings.Mode = req.mode
 	if req.source != "" {
 		settings.Source = req.source
-	}
-	if settings.Automatic && !settings.Check {
-		return errors.New("installing updates automatically needs checking on: add --check on, or --automatic off")
 	}
 	if err = update.SaveSettings(u.dir, settings); err != nil {
 		return err
 	}
 	u.log.Info("update settings changed", "event", "update.settings_changed",
-		"check", settings.Check, "automatic", settings.Automatic,
-		"previous_check", previous.Check, "previous_automatic", previous.Automatic,
+		"mode", string(settings.Mode), "previous_mode", string(previous),
 		"source", settings.SourceSpec(), "user", "cli")
-	_, err = fmt.Fprintf(u.out, "Checking for updates: %s\nInstalling automatically: %s\nSource: %s\n",
-		onOff(settings.Check), onOff(settings.Automatic), settings.SourceSpec())
+	_, err = fmt.Fprintf(u.out, "Update mode: %s\nSource: %s\n", settings.Mode, settings.SourceSpec())
 	return err
+}
+
+// request records an administrator's request for the updater to take.
+func (u *updateRun) request(action update.Action) error {
+	if err := u.ensureDir(); err != nil {
+		return err
+	}
+	return update.SaveRequest(u.dir, update.Request{Action: action, RequestedAt: time.Now().UTC(), By: "cli"})
 }
 
 // ensureDir creates the data directory when the service has not yet, owned
@@ -255,10 +256,11 @@ func (u *updateRun) ensureDir() error {
 
 // scheduled is what the timer and the Install trigger run. It decides from the
 // data directory alone and returns before any network call unless an Install
-// request or automatic install is due.
+// request or automatic install is due. A Roll back request is due whatever the
+// update mode: it makes no network request.
 func (u *updateRun) scheduled(ctx context.Context) error {
 	if _, err := os.Stat(u.dir); errors.Is(err, fs.ErrNotExist) {
-		u.log.InfoContext(ctx, "updates are off", "event", "update.skipped", "reason", "off")
+		u.log.InfoContext(ctx, "no update is due: Seed has no data yet", "event", "update.skipped", "reason", "not_due")
 		return nil
 	}
 	trigger, settings, dropped, err := update.Due(u.dir, u.setupComplete)
@@ -266,7 +268,7 @@ func (u *updateRun) scheduled(ctx context.Context) error {
 		return err
 	}
 	if dropped {
-		u.log.InfoContext(ctx, "install request dropped: checking for updates is off",
+		u.log.InfoContext(ctx, "install request dropped: updates are off or setup is not complete",
 			"event", "update.skipped", "reason", "request_dropped")
 	}
 	if trigger == update.TriggerNone {
@@ -296,6 +298,10 @@ func (u *updateRun) install(ctx context.Context, source string, scheduled bool) 
 			"event", "update.skipped", "reason", "run_active")
 		return nil
 	case err != nil:
+		return err
+	}
+	if update.Newer(running, installed) {
+		_, err = fmt.Fprintf(u.out, "Rolled back to %s.\n", installed)
 		return err
 	}
 	_, err = fmt.Fprintf(u.out, "Updated to %s.\n", installed)
@@ -407,11 +413,4 @@ func binaryHealth(exe string) func(context.Context, string) error {
 		}
 		return checkBuild(daemonStatus{Running: true, Version: info.Version, UIBuildHash: info.UIBuildHash}, want)
 	}
-}
-
-func onOff(on bool) string {
-	if on {
-		return "on"
-	}
-	return "off"
 }

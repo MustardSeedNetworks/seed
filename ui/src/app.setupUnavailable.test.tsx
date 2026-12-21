@@ -58,7 +58,7 @@ describe('setup that cannot be offered', () => {
       </QueryClientProvider>,
     );
 
-    const shown = await screen.findByTestId('setup-unavailable');
+    const shown = await screen.findByTestId('setup-status-error');
     expect(shown).toHaveTextContent('could not write the one-time setup code');
     expect(shown).toHaveTextContent('seed setup --generate-password');
     expect(screen.queryByTestId('login-submit')).not.toBeInTheDocument();

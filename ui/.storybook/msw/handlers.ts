@@ -15,6 +15,7 @@
  * and settings-defaults.json is `config.GetDefaultSettings()` marshalled by
  * the Go type itself, so it cannot drift into a shape the backend never sends.
  */
+import type { SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
 import { HttpResponse, http } from 'msw';
 import { SETTINGS_RESPONSE } from '../../src/test/settingsResponse';
 import type { CategorizedInterfacesResponse } from '../../src/types/generated/categorized-interfaces-response';
@@ -63,6 +64,21 @@ export const handlers = [
   // SSOProvidersResponse: { providers } — internal/api/sso.go. Empty is the
   // real default: providers only appear once one is configured and enabled.
   http.get('*/api/v1/sso/providers', () => HttpResponse.json({ providers: [] })),
+
+  // Status — internal/api/handlers_setup.go. A fresh install: setup pending,
+  // the host command that reads the setup code, and updates on by default.
+  http.get('*/api/v1/setup/status', () =>
+    HttpResponse.json<SetupStatus>({
+      needsSetup: true,
+      defaultUsername: 'admin',
+      setupCodeStep: {
+        file: '/var/lib/seed/setup/setup-code',
+        command: 'sudo -u seed cat /var/lib/seed/setup/setup-code',
+        shell: 'posix',
+      },
+      defaultUpdates: 'on',
+    }),
+  ),
 
   // LifecycleFeedResponse — internal/api/handlers_lifecycle.go. A fresh install
   // has not answered, which is what the first-run question asks.

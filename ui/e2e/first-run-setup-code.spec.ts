@@ -1,7 +1,8 @@
-import type { SetupCompleteRequest, SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
+import type { SetupCompleteRequest } from '@mustardseednetworks/auth-ui/firstrun';
 import { disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, test } from '@playwright/test';
 import { TEST_CREDENTIALS } from './helpers/auth';
+import { claimThroughWizard, servePendingSetup } from './helpers/setup-wizard';
 
 /**
  * First run with the setup code (AUTHB-SEED), against the E2E daemon.
@@ -22,18 +23,17 @@ const CODE = 'ABCDE-FGHJK-LMNPQ-RSTUV';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test('setup takes the code from the host file, then signs in', async ({ page }) => {
+test('setup takes the code from the host file and the update choice, then signs in', async ({
+  page,
+}) => {
   await disableAnimations(page);
-  await page.route(/\/api\/v1\/setup\/status$/, (route) =>
-    route.fulfill({
-      json: {
-        needsSetup: true,
-        defaultUsername: TEST_CREDENTIALS.username,
-        setupCodeStep: { file: CODE_FILE, command: CODE_COMMAND, shell: 'posix' },
-        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
-      } satisfies SetupStatus,
-    }),
-  );
+  await servePendingSetup(page, {
+    needsSetup: true,
+    defaultUsername: TEST_CREDENTIALS.username,
+    setupCodeStep: { file: CODE_FILE, command: CODE_COMMAND, shell: 'posix' },
+    expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    defaultUpdates: 'on',
+  });
   const posted: SetupCompleteRequest[] = [];
   await page.route(/\/api\/v1\/setup\/complete$/, async (route) => {
     const body = route.request().postDataJSON() as SetupCompleteRequest;
@@ -42,8 +42,9 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
       await route.fulfill({
         status: 403,
         json: {
-          error:
-            'Invalid setup code. Run the command this page shows again and copy the code it prints.',
+          code: 'permission_denied',
+          message: 'The setup code does not match.',
+          hint: 'Run the command this page shows again and copy the code it prints.',
         },
       });
       return;
@@ -52,9 +53,10 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
       await route.fulfill({
         status: 400,
         json: {
-          error: 'This password is too easy to guess. Use a longer passphrase of unrelated words.',
-          reason: 'weak',
-          score: 1,
+          code: 'invalid_input',
+          message: 'This password is too easy to guess.',
+          hint: 'Use a longer passphrase of unrelated words.',
+          field: 'password',
         },
       });
       return;
@@ -62,55 +64,29 @@ test('setup takes the code from the host file, then signs in', async ({ page }) 
     await route.fulfill({ json: { status: 'success' } });
   });
 
-  // The EoX question reads as unanswered on a fresh install.
-  await page.route(/\/api\/v1\/lifecycle\/feed$/, (route) =>
-    route.request().method() === 'GET'
-      ? route.fulfill({
-          json: {
-            choice: 'unanswered',
-            endpoint: '',
-            tokenUrl: '',
-            clientId: '',
-            hasClientSecret: false,
-            fetched: 0,
-          },
-        })
-      : route.continue(),
-  );
-
   await page.goto('/');
   // The exact command and where to run it, not just the path.
-  await expect(page.getByTestId('setup-code-step-command')).toHaveText(CODE_COMMAND);
-  await expect(page.getByTestId('setup-code-step-shell')).toContainText('in a terminal');
-  await expect(page.getByTestId('setup-code-step-copy')).toBeVisible();
-  await expect(page.getByTestId('setup-code-expires')).toContainText('This code expires at');
+  await expect(page.getByTestId('setup-code-step')).toContainText(CODE_COMMAND);
+  await expect(page.getByTestId('setup-code-step')).toContainText('in a terminal');
+  await expect(page.getByText('This code expires at')).toBeVisible();
   await expect(page.getByTestId('setup-username')).toHaveValue(TEST_CREDENTIALS.username);
 
-  const submit = async (code: string, password: string, username = 'netops'): Promise<void> => {
-    await page.getByTestId('setup-token').fill(code);
-    await page.getByTestId('setup-username').fill(username);
-    await page.getByTestId('setup-password').fill(password);
-    await page.getByTestId('setup-confirm-password').fill(password);
-    await page.getByTestId('setup-submit').click();
-  };
+  // A refused code stays beside the update choice with the server's reason.
+  await claimThroughWizard(page, { code: 'WRONG-WRONG-WRONG-WRONG', updates: 'on' });
+  await expect(page.getByTestId('setup-step-error')).toContainText('does not match');
 
-  // A name the server would refuse never leaves the page.
-  await submit(CODE, TEST_CREDENTIALS.password, 'net ops');
-  await expect(page.getByText('Username cannot contain spaces')).toBeVisible();
+  // A refused password returns to the account step, on that field.
+  await page.getByTestId('setup-updates-back').click();
+  await claimThroughWizard(page, { code: CODE, password: 'Password1234!', updates: 'on' });
+  await expect(page.getByText('This password is too easy to guess.')).toBeVisible();
+  await expect(page.getByTestId('setup-password')).toBeVisible();
 
-  await submit('WRONG-WRONG-WRONG-WRONG', TEST_CREDENTIALS.password);
-  await expect(page.getByTestId('setup-action-error')).toContainText('Invalid setup code');
+  await claimThroughWizard(page, { code: CODE, updates: 'off' });
+  await expect(page.getByTestId('setup-secure-skip')).toBeVisible();
 
-  await submit(CODE, 'Password1234!');
-  await expect(page.getByTestId('setup-action-error')).toContainText('too easy to guess');
-
-  await submit(CODE, TEST_CREDENTIALS.password, TEST_CREDENTIALS.username);
-  await page.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(page.getByTestId('setup-eox-step')).toBeVisible();
-
-  expect(posted.map((p) => [p.username, p.code])).toEqual([
-    ['netops', 'WRONG-WRONG-WRONG-WRONG'],
-    ['netops', CODE],
-    [TEST_CREDENTIALS.username, CODE],
+  expect(posted.map((p) => [p.code, p.updates])).toEqual([
+    ['WRONG-WRONG-WRONG-WRONG', 'on'],
+    [CODE, 'on'],
+    [CODE, 'off'],
   ]);
 });

@@ -12,6 +12,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/passkey"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -35,6 +36,7 @@ func claimableServer(t *testing.T) (*Server, *database.DB, string) {
 	s.config = cfg
 	s.configPath = filepath.Join(t.TempDir(), "config.json")
 	s.passkeyCeremonies = passkey.NewStore()
+	s.updates = &updater{dir: t.TempDir()}
 	codes, err := newSetupCodes(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +77,12 @@ func TestSetupClaimsTheChosenUsername(t *testing.T) {
 			w := postSetup(
 				t,
 				s,
-				setupcode.CompleteRequest{Username: username, Password: setupTestPassword, Code: code},
+				setupcode.CompleteRequest{
+					Username: username,
+					Password: setupTestPassword,
+					Code:     code,
+					Updates:  setupcode.UpdatesOn,
+				},
 			)
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d (body %s)", w.Code, w.Body.String())
@@ -128,7 +135,12 @@ func TestSetupRefusesAnInvalidUsername(t *testing.T) {
 			w := postSetup(
 				t,
 				s,
-				setupcode.CompleteRequest{Username: username, Password: setupTestPassword, Code: code},
+				setupcode.CompleteRequest{
+					Username: username,
+					Password: setupTestPassword,
+					Code:     code,
+					Updates:  setupcode.UpdatesOn,
+				},
 			)
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (body %s)", w.Code, w.Body.String())
@@ -136,7 +148,16 @@ func TestSetupRefusesAnInvalidUsername(t *testing.T) {
 			if !s.setupRequired() {
 				t.Fatal("daemon claimed with a refused username")
 			}
-			w = postSetup(t, s, setupcode.CompleteRequest{Username: "netops", Password: setupTestPassword, Code: code})
+			w = postSetup(
+				t,
+				s,
+				setupcode.CompleteRequest{
+					Username: "netops",
+					Password: setupTestPassword,
+					Code:     code,
+					Updates:  setupcode.UpdatesOn,
+				},
+			)
 			if w.Code != http.StatusOK {
 				t.Fatalf("retry with the same code: status = %d (body %s)", w.Code, w.Body.String())
 			}
@@ -150,7 +171,7 @@ func TestSetupRefusesAnInvalidUsername(t *testing.T) {
 func TestSetupChecksTheCodeBeforeTheUsername(t *testing.T) {
 	t.Parallel()
 	for name, req := range map[string]setupcode.CompleteRequest{
-		"refused name":           {Username: "net ops", Password: setupTestPassword, Code: "not-the-code"},
+		"refused name":           {Username: "net ops", Password: setupTestPassword, Code: "not-the-code", Updates: setupcode.UpdatesOn},
 		"missing name, password": {Code: "not-the-code"},
 		"missing everything":     {},
 	} {
@@ -160,6 +181,69 @@ func TestSetupChecksTheCodeBeforeTheUsername(t *testing.T) {
 			w := postSetup(t, s, req)
 			if w.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want 403 for the wrong code (body %s)", w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+// The wizard's update choice is saved before the claim opens the update
+// gate: "on" is the default check mode and "off" is off.
+func TestSetupSavesTheUpdateChoice(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name     string
+		updates  setupcode.Updates
+		wantMode update.Mode
+	}{
+		{name: "on", updates: setupcode.UpdatesOn, wantMode: update.ModeCheck},
+		{name: "off", updates: setupcode.UpdatesOff, wantMode: update.ModeOff},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s, _, code := claimableServer(t)
+			w := postSetup(t, s, setupcode.CompleteRequest{
+				Username: "netops", Password: setupTestPassword, Code: code, Updates: tt.updates,
+			})
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d (body %s)", w.Code, w.Body.String())
+			}
+			got, err := update.LoadSettings(s.updates.dir)
+			if err != nil || got.Mode != tt.wantMode {
+				t.Fatalf("saved %+v (%v), want mode %q", got, err, tt.wantMode)
+			}
+		})
+	}
+}
+
+// A missing or unknown update choice is a 400 naming the field. It claims
+// nothing, saves nothing and leaves the code valid for the retry.
+func TestSetupRefusesAnInvalidUpdateChoice(t *testing.T) {
+	t.Parallel()
+	for _, updates := range []setupcode.Updates{"", "ON", "check"} {
+		t.Run(string(updates), func(t *testing.T) {
+			t.Parallel()
+			s, _, code := claimableServer(t)
+			w := postSetup(t, s, setupcode.CompleteRequest{
+				Username: "netops", Password: setupTestPassword, Code: code, Updates: updates,
+			})
+			var body struct {
+				Field string `json:"field"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); w.Code != http.StatusBadRequest ||
+				err != nil || body.Field != "updates" {
+				t.Fatalf("status = %d, body %s (%v); want 400 on field updates", w.Code, w.Body.String(), err)
+			}
+			if !s.setupRequired() {
+				t.Fatal("a refused update choice claimed the install")
+			}
+			if _, err := os.Stat(filepath.Join(s.updates.dir, update.SettingsName)); !os.IsNotExist(err) {
+				t.Fatalf("a refused update choice saved settings (%v)", err)
+			}
+			w = postSetup(t, s, setupcode.CompleteRequest{
+				Username: "netops", Password: setupTestPassword, Code: code, Updates: setupcode.UpdatesOff,
+			})
+			if w.Code != http.StatusOK {
+				t.Fatalf("retry with the same code: status = %d (body %s)", w.Code, w.Body.String())
 			}
 		})
 	}

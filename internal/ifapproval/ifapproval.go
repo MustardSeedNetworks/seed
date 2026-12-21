@@ -122,6 +122,15 @@ func Command(name string) string {
 	return AdminCommand("interface approve " + name)
 }
 
+// ReplaceUpdateSettings tells the operator how to write a fresh update.json.
+// It works on a file Seed cannot read, such as one from before update modes,
+// because configuring a mode does not read the old file; the old source is
+// not carried over, so a mirror install names it again.
+func ReplaceUpdateSettings() string {
+	return "run " + AdminCommand("update --mode check") +
+		" (add --source <dir or URL> if this install updates from a mirror)"
+}
+
 // AdminCommand is the seed command line run as the administrator account:
 // with sudo, or as-is from an elevated prompt on Windows.
 func AdminCommand(args string) string {

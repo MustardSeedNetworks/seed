@@ -660,11 +660,16 @@
     "about": "About"
   },
   "update": {
-    "description": "Seed does not check for updates unless you turn it on. While both settings are off, Seed makes no update request.",
-    "check": "Check for updates",
-    "checkHelp": "Every six hours, ask the release source for a newer Seed and show it here.",
-    "automatic": "Install updates automatically",
-    "automaticHelp": "Once a day, around 03:00, install the newest release. Needs checking on.",
+    "description": "Choose how Seed handles new releases. While updates are off, Seed makes no update request.",
+    "mode": {
+      "label": "Updates",
+      "off": "Off",
+      "offHelp": "Seed makes no update request. Choose this on a network that must not call out.",
+      "check": "Check",
+      "checkHelp": "Every six hours, ask the release source for a newer Seed and show it here. Install stays manual.",
+      "automatic": "Automatic",
+      "automaticHelp": "Check as above, and once a day, around 03:00, install the newest release."
+    },
     "adminOnly": "Only an administrator can change these settings.",
     "source": "Release source: {{source}}",
     "checkNow": "Check now",
@@ -680,7 +685,9 @@
       "up_to_date": "already up to date",
       "rolled_back": "{{to}} failed its health check and was rolled back",
       "failed": "failed",
-      "run_active": "waited because a test, capture or scan was running"
+      "run_active": "waited because a test, capture or scan was running",
+      "reverted": "rolled back to {{to}} at an administrator's request",
+      "held": "skipped the release an administrator rolled back"
     },
     "available": "Seed {{latest}} is available; this Seed runs {{running}}.",
     "releaseNotes": "Release notes",
@@ -688,6 +695,22 @@
     "installing": "Requesting...",
     "requestPending": "Install requested. Seed restarts when the update is applied.",
     "runActive": "A test, capture or scan is running. The update waits until it ends.",
-    "loadFailed": "Could not load the update state: {{reason}}"
+    "loadFailed": "Could not load the update state: {{reason}}",
+    "changelog": {
+      "title": "What's new up to {{target}}",
+      "loading": "Loading the release notes...",
+      "loadFailed": "The release notes could not be loaded: {{reason}}",
+      "none": "The release source published no notes for these releases.",
+      "readOnline": "Read the release notes",
+      "releaseOn": "{{tag}}, released {{date}}",
+      "truncated": "These notes were cut short; the release page has the rest."
+    },
+    "rollback": {
+      "available": "Seed can return to {{version}}, the release {{current}} replaced.",
+      "button": "Roll back to {{version}}",
+      "confirmTitle": "Roll back to {{version}}?",
+      "confirmMessage": "Seed restarts on {{version}} with its data as it was before the update on {{time}}. Everything saved since then is discarded, and this cannot be undone.",
+      "confirm": "Roll back"
+    }
   }
 }

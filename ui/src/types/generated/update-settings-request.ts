@@ -6,6 +6,5 @@
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
 export interface UpdateSettingsRequest {
-  check: boolean;
-  automatic: boolean;
+  mode: string;
 }

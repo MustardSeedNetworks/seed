@@ -1,6 +1,7 @@
 import { disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, test } from '@playwright/test';
 import { TEST_CREDENTIALS } from './helpers/auth';
+import { claimThroughWizard, servePendingSetup, skipSecondFactor } from './helpers/setup-wizard';
 
 /**
  * First-run interface approval (D-SEED-128), against the E2E daemon.
@@ -19,17 +20,9 @@ test.use({ storageState: { cookies: [], origins: [] } });
 test('setup asks the new administrator to approve the interface Seed uses', async ({ page }) => {
   await disableAnimations(page);
   let approved = false;
-  await page.route(/\/api\/v1\/setup\/status$/, (route) =>
-    route.fulfill({
-      json: {
-        needsSetup: true,
-        defaultUsername: TEST_CREDENTIALS.username,
-        setupCodeStep: { file: '/tmp/t', command: 'sudo cat /tmp/t', shell: 'posix' },
-      },
-    }),
-  );
+  await servePendingSetup(page);
   await page.route(/\/api\/v1\/setup\/complete$/, (route) =>
-    route.fulfill({ json: { success: true } }),
+    route.fulfill({ json: { status: 'success' } }),
   );
   await page.route(/\/api\/v1\/interfaces$/, async (route) => {
     const response = await route.fetch();
@@ -49,28 +42,26 @@ test('setup asks the new administrator to approve the interface Seed uses', asyn
   });
 
   await page.goto('/');
-  await page.getByTestId('setup-token').fill('fresh-install-token');
-  await page.getByLabel(/^Password\*?$/).fill(TEST_CREDENTIALS.password);
-  await page.getByLabel(/^Confirm Password\*?$/).fill(TEST_CREDENTIALS.password);
-  await page.getByRole('button', { name: 'Complete Setup' }).click();
+  await claimThroughWizard(page, { code: 'fresh-install-token' });
+  await skipSecondFactor(page);
 
-  await expect(page.getByTestId('setup-interface-step')).toBeVisible();
+  const item = page.getByTestId('setup-readiness-item');
+  await expect(item).toHaveAttribute('data-state', 'approve');
   const posted = page.waitForResponse(
     (r) =>
       r.request().method() === 'POST' &&
       r.url().endsWith('/api/v1/interfaces/approvals') &&
       r.request().headers()['x-seed-step-up'] !== undefined,
   );
-  await page.getByTestId('setup-interface-approve').click();
-
-  const dialog = page.getByTestId('step-up-dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByTestId('step-up-password').fill(TEST_CREDENTIALS.password);
-  await dialog.getByTestId('step-up-confirm').click();
+  await page.getByTestId('setup-readiness-approve').click();
+  await page.getByTestId('setup-readiness-password').fill(TEST_CREDENTIALS.password);
+  approved = true;
+  await page.getByTestId('setup-readiness-approve-submit').click();
 
   const response = await posted;
   expect(response.status(), 'POST /api/v1/interfaces/approvals').toBe(200);
-  approved = true;
   expect(((await response.json()) as { outcome: string }).outcome).toBe('present');
-  await expect(page.getByTestId('setup-interface-step')).toBeHidden();
+  await expect(item).toHaveAttribute('data-state', 'ready');
+  await page.getByTestId('setup-readiness-continue').click();
+  await expect(page.getByTestId('setup-snmp-step')).toBeVisible();
 });

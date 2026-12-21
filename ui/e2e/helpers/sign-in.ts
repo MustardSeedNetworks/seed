@@ -74,8 +74,8 @@ export async function signIn(context: BrowserContext): Promise<void> {
  * On a fresh binary the admin password is unset and /api/v1/setup/status
  * reports needsSetup=true with the host step that reads the setup token. The
  * daemon runs on this host, so read the token from that file as an operator
- * would, then POST it plus the suite's well-known password to
- * /api/v1/setup/complete. Idempotent.
+ * would, then POST it plus the suite's well-known password and the update
+ * choice to /api/v1/setup/complete. Idempotent.
  */
 async function ensureSetupCompleted(context: BrowserContext): Promise<void> {
   const api = context.request;
@@ -109,6 +109,9 @@ async function ensureSetupCompleted(context: BrowserContext): Promise<void> {
       code,
       username: TEST_CREDENTIALS.username,
       password: TEST_CREDENTIALS.password,
+      // The suite daemon never calls out: update-settings.spec.ts starts
+      // from off and ends on it.
+      updates: 'off',
     } satisfies SetupCompleteRequest,
   });
   if (!completeResponse.ok()) {

@@ -3,44 +3,72 @@
     "title": "Bienvenido a Seed",
     "subtitle": "Cree su cuenta de administrador para comenzar"
   },
-  "setupToken": {
-    "label": "Código de configuración",
-    "placeholder": "XXXXX-XXXXX-XXXXX-XXXXX",
-    "help": "Pegue el código que imprime el comando. Caduca a los 15 minutos; recargue esta página para obtener uno nuevo.",
+  "wizard": {
+    "progress": "Pasos de la configuración",
+    "stepOf": "Paso {{step}} de {{total}}",
+    "loading": "Cargando...",
+    "continue": "Continuar",
+    "back": "Atrás",
+    "retry": "Reintentar",
+    "statusErrorTitle": "La configuración aún no puede empezar",
+    "rateLimited": "Demasiados intentos. Espere {{seconds}} segundos e inténtelo de nuevo.",
+    "rateLimitedNoWait": "Demasiados intentos. Espere un momento e inténtelo de nuevo."
+  },
+  "account": {
+    "title": "Cree la cuenta de administrador",
+    "intro": "Solo quien puede actuar como administrador en el equipo de Seed puede configurarlo, así que el código de configuración de un solo uso nunca sale de ese equipo.",
+    "code": "Código de configuración",
+    "codeStepPosix": "En el equipo de Seed, ejecute esto en una terminal y pegue el código que imprime:",
+    "codeStepPowershell": "En el equipo de Seed, ejecute esto en PowerShell como administrador y pegue el código que imprime:",
+    "codeFromLink": "El enlace de configuración trajo el código, así que no hay nada que pegar.",
     "expires": "Este código caduca a las {{time}}.",
-    "why": "Solo quien puede actuar como administrador en el equipo de Seed puede configurarlo, así que el código de configuración de un solo uso nunca sale de ese equipo."
+    "username": "Usuario administrador",
+    "password": "Contraseña",
+    "passwordHint": "Al menos 12 caracteres. Una frase de contraseña larga con palabras no relacionadas funciona mejor; se rechazan las contraseñas comunes o fáciles de adivinar.",
+    "required": "Complete este campo para continuar."
   },
-  "username": {
-    "label": "Usuario administrador",
-    "hint": "De 1 a 64 caracteres, sin espacios. Iniciará sesión con este nombre."
+  "updates": {
+    "title": "Actualizaciones",
+    "label": "Actualizaciones automáticas",
+    "on": "Activadas (recomendado)",
+    "onDescription": "Seed busca una versión más reciente y la muestra en Configuración. Allí puede elegir la instalación automática.",
+    "off": "Desactivadas (red aislada)",
+    "offDescription": "Seed no hace ninguna solicitud de actualización. Puede cambiarlo más tarde en Configuración.",
+    "submit": "Crear la cuenta"
   },
-  "password": {
-    "label": "Contraseña",
-    "minLength": "Al menos 12 caracteres. Una frase de contraseña larga con palabras no relacionadas funciona mejor; se rechazan las contraseñas comunes o fáciles de adivinar.",
-    "placeholder": "Ingrese la contraseña de administrador",
-    "confirm": {
-      "label": "Confirmar Contraseña",
-      "placeholder": "Confirme su contraseña"
-    }
+  "secure": {
+    "title": "Proteja su cuenta",
+    "intro": "Añada un segundo paso al inicio de sesión, para que una contraseña robada no baste para abrir Seed.",
+    "totp": "Usar una aplicación de autenticación",
+    "passkey": "Añadir una llave de acceso",
+    "skip": "Omitir por ahora",
+    "totpSecret": "Escanee el código con su aplicación de autenticación, o escriba en ella esta clave:",
+    "totpCode": "Código de la aplicación",
+    "totpConfirm": "Verificar y activar",
+    "totpDone": "Aplicación de autenticación añadida. Seed le pide un código cada vez que inicia sesión.",
+    "passkeyDone": "Llave de acceso añadida. Puede iniciar sesión con ella la próxima vez.",
+    "passkeyUnsupported": "Este navegador no puede crear una llave de acceso. Use una aplicación de autenticación o añada una llave más tarde desde otro navegador.",
+    "passkeyCancelled": "No se creó ninguna llave de acceso: el aviso del navegador se canceló o caducó. Inténtelo de nuevo cuando quiera.",
+    "qrAlt": "Código QR para su aplicación de autenticación"
   },
-  "buttons": {
-    "settingUp": "Configurando...",
-    "completeSetup": "Completar Configuración"
-  },
-  "errors": {
-    "loginFailed": "La configuración terminó, pero falló el inicio de sesión con la nueva contraseña."
-  },
-  "interface": {
-    "title": "Apruebe la interfaz que usa Seed",
-    "subtitle": "Seed solo envía y captura en interfaces que un administrador aprobó",
-    "label": "Interfaz",
-    "help": "Seed empieza en esta interfaz. Aprobarla permite que el descubrimiento, las capturas y las pruebas se ejecuten en ella.",
-    "later": "Puede aprobar otras interfaces más tarde desde el menú de interfaces.",
-    "buttons": {
-      "approve": "Aprobar y continuar",
-      "approving": "Aprobando...",
-      "skip": "Omitir por ahora"
-    }
+  "readiness": {
+    "title": "Prepare el equipo",
+    "intro": "Seed solo envía y captura en interfaces que un administrador aprobó.",
+    "allReady": "El equipo está listo.",
+    "pending": "Puede continuar ahora y terminar esto más tarde desde el menú de interfaces.",
+    "stateReady": "Listo",
+    "stateMissing": "Falta",
+    "stateApprove": "Requiere aprobación",
+    "stateConsent": "Requiere permiso",
+    "installer": "Instalador:",
+    "approve": "Aprobar",
+    "approvePassword": "Vuelva a escribir su contraseña para aprobar",
+    "approveSubmit": "Aprobar",
+    "consentOn": "En {{os}}:",
+    "openSettings": "Abrir la configuración",
+    "recheck": "Comprobar de nuevo",
+    "interfaceTitle": "Interfaz {{name}}",
+    "interfaceDetail": "Seed empieza en esta interfaz. Aprobarla permite que el descubrimiento, las capturas y las pruebas se ejecuten en ella."
   },
   "snmp": {
     "title": "Permita que el descubrimiento identifique lo que encuentra",

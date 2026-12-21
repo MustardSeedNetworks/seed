@@ -134,6 +134,12 @@ func (s *Server) SetConfig(cfg *config.Config) {
 	s.wireConfigBackupsForTest()
 }
 
+// SetUpdateDir gives the server the update data directory setup writes its
+// update choice to; a daemon always has one.
+func (s *Server) SetUpdateDir(dir string) {
+	s.updates = &updater{dir: dir}
+}
+
 // SetConfigPath sets the server config path for testing.
 func (s *Server) SetConfigPath(path string) {
 	s.configPath = path

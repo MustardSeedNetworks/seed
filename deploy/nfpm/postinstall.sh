@@ -48,7 +48,7 @@ esac
 # A link where the data directory should be is refused here as well.
 if [ "$automatic_updates" = true ] && [ ! -L /var/lib/seed/data ] &&
     [ ! -L /var/lib/seed/data/update.json ] && [ ! -e /var/lib/seed/data/update.json ]; then
-    "$BINARY" update --check on --automatic on --workdir /var/lib/seed || \
+    "$BINARY" update --mode automatic --workdir /var/lib/seed || \
         echo "warning: could not turn on automatic updates; turn them on in the web UI under Settings."
 fi
 

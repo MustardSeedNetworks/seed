@@ -5,18 +5,14 @@
   "$defs": {
     "UpdateSettingsRequest": {
       "properties": {
-        "check": {
-          "type": "boolean"
-        },
-        "automatic": {
-          "type": "boolean"
+        "mode": {
+          "type": "string"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "check",
-        "automatic"
+        "mode"
       ]
     }
   },

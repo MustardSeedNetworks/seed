@@ -1,7 +1,7 @@
 /**
- * The update-available notice (S-U1, ADR-0037). It shows only while checking
- * for updates is on and the last check found a newer release, so an install
- * that never opted in never sees it. Every role sees the version and the
+ * The update-available notice (S-U1, ADR-0037). It shows only while updates
+ * are not off and the last check found a newer release, so an install that
+ * chose off never sees it. Every role sees the version and the
  * release notes; only an admin gets Install, as the API enforces. Install asks
  * the root-owned updater to run and does not wait for it: the notice then says
  * the request is waiting, and later shows the outcome the updater recorded.
@@ -25,7 +25,12 @@ export function UpdateNotice(): JSX.Element | null {
   const action = useApiActionError([]);
 
   const availability = state?.availability;
-  if (!state?.settings.check || !availability?.available || !availability.latest) {
+  if (
+    state === undefined ||
+    state.settings.mode === 'off' ||
+    !availability?.available ||
+    !availability.latest
+  ) {
     return null;
   }
 

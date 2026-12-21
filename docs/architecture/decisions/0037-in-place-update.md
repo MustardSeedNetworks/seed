@@ -2,6 +2,18 @@
 
 Status: Accepted
 Date: 2026-12-14
+Amended: 2026-12-20 (FR-SEED, roots pkg/update v0.64, msn-owner-decisions §36)
+
+> **Amendment 2026-12-20.** `update.json` holds one `mode` (`off`, `check` or
+> `automatic`) and `source`, replacing the `check` and `automatic` booleans
+> below. The default is `check`, but nothing calls out before first-run setup
+> completes, and the setup wizard records the operator's choice; an installer's
+> automatic choice survives a setup answer of "on". A file from before modes is
+> refused with the command that replaces it; it is not migrated. Two routes
+> join §6: `GET /api/v1/update/changelog` (any signed-in role, endpoint rate
+> limit, 409 with no request while the mode is off) and
+> `POST /api/v1/update/rollback` (admin, step-up, CSRF). Where the text below
+> says "checking is on", read "the mode is check or automatic".
 
 ## Context
 
@@ -146,6 +158,8 @@ The shape is shared with NIAC:
 | `PUT /api/v1/update/settings` | Admin, CSRF | |
 | `POST /api/v1/update/check` | Admin, CSRF, endpoint rate limit | 409 when checking is off. |
 | `POST /api/v1/update/install` | Admin, CSRF, endpoint rate limit | 409 unless a newer release was found. 202 once the request is written. |
+| `GET /api/v1/update/changelog` | Any authenticated user, endpoint rate limit | The notes up to the newer release. 409, with no request, while the mode is off or nothing newer was found. |
+| `POST /api/v1/update/rollback` | Admin, step-up, CSRF, endpoint rate limit | 409 when no replaced release is kept (never on Windows). |
 
 The daemon logs `update.settings_changed`, `update.requested` and
 `update.skipped`. Roots logs the rest.

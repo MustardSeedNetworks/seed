@@ -764,6 +764,7 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks git . --config .gitleaks.toml --redact --no-banner --exit-code 1 \
             --log-opts="--full-history HEAD"
+          GITLEAKS=./gitleaks ./scripts/test-gitleaks-config.sh
 
       - name: Run Trivy vulnerability scanner
         # exit-code is 0 here so the SARIF always gets written; we still

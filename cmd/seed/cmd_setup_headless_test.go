@@ -10,6 +10,8 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 	"github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
+	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -79,6 +81,7 @@ func TestSetupHeadless(t *testing.T) {
 				dbPath,
 				"admin",
 				tt.generate,
+				setupcode.UpdatesOn,
 				strings.NewReader(tt.stdin),
 			)
 			cfg, loadErr := config.Load(configPath)
@@ -165,6 +168,7 @@ func TestSetupHeadlessResetsAnExistingAdmin(t *testing.T) {
 		dbPath,
 		"admin",
 		false,
+		setupcode.UpdatesOn,
 		strings.NewReader(headlessPassphrase),
 	); err != nil {
 		t.Fatalf("setupHeadless: %v", err)
@@ -193,7 +197,7 @@ func TestSetupHeadlessRefusesWhileLocked(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = lock.Release() })
 
-	_, err = setupHeadless(t.Context(), configPath, dbPath, "admin", true, os.Stdin)
+	_, err = setupHeadless(t.Context(), configPath, dbPath, "admin", true, setupcode.UpdatesOn, os.Stdin)
 	if _, held := errors.AsType[*instance.HeldError](err); !held || exitCodeFor(err) != exitRefused {
 		t.Fatalf("err = %v (exit %d), want a refused HeldError", err, exitCodeFor(err))
 	}
@@ -204,7 +208,15 @@ func TestSetupHeadlessRefusesWhileLocked(t *testing.T) {
 func TestSetupHeadlessLeavesAMissingDatabaseToTheDaemon(t *testing.T) {
 	configPath, _ := headlessInstall(t, "")
 	missing := filepath.Join(t.TempDir(), "not-yet.db")
-	if _, err := setupHeadless(t.Context(), configPath, missing, "admin", true, os.Stdin); err != nil {
+	if _, err := setupHeadless(
+		t.Context(),
+		configPath,
+		missing,
+		"admin",
+		true,
+		setupcode.UpdatesOn,
+		os.Stdin,
+	); err != nil {
 		t.Fatalf("setupHeadless: %v", err)
 	}
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {
@@ -239,7 +251,7 @@ func TestSetupHeadlessUsername(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			configPath, dbPath := headlessInstallWithViewer(t, "kris")
 			creds, err := setupHeadless(t.Context(), configPath, dbPath, tt.username, false,
-				strings.NewReader(headlessPassphrase))
+				setupcode.UpdatesOn, strings.NewReader(headlessPassphrase))
 			cfg, loadErr := config.Load(configPath)
 			if loadErr != nil {
 				t.Fatal(loadErr)
@@ -279,5 +291,61 @@ func assertHeadlessUnchanged(t *testing.T, err error, cfg *config.Config) {
 	t.Helper()
 	if err == nil || cfg.Auth.DefaultUsername != "admin" || !auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash) {
 		t.Fatalf("err = %v, config %q; want a refusal that changes nothing", err, cfg.Auth.DefaultUsername)
+	}
+}
+
+// The wizard's update choice is saved beside the database by headless setup:
+// on is the default check mode, off is off.
+func TestSetupHeadlessSavesTheUpdateChoice(t *testing.T) {
+	tests := []struct {
+		name     string
+		updates  setupcode.Updates
+		wantMode update.Mode
+	}{
+		{name: "on is check", updates: setupcode.UpdatesOn, wantMode: update.ModeCheck},
+		{name: "off is off", updates: setupcode.UpdatesOff, wantMode: update.ModeOff},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			configPath, dbPath := headlessInstall(t, "")
+			if _, err := setupHeadless(t.Context(), configPath, dbPath, "admin", false, tt.updates,
+				strings.NewReader(headlessPassphrase)); err != nil {
+				t.Fatalf("setupHeadless: %v", err)
+			}
+			got, err := update.LoadSettings(filepath.Dir(dbPath))
+			if err != nil || got.Mode != tt.wantMode {
+				t.Fatalf("saved %+v (%v), want mode %q", got, err, tt.wantMode)
+			}
+		})
+	}
+}
+
+// An update choice that is neither on nor off is refused before anything is
+// written: no admin in the user store, no claim in the config.
+func TestSetupHeadlessRefusesAnInvalidUpdateChoice(t *testing.T) {
+	for _, updates := range []setupcode.Updates{"maybe", "", "ON"} {
+		t.Run(string(updates), func(t *testing.T) {
+			configPath, dbPath := headlessInstall(t, "")
+			_, err := setupHeadless(t.Context(), configPath, dbPath, "admin", false, updates,
+				strings.NewReader(headlessPassphrase))
+			if !errors.Is(err, setupcode.ErrUpdates) {
+				t.Fatalf("err = %v, want %v", err, setupcode.ErrUpdates)
+			}
+			cfg, loadErr := config.Load(configPath)
+			if loadErr != nil {
+				t.Fatal(loadErr)
+			}
+			if !auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash) {
+				t.Error("a refused update choice still claimed the install")
+			}
+			db, openErr := database.Open(dbPath)
+			if openErr != nil {
+				t.Fatal(openErr)
+			}
+			defer func() { _ = db.Close() }()
+			if _, getErr := db.GetUser(t.Context(), "admin"); getErr == nil {
+				t.Error("a refused update choice still left an admin in the user store")
+			}
+		})
 	}
 }

@@ -1,10 +1,10 @@
 /**
- * FirstRunSnmpStep.failures.test.tsx — a refused credential save explains itself.
+ * SetupSnmpStep.failures.test.tsx — a refused credential save explains itself.
  */
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { FirstRunSnmpStep } from './FirstRunSnmpStep';
+import { SetupSnmpStep } from './SetupSnmpStep';
 
 vi.mock('../../api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api')>();
@@ -22,10 +22,10 @@ vi.mock('../../api', async (importOriginal) => {
   };
 });
 
-describe('FirstRunSnmpStep — refused save', () => {
+describe('SetupSnmpStep — refused save', () => {
   it('shows the message, hint and request id until the community changes', async () => {
     const onDone = vi.fn();
-    render(<FirstRunSnmpStep onDone={onDone} />);
+    render(<SetupSnmpStep onDone={onDone} />);
 
     const field = screen.getByLabelText(/community/i);
     await userEvent.type(field, 'secret');

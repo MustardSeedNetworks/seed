@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 
@@ -29,13 +30,16 @@ func newSetupPendingServer(t *testing.T) *api.Server {
 		Build()
 	server := api.NewTestServerWithConfig(cfg)
 	server.SetConfigPath(filepath.Join(t.TempDir(), "config.yaml"))
+	server.SetUpdateDir(t.TempDir())
 	t.Cleanup(server.Close)
 	return server
 }
 
 func postSetupComplete(t *testing.T, server *api.Server, password, token string) *httptest.ResponseRecorder {
 	t.Helper()
-	body, err := json.Marshal(setupcode.CompleteRequest{Username: "admin", Password: password, Code: token})
+	body, err := json.Marshal(
+		setupcode.CompleteRequest{Username: "admin", Password: password, Code: token, Updates: setupcode.UpdatesOn},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,8 +140,17 @@ func TestSetupCompleteRequiresTheFileToken(t *testing.T) {
 			} else {
 				api.UseSetupCodes(t, server)
 			}
-			if w := postSetupComplete(t, server, password, tt.token(issued)); w.Code != tt.want {
+			w := postSetupComplete(t, server, password, tt.token(issued))
+			if w.Code != tt.want {
 				t.Fatalf("status = %d, want %d (body %s)", w.Code, tt.want, w.Body.String())
+			}
+			if tt.want != http.StatusForbidden {
+				return
+			}
+			// The field sends the wizard back to the step that takes the code.
+			var body apierr.Body
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Field != "code" {
+				t.Fatalf("refusal body %s (%v), want field \"code\"", w.Body.String(), err)
 			}
 		})
 	}

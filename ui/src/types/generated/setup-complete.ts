@@ -9,4 +9,5 @@ export interface CompleteRequest {
   code: string;
   username: string;
   password: string;
+  updates: string;
 }

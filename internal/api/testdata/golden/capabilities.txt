@@ -2470,12 +2470,33 @@ body:
   },
   {
     "auth": true,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/update/changelog",
+    "rateLimited": true
+  },
+  {
+    "auth": true,
     "csrf": true,
     "maxBodyBytes": 262144,
     "methods": [
       "POST"
     ],
     "path": "/api/v1/update/install",
+    "rateLimited": true,
+    "scope": "admin"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/update/rollback",
     "rateLimited": true,
     "scope": "admin"
   },

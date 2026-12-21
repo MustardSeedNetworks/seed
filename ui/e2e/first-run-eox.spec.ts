@@ -1,6 +1,6 @@
 import { disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, test } from '@playwright/test';
-import { TEST_CREDENTIALS } from './helpers/auth';
+import { claimThroughWizard, servePendingSetup, skipSecondFactor } from './helpers/setup-wizard';
 
 /**
  * First-run EoX feed question (UI-SEED-47, seed#3460), against the E2E daemon.
@@ -17,17 +17,9 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 test('setup ends by asking the EoX feed question, answered off by default', async ({ page }) => {
   await disableAnimations(page);
-  await page.route(/\/api\/v1\/setup\/status$/, (route) =>
-    route.fulfill({
-      json: {
-        needsSetup: true,
-        defaultUsername: TEST_CREDENTIALS.username,
-        setupCodeStep: { file: '/tmp/t', command: 'sudo cat /tmp/t', shell: 'posix' },
-      },
-    }),
-  );
+  await servePendingSetup(page);
   await page.route(/\/api\/v1\/setup\/complete$/, (route) =>
-    route.fulfill({ json: { success: true } }),
+    route.fulfill({ json: { status: 'success' } }),
   );
   await page.route(/\/api\/v1\/lifecycle\/feed$/, (route) =>
     route.request().method() === 'GET'
@@ -45,11 +37,11 @@ test('setup ends by asking the EoX feed question, answered off by default', asyn
   );
 
   await page.goto('/');
-  await page.getByTestId('setup-token').fill('fresh-install-token');
-  await page.getByLabel(/^Password\*?$/).fill(TEST_CREDENTIALS.password);
-  await page.getByLabel(/^Confirm Password\*?$/).fill(TEST_CREDENTIALS.password);
-  await page.getByRole('button', { name: 'Complete Setup' }).click();
-  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await claimThroughWizard(page, { code: 'fresh-install-token' });
+  await skipSecondFactor(page);
+  // The suite daemon approves every interface, so the host is ready.
+  await page.getByTestId('setup-readiness-continue').click();
+  await page.getByTestId('setup-snmp-skip').click();
 
   await expect(page.getByTestId('setup-eox-step')).toBeVisible();
   await expect(page.getByTestId('eox-feed-off')).toBeChecked();

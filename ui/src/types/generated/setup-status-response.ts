@@ -10,6 +10,7 @@ export interface Status {
   defaultUsername?: string;
   setupCodeStep?: HostStep;
   expiresAt?: string;
+  defaultUpdates?: string;
 }
 export interface HostStep {
   file: string;

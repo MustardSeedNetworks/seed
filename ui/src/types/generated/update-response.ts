@@ -11,10 +11,10 @@ export interface UpdateResponse {
   lastAttempt: UpdateAttempt | null;
   requestPending: boolean;
   runActive: boolean;
+  rollback: UpdateRollback | null;
 }
 export interface UpdateSettings {
-  check: boolean;
-  automatic: boolean;
+  mode: 'off' | 'check' | 'automatic';
   source: string;
 }
 export interface UpdateAvailability {
@@ -27,8 +27,13 @@ export interface UpdateAvailability {
 }
 export interface UpdateAttempt {
   at: string;
-  outcome: 'installed' | 'up_to_date' | 'rolled_back' | 'failed' | 'run_active';
+  outcome: 'installed' | 'up_to_date' | 'rolled_back' | 'failed' | 'run_active' | 'reverted' | 'held';
   from: string;
   to?: string;
   error?: string;
+}
+export interface UpdateRollback {
+  version: string;
+  replacedBy: string;
+  at: string;
 }
