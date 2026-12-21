@@ -14,6 +14,7 @@ import (
 func TestNewManagerPicksTheServiceDirOnlyOnAServiceHost(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	userState := filepath.Join(home, ".config", Policy().ConfigSubdir, Policy().LicenseFileName)
 
 	tests := []struct {
