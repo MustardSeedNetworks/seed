@@ -17,6 +17,21 @@ func DefaultCollectorChain() []string {
 	return []string{"sys_info", "if_table", "lldp", "arp", "fdb"}
 }
 
+// Poll outcomes, as polling_targets.last_status records them. A poll is
+// partial when some of the target's collectors answered and some failed
+// (#4154): the device answered, so it is up and last_success_at advances,
+// and last_error names what failed.
+const (
+	StatusOK      = "ok"
+	StatusPartial = "partial"
+	StatusError   = "error"
+)
+
+// Answered reports whether a poll with this outcome reached the device.
+func Answered(status string) bool {
+	return status == StatusOK || status == StatusPartial
+}
+
 // Target mirrors a polling_targets row. CollectorChain is decoded from
 // the JSON column. Last* fields record the most recent poll's outcome
 // and feed the operator-facing target status.

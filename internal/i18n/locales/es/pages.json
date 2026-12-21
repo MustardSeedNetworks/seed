@@ -381,6 +381,7 @@
     "labelLastStatus": "Último estado",
     "emptyAddPrompt": "Añada un dispositivo para ver aquí su detalle de sondeo.",
     "emptySelectPrompt": "Seleccione un dispositivo para ver su configuración y su cadena de recolectores.",
+    "lastPollPartial": "Sondeo parcial: fallaron algunos recolectores",
     "lastPollFailed": "El último sondeo falló",
     "noPollYet": "Aún no se ha completado ningún sondeo",
     "pollingPaused": "Sondeo pausado",
@@ -482,8 +483,9 @@
     "columnAlerts": "Alertas",
     "memberState": {
       "ok": "Correcto",
-      "warn": "Con alertas",
-      "crit": "Sondeo fallido",
+      "alerts": "Con alertas",
+      "partial": "Sondeo parcial",
+      "failing": "Sondeo fallido",
       "unknown": "Sin sondear"
     },
     "selectMember": "Añadir {{name}} al grupo",

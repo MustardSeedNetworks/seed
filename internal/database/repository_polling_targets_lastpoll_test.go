@@ -138,3 +138,24 @@ func TestUpdateLastPollRecordsAFailureAndThenClearsIt(t *testing.T) {
 		t.Errorf("lastError = %q, want the stale reason cleared", got.LastError)
 	}
 }
+
+// A partial poll reached the device, so it stamps lastSuccessAt like a
+// success, and keeps its error for the operator (#4154).
+func TestUpdateLastPollPartialIsASuccess(t *testing.T) {
+	db, target := lastPollTarget(t)
+	ctx := context.Background()
+
+	if err := db.PollingTargets().UpdateLastPoll(ctx, target.ID, polling.StatusPartial, "lldp: timeout"); err != nil {
+		t.Fatalf("UpdateLastPoll(partial): %v", err)
+	}
+	got, err := db.PollingTargets().Get(ctx, database.DefaultClientID, target.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.LastStatus != polling.StatusPartial || got.LastError != "lldp: timeout" {
+		t.Errorf("outcome = (%q, %q), want (partial, lldp: timeout)", got.LastStatus, got.LastError)
+	}
+	if !got.LastSuccessAt.Equal(got.LastPolledAt) {
+		t.Errorf("lastSuccessAt = %v, want the poll's time %v", got.LastSuccessAt, got.LastPolledAt)
+	}
+}

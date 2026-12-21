@@ -381,6 +381,7 @@
     "labelLastStatus": "Last status",
     "emptyAddPrompt": "Add a device to see its polling detail here.",
     "emptySelectPrompt": "Select a device to see its configuration and collector chain.",
+    "lastPollPartial": "Partial poll: some collectors failed",
     "lastPollFailed": "Last poll failed",
     "noPollYet": "No poll completed yet",
     "pollingPaused": "Polling paused",
@@ -482,8 +483,9 @@
     "columnAlerts": "Alerts",
     "memberState": {
       "ok": "Healthy",
-      "warn": "Open alerts",
-      "crit": "Poll failing",
+      "alerts": "Open alerts",
+      "partial": "Partial poll",
+      "failing": "Poll failing",
       "unknown": "Not polled"
     },
     "selectMember": "Add {{name}} to the group",

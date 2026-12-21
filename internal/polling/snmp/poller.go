@@ -6,19 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/engine"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	"github.com/MustardSeedNetworks/seed/internal/scheduler"
-)
-
-// pollStatusOK / pollStatusError are the values written into
-// polling_targets.last_status by the poll job.
-const (
-	pollStatusOK    = "ok"
-	pollStatusError = "error"
 )
 
 // ErrCollectorNotRegistered is returned when a target's collector
@@ -329,6 +323,8 @@ func (p *Poller) runChain(ctx context.Context, target *polling.Target) {
 	wt := wireTarget(target)
 	var firstErr error
 	defer func() { p.recordChainEnd(ctx, firstErr) }()
+	answered := 0
+	var failures []error
 
 	// Resolve before running any collector. A target whose credentials cannot be
 	// decrypted is misconfigured, and polling it unauthenticated would either
@@ -338,7 +334,7 @@ func (p *Poller) runChain(ctx context.Context, target *polling.Target) {
 		p.logger.ErrorContext(ctx, "snmp poller: credentials unresolved, skipping target",
 			"target_id", target.ID, "error", credErr)
 		firstErr = credErr
-		p.recordPollOutcome(ctx, target, credErr)
+		p.recordPollOutcome(ctx, target, 0, []error{credErr})
 		return
 	}
 	for _, name := range target.CollectorChain {
@@ -352,6 +348,7 @@ func (p *Poller) runChain(ctx context.Context, target *polling.Target) {
 			if firstErr == nil {
 				firstErr = ErrCollectorNotRegistered
 			}
+			failures = append(failures, fmt.Errorf("%s: %w", name, ErrCollectorNotRegistered))
 			continue
 		}
 
@@ -361,24 +358,36 @@ func (p *Poller) runChain(ctx context.Context, target *polling.Target) {
 			if firstErr == nil {
 				firstErr = err
 			}
+			failures = append(failures, err)
+			continue
 		}
+		answered++
 	}
 
-	p.recordPollOutcome(ctx, target, firstErr)
+	p.recordPollOutcome(ctx, target, answered, failures)
 }
 
-// recordPollOutcome writes last_status / last_error for a target. Shared by the
-// normal chain exit and the credential-failure path, so an unpollable target
-// surfaces its reason to the operator instead of just going quiet.
-func (p *Poller) recordPollOutcome(ctx context.Context, target *polling.Target, pollErr error) {
-	if abandoned(ctx, pollErr) {
+// recordPollOutcome writes last_status / last_error for a target from how many
+// collectors answered and every failure. Shared by the normal chain exit and
+// the credential-failure path, so an unpollable target surfaces its reason to
+// the operator instead of just going quiet. last_error names every failed
+// collector, not only the first, so a partial poll says what is missing.
+func (p *Poller) recordPollOutcome(ctx context.Context, target *polling.Target, answered int, failures []error) {
+	if abandoned(ctx, errors.Join(failures...)) {
 		return
 	}
-	status := pollStatusOK
-	errMsg := ""
-	if pollErr != nil {
-		status = pollStatusError
-		errMsg = pollErr.Error()
+	status := polling.StatusOK
+	msgs := make([]string, len(failures))
+	for i, f := range failures {
+		msgs[i] = f.Error()
+	}
+	errMsg := strings.Join(msgs, "; ")
+	switch {
+	case len(failures) == 0:
+	case answered > 0:
+		status = polling.StatusPartial
+	default:
+		status = polling.StatusError
 	}
 	// A poll cut short by its deadline still has an outcome to record.
 	ctx = context.WithoutCancel(ctx)
