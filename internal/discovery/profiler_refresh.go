@@ -5,13 +5,14 @@ import (
 	"sync"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
 )
 
 // ipMIBRefreshConcurrency bounds the IP-MIB walks one refresh runs at once.
 const ipMIBRefreshConcurrency = 8
 
 // RefreshIPAddresses walks IP-MIB's address table again on every device whose
-// SNMP data holds an answer. Profiling reads it once and QueueProfile skips a
+// SNMP data holds an answer, with the credential that answered. Profiling reads it once and QueueProfile skips a
 // profiled device, so without this a mask changed at runtime would never be
 // flagged, and a fixed one never resolved. Only the address table is walked:
 // it is what changes and what the bad-mask check reads.
@@ -24,28 +25,28 @@ func (p *DeviceProfiler) RefreshIPAddresses(ctx context.Context) {
 		return
 	}
 	p.mu.RLock()
-	ips := make([]string, 0, len(p.snmpData))
+	answered := make(map[string]snmp.CredentialRef, len(p.snmpData))
 	for ip, data := range p.snmpData {
 		if data.System != nil {
-			ips = append(ips, ip)
+			answered[ip] = data.Credential
 		}
 	}
 	p.mu.RUnlock()
 
 	sem := make(chan struct{}, ipMIBRefreshConcurrency)
 	var wg sync.WaitGroup
-	for _, ip := range ips {
+	for ip, ref := range answered {
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			p.refreshIPAddresses(ctx, ip)
+			p.refreshIPAddresses(ctx, ip, ref)
 		})
 	}
 	wg.Wait()
 }
 
-func (p *DeviceProfiler) refreshIPAddresses(ctx context.Context, ip string) {
-	addrs, err := p.ipAddresses(ctx, ip)
+func (p *DeviceProfiler) refreshIPAddresses(ctx context.Context, ip string, ref snmp.CredentialRef) {
+	addrs, err := p.ipAddresses(ctx, ip, ref)
 	if err != nil || len(addrs) == 0 {
 		logging.GetLogger().DebugContext(ctx, "IP-MIB refresh kept the last addresses",
 			"ip", ip, "error", err)

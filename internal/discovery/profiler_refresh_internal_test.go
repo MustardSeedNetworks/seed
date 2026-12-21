@@ -12,6 +12,9 @@ import (
 // ipMIBAgent answers IP-MIB address walks with a table that a test changes,
 // standing in for an agent whose interface mask is reconfigured at runtime.
 type ipMIBAgent struct {
+	// answered is the credential every device answered its profile with.
+	answered snmp.CredentialRef
+
 	mu     sync.Mutex
 	tables map[string][]SNMPIPAddress
 	down   map[string]bool
@@ -23,9 +26,12 @@ func (a *ipMIBAgent) set(ip string, prefix int) {
 	a.tables[ip] = []SNMPIPAddress{{Address: ip, Prefix: prefix, IfIndex: 1}}
 }
 
-func (a *ipMIBAgent) walk(_ context.Context, ip string) ([]SNMPIPAddress, error) {
+func (a *ipMIBAgent) walk(_ context.Context, ip string, ref snmp.CredentialRef) ([]SNMPIPAddress, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if ref != a.answered {
+		return nil, errors.New("walked with a credential the device did not answer")
+	}
 	if a.down[ip] {
 		return nil, errors.New("request timeout")
 	}
@@ -36,7 +42,10 @@ func (a *ipMIBAgent) walk(_ context.Context, ip string) ([]SNMPIPAddress, error)
 // check, and so does its fix: QueueProfile skips a profiled device, so only the
 // per-sweep IP-MIB refresh carries either.
 func TestRefreshIPAddressesRaisesAndResolvesAMaskChange(t *testing.T) {
-	agent := &ipMIBAgent{tables: map[string][]SNMPIPAddress{}, down: map[string]bool{}}
+	agent := &ipMIBAgent{
+		answered: snmp.CredentialRef{ID: "cred-1", Version: snmp.VersionV2c},
+		tables:   map[string][]SNMPIPAddress{}, down: map[string]bool{},
+	}
 	p := NewDeviceProfiler(DefaultProfilerConfig(), nil)
 	p.ipAddresses = agent.walk
 
@@ -45,6 +54,7 @@ func TestRefreshIPAddressesRaisesAndResolvesAMaskChange(t *testing.T) {
 		agent.set(ip, 24)
 		p.snmpData[ip] = &SNMPFullData{
 			System:      &snmp.SystemInfo{SysName: ip},
+			Credential:  agent.answered,
 			Interfaces:  []SNMPInterface{{Index: 1, Name: "eth0"}},
 			IPAddresses: agent.tables[ip],
 		}

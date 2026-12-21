@@ -228,8 +228,11 @@ func (c *SNMPCollector) Collect(ctx context.Context, ip string) (*SNMPFullData, 
 }
 
 // CollectIPAddresses walks only a device's IP-MIB address table, with the
-// credentials and timeout Collect would use.
-func (c *SNMPCollector) CollectIPAddresses(ctx context.Context, ip string) ([]SNMPIPAddress, error) {
+// timeout Collect would use and only the credential that answered it before:
+// a refresh must not sweep every configured credential at a known device.
+func (c *SNMPCollector) CollectIPAddresses(
+	ctx context.Context, ip string, ref snmp.CredentialRef,
+) ([]SNMPIPAddress, error) {
 	if c.creds == nil {
 		return nil, errors.New("SNMP credential provider is nil")
 	}
@@ -237,8 +240,12 @@ func (c *SNMPCollector) CollectIPAddresses(ctx context.Context, ip string) ([]SN
 	if err != nil {
 		return nil, fmt.Errorf("resolve SNMP credentials: %w", err)
 	}
+	pinned, ok := cfg.Pinned(ref)
+	if !ok {
+		return nil, fmt.Errorf("credential %q is no longer configured", ref.ID)
+	}
 	run := *c
-	run.session = cfg
+	run.session = pinned
 	ctx, cancel := context.WithTimeout(ctx, run.timeout)
 	defer cancel()
 	return run.collectIPAddresses(ctx, ip)

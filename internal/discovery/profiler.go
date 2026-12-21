@@ -20,6 +20,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery/resolve"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
 )
 
 // DeviceProfiler automatically profiles newly discovered devices.
@@ -27,9 +28,9 @@ type DeviceProfiler struct {
 	config        *ProfilerConfig
 	snmpCreds     SNMPCredentialProvider
 	snmpCollector *SNMPCollector // For full MIB collection
-	// ipAddresses walks one device's IP-MIB address table; nil when nothing
-	// collects it.
-	ipAddresses     func(ctx context.Context, ip string) ([]SNMPIPAddress, error)
+	// ipAddresses walks one device's IP-MIB address table with the credential
+	// that answered it; nil when nothing collects it.
+	ipAddresses     func(ctx context.Context, ip string, ref snmp.CredentialRef) ([]SNMPIPAddress, error)
 	netbiosResolver *resolve.NetBIOSResolver // For NetBIOS name queries
 	mdnsResolver    *resolve.MDNSResolver    // For mDNS name queries
 	httpClient      *http.Client
