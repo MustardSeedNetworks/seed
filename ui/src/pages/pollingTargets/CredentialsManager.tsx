@@ -198,7 +198,9 @@ export function CredentialsManager({ canWrite, onClose }: CredentialsManagerProp
         </>
       }
     >
-      <p className="mb-content text-sm text-text-secondary">{t('pollingTargets.credentials.intro')}</p>
+      <p className="mb-content text-sm text-text-secondary">
+        {t('pollingTargets.credentials.intro')}
+      </p>
       {vault.error ? (
         <Alert tone="error">
           {t('pollingTargets.credentialsLoadFailed', { reason: vault.error })}
