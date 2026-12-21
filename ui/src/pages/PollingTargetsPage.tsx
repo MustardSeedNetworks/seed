@@ -46,7 +46,8 @@ type Facet = 'all' | 'failing' | 'paused';
 /**
  * A target that is not enabled is not being polled, so its health is not
  * merely fine — it is unmeasured, and says so rather than showing green.
- * A target that has never completed a poll is in the same position.
+ * A target that has never completed a poll is in the same position. A partial
+ * poll — some collectors answered, some did not — is a warning, not a failure.
  */
 function targetState(target: PollingTargetResponse): RecordState {
   if (!target.enabled) {
@@ -55,7 +56,10 @@ function targetState(target: PollingTargetResponse): RecordState {
   if (!target.lastPolledAt) {
     return 'unknown';
   }
-  return target.lastStatus === 'ok' ? 'ok' : 'crit';
+  if (target.lastStatus === 'ok') {
+    return 'ok';
+  }
+  return target.lastStatus === 'partial' ? 'warn' : 'crit';
 }
 
 /** The figure worth seeing without selecting the row: when it last succeeded. */
@@ -331,6 +335,11 @@ function TargetStatus({ target }: { target: PollingTargetResponse }): JSX.Elemen
   if (state === 'crit') {
     return (
       <StatusPill tone="error" label={target.lastError || t('pollingTargets.lastPollFailed')} />
+    );
+  }
+  if (state === 'warn') {
+    return (
+      <StatusPill tone="warning" label={target.lastError || t('pollingTargets.lastPollPartial')} />
     );
   }
   if (state === 'unknown') {

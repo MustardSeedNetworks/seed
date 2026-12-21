@@ -34,7 +34,6 @@ import {
   ListDetail,
   RecordPane,
   RecordRow,
-  type RecordState,
 } from '../ui/ListDetail';
 import { emptyGroup, GroupForm, groupToInput } from './deviceGroups/GroupForm';
 
@@ -254,33 +253,41 @@ function AlertCounts({ counts }: { counts: DeviceGroupAlertCounts }): JSX.Elemen
   );
 }
 
-/** A member is healthy only when its last poll succeeded; never polled is unknown. */
-/** A member is always being polled, so it is never `idle`. */
-type MemberState = Exclude<RecordState, 'idle'>;
+/**
+ * What a member's row says about it. A partial poll (some collectors answered,
+ * some did not) and open alerts are both worth a look, but they are different
+ * news, so each keeps its own label. Never polled is unknown, never healthy.
+ */
+type MemberCondition = 'ok' | 'alerts' | 'partial' | 'failing' | 'unknown';
 
-function memberState(member: DeviceGroupMemberResponse): MemberState {
+function memberCondition(member: DeviceGroupMemberResponse): MemberCondition {
   if (!member.target.enabled || !member.target.lastPolledAt) {
     return 'unknown';
   }
-  if (member.target.lastStatus !== 'ok') {
-    return 'crit';
+  if (member.target.lastStatus === 'partial') {
+    return 'partial';
   }
-  return member.openAlerts > 0 ? 'warn' : 'ok';
+  if (member.target.lastStatus !== 'ok') {
+    return 'failing';
+  }
+  return member.openAlerts > 0 ? 'alerts' : 'ok';
 }
 
-const MEMBER_TONE: Record<MemberState, StatusTone> = {
+const MEMBER_TONE: Record<MemberCondition, StatusTone> = {
   ok: 'success',
-  warn: 'warning',
-  crit: 'error',
+  alerts: 'warning',
+  partial: 'warning',
+  failing: 'error',
   unknown: 'unknown',
 };
 
-const MEMBER_STATE_LABEL = {
+const MEMBER_CONDITION_LABEL = {
   ok: 'deviceGroups.memberState.ok',
-  warn: 'deviceGroups.memberState.warn',
-  crit: 'deviceGroups.memberState.crit',
+  alerts: 'deviceGroups.memberState.alerts',
+  partial: 'deviceGroups.memberState.partial',
+  failing: 'deviceGroups.memberState.failing',
   unknown: 'deviceGroups.memberState.unknown',
-} as const satisfies Record<MemberState, string>;
+} as const satisfies Record<MemberCondition, string>;
 
 function MemberList({ members }: { members: DeviceGroupMemberResponse[] | null }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
@@ -311,10 +318,12 @@ function MemberList({ members }: { members: DeviceGroupMemberResponse[] | null }
       key: 'state',
       header: t('deviceGroups.columnState'),
       cell: (member) => {
-        const state = memberState(member);
-        return <StatusPill tone={MEMBER_TONE[state]} label={t(MEMBER_STATE_LABEL[state])} />;
+        const condition = memberCondition(member);
+        return (
+          <StatusPill tone={MEMBER_TONE[condition]} label={t(MEMBER_CONDITION_LABEL[condition])} />
+        );
       },
-      sortValue: (member) => memberState(member),
+      sortValue: (member) => memberCondition(member),
     },
     {
       key: 'lastPoll',
