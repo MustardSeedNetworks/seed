@@ -57,8 +57,12 @@ func TestHandleMerakiSettings(t *testing.T) {
 
 	w := serve(http.MethodGet, "")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	require.JSONEq(t, `{"choice":"unanswered","endpoint":"`+meraki.DefaultEndpoint+`","hasApiKey":false,"apiKeyNeedsReentry":false}`,
-		w.Body.String(), "a fresh install has not been asked and is off")
+	require.JSONEq(
+		t,
+		`{"choice":"unanswered","endpoint":"`+meraki.DefaultEndpoint+`","hasApiKey":false,"apiKeyNeedsReentry":false}`,
+		w.Body.String(),
+		"a fresh install has not been asked and is off",
+	)
 
 	w = serve(http.MethodPut, `{"choice":"on"}`)
 	requireToolsErr(t, w, toolsErrCase{"on without a key", http.StatusBadRequest, apierr.InvalidInput, "", ""})
@@ -99,8 +103,12 @@ func TestHandlePaloAltoSettings(t *testing.T) {
 
 	w := serve(http.MethodGet, "")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	require.JSONEq(t, `{"choice":"unanswered","endpoint":"","hasApiKey":false,"apiKeyNeedsReentry":false}`, w.Body.String(),
-		"PAN-OS has no default endpoint")
+	require.JSONEq(
+		t,
+		`{"choice":"unanswered","endpoint":"","hasApiKey":false,"apiKeyNeedsReentry":false}`,
+		w.Body.String(),
+		"PAN-OS has no default endpoint",
+	)
 
 	w = serve(http.MethodPut, `{"choice":"on","apiKey":"hunter22hunter22"}`)
 	requireToolsErr(t, w, toolsErrCase{"on without an endpoint", http.StatusBadRequest, apierr.InvalidInput, "", ""})
