@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 )
@@ -39,28 +40,8 @@ func TestServeRefusesADatabaseItCannotOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "serve", "--config", configPath,
-		"--cert-dir", filepath.Join(runDir, "certs"), "--data-dir", filepath.Join(runDir, "state"))
-	cmd.Dir = runDir
-	cmd.Env = append(os.Environ(), "HOME="+runDir,
-		"XDG_CONFIG_HOME="+filepath.Join(runDir, "config"),
-		"XDG_DATA_HOME="+filepath.Join(runDir, "data"),
-		"XDG_STATE_HOME="+filepath.Join(runDir, "state"),
-		"XDG_CACHE_HOME="+filepath.Join(runDir, "cache"),
-	)
-	out, err := cmd.CombinedOutput()
-
-	exit, ok := errors.AsType[*exec.ExitError](err)
-	if !ok || exit.ExitCode() != exitNeedsOperator {
-		t.Fatalf("serve ended with %v, want exit status %d\n%s", err, exitNeedsOperator, out)
-	}
-	for _, want := range []string{"seed.db", "file is not a database", "seed restore FILE", "database.open_failed"} {
-		if !strings.Contains(string(out), want) {
-			t.Errorf("output does not contain %q:\n%s", want, out)
-		}
-	}
+	requireRefusedStart(t, bin, runDir,
+		"seed.db", "file is not a database", "seed restore FILE", "database.open_failed")
 	matches, err := filepath.Glob(dbPath + "*")
 	if err != nil {
 		t.Fatal(err)
@@ -71,6 +52,68 @@ func TestServeRefusesADatabaseItCannotOpen(t *testing.T) {
 	if data, readErr := os.ReadFile(dbPath); readErr != nil || string(data) != damagedDatabase {
 		t.Errorf("seed.db changed (%v)", readErr)
 	}
+}
+
+// TestServeRefusesACredentialKeyItCannotRead is the same for the key that
+// seals stored secrets (#4384). It stops before the database is opened.
+func TestServeRefusesACredentialKeyItCannotRead(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a real daemon; -short skips it")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("the built binary is seed.exe there")
+	}
+	bin := buildSeedBinary(t)
+	runDir := t.TempDir()
+	writeQuietConfig(t, filepath.Join(runDir, "seed.json"), 19544)
+	keyPath := filepath.Join(runDir, config.KeyringFileName)
+	const damaged = `{"active":1,"mas`
+	if err := os.WriteFile(keyPath, []byte(damaged), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	requireRefusedStart(t, bin, runDir, config.KeyringFileName, "seed restore FILE", "keyring.open_failed")
+	if data, err := os.ReadFile(keyPath); err != nil || string(data) != damaged {
+		t.Errorf("%s changed (%v)", config.KeyringFileName, err)
+	}
+	if _, err := os.Stat(filepath.Join(runDir, "seed.db")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a database was created (%v)", err)
+	}
+}
+
+// requireRefusedStart runs the daemon in runDir and fails unless it ends with
+// the status the units do not restart on and prints every one of wants.
+func requireRefusedStart(t *testing.T, bin, runDir string, wants ...string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	cmd := daemonCommand(ctx, bin, runDir)
+	out, err := cmd.CombinedOutput()
+
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	if !ok || exit.ExitCode() != exitNeedsOperator {
+		t.Fatalf("serve ended with %v, want exit status %d\n%s", err, exitNeedsOperator, out)
+	}
+	for _, want := range wants {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+}
+
+// daemonCommand is seed serve on the config in runDir, with everything it
+// writes kept inside runDir.
+func daemonCommand(ctx context.Context, bin, runDir string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, bin, "serve", "--config", filepath.Join(runDir, "seed.json"),
+		"--cert-dir", filepath.Join(runDir, "certs"), "--data-dir", filepath.Join(runDir, "state"))
+	cmd.Dir = runDir
+	cmd.Env = append(os.Environ(), "HOME="+runDir,
+		"XDG_CONFIG_HOME="+filepath.Join(runDir, "config"),
+		"XDG_DATA_HOME="+filepath.Join(runDir, "data"),
+		"XDG_STATE_HOME="+filepath.Join(runDir, "state"),
+		"XDG_CACHE_HOME="+filepath.Join(runDir, "cache"),
+	)
+	return cmd
 }
 
 // The status in the units and the one the daemon exits with are one contract

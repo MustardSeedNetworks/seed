@@ -8,7 +8,7 @@
 # tree printed.
 param(
     [Parameter(Mandatory)]
-    [ValidateSet("install", "data", "console", "uninstall")]
+    [ValidateSet("install", "data", "console", "secret", "uninstall")]
     [string]$Stage
 )
 
@@ -74,7 +74,7 @@ switch ($Stage) {
         if ([string]::IsNullOrEmpty($version.uiBuildHash) -or $version.uiBuildHash -eq "unknown") { throw "uiBuildHash is empty: the UI was not embedded" }
     }
     "data" {
-        foreach ($file in "config\seed.json", "data\seed.db", "logs\seed.log", "certs\server.crt", "certs\server.key", "data\setup\setup-code") {
+        foreach ($file in "config\seed.json", "config\credential.key", "data\seed.db", "logs\seed.log", "certs\server.crt", "certs\server.key", "data\setup\setup-code") {
             if (-not (Test-Path -LiteralPath (Join-Path $dataDir $file))) { throw "missing $dataDir\$file" }
         }
         # What the audit found: cwd-relative paths landing in System32, and
@@ -99,6 +99,14 @@ switch ($Stage) {
         if (-not $status.running) { throw "status reports the service not running" }
         if ($status.port -ne 8443) { throw "status sees port $($status.port), not 8443" }
         if ($status.version -ne $env:EXPECTED_VERSION) { throw "status sees version $($status.version), expected $env:EXPECTED_VERSION" }
+    }
+    "secret" {
+        # Claims the service, saves a secret, restarts the service and has it
+        # use the secret (seed#4384).
+        $env:SEED_TEST_INSTALLED_SERVICE_SETUP_CODE = Join-Path $dataDir "data\setup\setup-code"
+        $result = Invoke-Bounded secret go "test", "-count=1", "-v", "-run", "^TestInstalledServiceKeepsSecrets$", "./cmd/seed" 420 @(0, 1)
+        Write-Host $result
+        if ($result -notmatch "--- PASS: TestInstalledServiceKeepsSecrets") { throw "a stored secret did not survive a restart of the service" }
     }
     "uninstall" {
         Invoke-Msiexec uninstall "/x", "`"$msi`"", "/qn", "PURGE=1"

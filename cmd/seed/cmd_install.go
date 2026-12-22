@@ -81,7 +81,7 @@ ExecStart={{.BinaryPath}} serve
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
-# 78: Seed needs an operator (the database would not open); a retry cannot help.
+# 78: Seed needs an operator (the database or the credential key is unusable); a retry cannot help.
 RestartPreventExitStatus=78
 StandardOutput=journal
 StandardError=journal
@@ -107,7 +107,7 @@ ExecStart={{.BinaryPath}} serve
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
-# 78: Seed needs an operator (the database would not open); a retry cannot help.
+# 78: Seed needs an operator (the database or the credential key is unusable); a retry cannot help.
 RestartPreventExitStatus=78
 
 [Install]

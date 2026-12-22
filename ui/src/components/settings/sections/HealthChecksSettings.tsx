@@ -31,6 +31,7 @@
  * State: Manages multiple arrays of test configurations with CRUD callbacks
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
@@ -175,13 +176,9 @@ export function HealthChecksSettings({
         <div>
           <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
             <span className="caption text-text-muted font-medium">{t('health.pingTargets')}</span>
-            <button
-              type="button"
-              onClick={addPingTarget}
-              className="caption text-brand-primary hover:text-brand-accent"
-            >
+            <Button variant="link" size="sm" onClick={addPingTarget}>
               {t('common.add')}
-            </button>
+            </Button>
           </div>
           <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
             {t('health.pingDefault')}
@@ -213,14 +210,13 @@ export function HealthChecksSettings({
                   placeholder={t('common.hostIp')}
                 />
               </div>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={(): void => removePingTarget(target.id ?? '')}
-                className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
-                aria-label={t('common.remove')}
               >
                 {t('common.remove')}
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -229,13 +225,9 @@ export function HealthChecksSettings({
         <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
           <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
             <span className="caption text-text-muted font-medium">{t('health.tcpPortTests')}</span>
-            <button
-              type="button"
-              onClick={addTcpPort}
-              className="caption text-brand-primary hover:text-brand-accent"
-            >
+            <Button variant="link" size="sm" onClick={addTcpPort}>
               {t('common.add')}
-            </button>
+            </Button>
           </div>
           {testsSettings.tcpPorts.map((port) => (
             <div
@@ -275,14 +267,9 @@ export function HealthChecksSettings({
                   placeholder={t('common.port')}
                 />
               </div>
-              <button
-                type="button"
-                onClick={(): void => removeTcpPort(port.id ?? '')}
-                className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
-                aria-label={t('common.remove')}
-              >
+              <Button variant="ghost" size="sm" onClick={(): void => removeTcpPort(port.id ?? '')}>
                 {t('common.remove')}
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -291,13 +278,9 @@ export function HealthChecksSettings({
         <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
           <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
             <span className="caption text-text-muted font-medium">{t('health.udpPortTests')}</span>
-            <button
-              type="button"
-              onClick={addUdpPort}
-              className="caption text-brand-primary hover:text-brand-accent"
-            >
+            <Button variant="link" size="sm" onClick={addUdpPort}>
               {t('common.add')}
-            </button>
+            </Button>
           </div>
           <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
             {t('health.udpDescription')}
@@ -340,14 +323,9 @@ export function HealthChecksSettings({
                   placeholder={t('common.port')}
                 />
               </div>
-              <button
-                type="button"
-                onClick={(): void => removeUdpPort(port.id ?? '')}
-                className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
-                aria-label={t('common.remove')}
-              >
+              <Button variant="ghost" size="sm" onClick={(): void => removeUdpPort(port.id ?? '')}>
                 {t('common.remove')}
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -356,13 +334,9 @@ export function HealthChecksSettings({
         <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
           <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
             <span className="caption text-text-muted font-medium">{t('health.httpEndpoints')}</span>
-            <button
-              type="button"
-              onClick={addHttpEndpoint}
-              className="caption text-brand-primary hover:text-brand-accent"
-            >
+            <Button variant="link" size="sm" onClick={addHttpEndpoint}>
               {t('common.add')}
-            </button>
+            </Button>
           </div>
           {testsSettings.httpEndpoints.map((endpoint) => (
             <div
@@ -402,14 +376,13 @@ export function HealthChecksSettings({
                     placeholder={t('health.status')}
                   />
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={(): void => removeHttpEndpoint(endpoint.id ?? '')}
-                  className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
-                  aria-label={t('common.remove')}
                 >
                   {t('common.remove')}
-                </button>
+                </Button>
               </div>
               <Input
                 type="text"

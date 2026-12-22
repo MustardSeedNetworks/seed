@@ -48,6 +48,8 @@ type FeedSettings struct {
 	TokenURL        string
 	ClientID        string
 	HasClientSecret bool
+	// ClientSecretNeedsReentry says the stored secret cannot be decrypted.
+	ClientSecretNeedsReentry bool
 }
 
 // FeedUpdate is the feed's write model. The operator answers on or off; the

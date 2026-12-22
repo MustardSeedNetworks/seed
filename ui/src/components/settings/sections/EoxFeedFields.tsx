@@ -5,6 +5,7 @@
  * own save action and status.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
@@ -21,7 +22,7 @@ interface EoxFeedFieldsProps {
 }
 
 export function EoxFeedFields({ stored, draft, setDraft }: EoxFeedFieldsProps): JSX.Element {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'common']);
   const secretStored = stored?.hasClientSecret === true && !draft.clearClientSecret;
 
   const text = (
@@ -70,6 +71,9 @@ export function EoxFeedFields({ stored, draft, setDraft }: EoxFeedFieldsProps): 
             id="eox-feed-client-secret"
             label={t('eoxFeed.clientSecret')}
             hint={t('eoxFeed.clientSecretHelp')}
+            {...(secretStored && stored.clientSecretNeedsReentry && draft.clientSecret === ''
+              ? { error: t('common:secret.needsReentry') }
+              : {})}
           >
             {(control) => (
               <Input
@@ -87,14 +91,15 @@ export function EoxFeedFields({ stored, draft, setDraft }: EoxFeedFieldsProps): 
             )}
           </FormField>
           {secretStored && draft.clientSecret === '' ? (
-            <button
-              type="button"
+            <Button
+              variant="link"
+              size="sm"
+              className="self-start"
               data-testid="eox-feed-clear-secret"
               onClick={(): void => setDraft((current) => ({ ...current, clearClientSecret: true }))}
-              className="self-start caption text-status-error hover:underline"
             >
               {t('eoxFeed.clearSecret')}
-            </button>
+            </Button>
           ) : null}
           {text(
             'endpoint',

@@ -6,6 +6,7 @@
  * HealthChecksSettings only forwards testsSettings + setter.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
@@ -80,13 +81,9 @@ export function HealthChecksSettingsEnterprise({
       <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
         <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
           <span className="caption text-text-muted font-medium">{t('health.sqlEndpoints')}</span>
-          <button
-            type="button"
-            onClick={addSqlEndpoint}
-            className="caption text-brand-primary hover:text-brand-accent"
-          >
+          <Button variant="link" size="sm" onClick={addSqlEndpoint}>
             {t('common.add')}
-          </button>
+          </Button>
         </div>
         <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
           {t('health.sqlDescription')}
@@ -124,13 +121,13 @@ export function HealthChecksSettingsEnterprise({
                   options={SQL_DRIVERS}
                 />
               </div>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={(): void => removeSqlEndpoint(endpoint.id ?? '')}
-                className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
               >
                 {t('common.remove')}
-              </button>
+              </Button>
             </div>
             <div className={cn('flex', spacing.gap.compact)}>
               <div className="min-w-0 flex-1">
@@ -182,13 +179,9 @@ export function HealthChecksSettingsEnterprise({
           <span className="caption text-text-muted font-medium">
             {t('health.fileShareEndpoints')}
           </span>
-          <button
-            type="button"
-            onClick={addFileShareEndpoint}
-            className="caption text-brand-primary hover:text-brand-accent"
-          >
+          <Button variant="link" size="sm" onClick={addFileShareEndpoint}>
             {t('common.add')}
-          </button>
+          </Button>
         </div>
         <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
           {t('health.fileShareDescription')}
@@ -244,13 +237,13 @@ export function HealthChecksSettingsEnterprise({
                 placeholder={t('health.sharePath')}
               />
             </div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={(): void => removeFileShareEndpoint(endpoint.id ?? '')}
-              className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
             >
               {t('common.remove')}
-            </button>
+            </Button>
           </div>
         ))}
       </div>
@@ -258,13 +251,9 @@ export function HealthChecksSettingsEnterprise({
       <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
         <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
           <span className="caption text-text-muted font-medium">{t('health.ldapEndpoints')}</span>
-          <button
-            type="button"
-            onClick={addLdapEndpoint}
-            className="caption text-brand-primary hover:text-brand-accent"
-          >
+          <Button variant="link" size="sm" onClick={addLdapEndpoint}>
             {t('common.add')}
-          </button>
+          </Button>
         </div>
         <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
           {t('health.ldapDescription')}
@@ -318,13 +307,13 @@ export function HealthChecksSettingsEnterprise({
                   placeholder={t('common.port')}
                 />
               </div>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={(): void => removeLdapEndpoint(endpoint.id ?? '')}
-                className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
               >
                 {t('common.remove')}
-              </button>
+              </Button>
             </div>
             <div className={cn('flex items-center', spacing.gap.compact)}>
               <div className="min-w-0 flex-1">

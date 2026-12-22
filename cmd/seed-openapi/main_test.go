@@ -1,9 +1,11 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -54,29 +56,24 @@ func generated(t *testing.T) map[string]map[string]any {
 }
 
 // TestEveryRegistryRouteIsDocumented: no registered route may be absent, and
-// each carries exactly the methods the registry gates. A route that declares
-// no methods dispatches for itself and is documented with the full set.
+// each path carries exactly the methods the registry gates across its
+// policies (a method-qualified pattern such as "PUT /x" is a second policy on
+// /x). A route that declares no methods dispatches for itself and is
+// documented with the full set.
 func TestEveryRegistryRouteIsDocumented(t *testing.T) {
 	t.Parallel()
 	routes := api.RouteManifest()
 	items := byRegistryPath(generated(t), routes)
 
-	for _, rt := range routes {
-		if rt.Hidden {
-			continue // the embedded UI's catch-alls
-		}
-		item, ok := items[rt.Path]
+	for path, methods := range gatedMethods(routes) {
+		item, ok := items[path]
 		if !ok {
-			t.Errorf("registered route %s is missing from the generated document", rt.Path)
+			t.Errorf("registered route %s is missing from the generated document", path)
 			continue
 		}
-		methods := rt.Methods
-		if len(methods) == 0 {
-			methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
-		}
-		for _, m := range methods {
+		for m := range methods {
 			if _, documented := item[strings.ToLower(m)]; !documented {
-				t.Errorf("%s: method %s is registered but not documented", rt.Path, m)
+				t.Errorf("%s: method %s is registered but not documented", path, m)
 			}
 		}
 		documented := len(item)
@@ -84,9 +81,32 @@ func TestEveryRegistryRouteIsDocumented(t *testing.T) {
 			documented--
 		}
 		if documented != len(methods) {
-			t.Errorf("%s documents %d methods, the registry gates %v", rt.Path, documented, methods)
+			t.Errorf("%s documents %d methods, the registry gates %v",
+				path, documented, slices.Sorted(maps.Keys(methods)))
 		}
 	}
+}
+
+// gatedMethods unions the methods each visible registry path gates across its
+// policies.
+func gatedMethods(routes []route.Policy) map[string]map[string]bool {
+	gated := make(map[string]map[string]bool)
+	for _, rt := range routes {
+		if rt.Hidden {
+			continue // the embedded UI's catch-alls
+		}
+		methods := rt.Methods
+		if len(methods) == 0 {
+			methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
+		}
+		if gated[rt.Path] == nil {
+			gated[rt.Path] = make(map[string]bool)
+		}
+		for _, m := range methods {
+			gated[rt.Path][m] = true
+		}
+	}
+	return gated
 }
 
 // byRegistryPath keys each documented path item by the registry path it came

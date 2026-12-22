@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 /**
  * DiscoveryModal device row and its details panel.
  *
@@ -154,21 +155,17 @@ export function DeviceRow({
         <td className="px-3 py-row">
           <div className="flex items-center gap-compact">
             {onDeepScan && device.ip ? (
-              <button
-                type="button"
-                onClick={handleScan}
-                disabled={isScanning}
-                className={cn(
-                  'text-xs px-cell py-compact bg-brand-primary/15 text-brand-primary-strong',
-                  radius.md,
-                  'hover:bg-brand-primary/30 transition-colors disabled:control-disabled',
-                )}
-              >
+              <Button variant="secondary" size="xs" onClick={handleScan} disabled={isScanning}>
                 {isScanning ? '...' : t('discovery.scan')}
-              </button>
+              </Button>
             ) : null}
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="xs"
+              iconOnly
+              icon={
+                isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />
+              }
               onClick={(e): void => {
                 e.stopPropagation();
                 onToggle();
@@ -179,14 +176,8 @@ export function DeviceRow({
                 device: name || device.ip,
               })}
               data-testid="discovery-row-toggle"
-              className={cn(
-                'inline-flex items-center justify-center min-w-6 min-h-6 text-text-muted hover:text-text-primary',
-                radius.md,
-                !hasDetails && ALL_COLUMNS_SHOWN_HIDDEN,
-              )}
-            >
-              {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            </button>
+              className={!hasDetails ? ALL_COLUMNS_SHOWN_HIDDEN : undefined}
+            />
           </div>
         </td>
       </tr>

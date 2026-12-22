@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 /**
  * ScanProgress — compact discovery scan progress.
  *
@@ -12,7 +13,7 @@
 import { Loader2, X } from 'lucide-react';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import { button, cn, icon as iconTokens, radius } from '../../styles/theme';
+import { cn, icon as iconTokens, radius } from '../../styles/theme';
 
 interface ScanProgressProps {
   /** Cumulative scan progress, 0..100. */
@@ -52,21 +53,16 @@ export function ScanProgress({ percent, phase, onCancel }: ScanProgressProps): R
           </span>
         </div>
         {onCancel ? (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={onCancel}
             data-testid="scan-cancel-button"
-            className={cn(
-              button.base,
-              button.size.sm,
-              button.variant.secondary,
-              'flex items-center gap-tight',
-            )}
             aria-label={t('pipeline.cancel')}
+            icon={<X className={iconTokens.size.xs} />}
           >
-            <X className={iconTokens.size.xs} />
             <span className="hidden sm:inline">{t('pipeline.cancel')}</span>
-          </button>
+          </Button>
         ) : null}
       </div>
       <div className={cn('h-2 bg-surface-sunken overflow-hidden', radius.default)}>

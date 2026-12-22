@@ -23,6 +23,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/MustardSeedNetworks/roots/pkg/atomicfile"
 )
 
 // KeyringFileName is the credential keyring's file name in the config
@@ -45,12 +47,41 @@ const (
 	dekSaltLen   = 16 // per-version HKDF salt
 	dekKeyLen    = 32 // derived AES-256 key
 
+	dekFileMode = 0o600
+
 	versionTag = "v" // the "v<N>" marker that follows encryptedPrefix
 )
 
 // ErrKeyringUnavailable is returned when credential encryption is attempted
-// without an initialised keyring and no ephemeral fallback could be created.
+// before InitCredentialKeyring.
 var ErrKeyringUnavailable = errors.New("credential keyring unavailable")
+
+// KeyringError is a credential keyring that could not be loaded or created. Its
+// message names the file, the cause and what the operator should do.
+type KeyringError struct {
+	Path string
+	err  error
+	next string
+}
+
+func (e *KeyringError) Error() string {
+	return fmt.Sprintf("cannot use the credential key %s: %v. Seed did not replace it. %s", e.Path, e.err, e.next)
+}
+
+func (e *KeyringError) Unwrap() error { return e.err }
+
+const (
+	nextFixEnv = "Set " + dekEnvVar + " to the base64 form of the 32-byte key this install uses, " +
+		"then start Seed again."
+	nextFixAccess = "Check that Seed's account can read and write the file and its directory, and that " +
+		"the disk is healthy and not full, then start Seed again."
+	nextRestoreKey = "Put the key file from a backup back ('seed restore FILE' restores it with the config and " +
+		"the database). If there is none, rename the file: Seed then creates a new key, and every stored " +
+		"password, community and token has to be entered again."
+)
+
+// errNoMaster is a key file written while the key came from the environment.
+var errNoMaster = errors.New("the file holds no key and " + dekEnvVar + " is not set")
 
 // Keyring derives versioned AES-256 keys for credential encryption (ADR-0015).
 // It is immutable after construction; EncryptValue/DecryptValue are safe for
@@ -59,8 +90,8 @@ type Keyring struct {
 	master   []byte
 	active   int
 	salts    map[int][]byte
-	path     string // "" => not persisted (env-only or ephemeral)
-	envBound bool   // master came from SEED_CREDENTIAL_KEY (do not persist it)
+	path     string
+	envBound bool // master came from SEED_CREDENTIAL_KEY (do not persist it)
 }
 
 // keyringVersion is one persisted keyring entry.
@@ -79,42 +110,37 @@ type keyringFile struct {
 
 // LoadOrCreateKeyring resolves the DEK master (env override first, then the
 // key file under dir) and loads or creates the keyring, persisting a freshly
-// generated key file with 0600 permissions when none exists.
+// generated key file with 0600 permissions when none exists. An existing file
+// it cannot use is left alone; the error is a [*KeyringError].
 func LoadOrCreateKeyring(dir string) (*Keyring, error) {
+	path := filepath.Join(dir, dekFileName)
+	fail := func(err error, next string) (*Keyring, error) {
+		return nil, &KeyringError{Path: path, err: err, next: next}
+	}
+
 	envMaster, envSet, err := masterFromEnv()
 	if err != nil {
-		return nil, err
+		return fail(err, nextFixEnv)
 	}
-
-	path := filepath.Join(dir, dekFileName)
-	raw, readErr := os.ReadFile(path)
-	switch {
-	case readErr == nil:
-		return loadKeyring(raw, path, envMaster, envSet)
-	case errors.Is(readErr, os.ErrNotExist):
-		return createKeyring(dir, path, envMaster, envSet)
-	default:
-		return nil, fmt.Errorf("read credential key file: %w", readErr)
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		kr, createErr := createKeyring(dir, path, envMaster, envSet)
+		if createErr != nil {
+			return fail(createErr, nextFixAccess)
+		}
+		return kr, nil
 	}
-}
-
-// newEphemeralKeyring builds an in-memory, non-persisted keyring with a random
-// master and a single active version. It is the safety-net used when no keyring
-// was initialised (e.g. tests); ciphertext it produces does not survive restart.
-func newEphemeralKeyring() (*Keyring, error) {
-	master := make([]byte, dekMasterLen)
-	if _, err := io.ReadFull(rand.Reader, master); err != nil {
-		return nil, fmt.Errorf("generate ephemeral DEK: %w", err)
+	if err != nil {
+		return fail(err, nextFixAccess)
 	}
-	salt := make([]byte, dekSaltLen)
-	if _, err := io.ReadFull(rand.Reader, salt); err != nil {
-		return nil, fmt.Errorf("generate ephemeral salt: %w", err)
+	kr, err := loadKeyring(raw, path, envMaster, envSet)
+	if errors.Is(err, errNoMaster) {
+		return fail(err, nextFixEnv)
 	}
-	return &Keyring{
-		master: master,
-		active: 1,
-		salts:  map[int][]byte{1: salt},
-	}, nil
+	if err != nil {
+		return fail(err, nextRestoreKey)
+	}
+	return kr, nil
 }
 
 func masterFromEnv() ([]byte, bool, error) {
@@ -174,9 +200,7 @@ func resolveMaster(fileMaster string, envMaster []byte, envSet bool) ([]byte, er
 		return envMaster, nil
 	}
 	if fileMaster == "" {
-		return nil, errors.New(
-			"credential key file has no master and " + dekEnvVar + " is not set",
-		)
+		return nil, errNoMaster
 	}
 	master, err := base64.StdEncoding.DecodeString(fileMaster)
 	if err != nil {
@@ -240,7 +264,7 @@ func (kr *Keyring) persist(dir string) error {
 	if err != nil {
 		return fmt.Errorf("marshal credential keyring: %w", err)
 	}
-	if writeErr := os.WriteFile(kr.path, data, 0o600); writeErr != nil {
+	if writeErr := atomicfile.WriteFile(kr.path, data, dekFileMode); writeErr != nil {
 		return fmt.Errorf("write credential key file: %w", writeErr)
 	}
 	return nil

@@ -150,9 +150,6 @@ func TestNewServerKeepsTheSetupCodeInItsDataDir(t *testing.T) {
 	})
 	t.Cleanup(s.Close)
 
-	if s.setupCodes == nil {
-		t.Fatal("no setup-code manager over the data directory")
-	}
 	issued, err := s.setupCodes.Issue()
 	if err != nil {
 		t.Fatalf("issue setup code: %v", err)

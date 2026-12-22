@@ -16,6 +16,7 @@ export interface SSOProviderSettings {
   clientId: string;
   clientSecret?: string;
   hasClientSecret: boolean;
+  clientSecretNeedsReentry: boolean;
   redirectUrl: string;
   scopes: string[];
   groupsClaim: string;

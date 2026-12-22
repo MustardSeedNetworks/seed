@@ -7,7 +7,6 @@ package api
 // first claim admin. A cross-site form cannot read the file either.
 
 import (
-	"errors"
 	"path/filepath"
 
 	"github.com/MustardSeedNetworks/roots/pkg/credstore"
@@ -20,7 +19,8 @@ import (
 // setupcode judges everything under its directory, so it gets its own.
 const setupCodeDir = "setup"
 
-// newSetupCodes prepares the setup-code manager under dataDir. The directory
+// newSetupCodes builds the setup-code manager under dataDir; the directory
+// itself is prepared each time a code is issued. The directory
 // trust comes from the process token, so the service (LocalSystem) and a
 // foreground run as a user are judged the way each actually runs.
 func newSetupCodes(dataDir string) (*setupcode.Manager, error) {
@@ -38,19 +38,12 @@ func SetupCodeDir(dataDir string) string {
 	return filepath.Join(dataDir, setupCodeDir)
 }
 
-// errNoSetupCodes means the setup code directory could not be prepared at
-// startup; the startup log names why.
-var errNoSetupCodes = errors.New("the setup code directory could not be prepared at startup")
-
 // setupCode returns the outstanding setup code, issuing one when there is none
 // and logging where the operator reads it. A code expires after
 // setupcode.DefaultTTL; the next setup-status request issues a fresh one, so an
-// expired code never needs a restart. A code that cannot be written is logged
+// expired code, or a directory since repaired, never needs a restart. A code that cannot be written is logged
 // and returned as an error rather than ending the daemon.
 func (s *Server) setupCode() (setupcode.Issued, error) {
-	if s.setupCodes == nil {
-		return setupcode.Issued{}, errNoSetupCodes
-	}
 	if issued, live := s.setupCodes.Outstanding(); live {
 		return issued, nil
 	}

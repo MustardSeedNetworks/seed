@@ -37,6 +37,15 @@ func putSettings(t *testing.T, server *api.Server, body map[string]any) *httptes
 	return w
 }
 
+// newKeyedServer serves cfg with the credential keyring startup loads.
+func newKeyedServer(t *testing.T, cfg *config.Config) *api.Server {
+	t.Helper()
+	if err := cfg.InitCredentialKeyring(t.TempDir()); err != nil {
+		t.Fatalf("InitCredentialKeyring: %v", err)
+	}
+	return api.NewTestServerWithConfig(cfg)
+}
+
 func webhookBody(fields map[string]any) map[string]any {
 	return map[string]any{"alerts": map[string]any{"webhook": fields}}
 }
@@ -74,7 +83,7 @@ func TestPutSettingsRefusesAnUndeliverableWebhookWithItsReason(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			server := api.NewTestServer()
+			server := newKeyedServer(t, config.DefaultConfig())
 			defer server.Close()
 
 			w := putSettings(t, server, map[string]any{"alerts": tc.fields})
@@ -92,7 +101,7 @@ func TestPutSettingsRefusesAnUndeliverableWebhookWithItsReason(t *testing.T) {
 
 func TestPutSettingsStoresTheWebhookAndGetNeverServesTheSecret(t *testing.T) {
 	cfg := config.DefaultConfig()
-	server := api.NewTestServerWithConfig(cfg)
+	server := newKeyedServer(t, cfg)
 	defer server.Close()
 
 	w := putSettings(t, server, webhookBody(map[string]any{
@@ -142,7 +151,7 @@ func emailBody(fields map[string]any) map[string]any {
 // the password stored as ciphertext and never served back.
 func TestPutSettingsStoresTheMailRelayAndGetNeverServesThePassword(t *testing.T) {
 	cfg := config.DefaultConfig()
-	server := api.NewTestServerWithConfig(cfg)
+	server := newKeyedServer(t, cfg)
 	defer server.Close()
 
 	w := putSettings(t, server, emailBody(map[string]any{
@@ -223,7 +232,7 @@ func TestPutSettingsRefusesAnUndeliverableMailRelayWithItsReason(t *testing.T) {
 		"host with port":     {func(f map[string]any) { f["host"] = "mail.example.com:25" }, "bare host name"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			server := api.NewTestServer()
+			server := newKeyedServer(t, config.DefaultConfig())
 			defer server.Close()
 			fields := valid()
 			tc.mutate(fields)
@@ -248,7 +257,7 @@ func syslogBody(fields map[string]any) map[string]any {
 // the host is cleared.
 func TestPutSettingsStoresTheSyslogCollector(t *testing.T) {
 	cfg := config.DefaultConfig()
-	server := api.NewTestServerWithConfig(cfg)
+	server := newKeyedServer(t, cfg)
 	defer server.Close()
 
 	w := putSettings(t, server, syslogBody(map[string]any{
@@ -313,7 +322,7 @@ func trapBody(fields map[string]any) map[string]any {
 // cleared.
 func TestPutSettingsStoresTheTrapReceiverAndGetNeverServesTheCommunity(t *testing.T) {
 	cfg := config.DefaultConfig()
-	server := api.NewTestServerWithConfig(cfg)
+	server := newKeyedServer(t, cfg)
 	defer server.Close()
 
 	w := putSettings(t, server, trapBody(map[string]any{
@@ -366,7 +375,7 @@ func TestPutSettingsStoresTheTrapReceiverAndGetNeverServesTheCommunity(t *testin
 
 func TestPutSettingsRefusesAnUndeliverableTrapReceiverWithItsReason(t *testing.T) {
 	cfg := config.DefaultConfig()
-	server := api.NewTestServerWithConfig(cfg)
+	server := newKeyedServer(t, cfg)
 	defer server.Close()
 	if w := putSettings(t, server, trapBody(map[string]any{
 		"host": "nms.example.com", "community": "trap-community",
@@ -399,7 +408,7 @@ func TestPutSettingsRefusesAnUndeliverableTrapReceiverWithItsReason(t *testing.T
 }
 
 func TestPutSettingsRefusesATrapReceiverWithoutACommunity(t *testing.T) {
-	server := api.NewTestServer()
+	server := newKeyedServer(t, config.DefaultConfig())
 	defer server.Close()
 	w := putSettings(t, server, trapBody(map[string]any{"host": "nms.example.com"}))
 	if w.Code != http.StatusBadRequest {

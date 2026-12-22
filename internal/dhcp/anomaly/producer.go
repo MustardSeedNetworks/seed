@@ -42,11 +42,10 @@ var errNilCoordinator = errors.New("dhcpanomaly: nil coordinator")
 // rogue server offers there, folds every further server into its evidence,
 // and resolves it once every server in it has stopped.
 //
-// The detector and the producer start empty after a restart, while the
-// Coordinator restores the anomalies still open. A rogue that keeps offering
-// coalesces onto its interface's restored anomaly and raises no second alert;
-// one that stopped while Seed was down is never reported resolved, so the
-// anomaly stays open until a rogue on that interface is seen and stops.
+// After a restart the Coordinator restores the anomalies still open, and
+// Restore hands their servers back to the detector: a rogue that keeps
+// offering raises no second alert, and one that stopped while Seed was down is
+// resolved after the detector's quiet window.
 type Producer struct {
 	coord        *anomaly.Coordinator
 	logger       *slog.Logger
@@ -71,6 +70,33 @@ func New(coord *anomaly.Coordinator, iface func() string, logger *slog.Logger) (
 		logger = slog.Default()
 	}
 	return &Producer{coord: coord, logger: logger, captureIface: iface, servers: make(map[string]dhcp.RogueServer)}, nil
+}
+
+// Restore takes up the anomaly left open on the capture interface before a
+// restart and returns the servers in its evidence, for the detector to watch.
+// It resolves one left open on any other interface: nothing watches that
+// interface now, so nothing could ever report the rogue gone.
+func (p *Producer) Restore() []string {
+	ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
+	defer cancel()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	iface := p.captureIface()
+	var restored []string
+	for _, a := range p.coord.OpenOf(DefRogueServer) {
+		if a.Subject == subject(iface) && a.Evidence[EvidenceServers] != "" {
+			p.iface = iface
+			restored = strings.Split(a.Evidence[EvidenceServers], ",")
+			continue
+		}
+		if _, err := p.coord.ResolveInstance(ctx, DefRogueServer, a.Subject, time.Now().UTC()); err != nil {
+			p.logger.WarnContext(ctx, "rogue DHCP anomaly resolve failed", "interface", a.Subject.ID, "error", err)
+		}
+	}
+	for _, ip := range restored {
+		p.servers[ip] = dhcp.RogueServer{IP: ip}
+	}
+	return restored
 }
 
 // OnRogueDetected implements dhcp.RogueListener: the interface's first rogue

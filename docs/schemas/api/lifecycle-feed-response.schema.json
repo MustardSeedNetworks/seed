@@ -25,6 +25,9 @@
         "hasClientSecret": {
           "type": "boolean"
         },
+        "clientSecretNeedsReentry": {
+          "type": "boolean"
+        },
         "lastAttempt": {
           "type": "string",
           "format": "date-time"
@@ -48,6 +51,7 @@
         "tokenUrl",
         "clientId",
         "hasClientSecret",
+        "clientSecretNeedsReentry",
         "fetched"
       ]
     }

@@ -88,9 +88,10 @@ the provider is skipped at startup with a warning.
   supported. Put GitHub behind an OpenID Connect broker (Authentik, Keycloak,
   Dex) if you need it.
 
-## Confirming host actions
+## Confirming sensitive changes
 
-Changing this computer's network settings or restarting Seed needs a fresh
+Changing this computer's network settings, restarting Seed, or changing who can
+use Seed (users, roles, API tokens, these single sign-on settings) needs a fresh
 confirmation (ADR 0036). An account single sign-on created has no Seed
 password, so Seed opens a window at its identity provider and asks the user to
 sign in again there. Seed sends `prompt=login` and `max_age=300`, and accepts

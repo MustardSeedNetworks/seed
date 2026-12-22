@@ -558,7 +558,7 @@ func TestDetectChannelWidthMoreHTModes(t *testing.T) {
 	}
 }
 
-func TestGetBandBoundaries(t *testing.T) {
+func TestBandOfBoundaries(t *testing.T) {
 	tests := []struct {
 		name string
 		freq int
@@ -589,9 +589,9 @@ func TestGetBandBoundaries(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := wifi.GetBand(tt.freq)
+			got := wifi.BandOf(tt.freq)
 			if got != tt.want {
-				t.Errorf("GetBand(%d) = %q, want %q", tt.freq, got, tt.want)
+				t.Errorf("BandOf(%d) = %q, want %q", tt.freq, got, tt.want)
 			}
 		})
 	}
