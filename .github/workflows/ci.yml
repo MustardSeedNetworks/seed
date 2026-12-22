@@ -217,7 +217,7 @@ jobs:
   # A frontend-only dispatch now builds darwin and windows too. PRs still
   # skip them.
   #
-  # lint-windows is false here. The shared job would run the same full-tree
+  # lint-cross is false here. The shared job would run the same full-tree
   # GOOS=windows lint, but ci-conformance reads the golangci-lint version from
   # a golangci-lint-action pin in THIS file. That pin stays on the local job
   # below. A frontend-only PR still runs the Linux backend, because the UI is
@@ -238,7 +238,7 @@ jobs:
       fetch-depth: 0
       native-fetch-depth: 0
       timeout-minutes: 20
-      lint-windows: false
+      lint-cross: false
       windows-vet-command: GOOS=windows CGO_ENABLED=0 go vet ./internal/api/...
       darwin-test-command: go test -race ./internal/wifi/...
       windows-test-command: go test ./internal/api/ ./internal/wifi/ -run 'IsAddrInUse|BindWithFallback|Netsh' -v
@@ -291,8 +291,8 @@ jobs:
   # Stays in this file. ci-conformance.yml greps ci.yml for
   # golangci/golangci-lint-action and the version: line within six lines of
   # it, then installs that version to check the linter floor. The shared
-  # lint-windows job cannot satisfy that grep, so the caller sets
-  # lint-windows: false and this job is the gate.
+  # lint-cross job cannot satisfy that grep, so the caller sets
+  # lint-cross: false and this job is the gate.
   #
   # golangci-lint on ubuntu skips every *_windows.go file. GOOS=windows makes
   # it compile and lint the whole Windows tree on Linux -- nothing Windows-side
