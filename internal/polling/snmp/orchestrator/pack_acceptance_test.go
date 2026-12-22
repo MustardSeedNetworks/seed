@@ -259,7 +259,16 @@ func comparePackLinks(a, b packLink) int {
 
 // packFault is the interface the harness has NIAC take down once the baseline
 // poll is over: a link_down fault in a behaviour timeline of the pack.
+// Far is the port at the other end of its cable, which loses its link with it;
+// empty when seed does not poll that device.
 type packFault struct {
+	packPort
+
+	Far packPort `json:"far"`
+}
+
+// packPort is one interface of a device in the pack.
+type packPort struct {
 	Device    string `json:"device"`
 	Interface string `json:"interface"`
 }
@@ -271,13 +280,19 @@ type packSTPChange struct {
 }
 
 // linkDownDetections is what the faults' links going down must raise: the
-// SNMP anomaly snmp-interface-down on the faulted interface, which the
+// SNMP anomaly snmp-interface-down at both ends of the cut cable, which the
 // baseline poll read up, and on the PSE port whose power NIAC cut, since
 // poe_loss takes the carrier with it, as a real powered device does.
 func linkDownDetections(fault packFault, loss packPoELoss) []expectedDetection {
 	want := []expectedDetection{{
 		Def: snmpanomaly.DefInterfaceDown, Subject: fault.Device + "/" + fault.Interface, Fault: "took down",
 	}}
+	if fault.Far.Device != "" {
+		want = append(want, expectedDetection{
+			Def: snmpanomaly.DefInterfaceDown, Subject: fault.Far.Device + "/" + fault.Far.Interface,
+			Fault: "took down from its far end",
+		})
+	}
 	if loss.Device != "" {
 		want = append(want, expectedDetection{
 			Def: snmpanomaly.DefInterfaceDown, Subject: loss.Device + "/" + loss.Interface, Fault: "cut the power on",
@@ -635,10 +650,9 @@ type packFinding struct {
 
 // detection is the anomaly seed raises for the finding: for a counter fault
 // once two polls rate the port's counters, for half_duplex from the port's
-// dot3StatsDuplexStatus, for link_down and poe_loss, which takes the carrier
-// with it, from the port's operational status. False for a busy port under the
-// utilization threshold, or a fault the pack's polls cannot see (a service
-// fault).
+// dot3StatsDuplexStatus. False for a busy port under the utilization
+// threshold, a fault the pack's polls cannot see (a service fault), or one that
+// takes a link down, which the manifest's downInterfaces covers at both ends.
 func (f packFinding) detection() (expectedDetection, bool) {
 	var def string
 	switch {
@@ -650,8 +664,6 @@ func (f packFinding) detection() (expectedDetection, bool) {
 		def = snmpanomaly.DefPacketDiscards
 	case f.Type == "half_duplex":
 		def = snmpanomaly.DefHalfDuplex
-	case f.Type == "link_down", f.Type == "poe_loss":
-		def = snmpanomaly.DefInterfaceDown
 	case f.Type == "high_utilization" && float64(f.Value) >= snmpanomaly.UtilizationPercent:
 		def = snmpanomaly.DefHighUtilization
 	default:
@@ -660,14 +672,26 @@ func (f packFinding) detection() (expectedDetection, bool) {
 	return expectedDetection{Def: def, Subject: f.Device + "/" + f.Interface, Fault: "authors " + f.Type + " on"}, true
 }
 
+// downDetections is what the ports the manifest lists as down from the first
+// poll must raise on every poll: each is enabled and described, so seed expects
+// it up without having seen it up.
+func downDetections(down []packPort) []expectedDetection {
+	want := make([]expectedDetection, 0, len(down))
+	for _, port := range down {
+		want = append(want, expectedDetection{
+			Def: snmpanomaly.DefInterfaceDown, Subject: port.Device + "/" + port.Interface, Fault: "holds down",
+		})
+	}
+	return want
+}
+
 // firstPollDetections is what the pack's own findings make the baseline poll
-// detect: a port's duplex and its operational status are read from its first
+// detect: a half-duplex port is the port's configuration, read from its first
 // poll, while every counter finding needs two polls to rate.
 func firstPollDetections(authored []packFinding) []expectedDetection {
 	var want []expectedDetection
 	for _, f := range authored {
-		d, ok := f.detection()
-		if ok && (d.Def == snmpanomaly.DefHalfDuplex || d.Def == snmpanomaly.DefInterfaceDown) {
+		if d, ok := f.detection(); ok && f.Type == "half_duplex" {
 			want = append(want, d)
 		}
 	}

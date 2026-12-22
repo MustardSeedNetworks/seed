@@ -23,12 +23,12 @@ func TestNetworkFromCoreWLAN(t *testing.T) {
 		{
 			name: "5GHz 802.11ax",
 			in: corewlan.Network{
-				SSID: "Neuroplasticity", BSSID: "24:5a:4c:6b:b5:c9",
+				SSID: "ExampleBeacon01", BSSID: "24:5a:4c:00:00:c9",
 				RSSI: -54, Noise: -87, Channel: 149, ChannelWidth: 40,
 				Band: corewlan.Band5GHz, Security: "wpa3Transition",
 			},
 			want: wifi.ScannedNetwork{
-				SSID: "Neuroplasticity", BSSID: "24:5a:4c:6b:b5:c9",
+				SSID: "ExampleBeacon01", BSSID: "24:5a:4c:00:00:c9",
 				Signal: -54, Channel: 149, Frequency: 5745, Security: "WPA3",
 				ChannelWidth: 40, NoiseFloor: -87, SNR: 33, HTMode: "HT40", IsDFS: false,
 			},
@@ -140,8 +140,8 @@ func TestAssociationResult(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		t.Parallel()
 
-		got := wifi.AssociationResult("Neuroplasticity", nil)
-		if !got.Success || got.SSID != "Neuroplasticity" {
+		got := wifi.AssociationResult("ExampleBeacon01", nil)
+		if !got.Success || got.SSID != "ExampleBeacon01" {
 			t.Errorf("AssociationResult() = %+v, want success for the named network", got)
 		}
 	})

@@ -76,11 +76,11 @@ func TestNetworkFromHelperMatchesDirect(t *testing.T) {
 	t.Parallel()
 
 	via := wifi.NetworkFromHelper(wifihelper.Network{
-		SSID: "Neuroplasticity", BSSID: "24:5a:4c:6b:b5:c9", RSSI: -54, Noise: -87,
+		SSID: "ExampleBeacon01", BSSID: "24:5a:4c:00:00:c9", RSSI: -54, Noise: -87,
 		Channel: 149, ChannelWidth: 40, Band: 5, Security: "wpa3Transition",
 	})
 	direct := wifi.NetworkFromCoreWLAN(corewlan.Network{
-		SSID: "Neuroplasticity", BSSID: "24:5a:4c:6b:b5:c9", RSSI: -54, Noise: -87,
+		SSID: "ExampleBeacon01", BSSID: "24:5a:4c:00:00:c9", RSSI: -54, Noise: -87,
 		Channel: 149, ChannelWidth: 40, Band: corewlan.Band5GHz, Security: "wpa3Transition",
 	})
 
