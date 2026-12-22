@@ -135,6 +135,24 @@ jobs:
         timeout-minutes: 25
         run: ./scripts/snmp-acceptance-niac.sh
 
+      # The probe-fault leg ran dhclient, Seed's DHCP probe and the harness's
+      # own client, under the runner's AppArmor profile for it. A file denial
+      # means one of them was handed a lease or pid path a confined dhclient
+      # may not write (D-SEED-159). Two denials are expected and skipped: the
+      # profile's network-class noise, and exec of /usr/bin/true, the no-op
+      # -sf script, whose refusal still configures nothing (Ubuntu resolves
+      # /bin/true to /usr/bin/gnutrue).
+      - name: Check dhclient wrote its files under AppArmor
+        run: |
+          sudo aa-status | grep -F 'sbin/dhclient'
+          denied=$(sudo dmesg | grep 'apparmor="DENIED"' | grep 'comm="dhclient"' |
+            grep -v 'class="net"' | grep -Ev 'operation="exec".*name="/usr/bin/(gnu)?true"' || true)
+          if [ -n "$denied" ]; then
+            printf '%s\n' "$denied"
+            exit 1
+          fi
+          echo "no AppArmor file denials for dhclient"
+
       - name: Harness logs
         if: failure()
         run: |
