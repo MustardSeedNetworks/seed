@@ -9,15 +9,22 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"sync"
 
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // ErrInvalidCredentials is returned when username/password is incorrect.
 var ErrInvalidCredentials = errors.New("invalid credentials")
+
+// ErrStoreUnreadable is returned when the user store could not answer whether
+// the account is locked or what its password is. The password was not checked,
+// so callers refuse the request without counting a wrong password.
+var ErrStoreUnreadable = errors.New("user store could not be read")
 
 // SetupModePlaceholder is a placeholder hash used during initial setup.
 // This allows the server to start and show the wizard before a real password is set.
@@ -27,7 +34,9 @@ const SetupModePlaceholder = "$setup$pending$"
 // UserStore provides user lookup and management operations.
 // Implementations can use database, config file, or other storage backends.
 type UserStore interface {
-	// GetPasswordHash returns the password hash for a user.
+	// GetPasswordHash returns the password hash for a user, or
+	// users.ErrUserNotFound or users.ErrUserInactive when there is none to
+	// check. Any other error means the store could not be read.
 	GetPasswordHash(ctx context.Context, username string) (string, error)
 	// GetTokenVersion returns the current token version for a user.
 	GetTokenVersion(ctx context.Context, username string) (int, error)
@@ -138,12 +147,18 @@ func (m *Manager) verifyPassword(ctx context.Context, username, password string,
 func (m *Manager) verifyPasswordWithStore(
 	ctx context.Context, userStore UserStore, username, password string, recordSuccess bool,
 ) error {
-	locked, lockErr := userStore.IsLocked(ctx, username)
-	if lockErr == nil && locked {
+	locked, err := userStore.IsLocked(ctx, username)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrStoreUnreadable, err)
+	}
+	if locked {
 		return ErrInvalidCredentials
 	}
 
 	dbHash, err := userStore.GetPasswordHash(ctx, username)
+	if err != nil && !errors.Is(err, users.ErrUserNotFound) && !errors.Is(err, users.ErrUserInactive) {
+		return fmt.Errorf("%w: %w", ErrStoreUnreadable, err)
+	}
 	if err != nil {
 		_ = userStore.RecordLoginFailure(ctx, username)
 		return ErrInvalidCredentials

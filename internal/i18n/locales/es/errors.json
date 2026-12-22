@@ -13,6 +13,7 @@
     "invalidCredentialsHint": "Compruebe el usuario y la contraseña. Tras {{remaining}} intentos fallidos más, el inicio de sesión desde esta dirección se pausa durante {{minutes}} minutos.",
     "signInPausedHint": "Espere {{minutes}} minutos y vuelva a iniciar sesión con el usuario y la contraseña correctos.",
     "sessionCreateFailed": "Se aceptó la contraseña, pero Seed no pudo iniciar la sesión.",
+    "signInUnreadable": "Seed no pudo completar el inicio de sesión porque no pudo leer su almacén de cuentas.",
     "csrfFailed": "Seed no pudo emitir el token de protección de solicitudes para esta sesión."
   },
   "mfa": {
