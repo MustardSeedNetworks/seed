@@ -2,6 +2,7 @@ package anomaly_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -14,9 +15,14 @@ type fakeSink struct {
 	raised    []string // record ids, in order
 	escalated []string // "id severity"
 	resolved  []string
+	fail      int // how many Raise calls fail first
 }
 
 func (f *fakeSink) Raise(_ context.Context, _ anomaly.Def, rec anomaly.Record) error {
+	if f.fail > 0 {
+		f.fail--
+		return errors.New("alerts: insert failed")
+	}
 	f.raised = append(f.raised, rec.ID)
 	return nil
 }
@@ -216,5 +222,41 @@ func TestCoordinatorAlertSinkSkipsRestoredInstances(t *testing.T) {
 	}
 	if want := []string{anomaly.RecordID(defRaising, snmp.Subject)}; !slices.Equal(sink.resolved, want) {
 		t.Errorf("resolved %v, want %v", sink.resolved, want)
+	}
+}
+
+// A failed alert insert is retried on the next detection or flush, and the
+// alert is raised once (#4096).
+func TestCoordinatorRetriesAFailedRaise(t *testing.T) {
+	t.Parallel()
+	base := time.Unix(10_000, 0)
+	snmp := detection(defRaising, anomaly.SourceSNMP, "sw1/Gi0/1")
+	observe := func(ctx context.Context, c *anomaly.Coordinator) error {
+		return c.Observe(ctx, snmp, base.Add(time.Minute))
+	}
+	flush := func(ctx context.Context, c *anomaly.Coordinator) error { return c.Flush(ctx) }
+	for name, retry := range map[string]func(context.Context, *anomaly.Coordinator) error{
+		"next detection": observe, "next flush": flush,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sink := &fakeSink{fail: 2}
+			c := anomaly.NewCoordinator(anomaly.NewEngine(alertTestCatalog(t)), newFakeStore())
+			c.SetAlertSink(sink)
+			if err := c.Observe(t.Context(), snmp, base); err == nil {
+				t.Fatal("Observe hid the failed raise")
+			}
+			if err := retry(t.Context(), c); err == nil {
+				t.Fatal("the second failed raise was hidden")
+			}
+			for range 2 {
+				if err := retry(t.Context(), c); err != nil {
+					t.Fatalf("retry: %v", err)
+				}
+			}
+			if want := []string{anomaly.RecordID(defRaising, snmp.Subject)}; !slices.Equal(sink.raised, want) {
+				t.Errorf("raised %v, want %v", sink.raised, want)
+			}
+		})
 	}
 }
