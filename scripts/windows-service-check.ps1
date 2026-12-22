@@ -117,7 +117,7 @@ switch ($Stage) {
         Start-Service SeedNetworkDiagnostics
         $status = $null
         foreach ($attempt in 1..30) {
-            $status = Invoke-Bounded status-restored $seed "status", "--json" 30 @(0, 1) | ConvertFrom-Json
+            $status = Invoke-Bounded status-restored $seed "status", "--json" 30 @(0, 1, 2) | ConvertFrom-Json
             if ($status.running -and -not $status.error) { break }
             Start-Sleep -Seconds 2
         }
