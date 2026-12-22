@@ -10,6 +10,8 @@ import (
 // maxRedirects is the net/http client's own limit.
 const maxRedirects = 10
 
+var errRedirects = fmt.Errorf("stopped after %d redirects", maxRedirects)
+
 // SecretOpener returns the plaintext of a stored credential.
 type SecretOpener func(stored string) (string, error)
 
@@ -63,7 +65,7 @@ func (s SignIn) apply(req *http.Request, open SecretOpener) error {
 // credentials only to the server they were entered for.
 func followRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
-		return fmt.Errorf("stopped after %d redirects", maxRedirects)
+		return errRedirects
 	}
 	if first := via[0].URL; req.URL.Scheme != first.Scheme || req.URL.Host != first.Host {
 		req.Header.Del("Authorization")

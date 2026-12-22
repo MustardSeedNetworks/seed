@@ -3,7 +3,7 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/fhir-endpoint-response.schema.json",
   "$ref": "#/$defs/FHIREndpointResponse",
   "$defs": {
-    "FHIRCredentials": {
+    "CheckCredentials": {
       "properties": {
         "username": {
           "type": "string"
@@ -20,12 +20,6 @@
     },
     "FHIREndpointResponse": {
       "properties": {
-        "name": {
-          "type": "string"
-        },
-        "baseUrl": {
-          "type": "string"
-        },
         "authType": {
           "type": "string",
           "enum": [
@@ -34,25 +28,31 @@
             "bearer"
           ]
         },
-        "enabled": {
-          "type": "boolean"
-        },
         "credentials": {
-          "$ref": "#/$defs/FHIRCredentials"
+          "$ref": "#/$defs/CheckCredentials"
         },
         "clearCredentials": {
           "type": "boolean"
         },
         "credentialsSet": {
           "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "baseUrl": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "authType",
         "name",
         "baseUrl",
-        "authType",
         "enabled"
       ]
     }

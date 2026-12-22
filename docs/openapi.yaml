@@ -1401,6 +1401,16 @@ components:
                 - clientCount
                 - recordedAt
             type: object
+        CheckCredentials:
+            additionalProperties: false
+            properties:
+                bearerToken:
+                    type: string
+                password:
+                    type: string
+                username:
+                    type: string
+            type: object
         ClassResult:
             additionalProperties: false
             properties:
@@ -3358,16 +3368,6 @@ components:
                 - run_performance
                 - auto_scan_on_link
             type: object
-        FHIRCredentials:
-            additionalProperties: false
-            properties:
-                bearerToken:
-                    type: string
-                password:
-                    type: string
-                username:
-                    type: string
-            type: object
         FHIREndpoint:
             additionalProperties: false
             properties:
@@ -3388,7 +3388,6 @@ components:
             required:
                 - name
                 - base_url
-                - auth_type
                 - enabled
             type: object
         FHIREndpointResponse:
@@ -3405,7 +3404,7 @@ components:
                 clearCredentials:
                     type: boolean
                 credentials:
-                    $ref: '#/components/schemas/FHIRCredentials'
+                    $ref: '#/components/schemas/CheckCredentials'
                 credentialsSet:
                     type: boolean
                 enabled:
@@ -3413,9 +3412,9 @@ components:
                 name:
                     type: string
             required:
+                - authType
                 - name
                 - baseUrl
-                - authType
                 - enabled
             type: object
         FHIRTestResult:
@@ -4002,6 +4001,10 @@ components:
         HTTPEndpoint:
             additionalProperties: false
             properties:
+                auth_type:
+                    type: string
+                bearer_token:
+                    type: string
                 body_match:
                     type: string
                 body_match_is_regex:
@@ -4018,7 +4021,11 @@ components:
                     type: integer
                 name:
                     type: string
+                password:
+                    type: string
                 url:
+                    type: string
+                username:
                     type: string
             required:
                 - name
@@ -4029,11 +4036,23 @@ components:
         HTTPEndpointResponse:
             additionalProperties: false
             properties:
+                authType:
+                    enum:
+                        - none
+                        - basic
+                        - bearer
+                    type: string
                 bodyMatch:
                     type: string
                 bodyMatchIsRegex:
                     type: boolean
                 checkSecurityHeaders:
+                    type: boolean
+                clearCredentials:
+                    type: boolean
+                credentials:
+                    $ref: '#/components/schemas/CheckCredentials'
+                credentialsSet:
                     type: boolean
                 enabled:
                     type: boolean
@@ -4048,6 +4067,7 @@ components:
                 url:
                     type: string
             required:
+                - authType
                 - name
                 - url
                 - expectedStatus
@@ -5795,11 +5815,19 @@ components:
         LTIEndpoint:
             additionalProperties: false
             properties:
+                auth_type:
+                    type: string
+                bearer_token:
+                    type: string
                 enabled:
                     type: boolean
                 launch_url:
                     type: string
                 name:
+                    type: string
+                password:
+                    type: string
+                username:
                     type: string
             required:
                 - name
@@ -5809,6 +5837,18 @@ components:
         LTIEndpointResponse:
             additionalProperties: false
             properties:
+                authType:
+                    enum:
+                        - none
+                        - basic
+                        - bearer
+                    type: string
+                clearCredentials:
+                    type: boolean
+                credentials:
+                    $ref: '#/components/schemas/CheckCredentials'
+                credentialsSet:
+                    type: boolean
                 enabled:
                     type: boolean
                 launchUrl:
@@ -5816,6 +5856,7 @@ components:
                 name:
                     type: string
             required:
+                - authType
                 - name
                 - launchUrl
                 - enabled

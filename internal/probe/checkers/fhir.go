@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -84,12 +85,16 @@ func (c *FHIRChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// Build the FHIR metadata URL from the probe Target.
+	// Build the FHIR metadata URL from the probe Target. Without a host, the
+	// path would become one.
+	if base, parseErr := url.Parse(p.Target); parseErr != nil || base.Hostname() == "" {
+		return fhirFailResult(p, c.clock().UTC(), 0, errAddress.Error())
+	}
 	metadataURL := strings.TrimSuffix(p.Target, "/") + "/metadata"
 
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, metadataURL, http.NoBody)
+	req, err := checkAddress(http.NewRequestWithContext(reqCtx, http.MethodGet, metadataURL, http.NoBody))
 	if err != nil {
-		return fhirFailResult(p, c.clock().UTC(), 0, fmt.Sprintf("invalid request: %v", err))
+		return fhirFailResult(p, c.clock().UTC(), 0, err.Error())
 	}
 	req.Header.Set("Accept", "application/fhir+json")
 
@@ -107,7 +112,7 @@ func (c *FHIRChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	resp, err := doer.Do(req)
 	latencyMs := float64(c.clock().Sub(start).Milliseconds())
 	if err != nil {
-		return fhirFailResult(p, c.clock().UTC(), latencyMs, err.Error())
+		return fhirFailResult(p, c.clock().UTC(), latencyMs, requestError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -120,13 +125,13 @@ func (c *FHIRChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, fhirMaxResponseBody))
 	if readErr != nil {
 		return fhirFailResult(p, c.clock().UTC(), latencyMs,
-			fmt.Sprintf("failed to read response: %v", readErr))
+			"failed to read response: "+requestError(readErr))
 	}
 
 	var capStmt fhirCapabilityStatement
 	if parseErr := json.Unmarshal(body, &capStmt); parseErr != nil {
 		return fhirFailResult(p, c.clock().UTC(), latencyMs,
-			fmt.Sprintf("failed to parse CapabilityStatement: %v", parseErr))
+			"the server did not answer with a CapabilityStatement")
 	}
 
 	// Build a composite server_name from software.name + software.version.

@@ -27,16 +27,28 @@ func signsIn(kind string) bool {
 
 // CleanAddress takes the user name and password out of p's address, and out of
 // its name, which is the address for a check nobody named. It reports whether
-// there was one.
+// there was one. Params that cannot be read may hold it too, so then only the
+// address and the name are kept.
 func CleanAddress(p *probe.Probe) (bool, error) {
 	param := addressParam(p.Kind)
-	address, name := config.CleanAddress(p.Target), config.CleanAddress(p.DisplayName)
-	if param == "" || (address == p.Target && name == p.DisplayName) {
+	if param == "" {
 		return false, nil
+	}
+	address := config.CleanAddress(p.Target)
+	name := config.CleanText(p.DisplayName)
+	if p.DisplayName == p.Target {
+		name = address
 	}
 	params, err := decodeParams(*p)
 	if err != nil {
-		return false, err
+		params = map[string]json.RawMessage{}
+	}
+	var shownAddress, shownName string
+	_ = json.Unmarshal(params[param], &shownAddress)
+	_ = json.Unmarshal(params["name"], &shownName)
+	if address == p.Target && name == p.DisplayName &&
+		config.CleanAddress(shownAddress) == shownAddress && config.CleanText(shownName) == shownName {
+		return false, nil
 	}
 	for key, value := range map[string]string{param: address, "name": name} {
 		if params[key], err = json.Marshal(value); err != nil {

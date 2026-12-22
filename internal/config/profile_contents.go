@@ -67,32 +67,28 @@ func stripCredentials(value any) bool {
 	removed := false
 	switch typed := value.(type) {
 	case map[string]any:
-		for key, child := range typed {
-			if slices.Contains(profileCredentialKeys(), strings.ToLower(strings.ReplaceAll(key, "_", ""))) {
+		for key := range typed {
+			if slices.Contains(profileCredentialKeys(), plainKey(key)) {
 				delete(typed, key)
 				removed = true
-				continue
 			}
-			clean, changed := stripChild(child)
-			typed[key] = clean
-			removed = removed || changed
+		}
+		removed = cleanObject(typed, func(_, clean string) string { return clean }) || removed
+		for _, child := range typed {
+			removed = stripCredentials(child) || removed
 		}
 	case []any:
 		for i, child := range typed {
-			clean, changed := stripChild(child)
-			typed[i] = clean
-			removed = removed || changed
+			if text, isText := child.(string); isText {
+				clean := CleanText(text)
+				typed[i] = clean
+				removed = removed || clean != text
+				continue
+			}
+			removed = stripCredentials(child) || removed
 		}
 	}
 	return removed
-}
-
-func stripChild(child any) (any, bool) {
-	if text, isText := child.(string); isText {
-		clean := CleanAddress(text)
-		return clean, clean != text
-	}
-	return child, stripCredentials(child)
 }
 
 // DropCheckCredentials takes the credentials of health checks out of c, and out

@@ -31,6 +31,7 @@ const STORED: TestsSettingsResponse = {
     {
       name: 'Portal',
       url: 'https://portal.example',
+      authType: 'none',
       expectedStatus: 200,
       enabled: true,
       bodyMatch: 'Welcome',
@@ -212,7 +213,7 @@ describe('SettingsDrawer probe settings', () => {
 
   it('clears credentials when the address changes, and says so', async () => {
     await openFhirRow();
-    const url = screen.getByTestId('fhir-base-url');
+    const url = screen.getByTestId('fhir-address');
 
     fireEvent.change(url, { target: { value: 'https://EHR.example/r4/' } });
     expect(screen.queryByTestId('fhir-removed')).not.toBeInTheDocument();
@@ -224,6 +225,45 @@ describe('SettingsDrawer probe settings', () => {
     await tick(800);
     expect(sentChecks()).toEqual([expect.objectContaining({ clearCredentials: true })]);
     expect(screen.getByTestId('fhir-credentials')).toHaveTextContent('Credentials not set');
+  });
+
+  it.each([
+    { kind: 'http', list: 'httpEndpoints', heading: 'HTTP Endpoints' },
+    { kind: 'lti', list: 'ltiEndpoints', heading: 'LTI/LMS Education Endpoints' },
+  ] as const)('signs a $kind check in the same way', async ({ kind, list, heading }) => {
+    await openFhirRow();
+    const add = screen.getByText(heading).parentElement as HTMLElement;
+    fireEvent.click(within(add).getByRole('button'));
+    const row = within(screen.getAllByTestId(`${kind}-endpoint`).at(-1) as HTMLElement);
+    const address = 'https://new.example/x';
+    fireEvent.change(row.getByTestId(`${kind}-address`), { target: { value: address } });
+    fireEvent.change(row.getByTestId(`${kind}-auth-type`), { target: { value: 'bearer' } });
+    fireEvent.change(row.getByTestId(`${kind}-bearerToken`), { target: { value: 't' } });
+    fireEvent.click(row.getByTestId(`${kind}-save`));
+    await tick(800);
+    fireEvent.change(row.getByTestId(`${kind}-address`), { target: { value: `${address}/` } });
+    await tick(800);
+
+    const sent = mockPut.mock.calls
+      .filter(([path]) => path === PROBES_PATH)
+      .map(([, body]) => (body as TestsSettingsResponse)[list].at(-1));
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toEqual(
+      expect.objectContaining({ authType: 'bearer', credentials: { bearerToken: 't' } }),
+    );
+    expect(sent[1]).not.toHaveProperty('credentials', expect.anything());
+    expect(row.getByTestId(`${kind}-credentials`)).toHaveTextContent('Credentials set');
+  });
+
+  it('warns when credentials would travel unencrypted', async () => {
+    await openFhirRow();
+    expect(screen.queryByTestId('fhir-unencrypted')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('fhir-address'), {
+      target: { value: 'HTTP://ehr.example/r4' },
+    });
+    expect(screen.getByTestId('fhir-unencrypted')).toHaveTextContent('unencrypted');
+    fireEvent.change(screen.getByTestId('fhir-auth-type'), { target: { value: 'none' } });
+    expect(screen.queryByTestId('fhir-unencrypted')).not.toBeInTheDocument();
   });
 
   it('keeps what was typed for the next save when one is refused', async () => {

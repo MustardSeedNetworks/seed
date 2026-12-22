@@ -53,7 +53,7 @@ describe('endpoint options — Spanish, with no English left behind', () => {
     render(<ClinicalEndpoints testsSettings={settings} setTestsSettings={() => {}} />);
 
     expect(optionLabels()).toEqual(
-      expect.arrayContaining(['Ninguna', 'Basic', 'Token de portador']),
+      expect.arrayContaining(['Ninguna', 'Básica', 'Token de portador']),
     );
     expect(optionLabels()).not.toContain('None');
   });

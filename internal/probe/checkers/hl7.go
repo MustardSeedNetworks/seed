@@ -173,8 +173,7 @@ func (c *HL7Checker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		// proof is sufficient; surface a synthetic ACK code.
 		ackCode = "OK"
 	default:
-		return hl7Failure(p, time.Duration(latencyMs)*time.Millisecond,
-			fmt.Sprintf("Unexpected ACK code: %s", ackCode))
+		return hl7Failure(p, time.Duration(latencyMs)*time.Millisecond, "Unexpected ACK code")
 	}
 
 	meta, _ := json.Marshal(map[string]any{

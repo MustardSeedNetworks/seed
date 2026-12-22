@@ -51,6 +51,10 @@ export interface UDPPortResponse {
   enabled: boolean;
 }
 export interface HTTPEndpointResponse {
+  authType: 'none' | 'basic' | 'bearer';
+  credentials?: CheckCredentials;
+  clearCredentials?: boolean;
+  credentialsSet?: boolean;
   name: string;
   url: string;
   expectedStatus: number;
@@ -60,6 +64,11 @@ export interface HTTPEndpointResponse {
   checkSecurityHeaders?: boolean;
   followRedirects?: boolean;
   maxRedirects?: number;
+}
+export interface CheckCredentials {
+  username?: string;
+  password?: string;
+  bearerToken?: string;
 }
 export interface RTSPEndpointResponse {
   name: string;
@@ -85,18 +94,13 @@ export interface HL7EndpointResponse {
   enabled: boolean;
 }
 export interface FHIREndpointResponse {
-  name: string;
-  baseUrl: string;
   authType: 'none' | 'basic' | 'bearer';
-  enabled: boolean;
-  credentials?: FHIRCredentials;
+  credentials?: CheckCredentials;
   clearCredentials?: boolean;
   credentialsSet?: boolean;
-}
-export interface FHIRCredentials {
-  username?: string;
-  password?: string;
-  bearerToken?: string;
+  name: string;
+  baseUrl: string;
+  enabled: boolean;
 }
 export interface SQLEndpointResponse {
   name: string;
@@ -120,6 +124,10 @@ export interface LDAPEndpointResponse {
   enabled: boolean;
 }
 export interface LTIEndpointResponse {
+  authType: 'none' | 'basic' | 'bearer';
+  credentials?: CheckCredentials;
+  clearCredentials?: boolean;
+  credentialsSet?: boolean;
   name: string;
   launchUrl: string;
   enabled: boolean;

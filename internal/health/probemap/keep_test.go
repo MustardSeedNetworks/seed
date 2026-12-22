@@ -68,8 +68,7 @@ func TestKeepStoredSendsNoCredentialToAnotherHost(t *testing.T) {
 		}})
 		require.NoError(t, err)
 		require.NoError(t, probemap.KeepStored(stored, saved))
-		hc, err := probemap.EndpointsFromProbes(saved)
-		require.NoError(t, err)
+		hc := probemap.EndpointsFromProbes(saved, func(p probe.Probe, err error) { t.Errorf("%s: %v", p.Kind, err) })
 		want := config.FHIREndpoint{Name: "ehr", BaseURL: host, AuthType: "basic"}
 		if keeps {
 			want.Username, want.Password = "reader", "example"
@@ -84,7 +83,6 @@ func TestFHIRAuthenticationTypeIsStoredInLowerCase(t *testing.T) {
 	probes := storedProbes(t, config.HealthChecksConfig{FHIREndpoints: []config.FHIREndpoint{
 		{Name: "ehr", BaseURL: "https://h1", AuthType: " Basic "},
 	}})
-	hc, err := probemap.EndpointsFromProbes(probes)
-	require.NoError(t, err)
+	hc := probemap.EndpointsFromProbes(probes, func(p probe.Probe, err error) { t.Errorf("%s: %v", p.Kind, err) })
 	require.Equal(t, "basic", hc.FHIREndpoints[0].AuthType)
 }

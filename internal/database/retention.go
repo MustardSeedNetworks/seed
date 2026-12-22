@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/redact"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
 	"github.com/MustardSeedNetworks/seed/internal/support"
 )
@@ -422,13 +424,24 @@ func (db *DB) NewestRecord(ctx context.Context) (time.Time, error) {
 }
 
 // maskAuditValue hides the credentials in a recorded value, which stays JSON.
-// The rows are kept as they were written, and older versions wrote passwords in
-// addresses.
+// The row itself is kept as it was written.
 func maskAuditValue(value string) string {
 	if value == "" {
 		return ""
 	}
-	masked, _, err := support.RedactJSON([]byte(value))
+	decoder := json.NewDecoder(strings.NewReader(value))
+	decoder.UseNumber()
+	var recorded any
+	if err := decoder.Decode(&recorded); err != nil {
+		return strconv.Quote(redact.Placeholder)
+	}
+	document := []any{recorded}
+	config.MaskAddresses(document, redact.Placeholder)
+	prepared, err := json.Marshal(document[0])
+	if err != nil {
+		return strconv.Quote(redact.Placeholder)
+	}
+	masked, _, err := support.RedactJSON(prepared)
 	if err != nil {
 		return strconv.Quote(redact.Placeholder)
 	}

@@ -61,6 +61,8 @@ type UDPPortResponse struct {
 
 // HTTPEndpointResponse contains an HTTP endpoint test configuration.
 type HTTPEndpointResponse struct {
+	CheckSignIn
+
 	Name                 string `json:"name"`
 	URL                  string `json:"url"`
 	ExpectedStatus       int    `json:"expectedStatus"`
@@ -101,19 +103,25 @@ type HL7EndpointResponse struct {
 	Enabled      bool   `json:"enabled"`
 }
 
-// FHIREndpointResponse is a check of a FHIR R4 server, which may sign in.
-type FHIREndpointResponse struct {
-	Name     string `json:"name"`
-	BaseURL  string `json:"baseUrl"`
+// CheckSignIn is how a check signs in to the server it tests.
+type CheckSignIn struct {
 	AuthType string `json:"authType" jsonschema:"enum=none,enum=basic,enum=bearer"`
-	Enabled  bool   `json:"enabled"`
 	// Credentials is write-only. Left out, the stored ones are kept, unless the
 	// address or the authentication changed.
-	Credentials *FHIRCredentials `json:"credentials,omitempty"`
+	Credentials *CheckCredentials `json:"credentials,omitempty"`
 	// ClearCredentials is write-only and removes the stored credentials.
 	ClearCredentials bool `json:"clearCredentials,omitempty"`
 	// CredentialsSet is read-only: whether credentials are stored.
 	CredentialsSet bool `json:"credentialsSet,omitempty"`
+}
+
+// FHIREndpointResponse is a check of a FHIR R4 server, which may sign in.
+type FHIREndpointResponse struct {
+	CheckSignIn
+
+	Name    string `json:"name"`
+	BaseURL string `json:"baseUrl"`
+	Enabled bool   `json:"enabled"`
 }
 
 // SQLEndpointResponse is a check that a database server accepts connections.
@@ -147,6 +155,8 @@ type LDAPEndpointResponse struct {
 
 // LTIEndpointResponse is a check that an LTI launch page answers.
 type LTIEndpointResponse struct {
+	CheckSignIn
+
 	Name      string `json:"name"`
 	LaunchURL string `json:"launchUrl"`
 	Enabled   bool   `json:"enabled"`

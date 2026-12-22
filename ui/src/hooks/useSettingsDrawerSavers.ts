@@ -15,6 +15,7 @@ import { useApiActionError } from '../components/ui/ApiActionError';
 import type { ThresholdSettings } from '../types/generated/settings-response';
 import type {
   CableTestSettings as CableTestSettingsType,
+  FhirEndpoint,
   NetworkDiscoverySettings,
   SaveStatus,
   SnmpSettings as SnmpSettingsType,
@@ -57,27 +58,39 @@ interface UseSettingsDrawerSaversResult {
   };
 }
 
+type SignInRow = Pick<FhirEndpoint, 'id' | 'credentials' | 'clearCredentials' | 'credentialsSet'>;
+
 /**
  * What was sent about signing in has been done: keep only whether credentials
  * are set. A row edited since the save keeps what the next one will send.
  */
+function withoutSent<Row extends SignInRow>(current: Row[], sent: Row[]): Row[] {
+  const sentRows = new Map(sent.map((row) => [row.id, row]));
+  return current.map((row) => {
+    const was = sentRows.get(row.id);
+    if (
+      was === undefined ||
+      (was.credentials === undefined && was.clearCredentials === undefined) ||
+      row.credentials !== was.credentials ||
+      row.clearCredentials !== was.clearCredentials
+    ) {
+      return row;
+    }
+    return {
+      ...row,
+      credentials: undefined,
+      clearCredentials: undefined,
+      credentialsSet: row.credentials !== undefined,
+    };
+  });
+}
+
 function dropSentCredentials(current: TestsSettings, sent: TestsSettings): TestsSettings {
-  const sentRows = new Map(sent.fhirEndpoints.map((row) => [row.id, row]));
   return {
     ...current,
-    fhirEndpoints: current.fhirEndpoints.map((row) => {
-      const was = sentRows.get(row.id);
-      if (
-        was === undefined ||
-        (was.credentials === undefined && was.clearCredentials === undefined) ||
-        row.credentials !== was.credentials ||
-        row.clearCredentials !== was.clearCredentials
-      ) {
-        return row;
-      }
-      const { credentials, clearCredentials: _done, ...rest } = row;
-      return { ...rest, credentialsSet: credentials !== undefined };
-    }),
+    httpEndpoints: withoutSent(current.httpEndpoints, sent.httpEndpoints),
+    fhirEndpoints: withoutSent(current.fhirEndpoints, sent.fhirEndpoints),
+    ltiEndpoints: withoutSent(current.ltiEndpoints, sent.ltiEndpoints),
   };
 }
 

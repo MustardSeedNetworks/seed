@@ -6,15 +6,15 @@
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
 export interface FHIREndpointResponse {
-  name: string;
-  baseUrl: string;
   authType: 'none' | 'basic' | 'bearer';
-  enabled: boolean;
-  credentials?: FHIRCredentials;
+  credentials?: CheckCredentials;
   clearCredentials?: boolean;
   credentialsSet?: boolean;
+  name: string;
+  baseUrl: string;
+  enabled: boolean;
 }
-export interface FHIRCredentials {
+export interface CheckCredentials {
   username?: string;
   password?: string;
   bearerToken?: string;

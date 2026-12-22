@@ -39,12 +39,13 @@ import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { useArrayItem } from '../../../hooks/useArrayItem';
-import { cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
+import { cn, icon as iconTokens, layout, spacing } from '../../../styles/theme';
 import type { CardSettings, SaveStatus, TestsSettings } from '../../../types/settings';
 import { HeartPulse } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 import { HealthChecksSettingsEnterprise } from './HealthChecksSettingsEnterprise';
 import { HealthChecksSettingsSpecialty } from './HealthChecksSettingsSpecialty';
+import { SignInCheckRow } from './SignInCheckRow';
 
 interface HealthChecksSettingsProps {
   testsSettings: TestsSettings;
@@ -111,6 +112,7 @@ export function HealthChecksSettings({
     name: '',
     url: '',
     expectedStatus: 200,
+    authType: 'none' as const,
     enabled: true,
   }));
 
@@ -340,61 +342,38 @@ export function HealthChecksSettings({
             </Button>
           </div>
           {testsSettings.httpEndpoints.map((endpoint) => (
-            <div
+            <SignInCheckRow
               key={endpoint.id || endpoint.url}
-              className={cn(
-                spacing.stack.xs,
-                spacing.margin.bottom.heading,
-                spacing.pad.xs,
-                'bg-surface-base border border-surface-border',
-                radius.default,
-              )}
+              kind="http"
+              check={{ ...endpoint, address: endpoint.url }}
+              addressLabel={t('health.httpUrl')}
+              addressPlaceholder="https://example.com/health"
+              onChange={({ address: url = endpoint.url, ...patch }): void =>
+                setTestsSettings((prev) => ({
+                  ...prev,
+                  httpEndpoints: prev.httpEndpoints.map((row) =>
+                    row.id === endpoint.id ? { ...row, ...patch, url } : row,
+                  ),
+                }))
+              }
+              onRemove={(): void => removeHttpEndpoint(endpoint.id ?? '')}
             >
-              <div className={cn('flex', spacing.gap.compact)}>
-                <div className="min-w-0 flex-1">
-                  <Input
-                    type="text"
-                    aria-label={t('common.name')}
-                    value={endpoint.name}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
-                      updateHttpEndpoint(endpoint.id ?? '', 'name', e.target.value)
-                    }
-                    placeholder={t('common.name')}
-                  />
-                </div>
-                <div className="w-20 shrink-0">
-                  <Input
-                    type="number"
-                    aria-label={t('health.status')}
-                    value={endpoint.expectedStatus}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
-                      updateHttpEndpoint(
-                        endpoint.id ?? '',
-                        'expectedStatus',
-                        Number.parseInt(e.target.value, 10) || 200,
-                      )
-                    }
-                    placeholder={t('health.status')}
-                  />
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={(): void => removeHttpEndpoint(endpoint.id ?? '')}
-                >
-                  {t('common.remove')}
-                </Button>
+              <div className="w-20 shrink-0">
+                <Input
+                  type="number"
+                  aria-label={t('health.status')}
+                  value={endpoint.expectedStatus}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+                    updateHttpEndpoint(
+                      endpoint.id ?? '',
+                      'expectedStatus',
+                      Number.parseInt(e.target.value, 10) || 200,
+                    )
+                  }
+                  placeholder={t('health.status')}
+                />
               </div>
-              <Input
-                type="text"
-                aria-label={t('health.httpUrl')}
-                value={endpoint.url}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
-                  updateHttpEndpoint(endpoint.id ?? '', 'url', e.target.value)
-                }
-                placeholder="https://example.com/health"
-              />
-            </div>
+            </SignInCheckRow>
           ))}
         </div>
 

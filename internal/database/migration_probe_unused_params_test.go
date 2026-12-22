@@ -39,8 +39,10 @@ func TestMigration00054DropsUnusedCheckSettings(t *testing.T) {
 			"fhir", `{"auth_type":"OAuth2","username":"u","password":"p","bearer_token":"t","client_id":"c","client_secret":"s","token_url":"u"}`,
 			`{"auth_type":"bearer"}`,
 		},
-		"basic":  {"fhir", `{"auth_type":" Basic ","username":"u","password":"p"}`, `{"auth_type":"basic"}`},
-		"modbus": {"modbus", `{"port":502,"unit_id":1}`, `{"port":502,"unit_id":1}`},
+		"basic":     {"fhir", `{"auth_type":" Basic ","username":"u","password":"p"}`, `{"auth_type":"basic"}`},
+		"broken":    {"fhir", `{"auth_type":"basic","password":"p`, `{}`},
+		"no object": {"tcp", `["p"]`, `{}`},
+		"modbus":    {"modbus", `{"port":502,"unit_id":1}`, `{"port":502,"unit_id":1}`},
 	} {
 		_, err := db.ExecContext(
 			t.Context(),
@@ -70,4 +72,51 @@ func TestMigration00054DropsUnusedCheckSettings(t *testing.T) {
 	for i := range want {
 		require.JSONEq(t, want[i], got[i])
 	}
+}
+
+// Old errors can quote an address or a page; what was measured stays.
+func TestMigration00054RemovesQuotedErrors(t *testing.T) {
+	t.Parallel()
+
+	db := migrateTo(t, 53)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		_, err := db.ExecContext(t.Context(), query, args...)
+		require.NoError(t, err)
+	}
+	exec(
+		`INSERT INTO probes (id, client_id, kind, display_name, target, interval_seconds, enabled, created_at, updated_at)
+		VALUES ('p', 'default', 'http', 'c', 'h', 60, 1, '2026-12-22T00:00:00Z', '2026-12-22T00:00:00Z')`,
+	)
+	const removed = "Details removed by an upgrade."
+	errors := [][2]string{
+		{`Get "https://user:***@h/x": dial tcp: lookup h: no such host`, removed},
+		{`invalid request: parse "https://user:se kret": invalid port`, removed},
+		{`parse target URL: parse "opc.tcp://user:se kret": invalid port`, removed},
+		{`status 200; body_match=false; snippet=<p>Patient</p>`, removed},
+		{`failed to parse CapabilityStatement: json: cannot unmarshal number 12345 into Go value`, removed},
+		{`status 503`, `status 503`},
+	}
+	want := make([]string, 0, len(errors))
+	for _, text := range errors {
+		exec(`INSERT INTO probe_results (probe_id, kind, timestamp, success, latency_ms, error)
+			VALUES ('p', 'http', '2026-12-22T00:00:00Z', 0, 5, ?)`, text[0])
+		want = append(want, text[1])
+	}
+	evidence := `{"error":"parse \"https://user:se kret@h\"","actual":"5"}`
+	exec(`INSERT INTO anomalies (id, def_key, source, category, severity, subject_kind, subject_id, title, description,
+		recommendation, evidence, count, first_seen, last_seen) VALUES ('a', 'd', 'health', 'c', 'warning', 'probe', 'p', 't',
+		'd', 'r', ?, 1, '2026-12-22T00:00:00Z', '2026-12-22T00:00:00Z')`, evidence)
+	for _, subject := range []string{"probe", "device"} {
+		exec(`INSERT INTO alerts (type, severity, title, message, created_at, metadata_json)
+			VALUES ('health', 'warning', 't', 'm', '2026-12-22T00:00:00Z', ?)`,
+			`{"subjectKind":"`+subject+`","error":"kept only for a device"}`)
+	}
+
+	upTo(t, db, 54)
+
+	require.Equal(t, want, queryStrings(t, db, `SELECT error FROM probe_results ORDER BY id`))
+	require.Equal(t, []string{`{"actual":"5"}`}, queryStrings(t, db, `SELECT evidence FROM anomalies`))
+	require.Equal(t, []string{`{"subjectKind":"probe"}`, `{"subjectKind":"device","error":"kept only for a device"}`},
+		queryStrings(t, db, `SELECT metadata_json FROM alerts ORDER BY id`))
 }

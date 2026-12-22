@@ -940,6 +940,24 @@
           "maximum": 599,
           "default": 200
         },
+        "auth_type": {
+          "type": "string",
+          "description": "Authentication type",
+          "enum": ["none", "basic", "bearer"],
+          "default": "none"
+        },
+        "username": {
+          "type": "string",
+          "description": "Username for basic auth"
+        },
+        "password": {
+          "type": "string",
+          "description": "Password for basic auth"
+        },
+        "bearer_token": {
+          "type": "string",
+          "description": "Bearer token"
+        },
         "enabled": {
           "type": "boolean",
           "description": "Enable this test",
@@ -1187,6 +1205,24 @@
           "type": "string",
           "description": "LTI tool launch URL",
           "format": "uri"
+        },
+        "auth_type": {
+          "type": "string",
+          "description": "Authentication type",
+          "enum": ["none", "basic", "bearer"],
+          "default": "none"
+        },
+        "username": {
+          "type": "string",
+          "description": "Username for basic auth"
+        },
+        "password": {
+          "type": "string",
+          "description": "Password for basic auth"
+        },
+        "bearer_token": {
+          "type": "string",
+          "description": "Bearer token"
         },
         "enabled": {
           "type": "boolean",

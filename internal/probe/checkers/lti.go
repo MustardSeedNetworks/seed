@@ -73,9 +73,9 @@ func (c *LTIChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodHead, p.Target, http.NoBody)
+	req, err := checkAddress(http.NewRequestWithContext(reqCtx, http.MethodHead, p.Target, http.NoBody))
 	if err != nil {
-		return ltiFailure(p, c.clock().UTC(), 0, fmt.Sprintf("invalid request: %v", err))
+		return ltiFailure(p, c.clock().UTC(), 0, err.Error())
 	}
 	if signInErr := params.apply(req, c.open); signInErr != nil {
 		return ltiFailure(p, c.clock().UTC(), 0, "authentication failed: "+signInErr.Error())
@@ -90,7 +90,7 @@ func (c *LTIChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	resp, err := doer.Do(req)
 	latencyMs := float64(c.clock().Sub(start).Milliseconds())
 	if err != nil {
-		return ltiFailure(p, c.clock().UTC(), latencyMs, err.Error())
+		return ltiFailure(p, c.clock().UTC(), latencyMs, requestError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 

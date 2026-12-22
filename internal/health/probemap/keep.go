@@ -14,9 +14,9 @@ import (
 // settings surface does not show them, so a save says only what changes.
 func credentialParams() []string { return []string{"username", "password", "bearer_token"} }
 
-// SetCredentials reports whether a stored FHIR check has credentials.
-func SetCredentials(e config.FHIREndpoint) bool {
-	return e.Username+e.Password+e.BearerToken != ""
+// SetCredentials reports whether a stored check has credentials.
+func SetCredentials(s config.CheckSignIn) bool {
+	return s.Username+s.Password+s.BearerToken != ""
 }
 
 // MapCredentials replaces each credential of p with what change makes of it. A
@@ -55,15 +55,13 @@ func MapCredentials(p *probe.Probe, change func(string) (string, error)) error {
 // history over or clear its credentials. A probe that now has another target is
 // a new one: stored credentials are never sent to a host they were not set for.
 // Nor are they kept when the save brings its own, clears them, or changes how
-// the check signs in.
+// the check signs in. A stored probe that cannot be read is replaced.
 func KeepStored(stored, saved []probe.Probe) error {
-	rows := make([]row, len(stored))
-	for i, p := range stored {
-		params, err := decodeParams(p)
-		if err != nil {
-			return err
+	rows := make([]row, 0, len(stored))
+	for _, p := range stored {
+		if params, err := decodeParams(p); err == nil {
+			rows = append(rows, row{Probe: p, params: params})
 		}
-		rows[i] = row{Probe: p, params: params}
 	}
 	matched := make([]bool, len(saved))
 	// The closest matches first, so that of two checks on one host the unchanged

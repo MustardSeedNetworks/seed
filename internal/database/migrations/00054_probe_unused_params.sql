@@ -5,6 +5,10 @@
 -- are cleared and entered again, and Seed stores the new ones sealed.
 
 -- +goose Up
+-- Settings that cannot be read may hold credentials too. The check keeps its
+-- name and address.
+UPDATE probes SET params_json = '{}'
+WHERE params_json IS NOT NULL AND iif(json_valid(params_json), json_type(params_json), '') <> 'object';
 UPDATE probes SET params_json = json_remove(params_json,
 	'$.username', '$.password', '$.ssl_mode', '$.test_query')
 WHERE kind = 'sql' AND json_valid(params_json);
@@ -35,6 +39,18 @@ WHERE kind = 'fhir' AND json_valid(params_json);
 UPDATE probes SET params_json = json_set(params_json, '$.auth_type',
 	replace(lower(trim(json_extract(params_json, '$.auth_type'))), 'oauth2', 'bearer'))
 WHERE kind = 'fhir' AND json_valid(params_json) AND json_type(params_json, '$.auth_type') = 'text';
+
+-- The text of an old error can quote an address with its user part, or a piece
+-- of the page a check read. Anomalies and alerts hold a copy.
+UPDATE probe_results SET error = 'Details removed by an upgrade.'
+WHERE error LIKE '%@%' OR error LIKE 'invalid request:%' OR error LIKE 'parse target URL:%'
+	OR error LIKE '%body_match=false%' OR error LIKE '%failed to parse CapabilityStatement%';
+UPDATE probe_results SET metadata_json = json_remove(metadata_json, '$.status_line', '$.addr')
+WHERE kind = 'rtsp' AND json_valid(metadata_json);
+UPDATE anomalies SET evidence = json_remove(evidence, '$.error')
+WHERE subject_kind = 'probe' AND json_valid(evidence);
+UPDATE alerts SET metadata_json = json_remove(metadata_json, '$.error')
+WHERE json_valid(metadata_json) AND json_extract(metadata_json, '$.subjectKind') = 'probe';
 
 -- +goose Down
 -- The removed values cannot be brought back.

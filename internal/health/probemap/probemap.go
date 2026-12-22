@@ -91,7 +91,8 @@ func udpPortToProbe(e config.UDPPortTest) (probe.Probe, error) {
 }
 
 func httpEndpointToProbe(e config.HTTPEndpoint) (probe.Probe, error) {
-	return endpointToProbe(probe.KindHTTP, e.Name, e.URL, e.Enabled, e)
+	e.AuthType = signInType(e.AuthType)
+	return withSignIn(e.CheckSignIn)(endpointToProbe(probe.KindHTTP, e.Name, e.URL, e.Enabled, e))
 }
 
 func rtspEndpointToProbe(e config.RTSPEndpoint) (probe.Probe, error) {
@@ -107,20 +108,30 @@ func hl7EndpointToProbe(e config.HL7Endpoint) (probe.Probe, error) {
 }
 
 func fhirEndpointToProbe(e config.FHIREndpoint) (probe.Probe, error) {
-	// A configuration file may spell the type in any letter case.
-	e.AuthType = strings.ToLower(strings.TrimSpace(e.AuthType))
-	p, err := endpointToProbe(probe.KindFHIR, e.Name, e.BaseURL, e.Enabled, e)
-	if err != nil || !e.ClearCredentials {
-		return p, err
+	e.AuthType = signInType(e.AuthType)
+	return withSignIn(e.CheckSignIn)(endpointToProbe(probe.KindFHIR, e.Name, e.BaseURL, e.Enabled, e))
+}
+
+// signInType is the stored spelling of an authentication type, which a
+// configuration file may write in any letter case.
+func signInType(authType string) string { return strings.ToLower(strings.TrimSpace(authType)) }
+
+// withSignIn returns what a save does to a probe on top of its endpoint: one
+// that clears the credentials says so with empty ones.
+func withSignIn(signIn config.CheckSignIn) func(probe.Probe, error) (probe.Probe, error) {
+	return func(p probe.Probe, err error) (probe.Probe, error) {
+		if err != nil || !signIn.ClearCredentials {
+			return p, err
+		}
+		params, err := decodeParams(p)
+		if err != nil {
+			return p, err
+		}
+		for _, key := range credentialParams() {
+			params[key] = json.RawMessage(`""`)
+		}
+		return p, encodeParams(&p, params)
 	}
-	params, err := decodeParams(p)
-	if err != nil {
-		return p, err
-	}
-	for _, key := range credentialParams() {
-		params[key] = json.RawMessage(`""`)
-	}
-	return p, encodeParams(&p, params)
 }
 
 func sqlEndpointToProbe(e config.SQLEndpoint) (probe.Probe, error) {
@@ -136,7 +147,8 @@ func ldapEndpointToProbe(e config.LDAPEndpoint) (probe.Probe, error) {
 }
 
 func ltiEndpointToProbe(e config.LTIEndpoint) (probe.Probe, error) {
-	return endpointToProbe(probe.KindLTI, e.Name, e.LaunchURL, e.Enabled, e)
+	e.AuthType = signInType(e.AuthType)
+	return withSignIn(e.CheckSignIn)(endpointToProbe(probe.KindLTI, e.Name, e.LaunchURL, e.Enabled, e))
 }
 
 func opcuaEndpointToProbe(e config.OPCUAEndpoint) (probe.Probe, error) {
@@ -277,15 +289,16 @@ func probeToModbusEndpoint(p probe.Probe) (config.ModbusEndpoint, error) {
 
 // EndpointsFromProbes assembles the health-check endpoint lists of a
 // HealthChecksConfig from probe definitions. Probes of non-health-check kinds
-// are ignored. A malformed params row aborts with the error.
-func EndpointsFromProbes(probes []probe.Probe) (config.HealthChecksConfig, error) {
+// are ignored. One whose params cannot be read is left out and handed to skipped,
+// so it does not hide the others.
+func EndpointsFromProbes(probes []probe.Probe, skipped func(probe.Probe, error)) config.HealthChecksConfig {
 	var hc config.HealthChecksConfig
 	for _, p := range probes {
 		if err := appendProbeToConfig(&hc, p); err != nil {
-			return hc, err
+			skipped(p, err)
 		}
 	}
-	return hc, nil
+	return hc
 }
 
 // appendProbeToConfig maps one probe.Probe onto its endpoint list in hc.

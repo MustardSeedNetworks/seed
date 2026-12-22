@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -24,38 +25,42 @@ func NewCheckSecretOpener(cfg *config.Config) checkers.SecretOpener {
 // user name and password in an address, in the probes table and in profiles, and
 // all of them in the configuration file, which is only read for them on the
 // first start. Call it once the file's checks are in the probes table.
+// Everything that can be cleaned is, whatever goes wrong with the rest.
 func DropCheckSecrets(ctx context.Context, persist *Persistence, cfg *config.Config, path string) error {
+	return errors.Join(cleanChecks(ctx, persist), cleanProfiles(ctx, persist), cfg.DropCheckCredentials(path))
+}
+
+func cleanChecks(ctx context.Context, persist *Persistence) error {
 	repo := persist.handle().Probes()
 	rows, err := repo.ListProbes(ctx, "", "")
 	if err != nil {
 		return fmt.Errorf("list health checks: %w", err)
 	}
+	var failed []error
 	for _, row := range rows {
 		p := dbProbeToModel(row)
 		cleaned, cleanErr := cleanAddress(ctx, &p)
+		if cleaned && cleanErr == nil {
+			cleanErr = repo.UpdateProbe(ctx, modelToDBProbe(p))
+		}
 		if cleanErr != nil {
-			return fmt.Errorf("clean the address of check %s: %w", row.ID, cleanErr)
-		}
-		if !cleaned {
-			continue
-		}
-		if err = repo.UpdateProbe(ctx, modelToDBProbe(p)); err != nil {
-			return fmt.Errorf("clean the address of check %s: %w", row.ID, err)
+			failed = append(failed, fmt.Errorf("clean the address of check %s: %w", row.ID, cleanErr))
 		}
 	}
-	if err = cleanProfiles(ctx, persist); err != nil {
-		return err
-	}
-	return cfg.DropCheckCredentials(path)
+	return errors.Join(failed...)
 }
 
 // cleanAddress takes a user name and password out of a check's address and says
 // so in the log, where the operator finds out why the check no longer signs in.
 func cleanAddress(ctx context.Context, p *probe.Probe) (bool, error) {
+	message := "Removed the user name and password from the address of a health check"
+	if config.UserIn(p.Target) == config.MayHaveUser {
+		message = "Cleared the address of a health check: it could not be told apart from one with a password"
+	}
 	cleaned, err := probemap.CleanAddress(p)
 	if cleaned && err == nil {
-		logging.GetLogger().WarnContext(ctx, "Removed the user name and password from the address of a health check",
-			"check", p.DisplayName, "kind", p.Kind, "event", "checks.address.cleaned")
+		logging.GetLogger().WarnContext(ctx, message,
+			"check", p.DisplayName, "check_id", p.ID, "kind", p.Kind, "event", "checks.address.cleaned")
 	}
 	return cleaned, err
 }
@@ -69,6 +74,7 @@ func cleanProfiles(ctx context.Context, persist *Persistence) error {
 	if err != nil {
 		return fmt.Errorf("list profiles: %w", err)
 	}
+	var failed []error
 	for _, p := range profiles {
 		clean, stripErr := config.StripProfileCredentials(p.ConfigJSON)
 		if stripErr != nil {
@@ -81,10 +87,10 @@ func cleanProfiles(ctx context.Context, persist *Persistence) error {
 		}
 		p.ConfigJSON = clean
 		if err = repo.Update(ctx, p); err != nil {
-			return fmt.Errorf("clean profile %s: %w", p.ID, err)
+			failed = append(failed, fmt.Errorf("clean profile %s: %w", p.ID, err))
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // sealProbes seals the credentials a save brings.

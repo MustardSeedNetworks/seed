@@ -3,6 +3,21 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/tests-settings-response.schema.json",
   "$ref": "#/$defs/TestsSettingsResponse",
   "$defs": {
+    "CheckCredentials": {
+      "properties": {
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "bearerToken": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "DICOMEndpointResponse": {
       "properties": {
         "name": {
@@ -51,29 +66,8 @@
         "enabled"
       ]
     },
-    "FHIRCredentials": {
-      "properties": {
-        "username": {
-          "type": "string"
-        },
-        "password": {
-          "type": "string"
-        },
-        "bearerToken": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object"
-    },
     "FHIREndpointResponse": {
       "properties": {
-        "name": {
-          "type": "string"
-        },
-        "baseUrl": {
-          "type": "string"
-        },
         "authType": {
           "type": "string",
           "enum": [
@@ -82,25 +76,31 @@
             "bearer"
           ]
         },
-        "enabled": {
-          "type": "boolean"
-        },
         "credentials": {
-          "$ref": "#/$defs/FHIRCredentials"
+          "$ref": "#/$defs/CheckCredentials"
         },
         "clearCredentials": {
           "type": "boolean"
         },
         "credentialsSet": {
           "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "baseUrl": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "authType",
         "name",
         "baseUrl",
-        "authType",
         "enabled"
       ]
     },
@@ -170,6 +170,23 @@
     },
     "HTTPEndpointResponse": {
       "properties": {
+        "authType": {
+          "type": "string",
+          "enum": [
+            "none",
+            "basic",
+            "bearer"
+          ]
+        },
+        "credentials": {
+          "$ref": "#/$defs/CheckCredentials"
+        },
+        "clearCredentials": {
+          "type": "boolean"
+        },
+        "credentialsSet": {
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -201,6 +218,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "authType",
         "name",
         "url",
         "expectedStatus",
@@ -249,6 +267,23 @@
     },
     "LTIEndpointResponse": {
       "properties": {
+        "authType": {
+          "type": "string",
+          "enum": [
+            "none",
+            "basic",
+            "bearer"
+          ]
+        },
+        "credentials": {
+          "$ref": "#/$defs/CheckCredentials"
+        },
+        "clearCredentials": {
+          "type": "boolean"
+        },
+        "credentialsSet": {
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -262,6 +297,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "authType",
         "name",
         "launchUrl",
         "enabled"

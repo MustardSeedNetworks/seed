@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useArrayItem } from '../../../../hooks/useArrayItem';
 import { cn, layout, radius, spacing } from '../../../../styles/theme';
 import type { TestsSettings } from '../../../../types/settings';
-import { FhirEndpointRow } from './FhirEndpointRow';
+import { SignInCheckRow } from '../SignInCheckRow';
 
 interface ClinicalEndpointsProps {
   testsSettings: TestsSettings;
@@ -273,14 +273,17 @@ export function ClinicalEndpoints({
           {t('health.fhirDescription')}
         </p>
         {(testsSettings.fhirEndpoints ?? []).map((endpoint) => (
-          <FhirEndpointRow
+          <SignInCheckRow
             key={endpoint.id}
-            endpoint={endpoint}
-            onChange={(patch): void =>
+            kind="fhir"
+            check={{ ...endpoint, address: endpoint.baseUrl }}
+            addressLabel={t('health.fhirBaseUrl')}
+            addressPlaceholder="https://fhir.example.com/r4"
+            onChange={({ address: baseUrl = endpoint.baseUrl, ...patch }): void =>
               setTestsSettings((prev) => ({
                 ...prev,
                 fhirEndpoints: prev.fhirEndpoints.map((row) =>
-                  row.id === endpoint.id ? { ...row, ...patch } : row,
+                  row.id === endpoint.id ? { ...row, ...patch, baseUrl } : row,
                 ),
               }))
             }

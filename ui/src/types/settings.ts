@@ -309,6 +309,7 @@ export const DEFAULT_TESTS_SETTINGS: TestsSettings = {
       name: 'Google',
       url: 'https://www.google.com',
       expectedStatus: 200,
+      authType: 'none' as const,
       enabled: true,
     },
   ],

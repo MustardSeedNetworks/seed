@@ -28,10 +28,6 @@ const maxResponseBodyBytes = 1 << 20
 // round to zero at whole-millisecond resolution).
 const microsPerMilli = 1000.0
 
-// bodySnippetMaxBytes caps the on-failure body snippet included
-// in the Result.Error field.
-const bodySnippetMaxBytes = 200
-
 // HTTPParams is the kind-specific params shape. Probe.Target is
 // the URL (host[:port]/path); Params.Method defaults to GET.
 // BodyMatch enables a substring check on the response body.
@@ -108,9 +104,9 @@ func (c *HTTPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 
 	tr := &httpTrace{}
 	traceCtx := httptrace.WithClientTrace(reqCtx, tr.clientTrace())
-	req, err := http.NewRequestWithContext(traceCtx, method, p.Target, http.NoBody)
+	req, err := checkAddress(http.NewRequestWithContext(traceCtx, method, p.Target, http.NoBody))
 	if err != nil {
-		return c.failResult(p, 0, fmt.Sprintf("invalid request: %v", err))
+		return c.failResult(p, 0, err.Error())
 	}
 	for k, v := range params.Headers {
 		req.Header.Set(k, v)
@@ -128,22 +124,18 @@ func (c *HTTPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	resp, err := doer.Do(req)
 	latencyMs := float64(c.clock().Sub(start).Milliseconds())
 	if err != nil {
-		return c.failResult(p, latencyMs, err.Error())
+		return c.failResult(p, latencyMs, requestError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	statusOK := matchExpectedStatus(resp.StatusCode, params.ExpectStatus)
 	bodyOK := true
-	var bodySnippet string
 	if params.BodyMatch != "" {
 		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes))
 		if readErr != nil {
-			return c.failResult(p, latencyMs, "read body: "+readErr.Error())
+			return c.failResult(p, latencyMs, "read body: "+requestError(readErr))
 		}
 		bodyOK = strings.Contains(string(body), params.BodyMatch)
-		if !bodyOK {
-			bodySnippet = truncate(string(body), bodySnippetMaxBytes)
-		}
 	}
 
 	metaMap := map[string]any{
@@ -162,7 +154,7 @@ func (c *HTTPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	if !statusOK || !bodyOK {
 		errMsg := fmt.Sprintf("status %d", resp.StatusCode)
 		if !bodyOK {
-			errMsg += "; body_match=false; snippet=" + bodySnippet
+			errMsg += "; the expected text is not on the page"
 		}
 		return probe.Result{
 			ProbeID:   p.ID,
@@ -214,13 +206,6 @@ func matchExpectedStatus(actual int, expected []int) bool {
 		return actual >= minSuccessfulStatus && actual < maxSuccessfulStatus
 	}
 	return slices.Contains(expected, actual)
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "…"
 }
 
 func parseHTTPParams(raw json.RawMessage) HTTPParams {

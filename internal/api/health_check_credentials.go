@@ -1,8 +1,9 @@
 package api
 
 // health_check_credentials.go checks what a save of the health checks says
-// about signing in. FHIR checks do; the others only test whether the server
-// answers, so a setting that suggests otherwise is refused with that reason.
+// about signing in. HTTP, FHIR and LTI checks can; the others only test whether
+// the server answers, so a setting that suggests otherwise is refused with that
+// reason.
 
 import (
 	"bytes"
@@ -10,6 +11,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"unicode"
@@ -17,22 +19,23 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/health/probemap"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 )
 
-// FHIRCredentials is how a FHIR check signs in: a user name and password for
+// CheckCredentials is what a check signs in with: a user name and password for
 // "basic", a bearer token for "bearer".
-type FHIRCredentials struct {
+type CheckCredentials struct {
 	Username    string `json:"username,omitempty"`
 	Password    string `json:"password,omitempty"`
 	BearerToken string `json:"bearerToken,omitempty"`
 }
 
 const (
-	fhirAuthNone   = "none"
-	fhirAuthBasic  = "basic"
-	fhirAuthBearer = "bearer"
-	sqliteDriver   = "sqlite"
+	authNone     = "none"
+	authBasic    = "basic"
+	authBearer   = "bearer"
+	sqliteDriver = "sqlite"
 )
 
 type unusedSettings struct {
@@ -106,46 +109,64 @@ func checkSignInError(r *http.Request, req *TestsSettingsResponse) *apierr.Error
 			return unusedSettingError(r, "SQL", "sqlEndpoints", "database")
 		}
 	}
-	for _, e := range req.FHIREndpoints {
-		if key := fhirSignInError(e); key != "" {
-			loc := i18n.FromRequest(r)
+	signIns := make([]namedSignIn, 0, len(req.HTTPEndpoints)+len(req.FHIREndpoints)+len(req.LTIEndpoints))
+	for i, e := range req.HTTPEndpoints {
+		signIns = append(signIns, namedSignIn{e.CheckSignIn, "HTTP", "httpEndpoints", i + 1})
+	}
+	for i, e := range req.FHIREndpoints {
+		signIns = append(signIns, namedSignIn{e.CheckSignIn, "FHIR", "fhirEndpoints", i + 1})
+	}
+	for i, e := range req.LTIEndpoints {
+		signIns = append(signIns, namedSignIn{e.CheckSignIn, "LTI", "ltiEndpoints", i + 1})
+	}
+	loc := i18n.FromRequest(r)
+	for _, e := range signIns {
+		if key, hint := e.refusal(); key != "" {
 			return apierr.New(apierr.InvalidInput,
-				loc.TWithData(key, map[string]any{"name": e.Name}),
-				loc.T(key+"Hint")).WithField("fhirEndpoints")
+				loc.TWithData(key, map[string]any{"check": e.check, "number": e.number}),
+				loc.T(hint)).WithField(e.list)
 		}
 	}
 	return nil
 }
 
 // addressUserError refuses an address with a user name or password in it: every
-// role sees the address. The message names the check by its place in the list,
-// because an unnamed one is named after its address.
+// role sees the address. One that cannot be read may hold them as well. The
+// message names the check by its place in the list, because an unnamed one is
+// named after its address.
 func addressUserError(r *http.Request, req *TestsSettingsResponse) *apierr.Error {
 	loc := i18n.FromRequest(r)
-	refuse := func(list, check, hint string, at int, texts ...string) *apierr.Error {
-		if !slices.ContainsFunc(texts, func(text string) bool { return config.CleanAddress(text) != text }) {
+	refuse := func(list, check, hint string, at int, address, name string) *apierr.Error {
+		message := "errors.healthChecks.addressUser"
+		switch {
+		case config.UserIn(address) == config.MayHaveUser:
+			message, hint = "errors.healthChecks.addressUnclear", "errors.healthChecks.addressUnclearHint"
+		case config.UserIn(address) == config.HasUser || config.CleanText(name) != name:
+		case !readableAddress(list, address):
+			message, hint = "errors.healthChecks.addressInvalid", "errors.healthChecks.addressInvalidHint"
+		default:
 			return nil
 		}
 		return apierr.New(apierr.InvalidInput,
-			loc.TWithData("errors.healthChecks.addressUser", map[string]any{"check": check, "number": at + 1}),
+			loc.TWithData(message, map[string]any{"check": check, "number": at + 1}),
 			loc.T(hint)).WithField(list)
 	}
 	const (
-		remove   = "errors.healthChecks.addressUserHint"
-		fhirHint = "errors.healthChecks.addressUserFhirHint"
+		remove = "errors.healthChecks.addressUserHint"
+		enter  = "errors.healthChecks.addressUserSignInHint"
 	)
 	var refused *apierr.Error
 	for i, e := range req.HTTPEndpoints {
-		refused = cmp.Or(refused, refuse("httpEndpoints", "HTTP", remove, i, e.URL, e.Name))
+		refused = cmp.Or(refused, refuse("httpEndpoints", "HTTP", enter, i, e.URL, e.Name))
 	}
 	for i, e := range req.RTSPEndpoints {
 		refused = cmp.Or(refused, refuse("rtspEndpoints", "RTSP", remove, i, e.URL, e.Name))
 	}
 	for i, e := range req.FHIREndpoints {
-		refused = cmp.Or(refused, refuse("fhirEndpoints", "FHIR", fhirHint, i, e.BaseURL, e.Name))
+		refused = cmp.Or(refused, refuse("fhirEndpoints", "FHIR", enter, i, e.BaseURL, e.Name))
 	}
 	for i, e := range req.LTIEndpoints {
-		refused = cmp.Or(refused, refuse("ltiEndpoints", "LTI", remove, i, e.LaunchURL, e.Name))
+		refused = cmp.Or(refused, refuse("ltiEndpoints", "LTI", enter, i, e.LaunchURL, e.Name))
 	}
 	for i, e := range req.OPCUAEndpoints {
 		refused = cmp.Or(refused, refuse("opcuaEndpoints", "OPC UA", remove, i, e.EndpointURL, e.Name))
@@ -153,51 +174,71 @@ func addressUserError(r *http.Request, req *TestsSettingsResponse) *apierr.Error
 	return refused
 }
 
-// fhirSignInError names the message for an endpoint that cannot be stored. No
-// message holds a credential.
-func fhirSignInError(e FHIREndpointResponse) string {
-	if !slices.Contains([]string{"", fhirAuthNone, fhirAuthBasic, fhirAuthBearer}, e.AuthType) {
-		return "errors.healthChecks.fhirAuthType"
+// readableAddress reports whether a check can use address. One that is not
+// filled in yet can: the web app saves a check while it is being entered.
+func readableAddress(list, address string) bool {
+	if list == "rtspEndpoints" && !strings.Contains(address, "://") {
+		return true // a host, with or without a port
+	}
+	_, err := url.Parse(address)
+	return err == nil
+}
+
+// namedSignIn is one check's sign-in and where it stands in the save.
+type namedSignIn struct {
+	CheckSignIn
+
+	check, list string
+	number      int
+}
+
+// refusal names the message and the hint for a sign-in that cannot be stored.
+// Neither holds a credential.
+func (e namedSignIn) refusal() (string, string) {
+	if !slices.Contains([]string{"", authNone, authBasic, authBearer}, e.AuthType) {
+		return "errors.healthChecks.signInAuthType", "errors.healthChecks.signInAuthTypeHint"
 	}
 	c := e.Credentials
 	if c == nil {
-		return ""
+		return "", ""
 	}
 	if e.ClearCredentials {
-		return "errors.healthChecks.fhirSetAndClear"
+		return "errors.healthChecks.signInSetAndClear", "errors.healthChecks.signInSetAndClearHint"
 	}
 	switch e.AuthType {
-	case fhirAuthBasic:
+	case authBasic:
 		if c.Username == "" || c.Password == "" || c.BearerToken != "" {
-			return "errors.healthChecks.fhirBasic"
+			return "errors.healthChecks.signInBasic", "errors.healthChecks.signInBasicHint"
 		}
-	case fhirAuthBearer:
+	case authBearer:
 		if c.BearerToken == "" || c.Username != "" || c.Password != "" {
-			return "errors.healthChecks.fhirBearer"
+			return "errors.healthChecks.signInBearer", "errors.healthChecks.signInBearerHint"
 		}
 	default:
-		return "errors.healthChecks.fhirNoSignIn"
+		return "errors.healthChecks.signInNoSignIn", "errors.healthChecks.signInNoSignInHint"
 	}
 	// RFC 7617 ends the user name at the first colon, and none of the three may
 	// hold a control character.
 	if strings.Contains(c.Username, ":") ||
 		strings.ContainsFunc(c.Username+c.Password+c.BearerToken, unicode.IsControl) {
-		return "errors.healthChecks.fhirCharacters"
+		return "errors.healthChecks.signInCharacters", "errors.healthChecks.signInCharactersHint"
 	}
-	return ""
+	return "", ""
 }
 
-// fhirEndpointConfig is the endpoint as a save stores it.
-func fhirEndpointConfig(e FHIREndpointResponse) config.FHIREndpoint {
-	stored := config.FHIREndpoint{
-		Name: e.Name, BaseURL: e.BaseURL, AuthType: e.AuthType, Enabled: e.Enabled,
-		ClearCredentials: e.ClearCredentials,
+// shownSignIn is a stored sign-in as the settings show it.
+func shownSignIn(stored config.CheckSignIn) CheckSignIn {
+	return CheckSignIn{
+		AuthType:       cmp.Or(stored.AuthType, authNone),
+		CredentialsSet: probemap.SetCredentials(stored),
 	}
-	if stored.AuthType == "" {
-		stored.AuthType = fhirAuthNone
+}
+
+// savedSignIn is a sign-in as a save stores it.
+func savedSignIn(sent CheckSignIn) config.CheckSignIn {
+	saved := config.CheckSignIn{AuthType: sent.AuthType, ClearCredentials: sent.ClearCredentials}
+	if c := sent.Credentials; c != nil {
+		saved.Username, saved.Password, saved.BearerToken = c.Username, c.Password, c.BearerToken
 	}
-	if c := e.Credentials; c != nil {
-		stored.Username, stored.Password, stored.BearerToken = c.Username, c.Password, c.BearerToken
-	}
-	return stored
+	return saved
 }

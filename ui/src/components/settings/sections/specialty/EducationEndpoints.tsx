@@ -7,13 +7,13 @@
  */
 
 import { Button } from '@mustardseednetworks/ui-shared/Button';
-import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type React from 'react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useArrayItem } from '../../../../hooks/useArrayItem';
 import { cn, layout, spacing } from '../../../../styles/theme';
 import type { TestsSettings } from '../../../../types/settings';
+import { SignInCheckRow } from '../SignInCheckRow';
 
 interface EducationEndpointsProps {
   testsSettings: TestsSettings;
@@ -26,15 +26,16 @@ export function EducationEndpoints({
 }: EducationEndpointsProps): JSX.Element {
   const { t } = useTranslation('settings');
 
-  const {
-    add: addLtiEndpoint,
-    remove: removeLtiEndpoint,
-    update: updateLtiEndpoint,
-  } = useArrayItem(setTestsSettings, 'ltiEndpoints', () => ({
-    name: '',
-    launchUrl: 'https://',
-    enabled: true,
-  }));
+  const { add: addLtiEndpoint, remove: removeLtiEndpoint } = useArrayItem(
+    setTestsSettings,
+    'ltiEndpoints',
+    () => ({
+      name: '',
+      launchUrl: 'https://',
+      authType: 'none' as const,
+      enabled: true,
+    }),
+  );
 
   return (
     <>
@@ -50,40 +51,22 @@ export function EducationEndpoints({
           {t('health.ltiDescription')}
         </p>
         {(testsSettings.ltiEndpoints ?? []).map((endpoint) => (
-          <div
+          <SignInCheckRow
             key={endpoint.id}
-            className={cn('flex', spacing.gap.compact, spacing.margin.bottom.inline)}
-          >
-            <div className="w-24 shrink-0">
-              <Input
-                type="text"
-                aria-label={t('common.name')}
-                value={endpoint.name}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
-                  updateLtiEndpoint(endpoint.id ?? '', 'name', e.target.value)
-                }
-                placeholder={t('common.name')}
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <Input
-                type="text"
-                aria-label={t('health.ltiLaunchUrl')}
-                value={endpoint.launchUrl}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
-                  updateLtiEndpoint(endpoint.id ?? '', 'launchUrl', e.target.value)
-                }
-                placeholder="https://lms.example.com/lti/launch"
-              />
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(): void => removeLtiEndpoint(endpoint.id ?? '')}
-            >
-              {t('common.remove')}
-            </Button>
-          </div>
+            kind="lti"
+            check={{ ...endpoint, address: endpoint.launchUrl }}
+            addressLabel={t('health.ltiLaunchUrl')}
+            addressPlaceholder="https://lms.example.com/lti/launch"
+            onChange={({ address: launchUrl = endpoint.launchUrl, ...patch }): void =>
+              setTestsSettings((prev) => ({
+                ...prev,
+                ltiEndpoints: prev.ltiEndpoints.map((row) =>
+                  row.id === endpoint.id ? { ...row, ...patch, launchUrl } : row,
+                ),
+              }))
+            }
+            onRemove={(): void => removeLtiEndpoint(endpoint.id ?? '')}
+          />
         ))}
       </div>
     </>

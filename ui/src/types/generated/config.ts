@@ -163,6 +163,10 @@ export interface UDPPortTest {
   enabled: boolean;
 }
 export interface HTTPEndpoint {
+  auth_type?: string;
+  username?: string;
+  password?: string;
+  bearer_token?: string;
   name: string;
   url: string;
   expected_status: number;
@@ -197,12 +201,12 @@ export interface HL7Endpoint {
   enabled: boolean;
 }
 export interface FHIREndpoint {
-  name: string;
-  base_url: string;
-  auth_type: string;
+  auth_type?: string;
   username?: string;
   password?: string;
   bearer_token?: string;
+  name: string;
+  base_url: string;
   enabled: boolean;
 }
 export interface SQLEndpoint {
@@ -227,6 +231,10 @@ export interface LDAPEndpoint {
   enabled: boolean;
 }
 export interface LTIEndpoint {
+  auth_type?: string;
+  username?: string;
+  password?: string;
+  bearer_token?: string;
   name: string;
   launch_url: string;
   enabled: boolean;

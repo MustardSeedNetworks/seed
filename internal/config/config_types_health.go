@@ -55,6 +55,8 @@ type UDPPortTest struct {
 
 // HTTPEndpoint represents a custom HTTP endpoint test.
 type HTTPEndpoint struct {
+	CheckSignIn
+
 	Name           string `json:"name"`
 	URL            string `json:"url"`
 	ExpectedStatus int    `json:"expected_status"`
@@ -96,20 +98,26 @@ type HL7Endpoint struct {
 	Enabled      bool   `json:"enabled"`
 }
 
-// FHIREndpoint is a check of a FHIR R4 server's capability statement, the only
-// check that signs in. Its credentials are read from the configuration file on
-// Seed's first start and then live sealed in the probes table.
-type FHIREndpoint struct {
-	Name        string `json:"name"`
-	BaseURL     string `json:"base_url"`  // FHIR server base URL
-	AuthType    string `json:"auth_type"` // "none", "basic" or "bearer"
+// CheckSignIn is how a health check signs in. The credentials are read from the
+// configuration file on Seed's first start and then live sealed in the probes
+// table.
+type CheckSignIn struct {
+	AuthType    string `json:"auth_type,omitempty"` // "none", "basic" or "bearer"
 	Username    string `json:"username,omitempty"`
 	Password    string `json:"password,omitempty"`
 	BearerToken string `json:"bearer_token,omitempty"`
-	Enabled     bool   `json:"enabled"`
 	// ClearCredentials asks a save to remove the stored credentials, where empty
 	// ones ask it to keep them.
 	ClearCredentials bool `json:"-"`
+}
+
+// FHIREndpoint is a check of a FHIR R4 server's capability statement.
+type FHIREndpoint struct {
+	CheckSignIn
+
+	Name    string `json:"name"`
+	BaseURL string `json:"base_url"` // FHIR server base URL
+	Enabled bool   `json:"enabled"`
 }
 
 // SQLEndpoint is a check that a database server accepts connections. It does not
@@ -145,6 +153,8 @@ type LDAPEndpoint struct {
 // LTIEndpoint is a check that an LTI tool's launch page answers. It does not
 // launch the tool.
 type LTIEndpoint struct {
+	CheckSignIn
+
 	Name      string `json:"name"`
 	LaunchURL string `json:"launch_url"` // LTI tool launch URL
 	Enabled   bool   `json:"enabled"`

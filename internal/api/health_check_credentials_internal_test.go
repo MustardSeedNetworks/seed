@@ -182,68 +182,183 @@ func dirtyAddress(rest string) string { return "://reader:" + addressPassword + 
 
 func TestAddressesWithAPasswordAreRefused(t *testing.T) {
 	s := newSignInServer(t)
-	for list, endpoint := range map[string]string{
-		"httpEndpoints":  `"url":"https` + dirtyAddress("h/x") + `"`,
-		"rtspEndpoints":  `"url":"rtsp` + dirtyAddress("h/x") + `"`,
-		"fhirEndpoints":  `"baseUrl":"https` + dirtyAddress("h/x") + `","authType":"none"`,
-		"ltiEndpoints":   `"launchUrl":"https` + dirtyAddress("h/x") + `"`,
-		"opcuaEndpoints": `"endpointUrl":"opc.tcp` + dirtyAddress("h:4840") + `"`,
-	} {
-		for _, name := range []string{"plain", "https" + dirtyAddress("h/x")} {
-			w := s.put(`{"` + list + `":[{"name":"` + name + `",` + endpoint + `}]}`)
-			require.Equal(t, http.StatusBadRequest, w.Code, list)
-			require.Contains(t, w.Body.String(), "holds a user name or password", list)
-			require.NotContains(t, w.Body.String(), addressPassword, list)
-		}
+	put := func(list, field, address, name string) *httptest.ResponseRecorder {
+		t.Helper()
+		body, err := json.Marshal(
+			map[string]any{list: []any{map[string]any{"name": name, field: address, "enabled": true}}},
+		)
+		require.NoError(t, err)
+		return s.put(string(body))
 	}
-	w := s.put(`{"httpEndpoints":[{"name":"https` + dirtyAddress("h/x") + `","url":"https://h/x"}]}`)
-	require.Equal(t, http.StatusBadRequest, w.Code, "a clean address with the old one as its name")
+	for list, target := range map[string][2]string{
+		"httpEndpoints": {"url", "https"}, "rtspEndpoints": {"url", "rtsp"}, "fhirEndpoints": {"baseUrl", "https"},
+		"ltiEndpoints": {"launchUrl", "https"}, "opcuaEndpoints": {"endpointUrl", "opc.tcp"},
+	} {
+		field, scheme := target[0], target[1]
+		for _, password := range []string{
+			"sekret", "sekret sekret", "sekret/sekret", "sekret?sekret", "sekret#sekret", "sekret@sekret", "sekret%sekret",
+			`sekret"sekret`, "sekret'sekret", "sekrét-ß",
+		} {
+			for _, address := range []string{scheme + "://user:" + password + "@h/x", "user:" + password + "@h/x"} {
+				for _, w := range []*httptest.ResponseRecorder{
+					put(list, field, address, "plain"), put(list, field, address, address),
+				} {
+					require.Equal(t, http.StatusBadRequest, w.Code, address)
+					require.Regexp(t, "holds a user name|told apart from one with a password", w.Body.String())
+					require.NotContains(t, w.Body.String(), "sekr", address)
+				}
+			}
+			w := put(list, field, scheme+"://h/x", "old "+scheme+"://user:"+password+"@h/x")
+			require.Equal(t, http.StatusBadRequest, w.Code, "a clean address with the old one in its name")
+		}
+		w := put(list, field, scheme+"://user:sekret", "plain")
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		require.Contains(t, w.Body.String(), "cannot be read")
+		require.NotContains(t, w.Body.String(), "sekret")
+		require.Equal(t, http.StatusOK, put(list, field, scheme+"://", "").Code, "an address not entered yet")
+		require.Equal(t, http.StatusOK, put(list, field, scheme+"://h/@scope/name", "plain").Code)
+		require.Equal(t, http.StatusOK, put(list, field, scheme+"://h:8443/x?mail=a@b.co", "plain").Code)
+		w = put(list, field, scheme+"://h:8443/x@y", "plain")
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		require.Contains(t, w.Body.String(), "told apart from one with a password")
+	}
 }
 
 // What an older version left readable is gone after a start: passwords in check
-// addresses, wherever they were copied, and credentials in the configuration file.
+// addresses, wherever they were copied, and credentials in the configuration
+// file. A row or a profile that cannot be read stops none of it.
 func TestReadableCheckSecretsAreDropped(t *testing.T) {
 	s := newSignInServer(t)
-	web := "https" + dirtyAddress("h/web")
-	require.NoError(t, s.db.Probes().ReplaceProbesByKinds(t.Context(), database.DefaultClientID,
-		[]string{probe.KindHTTP}, []*database.Probe{{
-			Kind: probe.KindHTTP, DisplayName: web, Target: web, ParamsJSON: `{"name":"` + web + `","url":"` + web + `"}`,
-		}}))
-	s.config.HealthChecks.HTTPEndpoints = []config.HTTPEndpoint{{Name: web, URL: web}}
+	kinds := []string{probe.KindHTTP, probe.KindTCP, probe.KindFHIR}
+	broken := "https" + dirtyAddress("h/broken")
+	rows := []*database.Probe{
+		{Kind: probe.KindHTTP, DisplayName: broken, Target: broken, ParamsJSON: `{"url":"` + broken},
+		{Kind: probe.KindTCP, DisplayName: "ssh", Target: "h", ParamsJSON: `{"port":`},
+	}
+	var checks []config.HTTPEndpoint
+	for _, address := range []string{
+		"https" + dirtyAddress("h/web"), "https://reader:" + addressPassword + "/x@h/web", "reader:" + addressPassword + "@h/web",
+	} {
+		params, err := json.Marshal(map[string]string{"name": address, "url": address})
+		require.NoError(t, err)
+		rows = append(rows, &database.Probe{
+			Kind: probe.KindHTTP, DisplayName: address, Target: address, ParamsJSON: string(params),
+		})
+		checks = append(checks, config.HTTPEndpoint{Name: address, URL: address})
+	}
+	require.NoError(t, s.db.Probes().ReplaceProbesByKinds(t.Context(), database.DefaultClientID, kinds, rows))
+	s.config.HealthChecks.HTTPEndpoints = checks
 	require.NoError(t, app.NewSettings(s.persistence, s.config).SaveToActiveProfile(t.Context()))
-	s.config.HealthChecks.FHIREndpoints = []config.FHIREndpoint{{Name: "ehr", BaseURL: "https://e", Password: addressPassword}}
+	require.NoError(
+		t,
+		s.db.Profiles().Create(t.Context(), &database.Profile{ID: "a-broken", Name: "a", ConfigJSON: `{`}),
+	)
+	s.config.HealthChecks.FHIREndpoints = []config.FHIREndpoint{
+		{Name: "ehr", BaseURL: "https://e", Password: addressPassword},
+	}
 	require.NoError(t, s.config.Save(s.configPath))
 
 	require.NoError(t, app.DropCheckSecrets(t.Context(), s.persist, s.config, s.configPath))
 
-	rows, err := s.db.Probes().ListProbes(t.Context(), "", probe.KindHTTP)
+	stored, err := s.db.Probes().ListProbes(t.Context(), "", "")
 	require.NoError(t, err)
+	require.Len(t, stored, len(rows))
+	places := map[string]string{}
+	for _, row := range stored {
+		places["checks"] += row.Target + row.DisplayName + row.ParamsJSON
+	}
 	profile, err := s.db.Profiles().Get(t.Context(), "default")
 	require.NoError(t, err)
 	file, err := os.ReadFile(s.configPath)
 	require.NoError(t, err)
-	for place, text := range map[string]string{
-		"check": rows[0].Target + rows[0].DisplayName + rows[0].ParamsJSON, "profile": profile.ConfigJSON, "file": string(file),
-	} {
+	places["profile"], places["file"] = profile.ConfigJSON, string(file)
+	for place, text := range places {
 		require.Contains(t, text, "https://h/web", place)
 		require.NotContains(t, text, addressPassword, place)
+		require.NotContains(t, text, "reader", place)
 	}
+
+	// The page still opens, and saving what it shows replaces the broken row.
+	shown := httptest.NewRecorder()
+	s.handleHealthChecksSettings(shown, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+	require.Equal(t, http.StatusOK, shown.Code)
+	require.Contains(t, shown.Body.String(), "https://h/broken")
+	require.Equal(t, http.StatusOK, s.put(shown.Body.String()).Code)
+	stored, err = s.db.Probes().ListProbes(t.Context(), "", "")
+	require.NoError(t, err)
+	require.Len(t, stored, len(rows)-1)
 }
 
-// Audit records stay as they were written, so the page that lists them hides
-// the password, and one it cannot read does not take the page down.
-func TestAuditTrailHidesAddressPasswords(t *testing.T) {
+// The audit trail masks credentials in recorded values, and a value it cannot
+// read does not take the page down.
+func TestAuditTrailMasksRecordedValues(t *testing.T) {
 	s, db := ssoGateServerWithDB(t)
-	require.NoError(t, db.RecordAuditLog(t.Context(), &database.AuditLogEntry{
-		Action: "config.probes.updated", User: "admin",
-		OldValueJSON: `{"httpEndpoints":[{"url":"https` + dirtyAddress("h/web") + `"}]}`,
-		NewValueJSON: "https" + dirtyAddress("not-json"),
-	}))
+	passwords := []string{
+		"sekret",
+		"sekret sekret",
+		"sekret/sekret",
+		"sekret?sekret",
+		"sekret#sekret",
+		"sekret@sekret/sekret",
+		`sekret"sekret`,
+		"sekrét",
+	}
+	for _, password := range passwords {
+		var endpoints []any
+		for _, address := range []string{"https://user:" + password + "@h/web", "user:" + password + "@h/web"} {
+			endpoints = append(endpoints, map[string]any{"name": address, "url": address, "expectedStatus": 200})
+		}
+		before, err := json.Marshal(map[string]any{"httpEndpoints": endpoints})
+		require.NoError(t, err)
+		require.NoError(t, db.RecordAuditLog(t.Context(), &database.AuditLogEntry{
+			Action: "config.probes.updated", User: "admin", OldValueJSON: string(before),
+			NewValueJSON: "https://user:" + password + "@not-json",
+		}))
+	}
 	w := serveAs(s, authedRequest(t, s, http.MethodGet, APIVersionPrefix+"/audit", "admin", ""))
 	require.Equal(t, http.StatusOK, w.Code)
 	var page AuditTrailResponse
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
-	require.Len(t, page.Entries, 1)
+	require.Len(t, page.Entries, len(passwords))
 	require.Contains(t, w.Body.String(), "h/web")
-	require.NotContains(t, w.Body.String(), addressPassword)
+	require.Contains(t, w.Body.String(), `"expectedStatus":200`)
+	require.NotContains(t, w.Body.String(), "sekr")
+}
+
+// HTTP and LTI checks sign in like FHIR ones.
+func TestHTTPAndLTIChecksSignIn(t *testing.T) {
+	s := newSignInServer(t)
+	for list, address := range map[string]string{"httpEndpoints": "url", "ltiEndpoints": "launchUrl"} {
+		put := func(fields string) {
+			t.Helper()
+			w := s.put(`{"` + list + `":[{"name":"c","` + address + `":"https://h/x",` + fields + `"enabled":true}]}`)
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		}
+		shown := func() CheckSignIn {
+			t.Helper()
+			w := httptest.NewRecorder()
+			s.handleHealthChecksSettings(w, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+			var got TestsSettingsResponse
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+			require.NotContains(t, w.Body.String(), "enc:")
+			if list == "httpEndpoints" {
+				return got.HTTPEndpoints[0].CheckSignIn
+			}
+			return got.LTIEndpoints[0].CheckSignIn
+		}
+		set := CheckSignIn{AuthType: "basic", CredentialsSet: true}
+
+		put(`"authType":"basic","credentials":{"username":"u","password":"p"},`)
+		require.Equal(t, set, shown(), list)
+		put(`"authType":"basic",`)
+		require.Equal(t, set, shown(), list)
+		put(`"authType":"none",`)
+		require.Equal(t, CheckSignIn{AuthType: "none"}, shown(), list)
+
+		w := s.put(
+			`{"` + list + `":[{"name":"c","` + address + `":"https://h/x","authType":"bearer","credentials":{"username":"u"}}]}`,
+		)
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		require.Contains(t, w.Body.String(), "check number 1 needs a bearer token")
+	}
 }

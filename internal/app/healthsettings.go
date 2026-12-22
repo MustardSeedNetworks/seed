@@ -20,6 +20,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/speedtest"
 	"github.com/MustardSeedNetworks/seed/internal/health/probemap"
 	healthsettings "github.com/MustardSeedNetworks/seed/internal/health/settings"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -57,7 +58,11 @@ func (a healthProbeStore) Endpoints(ctx context.Context) (config.HealthChecksCon
 	if err != nil {
 		return config.HealthChecksConfig{}, err
 	}
-	return probemap.EndpointsFromProbes(probes)
+	return probemap.EndpointsFromProbes(probes, func(p probe.Probe, unreadable error) {
+		logging.GetLogger().
+			WarnContext(ctx, "A health check cannot be read and is not shown; saving the checks removes it",
+				"check_id", p.ID, "kind", p.Kind, "error", unreadable)
+	}), nil
 }
 
 // list loads the health-check probes and translates rows to domain probes.

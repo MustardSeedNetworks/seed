@@ -12,7 +12,6 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
-	"github.com/MustardSeedNetworks/seed/internal/health/probemap"
 	healthsettings "github.com/MustardSeedNetworks/seed/internal/health/settings"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -80,6 +79,7 @@ func buildHTTPEndpointsResponse(eps []config.HTTPEndpoint) []HTTPEndpointRespons
 			CheckSecurityHeaders: h.CheckSecurityHeaders,
 			FollowRedirects:      h.FollowRedirects,
 			MaxRedirects:         h.MaxRedirects,
+			CheckSignIn:          shownSignIn(h.CheckSignIn),
 		})
 	}
 	return resp
@@ -125,8 +125,7 @@ func buildFHIREndpointsResponse(eps []config.FHIREndpoint) []FHIREndpointRespons
 	resp := make([]FHIREndpointResponse, 0, len(eps))
 	for _, f := range eps {
 		resp = append(resp, FHIREndpointResponse{
-			Name: f.Name, BaseURL: f.BaseURL, AuthType: f.AuthType,
-			Enabled: f.Enabled, CredentialsSet: probemap.SetCredentials(f),
+			Name: f.Name, BaseURL: f.BaseURL, Enabled: f.Enabled, CheckSignIn: shownSignIn(f.CheckSignIn),
 		})
 	}
 	return resp
@@ -171,7 +170,7 @@ func buildLTIEndpointsResponse(eps []config.LTIEndpoint) []LTIEndpointResponse {
 	resp := make([]LTIEndpointResponse, 0, len(eps))
 	for _, lt := range eps {
 		resp = append(resp, LTIEndpointResponse{
-			Name: lt.Name, LaunchURL: lt.LaunchURL, Enabled: lt.Enabled,
+			Name: lt.Name, LaunchURL: lt.LaunchURL, Enabled: lt.Enabled, CheckSignIn: shownSignIn(lt.CheckSignIn),
 		})
 	}
 	return resp
@@ -312,6 +311,7 @@ func requestEndpointTargets(req *TestsSettingsResponse) config.HealthChecksConfi
 			CheckSecurityHeaders: h.CheckSecurityHeaders,
 			FollowRedirects:      h.FollowRedirects,
 			MaxRedirects:         h.MaxRedirects,
+			CheckSignIn:          savedSignIn(h.CheckSignIn),
 		})
 	}
 
@@ -341,7 +341,9 @@ func requestEndpointTargets(req *TestsSettingsResponse) config.HealthChecksConfi
 
 	hc.FHIREndpoints = make([]config.FHIREndpoint, 0, len(req.FHIREndpoints))
 	for _, f := range req.FHIREndpoints {
-		hc.FHIREndpoints = append(hc.FHIREndpoints, fhirEndpointConfig(f))
+		hc.FHIREndpoints = append(hc.FHIREndpoints, config.FHIREndpoint{
+			Name: f.Name, BaseURL: f.BaseURL, Enabled: f.Enabled, CheckSignIn: savedSignIn(f.CheckSignIn),
+		})
 	}
 
 	hc.SQLEndpoints = make([]config.SQLEndpoint, 0, len(req.SQLEndpoints))
@@ -369,7 +371,7 @@ func requestEndpointTargets(req *TestsSettingsResponse) config.HealthChecksConfi
 	hc.LTIEndpoints = make([]config.LTIEndpoint, 0, len(req.LTIEndpoints))
 	for _, lt := range req.LTIEndpoints {
 		hc.LTIEndpoints = append(hc.LTIEndpoints, config.LTIEndpoint{
-			Name: lt.Name, LaunchURL: lt.LaunchURL, Enabled: lt.Enabled,
+			Name: lt.Name, LaunchURL: lt.LaunchURL, Enabled: lt.Enabled, CheckSignIn: savedSignIn(lt.CheckSignIn),
 		})
 	}
 

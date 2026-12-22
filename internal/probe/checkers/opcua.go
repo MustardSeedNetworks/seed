@@ -83,8 +83,8 @@ func (c *OPCUAChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 
 	// Parse opc.tcp://host:port/path — net/url handles the scheme.
 	parsedURL, parseErr := url.Parse(p.Target)
-	if parseErr != nil {
-		return opcuaFailure(p, 0, "parse target URL: "+parseErr.Error())
+	if parseErr != nil || parsedURL.Hostname() == "" {
+		return opcuaFailure(p, 0, errAddress.Error())
 	}
 	host := parsedURL.Hostname()
 	port := parsedURL.Port()

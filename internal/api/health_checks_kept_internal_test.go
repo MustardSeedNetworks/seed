@@ -31,11 +31,12 @@ func everyHealthCheck() config.HealthChecksConfig {
 				*value = 7
 			case *bool:
 				*value = true
+			case *config.CheckSignIn:
+				*value = config.CheckSignIn{AuthType: "basic", Username: "u", Password: "p", BearerToken: "t"}
 			}
 		}
 		list.Set(reflect.Append(list, endpoint))
 	}
-	hc.FHIREndpoints[0].AuthType, hc.FHIREndpoints[0].ClearCredentials = "basic", false
 	hc.SQLEndpoints[0].Driver = "sqlite"
 	return hc
 }
@@ -73,11 +74,16 @@ func TestSavingTestsKeepsWhatTheyDoNotShow(t *testing.T) {
 	st, err := s.healthSettings.Get(ctx)
 	require.NoError(t, err)
 	open := app.NewCheckSecretOpener(s.config)
-	ehr := &st.Endpoints.FHIREndpoints[0]
-	for _, sealed := range []*string{&ehr.Username, &ehr.Password, &ehr.BearerToken} {
-		require.True(t, config.IsEncrypted(*sealed))
-		*sealed, err = open(*sealed)
-		require.NoError(t, err)
+	for _, signIn := range []*config.CheckSignIn{
+		&st.Endpoints.HTTPEndpoints[0].CheckSignIn,
+		&st.Endpoints.FHIREndpoints[0].CheckSignIn,
+		&st.Endpoints.LTIEndpoints[0].CheckSignIn,
+	} {
+		for _, sealed := range []*string{&signIn.Username, &signIn.Password, &signIn.BearerToken} {
+			require.True(t, config.IsEncrypted(*sealed))
+			*sealed, err = open(*sealed)
+			require.NoError(t, err)
+		}
 	}
 	got, expected := reflect.ValueOf(st.Endpoints), reflect.ValueOf(want)
 	for at, list := range expected.Fields() {

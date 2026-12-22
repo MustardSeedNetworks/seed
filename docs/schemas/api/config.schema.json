@@ -640,12 +640,6 @@
     },
     "FHIREndpoint": {
       "properties": {
-        "name": {
-          "type": "string"
-        },
-        "base_url": {
-          "type": "string"
-        },
         "auth_type": {
           "type": "string"
         },
@@ -658,6 +652,12 @@
         "bearer_token": {
           "type": "string"
         },
+        "name": {
+          "type": "string"
+        },
+        "base_url": {
+          "type": "string"
+        },
         "enabled": {
           "type": "boolean"
         }
@@ -667,7 +667,6 @@
       "required": [
         "name",
         "base_url",
-        "auth_type",
         "enabled"
       ]
     },
@@ -796,6 +795,18 @@
     },
     "HTTPEndpoint": {
       "properties": {
+        "auth_type": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "bearer_token": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },
@@ -1150,6 +1161,18 @@
     },
     "LTIEndpoint": {
       "properties": {
+        "auth_type": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "bearer_token": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },
