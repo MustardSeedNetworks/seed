@@ -2,7 +2,11 @@
 
 package main
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/MustardSeedNetworks/seed/internal/license"
+)
 
 // serviceAccountRequiredError refuses a license change by root on a host whose
 // service runs as another account (seed#4147). The state is in the service's
@@ -20,18 +24,12 @@ func (e *serviceAccountRequiredError) Error() string {
 		e.dir, e.account, e.account, e.command)
 }
 
-// dirOwner is the account that owns a directory.
-type dirOwner struct {
-	uid  int
-	name string
-}
-
 // checkLicenseWriter refuses root writing service-owned license state. A
 // service that runs as root (launchd on macOS) owns its directory as root, so
 // root is its service account there; Windows is gated by elevation instead.
-func checkLicenseWriter(euid int, serviceDir string, owner dirOwner, command string) error {
-	if euid != 0 || owner.uid == 0 {
+func checkLicenseWriter(euid int, serviceDir string, owner license.Owner, command string) error {
+	if euid != 0 || owner.UID == 0 {
 		return nil
 	}
-	return &serviceAccountRequiredError{dir: serviceDir, account: owner.name, command: command}
+	return &serviceAccountRequiredError{dir: serviceDir, account: owner.Name, command: command}
 }

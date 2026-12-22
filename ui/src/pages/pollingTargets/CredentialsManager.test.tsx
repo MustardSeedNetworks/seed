@@ -25,6 +25,7 @@ const community: Credentials = {
   kind: 'v2c',
   createdAt: '',
   updatedAt: '',
+  needsReentry: false,
 };
 
 const backupLogin: Credentials = {
@@ -35,6 +36,7 @@ const backupLogin: Credentials = {
   sshUser: 'backup',
   createdAt: '',
   updatedAt: '',
+  needsReentry: false,
 };
 
 beforeEach(() => {
@@ -69,6 +71,14 @@ describe('CredentialsManager', () => {
     await userEvent.selectOptions(screen.getByTestId('credential-priv-proto'), 'AES');
     expect(screen.getByTestId('credential-auth-secret')).toHaveAttribute('type', 'password');
     expect(screen.getByTestId('credential-priv-secret')).toHaveAttribute('type', 'password');
+  });
+
+  it('marks a credential Seed can no longer read', () => {
+    vault.current.credentials = [{ ...community, needsReentry: true }];
+    open();
+    const row = screen.getByTestId(`credential-row-${community.id}`);
+    expect(row).toHaveTextContent(/enter them again/i);
+    expect(row).toHaveTextContent('Enter again');
   });
 
   it('adds a v2c credential with its community', async () => {
@@ -117,6 +127,7 @@ describe('CredentialsManager', () => {
       snmpV3PrivProto: 'AES256C',
       createdAt: '',
       updatedAt: '',
+      needsReentry: false,
     };
     vault.current.credentials = [legacy];
     open();

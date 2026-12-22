@@ -169,6 +169,10 @@ func (s *Server) stopServices(ctx context.Context) {
 		disc.Stop()
 	}
 
+	if rogue := s.rogueDetector(); rogue != nil {
+		_ = rogue.Stop()
+	}
+
 	// Stop every engine registered with the lifecycle registry
 	// (probe, retention, snmp-poller, listeners, …) in reverse
 	// registration order. Registry.Stop continues past per-engine
@@ -251,6 +255,39 @@ func (s *Server) drainJobSubstrate(ctx context.Context) {
 	}
 }
 
+// growthLimitInterval is how often the database's size cap follows the disk's
+// free space.
+const growthLimitInterval = time.Minute
+
+func (s *Server) limitDatabaseGrowth() {
+	if s.persistence() == nil {
+		return
+	}
+	if err := app.LimitDatabaseGrowth(context.Background(), s.persistence()); err != nil {
+		logging.GetLogger().Warn("Database size cap not updated", "error", err)
+	}
+}
+
+// unconfirmedAnomalyWindow is how long an anomaly restored at start stays open
+// when nothing reports it again. Every source that still runs looks many times
+// a day.
+const unconfirmedAnomalyWindow = 24 * time.Hour
+
+// resolveUnconfirmedAnomalies closes the anomalies that ended while Seed was
+// stopped and that no source can report ended (#4373).
+func (s *Server) resolveUnconfirmedAnomalies(ctx context.Context) {
+	if s.anomalyCoord == nil {
+		return
+	}
+	n, err := s.anomalyCoord.PruneRestored(ctx, time.Now().UTC().Add(-unconfirmedAnomalyWindow))
+	if err != nil {
+		logging.GetLogger().WarnContext(ctx, "resolving unconfirmed anomalies failed", "error", err)
+	}
+	if n > 0 {
+		logging.GetLogger().InfoContext(ctx, "resolved anomalies not seen since the restart", "count", n)
+	}
+}
+
 // startMaintenance runs the periodic background maintenance loop: jobs retention
 // every tick (ADR-0005, Phase 5c) plus the data-retention policy (#755) when a
 // positive window is configured. The goroutine respects shutdown signals to
@@ -260,11 +297,17 @@ func (s *Server) startMaintenance(retentionDays int) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 
+	growthTicker := time.NewTicker(growthLimitInterval)
+	defer growthTicker.Stop()
+	s.limitDatabaseGrowth()
+
 	for {
 		select {
 		case <-s.retentionStopCh:
 			logging.GetLogger().Debug("Data retention goroutine shutting down")
 			return
+		case <-growthTicker.C:
+			s.limitDatabaseGrowth()
 		case <-ticker.C:
 			// Jobs retention runs every tick, independent of the data-retention
 			// policy: the in-memory runner map and the durable jobs table both
@@ -281,6 +324,7 @@ func (s *Server) startMaintenance(retentionDays int) {
 			s.sweepOutbox(context.Background())
 
 			s.warnIfDataDiskLow()
+			s.resolveUnconfirmedAnomalies(context.Background())
 
 			// Data-retention policy (metrics/alerts/etc.) is only applied when
 			// enabled; a zero window must never be interpreted as "delete all".
@@ -295,7 +339,6 @@ func (s *Server) startMaintenance(retentionDays int) {
 				retentionDays, retention.HorizonsFor(tier).DailyDays)
 			if err != nil {
 				logging.GetLogger().Error("Data retention cleanup failed", "error", err)
-				continue
 			}
 			totalDeleted := result.MetricsDeleted + result.AlertsDeleted +
 				result.SpeedTestsDeleted + result.AuditLogsDeleted +

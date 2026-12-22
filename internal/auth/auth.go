@@ -9,15 +9,22 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"sync"
 
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // ErrInvalidCredentials is returned when username/password is incorrect.
 var ErrInvalidCredentials = errors.New("invalid credentials")
+
+// ErrStoreUnreadable is returned when the user store could not answer whether
+// the account is locked or what its password is. The password was not checked,
+// so callers refuse the request without counting a wrong password.
+var ErrStoreUnreadable = errors.New("user store could not be read")
 
 // SetupModePlaceholder is a placeholder hash used during initial setup.
 // This allows the server to start and show the wizard before a real password is set.
@@ -27,7 +34,9 @@ const SetupModePlaceholder = "$setup$pending$"
 // UserStore provides user lookup and management operations.
 // Implementations can use database, config file, or other storage backends.
 type UserStore interface {
-	// GetPasswordHash returns the password hash for a user.
+	// GetPasswordHash returns the password hash for a user, or
+	// users.ErrUserNotFound or users.ErrUserInactive when there is none to
+	// check. Any other error means the store could not be read.
 	GetPasswordHash(ctx context.Context, username string) (string, error)
 	// GetTokenVersion returns the current token version for a user.
 	GetTokenVersion(ctx context.Context, username string) (int, error)
@@ -35,7 +44,8 @@ type UserStore interface {
 	GetClientID(ctx context.Context, username string) (string, error)
 	// RecordLoginSuccess records a successful login.
 	RecordLoginSuccess(ctx context.Context, username string) error
-	// RecordLoginFailure records a failed login attempt.
+	// RecordLoginFailure records a failed login attempt. An error means the
+	// attempt was not saved; it still counts toward the lock IsLocked reports.
 	RecordLoginFailure(ctx context.Context, username string) error
 	// IsLocked checks if a user account is locked.
 	IsLocked(ctx context.Context, username string) (bool, error)
@@ -138,19 +148,25 @@ func (m *Manager) verifyPassword(ctx context.Context, username, password string,
 func (m *Manager) verifyPasswordWithStore(
 	ctx context.Context, userStore UserStore, username, password string, recordSuccess bool,
 ) error {
-	locked, lockErr := userStore.IsLocked(ctx, username)
-	if lockErr == nil && locked {
+	locked, err := userStore.IsLocked(ctx, username)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrStoreUnreadable, err)
+	}
+	if locked {
 		return ErrInvalidCredentials
 	}
 
 	dbHash, err := userStore.GetPasswordHash(ctx, username)
+	if err != nil && !errors.Is(err, users.ErrUserNotFound) && !errors.Is(err, users.ErrUserInactive) {
+		return fmt.Errorf("%w: %w", ErrStoreUnreadable, err)
+	}
 	if err != nil {
-		_ = userStore.RecordLoginFailure(ctx, username)
+		recordFailure(ctx, userStore, username, false)
 		return ErrInvalidCredentials
 	}
 	matched, verifyErr := fndpw.Verify(dbHash, password)
 	if verifyErr != nil || !matched {
-		_ = userStore.RecordLoginFailure(ctx, username)
+		recordFailure(ctx, userStore, username, true)
 		return ErrInvalidCredentials
 	}
 	if !recordSuccess {
@@ -161,6 +177,26 @@ func (m *Manager) verifyPasswordWithStore(
 			"Failed to record login success", "username", username, "error", successErr)
 	}
 	return nil
+}
+
+// recordFailure counts a wrong password toward the account's lock. The caller
+// hanging up must not stop that, so the write outlives the request. When it
+// fails the store counts the attempt in memory instead (see
+// UserStore.RecordLoginFailure); the refusal stays the ordinary one, because
+// only a real account has a write that can fail and a different answer would
+// say which names exist. known allows the name in the log.
+func recordFailure(ctx context.Context, userStore UserStore, username string, known bool) {
+	ctx = context.WithoutCancel(ctx)
+	err := userStore.RecordLoginFailure(ctx, username)
+	if err == nil {
+		return
+	}
+	logger := logging.GetLogger()
+	if known {
+		logger = logger.With("username", username)
+	}
+	logger.ErrorContext(ctx, "A failed sign-in could not be saved; it counts toward the lock until Seed restarts",
+		"event", "auth.failure_not_saved", "error", err)
 }
 
 // SetPasswordHash replaces the in-memory hash, the credential when no user

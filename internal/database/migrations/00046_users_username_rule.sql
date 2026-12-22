@@ -15,11 +15,7 @@
 -- Regenerate the gate golden after edits:
 --   UPDATE_SCHEMA_GOLDEN=1 go test ./internal/database/ -run TestSchemaSnapshot
 
--- +goose NO TRANSACTION
-
 -- +goose Up
-PRAGMA foreign_keys=OFF;
-BEGIN;
 CREATE TABLE users_new (
 				id              INTEGER PRIMARY KEY AUTOINCREMENT,
 				username        TEXT    NOT NULL UNIQUE CHECK (LENGTH(username) >= 1 AND LENGTH(username) <= 64),
@@ -62,12 +58,8 @@ CREATE INDEX idx_users_active    ON users(is_active);
 CREATE INDEX idx_users_email     ON users(email);
 CREATE INDEX idx_users_client    ON users(client_id);
 CREATE INDEX idx_users_username  ON users(username);
-COMMIT;
-PRAGMA foreign_keys=ON;
 
 -- +goose Down
-PRAGMA foreign_keys=OFF;
-BEGIN;
 CREATE TABLE users_old (
 				id              INTEGER PRIMARY KEY AUTOINCREMENT,
 				username        TEXT    NOT NULL UNIQUE CHECK (LENGTH(username) >= 3 AND LENGTH(username) <= 64),
@@ -110,5 +102,3 @@ CREATE INDEX idx_users_active    ON users(is_active);
 CREATE INDEX idx_users_email     ON users(email);
 CREATE INDEX idx_users_client    ON users(client_id);
 CREATE INDEX idx_users_username  ON users(username);
-COMMIT;
-PRAGMA foreign_keys=ON;

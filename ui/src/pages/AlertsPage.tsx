@@ -202,6 +202,11 @@ export function AlertsPage(): JSX.Element {
               </>
             }
           >
+            <AlertExplanation
+              alert={selected}
+              cause={alerts.find((a) => a.id === selected.rootCauseId)}
+              onShow={setSelectedId}
+            />
             <DetailFacts
               items={[
                 {
@@ -318,6 +323,67 @@ function AlertState({ alert }: { alert: Alert }): JSX.Element {
       tone={tone}
       label={alert.acknowledged ? t('alerts.stateAcknowledged') : t('alerts.stateOpen')}
     />
+  );
+}
+
+interface AlertExplanationProps {
+  alert: Alert;
+  /** The alert that explains this one, when the list holds it. */
+  cause: Alert | undefined;
+  onShow: (id: number) => void;
+}
+
+/**
+ * Why the alert happened (P-B7): what a correlated cluster's head explains,
+ * with its evidence and what to check next, or the way to the alert that
+ * explains this one.
+ */
+function AlertExplanation({ alert, cause, onShow }: AlertExplanationProps): JSX.Element | null {
+  const { t } = useTranslation('pages');
+  if (alert.rootCauseId !== undefined) {
+    return (
+      <div className="stack-xs" data-testid="alert-root-cause">
+        <p className="kicker">{t('alerts.causedBy')}</p>
+        {cause ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={(): void => onShow(cause.id)}
+            className="max-w-full"
+            data-testid="alert-show-cause"
+          >
+            <span className="truncate">{cause.title}</span>
+          </Button>
+        ) : (
+          <p className="text-sm text-text-secondary">
+            {t('alerts.causeNotListed', { id: alert.rootCauseId })}
+          </p>
+        )}
+      </div>
+    );
+  }
+  const { narrative } = alert;
+  if (!narrative) {
+    return null;
+  }
+  return (
+    <div className="stack-sm" data-testid="alert-narrative">
+      <div className="stack-xs">
+        <p className="kicker">{t('alerts.explanation')}</p>
+        <p className="text-sm text-text-primary">{narrative.summary}</p>
+      </div>
+      {narrative.evidence.length > 0 ? (
+        <ul className="list-disc pl-5 text-sm text-text-secondary">
+          {narrative.evidence.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="stack-xs">
+        <p className="kicker">{t('alerts.nextCheck')}</p>
+        <p className="text-sm text-text-primary">{narrative.nextCheck}</p>
+      </div>
+    </div>
   );
 }
 

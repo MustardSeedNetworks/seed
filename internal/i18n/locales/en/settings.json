@@ -18,6 +18,7 @@
     "alertEmail": "Alert email",
     "alertEscalation": "Alert escalation",
     "identity": "Device Identity",
+    "license": "License",
     "eoxFeed": "EoX feed",
     "update": "Updates"
   },
@@ -30,6 +31,7 @@
     "port": "Port",
     "enabled": "Enabled",
     "hideHelp": "Hide help",
+    "helpFor": "Help: {{label}}",
     "needKey": "Requires an API key",
     "readOnly": "Read-only — operator role required to change these settings.",
     "refresh": "Refresh",
@@ -267,6 +269,7 @@
     "title": "DNS",
     "testHostname": "Test Hostname",
     "testHostnameDesc": "Hostname used for DNS forward/reverse lookups",
+    "serverLimit": "Free tests 1 added server, Starter 5 and Pro any number.",
     "additionalServers": "Additional DNS Servers",
     "serversDescription": "Add servers to compare DNS response times (e.g., 8.8.8.8, 1.1.1.1)",
     "serverIp": "DNS Server IP",
@@ -363,13 +366,14 @@
     "confirm": "Confirm",
     "cancel": "Cancel",
     "restoreTooltip": "Restore configuration from this backup",
+    "restoreNeedsAdmin": "Only an administrator can restore a backup: it replaces the sign-in settings too.",
     "deleteTooltip": "Permanently delete this backup",
     "description": "Backups are created automatically before config changes. Max 10 kept."
   },
   "export": {
     "title": "Export",
     "download": "Download JSON Export",
-    "description": "Export all diagnostic data as JSON for documentation or analysis."
+    "description": "Export the current test results and discovered devices as JSON."
   },
   "about": {
     "title": "About",
@@ -639,6 +643,14 @@
     "repeatHelp": "Leave empty to send the last stage once.",
     "addLadder": "Add ladder",
     "save": "Save escalation"
+  },
+  "license": {
+    "edition": "Edition",
+    "expires": "Expires",
+    "never": "Never",
+    "trialDaysLeft_one": "{{count}} trial day left",
+    "trialDaysLeft_other": "{{count}} trial days left",
+    "none": "No license is active. Start a 14-day trial with `seed license trial`, or activate a key with `seed license activate -k <KEY>`, then restart Seed."
   },
   "identity": {
     "description": "Name this Seed and record where it is installed, so it can be told apart from the others in the header and in a browser tab.",

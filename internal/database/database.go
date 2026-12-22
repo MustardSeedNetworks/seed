@@ -33,6 +33,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // SQLite driver
@@ -68,42 +69,48 @@ type DB struct {
 	writeConn *sql.DB
 	path      string
 	mu        sync.RWMutex
+	pause     atomic.Bool // measurements are not stored; see LimitGrowth
 	closed    bool
 
 	// sessionsEnded is told every account whose token version a write moved
 	// or that a write removed; see OnSessionsEnded.
 	sessionsEnded func(username string)
 
+	// unsaved holds the failed sign-ins whose write failed, by username, so
+	// that the lock still takes effect while the database cannot be written.
+	unsaved map[string]unsavedFailures
+
 	// Repositories - lazily initialized
-	profiles          *ProfileRepository
-	metrics           *MetricsRepository
-	devices           *DeviceRepository
-	vulnerabilities   *VulnerabilityRepository
-	alerts            *AlertRepository
-	settings          *SettingsRepository
-	logs              *LogRepository
-	clients           *ClientRepository
-	probes            *ProbeRepository
-	pollingTargets    *PollingTargetRepository
-	deviceCredentials *DeviceCredentialRepository
-	deviceConfigs     *DeviceConfigRepository
-	wmi               *WMIRepository
-	deviceGroups      *DeviceGroupRepository
-	jobs              *JobRepository
-	outbox            *OutboxRepository
-	snmpObservations  *SNMPObservationsRepository
-	listenerEvents    *ListenerEventsRepository
-	flowRecords       *FlowRecordsRepository
-	microbursts       *MicroburstsRepository
-	bluetoothDevices  *BluetoothDevicesRepository
-	autotestResults   *AutotestResultsRepository
-	snmpEngine        *SNMPEngineRepository
-	voipStreams       *VoIPStreamsRepository
-	topology          *TopologyRepository
-	alertRules        *AlertRulesRepository
-	alertSuppressions *AlertSuppressionsRepository
-	history           *HistoryRepository
-	anomalies         *AnomalyRepository
+	profiles             *ProfileRepository
+	metrics              *MetricsRepository
+	devices              *DeviceRepository
+	vulnerabilities      *VulnerabilityRepository
+	alerts               *AlertRepository
+	settings             *SettingsRepository
+	logs                 *LogRepository
+	clients              *ClientRepository
+	probes               *ProbeRepository
+	pollingTargets       *PollingTargetRepository
+	deviceCredentials    *DeviceCredentialRepository
+	deviceConfigs        *DeviceConfigRepository
+	wmi                  *WMIRepository
+	deviceGroups         *DeviceGroupRepository
+	jobs                 *JobRepository
+	outbox               *OutboxRepository
+	snmpObservations     *SNMPObservationsRepository
+	listenerEvents       *ListenerEventsRepository
+	flowRecords          *FlowRecordsRepository
+	microbursts          *MicroburstsRepository
+	deviceAuthorizations *DeviceAuthorizationsRepository
+	bluetoothDevices     *BluetoothDevicesRepository
+	autotestResults      *AutotestResultsRepository
+	snmpEngine           *SNMPEngineRepository
+	voipStreams          *VoIPStreamsRepository
+	topology             *TopologyRepository
+	alertRules           *AlertRulesRepository
+	alertSuppressions    *AlertSuppressionsRepository
+	history              *HistoryRepository
+	anomalies            *AnomalyRepository
 }
 
 // Config holds database configuration options.
@@ -244,9 +251,8 @@ func open(cfg Config) (*DB, error) {
 	// replacement for one recycled at ConnMaxLifetime — silently reverts to the
 	// SQLite default. On the write handle that matters most: it is one
 	// connection, and losing synchronous=NORMAL there means an fsync per commit.
-	dsn := fmt.Sprintf(
+	base := fmt.Sprintf(
 		"file:%s?_txlock=immediate"+
-			"&_pragma=foreign_keys(1)"+
 			"&_pragma=journal_mode(WAL)"+
 			"&_pragma=synchronous(NORMAL)"+
 			"&_pragma=cache_size(-64000)"+ // 64MB cache
@@ -254,8 +260,9 @@ func open(cfg Config) (*DB, error) {
 		uriPath,
 	)
 	if cfg.BusyTimeout > 0 {
-		dsn += fmt.Sprintf("&_busy_timeout=%d", cfg.BusyTimeout)
+		base += fmt.Sprintf("&_busy_timeout=%d", cfg.BusyTimeout)
 	}
+	dsn := base + "&_pragma=foreign_keys(1)"
 
 	// SQLite allows exactly one writer at a time. When several pooled
 	// connections write concurrently the loser is rejected with SQLITE_BUSY once
@@ -289,10 +296,11 @@ func open(cfg Config) (*DB, error) {
 		readConn:  readConn,
 		writeConn: writeConn,
 		path:      cfg.Path,
+		unsaved:   make(map[string]unsavedFailures),
 	}
 
 	// Run migrations
-	if migrateErr := db.migrate(); migrateErr != nil {
+	if migrateErr := migrate(base + "&_pragma=foreign_keys(0)"); migrateErr != nil {
 		_ = db.closeHandles()
 		return nil, fmt.Errorf("failed to run migrations: %w", migrateErr)
 	}

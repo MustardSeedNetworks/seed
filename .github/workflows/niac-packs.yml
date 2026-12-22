@@ -74,7 +74,7 @@ jobs:
       contents: read
       pull-requests: read
       id-token: write
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
     with:
       filters: |
         niac_packs:
@@ -98,19 +98,32 @@ jobs:
           - 'internal/diagnostics/dns/**'
           - 'internal/diagnostics/gateway/**'
 
+  # Two halves side by side (D-SEED-176): the six packs, and the resource,
+  # probe-fault and addressing scenarios. Serially they took 24:45; the gate
+  # reads the matrix as one result.
   packs:
-    name: Six packs against the pinned NIAC release
+    name: ${{ matrix.name }} against the pinned NIAC release
     needs: changes
     if: >-
       ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
       || (needs.changes.result == 'success' && fromJSON(needs.changes.outputs.filters).niac_packs == 'true')) }}
     runs-on: ubuntu-latest
-    # The budget: the acceptance step takes 24.7-25.1 minutes on a GitHub
-    # runner (2026-12-21: six packs at ~143 s each, then the resource,
-    # probe-fault and conflict legs), most of it the per-pack neighbour
-    # settling and fault timing the manifests set. The step gets ten minutes
-    # of headroom over that.
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The budgets, from run 50932819625 on GitHub runners (2026-12-22):
+        # the packs step took 14:24 (six packs at ~141 s each, most of it the
+        # neighbour settling and fault timing the manifests set), the
+        # scenarios step 10:30 (resource 103 s, probe faults 224 s, addressing
+        # 290 s). Each step gets about ten minutes of headroom.
+        include:
+          - legs: packs
+            name: Six packs
+            step-minutes: 25
+          - legs: scenarios
+            name: Fault scenarios
+            step-minutes: 20
+    timeout-minutes: 35
     env:
       GOMODCACHE: ${{ github.workspace }}/.cache/go/pkg/mod
       GOCACHE: ${{ github.workspace }}/.cache/go/build
@@ -121,12 +134,12 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
 
       # isc-dhcp-client: the probe-fault leg's host DHCP client, whose lease
       # files are the ones seed's DHCP tests read.
       - name: Install libpcap-dev, PyYAML and the DHCP client
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         timeout-minutes: 10
         with:
           packages: libpcap-dev python3-yaml isc-dhcp-client
@@ -138,7 +151,9 @@ jobs:
           token: ${{ github.token }}
 
       - name: Run the pack acceptance
-        timeout-minutes: 35
+        timeout-minutes: ${{ matrix.step-minutes }}
+        env:
+          SEED_NIAC_LEGS: ${{ matrix.legs }}
         run: ./scripts/snmp-acceptance-niac.sh
 
       # The probe-fault leg ran dhclient, Seed's DHCP probe and the harness's
@@ -190,13 +205,13 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
 
       - name: Set up Node.js
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
 
       - name: Install libpcap-dev and PyYAML
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         timeout-minutes: 10
         with:
           packages: libpcap-dev python3-yaml
@@ -208,7 +223,7 @@ jobs:
       # Split from the browser download so apt runs under the fleet composite's
       # timeout and lock handling; see the Storybook job in ci.yml.
       - name: Install Chromium OS dependencies
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         timeout-minutes: 10
         with:
           command: cd ui && node ./node_modules/playwright/cli.js install-deps chromium

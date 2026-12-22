@@ -213,6 +213,18 @@ func (db *DB) Microbursts() *MicroburstsRepository {
 	return db.microbursts
 }
 
+// DeviceAuthorizations returns the repository of the classes operators give
+// discovered devices.
+func (db *DB) DeviceAuthorizations() *DeviceAuthorizationsRepository {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+
+	if db.deviceAuthorizations == nil {
+		db.deviceAuthorizations = &DeviceAuthorizationsRepository{db: db}
+	}
+	return db.deviceAuthorizations
+}
+
 // BluetoothDevices returns the repository every Bluetooth scan writes into.
 func (db *DB) BluetoothDevices() *BluetoothDevicesRepository {
 	db.mu.Lock()
@@ -272,9 +284,8 @@ func (db *DB) Topology() *TopologyRepository {
 }
 
 // AlertRules returns the alert-rules repository (Stage A5.10).
-// Operators CRUD rules here; the listener pipeline reads them on
-// each scan and falls back to the hardcoded DefaultListenerRules
-// when the table is empty.
+// Operators CRUD rules here, the seeded built-ins included; the
+// listener pipeline reloads the enabled rows as its whole rule set.
 func (db *DB) AlertRules() *AlertRulesRepository {
 	db.mu.Lock()
 	defer db.mu.Unlock()

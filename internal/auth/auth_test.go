@@ -11,6 +11,7 @@ import (
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/testutil"
 )
 
@@ -131,6 +132,8 @@ type mockUserStore struct {
 	failures      map[string]int
 	clientErr     error
 	versionErr    error
+	hashErr       error
+	lockErr       error
 }
 
 func newMockUserStore() *mockUserStore {
@@ -145,10 +148,13 @@ func newMockUserStore() *mockUserStore {
 }
 
 func (m *mockUserStore) GetPasswordHash(_ context.Context, username string) (string, error) {
+	if m.hashErr != nil {
+		return "", m.hashErr
+	}
 	if hash, ok := m.passwords[username]; ok {
 		return hash, nil
 	}
-	return "", auth.ErrInvalidCredentials
+	return "", users.ErrUserNotFound
 }
 
 func (m *mockUserStore) GetTokenVersion(_ context.Context, username string) (int, error) {
@@ -176,13 +182,16 @@ func (m *mockUserStore) RecordLoginSuccess(_ context.Context, username string) e
 	return nil
 }
 
-func (m *mockUserStore) RecordLoginFailure(_ context.Context, username string) error {
+func (m *mockUserStore) RecordLoginFailure(ctx context.Context, username string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.failures[username]++
 	return nil
 }
 
 func (m *mockUserStore) IsLocked(_ context.Context, username string) (bool, error) {
-	return m.locked[username], nil
+	return m.locked[username], m.lockErr
 }
 
 func TestVerifyPasswordOnlyWithUserStore(t *testing.T) {
@@ -272,5 +281,65 @@ func TestVerifyStepUpPasswordCountsFailuresAndNeverClearsThem(t *testing.T) {
 					store.failures[tt.username], store.successes[tt.username], tt.wantFailures, tt.wantSuccesses)
 			}
 		})
+	}
+}
+
+// Hanging up before the answer does not save a caller the failed attempt.
+func TestWrongPasswordIsCountedAfterTheCallerHangsUp(t *testing.T) {
+	hash, err := fndpw.Hash("operator-password")
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	m := auth.NewManager("op", "")
+	store := newMockUserStore()
+	store.passwords["op"] = hash
+	m.SetUserStore(store)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if err = m.VerifyPasswordOnly(ctx, "op", "wrong"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Errorf("err = %v, want ErrInvalidCredentials", err)
+	}
+	if store.failures["op"] != 1 {
+		t.Errorf("failures = %d, want 1", store.failures["op"])
+	}
+}
+
+// A store that cannot be read refuses the right password, and the attempt is
+// not a wrong password: nothing is counted toward the lock.
+func TestVerifyPasswordRefusesWhenTheStoreCannotBeRead(t *testing.T) {
+	hash, err := fndpw.Hash("operator-password")
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	readErr := errors.New("database is locked")
+	reads := map[string]func(*mockUserStore){
+		"lock state":    func(s *mockUserStore) { s.lockErr = readErr },
+		"password hash": func(s *mockUserStore) { s.hashErr = readErr },
+	}
+	checks := map[string]func(*auth.Manager, context.Context, string, string) error{
+		"sign-in": (*auth.Manager).VerifyPasswordOnly,
+		"step-up": (*auth.Manager).VerifyStepUpPassword,
+	}
+	for read, breakRead := range reads {
+		for check, verify := range checks {
+			t.Run(check+"/"+read, func(t *testing.T) {
+				m := auth.NewManager("op", "")
+				store := newMockUserStore()
+				store.passwords["op"] = hash
+				breakRead(store)
+				m.SetUserStore(store)
+
+				verifyErr := verify(m, t.Context(), "op", "operator-password")
+				if !errors.Is(verifyErr, auth.ErrStoreUnreadable) || !errors.Is(verifyErr, readErr) {
+					t.Errorf("err = %v, want ErrStoreUnreadable wrapping the cause", verifyErr)
+				}
+				if errors.Is(verifyErr, auth.ErrInvalidCredentials) || store.failures["op"] != 0 ||
+					store.successes["op"] != 0 {
+					t.Errorf("err %v, failures %d, successes %d: want nothing counted",
+						verifyErr, store.failures["op"], store.successes["op"])
+				}
+			})
+		}
 	}
 }

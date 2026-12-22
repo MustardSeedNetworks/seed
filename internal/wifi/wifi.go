@@ -40,7 +40,7 @@ func (i *Info) SNR() (int, bool) {
 // Band names the link's band (Band24GHz, Band5GHz or Band6GHz), or returns
 // the empty string when the frequency is unknown.
 func (i *Info) Band() string {
-	return getBand(i.Frequency)
+	return BandOf(i.Frequency)
 }
 
 // TxRetryShare is the fraction of transmit attempts between two reads of

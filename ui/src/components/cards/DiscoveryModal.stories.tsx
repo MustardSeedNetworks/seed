@@ -180,9 +180,12 @@ export const EveryColumnAtFullWidth: Story = {
     for (const name of ['MAC', 'Vendor', 'Discovery', 'Ports', 'CVEs', 'Last Seen']) {
       await expect(within(table).getByRole('columnheader', { name })).toBeVisible();
     }
-    // These rows carry no protocol, SNMP or port detail, so at full width they
-    // have nothing to expand.
-    await expect(must(screen.getAllByTestId('discovery-row-toggle')[0])).not.toBeVisible();
+    // Every device with a hardware address can be classed, so its panel opens
+    // at full width too, without repeating a column. Stories render as a
+    // viewer, who reads what the class means.
+    await userEvent.click(must(screen.getAllByTestId('discovery-row-toggle')[0]));
+    await expect(await screen.findByTestId('device-authorization-meaning')).toBeVisible();
+    await expect(must(screen.getAllByTestId('discovery-row-summary')[0])).not.toBeVisible();
   },
 };
 
@@ -226,13 +229,13 @@ export const LongListMountsOnlyTheRowsInView: Story = {
     expect(mountedRows(table).length, 'a 5,000-device list mounted too many rows').toBeLessThan(60);
     const lastMounted = Number(mountedRows(table).at(-1)?.dataset.index);
 
-    // At full width a row's only control is its Scan button (these rows have no
-    // details to toggle). Tabbing well past the rows mounted at first has to
-    // reach rows that were not in the DOM when it started.
+    // A row's controls are its Scan button and its details toggle. Tabbing well
+    // past the rows mounted at first has to reach rows that were not in the DOM
+    // when it started.
     must(
       within(mountedRows(table)[0] as HTMLElement).getByRole('button', { name: 'Scan' }),
     ).focus();
-    for (let i = 0; i < lastMounted + 10; i++) {
+    for (let i = 0; i < 2 * (lastMounted + 10); i++) {
       await userEvent.tab();
     }
     await waitFor(() =>
@@ -258,11 +261,14 @@ export const TabCrossesTheEdgeOfTheMountedRows: Story = {
   play: async () => {
     const table = await openTable();
     const box = scrollBox(table);
-    const scanIn = (row: HTMLElement): void =>
-      must(within(row).getByRole('button', { name: 'Scan' })).focus({ preventScroll: true });
+    // Scan is a row's first stop and the details toggle its last.
+    const lastStop = (row: HTMLElement): HTMLElement =>
+      within(row).getByTestId('discovery-row-toggle');
+    const firstStop = (row: HTMLElement): HTMLElement =>
+      within(row).getByRole('button', { name: 'Scan' });
 
     const lastIndex = Number(mountedRows(table).at(-1)?.dataset.index);
-    scanIn(must(mountedRows(table).at(-1)));
+    lastStop(must(mountedRows(table).at(-1))).focus({ preventScroll: true });
     // Every stop focus makes on the way, not only where it ends: a detour
     // through the Rescan button is announced by a screen reader even when focus
     // then lands on the right row.
@@ -291,7 +297,7 @@ export const TabCrossesTheEdgeOfTheMountedRows: Story = {
     // has landed by then.
     expect(box.scrollTop, 'the list moved again after it was scrolled').toBe(30000);
     const firstIndex = Number(mountedRows(table)[0]?.dataset.index);
-    scanIn(must(mountedRows(table)[0]));
+    firstStop(must(mountedRows(table)[0])).focus({ preventScroll: true });
     await userEvent.tab({ shift: true });
     await waitFor(() => expect(focusedRowIndex()).toBe(firstIndex - 1));
     expect(insideBox(must(document.activeElement), box)).toBe(true);

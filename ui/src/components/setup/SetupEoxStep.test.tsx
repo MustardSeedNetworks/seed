@@ -19,6 +19,7 @@ const UNANSWERED: LifecycleFeedResponse = {
   tokenUrl: '',
   clientId: '',
   hasClientSecret: false,
+  clientSecretNeedsReentry: false,
   fetched: 0,
 };
 

@@ -115,7 +115,7 @@ export function TrendChart<P extends TrendPoint>({
         </span>
       </figcaption>
       <div className="flex gap-2">
-        <div className="flex flex-col justify-between text-right text-[10px] text-text-muted tabular-nums">
+        <div className="flex min-w-16 flex-col justify-between text-right text-xs text-text-muted tabular-nums">
           <span>{format(max)}</span>
           <span>{format(0)}</span>
         </div>
@@ -138,9 +138,9 @@ export function TrendChart<P extends TrendPoint>({
           ))}
         </svg>
       </div>
-      <div className="flex justify-between text-[10px] text-text-muted">
+      <div className="flex flex-wrap justify-between gap-x-3 text-xs text-text-muted">
         <span>{time.format(fromMs)}</span>
-        <ul className="flex gap-3">
+        <ul className="order-last flex w-full justify-center gap-3 sm:order-none sm:w-auto">
           {series.map((s) => (
             <li key={s.label} className="flex items-center gap-1">
               <span className={`h-0.5 w-3 ${s.swatch}`} aria-hidden="true" />
@@ -167,16 +167,20 @@ export function TrendWindowSelect({
 }: TrendWindowSelectProps): JSX.Element {
   const { t } = useTranslation('common');
   return (
-    <FormField label={t('trend.windowLabel')} className="w-40">
-      {(control) => (
-        <Select
-          {...control}
-          value={value}
-          onValueChange={(next): void => onChange(HISTORY_RANGES.find((r) => r === next) ?? value)}
-          options={HISTORY_RANGES.map((r) => ({ value: r, label: t(`trend.window.${r}`) }))}
-          data-testid={testId}
-        />
-      )}
-    </FormField>
+    <div className="w-40">
+      <FormField label={t('trend.windowLabel')}>
+        {(control) => (
+          <Select
+            {...control}
+            value={value}
+            onValueChange={(next): void =>
+              onChange(HISTORY_RANGES.find((r) => r === next) ?? value)
+            }
+            options={HISTORY_RANGES.map((r) => ({ value: r, label: t(`trend.window.${r}`) }))}
+            data-testid={testId}
+          />
+        )}
+      </FormField>
+    </div>
   );
 }

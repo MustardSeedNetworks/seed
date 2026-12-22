@@ -301,6 +301,7 @@ func (db *DB) resetCredentials(ctx context.Context, username, passwordHash strin
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("reset credentials: commit: %w", err)
 	}
+	delete(db.unsaved, username)
 	db.endSessions(username)
 	return nil
 }

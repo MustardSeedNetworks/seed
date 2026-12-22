@@ -200,7 +200,9 @@ export function TargetForm({ target, onSubmit, onCancel }: TargetFormProps): JSX
             label={t('deviceConfigs.form.credential')}
             {...(vault.error
               ? { error: t('deviceConfigs.form.credentialsLoadFailed', { reason: vault.error }) }
-              : {})}
+              : sshLogins.find((c) => c.id === credential)?.needsReentry
+                ? { error: t('deviceConfigs.form.loginNeedsReentry') }
+                : {})}
           >
             {(control) => (
               <Select

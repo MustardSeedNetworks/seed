@@ -85,21 +85,24 @@ const (
 // shapes it is; the fields of the other shapes are empty, and the schema has no
 // representation for a row that is more than one or none.
 type Credentials struct {
-	ID              string    `json:"id"`
-	ClientID        string    `json:"clientId"`
-	Name            string    `json:"name"`
-	Kind            string    `json:"kind"`                    // CredentialKind* constants
-	SecurityLevel   string    `json:"securityLevel,omitempty"` // v3 only; see SecurityLevel* constants
-	SNMPCommunityCT string    `json:"-"`
-	SNMPv3User      string    `json:"snmpV3User,omitempty"`
-	SNMPv3AuthCT    string    `json:"-"`
-	SNMPv3PrivCT    string    `json:"-"`
-	SNMPv3AuthProto string    `json:"snmpV3AuthProto,omitempty"`
-	SNMPv3PrivProto string    `json:"snmpV3PrivProto,omitempty"`
-	SSHUser         string    `json:"sshUser,omitempty"`
-	SSHPasswordCT   string    `json:"-"`
-	WinRMUser       string    `json:"winrmUser,omitempty"`
-	WinRMPasswordCT string    `json:"-"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	ID              string `json:"id"`
+	ClientID        string `json:"clientId"`
+	Name            string `json:"name"`
+	Kind            string `json:"kind"`                    // CredentialKind* constants
+	SecurityLevel   string `json:"securityLevel,omitempty"` // v3 only; see SecurityLevel* constants
+	SNMPCommunityCT string `json:"-"`
+	SNMPv3User      string `json:"snmpV3User,omitempty"`
+	SNMPv3AuthCT    string `json:"-"`
+	SNMPv3PrivCT    string `json:"-"`
+	SNMPv3AuthProto string `json:"snmpV3AuthProto,omitempty"`
+	SNMPv3PrivProto string `json:"snmpV3PrivProto,omitempty"`
+	SSHUser         string `json:"sshUser,omitempty"`
+	SSHPasswordCT   string `json:"-"`
+	WinRMUser       string `json:"winrmUser,omitempty"`
+	WinRMPasswordCT string `json:"-"`
+	// NeedsReentry says a stored secret cannot be decrypted. Set on read by the
+	// credentials service, never stored.
+	NeedsReentry bool      `json:"needsReentry"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }

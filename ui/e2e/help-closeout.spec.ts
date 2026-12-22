@@ -14,7 +14,7 @@ import { test } from './fixtures';
 
 async function expectAccessible(page: Page): Promise<void> {
   const result = await page.evaluate(async () => {
-    const engine = (window as Window & { axe: typeof import('axe-core') }).axe;
+    const engine = (window as unknown as { axe: typeof import('axe-core') }).axe;
     const report = await engine.run(
       {
         include: [
@@ -25,15 +25,7 @@ async function expectAccessible(page: Page): Promise<void> {
           ],
         ],
       },
-      // color-contrast belongs to the theme row (UI-SEED-7, seed#2647), which
-      // has its own contrast acceptance and its own canonical palette. Judging
-      // it here measured the rail gradient by hand and disagreed between
-      // engines: webkit reports the gradient as a violation where chromium
-      // reports it as incomplete.
-      {
-        runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'],
-        rules: { 'color-contrast': { enabled: false } },
-      },
+      { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
     );
     return {
       violations: report.violations.map(({ id, nodes }) => ({

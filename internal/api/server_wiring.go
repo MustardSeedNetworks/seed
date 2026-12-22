@@ -7,6 +7,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/url"
 	"strconv"
@@ -68,8 +69,7 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.T
 	s.restart = make(chan struct{}, 1)
 	codes, err := newSetupCodes(s.dataDir)
 	if err != nil {
-		logging.GetLogger().Error("Setup codes unavailable; first-run setup cannot complete",
-			"event", "auth.setup.code_failed", "error", err)
+		return fmt.Errorf("build the setup code manager: %w", err)
 	}
 	s.setupCodes = codes
 	rec, err := newRecovery(s.dataDir)
@@ -143,11 +143,14 @@ func (s *Server) initLicense() {
 			"error", lmErr)
 		return
 	}
-	if status := lm.LoadStatus(); !status.Usable() {
-		logging.GetLogger().Warn("license state is unusable; running as Free until the key is re-entered",
-			"status", status.String(), "error", lm.LoadError())
-	}
 	s.licenseMgr = lm
+
+	store, storeErr := s.licenseStore()
+	if storeErr != nil {
+		logging.GetLogger().Warn("license location unknown; a misplaced license will not be reported",
+			"error", storeErr)
+	}
+	s.reportLicense(context.Background(), store)
 }
 
 // newLicenseManager builds the manager against s.licenseDir, falling back to

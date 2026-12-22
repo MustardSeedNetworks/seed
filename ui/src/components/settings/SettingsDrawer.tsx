@@ -72,6 +72,7 @@ import { EoxFeedSettings } from './sections/EoxFeedSettings';
 import { GuestNetworkAuditSettings } from './sections/GuestNetworkAuditSettings';
 import { HealthChecksSettings } from './sections/HealthChecksSettings';
 import { InterfacesSettings } from './sections/InterfacesSettings';
+import { LicenseSettings } from './sections/LicenseSettings';
 import { LinkSettings } from './sections/LinkSettings';
 import { PerformanceSettings } from './sections/PerformanceSettings';
 import { ProfilesSettings } from './sections/ProfilesSettings';
@@ -585,6 +586,8 @@ export function SettingsDrawer({
       case 'account':
         return (
           <>
+            <LicenseSettings />
+
             <ApiTokensSettings />
 
             {/* Users CRUD (multi_user, seed#1191) — admin-only section, so an

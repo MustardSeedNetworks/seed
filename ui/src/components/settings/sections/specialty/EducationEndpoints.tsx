@@ -6,6 +6,7 @@
  * so the parent only forwards testsSettings + setter.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type React from 'react';
 import type { JSX } from 'react';
@@ -41,13 +42,9 @@ export function EducationEndpoints({
       <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
         <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
           <span className="caption text-text-muted font-medium">{t('health.ltiEndpoints')}</span>
-          <button
-            type="button"
-            onClick={addLtiEndpoint}
-            className="caption text-brand-primary hover:text-brand-accent"
-          >
+          <Button variant="link" size="sm" onClick={addLtiEndpoint}>
             {t('common.add')}
-          </button>
+          </Button>
         </div>
         <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
           {t('health.ltiDescription')}
@@ -79,13 +76,13 @@ export function EducationEndpoints({
                 placeholder="https://lms.example.com/lti/launch"
               />
             </div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={(): void => removeLtiEndpoint(endpoint.id ?? '')}
-              className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
             >
               {t('common.remove')}
-            </button>
+            </Button>
           </div>
         ))}
       </div>

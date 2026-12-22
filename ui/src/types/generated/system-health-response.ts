@@ -9,6 +9,7 @@ export interface SystemHealthResponse {
   system: Health;
   application: SystemHealthApplicationResponse;
   services: SystemHealthServicesResponse;
+  dataDisk?: DataDisk;
 }
 export interface Health {
   cpuPercent: number;
@@ -45,4 +46,10 @@ export interface SystemHealthServicesResponse {
   discoveryService: boolean;
   linkMonitor: boolean;
   sseHub: boolean;
+}
+export interface DataDisk {
+  free: number;
+  total: number;
+  databaseBytes: number;
+  low: boolean;
 }

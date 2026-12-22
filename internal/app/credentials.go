@@ -25,9 +25,9 @@ import (
 // database accessor and the keyring that owns the DEK.
 func NewDeviceCredentials(
 	persist func() *Persistence,
-	encrypter credentials.Encrypter,
+	cipher credentials.Cipher,
 ) (*credentials.Service, error) {
-	return credentials.NewService(deviceCredentialRepo{db: lazyHandle(persist)}, encrypter)
+	return credentials.NewService(deviceCredentialRepo{db: lazyHandle(persist)}, cipher)
 }
 
 // deviceCredentialRepo implements credentials.Repository over the

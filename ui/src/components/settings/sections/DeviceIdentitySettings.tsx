@@ -9,6 +9,7 @@
  * a debounced write of free text would rename the header mid-word.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
@@ -21,7 +22,7 @@ import {
   useSaveDeviceIdentity,
 } from '../../../hooks/useDeviceIdentity';
 import { useExpiringState } from '../../../hooks/useExpiringState';
-import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
+import { icon as iconTokens, layout } from '../../../styles/theme';
 import type { SaveStatus } from '../../../types/settings';
 import { Server } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
@@ -118,17 +119,17 @@ export function DeviceIdentitySettings() {
               it would never open: the reason is plain text instead. */}
         {canWrite ? (
           <div className={layout.inline.default}>
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               data-testid="device-identity-save"
               disabled={save.isPending}
               onClick={(): void => {
                 save.mutate(draft, { onSuccess: () => setSaved(true) });
               }}
-              className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
             >
               {t('identity.save')}
-            </button>
+            </Button>
           </div>
         ) : (
           <p data-testid="device-identity-read-only" className="caption text-text-muted">

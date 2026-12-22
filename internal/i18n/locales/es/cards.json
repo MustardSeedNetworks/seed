@@ -55,6 +55,23 @@
     "ula": "ULA"
   },
   "discovery": {
+    "authorization": {
+      "label": "Autorización",
+      "class": {
+        "unknown": "Desconocido",
+        "authorized": "Autorizado",
+        "neighbor": "Vecino",
+        "flagged": "Marcado",
+        "unauthorized": "No autorizado"
+      },
+      "meaning": {
+        "unknown": "Nadie ha clasificado este dispositivo. No genera avisos.",
+        "authorized": "Este dispositivo pertenece aquí. No genera avisos.",
+        "neighbor": "Este dispositivo es de una red adyacente que usted conoce. No genera avisos.",
+        "flagged": "Seed informa de este dispositivo como advertencia mientras está en la red.",
+        "unauthorized": "Este dispositivo no debe estar aquí. Seed informa de él como error mientras está en la red."
+      }
+    },
     "title": "Descubrimiento de red",
     "scanning": "Escaneando...",
     "devices": "dispositivos",
@@ -380,6 +397,7 @@
     },
     "expired": "EXPIRADO",
     "unknown": "Desconocido",
+    "certWithheld": "Certificado no comprobado: Free cubre 2 endpoints HTTPS, Starter 5 y Pro todos.",
     "certExpiry1Day": "1 día",
     "certExpiryDays": "{{days}} días",
     "certExpiryMonths": "{{months}}m",
@@ -413,6 +431,8 @@
     "load1m": "Carga (1m)",
     "goroutines": "Goroutinas",
     "processMem": "Mem. proceso",
+    "databaseSize": "Base de datos",
+    "dataDiskLow": "Queda poco espacio en el disco de la base de datos: {{free}} libres de {{total}}. Cuando se llene, Seed dejará de guardar resultados. Libere espacio o amplíe el disco.",
     "tip": "Consejo:",
     "platform": "{{os}}/{{arch}} - {{cpus}} CPU",
     "suggestion": {

@@ -10,22 +10,17 @@
 -- "Cannot add a REFERENCES column with non-NULL default value", so the FK and
 -- the NOT NULL DEFAULT cannot both be added in place.
 --
--- Why NO TRANSACTION + foreign_keys=OFF: `users` is the parent of two
+-- Why migrations run with foreign_keys=OFF (goose.go): `users` is the parent of two
 -- ON DELETE CASCADE children (api_tokens.owner_username, and the user_id FK at
 -- 00001_init.sql:733). With foreign_keys=ON, the DROP in the rebuild fires
 -- those cascades and silently empties both tables — verified on a scratch DB,
 -- api_tokens went to zero rows. With foreign_keys=OFF the rebuild is inert and
--- `PRAGMA foreign_key_check` is clean afterwards. PRAGMA foreign_keys is a
--- no-op inside a transaction, which is why the transaction is explicit here.
+-- `PRAGMA foreign_key_check` is clean afterwards.
 --
 -- Regenerate the gate golden after edits:
 --   UPDATE_SCHEMA_GOLDEN=1 go test ./internal/database/ -run TestSchemaSnapshot
 
--- +goose NO TRANSACTION
-
 -- +goose Up
-PRAGMA foreign_keys=OFF;
-BEGIN;
 CREATE TABLE users_new (
 				id              INTEGER PRIMARY KEY AUTOINCREMENT,
 				username        TEXT    NOT NULL UNIQUE CHECK (LENGTH(username) >= 3 AND LENGTH(username) <= 64),
@@ -66,12 +61,8 @@ CREATE INDEX idx_users_email                ON users(email);
 CREATE INDEX idx_users_provider_external_id ON users(auth_provider, external_id);
 CREATE INDEX idx_users_client               ON users(client_id);
 CREATE INDEX idx_users_username             ON users(username);
-COMMIT;
-PRAGMA foreign_keys=ON;
 
 -- +goose Down
-PRAGMA foreign_keys=OFF;
-BEGIN;
 CREATE TABLE users_old (
 				id              INTEGER PRIMARY KEY AUTOINCREMENT,
 				username        TEXT    NOT NULL UNIQUE CHECK (LENGTH(username) >= 3 AND LENGTH(username) <= 64),
@@ -104,5 +95,3 @@ CREATE INDEX idx_users_active               ON users(is_active);
 CREATE INDEX idx_users_email                ON users(email);
 CREATE INDEX idx_users_provider_external_id ON users(auth_provider, external_id);
 CREATE INDEX idx_users_username             ON users(username);
-COMMIT;
-PRAGMA foreign_keys=ON;

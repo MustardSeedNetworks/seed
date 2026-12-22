@@ -3,6 +3,7 @@
  * About blurb. Pulled out so SettingsDrawer.tsx can shrink.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { button, cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
@@ -35,19 +36,9 @@ export function SettingsDrawerFooter({
             <h3 className="body-small font-medium text-text-muted">{t('logs.title')}</h3>
             <p className="caption text-text-muted">{t('logs.description')}</p>
           </div>
-          <button
-            type="button"
-            onClick={fetchLogPreview}
-            className={cn(
-              'caption',
-              spacing.chip.sm,
-              'border border-surface-border',
-              radius.md,
-              'text-text-muted hover:text-text-primary hover:border-text-muted transition-colors',
-            )}
-          >
+          <Button variant="secondary" size="sm" onClick={fetchLogPreview}>
             {logLoading ? t('logs.loading') : t('logs.view')}
-          </button>
+          </Button>
         </div>
         {logError ? (
           <p className={cn('caption text-status-error', spacing.margin.top.inline)}>{logError}</p>

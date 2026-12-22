@@ -1,0 +1,2 @@
+- **Restoring a configuration backup now needs an administrator:** the administrator confirms their password first. Operators can no longer restore, and a script that calls `POST /api/v1/config/restore` with an API token stops working.
+- **Restored single sign-on settings take effect at once**, not at the next restart. Accounts whose sign-in rules changed have to sign in again.

@@ -11,6 +11,7 @@
  * reason, which is shown as given.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
@@ -29,7 +30,7 @@ import {
   useAlertEscalationSettings,
 } from '../../../hooks/useAlertEscalationSettings';
 import { LogComponents, logger } from '../../../lib/logger';
-import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
+import { icon as iconTokens, layout } from '../../../styles/theme';
 import { ApiActionError } from '../../ui/ApiActionError';
 import { Bell } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
@@ -186,8 +187,9 @@ export function AlertEscalationSettings(): JSX.Element {
                     ))}
                   </div>
                 </FormField>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   data-testid={`escalation-remove-stage-${li}-${si}`}
                   disabled={ladder.stages.length === 1}
                   onClick={(): void => {
@@ -196,20 +198,16 @@ export function AlertEscalationSettings(): JSX.Element {
                       stages: l.stages.filter((_, i) => i !== si),
                     }));
                   }}
-                  className={cn(
-                    buttonTokens.base,
-                    buttonTokens.variant.ghost,
-                    buttonTokens.size.sm,
-                  )}
                 >
                   {t('alertEscalation.removeStage', { stage: si + 1 })}
-                </button>
+                </Button>
               </div>
             ))}
 
             <div className={layout.inline.default}>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 data-testid={`escalation-add-stage-${li}`}
                 disabled={ladder.stages.length >= MAX_ESCALATION_STAGES}
                 onClick={(): void => {
@@ -224,24 +222,19 @@ export function AlertEscalationSettings(): JSX.Element {
                     return { ...l, stages: [...l.stages, next] };
                   });
                 }}
-                className={cn(
-                  buttonTokens.base,
-                  buttonTokens.variant.secondary,
-                  buttonTokens.size.sm,
-                )}
               >
                 {t('alertEscalation.addStage')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 data-testid={`escalation-remove-${li}`}
                 onClick={(): void => {
                   setLadders((current) => current.filter((l) => l.id !== ladder.id));
                 }}
-                className={cn(buttonTokens.base, buttonTokens.variant.ghost, buttonTokens.size.sm)}
               >
                 {t('alertEscalation.removeLadder')}
-              </button>
+              </Button>
             </div>
 
             <FormField
@@ -272,34 +265,30 @@ export function AlertEscalationSettings(): JSX.Element {
 
         <div className={layout.inline.default}>
           <Tooltip text={readOnlyReason}>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               data-testid="escalation-add"
               disabled={!canWrite || !loaded}
               onClick={(): void => {
                 setLadders((current) => [...current, newLadderDraft()]);
               }}
-              className={cn(
-                buttonTokens.base,
-                buttonTokens.variant.secondary,
-                buttonTokens.size.sm,
-              )}
             >
               {t('alertEscalation.addLadder')}
-            </button>
+            </Button>
           </Tooltip>
           <Tooltip text={readOnlyReason}>
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               data-testid="escalation-save"
               disabled={!canWrite || !loaded || status === 'saving'}
               onClick={(): void => {
                 save().catch(logUnexpected);
               }}
-              className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
             >
               {t('alertEscalation.save')}
-            </button>
+            </Button>
           </Tooltip>
         </div>
       </div>

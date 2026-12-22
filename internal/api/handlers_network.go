@@ -408,6 +408,8 @@ func (s *Server) handlePutInterface(
 		}
 	}
 
+	s.moveRogueDetector(req.Interface)
+
 	// Update WiFi manager interface and check if wireless
 	if s.wifiManager() != nil {
 		s.wifiManager().SetInterface(req.Interface)

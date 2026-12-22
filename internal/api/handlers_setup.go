@@ -97,10 +97,6 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeAuth, logger, localizer) {
 		return
 	}
-	if s.setupCodes == nil {
-		writeErr(w, r, setupcode.Unavailable("seed", errNoSetupCodes))
-		return
-	}
 
 	err := s.setupCodes.Redeem(r.Context(), req.Code, func(ctx context.Context) error {
 		if nameErr := credstore.ValidateUsername(req.Username); nameErr != nil {

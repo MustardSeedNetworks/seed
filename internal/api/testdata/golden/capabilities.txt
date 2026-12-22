@@ -376,7 +376,7 @@ body:
     ],
     "path": "/api/v1/config/restore",
     "rateLimited": false,
-    "scope": "operator"
+    "scope": "admin"
   },
   {
     "auth": true,
@@ -1097,6 +1097,27 @@ body:
   {
     "auth": true,
     "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/security/devices/authorizations",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "PUT"
+    ],
+    "path": "/api/v1/security/devices/{mac}/authorization",
+    "rateLimited": false,
+    "scope": "operator"
+  },
+  {
+    "auth": true,
+    "csrf": false,
     "feature": "export_csv_json",
     "maxBodyBytes": 262144,
     "methods": [
@@ -1696,6 +1717,17 @@ body:
     "path": "/api/v1/alert-rules",
     "rateLimited": false,
     "scope": "operator"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "PUT"
+    ],
+    "path": "/api/v1/alert-rules",
+    "rateLimited": false,
+    "scope": "admin"
   },
   {
     "auth": true,

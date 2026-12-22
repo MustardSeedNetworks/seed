@@ -12,6 +12,8 @@ package config
 
 import (
 	"errors"
+	"reflect"
+	"strings"
 	"sync"
 )
 
@@ -135,9 +137,29 @@ func (c *Config) cloneFields() *Config {
 	return clone
 }
 
+// ChangedSections names the top-level sections, by their JSON name, whose
+// values differ between c and other. The caller holds both locks or owns both.
+func (c *Config) ChangedSections(other *Config) []string {
+	a, b := reflect.ValueOf(c).Elem(), reflect.ValueOf(other).Elem()
+	var changed []string
+	for i := range a.NumField() {
+		field := a.Type().Field(i)
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if !field.IsExported() || name == "-" {
+			continue
+		}
+		if !reflect.DeepEqual(a.Field(i).Interface(), b.Field(i).Interface()) {
+			changed = append(changed, name)
+		}
+	}
+	return changed
+}
+
 // CopyFieldsFrom copies all fields from src to the receiver (fixes #691), through
 // cloneFields so slices are not shared. TestCopyCarriesEveryField guards against
-// an omitted field (#2928). The mutex is NOT copied. The receiver must be locked before calling this method.
+// an omitted field (#2928). The mutex is NOT copied, nor is the credential
+// keyring: it belongs to the running install, and a config just read from disk
+// has none (#4384). The receiver must be locked before calling this method.
 func (c *Config) CopyFieldsFrom(src *Config) {
 	temp := src.cloneFields()
 	// Copy each field individually to avoid copying the mutex
@@ -167,5 +189,4 @@ func (c *Config) CopyFieldsFrom(src *Config) {
 	c.CableTest = temp.CableTest
 	c.Lifecycle = temp.Lifecycle
 	c.Integrations = temp.Integrations
-	c.credentialKeyring = temp.credentialKeyring
 }

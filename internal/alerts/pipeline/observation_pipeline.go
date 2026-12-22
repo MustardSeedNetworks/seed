@@ -322,12 +322,14 @@ func (p *ObservationPipeline) scanOnceInner(ctx context.Context) error {
 	}
 
 	var maxObservedAt time.Time
+	failed := false
 	alertsEmitted := 0
 	for _, kind := range observationKinds() {
 		count, kindMax, kindErr := p.scanKind(ctx, kind, since)
 		if kindErr != nil {
 			p.logger.WarnContext(ctx, "observation alert kind failed",
 				"kind", kind, "error", kindErr)
+			failed = true
 			continue
 		}
 		alertsEmitted += count
@@ -338,6 +340,10 @@ func (p *ObservationPipeline) scanOnceInner(ctx context.Context) error {
 	p.logger.DebugContext(ctx, "observation alert pass",
 		"alerts", alertsEmitted, "max_observed_at", maxObservedAt)
 
+	// A kind that failed to list may hold rows the empty ones do not.
+	if maxObservedAt.IsZero() && !failed {
+		maxObservedAt = observation.AfterEmptyScan(since, p.now())
+	}
 	if !maxObservedAt.IsZero() {
 		if saveErr := p.saveHighWater(ctx, maxObservedAt); saveErr != nil {
 			return fmt.Errorf("save high-water: %w", saveErr)

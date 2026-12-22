@@ -152,6 +152,9 @@ func (db *DB) setUserPassword(ctx context.Context, username, passwordHash string
 	if rows == 0 {
 		return users.ErrUserNotFound
 	}
+	if unlock {
+		delete(db.unsaved, username)
+	}
 	db.endSessions(username)
 	return nil
 }
@@ -435,6 +438,7 @@ func (db *DB) ReactivateUser(ctx context.Context, username string) error {
 		return fmt.Errorf("failed to reactivate user: %w", err)
 	}
 	if rows, _ := res.RowsAffected(); rows > 0 {
+		delete(db.unsaved, username)
 		return nil
 	}
 	var exists int

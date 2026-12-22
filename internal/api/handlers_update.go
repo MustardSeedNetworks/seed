@@ -308,7 +308,7 @@ func (s *Server) handleUpdateRollback(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) saveUpdateRequest(w http.ResponseWriter, r *http.Request, action update.Action) {
 	user := usernameFromContext(r)
-	req := update.Request{Action: action, RequestedAt: time.Now().UTC(), By: user}
+	req := update.Request{Action: action, Trigger: update.TriggerRequest, RequestedAt: time.Now().UTC(), By: user}
 	if err := update.SaveRequest(s.updates.dir, req); err != nil {
 		writeErr(w, r, updateFileError(err, "save"))
 		return

@@ -230,6 +230,7 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 			return
 		}
+		s.syncRogueDetector()
 		after := rogueViewToResponse(s.securitySettings.RogueDHCP())
 		s.recordSettingsAudit(r, "config.rogue_dhcp.updated", "rogue-dhcp", before, after)
 		apierr.WriteJSON(w, r, logger, http.StatusOK, after)

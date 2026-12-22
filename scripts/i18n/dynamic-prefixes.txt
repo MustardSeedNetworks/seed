@@ -258,3 +258,6 @@ pages:autotest.reason.
 pages:autotest.reading.
 pages:autotest.outcome.
 pages:autotest.headline.
+
+# LicenseNotice.tsx looks up the reason GET /api/v1/license sends.
+common:licenseNotice.reason.

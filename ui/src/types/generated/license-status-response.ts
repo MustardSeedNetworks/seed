@@ -15,4 +15,11 @@ export interface LicenseStatusResponse {
   expiresAt?: string;
   features: string[];
   reason?: string;
+  fix?: HostStep;
+  previousTier?: string;
+}
+export interface HostStep {
+  file: string;
+  command: string;
+  shell: string;
 }

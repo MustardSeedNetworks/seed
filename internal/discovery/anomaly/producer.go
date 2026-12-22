@@ -35,8 +35,8 @@ var errNilCoordinator = errors.New("discoveryanomaly: nil coordinator")
 //
 // The problem detector starts empty after a restart, while the Coordinator
 // restores the anomalies still open. A problem that persists coalesces onto
-// its restored anomaly and raises no second alert; one that ended while Seed
-// was down is never reported resolved, so its anomaly stays open.
+// its restored anomaly and raises no second alert. One that ended while Seed was
+// down is resolved by ResolveEndedDuplicates or ResolveEndedSNMP.
 type Producer struct {
 	coord  *anomaly.Coordinator
 	logger *slog.Logger
@@ -86,6 +86,50 @@ func (p *Producer) OnProblemResolved(problem *discovery.NetworkProblem) {
 	if _, err := p.coord.ResolveInstance(ctx, det.DefKey, det.Subject, at.UTC()); err != nil {
 		p.logger.WarnContext(ctx, "wired anomaly resolve failed",
 			"def", det.DefKey, "subject", det.Subject.ID, "error", err)
+	}
+}
+
+// ResolveEndedDuplicates resolves every open duplicate-IP anomaly whose
+// address probe does not name. probe returns the addresses a completed
+// duplicate-address probe found duplicated, and false when none has completed.
+// probe is called after the open anomalies are read, so one a newer probe opened
+// meanwhile is not mistaken for ended.
+func (p *Producer) ResolveEndedDuplicates(ctx context.Context, probe func() (map[string][]string, bool)) {
+	open := p.coord.OpenOf(DefDuplicateIP)
+	if len(open) == 0 {
+		return
+	}
+	duplicated, ok := probe()
+	if !ok {
+		return
+	}
+	for _, a := range open {
+		if _, still := duplicated[a.Subject.ID]; still {
+			continue
+		}
+		p.resolve(ctx, DefDuplicateIP, a.Subject)
+	}
+}
+
+// ResolveEndedSNMP resolves every open bad-mask and answering-community anomaly
+// that devices show has ended. A device not yet profiled since the restart shows
+// nothing, so its anomalies stay open.
+func (p *Producer) ResolveEndedSNMP(ctx context.Context, devices []*discovery.DiscoveredDevice, gateway string) {
+	for def, ended := range map[string]func(ip string) bool{
+		DefBadMask:          func(ip string) bool { return discovery.BadMaskEnded(devices, gateway, ip) },
+		DefSNMPv3AnswersV2c: func(ip string) bool { return discovery.CommunityExposureEnded(devices, ip) },
+	} {
+		for _, a := range p.coord.OpenOf(def) {
+			if ended(a.Subject.ID) {
+				p.resolve(ctx, def, a.Subject)
+			}
+		}
+	}
+}
+
+func (p *Producer) resolve(ctx context.Context, def string, subject anomaly.SubjectRef) {
+	if _, err := p.coord.ResolveInstance(ctx, def, subject, time.Now().UTC()); err != nil {
+		p.logger.WarnContext(ctx, "wired anomaly resolve failed", "def", def, "subject", subject.ID, "error", err)
 	}
 }
 

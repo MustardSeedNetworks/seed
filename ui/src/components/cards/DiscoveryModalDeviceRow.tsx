@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 /**
  * DiscoveryModal device row and its details panel.
  *
@@ -14,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { isValidNumber } from '../../lib/format';
 import { cn, radius } from '../../styles/theme';
 import { ChevronDown, ChevronUp } from '../ui/Icons';
+import { DeviceAuthorizationControl, DeviceClassPill } from './DeviceAuthorization';
 import {
   ALL_COLUMNS_SHOWN_HIDDEN,
   ColumnSummary,
@@ -75,10 +77,12 @@ export function DeviceRow({
   const detailsId = useId();
   const openPorts = device.profile?.openPorts?.filter((p) => p.isOpen) || [];
   const name = deviceName(device);
-  // Protocol and SNMP detail. Below full width every row also has hidden
-  // columns to show, so only a full-width row without these has no panel.
+  // The device's class, protocol and SNMP detail. Below full width every row
+  // also has hidden columns to show, so only a full-width row without these
+  // has no panel. Without a hardware address a device cannot be classed.
   const hasDetails = Boolean(
-    device.lldpInfo ||
+    device.mac ||
+      device.lldpInfo ||
       device.cdpInfo ||
       device.edpInfo ||
       device.ndpInfo ||
@@ -120,6 +124,7 @@ export function DeviceRow({
           <Tooltip text={name}>
             <span className="text-sm text-text-secondary truncate block">{name || '-'}</span>
           </Tooltip>
+          {device.mac ? <DeviceClassPill mac={device.mac} /> : null}
         </td>
 
         <td className={cn('px-3 py-row', column.mac.cell)}>
@@ -154,21 +159,17 @@ export function DeviceRow({
         <td className="px-3 py-row">
           <div className="flex items-center gap-compact">
             {onDeepScan && device.ip ? (
-              <button
-                type="button"
-                onClick={handleScan}
-                disabled={isScanning}
-                className={cn(
-                  'text-xs px-cell py-compact bg-brand-primary/15 text-brand-primary-strong',
-                  radius.md,
-                  'hover:bg-brand-primary/30 transition-colors disabled:control-disabled',
-                )}
-              >
+              <Button variant="secondary" size="xs" onClick={handleScan} disabled={isScanning}>
                 {isScanning ? '...' : t('discovery.scan')}
-              </button>
+              </Button>
             ) : null}
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="xs"
+              iconOnly
+              icon={
+                isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />
+              }
               onClick={(e): void => {
                 e.stopPropagation();
                 onToggle();
@@ -179,14 +180,8 @@ export function DeviceRow({
                 device: name || device.ip,
               })}
               data-testid="discovery-row-toggle"
-              className={cn(
-                'inline-flex items-center justify-center min-w-6 min-h-6 text-text-muted hover:text-text-primary',
-                radius.md,
-                !hasDetails && ALL_COLUMNS_SHOWN_HIDDEN,
-              )}
-            >
-              {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            </button>
+              className={!hasDetails ? ALL_COLUMNS_SHOWN_HIDDEN : undefined}
+            />
           </div>
         </td>
       </tr>
@@ -202,6 +197,7 @@ export function DeviceRow({
                 openPortCount={openPorts.length}
                 onShowVulnerabilities={showVulnerabilities}
               />
+              {device.mac ? <DeviceAuthorizationControl mac={device.mac} /> : null}
               {/* Open Ports */}
               {openPorts.length > 0 ? (
                 <div>

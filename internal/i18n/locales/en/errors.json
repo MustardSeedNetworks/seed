@@ -13,6 +13,7 @@
     "invalidCredentialsHint": "Check the username and password. After {{remaining}} more failed attempts, sign-in from this address pauses for {{minutes}} minutes.",
     "signInPausedHint": "Wait {{minutes}} minutes, then sign in again with the correct username and password.",
     "sessionCreateFailed": "The password was accepted, but Seed could not start the session.",
+    "signInUnreadable": "Seed could not complete the sign-in because it could not read its account store.",
     "csrfFailed": "Seed could not issue the request-protection token for this session."
   },
   "mfa": {
@@ -109,6 +110,8 @@
         "deviceInventory": "Device inventory"
       }
     },
+    "dnsServerLimit": "This install's license tests {{limit}} added DNS servers at most, and {{enabled}} are listed.",
+    "dnsServerLimitHint": "Remove servers until {{limit}} remain. Starter tests 5 and Pro any number: start a 14-day Pro trial with `seed license trial`, or activate a key with `seed license activate -k <KEY>`.",
     "featureNotLicensed": "The `{{feature}}` feature is not included in this install's {{tier}} licence."
   },
   "validation": {
@@ -310,6 +313,15 @@
     "capabilityUnsupported": "This operating system does not support that feature.",
     "capabilityUnsupportedHint": "Run `seed platform` to see what this host supports, and run Seed on an operating system that provides this feature."
   },
+  "deviceAuthorization": {
+    "storeUnavailable": "Device authorization is unavailable: the database is not open",
+    "readFailed": "Failed to read the device classes",
+    "writeFailed": "Failed to save the device class",
+    "invalidClass": "Class must be one of authorized, neighbor, flagged, unauthorized or unknown",
+    "invalidClassHint": "Send one of `authorized`, `neighbor`, `flagged` or `unauthorized`, or `unknown` to remove the class.",
+    "invalidMac": "That is not a MAC address.",
+    "invalidMacHint": "Use the 48-bit hardware address the device list shows, such as 00:1B:21:AA:BB:01."
+  },
   "vulnerability": {
     "invalidApiKey": "Invalid API key",
     "keyAndClear": "Send a new NVD API key or clear the stored one, not both",
@@ -430,11 +442,11 @@
     "readFailed": "Seed could not read the certificate it serves."
   },
   "stepUp": {
-    "browserOnly": "Only a signed-in browser session can change this computer's network settings.",
+    "browserOnly": "Only a signed-in browser session can make this change.",
     "browserOnlyHint": "Sign in to Seed in a browser and do this from there; an API token cannot.",
     "passwordWrong": "That password is not correct.",
     "passwordWrongHint": "Enter the password you sign in to Seed with. Repeated wrong passwords lock the account like failed sign-ins.",
-    "required": "Confirm with your password to change this computer's network settings.",
+    "required": "Confirm with your password to make this change.",
     "requiredHint": "Enter your password when Seed asks, then try again.",
     "ssoFailed": "Your identity provider did not confirm you.",
     "ssoFailedHint": "Sign in again in the window that opens. If your provider does not ask for your sign-in, ask an administrator to check that it honours a fresh-login request.",

@@ -247,6 +247,12 @@ export const handlers = [
     }),
   ),
 
+  // DeviceAuthorizationsResponse — src/hooks/useDeviceAuthorizations.ts. A
+  // device nobody has classed is absent, and reads as unknown.
+  http.get('*/api/v1/security/devices/authorizations', () =>
+    HttpResponse.json({ authorizations: [] }),
+  ),
+
   // DiscoveryServiceStatus — src/types/settings.ts. rescanInterval is a Go
   // time.Duration on the wire, so nanoseconds: 300e9 is five minutes.
   http.get('*/api/v1/security/discovery/service/status', () =>

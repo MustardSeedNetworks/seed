@@ -4,12 +4,12 @@ import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLa
 import { useWifiAnomalies } from '../../hooks/useWifiVisibility';
 import type { WiFiAnomaliesResponse } from '../../types/generated/wifi-anomalies-response';
 import { WiFiAnomalyStream } from './WiFiAnomalyStream';
-import { WiFiNeedsCapture } from './WiFiNeedsCapture';
+import { WiFiRulesNotRun } from './WiFiRulesNotRun';
 
 // cardStatus reflects the most urgent anomaly severity in the card header. The
 // Status vocabulary tops out at 'error', so both critical and error anomalies
 // map to it (the per-row badge in severity.ts keeps them visually distinct).
-// With nothing detected, rules that need a capture source did not run, so the
+// With nothing detected, rules that need a capture source or wired data did not run, so the
 // result is not a clean bill of health.
 function cardStatus({ anomalies, status }: WiFiAnomaliesResponse): CardStatus {
   if (anomalies.some((a) => a.severity === 'critical' || a.severity === 'error')) {
@@ -18,7 +18,7 @@ function cardStatus({ anomalies, status }: WiFiAnomaliesResponse): CardStatus {
   if (anomalies.some((a) => a.severity === 'warning')) {
     return 'warning';
   }
-  return status.needsCapture?.length ? 'unknown' : 'success';
+  return status.needsCapture?.length || status.needsWiredData?.length ? 'unknown' : 'success';
 }
 
 /**
@@ -51,7 +51,7 @@ export function WiFiAnomaliesCard() {
       ) : (
         <div className="stack-md">
           <WiFiAnomalyStream anomalies={data.anomalies} />
-          <WiFiNeedsCapture rules={data.status.needsCapture} />
+          <WiFiRulesNotRun status={data.status} />
         </div>
       )}
     </Card>

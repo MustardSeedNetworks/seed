@@ -37,6 +37,7 @@ import { DnsSettings } from './DnsSettings';
 import { GuestNetworkAuditSettings } from './GuestNetworkAuditSettings';
 import { HealthChecksSettings } from './HealthChecksSettings';
 import { InterfacesSettings } from './InterfacesSettings';
+import { LicenseSettings } from './LicenseSettings';
 import { LinkSettings } from './LinkSettings';
 import { PerformanceSettings } from './PerformanceSettings';
 import { SsoSettings } from './SsoSettings';
@@ -326,6 +327,7 @@ export const COPY_ONLY_SECTIONS: SectionFixture[] = [
     header: /alert escalation/i,
     render: () => <AlertEscalationSettings />,
   },
+  { name: 'LicenseSettings', header: /^license$/i, render: () => <LicenseSettings /> },
   { name: 'ApiTokensSettings', header: /api tokens/i, render: () => <ApiTokensSettings /> },
   {
     name: 'GuestNetworkAuditSettings',
@@ -355,13 +357,18 @@ export const API_GET_BODIES: Record<string, unknown> = {
     alerts: {
       syslog: SETTINGS_RESPONSE.alerts.syslog,
       trap: SETTINGS_RESPONSE.alerts.trap,
-      webhook: { url: 'https://hooks.example.test/seed', secretSet: true },
+      webhook: {
+        url: 'https://hooks.example.test/seed',
+        secretSet: true,
+        secretNeedsReentry: false,
+      },
       email: {
         host: 'smtp.example.test',
         port: 587,
         tls: 'starttls',
         username: 'seed',
         passwordSet: true,
+        passwordNeedsReentry: false,
         from: 'seed@example.test',
         to: ['noc@example.test'],
       },
