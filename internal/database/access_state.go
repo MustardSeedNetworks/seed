@@ -130,16 +130,6 @@ func (s *AccessState) readPasskeys(ctx context.Context, q rowQuerier) error {
 		FROM webauthn_credentials c JOIN users u ON u.id = c.user_id ORDER BY c.id`)
 }
 
-// HasTOTPSecret reports whether any account's stored TOTP secret matches.
-func (s *AccessState) HasTOTPSecret(match func(stored string) bool) bool {
-	for _, a := range s.accounts {
-		if a.totpSecret != "" && match(a.totpSecret) {
-			return true
-		}
-	}
-	return false
-}
-
 // sorted returns the accounts by name, so what is done and reported is stable.
 func (s *AccessState) sorted() []accessAccount {
 	accounts := make([]accessAccount, 0, len(s.accounts))

@@ -112,7 +112,9 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 			return err
 		}
 	}
-	err = updateCLI(l, cmd.OutOrStdout(), cmd.ErrOrStderr()).Run(cmd.Context(), args)
+	cli := updateCLI(l, cmd.OutOrStdout(), cmd.ErrOrStderr())
+	cli.Extend = (&updateAccess{layout: l, log: cli.Log}).extend
+	err = cli.Run(cmd.Context(), args)
 	if errors.Is(err, update.ErrNotPrivileged) {
 		return withExitCode(exitRefused, err)
 	}
