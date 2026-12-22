@@ -10,8 +10,9 @@ INSTALL_DIR="/usr/local/seed"
 BINARY_NAME="seed"
 PLIST_NAME="com.seed.plist"
 PLIST_PATH="/Library/LaunchDaemons/$PLIST_NAME"
-# Where the root daemon keeps its state (internal/paths system mode).
-DAEMON_DIRS=("/etc/seed" "/var/lib/seed" "/var/log/seed" "/var/cache/seed")
+# Where the root daemon keeps state outside INSTALL_DIR, which holds its data,
+# certificates and logs (internal/paths system mode).
+DAEMON_DIRS=("/etc/seed" "/var/cache/seed")
 
 # Colors for output
 RED='\033[0;31m'
@@ -164,6 +165,13 @@ fi
 # Step 3: Remove files
 log_step "3/3 Removing files..."
 
+# The link the installer made, and not a file someone else put there.
+COMMAND_LINK="/usr/local/bin/$BINARY_NAME"
+if [[ "$(readlink "$COMMAND_LINK")" == "$INSTALL_DIR/$BINARY_NAME" ]]; then
+    rm -f "$COMMAND_LINK"
+    log_info "Removed $COMMAND_LINK"
+fi
+
 if [[ "$PURGE" == true ]]; then
     log_warn "Purge mode: Removing ALL data including configs and surveys"
     for dir in "$INSTALL_DIR" "${DAEMON_DIRS[@]}"; do
@@ -183,7 +191,7 @@ else
     if [[ -d "$INSTALL_DIR" ]]; then
         log_warn "Data preserved:"
         log_warn "  - Config: /etc/seed/"
-        log_warn "  - Data:   /var/lib/seed/"
+        log_warn "  - Data:   $INSTALL_DIR/data/"
         log_warn "  - Logs:   $INSTALL_DIR/logs/"
         echo ""
         log_info "To remove all data, run: sudo $0 --purge"

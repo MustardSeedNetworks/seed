@@ -286,7 +286,7 @@ func runLicenseActivate(cmd *cobra.Command) {
 		fmt.Fprintln(os.Stderr, activationFailure("Activation", mgr, res))
 		os.Exit(1)
 	}
-	_, _ = fmt.Fprintln(os.Stdout, res.Message)
+	_, _ = fmt.Fprintf(os.Stdout, "%s\nRestart Seed to use it.\n", res.Message)
 }
 
 func runLicenseDeactivate(_ *cliState) {
@@ -299,7 +299,7 @@ func runLicenseDeactivate(_ *cliState) {
 		fmt.Fprintf(os.Stderr, "Deactivation failed: %v\n", deactErr)
 		os.Exit(1)
 	}
-	_, _ = fmt.Fprintln(os.Stdout, "License removed. Seed will run in the Free tier.")
+	_, _ = fmt.Fprintln(os.Stdout, "License removed. Seed runs in the Free tier after a restart.")
 }
 
 func runLicenseTrial(_ *cliState) {
@@ -313,7 +313,7 @@ func runLicenseTrial(_ *cliState) {
 		fmt.Fprintln(os.Stderr, activationFailure("Trial", mgr, res))
 		os.Exit(1)
 	}
-	_, _ = fmt.Fprintln(os.Stdout, res.Message)
+	_, _ = fmt.Fprintf(os.Stdout, "%s\nRestart Seed to use it.\n", res.Message)
 }
 
 // activationFailure is what a refused key or trial prints: why (roots'

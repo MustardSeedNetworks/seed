@@ -68,6 +68,6 @@ mkdir -p "$run_dir"
 "$repo_dir/scripts/e2e-approve-interfaces.sh" "$run_dir"
 cd "$run_dir"
 exec env -u INVOCATION_ID -u NOTIFY_SOCKET HOME="$run_dir" XDG_DATA_HOME="$run_dir/data" \
-  SEED_LOGIN_MAX_ATTEMPTS=200 "$repo_dir/seed" --config "$run_dir/config.json" \
+  SEED_LOGIN_MAX_ATTEMPTS="${SEED_LOGIN_MAX_ATTEMPTS:-200}" "$repo_dir/seed" --config "$run_dir/config.json" \
   --trusted-proxies 127.0.0.1,::1 --cert-dir "$run_dir/certs" --data-dir "$run_dir/data" \
   --interface-policy-file "$run_dir/interfaces"

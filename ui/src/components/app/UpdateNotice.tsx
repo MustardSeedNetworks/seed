@@ -7,12 +7,13 @@
  * the request is waiting, and later shows the outcome the updater recorded.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type { JSX } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
 import { useUpdateActions, useUpdateState } from '../../hooks/useUpdate';
-import { button as buttonTokens, cn, layout, radius, spacing } from '../../styles/theme';
+import { cn, layout, radius, spacing } from '../../styles/theme';
 import { UpdateLastAttempt } from '../settings/sections/UpdateLastAttempt';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 
@@ -64,18 +65,18 @@ export function UpdateNotice(): JSX.Element | null {
             </a>
           ) : null}
           {isAdmin ? (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               data-testid="update-install"
               disabled={busy || state.requestPending || state.runActive}
               onClick={(): void => {
                 setBusy(true);
                 void action.run(install).finally(() => setBusy(false));
               }}
-              className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
             >
               {busy ? t('update.installing') : t('update.install')}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>

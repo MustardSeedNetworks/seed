@@ -74,6 +74,34 @@ describe('ConfigBackupsSection', () => {
     rerender(section);
     expectFailure('config-backups-action-error');
   });
+
+  it.each([
+    ['admin', true],
+    ['operator', false],
+  ])('lets %s restore a backup: %s', async (role, allowed) => {
+    mockGet.mockImplementation((path) =>
+      Promise.resolve(
+        path.includes('/users/me')
+          ? { username: 'u', role, isActive: true }
+          : {
+              backups: [{ name: 'b1', createdAt: '2026-01-02T03:04:05Z', size: 10, version: 1 }],
+              current: 1,
+              latest: 1,
+              needsMigration: false,
+            },
+      ),
+    );
+    render(
+      <RoleProvider isAuthenticated={true}>
+        <ConfigBackupsSection />
+      </RoleProvider>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /^Configuration Backups/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled());
+    const restore = screen.getByRole('button', { name: 'Restore' });
+    await userEvent.click(restore);
+    expect(screen.queryAllByRole('button', { name: 'Confirm' })).toHaveLength(allowed ? 1 : 0);
+  });
 });
 
 describe('MtuControl', () => {

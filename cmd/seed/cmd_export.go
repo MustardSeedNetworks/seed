@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -74,13 +75,25 @@ func runExport(cmd *cobra.Command, _ []string, state *cliState) {
 	if output == "-" {
 		fmt.Fprintln(os.Stdout, string(data))
 	} else {
-		err = os.WriteFile(output, data, 0o600)
-		if err != nil {
+		if err = writeExport(output, data, noRedact); err != nil {
 			fmt.Fprintf(os.Stderr, "Error writing file: %v\n", err)
 			os.Exit(1)
 		}
 		fmt.Fprintf(os.Stderr, "Config exported to: %s\n", output)
 	}
+}
+
+// writeExport writes the exported config to output. One that keeps its secrets
+// goes to a new file only the operator and the system's administrators can
+// open; a redacted one may replace an earlier export.
+func writeExport(output string, data []byte, secrets bool) error {
+	if !secrets {
+		return os.WriteFile(output, data, 0o600)
+	}
+	return writeArchive(output, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
 }
 
 func redactSecrets(cfg *config.Config) *config.Config {

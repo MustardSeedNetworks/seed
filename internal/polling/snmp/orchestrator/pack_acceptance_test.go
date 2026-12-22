@@ -270,28 +270,20 @@ type packSTPChange struct {
 	Device string `json:"device"`
 }
 
-// ifaceDownRule is the observation pipeline's rule for an interface that was
-// up and no longer is (internal/alerts/pipeline evaluateIfTable).
-const ifaceDownRule = "iface.down"
-
-// alertFindings compares what seed's alert pipeline raised with the link fault
-// NIAC injected: the interface going down must raise exactly one alert, and
-// nothing else in the pack changed, so any other alert is invented. The
-// topology change NIAC signals in the same phase is an SNMP anomaly, whose
-// alert the anomaly bridge raises (openAlertFindings).
-func alertFindings(fault packFault, raised []*alerts.Alert) []string {
-	var findings []string
-	down := 0
-	for _, alert := range raised {
-		if alert.Rule == ifaceDownRule && alert.Source == fault.Device &&
-			strings.Contains(alert.Title, " "+fault.Interface+" ") {
-			down++
-			continue
-		}
-		findings = append(findings, fmt.Sprintf("alerts: %s on %s (%q), which the faults do not explain",
-			alert.Rule, alert.Source, alert.Title))
+// linkDownDetections is what the faults' links going down must raise: the
+// SNMP anomaly snmp-interface-down on the faulted interface, which the
+// baseline poll read up, and on the PSE port whose power NIAC cut, since
+// poe_loss takes the carrier with it, as a real powered device does.
+func linkDownDetections(fault packFault, loss packPoELoss) []expectedDetection {
+	want := []expectedDetection{{
+		Def: snmpanomaly.DefInterfaceDown, Subject: fault.Device + "/" + fault.Interface, Fault: "took down",
+	}}
+	if loss.Device != "" {
+		want = append(want, expectedDetection{
+			Def: snmpanomaly.DefInterfaceDown, Subject: loss.Device + "/" + loss.Interface, Fault: "cut the power on",
+		})
 	}
-	return append(findings, countFinding(down, ifaceDownRule, fault.Device+" "+fault.Interface, "took down")...)
+	return want
 }
 
 // countFinding reports a rule raised other than once for one injected fault.
@@ -643,8 +635,9 @@ type packFinding struct {
 
 // detection is the anomaly seed raises for the finding: for a counter fault
 // once two polls rate the port's counters, for half_duplex from the port's
-// dot3StatsDuplexStatus. False for a busy port under the utilization
-// threshold, or a fault the pack's polls cannot see (PoE loss, a service
+// dot3StatsDuplexStatus, for link_down and poe_loss, which takes the carrier
+// with it, from the port's operational status. False for a busy port under the
+// utilization threshold, or a fault the pack's polls cannot see (a service
 // fault).
 func (f packFinding) detection() (expectedDetection, bool) {
 	var def string
@@ -657,6 +650,8 @@ func (f packFinding) detection() (expectedDetection, bool) {
 		def = snmpanomaly.DefPacketDiscards
 	case f.Type == "half_duplex":
 		def = snmpanomaly.DefHalfDuplex
+	case f.Type == "link_down", f.Type == "poe_loss":
+		def = snmpanomaly.DefInterfaceDown
 	case f.Type == "high_utilization" && float64(f.Value) >= snmpanomaly.UtilizationPercent:
 		def = snmpanomaly.DefHighUtilization
 	default:
@@ -666,12 +661,13 @@ func (f packFinding) detection() (expectedDetection, bool) {
 }
 
 // firstPollDetections is what the pack's own findings make the baseline poll
-// detect: a half-duplex port is the port's configuration, read from its first
+// detect: a port's duplex and its operational status are read from its first
 // poll, while every counter finding needs two polls to rate.
 func firstPollDetections(authored []packFinding) []expectedDetection {
 	var want []expectedDetection
 	for _, f := range authored {
-		if d, ok := f.detection(); ok && f.Type == "half_duplex" {
+		d, ok := f.detection()
+		if ok && (d.Def == snmpanomaly.DefHalfDuplex || d.Def == snmpanomaly.DefInterfaceDown) {
 			want = append(want, d)
 		}
 	}
@@ -704,32 +700,24 @@ type packPoELoss struct {
 	Seconds   int    `json:"seconds"`
 }
 
-// poeAlertFindings takes the alerts the power cut explains out of raised and
-// returns the rest: one poe.power_lost for the port and one iface.down for it,
-// since NIAC's poe_loss takes the carrier with it, as a real powered device
-// does. port is the PSE port number, which NIAC gives the port's ifIndex.
+// poeAlertFindings takes the poe.power_lost alert the power cut explains out
+// of raised and returns the rest. port is the PSE port number, which NIAC
+// gives the port's ifIndex. The port's carrier going down with it is the SNMP
+// anomaly snmp-interface-down (linkDownDetections).
 func poeAlertFindings(loss packPoELoss, port int, raised []*alerts.Alert) ([]*alerts.Alert, []string) {
 	if loss.Device == "" {
 		return raised, nil
 	}
 	rest := make([]*alerts.Alert, 0, len(raised))
-	lost, down := 0, 0
+	lost := 0
 	for _, alert := range raised {
-		switch {
-		case alert.Source != loss.Device:
-			rest = append(rest, alert)
-		case alert.Rule == alerts.RulePoEPowerLost && poePort(alert) == port:
+		if alert.Source == loss.Device && alert.Rule == alerts.RulePoEPowerLost && poePort(alert) == port {
 			lost++
-		case alert.Rule == ifaceDownRule && strings.Contains(alert.Title, " "+loss.Interface+" "):
-			down++
-		default:
-			rest = append(rest, alert)
+			continue
 		}
+		rest = append(rest, alert)
 	}
-	subject := loss.Device + " " + loss.Interface
-	findings := countFinding(lost, alerts.RulePoEPowerLost, subject, "cut the power on")
-	findings = append(findings, countFinding(down, ifaceDownRule, subject, "cut the power on")...)
-	return rest, findings
+	return rest, countFinding(lost, alerts.RulePoEPowerLost, loss.Device+" "+loss.Interface, "cut the power on")
 }
 
 // poePort is the PSE port a poe.power_lost alert names; 0, which no port is,

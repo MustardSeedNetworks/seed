@@ -352,6 +352,40 @@ func TestRefusesBeyondMaxTransfers(t *testing.T) {
 	require.NoError(t, f.rec.nth(t, 1).Err)
 }
 
+// TestFloodHoldsNothingOpen: past the cap each request is refused at once, so
+// a flood leaves no goroutine or socket behind and the transfer that was
+// running finishes.
+func TestFloodHoldsNothingOpen(t *testing.T) {
+	const requests = 100
+	f := startWith(t, setup{idle: time.Minute, limits: tftp.Limits{MaxTransfers: 1}})
+	image := bytes.Repeat([]byte("x"), 10<<10)
+	require.NoError(t, os.WriteFile(filepath.Join(f.dir, "image.bin"), image, 0o600))
+	held, err := f.client.Receive("image.bin", "octet")
+	require.NoError(t, err)
+	before := runtime.NumGoroutine()
+
+	st := f.mgr.Status()
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.ParseIP(st.Address)})
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	server := &net.UDPAddr{IP: net.ParseIP(st.Address), Port: st.Port}
+	for i := range requests {
+		_, err = conn.WriteToUDP([]byte("\x00\x01image.bin\x00octet\x00"), server)
+		require.NoError(t, err)
+		// Waiting for each refusal keeps the kernel from dropping requests.
+		require.ErrorIs(t, f.rec.nth(t, i).Err, tftp.ErrBusy)
+	}
+
+	require.Equal(t, int64(1), f.mgr.Status().ActiveTransfers)
+	require.Eventually(t, func() bool { return runtime.NumGoroutine() <= before+1 },
+		5*time.Second, 10*time.Millisecond, "the refused requests are still held")
+
+	var buf bytes.Buffer
+	_, err = held.WriteTo(&buf)
+	require.NoError(t, err)
+	require.Equal(t, image, buf.Bytes())
+}
+
 func TestStopsWhenIdle(t *testing.T) {
 	f := start(t, false, 200*time.Millisecond)
 

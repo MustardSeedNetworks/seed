@@ -83,8 +83,8 @@ const CountersWindow = 15 * time.Minute
 
 const keyPrefix = "api.narrative."
 
-// RFC 2863 ifOperStatus values. 1 (up) never reaches here: the pipeline only
-// raises RuleInterfaceDown on a transition away from it.
+// RFC 2863 ifOperStatus values. 1 (up) never reaches here: the SNMP anomaly
+// is raised only for a port that is not up.
 const (
 	ifOperDown           = 2
 	ifOperTesting        = 3
@@ -125,17 +125,17 @@ func Explain(c Cluster) (Narrative, bool) {
 // cites for cause, so the caller reads only what a narrative will use: the
 // ifIndex of an interface-down cause that heads its cluster.
 func CountersFor(cause *alerts.Alert) (uint32, bool) {
-	var ev alerts.InterfaceDownEvidence
-	if cause.Rule != alerts.RuleInterfaceDown || cause.RootCauseID != nil || !decode(cause, &ev) {
+	if cause.RootCauseID != nil {
 		return 0, false
 	}
-	return ev.IfIndex, true
+	ev, ok := alerts.ParseInterfaceDownEvidence(cause)
+	return ev.IfIndex, ok
 }
 
 func interfaceDown(c Cluster) (Narrative, bool) {
 	cause := c.Cause
-	var ev alerts.InterfaceDownEvidence
-	if !decode(cause, &ev) {
+	ev, ok := alerts.ParseInterfaceDownEvidence(cause)
+	if !ok {
 		return Narrative{}, false
 	}
 	where := map[string]any{"interface": ev.IfName, "device": c.Device}

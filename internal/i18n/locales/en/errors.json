@@ -36,8 +36,6 @@
     "registrationFailedHint": "Add the passkey again, using the device you were prompted on, or remove a stale entry and retry.",
     "assertionFailedHint": "Try the passkey again, or sign in with your password.",
     "invalidCodeHint": "Enter the current 6-digit code from your authenticator app; check that this device's clock is correct.",
-    "wrongPassword": "The password is not correct.",
-    "wrongPasswordHint": "Enter your account password again.",
     "enableFailed": "Two-factor sign-in could not be turned on.",
     "disableFailed": "Two-factor sign-in could not be turned off.",
     "storeUnavailable": "Two-factor sign-in is unavailable: its store did not open with the service.",
@@ -45,7 +43,14 @@
     "tooManyAttempts": "Too many wrong codes for this account in the last minute.",
     "tooManyAttemptsHint": "Wait a minute, then enter the current code from your authenticator app.",
     "notEnrolledHint": "Set up two-factor sign-in first under Settings > Account.",
-    "signInAgainHint": "Start again from the sign-in page with your username and password."
+    "signInAgainHint": "Start again from the sign-in page with your username and password.",
+    "passkeyNotFound": "That passkey is not registered on this account.",
+    "passkeyNotFoundHint": "Reload the page: it may already have been removed.",
+    "passkeyName": "That passkey name cannot be used.",
+    "passkeyNameHint": "Use a name of up to 64 characters, with no spaces at the start or end.",
+    "passkeyChangeFailed": "The passkey could not be changed.",
+    "alreadyEnrolled": "Two-factor sign-in with an authenticator app is already on for this account",
+    "alreadyEnrolledHint": "Remove it first to set up a new authenticator app."
   },
   "network": {
     "connectionFailed": "Connection failed",
@@ -312,6 +317,15 @@
     "limitedGeneric": "This works here, but not completely. Some fields may be empty or approximate.",
     "capabilityUnsupported": "This operating system does not support that feature.",
     "capabilityUnsupportedHint": "Run `seed platform` to see what this host supports, and run Seed on an operating system that provides this feature."
+  },
+  "deviceAuthorization": {
+    "storeUnavailable": "Device authorization is unavailable: the database is not open",
+    "readFailed": "Failed to read the device classes",
+    "writeFailed": "Failed to save the device class",
+    "invalidClass": "Class must be one of authorized, neighbor, flagged, unauthorized or unknown",
+    "invalidClassHint": "Send one of `authorized`, `neighbor`, `flagged` or `unauthorized`, or `unknown` to remove the class.",
+    "invalidMac": "That is not a MAC address.",
+    "invalidMacHint": "Use the 48-bit hardware address the device list shows, such as 00:1B:21:AA:BB:01."
   },
   "vulnerability": {
     "invalidApiKey": "Invalid API key",

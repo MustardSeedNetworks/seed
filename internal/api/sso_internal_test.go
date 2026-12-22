@@ -390,7 +390,7 @@ func TestSSOAccountHasNoPassword(t *testing.T) {
 		return w.Code
 	}
 	const password = `{"password":"Correct-Horse-Battery-9"}`
-	require.Equal(t, http.StatusConflict, patch(name, password), "the account cannot give itself a password")
+	require.Equal(t, http.StatusBadRequest, patch(name, password), "the account cannot give itself a password")
 	require.Equal(t, http.StatusConflict, patch("admin", password), "nor can an admin")
 	require.Equal(t, http.StatusConflict, patch("admin", `{"role":"admin"}`), "its groups set its role")
 	require.Equal(t, http.StatusOK, patch("admin", `{"isActive":false}`), "an admin can still disable it")

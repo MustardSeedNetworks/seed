@@ -40,10 +40,7 @@ func TestSetupOverExistingAdminClearsFactors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.SetTOTPSecret(ctx, "admin", "JBSWY3DPEHPK3PXP"); err != nil {
-		t.Fatal(err)
-	}
-	if err = db.EnableTOTP(ctx, "admin"); err != nil {
+	if err = db.EnrolTOTP(ctx, "admin", "JBSWY3DPEHPK3PXP"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = db.AddWebAuthnCredential(ctx, admin.ID,

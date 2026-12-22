@@ -13,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/capture"
 	"github.com/MustardSeedNetworks/seed/internal/capture/pcap"
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	dhcpanomaly "github.com/MustardSeedNetworks/seed/internal/dhcp/anomaly"
@@ -52,7 +54,8 @@ const discoverEvery = 3 * time.Second
 // problem detector as seed runs them after every sweep: one duplicate-IP
 // anomaly while the fault is active, and one alert for it through the anomaly
 // alert bridge naming the owner and the claimer, both resolved once it
-// clears, and nothing else. scripts/snmp-acceptance-niac.sh starts
+// clears, and nothing else. It then classes the two hosts and expects the
+// unauthorized-device and flagged-device anomalies the same way. scripts/snmp-acceptance-niac.sh starts
 // the scenario and runs this as root with SEED_NIAC_DUPLICATE_TARGETS,
 // SEED_NIAC_DUPLICATE_AT and SEED_NIAC_DUPLICATE_CLEAR_AT set.
 func TestNIACDuplicateIP(t *testing.T) {
@@ -96,6 +99,7 @@ func TestNIACDuplicateIP(t *testing.T) {
 	awaitPast(t, due[1], due[1].Add(faultGrace), "duplicate again")
 	leg.sweep("duplicate cleared")
 	findings = append(findings, checkConflicts(t, db, "duplicate cleared", nil, []expectedCondition{cleared})...)
+	findings = append(findings, leg.authorizationFindings(db, coord, cleared)...)
 
 	for _, finding := range findings {
 		t.Errorf("duplicate IP: %s", finding)
@@ -315,6 +319,52 @@ func (l *duplicateLeg) sweep(phase string) {
 	for _, conflict := range result.IPConflicts {
 		t.Logf("%s: %s is answered by %v", phase, conflict.IPAddress, conflict.MACs)
 	}
+}
+
+// authorizationFindings classes two devices the sweep found, the owner
+// unauthorized and the claimer flagged, and expects one anomaly and one alert
+// for each after the next sweep. Classing both authorized must resolve them.
+// earlier is the alert the duplicate address left behind.
+func (l *duplicateLeg) authorizationFindings(
+	db *database.DB, coord *anomaly.Coordinator, earlier expectedCondition,
+) []string {
+	t := l.t
+	t.Helper()
+	auths, err := discoveryanomaly.NewAuthorizations(coord, db.DeviceAuthorizations(), l.sweeper.GetDevice, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, claimer := strings.ToUpper(l.targets.OwnerMAC), strings.ToUpper(l.targets.ClaimerMAC)
+	class := func(mac string, class discovery.AuthorizationClass) {
+		t.Helper()
+		if _, _, setErr := auths.Set(t.Context(), mac, class, "harness", time.Now()); setErr != nil {
+			t.Fatalf("class %s %s: %v", mac, class, setErr)
+		}
+	}
+	class(owner, discovery.AuthorizationUnauthorized)
+	class(claimer, discovery.AuthorizationFlagged)
+	l.sweep("classed devices")
+	if err = auths.Sweep(t.Context(), l.sweeper.GetDevices(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	conditions := []expectedCondition{
+		{Rule: discoveryanomaly.DefUnauthorizedDevice, Source: owner},
+		{Rule: discoveryanomaly.DefFlaggedDevice, Source: claimer},
+	}
+	var open []expectedAnomaly
+	for _, c := range conditions {
+		open = append(open, expectedAnomaly{
+			DefKey: c.Rule, Subject: anomaly.SubjectRef{Kind: anomaly.SubjectDevice, ID: c.Source},
+		})
+	}
+	findings := checkConflicts(t, db, "classed devices", open, append(conditions, earlier))
+
+	class(owner, discovery.AuthorizationAuthorized)
+	class(claimer, discovery.AuthorizationAuthorized)
+	for i := range conditions {
+		conditions[i].Resolved = true
+	}
+	return append(findings, checkConflicts(t, db, "authorized devices", nil, append(conditions, earlier))...)
 }
 
 // maskLeg sweeps the bad-mask scenario's network.

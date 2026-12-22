@@ -10,12 +10,12 @@
  * question.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type React from 'react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLifecycleFeed } from '../../hooks/useLifecycleFeed';
 import { LogComponents, logger } from '../../lib/logger';
-import { button, cn } from '../../styles/theme';
 import { EoxFeedFields } from '../settings/sections/EoxFeedFields';
 import { ApiActionError } from '../ui/ApiActionError';
 
@@ -58,25 +58,19 @@ export function SetupEoxStep({ onDone }: SetupEoxStepProps): React.JSX.Element {
       <ApiActionError error={failure} data-testid="setup-eox-action-error" />
 
       <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
+        <Button
+          variant="primary"
           data-testid="setup-eox-save"
           disabled={stored === null || status === 'saving'}
           onClick={(): void => {
             void handleSave();
           }}
-          className={cn(button.base, button.variant.primary, button.size.md)}
         >
           {status === 'saving' ? t('eox.buttons.saving') : t('eox.buttons.save')}
-        </button>
-        <button
-          type="button"
-          data-testid="setup-eox-skip"
-          onClick={onDone}
-          className={cn(button.base, button.variant.secondary, button.size.md)}
-        >
+        </Button>
+        <Button data-testid="setup-eox-skip" onClick={onDone}>
           {t('eox.buttons.skip')}
-        </button>
+        </Button>
       </div>
 
       <p className="caption text-text-muted">{t('eox.later')}</p>

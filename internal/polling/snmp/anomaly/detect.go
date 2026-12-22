@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/alerts"
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/hostresources"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/iftable"
@@ -35,6 +36,7 @@ const (
 	// than a restart: one hour of ticks.
 	uptimeWrapMargin = 360_000
 	maxTimeTicks     = 1<<32 - 1
+	ifAdminUp        = 1
 	ifOperUp         = 1
 )
 
@@ -52,13 +54,17 @@ const (
 // per-target state (the device's name, its last uptime and topology-change
 // count) so the rules that need a previous poll can compare, and it is safe for
 // concurrent use: the poller runs targets in parallel. The first observation of
-// a target after a restart only sets that state.
+// a target after a restart only sets that state, except for the ports seen up,
+// which [Producer] primes from the stored polls.
 type Detector struct {
 	mu         sync.Mutex
 	names      map[string]string
 	uptime     map[string]uint32
 	topChanges map[string]uint32
 	portStates map[string]map[int]int
+	// seenUp holds the interface subjects ever read operationally up. It is
+	// sticky: a port that went down stays expected up until it comes back.
+	seenUp map[string]struct{}
 }
 
 // NewDetector returns a Detector with no remembered state.
@@ -68,7 +74,32 @@ func NewDetector() *Detector {
 		uptime:     make(map[string]uint32),
 		topChanges: make(map[string]uint32),
 		portStates: make(map[string]map[int]int),
+		seenUp:     make(map[string]struct{}),
 	}
+}
+
+// MarkSeenUp records that the interface subject has been read up, so a later
+// poll that reads it down raises [DefInterfaceDown] whatever its label.
+func (d *Detector) MarkSeenUp(subjectID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.seenUp[subjectID] = struct{}{}
+}
+
+// expectedUp records the ports of obs that are up and reports which subjects
+// the down rule judges: those seen up, by this poll or an earlier one.
+func (d *Detector) expectedUp(obs iftable.Observation) map[string]bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	seen := make(map[string]bool, len(obs.Rows))
+	for _, row := range obs.Rows {
+		id := InterfaceSubject(obs.TargetID, row).ID
+		if row.IfOper == ifOperUp {
+			d.seenUp[id] = struct{}{}
+		}
+		_, seen[id] = d.seenUp[id]
+	}
+	return seen
 }
 
 func (d *Detector) device(targetID string) string {
@@ -121,22 +152,26 @@ func ticks(t uint32) string {
 
 // IfTable raises the interface rules from the rates the poller computed for
 // this observation (the same [ifrate.Rater] output it stores), and the
-// half-duplex rule from the rows themselves: duplex is a state, not a rate.
-// Only ports that are operationally up are judged: a down port has no
-// traffic to lose.
+// half-duplex and down rules from the rows themselves: duplex and link are
+// states, not rates. The rate rules judge only ports that are operationally
+// up: a down port has no traffic to lose.
 func (d *Detector) IfTable(obs iftable.Observation, rates []ifrate.Rate) []anomaly.Detection {
+	seenUp := d.expectedUp(obs)
 	rows := make(map[uint32]iftable.Row, len(obs.Rows))
 	for _, row := range obs.Rows {
 		rows[row.IfIndex] = row
 	}
 	var out []anomaly.Detection
 	for _, row := range obs.Rows {
-		if row.IfOper == ifOperUp && row.Duplex == iftable.DuplexHalf {
-			port := portName(row)
-			out = append(out, d.detection(DefHalfDuplex,
-				anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: obs.TargetID + "/" + port},
+		port, subject := portName(row), InterfaceSubject(obs.TargetID, row)
+		switch {
+		case row.IfOper == ifOperUp && row.Duplex == iftable.DuplexHalf:
+			out = append(out, d.detection(DefHalfDuplex, subject,
 				obs.TargetID, port+": the port runs half duplex.", "",
 				map[string]string{"duplex": row.Duplex.String()}))
+		case row.IfAdmin == ifAdminUp && row.IfOper != ifOperUp &&
+			(seenUp[subject.ID] || strings.TrimSpace(row.IfAlias) != ""):
+			out = append(out, d.interfaceDown(obs.TargetID, port, subject, row))
 		}
 	}
 	for _, rate := range rates {
@@ -144,11 +179,50 @@ func (d *Detector) IfTable(obs iftable.Observation, rates []ifrate.Rate) []anoma
 		if !ok || row.IfOper != ifOperUp {
 			continue
 		}
-		port := portName(row)
-		subject := anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: obs.TargetID + "/" + port}
-		out = append(out, d.interfaceRules(obs.TargetID, port, subject, rate)...)
+		out = append(out, d.interfaceRules(obs.TargetID, portName(row), InterfaceSubject(obs.TargetID, row), rate)...)
 	}
 	return out
+}
+
+func (d *Detector) interfaceDown(targetID, port string, subject anomaly.SubjectRef, row iftable.Row) anomaly.Detection {
+	finding := fmt.Sprintf("%s: administratively up, operationally %s.", port, operStatusName(row.IfOper))
+	if alias := strings.TrimSpace(row.IfAlias); alias != "" {
+		finding = fmt.Sprintf("%s (%s): administratively up, operationally %s.",
+			port, alias, operStatusName(row.IfOper))
+	}
+	return d.detection(DefInterfaceDown, subject, targetID, finding, "", map[string]string{
+		alerts.EvidenceIfIndex:      strconv.FormatUint(uint64(row.IfIndex), 10),
+		alerts.EvidenceIfName:       port,
+		alerts.EvidenceIfOperStatus: strconv.Itoa(row.IfOper),
+	})
+}
+
+// Recovered reports the interface subjects of obs whose [DefInterfaceDown]
+// no longer holds: ports read up, and ports shut down on purpose.
+func Recovered(obs iftable.Observation) []anomaly.SubjectRef {
+	var out []anomaly.SubjectRef
+	for _, row := range obs.Rows {
+		if row.IfOper == ifOperUp || row.IfAdmin != ifAdminUp {
+			out = append(out, InterfaceSubject(obs.TargetID, row))
+		}
+	}
+	return out
+}
+
+// InterfaceSubject is the subject every interface rule raises on: the target
+// and the port's name.
+func InterfaceSubject(targetID string, row iftable.Row) anomaly.SubjectRef {
+	return anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: targetID + "/" + portName(row)}
+}
+
+// operStatusName is the RFC 2863 ifOperStatus label.
+func operStatusName(status int) string {
+	const firstStatus = 1
+	names := []string{"up", "down", "testing", "unknown", "dormant", "notPresent", "lowerLayerDown"}
+	if i := status - firstStatus; i >= 0 && i < len(names) {
+		return names[i]
+	}
+	return "status " + strconv.Itoa(status)
 }
 
 func portName(row iftable.Row) string {

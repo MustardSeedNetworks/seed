@@ -115,6 +115,9 @@ func (s *Server) rescanAfterLinkUp() {
 // runs against a server with no live requests left on it.
 func (s *Server) Shutdown(ctx context.Context) error {
 	logging.GetLogger().InfoContext(ctx, "Shutting down server...")
+	if s.updates != nil {
+		s.updates.runs.onIdle(nil)
+	}
 
 	// The SSE hub goes first, ahead of the drain rather than with the rest of
 	// the teardown: an SSE handler parks on its client channel until the hub
@@ -209,12 +212,8 @@ func (s *Server) stopServices(ctx context.Context) {
 	logging.GetLogger().InfoContext(ctx, "Stopping CSRF manager...")
 	s.csrfManager().Stop()
 
-	// Stop data retention goroutine (fixes #848)
-	if s.retentionStopCh != nil {
-		logging.GetLogger().InfoContext(ctx, "Stopping data retention goroutine...")
-		close(s.retentionStopCh)
-		s.retentionStopCh = nil
-	}
+	// The maintenance loop writes to the database closed below (#848).
+	s.stopMaintenance(ctx)
 
 	// Close database connection (#755)
 	if s.persistence() != nil {
@@ -259,35 +258,82 @@ func (s *Server) drainJobSubstrate(ctx context.Context) {
 // free space.
 const growthLimitInterval = time.Minute
 
-func (s *Server) limitDatabaseGrowth() {
-	if s.persistence() == nil {
+// startMaintenance runs the maintenance loop until stopMaintenance. The loop
+// gets its own context: one that re-read a Server field to learn of a stop
+// missed it when it was busy at that moment, and never ended.
+func (s *Server) startMaintenance(retentionDays int) {
+	ctx, stop := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	s.stopMaintenanceLoop, s.maintenanceStopped = stop, stopped
+	go func() {
+		defer close(stopped)
+		s.runMaintenance(ctx, retentionDays)
+	}()
+}
+
+// stopMaintenance ends the maintenance loop and waits for it to return, so
+// nothing it does can reach a closed database. The wait has its own bound: a
+// drain that used up ctx must not turn it into no wait at all.
+func (s *Server) stopMaintenance(ctx context.Context) {
+	if s.stopMaintenanceLoop == nil {
 		return
 	}
-	if err := app.LimitDatabaseGrowth(context.Background(), s.persistence()); err != nil {
-		logging.GetLogger().Warn("Database size cap not updated", "error", err)
+	logging.GetLogger().InfoContext(ctx, "Stopping maintenance loop...")
+	s.stopMaintenanceLoop()
+	select {
+	case <-s.maintenanceStopped:
+	case <-time.After(jobsShutdownTimeout):
+		logging.GetLogger().WarnContext(ctx, "maintenance loop still running after its stop timeout")
 	}
 }
 
-// startMaintenance runs the periodic background maintenance loop: jobs retention
+func (s *Server) limitDatabaseGrowth(ctx context.Context) {
+	if s.persistence() == nil {
+		return
+	}
+	if err := app.LimitDatabaseGrowth(ctx, s.persistence()); err != nil && ctx.Err() == nil {
+		logging.GetLogger().WarnContext(ctx, "Database size cap not updated", "error", err)
+	}
+}
+
+// unconfirmedAnomalyWindow is how long an anomaly restored at start stays open
+// when nothing reports it again. Every source that still runs looks many times
+// a day.
+const unconfirmedAnomalyWindow = 24 * time.Hour
+
+// resolveUnconfirmedAnomalies closes the anomalies that ended while Seed was
+// stopped and that no source can report ended (#4373).
+func (s *Server) resolveUnconfirmedAnomalies(ctx context.Context) {
+	if s.anomalyCoord == nil {
+		return
+	}
+	n, err := s.anomalyCoord.PruneRestored(ctx, time.Now().UTC().Add(-unconfirmedAnomalyWindow))
+	if err != nil {
+		logging.GetLogger().WarnContext(ctx, "resolving unconfirmed anomalies failed", "error", err)
+	}
+	if n > 0 {
+		logging.GetLogger().InfoContext(ctx, "resolved anomalies not seen since the restart", "count", n)
+	}
+}
+
+// runMaintenance runs the periodic background maintenance loop: jobs retention
 // every tick (ADR-0005, Phase 5c) plus the data-retention policy (#755) when a
-// positive window is configured. The goroutine respects shutdown signals to
-// avoid leaks (fixes #848).
-func (s *Server) startMaintenance(retentionDays int) {
+// positive window is configured. It returns when ctx ends (#848).
+func (s *Server) runMaintenance(ctx context.Context, retentionDays int) {
 	// Run cleanup every hour
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 
 	growthTicker := time.NewTicker(growthLimitInterval)
 	defer growthTicker.Stop()
-	s.limitDatabaseGrowth()
+	s.limitDatabaseGrowth(ctx)
 
 	for {
 		select {
-		case <-s.retentionStopCh:
-			logging.GetLogger().Debug("Data retention goroutine shutting down")
+		case <-ctx.Done():
 			return
 		case <-growthTicker.C:
-			s.limitDatabaseGrowth()
+			s.limitDatabaseGrowth(ctx)
 		case <-ticker.C:
 			// Jobs retention runs every tick, independent of the data-retention
 			// policy: the in-memory runner map and the durable jobs table both
@@ -296,14 +342,15 @@ func (s *Server) startMaintenance(retentionDays int) {
 			if s.persistence() != nil {
 				jobStore = app.NewJobStore(s.persistence())
 			}
-			sweepJobs(context.Background(), s.jobsRunner(), jobStore,
+			sweepJobs(ctx, s.jobsRunner(), jobStore,
 				time.Now().UTC().Add(-jobsRetention), logging.GetLogger())
 
 			// Outbox retention (ADR-0017): prune delivered event rows so the
 			// table does not grow without bound. Pending rows are never touched.
-			s.sweepOutbox(context.Background())
+			s.sweepOutbox(ctx)
 
 			s.warnIfDataDiskLow()
+			s.resolveUnconfirmedAnomalies(ctx)
 
 			// Data-retention policy (metrics/alerts/etc.) is only applied when
 			// enabled; a zero window must never be interpreted as "delete all".
@@ -314,10 +361,10 @@ func (s *Server) startMaintenance(retentionDays int) {
 			// license upgrade takes effect on the next pass (ADR-0028 §4 reuses the
 			// probe DailyDays horizon, same as the retention engine).
 			tier := licenseTierAdapter{lm: s.licenseMgr}.GetTier()
-			result, err := app.RunDataRetention(context.Background(), s.persistence(),
+			result, err := app.RunDataRetention(ctx, s.persistence(),
 				retentionDays, retention.HorizonsFor(tier).DailyDays)
 			if err != nil {
-				logging.GetLogger().Error("Data retention cleanup failed", "error", err)
+				logging.GetLogger().ErrorContext(ctx, "Data retention cleanup failed", "error", err)
 			}
 			totalDeleted := result.MetricsDeleted + result.AlertsDeleted +
 				result.SpeedTestsDeleted + result.AuditLogsDeleted +
@@ -326,7 +373,7 @@ func (s *Server) startMaintenance(retentionDays int) {
 				result.SNMPObservationsDeleted + result.ListenerEventsDeleted +
 				result.BluetoothDevicesDeleted
 			if totalDeleted > 0 {
-				logging.GetLogger().Info("Data retention cleanup completed",
+				logging.GetLogger().InfoContext(ctx, "Data retention cleanup completed",
 					"metrics_deleted", result.MetricsDeleted,
 					"alerts_deleted", result.AlertsDeleted,
 					"devices_deleted", result.DevicesDeleted,

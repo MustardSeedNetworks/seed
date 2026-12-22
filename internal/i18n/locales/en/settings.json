@@ -155,7 +155,10 @@
       "interface": "Discovery interface",
       "subnet": "Subnet",
       "localIP": "Local IP",
-      "autoInterface": "auto"
+      "autoInterface": "auto",
+      "sweepCoverage": "Addresses probed in the last sweep",
+      "sweepCoverageSubnet": "{{subnet}}: {{swept, number}} of {{total, number}}",
+      "sweepPartial": "Some addresses were not probed, so devices may be missing. To cover them, add the rest of the subnet as smaller target networks."
     },
     "enableNetworkNamed": "Enable network {{cidr}}",
     "disableNetworkNamed": "Disable network {{cidr}}",
@@ -366,6 +369,7 @@
     "confirm": "Confirm",
     "cancel": "Cancel",
     "restoreTooltip": "Restore configuration from this backup",
+    "restoreNeedsAdmin": "Only an administrator can restore a backup: it replaces the sign-in settings too.",
     "deleteTooltip": "Permanently delete this backup",
     "description": "Backups are created automatically before config changes. Max 10 kept."
   },
@@ -627,7 +631,7 @@
     "stageRules": "A stage comes at least a minute after the alert and after the stage before it. A ladder has up to five stages.",
     "empty": "No ladders. Each alert is sent once, when it is raised.",
     "rule": "Rule",
-    "ruleHelp": "The rule the alert carries, such as iface.down. Rules seen in the alert inbox are suggested.",
+    "ruleHelp": "The rule the alert carries, such as snmp-interface-down. Rules seen in the alert inbox are suggested.",
     "stageAfter": "Stage {{stage}}: minutes after the alert",
     "stageChannels": "Stage {{stage}} channels",
     "channelWebhook": "Webhook",

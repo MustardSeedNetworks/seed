@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 )
 
 // ProfileExportFields defines which Config sections are stored per-profile.
@@ -26,8 +27,8 @@ type ProfileExportFields struct {
 	SNMP             SNMPConfig             `json:"snmp"`
 	Alerts           AlertsConfig           `json:"alerts"`
 	NetworkDiscovery NetworkDiscoveryConfig `json:"networkDiscovery"`
-	Link             LinkConfig             `json:"link,omitzero"`
-	CableTest        CableTestConfig        `json:"cableTest,omitzero"`
+	Link             LinkConfig             `json:"link"`
+	CableTest        CableTestConfig        `json:"cableTest"`
 }
 
 // profileExportLocked snapshots the per-profile (mutable-settings) subset.
@@ -59,6 +60,28 @@ func (c *Config) ToProfileJSON() (string, error) {
 	data, err := json.Marshal(c.profileExportLocked())
 	if err != nil {
 		return "", fmt.Errorf("marshal profile settings: %w", err)
+	}
+	return string(data), nil
+}
+
+// MergeProfileJSON puts the settings ToProfileJSON exported over a stored
+// profile config. A profile also holds what the daemon's config does not, such
+// as its interfaces and the settings of the web UI, and keeps it.
+func MergeProfileJSON(stored, exported string) (string, error) {
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(exported), &settings); err != nil {
+		return "", fmt.Errorf("read exported settings: %w", err)
+	}
+	merged := map[string]json.RawMessage{}
+	var kept map[string]json.RawMessage
+	// A stored config that cannot be read has nothing to keep.
+	if json.Unmarshal([]byte(stored), &kept) == nil {
+		maps.Copy(merged, kept)
+	}
+	maps.Copy(merged, settings)
+	data, err := json.Marshal(merged)
+	if err != nil {
+		return "", fmt.Errorf("marshal profile config: %w", err)
 	}
 	return string(data), nil
 }
@@ -95,14 +118,28 @@ func (c *Config) SettingsETagLocked() string {
 	return `"` + hex.EncodeToString(sum[:]) + `"`
 }
 
-// ApplyProfileJSON applies profile settings from JSON to this config.
-// Only profile-specific fields are updated; global settings are preserved.
+// ApplyProfileJSON applies the settings a profile holds to this config. A
+// section the profile lacks keeps its running value: a profile made in the web
+// UI holds only its notes until settings are saved with it active.
 func (c *Config) ApplyProfileJSON(jsonStr string) error {
 	if jsonStr == "" {
 		return nil
 	}
 
-	var imported ProfileExportFields
+	var imported struct {
+		Thresholds       *ThresholdsConfig       `json:"thresholds"`
+		HealthChecks     *HealthChecksConfig     `json:"healthChecks"`
+		Speedtest        *SpeedtestConfig        `json:"speedtest"`
+		Iperf            *IperfConfig            `json:"iperf"`
+		FABOptions       *FABOptionsConfig       `json:"fabOptions"`
+		DisplayOptions   *DisplayOptionsConfig   `json:"displayOptions"`
+		DNS              *DNSConfig              `json:"dns"`
+		SNMP             *SNMPConfig             `json:"snmp"`
+		Alerts           *AlertsConfig           `json:"alerts"`
+		NetworkDiscovery *NetworkDiscoveryConfig `json:"networkDiscovery"`
+		Link             *LinkConfig             `json:"link"`
+		CableTest        *CableTestConfig        `json:"cableTest"`
+	}
 	if err := json.Unmarshal([]byte(jsonStr), &imported); err != nil {
 		return fmt.Errorf("unmarshal profile settings: %w", err)
 	}
@@ -110,18 +147,24 @@ func (c *Config) ApplyProfileJSON(jsonStr string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.Thresholds = imported.Thresholds
-	c.HealthChecks = imported.HealthChecks
-	c.Speedtest = imported.Speedtest
-	c.Iperf = imported.Iperf
-	c.FABOptions = imported.FABOptions
-	c.DisplayOptions = imported.DisplayOptions
-	c.DNS = imported.DNS
-	c.SNMP = imported.SNMP
-	c.Alerts = imported.Alerts
-	c.NetworkDiscovery = imported.NetworkDiscovery
-	c.Link = imported.Link
-	c.CableTest = imported.CableTest
+	assignHeld(&c.Thresholds, imported.Thresholds)
+	assignHeld(&c.HealthChecks, imported.HealthChecks)
+	assignHeld(&c.Speedtest, imported.Speedtest)
+	assignHeld(&c.Iperf, imported.Iperf)
+	assignHeld(&c.FABOptions, imported.FABOptions)
+	assignHeld(&c.DisplayOptions, imported.DisplayOptions)
+	assignHeld(&c.DNS, imported.DNS)
+	assignHeld(&c.SNMP, imported.SNMP)
+	assignHeld(&c.Alerts, imported.Alerts)
+	assignHeld(&c.NetworkDiscovery, imported.NetworkDiscovery)
+	assignHeld(&c.Link, imported.Link)
+	assignHeld(&c.CableTest, imported.CableTest)
 
 	return nil
+}
+
+func assignHeld[T any](dst, held *T) {
+	if held != nil {
+		*dst = *held
+	}
 }

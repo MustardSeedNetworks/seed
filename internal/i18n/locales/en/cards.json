@@ -55,6 +55,23 @@
     "ula": "ULA"
   },
   "discovery": {
+    "authorization": {
+      "label": "Authorization",
+      "class": {
+        "unknown": "Unknown",
+        "authorized": "Authorized",
+        "neighbor": "Neighbor",
+        "flagged": "Flagged",
+        "unauthorized": "Unauthorized"
+      },
+      "meaning": {
+        "unknown": "Nobody has classed this device. It raises nothing.",
+        "authorized": "This device belongs here. It raises nothing.",
+        "neighbor": "This device belongs to an adjacent network you know about. It raises nothing.",
+        "flagged": "Seed reports this device as a warning while it is on the network.",
+        "unauthorized": "This device must not be here. Seed reports it as an error while it is on the network."
+      }
+    },
     "title": "Network Discovery",
     "scanning": "Scanning...",
     "devices": "devices",
@@ -536,12 +553,11 @@
     "addPasskey": "Add passkey",
     "passkeyUnsupported": "This browser does not support passkeys.",
     "disableTotp": "Turn off TOTP",
-    "disablePrompt": "Enter your password and a current code to turn off TOTP.",
-    "password": "Password",
+    "disablePrompt": "Enter a current code to turn off TOTP. You will also be asked for your password.",
     "currentCode": "Current code",
-    "wrongPassword": "Wrong password. TOTP is still on.",
     "wrongCode": "Wrong or expired code. Try the next one.",
-    "tooManyAttempts": "Too many attempts. Wait a minute, then try again."
+    "tooManyAttempts": "Too many attempts. Wait a minute, then try again.",
+    "passkeyDefaultName": "Passkey"
   },
   "pathDiscovery": {
     "destination": "Destination",
@@ -653,7 +669,9 @@
       "executive": "Executive summary",
       "vulnerability": "Vulnerability report",
       "inventory": "Device inventory",
-      "performance": "Performance report"
+      "performance": "Performance report",
+      "summary": "Network summary",
+      "capacity": "Capacity forecast"
     },
     "frequencies": {
       "daily": "Daily",

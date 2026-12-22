@@ -240,7 +240,8 @@ func (s *Service) Decide(cidr string, decision config.LearnedDecision) error {
 	return ErrSubnetNotFound
 }
 
-// UpdateSubnet renames/toggles the subnet matching in.CIDR. Returns ErrInvalidCIDR
+// UpdateSubnet renames/toggles the subnet matching in.CIDR. An empty name keeps
+// the stored one: a toggle sends none. Returns ErrInvalidCIDR
 // for a malformed CIDR or ErrSubnetNotFound if no subnet matches.
 func (s *Service) UpdateSubnet(in config.SubnetConfig) error {
 	if _, _, err := net.ParseCIDR(in.CIDR); err != nil {
@@ -250,7 +251,9 @@ func (s *Service) UpdateSubnet(in config.SubnetConfig) error {
 	found := false
 	for i := range cur.TargetNetworks {
 		if cur.TargetNetworks[i].CIDR == in.CIDR {
-			cur.TargetNetworks[i].Name = in.Name
+			if in.Name != "" {
+				cur.TargetNetworks[i].Name = in.Name
+			}
 			cur.TargetNetworks[i].Enabled = in.Enabled
 			// Switching a learned network on in Settings answers its prompt.
 			if in.Enabled && cur.TargetNetworks[i].Learned {

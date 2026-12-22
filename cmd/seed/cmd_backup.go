@@ -38,10 +38,15 @@ credential keyring, the database, and the TLS certificate and key.
 
 The archive holds the install's secrets (the keyring that decrypts stored
 SNMP credentials, the TLS private key). Keep it as private as the install
-itself; it is created readable by you alone.
+itself; only you and the system's administrators can open it.
 
 The license activation is not included: it is bound to this device and lives
 in your home directory, so re-activate it on a rebuilt host.
+
+On Windows the TLS certificate and key are not included: only the service's
+SYSTEM account can read the key. A rebuilt host makes a new pair when Seed first
+starts, so its certificate fingerprint changes. Keep your own copy of a
+certificate you supplied yourself.
 
 backup refuses to run while seed serve is running, because a database file
 copied under a writing daemon is not a valid backup.`,
@@ -121,7 +126,10 @@ Restoring that archive undoes the restore.
 Files are written owner-only (the certificate world-readable) and take the
 owner of the directory they land in, so a restore run with sudo on a system
 install leaves files the daemon can read. A file or directory there that
-belongs to another account is refused.`,
+belongs to another account is refused.
+
+On Windows the host's own TLS certificate and key stay in place, whatever the
+archive carries.`,
 		Example: `  # Restore, with the daemon stopped
   seed restore seed-backup-20261121T120000Z.tar.gz
 

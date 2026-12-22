@@ -55,6 +55,23 @@
     "ula": "ULA"
   },
   "discovery": {
+    "authorization": {
+      "label": "Autorización",
+      "class": {
+        "unknown": "Desconocido",
+        "authorized": "Autorizado",
+        "neighbor": "Vecino",
+        "flagged": "Marcado",
+        "unauthorized": "No autorizado"
+      },
+      "meaning": {
+        "unknown": "Nadie ha clasificado este dispositivo. No genera avisos.",
+        "authorized": "Este dispositivo pertenece aquí. No genera avisos.",
+        "neighbor": "Este dispositivo es de una red adyacente que usted conoce. No genera avisos.",
+        "flagged": "Seed informa de este dispositivo como advertencia mientras está en la red.",
+        "unauthorized": "Este dispositivo no debe estar aquí. Seed informa de él como error mientras está en la red."
+      }
+    },
     "title": "Descubrimiento de red",
     "scanning": "Escaneando...",
     "devices": "dispositivos",
@@ -536,12 +553,11 @@
     "addPasskey": "Añadir llave de acceso",
     "passkeyUnsupported": "Este navegador no admite claves de acceso.",
     "disableTotp": "Desactivar TOTP",
-    "disablePrompt": "Ingrese su contraseña y un código actual para desactivar TOTP.",
-    "password": "Contraseña",
+    "disablePrompt": "Introduzca un código actual para desactivar TOTP. También se le pedirá su contraseña.",
     "currentCode": "Código actual",
-    "wrongPassword": "Contraseña incorrecta. TOTP sigue activado.",
     "wrongCode": "Código incorrecto o expirado. Pruebe con el siguiente.",
-    "tooManyAttempts": "Demasiados intentos. Espere un minuto y vuelva a intentarlo."
+    "tooManyAttempts": "Demasiados intentos. Espere un minuto y vuelva a intentarlo.",
+    "passkeyDefaultName": "Llave de acceso"
   },
   "pathDiscovery": {
     "destination": "Destino",
@@ -653,7 +669,9 @@
       "executive": "Resumen ejecutivo",
       "vulnerability": "Informe de vulnerabilidades",
       "inventory": "Inventario de dispositivos",
-      "performance": "Informe de rendimiento"
+      "performance": "Informe de rendimiento",
+      "summary": "Resumen de la red",
+      "capacity": "Previsión de capacidad"
     },
     "frequencies": {
       "daily": "Diario",
