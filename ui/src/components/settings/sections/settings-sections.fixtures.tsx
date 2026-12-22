@@ -279,7 +279,12 @@ export const MIXED_SECTIONS: MixedSectionFixture[] = [
  * asserted at all, so the stub answers each status route with a running one.
  */
 export const RAW_GET_BODIES: Record<string, unknown> = {
-  '/api/v1/security/discovery/service/status': { running: true, scanning: false, deviceCount: 1 },
+  '/api/v1/security/discovery/service/status': {
+    running: true,
+    scanning: false,
+    deviceCount: 1,
+    sweepCoverage: [],
+  },
   '/api/v1/config/backups': {
     backups: [{ name: 'b1', createdAt: '2026-09-07T00:00:00Z', size: 1 }],
   },
