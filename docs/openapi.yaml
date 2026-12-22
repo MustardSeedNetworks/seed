@@ -5955,6 +5955,14 @@ components:
             required:
                 - flap_count_24h
             type: object
+        ListenProgress:
+            additionalProperties: false
+            properties:
+                joined:
+                    type: boolean
+            required:
+                - joined
+            type: object
         ListenSource:
             additionalProperties: false
             properties:

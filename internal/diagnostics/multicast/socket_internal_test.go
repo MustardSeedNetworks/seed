@@ -66,6 +66,29 @@ func freeUDPPort(t *testing.T) int {
 	return addr.Port
 }
 
+// sendOnce multicasts one datagram to group out of ifi.
+func sendOnce(t *testing.T, ifi *net.Interface, group string, port int) {
+	t.Helper()
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{})
+	if err != nil {
+		t.Errorf("sender ListenUDP: %v", err)
+		return
+	}
+	defer func() { _ = c.Close() }()
+	p := ipv4.NewPacketConn(c)
+	if err = p.SetMulticastInterface(ifi); err != nil {
+		t.Errorf("SetMulticastInterface: %v", err)
+		return
+	}
+	if err = p.SetMulticastLoopback(true); err != nil {
+		t.Errorf("SetMulticastLoopback: %v", err)
+		return
+	}
+	if _, err = c.WriteToUDP([]byte("joined"), &net.UDPAddr{IP: net.ParseIP(group), Port: port}); err != nil {
+		t.Errorf("WriteToUDP: %v", err)
+	}
+}
+
 // sendUntil multicasts payloads to group out of ifi until done closes, so the
 // assertion never depends on guessing when the listener joined.
 func sendUntil(t *testing.T, ifi *net.Interface, group string, port int, done <-chan struct{}) {
@@ -124,7 +147,11 @@ func TestListenHearsTheGroupAndOnlyTheGroup(t *testing.T) {
 		}()
 	}
 
-	res, err := Listen(t.Context(), ListenRequest{Group: group, Port: port, Interface: ifi.Name, DurationSeconds: 1})
+	res, err := Listen(
+		t.Context(),
+		ListenRequest{Group: group, Port: port, Interface: ifi.Name, DurationSeconds: 1},
+		func() {},
+	)
 	close(done)
 	<-senders
 	<-senders
@@ -160,6 +187,28 @@ func TestListenHearsTheGroupAndOnlyTheGroup(t *testing.T) {
 	}
 }
 
+// A single datagram sent once the join is reported must be counted: that is
+// what lets a caller send on the signal instead of repeating across a guess.
+func TestJoinedMeansTheGroupIsHeard(t *testing.T) {
+	t.Parallel()
+
+	ifi := multicastInterface(t)
+	port := freeUDPPort(t)
+	const group = "239.255.42.102"
+
+	res, err := Listen(
+		t.Context(),
+		ListenRequest{Group: group, Port: port, Interface: ifi.Name, DurationSeconds: 1},
+		func() { sendOnce(t, ifi, group, port) },
+	)
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	if res.Packets != 1 {
+		t.Fatalf("heard %d packets, want the one sent on the join", res.Packets)
+	}
+}
+
 func isLocal(t *testing.T, s string) bool {
 	t.Helper()
 	want, err := netip.ParseAddr(s)
@@ -186,6 +235,7 @@ func TestListenRefusesBeforeOpeningASocket(t *testing.T) {
 	if _, err := Listen(
 		t.Context(),
 		ListenRequest{Group: "239.1.1.1", Port: 5004, Interface: "does-not-exist0"},
+		func() { t.Error("a refused listen reported a join") },
 	); err == nil {
 		t.Fatal("Listen on a missing interface succeeded")
 	}
@@ -204,6 +254,7 @@ func TestCancelEndsABlockedListenPromptly(t *testing.T) {
 	res, err := Listen(
 		ctx,
 		ListenRequest{Group: "239.255.42.101", Port: freeUDPPort(t), Interface: ifi.Name, DurationSeconds: 30},
+		func() {},
 	)
 	if err != nil {
 		t.Fatalf("Listen: %v", err)

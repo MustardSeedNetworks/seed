@@ -139,6 +139,10 @@ describe('MulticastListenCard', () => {
       params: { group: '239.1.1.1', port: 5000, interface: 'eth0', durationSeconds: 10 },
     });
     expect(screen.getByTestId('multicast-listen')).toHaveAttribute('data-phase', 'running');
+    // The job runs before it has joined, and it hears nothing until it has.
+    expect(screen.getByTestId('multicast-listen-running')).toHaveTextContent('Joining the group…');
+
+    emit(job('running', { detail: { joined: true } }));
     expect(screen.getByTestId('multicast-listen-running')).toHaveTextContent(
       'Listening for 239.1.1.1 port 5000 on eth0.',
     );
@@ -165,6 +169,18 @@ describe('MulticastListenCard', () => {
     expect(screen.queryByTestId('multicast-listen-silent')).not.toBeInTheDocument();
     expect(screen.queryByTestId('multicast-listen-unfiltered')).not.toBeInTheDocument();
     expect(screen.getByTestId('multicast-listen-start')).toBeEnabled();
+  });
+
+  it('still reads as listening when the stop request fails', async () => {
+    render(<MulticastListenCard defaultInterface="eth0" />);
+    await fillAndStart();
+    emit(job('running', { detail: { joined: true } }));
+
+    jobs.cancelJob.mockRejectedValue(new Error('offline'));
+    await userEvent.click(screen.getByTestId('multicast-listen-stop'));
+
+    await screen.findByRole('alert');
+    expect(screen.getByTestId('multicast-listen-running')).toHaveTextContent('Listening for');
   });
 
   it('says a silent group points at the sender or the path, not that the run failed', async () => {

@@ -99,13 +99,14 @@ async function closeWithEscape(page: Page, dialog: Locator): Promise<void> {
     await expect(tooltip).toHaveCount(0);
     await expect(dialog).toBeVisible();
   }
-  // A hoverable tooltip that opened on focus takes the first Escape; the dialog
-  // takes the next.
-  for (let attempt = 0; attempt < 3 && (await dialog.isVisible()); attempt++) {
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(150);
-  }
-  await expect(dialog).toBeHidden();
+  // A tooltip that opens between the check and the key takes this Escape, so
+  // press again until the dialog is gone.
+  await expect(async () => {
+    if (await dialog.isVisible()) {
+      await page.keyboard.press('Escape');
+    }
+    await expect(dialog).toBeHidden({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
 }
 
 test.use({ storageState: AUTH_STORAGE_STATE });
