@@ -185,6 +185,19 @@ run_root_test() {
   } >"$test_log" 2>&1 && grep -q "^--- PASS: $test_name " "$test_log"
 }
 
+# summarize RESULT PATTERN LOG... prints a leg's summary: the lines matching
+# PATTERN when it passed, and everything the test itself logged when it
+# failed (every t.Log, t.Error and t.Fatal line, the FAIL markers and any
+# panic), so a finding is shown whatever its wording.
+summarize() {
+  summary_pattern=$2
+  if [ "$1" = FAIL ]; then
+    summary_pattern='_test\.go:[0-9]+: |^ *--- FAIL|^panic:'
+  fi
+  shift 2
+  grep -hE "$summary_pattern" "$@" | sed 's/^ *//' || true
+}
+
 cleanup() {
   exit_status=$?
   stop_pack
@@ -482,7 +495,8 @@ EOF
     result=FAIL
     failed="$failed $pack"
   fi
-  grep -E 'found|findings|manifest promises|collect failed|topology|alerts|bridged|baseline done|PoE|clear:' "$run_dir/$pack.acceptance.log" | sed 's/^ *//' || true
+  summarize "$result" 'found|findings|manifest promises|collect failed|topology|alerts|anomalies:|bridged|baseline done|PoE|clear:' \
+    "$run_dir/$pack.acceptance.log"
   printf '%s: %s in %ss\n' "$pack" "$result" "$(($(date +%s) - pack_started))"
   stop_pack
 done
@@ -617,8 +631,8 @@ else
   result=FAIL
   failed="$failed resource-pressure"
 fi
-grep -E 'baseline|faulted|clearing|cleared|rebooted|raised|detected|bridged|findings|collect failed|clear:|alerts:|anomalies:' \
-  "$run_dir/resource-pressure.acceptance.log" | sed 's/^ *//' || true
+summarize "$result" 'baseline|faulted|clearing|cleared|rebooted|raised|detected|bridged|findings|collect failed|clear:|alerts:|anomalies:' \
+  "$run_dir/resource-pressure.acceptance.log"
 printf 'resource-pressure: %s in %ss\n' "$result" "$(($(date +%s) - leg_started))"
 stop_pack
 
@@ -785,8 +799,8 @@ EOF
     result=FAIL
     failed="$failed $1"
   fi
-  grep -E 'swept|answered by|reads|bad mask|alerts:|anomalies:|offered|made no offer|would assert|could not run|done|findings' \
-    "$run_dir/$1.acceptance.log" | sed 's/^ *//' || true
+  summarize "$result" 'swept|answered by|reads|bad mask|alerts:|anomalies:|offered|made no offer|would assert|could not run|done|findings' \
+    "$run_dir/$1.acceptance.log"
   printf '%s: %s in %ss\n' "$1" "$result" "$(($(date +%s) - conflict_started))"
   stop_pack
 }

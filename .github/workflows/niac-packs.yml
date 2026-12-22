@@ -24,8 +24,10 @@
 # pack's transit network and drives the UI through learning the site networks
 # behind the edge router (seed#2695, seed#2832).
 #
-# On a PR the packs run only when a harness or the probe code it proves
-# changes, since together they take about a quarter of an hour and add nothing
+# On a PR the packs run only when a harness or the code it proves changes:
+# the SNMP client and collectors, the interface rater, the anomaly and alert
+# rules, topology and discovery (D-SEED-170: when only the harness files were
+# listed, SNMP changes merged without a pack run), since together they take about a quarter of an hour and add nothing
 # to an unrelated change. NIAC Packs Gate reports on every PR and queue entry,
 # so the ruleset can require it (D-SEED-161): it passes a PR that skipped the
 # packs, fails one whose packs failed, and passes a merge-queue entry at once.
@@ -63,8 +65,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'pull_request' || github.event.action == 'synchronize' }}
 
 jobs:
-  # Which PRs run the packs: the harnesses, their fixtures and the probe code
-  # the probe-fault leg proves. Only a PR is classified; a schedule or a
+  # Which PRs run the packs: the harnesses, their fixtures and the code the
+  # packs prove. Only a PR is classified; a schedule or a
   # dispatch always runs the packs, and the queue never does (see the header).
   changes:
     if: github.event_name == 'pull_request'
@@ -81,12 +83,13 @@ jobs:
           - 'scripts/snmp-acceptance-niac-probe.sh'
           - 'internal/diagnostics/autotest/probe_fault_acceptance*_test.go'
           - 'internal/diagnostics/autotest/testdata/niac-probe-faults.yaml'
-          - 'internal/polling/snmp/orchestrator/pack_acceptance_niac_test.go'
-          - 'internal/polling/snmp/orchestrator/pack_acceptance_test.go'
-          - 'internal/polling/snmp/orchestrator/resource_acceptance_niac_test.go'
-          - 'internal/polling/snmp/orchestrator/anomaly_alert_acceptance_test.go'
-          - 'internal/polling/snmp/orchestrator/conflict_acceptance_niac_test.go'
-          - 'internal/polling/snmp/orchestrator/conflict_acceptance_test.go'
+          - 'internal/polling/snmp/**'
+          - 'internal/protocols/snmp/**'
+          - 'internal/timeseries/ifrate/**'
+          - 'internal/topology/**'
+          - 'internal/alerts/**'
+          - 'internal/anomaly/**'
+          - 'internal/discovery/**'
           - '.github/actions/install-niac-release/**'
           - 'scripts/e2e-niac-routed.sh'
           - 'ui/e2e/niac-routed-learned-subnets.spec.ts'
@@ -102,9 +105,12 @@ jobs:
       ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
       || (needs.changes.result == 'success' && fromJSON(needs.changes.outputs.filters).niac_packs == 'true')) }}
     runs-on: ubuntu-latest
-    # The budget: about 11 minutes on dev-srv-ubuntu (2026-10-04), most of it
-    # the per-pack neighbour settling and fault timing the manifests set.
-    timeout-minutes: 30
+    # The budget: the acceptance step takes 24.7-25.1 minutes on a GitHub
+    # runner (2026-12-21: six packs at ~143 s each, then the resource,
+    # probe-fault and conflict legs), most of it the per-pack neighbour
+    # settling and fault timing the manifests set. The step gets ten minutes
+    # of headroom over that.
+    timeout-minutes: 45
     env:
       GOMODCACHE: ${{ github.workspace }}/.cache/go/pkg/mod
       GOCACHE: ${{ github.workspace }}/.cache/go/build
@@ -132,7 +138,7 @@ jobs:
           token: ${{ github.token }}
 
       - name: Run the pack acceptance
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: ./scripts/snmp-acceptance-niac.sh
 
       # The probe-fault leg ran dhclient, Seed's DHCP probe and the harness's

@@ -136,7 +136,7 @@ run_probe_test TestNIACProbeFaults "$run_dir/probe-faults.acceptance.log" no || 
 if [ "$result" = FAIL ]; then
   failed="$failed probe-faults"
 fi
-grep -hE 'baseline|faulted|cleared|poll done|findings|host DHCP client' \
-  "$run_dir/probe-faults-dhcp.acceptance.log" "$run_dir/probe-faults.acceptance.log" | sed 's/^ *//' || true
+summarize "$result" 'baseline|faulted|cleared|poll done|findings|host DHCP client' \
+  "$run_dir/probe-faults-dhcp.acceptance.log" "$run_dir/probe-faults.acceptance.log"
 printf 'probe-faults: %s in %ss\n' "$result" "$(($(date +%s) - leg_started))"
 stop_pack
