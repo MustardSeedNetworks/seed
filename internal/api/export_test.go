@@ -254,9 +254,26 @@ func (s *Server) TestCSRFToken(t testing.TB, access string) string {
 }
 
 // SetTOTPClock makes TOTP codes verify against now, so a test can step time
-// past the replay guard instead of waiting out a 30-second period.
+// past the replay guard instead of waiting out a 30-second period, and a
+// staged enrolment expires against the same clock.
 func (s *Server) SetTOTPClock(now func() time.Time) {
 	s.totpCodes = totp.NewVerifier(now)
+	s.totpEnrolments = newTOTPEnrolments(now)
+}
+
+// StagedTOTPSecret returns a function reading the secret the session access
+// names has staged, empty when none, which still answers once that session has
+// ended.
+func (s *Server) StagedTOTPSecret(t testing.TB, access string) func() string {
+	t.Helper()
+	claims, err := s.sessions.Authenticate(access)
+	if err != nil {
+		t.Fatalf("read the session: %v", err)
+	}
+	return func() string {
+		secret, _ := s.totpEnrolments.secretFor(claims.Username, claims.SessionID)
+		return secret
+	}
 }
 
 // Mux returns every route as a signed-in browser session reaches it, for tests
@@ -318,6 +335,7 @@ func (s *Server) withRouteDeps(t *testing.T) {
 	s.sessions = sessions
 	s.sessionClient = s.testSessionClient
 	s.totpCodes = totp.NewVerifier(nil)
+	s.totpEnrolments = newTOTPEnrolments(nil)
 	s.hashGuard = newHashGuard()
 	s.stepUps = stepup.New(nil, nil)
 	s.endpointLimiter = newEndpointLimiter()
@@ -634,4 +652,11 @@ func MustNewServer(t testing.TB, d Deps) *Server {
 		s.setupRoutes()
 	}
 	return s
+}
+
+// CaptureLogs runs fn with the global logger writing JSON to a buffer and
+// returns the records, for tests outside the package.
+func CaptureLogs(t *testing.T, fn func()) []map[string]any {
+	t.Helper()
+	return captureLogs(t, fn)
 }

@@ -4,9 +4,9 @@
 // The MFA endpoints are split across two phases:
 //
 //  1. Enrolment (authenticated user, after initial login)
-//     POST /api/v1/auth/totp/setup    → returns secret + provisioning URI + QR PNG
-//     POST /api/v1/auth/totp/verify   → confirms a code from the candidate secret, enables TOTP
-//     POST /api/v1/auth/totp/disable  → password + code required, clears the secret
+//     POST /api/v1/auth/totp/setup    → step-up; stages a secret for this session (totp_enrolment.go)
+//     POST /api/v1/auth/totp/verify   → same session, a code from the staged secret: stores it, enables TOTP
+//     POST /api/v1/auth/totp/disable  → step-up, a current code required, clears the secret
 //     POST /api/v1/auth/webauthn/register/begin
 //     POST /api/v1/auth/webauthn/register/finish
 //
@@ -32,9 +32,11 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 	"github.com/MustardSeedNetworks/roots/pkg/session"
+	"github.com/MustardSeedNetworks/roots/pkg/stepup"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -123,14 +125,13 @@ func (s *mfaAttemptStore) Reset() {
 	s.failures = make(map[string][]time.Time)
 }
 
-// sendReauthRejected answers a wrong password or code on a route that
-// already holds a valid session (TOTP verify and disable). It is invalid
-// input, never a 401: the client reads 401 as an expired session, refreshes,
-// replays the request (spending a second attempt against mfaAttempts) and then
-// signs the user out over a typo (#2731). field tells the UI which factor was
-// wrong ("password" or "code").
-func sendReauthRejected(w http.ResponseWriter, r *http.Request, field, message, hint string) {
-	writeErr(w, r, apierr.Invalid(field, message, hint))
+// errWrongTOTPCode answers a wrong code on a route that already holds a valid
+// session (TOTP verify and disable). It is invalid input, never a 401: the
+// client reads 401 as an expired session, refreshes, replays the request
+// (spending a second attempt against mfaAttempts) and then signs the user out
+// over a typo (#2731).
+func errWrongTOTPCode(r *http.Request) error {
+	return localErr(r, apierr.InvalidInput, "errors.mfa.invalidCode", "errors.mfa.invalidCodeHint").WithField("code")
 }
 
 // mfaAttempts is a package-level singleton used by all MFA handlers.
@@ -186,10 +187,11 @@ type TOTPSetupResponse struct {
 	QRCodePNGBase64 string `json:"qrCodePngBase64"`
 }
 
-// handleTOTPSetup generates a fresh TOTP secret for the authenticated
-// user and persists it (with totp_enabled = 0). The client is then
-// expected to scan the QR code in an authenticator app and POST a code
-// to /verify to complete enrolment.
+// handleTOTPSetup stages a fresh TOTP secret for the caller's browser
+// session, after the route's step-up, and returns what an authenticator app
+// needs. Nothing is stored until /verify confirms a code from the same
+// session, so a stolen session cannot turn TOTP off by starting setup. An
+// account that already has TOTP must remove it first.
 func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
@@ -197,9 +199,20 @@ func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	username := usernameFromContext(r)
-	if username == "" || !s.identityMFA.Available() {
+	claims, err := stepUpClaims(r)
+	if err != nil || !s.identityMFA.Available() {
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
+		return
+	}
+	username := claims.Username
+
+	_, enabled, getErr := s.identityMFA.GetTOTP(r.Context(), username)
+	if getErr != nil {
+		writeErr(w, r, internalErr(r, getErr, "errors.mfa.setupFailed"))
+		return
+	}
+	if enabled {
+		writeErr(w, r, localErr(r, apierr.Conflict, "errors.mfa.alreadyEnrolled", "errors.mfa.alreadyEnrolledHint"))
 		return
 	}
 
@@ -208,11 +221,7 @@ func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, internalErr(r, err, "errors.mfa.setupFailed"))
 		return
 	}
-
-	if storeErr := s.identityMFA.SetTOTPSecret(r.Context(), username, setup.Secret); storeErr != nil {
-		writeErr(w, r, internalErr(r, storeErr, "errors.mfa.setupFailed"))
-		return
-	}
+	s.totpEnrolments.stage(username, claims.SessionID, setup.Secret)
 
 	logger.InfoContext(r.Context(), "TOTP setup initiated",
 		"event", "mfa_setup", "username", username, "result", "pending")
@@ -230,8 +239,9 @@ type TOTPVerifyRequest struct {
 }
 
 // handleTOTPVerify confirms the user can derive a valid code from the
-// candidate secret stored by /setup. On success it flips totp_enabled
-// to 1; subsequent logins will then require a code.
+// secret /setup staged for this same session, then stores it with TOTP on;
+// subsequent logins will then require a code. Another session, or a staged
+// secret past its expiry, finds no enrolment.
 func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
@@ -239,11 +249,16 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 	if !requirePost(w, r) {
 		return
 	}
-	username := usernameFromContext(r)
-	if username == "" || !s.identityMFA.Available() {
+	claims, claimsErr := stepUpClaims(r)
+	if claimsErr != nil {
+		s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
+		return
+	}
+	if !s.identityMFA.Available() {
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
+	username := claims.Username
 
 	if !mfaAttempts.Allow(username) {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rate_limited")
@@ -266,8 +281,8 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	secret, _, getErr := s.identityMFA.GetTOTP(r.Context(), username)
-	if getErr != nil || secret == "" {
+	secret, staged := s.totpEnrolments.secretFor(username, claims.SessionID)
+	if !staged {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "no_secret")
 		writeErr(w, r, localErr(r, apierr.Precondition, "errors.mfa.notEnrolled", "errors.mfa.notEnrolledHint"))
 		return
@@ -276,22 +291,24 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 	if err := s.totpCodes.Verify(secret, req.Code); err != nil {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rejected")
-		sendReauthRejected(
-			w,
-			r,
-			"code",
-			localizer.T("errors.mfa.invalidCode"),
-			localizer.T("errors.mfa.invalidCodeHint"),
-		)
+		writeErr(w, r, errWrongTOTPCode(r))
 		return
 	}
 
-	if enableErr := s.identityMFA.EnableTOTP(r.Context(), username); enableErr != nil {
-		writeErr(w, r, internalErr(r, enableErr, "errors.mfa.enableFailed"))
+	switch enrolErr := s.identityMFA.EnrolTOTP(r.Context(), username, secret); {
+	case errors.Is(enrolErr, mfa.ErrTOTPEnrolled):
+		s.totpEnrolments.spend(username)
+		writeErr(w, r, localErr(r, apierr.Conflict, "errors.mfa.alreadyEnrolled", "errors.mfa.alreadyEnrolledHint"))
+		return
+	case enrolErr != nil:
+		writeErr(w, r, internalErr(r, enrolErr, "errors.mfa.enableFailed"))
 		return
 	}
+	s.totpEnrolments.spend(username)
 
 	recordMFAAuditEvent(r, username, mfaFactorTOTP, mfaStatusEnabled)
+	authlog.FactorChanged(r.Context(), logger, r, authlog.EventFactorEnrolled, authlog.FactorTOTP,
+		s.proxies.ClientIP(r), username)
 	logger.InfoContext(r.Context(), "TOTP enabled",
 		"event", "mfa_setup", "username", username, "result", mfaStatusEnabled)
 
@@ -302,15 +319,13 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 }
 
 // TOTPDisableRequest is the body for POST /api/v1/auth/totp/disable.
-// Both factors are required to disable.
 type TOTPDisableRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code"`
+	Code string `json:"code" validate:"required,numeric,len=6"`
 }
 
-// handleTOTPDisable removes the TOTP enrolment for the authenticated
-// user. Requires the current password AND a current code as both
-// factors to defeat session hijacking attacks.
+// handleTOTPDisable removes the caller's TOTP enrolment. It takes both
+// factors: the route's step-up, which re-checks the password or, for an
+// account single sign-on created, its identity provider, and a current code.
 func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
@@ -345,25 +360,6 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	passwordErr := s.hashGuard.Hash(r.Context(), s.proxies.ClientIP(r), func() error {
-		return s.authManager().VerifyPasswordOnly(r.Context(), username, req.Password)
-	})
-	if errors.Is(passwordErr, auth.ErrStoreUnreadable) {
-		writeErr(w, r, internalErr(r, passwordErr, "errors.mfa.disableFailed"))
-		return
-	}
-	if passwordErr != nil {
-		mfaAttempts.RecordFailure(username)
-		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_password")
-		sendReauthRejected(
-			w,
-			r,
-			"password",
-			localizer.T("errors.mfa.wrongPassword"),
-			localizer.T("errors.mfa.wrongPasswordHint"),
-		)
-		return
-	}
 	secret, enabled, getErr := s.identityMFA.GetTOTP(r.Context(), username)
 	if getErr != nil || !enabled || secret == "" {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "not_enrolled")
@@ -373,13 +369,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	if err := s.totpCodes.Verify(secret, req.Code); err != nil {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_code")
-		sendReauthRejected(
-			w,
-			r,
-			"code",
-			localizer.T("errors.mfa.invalidCode"),
-			localizer.T("errors.mfa.invalidCodeHint"),
-		)
+		writeErr(w, r, errWrongTOTPCode(r))
 		return
 	}
 
@@ -387,7 +377,10 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, internalErr(r, disableErr, "errors.mfa.disableFailed"))
 		return
 	}
+	s.totpEnrolments.spend(username)
 	recordMFAAuditEvent(r, username, mfaFactorTOTP, mfaStatusDisabled)
+	authlog.FactorChanged(r.Context(), logger, r, authlog.EventFactorRemoved, authlog.FactorTOTP,
+		s.proxies.ClientIP(r), username)
 	logger.InfoContext(r.Context(), "TOTP disabled",
 		"event", "mfa_disable", "username", username, "result", mfaStatusDisabled)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, MFAToggleResponse{

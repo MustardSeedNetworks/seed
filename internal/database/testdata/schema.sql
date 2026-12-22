@@ -1335,7 +1335,7 @@ CREATE TABLE webauthn_credentials (
 				credential_id BLOB NOT NULL UNIQUE,
 				record BLOB NOT NULL,
 				created_at TEXT NOT NULL,
-				last_used_at TEXT,
+				last_used_at TEXT, name TEXT NOT NULL DEFAULT 'Passkey',
 				FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 			) STRICT;
 

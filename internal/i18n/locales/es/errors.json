@@ -36,8 +36,6 @@
     "registrationFailedHint": "Vuelve a añadir la llave de acceso con el dispositivo en el que se te solicitó, o elimina una entrada obsoleta e inténtalo de nuevo.",
     "assertionFailedHint": "Prueba la llave de acceso de nuevo, o inicia sesión con tu contraseña.",
     "invalidCodeHint": "Introduzca el código actual de 6 dígitos de su aplicación de autenticación; compruebe que el reloj de este dispositivo es correcto.",
-    "wrongPassword": "La contraseña no es correcta.",
-    "wrongPasswordHint": "Vuelva a introducir la contraseña de su cuenta.",
     "enableFailed": "No se pudo activar el inicio de sesión en dos pasos.",
     "disableFailed": "No se pudo desactivar el inicio de sesión en dos pasos.",
     "storeUnavailable": "El inicio de sesión en dos pasos no está disponible: su almacén no se abrió con el servicio.",
@@ -45,7 +43,14 @@
     "tooManyAttempts": "Demasiados códigos incorrectos para esta cuenta en el último minuto.",
     "tooManyAttemptsHint": "Espere un minuto e introduzca el código actual de su aplicación de autenticación.",
     "notEnrolledHint": "Configure primero el inicio de sesión en dos pasos en Ajustes > Cuenta.",
-    "signInAgainHint": "Empiece de nuevo desde la página de inicio de sesión con su usuario y contraseña."
+    "signInAgainHint": "Empiece de nuevo desde la página de inicio de sesión con su usuario y contraseña.",
+    "passkeyNotFound": "Esa llave de acceso no está registrada en esta cuenta.",
+    "passkeyNotFoundHint": "Recarga la página: puede que ya se haya eliminado.",
+    "passkeyName": "Ese nombre de llave de acceso no se puede usar.",
+    "passkeyNameHint": "Usa un nombre de hasta 64 caracteres, sin espacios al principio ni al final.",
+    "passkeyChangeFailed": "No se pudo cambiar la llave de acceso.",
+    "alreadyEnrolled": "El inicio de sesión en dos pasos con una aplicación de autenticación ya está activado para esta cuenta",
+    "alreadyEnrolledHint": "Quítelo primero para configurar una nueva aplicación de autenticación."
   },
   "network": {
     "connectionFailed": "Conexión fallida",

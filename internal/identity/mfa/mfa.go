@@ -16,15 +16,21 @@ import (
 // Available assumes Available reported true.
 type Store interface {
 	Available() bool
-	SetTOTPSecret(ctx context.Context, username, secret string) error
-	EnableTOTP(ctx context.Context, username string) error
+	EnrolTOTP(ctx context.Context, username, secret string) error
 	DisableTOTP(ctx context.Context, username string) error
 	GetTOTP(ctx context.Context, username string) (secret string, enabled bool, err error)
+	PasskeyStore
+	Resetter
+}
+
+// PasskeyStore persists users' registered WebAuthn credentials.
+type PasskeyStore interface {
 	AddWebAuthnCredential(ctx context.Context, userID int64, cred WebAuthnCredential) (int64, error)
 	ListWebAuthnCredentials(ctx context.Context, userID int64) ([]WebAuthnCredential, error)
 	WebAuthnCredentialOwner(ctx context.Context, credentialID []byte) (username string, err error)
 	UpdateWebAuthnCredential(ctx context.Context, credentialID, record []byte) error
-	Resetter
+	RenameWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte, name string) error
+	DeleteWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte) error
 }
 
 // Resetter is the write behind recovery and first-run setup over a kept
@@ -37,8 +43,13 @@ type Resetter interface {
 	ClaimAdmin(ctx context.Context, username, hash string) error
 }
 
+// ErrTOTPEnrolled is returned by EnrolTOTP when the user already has TOTP
+// on: a new secret never silently replaces the one in use.
+var ErrTOTPEnrolled = errors.New("totp already enrolled")
+
 // ErrCredentialNotFound is returned when a WebAuthn credential lookup
-// finds no matching row.
+// finds no matching row. Rename and delete also return it for a credential
+// another user owns, so one account cannot learn another's passkey IDs.
 var ErrCredentialNotFound = errors.New("webauthn credential not found")
 
 // WebAuthnCredential is a single registered authenticator. A user may have
@@ -48,6 +59,7 @@ type WebAuthnCredential struct {
 	ID           int64
 	UserID       int64
 	CredentialID []byte // raw credential ID bytes (NOT base64-encoded)
+	Name         string // the label its owner gave it
 	Record       []byte
 	CreatedAt    time.Time
 	LastUsedAt   *time.Time

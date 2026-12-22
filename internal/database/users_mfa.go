@@ -17,10 +17,11 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
 
-// SetTOTPSecret stores a candidate TOTP secret for the user but leaves
-// totp_enabled = 0. The two-step "setup then verify" enrolment lives in
-// the API layer; this just persists the candidate.
-func (db *DB) SetTOTPSecret(ctx context.Context, username, secret string) error {
+// EnrolTOTP stores a confirmed TOTP secret and turns TOTP on for the user.
+// Callers MUST have verified a code from secret first. It refuses, with
+// mfa.ErrTOTPEnrolled, to replace a secret already in use: removing TOTP is
+// its own guarded step.
+func (db *DB) EnrolTOTP(ctx context.Context, username, secret string) error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	if db.closed {
@@ -30,42 +31,25 @@ func (db *DB) SetTOTPSecret(ctx context.Context, username, secret string) error 
 	now := time.Now().UTC().Format(time.RFC3339)
 	res, err := db.writeConn.ExecContext(ctx, `
 		UPDATE users
-		SET totp_secret = ?, totp_enabled = 0, updated_at = ?
-		WHERE username = ?
+		SET totp_secret = ?, totp_enabled = 1, updated_at = ?
+		WHERE username = ? AND totp_enabled = 0
 	`, secret, now, username)
 	if err != nil {
-		return fmt.Errorf("set totp secret: %w", err)
+		return fmt.Errorf("enrol totp: %w", err)
 	}
-	rows, _ := res.RowsAffected()
-	if rows == 0 {
+	if rows, _ := res.RowsAffected(); rows > 0 {
+		return nil
+	}
+	var enabled int
+	switch scanErr := db.writeConn.QueryRowContext(ctx,
+		`SELECT totp_enabled FROM users WHERE username = ?`, username).Scan(&enabled); {
+	case errors.Is(scanErr, sql.ErrNoRows):
 		return users.ErrUserNotFound
+	case scanErr != nil:
+		return fmt.Errorf("enrol totp: %w", scanErr)
+	default:
+		return mfa.ErrTOTPEnrolled
 	}
-	return nil
-}
-
-// EnableTOTP flips totp_enabled to 1 for the user. Callers MUST have
-// already validated a code derived from the stored secret.
-func (db *DB) EnableTOTP(ctx context.Context, username string) error {
-	db.mu.Lock()
-	defer db.mu.Unlock()
-	if db.closed {
-		return errors.New("database is closed")
-	}
-
-	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := db.writeConn.ExecContext(ctx, `
-		UPDATE users
-		SET totp_enabled = 1, updated_at = ?
-		WHERE username = ? AND totp_secret IS NOT NULL AND totp_secret != ''
-	`, now, username)
-	if err != nil {
-		return fmt.Errorf("enable totp: %w", err)
-	}
-	rows, _ := res.RowsAffected()
-	if rows == 0 {
-		return users.ErrUserNotFound
-	}
-	return nil
 }
 
 // DisableTOTP clears both the secret and the enabled flag.
@@ -93,8 +77,7 @@ func (db *DB) DisableTOTP(ctx context.Context, username string) error {
 }
 
 // GetTOTP returns the stored secret and whether TOTP is enabled for
-// the user. A user with totp_enabled=0 may still have a candidate
-// secret from an in-progress setup.
+// the user.
 func (db *DB) GetTOTP(ctx context.Context, username string) (string, bool, error) {
 	db.mu.RLock()
 	defer db.mu.RUnlock()
@@ -129,9 +112,9 @@ func (db *DB) AddWebAuthnCredential(
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	res, err := db.writeConn.ExecContext(ctx, `
-		INSERT INTO webauthn_credentials (user_id, credential_id, record, created_at)
-		VALUES (?, ?, ?, ?)
-	`, userID, cred.CredentialID, cred.Record, now)
+		INSERT INTO webauthn_credentials (user_id, credential_id, name, record, created_at)
+		VALUES (?, ?, ?, ?, ?)
+	`, userID, cred.CredentialID, cred.Name, cred.Record, now)
 	if err != nil {
 		return 0, fmt.Errorf("add webauthn credential: %w", err)
 	}
@@ -151,7 +134,7 @@ func (db *DB) ListWebAuthnCredentials(
 	}
 
 	rows, err := db.readConn.QueryContext(ctx, `
-		SELECT id, user_id, credential_id, record, created_at, last_used_at
+		SELECT id, user_id, credential_id, name, record, created_at, last_used_at
 		FROM webauthn_credentials
 		WHERE user_id = ?
 		ORDER BY created_at ASC
@@ -169,7 +152,7 @@ func (db *DB) ListWebAuthnCredentials(
 			lastUsed  sql.NullString
 		)
 		if scanErr := rows.Scan(
-			&c.ID, &c.UserID, &c.CredentialID, &c.Record, &createdAt, &lastUsed,
+			&c.ID, &c.UserID, &c.CredentialID, &c.Name, &c.Record, &createdAt, &lastUsed,
 		); scanErr != nil {
 			return nil, fmt.Errorf("scan webauthn credential: %w", scanErr)
 		}
@@ -303,5 +286,39 @@ func (db *DB) resetCredentials(ctx context.Context, username, passwordHash strin
 	}
 	delete(db.unsaved, username)
 	db.endSessions(username)
+	return nil
+}
+
+// RenameWebAuthnCredential relabels one of userID's credentials, or returns
+// mfa.ErrCredentialNotFound when userID has no credential with that ID.
+func (db *DB) RenameWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte, name string) error {
+	return db.changeOwnWebAuthnCredential(ctx, "rename", `
+		UPDATE webauthn_credentials SET name = ? WHERE user_id = ? AND credential_id = ?
+	`, name, userID, credentialID)
+}
+
+// DeleteWebAuthnCredential removes one of userID's credentials, or returns
+// mfa.ErrCredentialNotFound when userID has no credential with that ID.
+func (db *DB) DeleteWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte) error {
+	return db.changeOwnWebAuthnCredential(ctx, "delete", `
+		DELETE FROM webauthn_credentials WHERE user_id = ? AND credential_id = ?
+	`, userID, credentialID)
+}
+
+// changeOwnWebAuthnCredential runs a write that names one credential of one
+// user and reports a write that matched no row as not found.
+func (db *DB) changeOwnWebAuthnCredential(ctx context.Context, op, query string, args ...any) error {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return errors.New("database is closed")
+	}
+	res, err := db.writeConn.ExecContext(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s webauthn credential: %w", op, err)
+	}
+	if rows, _ := res.RowsAffected(); rows == 0 {
+		return mfa.ErrCredentialNotFound
+	}
 	return nil
 }
