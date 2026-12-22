@@ -331,6 +331,59 @@ components:
                 - createdAt
                 - updatedAt
             type: object
+        AlertRuleSetItem:
+            additionalProperties: false
+            properties:
+                alertMessage:
+                    type: string
+                alertSeverity:
+                    type: string
+                alertTitle:
+                    type: string
+                alertType:
+                    type: string
+                createdAt:
+                    type: string
+                enabled:
+                    type: boolean
+                groupId:
+                    type: string
+                id:
+                    type: integer
+                matchKind:
+                    type: string
+                matchPayloadContains:
+                    type: string
+                matchSeverity:
+                    type: string
+                name:
+                    type: string
+                thresholdCount:
+                    type: integer
+                updatedAt:
+                    type: string
+                windowSeconds:
+                    type: integer
+            required:
+                - name
+                - enabled
+                - alertType
+                - alertSeverity
+                - alertTitle
+                - alertMessage
+            type: object
+        AlertRuleSetRequest:
+            additionalProperties: false
+            properties:
+                count:
+                    type: integer
+                rules:
+                    items:
+                        $ref: '#/components/schemas/AlertRuleSetItem'
+                    type: array
+            required:
+                - rules
+            type: object
         AlertSettings:
             additionalProperties: false
             properties:
@@ -12823,7 +12876,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/AlertRuleListResponse'
-                    description: Operator-defined alert rules, applied on top of the built-in rule set. enabled_only=true lists only the enabled ones. A rule with a groupId fires only for events from that device group's members.
+                    description: The listener alert rules, the whole rule set. A fresh install holds the built-ins (severe syslog, linkDown and authenticationFailure traps) as rules like any other. enabled_only=true lists only the enabled ones. A rule with a groupId fires only for events from that device group's members.
                 "401":
                     content:
                         application/json:
@@ -12857,7 +12910,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/AlertRuleResponse'
-                    description: The created rule; Location names it. name, alertType, alertSeverity and alertTitle are required, and unknown fields are a 400. A groupId that is not one of the caller's device groups is a 400.
+                    description: The created rule, added beside the existing ones; Location names it. name, alertType, alertSeverity and alertTitle are required, and unknown fields are a 400. A groupId that is not one of the caller's device groups is a 400.
                 "401":
                     content:
                         application/json:
@@ -12870,6 +12923,55 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+        put:
+            description: Requires an admin-scoped token.
+            operationId: putApiV1AlertRules
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AlertRuleSetRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AlertRuleListResponse'
+                    description: The new rule set. The body replaces every rule, the built-ins included, in one transaction; it takes the shape GET returns, ignoring count and each rule's id and timestamps. Every rule is checked first, so a missing rules list, a rule POST would refuse, a name used twice, or a groupId that is not one of the caller's device groups is a 400 and changes nothing. Admin only.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Admin scope required, or CSRF token missing or invalid.
                 "405":
                     content:
                         application/json:
