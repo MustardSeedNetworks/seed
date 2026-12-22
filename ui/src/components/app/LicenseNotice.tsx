@@ -37,7 +37,7 @@ export function LicenseProblem({ status }: { status: LicenseStatus }): JSX.Eleme
           {t('licenseNotice.previousTier', { tier: status.tier, previous: status.previousTier })}
         </p>
       ) : null}
-      {reason ? <p>{t(`licenseNotice.${reason}`)}</p> : null}
+      {reason ? <p>{t(`licenseNotice.reason.${reason}`)}</p> : null}
       {status.fix ? (
         <>
           <p className="caption break-all">{t('licenseNotice.file', { file: status.fix.file })}</p>
