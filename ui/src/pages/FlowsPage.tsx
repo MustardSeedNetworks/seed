@@ -96,7 +96,7 @@ function TopTable<T extends { bytes: number; packets: number }>({
   ];
   return (
     <section className="min-w-0" data-testid={testId}>
-      <h2 className="mb-2 text-sm font-semibold text-text-primary">{title}</h2>
+      <h2 className="heading-4 mb-2">{title}</h2>
       <DataTable
         rows={rows ?? []}
         columns={columns}

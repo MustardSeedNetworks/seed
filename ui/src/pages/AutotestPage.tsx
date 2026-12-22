@@ -291,7 +291,7 @@ export function AutotestPage(): JSX.Element {
       {canWrite ? (
         <form
           onSubmit={onSubmit}
-          className="flex flex-wrap items-end gap-4"
+          className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3"
           data-testid="autotest-form"
         >
           <FormField label={t('autotest.jackLabel')} hint={t('autotest.labelsHint')}>
@@ -329,7 +329,13 @@ export function AutotestPage(): JSX.Element {
               />
             )}
           </FormField>
-          <Button type="submit" variant="primary" loading={running} data-testid="autotest-run">
+          <Button
+            type="submit"
+            variant="primary"
+            loading={running}
+            className="col-span-full justify-self-start"
+            data-testid="autotest-run"
+          >
             {t('autotest.run')}
           </Button>
         </form>
@@ -354,7 +360,7 @@ export function AutotestPage(): JSX.Element {
       {shown ? (
         <section className="stack-md" aria-labelledby="autotest-stages-heading">
           <div className="flex flex-wrap items-center justify-between gap-compact">
-            <h2 id="autotest-stages-heading" className="text-lg font-bold text-text-primary">
+            <h2 id="autotest-stages-heading" className="heading-3">
               {t('autotest.stagesCaption')}
               <span className="ml-2 text-sm font-normal text-text-muted">
                 {t('autotest.recordOf', { when: when(shown) })}
@@ -436,7 +442,7 @@ export function AutotestPage(): JSX.Element {
       ) : null}
 
       <section className="stack-md" aria-labelledby="autotest-records-heading">
-        <h2 id="autotest-records-heading" className="text-lg font-bold text-text-primary">
+        <h2 id="autotest-records-heading" className="heading-3">
           {t('autotest.records')}
         </h2>
         {recordsError ? (
