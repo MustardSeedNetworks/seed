@@ -65,8 +65,8 @@ func (e *totpEnrolments) secretFor(username, session string) (string, bool) {
 	return st.secret, true
 }
 
-// spend drops username's enrolment once it is stored, or once TOTP is
-// removed or the account reset.
+// spend drops username's enrolment: once it is stored, once TOTP is removed,
+// and when the account's sessions end (logout, password change, recovery).
 func (e *totpEnrolments) spend(username string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

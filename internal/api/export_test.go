@@ -261,6 +261,21 @@ func (s *Server) SetTOTPClock(now func() time.Time) {
 	s.totpEnrolments = newTOTPEnrolments(now)
 }
 
+// StagedTOTPSecret returns a function reading the secret the session access
+// names has staged, empty when none, which still answers once that session has
+// ended.
+func (s *Server) StagedTOTPSecret(t testing.TB, access string) func() string {
+	t.Helper()
+	claims, err := s.sessions.Authenticate(access)
+	if err != nil {
+		t.Fatalf("read the session: %v", err)
+	}
+	return func() string {
+		secret, _ := s.totpEnrolments.secretFor(claims.Username, claims.SessionID)
+		return secret
+	}
+}
+
 // Mux returns every route as a signed-in browser session reaches it, for tests
 // that exercise a handler rather than the auth chain. A request that carries no
 // credential gets a session for the identity already on its context
@@ -320,6 +335,7 @@ func (s *Server) withRouteDeps(t *testing.T) {
 	s.sessions = sessions
 	s.sessionClient = s.testSessionClient
 	s.totpCodes = totp.NewVerifier(nil)
+	s.totpEnrolments = newTOTPEnrolments(nil)
 	s.hashGuard = newHashGuard()
 	s.stepUps = stepup.New(nil, nil)
 	s.endpointLimiter = newEndpointLimiter()

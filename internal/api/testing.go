@@ -107,6 +107,9 @@ func (s *Server) testSessionClient(ctx context.Context, username string) (string
 // dependency graph.
 func SetTestPersistence(s *Server, persist *app.Persistence) {
 	s.persist = persist
+	if persist != nil {
+		persist.OnSessionsEnded(s.accountSessionsEnded)
+	}
 }
 
 // ResetMFAAttempts clears the package-level MFA rate-limit store.

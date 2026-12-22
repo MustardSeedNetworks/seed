@@ -103,6 +103,53 @@ func TestTOTPEnrolmentExpires(t *testing.T) {
 	assert.False(t, enabled)
 }
 
+// TestTOTPEnrolmentEndsWithTheSession: whatever ends the account's sessions
+// also drops the staged secret, rather than leaving it in memory.
+func TestTOTPEnrolmentEndsWithTheSession(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(t *testing.T, f *mfaTestFixture)
+	}{
+		{"logout", func(t *testing.T, f *mfaTestFixture) {
+			t.Helper()
+			w := f.post(t, "/api/v1/auth/logout", nil, f.token)
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		}},
+		{"password change", func(t *testing.T, f *mfaTestFixture) {
+			t.Helper()
+			require.NoError(t, f.db.UpdateUserPassword(t.Context(), "admin", "$argon2id$new"))
+		}},
+		{"file recovery", func(t *testing.T, f *mfaTestFixture) {
+			t.Helper()
+			require.NoError(t, f.db.ClaimAdmin(t.Context(), "admin", "$argon2id$new"))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newMFAFixture(t)
+			secret := f.stageTOTP(t, f.token)
+			staged := f.server.StagedTOTPSecret(t, f.token)
+			require.Equal(t, secret, staged(), "precondition: an enrolment is staged")
+			tt.end(t, f)
+			assert.Empty(t, staged(), "the staged secret is still held")
+		})
+	}
+}
+
+// TestSecondSessionCannotReplaceAnEnrolmentMadeMeanwhile: a setup staged
+// before another session enrolled cannot swap the secret afterwards.
+func TestSecondSessionCannotReplaceAnEnrolmentMadeMeanwhile(t *testing.T) {
+	f := newMFAFixture(t)
+	secret := f.stageTOTP(t, f.token)
+	require.NoError(t, f.db.EnrolTOTP(t.Context(), "admin", "JBSWY3DPEHPK3PXP"))
+
+	w := f.post(t, "/api/v1/auth/totp/verify", map[string]string{"code": f.nextCode(t, secret)}, f.token)
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	stored, enabled := f.storedTOTP(t)
+	assert.True(t, enabled)
+	assert.Equal(t, "JBSWY3DPEHPK3PXP", stored)
+}
+
 // TestTOTPDisableNeedsAStepUp: a stolen session cannot remove TOTP without
 // the password, even before the handler's own password and code check.
 func TestTOTPDisableNeedsAStepUp(t *testing.T) {
