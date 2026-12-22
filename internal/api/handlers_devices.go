@@ -299,6 +299,7 @@ func (s *Server) updateDevicesSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := discoveryConfigToResponse(s.discoverySettings.Settings())
 	err := s.discoverySettings.Update(requestToDiscoveryUpdate(req))
 	if errors.Is(err, discoverysettings.ErrInvalidPortPreset) {
 		writeErr(
@@ -313,6 +314,8 @@ func (s *Server) updateDevicesSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
+	s.recordSettingsAudit(r, "config.devices.updated", "devices", before,
+		discoveryConfigToResponse(s.discoverySettings.Settings()))
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,

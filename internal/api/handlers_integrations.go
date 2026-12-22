@@ -158,6 +158,7 @@ func (s *Server) serveIntegrationSettings(
 		if !decodeJSONStrict(w, r, &in, MaxBodySizeConfig) {
 			return
 		}
+		before := integrationSettingsResponse(settings.Settings())
 		err := settings.Update(outbound.Update{
 			Choice:      in.Choice,
 			Endpoint:    strings.TrimSpace(in.Endpoint),
@@ -181,15 +182,12 @@ func (s *Server) serveIntegrationSettings(
 		logger.InfoContext(r.Context(), "Vendor API settings changed",
 			"event", "integrations."+vendor+".updated", "enabled", in.Choice == outbound.ChoiceOn,
 			"user", usernameFromContext(r))
+		s.recordSettingsAudit(r, "integrations."+vendor+".updated", vendor,
+			before, integrationSettingsResponse(settings.Settings()))
 		reader.Wake()
 	}
 
-	current := settings.Settings()
-	resp := IntegrationSettingsResponse{
-		Choice:    current.Choice,
-		Endpoint:  current.Endpoint,
-		HasAPIKey: current.HasAPIKey,
-	}
+	resp := integrationSettingsResponse(settings.Settings())
 	status := reader.Status()
 	if !status.LastAttempt.IsZero() {
 		resp.LastAttempt = &status.LastAttempt
@@ -226,4 +224,14 @@ func integrationDevices[T any](settings vendorAPISettings, reader *outbound.Read
 		return nil, []T{}
 	}
 	return &status.LastSuccess, items
+}
+
+// integrationSettingsResponse is the stored setting as the API serves it: the
+// API key shows only as hasApiKey.
+func integrationSettingsResponse(current outbound.Settings) IntegrationSettingsResponse {
+	return IntegrationSettingsResponse{
+		Choice:    current.Choice,
+		Endpoint:  current.Endpoint,
+		HasAPIKey: current.HasAPIKey,
+	}
 }

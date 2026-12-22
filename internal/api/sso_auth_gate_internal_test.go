@@ -23,6 +23,13 @@ import (
 // and one configured provider, licensed for single sign-on.
 func ssoGateServer(t *testing.T) *Server {
 	t.Helper()
+	s, _ := ssoGateServerWithDB(t)
+	return s
+}
+
+// ssoGateServerWithDB is ssoGateServer, also returning its database.
+func ssoGateServerWithDB(t *testing.T) (*Server, *database.DB) {
+	t.Helper()
 
 	dir := t.TempDir()
 	db, err := database.Open(dbtest.Path(t))
@@ -70,7 +77,7 @@ func ssoGateServer(t *testing.T) *Server {
 		t.Fatalf("StartTrial: %s", res.Message)
 	}
 
-	return s
+	return s, db
 }
 
 // authedRequest builds a request carrying a real access token for username and

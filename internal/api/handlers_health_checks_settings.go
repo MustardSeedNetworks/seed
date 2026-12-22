@@ -206,21 +206,10 @@ func buildModbusEndpointsResponse(eps []config.ModbusEndpoint) []ModbusEndpointR
 	return resp
 }
 
-// getHealthChecksSettings returns the check-target configuration. The
-// health-check endpoint lists are sourced from the probes table (the
-// store of record since ADR-0027 P2); the DNS, performance, and
-// speedtest/iperf toggles remain config-file backed.
-func (s *Server) getHealthChecksSettings(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-
-	st, err := s.healthSettings.Get(r.Context())
-	if err != nil {
-		writeErr(w, r, internalErr(r, err, "errors.settings.loadFailed"))
-		return
-	}
-
+// testsSettingsResponse maps the stored health-check settings to the wire DTO.
+func testsSettingsResponse(st healthsettings.Settings) TestsSettingsResponse {
 	hc := st.Endpoints
-	resp := TestsSettingsResponse{
+	return TestsSettingsResponse{
 		DNSHostname:        st.DNSHostname,
 		DNSServers:         buildDNSServersResponse(st.DNSServers),
 		PingTargets:        buildPingTargetsResponse(hc.PingTargets),
@@ -249,7 +238,22 @@ func (s *Server) getHealthChecksSettings(w http.ResponseWriter, r *http.Request)
 			AutoRunOnLink: st.IperfAutoRunOnLink,
 		},
 	}
-	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
+}
+
+// getHealthChecksSettings returns the check-target configuration. The
+// health-check endpoint lists are sourced from the probes table (the
+// store of record since ADR-0027 P2); the DNS, performance, and
+// speedtest/iperf toggles remain config-file backed.
+func (s *Server) getHealthChecksSettings(w http.ResponseWriter, r *http.Request) {
+	logger := logging.FromContext(r.Context())
+
+	st, err := s.healthSettings.Get(r.Context())
+	if err != nil {
+		writeErr(w, r, internalErr(r, err, "errors.settings.loadFailed"))
+		return
+	}
+
+	apierr.WriteJSON(w, r, logger, http.StatusOK, testsSettingsResponse(st))
 }
 
 // enabledDNSServers counts the servers a DNS test would offer, the count
@@ -419,6 +423,7 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	before, _ := s.healthSettings.Get(r.Context())
 	err := s.healthSettings.Update(r.Context(), healthsettings.Settings{
 		Endpoints:              requestEndpointTargets(&req),
 		DNSHostname:            req.DNSHostname,
@@ -435,6 +440,14 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
+	after, _ := s.healthSettings.Get(r.Context())
+	s.recordSettingsAudit(
+		r,
+		"config.probes.updated",
+		"probes",
+		testsSettingsResponse(before),
+		testsSettingsResponse(after),
+	)
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,
