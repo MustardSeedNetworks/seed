@@ -1,0 +1,1 @@
+- **A rollback keeps the current access settings where they are stricter:** deactivated accounts, current passwords, lower roles and revoked API tokens stay as they are. API tokens that are valid now keep working. While it runs, a rollback needs free disk space for one more copy of Seed's data directory.

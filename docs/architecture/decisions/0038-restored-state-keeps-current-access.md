@@ -5,7 +5,8 @@ Date: 2026-12-22
 
 ## Context
 
-`seed restore` puts an older copy of the database back. That database also
+`seed restore`, a rollback an administrator asks for and the automatic undo of a
+failed update all put an older copy of the database back. That database also
 decides who may use Seed: accounts, roles, passwords, second factors, single
 sign-on links and API tokens. What an administrator has changed about those
 since the copy was made are decisions about people, not data to be restored.
@@ -13,7 +14,7 @@ since the copy was made are decisions about people, not data to be restored.
 ## Decision
 
 **Where the older copy and the current database differ, the stricter one
-stands.** Before the copy is installed, in one transaction:
+stands.** Before Seed starts on the copy, in one transaction:
 
 | Setting | Result |
 | --- | --- |
@@ -22,7 +23,8 @@ stands.** Before the copy is installed, in one transaction:
 | Password | the current one |
 | Authenticator app | the current setting, on or off |
 | Passkey, single sign-on link | dropped when the current account no longer has it |
-| API token | none are restored |
+| API token, `seed restore` | none are restored |
+| API token, rollback or undone update | valid only if it is valid in both, so scripts keep working |
 
 Sessions end as well, because each start makes a new signing key.
 
@@ -33,8 +35,13 @@ Further rules:
   and second factors. If its schema refuses them, file recovery is the way back
   in, and Seed says so.
 - **A current database that cannot be read** does not stop a restore, which is
-  often meant to replace a damaged one. Accounts are the copy's, and the command
+  often meant to replace a damaged one, nor a rollback. Every API token is
+  revoked, accounts are the copy's, and the command, the log or the Updates page
   asks an administrator to check them.
+- **A rollback runs the step in the newer release,** through roots'
+  `Updater.AfterRestore`, so it covers going back to a release that knows nothing
+  of it. The older release is not started when its database cannot be changed. A
+  rollback that was cut short runs the step again.
 - **Nothing is migrated.** The step edits rows with plain SQL, because the copy
   may be on its way to an older release, which must find its own schema.
 - **It says what it did.** What was kept goes into the restored database's audit
@@ -52,7 +59,8 @@ exception. The copy Seed makes before an update is marked as such in its
 manifest and is restored to go back to the previous version. When that copy
 holds no sealed secret, the previous version may not know them, so the secrets
 are stored as it did, in plaintext, and the command says so. A version that
-seals does it at its next start. An ordinary backup never takes this path.
+seals does it at its next start. A rollback follows the same rule for the same
+reason. An ordinary backup never takes this path.
 
 ## Consequences
 

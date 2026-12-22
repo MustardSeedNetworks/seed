@@ -190,6 +190,9 @@ type updateRun struct {
 	// setupComplete reads the config on every call: a claim the daemon makes
 	// after the verb starts opens the update gate.
 	setupComplete func() (bool, error)
+	// notice is what an administrator must know after an older state was put
+	// back; it is shown with the outcome.
+	notice string
 }
 
 // settings reads the update choice; a data directory not created yet holds
@@ -289,7 +292,12 @@ func (u *updateRun) install(ctx context.Context, source string, scheduled bool) 
 	defer stop()
 	running := version.GetVersion()
 	installed, err := u.update(ctx, source)
-	if saveErr := u.saveStatus(update.StatusFor(time.Now(), running, installed, err)); saveErr != nil {
+	st := update.StatusFor(time.Now(), running, installed, err)
+	if u.notice != "" && (st.Outcome == update.OutcomeReverted || st.Outcome == update.OutcomeRolledBack) {
+		// First, so that a long error cannot push it past the status's cap.
+		st.Error = joinSentences(u.notice, st.Error)
+	}
+	if saveErr := u.saveStatus(st); saveErr != nil {
 		u.log.WarnContext(ctx, "could not record the update outcome", "event", "update.status_failed", "error", saveErr)
 	}
 	switch {
@@ -372,6 +380,8 @@ func (u *updateRun) newUpdater(ctx context.Context, source string) (*update.Upda
 		GOARCH:   runtime.GOARCH,
 		Health:   health,
 		Log:      u.log,
+
+		AfterRestore: u.keepAccess,
 	}, nil
 }
 
