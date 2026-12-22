@@ -16,7 +16,7 @@ since the copy was made are decisions about people, not data to be restored.
 stands.** Before the copy is installed, in one transaction:
 
 | Setting | Result |
-|---|---|
+| --- | --- |
 | Account | active only if it is active in both; one deleted since comes back deactivated |
 | Role | the lower of the two |
 | Password | the current one |
