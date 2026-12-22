@@ -25,12 +25,18 @@ const runEndStallMs = 60_000;
 
 export default defineConfig({
   /* Vite's first dependency scan misses auth-ui/firstrun (reached from the
-     login and setup stories). It found it mid-run, re-optimized and reloaded
-     the browser, and every story file still queued failed with "iframe did not
-     become ready". Pre-bundling it keeps the run to one optimization, as stem
+     login and setup stories), ui-shared/EmptyState (reached from the card
+     table stories) and ui-shared/AppSwitcher (reached from the sidebar story).
+     It found them mid-run, re-optimized and reloaded the
+     browser, and every story file still queued failed with "iframe did not
+     become ready". Pre-bundling them keeps the run to one optimization, as stem
      and niac-go do for their story-only dependencies. */
   optimizeDeps: {
-    include: ['@mustardseednetworks/auth-ui/firstrun'],
+    include: [
+      '@mustardseednetworks/auth-ui/firstrun',
+      '@mustardseednetworks/ui-shared/EmptyState',
+      '@mustardseednetworks/ui-shared/AppSwitcher',
+    ],
   },
   test: {
     reporters: process.env.CI

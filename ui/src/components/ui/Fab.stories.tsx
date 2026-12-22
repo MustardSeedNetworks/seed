@@ -1,6 +1,8 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
+import { expect, within } from 'storybook/test';
 import { useTestRunSignal, useTestRunStore } from '../../stores/testRunStore';
 import { cn, spacing } from '../../styles/theme';
+import { atViewport } from '../../test/storybook/layout';
 import { Fab } from './Fab';
 
 /**
@@ -64,5 +66,30 @@ export const CustomPosition: Story = {
         story: 'The FAB position can be customized via className prop.',
       },
     },
+  },
+};
+
+/**
+ * On a phone the run control lives in the page header as a labelled button: a
+ * bottom-right FAB covered the status band's figures at any offset (#2646). The
+ * label is what a touch user reads, which a hover tooltip cannot give them, and
+ * the control sits in the flow so it cannot cover what it refreshes.
+ */
+export const InlineAtPhoneWidth: Story = {
+  ...atViewport(390, 844),
+  args: { variant: 'inline' },
+  play: async ({ canvasElement }) => {
+    const run = within(canvasElement).getByRole('button', { name: /run all tests/i });
+    await expect(run).toBeVisible();
+    await expect(run).toHaveTextContent(/run all tests/i);
+    expect(getComputedStyle(run).position, 'the inline control is out of the flow').toBe('static');
+    expect(
+      run.getBoundingClientRect().height,
+      'the touch target is under 44px',
+    ).toBeGreaterThanOrEqual(44);
+    expect(
+      run.getBoundingClientRect().right,
+      'the control reaches past the screen',
+    ).toBeLessThanOrEqual(window.innerWidth);
   },
 };

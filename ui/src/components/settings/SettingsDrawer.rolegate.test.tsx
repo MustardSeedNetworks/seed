@@ -14,12 +14,14 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProfileProvider } from '../../contexts/profileContext';
 import { type CurrentUser, RoleProvider } from '../../contexts/RoleContext';
+import { must } from '../../test/must';
 import { SettingsDrawer } from './SettingsDrawer';
 
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
@@ -57,7 +59,7 @@ function asUser(role: CurrentUser['role']): void {
   });
 }
 
-function renderDrawer(): void {
+function renderDrawer(onClose: () => void = (): void => undefined): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const node: ReactElement = (
     <QueryClientProvider client={queryClient}>
@@ -66,7 +68,7 @@ function renderDrawer(): void {
           <SettingsDrawer
             onManageProfiles={() => undefined}
             isOpen={true}
-            onClose={(): void => undefined}
+            onClose={onClose}
             version="1.0.0"
           />
         </RoleProvider>
@@ -151,6 +153,28 @@ describe('SettingsDrawer — viewer gating', () => {
     expect(screen.getAllByText(/read-only/i).length).toBeGreaterThan(0);
   });
 
+  it("keeps a viewer's discovery controls disabled and the reason reachable", async () => {
+    asUser('viewer');
+    const onClose = vi.fn();
+    renderDrawer(onClose);
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Network & Discovery' })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
+    const section = screen.getByTestId('discovery-settings-section');
+    fireEvent.click(must(within(section).getAllByRole('button')[0], 'section header'));
+
+    const fieldset = must(section.querySelector('fieldset[disabled]'), 'disabled fieldset');
+    const reason = must(fieldset.querySelector<HTMLElement>('legend button'), 'reason button');
+    reason.focus();
+    expect(reason).toHaveAccessibleDescription(/read.only|viewer/i);
+    expect(must(fieldset.querySelector('input, [role="switch"]'), 'control')).toBeDisabled();
+
+    // Escape dismisses the reason's bubble, not the drawer behind it.
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('keeps user management out of a viewer drawer', async () => {
     asUser('viewer');
     renderDrawer();
@@ -202,7 +226,7 @@ describe('SettingsDrawer — tab layout', () => {
     ]);
   });
 
-  it('keeps Profiles on General and Discovery with Network', async () => {
+  it('keeps Profiles on General, Discovery with Network and email on Alert delivery', async () => {
     asUser('operator');
     renderDrawer();
 
@@ -211,5 +235,7 @@ describe('SettingsDrawer — tab layout', () => {
     });
     fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
     expect(screen.getByTestId('discovery-settings-section')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Alert delivery' }));
+    expect(screen.getByTestId('alert-email-section')).toBeInTheDocument();
   });
 });

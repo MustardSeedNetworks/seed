@@ -46,6 +46,9 @@ export const NoSecondFactor: Story = {
     const first = totp.getBoundingClientRect();
     const second = passkey.getBoundingClientRect();
     await expect(first.width).toBeGreaterThan(0);
+    // Each is a real control: an unstyled button has no padding, so its box is
+    // exactly the text it holds.
+    await expect(first.height).toBeGreaterThanOrEqual(28);
     // The row wraps on a narrow card, so the separation is whichever axis the
     // two buttons differ on.
     await expect(

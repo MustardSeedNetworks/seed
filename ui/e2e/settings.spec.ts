@@ -7,7 +7,7 @@ import { sidebarSettingsButton } from './helpers/auth';
  * Settings drawer E2E: it closes, and a change made in it survives closing
  * and reopening the drawer. Which sections render is a component concern
  * (SettingsDrawer Vitest tests); theme switching itself is
- * theme-and-help.spec.ts.
+ * in useTheme.test.ts and app.shell.test.tsx.
  */
 
 test.describe('Settings', () => {

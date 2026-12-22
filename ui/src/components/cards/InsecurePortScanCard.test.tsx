@@ -142,6 +142,10 @@ describe('InsecurePortScanCard', () => {
     });
     const scan = screen.getByTestId('insecure-ports-scan');
     expect(scan).toHaveAttribute('aria-disabled', 'true');
+    // Disabled semantically, not removed from the tab order, so the reason is reachable.
+    scan.focus();
+    expect(scan).toHaveFocus();
+    expect(scan).toHaveAccessibleDescription(/operator|read.only|permission|viewer/i);
     await userEvent.click(scan);
     await userEvent.keyboard('{Enter} ');
     expect(mockPost).not.toHaveBeenCalled();

@@ -2,10 +2,11 @@
  * Sidebar device name (#195): the operator's name for this Seed sits under the
  * product name in both bars, and nothing takes its place when none is set.
  */
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 import { Server } from 'lucide-react';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { useNavGroups } from '../navGroups';
 import { type SidebarFooterConfig, SidebarLayout } from './Sidebar';
 
 const groups = [{ label: 'g', items: [{ path: '/', label: 'x', icon: Server }] }];
@@ -70,5 +71,43 @@ describe('SidebarLayout device name', () => {
 
     expect(screen.queryByTestId('rail-device-name')).not.toBeInTheDocument();
     expect(screen.getByTestId('topbar-device-name')).toHaveTextContent('seed-idf-3b');
+  });
+});
+
+// The rail as the owner approved it on 2026-11-30, rendered rather than read
+// from the data: Reports is one item and goes without a heading of its own.
+describe('SidebarLayout with the approved rail', () => {
+  it('lists the headings and the routes in order', () => {
+    const { result } = renderHook(() => useNavGroups());
+    render(
+      <SidebarLayout groups={result.current} footer={footer}>
+        <div />
+      </SidebarLayout>,
+    );
+
+    expect(
+      screen.getAllByTestId('sidebar-group-heading').map((heading) => heading.textContent),
+    ).toEqual(['Overview', 'This device', 'Tests', 'Devices', 'Network monitoring', 'System']);
+    expect(screen.getAllByTestId(/^sidebar-nav-/).map((item) => item.textContent)).toEqual([
+      'Dashboard',
+      'Alerts',
+      'Link',
+      'Connectivity',
+      'Wi-Fi',
+      'AutoTest',
+      'Discover & Trace',
+      'Performance',
+      'Security',
+      'Devices',
+      'Device configs',
+      'Hardware lifecycle',
+      'Topology',
+      'Interfaces',
+      'Flows',
+      'IP SLA',
+      'IP address usage',
+      'Reports',
+      'Logs',
+    ]);
   });
 });

@@ -14,7 +14,7 @@
  */
 
 import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import axe from 'axe-core';
 import { test } from './fixtures';
 import { sidebarSettingsButton } from './helpers/auth';
@@ -88,13 +88,6 @@ for (const width of [1440, 390]) {
       await page.waitForLoadState('networkidle');
       expect(await axeViolations(page, '[data-testid="settings-drawer"]')).toEqual([]);
     });
-
-    test('the open help drawer has no axe violations', async ({ page }) => {
-      await page.goto('/network');
-      await page.getByTestId('page-header-help-button').click();
-      await expect(page.getByTestId('help-drawer')).toBeVisible();
-      expect(await axeViolations(page)).toEqual([]);
-    });
   });
 }
 
@@ -112,51 +105,11 @@ test.describe('signed out', () => {
 });
 
 /**
- * axe cannot see focus. These are the two keyboard properties it misses for
- * the shell's three overlays: Tab never leaves an open dialog, and Escape
- * closes it and hands focus back to the control that opened it, so a
- * keyboard operator is not dropped at the top of the page.
+ * axe cannot see focus. Tab trapping and Escape handing focus back are checked
+ * for each overlay in its story. These two depend on how the shell mounts the
+ * help drawer and on WebKit, so they stay against the running app.
  */
-test.describe('overlays keep and return keyboard focus', () => {
-  const overlays = [
-    {
-      name: 'settings drawer',
-      open: (page: Page) => sidebarSettingsButton(page),
-      dialog: (page: Page) => page.getByTestId('settings-drawer'),
-    },
-    {
-      name: 'help drawer',
-      open: (page: Page) => page.getByTestId('page-header-help-button'),
-      dialog: (page: Page) => page.getByTestId('help-drawer'),
-    },
-  ];
-
-  for (const { name, open, dialog } of overlays) {
-    test(`the ${name} traps Tab and restores focus on Escape`, async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto('/network');
-      await expect(page.getByTestId('page-header-title')).toBeVisible();
-      const trigger = open(page);
-      await trigger.focus();
-      await page.keyboard.press('Enter');
-      await expect(dialog(page)).toBeVisible();
-
-      for (const key of ['Tab', 'Shift+Tab']) {
-        for (let presses = 0; presses < 40; presses++) {
-          await page.keyboard.press(key);
-          expect(
-            await dialog(page).evaluate((root) => root.contains(document.activeElement)),
-            `${key} #${presses + 1} left the ${name}`,
-          ).toBe(true);
-        }
-      }
-
-      await page.keyboard.press('Escape');
-      await expect(dialog(page)).toBeHidden();
-      await expectFocused(trigger);
-    });
-  }
-
+test.describe('the help drawer in the assembled shell', () => {
   // The help drawer's chunk loads on first open, so it commits as a Suspense
   // retry and passive effects run after paint. A trap set up in one left the
   // drawer visible while focus, Tab and Escape still belonged to the page
@@ -197,28 +150,5 @@ test.describe('overlays keep and return keyboard focus', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('help-drawer')).toBeHidden();
     await expectFocused(trigger);
-  });
-
-  test('the command palette traps Tab and closes on Escape', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/network');
-    await expect(page.getByTestId('page-header-title')).toBeVisible();
-    await page.keyboard.press('ControlOrMeta+k');
-    // The Radix dialog node has no box of its own (its children are fixed),
-    // so Playwright calls it hidden; its input is what the operator sees.
-    const palette = page.getByRole('dialog');
-    await expect(palette.getByRole('combobox')).toBeVisible();
-    expect(await axeViolations(page)).toEqual([]);
-
-    for (let presses = 0; presses < 20; presses++) {
-      await page.keyboard.press('Tab');
-      expect(
-        await palette.evaluate((root) => root.contains(document.activeElement)),
-        `Tab #${presses + 1} left the command palette`,
-      ).toBe(true);
-    }
-
-    await page.keyboard.press('Escape');
-    await expect(palette).toHaveCount(0);
   });
 });

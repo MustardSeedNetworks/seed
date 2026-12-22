@@ -8,7 +8,7 @@ import { test } from './fixtures';
  *
  * The first test runs against the shared CI daemon and saves no device: a free
  * licence allows one polling target and other specs take it in parallel
- * workers (see mib-browser.spec.ts). The second needs an SNMP agent that
+ * workers. The second needs an SNMP agent that
  * answers, so it runs under scripts/e2e-niac-link.sh, which starts NIAC over a
  * veth pair and a Pro trial: it adds a device through the picker, polls it,
  * and sees the vault refuse to delete a credential a device still uses.

@@ -8,6 +8,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HEALTH_CHECK_RESULTS, HEALTH_CHECK_SECTIONS } from '../../test/healthCheckResults';
+import { must } from '../../test/must';
 import { HealthCheckCard } from './HealthCheckCard';
 
 vi.mock('../../contexts/useSettings', () => ({
@@ -94,4 +96,28 @@ describe('HealthCheckCard', () => {
 
     expect(await screen.findByText('Failed to run tests')).toBeVisible();
   });
+});
+
+describe('HealthCheckCard result order', () => {
+  it.each(HEALTH_CHECK_SECTIONS)(
+    'lists the failing $title check before a passing one',
+    async ({ failing, passing }) => {
+      fetchMock.mockImplementationOnce(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(HEALTH_CHECK_RESULTS),
+        }),
+      );
+      renderCard(new QueryClient());
+
+      fireEvent.click(screen.getByTestId('health-check-run'));
+
+      const [failingRow] = await screen.findAllByText(failing, { exact: true, ...notTheTooltip });
+      const [passingRow] = screen.getAllByText(passing, { exact: true, ...notTheTooltip });
+      expect(must(failingRow).compareDocumentPosition(must(passingRow))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    },
+  );
 });

@@ -10,9 +10,9 @@
  *
  * The assertion is geometric — the two boxes must not intersect — because that
  * is the failure an operator sees and the one no amount of copy can work
- * around. The FAB's accessible name is asserted alongside it: the control was
- * icon-only, so a screen-reader user and a tooltip-less touch user both had to
- * guess what the circle did.
+ * around. It stays here because it needs the real shell and the real /link
+ * page laid out together; the control's own label and size are held by the
+ * InlineAtPhoneWidth story in Fab.stories.tsx.
  */
 
 import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
@@ -57,15 +57,5 @@ test.describe('the run control at phone width', () => {
       `run control [${Math.round(runBox.x)},${Math.round(runBox.y)} ${Math.round(runBox.width)}x${Math.round(runBox.height)}] ` +
         `intersects the status band [${Math.round(bandBox.x)},${Math.round(bandBox.y)} ${Math.round(bandBox.width)}x${Math.round(bandBox.height)}]`,
     ).toBe(false);
-  });
-
-  test('carries a visible label, not just an icon', async ({ page }) => {
-    const run = page.getByRole('button', { name: /run all tests/i });
-    await expect(run).toBeVisible();
-
-    // An accessible name alone was already true of the icon-only FAB. What the
-    // row asks for is a label the sighted touch user can read without hovering,
-    // which a phone cannot do at all.
-    await expect(run).toContainText(/run all tests/i);
   });
 });
