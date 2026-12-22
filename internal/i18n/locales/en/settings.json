@@ -393,12 +393,6 @@
     "tdrNote": "Time Domain Reflectometry (TDR) measures cable length and fault location by analyzing reflected signals.",
     "notReported": "Platform capability report did not mention TDR"
   },
-  "link": {
-    "availableModes": "Available modes",
-    "manualWarning": "Manually forcing speed/duplex may cause link instability if the peer is set to autoneg.",
-    "requiresRoot": "Requires root to change link settings",
-    "speedDuplex": "Speed / Duplex"
-  },
   "vulnerability": {
     "apiKey": "NVD API Key",
     "apiKeyClear": "Remove key",
@@ -541,7 +535,6 @@
     "colCreated": "Created",
     "title": "API Tokens",
     "namePlaceholder": "e.g. monitoring-prod",
-    "copy": "Copy",
     "saved": "I've saved it",
     "revoke": "Revoke",
     "statusRevoked": "revoked",

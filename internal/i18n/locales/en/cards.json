@@ -560,7 +560,6 @@
     "passkeyDefaultName": "Passkey"
   },
   "pathDiscovery": {
-    "copy": "Copy",
     "destination": "Destination",
     "dns": "DNS",
     "egressPort": "Egress Port",

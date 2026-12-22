@@ -36,12 +36,6 @@ export interface Profile {
  */
 export interface ProfileSettings {
   // ============================================================================
-  // 1. Link Settings (matches LinkSettings section in SettingsDrawer)
-  // ============================================================================
-  /** Link settings (speed, duplex, auto-neg) */
-  link?: LinkConfig;
-
-  // ============================================================================
   // 2. Cable Test Settings (matches CableTestSettings section)
   // ============================================================================
   /** Cable test settings */
@@ -251,18 +245,6 @@ export interface SnmpConfig {
   timeoutMs?: number;
   retries?: number;
   port?: number;
-}
-
-/**
- * Link settings configuration.
- * Uses combined mode format (e.g., "10/half", "100/full", "1000/full")
- * matching ethtool output for clarity.
- */
-export interface LinkConfig {
-  /** Combined speed/duplex mode (e.g., "100/full", "1000/full") or "auto" for auto-negotiation */
-  mode?: string;
-  /** Available modes from the interface (e.g., ["10/half", "10/full", "100/half", "100/full", "1000/full"]) */
-  availableModes?: string[];
 }
 
 /**

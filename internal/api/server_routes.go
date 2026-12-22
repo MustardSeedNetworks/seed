@@ -454,15 +454,6 @@ func (s *Server) setupCoreRoutes() {
 			Auth:         true,
 		},
 		{
-			Path:         APIVersionPrefix + "/settings/link",
-			Handler:      s.handleLinkSettings,
-			Methods:      getPut,
-			Scope:        op,
-			MaxBodyBytes: cfgBody,
-			Auth:         true,
-			CSRF:         true,
-		},
-		{
 			Path:         APIVersionPrefix + "/settings/cable",
 			Handler:      s.handleCableTestSettings,
 			Methods:      getPut,

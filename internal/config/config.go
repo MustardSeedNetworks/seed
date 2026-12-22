@@ -48,7 +48,6 @@ type Config struct {
 	Logging          LoggingConfig          `json:"logging"`
 	Database         DatabaseConfig         `json:"database"`
 	// Profile-specific settings (not in YAML config, only stored per-profile)
-	Link      LinkConfig      `json:"link,omitzero"`
 	CableTest CableTestConfig `json:"cableTest,omitzero"`
 	// Lifecycle is absent until the operator answers the EoX feed question.
 	Lifecycle LifecycleConfig `json:"lifecycle,omitzero"`
@@ -120,7 +119,6 @@ func (c *Config) cloneFields() *Config {
 		Identity:         c.Identity,
 		Logging:          c.Logging,
 		Database:         c.Database,
-		Link:             c.Link,
 		CableTest:        c.CableTest,
 		Lifecycle:        c.Lifecycle,
 		Integrations:     c.Integrations,
@@ -185,7 +183,6 @@ func (c *Config) CopyFieldsFrom(src *Config) {
 	c.Identity = temp.Identity
 	c.Logging = temp.Logging
 	c.Database = temp.Database
-	c.Link = temp.Link
 	c.CableTest = temp.CableTest
 	c.Lifecycle = temp.Lifecycle
 	c.Integrations = temp.Integrations

@@ -560,7 +560,6 @@
     "passkeyDefaultName": "Llave de acceso"
   },
   "pathDiscovery": {
-    "copy": "Copiar",
     "destination": "Destino",
     "dns": "DNS",
     "egressPort": "Puerto de salida",

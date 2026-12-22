@@ -393,12 +393,6 @@
     "tdrNote": "La reflectometría en el dominio del tiempo (TDR) mide la longitud del cable y la ubicación de fallos analizando las señales reflejadas.",
     "notReported": "El informe de capacidades de la plataforma no menciona TDR"
   },
-  "link": {
-    "availableModes": "Modos disponibles",
-    "manualWarning": "Forzar manualmente la velocidad/dúplex puede causar inestabilidad del enlace si el extremo está en autoneg.",
-    "requiresRoot": "Requiere root para cambiar la configuración del enlace",
-    "speedDuplex": "Velocidad / Dúplex"
-  },
   "vulnerability": {
     "apiKey": "Clave API NVD",
     "apiKeyClear": "Quitar clave",
@@ -541,7 +535,6 @@
     "colCreated": "Creado",
     "title": "Tokens de API",
     "namePlaceholder": "p. ej. monitoreo-prod",
-    "copy": "Copiar",
     "saved": "Ya lo guardé",
     "revoke": "Revocar",
     "statusRevoked": "revocado",

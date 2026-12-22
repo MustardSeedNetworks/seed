@@ -2236,28 +2236,6 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/DefaultSettings'
-  GET /api/v1/settings/link:
-    responses:
-      "200":
-        description: The link settings.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LinkConfig'
-  PUT /api/v1/settings/link:
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/LinkConfig'
-    responses:
-      "200":
-        description: The link settings were saved.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StatusUpdatedResponse'
   POST /api/v1/setup/complete:
     requestBody:
       required: true

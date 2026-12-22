@@ -439,9 +439,12 @@
     "shell": {
       "posix": "Run this in a terminal on the Seed host:",
       "powershellAdmin": "Run this in PowerShell as administrator on the Seed host:"
-    },
+    }
+  },
+  "copyButton": {
     "copy": "Copy",
-    "copied": "Copied"
+    "copied": "Copied",
+    "failed": "Copy failed"
   },
   "trustCertificate": {
     "downloadCrt": "Download certificate (.crt)",

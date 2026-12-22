@@ -107,6 +107,10 @@ func TestRemovedKeysAreStripped(t *testing.T) {
 			document: map[string]any{"pipeline": map[string]any{"phases": map[string]any{}}},
 		},
 		{
+			name:     "link speed, never applied (#4456)",
+			document: map[string]any{"link": map[string]any{"mode": "100/full", "available_modes": []any{"100/full"}}},
+		},
+		{
 			name: "database tuning nothing read (#2570)",
 			document: map[string]any{"database": map[string]any{
 				"path": "data/seed.db", "enable_wal": false, "max_connections": 10,

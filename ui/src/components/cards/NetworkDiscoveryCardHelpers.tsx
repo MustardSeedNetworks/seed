@@ -260,6 +260,7 @@ export function DiscoverySummary({
   scanRunning,
   scanPercent,
   scanPhase,
+  scanCancelable,
   onCancelScan,
   t,
 }: {
@@ -269,6 +270,7 @@ export function DiscoverySummary({
   scanRunning?: boolean;
   scanPercent?: number;
   scanPhase?: string;
+  scanCancelable?: boolean;
   onCancelScan?: () => void;
   t: CardsT;
 }): React.ReactElement {
@@ -276,7 +278,12 @@ export function DiscoverySummary({
   if (scanRunning) {
     return (
       <div className="stack-sm">
-        <ScanProgress percent={scanPercent ?? 0} phase={scanPhase ?? ''} onCancel={onCancelScan} />
+        <ScanProgress
+          percent={scanPercent ?? 0}
+          phase={scanPhase ?? ''}
+          cancelable={scanCancelable ?? false}
+          onCancel={onCancelScan}
+        />
       </div>
     );
   }

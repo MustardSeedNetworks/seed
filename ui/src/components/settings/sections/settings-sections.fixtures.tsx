@@ -15,7 +15,6 @@ import {
   DEFAULT_CARD_SETTINGS,
   DEFAULT_DISPLAY_OPTIONS,
   DEFAULT_IPERF_SETTINGS,
-  DEFAULT_LINK_SETTINGS,
   DEFAULT_NETWORK_DISCOVERY_SETTINGS,
   DEFAULT_SNMP_SETTINGS,
   DEFAULT_TESTS_SETTINGS,
@@ -80,15 +79,7 @@ export const SECTIONS: SectionFixture[] = [
   {
     name: 'LinkSettings',
     header: /link/i,
-    render: () => (
-      <LinkSettings
-        linkSettings={DEFAULT_LINK_SETTINGS}
-        setLinkSettings={noop}
-        linkStatus="idle"
-        cardSettings={DEFAULT_CARD_SETTINGS}
-        updateCardSettings={noop}
-      />
-    ),
+    render: () => <LinkSettings cardSettings={DEFAULT_CARD_SETTINGS} updateCardSettings={noop} />,
   },
   {
     name: 'SettingsDrawerNetworkSection',

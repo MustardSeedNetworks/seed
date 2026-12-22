@@ -85,6 +85,11 @@ func removedKeys() []removedKey {
 				"(options, timing) and snmp; re-apply them there",
 		},
 		{
+			key: "link",
+			replacement: "Seed never set the interface's speed and duplex; " +
+				"set them in the operating system or on the switch port",
+		},
+		{
 			path: []string{"auth"},
 			key:  "jwt_secret",
 			replacement: "sessions are signed with a key generated at every start and " +

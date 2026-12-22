@@ -47,7 +47,6 @@ import type { ThresholdSettings } from '../../types/generated/settings-response'
 import type {
   CableTestSettings as CableTestSettingsType,
   IpSettings,
-  LinkSettings as LinkSettingsType,
   NetworkDiscoverySettings,
   SnmpSettings as SnmpSettingsType,
   TestsSettings,
@@ -85,10 +84,7 @@ import { UpdateSettings } from './sections/UpdateSettings';
 import { UsersSettings } from './sections/UsersSettings';
 import { VulnerabilitySettings } from './sections/VulnerabilitySettings';
 import { WiFiSettings } from './sections/WiFiSettings';
-import {
-  INLINE_DEFAULT_CABLE_TEST_SETTINGS,
-  INLINE_DEFAULT_LINK_SETTINGS,
-} from './settingsDrawerNormalizer';
+import { INLINE_DEFAULT_CABLE_TEST_SETTINGS } from './settingsDrawerNormalizer';
 
 type SettingsTabId = 'general' | 'network' | 'tests' | 'alerts' | 'account' | 'about';
 
@@ -219,7 +215,6 @@ export function SettingsDrawer({
     isWireless: false,
   });
   // Link settings (speed/duplex) - #734
-  const [linkSettings, setLinkSettings] = useState<LinkSettingsType>(INLINE_DEFAULT_LINK_SETTINGS);
   // Cable test settings - #734, #740
   const [cableTestSettings, setCableTestSettings] = useState<CableTestSettingsType>(
     INLINE_DEFAULT_CABLE_TEST_SETTINGS,
@@ -293,7 +288,6 @@ export function SettingsDrawer({
   const [thresholdsStatus, setThresholdsStatus] = useState<SaveStatus>('idle');
   const [testsStatus, setTestsStatus] = useState<SaveStatus>('idle');
   const [wifiStatus, setWifiStatus] = useState<SaveStatus>('idle');
-  const [linkStatus, setLinkStatus] = useState<SaveStatus>('idle');
   const [cableTestStatus, setCableTestStatus] = useState<SaveStatus>('idle');
   const [snmpStatus, setSnmpStatus] = useState<SaveStatus>('idle');
   const {
@@ -327,7 +321,6 @@ export function SettingsDrawer({
     setWifiSettings,
     setNetworkDiscoverySettings,
     setSnmpSettings,
-    setLinkSettings,
     setCableTestSettings,
     setLogPreview,
     setLogLoading,
@@ -341,7 +334,6 @@ export function SettingsDrawer({
     saveThresholds,
     saveTestsSettings,
     saveWifiSettings,
-    saveLinkSettings,
     saveCableTestSettings,
     saveNetworkDiscoverySettings,
     saveSnmpSettings,
@@ -354,8 +346,6 @@ export function SettingsDrawer({
     testsSettingsChangedRef,
     wifiSettings,
     setWifiStatus,
-    linkSettings,
-    setLinkStatus,
     cableTestSettings,
     setCableTestStatus,
     networkDiscoverySettings,
@@ -396,7 +386,6 @@ export function SettingsDrawer({
   const editThresholds = useDebouncedAutoSave(setThresholds, saveThresholds, canWrite);
   const editTestsSettings = useDebouncedAutoSave(setTestsSettings, saveTestsSettings, canWrite);
   const editWifiSettings = useDebouncedAutoSave(setWifiSettings, saveWifiSettings, canWrite);
-  const editLinkSettings = useDebouncedAutoSave(setLinkSettings, saveLinkSettings, canWrite);
   const editCableTestSettings = useDebouncedAutoSave(
     setCableTestSettings,
     saveCableTestSettings,
@@ -454,15 +443,7 @@ export function SettingsDrawer({
       case 'network':
         return (
           <>
-            <LinkSettings
-              linkSettings={linkSettings}
-              setLinkSettings={editLinkSettings}
-              linkStatus={linkStatus}
-              cardSettings={cardSettings}
-              updateCardSettings={updateCardSettings}
-            />
-
-            <ApiActionError error={saveErrors.link} data-testid="link-action-error" />
+            <LinkSettings cardSettings={cardSettings} updateCardSettings={updateCardSettings} />
 
             <CableTestSettings
               cableTestSettings={cableTestSettings}
