@@ -96,8 +96,9 @@ verifies. The trigger depends on the platform:
 
 `PathChanged=` rather than `PathExists=`: roots' `Updater.Run` takes
 the request only once it holds the run lock, so a request made while a run
-holds it stays in place and installs on the next trigger after the run. With
-`PathExists=` that waiting file would retrigger the unit in a loop.
+holds it stays in place, and the daemon writes it again when the last run
+ends, which is the trigger. With `PathExists=` that waiting file would
+retrigger the unit in a loop.
 
 Package scripts never start, stop or boot out the update job. When an update
 installs the package, those scripts run inside that job. For the same reason
@@ -123,8 +124,11 @@ The daemon takes the run lock (`update.NewRunGuard(dataDir)`) through
 `jobs.Config.Hold` when the first run starts, and releases it when the last
 one ends. While an update holds the lock, submitting one of these kinds
 answers 409. While a run holds it, the verb refuses. A scheduled attempt
-records `run_active` and waits for the next day. An attempt that an Install
-triggered records the same outcome, which the notice shows.
+records `run_active`, which the notice shows, and leaves an Install or Roll
+back request in place. A blocked automatic install is kept as such a request
+(`Seed (scheduled)`). When the last run ends, the daemon writes the waiting
+request again, so the update runs then. Windows has no file trigger and waits
+for the next daily run.
 
 These kinds are not runs:
 

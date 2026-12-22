@@ -436,6 +436,51 @@ func TestRunLock(t *testing.T) {
 	}
 }
 
+// An update asked for during a run happens when the last run ends: the daemon
+// writes the request again, which is what the root-owned trigger watches.
+func TestRunLockRaisesAWaitingRequestAgain(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	l := newRunLock(dir)
+	first, err := l.hold(speedtestJobKind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := l.hold(iperfJobKind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = update.SaveRequest(dir, update.Request{
+		Action: update.ActionRollback, RequestedAt: time.Now(), By: "admin",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	first()
+	if req, _, _ := update.PendingRequest(dir); req.By != "admin" {
+		t.Fatalf("the request was raised again under a run: %+v", req)
+	}
+	second()
+	req, pending, err := update.PendingRequest(dir)
+	if err != nil || !pending || req.By != reraisedBy || req.Action != update.ActionRollback {
+		t.Fatalf("after the last run: %+v pending=%v (%v)", req, pending, err)
+	}
+
+	// With nothing waiting, the end of a run writes no request.
+	if _, _, err = update.TakeRequest(dir); err != nil {
+		t.Fatal(err)
+	}
+	third, err := l.hold(speedtestJobKind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	third()
+	if _, pending, err = update.PendingRequest(dir); err != nil || pending {
+		t.Fatalf("a run raised a request nobody made (%v)", err)
+	}
+}
+
 // A run the job runner refuses because an update holds the lock is a 409
 // naming the update.
 func TestJobRefusedDuringAnUpdate(t *testing.T) {

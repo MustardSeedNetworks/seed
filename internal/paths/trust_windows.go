@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 
-package license
+package paths
 
 import (
 	"golang.org/x/sys/windows"
@@ -8,11 +8,11 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 )
 
-// licenseTrust trusts the account running the process: securedir's Windows
+// ServiceTrust trusts the account running the process: securedir's Windows
 // trust set has no implicit effective user, so a directory that account owns
 // would otherwise be refused. The service runs as LocalSystem, which securedir
 // already trusts, as it does Administrators for an elevated `seed license`.
-func licenseTrust() securedir.Options {
+func ServiceTrust() securedir.Options {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return securedir.Options{}

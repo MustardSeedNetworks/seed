@@ -455,13 +455,14 @@ func updateFileError(err error, verb string) *apierr.Error {
 // whether it is held.
 type runLock struct {
 	guard *update.RunGuard
+	dir   string // holds the lock and the update request
 
 	mu     sync.Mutex
 	active int
 }
 
 func newRunLock(dir string) *runLock {
-	return &runLock{guard: update.NewRunGuard(dir)}
+	return &runLock{guard: update.NewRunGuard(dir), dir: dir}
 }
 
 // claim creates the lock file as the service account. Roots opens it
@@ -500,11 +501,40 @@ func (l *runLock) hold(kind string) (func(), error) {
 	l.active++
 	l.mu.Unlock()
 	return sync.OnceFunc(func() {
+		release()
 		l.mu.Lock()
 		l.active--
+		last := l.active == 0
 		l.mu.Unlock()
-		release()
+		if last {
+			l.reraiseRequest()
+		}
 	}), nil
+}
+
+// reraisedBy names the daemon in a request it raises again.
+const reraisedBy = "seed (after the run ended)"
+
+// reraiseRequest rewrites an install or rollback request that waited for the
+// last run to end. The root-owned trigger watches the file, so it runs the
+// update now instead of at the next daily run.
+func (l *runLock) reraiseRequest() {
+	waiting, pending, err := update.PendingRequest(l.dir)
+	if err == nil && !pending {
+		return
+	}
+	if err == nil {
+		err = update.SaveRequest(l.dir, update.Request{
+			Action: waiting.Action, RequestedAt: time.Now().UTC(), By: reraisedBy,
+		})
+	}
+	if err != nil {
+		logging.GetLogger().Warn("waiting update request not raised again",
+			"event", "update.reraise_failed", "error", err)
+		return
+	}
+	logging.GetLogger().Info("the run ended; the waiting update request runs now",
+		"event", "update.requested", "action", string(waiting.Action), "user", reraisedBy)
 }
 
 // Active reports whether a run holds the lock.

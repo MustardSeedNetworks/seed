@@ -66,7 +66,7 @@ func newManager(systemDir string, system bool) (*Manager, error) {
 // service account (see licenseTrust). Tests use it to isolate activation state
 // in a temp directory.
 func NewManagerWithDir(configDir string) (*Manager, error) {
-	return fnd.NewManagerWithDir(fnd.NewProductionVerifier(Policy()), Policy(), configDir, licenseTrust())
+	return fnd.NewManagerWithDir(fnd.NewProductionVerifier(Policy()), Policy(), configDir, paths.ServiceTrust())
 }
 
 // EffectiveTier is the tier m grants now. Anything short of a live grant is
