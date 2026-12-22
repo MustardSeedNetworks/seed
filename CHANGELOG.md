@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### ⚠ BREAKING CHANGES
 
-* **settings:** profile answers and exports carry no check or SNMP credentials, and a viewer gets the webhook's scheme and host only.
+* **settings:** tie stored secrets to the destination they were entered for ([#4482](https://github.com/MustardSeedNetworks/seed/issues/4482)): changing only an alert or integration destination answers 400 until the secret is sent too. Profile answers and exports carry no alert secrets.
 * **restore:** seed restore asks before it replaces a database, so scripts need --yes, and it no longer restores API tokens.
 * **profiles:** profile answers and exports carry no check or SNMP credentials, and a viewer gets the webhook's scheme and host only.
 * **snmp:** raise interface down on the anomaly engine for ports seen up or labelled (D-SEED-171) ([#4355](https://github.com/MustardSeedNetworks/seed/issues/4355))
