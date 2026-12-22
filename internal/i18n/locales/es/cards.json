@@ -409,14 +409,11 @@
     "rtsp": "RTSP Video",
     "detail": {
       "connect": "Conexión {{ms}}",
-      "echo": "C-ECHO {{ms}}",
-      "response": "Respuesta {{ms}}",
       "resources_one": "{{count}} recurso",
       "resources_other": "{{count}} recursos",
       "register": "Registro {{value}}",
       "unit": "Unidad {{id}}",
       "aeTitle": "AE {{title}}",
-      "serverAeTitle": "AE del servidor {{title}}",
       "ack": "ACK {{code}}",
       "expires": "Caduca el {{date}}"
     }

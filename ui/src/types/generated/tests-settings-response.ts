@@ -143,7 +143,7 @@ export interface ModbusEndpointResponse {
   port: number;
   unitId: number;
   testRegister: number;
-  registerType?: string;
+  registerType?: 'holding' | 'input' | 'coil' | 'discrete';
   enabled: boolean;
 }
 export interface SpeedtestSettingsResponse {

@@ -292,6 +292,8 @@
     "addressUnclearHint": "Si lleva un usuario o una contraseña, quítelo. Si no, escriba cada @ como %40.",
     "addressInvalid": "No se puede leer la dirección de la comprobación {{check}} número {{number}}.",
     "addressInvalidHint": "Escríbala como https://host/ruta. En la ruta, escriba los caracteres especiales en su forma con %.",
+    "registerType": "La comprobación Modbus número {{number}} pide un tipo de registro que Modbus no tiene.",
+    "registerTypeHint": "Use holding, input, coil o discrete, o no lo indique para usar holding.",
     "addressUser": "La dirección de la comprobación {{check}} número {{number}} lleva un usuario o una contraseña.",
     "addressUserHint": "Quítelo: cualquiera que inicie sesión en Seed ve la dirección.",
     "addressUserSignInHint": "Quítelo, elija autenticación básica para la comprobación y escriba ahí el usuario y la contraseña. Cualquiera que inicie sesión en Seed ve la dirección.",

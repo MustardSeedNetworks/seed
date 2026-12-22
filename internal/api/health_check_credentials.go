@@ -21,6 +21,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/health/probemap"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/probe/checkers"
 )
 
 // CheckCredentials is what a check signs in with: a user name and password for
@@ -107,6 +108,14 @@ func checkSignInError(r *http.Request, req *TestsSettingsResponse) *apierr.Error
 	for _, e := range req.SQLEndpoints {
 		if e.Database != "" && !strings.EqualFold(e.Driver, sqliteDriver) {
 			return unusedSettingError(r, "SQL", "sqlEndpoints", "database")
+		}
+	}
+	for i, e := range req.ModbusEndpoints {
+		if _, known := checkers.ModbusFunctionCode(e.RegisterType); !known {
+			loc := i18n.FromRequest(r)
+			return apierr.New(apierr.InvalidInput,
+				loc.TWithData("errors.healthChecks.registerType", map[string]any{"number": i + 1}),
+				loc.T("errors.healthChecks.registerTypeHint")).WithField("modbusEndpoints.registerType")
 		}
 	}
 	signIns := make([]namedSignIn, 0, len(req.HTTPEndpoints)+len(req.FHIREndpoints)+len(req.LTIEndpoints))

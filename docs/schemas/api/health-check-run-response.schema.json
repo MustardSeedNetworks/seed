@@ -20,16 +20,10 @@
         "aeTitle": {
           "type": "string"
         },
-        "serverAeTitle": {
-          "type": "string"
-        },
         "error": {
           "type": "string"
         },
         "totalTimeMs": {
-          "type": "number"
-        },
-        "echoTimeMs": {
           "type": "number"
         }
       },
@@ -164,16 +158,10 @@
         "ackCode": {
           "type": "string"
         },
-        "serverVersion": {
-          "type": "string"
-        },
         "error": {
           "type": "string"
         },
         "totalTimeMs": {
-          "type": "number"
-        },
-        "responseTimeMs": {
           "type": "number"
         }
       },
@@ -423,12 +411,6 @@
           "type": "boolean"
         },
         "url": {
-          "type": "string"
-        },
-        "codec": {
-          "type": "string"
-        },
-        "resolution": {
           "type": "string"
         },
         "error": {

@@ -150,36 +150,30 @@ type RTSPTestResult struct {
 	Name          string  `json:"name"`
 	Success       bool    `json:"success"`
 	URL           string  `json:"url"`
-	Codec         string  `json:"codec,omitempty"`
-	Resolution    string  `json:"resolution,omitempty"`
 	Error         string  `json:"error,omitempty"`
 	ConnectTimeMs float64 `json:"connectTimeMs"`
 }
 
 // DICOMTestResult is one DICOM check's result.
 type DICOMTestResult struct {
-	Name          string  `json:"name"`
-	Success       bool    `json:"success"`
-	Host          string  `json:"host"`
-	Port          int     `json:"port"`
-	AETitle       string  `json:"aeTitle"`
-	ServerAETitle string  `json:"serverAeTitle,omitempty"`
-	Error         string  `json:"error,omitempty"`
-	TotalTimeMs   float64 `json:"totalTimeMs"`
-	EchoTimeMs    float64 `json:"echoTimeMs,omitempty"`
+	Name        string  `json:"name"`
+	Success     bool    `json:"success"`
+	Host        string  `json:"host"`
+	Port        int     `json:"port"`
+	AETitle     string  `json:"aeTitle"`
+	Error       string  `json:"error,omitempty"`
+	TotalTimeMs float64 `json:"totalTimeMs"`
 }
 
 // HL7TestResult is one HL7 check's result.
 type HL7TestResult struct {
-	Name           string  `json:"name"`
-	Success        bool    `json:"success"`
-	Host           string  `json:"host"`
-	Port           int     `json:"port"`
-	AckCode        string  `json:"ackCode,omitempty"`
-	ServerVersion  string  `json:"serverVersion,omitempty"`
-	Error          string  `json:"error,omitempty"`
-	TotalTimeMs    float64 `json:"totalTimeMs"`
-	ResponseTimeMs float64 `json:"responseTimeMs,omitempty"`
+	Name        string  `json:"name"`
+	Success     bool    `json:"success"`
+	Host        string  `json:"host"`
+	Port        int     `json:"port"`
+	AckCode     string  `json:"ackCode,omitempty"`
+	Error       string  `json:"error,omitempty"`
+	TotalTimeMs float64 `json:"totalTimeMs"`
 }
 
 // FHIRTestResult is one FHIR check's result.

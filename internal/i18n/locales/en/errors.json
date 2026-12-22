@@ -292,6 +292,8 @@
     "addressUnclearHint": "If it holds a user name or password, take it out. If not, write each @ in it as %40.",
     "addressInvalid": "The address of {{check}} check number {{number}} cannot be read.",
     "addressInvalidHint": "Enter it like https://host/path. Write special characters in the path in their % form.",
+    "registerType": "Modbus check number {{number}} asks for a type of register Modbus does not have.",
+    "registerTypeHint": "Use holding, input, coil or discrete, or leave it out for holding.",
     "addressUser": "The address of {{check}} check number {{number}} holds a user name or password.",
     "addressUserHint": "Take it out: everyone who can sign in to Seed sees the address.",
     "addressUserSignInHint": "Take it out, choose basic authentication for the check, and enter the user name and password there. Everyone who can sign in to Seed sees the address.",

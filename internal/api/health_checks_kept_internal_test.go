@@ -38,6 +38,7 @@ func everyHealthCheck() config.HealthChecksConfig {
 		list.Set(reflect.Append(list, endpoint))
 	}
 	hc.SQLEndpoints[0].Driver = "sqlite"
+	hc.ModbusEndpoints[0].RegisterType = "coil"
 	return hc
 }
 

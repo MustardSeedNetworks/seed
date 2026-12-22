@@ -362,3 +362,17 @@ func TestHTTPAndLTIChecksSignIn(t *testing.T) {
 		require.Contains(t, w.Body.String(), "check number 1 needs a bearer token")
 	}
 }
+
+func TestUnknownModbusRegisterTypeIsRefused(t *testing.T) {
+	s := newSignInServer(t)
+	put := func(registerType string) *httptest.ResponseRecorder {
+		return s.put(`{"modbusEndpoints":[{"name":"plc","host":"h","port":502,"registerType":"` + registerType + `"}]}`)
+	}
+	for _, known := range []string{"", "holding", "input", "coil", "discrete"} {
+		require.Equal(t, http.StatusOK, put(known).Code, known)
+	}
+	w := put("analog")
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Contains(t, w.Body.String(), "Modbus check number 1")
+	require.Contains(t, w.Body.String(), "modbusEndpoints.registerType")
+}

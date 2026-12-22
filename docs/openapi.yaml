@@ -1907,8 +1907,6 @@ components:
             properties:
                 aeTitle:
                     type: string
-                echoTimeMs:
-                    type: number
                 error:
                     type: string
                 host:
@@ -1917,8 +1915,6 @@ components:
                     type: string
                 port:
                     type: integer
-                serverAeTitle:
-                    type: string
                 success:
                     type: boolean
                 totalTimeMs:
@@ -3983,10 +3979,6 @@ components:
                     type: string
                 port:
                     type: integer
-                responseTimeMs:
-                    type: number
-                serverVersion:
-                    type: string
                 success:
                     type: boolean
                 totalTimeMs:
@@ -6532,6 +6524,11 @@ components:
                 port:
                     type: integer
                 registerType:
+                    enum:
+                        - holding
+                        - input
+                        - coil
+                        - discrete
                     type: string
                 testRegister:
                     type: integer
@@ -8287,15 +8284,11 @@ components:
         RTSPTestResult:
             additionalProperties: false
             properties:
-                codec:
-                    type: string
                 connectTimeMs:
                     type: number
                 error:
                     type: string
                 name:
-                    type: string
-                resolution:
                     type: string
                 success:
                     type: boolean
