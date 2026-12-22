@@ -8,6 +8,7 @@ import { CommandPalette } from './CommandPalette';
 
 const navGroups: SidebarNavGroup[] = [
   {
+    id: 'diagnostics',
     label: 'Diagnostics',
     items: [
       { label: 'Path Analysis', path: '/path', icon: Home },
@@ -16,6 +17,7 @@ const navGroups: SidebarNavGroup[] = [
     ],
   },
   {
+    id: 'help',
     label: 'Help',
     items: [{ label: 'Documentation', path: '/help', icon: BookOpen }],
   },

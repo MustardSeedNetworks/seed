@@ -26,6 +26,7 @@
 
 import { CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardStatus } from '../../hooks/useCardStatusLabel';
@@ -39,48 +40,45 @@ interface PublicIpCardProps {
   loading?: boolean;
 }
 
-function formatLastChecked(isoDate: string): string {
+function formatLastChecked(isoDate: string, locale: string, unknown: string): string {
   try {
     const date = new Date(isoDate);
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
     const diffMins = Math.floor(diffMs / 60000);
+    const ago = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'narrow' });
 
     if (diffMins < 1) {
-      return 'just now';
+      return ago.format(0, 'second');
     }
     if (diffMins < 60) {
-      return `${diffMins}m ago`;
+      return ago.format(-diffMins, 'minute');
     }
 
     const diffHours = Math.floor(diffMins / 60);
     if (diffHours < 24) {
-      return `${diffHours}h ago`;
+      return ago.format(-diffHours, 'hour');
     }
 
-    return date.toLocaleDateString();
+    return date.toLocaleDateString(locale);
   } catch {
-    return 'unknown';
+    return unknown;
   }
 }
 
 /**
  * Format a date range for history display
  */
-function formatDateRange(firstSeen: string, lastSeen: string): string {
-  try {
-    const first = new Date(firstSeen);
-    const last = new Date(lastSeen);
-    const firstStr = first.toLocaleDateString();
-    const lastStr = last.toLocaleDateString();
+function formatDateRange(firstSeen: string, lastSeen: string, locale: string): string {
+  const first = new Date(firstSeen);
+  const last = new Date(lastSeen);
+  const firstStr = first.toLocaleDateString(locale);
+  const lastStr = last.toLocaleDateString(locale);
 
-    if (firstStr === lastStr) {
-      return firstStr;
-    }
-    return `${firstStr} - ${lastStr}`;
-  } catch {
-    return 'unknown';
+  if (firstStr === lastStr) {
+    return firstStr;
   }
+  return `${firstStr} - ${lastStr}`;
 }
 
 /**
@@ -124,6 +122,7 @@ function getStatus(data: PublicIPResponse): CardStatus {
 
 export function PublicIpCard({ data, loading }: PublicIpCardProps): React.ReactElement {
   const { t } = useTranslation('cards');
+  const locale = useLocale();
 
   return (
     <BaseCard
@@ -187,7 +186,7 @@ export function PublicIpCard({ data, loading }: PublicIpCardProps): React.ReactE
                 <CardDivider />
                 <CardRow
                   label={t('publicIp.lastChecked')}
-                  value={formatLastChecked(ipData.lastChecked)}
+                  value={formatLastChecked(ipData.lastChecked, locale, t('publicIp.notAvailable'))}
                 />
               </>
             ) : null}
@@ -218,7 +217,7 @@ export function PublicIpCard({ data, loading }: PublicIpCardProps): React.ReactE
                               {entry.ip}
                             </span>
                             <span className="caption text-text-muted">
-                              {formatDateRange(entry.firstSeen, entry.lastSeen)}
+                              {formatDateRange(entry.firstSeen, entry.lastSeen, locale)}
                             </span>
                           </div>
                           {entryLocation ? (

@@ -1,11 +1,17 @@
+import { PageLoadError } from '@mustardseednetworks/ui-shared/lazyPage';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
 import { logger } from '../lib/logger';
 import { ErrorBoundary } from './ErrorBoundary';
+import { PageErrorBoundary } from './PageErrorBoundary';
 
 function Crash(): never {
   throw new Error('render failed');
+}
+
+function LostPage(): never {
+  throw new PageLoadError(new Error('404'));
 }
 
 afterEach(async () => {
@@ -42,5 +48,32 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>,
     );
     expect(screen.getByText('fine')).toBeInTheDocument();
+  });
+});
+
+describe('PageErrorBoundary', () => {
+  it('says Seed was updated when a page file is gone, and offers a reload', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    render(
+      <PageErrorBoundary>
+        <LostPage />
+      </PageErrorBoundary>,
+    );
+    expect(screen.getByTestId('page-load-error')).toHaveTextContent('Seed was updated');
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+  });
+
+  it('calls any other error a page error, with a retry', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    render(
+      <PageErrorBoundary>
+        <Crash />
+      </PageErrorBoundary>,
+    );
+    expect(screen.queryByTestId('page-load-error')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'This page stopped working' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });

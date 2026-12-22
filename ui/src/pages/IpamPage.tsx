@@ -14,6 +14,7 @@ import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus } from '../components/ui/Icons';
@@ -44,6 +45,7 @@ const scopeKey = (scope: IPAMScope): string => `scope:${scope.start}`;
 
 export function IpamPage(): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const { canWrite } = useRole();
   const { data, error, addScope, deleteScope } = useIpam();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export function IpamPage(): JSX.Element {
 
   const readOnlyReason = canWrite ? undefined : t('ipam.readOnly');
   const percent = (value: number): string =>
-    t('ipam.percent', { value: value.toLocaleString(undefined, { maximumFractionDigits: 1 }) });
+    t('ipam.percent', { value: value.toLocaleString(locale, { maximumFractionDigits: 1 }) });
 
   const removeScope = async (scope: IPAMScope): Promise<void> => {
     setDeleteError(null);
@@ -176,17 +178,17 @@ export function IpamPage(): JSX.Element {
                 {
                   label: t('ipam.labelSize'),
                   testId: 'ipam-size',
-                  value: selected.record.size.toLocaleString(),
+                  value: selected.record.size.toLocaleString(locale),
                 },
                 {
                   label: t('ipam.labelUsed'),
                   testId: 'ipam-used',
-                  value: selected.record.used.toLocaleString(),
+                  value: selected.record.used.toLocaleString(locale),
                 },
                 {
                   label: t('ipam.labelFree'),
                   testId: 'ipam-free',
-                  value: selected.record.free.toLocaleString(),
+                  value: selected.record.free.toLocaleString(locale),
                 },
                 {
                   label: t('ipam.labelUtilization'),

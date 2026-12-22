@@ -36,9 +36,9 @@ describe('navGroups <-> pageRegistry parity', () => {
         .map((item) => {
           const page = pages.find((candidate) => candidate.path === item.path);
           if (!page) return undefined;
-          return group.group === page.group
+          return group.id === page.group
             ? undefined
-            : `${item.path}: rail says "${group.group}", page declares "${page.group}"`;
+            : `${item.path}: rail says "${group.id}", page declares "${page.group}"`;
         })
         .filter((entry): entry is string => entry !== undefined),
     );
@@ -59,7 +59,7 @@ describe('navGroups <-> pageRegistry parity', () => {
   it('labels each rail group with the same string the kicker uses', () => {
     const groupLabels = renderHook(() => useTranslation('pages')).result.current.t;
     for (const group of navGroups) {
-      expect(group.label, group.group).toBe(groupLabels(`groups.${group.group}`));
+      expect(group.label, group.id).toBe(groupLabels(`groups.${group.id}`));
     }
   });
 });
@@ -71,7 +71,7 @@ describe('rail layout', () => {
   const navGroups = renderHook(() => useNavGroups()).result.current;
 
   it('orders groups and routes as approved', () => {
-    expect(navGroups.map((group) => [group.group, group.items.map((item) => item.path)])).toEqual([
+    expect(navGroups.map((group) => [group.id, group.items.map((item) => item.path)])).toEqual([
       ['overview', ['/dashboard', '/alerts']],
       ['thisDevice', ['/link', '/network', '/wifi']],
       ['tests', ['/autotest', '/path', '/performance', '/security']],
@@ -105,7 +105,7 @@ describe('rail layout', () => {
   // A heading over a single item repeats the item; Reports goes without one.
   // System keeps its heading: it anchors Logs above the rail footer.
   it('drops the heading only over the lone Reports item', () => {
-    expect(navGroups.filter((group) => group.hideHeading).map((group) => group.group)).toEqual([
+    expect(navGroups.filter((group) => group.hideHeading).map((group) => group.id)).toEqual([
       'reports',
     ]);
   });

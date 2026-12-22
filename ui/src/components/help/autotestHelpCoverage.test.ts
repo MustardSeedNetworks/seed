@@ -19,6 +19,7 @@ import {
   STAGE_HELP,
 } from '../../pages/autotest/autotestHelp';
 import { helpSections } from './helpSections';
+import '../../i18n/helpTexts';
 
 const schemaPath = resolve(
   dirname(fileURLToPath(import.meta.url)),

@@ -15,6 +15,7 @@ import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
@@ -264,6 +265,7 @@ export function ScheduledReportsCard({
   onDelete,
 }: ScheduledReportsCardProps): JSX.Element {
   const { t, i18n } = useTranslation('cards');
+  const locale = useLocale();
   const statusLabel = useCardStatusLabel();
   const status = cardStatus(schedules, loading, error);
   // null id: a new schedule. Only one editor is open at a time.
@@ -344,7 +346,7 @@ export function ScheduledReportsCard({
             label={t('reportSchedules.nextRun')}
             value={
               s.enabled && s.nextRun
-                ? new Date(s.nextRun).toLocaleString()
+                ? new Date(s.nextRun).toLocaleString(locale)
                 : t('reportSchedules.paused')
             }
           />
