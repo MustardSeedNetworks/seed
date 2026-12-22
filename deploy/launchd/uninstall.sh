@@ -173,6 +173,9 @@ if [[ "$(readlink "$COMMAND_LINK")" == "$INSTALL_DIR/$BINARY_NAME" ]]; then
     log_info "Removed $COMMAND_LINK"
 fi
 
+# Where install-ca records what it trusted; empty once that trust is gone.
+rmdir "/Library/Application Support/Seed" 2>/dev/null || true
+
 # Forget the package receipts, or macOS still lists Seed as installed.
 for id in com.seed.pkg com.seed.trust.pkg com.seed.autoupdate.pkg com.seed.open-setup.pkg; do
     pkgutil --forget "$id" >/dev/null 2>&1 || true
