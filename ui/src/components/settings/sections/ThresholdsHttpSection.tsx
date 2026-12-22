@@ -12,6 +12,7 @@ import { HelpIcon } from '@mustardseednetworks/ui-shared/HelpIcon';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
+import '../../../i18n/helpTexts';
 import { cn, layout, radius, spacing } from '../../../styles/theme';
 import type { ThresholdSettings } from '../../../types/generated/settings-response';
 

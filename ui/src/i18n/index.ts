@@ -3,8 +3,10 @@
  *
  * Configures react-i18next for internationalization support.
  * Loads translations from shared locale files at /locales/{lang}/*.json.
- * English is bundled, since it is the default and every lookup's fallback;
- * any other language is fetched the first time it is selected.
+ * English is bundled, since it is the default and every lookup's fallback,
+ * except the help and glossary texts, which load with the screens that show
+ * them (helpTexts.ts). Any other language is fetched the first time it is
+ * selected.
  *
  * Supported languages:
  * - en: English (default)
@@ -25,8 +27,6 @@
 import enCards from '@locales/en/cards.json';
 import enCommon from '@locales/en/common.json';
 import enErrors from '@locales/en/errors.json';
-import enGlossary from '@locales/en/glossary.json';
-import enHelp from '@locales/en/help.json';
 import enPages from '@locales/en/pages.json';
 import enSettings from '@locales/en/settings.json';
 import enSetup from '@locales/en/setup.json';
@@ -109,8 +109,6 @@ export const i18nReady: Promise<unknown> = i18n
         cards: enCards,
         settings: enSettings,
         errors: enErrors,
-        glossary: enGlossary,
-        help: enHelp,
         pages: enPages,
         setup: enSetup,
       },
