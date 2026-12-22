@@ -19,6 +19,7 @@ export type AutotestReason = StageReport['reason'];
 
 export const STAGE_HELP: Record<AutotestStage, string> = {
   link: 'link',
+  wifi: 'wifiTroubleshooting',
   cable: 'cable',
   dhcp: 'dhcp',
   dns: 'dns',
@@ -53,6 +54,13 @@ export const REASON_HELP: Record<AutotestReason, string | null> = {
   cancelled: 'autotest',
   timeout: 'autotest',
   error: 'autotest',
+  wired: 'autotest',
+  notAssociated: 'wifi',
+  withheld: 'wifi',
+  weakSignal: 'wifiTroubleshooting',
+  lowSnr: 'wifiTroubleshooting',
+  slowerBand: 'wifiTroubleshooting',
+  strongerBss: 'wifiTroubleshooting',
 };
 
 /** helpSectionFor returns the HelpDrawer section that explains a stage's finding. */
