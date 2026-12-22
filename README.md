@@ -371,7 +371,7 @@ npm run typecheck
 npm run test:e2e     # or `make test-e2e`, which builds an isolated backend first
 ```
 
-Verified versions: **Go 1.27.5**, Node.js 26.13.0, golangci-lint v2.15.0.
+Verified versions: **Go 1.27.5**, Node.js 26.13.0; golangci-lint is the version `.github/workflows/ci.yml` pins.
 Cross-platform releases (linux/macOS/windows × amd64/arm64) are built by
 `release.yml` on tag push and signed with cosign keyless OIDC.
 
