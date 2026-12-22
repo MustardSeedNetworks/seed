@@ -29,7 +29,7 @@ const (
 
 // purgeOlderThan runs stmt, a DELETE taking (cutoff, row limit), until no row
 // before cutoff is left, and returns the number of rows deleted.
-func (db *DB) purgeOlderThan(ctx context.Context, table, stmt, cutoff string) (int64, error) {
+func (db *DB) purgeOlderThan(ctx context.Context, table, stmt string, cutoff any) (int64, error) {
 	// Move what the WAL already holds into the database file while there is
 	// room for it: a batch that fills the disk would otherwise pin the WAL.
 	// Best effort, since the purge can still work without it.
@@ -151,7 +151,17 @@ func (db *DB) withMeasurementTx(ctx context.Context, fn func(*sql.Tx) error) err
 	return db.WithTx(ctx, fn)
 }
 
-// SpaceNeeded is the free space a database of size bytes wants on its disk:
+// UnusedBytes is the space inside the database file that holds nothing.
+func (db *DB) UnusedBytes(ctx context.Context) (int64, error) {
+	var unused int64
+	if err := db.QueryRow(ctx, `SELECT freelist_count * page_size FROM pragma_freelist_count, pragma_page_size`).
+		Scan(&unused); err != nil {
+		return 0, fmt.Errorf("read the unused space in the database: %w", err)
+	}
+	return unused, nil
+}
+
+// SpaceNeeded is the free space a database with size bytes in use wants on its disk:
 // both reserves, and a second copy of itself for a schema migration that
 // rebuilds its largest table.
 func SpaceNeeded(size int64) uint64 {

@@ -35,7 +35,10 @@ const (
 // large database, so copying them would stop an install whose database is
 // larger than its free space from ever upgrading. Their rollups are copied.
 func tablesWithoutRowsInUpgradeCopy() []string {
-	return []string{"flow_records", "listener_events", "metrics", "probe_results", "snmp_observations"}
+	return []string{
+		"flow_records", "listener_events", "metric_samples", "probe_results", "snmp_observations",
+		"metrics", // replaced by metric_samples in schema 53
+	}
 }
 
 // copySpaceError is a disk with no room for the copy a migration needs first.

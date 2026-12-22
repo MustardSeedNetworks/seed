@@ -70,7 +70,7 @@ func migrate(dsn string, copier upgradeCopier) error {
 		}
 		return fmt.Errorf("failed to apply migrations: %w", upErr)
 	}
-	return nil
+	return dropOldMetricsIfEmpty(ctx, conn)
 }
 
 // copyExisting returns the copy made, or "" for a new database or one with

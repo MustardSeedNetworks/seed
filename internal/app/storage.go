@@ -34,7 +34,7 @@ type DataDisk struct {
 }
 
 // CheckDataDisk reads the free space where the database lives.
-func CheckDataDisk(persist *Persistence) (DataDisk, error) {
+func CheckDataDisk(ctx context.Context, persist *Persistence) (DataDisk, error) {
 	path := persist.handle().Path()
 	d := DataDisk{Dir: filepath.Dir(path)}
 	usage, err := disk.Usage(d.Dir)
@@ -47,20 +47,25 @@ func CheckDataDisk(persist *Persistence) (DataDisk, error) {
 			d.DBBytes += info.Size()
 		}
 	}
-	d.Low = lowDisk(d.Free, d.Total, d.DBBytes)
+	// A copy of the database leaves its free pages out.
+	unused, err := persist.handle().UnusedBytes(ctx)
+	if err != nil {
+		return DataDisk{}, err
+	}
+	d.Low = lowDisk(d.Free, d.Total, d.DBBytes-unused)
 	return d, nil
 }
 
 // LimitDatabaseGrowth keeps the database from taking the last of its disk, so
 // a purge still has room to run (#4315).
 func LimitDatabaseGrowth(ctx context.Context, persist *Persistence) error {
-	d, err := CheckDataDisk(persist)
+	d, err := CheckDataDisk(ctx, persist)
 	if err != nil {
 		return err
 	}
 	return persist.handle().LimitGrowth(ctx, d.Free)
 }
 
-func lowDisk(free, total uint64, dbBytes int64) bool {
-	return free < max(uint64(float64(total)*lowDiskFraction), lowDiskBytes, database.SpaceNeeded(dbBytes))
+func lowDisk(free, total uint64, usedBytes int64) bool {
+	return free < max(uint64(float64(total)*lowDiskFraction), lowDiskBytes, database.SpaceNeeded(usedBytes))
 }

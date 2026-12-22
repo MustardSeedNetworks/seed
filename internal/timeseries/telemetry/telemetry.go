@@ -1,5 +1,5 @@
 // Package telemetry records seed's own link, gateway and DNS health as time
-// series in the metrics table, so its hourly and daily rollups have data
+// series in the metrics store, so its hourly and daily rollups have data
 // (#2623). The live cards measure the same things, but only while a browser
 // is connected and without keeping anything.
 //

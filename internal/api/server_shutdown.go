@@ -397,7 +397,7 @@ func (s *Server) warnIfDataDiskLow() {
 	if s.persistence() == nil {
 		return
 	}
-	d, err := app.CheckDataDisk(s.persistence())
+	d, err := app.CheckDataDisk(context.Background(), s.persistence())
 	if err != nil {
 		logging.GetLogger().Warn("Data disk check failed", "error", err)
 		return

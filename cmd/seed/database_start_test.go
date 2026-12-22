@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 )
 
@@ -201,5 +202,30 @@ func TestSetupLeavesAnUnreadableDatabaseAlone(t *testing.T) {
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != damagedDatabase {
 		t.Errorf("seed.db changed (%v)", err)
+	}
+}
+
+func TestCompactDatabaseCommand(t *testing.T) {
+	in := newOpsInstall(t, nil)
+	db, err := database.Open(in.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := in.run("compact-database")
+	if code != 0 || !strings.Contains(stdout, "Done: ") {
+		t.Fatalf("exit = %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+
+	before, _ := in.read(in.dbPath)
+	in.holdLock(8443)
+	code, _, stderr = in.run("compact-database")
+	if code != exitRefused || !strings.Contains(stderr, "seed serve is running") {
+		t.Errorf("exit = %d, stderr %q; want a refusal", code, stderr)
+	}
+	if after, _ := in.read(in.dbPath); after != before {
+		t.Error("the database changed under a running daemon")
 	}
 }

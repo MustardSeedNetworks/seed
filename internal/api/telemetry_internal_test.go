@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,11 +50,12 @@ func TestTelemetry_DaemonRecordsAndRollsUp(t *testing.T) {
 	var got []string
 	deadline := time.Now().Add(telemetry.Interval)
 	for time.Now().Before(deadline) {
-		types, err := db.Metrics().GetDistinctTypes(ctx)
-		if err != nil {
+		var types string
+		if err := db.QueryRow(ctx,
+			`SELECT COALESCE(group_concat(DISTINCT metric_type), '') FROM metric_series`).Scan(&types); err != nil {
 			t.Fatalf("distinct types: %v", err)
 		}
-		got = types
+		got = strings.Split(types, ",")
 		if containsAll(got, want) {
 			break
 		}
