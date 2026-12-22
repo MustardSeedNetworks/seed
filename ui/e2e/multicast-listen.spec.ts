@@ -100,21 +100,18 @@ test.describe('Multicast listen card', () => {
       page.getByTestId('multicast-listen-start').click(),
     ]);
     expect(start.ok(), `job start answered ${start.status()}`).toBe(true);
+    // The card names the interface only once the daemon has joined on it.
     await expect(page.getByTestId('multicast-listen-running')).toContainText(iface.name);
 
     const sender = createSocket('udp4');
     await new Promise<void>((resolve) => sender.bind(0, iface.address, resolve));
     sender.setMulticastInterface(iface.address);
     sender.setMulticastLoopback(true);
-    // The card reads "running" from the job's acceptance, before the daemon
-    // has joined, so keep sending across the join rather than once. The pacing
-    // goes once the job reports its join (#4197).
     try {
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 5; i++) {
         await new Promise<void>((resolve, reject) =>
           sender.send(`seed-e2e ${i}`, PORT, GROUP, (err) => (err ? reject(err) : resolve())),
         );
-        await page.waitForTimeout(100);
       }
     } finally {
       sender.close();

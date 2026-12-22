@@ -30,7 +30,7 @@ const (
 
 // multicastListen is multicast.Listen, behind a seam so the kind is testable
 // without joining a group.
-type multicastListen func(context.Context, multicast.ListenRequest) (*multicast.ListenResult, error)
+type multicastListen func(context.Context, multicast.ListenRequest, func()) (*multicast.ListenResult, error)
 
 // errMulticastListenParams is returned when a listen is submitted with no
 // params: group, port and interface are all required.
@@ -38,8 +38,8 @@ var errMulticastListenParams = errors.New("multicast-listen job requires params"
 
 // newMulticastListenHandler returns the job Handler for the kind. A cancelled
 // listen returns what it heard, so the job succeeds with a partial result.
-func newMulticastListenHandler(listen multicastListen) jobs.Handler {
-	return func(ctx context.Context, params any, _ func(float64)) (any, error) {
+func newMulticastListenHandler(listen multicastListen) jobs.DetailedHandler {
+	return func(ctx context.Context, params any, _ func(float64), detail func(any)) (any, error) {
 		raw, ok := params.(json.RawMessage)
 		if !ok || len(raw) == 0 {
 			return nil, errMulticastListenParams
@@ -50,13 +50,13 @@ func newMulticastListenHandler(listen multicastListen) jobs.Handler {
 		if err := dec.Decode(&req); err != nil {
 			return nil, fmt.Errorf("invalid multicast-listen params: %w", err)
 		}
-		return listen(ctx, req)
+		return listen(ctx, req, func() { detail(multicast.ListenProgress{Joined: true}) })
 	}
 }
 
 // registerMulticastListenKind registers the kind with an injectable listen.
 func (s *Server) registerMulticastListenKind(listen multicastListen) {
-	if err := s.jobsRunner().Register(multicastListenJobKind, newMulticastListenHandler(listen)); err != nil {
+	if err := s.jobsRunner().RegisterDetailed(multicastListenJobKind, newMulticastListenHandler(listen)); err != nil {
 		logging.GetLogger().Error("failed to register multicast-listen job kind", "error", err)
 	}
 }

@@ -110,6 +110,8 @@ func (s *Server) handleStepUp(w http.ResponseWriter, r *http.Request) {
 		writeHashBusy(w, r)
 	case errors.Is(err, stepup.ErrBrowserOnly):
 		s.refuseStepUp(w, r, err)
+	case errors.Is(err, auth.ErrStoreUnreadable):
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.stepUp.unavailable", "").WithCause(err))
 	default:
 		s.loginRateLimiter().Allow(clientIP)
 		authlog.Forbidden(r.Context(), logger, r, authlog.ReasonCredentials, clientIP, claims.Username)
