@@ -46,7 +46,10 @@ const (
 
 	// DefaultMaxTransfers bounds transfers in flight. The library opens a UDP
 	// socket and a goroutine for every request before the handler runs; this
-	// cap is what keeps a flood of requests from holding those open.
+	// cap is what keeps a flood of requests from holding those open. The
+	// library's single-port mode would open none, but it answers from port 69,
+	// where RFC 1350 has the server pick a new port per transfer, and boot
+	// loaders are not known to accept that.
 	DefaultMaxTransfers = 8
 
 	// DefaultMaxLifetime ends a session however busy it is, so a device that

@@ -297,3 +297,36 @@ func TestResolveEndedDuplicates(t *testing.T) {
 	require.Equal(t, []string{anomaly.RecordID(discoveryanomaly.DefDuplicateIP,
 		anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: "10.0.0.5"})}, p.resolved)
 }
+
+// Bad masks and answering communities that ended while Seed was down are
+// resolved once their device is profiled without the problem, and not by a
+// sweep that has not profiled it (#4373).
+func TestResolveEndedSNMP(t *testing.T) {
+	t.Parallel()
+	p, producer := newProducer(t)
+	producer.OnProblemDetected(badMask())
+	producer.OnProblemDetected(&discovery.NetworkProblem{
+		Type: discovery.ProblemTypeSNMPCommunity, IPAddress: maskedAddress, LastSeen: time.Now(),
+	})
+	require.Len(t, p.active, 2)
+	host := &discovery.DiscoveredDevice{IP: maskedAddress}
+	gw := &discovery.DiscoveredDevice{IP: "10.0.0.1", SNMPData: &discovery.SNMPFullData{
+		IPAddresses: []discovery.SNMPIPAddress{{Address: "10.0.0.1", Prefix: 24}},
+	}}
+	sweep := func() { producer.ResolveEndedSNMP(t.Context(), []*discovery.DiscoveredDevice{gw, host}, "10.0.0.1") }
+
+	sweep()
+	require.Len(t, p.active, 2, "the sweep did not profile the device")
+
+	host.SNMPData = &discovery.SNMPFullData{
+		AnswersCommunity: true,
+		IPAddresses:      []discovery.SNMPIPAddress{{Address: maskedAddress, Prefix: 24}},
+	}
+	sweep()
+	require.Len(t, p.active, 1, "only the mask was fixed")
+
+	host.SNMPData.AnswersCommunity = false
+	sweep()
+	require.Empty(t, p.active)
+	require.Len(t, p.resolved, 2)
+}

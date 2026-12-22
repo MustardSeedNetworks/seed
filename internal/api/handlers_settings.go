@@ -45,6 +45,9 @@ type SettingsResponse management.Settings
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	settings, etag := s.settingsManagement.Get()
+	if !s.callerEditsAlerting(r) {
+		settings.Alerts.Webhook.URL = config.WebhookHost(settings.Alerts.Webhook.URL)
+	}
 	w.Header().Set("ETag", etag)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, SettingsResponse(settings))
 }

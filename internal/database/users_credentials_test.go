@@ -33,16 +33,13 @@ func TestResetCredentials(t *testing.T) {
 		t.Fatalf("create operator: %v", err)
 	}
 	for _, u := range []*users.User{admin, other} {
-		if err = db.SetTOTPSecret(ctx, u.Username, "JBSWY3DPEHPK3PXP"); err != nil {
+		if err = db.EnrolTOTP(ctx, u.Username, "JBSWY3DPEHPK3PXP"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err = db.AddWebAuthnCredential(ctx, u.ID,
 			mfa.WebAuthnCredential{CredentialID: []byte(u.Username), Record: []byte("{}")}); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err = db.EnableTOTP(ctx, "admin"); err != nil {
-		t.Fatal(err)
 	}
 	if _, err = db.RecordLoginFailure(ctx, "admin", 1, time.Hour); err != nil {
 		t.Fatal(err)
@@ -115,7 +112,7 @@ func TestClaimAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.SetTOTPSecret(ctx, "kris", "JBSWY3DPEHPK3PXP"); err != nil {
+	if err = db.EnrolTOTP(ctx, "kris", "JBSWY3DPEHPK3PXP"); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.DeactivateUser(ctx, "kris"); err != nil {

@@ -16,7 +16,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
-import { REPORT_REFRESH_MS, useReports } from './useReports';
+import { useReports } from './useReports';
 
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
 const mockPost = vi.fn<(path: string, body?: unknown) => Promise<unknown>>();
@@ -89,34 +89,5 @@ describe('useReports mutations', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     expect(result.current.error).toMatchObject({ message: 'M', hint: 'H', requestId: 'R' });
-  });
-});
-
-describe('useReports refresh', () => {
-  const report = (status: string): unknown => ({ id: 'r1', name: 'R', format: 'pdf', status });
-
-  it('follows an unfinished report until it is done, then stops', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      mockGet
-        .mockResolvedValueOnce({ reports: [report('pending')] })
-        .mockResolvedValueOnce({ reports: [report('generating')] })
-        .mockResolvedValue({ reports: [report('complete')] });
-      const { result } = renderHook(() => useReports());
-      await waitFor(() => expect(result.current.reports[0]?.status).toBe('pending'));
-
-      await act(() => vi.advanceTimersByTimeAsync(REPORT_REFRESH_MS));
-      expect(result.current.reports[0]?.status).toBe('generating');
-      expect(result.current.loading).toBe(false);
-
-      await act(() => vi.advanceTimersByTimeAsync(REPORT_REFRESH_MS));
-      expect(result.current.reports[0]?.status).toBe('complete');
-
-      const reads = mockGet.mock.calls.length;
-      await act(() => vi.advanceTimersByTimeAsync(3 * REPORT_REFRESH_MS));
-      expect(mockGet).toHaveBeenCalledTimes(reads);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });

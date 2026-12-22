@@ -49,8 +49,17 @@ func UpdateProduct() update.Product {
 		LaunchdLabel:   "com.seed",
 		DarwinBinary:   "/usr/local/seed/seed",
 		WindowsService: "SeedNetworkDiagnostics",
+		// upgrade-code and install-dir-name in release.yml.
+		WindowsPackage: update.WindowsPackage{
+			UpgradeCode: "30FD0766-C044-453A-8E22-0E96F336FEDE",
+			InstallDir:  "Seed",
+		},
 	}
 }
+
+// WindowsUpdateTask is the scheduled task the MSI registers to run
+// `seed update --scheduled` as SYSTEM (update-task-name in release.yml).
+const WindowsUpdateTask = "Seed Update"
 
 // UpdateDir is the directory the update files and the run lock live in: the
 // one that holds the database. The state copy an update takes before it
@@ -146,8 +155,14 @@ type updater struct {
 	dir     string
 	checker *update.Checker
 	runs    *runLock
+	// startTask starts the Windows scheduled task that takes a request; other
+	// platforms watch the request file.
+	startTask func(ctx context.Context, task string) error
 	// mu orders the read-modify-write of the settings file.
 	mu sync.Mutex
+	// requestMu orders writes of the request file: raising a request again must
+	// not replace one an administrator makes meanwhile.
+	requestMu sync.Mutex
 
 	// changelog caches the notes up to one target: the GitHub API allows an
 	// address 60 unauthenticated requests an hour, and the notes of a
@@ -169,8 +184,9 @@ func (s *Server) initUpdate(cfg *config.Config) error {
 		return fmt.Errorf("update checker: %w", err)
 	}
 	checker.Log = logging.GetLogger()
-	s.updates = &updater{dir: dir, checker: checker, runs: newRunLock(dir)}
+	s.updates = &updater{dir: dir, checker: checker, runs: newRunLock(dir), startTask: update.StartWindowsTask}
 	s.updates.runs.claim()
+	s.updates.runs.onIdle(s.updates.reraiseRequest)
 	if s.background != nil {
 		s.background.UpdateChecker = checker
 	}
@@ -300,7 +316,7 @@ func (s *Server) handleUpdateRollback(w http.ResponseWriter, r *http.Request) {
 	} else if !found {
 		writeErr(w, r, apierr.New(apierr.Conflict,
 			"There is no update to roll back.",
-			"Seed keeps the release it replaced only after an in-place update, and not on Windows."))
+			"Seed keeps the release it replaced only after an in-place update."))
 		return
 	}
 	s.saveUpdateRequest(w, r, update.ActionRollback)
@@ -309,13 +325,54 @@ func (s *Server) handleUpdateRollback(w http.ResponseWriter, r *http.Request) {
 func (s *Server) saveUpdateRequest(w http.ResponseWriter, r *http.Request, action update.Action) {
 	user := usernameFromContext(r)
 	req := update.Request{Action: action, Trigger: update.TriggerRequest, RequestedAt: time.Now().UTC(), By: user}
-	if err := update.SaveRequest(s.updates.dir, req); err != nil {
+	s.updates.requestMu.Lock()
+	err := update.SaveRequest(s.updates.dir, req)
+	s.updates.requestMu.Unlock()
+	if err != nil {
 		writeErr(w, r, updateFileError(err, "save"))
 		return
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "update requested",
 		"event", "update.requested", "action", string(action), "user", logsafe.String(user))
+	if err = s.updates.startTask(r.Context(), WindowsUpdateTask); err != nil {
+		logging.FromContext(r.Context()).WarnContext(r.Context(),
+			"the update task did not start; its daily run takes the request",
+			"event", "update.trigger_failed", "error", err)
+	}
 	s.writeUpdateState(w, r, http.StatusAccepted)
+}
+
+// reraisedBy names the daemon in the log of a request it raises again once the
+// run that held the update back has ended.
+const reraisedBy = "seed (after the run ended)"
+
+// reraiseRequest writes a request that waited for a run once more, so the
+// trigger that watches the file takes it now rather than at its daily run.
+// Only the time changes: what the request asks for, and who for, are not the
+// daemon's to decide.
+func (u *updater) reraiseRequest() {
+	log := logging.GetLogger()
+	u.requestMu.Lock()
+	defer u.requestMu.Unlock()
+	waiting, pending, err := update.PendingRequest(u.dir)
+	if err != nil {
+		log.Warn("read the waiting update request", "event", "update.reraise_failed", "error", err)
+		return
+	}
+	if !pending {
+		return
+	}
+	waiting.RequestedAt = time.Now().UTC()
+	if err = update.SaveRequest(u.dir, waiting); err != nil {
+		log.Warn("raise the waiting update request again", "event", "update.reraise_failed", "error", err)
+		return
+	}
+	log.Info("the run ended; the waiting update request runs now",
+		"event", "update.requested", "action", string(waiting.Action), "user", reraisedBy)
+	if err = u.startTask(context.Background(), WindowsUpdateTask); err != nil {
+		log.Warn("the update task did not start; its daily run takes the request",
+			"event", "update.trigger_failed", "error", err)
+	}
 }
 
 // handleUpdateChangelog answers the notes between the running release and the
@@ -458,6 +515,8 @@ type runLock struct {
 
 	mu     sync.Mutex
 	active int
+	// idle runs after the last hold is released; nil while the daemon stops.
+	idle func()
 }
 
 func newRunLock(dir string) *runLock {
@@ -477,6 +536,15 @@ func (l *runLock) claim() {
 		logging.GetLogger().Warn("update run lock unavailable",
 			"event", "update.run_lock_unavailable", "error", err)
 	}
+}
+
+// onIdle sets what runs once the last run has ended and its lock is free. The
+// daemon clears it when it stops: a run its shutdown ended must not start an
+// update that would start the service again.
+func (l *runLock) onIdle(f func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.idle = f
 }
 
 // hold is the job runner's Config.Hold.
@@ -502,8 +570,15 @@ func (l *runLock) hold(kind string) (func(), error) {
 	return sync.OnceFunc(func() {
 		l.mu.Lock()
 		l.active--
+		idle := l.idle
+		if l.active > 0 {
+			idle = nil
+		}
 		l.mu.Unlock()
 		release()
+		if idle != nil {
+			idle()
+		}
 	}), nil
 }
 

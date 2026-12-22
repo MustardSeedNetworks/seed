@@ -2,8 +2,8 @@ package app
 
 // discovery_store.go supplies the database writers discovery and the
 // vulnerability scanner persist through: devices keyed by MAC, each scan
-// pass's findings under the device's persisted id, and Bluetooth devices keyed
-// by address.
+// pass's findings under the device's persisted id, Bluetooth devices keyed by
+// address, and the class an operator gives a device.
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/vuln"
 )
@@ -20,6 +21,12 @@ import (
 // NewDeviceWriter returns discovery's database writer.
 func NewDeviceWriter(persist *Persistence) discovery.DBDeviceWriter {
 	return deviceWriter{db: persist.handle()}
+}
+
+// NewAuthorizationStore returns the store of the classes operators give
+// discovered devices.
+func NewAuthorizationStore(persist *Persistence) discoveryanomaly.AuthorizationStore {
+	return persist.handle().DeviceAuthorizations()
 }
 
 // NewBluetoothStore returns the store every Bluetooth scan remembers its

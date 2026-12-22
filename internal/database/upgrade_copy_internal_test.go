@@ -202,7 +202,8 @@ func TestEveryTableIsDecidedForTheUpgradeCopy(t *testing.T) {
 	t.Parallel()
 	copied := strings.Fields(`
 		alert_deliveries alert_rules alert_suppressions alerts anomalies anomaly_rollups_daily
-		api_tokens audit_log autotest_results bluetooth_devices clients device_config_backups
+		api_tokens audit_log autotest_results bluetooth_devices clients device_authorizations
+		device_config_backups
 		device_config_push_plans device_config_targets device_credentials device_group_members
 		device_groups device_image_stagings device_images device_vulnerabilities devices
 		flow_applications_daily flow_applications_hourly flow_conversations_daily

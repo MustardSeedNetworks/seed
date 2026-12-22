@@ -79,36 +79,41 @@ type DB struct {
 	// or that a write removed; see OnSessionsEnded.
 	sessionsEnded func(username string)
 
+	// unsaved holds the failed sign-ins whose write failed, by username, so
+	// that the lock still takes effect while the database cannot be written.
+	unsaved map[string]unsavedFailures
+
 	// Repositories - lazily initialized
-	profiles          *ProfileRepository
-	metrics           *MetricsRepository
-	devices           *DeviceRepository
-	vulnerabilities   *VulnerabilityRepository
-	alerts            *AlertRepository
-	settings          *SettingsRepository
-	logs              *LogRepository
-	clients           *ClientRepository
-	probes            *ProbeRepository
-	pollingTargets    *PollingTargetRepository
-	deviceCredentials *DeviceCredentialRepository
-	deviceConfigs     *DeviceConfigRepository
-	wmi               *WMIRepository
-	deviceGroups      *DeviceGroupRepository
-	jobs              *JobRepository
-	outbox            *OutboxRepository
-	snmpObservations  *SNMPObservationsRepository
-	listenerEvents    *ListenerEventsRepository
-	flowRecords       *FlowRecordsRepository
-	microbursts       *MicroburstsRepository
-	bluetoothDevices  *BluetoothDevicesRepository
-	autotestResults   *AutotestResultsRepository
-	snmpEngine        *SNMPEngineRepository
-	voipStreams       *VoIPStreamsRepository
-	topology          *TopologyRepository
-	alertRules        *AlertRulesRepository
-	alertSuppressions *AlertSuppressionsRepository
-	history           *HistoryRepository
-	anomalies         *AnomalyRepository
+	profiles             *ProfileRepository
+	metrics              *MetricsRepository
+	devices              *DeviceRepository
+	vulnerabilities      *VulnerabilityRepository
+	alerts               *AlertRepository
+	settings             *SettingsRepository
+	logs                 *LogRepository
+	clients              *ClientRepository
+	probes               *ProbeRepository
+	pollingTargets       *PollingTargetRepository
+	deviceCredentials    *DeviceCredentialRepository
+	deviceConfigs        *DeviceConfigRepository
+	wmi                  *WMIRepository
+	deviceGroups         *DeviceGroupRepository
+	jobs                 *JobRepository
+	outbox               *OutboxRepository
+	snmpObservations     *SNMPObservationsRepository
+	listenerEvents       *ListenerEventsRepository
+	flowRecords          *FlowRecordsRepository
+	microbursts          *MicroburstsRepository
+	deviceAuthorizations *DeviceAuthorizationsRepository
+	bluetoothDevices     *BluetoothDevicesRepository
+	autotestResults      *AutotestResultsRepository
+	snmpEngine           *SNMPEngineRepository
+	voipStreams          *VoIPStreamsRepository
+	topology             *TopologyRepository
+	alertRules           *AlertRulesRepository
+	alertSuppressions    *AlertSuppressionsRepository
+	history              *HistoryRepository
+	anomalies            *AnomalyRepository
 }
 
 // Config holds database configuration options.
@@ -295,10 +300,14 @@ func open(cfg Config) (*DB, error) {
 		writeConn:  writeConn,
 		reportConn: reportConn,
 		path:       cfg.Path,
+		unsaved:    make(map[string]unsavedFailures),
 	}
 
 	// Run migrations
-	if migrateErr := migrate(base+"&_pragma=foreign_keys(0)", newUpgradeCopier(cfg.Path)); migrateErr != nil {
+	// secure_delete: a value a migration removes must not survive in the
+	// file's freed space.
+	migrateDSN := base + "&_pragma=foreign_keys(0)&_pragma=secure_delete(1)"
+	if migrateErr := migrate(migrateDSN, newUpgradeCopier(cfg.Path)); migrateErr != nil {
 		_ = db.closeHandles()
 		return nil, fmt.Errorf("failed to run migrations: %w", migrateErr)
 	}

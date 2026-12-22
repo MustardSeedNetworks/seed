@@ -24,6 +24,7 @@ import { CapabilityWarnings } from '../components/app/CapabilityWarnings';
 import { ConnectionNotice } from '../components/app/ConnectionNotice';
 import { DaemonBanner } from '../components/app/DaemonBanner';
 import { InterfaceUnusableNotice } from '../components/app/InterfaceUnusableNotice';
+import { LicenseNotice } from '../components/app/LicenseNotice';
 import { UpdateNotice } from '../components/app/UpdateNotice';
 import { useInterfaceApproval } from '../components/app/useInterfaceApproval';
 import { useInterfaceSlot } from '../components/app/useInterfaceSlot';
@@ -232,6 +233,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
           ) : (
             <ConnectionNotice status={sseStatus} onReconnect={reconnect} />
           )}
+          <LicenseNotice />
           <CapabilityWarnings capabilities={capabilities} />
           <UpdateNotice />
           <InterfaceUnusableNotice

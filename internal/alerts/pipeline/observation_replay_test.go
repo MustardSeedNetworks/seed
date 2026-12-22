@@ -105,21 +105,21 @@ func TestObservationStart_WithoutReplayIsNeverPending(t *testing.T) {
 }
 
 // Every target is primed, not only the newest two observations of each kind,
-// so a device that was up before a restart and is down after it still
-// alerts: an unprimed interface has no previous state and its first reading
-// is never a transition (D-SEED-168).
+// so a peer that was Established before a restart and is not after it still
+// alerts: an unprimed peer has no previous state and its first reading is
+// never a transition (D-SEED-168).
 func TestObservationRestart_AlertsEveryDeviceThatWentDown(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	const devices = 6
-	up := []map[string]any{{"IfIndex": 1, "IfName": "Gi0/1", "IfAdmin": 1, "IfOper": 1}}
-	down := []map[string]any{{"IfIndex": 1, "IfName": "Gi0/1", "IfAdmin": 1, "IfOper": 2}}
+	up := []map[string]any{{"RemoteAddr": "192.0.2.1", "State": 6, "RemoteAS": 65001}}
+	down := []map[string]any{{"RemoteAddr": "192.0.2.1", "State": 3, "RemoteAS": 65001}}
 	o := &sinceObservations{}
 	for i := range devices {
 		target := fmt.Sprintf("sw-%d", i)
 		o.rows = append(o.rows,
-			iftableObs(target, at().Add(-3*time.Minute), up),
-			iftableObs(target, at().Add(-2*time.Minute), up))
+			targetBGPObs(target, at().Add(-3*time.Minute), up),
+			targetBGPObs(target, at().Add(-2*time.Minute), up))
 	}
 	settings := newFakeSettings()
 	if err := settings.Set(
@@ -145,13 +145,13 @@ func TestObservationRestart_AlertsEveryDeviceThatWentDown(t *testing.T) {
 		t.Fatalf("Stop: %v", err)
 	}
 	for i := range devices {
-		o.rows = append(o.rows, iftableObs(fmt.Sprintf("sw-%d", i), at(), down))
+		o.rows = append(o.rows, targetBGPObs(fmt.Sprintf("sw-%d", i), at(), down))
 	}
 	if err = p.ScanOnce(ctx); err != nil {
 		t.Fatalf("ScanOnce: %v", err)
 	}
 	if len(alerts.created) != devices {
-		t.Fatalf("alerts = %d after %d devices went down across a restart, want %d",
+		t.Fatalf("alerts = %d after %d peers dropped across a restart, want %d",
 			len(alerts.created), devices, devices)
 	}
 }

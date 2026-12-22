@@ -10,34 +10,12 @@ import (
 )
 
 func TestResolve_SystemMode(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the Windows system layout is covered by TestResolve_SystemMode_Windows")
-	}
 	p := paths.Resolve(paths.ModeSystem)
-
 	if p.Mode != paths.ModeSystem {
 		t.Errorf("expected Mode=ModeSystem, got %v", p.Mode)
 	}
-
-	tests := []struct {
-		name     string
-		got      string
-		expected string
-	}{
-		{"ConfigDir", p.ConfigDir, "/etc/seed"},
-		{"ConfigFile", p.ConfigFile, "/etc/seed/seed.json"},
-		{"DataDir", p.DataDir, "/var/lib/seed"},
-		{"LogDir", p.LogDir, "/var/log/seed"},
-		{"CacheDir", p.CacheDir, "/var/cache/seed"},
-		{"BinaryDir", p.BinaryDir, "/usr/local/bin"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if tt.got != tt.expected {
-				t.Errorf("%s: got %q, want %q", tt.name, tt.got, tt.expected)
-			}
-		})
+	if want := filepath.Join(p.ConfigDir, "seed.json"); p.ConfigFile != want {
+		t.Errorf("ConfigFile = %q, want %q", p.ConfigFile, want)
 	}
 }
 

@@ -10,13 +10,9 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
-import { isUnfinished } from '../lib/reportStatus';
 import type { ReportInfo, ReportsResponse } from '../types/generated/reports-response';
 
 const reportsEndpoint = '/api/v1/reports';
-
-/** How often the list is read again while a report is not finished. */
-export const REPORT_REFRESH_MS = 5000;
 
 /** Report formats the generator implements. xlsx and md are defined but not. */
 export type ReportFormat = 'pdf' | 'html' | 'csv' | 'json';
@@ -97,32 +93,6 @@ export function useReports(): UseReportsResult {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  // Reports are generated one at a time, so a new one can wait for minutes. The
-  // list follows it without showing the card as loading each time.
-  const unfinished = reports.some(isUnfinished);
-  useEffect(() => {
-    if (!unfinished) {
-      return;
-    }
-    const timer = setInterval(() => {
-      api
-        .get<unknown>(reportsEndpoint)
-        .then((body) => {
-          if (isReportsResponse(body)) {
-            setReports(body.reports);
-          }
-        })
-        .catch((thrown: unknown) => {
-          logger.warn(
-            LogComponents.EXPORT,
-            'Failed to refresh reports',
-            toApiError(thrown).message,
-          );
-        });
-    }, REPORT_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [unfinished]);
 
   return {
     reports,

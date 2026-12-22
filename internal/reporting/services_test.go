@@ -1389,10 +1389,11 @@ func TestGeneratorService_UnsupportedFormats(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, report)
 
-			eventually(t, func() bool {
+			require.EventuallyWithT(t, func(c *assert.CollectT) {
 				retrieved, getErr := gs.GetReport(ctx, report.ID)
-				return getErr == nil && retrieved.Status == reporting.StatusFailed
-			})
+				require.NoError(c, getErr)
+				assert.Equal(c, reporting.StatusFailed, retrieved.Status)
+			}, 10*time.Second, 10*time.Millisecond)
 		})
 	}
 }

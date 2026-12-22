@@ -27,7 +27,10 @@
     "Manrope Variable", "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-family-body:
     "Manrope Variable", "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-family-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-family-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  /* Tailwind's font-mono utility reads --font-mono; .figure reads the one above. */
+  --font-mono: var(--font-family-mono);
 
   /* Brand Colors - Mustard Seed Networks */
   --color-brand-primary: var(--color-brand-primary);

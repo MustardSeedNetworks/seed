@@ -97,6 +97,7 @@ function badgeClass(badge: string): string {
 function NavItemButton({ item, active, collapsed, onNavigate }: NavItemButtonProps) {
   return (
     <Tooltip text={collapsed ? item.label : undefined}>
+      {/* raw: navigation rail row with its own active bar and module-coloured icon */}
       <button
         data-testid={`sidebar-nav-${item.path.slice(1)}`}
         aria-label={accessibleNameIncluding(
@@ -163,7 +164,7 @@ function SidebarHeader({ collapsed, deviceName }: SidebarHeaderProps) {
       <div
         className={`flex items-center gap-compact rounded-lg ${collapsed ? 'justify-center' : ''}`}
       >
-        <SeedLogo badge badgeClassName="h-9 w-9 shadow-lg" glyphClassName={iconSizes.lg} />
+        <SeedLogo badge badgeClassName="h-9 w-9 shadow-lg" glyphClassName="h-7 w-7" />
         {!collapsed ? (
           <ProductTitle
             bar="rail"
@@ -292,6 +293,7 @@ export function SidebarLayout({ groups, children, footer, deviceName }: SidebarL
       />
 
       {mobileOpen ? (
+        // raw: full-screen scrim behind the phone drawer, no visible control
         <button
           type="button"
           className="lg:hidden fixed inset-0 z-40 bg-scrim/60 backdrop-blur-sm"

@@ -214,3 +214,20 @@ func checkUnreadableOutput(t *testing.T, out string, wants []string) {
 		t.Errorf("output suggests re-entering the key:\n%s", out)
 	}
 }
+
+// TestLicenseStatusNamesAMisplacedFile pins seed#4408 on the CLI.
+func TestLicenseStatusNamesAMisplacedFile(t *testing.T) {
+	t.Parallel()
+	const file = "/var/lib/seed/.config/seed/.license"
+	var out bytes.Buffer
+	writeMisplacedLicense(&out, &license.Problem{
+		Reason:  license.ReasonMisplaced,
+		File:    file,
+		Command: "sudo -u seed seed license move --from " + file,
+	})
+	for _, want := range []string{"Tier:        Free", file, "`sudo -u seed seed license move", "restart Seed"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}

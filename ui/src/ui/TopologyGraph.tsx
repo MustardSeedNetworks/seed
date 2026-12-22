@@ -34,7 +34,8 @@ const LEARNED_KIND = 'fdb';
 
 /** The node's box in SVG user units: a dot with its label under it. Width sits
  * just inside the layout's 48-unit column so two neighbours never steal each
- * other's clicks, and the whole box is the target. */
+ * other's clicks, and the whole box is the target. The label is 9 units, off
+ * the type scale, because nine characters have to fit that width. */
 const BOX_W = 44;
 const BOX_H = 32;
 const DOT = 18;
@@ -151,6 +152,7 @@ export function TopologyGraph({
                 width={BOX_W}
                 height={BOX_H}
               >
+                {/* raw: a graph node, a dot with its label under it */}
                 <button
                   type="button"
                   data-testid={`topology-graph-node-${node.id}`}
@@ -176,7 +178,7 @@ export function TopologyGraph({
                   />
                   <span
                     aria-hidden="true"
-                    className={`text-[9px] leading-none ${
+                    className={`whitespace-nowrap text-[9px] leading-none ${
                       selected ? 'text-text-primary' : 'text-text-muted'
                     }`}
                   >

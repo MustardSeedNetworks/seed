@@ -68,9 +68,9 @@ type ObservationPipeline struct {
 	lastError  string
 
 	// Previous-state caches. Keyed by entity identifier
-	// ("target/ifindex" or "target/peer-ip", etc.). Updated after
-	// every observation; the diff drives the alert.
-	ifaceState map[string]int            // (target, ifindex) -> last ifOperStatus
+	// ("target/peer-ip", etc.). Updated after every observation; the
+	// diff drives the alert. Interface down is the SNMP anomaly
+	// snmp-interface-down, raised through the anomaly bridge.
 	bgpState   map[string]int            // (target, peerAddr) -> last PeerState
 	stpState   map[string]stpSnapshot    // target -> last spanning-tree view
 	routeState map[string]routeSnapshot  // target -> last routing table
@@ -138,7 +138,6 @@ func NewObservationPipeline(cfg ObservationConfig) (*ObservationPipeline, error)
 		suppress:    suppress,
 		replay:      !cfg.DisableReplay,
 		replayed:    make(chan struct{}),
-		ifaceState:  make(map[string]int),
 		bgpState:    make(map[string]int),
 		stpState:    make(map[string]stpSnapshot),
 		routeState:  make(map[string]routeSnapshot),
@@ -178,8 +177,8 @@ func (p *ObservationPipeline) Status() engine.Status {
 //
 // The loop first primes the per-entity state caches from every target's
 // latest observation of each kind (#1381). Without this, a restart would
-// re-fire every "interface down" alert on the first scan because the state
-// cache starts empty and any non-up reading looks like a transition. The
+// re-fire every "BGP peer left Established" alert on the first scan because
+// the state cache starts empty and any other reading looks like a transition. The
 // replay runs in the loop, not here, so start-up does not wait on the
 // database (D-SEED-164); [ObservationPipeline.ReplayPending] reports it.
 func (p *ObservationPipeline) Start(ctx context.Context) error {
@@ -322,12 +321,14 @@ func (p *ObservationPipeline) scanOnceInner(ctx context.Context) error {
 	}
 
 	var maxObservedAt time.Time
+	failed := false
 	alertsEmitted := 0
 	for _, kind := range observationKinds() {
 		count, kindMax, kindErr := p.scanKind(ctx, kind, since)
 		if kindErr != nil {
 			p.logger.WarnContext(ctx, "observation alert kind failed",
 				"kind", kind, "error", kindErr)
+			failed = true
 			continue
 		}
 		alertsEmitted += count
@@ -338,6 +339,10 @@ func (p *ObservationPipeline) scanOnceInner(ctx context.Context) error {
 	p.logger.DebugContext(ctx, "observation alert pass",
 		"alerts", alertsEmitted, "max_observed_at", maxObservedAt)
 
+	// A kind that failed to list may hold rows the empty ones do not.
+	if maxObservedAt.IsZero() && !failed {
+		maxObservedAt = observation.AfterEmptyScan(since, p.now())
+	}
 	if !maxObservedAt.IsZero() {
 		if saveErr := p.saveHighWater(ctx, maxObservedAt); saveErr != nil {
 			return fmt.Errorf("save high-water: %w", saveErr)
@@ -350,22 +355,10 @@ func (p *ObservationPipeline) scanOnceInner(ctx context.Context) error {
 // Declared as a function (not a global) for lint compatibility +
 // to keep adding kinds a one-line edit.
 func observationKinds() []string {
-	return []string{"if_table", "bgp4_mib", "stp", "routing", "ip_sla", "poe"}
+	return []string{"bgp4_mib", "stp", "routing", "ip_sla", "poe"}
 }
 
 // state map accessors keep the lock surface narrow.
-func (p *ObservationPipeline) lookupIface(key string) int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.ifaceState[key]
-}
-
-func (p *ObservationPipeline) recordIface(key string, oper int) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.ifaceState[key] = oper
-}
-
 func (p *ObservationPipeline) lookupBGP(key string) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -56,11 +56,6 @@ func ExportCheckConfigWarnings(cfg *config.Config) []string {
 	return checkConfigWarnings(cfg)
 }
 
-// ExportRedactSecrets exposes redactSecrets for testing.
-func ExportRedactSecrets(cfg *config.Config) *config.Config {
-	return redactSecrets(cfg)
-}
-
 // ExportPreserveExistingCredentials exposes preserveExistingCredentials for testing.
 func ExportPreserveExistingCredentials(newCfg, existingCfg *config.Config, flags resetFlags) {
 	preserveExistingCredentials(newCfg, existingCfg, flags)
@@ -69,11 +64,6 @@ func ExportPreserveExistingCredentials(newCfg, existingCfg *config.Config, flags
 // ExportDetermineUninstallMode exposes determineUninstallMode for testing.
 func ExportDetermineUninstallMode(flags uninstallFlags) paths.Mode {
 	return determineUninstallMode(flags)
-}
-
-// ExportEnsureConfigDir exposes ensureConfigDir for testing.
-func ExportEnsureConfigDir(configPath string) error {
-	return ensureConfigDir(configPath)
 }
 
 // ExportOutputCredentials exposes outputCredentials for testing.
@@ -124,11 +114,6 @@ func GetUserCheckTimeoutSeconds() int {
 // GetCommandTimeoutSeconds returns the command timeout constant.
 func GetCommandTimeoutSeconds() int {
 	return commandTimeoutSeconds
-}
-
-// GetRedactedValue returns the redacted value constant.
-func GetRedactedValue() string {
-	return redactedValue
 }
 
 // GetSystemdServiceTemplate returns the systemd service template.

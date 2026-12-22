@@ -54,7 +54,7 @@ const logUnexpected = (err: unknown): void => {
  */
 export function ConfigBackupsSection(): React.ReactElement {
   const { t } = useTranslation('settings');
-  const { canWrite } = useRole();
+  const { canWrite, isAdmin } = useRole();
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [version, setVersion] = useState<ConfigVersion | null>(null);
   const [loading, setLoading] = useState(false);
@@ -183,12 +183,18 @@ export function ConfigBackupsSection(): React.ReactElement {
                   </>
                 ) : (
                   <>
-                    <Tooltip text={t('configBackups.restoreTooltip')}>
+                    <Tooltip
+                      text={
+                        isAdmin
+                          ? t('configBackups.restoreTooltip')
+                          : t('configBackups.restoreNeedsAdmin')
+                      }
+                    >
                       <Button
                         variant="secondary"
                         size="sm"
                         onClick={(): void => setRestoreConfirm(backup.name)}
-                        disabled={!!actionLoading}
+                        disabled={!!actionLoading || !isAdmin}
                       >
                         {t('configBackups.restore')}
                       </Button>

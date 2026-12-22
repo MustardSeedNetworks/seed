@@ -44,7 +44,7 @@ shrink on its own. To give the space back to the disk, stop Seed and run
 `seed compact-database`. It writes a smaller copy first and changes nothing if
 the disk has no room for it.
 
-Up to version 0.304 raw metrics took about 20 times the room. After the update
+Up to version 0.305 raw metrics took about 20 times the room. After the update
 Seed no longer reads those rows; it purges them over the next 7 days and reuses
 the space, so the file keeps its size. If the disk is too full to store new
 measurements, the next hourly purge removes all of them. To shrink the file, or

@@ -11,7 +11,6 @@ import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Card, CardDivider, CardRow } from '@mustardseednetworks/ui-shared/Card';
 import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
-import { isUnfinished } from '../../lib/reportStatus';
 import { cn, spacing } from '../../styles/theme';
 import type { ReportInfo } from '../../types/generated/reports-response';
 import { ApiActionError } from '../ui/ApiActionError';
@@ -29,6 +28,9 @@ export interface ReportsCardProps {
   onDelete?: (id: string) => void;
   generating?: boolean;
 }
+
+/** Report statuses the backend can report. */
+const terminalStatuses = new Set(['complete', 'failed']);
 
 type CardsT = ReturnType<typeof useTranslation<'cards'>>['t'];
 
@@ -126,7 +128,7 @@ export function ReportsCard({
                 {t('reports.download')}
               </a>
             ) : null}
-            {onDelete && !isUnfinished(report) ? (
+            {onDelete && terminalStatuses.has(report.status) ? (
               <Button
                 variant="destructive"
                 size="sm"
