@@ -88,7 +88,11 @@ func TestReplaceAllNormalizesAndReturnsTheNewSet(t *testing.T) {
 	if _, err := svc.Create(ctx(), rules.Rule{Name: "old"}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	replaced, set, err := svc.ReplaceAll(ctx(), []rules.Rule{{ID: 99, Name: "new", ThresholdCount: 0}}, rules.Actor{User: "root"})
+	replaced, set, err := svc.ReplaceAll(
+		ctx(),
+		[]rules.Rule{{ID: 99, Name: "new", ThresholdCount: 0}},
+		rules.Actor{User: "root"},
+	)
 	if err != nil {
 		t.Fatalf("ReplaceAll: %v", err)
 	}
