@@ -11,7 +11,7 @@
  */
 
 import { Alert } from '@mustardseednetworks/ui-shared/Alert';
-import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Button, ButtonLink } from '@mustardseednetworks/ui-shared/Button';
 import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
@@ -26,7 +26,6 @@ import {
   usePacketCapture,
 } from '../../hooks/usePacketCapture';
 import { formatBytes } from '../../lib/format';
-import { button, cn } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Activity } from '../ui/Icons';
 import { SummaryTable } from './SummaryTable';
@@ -286,14 +285,14 @@ function CaptureSummary({ result }: { result: CaptureResult }): JSX.Element {
           </p>
           <p className="caption text-text-muted">{stopReasonText(t, result)}</p>
         </div>
-        <a
+        <ButtonLink
+          size="sm"
           href={`/api/v1/captures/${encodeURIComponent(result.id)}`}
           download={`seed-capture-${result.id}.pcap`}
-          className={cn(button.base, button.size.sm, button.variant.secondary)}
           data-testid="packet-capture-download"
         >
           {t('packetCapture.download')}
-        </a>
+        </ButtonLink>
       </div>
 
       {result.interruptions > 0 ? (

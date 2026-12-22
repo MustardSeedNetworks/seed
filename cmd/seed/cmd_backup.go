@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
@@ -28,6 +27,9 @@ const (
 
 // errNothingToBackUp marks an install with no files yet.
 var errNothingToBackUp = errors.New("nothing to back up")
+
+// errRestoreDeclined is a restore nobody confirmed, a script without --yes included.
+var errRestoreDeclined = errors.New("restore cancelled; nothing was changed (use --yes to restore without asking)")
 
 func initBackupCmd(state *cliState) {
 	backupCmd := &cobra.Command{
@@ -101,7 +103,7 @@ func writeBackup(l layout, output string, now time.Time) (int, error) {
 			errNothingToBackUp, filepath.Dir(l.ConfigPath), l.WorkDir)
 	}
 	writeErr := writeArchive(output, func(w io.Writer) error {
-		return support.Backup(w, members, version.GetVersion(), now)
+		return support.Backup(w, members, support.Origin{SeedVersion: version.GetVersion()}, now)
 	})
 	return len(members), writeErr
 }
@@ -119,9 +121,21 @@ file is touched: an entry that is not one of the backup's known files, a link,
 a name that climbs out of the install, a duplicate or a truncated archive is
 refused and leaves the install exactly as it was.
 
+Access follows the stricter of the backup and this machine. An account
+deactivated here since the backup stays deactivated, a password changed here
+stays changed, a lowered role stays lowered, and removed passkeys and single
+sign-on links stay removed. API tokens are never restored; create new ones.
+Everyone is signed out. restore first shows who can sign in afterwards and
+asks before it goes on; --yes skips the question.
+
 Before replacing anything, restore writes a pre-restore backup of what is
 there now, beside the archive, as <archive>.pre-restore-<timestamp>.tar.gz.
 Restoring that archive undoes the restore.
+
+The database and certificates go where the restored config has Seed look for
+them; restore prints the database's path. When this machine's config keeps them
+somewhere else, restore changes nothing until --paths says which to use:
+"backup", or "machine" to keep this machine's locations in the restored config.
 
 Files are written owner-only (the certificate world-readable) and take the
 owner of the directory they land in, so a restore run with sudo on a system
@@ -133,6 +147,9 @@ archive carries.`,
 		Example: `  # Restore, with the daemon stopped
   seed restore seed-backup-20261121T120000Z.tar.gz
 
+  # Restore from a script, without the question
+  seed restore --yes seed-backup-20261121T120000Z.tar.gz
+
   # Put back what was there before the restore
   seed restore seed-backup-20261121T120000Z.pre-restore-20261121T121500Z.tar.gz`,
 		Args: cobra.ExactArgs(1),
@@ -141,11 +158,25 @@ archive carries.`,
 			return runRestore(cmd, state, args[0])
 		},
 	}
+	restoreCmd.Flags().String(restorePathsFlag, "", `whose file locations to keep when the backup and this machine `+
+		`differ: "backup" or "machine"`)
+	restoreCmd.Flags().BoolP("yes", "y", false, "restore without asking, for scripts")
 	addWorkDirFlag(restoreCmd)
 	state.rootCmd.AddCommand(restoreCmd)
 }
 
 func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
+	assumeYes, err := cmd.Flags().GetBool("yes")
+	if err != nil {
+		return err
+	}
+	choice, err := cmd.Flags().GetString(restorePathsFlag)
+	if err != nil {
+		return err
+	}
+	if err = restorePaths(choice).validate(); err != nil {
+		return err
+	}
 	l, err := resolveLayout(state, cmd)
 	if err != nil {
 		return err
@@ -165,32 +196,21 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
 	}
 	defer func() { _ = file.Close() }()
 
-	out := cmd.OutOrStdout()
-	preRestore := ""
-	keepCopy := func() error {
-		now := time.Now().UTC()
-		preRestore = strings.TrimSuffix(archive, archiveSuffix) + ".pre-restore-" +
-			now.Format("20060102T150405Z") + archiveSuffix
-		_, copyErr := writeBackup(l, preRestore, now)
-		if errors.Is(copyErr, errNothingToBackUp) {
-			// A fresh host has nothing to keep; that is not a reason to refuse.
-			preRestore = ""
-			return nil
-		}
-		return copyErr
-	}
-	restored, err := support.Restore(file, l.restoreTargets(), keepCopy)
+	plan, err := planRestore(cmd.Context(), l, archive, file, restorePaths(choice))
 	if err != nil {
-		if errors.Is(err, supportbundle.ErrArchive) || errors.Is(err, supportbundle.ErrUnsafeTarget) {
-			return fmt.Errorf("%w; nothing was changed", err)
-		}
+		return nothingChanged(err)
+	}
+	defer plan.close()
+	if err = plan.approve(cmd.InOrStdin(), cmd.OutOrStdout(), assumeYes); err != nil {
 		return err
 	}
-	if preRestore != "" {
-		if _, printErr := fmt.Fprintf(out, "Kept the previous state in %s\n", preRestore); printErr != nil {
-			return printErr
-		}
+	return plan.install(archive, file, cmd.OutOrStdout())
+}
+
+// nothingChanged says so for an archive that was refused before any change.
+func nothingChanged(err error) error {
+	if errors.Is(err, supportbundle.ErrArchive) || errors.Is(err, supportbundle.ErrUnsafeTarget) {
+		return fmt.Errorf("%w; nothing was changed", err)
 	}
-	_, err = fmt.Fprintf(out, "Restored %d files from %s\n", len(restored), archive)
 	return err
 }

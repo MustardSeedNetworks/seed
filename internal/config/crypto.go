@@ -16,6 +16,10 @@ const (
 var ErrInvalidCiphertext = errors.New("the stored secret cannot be decrypted with this install's credential key " +
 	"and must be entered again")
 
+// ErrSealedInput refuses an encrypted value entered where the secret itself
+// belongs.
+var ErrSealedInput = errors.New("the value is already encrypted; enter the secret itself")
+
 // IsEncrypted checks if a credential value is encrypted.
 func IsEncrypted(value string) bool {
 	return strings.HasPrefix(value, encryptedPrefix)

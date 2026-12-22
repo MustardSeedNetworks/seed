@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/settings/management"
 )
@@ -77,28 +79,63 @@ func TestGetNeverServesTheWebhookSecret(t *testing.T) {
 	}
 }
 
-func TestUpdateRepointsURLWithoutRetypingTheSecret(t *testing.T) {
-	cfg := config.DefaultConfig()
-	svc := management.NewService(&fakeStore{cfg: cfg}, fakeEncrypter{}, nil)
-	if err := svc.Update(webhookUpdate(map[string]any{
-		"url": "https://first.example.com/hook", "secret": "s3cret",
-	}), ""); err != nil {
-		t.Fatalf("first Update: %v", err)
+// A stored secret belongs to the destination it was entered for: whoever may
+// edit the receivers cannot read it back, so they must not be able to have it
+// sent to a host of their own either.
+func TestUpdateTiesEachSecretToItsDestination(t *testing.T) {
+	t.Parallel()
+	alerts := func(receiver string, fields map[string]any) map[string]any {
+		return map[string]any{"alerts": map[string]any{receiver: fields}}
 	}
-	stored := cfg.Alerts.Webhook.Secret
+	setUp := map[string]map[string]any{
+		"webhook": {"url": "https://hooks.example/T0/x", "secret": "s3cret"},
+		"email": {
+			"host": "mail.example", "username": "u", "password": "s3cret", "from": "a@example.com",
+			"to": []any{"b@example.com"},
+		},
+		"trap": {"host": "nms.example", "community": "s3cret"},
+	}
+	for name, tc := range map[string]struct {
+		receiver string
+		edit     map[string]any
+		refused  bool
+	}{
+		"webhook, same address respelled": {"webhook", map[string]any{"url": "HTTPS://Hooks.Example:443/T0/x/"}, false},
+		"webhook, another path":           {"webhook", map[string]any{"url": "https://hooks.example/T1/x"}, true},
+		"webhook, another host":           {"webhook", map[string]any{"url": "https://other.example/T0/x"}, true},
+		"email, same relay respelled":     {"email", map[string]any{"host": "Mail.Example.", "port": float64(587)}, false},
+		"email, another sender":           {"email", map[string]any{"from": "c@example.com"}, false},
+		"email, another host":             {"email", map[string]any{"host": "other.example"}, true},
+		"email, another port":             {"email", map[string]any{"port": float64(2525)}, true},
+		"email, another TLS mode":         {"email", map[string]any{"tls": "tls"}, true},
+		"trap, default port spelled out":  {"trap", map[string]any{"host": "NMS.example", "port": float64(162)}, false},
+		"trap, another host":              {"trap", map[string]any{"host": "other.example"}, true},
+		"trap, another port":              {"trap", map[string]any{"port": float64(1162)}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cfg := config.DefaultConfig()
+			svc := management.NewService(&fakeStore{cfg: cfg}, fakeEncrypter{}, nil)
+			require.NoError(t, svc.Update(alerts(tc.receiver, setUp[tc.receiver]), ""))
+			stored := cfg.Alerts
 
-	// The operator cannot read the secret back, so a URL-only edit must not
-	// demand one.
-	if err := svc.Update(webhookUpdate(map[string]any{
-		"url": "https://second.example.com/hook",
-	}), ""); err != nil {
-		t.Fatalf("url-only Update: %v", err)
-	}
-	if cfg.Alerts.Webhook.URL != "https://second.example.com/hook" {
-		t.Errorf("url = %q", cfg.Alerts.Webhook.URL)
-	}
-	if cfg.Alerts.Webhook.Secret != stored {
-		t.Errorf("secret changed on a url-only edit: %q", cfg.Alerts.Webhook.Secret)
+			err := svc.Update(alerts(tc.receiver, tc.edit), "")
+			sealed := cfg.Alerts.Webhook.Secret + cfg.Alerts.Email.Password + cfg.Alerts.Trap.Community
+			if !tc.refused {
+				require.NoError(t, err)
+				require.Equal(t, "enc:v1:s3cret", sealed)
+				return
+			}
+			require.ErrorIs(t, err, management.ErrValidation)
+			require.ErrorIs(t, err, config.ErrDestinationChanged)
+			require.Equal(t, stored, cfg.Alerts, "a refused save changes nothing")
+
+			secret := map[string]string{"webhook": "secret", "email": "password", "trap": "community"}[tc.receiver]
+			tc.edit[secret] = "new"
+			require.NoError(t, svc.Update(alerts(tc.receiver, tc.edit), ""))
+			require.Equal(t, "enc:v1:new",
+				cfg.Alerts.Webhook.Secret+cfg.Alerts.Email.Password+cfg.Alerts.Trap.Community)
+		})
 	}
 }
 

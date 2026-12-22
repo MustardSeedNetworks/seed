@@ -431,9 +431,7 @@ export function NetworkCard({
               <div className="stack-sm">
                 {groupedIpv6.map((group) => (
                   <div key={group.label} className="stack-xs">
-                    <p className="text-2xs uppercase tracking-wide text-text-muted font-semibold">
-                      {group.label}
-                    </p>
+                    <p className="section-title">{group.label}</p>
                     {group.entries.map((ip) => (
                       <CardRow
                         key={`${ip.address}-${ip.prefix}`}

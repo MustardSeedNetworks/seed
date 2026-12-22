@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"time"
@@ -75,19 +76,32 @@ type Member struct {
 // the destination when the archive has no such entry: a restored database must
 // not keep the old database's write-ahead log, which would replay onto it.
 // Skip accepts the entry and leaves the destination alone, for a file this
-// install keeps to itself but an archive from another platform carries.
+// install keeps to itself but an archive from another platform carries; with
+// RemoveIfAbsent it is removed as if the archive had none. From, when set, is
+// the file to install in place of the archive's entry.
 type Target struct {
 	Entry          string
 	Path           string
 	RemoveIfAbsent bool
 	Skip           bool
+	From           string
 }
 
 type manifest struct {
-	Version   int      `json:"version"`
-	CreatedAt string   `json:"createdAt"`
-	Seed      string   `json:"seedVersion"`
-	Entries   []string `json:"entries"`
+	Version       int      `json:"version"`
+	CreatedAt     string   `json:"createdAt"`
+	Seed          string   `json:"seedVersion"`
+	BeforeUpgrade bool     `json:"beforeUpgrade,omitempty"`
+	Entries       []string `json:"entries"`
+}
+
+// Origin is what a backup's manifest says about where it came from.
+type Origin struct {
+	// SeedVersion is the version that wrote the archive.
+	SeedVersion string
+	// BeforeUpgrade marks the copy Seed makes of the previous version's
+	// database, which is restored to go back to that version.
+	BeforeUpgrade bool
 }
 
 // Backup writes members to w as a gzipped tar led by a manifest, through
@@ -95,7 +109,7 @@ type manifest struct {
 // its own directory and must be a regular file, so a link is refused rather
 // than followed. The archive holds regular files only, never a directory
 // entry.
-func Backup(w io.Writer, members []Member, seedVersion string, now time.Time) error {
+func Backup(w io.Writer, members []Member, origin Origin, now time.Time) error {
 	sorted := append([]Member(nil), members...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Entry < sorted[j].Entry })
 
@@ -107,10 +121,11 @@ func Backup(w io.Writer, members []Member, seedVersion string, now time.Time) er
 		entries = append(entries, member.Entry)
 	}
 	doc, err := json.MarshalIndent(manifest{
-		Version:   manifestVersion,
-		CreatedAt: now.UTC().Format(time.RFC3339),
-		Seed:      seedVersion,
-		Entries:   entries,
+		Version:       manifestVersion,
+		CreatedAt:     now.UTC().Format(time.RFC3339),
+		Seed:          origin.SeedVersion,
+		BeforeUpgrade: origin.BeforeUpgrade,
+		Entries:       entries,
 	}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("render manifest: %w", err)
@@ -149,7 +164,7 @@ func Restore(src io.ReadSeeker, targets []Target, beforeInstall func() error) ([
 	for _, target := range targets {
 		byEntry[target.Entry] = target
 	}
-	present, err := validate(src, byEntry)
+	present, _, err := validate(src, byEntry)
 	if err != nil {
 		return nil, err
 	}
@@ -192,17 +207,70 @@ func Restore(src io.ReadSeeker, targets []Target, beforeInstall func() error) ([
 	return restored, nil
 }
 
+// Extracted is an archive's contents on disk.
+type Extracted struct {
+	Origin
+
+	// Files is each file's path by entry.
+	Files map[string]string
+}
+
+// Extract checks the whole archive as [Restore] does and writes its config,
+// credential key and database, with the database's write-ahead log, into dir,
+// which only the caller may read.
+func Extract(src io.ReadSeeker, dir string) (Extracted, error) {
+	targets := make(map[string]Target)
+	for _, entry := range []string{
+		EntryConfig, EntryKeyring, EntryDatabase, EntryDatabaseWAL, EntryDatabaseSHM, EntryCertificate, EntryKey,
+	} {
+		targets[entry] = Target{Entry: entry}
+	}
+	_, doc, err := validate(src, targets)
+	if err != nil {
+		return Extracted{}, err
+	}
+	if _, err = src.Seek(0, io.SeekStart); err != nil {
+		return Extracted{}, fmt.Errorf("rewind archive: %w", err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return Extracted{}, err
+	}
+	defer func() { _ = root.Close() }()
+	files := make(map[string]string)
+	err = supportbundle.Read(src, archiveLimits(), func(e supportbundle.Entry) error {
+		switch e.Name {
+		case EntryConfig, EntryKeyring, EntryDatabase, EntryDatabaseWAL:
+		default:
+			return nil
+		}
+		name := path.Base(e.Name)
+		file, openErr := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateMode)
+		if openErr != nil {
+			return openErr
+		}
+		_, copyErr := io.Copy(file, e.Body)
+		files[e.Name] = filepath.Join(dir, name)
+		return errors.Join(copyErr, file.Close())
+	})
+	if err != nil {
+		return Extracted{}, err
+	}
+	return Extracted{SeedVersion: doc.Seed, BeforeUpgrade: doc.BeforeUpgrade, Files: files}, nil
+}
+
 // validate reads every entry to its end, checking it is a known role this
 // install restores, led by a manifest seed can read, and returns the roles
-// the archive carries. roots' reader refuses anything but a regular
+// the archive carries, with its manifest. roots' reader refuses anything but a regular
 // file, an unsafe or duplicate name, oversized entries and a corrupt archive.
-func validate(src io.Reader, targets map[string]Target) (map[string]bool, error) {
+func validate(src io.Reader, targets map[string]Target) (map[string]bool, manifest, error) {
+	var doc manifest
 	present := make(map[string]bool)
 	sawManifest := false
 	err := supportbundle.Read(src, archiveLimits(), func(e supportbundle.Entry) error {
 		if e.Name == ManifestEntry {
 			sawManifest = true
-			return readManifest(e.Body)
+			return readManifest(e.Body, &doc)
 		}
 		if !sawManifest {
 			return fmt.Errorf("%w: %s must lead the archive", supportbundle.ErrArchive, ManifestEntry)
@@ -217,20 +285,19 @@ func validate(src io.Reader, targets map[string]Target) (map[string]bool, error)
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, doc, err
 	}
 	if !sawManifest {
-		return nil, fmt.Errorf("%w: no %s; this is not a seed backup", supportbundle.ErrArchive, ManifestEntry)
+		return nil, doc, fmt.Errorf("%w: no %s; this is not a seed backup", supportbundle.ErrArchive, ManifestEntry)
 	}
 	if len(present) == 0 {
-		return nil, fmt.Errorf("%w: the archive holds no files", supportbundle.ErrArchive)
+		return nil, doc, fmt.Errorf("%w: the archive holds no files", supportbundle.ErrArchive)
 	}
-	return present, nil
+	return present, doc, nil
 }
 
-func readManifest(r io.Reader) error {
-	var doc manifest
-	if err := json.NewDecoder(io.LimitReader(r, maxManifestBytes)).Decode(&doc); err != nil {
+func readManifest(r io.Reader, doc *manifest) error {
+	if err := json.NewDecoder(io.LimitReader(r, maxManifestBytes)).Decode(doc); err != nil {
 		return fmt.Errorf("%w: unreadable %s: %w", supportbundle.ErrArchive, ManifestEntry, err)
 	}
 	if doc.Version != manifestVersion {
@@ -260,7 +327,15 @@ func stage(src io.Reader, targets map[string]Target, dirs targetDirs, swap *supp
 		if e.Name == EntryCertificate {
 			mode = publicCertMode
 		}
-		return swap.Write(root, base, e.Body, mode)
+		if target.From == "" {
+			return swap.Write(root, base, e.Body, mode)
+		}
+		file, err := os.Open(target.From)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = file.Close() }()
+		return swap.Write(root, base, file, mode)
 	})
 }
 

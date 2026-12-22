@@ -43,7 +43,7 @@ func TestUpdateSettings(t *testing.T) {
 			store := newFakeStore()
 			store.byID["p"] = catalog.Profile{Description: "kept", IsDefault: true}
 			store.put("p", tt.stored)
-			_, err := catalog.NewService(store, store, nil).UpdateSettings(ctx(), "p", tt.sections, "")
+			_, err := catalog.NewService(store, store, nil, asSent).UpdateSettings(ctx(), "p", tt.sections, "")
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("UpdateSettings = %v, want %v", err, tt.wantErr)
 			}
@@ -64,7 +64,7 @@ func TestUpdateSettingsKeepsAnotherWritersSection(t *testing.T) {
 		store.beforeWrite = nil
 		store.put("p", `{"settings":{"theirs":1}}`)
 	}
-	service := catalog.NewService(store, store, nil)
+	service := catalog.NewService(store, store, nil, asSent)
 	if _, err := service.UpdateSettings(ctx(), "p", section("ours", `2`), ""); err != nil {
 		t.Fatalf("UpdateSettings: %v", err)
 	}

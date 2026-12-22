@@ -39,6 +39,8 @@ export interface AlertWebhookSettings {
   secretSet: boolean;
   /** The stored secret cannot be decrypted, so nothing is delivered. */
   secretNeedsReentry: boolean;
+  /** The address the stored secret was entered for. */
+  secretUrl: string;
 }
 
 interface UseAlertWebhookSettingsResult {
@@ -55,6 +57,7 @@ export const EMPTY_ALERT_WEBHOOK: AlertWebhookSettings = {
   secret: '',
   secretSet: false,
   secretNeedsReentry: false,
+  secretUrl: '',
 };
 
 export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
@@ -71,6 +74,7 @@ export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
           secret: '',
           secretSet: data.alerts.webhook.secretSet,
           secretNeedsReentry: data.alerts.webhook.secretNeedsReentry,
+          secretUrl: data.alerts.webhook.url,
         });
       })
       .catch((err: unknown) => {
@@ -102,6 +106,7 @@ export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
       secret: '',
       secretSet: current.url !== '' && (current.secret !== '' || current.secretSet),
       secretNeedsReentry: current.url !== '' && current.secret === '' && current.secretNeedsReentry,
+      secretUrl: current.url,
     }));
     setTimeout(() => setStatus('idle'), 2000);
   };

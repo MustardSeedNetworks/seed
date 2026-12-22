@@ -180,6 +180,7 @@ export function LifecyclePage(): JSX.Element {
             </Button>
           )}
         </Tooltip>
+        {/* raw: hidden file picker, opened by the Import button */}
         <input
           ref={fileInput}
           type="file"

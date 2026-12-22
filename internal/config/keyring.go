@@ -287,14 +287,15 @@ func (kr *Keyring) deriveKey(version int) ([]byte, error) {
 }
 
 // EncryptValue encrypts plaintext with the active key version, producing
-// "enc:v<active>:base64(nonce‖ciphertext‖tag)". Empty and already-encrypted
-// inputs are returned unchanged (idempotent).
+// "enc:v<active>:base64(nonce‖ciphertext‖tag)". Empty input stays empty. A value
+// that is itself a ciphertext is refused: stored as it is, it would be opened
+// at use and sent, so anyone who can copy a sealed secret could read it.
 func (kr *Keyring) EncryptValue(plaintext string) (string, error) {
 	if plaintext == "" {
 		return "", nil
 	}
-	if IsEncrypted(plaintext) {
-		return plaintext, nil
+	if _, _, sealed := parseVersioned(plaintext); sealed {
+		return "", ErrSealedInput
 	}
 
 	key, err := kr.deriveKey(kr.active)

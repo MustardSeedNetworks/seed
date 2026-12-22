@@ -476,6 +476,7 @@
   },
   "secret": {
     "needsReentry": "Seed can no longer read the stored value. Enter it again.",
+    "destinationChanged": "You changed where this is sent, so the stored value no longer applies. Enter it again.",
     "credentialNeedsReentry": "Seed can no longer read the stored secrets, so this credential is not used. Enter them again.",
     "needsReentryShort": "Enter again"
   }
