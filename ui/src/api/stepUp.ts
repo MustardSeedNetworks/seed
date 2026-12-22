@@ -2,7 +2,7 @@ import { isStepUpGrant, type StepUpGrant } from '@mustardseednetworks/auth-ui/st
 import { ApiError, api } from './client';
 
 /**
- * Re-checks the signed-in user's password for one host action (D-SEED-124).
+ * Re-checks the signed-in user's password for one guarded action (D-SEED-124).
  * A wrong password is a 403 on the `password` field and counts toward the
  * account lock like a failed sign-in.
  */
@@ -14,7 +14,7 @@ export async function requestStepUp(password: string): Promise<StepUpGrant> {
   return grant;
 }
 
-/** How the signed-in user confirms a host action. */
+/** How the signed-in user confirms a guarded action. */
 export type StepUpMethod = { method: 'password' } | { method: 'sso'; provider: string };
 
 /** Asks the server whether the user has a password or confirms at their provider. */

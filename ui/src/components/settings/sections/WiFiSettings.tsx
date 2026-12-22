@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 
 /** Wireless interface selection, scanning and saved network configuration. */
@@ -94,14 +95,14 @@ function SavedNetworks({
           >
             <span className="body-small text-text-primary">{network.ssid}</span>
             <Tooltip text={canWrite ? undefined : readOnlyReason}>
-              <button
-                type="button"
+              <Button
+                variant="destructive"
+                size="sm"
                 onClick={(): void => onForget(network.ssid)}
                 disabled={!canWrite}
-                className="caption text-status-error hover:underline disabled:text-text-disabled disabled:no-underline"
               >
                 {t('wifi.forget')}
-              </button>
+              </Button>
             </Tooltip>
           </div>
         ))}
@@ -334,20 +335,9 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                     <span className="text-text-muted">{t('wifi.scanningInline')}</span>
                   ) : null}
                 </span>
-                <button
-                  type="button"
-                  onClick={scanNetworks}
-                  disabled={scanning}
-                  className={cn(
-                    'caption font-medium',
-                    spacing.chip.md,
-                    radius.default,
-                    'bg-surface-hover text-text-primary border border-surface-border',
-                    'hover:bg-surface-border disabled:control-disabled',
-                  )}
-                >
+                <Button variant="secondary" size="sm" onClick={scanNetworks} disabled={scanning}>
                   ↻ {t('wifi.refresh')}
-                </button>
+                </Button>
               </div>
 
               <ApiActionError
@@ -377,6 +367,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                   )}
                 >
                   {networks.map((network) => (
+                    // raw: the whole network row is the click target (full-width, left-aligned multi-column content), not a labelled action
                     <button
                       type="button"
                       key={network.bssid}
@@ -427,16 +418,16 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                     <span className="body-small font-medium text-text-primary">
                       {t('wifi.connectTo', { ssid: selectedNetwork.ssid })}
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={(): void => {
                         setSelectedNetwork(null);
                         setPassword('');
                       }}
-                      className="caption text-text-muted hover:text-text-primary"
                     >
                       {tCommon('buttons.cancel')}
-                    </button>
+                    </Button>
                   </div>
 
                   {selectedNetwork.security !== 'Open' ? (
@@ -454,6 +445,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                           }
                         }}
                       />
+                      {/* raw: show/hide toggle absolutely positioned inside the password input */}
                       <button
                         type="button"
                         onClick={(): void => setShowPassword(!showPassword)}
@@ -465,25 +457,19 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                   ) : null}
 
                   <Tooltip text={canWrite ? undefined : readOnlyReason}>
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="md"
+                      className="w-full"
                       onClick={connectToNetwork}
                       disabled={
                         !canWrite ||
                         connecting ||
                         (selectedNetwork.security !== 'Open' && !password)
                       }
-                      className={cn(
-                        'w-full',
-                        'body-small font-medium',
-                        spacing.chip.lg,
-                        radius.default,
-                        'bg-brand-primary text-on-brand',
-                        'hover:bg-brand-accent disabled:control-disabled',
-                      )}
                     >
                       {connecting ? t('wifi.connecting') : t('wifi.connect')}
-                    </button>
+                    </Button>
                   </Tooltip>
                 </div>
               ) : null}
@@ -507,20 +493,14 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                   {t('wifi.connection')}
                 </span>
                 <Tooltip text={canWrite ? undefined : readOnlyReason}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="destructive"
+                    size="sm"
                     onClick={disconnectNetwork}
                     disabled={!canWrite || connecting}
-                    className={cn(
-                      'caption font-medium',
-                      spacing.chip.md,
-                      radius.default,
-                      'bg-status-error/10 text-status-error-strong border border-status-error/20',
-                      'hover:bg-status-error/20 disabled:control-disabled',
-                    )}
                   >
                     {t('wifi.disconnect')}
-                  </button>
+                  </Button>
                 </Tooltip>
               </div>
             </div>

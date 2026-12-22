@@ -196,9 +196,9 @@ func packInputs(t *testing.T) (packTargets, packManifest, string, time.Time) {
 	return targets, manifest, poller, time.Unix(faultAt, 0)
 }
 
-// checkAlerts runs seed's observation alert pipeline over the poll above, then
-// again after the faults NIAC injects at due, and compares what it raised with
-// those faults.
+// checkAlerts runs seed's observation alert pipeline and anomaly rules over
+// the poll above, then again after the faults NIAC injects at due, and
+// compares what they raised with those faults.
 func checkAlerts(
 	t *testing.T, db *database.DB, store *detectingPublisher, watch *poeRecorder,
 	targets packTargets, manifest packManifest, baseline []packResult, poller string, due time.Time,
@@ -256,16 +256,17 @@ func checkAlerts(
 	}
 	rest, poeFindings := poeAlertFindings(targets.PoE, poePort, raised)
 	findings = append(findings, poeFindings...)
-	findings = append(findings, alertFindings(targets.Fault, rest)...)
-	// The anomaly rules over the same two polls: the topology change NIAC
-	// signalled and each of the pack's own findings (seed S6-3).
+	findings = append(findings, unexplainedAlerts(rest)...)
+	// The anomaly rules over the same two polls: the links that went down,
+	// the topology change NIAC signalled and each of the pack's own findings
+	// (seed S6-3, D-SEED-171).
+	want := append(packDetections(targets.STP, targets.Findings), linkDownDetections(targets.Fault, targets.PoE)...)
 	detected := store.take()
-	findings = append(findings, detectionFindings(packDetections(targets.STP, targets.Findings), detected)...)
+	findings = append(findings, detectionFindings(want, detected)...)
 	// Each of those raises its alert through the anomaly-to-alert bridge,
 	// the topology change included: one alert each, open while the fault
 	// stays on.
-	findings = append(findings, openAlertFindings(t, targets.Pack,
-		packDetections(targets.STP, targets.Findings), detected)...)
+	findings = append(findings, openAlertFindings(t, targets.Pack, want, detected)...)
 	if targets.PoE.Device != "" {
 		findings = append(
 			findings,
@@ -327,7 +328,9 @@ func checkPoEClear(
 	}
 	fresh := slices.DeleteFunc(all, func(a *alerts.Alert) bool { return seen[a.ID] })
 	findings = append(findings, poeClearFindings(loss, port, watch.portsOf(loss.Device), fresh)...)
-	findings = append(findings, unexplainedDetections(packDetections(targets.STP, targets.Findings), store.take())...)
+	findings = append(findings, unexplainedDetections(
+		append(packDetections(targets.STP, targets.Findings), linkDownDetections(targets.Fault, targets.PoE)...),
+		store.take())...)
 	t.Logf("%s: PoE restored on %s %s: port %d reads detection status %d, %d new alerts, %d findings", targets.Pack,
 		loss.Device, loss.Interface, port, poeStatus(watch.portsOf(loss.Device), port), len(fresh), len(findings))
 	return findings

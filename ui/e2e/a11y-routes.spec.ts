@@ -8,17 +8,17 @@
  * in both engines and at both widths, which also catches what a story cannot:
  * duplicate ids and landmark structure across a whole page.
  *
- * color-contrast is off for the reason `help-closeout.spec.ts` gives: it
- * belongs to the theme row (UI-SEED-7, seed#2647) with its own acceptance, and
- * webkit and chromium disagree about the rail gradient.
+ * The rest of FR-A11Y is here too: contrast in both themes, a layout that holds
+ * at 200% zoom, and every control reached by Tab with a visible focus ring.
  */
 
+import { axeViolations, keyboardReport } from '@mustardseednetworks/ui-shared/e2e/a11y';
 import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
+import { findHorizontalOverflow } from '@mustardseednetworks/ui-shared/e2e/density';
 import { expect, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { test } from './fixtures';
 import { sidebarSettingsButton } from './helpers/auth';
-import { axeViolations } from './helpers/axe';
 import { expectFocused } from './helpers/focus';
 
 const ROUTES = [
@@ -52,8 +52,13 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript({ content: axe.source });
 });
 
-for (const width of [1440, 390]) {
-  test.describe(`${width}px`, () => {
+for (const [width, colorScheme] of [
+  [1440, 'light'],
+  [1440, 'dark'],
+  [390, 'light'],
+] as const) {
+  test.describe(`${width}px, ${colorScheme}`, () => {
+    test.use({ colorScheme });
     test.beforeEach(async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
     });
@@ -86,7 +91,7 @@ for (const width of [1440, 390]) {
       }
       await expect(collapsed).toHaveCount(0);
       await page.waitForLoadState('networkidle');
-      expect(await axeViolations(page, '[data-testid="settings-drawer"]')).toEqual([]);
+      expect(await axeViolations(page, { within: '[data-testid="settings-drawer"]' })).toEqual([]);
     });
 
     test('the open help drawer has no axe violations', async ({ page }) => {
@@ -106,7 +111,39 @@ test.describe('signed out', () => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
       await expect(page.getByTestId('login-title')).toBeVisible();
-      expect(await axeViolations(page)).toEqual([]);
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        expect(await axeViolations(page), colorScheme).toEqual([]);
+      }
+    });
+  }
+});
+
+test.describe('200% zoom', () => {
+  // Browser zoom halves the CSS viewport: this is a 1280×800 window at 200%.
+  test.use({ viewport: { width: 640, height: 400 } });
+
+  for (const route of ROUTES) {
+    test(`${route} clips nothing`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByTestId('page-header-title')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      expect(await findHorizontalOverflow(page)).toEqual([]);
+    });
+  }
+});
+
+test.describe('keyboard', () => {
+  test.skip(({ browserName }) => browserName === 'webkit', 'Safari tabs to links only by setting');
+
+  for (const route of ROUTES) {
+    test(`${route} reaches every control with a visible focus ring`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByTestId('page-header-title')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      const { reached, ...problems } = await keyboardReport(page);
+      expect(problems).toEqual({ withoutRing: [], unreached: [] });
+      expect(reached).toBeGreaterThan(5);
     });
   }
 });
@@ -208,7 +245,8 @@ test.describe('overlays keep and return keyboard focus', () => {
     // so Playwright calls it hidden; its input is what the operator sees.
     const palette = page.getByRole('dialog');
     await expect(palette.getByRole('combobox')).toBeVisible();
-    expect(await axeViolations(page)).toEqual([]);
+    // The page behind is dimmed on purpose, so only the palette is judged.
+    expect(await axeViolations(page, { within: '[role="dialog"]' })).toEqual([]);
 
     for (let presses = 0; presses < 20; presses++) {
       await page.keyboard.press('Tab');

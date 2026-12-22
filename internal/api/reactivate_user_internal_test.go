@@ -43,8 +43,18 @@ func TestUserReactivation(t *testing.T) {
 
 			body, _ := json.Marshal(map[string]bool{"isActive": true})
 			w := httptest.NewRecorder()
-			s.handleUserUpdate(w,
-				newAuthedRequest(http.MethodPatch, APIVersionPrefix+"/users/"+tc.target, body, tc.caller), tc.target)
+			s.handleUserUpdate(
+				w,
+				newSteppedUpRequest(
+					t,
+					s,
+					http.MethodPatch,
+					APIVersionPrefix+"/users/"+tc.target,
+					body,
+					tc.caller,
+				),
+				tc.target,
+			)
 			if w.Code != tc.wantCode {
 				t.Fatalf("status = %d, want %d; body=%s", w.Code, tc.wantCode, w.Body.String())
 			}

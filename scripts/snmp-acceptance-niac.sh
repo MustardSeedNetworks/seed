@@ -2,10 +2,13 @@
 #
 # SNMP acceptance against NIAC's scenario packs (seed plan S4-2).
 #
-#   scripts/snmp-acceptance-niac.sh [PACK ...]
+#   [SEED_NIAC_LEGS=packs|scenarios] scripts/snmp-acceptance-niac.sh [PACK ...]
 #
 # Default packs: the six presentation packs (hospital, warehouse, campus,
-# retail, manufacturing, service-provider). Linux only; needs `niac` on
+# retail, manufacturing, service-provider). SEED_NIAC_LEGS runs half the
+# legs, so CI can run the two halves side by side (D-SEED-176): packs runs
+# only the packs, scenarios only the resource-pressure, probe-fault and
+# addressing legs. Unset, every leg runs. Linux only; needs `niac` on
 # PATH, python3 with PyYAML, Go, and sudo for the network namespaces and
 # NIAC.
 #
@@ -28,7 +31,7 @@
 # polled again, and seed's alert pipeline must raise exactly one alert: that
 # interface going down. In a pack with a powered access port, NIAC also cuts
 # the power on one for 45 seconds from the same moment: seed must raise
-# poe.power_lost for it (and iface.down, since the powered device loses its
+# poe.power_lost for it (and snmp-interface-down, since the powered device loses its
 # link), then read the port delivering power again, and raise nothing more,
 # once NIAC restores it. Through the anomaly-to-alert bridge, the
 # spanning-tree topology change NIAC signals in the same phase on one other
@@ -65,7 +68,21 @@
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-if [ "$#" -eq 0 ]; then
+legs=${SEED_NIAC_LEGS:-all}
+case $legs in
+  all | packs) ;;
+  scenarios)
+    if [ "$#" -ne 0 ]; then
+      printf '%s\n' 'SEED_NIAC_LEGS=scenarios runs no packs; name none' >&2
+      exit 2
+    fi
+    ;;
+  *)
+    printf 'SEED_NIAC_LEGS is %s; want packs, scenarios or nothing\n' "$legs" >&2
+    exit 2
+    ;;
+esac
+if [ "$legs" != scenarios ] && [ "$#" -eq 0 ]; then
   set -- hospital warehouse campus retail manufacturing service-provider
 fi
 
@@ -224,34 +241,46 @@ trap 'exit 143' TERM
 cd "$repo_dir"
 go test -c -tags niacacceptance -o "$run_dir/acceptance.test" ./internal/polling/snmp/orchestrator
 
-# Packs are generated, not shipped as files, so ask NIAC for them the way its
-# UI does. HOME and NIAC_CONFIGS_DIR point into the run directory so the
-# throwaway daemon cannot touch this user's library. NIAC has no
-# unauthenticated API (design B), so the daemon gets a one-run API token, which
-# curl reads from a header file rather than its command line.
-generator_port=$(free_port)
-generator_url="https://127.0.0.1:$generator_port"
-generator_token=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
-(umask 077 && printf 'Authorization: Bearer %s\n' "$generator_token" >"$run_dir/generator.auth")
-setsid env HOME="$run_dir" NIAC_CONFIGS_DIR="$run_dir/niac-configs" NIAC_API_TOKEN="$generator_token" \
-  "$niac_bin" daemon --storage disabled --listen "127.0.0.1:$generator_port" \
-  --cert-dir "$run_dir/generator-certs" >"$run_dir/generator.log" 2>&1 &
-generator_pid=$!
-attempt=0
-until curl -skf "$generator_url/__version" >/dev/null 2>&1; do
-  attempt=$((attempt + 1))
-  if [ "$attempt" -gt 120 ] || ! kill -0 "$generator_pid" 2>/dev/null; then
-    printf '%s\n' 'the NIAC pack generator did not start within 30 seconds' >&2
+# finish reports the legs that found something and exits.
+finish() {
+  if [ -n "$failed" ]; then
+    printf '\nfindings on:%s\n' "$failed" >&2
     exit 1
   fi
-  sleep 0.25
-done
-curl -skf -H "@$run_dir/generator.auth" "$generator_url/api/v1/scenario/packs" >"$run_dir/packs.json"
-csrf=$(curl -skf -H "@$run_dir/generator.auth" -c "$run_dir/cookies" -b "$run_dir/cookies" \
-  "$generator_url/api/v1/csrf-token" |
-  python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
-for pack in "$@"; do
-  python3 - "$run_dir/packs.json" "$pack" "$run_dir/$pack.request.json" <<'EOF'
+  printf '\nzero findings on: %s\n' "$1"
+  exit 0
+}
+
+failed=
+if [ "$#" -gt 0 ]; then
+  # Packs are generated, not shipped as files, so ask NIAC for them the way its
+  # UI does. HOME and NIAC_CONFIGS_DIR point into the run directory so the
+  # throwaway daemon cannot touch this user's library. NIAC has no
+  # unauthenticated API (design B), so the daemon gets a one-run API token, which
+  # curl reads from a header file rather than its command line.
+  generator_port=$(free_port)
+  generator_url="https://127.0.0.1:$generator_port"
+  generator_token=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+  (umask 077 && printf 'Authorization: Bearer %s\n' "$generator_token" >"$run_dir/generator.auth")
+  setsid env HOME="$run_dir" NIAC_CONFIGS_DIR="$run_dir/niac-configs" NIAC_API_TOKEN="$generator_token" \
+    "$niac_bin" daemon --storage disabled --listen "127.0.0.1:$generator_port" \
+    --cert-dir "$run_dir/generator-certs" >"$run_dir/generator.log" 2>&1 &
+  generator_pid=$!
+  attempt=0
+  until curl -skf "$generator_url/__version" >/dev/null 2>&1; do
+    attempt=$((attempt + 1))
+    if [ "$attempt" -gt 120 ] || ! kill -0 "$generator_pid" 2>/dev/null; then
+      printf '%s\n' 'the NIAC pack generator did not start within 30 seconds' >&2
+      exit 1
+    fi
+    sleep 0.25
+  done
+  curl -skf -H "@$run_dir/generator.auth" "$generator_url/api/v1/scenario/packs" >"$run_dir/packs.json"
+  csrf=$(curl -skf -H "@$run_dir/generator.auth" -c "$run_dir/cookies" -b "$run_dir/cookies" \
+    "$generator_url/api/v1/csrf-token" |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+  for pack in "$@"; do
+    python3 - "$run_dir/packs.json" "$pack" "$run_dir/$pack.request.json" <<'EOF'
 import json
 import sys
 
@@ -262,15 +291,15 @@ if not matches:
     sys.exit(f"NIAC ships no pack {wanted!r}; it has {sorted(p.get('id') for p in packs)}")
 json.dump(matches[0]["request"], open(request_path, "w", encoding="utf-8"))
 EOF
-  curl -skf -H "@$run_dir/generator.auth" -b "$run_dir/cookies" -X POST -H "X-CSRF-Token: $csrf" \
-    -H 'Content-Type: application/json' --data "@$run_dir/$pack.request.json" \
-    "$generator_url/api/v1/scenario/generate" >"$run_dir/$pack.generated.json"
-done
-kill_group "$generator_pid"
-wait "$generator_pid" 2>/dev/null || true
-generator_pid=
+    curl -skf -H "@$run_dir/generator.auth" -b "$run_dir/cookies" -X POST -H "X-CSRF-Token: $csrf" \
+      -H 'Content-Type: application/json' --data "@$run_dir/$pack.request.json" \
+      "$generator_url/api/v1/scenario/generate" >"$run_dir/$pack.generated.json"
+  done
+  kill_group "$generator_pid"
+  wait "$generator_pid" 2>/dev/null || true
+  generator_pid=
+fi
 
-failed=
 for pack in "$@"; do
   printf '\n== %s\n' "$pack"
   pack_started=$(date +%s)
@@ -500,6 +529,9 @@ EOF
   printf '%s: %s in %ss\n' "$pack" "$result" "$(($(date +%s) - pack_started))"
   stop_pack
 done
+if [ "$legs" = packs ]; then
+  finish "$# pack(s)"
+fi
 
 printf '\n== resource-pressure faults\n'
 leg_started=$(date +%s)
@@ -812,8 +844,8 @@ run_conflict_leg rogue-dhcp TestNIACRogueDHCP \
 run_conflict_leg bad-mask TestNIACBadMask \
   SEED_NIAC_MASK_TARGETS SEED_NIAC_MASK_AT SEED_NIAC_MASK_CLEAR_AT
 
-if [ -n "$failed" ]; then
-  printf '\nfindings on:%s\n' "$failed" >&2
-  exit 1
+scenarios='the resource-pressure faults, the probe faults, the address conflicts and the bad mask'
+if [ "$#" -gt 0 ]; then
+  scenarios="$# pack(s), $scenarios"
 fi
-printf '\nzero findings on %s pack(s), the resource-pressure faults, the probe faults, the address conflicts and the bad mask\n' "$#"
+finish "$scenarios"

@@ -13,6 +13,7 @@
     "invalidCredentialsHint": "Compruebe el usuario y la contraseña. Tras {{remaining}} intentos fallidos más, el inicio de sesión desde esta dirección se pausa durante {{minutes}} minutos.",
     "signInPausedHint": "Espere {{minutes}} minutos y vuelva a iniciar sesión con el usuario y la contraseña correctos.",
     "sessionCreateFailed": "Se aceptó la contraseña, pero Seed no pudo iniciar la sesión.",
+    "signInUnreadable": "Seed no pudo completar el inicio de sesión porque no pudo leer su almacén de cuentas.",
     "csrfFailed": "Seed no pudo emitir el token de protección de solicitudes para esta sesión."
   },
   "mfa": {
@@ -35,8 +36,6 @@
     "registrationFailedHint": "Vuelve a añadir la llave de acceso con el dispositivo en el que se te solicitó, o elimina una entrada obsoleta e inténtalo de nuevo.",
     "assertionFailedHint": "Prueba la llave de acceso de nuevo, o inicia sesión con tu contraseña.",
     "invalidCodeHint": "Introduzca el código actual de 6 dígitos de su aplicación de autenticación; compruebe que el reloj de este dispositivo es correcto.",
-    "wrongPassword": "La contraseña no es correcta.",
-    "wrongPasswordHint": "Vuelva a introducir la contraseña de su cuenta.",
     "enableFailed": "No se pudo activar el inicio de sesión en dos pasos.",
     "disableFailed": "No se pudo desactivar el inicio de sesión en dos pasos.",
     "storeUnavailable": "El inicio de sesión en dos pasos no está disponible: su almacén no se abrió con el servicio.",
@@ -44,7 +43,14 @@
     "tooManyAttempts": "Demasiados códigos incorrectos para esta cuenta en el último minuto.",
     "tooManyAttemptsHint": "Espere un minuto e introduzca el código actual de su aplicación de autenticación.",
     "notEnrolledHint": "Configure primero el inicio de sesión en dos pasos en Ajustes > Cuenta.",
-    "signInAgainHint": "Empiece de nuevo desde la página de inicio de sesión con su usuario y contraseña."
+    "signInAgainHint": "Empiece de nuevo desde la página de inicio de sesión con su usuario y contraseña.",
+    "passkeyNotFound": "Esa llave de acceso no está registrada en esta cuenta.",
+    "passkeyNotFoundHint": "Recarga la página: puede que ya se haya eliminado.",
+    "passkeyName": "Ese nombre de llave de acceso no se puede usar.",
+    "passkeyNameHint": "Usa un nombre de hasta 64 caracteres, sin espacios al principio ni al final.",
+    "passkeyChangeFailed": "No se pudo cambiar la llave de acceso.",
+    "alreadyEnrolled": "El inicio de sesión en dos pasos con una aplicación de autenticación ya está activado para esta cuenta",
+    "alreadyEnrolledHint": "Quítelo primero para configurar una nueva aplicación de autenticación."
   },
   "network": {
     "connectionFailed": "Conexión fallida",
@@ -109,6 +115,8 @@
         "deviceInventory": "Inventario de dispositivos"
       }
     },
+    "dnsServerLimit": "La licencia de esta instalación prueba como máximo {{limit}} servidores DNS añadidos, y hay {{enabled}} en la lista.",
+    "dnsServerLimitHint": "Quita servidores hasta dejar {{limit}}. Starter prueba 5 y Pro los que quieras: inicia una prueba de Pro de 14 días con `seed license trial`, o activa una clave con `seed license activate -k <KEY>`.",
     "featureNotLicensed": "La función `{{feature}}` no está incluida en la licencia {{tier}} de esta instalación."
   },
   "validation": {
@@ -310,6 +318,15 @@
     "capabilityUnsupported": "Este sistema operativo no admite esa función.",
     "capabilityUnsupportedHint": "Ejecute `seed platform` para ver lo que admite este equipo, y ejecute Seed en un sistema operativo que ofrezca esta función."
   },
+  "deviceAuthorization": {
+    "storeUnavailable": "La autorización de dispositivos no está disponible: la base de datos no está abierta",
+    "readFailed": "No se pudieron leer las clases de los dispositivos",
+    "writeFailed": "No se pudo guardar la clase del dispositivo",
+    "invalidClass": "La clase debe ser authorized, neighbor, flagged, unauthorized o unknown",
+    "invalidClassHint": "Envíe `authorized`, `neighbor`, `flagged` o `unauthorized`, o `unknown` para quitar la clase.",
+    "invalidMac": "Eso no es una dirección MAC.",
+    "invalidMacHint": "Use la dirección de hardware de 48 bits que muestra la lista de dispositivos, como 00:1B:21:AA:BB:01."
+  },
   "vulnerability": {
     "invalidApiKey": "Clave de API inválida",
     "keyAndClear": "Envíe una nueva clave de API de NVD o borre la guardada, no ambas",
@@ -430,11 +447,11 @@
     "readFailed": "Seed no pudo leer el certificado que sirve."
   },
   "stepUp": {
-    "browserOnly": "Solo una sesión iniciada en el navegador puede cambiar la configuración de red de este equipo.",
+    "browserOnly": "Solo una sesión iniciada en el navegador puede hacer este cambio.",
     "browserOnlyHint": "Inicie sesión en Seed en un navegador y hágalo desde allí; un token de API no puede.",
     "passwordWrong": "Esa contraseña no es correcta.",
     "passwordWrongHint": "Introduzca la contraseña con la que inicia sesión en Seed. Varias contraseñas erróneas bloquean la cuenta como los inicios de sesión fallidos.",
-    "required": "Confirme con su contraseña para cambiar la configuración de red de este equipo.",
+    "required": "Confirme con su contraseña para hacer este cambio.",
     "requiredHint": "Introduzca su contraseña cuando Seed la pida y vuelva a intentarlo.",
     "ssoFailed": "Su proveedor de identidad no le confirmó.",
     "ssoFailedHint": "Vuelva a iniciar sesión en la ventana que se abre. Si su proveedor no le pide iniciar sesión, pida a un administrador que compruebe que acepta una solicitud de inicio de sesión nuevo.",

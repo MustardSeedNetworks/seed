@@ -33,16 +33,13 @@ func TestResetCredentials(t *testing.T) {
 		t.Fatalf("create operator: %v", err)
 	}
 	for _, u := range []*users.User{admin, other} {
-		if err = db.SetTOTPSecret(ctx, u.Username, "JBSWY3DPEHPK3PXP"); err != nil {
+		if err = db.EnrolTOTP(ctx, u.Username, "JBSWY3DPEHPK3PXP"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err = db.AddWebAuthnCredential(ctx, u.ID,
 			mfa.WebAuthnCredential{CredentialID: []byte(u.Username), Record: []byte("{}")}); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err = db.EnableTOTP(ctx, "admin"); err != nil {
-		t.Fatal(err)
 	}
 	if _, err = db.RecordLoginFailure(ctx, "admin", 1, time.Hour); err != nil {
 		t.Fatal(err)
@@ -115,7 +112,7 @@ func TestClaimAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.SetTOTPSecret(ctx, "kris", "JBSWY3DPEHPK3PXP"); err != nil {
+	if err = db.EnrolTOTP(ctx, "kris", "JBSWY3DPEHPK3PXP"); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.DeactivateUser(ctx, "kris"); err != nil {
@@ -141,5 +138,22 @@ func TestClaimAdmin(t *testing.T) {
 	}
 	if err = db.ClaimAdmin(ctx, "ghost", "x"); !errors.Is(err, users.ErrUserNotFound) {
 		t.Errorf("unknown user: err = %v, want ErrUserNotFound", err)
+	}
+}
+
+// A lock expiry that cannot be read is an error, never "not locked".
+func TestIsUserLockedReportsAnUnreadableExpiry(t *testing.T) {
+	uct := setupUserCRUDTest(t)
+	if _, err := uct.db.CreateUser(uct.ctx, "admin", "$2a$10$locked", "admin"); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	if _, err := uct.db.Exec(
+		uct.ctx,
+		`UPDATE users SET locked_until = 'garbled' WHERE username = 'admin'`,
+	); err != nil {
+		t.Fatalf("garble the expiry: %v", err)
+	}
+	if locked, err := uct.db.IsUserLocked(uct.ctx, "admin"); err == nil {
+		t.Errorf("IsUserLocked = %v, nil; want an error", locked)
 	}
 }

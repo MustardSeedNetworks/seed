@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -129,6 +130,20 @@ func (s *Server) openSession(w http.ResponseWriter, username string) (LoginRespo
 	return LoginResponse{Token: tokens.Access, Expires: tokens.AccessExpires.Unix()}, nil
 }
 
+// refuseUnreadableSignIn answers a sign-in whose lock, password or second
+// factor could not be read. Not knowing is never a reason to let the caller
+// in, and it is not a wrong password, so no lockout counts it. The answer is
+// the same at every step and does not say which read failed. account is logged,
+// so it is empty unless it is known to name an account.
+func (s *Server) refuseUnreadableSignIn(
+	w http.ResponseWriter, r *http.Request, cause error, clientIP, account string,
+) {
+	authlog.Forbidden(r.Context(),
+		logging.FromContext(r.Context()).With("cause", "sign-in state could not be read", "error", cause),
+		r, authlog.ReasonCredentials, clientIP, account)
+	writeErr(w, r, internalErr(r, cause, "errors.auth.signInUnreadable"))
+}
+
 // handleLogin handles user login (fixes #544 - split from handlers.go).
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
@@ -158,6 +173,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeHashBusy(w, r)
 		return
 	}
+	if errors.Is(verifyErr, auth.ErrStoreUnreadable) {
+		s.refuseUnreadableSignIn(w, r, verifyErr, clientIP, s.knownAccount(r.Context(), req.Username))
+		return
+	}
 	if verifyErr != nil {
 		s.handleLoginFailure(w, r, logger, localizer, s.knownAccount(r.Context(), req.Username), clientIP)
 		return
@@ -166,7 +185,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	if s.identityMFA.Available() {
 		_, totpEnabled, totpErr := s.identityMFA.GetTOTP(r.Context(), req.Username)
-		if totpErr == nil && totpEnabled {
+		if totpErr != nil {
+			s.refuseUnreadableSignIn(w, r, totpErr, clientIP, req.Username)
+			return
+		}
+		if totpEnabled {
 			pending, err := s.sessions.BeginSecondFactor(req.Username)
 			if err != nil {
 				writeErr(w, r, internalErr(r, err, "errors.auth.sessionCreateFailed"))
@@ -203,7 +226,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// The route is not behind the auth wrapper, so a refresh cookie alone (the
 	// access cookie expired) still ends the session. Logout clears both
 	// cookies.
-	s.sessions.Logout(w, r)
+	if username := s.sessions.Logout(w, r); username != "" {
+		s.totpEnrolments.spend(username)
+	}
 
 	// Security audit log: user logout (fixes #697)
 	clientIP := s.proxies.ClientIP(r)

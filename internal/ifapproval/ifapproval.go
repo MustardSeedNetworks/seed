@@ -68,7 +68,7 @@ func DefaultPath() string {
 	case "windows":
 		return filepath.Join(paths.Resolve(paths.ModeSystem).Root, FileName)
 	case "darwin":
-		return filepath.Join("/usr/local/seed", FileName)
+		return filepath.Join(paths.Resolve(paths.ModeSystem).DataDir, FileName)
 	default:
 		return filepath.Join(LinuxDir, FileName)
 	}

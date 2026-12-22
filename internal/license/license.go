@@ -32,8 +32,13 @@ type (
 // production key, rooted where [systemLicenseDir] says. Otherwise it is the
 // caller's own ~/.config/seed.
 func NewManager() (*Manager, error) {
+	return newManager(currentSystemDir())
+}
+
+// currentSystemDir is systemLicenseDir for this host and process.
+func currentSystemDir() (string, bool) {
 	serviceDir, service := paths.ServiceConfigDir()
-	return newManager(systemLicenseDir(serviceDir, service, os.Geteuid()))
+	return systemLicenseDir(serviceDir, service, os.Geteuid())
 }
 
 // systemLicenseDir is the machine-wide directory the license state lives in,
@@ -63,7 +68,7 @@ func newManager(systemDir string, system bool) (*Manager, error) {
 
 // NewManagerWithDir creates a license manager that persists state in configDir,
 // an absolute directory that must be private to this process's account or the
-// service account (see licenseTrust). Tests use it to isolate activation state
+// service account (see paths.ServiceTrust). Tests use it to isolate activation state
 // in a temp directory.
 func NewManagerWithDir(configDir string) (*Manager, error) {
 	return fnd.NewManagerWithDir(fnd.NewProductionVerifier(Policy()), Policy(), configDir, paths.ServiceTrust())
@@ -88,6 +93,11 @@ const (
 	ReasonExpired      = "expired"
 	ReasonTrialExpired = "trialExpired"
 	ReasonOtherDevice  = "otherDevice"
+	// ReasonMisplaced is a license file where Seed used to keep it, with none
+	// where Seed reads it now (seed#4408).
+	ReasonMisplaced = "misplaced"
+	// ReasonMissing is no license at all on a host whose last run had one.
+	ReasonMissing = "missing"
 )
 
 // InactiveReason says why m holds a licence state that EffectiveTier does not

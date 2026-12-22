@@ -1,6 +1,8 @@
 package api
 
 import (
+	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -24,7 +26,12 @@ func TestSettingsUseCasePersistsToDefaultProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get default profile: %v", err)
 	}
-	original := def.ConfigJSON
+	// What the web UI keeps in the profile is not the daemon's to drop.
+	const uiSettings = `{"cardSettings":{"dns":{"enabled":false}}}`
+	def.ConfigJSON = `{"settings":` + uiSettings + `}`
+	if err = db.Profiles().Update(t.Context(), def); err != nil {
+		t.Fatalf("store the UI settings: %v", err)
+	}
 
 	cfg := config.DefaultConfig()
 	cfg.DisplayOptions.UnitSystem = "metric" // a distinctive, serialized value
@@ -46,16 +53,20 @@ func TestSettingsUseCasePersistsToDefaultProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-get default profile: %v", err)
 	}
-	if got.ConfigJSON == original {
-		t.Fatal("profile ConfigJSON was not updated")
-	}
-
-	want, err := cfg.ToProfileJSON()
+	exported, err := cfg.ToProfileJSON()
 	if err != nil {
 		t.Fatalf("ToProfileJSON: %v", err)
 	}
-	if got.ConfigJSON != want {
-		t.Fatalf("persisted config mismatch:\n got=%s\nwant=%s", got.ConfigJSON, want)
+	var saved, want map[string]json.RawMessage
+	if err = json.Unmarshal([]byte(got.ConfigJSON), &saved); err != nil {
+		t.Fatalf("decode the saved config: %v", err)
+	}
+	if err = json.Unmarshal([]byte(exported), &want); err != nil {
+		t.Fatalf("decode the exported config: %v", err)
+	}
+	want["settings"] = json.RawMessage(uiSettings)
+	if !reflect.DeepEqual(saved, want) {
+		t.Fatalf("persisted config mismatch:\n got=%s\nwant=%s", saved, want)
 	}
 }
 

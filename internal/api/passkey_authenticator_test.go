@@ -27,13 +27,13 @@ type softAuthenticator struct {
 	count  uint32
 }
 
-func newSoftAuthenticator(t *testing.T, rpID, origin string) *softAuthenticator {
+func newSoftAuthenticator(t *testing.T) *softAuthenticator {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
-	return &softAuthenticator{rpID: rpID, origin: origin, key: key, id: id}
+	return &softAuthenticator{rpID: passkeyRPID, origin: passkeyOrigin, key: key, id: id}
 }
 
 const (

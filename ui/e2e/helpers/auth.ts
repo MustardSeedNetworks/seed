@@ -119,3 +119,16 @@ export async function revealSidebar(page: Page): Promise<void> {
     await menuButton.click();
   }
 }
+
+/**
+ * Answers the step-up dialog a factor change or host action opens, with the
+ * signed-in user's password.
+ */
+export async function confirmStepUp(
+  page: Page,
+  password: string = TEST_CREDENTIALS.password,
+): Promise<void> {
+  const dialog = page.getByTestId('step-up-dialog');
+  await dialog.getByTestId('step-up-password').fill(password);
+  await dialog.getByTestId('step-up-confirm').click();
+}

@@ -154,6 +154,9 @@ docs: update installation instructions
 chore(deps): upgrade gopacket to v1.2.0
 ```python
 
+When an upgrade needs the operator to do something, add a note to
+`docs/upgrade-notes/`; the release page shows it first.
+
 ### Pull Request Process
 
 1. **Create an issue first** - Discuss the change before implementing

@@ -54,6 +54,14 @@ func (e reverseEncrypter) EncryptValue(plaintext string) (string, error) {
 	return "enc:v1:" + plaintext, nil
 }
 
+func (reverseEncrypter) DecryptValue(encrypted string) (string, error) {
+	plaintext, ok := strings.CutPrefix(encrypted, "enc:v1:")
+	if !ok {
+		return "", errors.New("sealed with another key")
+	}
+	return plaintext, nil
+}
+
 func newService(t *testing.T, repo *fakeRepo) *credentials.Service {
 	t.Helper()
 	svc, err := credentials.NewService(repo, reverseEncrypter{})

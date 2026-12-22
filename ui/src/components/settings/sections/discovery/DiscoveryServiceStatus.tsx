@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { useTranslation } from 'react-i18next';
 import { cn, layout, radius, spacing, status as statusColor } from '../../../../styles/theme';
 import type { DiscoveryServiceStatusResponse } from '../../../../types/generated/discovery-service-status-response';
@@ -10,7 +11,8 @@ interface DiscoveryServiceStatusProps {
 
 /**
  * Displays the current discovery service status.
- * Shows running/scanning state, device count, and active methods.
+ * Shows running/scanning state, device count, active methods, and how much of
+ * each subnet the last sweep probed.
  */
 export function DiscoveryServiceStatus({
   status,
@@ -45,6 +47,8 @@ export function DiscoveryServiceStatus({
     return t('discovery.serviceStatus.running');
   };
 
+  const coverage = status.sweepCoverage;
+
   return (
     <div
       className={cn(
@@ -61,14 +65,9 @@ export function DiscoveryServiceStatus({
           <div className={cn('w-2 h-2', radius.full, getStatusIndicatorColor())} />
           <span className="body-small font-medium text-text-primary">{getStatusText()}</span>
         </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={loading}
-          className="caption text-text-muted hover:text-text-primary"
-        >
+        <Button variant="ghost" size="sm" onClick={onRefresh} disabled={loading}>
           {loading ? '...' : t('discovery.serviceStatus.refresh')}
-        </button>
+        </Button>
       </div>
       {status.running ? (
         <div
@@ -95,6 +94,21 @@ export function DiscoveryServiceStatus({
             <span className="font-medium">{t('discovery.serviceStatus.localIP')}:</span>{' '}
             {status.localIP || '...'}
           </div>
+        </div>
+      ) : null}
+      {status.running && coverage.length > 0 ? (
+        <div className={cn(spacing.margin.top.inline, 'caption text-text-muted')}>
+          <span className="font-medium">{t('discovery.serviceStatus.sweepCoverage')}:</span>
+          <ul data-testid="sweep-coverage">
+            {coverage.map(({ subnet, swept, total }) => (
+              <li key={subnet} className={swept < total ? 'text-status-warning' : undefined}>
+                {t('discovery.serviceStatus.sweepCoverageSubnet', { subnet, swept, total })}
+              </li>
+            ))}
+          </ul>
+          {coverage.some(({ swept, total }) => swept < total) ? (
+            <p>{t('discovery.serviceStatus.sweepPartial')}</p>
+          ) : null}
         </div>
       ) : null}
       {status.activeMethods && status.activeMethods.length > 0 ? (

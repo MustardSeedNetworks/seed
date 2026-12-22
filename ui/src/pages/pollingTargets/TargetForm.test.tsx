@@ -34,6 +34,7 @@ const community: Credentials = {
   kind: 'v2c',
   createdAt: '',
   updatedAt: '',
+  needsReentry: false,
 };
 
 const v3User: Credentials = {
@@ -47,6 +48,7 @@ const v3User: Credentials = {
   snmpV3PrivProto: 'AES',
   createdAt: '',
   updatedAt: '',
+  needsReentry: false,
 };
 
 beforeEach(() => {

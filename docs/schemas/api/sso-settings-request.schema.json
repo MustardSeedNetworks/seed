@@ -26,6 +26,9 @@
         "hasClientSecret": {
           "type": "boolean"
         },
+        "clientSecretNeedsReentry": {
+          "type": "boolean"
+        },
         "redirectUrl": {
           "type": "string"
         },
@@ -54,6 +57,7 @@
         "issuer",
         "clientId",
         "hasClientSecret",
+        "clientSecretNeedsReentry",
         "redirectUrl",
         "scopes",
         "groupsClaim",

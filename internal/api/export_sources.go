@@ -7,11 +7,18 @@ package api
 // *Server.export* methods on the handler now lives here, behind the port.
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"slices"
 
+	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/export"
+	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	"github.com/MustardSeedNetworks/seed/internal/health/probemap"
+	"github.com/MustardSeedNetworks/seed/internal/timeseries/scrape"
 )
 
 // serverExportSources implements export.Sources over the server's diagnostic
@@ -33,9 +40,10 @@ func (a serverExportSources) DeviceMAC(iface string) string {
 
 func (a serverExportSources) IPMode() string { return a.s.config.IP.Mode }
 
-// Cards gathers every present diagnostic card for iface.
-func (a serverExportSources) Cards(ctx context.Context, iface string) export.Cards {
-	return export.Cards{
+// Cards gathers every present diagnostic card for iface. The dashboard cards it
+// leaves out are listed, with the reason, in export_coverage_test.go.
+func (a serverExportSources) Cards(ctx context.Context, iface string) (export.Cards, error) {
+	cards := export.Cards{
 		Link:      a.linkCard(iface),
 		IPConfig:  a.ipConfigCard(iface),
 		Switch:    a.switchCard(),
@@ -46,7 +54,78 @@ func (a serverExportSources) Cards(ctx context.Context, iface string) export.Car
 		Cable:     a.cableCard(),
 		Speedtest: a.speedtestCard(),
 		Iperf:     a.iperfCard(),
+
+		PublicIP: a.publicIPCard(),
+		Devices:  a.devicesCard(),
 	}
+	checks, err := a.healthChecks(ctx)
+	switch {
+	case err == nil:
+		cards.HealthChecks = &export.HealthChecksCard{Checks: checks}
+	case !errors.Is(err, scrape.ErrUnavailable):
+		return export.Cards{}, err
+	}
+	return cards, nil
+}
+
+func (a serverExportSources) publicIPCard() *export.PublicIPCard {
+	if a.s.publicipChecker() == nil {
+		return nil
+	}
+	result := a.s.publicipChecker().LastResult()
+	if result == nil {
+		return nil
+	}
+	return &export.PublicIPCard{
+		IPv4: result.IPv4, IPv6: result.IPv6, ISP: result.ISP, ASN: result.ASN,
+		LastChecked: result.LastChecked, Error: result.Error,
+	}
+}
+
+func (a serverExportSources) healthChecks(ctx context.Context) ([]export.HealthCheckRecord, error) {
+	statuses, err := a.s.scrape.ProbeStatuses(ctx, auth.DefaultClientID)
+	if err != nil {
+		return nil, err
+	}
+	kinds := probemap.Kinds()
+	checks := make([]export.HealthCheckRecord, 0, len(statuses))
+	for _, st := range statuses {
+		if !slices.Contains(kinds, st.Kind) {
+			continue
+		}
+		check := export.HealthCheckRecord{Name: st.Name, Kind: st.Kind}
+		if !st.LastRun.IsZero() {
+			check.Result = &export.HealthCheckResult{
+				Timestamp: st.LastRun, Success: st.Success, Latency: st.LatencyMs, Error: st.Error,
+			}
+		}
+		checks = append(checks, check)
+	}
+	return checks, nil
+}
+
+func (a serverExportSources) devicesCard() *export.DevicesCard {
+	if a.s.deviceDiscovery() == nil {
+		return nil
+	}
+	return exportDevices(a.s.deviceDiscovery().GetDevices())
+}
+
+func exportDevices(found []*discovery.DiscoveredDevice) *export.DevicesCard {
+	records := make([]export.DeviceRecord, 0, len(found))
+	for _, d := range found {
+		methods := make([]string, 0, len(d.DiscoveryMethod))
+		for _, m := range d.DiscoveryMethod {
+			methods = append(methods, string(m))
+		}
+		records = append(records, export.DeviceRecord{
+			IP: d.IP, IPv6Addresses: emptyIfNil(d.IPv6Addresses), MAC: d.MAC,
+			Name: d.ComputeDisplayName(), Vendor: d.Vendor, OS: d.OSGuess,
+			DiscoveryMethod: methods, LastSeen: d.LastSeen,
+		})
+	}
+	slices.SortFunc(records, func(x, y export.DeviceRecord) int { return cmp.Compare(x.MAC, y.MAC) })
+	return &export.DevicesCard{Devices: records}
 }
 
 func (a serverExportSources) linkCard(iface string) *export.LinkCard {

@@ -18,6 +18,7 @@
     "alertEmail": "Correo de alertas",
     "alertEscalation": "Escalado de alertas",
     "identity": "Identidad del equipo",
+    "license": "Licencia",
     "eoxFeed": "Fuente EoX",
     "update": "Actualizaciones"
   },
@@ -30,6 +31,7 @@
     "port": "Puerto",
     "enabled": "Habilitado",
     "hideHelp": "Ocultar ayuda",
+    "helpFor": "Ayuda: {{label}}",
     "needKey": "Requiere una clave API",
     "readOnly": "Solo lectura: se requiere el rol de operador para cambiar esta configuración.",
     "refresh": "Actualizar",
@@ -153,7 +155,10 @@
       "interface": "Interfaz",
       "subnet": "Subred",
       "localIP": "IP local",
-      "autoInterface": "automática"
+      "autoInterface": "automática",
+      "sweepCoverage": "Direcciones sondeadas en el último recorrido",
+      "sweepCoverageSubnet": "{{subnet}}: {{swept, number}} de {{total, number}}",
+      "sweepPartial": "Algunas direcciones no se sondearon, así que pueden faltar dispositivos. Para cubrirlas, agregue el resto de la subred como redes objetivo más pequeñas."
     },
     "enableNetworkNamed": "Habilitar red {{cidr}}",
     "disableNetworkNamed": "Deshabilitar red {{cidr}}",
@@ -267,6 +272,7 @@
     "title": "DNS",
     "testHostname": "Hostname de prueba",
     "testHostnameDesc": "Hostname usado para búsquedas DNS directas/inversas",
+    "serverLimit": "Free prueba 1 servidor añadido, Starter 5 y Pro los que quieras.",
     "additionalServers": "Servidores DNS adicionales",
     "serversDescription": "Agregar servidores para comparar tiempos de respuesta DNS (ej., 8.8.8.8, 1.1.1.1)",
     "serverIp": "IP del servidor DNS",
@@ -363,13 +369,14 @@
     "confirm": "Confirmar",
     "cancel": "Cancelar",
     "restoreTooltip": "Restaurar configuración desde esta copia",
+    "restoreNeedsAdmin": "Solo un administrador puede restaurar una copia: también reemplaza la configuración de inicio de sesión.",
     "deleteTooltip": "Eliminar permanentemente esta copia",
     "description": "Las copias se crean automáticamente antes de cambios. Máximo 10 guardadas."
   },
   "export": {
     "title": "Exportar",
     "download": "Descargar exportación JSON",
-    "description": "Exportar todos los datos de diagnóstico como JSON para documentación o análisis."
+    "description": "Exportar los resultados actuales de las pruebas y los dispositivos descubiertos como JSON."
   },
   "about": {
     "title": "Acerca de",
@@ -625,7 +632,7 @@
     "stageRules": "Una etapa llega al menos un minuto después de la alerta y después de la etapa anterior. Una escalera tiene hasta cinco etapas.",
     "empty": "Sin escaleras. Cada alerta se envía una vez, al generarse.",
     "rule": "Regla",
-    "ruleHelp": "La regla que lleva la alerta, como iface.down. Se sugieren las reglas vistas en la bandeja de alertas.",
+    "ruleHelp": "La regla que lleva la alerta, como snmp-interface-down. Se sugieren las reglas vistas en la bandeja de alertas.",
     "stageAfter": "Etapa {{stage}}: minutos tras la alerta",
     "stageChannels": "Canales de la etapa {{stage}}",
     "channelWebhook": "Webhook",
@@ -639,6 +646,14 @@
     "repeatHelp": "Déjelo vacío para enviar la última etapa una sola vez.",
     "addLadder": "Añadir escalera",
     "save": "Guardar escalado"
+  },
+  "license": {
+    "edition": "Edición",
+    "expires": "Caduca",
+    "never": "Nunca",
+    "trialDaysLeft_one": "Queda {{count}} día de prueba",
+    "trialDaysLeft_other": "Quedan {{count}} días de prueba",
+    "none": "No hay ninguna licencia activa. Inicie una prueba de 14 días con `seed license trial` o active una clave con `seed license activate -k <KEY>`, y después reinicie Seed."
   },
   "identity": {
     "description": "Asigne un nombre a este Seed e indique dónde está instalado, para distinguirlo de los demás en el encabezado y en la pestaña del navegador.",

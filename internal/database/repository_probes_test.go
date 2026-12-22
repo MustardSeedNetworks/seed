@@ -111,6 +111,7 @@ func TestProbeStatuses(t *testing.T) {
 		Timestamp: newest,
 		Success:   true,
 		LatencyMs: 7.5,
+		Error:     "slow answer",
 	}))
 
 	got, err := repo.ProbeStatuses(ctx, database.DefaultClientID)
@@ -122,6 +123,7 @@ func TestProbeStatuses(t *testing.T) {
 	}
 	require.Equal(t, scrape.ProbeStatus{
 		ProbeID: ran.ID, Kind: "dns", Name: "Corp DNS", LastRun: newest, Success: true, LatencyMs: 7.5,
+		Error: "slow answer",
 	}, byID[ran.ID])
 	require.True(t, byID[never.ID].LastRun.IsZero())
 	require.NotContains(t, byID, off.ID)

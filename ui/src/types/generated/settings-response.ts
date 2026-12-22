@@ -72,6 +72,7 @@ export interface AlertSettings {
 export interface WebhookSettings {
   url: string;
   secretSet: boolean;
+  secretNeedsReentry: boolean;
 }
 export interface EmailSettings {
   host: string;
@@ -79,6 +80,7 @@ export interface EmailSettings {
   tls: string;
   username: string;
   passwordSet: boolean;
+  passwordNeedsReentry: boolean;
   from: string;
   to: string[];
 }
@@ -100,6 +102,7 @@ export interface TrapSettings {
   host: string;
   port: number;
   communitySet: boolean;
+  communityNeedsReentry: boolean;
 }
 export interface DisplaySettings {
   showPublicIP: boolean;

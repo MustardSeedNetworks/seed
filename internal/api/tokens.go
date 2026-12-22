@@ -27,6 +27,8 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -120,8 +122,14 @@ type LicenseStatusResponse struct {
 	Features []string `json:"features"`
 	// Reason says why a licence that is present grants nothing: "expired",
 	// "trialExpired", "otherDevice", or the load status of a file that could
-	// not be used. Absent when the licence is live or there is none.
+	// not be used. "misplaced" is a file where Seed used to keep it, and
+	// "missing" none on a host whose last run had one. Absent when the licence
+	// is live or there never was one.
 	Reason string `json:"reason,omitempty"`
+	// Fix is the file Reason is about and the command to run on the host.
+	Fix *securedir.HostStep `json:"fix,omitempty"`
+	// PreviousTier is the last run's edition when this run started below it.
+	PreviousTier string `json:"previousTier,omitempty"`
 }
 
 // handleLicenseStatus exposes the local license state to the UI. The
@@ -150,11 +158,17 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.licenseStart.lowerThan > license.EffectiveTier(mgr) {
+		resp.PreviousTier = s.licenseStart.lowerThan.String()
+	}
+
 	// GetState still returns an expired, foreign-device or unverified state.
 	// It grants nothing, so it reports as Free with the reason it is not in
 	// force; only the live grant reaches the fields below.
 	if !mgr.IsActivated() {
-		resp.Reason = license.InactiveReason(mgr)
+		if problem := s.licenseStart.currentProblem(mgr); problem != nil {
+			resp.Reason, resp.Fix = problem.Reason, problem.HostStep()
+		}
 		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 		return
 	}
@@ -195,6 +209,11 @@ func (s *Server) handleAPITokens(w http.ResponseWriter, r *http.Request) {
 // not have. #1255: the optional per-token scope must be a legal role and must
 // not exceed the minter's own role, or a PAT would defeat the role gate.
 // Scope validation stays in the handler (authorization edge concern, ADR-0024).
+func errMintingNeedsPro(r *http.Request) *apierr.Error {
+	return apierr.New(apierr.Precondition, "API token minting requires the Pro tier.",
+		i18n.FromRequest(r).TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"}))
+}
+
 func (s *Server) mintRequestRefusal(r *http.Request, req *MintTokenRequest) *apierr.Error {
 	req.Name = strings.TrimSpace(req.Name)
 	switch {
@@ -244,6 +263,15 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, refusal)
 		return
 	}
+	// Refuse an unlicensed mint before redeeming the single-use step-up token.
+	if !s.identityTokens.MintingAllowed() {
+		writeErr(w, r, errMintingNeedsPro(r))
+		return
+	}
+	// A token is access that outlives the session, at any scope (D-SEED-167).
+	if !s.redeemStepUp(w, r) {
+		return
+	}
 
 	id, secret, mintErr := mintTokenMaterial()
 	if mintErr != nil {
@@ -264,8 +292,7 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 	if insertErr := s.identityTokens.Mint(r.Context(), rec); insertErr != nil {
 		switch {
 		case errors.Is(insertErr, tokens.ErrMintingNotAllowed):
-			writeErr(w, r, apierr.New(apierr.Precondition, "API token minting requires the Pro tier.",
-				i18n.FromRequest(r).TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"})))
+			writeErr(w, r, errMintingNeedsPro(r))
 		case errors.Is(insertErr, tokens.ErrUnavailable):
 			writeErr(
 				w,

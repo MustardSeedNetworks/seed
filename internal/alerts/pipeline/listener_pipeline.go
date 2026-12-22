@@ -70,7 +70,6 @@ type ListenerPipeline struct {
 	interval       time.Duration
 	reloadInterval time.Duration
 	staticRules    bool // true when Config.Rules was supplied; reloading disabled
-	defaults       []Rule
 	suppression    time.Duration
 
 	mu         sync.Mutex
@@ -94,12 +93,10 @@ type ListenerConfig struct {
 	Interval    time.Duration
 	Suppression time.Duration
 
-	// AlertRules pulls operator-configured rows from alert_rules.
-	// When set, the pipeline reloads rules from the table on each
-	// ReloadInterval tick and falls back to DefaultListenerRules
-	// only when the table is empty / has no enabled rows.
-	// Ignored when Rules is also set (Rules wins for static-config
-	// tests).
+	// AlertRules pulls the rule set from alert_rules, the built-ins
+	// included. When set, the pipeline reloads rules from the table on
+	// each ReloadInterval tick. Ignored when Rules is also set (Rules
+	// wins for static-config tests).
 	AlertRules alertRulesReader
 
 	// Groups resolves the device groups that rules may be scoped to
@@ -112,8 +109,7 @@ type ListenerConfig struct {
 
 	// Rules override every other source; when set, the pipeline uses
 	// exactly these rules and never reloads. Primary use is tests.
-	// When nil and AlertRules is also nil, DefaultListenerRules() is
-	// used permanently.
+	// When nil and AlertRules is also nil, only the pinned rules run.
 	Rules []Rule
 
 	// Suppressions is the persistence backend for the per-(rule, entity)
@@ -156,11 +152,10 @@ func NewListenerPipeline(cfg ListenerConfig) (*ListenerPipeline, error) {
 	if cfg.ReloadInterval < time.Second {
 		cfg.ReloadInterval = time.Second
 	}
-	defaults := DefaultListenerRules()
 	staticRules := cfg.Rules != nil
 	initial := cfg.Rules
 	if initial == nil {
-		initial = withPinned(defaults)
+		initial = pinnedListenerRules()
 	}
 	suppress := cfg.Suppressions
 	if suppress == nil {
@@ -177,19 +172,17 @@ func NewListenerPipeline(cfg ListenerConfig) (*ListenerPipeline, error) {
 		interval:       cfg.Interval,
 		reloadInterval: cfg.ReloadInterval,
 		staticRules:    staticRules,
-		defaults:       defaults,
 		suppression:    cfg.Suppression,
 		rules:          initial,
 		suppress:       suppress,
 	}
 	// Prime ruleset from the DB before returning so a caller that
 	// jumps straight to ScanOnce (tests, single-shot use) sees the
-	// operator's configured rules rather than DefaultListenerRules.
-	// Failure here is non-fatal — the pipeline retains DefaultListenerRules
-	// and the next reload tick gets another chance.
+	// table's rules. Failure here is non-fatal: the pipeline runs the
+	// pinned rules and the next reload tick gets another chance.
 	if !staticRules && cfg.AlertRules != nil {
 		if reloadErr := p.ReloadRules(context.Background()); reloadErr != nil {
-			cfg.Logger.Warn("initial alert_rules load failed; using defaults",
+			cfg.Logger.Warn("initial alert_rules load failed; running the pinned rules only",
 				"error", reloadErr)
 		}
 	}
@@ -224,13 +217,12 @@ func (p *ListenerPipeline) Status() engine.Status {
 // Start kicks off the scan loop. Idempotent.
 func (p *ListenerPipeline) Start(ctx context.Context) error {
 	// Prime the ruleset from DB before announcing started, so the
-	// first scan reflects operator config rather than the default
-	// rules for the first reload interval. A reload failure here is
-	// non-fatal — the pipeline retains DefaultListenerRules until a
-	// later reload succeeds.
+	// first scan runs the table's rules. A reload failure here is
+	// non-fatal: the pipeline keeps its current rules until a later
+	// reload succeeds.
 	if !p.staticRulesView() {
 		if reloadErr := p.ReloadRules(ctx); reloadErr != nil {
-			p.logger.WarnContext(ctx, "initial alert_rules reload failed; using defaults",
+			p.logger.WarnContext(ctx, "initial alert_rules reload failed; keeping the current rules",
 				"error", reloadErr)
 		}
 	}

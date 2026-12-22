@@ -32,3 +32,13 @@ func ServiceTrust() securedir.Options {
 	}
 	return securedir.Options{ExtraTrustedUIDs: []int{uid}}
 }
+
+// ServiceAccountHome is the service account's home directory, or empty on a
+// host without the account.
+func ServiceAccountHome() string {
+	u, err := user.Lookup(serviceAccount)
+	if err != nil {
+		return ""
+	}
+	return u.HomeDir
+}

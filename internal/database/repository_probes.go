@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -55,49 +56,61 @@ func (r *ProbeRepository) CreateProbe(ctx context.Context, p *Probe) error {
 	return nil
 }
 
-// ReplaceProbesByKinds swaps every probe of the named kinds for clientID
-// with the supplied set, in a single transaction. Probes of other kinds
-// are left untouched. Used by the health-check settings save (ADR-0027
-// P2), where the probes table is the store of record for the fourteen
-// health-check kinds: the operator's edited endpoint set replaces the
-// stored one wholesale, and probes of unrelated kinds (DNS, TLS, …) are
-// preserved. An empty kinds slice is a no-op delete; passing no
-// replacement probes clears the named kinds.
+// ReplaceProbesByKinds makes the supplied set the only probes of the named
+// kinds for clientID, in a single transaction. A supplied probe with the ID of
+// a stored one updates it, so its results stay: deleting a probe deletes them.
+// Probes of other kinds are left untouched, and passing no probes clears the
+// named kinds.
 func (r *ProbeRepository) ReplaceProbesByKinds(
 	ctx context.Context, clientID string, kinds []string, probes []*Probe,
 ) error {
 	if clientID == "" {
 		clientID = DefaultClientID
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := time.Now().UTC()
+	kept := make([]string, 0, len(probes))
+	for _, p := range probes {
+		if p.ID == "" {
+			p.ID = uuid.New().String()
+		}
+		if p.CreatedAt.IsZero() {
+			p.CreatedAt = now
+		}
+		p.ClientID, p.UpdatedAt = clientID, now
+		kept = append(kept, p.ID)
+	}
+	keptJSON, err := json.Marshal(kept)
+	if err != nil {
+		return fmt.Errorf("encode kept probe ids: %w", err)
+	}
 	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
 		for _, kind := range kinds {
-			if _, err := tx.ExecContext(ctx,
-				`DELETE FROM probes WHERE client_id = ? AND kind = ?`, clientID, kind,
-			); err != nil {
-				return fmt.Errorf("delete %s probes: %w", kind, err)
+			if _, execErr := tx.ExecContext(ctx, `
+				DELETE FROM probes WHERE client_id = ? AND kind = ?
+					AND id NOT IN (SELECT value FROM json_each(?))
+			`, clientID, kind, string(keptJSON)); execErr != nil {
+				return fmt.Errorf("delete %s probes: %w", kind, execErr)
 			}
 		}
 		for _, p := range probes {
-			if p.ID == "" {
-				p.ID = uuid.New().String()
-			}
-			p.ClientID = clientID
-			p.CreatedAt = time.Now().UTC()
-			p.UpdatedAt = p.CreatedAt
-			_, err := tx.ExecContext(ctx, `
+			_, execErr := tx.ExecContext(ctx, `
 				INSERT INTO probes (id, client_id, kind, display_name, target, params_json,
 					interval_seconds, enabled, warning_json, critical_json, created_at, updated_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT(id) DO UPDATE SET
+					display_name = excluded.display_name, target = excluded.target,
+					params_json = excluded.params_json, interval_seconds = excluded.interval_seconds,
+					enabled = excluded.enabled, warning_json = excluded.warning_json,
+					critical_json = excluded.critical_json, updated_at = excluded.updated_at
 			`,
 				p.ID, p.ClientID, p.Kind, p.DisplayName, p.Target,
 				toNullString(p.ParamsJSON),
 				p.IntervalSeconds, boolToInt(p.Enabled),
 				toNullString(p.WarningJSON), toNullString(p.CriticalJSON),
-				now, now,
+				p.CreatedAt.Format(time.RFC3339Nano), p.UpdatedAt.Format(time.RFC3339Nano),
 			)
-			if err != nil {
-				return fmt.Errorf("insert replacement probe: %w", err)
+			if execErr != nil {
+				return fmt.Errorf("save probe: %w", execErr)
 			}
 		}
 		return nil
@@ -229,7 +242,7 @@ func (r *ProbeRepository) RecordResult(ctx context.Context, pr *ProbeResult) err
 	if pr.Timestamp.IsZero() {
 		pr.Timestamp = time.Now().UTC()
 	}
-	_, err := r.db.Exec(ctx, `
+	_, err := r.db.execMeasurement(ctx, `
 		INSERT INTO probe_results (probe_id, client_id, kind, timestamp,
 			success, latency_ms, error, metadata_json)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)

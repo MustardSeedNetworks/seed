@@ -67,6 +67,8 @@ type LifecycleFeedResponse struct {
 	TokenURL        string          `json:"tokenUrl"`
 	ClientID        string          `json:"clientId"`
 	HasClientSecret bool            `json:"hasClientSecret"`
+	// ClientSecretNeedsReentry says the stored secret cannot be decrypted.
+	ClientSecretNeedsReentry bool `json:"clientSecretNeedsReentry"`
 	// LastAttempt, LastSuccess and LastError describe the last refresh since
 	// the daemon started; absent when none has run.
 	LastAttempt *time.Time `json:"lastAttempt,omitempty"`
@@ -227,11 +229,12 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 // client secret shows only as hasClientSecret.
 func lifecycleFeedResponse(settings lifecycle.FeedSettings) LifecycleFeedResponse {
 	return LifecycleFeedResponse{
-		Choice:          settings.Choice,
-		Endpoint:        settings.Endpoint,
-		TokenURL:        settings.TokenURL,
-		ClientID:        settings.ClientID,
-		HasClientSecret: settings.HasClientSecret,
+		Choice:                   settings.Choice,
+		Endpoint:                 settings.Endpoint,
+		TokenURL:                 settings.TokenURL,
+		ClientID:                 settings.ClientID,
+		HasClientSecret:          settings.HasClientSecret,
+		ClientSecretNeedsReentry: settings.ClientSecretNeedsReentry,
 	}
 }
 

@@ -52,7 +52,8 @@
     "passkeyRecovers": "Esta llave de acceso también puede restablecer su contraseña si la olvida.",
     "passkeyUnsupported": "Este navegador no puede crear una llave de acceso. Use una aplicación de autenticación o añada una llave más tarde desde otro navegador.",
     "passkeyCancelled": "No se creó ninguna llave de acceso: el aviso del navegador se canceló o caducó. Inténtelo de nuevo cuando quiera.",
-    "qrAlt": "Código QR para su aplicación de autenticación"
+    "qrAlt": "Código QR para su aplicación de autenticación",
+    "passkeyDefaultName": "Llave de acceso"
   },
   "readiness": {
     "title": "Prepare el equipo",

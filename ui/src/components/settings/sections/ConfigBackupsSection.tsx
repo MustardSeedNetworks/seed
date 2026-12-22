@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 /**
  * ConfigBackupsSection Component
@@ -32,7 +33,7 @@ import { api } from '../../../api';
 import { useRole } from '../../../contexts/RoleContext';
 import { formatBytes } from '../../../lib/format';
 import { LogComponents, logger } from '../../../lib/logger';
-import { button, cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
+import { cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
 import type { BackupInfo } from '../../../types/generated/backup-list-response';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 
@@ -53,7 +54,7 @@ const logUnexpected = (err: unknown): void => {
  */
 export function ConfigBackupsSection(): React.ReactElement {
   const { t } = useTranslation('settings');
-  const { canWrite } = useRole();
+  const { canWrite, isAdmin } = useRole();
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [version, setVersion] = useState<ConfigVersion | null>(null);
   const [loading, setLoading] = useState(false);
@@ -159,66 +160,56 @@ export function ConfigBackupsSection(): React.ReactElement {
               <div className={cn('flex', spacing.gap.compact)}>
                 {restoreConfirm === backup.name ? (
                   <>
-                    <button
-                      type="button"
+                    <Button
+                      variant="destructive"
+                      size="sm"
                       onClick={(): void => {
                         restoreBackup(backup.name).catch(logUnexpected);
                       }}
                       disabled={!!actionLoading}
-                      className={cn(
-                        spacing.chip.sm,
-                        radius.md,
-                        'bg-status-warning text-text-inverse caption hover:opacity-90 disabled:control-disabled',
-                      )}
                     >
                       {actionLoading === backup.name
                         ? t('configBackups.restoring')
                         : t('configBackups.confirm')}
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={(): void => setRestoreConfirm(null)}
                       disabled={!!actionLoading}
-                      className={cn(
-                        spacing.chip.sm,
-                        radius.md,
-                        'border border-surface-border caption text-text-muted hover:text-text-primary disabled:control-disabled',
-                      )}
                     >
                       {t('configBackups.cancel')}
-                    </button>
+                    </Button>
                   </>
                 ) : (
                   <>
-                    <Tooltip text={t('configBackups.restoreTooltip')}>
-                      <button
-                        type="button"
+                    <Tooltip
+                      text={
+                        isAdmin
+                          ? t('configBackups.restoreTooltip')
+                          : t('configBackups.restoreNeedsAdmin')
+                      }
+                    >
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={(): void => setRestoreConfirm(backup.name)}
-                        disabled={!!actionLoading}
-                        className={cn(
-                          spacing.chip.sm,
-                          radius.md,
-                          'border border-surface-border caption text-text-muted hover:text-text-primary disabled:control-disabled',
-                        )}
+                        disabled={!!actionLoading || !isAdmin}
                       >
                         {t('configBackups.restore')}
-                      </button>
+                      </Button>
                     </Tooltip>
                     <Tooltip text={t('configBackups.deleteTooltip')}>
-                      <button
-                        type="button"
+                      <Button
+                        variant="destructive"
+                        size="sm"
                         onClick={(): void => {
                           deleteBackup(backup.name).catch(logUnexpected);
                         }}
                         disabled={!!actionLoading}
-                        className={cn(
-                          spacing.chip.sm,
-                          radius.md,
-                          'border border-status-error caption text-status-error hover:bg-status-error hover:text-text-inverse disabled:control-disabled',
-                        )}
                       >
                         {actionLoading === backup.name ? '...' : t('configBackups.delete')}
-                      </button>
+                      </Button>
                     </Tooltip>
                   </>
                 )}
@@ -278,21 +269,14 @@ export function ConfigBackupsSection(): React.ReactElement {
         ) : null}
 
         {/* Create Backup Button */}
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="md"
+          className="w-full"
           onClick={(): void => {
             createBackup().catch(logUnexpected);
           }}
           disabled={actionLoading === 'create'}
-          className={cn(
-            'w-full',
-            button.size.md,
-            'bg-brand-primary text-on-brand',
-            radius.md,
-            'font-medium hover:bg-brand-accent transition-colors flex-center',
-            spacing.gap.compact,
-            'touch-manipulation disabled:control-disabled',
-          )}
         >
           {actionLoading === 'create' ? (
             t('configBackups.creating')
@@ -315,7 +299,7 @@ export function ConfigBackupsSection(): React.ReactElement {
               {t('configBackups.createBackup')}
             </>
           )}
-        </button>
+        </Button>
 
         <ApiActionError
           error={loadError}

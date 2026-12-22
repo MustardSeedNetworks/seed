@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -10,12 +11,14 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -62,9 +65,10 @@ func newUpdateTestServer(t *testing.T, mirror *releaseMirror, settings update.Se
 		t.Fatal(err)
 	}
 	s.updates = &updater{
-		dir:     dir,
-		checker: newMirrorChecker(t, mirror, dir, func() (bool, error) { return true, nil }),
-		runs:    newRunLock(dir),
+		dir:       dir,
+		checker:   newMirrorChecker(t, mirror, dir, func() (bool, error) { return true, nil }),
+		runs:      newRunLock(dir),
+		startTask: func(context.Context, string) error { return nil },
 	}
 	s.routes = s.newRegistrar()
 	s.routes.RegisterAll(s.updateRoutes())
@@ -367,6 +371,146 @@ func TestUpdateInstall(t *testing.T) {
 	}
 }
 
+// Windows watches no request file, so Install starts the update task. A task
+// that does not start leaves the request for the daily run.
+func TestUpdateInstallStartsTheWindowsTask(t *testing.T) {
+	t.Parallel()
+
+	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeCheck})
+	var started []string
+	s.updates.startTask = func(_ context.Context, task string) error {
+		if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || !pending {
+			t.Errorf("the task started before the request was saved (%v)", err)
+		}
+		started = append(started, task)
+		return errors.New("schtasks: access denied")
+	}
+	if rec, _ := updateCall(t, s, http.MethodPost, "/check", "admin", ""); rec.Code != http.StatusOK {
+		t.Fatalf("check: %d", rec.Code)
+	}
+	rec, resp := updateCall(t, s, http.MethodPost, "/install", "admin", "")
+	if rec.Code != http.StatusAccepted || !resp.RequestPending || !slices.Equal(started, []string{WindowsUpdateTask}) {
+		t.Fatalf("install: %d, pending %v, started %q", rec.Code, resp.RequestPending, started)
+	}
+}
+
+// raiseFixture is an updater with a rollback request waiting, asked for at
+// asked, and two runs holding the lock.
+type raiseFixture struct {
+	*updater
+
+	waiting update.Request
+	started int
+	ends    []func()
+}
+
+func newRaiseFixture(t *testing.T) *raiseFixture {
+	t.Helper()
+	f := &raiseFixture{waiting: update.Request{
+		Action: update.ActionRollback, Trigger: update.TriggerRequest,
+		RequestedAt: time.Date(2026, time.December, 1, 3, 0, 0, 0, time.UTC), By: "admin",
+	}}
+	f.updater = &updater{dir: t.TempDir(), startTask: func(context.Context, string) error {
+		f.started++
+		return nil
+	}}
+	f.runs = newRunLock(f.dir)
+	f.runs.onIdle(f.reraiseRequest)
+	for _, kind := range []string{speedtestJobKind, iperfJobKind} {
+		end, err := f.runs.hold(kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.ends = append(f.ends, end)
+	}
+	if err := update.SaveRequest(f.dir, f.waiting); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f *raiseFixture) request(t *testing.T) update.Request {
+	t.Helper()
+	req, pending, err := update.PendingRequest(f.dir)
+	if err != nil || !pending {
+		t.Fatalf("request pending %v, %v; want it waiting", pending, err)
+	}
+	return req
+}
+
+// A request made during a run waits for it. The last run to end raises it
+// again, unchanged but for its time, so it does not wait for the daily run.
+func TestLastRunEndRaisesTheWaitingRequest(t *testing.T) {
+	t.Parallel()
+
+	f := newRaiseFixture(t)
+	f.ends[0]()
+	if req := f.request(t); f.started != 0 || req != f.waiting {
+		t.Fatalf("raised with a run active: %+v, task started %d times", req, f.started)
+	}
+	f.ends[1]()
+	raised := f.request(t)
+	if f.started != 1 || !raised.RequestedAt.After(f.waiting.RequestedAt) {
+		t.Fatalf("request after the last run = %+v, task started %d times; want it raised once", raised, f.started)
+	}
+	if raised.RequestedAt = f.waiting.RequestedAt; raised != f.waiting {
+		t.Fatalf("request raised as %+v, want %+v", raised, f.waiting)
+	}
+}
+
+func TestRunEndWithNothingWaitingStartsNothing(t *testing.T) {
+	t.Parallel()
+
+	f := newRaiseFixture(t)
+	if _, _, err := update.TakeRequest(f.dir); err != nil {
+		t.Fatal(err)
+	}
+	f.ends[0]()
+	f.ends[1]()
+	if _, pending, err := update.PendingRequest(f.dir); f.started != 0 || pending || err != nil {
+		t.Fatalf("task started %d times, request pending %v, %v", f.started, pending, err)
+	}
+}
+
+// A shutdown ends the runs too. An update started then would bring back a
+// service the operator is stopping.
+func TestStoppingDaemonRaisesNothing(t *testing.T) {
+	t.Parallel()
+
+	f := newRaiseFixture(t)
+	if err := (&Server{updates: f.updater, csrf: csrf.NewManager()}).Shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.ends[0]()
+	f.ends[1]()
+	if req := f.request(t); f.started != 0 || req != f.waiting {
+		t.Fatalf("raised while stopping: %+v, task started %d times", req, f.started)
+	}
+}
+
+// The update finds the MSI install by its upgrade code and folder, and starts
+// the task by name, so the MSI must be built with the same ones.
+func TestInstallerMatchesTheUpdatePolicy(t *testing.T) {
+	t.Parallel()
+
+	pkg := UpdateProduct().WindowsPackage
+	for _, workflow := range []string{"ci.yml", "release.yml"} {
+		raw, err := os.ReadFile("../../.github/workflows/" + workflow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			"upgrade-code: " + pkg.UpgradeCode + "\n",
+			"install-dir-name: " + pkg.InstallDir + "\n",
+			"update-task-name: " + WindowsUpdateTask + "\n",
+		} {
+			if !strings.Contains(string(raw), want) {
+				t.Errorf("%s does not build the MSI with %q", workflow, want)
+			}
+		}
+	}
+}
+
 // The notice follows the opt-in: a release found before checking was turned
 // off is not shown after it, and the last attempt the verb recorded is.
 func TestUpdateStateFollowsTheOptIn(t *testing.T) {
@@ -433,51 +577,6 @@ func TestRunLock(t *testing.T) {
 	}
 	if l.Active() {
 		t.Fatal("a refused run counts as active")
-	}
-}
-
-// An update asked for during a run happens when the last run ends: the daemon
-// writes the request again, which is what the root-owned trigger watches.
-func TestRunLockRaisesAWaitingRequestAgain(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	l := newRunLock(dir)
-	first, err := l.hold(speedtestJobKind)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := l.hold(iperfJobKind)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = update.SaveRequest(dir, update.Request{
-		Action: update.ActionRollback, RequestedAt: time.Now(), By: "admin",
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	first()
-	if req, _, _ := update.PendingRequest(dir); req.By != "admin" {
-		t.Fatalf("the request was raised again under a run: %+v", req)
-	}
-	second()
-	req, pending, err := update.PendingRequest(dir)
-	if err != nil || !pending || req.By != reraisedBy || req.Action != update.ActionRollback {
-		t.Fatalf("after the last run: %+v pending=%v (%v)", req, pending, err)
-	}
-
-	// With nothing waiting, the end of a run writes no request.
-	if _, _, err = update.TakeRequest(dir); err != nil {
-		t.Fatal(err)
-	}
-	third, err := l.hold(speedtestJobKind)
-	if err != nil {
-		t.Fatal(err)
-	}
-	third()
-	if _, pending, err = update.PendingRequest(dir); err != nil || pending {
-		t.Fatalf("a run raised a request nobody made (%v)", err)
 	}
 }
 

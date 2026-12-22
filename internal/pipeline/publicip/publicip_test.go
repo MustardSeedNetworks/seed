@@ -741,3 +741,16 @@ func TestResult_WithHistory(t *testing.T) {
 		t.Errorf("expected 2 history entries, got %d", len(result.History))
 	}
 }
+
+// TestLastResultNeverLooksUp: an expired answer is still the last one, and
+// before the first lookup there is none.
+func TestLastResultNeverLooksUp(t *testing.T) {
+	c := publicip.NewChecker()
+	if got := c.LastResult(); got != nil {
+		t.Fatalf("LastResult before a lookup = %+v, want nil", got)
+	}
+	c.CheckerSetCache(&publicip.Result{IPv4: "203.0.113.7"}, time.Now().Add(-24*time.Hour))
+	if got := c.LastResult(); got == nil || got.IPv4 != "203.0.113.7" {
+		t.Fatalf("LastResult = %+v, want the cached address", got)
+	}
+}

@@ -19,3 +19,7 @@ func ServiceTrust() securedir.Options {
 	}
 	return securedir.Options{ExtraTrustedSIDs: []string{user.User.Sid.String()}}
 }
+
+// ServiceAccountHome is empty: the Windows service runs as LocalSystem, whose
+// profile is the process's own home.
+func ServiceAccountHome() string { return "" }

@@ -24,6 +24,7 @@
  *   </ListDetail>
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import type { RollupState } from '@mustardseednetworks/ui-shared/StatusRollup';
@@ -106,20 +107,15 @@ interface FilterChipProps {
 
 export function FilterChip({ label, count, active = false, onClick }: FilterChipProps) {
   return (
-    <button
-      type="button"
+    <Button
+      variant={active ? 'secondary' : 'ghost'}
+      size="xs"
       onClick={onClick}
       aria-pressed={active}
-      className={cn(
-        // min-h-6 rather than more py: the chips sit in a row and growing the
-        // padding would push them apart as well as taller (#244).
-        'kicker rounded-md px-cell py-1 min-h-6 inline-flex items-center transition-colors',
-        active ? 'bg-surface-sunken text-text-primary' : 'text-text-muted hover:text-text-primary',
-      )}
     >
       {label}
-      {count === undefined ? null : <span className="figure ml-tight">{count}</span>}
-    </button>
+      {count === undefined ? null : <span className="figure">{count}</span>}
+    </Button>
   );
 }
 
@@ -161,6 +157,7 @@ export function RecordRow({
   'data-testid': testId,
 }: RecordRowProps) {
   return (
+    // raw: whole-row click target with multi-column content
     <button
       type="button"
       onClick={onSelect}
@@ -210,7 +207,7 @@ export function DetailPane({ eyebrow, title, meta, status, actions, children }: 
       <div className="flex flex-wrap items-start gap-default">
         <div className="stack-xs min-w-0">
           <p className="kicker">{eyebrow}</p>
-          <h2 className="figure text-lg font-bold text-text-primary">{title}</h2>
+          <h2 className="heading-3 figure">{title}</h2>
           {meta ? <p className="body-small">{meta}</p> : null}
         </div>
         {status ? <div className="ml-auto">{status}</div> : null}

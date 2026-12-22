@@ -10,12 +10,18 @@
  */
 
 import { render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '../../i18n';
 import type { DiscoveredDevice } from '../../types/generated/engine-discovery-response';
 import { DeviceRow } from './DiscoveryModalDeviceRow';
 import { WifiChannelGraph } from './WiFiChannelGraph';
+
+// The class control has its own tests; it needs the query client and the role.
+vi.mock('./DeviceAuthorization', () => ({
+  DeviceAuthorizationControl: () => null,
+  DeviceClassPill: () => null,
+}));
 
 const device: DiscoveredDevice = {
   ip: '10.44.10.7',

@@ -59,11 +59,16 @@ func (p *platform) Resolve(_ context.Context, ids []string, _ time.Time) error {
 	return nil
 }
 
-func conflict(ip, macs string) *discovery.NetworkProblem {
+func conflict(ip string) *discovery.NetworkProblem {
 	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
 	return &discovery.NetworkProblem{
-		Category: discovery.ProblemCategoryIPConflict, Type: "duplicate_ip",
-		IPAddress: ip, AffectedMACs: macs, FirstSeen: now, LastSeen: now, ResolvedAt: &now,
+		Category:     discovery.ProblemCategoryIPConflict,
+		Type:         "duplicate_ip",
+		IPAddress:    ip,
+		AffectedMACs: "02:00:00:00:00:01,02:00:00:00:00:02",
+		FirstSeen:    now,
+		LastSeen:     now,
+		ResolvedAt:   &now,
 	}
 }
 
@@ -71,7 +76,7 @@ func TestProducerBridgesDuplicateIPProblems(t *testing.T) {
 	t.Parallel()
 	const ip = "10.0.0.5"
 	id := anomaly.RecordID(discoveryanomaly.DefDuplicateIP, anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: ip})
-	dup := conflict(ip, "02:00:00:00:00:01,02:00:00:00:00:02")
+	dup := conflict(ip)
 	tests := []struct {
 		name     string
 		restored bool
@@ -233,7 +238,7 @@ func TestProducerResolvesOnlyTheProblemThatCleared(t *testing.T) {
 	t.Parallel()
 	const ip = maskedAddress
 	p, producer := newProducer(t)
-	producer.OnProblemDetected(conflict(ip, "02:00:00:00:00:01,02:00:00:00:00:02"))
+	producer.OnProblemDetected(conflict(ip))
 	producer.OnProblemDetected(badMask())
 	producer.OnProblemResolved(badMask())
 
@@ -274,4 +279,54 @@ func TestProducerRaisesAnSNMPv3DeviceAnsweringACommunity(t *testing.T) {
 
 	producer.OnProblemResolved(problem)
 	require.Equal(t, []string{id}, p.resolved)
+}
+
+// A duplicate that ended while Seed was down is resolved once a probe completes
+// without it; a probe that could not run resolves nothing.
+func TestResolveEndedDuplicates(t *testing.T) {
+	t.Parallel()
+	p, producer := newProducer(t)
+	producer.OnProblemDetected(conflict("10.0.0.5"))
+	producer.OnProblemDetected(conflict("10.0.0.6"))
+	still := map[string][]string{"10.0.0.6": {"02:00:00:00:00:01", "02:00:00:00:00:02"}}
+
+	producer.ResolveEndedDuplicates(t.Context(), func() (map[string][]string, bool) { return nil, false })
+	require.Len(t, p.active, 2)
+	producer.ResolveEndedDuplicates(t.Context(), func() (map[string][]string, bool) { return still, true })
+	require.Len(t, p.active, 1)
+	require.Equal(t, []string{anomaly.RecordID(discoveryanomaly.DefDuplicateIP,
+		anomaly.SubjectRef{Kind: anomaly.SubjectAddress, ID: "10.0.0.5"})}, p.resolved)
+}
+
+// Bad masks and answering communities that ended while Seed was down are
+// resolved once their device is profiled without the problem, and not by a
+// sweep that has not profiled it (#4373).
+func TestResolveEndedSNMP(t *testing.T) {
+	t.Parallel()
+	p, producer := newProducer(t)
+	producer.OnProblemDetected(badMask())
+	producer.OnProblemDetected(&discovery.NetworkProblem{
+		Type: discovery.ProblemTypeSNMPCommunity, IPAddress: maskedAddress, LastSeen: time.Now(),
+	})
+	require.Len(t, p.active, 2)
+	host := &discovery.DiscoveredDevice{IP: maskedAddress}
+	gw := &discovery.DiscoveredDevice{IP: "10.0.0.1", SNMPData: &discovery.SNMPFullData{
+		IPAddresses: []discovery.SNMPIPAddress{{Address: "10.0.0.1", Prefix: 24}},
+	}}
+	sweep := func() { producer.ResolveEndedSNMP(t.Context(), []*discovery.DiscoveredDevice{gw, host}, "10.0.0.1") }
+
+	sweep()
+	require.Len(t, p.active, 2, "the sweep did not profile the device")
+
+	host.SNMPData = &discovery.SNMPFullData{
+		AnswersCommunity: true,
+		IPAddresses:      []discovery.SNMPIPAddress{{Address: maskedAddress, Prefix: 24}},
+	}
+	sweep()
+	require.Len(t, p.active, 1, "only the mask was fixed")
+
+	host.SNMPData.AnswersCommunity = false
+	sweep()
+	require.Empty(t, p.active)
+	require.Len(t, p.resolved, 2)
 }

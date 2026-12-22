@@ -7,15 +7,29 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
-// resolveSystemPaths sets system-level paths (FHS compliant).
-func resolveSystemPaths(p *Paths) {
+// darwinRoot is where the macOS package installs the binary and the directory
+// its launchd job works in, so the daemon's data and logs are there too.
+const darwinRoot = "/usr/local/" + appName
+
+// resolveSystemPaths sets system-level paths.
+func resolveSystemPaths(p *Paths) { systemPathsFor(p, runtime.GOOS) }
+
+// systemPathsFor sets the layout the installed service has on goos: the FHS
+// directories, except that macOS keeps data and logs under darwinRoot.
+func systemPathsFor(p *Paths, goos string) {
 	p.ConfigDir = filepath.Join("/etc", appName)
 	p.DataDir = filepath.Join("/var/lib", appName)
 	p.LogDir = filepath.Join("/var/log", appName)
 	p.CacheDir = filepath.Join("/var/cache", appName)
 	p.BinaryDir = "/usr/local/bin"
+	if goos == "darwin" {
+		p.DataDir = darwinRoot
+		p.LogDir = filepath.Join(darwinRoot, "logs")
+		p.BinaryDir = darwinRoot
+	}
 }
 
 // windowsSystemLayout is always false off Windows.

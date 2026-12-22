@@ -18,15 +18,13 @@ import (
 
 // What to do instead of each refused command. Where the daemon exposes the
 // same operation over HTTP the message names that route; where it does not —
-// resetting the config, and the license, which has only a read endpoint — it
-// says to stop the daemon rather than name a route that does not exist.
+// resetting the config — it says to stop the daemon rather than name a route
+// that does not exist.
 const (
 	insteadOfResetConfig = "Stop seed serve before resetting its config, " +
 		"or change settings through the running daemon at PUT /api/v1/settings."
 	insteadOfCredentials = "Ask the running daemon instead: GET /api/v1/setup/status."
 	insteadOfSetup       = "Complete setup through the running daemon instead: POST /api/v1/setup/complete."
-	insteadOfLicense     = "Stop seed serve before changing the license: the running daemon " +
-		"holds its activation state in memory and would not see the change."
 )
 
 // exitRefused is the exit status of a command that refused to touch state
@@ -200,18 +198,14 @@ func guardConfigRead(state *cliState) error {
 }
 
 // guardLicenseCommand is the PreRunE for the license verbs that write
-// activation state. Root is refused first on a host whose service owns the
-// state, since no other check can make that write right. The license manager
-// resolves its own directory (the service's on a service host, else the
-// caller's home) and honors no --config flag, so the lock dir is resolved
-// without one rather than pretending the flag reaches it.
+// activation state. On a host whose service owns the state, only the service's
+// own account may write it. A running seed serve is no reason to refuse: it
+// reads the state once at start and never writes it, so the change waits for
+// the restart these commands ask for, and the fix the UI shows works while the
+// UI is up.
 func guardLicenseCommand(command string) error {
-	if err := refuseRootLicenseWrite(command); err != nil {
+	if err := refuseForeignLicenseWrite(command); err != nil {
 		return err
 	}
-	configPath := paths.ResolveConfigPath("", paths.ModeAuto)
-	if err := requireElevation(configPath); err != nil {
-		return err
-	}
-	return refuseIfDaemonOwns(configPath, insteadOfLicense)
+	return requireElevation(paths.ResolveConfigPath("", paths.ModeAuto))
 }

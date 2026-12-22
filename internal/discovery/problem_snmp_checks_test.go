@@ -297,3 +297,27 @@ func TestSNMPv3DeviceAnsweringACommunity(t *testing.T) {
 	require.Equal(t, "10.0.0.1", found[0].IPAddress)
 	require.Contains(t, found[0].Description, "a configured community string")
 }
+
+func TestBadMaskEnded(t *testing.T) {
+	t.Parallel()
+	const ip = "10.0.0.20"
+	gw := polled("gw", false, "10.0.0.1/24")
+	unprofiled := &discovery.DiscoveredDevice{MAC: "02:00:00:00:00:aa", IP: ip}
+	tests := []struct {
+		name    string
+		devices []*discovery.DiscoveredDevice
+		want    bool
+	}{
+		{"mask matches the gateway's", []*discovery.DiscoveredDevice{gw, polled("a", false, ip+"/24")}, true},
+		{"mask is still wrong", []*discovery.DiscoveredDevice{gw, polled("a", false, ip+"/16")}, false},
+		{"device swept but not profiled", []*discovery.DiscoveredDevice{gw, unprofiled}, false},
+		{"device not found", []*discovery.DiscoveredDevice{gw}, false},
+		{"no peer profiled to compare with", []*discovery.DiscoveredDevice{polled("a", false, ip+"/24")}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tt.want, discovery.BadMaskEnded(tt.devices, "10.0.0.1", ip))
+		})
+	}
+}

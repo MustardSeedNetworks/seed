@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 )
@@ -113,29 +112,21 @@ func (s *MetricsRollupSource) RollupDay(ctx context.Context, dayStart time.Time)
 
 // PurgeRaw deletes metrics older than cutoff.
 func (s *MetricsRollupSource) PurgeRaw(ctx context.Context, cutoff time.Time) (int64, error) {
-	res, err := s.db.Exec(ctx,
-		`DELETE FROM metrics WHERE timestamp < ?`,
-		cutoff.UTC().Format(time.RFC3339Nano),
-	)
-	return purgeRows(res, err, "metrics raw purge")
+	return s.db.Metrics().DeleteOlderThan(ctx, cutoff)
 }
 
 // PurgeHourly deletes metrics_hourly rows whose bucket < cutoff.
 func (s *MetricsRollupSource) PurgeHourly(ctx context.Context, cutoff time.Time) (int64, error) {
-	res, err := s.db.Exec(ctx,
-		`DELETE FROM metrics_hourly WHERE hour_bucket < ?`,
-		cutoff.UTC().Format(hourFormat),
-	)
-	return purgeRows(res, err, "metrics_hourly purge")
+	return s.db.purgeOlderThan(ctx, "metrics_hourly",
+		`DELETE FROM metrics_hourly WHERE id IN (SELECT id FROM metrics_hourly WHERE hour_bucket < ? LIMIT ?)`,
+		cutoff.UTC().Format(hourFormat))
 }
 
 // PurgeDaily deletes metrics_daily rows whose bucket < cutoff.
 func (s *MetricsRollupSource) PurgeDaily(ctx context.Context, cutoff time.Time) (int64, error) {
-	res, err := s.db.Exec(ctx,
-		`DELETE FROM metrics_daily WHERE day_bucket < ?`,
-		cutoff.UTC().Format(dayFormat),
-	)
-	return purgeRows(res, err, "metrics_daily purge")
+	return s.db.purgeOlderThan(ctx, "metrics_daily",
+		`DELETE FROM metrics_daily WHERE id IN (SELECT id FROM metrics_daily WHERE day_bucket < ? LIMIT ?)`,
+		cutoff.UTC().Format(dayFormat))
 }
 
 // ProbeRollupSource rolls up the probe_results table into
@@ -222,41 +213,26 @@ func (s *ProbeRollupSource) RollupDay(ctx context.Context, dayStart time.Time) (
 
 // PurgeRaw deletes probe_results older than cutoff.
 func (s *ProbeRollupSource) PurgeRaw(ctx context.Context, cutoff time.Time) (int64, error) {
-	res, err := s.db.Exec(ctx,
-		`DELETE FROM probe_results WHERE timestamp < ?`,
-		cutoff.UTC().Format(time.RFC3339Nano),
-	)
-	return purgeRows(res, err, "probe_results raw purge")
+	return s.db.purgeOlderThan(ctx, "probe_results",
+		`DELETE FROM probe_results WHERE id IN (SELECT id FROM probe_results WHERE timestamp < ? LIMIT ?)`,
+		cutoff.UTC().Format(time.RFC3339Nano))
 }
 
 // PurgeHourly deletes probe_rollups_hourly rows whose bucket < cutoff.
 func (s *ProbeRollupSource) PurgeHourly(ctx context.Context, cutoff time.Time) (int64, error) {
-	res, err := s.db.Exec(ctx,
-		`DELETE FROM probe_rollups_hourly WHERE hour_bucket < ?`,
+	return s.db.purgeOlderThan(
+		ctx,
+		"probe_rollups_hourly",
+		`DELETE FROM probe_rollups_hourly WHERE id IN (SELECT id FROM probe_rollups_hourly WHERE hour_bucket < ? LIMIT ?)`,
 		cutoff.UTC().Format(hourFormat),
 	)
-	return purgeRows(res, err, "probe_rollups_hourly purge")
 }
 
 // PurgeDaily deletes probe_rollups_daily rows whose bucket < cutoff.
 func (s *ProbeRollupSource) PurgeDaily(ctx context.Context, cutoff time.Time) (int64, error) {
-	res, err := s.db.Exec(ctx,
-		`DELETE FROM probe_rollups_daily WHERE day_bucket < ?`,
-		cutoff.UTC().Format(dayFormat),
-	)
-	return purgeRows(res, err, "probe_rollups_daily purge")
-}
-
-// purgeRows is the shared error-wrapping pattern for the Purge* methods.
-func purgeRows(res sql.Result, err error, op string) (int64, error) {
-	if err != nil {
-		return 0, fmt.Errorf("%s: %w", op, err)
-	}
-	if res == nil {
-		return 0, errors.New(op + ": nil sql.Result")
-	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	return s.db.purgeOlderThan(ctx, "probe_rollups_daily",
+		`DELETE FROM probe_rollups_daily WHERE id IN (SELECT id FROM probe_rollups_daily WHERE day_bucket < ? LIMIT ?)`,
+		cutoff.UTC().Format(dayFormat))
 }
 
 // FlowRollupSource rolls flow_records up into two pairs of tables:

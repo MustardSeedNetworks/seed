@@ -45,8 +45,7 @@ version's release is verified too, so a failed update rolls back without the
 network: the database directory is copied first and restored with the previous
 version if the new one does not report itself healthy within 60 seconds. Only a
 newer version is ever installed, and never while a measurement, capture, scan
-or device change is running: an update that is due then waits for it to end
-(on Windows, for the next daily run).
+or device change is running: an update that is due then waits for it to end.
 
 Sources:
   github                  the GitHub releases of Seed (default)
