@@ -300,19 +300,23 @@ printf '%s\n' \
   >"$run_dir/config.json"
 
 # Root for the raw sockets the sweep uses; HOME repointed so the host's own
-# licence file cannot change the tier under test (seed#2688). Started from
-# the root-owned directory because seed writes its certs/ and data/ relative
-# to the working directory, and as root they would land in the checkout.
+# licence file cannot change the tier under test (seed#2688). HOME is the
+# root-owned directory: the licence store refuses a directory with an ancestor
+# another account owns (roots v0.67.0 securedir), and a root daemon's licence
+# under this user's run directory is one. Started from that directory too,
+# because seed writes its certs/ and data/ relative to the working directory,
+# and as root they would land in the checkout.
 #
 # The tier under test is a Pro trial started in that HOME: the spec ends by
 # tracing a path into the site, and path analysis is Pro. The discovery and
 # learning routes the spec drives are ungated.
-(cd "$run_dir" && sudo env HOME="$run_dir" "$repo_dir/seed" license trial >/dev/null)
+sudo env HOME="$root_dir" sh -c 'cd "$1" && shift && exec "$@"' sh "$root_dir" \
+  "$repo_dir/seed" license trial >/dev/null
 # Seed approves no interface on its own (D-SEED-128): approve only the veth
 # end it scans, in a root-owned file the root daemon trusts.
 printf '%s\n' "$seed_link" | sudo tee "$root_dir/interfaces" >/dev/null
 (
-  exec setsid sudo env HOME="$run_dir" SEED_LOGIN_MAX_ATTEMPTS=200 \
+  exec setsid sudo env HOME="$root_dir" SEED_LOGIN_MAX_ATTEMPTS=200 \
     sh -c 'cd "$1" && shift && exec "$@"' sh "$root_dir" \
     "$repo_dir/seed" --config "$run_dir/config.json" --data-dir "$root_dir/data" \
     --interface-policy-file "$root_dir/interfaces" >"$run_dir/seed.out" 2>&1

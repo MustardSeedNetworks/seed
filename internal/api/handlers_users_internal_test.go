@@ -315,14 +315,6 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			apierr.NotFound,
 		},
 		{
-			"password missing",
-			http.MethodPatch,
-			"/users/ghost",
-			`{"password":"GoodPassw0rd!ABC"}`,
-			http.StatusNotFound,
-			apierr.NotFound,
-		},
-		{
 			"role missing",
 			http.MethodPatch,
 			"/users/ghost",
@@ -406,55 +398,40 @@ func TestUserCreate_RejectsWeakPassword(t *testing.T) {
 	}
 }
 
+// TestUserPasswordChange_PolicyApplies: the fleet password policy holds for a
+// self change and an administrator's reset alike, once each has proved itself
+// (D-SEED-163: the current password, or a step-up).
 func TestUserPasswordChange_PolicyApplies(t *testing.T) {
-	t.Parallel()
-	const strong = "tractor-lantern-quarry-9Wd!"
 	cases := []struct {
 		name     string
 		caller   string
 		password string
 		want     int
 	}{
-		{"self change rejects weak", "operator1", weakPassword, http.StatusBadRequest},
+		{"self change rejects weak", "oper", weakPassword, http.StatusBadRequest},
 		{"admin reset rejects weak", "admin", weakPassword, http.StatusBadRequest},
-		{"self change rejects too short", "operator1", "short", http.StatusBadRequest},
-		{
-			"passphrase without classes is accepted",
-			"operator1",
-			"quokka lantern orbit marmalade thistle",
-			http.StatusOK,
-		},
-		{"self change accepts strong", "operator1", strong, http.StatusOK},
-		{"admin reset accepts strong", "admin", strong, http.StatusOK},
+		{"self change rejects too short", "oper", "short", http.StatusBadRequest},
+		{"passphrase without classes is accepted", "oper", "quokka lantern orbit marmalade thistle", http.StatusOK},
+		{"self change accepts strong", "oper", newPassphrase, http.StatusOK},
+		{"admin reset accepts strong", "admin", newPassphrase, http.StatusOK},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			s, mgr, db := usersTestSetup(t)
-			if r := mgr.StartTrial(); !r.Success {
-				t.Fatalf("StartTrial: %s", r.Message)
-			}
-			if _, err := db.CreateUser(t.Context(), "operator1", "$2a$10$x", roles.Operator); err != nil {
-				t.Fatalf("seed operator1: %v", err)
-			}
-			before, err := s.identityUsers.Get(t.Context(), "operator1")
-			if err != nil {
-				t.Fatalf("get operator1: %v", err)
-			}
+			s, db := stepUpServer(t)
+			ss := newBrowsers(s)
+			before := passwordHash(t, db, "oper")
 
-			body, _ := json.Marshal(UpdateUserRequest{Password: tc.password})
-			w := httptest.NewRecorder()
-			req := newAuthedRequest(http.MethodPatch, APIVersionPrefix+"/users/operator1", body, tc.caller)
-			s.handleUserUpdate(w, req, "operator1")
+			var w *httptest.ResponseRecorder
+			if tc.caller == "oper" {
+				w = changePassword(t, ss, "oper", "oper", passwordBody(t, tc.password, stepUpPassword), "")
+			} else {
+				w = changePassword(t, ss, "admin", "oper", passwordBody(t, tc.password, ""), adminStepUp(t, ss))
+			}
 
 			if w.Code != tc.want {
 				t.Fatalf("status = %d, want %d; body=%s", w.Code, tc.want, w.Body.String())
 			}
-			after, err := s.identityUsers.Get(t.Context(), "operator1")
-			if err != nil {
-				t.Fatalf("reload operator1: %v", err)
-			}
-			if changed := after.PasswordHash != before.PasswordHash; changed != (tc.want == http.StatusOK) {
+			if changed := passwordHash(t, db, "oper") != before; changed != (tc.want == http.StatusOK) {
 				t.Errorf("hash changed = %v with status %d", changed, w.Code)
 			}
 		})

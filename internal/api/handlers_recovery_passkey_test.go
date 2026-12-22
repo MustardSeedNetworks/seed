@@ -212,7 +212,10 @@ func TestPasskeyRecoveryGrantDiesWithAnotherPasswordChange(t *testing.T) {
 	f := newPasskeyFixture(t)
 	grant, cookie := proveRecoveryPasskey(t, f, enrolPasskey(t, f))
 
-	body, err := json.Marshal(api.UpdateUserRequest{Password: "amber-quartz-meadow-falcon-88"})
+	body, err := json.Marshal(api.UpdateUserRequest{
+		Password:        "amber-quartz-meadow-falcon-88",
+		CurrentPassword: testUserPassword,
+	})
 	require.NoError(t, err)
 	req := httptest.NewRequest(http.MethodPatch, "/api/v1/users/admin", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

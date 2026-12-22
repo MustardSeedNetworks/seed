@@ -1079,17 +1079,6 @@ func TestUserStoreAdapter(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdatePassword", func(t *testing.T) {
-		updateErr := adapter.UpdatePassword(ctx, "testuser", "$2a$10$newhash")
-		require.NoError(t, updateErr)
-
-		hash, hashErr := adapter.GetPasswordHash(ctx, "testuser")
-		require.NoError(t, hashErr)
-		if hash != "$2a$10$newhash" {
-			t.Errorf("expected updated hash, got %q", hash)
-		}
-	})
-
 	t.Run("RecordLoginSuccess", func(t *testing.T) {
 		err := adapter.RecordLoginSuccess(ctx, "testuser")
 		require.NoError(t, err)
