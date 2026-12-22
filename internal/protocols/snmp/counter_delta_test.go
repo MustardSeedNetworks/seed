@@ -54,3 +54,32 @@ func TestCounter32Delta(t *testing.T) {
 		})
 	}
 }
+
+func TestEventCounterDelta(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		prev, cur uint64
+		prevUp    uint32
+		curUp     uint32
+		wantDelta uint64
+		wantOK    bool
+	}{
+		{name: "advance", prev: 100, cur: 160, prevUp: 1000, curUp: 7000, wantDelta: 60, wantOK: true},
+		{name: "unchanged", prev: 50, cur: 50, prevUp: 1000, curUp: 7000, wantOK: true},
+		{name: "cleared without a restart is a reset, not a wrap", prev: 50, cur: 0, prevUp: 1000, curUp: 7000},
+		{name: "near the top and falling is a reset", prev: math.MaxUint32 - 4, cur: 30, prevUp: 1000, curUp: 7000},
+		{name: "agent restarted", prev: 10, cur: 900, prevUp: 9_000_000, curUp: 500},
+		{name: "wider than 32 bits", prev: 5, cur: math.MaxUint32 + 1, prevUp: 1000, curUp: 7000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := snmp.EventCounterDelta(tt.prev, tt.cur, tt.prevUp, tt.curUp)
+			if got != tt.wantDelta || ok != tt.wantOK {
+				t.Errorf("EventCounterDelta = %d, %v; want %d, %v", got, ok, tt.wantDelta, tt.wantOK)
+			}
+		})
+	}
+}
