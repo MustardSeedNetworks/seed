@@ -221,7 +221,7 @@ func (r *HistoryRepository) TelemetryHourly(
 	ctx context.Context, iface string, from, to time.Time,
 ) ([]history.TelemetryHourPoint, error) {
 	byHour := make(map[time.Time]*history.TelemetryHourPoint)
-	err := r.db.eachMetricHour(ctx, metricHours{
+	err := eachMetricHour(ctx, r.db, metricHours{
 		kind:   telemetry.TargetKind,
 		target: iface,
 		metrics: []string{

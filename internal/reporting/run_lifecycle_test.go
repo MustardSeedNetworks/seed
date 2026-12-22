@@ -109,6 +109,9 @@ var errNotUsed = errors.New("not used by this test")
 func (r *panicOnTypeReportRepo) UpdateReport(context.Context, *reporting.Report) (bool, error) {
 	return true, nil
 }
+
+func (r *panicOnTypeReportRepo) FailUnfinished(context.Context, string) (int64, error) { return 0, nil }
+
 func (r *panicOnTypeReportRepo) DeleteReport(context.Context, string) error { return nil }
 
 // memScheduleRepo serves a fixed set of schedules and records what was saved.

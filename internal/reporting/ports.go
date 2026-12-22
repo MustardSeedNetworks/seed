@@ -25,6 +25,9 @@ type ReportRepo interface {
 	// after Generate has returned, so those writes must not recreate a report
 	// the caller deleted in the meantime.
 	UpdateReport(ctx context.Context, r *Report) (bool, error)
+	// FailUnfinished marks every report that is waiting or being generated as
+	// failed with reason, and returns how many there were.
+	FailUnfinished(ctx context.Context, reason string) (int64, error)
 	// DeleteReport removes the report row only; file cleanup is the service's
 	// orchestration concern.
 	DeleteReport(ctx context.Context, id string) error

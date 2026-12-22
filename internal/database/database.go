@@ -24,6 +24,7 @@
 package database
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -66,10 +67,13 @@ type DB struct {
 	// readConn — scripts/check-single-writer.sh rejects it.
 	readConn  *sql.DB
 	writeConn *sql.DB
-	path      string
-	mu        sync.RWMutex
-	pause     atomic.Bool // measurements are not stored; see LimitGrowth
-	closed    bool
+	// reportConn is the one connection reports read on, so a report that takes
+	// minutes leaves the read pool to everything else.
+	reportConn *sql.DB
+	path       string
+	mu         sync.RWMutex
+	pause      atomic.Bool // measurements are not stored; see LimitGrowth
+	closed     bool
 
 	// sessionsEnded is told every account whose token version a write moved
 	// or that a write removed; see OnSessionsEnded.
@@ -197,11 +201,7 @@ func openHandle(
 // closeHandles closes both handles, returning the first error.
 func (db *DB) closeHandles() error {
 	writeErr := db.writeConn.Close()
-	readErr := db.readConn.Close()
-	if writeErr != nil {
-		return writeErr
-	}
-	return readErr
+	return cmp.Or(writeErr, db.readConn.Close(), db.reportConn.Close())
 }
 
 // OpenWithConfig creates a new database connection with custom configuration.
@@ -283,10 +283,18 @@ func open(cfg Config) (*DB, error) {
 		return nil, fmt.Errorf("failed to secure database file: %w", chmodErr)
 	}
 
+	reportConn, err := openHandle(dsn+"&_pragma=query_only(1)", 1, 1, cfg.ConnMaxLifetime)
+	if err != nil {
+		_ = writeConn.Close()
+		_ = readConn.Close()
+		return nil, err
+	}
+
 	db := &DB{
-		readConn:  readConn,
-		writeConn: writeConn,
-		path:      cfg.Path,
+		readConn:   readConn,
+		writeConn:  writeConn,
+		reportConn: reportConn,
+		path:       cfg.Path,
 	}
 
 	// Run migrations
@@ -384,6 +392,10 @@ func (db *DB) Exec(ctx context.Context, query string, args ...any) (sql.Result, 
 // Query executes a query that returns rows.
 // Caller is responsible for closing the returned rows.
 func (db *DB) Query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return db.queryOn(ctx, db.readConn, query, args...)
+}
+
+func (db *DB) queryOn(ctx context.Context, conn *sql.DB, query string, args ...any) (*sql.Rows, error) {
 	db.mu.RLock()
 	defer db.mu.RUnlock()
 
@@ -392,7 +404,7 @@ func (db *DB) Query(ctx context.Context, query string, args ...any) (*sql.Rows, 
 	}
 
 	//nolint:sqlclosecheck // Caller is responsible for closing rows
-	rows, err := db.readConn.QueryContext(ctx, query, args...)
+	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying database: %w", err)
 	}

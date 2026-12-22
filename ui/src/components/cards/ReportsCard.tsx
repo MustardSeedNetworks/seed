@@ -11,6 +11,7 @@ import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Card, CardDivider, CardRow } from '@mustardseednetworks/ui-shared/Card';
 import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
+import { isUnfinished } from '../../lib/reportStatus';
 import { cn, spacing } from '../../styles/theme';
 import type { ReportInfo } from '../../types/generated/reports-response';
 import { ApiActionError } from '../ui/ApiActionError';
@@ -29,8 +30,22 @@ export interface ReportsCardProps {
   generating?: boolean;
 }
 
-/** Report statuses the backend can report. */
-const terminalStatuses = new Set(['complete', 'failed']);
+type CardsT = ReturnType<typeof useTranslation<'cards'>>['t'];
+
+function reportStatus(t: CardsT, status: string): string {
+  switch (status) {
+    case 'pending':
+      return t('reports.statuses.pending');
+    case 'generating':
+      return t('reports.statuses.generating');
+    case 'complete':
+      return t('reports.statuses.complete');
+    case 'failed':
+      return t('reports.statuses.failed');
+    default:
+      return status;
+  }
+}
 
 function cardStatus(
   reports: ReportInfo[],
@@ -93,7 +108,7 @@ export function ReportsCard({
         <div key={report.id} data-testid="report-row">
           {index > 0 ? <CardDivider /> : null}
           <CardRow label={report.name} value={report.format.toUpperCase()} />
-          <CardRow label={t('reports.status')} value={report.status} />
+          <CardRow label={t('reports.status')} value={reportStatus(t, report.status)} />
           {report.error ? (
             <ApiActionError
               error={{ message: report.error }}
@@ -111,7 +126,7 @@ export function ReportsCard({
                 {t('reports.download')}
               </a>
             ) : null}
-            {onDelete && terminalStatuses.has(report.status) ? (
+            {onDelete && !isUnfinished(report) ? (
               <button
                 type="button"
                 className="caption underline text-status-error"

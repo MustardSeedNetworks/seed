@@ -626,7 +626,13 @@
     "empty": "No reports yet. Generate one to get started.",
     "status": "Status",
     "download": "Download",
-    "delete": "Delete"
+    "delete": "Delete",
+    "statuses": {
+      "pending": "Waiting for the report before it",
+      "generating": "Being generated",
+      "complete": "Ready",
+      "failed": "Failed"
+    }
   },
   "reportSchedules": {
     "title": "Scheduled reports",
