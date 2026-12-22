@@ -141,6 +141,8 @@ jobs:
           - 'cmd/seed/dir_options_*'
           - 'internal/license/**'
           - 'internal/paths/**'
+          - 'internal/api/handlers_update.go'
+          - 'internal/api/update_msi_windows_test.go'
           - 'scripts/windows-service-check.ps1'
           - 'go.mod'
           - 'go.sum'
@@ -346,7 +348,7 @@ jobs:
   windows-service:
     name: Windows Service
     runs-on: windows-latest
-    # A passing run takes 5-9 min.
+    # A passing run takes 7-12 min.
     timeout-minutes: 20
     needs: [changes, build-ui]
     if: >-
@@ -431,6 +433,68 @@ jobs:
           update-task-name: Seed Update
           shortcut-args: open
           icon: 'true'
+
+      # The in-place update against real packages: two versions of the MSI, the
+      # older installed, then updated and rolled back through roots pkg/update.
+      - name: Build two versions of seed.exe
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          UI_BUILD_HASH=$(./scripts/ui-build-hash.sh)
+          PKG=github.com/MustardSeedNetworks/seed/internal/version
+          for version in 0.0.1 0.0.2; do
+            go build -trimpath -buildvcs=false \
+              -ldflags="-s -w -X ${PKG}.Version=${version} -X ${PKG}.UIBuildHash=${UI_BUILD_HASH}" \
+              -o "dist/${version}/seed.exe" ./cmd/seed
+          done
+
+      - name: Build the older MSI
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        with:
+          product-name: Seed
+          version: 0.0.1
+          upgrade-code: 30FD0766-C044-453A-8E22-0E96F336FEDE
+          binary: dist/0.0.1/seed.exe
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          service-display-name: Seed Network Diagnostic Service
+          service-description: Network diagnostics and monitoring service by Mustard Seed Networks
+          port: '8443'
+          npcap: 'true'
+          update-task-name: Seed Update
+          update-task-args: update --scheduled
+          output: dist/seed-0.0.1.msi
+
+      - name: Build the newer MSI
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        with:
+          product-name: Seed
+          version: 0.0.2
+          upgrade-code: 30FD0766-C044-453A-8E22-0E96F336FEDE
+          binary: dist/0.0.2/seed.exe
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          service-display-name: Seed Network Diagnostic Service
+          service-description: Network diagnostics and monitoring service by Mustard Seed Networks
+          port: '8443'
+          npcap: 'true'
+          update-task-name: Seed Update
+          update-task-args: update --scheduled
+          output: dist/seed-0.0.2.msi
+
+      - name: Update and roll back an installed MSI
+        shell: bash
+        timeout-minutes: 6
+        env:
+          CGO_ENABLED: "0"
+          SEED_TEST_MSI_OLDER: ${{ github.workspace }}\dist\seed-0.0.1.msi
+          SEED_TEST_MSI_NEWER: ${{ github.workspace }}\dist\seed-0.0.2.msi
+        run: go test -count=1 -v -run '^TestUpdateReplacesTheInstalledPackage$' ./internal/api
 
       # The checks run as five steps, so a hang is named by its step in the
       # jobs API even when the runner uploads no log: two runs (seed#4313,
