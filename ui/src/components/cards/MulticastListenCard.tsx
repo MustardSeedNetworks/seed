@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import {
+  hasJoined,
   type ListenResult,
   type ListenState,
   useMulticastListen,
@@ -249,9 +250,9 @@ function ListenRunning({
   return (
     <div className="stack-xs" data-testid="multicast-listen-running">
       <p className="body-small text-text-secondary" aria-live="polite">
-        {state.phase === 'starting'
-          ? t('multicastListen.starting')
-          : t('multicastListen.running', { group, port, interface: interfaceName })}
+        {hasJoined(state) || state.phase === 'stopping'
+          ? t('multicastListen.running', { group, port, interface: interfaceName })
+          : t('multicastListen.starting')}
       </p>
       <div className="flex items-center gap-compact">
         <Button

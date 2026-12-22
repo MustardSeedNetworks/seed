@@ -15,8 +15,9 @@ import (
 const readBufferSize = 1 << 20
 
 // Listen joins the requested group on the named interface, counts what
-// arrives for it, and leaves the group when the window closes or ctx ends.
-func Listen(ctx context.Context, req ListenRequest) (*ListenResult, error) {
+// arrives for it, and leaves the group when the window closes or ctx ends. It
+// calls joined once it is a member, before it reads.
+func Listen(ctx context.Context, req ListenRequest, joined func()) (*ListenResult, error) {
 	s, err := parse(req, lookupInterface)
 	if err != nil {
 		return nil, err
@@ -26,6 +27,7 @@ func Listen(ctx context.Context, req ListenRequest) (*ListenResult, error) {
 		return nil, err
 	}
 	defer func() { _ = src.conn.Close() }()
+	joined()
 	return collect(ctx, src, s, time.Now)
 }
 

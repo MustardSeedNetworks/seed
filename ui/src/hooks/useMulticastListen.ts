@@ -7,6 +7,7 @@
  * listened.
  */
 
+import type { ListenProgress } from '../types/generated/multicast-listen-progress';
 import type { ListenRequest } from '../types/generated/multicast-listen-request';
 import type { ListenResult } from '../types/generated/multicast-listen-response';
 import { type BoundedJobState, type UseBoundedJobReturn, useBoundedJob } from './useBoundedJob';
@@ -21,6 +22,11 @@ function isListenResult(result: unknown): result is ListenResult {
     typeof (result as { group?: unknown }).group === 'string' &&
     Array.isArray((result as { sources?: unknown }).sources)
   );
+}
+
+/** Whether a running listen has joined its group: before that it hears nothing. */
+export function hasJoined(state: ListenState): boolean {
+  return state.phase === 'running' && (state.detail as ListenProgress | undefined)?.joined === true;
 }
 
 export function useMulticastListen(): UseBoundedJobReturn<ListenRequest, ListenResult> {

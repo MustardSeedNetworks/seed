@@ -336,6 +336,7 @@ func Targets() []Target {
 		// multicast package's own types for the same reason as the browse.
 		{&multicast.ListenRequest{}, "multicast-listen-request.schema.json"},
 		{&multicast.ListenResult{}, "multicast-listen-response.schema.json"},
+		{&multicast.ListenProgress{}, "multicast-listen-progress.schema.json"},
 		{&multicast.ObserveRequest{}, "multicast-observe-request.schema.json"},
 		{&multicast.ObserveResult{}, "multicast-observe-response.schema.json"},
 
