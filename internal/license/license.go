@@ -3,6 +3,7 @@
 package license
 
 import (
+	"os"
 	"time"
 
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
@@ -28,18 +29,34 @@ type (
 )
 
 // NewManager creates a license manager, verifying tokens against the embedded
-// production key. On a host with a service install it is rooted at the
-// service's config directory, so `seed serve` and `seed license`, run by any
-// account, read one state (seed#4147). Otherwise it is the caller's own
-// ~/.config/seed.
+// production key, rooted where [systemLicenseDir] says. Otherwise it is the
+// caller's own ~/.config/seed.
 func NewManager() (*Manager, error) {
-	return newManager(paths.ServiceConfigDir())
+	serviceDir, service := paths.ServiceConfigDir()
+	return newManager(systemLicenseDir(serviceDir, service, os.Geteuid()))
 }
 
-// newManager is NewManager with the service lookup's answer passed in.
-func newManager(serviceDir string, service bool) (*Manager, error) {
-	if service {
-		return NewManagerWithDir(serviceDir)
+// systemLicenseDir is the machine-wide directory the license state lives in,
+// and whether there is one. On a host with a service install it is the
+// service's config directory, so `seed serve` and `seed license`, run by any
+// account, read one state (seed#4147). For root on any other host it is the
+// system config directory, where root's own config and data already go: sudo
+// keeps the caller's HOME on macOS and with -E, and a state under another
+// account's home is one the license store refuses (D-SEED-178).
+func systemLicenseDir(serviceDir string, service bool, euid int) (string, bool) {
+	switch {
+	case service:
+		return serviceDir, true
+	case euid == 0:
+		return paths.Resolve(paths.ModeSystem).ConfigDir, true
+	}
+	return "", false
+}
+
+// newManager is NewManager with the directory decision passed in.
+func newManager(systemDir string, system bool) (*Manager, error) {
+	if system {
+		return NewManagerWithDir(systemDir)
 	}
 	return fnd.NewManager(fnd.NewProductionVerifier(Policy()), Policy())
 }

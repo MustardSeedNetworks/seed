@@ -3,10 +3,13 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 
+	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/license"
@@ -146,6 +149,11 @@ func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool)
 	if status := mgr.LoadStatus(); !status.Usable() {
 		_, _ = fmt.Fprintf(w, "Tier:        Free (license state is %s)\n", status)
 		_, _ = fmt.Fprintf(w, "Reason:      %v\n", mgr.LoadError())
+		if status == fnd.StatusUnreadable {
+			_, _ = fmt.Fprintf(w, "Next step:   %s\n", unreadableStep(mgr.LoadError()))
+			_, _ = fmt.Fprintln(w, "Neither a trial nor a new key replaces state that cannot be read.")
+			return
+		}
 		_, _ = fmt.Fprintln(w, "Re-enter the key with `seed license activate -k <KEY>`;")
 		_, _ = fmt.Fprintln(w, "a trial will not replace it.")
 		return
@@ -222,7 +230,7 @@ func runLicenseActivate(cmd *cobra.Command) {
 
 	res := mgr.Activate(key)
 	if !res.Success {
-		fmt.Fprintln(os.Stderr, activationFailure("Activation", res))
+		fmt.Fprintln(os.Stderr, activationFailure("Activation", mgr, res))
 		os.Exit(1)
 	}
 	_, _ = fmt.Fprintln(os.Stdout, res.Message)
@@ -249,18 +257,37 @@ func runLicenseTrial(_ *cliState) {
 	}
 	res := mgr.StartTrial()
 	if !res.Success {
-		fmt.Fprintln(os.Stderr, activationFailure("Trial", res))
+		fmt.Fprintln(os.Stderr, activationFailure("Trial", mgr, res))
 		os.Exit(1)
 	}
 	_, _ = fmt.Fprintln(os.Stdout, res.Message)
 }
 
 // activationFailure is what a refused key or trial prints: why (roots'
-// typed reason, as its message) and the next step when there is one.
-func activationFailure(action string, res *license.ActivationResult) string {
+// typed reason, as its message) and the next step when there is one. State
+// that cannot be read is named with its reason and seed's own next step:
+// roots' message for it suggests re-entering the key, which cannot help.
+func activationFailure(action string, mgr *license.Manager, res *license.ActivationResult) string {
+	if mgr.LoadStatus() == fnd.StatusUnreadable {
+		return fmt.Sprintf("%s failed: the license state cannot be read: %v\nNext step: %s",
+			action, mgr.LoadError(), unreadableStep(mgr.LoadError()))
+	}
 	out := action + " failed: " + res.Message
 	if res.Hint != "" {
 		out += "\nNext step: " + res.Hint
 	}
 	return out
+}
+
+// unreadableStep is the fix for license state that cannot be read. The reason
+// it is given names the path, and for a path roots securedir refuses, why:
+// its owner, a link, or access beyond the trusted accounts.
+func unreadableStep(reason error) string {
+	if errors.Is(reason, securedir.ErrUntrustedOwner) || errors.Is(reason, securedir.ErrReparsePoint) ||
+		errors.Is(reason, securedir.ErrUnsafeAccess) {
+		return "seed keeps its license only where this account or root controls it: a regular file, " +
+			"in directories they own, with no link on the way. Fix the path named above, " +
+			"or run seed as the account that owns it."
+	}
+	return "restore this account's read access to the path named above."
 }

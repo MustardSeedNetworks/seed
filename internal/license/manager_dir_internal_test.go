@@ -5,7 +5,10 @@ package license
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 // TestNewManagerPicksTheServiceDirOnlyOnAServiceHost pins seed#4147: on a host
@@ -54,6 +57,41 @@ func TestNewManagerPicksTheServiceDirOnlyOnAServiceHost(t *testing.T) {
 			}
 			if _, statErr := os.Stat(tc.wantAbsent(serviceDir)); !os.IsNotExist(statErr) {
 				t.Errorf("state also written to %s (stat err %v)", tc.wantAbsent(serviceDir), statErr)
+			}
+		})
+	}
+}
+
+// TestRootUsesTheSystemDirWhateverItsHome pins D-SEED-178: root with no service
+// install keeps its license in the system config directory, never under HOME,
+// which sudo leaves pointing at the caller's home on macOS and with -E. A
+// license store there is owned by another account, and the store refuses it.
+func TestRootUsesTheSystemDirWhateverItsHome(t *testing.T) {
+	callerHome := t.TempDir()
+	t.Setenv("HOME", callerHome)
+	t.Setenv("USERPROFILE", callerHome)
+	systemDir := paths.Resolve(paths.ModeSystem).ConfigDir
+
+	tests := []struct {
+		name       string
+		service    bool
+		euid       int
+		wantDir    string
+		wantSystem bool
+	}{
+		{"root, no service install", false, 0, systemDir, true},
+		{"root, service install", true, 0, "/srv/seed/config", true},
+		{"user, service install", true, 1000, "/srv/seed/config", true},
+		{"user, no service install", false, 1000, "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, system := systemLicenseDir("/srv/seed/config", tc.service, tc.euid)
+			if dir != tc.wantDir || system != tc.wantSystem {
+				t.Errorf("systemLicenseDir = %q, %v; want %q, %v", dir, system, tc.wantDir, tc.wantSystem)
+			}
+			if system && strings.HasPrefix(dir, callerHome) {
+				t.Errorf("license dir %q is under the caller's HOME %q", dir, callerHome)
 			}
 		})
 	}

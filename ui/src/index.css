@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@mustardseednetworks/ui-shared/theme.css";
+@import "@mustardseednetworks/ui-shared/scale.css";
 @import "./theme/product-seed.css";
 
 /* Tailwind v4 CSS-first configuration */
@@ -198,149 +199,11 @@ body {
    ============================================================================ */
 
 @layer components {
-  /* ========================================================================
-     TYPOGRAPHY SCALE
-     ========================================================================
-     Based on a 1.25 (Major Third) type scale with Inter font.
-     Each heading includes responsive sizing for mobile-first design.
+  /* Seed-only spacing helpers. The shared type and spacing scale is
+     ui-shared's scale.css, imported above. */
 
-     Usage:
-       <h1 className="heading-1">Page Title</h1>
-       <h2 className="heading-2">Section Title</h2>
-       <h2 className="section-title">CATEGORY LABEL</h2>
-       <h3 className="heading-3">Card/Modal Title</h3>
-       <p className="body">Regular paragraph</p>
-       <p className="body-small">Secondary text</p>
-       <span className="caption">Metadata</span>
-     ======================================================================== */
-
-  /* Page titles - largest, used sparingly (login, major pages).
-     One step down from the old text-2xl/3xl: the fleet shares one page-title
-     scale, set by stem UI-STEM-18 and niac-go UI-NIAC-19. */
-  .heading-1 {
-    @apply text-xl sm:text-2xl font-bold text-text-primary leading-tight tracking-tight;
-  }
-
-  /* Section/modal titles - prominent but secondary to h1 */
-  .heading-2 {
-    @apply text-xl sm:text-2xl font-semibold text-text-primary leading-snug;
-  }
-
-  /* Card titles, subsections - most common heading */
-  .heading-3 {
-    @apply text-lg sm:text-xl font-semibold text-text-primary leading-snug;
-  }
-
-  /* Card subtitles, form section headers */
-  .heading-4 {
-    @apply text-base sm:text-lg font-medium text-text-primary leading-snug;
-  }
-
-  /* Section labels - small uppercase labels for grouping (Connectivity, Network, etc.) */
-  .section-title {
-    @apply text-xs font-medium uppercase tracking-wider text-text-muted;
-  }
-
-  /* Body text variants */
-  .body-large {
-    @apply text-lg text-text-primary leading-relaxed;
-  }
-
-  .body {
-    @apply text-base text-text-primary leading-relaxed;
-  }
-
-  .body-small {
-    @apply text-sm text-text-secondary leading-relaxed;
-  }
-
-  /* Smallest text - metadata, timestamps, badges */
-  .caption {
-    @apply text-xs text-text-muted leading-normal;
-  }
-
-  /* Labels for form fields and data */
-  .label {
-    @apply text-sm font-medium text-text-primary;
-  }
-
-  /* Code/monospace text */
-  .code {
-    @apply font-mono text-sm bg-surface-hover px-1.5 py-0.5 rounded;
-  }
-
-  /* ========================================================================
-     SPACING SCALE
-     ========================================================================
-     Standardized spacing utilities to ensure consistency.
-     Based on 4px grid with semantic naming.
-
-     Usage:
-       <div className="stack-sm">...</div>     // 8px vertical gap
-       <div className="stack">...</div>        // 12px vertical gap (default)
-       <div className="stack-lg">...</div>     // 16px vertical gap
-       <div className="section-gap">...</div>  // 24px between sections
-     ======================================================================== */
-
-  /* Vertical stacking (space-y equivalents with semantic names) */
-  .stack-xs {
-    @apply space-y-1; /* 4px */
-  }
-  .stack-sm {
-    @apply space-y-2; /* 8px */
-  }
-  .stack {
-    @apply space-y-3; /* 12px - default */
-  }
-  .stack-lg {
-    @apply space-y-4; /* 16px */
-  }
-  .stack-xl {
-    @apply space-y-6; /* 24px */
-  }
-
-  /* Section separators */
-  .section-gap {
-    @apply space-y-6; /* 24px between major sections */
-  }
   .section-gap-lg {
     @apply space-y-8; /* 32px for page-level sections */
-  }
-
-  /* Component gaps (for flex/grid) */
-  .gap-tight {
-    @apply gap-1; /* 4px */
-  }
-  .gap-compact {
-    @apply gap-2; /* 8px */
-  }
-  .gap-default {
-    @apply gap-3; /* 12px */
-  }
-  .gap-comfortable {
-    @apply gap-4; /* 16px */
-  }
-  .gap-spacious {
-    @apply gap-6; /* 24px */
-  }
-
-  /* Card/container padding. Like every class in this layer these take no
-     variants (`sm:pad-lg` compiles to nothing, which the shared component-variants check rejects),
-     so the shell pads its pages at 16px on every width. */
-  .pad-xs {
-    @apply p-2; /* 8px */
-  }
-  .pad-sm {
-    @apply p-3; /* 12px */
-  }
-  .pad {
-    @apply p-4; /* 16px - default card padding */
-  }
-  .pad-lg {
-    @apply p-6; /* 24px - modal/drawer padding */
-  }
-  .pad-xl {
-    @apply p-8; /* 32px - large sections */
   }
 
   /* Chip/pill padding (for tags, badges, small buttons) */
@@ -373,65 +236,12 @@ body {
     @apply gap-3; /* 12px */
   }
 
-  /* Layout utilities */
-  .content-max {
-    @apply max-w-7xl mx-auto px-4;
-  }
-
-  .content-grid {
-    @apply grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4;
-  }
-
-  /* Interactive target floor.
-     check-token-discipline.sh's FAMILY_SMALL_TARGET advisory has told authors
-     to "add .target or min-h-11" since it was written, and .target did not
-     exist -- advice nobody could take. It does now.
-     44px is the advisory's number and the iOS guideline; WCAG 2.5.8 AA puts the
-     floor at 24, which is what the E2E check enforces. Using this class clears
-     both. */
-  .target {
-    @apply min-h-11 min-w-11;
-  }
-
   /* A text link that is its own line rather than part of a sentence: footer
      navigation, contact details, legal links. WCAG 2.5.8 exempts a target
      inside running text, but these are standalone and were 19-23px tall, so
      they were simply small (#244). 24px is the AA floor. */
   .link-target {
     @apply flex items-center min-h-6;
-  }
-
-  /* Common patterns */
-  .flex-center {
-    @apply flex items-center justify-center;
-  }
-
-  .flex-between {
-    @apply flex items-center justify-between;
-  }
-
-  /* Focus states */
-  .focus-ring {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base;
-  }
-
-  /* ========================================================================
-     Z-INDEX SCALE
-     ========================================================================
-     Named stacking levels — use instead of arbitrary z-[..] values.
-     Tailwind's z-50 remains the modal/drawer level; these sit above it.
-     ======================================================================== */
-  .z-overlay {
-    z-index: 60; /* command palette, transient overlays above modals */
-  }
-  .z-max {
-    z-index: 100; /* skip links, always-on-top affordances */
-  }
-
-  /* Subtle top-edge highlight for active nav items (replaces a raw
-   * rgba(255,255,255,0.1) inline shadow — white at 10% via the knob token). */
-  .shadow-edge-highlight {
-    box-shadow: inset 0 1px 0 color-mix(in oklab, var(--color-knob) 10%, transparent);
   }
 
   /* ========================================================================
@@ -441,38 +251,13 @@ body {
      Use these instead of arbitrary mb-*, mt-* values.
      ======================================================================== */
 
-  /* Bottom margins (for content following sections/headings) */
-  .mb-section {
-    @apply mb-6; /* 24px - between major sections */
-  }
   .mb-section-lg {
     @apply mb-8; /* 32px - large section gaps */
-  }
-  .mb-heading {
-    @apply mb-3; /* 12px - after headings */
-  }
-  .mb-content {
-    @apply mb-4; /* 16px - after content blocks */
-  }
-  .mb-tight {
-    @apply mb-1; /* 4px - very tight, for labels */
   }
 
   /* Top margins (for content spacing) */
   .mt-section {
     @apply mt-8; /* 32px - before major sections */
-  }
-  .mt-content {
-    @apply mt-4; /* 16px - content separation */
-  }
-  .mt-heading {
-    @apply mt-3; /* 12px - after inline elements, before headings */
-  }
-  .mt-inline {
-    @apply mt-2; /* 8px - inline content */
-  }
-  .mt-tight {
-    @apply mt-1; /* 4px - very tight, for form fields */
   }
 
   /* Top/bottom padding for dividers/sections */
@@ -481,9 +266,6 @@ body {
   }
   .pt-section {
     @apply pt-4; /* 16px - section divider with more space */
-  }
-  .pt-tight {
-    @apply pt-1; /* 4px - minimal top padding for subtle spacing */
   }
   .pb-inline {
     @apply pb-2; /* 8px - inline bottom padding */
@@ -497,18 +279,8 @@ body {
     @apply py-8; /* 32px - centered loading/empty state */
   }
 
-  /* Left margins (for indentation, icon alignment) */
-  .ml-tight {
-    @apply ml-1; /* 4px - minimal left margin */
-  }
-  .ml-inline {
-    @apply ml-2; /* 8px - inline content left margin */
-  }
   .ml-content {
     @apply ml-4; /* 16px - content indentation */
-  }
-  .ml-spacious {
-    @apply ml-6; /* 24px - large indentation (lists) */
   }
 
   /* Right padding (for inputs with icons) */
@@ -564,25 +336,6 @@ body {
   /* Left padding for indentation */
   .pl-indent {
     @apply pl-5; /* 20px - nested content indentation */
-  }
-
-  /* Compact vertical padding (for list items, table cells) */
-  .py-compact {
-    @apply py-1; /* 4px - compact list item padding */
-  }
-  .py-compact-md {
-    @apply py-1.5; /* 6px - slightly larger compact padding */
-  }
-  .py-row {
-    @apply py-2; /* 8px - table cell/row padding */
-  }
-  .py-row-lg {
-    @apply py-3; /* 12px - larger row padding */
-  }
-
-  /* Compact horizontal padding (for table cells, inline elements) */
-  .px-cell {
-    @apply px-2; /* 8px - table cell horizontal padding */
   }
 
   /* Icon button padding */
@@ -655,12 +408,6 @@ body {
   input[type="range"]:focus::-moz-range-thumb {
     @apply ring-2 ring-brand-primary ring-offset-2 ring-offset-surface-raised;
   }
-}
-
-/* Focus visible utility */
-.focus-visible-ring:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--color-brand-primary);
 }
 
 /* Respect reduced motion preferences */
