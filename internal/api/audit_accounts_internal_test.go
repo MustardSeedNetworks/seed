@@ -155,7 +155,12 @@ func TestTokenChangesAreAudited(t *testing.T) {
 
 func TestSecondFactorChangesAreAudited(t *testing.T) {
 	s, db := ssoGateServerWithDB(t)
-	w := serveStepUp(t, s, http.MethodPost, "/api/v1/auth/totp/setup", "", http.StatusOK)
+	// The code is accepted only in the session that began the enrolment.
+	browser := newBrowsers(s)
+	w := serveRouted(s, withStepUp(t, s, browser.request(t, http.MethodPost, "/api/v1/auth/totp/setup", "admin", "")))
+	if w.Code != http.StatusOK {
+		t.Fatalf("totp setup = %d: %s", w.Code, w.Body)
+	}
 	if rows := auditRows(t, db); len(rows) != 0 {
 		t.Errorf("an unfinished enrolment wrote %d audit rows, want none", len(rows))
 	}
@@ -167,7 +172,10 @@ func TestSecondFactorChangesAreAudited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	serveStepUp(t, s, http.MethodPost, "/api/v1/auth/totp/verify", `{"code":"`+code+`"}`, http.StatusOK)
+	w = serveRouted(s, browser.request(t, http.MethodPost, "/api/v1/auth/totp/verify", "admin", `{"code":"`+code+`"}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("totp verify = %d: %s", w.Code, w.Body)
+	}
 	row := lastAudit(t, db, auditMFAUpdated, "user", "admin")
 	wantContains(t, "before", row.before, `"totpEnabled":false`)
 	wantContains(t, "after", row.after, `"totpEnabled":true`)
