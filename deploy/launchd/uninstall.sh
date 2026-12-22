@@ -114,8 +114,9 @@ fi
 # the binary and the certificate are still here. Nothing to do if it was
 # never trusted.
 if [ -x /usr/local/seed/seed ] && [ -f /usr/local/seed/certs/server.crt ]; then
-    /usr/local/seed/seed install-ca --uninstall >/dev/null 2>&1 &&
-        log_info "Removed Seed's certificate from the System keychain" || true
+    log_info "Removing Seed's certificate from the System keychain; macOS may ask for an administrator's password in a window"
+    /usr/local/seed/seed install-ca --uninstall ||
+        log_warn "Seed's certificate is still trusted; remove it in Keychain Access (System keychain)."
 fi
 
 # Step 2: Remove launchd plist
