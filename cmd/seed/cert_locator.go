@@ -38,6 +38,9 @@ func certLocator(certFile string) httpserver.Locator {
 		// The installed service's directory: the systemd and launchd working
 		// directory on Unix, %ProgramData%\Seed (internal/paths) on Windows.
 		Candidates: httpserver.ServiceCertDirs(serviceDirNames()),
+		// The Linux package's account owns that directory (User= in
+		// deploy/deb/seed.service).
+		ServiceAccount: "seed",
 	}
 }
 

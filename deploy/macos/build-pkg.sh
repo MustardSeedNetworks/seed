@@ -97,6 +97,9 @@ log_step "2/6 Copying binary..."
 cp "$BINARY_PATH" "$BUILD_DIR/payload$INSTALL_LOCATION/$PKG_NAME"
 chmod 755 "$BUILD_DIR/payload$INSTALL_LOCATION/$PKG_NAME"
 
+# A running product cannot remove itself, so the way out ships with it.
+install -m 0755 "$REPO_ROOT/deploy/launchd/uninstall.sh" "$BUILD_DIR/payload$INSTALL_LOCATION/uninstall.sh"
+
 # Sign the daemon. Notarization rejects a package containing an unsigned
 # executable, and the three things it checks are all set here: a Developer ID
 # signature, the hardened runtime, and a secure timestamp. Skipped only when no
