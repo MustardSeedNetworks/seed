@@ -413,6 +413,27 @@ test.describe('Complete Authentication Lifecycle', () => {
       expect(cookies.map((cookie) => cookie.name)).toContain('seed_access');
     });
 
+    // A browser restoring its tabs: both find the access cookie gone, and the
+    // refresh token works for only one of them.
+    test('two tabs reloaded together after the access cookie expired stay signed in', async ({
+      page,
+      context,
+    }) => {
+      await page.goto('/');
+      await loginAndAwaitDashboard(page);
+      const second = await context.newPage();
+      await second.goto('/');
+      await expect(second.getByTestId('page-header-title')).toBeVisible();
+
+      await context.clearCookies({ name: 'seed_access' });
+      await Promise.all([page.reload(), second.reload()]);
+
+      for (const tab of [page, second]) {
+        await expect(tab.getByTestId('page-header-title')).toBeVisible();
+        await expect(tab.getByTestId('login-title')).toHaveCount(0);
+      }
+    });
+
     test('a reload with neither cookie asks for a sign-in, without calling it an expiry', async ({
       page,
       context,
