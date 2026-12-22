@@ -363,6 +363,7 @@
     "confirm": "Confirmar",
     "cancel": "Cancelar",
     "restoreTooltip": "Restaurar configuración desde esta copia",
+    "restoreNeedsAdmin": "Solo un administrador puede restaurar una copia: también reemplaza la configuración de inicio de sesión.",
     "deleteTooltip": "Eliminar permanentemente esta copia",
     "description": "Las copias se crean automáticamente antes de cambios. Máximo 10 guardadas."
   },

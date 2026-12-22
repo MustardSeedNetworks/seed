@@ -363,6 +363,7 @@
     "confirm": "Confirm",
     "cancel": "Cancel",
     "restoreTooltip": "Restore configuration from this backup",
+    "restoreNeedsAdmin": "Only an administrator can restore a backup: it replaces the sign-in settings too.",
     "deleteTooltip": "Permanently delete this backup",
     "description": "Backups are created automatically before config changes. Max 10 kept."
   },

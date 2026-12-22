@@ -14233,7 +14233,7 @@ paths:
                     description: Internal error.
     /api/v1/config/restore:
         post:
-            description: Requires an operator-scoped token.
+            description: Requires an admin-scoped token.
             operationId: postApiV1ConfigRestore
             requestBody:
                 content:
@@ -14259,7 +14259,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Operator scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller is not an administrator, the CSRF token is missing or invalid, or the restore was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot restore.
                 "405":
                     content:
                         application/json:

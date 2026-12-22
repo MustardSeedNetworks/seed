@@ -495,10 +495,12 @@ func (s *Server) setupCoreRoutes() {
 			CSRF:         true,
 		},
 		{
+			// A backup holds the sign-on providers and their role maps, so a
+			// restore takes what saving those takes.
 			Path:         APIVersionPrefix + "/config/restore",
-			Handler:      s.handleConfigRestore,
+			Handler:      s.requireStepUp(s.handleConfigRestore),
 			Methods:      post,
-			Scope:        op,
+			Scope:        roles.Admin,
 			MaxBodyBytes: cfgBody,
 			Auth:         true,
 			CSRF:         true,
