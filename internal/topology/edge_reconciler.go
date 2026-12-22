@@ -189,12 +189,14 @@ func (r *EdgeReconciler) reconcileOnceInner(ctx context.Context) error {
 	}
 
 	var maxObservedAt time.Time
+	failed := false
 	totalLinks := 0
 	for _, kind := range neighborKinds() {
 		count, kindMax, kindErr := r.reconcileKind(ctx, kind, since)
 		if kindErr != nil {
 			r.logger.WarnContext(ctx, "edge reconcile kind failed",
 				"kind", kind, "error", kindErr)
+			failed = true
 			continue
 		}
 		totalLinks += count
@@ -210,6 +212,10 @@ func (r *EdgeReconciler) reconcileOnceInner(ctx context.Context) error {
 	r.logger.DebugContext(ctx, "edge reconcile pass",
 		"links", totalLinks, "fdb_links", fdbLinks, "max_observed_at", maxObservedAt)
 
+	// A kind that failed to list may hold rows the empty ones do not.
+	if maxObservedAt.IsZero() && !failed {
+		maxObservedAt = observation.AfterEmptyScan(since, r.now())
+	}
 	if !maxObservedAt.IsZero() {
 		if saveErr := r.saveHighWater(ctx, maxObservedAt); saveErr != nil {
 			return fmt.Errorf("save high-water: %w", saveErr)
