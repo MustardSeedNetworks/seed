@@ -35,13 +35,6 @@ test.use({
 });
 
 test.describe('Complete Authentication Lifecycle', () => {
-  // This is the heaviest auth file and Playwright assigns it to a
-  // single shard; under workers=4 the post-login dashboard mount can
-  // run long (see loginAndAwaitDashboard's 20s settle). Give the file
-  // 45s per test so the multi-login tests (re-login after expiry) keep
-  // headroom above the default 30s budget.
-  test.describe.configure({ timeout: 45_000 });
-
   // No outer-level beforeEach: each test already starts in a fresh
   // browser context with cookies/origins cleared by the file-wide
   // `test.use` above, so the legacy `localStorage.clear()` +
