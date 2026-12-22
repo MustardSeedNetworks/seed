@@ -30,6 +30,7 @@ export type EngineScanState = 'idle' | 'running' | 'complete' | 'failed' | 'canc
 /** EngineScanStatus is the scan lifecycle the discovery card renders. */
 export interface EngineScanStatus {
   state: EngineScanState;
+  /** Empty until the submitted scan is accepted; it cannot be cancelled before. */
   jobId: string;
   /** Cumulative progress, 0..100. */
   percentComplete: number;
@@ -122,6 +123,9 @@ export function useEngineScan(): UseEngineScanReturn {
 
   const startScan = async (overrides?: Partial<EngineScanRequest>): Promise<void> => {
     const params: EngineScanRequest = { ...DEFAULT_SCAN_PARAMS, ...overrides };
+    // Until this scan has a job of its own there is none to cancel: the last
+    // scan's id must not stand in for it.
+    jobIdRef.current = '';
     setStatus({ state: 'running', jobId: '', percentComplete: 0, error: null });
     try {
       const job = await submitJob({ kind: 'engine-scan', params });

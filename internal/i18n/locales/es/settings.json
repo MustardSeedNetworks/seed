@@ -534,7 +534,6 @@
     "colStatus": "Estado",
     "title": "Tokens de API",
     "namePlaceholder": "p. ej. monitoreo-prod",
-    "copy": "Copiar",
     "saved": "Ya lo guardé",
     "revoke": "Revocar",
     "statusActive": "activo",

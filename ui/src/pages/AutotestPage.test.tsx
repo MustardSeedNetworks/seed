@@ -91,7 +91,7 @@ beforeEach(() => {
   canWrite = true;
   features = [];
   hook = {
-    run: { state: 'idle', progress: 0, error: null },
+    run: { state: 'idle', jobId: '', progress: 0, error: null },
     report: null,
     records: [failing, earlier],
     recordsError: null,

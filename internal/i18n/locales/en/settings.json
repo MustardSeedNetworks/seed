@@ -534,7 +534,6 @@
     "colStatus": "Status",
     "title": "API Tokens",
     "namePlaceholder": "e.g. monitoring-prod",
-    "copy": "Copy",
     "saved": "I've saved it",
     "revoke": "Revoke",
     "statusActive": "active",

@@ -11,8 +11,12 @@ import { api } from '../api';
 import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
 import type { ReportInfo, ReportsResponse } from '../types/generated/reports-response';
+import { isReportFinished } from '../utils/reportStatus';
 
 const reportsEndpoint = '/api/v1/reports';
+
+/** How often the list is read again while a report is being written. */
+const unfinishedPollMs = 2000;
 
 /** Report formats the generator implements. xlsx and md are defined but not. */
 export type ReportFormat = 'pdf' | 'html' | 'csv' | 'json';
@@ -93,6 +97,33 @@ export function useReports(): UseReportsResult {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Generating answers before the file exists, and nothing announces that it
+  // is ready. Read quietly: no loading state, and a failed read keeps the list
+  // and tries again.
+  const unfinished = reports.some((report) => !isReportFinished(report));
+  useEffect(() => {
+    if (!unfinished) {
+      return;
+    }
+    const timer = setInterval(() => {
+      api
+        .get<unknown>(reportsEndpoint)
+        .then((body) => {
+          if (isReportsResponse(body)) {
+            setReports(body.reports);
+          }
+        })
+        .catch((thrown: unknown) => {
+          logger.warn(
+            LogComponents.EXPORT,
+            'Failed to re-read unfinished reports',
+            toApiError(thrown).message,
+          );
+        });
+    }, unfinishedPollMs);
+    return () => clearInterval(timer);
+  }, [unfinished]);
 
   return {
     reports,
