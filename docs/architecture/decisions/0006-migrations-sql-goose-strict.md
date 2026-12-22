@@ -7,7 +7,7 @@
 > the `.sql` migrations live under **`internal/database/migrations/`** (a peer
 > package), not `internal/adapters/store/migrations/`. Everything else (goose,
 > STRICT tables, `//go:embed`) stands.
-
+>
 > **Amendment (2026-12-21, #4349):** the connection setup no longer has the
 > corruption auto-rebuild listed below. It was ported from a time with no
 > production data. Seed now refuses to start on a database it cannot open and
