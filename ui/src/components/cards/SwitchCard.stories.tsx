@@ -45,20 +45,20 @@ type Story = StoryObj<typeof meta>;
  * Only literal values are asserted: row labels come from i18n, but the badge
  * text and the data itself do not, so these hold in any locale.
  */
-function expectSwitchFields(
+async function expectSwitchFields(
   canvasElement: HTMLElement,
   expected: { name: string; port: string; badge: string; managementIp?: string },
-): void {
+): Promise<void> {
   const canvas = within(canvasElement);
 
-  expect(canvas.getByText(expected.name)).toBeInTheDocument();
-  expect(canvas.getByText(expected.port)).toBeInTheDocument();
-  expect(canvas.getByText(expected.badge)).toBeInTheDocument();
+  await expect(canvas.getByText(expected.name)).toBeInTheDocument();
+  await expect(canvas.getByText(expected.port)).toBeInTheDocument();
+  await expect(canvas.getByText(expected.badge)).toBeInTheDocument();
 
   if (expected.managementIp === undefined) {
     return;
   }
-  expect(canvas.getByText(expected.managementIp)).toBeInTheDocument();
+  await expect(canvas.getByText(expected.managementIp)).toBeInTheDocument();
 }
 
 /**
@@ -86,8 +86,8 @@ export const CiscoSwitch: Story = {
     },
     loading: false,
   },
-  play: ({ canvasElement }) => {
-    expectSwitchFields(canvasElement, {
+  play: async ({ canvasElement }) => {
+    await expectSwitchFields(canvasElement, {
       name: 'CORE-SW-01',
       port: 'GigabitEthernet1/0/24',
       badge: 'CDP',
@@ -121,8 +121,8 @@ export const GenericLldp: Story = {
     },
     loading: false,
   },
-  play: ({ canvasElement }) => {
-    expectSwitchFields(canvasElement, {
+  play: async ({ canvasElement }) => {
+    await expectSwitchFields(canvasElement, {
       name: 'access-switch-02',
       port: 'eth1/12',
       badge: 'LLDP',
@@ -283,15 +283,15 @@ export const NoManagementIp: Story = {
     vlanData: null,
     loading: false,
   },
-  play: ({ canvasElement }) => {
-    expectSwitchFields(canvasElement, {
+  play: async ({ canvasElement }) => {
+    await expectSwitchFields(canvasElement, {
       name: 'unmanaged-switch-01',
       port: 'Port 5',
       badge: 'LLDP',
     });
     // The row is hidden rather than rendered empty when the switch has no
     // management address.
-    expect(within(canvasElement).queryByText('10.0.1.1')).not.toBeInTheDocument();
+    await expect(within(canvasElement).queryByText('10.0.1.1')).not.toBeInTheDocument();
   },
 };
 
@@ -383,8 +383,8 @@ export const FoundryFdp: Story = {
     },
     loading: false,
   },
-  play: ({ canvasElement }) => {
-    expectSwitchFields(canvasElement, {
+  play: async ({ canvasElement }) => {
+    await expectSwitchFields(canvasElement, {
       name: 'BROCADE-ICX-01',
       port: '1/1/24',
       badge: 'FDP',
