@@ -156,8 +156,9 @@ the menu entry.
    or from an elevated prompt, prints it again for a fresh code.
 2. Otherwise open `https://<device-ip>:8443` (accept the self-signed cert)
    and, on the seed host, copy the setup code:
-   `sudo cat /var/lib/seed/setup/setup-code` for the system service (the
-   wizard shows the exact path). Only someone who can read that file can
+   `sudo cat /var/lib/seed/setup/setup-code` for the Linux service,
+   `sudo cat /usr/local/seed/setup/setup-code` on macOS (the wizard shows the
+   exact path). Only someone who can read that file can
    finish setup. A code expires after 15 minutes (the wizard shows when);
    reloading the wizard writes a new one.
 3. Walk the first-run setup wizard: paste the code, choose the admin

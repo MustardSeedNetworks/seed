@@ -174,8 +174,6 @@ An `update.json` from before update modes cannot be read; Seed refuses to use
 it and says how to replace it: run `sudo seed update --mode check` (add
 `--source <dir or URL>` if this install updates from a mirror).
 
-On macOS, add `--workdir /usr/local/seed` (#4175).
-
 The installer asks once whether to install updates automatically, defaulting
 to no (Check stays the mode):
 
