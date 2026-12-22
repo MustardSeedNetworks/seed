@@ -9,11 +9,11 @@
  * the top of the page.
  */
 
+import { axeViolations } from '@mustardseednetworks/ui-shared/e2e/a11y';
 import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { test } from './fixtures';
-import { axeViolations } from './helpers/axe';
 import { mockBluetoothScanJob } from './helpers/bluetooth';
 import { expectFocused } from './helpers/focus';
 
@@ -158,7 +158,7 @@ test('the profile editor passes axe and returns focus to the profile manager', a
   const editor = byTestId('profile-editor')(page);
   await expect(editor).toBeVisible();
 
-  expect(await axeViolations(page, '[data-testid="profile-editor"]')).toEqual([]);
+  expect(await axeViolations(page, { within: '[data-testid="profile-editor"]' })).toEqual([]);
   for (let presses = 0; presses < 20; presses++) {
     await page.keyboard.press('Tab');
     expect(
@@ -226,7 +226,7 @@ test('the vulnerability details pass axe and return focus to the CVE badge', asy
   const details = page.getByRole('dialog', { name: 'Vulnerability Report' });
   await expect(details.getByText('CVE-2026-0002')).toBeVisible();
 
-  expect(await axeViolations(page, '[data-testid="modal"]')).toEqual([]);
+  expect(await axeViolations(page, { within: '[data-testid="modal"]' })).toEqual([]);
   for (let presses = 0; presses < 20; presses++) {
     await page.keyboard.press('Tab');
     expect(
