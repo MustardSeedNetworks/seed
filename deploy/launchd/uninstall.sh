@@ -114,7 +114,7 @@ fi
 # the binary and the certificate are still here. Nothing to do if it was
 # never trusted.
 if [ -x /usr/local/seed/seed ] && [ -f /usr/local/seed/certs/server.crt ]; then
-    log_info "Removing Seed's certificate from the System keychain; macOS may ask for an administrator's password in a window"
+    log_info "Removing Seed's certificate from the System keychain; if it is the last one this Mac trusts, macOS asks for an administrator's password in a window"
     /usr/local/seed/seed install-ca --uninstall ||
         log_warn "Seed's certificate is still trusted; remove it in Keychain Access (System keychain)."
 fi
