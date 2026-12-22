@@ -128,7 +128,7 @@ describe('discovery cards — Spanish, with no English left behind', () => {
       ['enrichment', 'Enriquecimiento', 'Enrichment'],
       ['assessment', 'Evaluación', 'Assessment'],
     ] as const) {
-      const { unmount } = render(<ScanProgress percent={40} phase={phase} />);
+      const { unmount } = render(<ScanProgress cancelable percent={40} phase={phase} />);
       expect(screen.getByText(`Escaneando — ${spanish}`)).toBeInTheDocument();
       expect(screen.queryByText(new RegExp(english))).toBeNull();
       unmount();
