@@ -479,7 +479,7 @@ jobs:
   windows-installer-uninstall:
     name: Windows installer uninstall (not required)
     runs-on: windows-latest
-    # A passing run takes 2-3 min. Only a job limit ends a hang: the runner
+    # A passing run takes about 4 min. Only a job limit ends a hang: the runner
     # enforces step limits, and it is gone. GitHub adds about 5 min.
     timeout-minutes: 8
     needs: windows-service
