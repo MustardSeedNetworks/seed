@@ -37,6 +37,7 @@ import { DnsSettings } from './DnsSettings';
 import { GuestNetworkAuditSettings } from './GuestNetworkAuditSettings';
 import { HealthChecksSettings } from './HealthChecksSettings';
 import { InterfacesSettings } from './InterfacesSettings';
+import { LicenseSettings } from './LicenseSettings';
 import { LinkSettings } from './LinkSettings';
 import { PerformanceSettings } from './PerformanceSettings';
 import { SsoSettings } from './SsoSettings';
@@ -278,7 +279,12 @@ export const MIXED_SECTIONS: MixedSectionFixture[] = [
  * asserted at all, so the stub answers each status route with a running one.
  */
 export const RAW_GET_BODIES: Record<string, unknown> = {
-  '/api/v1/security/discovery/service/status': { running: true, scanning: false, deviceCount: 1 },
+  '/api/v1/security/discovery/service/status': {
+    running: true,
+    scanning: false,
+    deviceCount: 1,
+    sweepCoverage: [],
+  },
   '/api/v1/config/backups': {
     backups: [{ name: 'b1', createdAt: '2026-09-07T00:00:00Z', size: 1 }],
   },
@@ -326,6 +332,7 @@ export const COPY_ONLY_SECTIONS: SectionFixture[] = [
     header: /alert escalation/i,
     render: () => <AlertEscalationSettings />,
   },
+  { name: 'LicenseSettings', header: /^license$/i, render: () => <LicenseSettings /> },
   { name: 'ApiTokensSettings', header: /api tokens/i, render: () => <ApiTokensSettings /> },
   {
     name: 'GuestNetworkAuditSettings',

@@ -60,6 +60,15 @@
         },
         "iperf": {
           "$ref": "#/$defs/IperfCard"
+        },
+        "publicIp": {
+          "$ref": "#/$defs/PublicIPCard"
+        },
+        "healthChecks": {
+          "$ref": "#/$defs/HealthChecksCard"
+        },
+        "devices": {
+          "$ref": "#/$defs/DevicesCard"
         }
       },
       "additionalProperties": false,
@@ -133,6 +142,65 @@
         "ipMode"
       ]
     },
+    "DeviceRecord": {
+      "properties": {
+        "ip": {
+          "type": "string"
+        },
+        "ipv6Addresses": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mac": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "vendor": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "discoveryMethod": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "ip",
+        "ipv6Addresses",
+        "mac",
+        "discoveryMethod",
+        "lastSeen"
+      ]
+    },
+    "DevicesCard": {
+      "properties": {
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/DeviceRecord"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "devices"
+      ]
+    },
     "ExportResponse": {
       "properties": {
         "version": {
@@ -191,6 +259,64 @@
         "lossPercent",
         "avgTime",
         "status"
+      ]
+    },
+    "HealthCheckRecord": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/HealthCheckResult"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "kind"
+      ]
+    },
+    "HealthCheckResult": {
+      "properties": {
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "success": {
+          "type": "boolean"
+        },
+        "latency": {
+          "type": "number"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "timestamp",
+        "success",
+        "latency"
+      ]
+    },
+    "HealthChecksCard": {
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/HealthCheckRecord"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "checks"
       ]
     },
     "IPConfigCard": {
@@ -345,6 +471,34 @@
         "portId",
         "portDescription",
         "managementAddress"
+      ]
+    },
+    "PublicIPCard": {
+      "properties": {
+        "ipv4": {
+          "type": "string"
+        },
+        "ipv6": {
+          "type": "string"
+        },
+        "isp": {
+          "type": "string"
+        },
+        "asn": {
+          "type": "string"
+        },
+        "lastChecked": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "lastChecked"
       ]
     },
     "SpeedtestCard": {

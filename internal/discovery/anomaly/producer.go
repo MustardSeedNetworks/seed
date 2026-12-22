@@ -35,10 +35,8 @@ var errNilCoordinator = errors.New("discoveryanomaly: nil coordinator")
 //
 // The problem detector starts empty after a restart, while the Coordinator
 // restores the anomalies still open. A problem that persists coalesces onto
-// its restored anomaly and raises no second alert. A duplicate IP address that
-// ended while Seed was down is resolved by ResolveEndedDuplicates; a bad mask
-// or an answering community is never reported resolved, so its anomaly stays
-// open.
+// its restored anomaly and raises no second alert. One that ended while Seed was
+// down is resolved by ResolveEndedDuplicates or ResolveEndedSNMP.
 type Producer struct {
 	coord  *anomaly.Coordinator
 	logger *slog.Logger
@@ -109,10 +107,29 @@ func (p *Producer) ResolveEndedDuplicates(ctx context.Context, probe func() (map
 		if _, still := duplicated[a.Subject.ID]; still {
 			continue
 		}
-		if _, err := p.coord.ResolveInstance(ctx, DefDuplicateIP, a.Subject, time.Now().UTC()); err != nil {
-			p.logger.WarnContext(ctx, "wired anomaly resolve failed",
-				"def", DefDuplicateIP, "subject", a.Subject.ID, "error", err)
+		p.resolve(ctx, DefDuplicateIP, a.Subject)
+	}
+}
+
+// ResolveEndedSNMP resolves every open bad-mask and answering-community anomaly
+// that devices show has ended. A device not yet profiled since the restart shows
+// nothing, so its anomalies stay open.
+func (p *Producer) ResolveEndedSNMP(ctx context.Context, devices []*discovery.DiscoveredDevice, gateway string) {
+	for def, ended := range map[string]func(ip string) bool{
+		DefBadMask:          func(ip string) bool { return discovery.BadMaskEnded(devices, gateway, ip) },
+		DefSNMPv3AnswersV2c: func(ip string) bool { return discovery.CommunityExposureEnded(devices, ip) },
+	} {
+		for _, a := range p.coord.OpenOf(def) {
+			if ended(a.Subject.ID) {
+				p.resolve(ctx, def, a.Subject)
+			}
 		}
+	}
+}
+
+func (p *Producer) resolve(ctx context.Context, def string, subject anomaly.SubjectRef) {
+	if _, err := p.coord.ResolveInstance(ctx, def, subject, time.Now().UTC()); err != nil {
+		p.logger.WarnContext(ctx, "wired anomaly resolve failed", "def", def, "subject", subject.ID, "error", err)
 	}
 }
 

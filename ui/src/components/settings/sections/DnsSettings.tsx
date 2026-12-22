@@ -154,7 +154,7 @@ export function DnsSettings({
             </Button>
           </div>
           <p className={cn('caption', 'text-text-muted', spacing.margin.bottom.inline)}>
-            {t('dns.serversDescription')}
+            {t('dns.serversDescription')} {t('dns.serverLimit')}
           </p>
           {testsSettings.dnsServers.map((server) => (
             <div

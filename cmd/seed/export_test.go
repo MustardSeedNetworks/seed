@@ -71,11 +71,6 @@ func ExportDetermineUninstallMode(flags uninstallFlags) paths.Mode {
 	return determineUninstallMode(flags)
 }
 
-// ExportEnsureConfigDir exposes ensureConfigDir for testing.
-func ExportEnsureConfigDir(configPath string) error {
-	return ensureConfigDir(configPath)
-}
-
 // ExportOutputCredentials exposes outputCredentials for testing.
 func ExportOutputCredentials(creds setupCredentials, asJSON bool) error {
 	return outputCredentials(creds, asJSON)

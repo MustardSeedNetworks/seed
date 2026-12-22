@@ -56,6 +56,14 @@ func TestRegisterAnomalyAlerts_TierGate(t *testing.T) {
 			DefKey: dhcpanomaly.DefRogueServer, Source: anomaly.SourceWired,
 			Subject: anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: "eth0"},
 		},
+		"unauthorized device": {
+			DefKey: discoveryanomaly.DefUnauthorizedDevice, Source: anomaly.SourceWired,
+			Subject: anomaly.SubjectRef{Kind: anomaly.SubjectDevice, ID: "02:00:00:00:00:0A"},
+		},
+		"flagged device": {
+			DefKey: discoveryanomaly.DefFlaggedDevice, Source: anomaly.SourceWired,
+			Subject: anomaly.SubjectRef{Kind: anomaly.SubjectDevice, ID: "02:00:00:00:00:0B"},
+		},
 	}
 	tests := []struct {
 		tier license.Tier
@@ -63,7 +71,10 @@ func TestRegisterAnomalyAlerts_TierGate(t *testing.T) {
 	}{
 		{license.TierFree, map[string]int{"snmp": 0, "duplicate IP": 1, "rogue DHCP": 1}},
 		{license.TierStarter, map[string]int{"snmp": 0, "duplicate IP": 1, "rogue DHCP": 1}},
-		{license.TierPro, map[string]int{"snmp": 1, "duplicate IP": 1, "rogue DHCP": 1}},
+		{license.TierPro, map[string]int{
+			"snmp": 1, "duplicate IP": 1, "rogue DHCP": 1,
+			"unauthorized device": 1, "flagged device": 1,
+		}},
 	}
 	for _, tt := range tests {
 		for kind, d := range detections {

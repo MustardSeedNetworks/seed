@@ -100,12 +100,11 @@ type CreateUserRequest struct {
 // All fields are optional; only the ones present are applied. Empty
 // strings on Password/Role are treated as "leave unchanged".
 type UpdateUserRequest struct {
+	// Password is an administrator's reset of another user's password; your
+	// own changes at POST /api/v1/auth/password.
 	Password string `json:"password,omitempty"`
-	// CurrentPassword is required when Password changes the caller's own
-	// password: a session alone must not be enough to take the account.
-	CurrentPassword string `json:"currentPassword,omitempty"`
-	Role            string `json:"role,omitempty"`
-	IsActive        *bool  `json:"isActive,omitempty"` // admin only: false deactivates, true reactivates
+	Role     string `json:"role,omitempty"`
+	IsActive *bool  `json:"isActive,omitempty"` // admin only: false deactivates, true reactivates
 }
 
 // handleUsers routes /api/v1/users (GET = list, POST = create).
@@ -300,7 +299,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 		return
 	}
 
-	if !s.authorizeAccountChange(w, r, target, &req) {
+	if !s.authorizeAccountChange(w, r, &req) {
 		return
 	}
 	if req.Password != "" && !s.applyPasswordUpdate(w, r, target, req.Password) {
@@ -327,14 +326,18 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, toUserResponse(updated))
 }
 
-// checkUserUpdateAuthorization enforces "self may only change own password,
-// admin may do anything." Returns false (and writes the error response)
-// when the caller may not proceed.
+// checkUserUpdateAuthorization enforces "admin may change other accounts; no
+// one sets their own password here." Returns false (and writes the error
+// response) when the caller may not proceed.
 func (s *Server) checkUserUpdateAuthorization(
 	w http.ResponseWriter, r *http.Request, caller, target string, req *UpdateUserRequest,
 ) bool {
 	if caller != target && !s.callerIsAdmin(r) {
 		writeErr(w, r, errAdminRequired("Only an administrator can manage other users' accounts."))
+		return false
+	}
+	if caller == target && req.Password != "" {
+		writeErr(w, r, errSelfPasswordReset())
 		return false
 	}
 	if caller == target && !s.callerIsAdmin(r) && (req.Role != "" || req.IsActive != nil) {
@@ -345,22 +348,12 @@ func (s *Server) checkUserUpdateAuthorization(
 	return true
 }
 
-// passwordSource labels a password update for the audit log: a user changing
-// their own password versus an administrator resetting someone else's.
-func passwordSource(r *http.Request, target string) string {
-	if usernameFromContext(r) == target {
-		return "user_change"
-	}
-	return "admin_reset"
-}
-
-// applyPasswordUpdate validates strength, hashes, and persists via the
-// use-case; authorizeAccountChange has already checked the caller's proof.
-// Returns false (and writes the error response) on any failure.
-func (s *Server) applyPasswordUpdate(
-	w http.ResponseWriter, r *http.Request, target, password string,
-) bool {
-	if !s.enforcePassword(w, r, passwordSource(r, target), target, password) {
+// applyPasswordUpdate is an administrator's reset of another user's
+// password: it validates strength, hashes, and persists via the use-case,
+// which ends the user's sessions; authorizeAccountChange has already checked
+// the step-up. Returns false (and writes the error response) on any failure.
+func (s *Server) applyPasswordUpdate(w http.ResponseWriter, r *http.Request, target, password string) bool {
+	if !s.enforcePassword(w, r, "admin_reset", target, password) {
 		return false
 	}
 	hash, err := s.hashPassword(r.Context(), s.proxies.ClientIP(r), password)
@@ -382,7 +375,6 @@ func (s *Server) applyPasswordUpdate(
 	}
 	// A recovery grant earned before this change must not overwrite it.
 	s.passkeyGrants.Clear()
-	s.keepCallerSignedIn(w, r, target)
 	return true
 }
 

@@ -189,7 +189,7 @@ operations:
   POST /api/v1/auth/totp/setup:
     responses:
       "200":
-        description: A new, not yet enabled TOTP secret, its provisioning URI and QR code.
+        description: A new TOTP secret, its provisioning URI and QR code, staged for this browser session only; nothing is stored until /auth/totp/verify from the same session confirms a code within ten minutes. Needs a step-up token in X-Seed-Step-Up. An account that already has TOTP gets 409 and must remove it first.
         content:
           application/json:
             schema:
@@ -203,7 +203,7 @@ operations:
             $ref: '#/components/schemas/TOTPVerifyRequest'
     responses:
       "200":
-        description: The code matched; TOTP is now required at sign-in.
+        description: The code matched the secret this session staged; it is stored and TOTP is now required at sign-in. Another session, or a staged secret past ten minutes, gets 422.
         content:
           application/json:
             schema:
@@ -217,27 +217,71 @@ operations:
             $ref: '#/components/schemas/TOTPDisableRequest'
     responses:
       "200":
-        description: Password and code matched; TOTP is no longer required.
+        description: The code matched; TOTP is no longer required. Needs a step-up token in X-Seed-Step-Up.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/MFAToggleResponse'
+  POST /api/v1/auth/password:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PasswordChangeRequest'
+    responses:
+      "200":
+        description: The password changed and every session of the account ended. signedIn says whether the caller got a new session in its cookies. A wrong current password is permission_denied on field password and counts toward the account's lock; a new password the policy refuses is a 400 on field newPassword; an account single sign-on created is a 409.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeResponse'
   POST /api/v1/auth/webauthn/register/begin:
     responses:
       "200":
-        description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser.
+        description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Needs a step-up token in X-Seed-Step-Up. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/WebAuthnCreationOptionsResponse'
   POST /api/v1/auth/webauthn/register/finish:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WebAuthnRegisterFinishRequest'
     responses:
       "200":
-        description: The attestation verified and the passkey is enrolled.
+        description: The attestation verified and the passkey is enrolled under the name given. A refused name is a 400 on field name and leaves the ceremony usable.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/MFAToggleResponse'
+  GET /api/v1/auth/webauthn/credentials:
+    responses:
+      "200":
+        description: The signed-in user's passkeys, oldest first. Each id is the credential ID, base64url without padding.
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/PasskeyEntry'
+  POST /api/v1/auth/webauthn/credentials/{id}/rename:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PasskeyRenameRequest'
+    responses:
+      "204":
+        description: The passkey was renamed. Another account's passkey is a 404.
+  DELETE /api/v1/auth/webauthn/credentials/{id}:
+    responses:
+      "204":
+        description: The passkey was removed. Needs a step-up token in X-Seed-Step-Up; another account's passkey is a 404.
   POST /api/v1/auth/webauthn/login/begin:
     responses:
       "200":
@@ -292,6 +336,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/ConfigBackupResponse'
+      "403":
+        description: >
+          The caller is not an administrator, the CSRF token is missing or
+          invalid, or the restore was not confirmed. It needs a step-up token
+          from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid
+          one, `field` is `X-Seed-Step-Up`. An API token cannot restore.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/config/version:
     responses:
       "200":
@@ -1958,6 +2012,28 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusMessageResponse'
+  GET /api/v1/security/devices/authorizations:
+    responses:
+      "200":
+        description: Every device an operator has classed. A device not listed is unknown.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceAuthorizationsResponse'
+  PUT /api/v1/security/devices/{mac}/authorization:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DeviceAuthorizationRequest'
+    responses:
+      "200":
+        description: The device has the requested class. class is authorized, neighbor, flagged or unauthorized, or unknown to remove it. Unauthorized and flagged devices raise an anomaly while discovery hears them.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceAuthorizationResponse'
   GET /api/v1/security/vulnerabilities/device:
     responses:
       "200":
@@ -2843,7 +2919,7 @@ operations:
             $ref: '#/components/schemas/UpdateUserRequest'
     responses:
       "200":
-        description: The user after the update.
+        description: The user after the update. Setting a password here is an administrator's reset of another user's, which needs a step-up token in X-Seed-Step-Up; your own is a 400 on field password and changes at POST /api/v1/auth/password.
         content:
           application/json:
             schema:

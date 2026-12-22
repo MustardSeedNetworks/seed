@@ -12,6 +12,8 @@ package config
 
 import (
 	"errors"
+	"reflect"
+	"strings"
 	"sync"
 )
 
@@ -133,6 +135,24 @@ func (c *Config) cloneFields() *Config {
 	}
 
 	return clone
+}
+
+// ChangedSections names the top-level sections, by their JSON name, whose
+// values differ between c and other. The caller holds both locks or owns both.
+func (c *Config) ChangedSections(other *Config) []string {
+	a, b := reflect.ValueOf(c).Elem(), reflect.ValueOf(other).Elem()
+	var changed []string
+	for i := range a.NumField() {
+		field := a.Type().Field(i)
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if !field.IsExported() || name == "-" {
+			continue
+		}
+		if !reflect.DeepEqual(a.Field(i).Interface(), b.Field(i).Interface()) {
+			changed = append(changed, name)
+		}
+	}
+	return changed
 }
 
 // CopyFieldsFrom copies all fields from src to the receiver (fixes #691), through

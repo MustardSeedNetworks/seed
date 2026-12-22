@@ -78,13 +78,13 @@ function getPaddingBottomClass(size: 'sm' | 'md' | 'lg'): string {
 function getFontSizeClass(size: 'sm' | 'md' | 'lg'): string {
   switch (size) {
     case 'sm':
-      return 'text-[12px]';
+      return 'text-xs';
     case 'md':
-      return 'text-[14px]';
+      return 'text-sm';
     case 'lg':
-      return 'text-[16px]';
+      return 'text-base';
     default:
-      return 'text-[14px]';
+      return 'text-sm';
   }
 }
 

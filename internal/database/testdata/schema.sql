@@ -584,6 +584,14 @@ CREATE TABLE clients (
 				updated_at TEXT NOT NULL
 			) STRICT;
 
+-- table: device_authorizations
+CREATE TABLE device_authorizations (
+    mac    TEXT NOT NULL PRIMARY KEY,
+    class  TEXT NOT NULL CHECK (class IN ('authorized','neighbor','flagged','unauthorized')),
+    set_by TEXT NOT NULL,
+    set_at TEXT NOT NULL
+) STRICT;
+
 -- table: device_config_backups
 CREATE TABLE device_config_backups (
 				id         TEXT NOT NULL PRIMARY KEY,
@@ -1326,7 +1334,7 @@ CREATE TABLE webauthn_credentials (
 				credential_id BLOB NOT NULL UNIQUE,
 				record BLOB NOT NULL,
 				created_at TEXT NOT NULL,
-				last_used_at TEXT,
+				last_used_at TEXT, name TEXT NOT NULL DEFAULT 'Passkey',
 				FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 			) STRICT;
 

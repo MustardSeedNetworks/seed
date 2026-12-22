@@ -41,10 +41,13 @@ func (e *OpenError) Corrupt() bool {
 	return isCorrupt(e.err) || errors.Is(e.err, errOrphanedWAL)
 }
 
-// Locked reports whether another process holds the database, which passes by
-// itself: a retry is worth making.
-func (e *OpenError) Locked() bool {
-	code := resultCode(e.err)
+// Locked reports whether another process holds the database. See IsLocked.
+func (e *OpenError) Locked() bool { return IsLocked(e.err) }
+
+// IsLocked reports whether err is SQLite refusing because another connection
+// holds the database, which passes by itself: a retry is worth making.
+func IsLocked(err error) bool {
+	code := resultCode(err)
 	return code == sqlite3.SQLITE_BUSY || code == sqlite3.SQLITE_LOCKED
 }
 

@@ -46,10 +46,15 @@ function TotpQr({ png }: { png: string }): JSX.Element {
 export function createTotpCapability(): TotpCapability {
   const qrByUri = new Map<string, string>();
   return {
-    // The wizard hands begin the password it just claimed with, for products
-    // whose factor routes need a step-up; Seed's still take the new session.
-    async begin(_password, signal) {
-      const setup = await api.post<TOTPSetupResponse>('/api/v1/auth/totp/setup', {}, { signal });
+    // Enrolment needs a step-up: the wizard hands begin the password it just
+    // claimed with, traded here for the grant.
+    async begin(password, signal) {
+      const grant = await requestStepUp(password);
+      const setup = await api.post<TOTPSetupResponse>(
+        '/api/v1/auth/totp/setup',
+        {},
+        { signal, headers: { [STEP_UP_HEADER]: grant.token } },
+      );
       qrByUri.set(setup.provisioningUri, setup.qrCodePngBase64);
       return { secret: setup.secret, uri: setup.provisioningUri };
     },
@@ -63,10 +68,16 @@ export function createTotpCapability(): TotpCapability {
   };
 }
 
-export const passkeyCapability: PasskeyCapability = {
-  begin: (_password, signal) => beginPasskeyRegistration(signal),
-  finish: finishPasskeyRegistration,
-};
+/** Passkey enrolment; the wizard asks no name, so the passkey gets defaultName. */
+export function createPasskeyCapability(defaultName: string): PasskeyCapability {
+  return {
+    async begin(password, signal) {
+      const grant = await requestStepUp(password);
+      return beginPasskeyRegistration(signal, { [STEP_UP_HEADER]: grant.token });
+    },
+    finish: (credential, signal) => finishPasskeyRegistration(credential, defaultName, signal),
+  };
+}
 
 /** The interface Seed runs on, or the first it has when it has not chosen one. */
 function interfaceToApprove(list: CategorizedInterfacesResponse): string | undefined {

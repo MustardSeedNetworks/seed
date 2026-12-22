@@ -228,6 +228,32 @@ func detectBadMasks(devices []*DiscoveredDevice, gateway string, now time.Time) 
 	return problems
 }
 
+// BadMaskEnded reports whether devices show that ip no longer has a bad mask:
+// a profiled device holds it, and its prefix length is the one its network uses.
+// While nothing decides that (its peers are not profiled yet), it reports false.
+func BadMaskEnded(devices []*DiscoveredDevice, gateway, ip string) bool {
+	all := maskedAddresses(devices)
+	ended := false
+	for _, a := range all {
+		if a.prefix.Addr().String() != ip {
+			continue
+		}
+		ref, ok := referenceMask(a, maskPeers(a, all), gateway)
+		if !ok || ref.bits != a.prefix.Bits() {
+			return false
+		}
+		ended = true
+	}
+	return ended
+}
+
+// CommunityExposureEnded reports whether the device at ip was profiled over
+// SNMP and did not answer a community beside SNMPv3.
+func CommunityExposureEnded(devices []*DiscoveredDevice, ip string) bool {
+	i := slices.IndexFunc(devices, func(dev *DiscoveredDevice) bool { return dev.IP == ip })
+	return i >= 0 && devices[i].SNMPData != nil && !devices[i].SNMPData.AnswersCommunity
+}
+
 func badMaskProblem(a maskedAddress, ref maskReference, now time.Time) NetworkProblem {
 	addr := a.prefix.Addr().String()
 	verb := "uses"

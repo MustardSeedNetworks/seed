@@ -17,7 +17,7 @@ import (
 // A probe that has never run has a zero LastRun.
 func (r *ProbeRepository) ProbeStatuses(ctx context.Context, clientID string) ([]scrape.ProbeStatus, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT p.id, p.kind, p.display_name, pr.timestamp, pr.success, pr.latency_ms
+		SELECT p.id, p.kind, p.display_name, pr.timestamp, pr.success, pr.latency_ms, pr.error
 		FROM probes p
 		LEFT JOIN probe_results pr ON pr.id = (
 			SELECT id FROM probe_results
@@ -40,8 +40,10 @@ func (r *ProbeRepository) ProbeStatuses(ctx context.Context, clientID string) ([
 			ts      sql.NullString
 			success sql.NullInt64
 			latency sql.NullFloat64
+			errText sql.NullString
 		)
-		if scanErr := rows.Scan(&s.ProbeID, &s.Kind, &s.Name, &ts, &success, &latency); scanErr != nil {
+		scanErr := rows.Scan(&s.ProbeID, &s.Kind, &s.Name, &ts, &success, &latency, &errText)
+		if scanErr != nil {
 			return nil, fmt.Errorf("scan probe status: %w", scanErr)
 		}
 		if ts.Valid {
@@ -51,6 +53,7 @@ func (r *ProbeRepository) ProbeStatuses(ctx context.Context, clientID string) ([
 			}
 			s.Success = success.Int64 == 1
 			s.LatencyMs = latency.Float64
+			s.Error = errText.String
 		}
 		out = append(out, s)
 	}

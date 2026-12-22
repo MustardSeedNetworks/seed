@@ -241,12 +241,8 @@ func (a dbMFAAdapter) ClaimAdmin(ctx context.Context, username, hash string) err
 	return a.db().ClaimAdmin(ctx, username, hash)
 }
 
-func (a dbMFAAdapter) SetTOTPSecret(ctx context.Context, username, secret string) error {
-	return a.db().SetTOTPSecret(ctx, username, secret)
-}
-
-func (a dbMFAAdapter) EnableTOTP(ctx context.Context, username string) error {
-	return a.db().EnableTOTP(ctx, username)
+func (a dbMFAAdapter) EnrolTOTP(ctx context.Context, username, secret string) error {
+	return a.db().EnrolTOTP(ctx, username, secret)
 }
 
 func (a dbMFAAdapter) DisableTOTP(ctx context.Context, username string) error {
@@ -273,6 +269,16 @@ func (a dbMFAAdapter) WebAuthnCredentialOwner(ctx context.Context, credentialID 
 
 func (a dbMFAAdapter) UpdateWebAuthnCredential(ctx context.Context, credentialID, record []byte) error {
 	return a.db().UpdateWebAuthnCredential(ctx, credentialID, record)
+}
+
+func (a dbMFAAdapter) RenameWebAuthnCredential(
+	ctx context.Context, userID int64, credentialID []byte, name string,
+) error {
+	return a.db().RenameWebAuthnCredential(ctx, userID, credentialID, name)
+}
+
+func (a dbMFAAdapter) DeleteWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte) error {
+	return a.db().DeleteWebAuthnCredential(ctx, userID, credentialID)
 }
 
 // RetireLegacyDefaultPasswords finds users whose stored hash still verifies

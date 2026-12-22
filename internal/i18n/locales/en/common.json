@@ -98,8 +98,7 @@
     "lastSeen": "Last Seen",
     "noMatches": "No matches.",
     "history": "History",
-    "manageProfiles": "Manage Profiles",
-    "searchPlaceholder": "Search…"
+    "manageProfiles": "Manage Profiles"
   },
   "time": {
     "seconds": "{{count}}s",
@@ -112,19 +111,12 @@
     "openSettings": "Open settings",
     "switchToLightMode": "Switch to light mode",
     "switchToDarkMode": "Switch to dark mode",
-    "selectInterface": "Select network interface",
     "clearSearch": "Clear search",
     "wsStatus": "WebSocket status: {{status}}",
     "newCommunityString": "New community string",
     "closeSettings": "Close settings",
     "openHistory": "Open test history",
     "refreshInterfaces": "Refresh interfaces",
-    "selectProfile": "Select profile",
-    "deviceList": "Device list",
-    "dismiss": "Dismiss",
-    "interfaceList": "Interface list",
-    "profileList": "Profile list",
-    "selectDevice": "Select device",
     "selectEthernet": "Select Ethernet interface",
     "selectWifi": "Select Wi-Fi interface",
     "skipToMainContent": "Skip to main content",
@@ -252,7 +244,6 @@
   "profile": {
     "edit": "Edit",
     "export": "Export",
-    "loading": "Loading profiles…",
     "management": "Profile Management",
     "managementDesc": "Create and manage device profiles",
     "name": "Name",
@@ -260,7 +251,6 @@
     "noProfilesDesc": "Create a profile to save device-specific settings.",
     "noResults": "No matching profiles",
     "noResultsDesc": "Try adjusting your search.",
-    "none": "No profile",
     "notes": "Notes",
     "notesPlaceholder": "Optional notes",
     "profiles": "Profiles",
@@ -334,23 +324,6 @@
     "save": "Save",
     "saving": "Saving…"
   },
-  "device": {
-    "manualEntry": "Manual entry",
-    "manualIpEntry": "Enter IP address manually",
-    "noDevices": "No devices discovered",
-    "noResults": "No results",
-    "other": "Other",
-    "phones": "Phones",
-    "printers": "Printers",
-    "routers": "Routers",
-    "search": "Search devices",
-    "clearSearch": "Clear search",
-    "searchResults": "Search results",
-    "select": "Select device",
-    "servers": "Servers",
-    "switches": "Switches",
-    "workstations": "Workstations"
-  },
   "discovery": {
     "complete": "Complete",
     "dAgo": "{{value}}d ago",
@@ -380,19 +353,13 @@
   "health": {
     "database": "Database",
     "fileShares": "File shares",
-    "rtsp": "RTSP",
-    "healthy": "Healthy",
-    "degraded": "Degraded",
-    "critical": "Critical",
-    "scoreDescription": "Health score: {{score}}% — {{status}}"
+    "rtsp": "RTSP"
   },
   "interface": {
     "ethernet": "Ethernet",
     "ethernetInterfaces": "Ethernet Interfaces",
     "needsApproval": "needs administrator approval",
     "noEthernet": "No Ethernet interfaces",
-    "noInterfaces": "No interfaces found",
-    "noLink": "No link",
     "noWifiHardware": "No Wi-Fi hardware",
     "recommended": "Recommended",
     "switchTo": "Switch to {{name}}",
@@ -446,6 +413,22 @@
     "retry": "Try again",
     "jobFailed": "The job failed.",
     "jobFailedHint": "Run it again. If it fails again, the service log holds the cause."
+  },
+  "licenseNotice": {
+    "previousTier": "Seed is running on the {{tier}} edition. It ran on {{previous}} before.",
+    "file": "File: {{file}}",
+    "run": "Run this command, then restart Seed.",
+    "inspect": "This command prints the reason and what to fix. Restart Seed afterwards.",
+    "reason": {
+      "misplaced": "Your license is in a place Seed no longer reads, so its features are off.",
+      "unreadable": "Seed cannot read your license file, so its features are off.",
+      "malformed": "Your license file is damaged or was activated on another device, so its features are off.",
+      "unverified": "Seed could not verify your license, so its features are off.",
+      "otherDevice": "Your license was activated on another device, so its features are off here.",
+      "expired": "Your license has expired, so its features are off.",
+      "trialExpired": "Your trial has ended, so its features are off.",
+      "missing": "Seed found no license, so the features of the last run are off."
+    }
   },
   "hostStep": {
     "shell": {
