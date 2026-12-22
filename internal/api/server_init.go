@@ -321,7 +321,7 @@ func (s *Server) initWiredAnomalies() {
 		return
 	}
 	s.rogueDet.SetListener(rogues)
-	s.rogueDet.Restore(rogues.Restore())
+	s.rogueDet.Restore(rogues.Restore(s.config.DHCP.RogueDetection.Enabled))
 }
 
 // initVulnerabilityScanner initializes the vulnerability scanner if enabled.

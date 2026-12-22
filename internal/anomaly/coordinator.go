@@ -171,6 +171,22 @@ func (c *Coordinator) Prune(ctx context.Context, source Source, cutoff time.Time
 	return len(keys), c.resolveKeys(ctx, keys, cutoff)
 }
 
+// PruneRestored clears the instances Load restored before cutoff that no source
+// has observed since, and marks them resolved as of cutoff. It is for the ones
+// no producer can close: its engine is not licensed any more, its radio is
+// gone, or the device never came back. Returns the number cleared.
+func (c *Coordinator) PruneRestored(ctx context.Context, cutoff time.Time) (int, error) {
+	keys := c.engine.pruneRestoredKeys(cutoff)
+	return len(keys), c.resolveKeys(ctx, keys, cutoff)
+}
+
+// KeepRestored exempts the open instance of def on subject from PruneRestored.
+// It is for a producer that takes up a restored instance and will itself report
+// when it ends, but does not observe it again while it lasts.
+func (c *Coordinator) KeepRestored(def string, subject SubjectRef) {
+	c.engine.keepRestored(instanceKey{def: def, kind: subject.Kind, id: subject.ID})
+}
+
 // ResolveSubject clears every live instance for subject (across all defs) and
 // marks exactly those resolved in the store as of `at`. It is the explicit
 // recovery fast-path (ADR-0025 §3): a source that observes a subject return to
