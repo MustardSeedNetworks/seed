@@ -20,6 +20,7 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { type AlertEmailTLS, useAlertEmailSettings } from '../../../hooks/useAlertEmailSettings';
+import { sameRelay } from '../../../lib/destinations';
 import { LogComponents, logger } from '../../../lib/logger';
 import { icon as iconTokens, layout } from '../../../styles/theme';
 import { ApiActionError } from '../../ui/ApiActionError';
@@ -31,10 +32,18 @@ const logUnexpected = (err: unknown): void => {
 };
 
 export function AlertEmailSettings(): JSX.Element {
-  const { email, setEmail, status, error, save } = useAlertEmailSettings();
+  const { email, setEmail, loaded, status, error, save } = useAlertEmailSettings();
   const { t } = useTranslation(['settings', 'common']);
   const { canWrite } = useRole();
   const readOnlyReason = canWrite ? undefined : t('common.readOnly');
+  let passwordError: string | undefined;
+  if (email.passwordSet && email.password === '' && email.host !== '' && email.username !== '') {
+    if (!sameRelay(email, email.passwordRelay)) {
+      passwordError = t('common:secret.destinationChanged');
+    } else if (email.passwordNeedsReentry) {
+      passwordError = t('common:secret.needsReentry');
+    }
+  }
 
   return (
     <CollapsibleSection
@@ -51,7 +60,7 @@ export function AlertEmailSettings(): JSX.Element {
       <div className="stack">
         <p className="body-small text-text-muted">{t('alertEmail.description')}</p>
 
-        <fieldset disabled={!canWrite} className="stack">
+        <fieldset disabled={!canWrite || !loaded} className="stack">
           <FormField
             id="alert-email-host"
             label={t('alertEmail.host')}
@@ -136,9 +145,7 @@ export function AlertEmailSettings(): JSX.Element {
             id="alert-email-password"
             label={t('alertEmail.password')}
             hint={t('alertEmail.passwordHelp')}
-            {...(email.passwordNeedsReentry && email.password === ''
-              ? { error: t('common:secret.needsReentry') }
-              : {})}
+            {...(passwordError === undefined ? {} : { error: passwordError })}
           >
             {(control) => (
               <Input
@@ -197,7 +204,7 @@ export function AlertEmailSettings(): JSX.Element {
               variant="primary"
               size="sm"
               data-testid="alert-email-save"
-              disabled={!canWrite || status === 'saving'}
+              disabled={!canWrite || !loaded || status === 'saving'}
               onClick={(): void => {
                 save().catch(logUnexpected);
               }}

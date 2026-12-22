@@ -476,6 +476,7 @@
   },
   "secret": {
     "needsReentry": "Seed ya no puede leer el valor guardado. Escríbalo de nuevo.",
+    "destinationChanged": "Ha cambiado el destino, así que el valor guardado ya no sirve. Escríbalo de nuevo.",
     "credentialNeedsReentry": "Seed ya no puede leer los secretos guardados, así que esta credencial no se usa. Escríbalos de nuevo.",
     "needsReentryShort": "Escribir de nuevo"
   }

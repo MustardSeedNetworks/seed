@@ -490,16 +490,17 @@ func (s *Server) handleSetActiveProfile(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// profileView returns how this request's user is shown a profile. One who may
-// not edit alerting gets no receiver secret, sealed or not, and only the host
-// of the webhook.
+// profileView returns how this request's user is shown a profile: no receiver
+// secret, sealed or not, and for one who may not edit alerting only the host of
+// the webhook.
 func (s *Server) profileView(r *http.Request) func(catalog.Profile) ProfileResponse {
+	show := config.ProfileForReader
 	if s.callerEditsAlerting(r) {
-		return profileToResponse
+		show = config.ProfileForOperator
 	}
 	logger := logging.FromContext(r.Context())
 	return func(p catalog.Profile) ProfileResponse {
-		shown, err := config.ProfileForReader(p.ConfigJSON)
+		shown, err := show(p.ConfigJSON)
 		if err != nil {
 			logger.WarnContext(r.Context(), "profile settings are unreadable, showing none",
 				"profile_id", p.ID, "error", err)

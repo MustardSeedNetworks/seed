@@ -193,5 +193,5 @@ func (a profilesLiveConfig) Apply(ctx context.Context, profileJSON string) error
 // Available()==false when no DB is wired.
 func NewProfiles(persist func() *Persistence, cfg *config.Config, path string) *catalog.Service {
 	store := profilesStore{db: lazyHandle(persist)}
-	return catalog.NewService(store, store, profilesLiveConfig{cfg: cfg, path: path})
+	return catalog.NewService(store, store, profilesLiveConfig{cfg: cfg, path: path}, config.AcceptProfile)
 }

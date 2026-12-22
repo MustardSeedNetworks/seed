@@ -45,8 +45,9 @@ a port in it — is refused at the API with the reason.
 
 The password is stored as keyring ciphertext (the `enc:` prefix, ADR-0015) and
 is never served back: `GET /api/v1/settings` reports `passwordSet` only.
-Omitting the password, or sending an empty one, keeps the stored one, so
-re-pointing the host does not require retyping it.
+Omitting the password, or sending an empty one, keeps the stored one for the
+same mail server. A change of host, port or TLS mode needs the password again:
+it is only ever sent to the server it was entered for.
 
 ## TLS is required
 
