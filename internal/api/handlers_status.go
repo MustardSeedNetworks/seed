@@ -8,6 +8,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
+	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/capabilities"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/export"
 
@@ -216,6 +217,7 @@ type SystemHealthResponse struct {
 	System      system.Health                   `json:"system"`
 	Application SystemHealthApplicationResponse `json:"application"`
 	Services    SystemHealthServicesResponse    `json:"services"`
+	DataDisk    *app.DataDisk                   `json:"dataDisk,omitempty"` // absent when it cannot be read
 }
 
 // SystemHealthApplicationResponse is the daemon half of the health answer.
@@ -240,8 +242,18 @@ func (s *Server) handleSystemHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var dataDisk *app.DataDisk
+	if s.persistence() != nil {
+		if d, diskErr := app.CheckDataDisk(s.persistence()); diskErr != nil {
+			logger.DebugContext(r.Context(), "Data disk check failed", "error", diskErr)
+		} else {
+			dataDisk = &d
+		}
+	}
+
 	apierr.WriteJSON(w, r, logger, http.StatusOK, SystemHealthResponse{
-		System: *health,
+		DataDisk: dataDisk,
+		System:   *health,
 		Application: SystemHealthApplicationResponse{
 			Version: version.GetVersion(),
 			Uptime:  time.Since(s.startTime).Seconds(),

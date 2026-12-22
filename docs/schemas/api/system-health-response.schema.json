@@ -3,6 +3,30 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/system-health-response.schema.json",
   "$ref": "#/$defs/SystemHealthResponse",
   "$defs": {
+    "DataDisk": {
+      "properties": {
+        "free": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "databaseBytes": {
+          "type": "integer"
+        },
+        "low": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "free",
+        "total",
+        "databaseBytes",
+        "low"
+      ]
+    },
     "Health": {
       "properties": {
         "cpuPercent": {
@@ -141,6 +165,9 @@
         },
         "services": {
           "$ref": "#/$defs/SystemHealthServicesResponse"
+        },
+        "dataDisk": {
+          "$ref": "#/$defs/DataDisk"
         }
       },
       "additionalProperties": false,

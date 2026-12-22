@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"math"
 	"sync"
@@ -43,7 +42,7 @@ func (r *FlowRecordsRepository) InsertFlows(ctx context.Context, records []flow.
 		return sigErr
 	}
 	receivedAt := time.Now().UTC().Format(flowTimeFormat)
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
+	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `
 			INSERT INTO flow_records
 			  (exporter, format, observation_domain, flow_start, flow_end,
@@ -74,16 +73,9 @@ func (r *FlowRecordsRepository) InsertFlows(ctx context.Context, records []flow.
 
 // DeleteOlderThan removes flows that ended before cutoff.
 func (r *FlowRecordsRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
-	res, err := r.db.Exec(ctx, `DELETE FROM flow_records WHERE flow_end < ?`,
+	return r.db.purgeOlderThan(ctx, "flow_records",
+		`DELETE FROM flow_records WHERE id IN (SELECT id FROM flow_records WHERE flow_end < ? LIMIT ?)`,
 		cutoff.UTC().Format(flowTimeFormat))
-	if err != nil {
-		return 0, fmt.Errorf("purge flow_records: %w", err)
-	}
-	if res == nil {
-		return 0, errors.New("purge flow_records: nil sql.Result")
-	}
-	n, _ := res.RowsAffected()
-	return n, nil
 }
 
 // saturatingInt64 stores a uint64 counter in a SQLite INTEGER. No real
