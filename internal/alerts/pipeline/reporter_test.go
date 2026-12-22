@@ -88,6 +88,10 @@ type fakeObs struct {
 	listErr error
 }
 
+func (f *fakeObs) LatestPerTarget(context.Context, string) ([]*observation.SNMPObservation, error) {
+	return nil, nil
+}
+
 func (f *fakeObs) List(_ context.Context, _ observation.ListOptions) ([]*observation.SNMPObservation, error) {
 	if f.listErr != nil {
 		return nil, f.listErr

@@ -139,6 +139,7 @@ func (s *Server) setDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := DiscoveryOptionsResponse{Options: s.discoveryService().GetOptions()}
 	// Persist the new options and apply them to the running scanner via the
 	// discovery-settings use-case (fixes #759 race, #783 save deadlock, #735
 	// save-error surfacing — all owned by the service now).
@@ -146,6 +147,8 @@ func (s *Server) setDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, osErr(r, err, "errors.discovery.failedToApplyOptions"))
 		return
 	}
+	s.recordSettingsAudit(r, "config.discovery.updated", "discovery", before,
+		DiscoveryOptionsResponse{Options: s.discoveryService().GetOptions()})
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,

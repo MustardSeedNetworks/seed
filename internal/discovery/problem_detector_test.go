@@ -1,7 +1,6 @@
 package discovery_test
 
 import (
-	"math"
 	"testing"
 	"time"
 
@@ -105,12 +104,13 @@ func TestProblemDetectorRatesInterfaceErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "counter wrapped through 2^32",
+			// An error counter needs 2^32 errors to wrap, so falling is an
+			// unsignalled reset (D-SEED-177), not 4.29e9 errors.
+			name: "counter cleared without a reboot",
 			samples: []errorSample{
-				{at: 0, upTime: 3000, inErrors: math.MaxUint32 - 4},
-				{at: minute, upTime: 9000, inErrors: 30},
+				{at: 0, upTime: 3000, inErrors: 50},
+				{at: minute, upTime: 9000, inErrors: 0},
 			},
-			flagged: true,
 		},
 		{
 			name: "rescan of the same reading keeps the rating",

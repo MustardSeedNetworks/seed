@@ -60,8 +60,13 @@ holds:
 - a 64-bit counter went down. A Counter64 at 100 Gb/s takes decades to wrap, so
   a smaller value is a reset.
 
-A smaller 32-bit value with none of the above is **one** wrap through 2^32
-(`snmp.Counter32Delta`). If any of an interface's six counters is
+- an error, discard or EtherLike counter went down. These Counter32s would
+  need 2^32 events in one interval to wrap, so a smaller value is a reset the
+  agent did not signal (D-SEED-175). Rated as a wrap, an error count falling
+  from 50 to 0 read as 4.29 billion errors.
+
+A smaller 32-bit **octet** value with none of the above is **one** wrap
+through 2^32 (`snmp.Counter32Delta`). If any of an interface's six counters is
 discontinuous, all six are dropped for that interval: a reset of one is a reset
 of the interface.
 
@@ -178,11 +183,22 @@ this ADR left to P-A4:
   wraps from one. Where the line rate is known, §5 leaves such an interface
   unrated rather than showing it low. Where the line rate is unknown, the rate
   can still be silently low.
-- **Rates above line rate.** net-snmp turns a silent counter reset into a jump
-  of 2^32 in `ifHCInOctets` and does not move `ifCounterDiscontinuityTime`
-  (#3004). No in-band signal catches it. §5's line-rate bound drops it on ports
-  slow enough for the jump to exceed the line rate. On faster ports a spike of
-  one interval remains possible, and #3004 stays open for it.
+- **net-snmp's unsignalled counter reset is an agent defect (#3004).** When an
+  interface's kernel counters are cleared, net-snmp's 64-bit accumulator over
+  the 32-bit `/proc/net/dev` values assumes a wrap and adds 2^32. It moves
+  neither `sysUpTime` nor `ifCounterDiscontinuityTime`, so the delta Seed sees
+  is 2^32 − low32(old) + new: on the wire, the same as traffic carrying the
+  counter across a 2^32 boundary. In the #3004 repro that came to
+  2^32 − 1,362,447, close to 2^32 only because the interface had counted
+  1.5 MB. On a long-lived interface the offset is anywhere in 0..2^32, so no
+  rule on the delta's size can tell the reset from traffic without dropping
+  real samples. Seed withholds the interval where it has a signal: the octet
+  rate exceeds the line rate (§5, ports up to about 100 Mb/s at the default
+  interval), or an error, discard or EtherLike counter fell with the reset (§2).
+  Otherwise a one-interval spike remains possible. The fix belongs in the
+  agent: advance `ifCounterDiscontinuityTime` when it compensates. Operators
+  who see a single 4 GiB-sized spike on a net-snmp host whose interface was
+  recreated or reset should read it as this.
 - **Raw observations need their own retention.** `snmp_observations` has a
   purge method and no caller (#3009), so the raw payloads this pipeline enlarged
   grow without bound. That is independent of the rates, which age out through

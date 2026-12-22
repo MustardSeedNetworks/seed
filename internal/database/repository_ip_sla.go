@@ -18,19 +18,19 @@ const percentScale = 100
 // clientID, from that target's most recent ip_sla observation. A target that
 // was deleted, or never ran the ip_sla collector, contributes nothing.
 func (r *MetricsRepository) IPSLAOperations(ctx context.Context, clientID string) ([]sla.Operation, error) {
+	// Driven from the client's targets, so each is one seek on
+	// idx_snmp_observations_latest whatever the table's size.
 	rows, err := r.db.Query(ctx, `
 		SELECT o.target_id, pt.name, o.observed_at, o.payload_json
-		FROM snmp_observations o
-		JOIN polling_targets pt ON pt.client_id = o.client_id AND pt.id = o.target_id
-		WHERE o.client_id = ? AND o.kind = ?
-		  AND o.id = (
+		FROM polling_targets pt
+		JOIN snmp_observations o ON o.id = (
 			SELECT latest.id FROM snmp_observations latest
-			WHERE latest.client_id = o.client_id AND latest.target_id = o.target_id
-			  AND latest.kind = o.kind
+			WHERE latest.client_id = pt.client_id AND latest.target_id = pt.id AND latest.kind = ?
 			ORDER BY latest.observed_at DESC, latest.id DESC LIMIT 1
-		  )
-		ORDER BY o.target_id
-	`, clientID, sla.TargetKind)
+		)
+		WHERE pt.client_id = ?
+		ORDER BY pt.id
+	`, sla.TargetKind, clientID)
 	if err != nil {
 		return nil, fmt.Errorf("query ip-sla operations: %w", err)
 	}

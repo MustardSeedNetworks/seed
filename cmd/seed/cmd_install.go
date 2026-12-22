@@ -78,6 +78,7 @@ Group={{.Group}}
 WorkingDirectory={{.DataDir}}
 ExecStartPre=/sbin/setcap cap_net_raw,cap_net_admin,cap_net_bind_service=+ep {{.BinaryPath}}
 ExecStart={{.BinaryPath}} serve
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
 StandardOutput=journal
@@ -101,6 +102,7 @@ After=network-online.target
 [Service]
 Type=simple
 ExecStart={{.BinaryPath}} serve
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
 

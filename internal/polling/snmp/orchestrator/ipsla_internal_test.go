@@ -54,7 +54,7 @@ func TestRatingSinkTrendsIPSLAResults(t *testing.T) {
 		}
 	}
 
-	stored, err := db.SNMPObservations().List(ctx, observation.ListOptions{Kind: sink.KindIPSLA})
+	stored, err := db.SNMPObservations().List(ctx, observation.Since(sink.KindIPSLA, start, start, 0))
 	if err != nil {
 		t.Fatalf("list observations: %v", err)
 	}

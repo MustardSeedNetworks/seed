@@ -11,9 +11,9 @@ import (
 )
 
 // BuildVersionResponse is GET /__version: the build metadata plus
-// tlsFingerprint, the SHA-256 fingerprint of the active TLS certificate. The
-// field is always present so the response shape is stable; it is empty if the
-// active certificate is missing or unreadable.
+// tlsFingerprint, the SHA-256 fingerprint of the certificate being served. The
+// field is always present so the response shape is stable; it is empty before
+// the listener is bound.
 type BuildVersionResponse struct {
 	version.BuildInfo
 
@@ -33,7 +33,7 @@ func (s *Server) buildVersionHandler() http.Handler {
 }
 
 // activeCertPath returns the cert file path the server will use. Mirrors
-// startHTTPS so /__version reports the same cert that is actually served.
+// startHTTPS so the certificate download is the file actually served.
 func (s *Server) activeCertPath() string {
 	if s.config.Server.CertFile != "" {
 		return s.config.Server.CertFile
@@ -41,13 +41,12 @@ func (s *Server) activeCertPath() string {
 	return filepath.Join(s.certDir, httpserver.DefaultCertFileName)
 }
 
-// tlsFingerprintForResponse is the active certificate's fingerprint, or empty
-// when it is missing or unreadable, so /__version keeps one shape and an empty
-// value tells the operator to investigate.
+// tlsFingerprintForResponse is the fingerprint of the certificate the listener
+// serves now, or empty before it is bound, so /__version keeps one shape.
 func (s *Server) tlsFingerprintForResponse() string {
-	fp, err := s.tlsFingerprint.Get(s.activeCertPath())
-	if err != nil {
+	ln := s.listener.Load()
+	if ln == nil {
 		return ""
 	}
-	return fp
+	return ln.Fingerprint()
 }

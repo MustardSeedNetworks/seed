@@ -21,6 +21,7 @@ import (
 	"time"
 
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 	"github.com/MustardSeedNetworks/seed/internal/license"
 )
@@ -102,7 +103,9 @@ func PaidManager(t testing.TB, tier license.Tier, exp time.Time, deviceHash stri
 		DeviceHash:  deviceHash,
 		ActivatedAt: time.Now().Add(-time.Hour),
 	})
-	mgr, mgrErr := fnd.NewManagerWithDir(fnd.NewVerifier(pub, license.Policy()), license.Policy(), dir)
+	mgr, mgrErr := fnd.NewManagerWithDir(
+		fnd.NewVerifier(pub, license.Policy()), license.Policy(), dir, securedir.Options{},
+	)
 	if mgrErr != nil {
 		t.Fatalf("license manager: %v", mgrErr)
 	}

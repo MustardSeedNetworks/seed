@@ -28,12 +28,17 @@ import (
 // repository does.
 type scriptedObservations []*observation.SNMPObservation
 
+// LatestPerTarget is never reached: the pipeline here runs without replay.
+func (scriptedObservations) LatestPerTarget(context.Context, string) ([]*observation.SNMPObservation, error) {
+	return nil, nil
+}
+
 func (o scriptedObservations) List(
 	_ context.Context, opts observation.ListOptions,
 ) ([]*observation.SNMPObservation, error) {
 	var out []*observation.SNMPObservation
 	for _, obs := range o {
-		if obs.Kind == opts.Kind && obs.ObservedAt.After(opts.Since) {
+		if obs.Kind == opts.Kind() && obs.ObservedAt.After(opts.Bound()) {
 			out = append(out, obs)
 		}
 	}
@@ -91,12 +96,12 @@ func seedLinkFault(t *testing.T, db *database.DB, alerts alertdelivery.Writer) {
 		scriptedObs(t, target.ID, "bgp4_mib", t0.Add(time.Minute), active),
 	}
 	p, err := alertpipeline.NewObservationPipeline(alertpipeline.ObservationConfig{
-		Observations: obs,
-		Alerts:       alerts,
-		Settings:     db.Settings(),
-		Logger:       logging.GetLogger(),
-		Suppressions: alertpipeline.NewDBSuppressionStore(db.AlertSuppressions()),
-		ReplayDepth:  -1,
+		Observations:  obs,
+		Alerts:        alerts,
+		Settings:      db.Settings(),
+		Logger:        logging.GetLogger(),
+		Suppressions:  alertpipeline.NewDBSuppressionStore(db.AlertSuppressions()),
+		DisableReplay: true,
 	})
 	if err != nil {
 		t.Fatal(err)

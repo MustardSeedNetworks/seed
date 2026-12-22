@@ -125,10 +125,13 @@ func (s *Server) handleProblemThresholds(w http.ResponseWriter, r *http.Request)
 		if !decodeJSONStrictLocalized(w, r, &thresholds, MaxBodySizeJSON, logger, localizer) {
 			return
 		}
+		before, _ := s.networkProblems.Thresholds()
 		if err := s.networkProblems.SetThresholds(thresholds); err != nil {
 			writeProblemsUnavailable(w, r)
 			return
 		}
+		after, _ := s.networkProblems.Thresholds()
+		s.recordSettingsAudit(r, "config.problems.updated", "problem-thresholds", before, after)
 		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 			Status:  statusSuccess,
 			Message: "Thresholds updated",

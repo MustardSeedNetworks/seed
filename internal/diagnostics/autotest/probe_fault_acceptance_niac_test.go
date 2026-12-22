@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -97,11 +96,11 @@ func TestNIACProbeDHCPFault(t *testing.T) {
 		}
 		return manager.GetLinkStatus(iface)
 	}
-	iface, work := targets.DHCPInterface, t.TempDir()
+	iface := targets.DHCPInterface
 	stage := autotest.DHCPStage(readLink, dhcp.CurrentLease)
 	runFaultSlots(t, targets, started, map[string]poller{
 		"dhcp_no_offer": func(ctx context.Context) map[string]checkReading {
-			if acquireErr := acquireLease(ctx, iface, work); acquireErr != nil {
+			if acquireErr := acquireLease(ctx, iface); acquireErr != nil {
 				t.Logf("host DHCP client on %s: %v", iface, acquireErr)
 			}
 			return map[string]checkReading{
@@ -233,21 +232,27 @@ func awaitProbePhase(t *testing.T, next, until time.Time, phase, fault string) {
 	time.Sleep(time.Until(until))
 }
 
-// acquireLease runs the host's DHCP client once on iface, the way ifupdown
-// runs it, so the lease lands at the path seed reads. The previous lease is
+// acquireLease runs the host's DHCP client once on iface, the way the host's
+// own network scripts run it, so the lease lands at the path seed reads:
+// Debian's /var/lib/dhcp, else Fedora's /var/lib/dhclient. Its pid file goes
+// in /run, which the harness masks; both are places a confined dhclient may
+// write. The previous lease is
 // dropped first: the poll asks whether a client can get one now. The client
 // runs in the foreground and configures nothing; once its lease is written,
 // or after leaseWait, it is killed outright, so no daemon outlives the poll to
 // write the file again (a daemonised client stopped with -x left the lease
 // back in place while the fault was active).
-func acquireLease(ctx context.Context, iface, work string) error {
+func acquireLease(ctx context.Context, iface string) error {
 	lease := "/var/lib/dhcp/dhclient." + iface + ".leases"
+	if _, err := os.Stat("/var/lib/dhcp"); err != nil {
+		lease = "/var/lib/dhclient/dhclient-" + iface + ".leases"
+	}
 	if err := os.Remove(lease); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("drop the previous lease: %w", err)
 	}
 	var out strings.Builder
 	client := exec.CommandContext(ctx, "dhclient", "-d", "-v", "-sf", "/bin/true",
-		"-lf", lease, "-pf", filepath.Join(work, "dhclient.pid"), iface)
+		"-lf", lease, "-pf", "/run/dhclient-seed-harness-"+iface+".pid", iface)
 	client.Stdout, client.Stderr = &out, &out
 	if err := client.Start(); err != nil {
 		return err
