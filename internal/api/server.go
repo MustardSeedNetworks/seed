@@ -51,6 +51,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/speedtest"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/vlan"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/devices"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/fingerprint"
@@ -243,6 +244,7 @@ type Server struct {
 	discoverySvc  *enumerate.Service
 	vulnScan      *vuln.VulnerabilityScanner
 	problemDet    *discovery.ProblemDetector
+	deviceAuth    *discoveryanomaly.Authorizations // operator classes of discovered devices (S6-3d)
 	bluetoothScan *enumerate.BluetoothScanner
 	wifiBridgeSvc *enumerate.WiFiBridge
 	profiler      *discovery.DeviceProfiler        // shared profiler for SNMP/ports/fingerprinting

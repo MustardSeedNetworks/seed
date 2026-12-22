@@ -75,35 +75,36 @@ type DB struct {
 	sessionsEnded func(username string)
 
 	// Repositories - lazily initialized
-	profiles          *ProfileRepository
-	metrics           *MetricsRepository
-	devices           *DeviceRepository
-	vulnerabilities   *VulnerabilityRepository
-	alerts            *AlertRepository
-	settings          *SettingsRepository
-	logs              *LogRepository
-	clients           *ClientRepository
-	probes            *ProbeRepository
-	pollingTargets    *PollingTargetRepository
-	deviceCredentials *DeviceCredentialRepository
-	deviceConfigs     *DeviceConfigRepository
-	wmi               *WMIRepository
-	deviceGroups      *DeviceGroupRepository
-	jobs              *JobRepository
-	outbox            *OutboxRepository
-	snmpObservations  *SNMPObservationsRepository
-	listenerEvents    *ListenerEventsRepository
-	flowRecords       *FlowRecordsRepository
-	microbursts       *MicroburstsRepository
-	bluetoothDevices  *BluetoothDevicesRepository
-	autotestResults   *AutotestResultsRepository
-	snmpEngine        *SNMPEngineRepository
-	voipStreams       *VoIPStreamsRepository
-	topology          *TopologyRepository
-	alertRules        *AlertRulesRepository
-	alertSuppressions *AlertSuppressionsRepository
-	history           *HistoryRepository
-	anomalies         *AnomalyRepository
+	profiles             *ProfileRepository
+	metrics              *MetricsRepository
+	devices              *DeviceRepository
+	vulnerabilities      *VulnerabilityRepository
+	alerts               *AlertRepository
+	settings             *SettingsRepository
+	logs                 *LogRepository
+	clients              *ClientRepository
+	probes               *ProbeRepository
+	pollingTargets       *PollingTargetRepository
+	deviceCredentials    *DeviceCredentialRepository
+	deviceConfigs        *DeviceConfigRepository
+	wmi                  *WMIRepository
+	deviceGroups         *DeviceGroupRepository
+	jobs                 *JobRepository
+	outbox               *OutboxRepository
+	snmpObservations     *SNMPObservationsRepository
+	listenerEvents       *ListenerEventsRepository
+	flowRecords          *FlowRecordsRepository
+	microbursts          *MicroburstsRepository
+	deviceAuthorizations *DeviceAuthorizationsRepository
+	bluetoothDevices     *BluetoothDevicesRepository
+	autotestResults      *AutotestResultsRepository
+	snmpEngine           *SNMPEngineRepository
+	voipStreams          *VoIPStreamsRepository
+	topology             *TopologyRepository
+	alertRules           *AlertRulesRepository
+	alertSuppressions    *AlertSuppressionsRepository
+	history              *HistoryRepository
+	anomalies            *AnomalyRepository
 }
 
 // Config holds database configuration options.

@@ -1,19 +1,22 @@
 // Package discoveryanomaly raises the problems discovery finds on the wire as
 // anomalies on the shared engine, under source=wired (ADR-0021, ADR-0029): a
 // duplicate IP address, an interface address whose mask disagrees with its
-// network, and an SNMPv3 device that also answers a community string. The
-// problem detector decides when each starts and ends; [Producer] listens to
-// it and opens and resolves the anomaly, whose alert the anomaly alert bridge
-// raises.
+// network, an SNMPv3 device that also answers a community string, and a device
+// the operator classed unauthorized or flagged. The problem detector decides
+// when each of the first three starts and ends; [Producer] listens to it and
+// opens and resolves the anomaly. [Authorizations] does the same for the
+// classed devices. The anomaly alert bridge raises their alerts.
 package discoveryanomaly
 
 import "github.com/MustardSeedNetworks/seed/internal/anomaly"
 
 // Def IDs are the stable catalog keys of the discovery anomalies.
 const (
-	DefDuplicateIP      = "wired-duplicate-ip"
-	DefBadMask          = "wired-bad-mask"
-	DefSNMPv3AnswersV2c = "wired-snmpv3-answers-v2c"
+	DefDuplicateIP        = "wired-duplicate-ip"
+	DefBadMask            = "wired-bad-mask"
+	DefSNMPv3AnswersV2c   = "wired-snmpv3-answers-v2c"
+	DefUnauthorizedDevice = "wired-unauthorized-device"
+	DefFlaggedDevice      = "wired-flagged-device"
 )
 
 // Defs returns the discovery anomaly definitions.
@@ -84,5 +87,41 @@ func Defs() []anomaly.Def {
 			"community, restrict it with an access list to that poller's address and plan " +
 			"its move to SNMPv3. Clears when the next discovery sweep gets no answer from " +
 			"the device to any community configured in Seed.",
+	}, {
+		ID:              DefUnauthorizedDevice,
+		RaisesAlert:     true,
+		Category:        anomaly.CategoryAuthorization,
+		DefaultSeverity: anomaly.SeverityError,
+		Standards:       []string{"CIS Controls v8 1.2 Address Unauthorized Assets"},
+		Title:           "Unauthorized device on the network",
+		Description: "Discovery heard a device whose hardware address an operator classed " +
+			"unauthorized. The finding names the device, its address and vendor, and who " +
+			"classed it.",
+		Impact: "A device that was ruled out is connected and can reach whatever its network " +
+			"reaches. It can scan or attack its neighbours, answer for another device's " +
+			"address, or carry data out.",
+		Recommendation: "Search the MAC address table of the switches for the hardware address " +
+			"in the finding, for example with show mac address-table address on Cisco IOS, to " +
+			"find the port it is on. Shut that port or remove the device. If it does belong " +
+			"here, class it authorized in the Network Discovery list. Clears when its class " +
+			"changes, or once discovery has not heard it for 24 hours.",
+	}, {
+		ID:              DefFlaggedDevice,
+		RaisesAlert:     true,
+		Category:        anomaly.CategoryAuthorization,
+		DefaultSeverity: anomaly.SeverityWarning,
+		Standards:       []string{"CIS Controls v8 1.1 Enterprise Asset Inventory"},
+		Title:           "Flagged device on the network",
+		Description: "Discovery heard a device whose hardware address an operator flagged to be " +
+			"told about when it is present. The finding names the device, its address and " +
+			"vendor, and who flagged it.",
+		Impact: "Someone marked this device as needing a decision, and it is on the network " +
+			"now. Until it is identified, nobody can say whether its traffic and access are " +
+			"expected.",
+		Recommendation: "Open the device in the Network Discovery list while it is online and " +
+			"use its name, vendor, open ports and SNMP details to establish what it is and who " +
+			"owns it. Then record the answer: class it authorized or neighbor if it is " +
+			"expected, or unauthorized if it is not. Clears when it is no longer flagged, or " +
+			"once discovery has not heard it for 24 hours.",
 	}}
 }

@@ -55,6 +55,23 @@
     "ula": "ULA"
   },
   "discovery": {
+    "authorization": {
+      "label": "Autorización",
+      "class": {
+        "unknown": "Desconocido",
+        "authorized": "Autorizado",
+        "neighbor": "Vecino",
+        "flagged": "Marcado",
+        "unauthorized": "No autorizado"
+      },
+      "meaning": {
+        "unknown": "Nadie ha clasificado este dispositivo. No genera avisos.",
+        "authorized": "Este dispositivo pertenece aquí. No genera avisos.",
+        "neighbor": "Este dispositivo es de una red adyacente que usted conoce. No genera avisos.",
+        "flagged": "Seed informa de este dispositivo como advertencia mientras está en la red.",
+        "unauthorized": "Este dispositivo no debe estar aquí. Seed informa de él como error mientras está en la red."
+      }
+    },
     "title": "Descubrimiento de red",
     "scanning": "Escaneando...",
     "devices": "dispositivos",

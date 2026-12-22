@@ -1958,6 +1958,28 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusMessageResponse'
+  GET /api/v1/security/devices/authorizations:
+    responses:
+      "200":
+        description: Every device an operator has classed. A device not listed is unknown.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceAuthorizationsResponse'
+  PUT /api/v1/security/devices/{mac}/authorization:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DeviceAuthorizationRequest'
+    responses:
+      "200":
+        description: The device has the requested class. class is authorized, neighbor, flagged or unauthorized, or unknown to remove it. Unauthorized and flagged devices raise an anomaly while discovery hears them.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceAuthorizationResponse'
   GET /api/v1/security/vulnerabilities/device:
     responses:
       "200":

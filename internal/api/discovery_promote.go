@@ -153,6 +153,18 @@ func (s *Server) afterSweep(sweepCtx context.Context, discovered []*discovery.Di
 	s.promoteDiscoveredDevices(ctx, discovered)
 	s.alertExhaustedScopes(ctx, discovered)
 	s.detectProblems(ctx, discovered)
+	s.checkDeviceAuthorizations(ctx, discovered)
+}
+
+// checkDeviceAuthorizations raises an anomaly for each device in the sweep an
+// operator classed unauthorized or flagged, and resolves the ones that ended.
+func (s *Server) checkDeviceAuthorizations(ctx context.Context, discovered []*discovery.DiscoveredDevice) {
+	if s.deviceAuth == nil {
+		return
+	}
+	if err := s.deviceAuth.Sweep(ctx, discovered, time.Now()); err != nil {
+		logging.FromContext(ctx).WarnContext(ctx, "device authorization check after sweep failed", "error", err)
+	}
 }
 
 // detectProblems runs problem detection over the sweep, which is what opens

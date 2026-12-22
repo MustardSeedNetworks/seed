@@ -2175,6 +2175,42 @@ components:
             required:
                 - reason
             type: object
+        DeviceAuthorizationRequest:
+            additionalProperties: false
+            properties:
+                class:
+                    type: string
+            required:
+                - class
+            type: object
+        DeviceAuthorizationResponse:
+            additionalProperties: false
+            properties:
+                class:
+                    type: string
+                mac:
+                    type: string
+                setAt:
+                    format: date-time
+                    type: string
+                setBy:
+                    type: string
+            required:
+                - mac
+                - class
+                - setBy
+                - setAt
+            type: object
+        DeviceAuthorizationsResponse:
+            additionalProperties: false
+            properties:
+                authorizations:
+                    items:
+                        $ref: '#/components/schemas/DeviceAuthorizationResponse'
+                    type: array
+            required:
+                - authorizations
+            type: object
         DeviceCredentialListResponse:
             additionalProperties: false
             properties:
@@ -19114,6 +19150,91 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/DevicesResponse'
                     description: Every device in the discovery registry and the registry's scan state.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/security/devices/{mac}/authorization:
+        parameters:
+            - description: Path parameter.
+              in: path
+              name: mac
+              required: true
+              schema:
+                type: string
+        put:
+            description: Requires an operator-scoped token.
+            operationId: putApiV1SecurityDevicesMacAuthorization
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DeviceAuthorizationRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DeviceAuthorizationResponse'
+                    description: The device has the requested class. class is authorized, neighbor, flagged or unauthorized, or unknown to remove it. Unauthorized and flagged devices raise an anomaly while discovery hears them.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/security/devices/authorizations:
+        get:
+            operationId: getApiV1SecurityDevicesAuthorizations
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DeviceAuthorizationsResponse'
+                    description: Every device an operator has classed. A device not listed is unknown.
                 "401":
                     content:
                         application/json:

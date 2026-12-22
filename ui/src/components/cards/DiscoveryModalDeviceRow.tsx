@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { isValidNumber } from '../../lib/format';
 import { cn, radius } from '../../styles/theme';
 import { ChevronDown, ChevronUp } from '../ui/Icons';
+import { DeviceAuthorizationControl, DeviceClassPill } from './DeviceAuthorization';
 import {
   ALL_COLUMNS_SHOWN_HIDDEN,
   ColumnSummary,
@@ -75,10 +76,12 @@ export function DeviceRow({
   const detailsId = useId();
   const openPorts = device.profile?.openPorts?.filter((p) => p.isOpen) || [];
   const name = deviceName(device);
-  // Protocol and SNMP detail. Below full width every row also has hidden
-  // columns to show, so only a full-width row without these has no panel.
+  // The device's class, protocol and SNMP detail. Below full width every row
+  // also has hidden columns to show, so only a full-width row without these
+  // has no panel. Without a hardware address a device cannot be classed.
   const hasDetails = Boolean(
-    device.lldpInfo ||
+    device.mac ||
+      device.lldpInfo ||
       device.cdpInfo ||
       device.edpInfo ||
       device.ndpInfo ||
@@ -120,6 +123,7 @@ export function DeviceRow({
           <Tooltip text={name}>
             <span className="text-sm text-text-secondary truncate block">{name || '-'}</span>
           </Tooltip>
+          {device.mac ? <DeviceClassPill mac={device.mac} /> : null}
         </td>
 
         <td className={cn('px-3 py-row', column.mac.cell)}>
@@ -202,6 +206,7 @@ export function DeviceRow({
                 openPortCount={openPorts.length}
                 onShowVulnerabilities={showVulnerabilities}
               />
+              {device.mac ? <DeviceAuthorizationControl mac={device.mac} /> : null}
               {/* Open Ports */}
               {openPorts.length > 0 ? (
                 <div>
