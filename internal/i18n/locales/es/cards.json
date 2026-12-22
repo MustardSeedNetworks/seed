@@ -671,7 +671,9 @@
       "executive": "Resumen ejecutivo",
       "vulnerability": "Informe de vulnerabilidades",
       "inventory": "Inventario de dispositivos",
-      "performance": "Informe de rendimiento"
+      "performance": "Informe de rendimiento",
+      "summary": "Resumen de la red",
+      "capacity": "Previsión de capacidad"
     },
     "frequencies": {
       "daily": "Diario",
