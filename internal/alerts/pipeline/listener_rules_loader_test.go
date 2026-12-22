@@ -64,7 +64,7 @@ func TestCompileRulesFromDB_EmptySliceReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	got := pipeline.CompileRulesFromDB(nil, nil)
 	if len(got) != 0 {
-		t.Errorf("nil input -> %d rules, want 0 (caller falls back to defaults)", len(got))
+		t.Errorf("nil input -> %d rules, want 0", len(got))
 	}
 }
 
@@ -207,19 +207,16 @@ func TestCompileRulesFromDB_StableFingerprintID(t *testing.T) {
 
 // Integration tests for the pipeline+loader composition.
 
-func TestScanOnce_DBRulesReplaceDefaultsWhenNonEmpty(t *testing.T) {
+func TestScanOnce_OnlyTheTableRulesRun(t *testing.T) {
 	t.Parallel()
 	reader := &fakeAlertRulesReader{rows: []*alertmodel.Rule{
-		// One DB rule matching only "informational" syslog — would NEVER
-		// fire under the defaults (defaults only alert on error+ severities).
+		// The table's only rule matches informational syslog.
 		dbRule("info-rule", "syslog-udp", "informational", "", true),
 	}}
 	events := &fakeEvents{rows: []*listener.EventRecord{
-		// An error syslog. Under DEFAULTS this would fire (defaults match error+).
-		// Under DB rules only it should NOT fire (DB rule is informational-only).
+		// An error syslog: no row matches it, so it must not fire.
 		syslogEvent("error", "10.0.0.1:514", at(), "boom"),
-		// An informational syslog. Under DEFAULTS this does NOT fire.
-		// Under DB rules it SHOULD fire (DB rule matches informational).
+		// An informational syslog: the row matches it.
 		syslogEvent("informational", "10.0.0.2:514", at(), "noise"),
 	}}
 	alerts := &fakeAlerts{}
@@ -245,11 +242,11 @@ func TestScanOnce_DBRulesReplaceDefaultsWhenNonEmpty(t *testing.T) {
 	}
 }
 
-func TestScanOnce_FallsBackToDefaultsWhenDBEmpty(t *testing.T) {
+func TestScanOnce_NoRowsRaisesNoListenerAlert(t *testing.T) {
 	t.Parallel()
 	reader := &fakeAlertRulesReader{rows: nil}
 	events := &fakeEvents{rows: []*listener.EventRecord{
-		syslogEvent("error", "10.0.0.1:514", at(), "default-must-fire"),
+		syslogEvent("error", "10.0.0.1:514", at(), "no-rule-no-alert"),
 	}}
 	alerts := &fakeAlerts{}
 	p, err := pipeline.NewListenerPipeline(pipeline.ListenerConfig{
@@ -261,15 +258,12 @@ func TestScanOnce_FallsBackToDefaultsWhenDBEmpty(t *testing.T) {
 		t.Fatalf("NewListenerPipeline: %v", err)
 	}
 	_ = p.ScanOnce(context.Background())
-	if len(alerts.created) != 1 {
-		t.Errorf(
-			"empty DB rules should fall back to defaults (severe syslog fires), got %d",
-			len(alerts.created),
-		)
+	if len(alerts.created) != 0 {
+		t.Errorf("an empty rule table has no fallback, got %d alerts", len(alerts.created))
 	}
 }
 
-func TestScanOnce_FallsBackToDefaultsWhenAllDBRulesDisabled(t *testing.T) {
+func TestScanOnce_AllRulesDisabledRaisesNoListenerAlert(t *testing.T) {
 	t.Parallel()
 	reader := &fakeAlertRulesReader{rows: []*alertmodel.Rule{
 		dbRule("disabled", "syslog-udp", "informational", "", false),
@@ -284,8 +278,8 @@ func TestScanOnce_FallsBackToDefaultsWhenAllDBRulesDisabled(t *testing.T) {
 		AlertRules: reader,
 	})
 	_ = p.ScanOnce(context.Background())
-	if len(alerts.created) != 1 {
-		t.Errorf("disabled DB rules => fall back to defaults (severe syslog should fire), got %d", len(alerts.created))
+	if len(alerts.created) != 0 {
+		t.Errorf("disabled rows have no fallback, got %d alerts", len(alerts.created))
 	}
 }
 
@@ -293,7 +287,7 @@ func TestScanOnce_ReloadPicksUpNewlyInsertedRule(t *testing.T) {
 	t.Parallel()
 	reader := &fakeAlertRulesReader{rows: nil}
 	events := &fakeEvents{rows: []*listener.EventRecord{
-		syslogEvent("informational", "10.0.0.1:514", at(), "ignore-me-under-defaults"),
+		syslogEvent("informational", "10.0.0.1:514", at(), "no-rule-yet"),
 	}}
 	alerts := &fakeAlerts{}
 	p, _ := pipeline.NewListenerPipeline(pipeline.ListenerConfig{
@@ -302,7 +296,7 @@ func TestScanOnce_ReloadPicksUpNewlyInsertedRule(t *testing.T) {
 		AlertRules: reader,
 	})
 
-	// First scan: DB empty -> defaults active -> informational does NOT fire.
+	// First scan: no rows, so nothing fires.
 	_ = p.ScanOnce(context.Background())
 	if len(alerts.created) != 0 {
 		t.Fatalf("baseline scan should not alert, got %d", len(alerts.created))

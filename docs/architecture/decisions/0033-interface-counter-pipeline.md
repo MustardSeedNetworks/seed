@@ -84,7 +84,7 @@ The known costs of that choice:
 
 ### 3. Storage and retention
 
-> **Since schema 49** the raw points are in `metric_samples`, 18 bytes each with
+> **Since schema 50** the raw points are in `metric_samples`, 18 bytes each with
 > its index instead of 327, and `metric_series` says once what each series
 > measures. `metrics` below means those two tables. The points, their keys and
 > the retention tiers are unchanged. `metrics_hourly` and `metrics_daily` still

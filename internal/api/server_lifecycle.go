@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 	"github.com/MustardSeedNetworks/roots/pkg/supervise"
 
 	"github.com/MustardSeedNetworks/seed/internal/engine"
@@ -115,6 +116,7 @@ func (s *Server) Start() error {
 	s.discoveryService().SetSweepObserver(s.afterSweep)
 
 	s.startDiscoveryService()
+	s.syncRogueDetector()
 
 	// A running service has already swept the shared registry at startup
 	// (seed#2831); a second sweep here only collided with it. Sweep directly
@@ -145,6 +147,45 @@ func (s *Server) startDiscoveryService() {
 	}
 	logging.GetLogger().Info("Discovery service started",
 		"methods", s.discoveryService().GetStatus().ActiveMethods)
+}
+
+// syncRogueDetector starts the rogue DHCP detector when it is turned on in the
+// config and stops it when it is turned off. It never starts on an interface
+// no administrator approved: that is logged, and choosing the interface once it
+// is approved starts it.
+func (s *Server) syncRogueDetector() {
+	detector := s.rogueDetector()
+	if detector == nil {
+		return
+	}
+	running := detector.IsRunning()
+	switch {
+	case !s.securitySettings.RogueEnabled():
+		if running {
+			_ = detector.Stop()
+		}
+	case running:
+	case s.backgroundInterfaceApproved("rogue DHCP detector", detector.GetConfig().Interface, actionRogueDHCP):
+		if err := detector.Start(); err != nil {
+			logging.GetLogger().Warn("Rogue DHCP detector failed to start", "error", err)
+		}
+	}
+}
+
+// moveRogueDetector points the rogue DHCP detector at the selected interface
+// and starts it there if it is turned on. On an interface no administrator
+// approved it stays where it was, as discovery does.
+func (s *Server) moveRogueDetector(iface string) {
+	detector := s.rogueDetector()
+	if detector == nil || !s.backgroundInterfaceApproved("rogue DHCP detector", iface, actionRogueDHCP) {
+		return
+	}
+	if err := detector.SetInterface(iface); err != nil {
+		logging.GetLogger().Warn("Rogue DHCP detector could not move to the selected interface",
+			"interface", logsafe.String(iface), "error", logsafe.Err(err))
+		return
+	}
+	s.syncRogueDetector()
 }
 
 // startInitialScan runs the one-shot startup sweep under its own supervisor

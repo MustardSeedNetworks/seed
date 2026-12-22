@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
@@ -99,28 +98,10 @@ func (p *ListenerPipeline) saveHighWater(ctx context.Context, t time.Time) error
 	return p.settings.Set(ctx, listenerHighWaterKey, t.UTC().Format(time.RFC3339Nano))
 }
 
-// DefaultListenerRules returns the V1.0 built-in rule set:
-//
-//   - syslog severity emergency/alert/critical/error -> alert
-//   - snmp trap linkDown -> alert (warning)
-//   - snmp trap authenticationFailure -> alert (error)
-//   - snmp trap any other event -> alert (info) when an explicit
-//     trap OID is present
-//
-// The function returns a fresh slice each call so a pipeline can
-// safely append or filter without affecting other callers.
-func DefaultListenerRules() []Rule {
-	return []Rule{
-		ruleSyslogSevereLogged(),
-		ruleTrapLinkDown(),
-		ruleTrapAuthFailure(),
-	}
-}
-
-// pinnedListenerRules are the built-in rules that run whatever rule set is
-// active. Each acts on events from a listener the operator enabled for that
-// purpose, a threat list or a VoIP interface, so the operator has already
-// asked for its alert.
+// pinnedListenerRules are the rules held in Go rather than in alert_rules.
+// They run whatever rows are enabled: each acts on events from a listener the
+// operator enabled for that purpose, a threat list or a VoIP interface, so the
+// operator has already asked for its alert.
 func pinnedListenerRules() []Rule {
 	return []Rule{ruleFlowIndicator(), ruleVoIPQuality()}
 }
@@ -203,108 +184,4 @@ func ruleVoIPQuality() Rule {
 			}
 		},
 	}
-}
-
-func ruleSyslogSevereLogged() Rule {
-	severeSeverities := map[string]bool{
-		"emergency": true,
-		"alert":     true,
-		"critical":  true,
-		"error":     true,
-	}
-	return Rule{
-		ID: "syslog.severe",
-		Match: func(evt *listener.EventRecord) bool {
-			return evt.Kind == "syslog-udp" && severeSeverities[evt.Severity]
-		},
-		Build: func(evt *listener.EventRecord) *alerts.Alert {
-			return &alerts.Alert{
-				Type:     alerts.TypeSystem,
-				Severity: mapSyslogSeverity(evt.Severity),
-				Title:    fmt.Sprintf("Syslog %s from %s", evt.Severity, evt.SourceAddr),
-				Message:  summarize(evt.PayloadJSON, "message"),
-				Source:   evt.SourceAddr,
-				Metadata: evt.PayloadJSON,
-			}
-		},
-	}
-}
-
-func ruleTrapLinkDown() Rule {
-	return Rule{
-		ID: "trap.linkdown",
-		Match: func(evt *listener.EventRecord) bool {
-			if evt.Kind != "snmp-trap" {
-				return false
-			}
-			return strings.Contains(evt.PayloadJSON, `"1.3.6.1.6.3.1.1.5.3"`)
-		},
-		Build: func(evt *listener.EventRecord) *alerts.Alert {
-			return &alerts.Alert{
-				Type:     alerts.TypeConnectivity,
-				Severity: alerts.SeverityWarning,
-				Title:    "Link down trap from " + evt.SourceAddr,
-				Message:  "SNMP linkDown trap received",
-				Source:   evt.SourceAddr,
-				Metadata: evt.PayloadJSON,
-			}
-		},
-	}
-}
-
-func ruleTrapAuthFailure() Rule {
-	return Rule{
-		ID: "trap.authfail",
-		Match: func(evt *listener.EventRecord) bool {
-			if evt.Kind != "snmp-trap" {
-				return false
-			}
-			return strings.Contains(evt.PayloadJSON, `"1.3.6.1.6.3.1.1.5.5"`)
-		},
-		Build: func(evt *listener.EventRecord) *alerts.Alert {
-			return &alerts.Alert{
-				Type:     alerts.TypeSecurity,
-				Severity: alerts.SeverityError,
-				Title:    "SNMP authentication failure from " + evt.SourceAddr,
-				Message:  "Repeated authentication failures may indicate a credential probe",
-				Source:   evt.SourceAddr,
-				Metadata: evt.PayloadJSON,
-			}
-		},
-	}
-}
-
-// mapSyslogSeverity bridges syslog severity names to the alerts
-// table's enum.
-func mapSyslogSeverity(s string) string {
-	switch s {
-	case "emergency", "alert", "critical":
-		return alerts.SeverityCritical
-	case "error":
-		return alerts.SeverityError
-	case "warning":
-		return alerts.SeverityWarning
-	default:
-		return alerts.SeverityInfo
-	}
-}
-
-// summarize pulls one string field out of a JSON payload without
-// fully unmarshalling. Returns "" when the field is absent or the
-// payload isn't valid JSON. Used to grab e.g. the syslog "message"
-// for an alert title without forcing a struct definition per kind.
-func summarize(payload, field string) string {
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(payload), &m); err != nil {
-		return ""
-	}
-	raw, ok := m[field]
-	if !ok {
-		return ""
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return ""
-	}
-	return s
 }

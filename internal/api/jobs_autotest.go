@@ -1,6 +1,6 @@
 package api
 
-// jobs_autotest.go registers AutoTest (P-E1) as a job kind: the link, cable,
+// jobs_autotest.go registers AutoTest (P-E1) as a job kind: the link, Wi-Fi, cable,
 // DHCP, DNS, gateway, VLAN and internet checks run in turn on the selected
 // interface and come back as one verdict with every stage's answer. It is a
 // job because the run takes seconds, and the runner already gives a caller the
@@ -22,6 +22,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
+	"github.com/MustardSeedNetworks/seed/internal/wifi"
 )
 
 // autotestJobKind is the registered kind name for an AutoTest run.
@@ -80,6 +81,17 @@ func (s *Server) autotestStages() []autotest.Stage {
 	}
 	return []autotest.Stage{
 		autotest.LinkStage(readLink),
+		autotest.WiFiStage(autotest.WiFiLink{
+			Wireless: wifi.IsWirelessInterface,
+			Observe:  s.wifiManager().ObserveInterface,
+			Scan:     s.autotestWiFiScan,
+			Thresholds: func() autotest.WiFiThresholds {
+				s.config.RLock()
+				defer s.config.RUnlock()
+				sig := s.config.Thresholds.WiFi.Signal
+				return autotest.WiFiThresholds{Warning: sig.Warning, Critical: sig.Critical}
+			},
+		}),
 		autotest.CableStage(readLink, func() *cable.TestResult { return s.cableTester().Test() }),
 		autotest.DHCPStage(readLink, dhcp.CurrentLease),
 		autotest.DNSStage(func(ctx context.Context) *dns.TestResult { return s.dnsTester().Test(ctx) }),
@@ -87,6 +99,16 @@ func (s *Server) autotestStages() []autotest.Stage {
 		autotest.VLANStage(s.getVLANsFromDiscovery),
 		autotest.InternetStage(s.autotestInternetTargets, autotest.PingHost),
 	}
+}
+
+// autotestWiFiScan scans from the radio under test through the same use-case
+// the Wi-Fi scan page calls, so an unavailable scanner reads as the same error.
+func (s *Server) autotestWiFiScan(iface string) ([]*wifi.ScannedNetwork, error) {
+	res := s.wifiManagement.Scan(iface)
+	if !res.Available || res.Error != "" {
+		return nil, errors.New(res.Error)
+	}
+	return res.Networks, nil
 }
 
 // autotestInternetTargets returns the enabled ping targets of the

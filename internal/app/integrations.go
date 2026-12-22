@@ -48,9 +48,10 @@ func (v *VendorAPI) Settings() outbound.Settings {
 	v.store.Read(func(cfg *config.Config) {
 		stored := v.field(cfg)
 		out = outbound.Settings{
-			Choice:    optInChoice(stored.Choice),
-			Endpoint:  orDefault(stored.Endpoint, v.defaultEndpoint),
-			HasAPIKey: stored.APIKey != "",
+			Choice:             optInChoice(stored.Choice),
+			Endpoint:           orDefault(stored.Endpoint, v.defaultEndpoint),
+			HasAPIKey:          stored.APIKey != "",
+			APIKeyNeedsReentry: cfg.SecretNeedsReentry(stored.APIKey),
 		}
 	})
 	return out

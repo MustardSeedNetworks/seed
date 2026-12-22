@@ -13,6 +13,7 @@
     "invalidCredentialsHint": "Compruebe el usuario y la contraseña. Tras {{remaining}} intentos fallidos más, el inicio de sesión desde esta dirección se pausa durante {{minutes}} minutos.",
     "signInPausedHint": "Espere {{minutes}} minutos y vuelva a iniciar sesión con el usuario y la contraseña correctos.",
     "sessionCreateFailed": "Se aceptó la contraseña, pero Seed no pudo iniciar la sesión.",
+    "signInUnreadable": "Seed no pudo completar el inicio de sesión porque no pudo leer su almacén de cuentas.",
     "csrfFailed": "Seed no pudo emitir el token de protección de solicitudes para esta sesión."
   },
   "mfa": {
@@ -430,11 +431,11 @@
     "readFailed": "Seed no pudo leer el certificado que sirve."
   },
   "stepUp": {
-    "browserOnly": "Solo una sesión iniciada en el navegador puede cambiar la configuración de red de este equipo.",
+    "browserOnly": "Solo una sesión iniciada en el navegador puede hacer este cambio.",
     "browserOnlyHint": "Inicie sesión en Seed en un navegador y hágalo desde allí; un token de API no puede.",
     "passwordWrong": "Esa contraseña no es correcta.",
     "passwordWrongHint": "Introduzca la contraseña con la que inicia sesión en Seed. Varias contraseñas erróneas bloquean la cuenta como los inicios de sesión fallidos.",
-    "required": "Confirme con su contraseña para cambiar la configuración de red de este equipo.",
+    "required": "Confirme con su contraseña para hacer este cambio.",
     "requiredHint": "Introduzca su contraseña cuando Seed la pida y vuelva a intentarlo.",
     "ssoFailed": "Su proveedor de identidad no le confirmó.",
     "ssoFailedHint": "Vuelva a iniciar sesión en la ventana que se abre. Si su proveedor no le pide iniciar sesión, pida a un administrador que compruebe que acepta una solicitud de inicio de sesión nuevo.",

@@ -239,7 +239,10 @@ func (u *updateRun) request(action update.Action) error {
 	if err := u.ensureDir(); err != nil {
 		return err
 	}
-	return update.SaveRequest(u.dir, update.Request{Action: action, RequestedAt: time.Now().UTC(), By: "cli"})
+	return update.SaveRequest(
+		u.dir,
+		update.Request{Action: action, Trigger: update.TriggerRequest, RequestedAt: time.Now().UTC(), By: "cli"},
+	)
 }
 
 // ensureDir creates the data directory when the service has not yet, owned

@@ -43,9 +43,9 @@ func TestChannel24GHzComplete(t *testing.T) {
 				t.Errorf("FrequencyToChannel(%d) = %d, want %d", tt.freq, gotChan, tt.channel)
 			}
 
-			band := wifi.GetBand(tt.freq)
+			band := wifi.BandOf(tt.freq)
 			if band != "2.4GHz" {
-				t.Errorf("GetBand(%d) = %q, want '2.4GHz'", tt.freq, band)
+				t.Errorf("BandOf(%d) = %q, want '2.4GHz'", tt.freq, band)
 			}
 		})
 	}
@@ -76,9 +76,9 @@ func TestChannel5GHzUNII1(t *testing.T) {
 				t.Errorf("FrequencyToChannel(%d) = %d, want %d", tt.freq, gotChan, tt.channel)
 			}
 
-			band := wifi.GetBand(tt.freq)
+			band := wifi.BandOf(tt.freq)
 			if band != "5GHz" {
-				t.Errorf("GetBand(%d) = %q, want '5GHz'", tt.freq, band)
+				t.Errorf("BandOf(%d) = %q, want '5GHz'", tt.freq, band)
 			}
 		})
 	}
@@ -108,9 +108,9 @@ func TestChannel5GHzUNII2(t *testing.T) {
 				t.Errorf("FrequencyToChannel(%d) = %d, want %d", tt.freq, gotChan, tt.channel)
 			}
 
-			band := wifi.GetBand(tt.freq)
+			band := wifi.BandOf(tt.freq)
 			if band != "5GHz" {
-				t.Errorf("GetBand(%d) = %q, want '5GHz'", tt.freq, band)
+				t.Errorf("BandOf(%d) = %q, want '5GHz'", tt.freq, band)
 			}
 		})
 	}
@@ -504,9 +504,9 @@ func TestChannel6GHzRange(t *testing.T) {
 				t.Errorf("FrequencyToChannel(%d) = %d, want %d", tt.freq, gotChan, tt.channel)
 			}
 
-			band := wifi.GetBand(tt.freq)
+			band := wifi.BandOf(tt.freq)
 			if band != "6GHz" {
-				t.Errorf("GetBand(%d) = %q, want '6GHz'", tt.freq, band)
+				t.Errorf("BandOf(%d) = %q, want '6GHz'", tt.freq, band)
 			}
 		})
 	}

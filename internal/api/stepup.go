@@ -1,11 +1,13 @@
 package api
 
 // Password step-up for actions that change the host (D-SEED-124, owner §29,
-// roots pkg/stepup). A signed-in user re-enters their own password and
-// gets a token bound to their session, good for one guarded request within
-// five minutes. A stolen session cookie alone then cannot change the host,
-// and an API token cannot at all: automation must not change the host
-// unattended. Which routes are guarded is seed's policy, in the route tables.
+// roots pkg/stepup) or who can use Seed (D-SEED-167). A signed-in user
+// re-enters their own password and gets a token bound to their session, good
+// for one guarded request within five minutes. A stolen session cookie alone
+// then cannot make the change, and an API token cannot at all: automation must
+// not change the host or grant access unattended. Which routes are guarded is
+// seed's policy, in the route tables and, for a handler that guards only some
+// requests, in the handler.
 //
 // Seed has several accounts, each locked in the users table, so the step-up
 // checks through stepup.Store.GrantVerified with seed's own password check
@@ -110,6 +112,8 @@ func (s *Server) handleStepUp(w http.ResponseWriter, r *http.Request) {
 		writeHashBusy(w, r)
 	case errors.Is(err, stepup.ErrBrowserOnly):
 		s.refuseStepUp(w, r, err)
+	case errors.Is(err, auth.ErrStoreUnreadable):
+		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.stepUp.unavailable", "").WithCause(err))
 	default:
 		s.loginRateLimiter().Allow(clientIP)
 		authlog.Forbidden(r.Context(), logger, r, authlog.ReasonCredentials, clientIP, claims.Username)
@@ -118,11 +122,29 @@ func (s *Server) handleStepUp(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// requireStepUp guards a handler whose state-changing methods change the
-// host. Safe methods pass; anything else needs a step-up token minted for the
-// caller's session, spent whether or not the action then succeeds.
+// requireStepUp guards a handler whose state-changing methods all change the
+// host or who can use Seed. Safe methods pass; anything else needs a step-up
+// token minted for the caller's session, spent whether or not the action then
+// succeeds.
 func (s *Server) requireStepUp(next http.HandlerFunc) http.HandlerFunc {
 	return s.stepUps.Require(stepUpHeader, stepUpClaims, s.refuseStepUp)(next).ServeHTTP
+}
+
+// redeemStepUp is requireStepUp for a handler that has cheaper refusals to make
+// first, such as a validation error, or that needs a step-up only for some
+// requests. It spends the request's token, or writes the refusal and returns
+// false.
+func (s *Server) redeemStepUp(w http.ResponseWriter, r *http.Request) bool {
+	claims, err := stepUpClaims(r)
+	if err != nil {
+		s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
+		return false
+	}
+	if err = s.stepUps.Redeem(claims, r.Header.Get(stepUpHeader)); err != nil {
+		s.refuseStepUp(w, r, err)
+		return false
+	}
+	return true
 }
 
 // refuseStepUp answers a guarded request the step-up turned away. A missing

@@ -37,7 +37,7 @@ const (
 func tablesWithoutRowsInUpgradeCopy() []string {
 	return []string{
 		"flow_records", "listener_events", "metric_samples", "probe_results", "snmp_observations",
-		"metrics", // replaced by metric_samples in schema 49
+		"metrics", // replaced by metric_samples in schema 50
 	}
 }
 

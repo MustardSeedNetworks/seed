@@ -303,6 +303,22 @@ seconds, and Windows retries twice.
   recorded there and no second factor; with none recorded, first-run setup
   opens again. Sign in and set the password and second factor straight away.
 
+#### When the credential key cannot be used
+
+Stored passwords, SNMP communities and tokens are sealed with the key in
+`credential.key`, beside `seed.json`, or in `SEED_CREDENTIAL_KEY`. Seed refuses
+to start when it cannot use that key, in the same way as for the database, and
+leaves the file as it was. The message names the file and the cause.
+
+- **Permissions or a full disk:** fix that and start Seed again.
+- **`SEED_CREDENTIAL_KEY` missing or malformed:** set it to the key this
+  install has used so far.
+- **Damaged file:** put `credential.key` back from a backup, or restore the
+  whole install with `seed restore FILE`.
+- **Damaged file and no backup:** rename `credential.key` and start Seed. It
+  creates a new key. The stored secrets cannot be recovered; enter each of them
+  again.
+
 #### Going back after an update
 
 When an update changes the database, Seed first copies it to
@@ -323,6 +339,11 @@ To go back:
 
 What was recorded since the update is not in the copy. Seed keeps the newest
 copy only. You can delete it once you are satisfied with the new version.
+
+Treat the copy like a backup. It holds what the previous version stored, in the
+form that version stored it, so a copy from a version that kept two-factor
+(TOTP) secrets in plain text has them in plain text. Do not send it to anyone,
+and delete any copy you moved elsewhere.
 
 ## Editions
 

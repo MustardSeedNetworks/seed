@@ -36,7 +36,6 @@
  * ```
  */
 
-import type { AuthFailure } from '@mustardseednetworks/auth-ui/contracts';
 import { responseToApiError, toApiError } from '@mustardseednetworks/auth-ui/errors';
 import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useRef, useState } from 'react';
@@ -53,12 +52,12 @@ import type { LoginResponse } from '../types/generated/login-response';
 export type LoginOutcome =
   | { status: 'ok' }
   | { status: 'mfa-required'; mfaToken: string; username: string }
-  | { status: 'error'; error: ActionErrorValue; reason: AuthFailure['reason'] };
+  | { status: 'error'; error: ActionErrorValue; reason: AuthFailureReason };
 
 /** SecondFactorOutcome is LoginOutcome without the "needs another step" case. */
 export type SecondFactorOutcome =
   | { status: 'ok' }
-  | { status: 'error'; error: ActionErrorValue; reason: AuthFailure['reason'] };
+  | { status: 'error'; error: ActionErrorValue; reason: AuthFailureReason };
 
 interface AuthState {
   isAuthenticated: boolean;
@@ -160,12 +159,15 @@ async function postAuth(
   return response.json() as Promise<LoginResponse>;
 }
 
+/** Why a credential exchange failed, as the sign-in form words it. */
+export type AuthFailureReason = 'invalid-credentials' | 'rate-limited' | 'unavailable';
+
 /**
- * The AuthFailure reason roots' auth-ui names for a server code. Anything
+ * The failure reason for a server code. Anything
  * the server could not answer (unavailable, internal, unreachable, network)
  * is "unavailable": the credentials were never judged.
  */
-export function authFailureReason(code: string): AuthFailure['reason'] {
+export function authFailureReason(code: string): AuthFailureReason {
   switch (code) {
     case 'unauthenticated':
     case 'permission_denied':
@@ -181,7 +183,7 @@ export function authFailureReason(code: string): AuthFailure['reason'] {
 interface Failure {
   status: 'error';
   error: ActionErrorValue;
-  reason: AuthFailure['reason'];
+  reason: AuthFailureReason;
 }
 
 /** What a rejected credential exchange reads as; the deadline outranks the thrown error. */
