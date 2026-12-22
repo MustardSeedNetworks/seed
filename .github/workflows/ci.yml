@@ -396,7 +396,7 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Build the MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@d70e7a20496ee628136af8da7fb7532181e47bf8 # v1.31.2
         with:
           product-name: Seed
           version: ${{ steps.build.outputs.version }}
@@ -415,7 +415,7 @@ jobs:
           output: dist/seed-windows-amd64.msi
 
       - name: Install, check, uninstall
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi-smoke@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi-smoke@d70e7a20496ee628136af8da7fb7532181e47bf8 # v1.31.2
         with:
           msi: dist/seed-windows-amd64.msi
           product-name: Seed
