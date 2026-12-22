@@ -8,6 +8,7 @@ import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { getJob, isTerminalJobState } from '../lib/jobsClient';
+import { LogComponents, logger } from '../lib/logger';
 import type { JobResponse } from '../types/generated/job-response';
 import { useJobEvents } from './useJobEvents';
 
@@ -65,8 +66,9 @@ export function useJobRun<T>(
           settleRead(job);
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         // The stream is still open and reports the end.
+        logger.warn(LogComponents.APP, 'Reading a running job failed', err);
       });
     return (): void => {
       cancelled = true;
