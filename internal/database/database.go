@@ -296,7 +296,10 @@ func open(cfg Config) (*DB, error) {
 	}
 
 	// Run migrations
-	if migrateErr := migrate(base+"&_pragma=foreign_keys(0)", newUpgradeCopier(cfg.Path)); migrateErr != nil {
+	// secure_delete: a value a migration removes must not survive in the
+	// file's freed space.
+	migrateDSN := base + "&_pragma=foreign_keys(0)&_pragma=secure_delete(1)"
+	if migrateErr := migrate(migrateDSN, newUpgradeCopier(cfg.Path)); migrateErr != nil {
 		_ = db.closeHandles()
 		return nil, fmt.Errorf("failed to run migrations: %w", migrateErr)
 	}

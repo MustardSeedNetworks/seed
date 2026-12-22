@@ -184,7 +184,8 @@ func (s *Service) Create(ctx context.Context, in NewProfile) (Profile, error) {
 	if err := s.records.Create(ctx, p); err != nil {
 		return Profile{}, err
 	}
-	return p, nil
+	// What is stored can hold less than what was sent.
+	return s.records.Get(ctx, p.ID)
 }
 
 // Update applies a partial update to an existing profile. When ifMatch is
