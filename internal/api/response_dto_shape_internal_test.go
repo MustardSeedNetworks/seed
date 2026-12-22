@@ -90,10 +90,10 @@ func TestSSOSettingsResponseShape(t *testing.T) {
 	require.JSONEq(t,
 		`{"providers":[`+
 			`{"id":"corp","displayName":"Corp","enabled":true,"issuer":"https://idp.example.test/","clientId":"id",`+
-			`"hasClientSecret":true,"redirectUrl":"https://seed.example.test/cb","scopes":[],"groupsClaim":"",`+
+			`"hasClientSecret":true,"clientSecretNeedsReentry":false,"redirectUrl":"https://seed.example.test/cb","scopes":[],"groupsClaim":"",`+
 			`"roleMap":[{"group":"ops","role":"operator"}]},`+
 			`{"id":"lab","displayName":"","enabled":false,"issuer":"https://lab.example.test/","clientId":"c",`+
-			`"hasClientSecret":false,"redirectUrl":"https://seed.example.test/cb","scopes":[],"groupsClaim":"",`+
+			`"hasClientSecret":false,"clientSecretNeedsReentry":false,"redirectUrl":"https://seed.example.test/cb","scopes":[],"groupsClaim":"",`+
 			`"roleMap":[]}]}`,
 		w.Body.String())
 }

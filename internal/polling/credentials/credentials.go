@@ -44,11 +44,12 @@ type Repository interface {
 	Delete(ctx context.Context, clientID, id string) error
 }
 
-// Encrypter turns plaintext into versioned ciphertext. Satisfied by
+// Cipher seals secrets and checks that stored ones still open. Satisfied by
 // config.Keyring, which owns the DEK; this package holds only the seam so
 // plaintext never reaches storage.
-type Encrypter interface {
+type Cipher interface {
 	EncryptValue(plaintext string) (string, error)
+	DecryptValue(encrypted string) (string, error)
 }
 
 // Input is a write request. Every secret is plaintext here and nowhere else:
@@ -71,32 +72,53 @@ type Input struct {
 
 // Service is the device-credential CRUD use-case.
 type Service struct {
-	repo    Repository
-	encrypt Encrypter
+	repo   Repository
+	cipher Cipher
 }
 
 // NewService builds the use-case. Both dependencies are required: a nil
-// encrypter would persist plaintext, which is the defect this replaces.
-func NewService(repo Repository, encrypt Encrypter) (*Service, error) {
+// cipher would persist plaintext, which is the defect this replaces.
+func NewService(repo Repository, cipher Cipher) (*Service, error) {
 	if repo == nil {
 		return nil, fmt.Errorf("%w: nil repository", ErrUnavailable)
 	}
-	if encrypt == nil {
-		return nil, fmt.Errorf("%w: nil encrypter", ErrUnavailable)
+	if cipher == nil {
+		return nil, fmt.Errorf("%w: nil cipher", ErrUnavailable)
 	}
-	return &Service{repo: repo, encrypt: encrypt}, nil
+	return &Service{repo: repo, cipher: cipher}, nil
 }
 
 // List returns every credential the client owns, secrets redacted by the
 // domain type's json tags.
 func (s *Service) List(ctx context.Context, clientID string) ([]*polling.Credentials, error) {
-	return s.repo.List(ctx, clientID)
+	list, err := s.repo.List(ctx, clientID)
+	for _, c := range list {
+		s.checkSecrets(c)
+	}
+	return list, err
 }
 
 // Get returns one credential, mapping the repository's not-found.
 func (s *Service) Get(ctx context.Context, clientID, id string) (*polling.Credentials, error) {
 	c, err := s.repo.Get(ctx, id, clientID)
-	return c, mapErr(err)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	s.checkSecrets(c)
+	return c, nil
+}
+
+func (s *Service) checkSecrets(c *polling.Credentials) {
+	for _, sealed := range []string{
+		c.SNMPCommunityCT, c.SNMPv3AuthCT, c.SNMPv3PrivCT, c.SSHPasswordCT, c.WinRMPasswordCT,
+	} {
+		if sealed == "" {
+			continue
+		}
+		if _, err := s.cipher.DecryptValue(sealed); err != nil {
+			c.NeedsReentry = true
+		}
+	}
 }
 
 // Save encrypts the submitted secrets and writes the credential.
@@ -155,7 +177,7 @@ func (s *Service) Save(ctx context.Context, in Input) (*polling.Credentials, err
 		if strings.TrimSpace(f.plaintext) == "" {
 			continue
 		}
-		ct, err := s.encrypt.EncryptValue(f.plaintext)
+		ct, err := s.cipher.EncryptValue(f.plaintext)
 		if err != nil {
 			// The message deliberately names the field and not the value.
 			return nil, fmt.Errorf("encrypt %s: %w", f.what, err)

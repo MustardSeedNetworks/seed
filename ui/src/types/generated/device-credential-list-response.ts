@@ -20,6 +20,7 @@ export interface Credentials {
   snmpV3PrivProto?: string;
   sshUser?: string;
   winrmUser?: string;
+  needsReentry: boolean;
   createdAt: string;
   updatedAt: string;
 }
