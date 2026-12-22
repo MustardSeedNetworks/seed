@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
+
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 // isolateConfigDir points every path resolver at a temp directory so the test
@@ -47,9 +49,6 @@ func TestDaemonOwnedCommandsRefuseWhileServeHoldsTheLock(t *testing.T) {
 		{"reset-config", []string{"reset-config", "--force"}, "seed serve"},
 		{"credentials", []string{"credentials"}, "/api/v1/setup/status"},
 		{"setup", []string{"setup", "--generate-password"}, "/api/v1/setup/complete"},
-		{"license activate", []string{"license", "activate", "-k", "AAAA"}, "seed serve"},
-		{"license trial", []string{"license", "trial"}, "seed serve"},
-		{"license deactivate", []string{"license", "deactivate"}, "seed serve"},
 	}
 
 	for _, tc := range cases {
@@ -118,6 +117,24 @@ func TestLicenseStatusIsNotRefused(t *testing.T) {
 
 	if execErr := state.rootCmd.Execute(); execErr != nil {
 		t.Fatalf("license status refused while the daemon runs: %v", execErr)
+	}
+}
+
+// TestLicenseChangeWorksWhileServing: the banner that names a license command
+// is only on screen while seed serve runs, so the command must not refuse then.
+func TestLicenseChangeWorksWhileServing(t *testing.T) {
+	if _, serviceHost := paths.ServiceConfigDir(); serviceHost {
+		t.Skip("this host runs Seed as a service, whose account is the only one allowed")
+	}
+	configPath := isolateConfigDir(t)
+	lock, err := instance.Acquire(filepath.Dir(configPath))
+	if err != nil {
+		t.Fatalf("acquire lock: %v", err)
+	}
+	t.Cleanup(func() { _ = lock.Release() })
+
+	if guardErr := guardLicenseCommand("move"); guardErr != nil {
+		t.Fatalf("refused while the daemon runs: %v", guardErr)
 	}
 }
 
