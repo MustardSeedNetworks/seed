@@ -8,11 +8,12 @@
  * `scan.started`. The discovery card pairs it with useEngineScan to show
  * "bar + % + phase" without the heavier legacy pipeline progress payloads.
  *
- * Structurally mirrors useJobEvents (named-event EventSource, callback-free
- * since it owns its own state, browser-managed reconnect).
+ * Structurally mirrors useJobEvents (named events, callback-free since
+ * it owns its own state).
  */
 
 import { useEffect, useState } from 'react';
+import { openEventStream } from '../lib/eventStream';
 import { LogComponents, logger } from '../lib/logger';
 
 /** Path of the engine event stream. */
@@ -32,27 +33,27 @@ interface ScanProgressPayload {
 export function useEnginePhase(): { phase: string } {
   const [phase, setPhase] = useState<string>('');
 
-  useEffect(() => {
-    const fullUrl = `${window.location.protocol}//${window.location.host}${ENGINE_EVENTS_URL}`;
-    const source = new EventSource(fullUrl, { withCredentials: true });
-
-    source.addEventListener('scan.started', () => setPhase(''));
-
-    source.addEventListener('scan.progress', (event: MessageEvent<string>) => {
-      try {
-        const data = JSON.parse(event.data) as { payload?: ScanProgressPayload };
-        if (data.payload?.phase) {
-          setPhase(data.payload.phase);
-        }
-      } catch (error) {
-        logger.error(LogComponents.SSE, 'Failed to parse scan.progress event', error, {
-          data: event.data,
-        });
-      }
-    });
-
-    return () => source.close();
-  }, []);
+  useEffect(
+    () =>
+      openEventStream(ENGINE_EVENTS_URL, {
+        on: {
+          'scan.started': () => setPhase(''),
+          'scan.progress': (event) => {
+            try {
+              const data = JSON.parse(event.data) as { payload?: ScanProgressPayload };
+              if (data.payload?.phase) {
+                setPhase(data.payload.phase);
+              }
+            } catch (error) {
+              logger.error(LogComponents.SSE, 'Failed to parse scan.progress event', error, {
+                data: event.data,
+              });
+            }
+          },
+        },
+      }),
+    [],
+  );
 
   return { phase };
 }
