@@ -1,0 +1,4 @@
+- **`seed restore` now asks before it replaces a database:** it shows who can sign in afterwards and waits for a yes. A script needs `seed restore --yes FILE`.
+- **A restore keeps today's access settings where they are stricter than the backup's:** current passwords, lower roles, deactivated accounts and removed passkeys stay as they are. API tokens are not restored, so create new ones afterwards.
+- **When the backup keeps its files somewhere else than this machine**, `seed restore` stops and asks you to choose with `--paths backup` or `--paths machine`.
+- **To go back to the previous version after an update,** run `seed restore` with the copy first and install the previous version second. The README has the steps.

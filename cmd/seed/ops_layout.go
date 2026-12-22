@@ -89,6 +89,11 @@ func resolveLayout(state *cliState, cmd *cobra.Command) (layout, error) {
 		return layout{}, fmt.Errorf("load config %s: %w", configPath, err)
 	}
 
+	return layoutFor(cfg, configPath, workDir), nil
+}
+
+// layoutFor is where an install with this config keeps its files.
+func layoutFor(cfg *config.Config, configPath, workDir string) layout {
 	l := layout{
 		ConfigPath: configPath, WorkDir: workDir, Port: cfg.Server.Port,
 		TLSPairStays: runtime.GOOS == "windows",
@@ -99,7 +104,7 @@ func resolveLayout(state *cliState, cmd *cobra.Command) (layout, error) {
 		filepath.Join(paths.DefaultCertDir, httpserver.DefaultCertFileName)))
 	l.KeyFile = l.resolve(firstSet(cfg.Server.KeyFile,
 		filepath.Join(paths.DefaultCertDir, httpserver.DefaultKeyFileName)))
-	return l, nil
+	return l
 }
 
 func firstSet(value, fallback string) string {

@@ -111,7 +111,7 @@ func (i install) leftovers(t *testing.T) []string {
 func backupBytes(t *testing.T, members []support.Member) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	if err := support.Backup(&buf, members, "v0.0.0-test", archiveEpoch()); err != nil {
+	if err := support.Backup(&buf, members, support.Origin{SeedVersion: "v0.0.0-test"}, archiveEpoch()); err != nil {
 		t.Fatalf("Backup: %v", err)
 	}
 	return buf.Bytes()
@@ -384,7 +384,7 @@ func TestBackupRefusesUnknownRole(t *testing.T) {
 	err := support.Backup(
 		io.Discard,
 		[]support.Member{{Entry: "../etc/passwd", Path: src.path(support.EntryConfig)}},
-		"v",
+		support.Origin{SeedVersion: "v"},
 		archiveEpoch(),
 	)
 	if err == nil {
@@ -398,7 +398,12 @@ func TestBackupRefusesNonRegularSource(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	err := support.Backup(io.Discard, []support.Member{{Entry: support.EntryConfig, Path: dir}}, "v", archiveEpoch())
+	err := support.Backup(
+		io.Discard,
+		[]support.Member{{Entry: support.EntryConfig, Path: dir}},
+		support.Origin{SeedVersion: "v"},
+		archiveEpoch(),
+	)
 	if err == nil {
 		t.Fatal("Backup archived a directory as a file")
 	}

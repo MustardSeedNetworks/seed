@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -100,6 +101,12 @@ func TestUpgradeKeepsACopyThePreviousVersionCanUse(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		require.Equal(t, fs.FileMode(0o600), info.Mode().Perm())
 	}
+
+	file, err := os.Open(made[0])
+	require.NoError(t, err)
+	extracted, err := support.Extract(file, t.TempDir())
+	require.NoError(t, errors.Join(err, file.Close()))
+	require.True(t, extracted.BeforeUpgrade, "the copy is not marked as one from before an update")
 
 	restored := restoreCopy(t, made[0])
 	conn := openRaw(t, restored)
