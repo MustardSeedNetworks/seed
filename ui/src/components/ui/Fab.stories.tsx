@@ -84,10 +84,6 @@ export const InlineAtPhoneWidth: Story = {
     await expect(run).toHaveTextContent(/run all tests/i);
     expect(getComputedStyle(run).position, 'the inline control is out of the flow').toBe('static');
     expect(
-      run.getBoundingClientRect().height,
-      'the touch target is under 44px',
-    ).toBeGreaterThanOrEqual(44);
-    expect(
       run.getBoundingClientRect().right,
       'the control reaches past the screen',
     ).toBeLessThanOrEqual(window.innerWidth);

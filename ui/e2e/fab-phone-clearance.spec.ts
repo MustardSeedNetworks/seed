@@ -11,7 +11,7 @@
  * The assertion is geometric — the two boxes must not intersect — because that
  * is the failure an operator sees and the one no amount of copy can work
  * around. It stays here because it needs the real shell and the real /link
- * page laid out together; the control's own label and size are held by the
+ * page laid out together; the control's own label and place are held by the
  * InlineAtPhoneWidth story in Fab.stories.tsx.
  */
 
