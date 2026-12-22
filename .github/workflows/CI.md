@@ -43,8 +43,7 @@ sooner and the full suite still runs once, on the exact commit that lands.
 | --------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `changes`       | Path filtering           | Shared `ci-changes`: decides which downstream jobs run                                                                                                   |
 | `build-ui`      | Shared frontend build    | Builds `internal/api/ui/` once and uploads it as an artifact                                                                                             |
-| `backend`       | Go checks                | Shared `ci-backend`: lint, vet, fmt, tests, macOS, Windows, coverage floor (55%)                                                                         |
-| `lint-windows`  | Windows lint             | `GOOS=windows` golangci-lint; stays local so ci-conformance can read the pin                                                                             |
+| `backend`       | Go checks                | Shared `ci-backend`: lint, darwin and Windows lint, vet, fmt, tests, macOS, Windows, coverage floor (55%)                                                |
 | `race`          | Go race detector         | Shared `ci-race`: `go test -race` in four shards (database, api, cmd/seed, the rest), split from `backend` so it fails distinctly                        |
 | `frontend`      | React/TS checks          | Shared `ci-frontend`: tsc typecheck, Biome, design-token gate, Vitest, lockfile integrity                                                                |
 | `storybook`     | Component tests          | Shared `ci-storybook`: interactions and axe accessibility                                                                                                |
@@ -78,10 +77,8 @@ sooner and the full suite still runs once, on the exact commit that lands.
 
 These jobs stay in `ci.yml` because the shared product workflows do not cover
 them: `build-ui` (the production bundle and the first-load budget),
-`lint-windows` (the conformance check reads its golangci-lint pin from this
-file), `bench`,
-`security`, `quality`, `release-notes`, `bridge-format`, `workflow-lint`,
-`i18n`, `docs`, `build`, `iperf3`, and `phone-width`.
+`bench`, `security`, `quality`, `release-notes`, `bridge-format`,
+`workflow-lint`, `i18n`, `docs`, `build`, `iperf3`, and `phone-width`.
 `dependency-review`, `ci-conformance`, and `codeql-alert-gate` were already
 calls into `MustardSeedNetworks/.github`. `ci-complete` stays local so branch
 protection and `release.yml` keep matching the check name `CI Complete`.
@@ -125,11 +122,10 @@ a write scope declares it on the job, never workflow-wide. `release.yml`
 deliberately runs without npm caching, because its output is published and
 attested and a restored cache entry could land inside a signed artifact; it opts
 out by passing `cache: ""` to the `setup-node` composite action. The shared
-`ci-backend` lint and the local `lint-windows` job both set `skip-cache:
-true`: a restored analysis cache reported two `nolintlint` findings that were
-not in the tree and survived a re-run (#2511), and its key carries neither
-`GOOS` nor the linter config, so the `GOOS=windows` lint job would share one
-entry with `Backend (Go)`.
+`ci-backend` lint jobs all set `skip-cache: true`: a restored analysis cache
+reported two `nolintlint` findings that were not in the tree and survived a
+re-run (#2511), and its key carries neither `GOOS` nor the linter config, so the
+darwin and Windows lint jobs would share one entry with `Backend (Go)`.
 
 ## Disabled lint rule: `nursery/useAwaitThenable`
 
