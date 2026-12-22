@@ -97,64 +97,6 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 }
 
-func (s *Server) handleLinkSettings(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		s.getLinkSettings(w, r)
-	case http.MethodPut:
-		s.updateLinkSettings(w, r)
-	default:
-		writeMethodNotAllowed(w, r)
-	}
-}
-
-// getLinkSettings returns current link settings via the settings use-case.
-func (s *Server) getLinkSettings(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-	apierr.WriteJSON(w, r, logger, http.StatusOK, s.settingsManagement.Link())
-}
-
-// updateLinkSettings updates link settings in config and saves to active profile.
-func (s *Server) updateLinkSettings(w http.ResponseWriter, r *http.Request) {
-	logger := logging.FromContext(r.Context())
-	ctx := r.Context()
-
-	// Limit request body size
-	r.Body = http.MaxBytesReader(w, r.Body, MaxBodySizeConfig)
-
-	var updates config.LinkConfig
-	if !decodeJSONStrict(w, r, &updates, MaxBodySizeJSON) {
-		return
-	}
-
-	before := s.settingsManagement.Link()
-	// Validate + persist via the settings use-case; an invalid mode is a 400.
-	if err := s.settingsManagement.UpdateLink(updates); err != nil {
-		if errors.Is(err, management.ErrValidation) {
-			writeErr(w, r, apierr.Invalid("mode", "The link mode is not one Seed supports.",
-				"Choose auto, or a fixed speed and duplex from the list.").WithCause(err))
-			return
-		}
-		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
-		return
-	}
-	s.recordSettingsAudit(r, "config.link.updated", "link", before, s.settingsManagement.Link())
-
-	// Persist to the active profile (ADR-0016 phase 3; no-op without a db).
-	if err := s.settingsStore.SaveToActiveProfile(ctx); err != nil {
-		writeErr(w, r, internalErr(r, err, "errors.settings.profileSaveFailed"))
-		return
-	}
-
-	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
-}
-
-// ============================================================================
-// Cable Test Settings Handlers (fixes #740)
-// ============================================================================
-
-// handleCableTestSettings handles GET/PUT for /api/settings/cable.
-// Cable test settings control TDR cable diagnostics behavior.
 func (s *Server) handleCableTestSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:

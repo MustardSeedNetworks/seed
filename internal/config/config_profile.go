@@ -27,7 +27,6 @@ type ProfileExportFields struct {
 	SNMP             SNMPConfig             `json:"snmp"`
 	Alerts           AlertsConfig           `json:"alerts"`
 	NetworkDiscovery NetworkDiscoveryConfig `json:"networkDiscovery"`
-	Link             LinkConfig             `json:"link"`
 	CableTest        CableTestConfig        `json:"cableTest"`
 }
 
@@ -45,7 +44,6 @@ func (c *Config) profileExportLocked() ProfileExportFields {
 		SNMP:             c.SNMP,
 		Alerts:           c.Alerts,
 		NetworkDiscovery: c.NetworkDiscovery,
-		Link:             c.Link,
 		CableTest:        c.CableTest,
 	}
 }
@@ -137,7 +135,6 @@ func (c *Config) ApplyProfileJSON(jsonStr string) error {
 		SNMP             *SNMPConfig             `json:"snmp"`
 		Alerts           *AlertsConfig           `json:"alerts"`
 		NetworkDiscovery *NetworkDiscoveryConfig `json:"networkDiscovery"`
-		Link             *LinkConfig             `json:"link"`
 		CableTest        *CableTestConfig        `json:"cableTest"`
 	}
 	if err := json.Unmarshal([]byte(jsonStr), &imported); err != nil {
@@ -157,7 +154,6 @@ func (c *Config) ApplyProfileJSON(jsonStr string) error {
 	assignHeld(&c.SNMP, imported.SNMP)
 	assignHeld(&c.Alerts, imported.Alerts)
 	assignHeld(&c.NetworkDiscovery, imported.NetworkDiscovery)
-	assignHeld(&c.Link, imported.Link)
 	assignHeld(&c.CableTest, imported.CableTest)
 
 	return nil

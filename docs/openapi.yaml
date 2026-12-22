@@ -1492,8 +1492,6 @@ components:
                     $ref: '#/components/schemas/IperfConfig'
                 lifecycle:
                     $ref: '#/components/schemas/LifecycleConfig'
-                link:
-                    $ref: '#/components/schemas/LinkConfig'
                 logging:
                     $ref: '#/components/schemas/LoggingConfig'
                 networkDiscovery:
@@ -2135,8 +2133,6 @@ components:
                     $ref: '#/components/schemas/DisplayOptionsDefaults'
                 iperf:
                     $ref: '#/components/schemas/IperfDefaults'
-                link:
-                    $ref: '#/components/schemas/LinkDefaults'
                 networkDiscovery:
                     $ref: '#/components/schemas/NetworkDiscoveryDefaults'
                 snmp:
@@ -2155,7 +2151,6 @@ components:
                 - tests
                 - networkDiscovery
                 - snmp
-                - link
                 - cableTest
                 - vulnerability
             type: object
@@ -6074,29 +6069,6 @@ components:
                 - speed
                 - duplex
                 - autoNeg
-            type: object
-        LinkConfig:
-            additionalProperties: false
-            properties:
-                available_modes:
-                    items:
-                        type: string
-                    type: array
-                mode:
-                    type: string
-            type: object
-        LinkDefaults:
-            additionalProperties: false
-            properties:
-                availableModes:
-                    items:
-                        type: string
-                    type: array
-                mode:
-                    type: string
-            required:
-                - mode
-                - availableModes
             type: object
         LinkHistoryEvent:
             additionalProperties: false
@@ -21353,83 +21325,6 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
-    /api/v1/settings/link:
-        get:
-            operationId: getApiV1SettingsLink
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/LinkConfig'
-                    description: The link settings.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-        put:
-            description: Requires an operator-scoped token.
-            operationId: putApiV1SettingsLink
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/LinkConfig'
-                required: true
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/StatusUpdatedResponse'
-                    description: The link settings were saved.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "403":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Operator scope required, or CSRF token missing or invalid.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "413":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Request body larger than 65536 bytes.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-            security:
-                - BearerAuth: []
-                  CsrfToken: []
     /api/v1/setup/complete:
         post:
             operationId: postApiV1SetupComplete

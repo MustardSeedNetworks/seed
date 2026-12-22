@@ -37,7 +37,6 @@ type DefaultSettings struct {
 	SNMP SNMPDefaults `json:"snmp"`
 
 	// Link contains default link settings
-	Link LinkDefaults `json:"link"`
 
 	// CableTest contains default cable test settings
 	CableTest CableTestDefaults `json:"cableTest"`
@@ -213,15 +212,6 @@ type SNMPDefaults struct {
 	Port      int   `json:"port"`
 }
 
-// LinkDefaults contains default link settings.
-// Uses combined mode format (e.g., "10/half", "100/full", "1000/full") matching ethtool output.
-type LinkDefaults struct {
-	// Mode is the combined speed/duplex (e.g., "100/full", "1000/full") or "auto" for auto-negotiation
-	Mode string `json:"mode"`
-	// AvailableModes lists available modes from the interface
-	AvailableModes []string `json:"availableModes"`
-}
-
 // CableTestDefaults contains default cable test settings.
 // Note: Cable test auto-runs automatically when link is down AND PHY supports TDR.
 // No user toggle needed - it's either possible or not based on hardware capability.
@@ -270,7 +260,6 @@ func GetDefaultSettings() *DefaultSettings {
 			Retries:   cfg.SNMP.Retries,
 			Port:      cfg.SNMP.Port,
 		},
-		Link:      LinkDefaults{Mode: "auto", AvailableModes: []string{}},
 		CableTest: CableTestDefaults{Enabled: true},
 		Vulnerability: VulnerabilityDefaults{
 			Enabled:           cfg.Security.VulnerabilityScanning.Enabled,
