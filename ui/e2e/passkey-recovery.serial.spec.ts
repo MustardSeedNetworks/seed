@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { AUTH_STORAGE_STATE } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page, test } from '@playwright/test';
 
-import { confirmStepUp, loginAndAwaitDashboard, TEST_CREDENTIALS } from './helpers/auth';
+import { addPasskey, loginAndAwaitDashboard, TEST_CREDENTIALS } from './helpers/auth';
 import { signIn } from './helpers/sign-in';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -92,8 +92,7 @@ test('resets a forgotten password with a passkey from the sign-in page', async (
       candidate.request().method() === 'POST',
   );
   await page.goto(`${origin.origin}/security`);
-  await page.getByTestId('mfa-add-passkey').click();
-  await confirmStepUp(page);
+  await addPasskey(page);
   expect((await enrolled).status(), 'register/finish refused the new passkey').toBe(200);
 
   await page.context().clearCookies();
@@ -101,6 +100,7 @@ test('resets a forgotten password with a passkey from the sign-in page', async (
   let changed = false;
   try {
     await page.getByTestId('forgot-password').click();
+    await page.getByTestId('recovery-use-passkey').click();
     await expect(page.getByTestId('passkey-recovery')).toBeVisible();
     await page.getByTestId('passkey-recovery-start').click();
     await page.getByTestId('passkey-recovery-password').fill(TEMPORARY_PASSWORD);

@@ -125,7 +125,7 @@ func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, 
 		s.loginRateLimiter().Allow(clientIP)
 		writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or expired recovery token",
 			"Create the trigger file on the host again with the command the recovery page shows, "+
-				"then reload the page."))
+				"then enter the new token.").WithField("token"))
 	default:
 		writeErr(w, r, internalErr(r, err, "errors.recovery.failed"))
 	}

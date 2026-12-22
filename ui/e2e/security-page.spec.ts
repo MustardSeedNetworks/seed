@@ -8,7 +8,7 @@ import { mockBluetoothScanJob } from './helpers/bluetooth';
  *
  * Covers the shell module's security posture surface:
  * - Page renders with the proper heading
- * - MFA card and Guest Network Audit card slots are present
+ * - Account card and Guest Network Audit card slots are present
  * - Bluetooth card scans (via the jobs spine) and surfaces decoded devices
  */
 
@@ -30,36 +30,21 @@ test.describe('Security Page', () => {
     await expect(page).toHaveURL(/\/security$/);
   });
 
-  // #2641: the MFA card's buttons carried `btn btn-secondary`, a class defined
-  // in no stylesheet, and the passkey button's `display: contents` tooltip
-  // wrapper swallowed the stack margin, so the two ran together as one word.
-  test('should render the MFA card as two separated buttons', async ({ page }, testInfo) => {
+  // #2641: the enrolment buttons once ran together as one word.
+  test('should render the account card with separate controls', async ({ page }) => {
+    // Not the passkey button: WebKit on Linux has no passkeys, so it is absent.
+    const password = page.getByTestId('account-password-change');
     const totp = page.getByTestId('mfa-setup-totp');
-    const passkey = page.getByTestId('mfa-add-passkey');
-    await expect(totp).toBeVisible({ timeout: 5000 });
-    await expect(passkey).toBeVisible();
+    await expect(totp).toBeVisible();
+    await expect(password).toBeVisible();
 
+    const passwordBox = await password.boundingBox();
     const totpBox = await totp.boundingBox();
-    const passkeyBox = await passkey.boundingBox();
-    if (!totpBox || !passkeyBox) {
-      throw new Error('MFA enrolment buttons are not laid out');
+    if (!totpBox || !passwordBox) {
+      throw new Error('The enrolment buttons are not laid out');
     }
-    // Separated, and each is a real control rather than bare text: an unstyled
-    // button has no padding, so the box is exactly the text it contains. The row
-    // wraps on a narrow card, so the separation is whichever axis they differ on.
-    const horizontal = passkeyBox.x - (totpBox.x + totpBox.width);
-    const vertical = passkeyBox.y - (totpBox.y + totpBox.height);
-    expect(Math.max(horizontal, vertical)).toBeGreaterThanOrEqual(8);
+    expect(totpBox.y - (passwordBox.y + passwordBox.height)).toBeGreaterThanOrEqual(8);
     expect(totpBox.height).toBeGreaterThanOrEqual(28);
-
-    // The row asks for a shot of /security showing two distinct buttons. It is
-    // attached as evidence rather than asserted: this suite has no visual
-    // baselines, and adding one gate's worth of pixel comparison across three
-    // browsers is a different change.
-    await testInfo.attach('security-mfa-card.png', {
-      body: await page.getByTestId('mfa-setup-totp').locator('xpath=../..').screenshot(),
-      contentType: 'image/png',
-    });
   });
 
   test('should render the Guest Network Audit card', async ({ page }) => {

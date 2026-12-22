@@ -254,7 +254,7 @@ export const monitoringSections: HelpSection[] = [
         kind: 'terms',
         items: [
           {
-            term: 'cards:mfa.title',
+            term: 'security:account.title',
             description: 'content.cardHelp.MfaCard.description',
           },
         ],

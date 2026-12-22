@@ -357,7 +357,7 @@
           "1": "Create an empty file named 'recover' in the 'recovery' folder of the data directory",
           "2": "User mode: touch ~/.local/share/seed/recovery/recover",
           "3": "System mode: sudo touch /var/lib/seed/recovery/recover (macOS: /usr/local/seed/recovery/recover)",
-          "4": "Reload the recovery page; Seed then writes a one-time recovery token",
+          "4": "Keep the recovery page open; Seed writes a one-time recovery token and the page shows the next step",
           "5": "Read the token from 'recovery-token' in the same folder",
           "6": "Enter the token on the login page along with your new password",
           "7": "The token expires after 15 minutes and works once. Two-factor sign-in and passkeys are removed; enrol them again after signing in"
@@ -882,7 +882,7 @@
         "description": "Review association anomalies from captured management frames. Without capture observations there is no basis to declare the environment healthy."
       },
       "MfaCard": {
-        "description": "Set up an authenticator app (TOTP), keep recovery codes safely, or register a passkey when your browser supports it. Confirm enrollment before relying on the second factor."
+        "description": "Change your password, add or remove passkeys, or set up an authenticator app. Each change asks for your current password; an account that signs in through single sign-on confirms at its identity provider instead."
       },
       "GuestNetworkAuditCard": {
         "description": "Check configured guest-network isolation targets. Test only networks you are authorized to assess."

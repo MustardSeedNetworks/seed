@@ -146,6 +146,10 @@ const PRE_SESSION_ENDPOINTS: ReadonlySet<string> = new Set([
   '/api/v1/auth/login/totp',
   '/api/v1/auth/webauthn/login/begin',
   '/api/v1/auth/webauthn/login/finish',
+  '/api/v1/recovery/complete',
+  '/api/v1/recovery/passkey/begin',
+  '/api/v1/recovery/passkey/finish',
+  '/api/v1/recovery/passkey/complete',
 ]);
 
 /** Whether an endpoint runs before the user holds a session. */
@@ -361,10 +365,13 @@ async function handleResponse<T>(
   // Check for unauthorized access (token expired)
   if (response.status === 401 && !isAuthEndpoint) {
     // Attempt to refresh access token using refresh token cookie
-    const refreshed = await refreshAccessToken();
+    await refreshAccessToken();
 
-    if (refreshed && retryRequest) {
-      // Token refreshed successfully, retry original request
+    if (retryRequest) {
+      // Retried even when this tab's refresh was refused: each refresh token
+      // works once, so a tab that lost the race to another (a browser restoring
+      // several Seed tabs) finds the winner's live session in the shared
+      // cookies (#4407).
       const retryResponse = await retryRequest();
       if (retryResponse.ok) {
         return responseBody<T>(retryResponse);
@@ -379,7 +386,7 @@ async function handleResponse<T>(
       }
     }
 
-    // Refresh failed, or the retry was itself a 401. Only expire a session
+    // The retry was itself a 401. Only expire a session
     // this client actually held, and only the one this request was issued
     // under.
     //

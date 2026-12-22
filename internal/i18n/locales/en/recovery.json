@@ -1,0 +1,45 @@
+{
+  "file": {
+    "title": "Reset your password",
+    "intro": "Seed resets a forgotten password from the computer it runs on, in two steps. Recovery signs out every session and removes two-factor sign-in and passkeys, which must be enrolled again.",
+    "triggerStep": {
+      "posix": "Run this in a terminal on the Seed host to ask for a recovery token. This page shows the next step by itself.",
+      "powershellAdmin": "Run this in PowerShell as administrator on the Seed host to ask for a recovery token. This page shows the next step by itself."
+    },
+    "tokenStep": {
+      "posix": "Run this in a terminal on the Seed host to print the recovery token, then enter it below.",
+      "powershellAdmin": "Run this in PowerShell as administrator on the Seed host to print the recovery token, then enter it below."
+    },
+    "copy": "Copy",
+    "copied": "Copied",
+    "expires": "The token stops working at {{time}}.",
+    "token": "Recovery token",
+    "password": "New password",
+    "passwordHint": "At least 12 characters. A long passphrase works best.",
+    "submit": "Reset password",
+    "required": "Fill this in to continue.",
+    "tokenInvalid": "That token is wrong, already used or expired. Ask for a new one on the host.",
+    "done": "Password saved. Every session has ended; sign in with the new password.",
+    "signIn": "Sign in",
+    "cancel": "Back to sign in",
+    "usePasskey": "Use a passkey instead",
+    "statusFailed": "Seed could not read the recovery status. Trying again."
+  },
+  "passkey": {
+    "title": "Reset your password",
+    "intro": "Sign in with a passkey you added to this account, then choose a new password. Your two-factor sign-in and passkeys stay as they are.",
+    "start": "Use passkey",
+    "cancel": "Back to sign in",
+    "password": "New password",
+    "passwordHint": "At least 12 characters. A long passphrase works best.",
+    "submit": "Save password",
+    "required": "Enter a new password.",
+    "done": "Password saved. Every session this account had has ended; sign in with the new password.",
+    "signIn": "Sign in",
+    "noPasskey": "That passkey belongs to no account here. Ask an administrator to reset the password, or use the recovery file on the host.",
+    "cancelled": "The passkey prompt closed without a passkey. No passkey for this account? Ask an administrator, or use the recovery file on the host.",
+    "needsHostName": "Passkeys need a host name, and the address of this page is not the one Seed uses for them (an IP address never works). Open Seed at the host name set as server.public_origin in its configuration, or at https://localhost on the Seed host. Or use the recovery file on the host.",
+    "unsupported": "This browser cannot use passkeys. Ask an administrator to reset the password, or use the recovery file on the host.",
+    "grantExpired": "The passkey proof expired before the password was saved. Use the passkey again."
+  }
+}

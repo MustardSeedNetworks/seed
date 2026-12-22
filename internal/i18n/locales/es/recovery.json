@@ -1,0 +1,45 @@
+{
+  "file": {
+    "title": "Restablezca su contraseña",
+    "intro": "Seed restablece una contraseña olvidada desde el equipo donde se ejecuta, en dos pasos. La recuperación cierra todas las sesiones y elimina el inicio de sesión en dos pasos y las llaves de acceso, que deberá volver a registrar.",
+    "triggerStep": {
+      "posix": "Ejecute esto en una terminal del equipo de Seed para pedir un token de recuperación. Esta página muestra sola el paso siguiente.",
+      "powershellAdmin": "Ejecute esto en PowerShell como administrador en el equipo de Seed para pedir un token de recuperación. Esta página muestra sola el paso siguiente."
+    },
+    "tokenStep": {
+      "posix": "Ejecute esto en una terminal del equipo de Seed para mostrar el token de recuperación e introdúzcalo abajo.",
+      "powershellAdmin": "Ejecute esto en PowerShell como administrador en el equipo de Seed para mostrar el token de recuperación e introdúzcalo abajo."
+    },
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "expires": "El token deja de servir a las {{time}}.",
+    "token": "Token de recuperación",
+    "password": "Contraseña nueva",
+    "passwordHint": "Al menos 12 caracteres. Una frase de contraseña larga funciona mejor.",
+    "submit": "Restablecer contraseña",
+    "required": "Complete este campo para continuar.",
+    "tokenInvalid": "Ese token es incorrecto, ya se usó o caducó. Pida uno nuevo en el equipo.",
+    "done": "Contraseña guardada. Todas las sesiones han terminado; inicie sesión con la contraseña nueva.",
+    "signIn": "Iniciar sesión",
+    "cancel": "Volver a iniciar sesión",
+    "usePasskey": "Usar una llave de acceso",
+    "statusFailed": "Seed no pudo leer el estado de la recuperación. Se reintentará."
+  },
+  "passkey": {
+    "title": "Restablezca su contraseña",
+    "intro": "Inicie sesión con una llave de acceso que añadió a esta cuenta y elija una contraseña nueva. El inicio de sesión en dos pasos y las llaves de acceso no cambian.",
+    "start": "Usar llave de acceso",
+    "cancel": "Volver a iniciar sesión",
+    "password": "Nueva contraseña",
+    "passwordHint": "Al menos 12 caracteres. Una frase de contraseña larga funciona mejor.",
+    "submit": "Guardar contraseña",
+    "required": "Introduzca una contraseña nueva.",
+    "done": "Contraseña guardada. Todas las sesiones de esta cuenta han terminado; inicie sesión con la contraseña nueva.",
+    "signIn": "Iniciar sesión",
+    "noPasskey": "Esa llave de acceso no pertenece a ninguna cuenta aquí. Pida a un administrador que restablezca la contraseña o use el archivo de recuperación en el equipo.",
+    "cancelled": "El aviso de la llave de acceso se cerró sin una llave. ¿No tiene llave de acceso para esta cuenta? Pida ayuda a un administrador o use el archivo de recuperación en el equipo.",
+    "needsHostName": "Las llaves de acceso necesitan un nombre de host, y la dirección de esta página no es la que Seed usa para ellas (una dirección IP nunca sirve). Abra Seed con el nombre de host definido como server.public_origin en su configuración, o en https://localhost en el equipo de Seed. O use el archivo de recuperación en el equipo.",
+    "unsupported": "Este navegador no puede usar llaves de acceso. Pida a un administrador que restablezca la contraseña o use el archivo de recuperación en el equipo.",
+    "grantExpired": "La prueba con la llave de acceso caducó antes de guardar la contraseña. Vuelva a usar la llave de acceso."
+  }
+}

@@ -36,7 +36,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { LogComponents, logger } from '../../lib/logger';
-import { PathDiscoverySchema } from '../../schemas/auth';
+import { PathDiscoverySchema } from '../../schemas/forms';
 import {
   cn,
   icon as iconTokens,

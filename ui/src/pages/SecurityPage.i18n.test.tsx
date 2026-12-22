@@ -59,8 +59,13 @@ vi.mock('../hooks/useBluetoothScan', () => ({
 }));
 
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
-vi.mock('../api', () => ({
+vi.mock('../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/client')>()),
   api: { get: (path: string): Promise<unknown> => mockGet(path), post: vi.fn() },
+}));
+// The page renders outside the app's auth gate here.
+vi.mock('@mustardseednetworks/auth-ui/signin', () => ({
+  useAuthGate: () => ({ recheck: vi.fn() }),
 }));
 
 // NetworkDiscoveryCard joined this page with #2674 and mounts the jobs-spine
@@ -111,8 +116,8 @@ async function mount(language: string): Promise<void> {
 
 async function renderIn(language: string): Promise<void> {
   await mount(language);
-  // The MFA status line only appears once the status request resolves.
-  expect(await screen.findByText(i18n.t('cards:mfa.none'))).toBeVisible();
+  // The authenticator status line only appears once the status request resolves.
+  expect(await screen.findByText(i18n.t('security:account.totp.off'))).toBeVisible();
 }
 
 beforeEach(() => {
@@ -122,7 +127,10 @@ beforeEach(() => {
     if (path.includes('/users/me')) {
       return Promise.resolve({ username: 'u', role: 'admin', isActive: true });
     }
-    if (path.includes('/subnets/pending')) {
+    if (path.includes('/step-up/method')) {
+      return Promise.resolve({ method: 'password' });
+    }
+    if (path.includes('/subnets/pending') || path.includes('/webauthn/credentials')) {
       return Promise.resolve([]);
     }
     return Promise.resolve({
@@ -139,15 +147,14 @@ afterEach(async () => {
 });
 
 describe('SecurityPage — real locale copy', () => {
-  it('waits for MFA status even when the other card controls have rendered', async () => {
+  it('waits for the authenticator status even when the other card controls have rendered', async () => {
     let resolveStatus!: (value: unknown) => void;
+    const others = mockGet.getMockImplementation() ?? (() => status);
     const status = new Promise<unknown>((resolve) => {
       resolveStatus = resolve;
     });
     mockGet.mockImplementation((path: string) =>
-      path.includes('/users/me')
-        ? Promise.resolve({ username: 'u', role: 'admin', isActive: true })
-        : status,
+      path.includes('/auth/mfa/status') ? status : others(path),
     );
     await mount('en');
     try {
@@ -155,7 +162,7 @@ describe('SecurityPage — real locale copy', () => {
       await act(async () => {
         await Promise.resolve();
       });
-      expect(screen.queryByText('No second factor enrolled')).toBeNull();
+      expect(screen.queryByText('No authenticator app is set up.')).toBeNull();
     } finally {
       await act(async () => {
         resolveStatus({ totpEnabled: false, webauthnEnabled: false, webauthnCredentialCount: 0 });
@@ -163,7 +170,7 @@ describe('SecurityPage — real locale copy', () => {
     }
     // Waited for only from here: findByText's one-second clock must not start
     // at render, or a slow host spends it before the status is even resolved.
-    expect(await screen.findByText('No second factor enrolled')).toBeVisible();
+    expect(await screen.findByText('No authenticator app is set up.')).toBeVisible();
   });
 
   /* #2674: the posture cards below assess discovered devices, but the page
@@ -178,14 +185,14 @@ describe('SecurityPage — real locale copy', () => {
   it('renders the four card titles and their controls in English', async () => {
     await renderIn('en');
 
-    expect(screen.getByText('Multi-factor authentication')).toBeVisible();
+    expect(screen.getByText('Account security')).toBeVisible();
     expect(screen.getByText('Guest Network Audit')).toBeVisible();
     expect(screen.getByText('Insecure Port Scan')).toBeVisible();
     expect(screen.getByText('Bluetooth')).toBeVisible();
 
-    expect(screen.getByText('No second factor enrolled')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Set up TOTP' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Add passkey' })).toBeVisible();
+    expect(screen.getByText('No authenticator app is set up.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Set up an authenticator app' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Change password' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Scan for insecure ports' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Scan for devices' })).toBeVisible();
   });
@@ -212,36 +219,37 @@ describe('SecurityPage — real locale copy', () => {
     await renderIn('es');
 
     for (const english of [
-      'Multi-factor authentication',
-      'No second factor enrolled',
+      'Account security',
+      'No authenticator app is set up.',
       'Guest Network Audit',
       'Insecure Port Scan',
     ]) {
       expect(screen.queryByText(english)).toBeNull();
     }
     for (const english of [
-      'Set up TOTP',
-      'Add passkey',
+      'Set up an authenticator app',
+      'Change password',
       'Scan for insecure ports',
       'Scan for devices',
     ]) {
       expect(screen.queryByRole('button', { name: english })).toBeNull();
     }
 
-    expect(screen.getByText('Autenticación de múltiples factores')).toBeVisible();
-    expect(screen.getByText('Sin segundo factor registrado')).toBeVisible();
+    expect(screen.getByText('Seguridad de la cuenta')).toBeVisible();
+    expect(
+      screen.getByText('No hay ninguna aplicación de autenticación configurada.'),
+    ).toBeVisible();
     expect(screen.getByText('Auditoría de red de invitados')).toBeVisible();
     expect(screen.getByText('Escaneo de puertos inseguros')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Configurar TOTP' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Configurar la aplicación' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ejecutar auditoría (1 objetivo)' })).toBeVisible();
     expect(screen.queryByText(/\{\{count\}\}/)).toBeNull();
   });
 
-  it('leaves the protocol names alone under es', async () => {
+  it('leaves the protocol name alone under es', async () => {
     await renderIn('es');
 
-    // Bluetooth and TOTP are the names of the things, not copy.
+    // Bluetooth is the name of the thing, not copy.
     expect(screen.getByText('Bluetooth')).toBeVisible();
-    expect(screen.getByRole('button', { name: /TOTP/ })).toBeVisible();
   });
 });

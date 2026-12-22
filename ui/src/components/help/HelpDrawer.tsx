@@ -31,7 +31,7 @@ export function HelpDrawer({
   version,
   section,
 }: HelpDrawerProps): ReactElement | null {
-  const { t } = useTranslation(['help', 'cards', 'pages', 'common']);
+  const { t } = useTranslation(['help', 'cards', 'pages', 'common', 'security']);
   const [activeSection, setActiveSection] = useState<string>(section ?? 'about');
   const [requestedSection, setRequestedSection] = useState(section);
   const [wasOpen, setWasOpen] = useState(isOpen);

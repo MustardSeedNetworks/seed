@@ -1,37 +1,16 @@
 /**
- * The daemon's half of first-run setup that runs before a session exists:
- * reading the setup status and claiming the install. Both are pre-session
- * endpoints, so they go straight to fetch with no CSRF token.
+ * Claiming a fresh install. It runs before a session exists, so it goes
+ * straight to fetch with no CSRF token.
  */
 
 import { responseToApiError } from '@mustardseednetworks/auth-ui/errors';
-import {
-  isSetupStatus,
-  type SetupCompleteRequest,
-  type SetupStatus,
-} from '@mustardseednetworks/auth-ui/firstrun';
+import type { SetupCompleteRequest } from '@mustardseednetworks/auth-ui/firstrun';
 import type { SetupClaimOutcome } from '@mustardseednetworks/auth-ui/setup';
-import type { LoginOutcome } from '../../hooks/useAuth';
 import { LogComponents, logger } from '../../lib/logger';
+import { useAuthStore } from '../../stores/authStore';
+import { loginWithPassword } from '../auth/authApi';
 
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
-
-/**
- * GET /api/v1/setup/status. A refusal, the 503 of an install that could not
- * write its setup code included, rejects with the daemon's message and next
- * step for the wizard to show beside Retry.
- */
-export async function fetchSetupStatus(signal?: AbortSignal): Promise<SetupStatus> {
-  const response = await fetch(`${API_BASE}/api/v1/setup/status`, signal ? { signal } : {});
-  if (!response.ok) {
-    throw await responseToApiError(response);
-  }
-  const body: unknown = await response.json();
-  if (!isSetupStatus(body)) {
-    throw new Error('The setup status answer is not a setup status.');
-  }
-  return body;
-}
 
 /**
  * POST /api/v1/setup/complete, then sign in with the new account: the claim
@@ -42,7 +21,6 @@ export async function fetchSetupStatus(signal?: AbortSignal): Promise<SetupStatu
 export async function claimSetup(
   request: SetupCompleteRequest,
   signal: AbortSignal,
-  login: (username: string, password: string) => Promise<LoginOutcome>,
 ): Promise<SetupClaimOutcome> {
   const response = await fetch(`${API_BASE}/api/v1/setup/complete`, {
     method: 'POST',
@@ -57,12 +35,14 @@ export async function claimSetup(
     username: request.username,
     updates: request.updates,
   });
-  const outcome = await login(request.username, request.password);
-  if (outcome.status !== 'ok') {
-    logger.error(LogComponents.SETUP, 'Sign-in after setup failed', null, {
+  try {
+    await loginWithPassword(request.username, request.password, signal);
+  } catch (err) {
+    logger.error(LogComponents.SETUP, 'Sign-in after setup failed', err, {
       username: request.username,
     });
     return 'claimed';
   }
+  useAuthStore.getState().markSignedIn();
   return 'signed-in';
 }

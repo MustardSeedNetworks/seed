@@ -121,14 +121,12 @@ export async function revealSidebar(page: Page): Promise<void> {
 }
 
 /**
- * Answers the step-up dialog a factor change or host action opens, with the
- * signed-in user's password.
+ * Adds a passkey on the security page with the suite's password. The browser
+ * needs an authenticator (Chromium's virtual one) and a host name.
  */
-export async function confirmStepUp(
-  page: Page,
-  password: string = TEST_CREDENTIALS.password,
-): Promise<void> {
-  const dialog = page.getByTestId('step-up-dialog');
-  await dialog.getByTestId('step-up-password').fill(password);
-  await dialog.getByTestId('step-up-confirm').click();
+export async function addPasskey(page: Page): Promise<void> {
+  await page.getByTestId('mfa-add-passkey').click();
+  await page.getByTestId('account-current-password').fill(TEST_CREDENTIALS.password);
+  await page.getByTestId('account-confirm').click();
+  await expect(page.getByTestId('account-success')).toHaveText('Passkey added.');
 }

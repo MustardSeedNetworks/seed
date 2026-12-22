@@ -22,7 +22,7 @@
  * <SettingsDrawer isOpen={showSettings} onClose={handleClose} />
  * ```
  *
- * Dependencies: useTheme, useAuth, useSettings context, all settings section components
+ * Dependencies: useTheme, useSettings context, all settings section components
  * State: All settings state, save status, validation errors, iperf3 suggestions
  */
 
