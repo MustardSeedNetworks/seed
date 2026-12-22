@@ -25,7 +25,7 @@ func (f *fakeObservations) List(
 ) ([]*observation.SNMPObservation, error) {
 	out := make([]*observation.SNMPObservation, 0, len(f.rows))
 	for _, row := range f.rows {
-		if opts.Kind != "" && row.Kind != opts.Kind {
+		if opts.Kind() != "" && row.Kind != opts.Kind() {
 			continue
 		}
 		out = append(out, row)
@@ -34,6 +34,30 @@ func (f *fakeObservations) List(
 		return b.ObservedAt.Compare(a.ObservedAt)
 	})
 	return out, nil
+}
+
+func (f *fakeObservations) LatestPerTarget(
+	_ context.Context,
+	kind string,
+) ([]*observation.SNMPObservation, error) {
+	return latestPerTarget(f.rows, kind), nil
+}
+
+// latestPerTarget is the repository's LatestPerTarget over rows: each
+// (client, target)'s newest observation of kind.
+func latestPerTarget(rows []*observation.SNMPObservation, kind string) []*observation.SNMPObservation {
+	latest := make(map[[2]string]*observation.SNMPObservation)
+	for _, row := range rows {
+		key := [2]string{row.ClientID, row.TargetID}
+		if prev := latest[key]; row.Kind == kind && (prev == nil || !row.ObservedAt.Before(prev.ObservedAt)) {
+			latest[key] = row
+		}
+	}
+	out := make([]*observation.SNMPObservation, 0, len(latest))
+	for _, row := range latest {
+		out = append(out, row)
+	}
+	return out
 }
 
 func iftableObs(target string, observed time.Time, rows []map[string]any) *observation.SNMPObservation {

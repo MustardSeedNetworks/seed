@@ -35,7 +35,7 @@ func (f *fakeObservations) List(
 	// multiple kinds (lldp/cdp/fdp) don't see each other's rows.
 	out := make([]*observation.SNMPObservation, 0, len(f.rows))
 	for _, row := range f.rows {
-		if opts.Kind != "" && row.Kind != opts.Kind {
+		if opts.Kind() != "" && row.Kind != opts.Kind() {
 			continue
 		}
 		out = append(out, row)
@@ -47,6 +47,7 @@ type fakeNodes struct {
 	mu        sync.Mutex
 	upserts   []*topology.Node
 	mappings  []targetNodeMapping
+	filledIPs map[string]string
 	upsertErr error
 }
 
@@ -78,6 +79,18 @@ func (f *fakeNodes) UpsertTargetNode(
 	f.mappings = append(f.mappings, targetNodeMapping{
 		clientID: clientID, targetID: targetID, nodeID: nodeID, lastSeen: lastSeen,
 	})
+	return nil
+}
+
+func (f *fakeNodes) FillNodePrimaryIP(_ context.Context, nodeID, ip string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.filledIPs == nil {
+		f.filledIPs = make(map[string]string)
+	}
+	if _, ok := f.filledIPs[nodeID]; !ok {
+		f.filledIPs[nodeID] = ip
+	}
 	return nil
 }
 

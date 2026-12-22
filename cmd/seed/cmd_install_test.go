@@ -225,6 +225,17 @@ func TestUnsupportedServiceMessage(t *testing.T) {
 		{
 			command: "install",
 			goos:    "windows",
+			want: "Error: install command is only supported on Linux; " +
+				"on Windows run seed-<version>-windows-amd64.msi from the release as an administrator\n",
+		},
+		{
+			command: "uninstall",
+			goos:    "windows",
+			want:    "Error: uninstall command is only supported on Linux; on Windows remove Seed from Settings > Apps\n",
+		},
+		{
+			command: "install",
+			goos:    "freebsd",
 			want:    "Error: install command is only supported on Linux\n",
 		},
 	}

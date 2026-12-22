@@ -293,6 +293,23 @@ func (r *TopologyRepository) FillNodePrimaryMAC(ctx context.Context, nodeID, mac
 	return nil
 }
 
+// FillNodePrimaryIP sets a node's primary_ip only when nothing has set it
+// yet. Used by the sysinfo reconciler with the address seed polls the node
+// at; an ARP binding later overwrites it through [SetNodePrimaryAddress].
+func (r *TopologyRepository) FillNodePrimaryIP(ctx context.Context, nodeID, ip string) error {
+	if nodeID == "" {
+		return errors.New("topology_nodes: NodeID required")
+	}
+	_, err := r.db.Exec(ctx,
+		`UPDATE topology_nodes SET primary_ip = ? WHERE id = ? AND primary_ip IS NULL`,
+		toNullString(ip), nodeID,
+	)
+	if err != nil {
+		return fmt.Errorf("fill primary_ip: %w", err)
+	}
+	return nil
+}
+
 // NodeIDForMAC resolves a MAC address to the node that owns it.
 // Returns topology.ErrTopologyNodeNotFound when no node has that MAC.
 // Used by the ARP reconciler and by the edge reconciler's fdb pass.

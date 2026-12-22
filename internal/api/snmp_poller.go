@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"log/slog"
+	"math"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 	snmpanomaly "github.com/MustardSeedNetworks/seed/internal/polling/snmp/anomaly"
@@ -36,13 +38,13 @@ import (
 func (s *Server) initSNMPPoller(stores snmporchestrator.Config) {
 	logger := logging.GetLogger()
 	sched := scheduler.New(snmpPollerSchedulerTick)
-	factory := snmpclient.NewFactory(snmpclient.Options{})
 	// Without a config there is no keyring, so no target could be authenticated.
 	// Skip the poller rather than registering one that refuses every target.
 	if s.config == nil {
 		logger.Warn("snmp poller init skipped: no config, so no credential keyring")
 		return
 	}
+	factory := snmpclient.NewFactory(snmpClientOptions(s.config.SNMP))
 	keyring, err := s.config.CredentialKeyring()
 	if err != nil {
 		logger.Warn("snmp poller init failed: credential keyring unavailable", "error", err)
@@ -74,6 +76,21 @@ func (s *Server) initSNMPPoller(stores snmporchestrator.Config) {
 		return
 	}
 	s.snmpPoller = poller
+}
+
+// snmpClientOptions is the poller's and MIB browser's transport, from the
+// install's snmp config, as discovery already reads it (#4151). It is read
+// once at startup, like discovery's.
+func snmpClientOptions(cfg config.SNMPConfig) snmpclient.Options {
+	opts := snmpclient.Options{
+		Timeout:        cfg.Timeout,
+		Retries:        cfg.Retries,
+		MaxRepetitions: cfg.MaxRepetitions,
+	}
+	if cfg.Port > 0 && cfg.Port <= math.MaxUint16 {
+		opts.Port = uint16(cfg.Port)
+	}
+	return opts
 }
 
 // reloadSNMPPoller asks the live poller to re-read polling_targets after a

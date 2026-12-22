@@ -69,10 +69,18 @@ func (s *Server) handleGuestAuditSettings(w http.ResponseWriter, r *http.Request
 			return
 		}
 
+		before := s.securitySettings.GuestAudit()
 		if err := s.securitySettings.UpdateGuestAudit(settings); err != nil {
 			s.writeGuestAuditError(w, r, err)
 			return
 		}
+		s.recordSettingsAudit(
+			r,
+			"config.guest_audit.updated",
+			"guest-audit",
+			before,
+			s.securitySettings.GuestAudit(),
+		)
 
 		apierr.WriteJSON(
 			w, r,

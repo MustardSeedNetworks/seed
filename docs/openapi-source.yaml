@@ -102,13 +102,13 @@ operations:
     summary: Readiness probe for load balancers and orchestrators
     responses:
       "200":
-        description: The database answers; the daemon can serve traffic.
+        description: The database answers and the alert pipeline has restored its state after start-up; the daemon can serve traffic.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/ReadinessResponse'
       "503":
-        description: A dependency check failed. The body names the check with a fixed reason, never the underlying error.
+        description: A dependency check failed, or the alert pipeline is still restoring its state after start-up (`alert_replay` is `pending`). The body names the check with a fixed reason, never the underlying error.
         content:
           application/json:
             schema:

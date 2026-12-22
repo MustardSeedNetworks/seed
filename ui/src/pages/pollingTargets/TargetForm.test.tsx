@@ -14,12 +14,18 @@ import type { Credentials } from '../../types/generated/device-credential-list-r
 import { emptyInput, TargetForm, type TargetFormProps, targetToInput } from './TargetForm';
 
 const vault = vi.hoisted(() => ({
-  current: { credentials: [], loading: false, error: null } as UseDeviceCredentialsResult,
+  current: {
+    credentials: [],
+    loading: false,
+    error: null,
+  } as unknown as UseDeviceCredentialsResult,
 }));
 
 vi.mock('../../hooks/useDeviceCredentials', () => ({
   useDeviceCredentials: (): UseDeviceCredentialsResult => vault.current,
 }));
+
+const mutations = { create: vi.fn(), replace: vi.fn(), remove: vi.fn() };
 
 const community: Credentials = {
   id: 'cred-000000000001',
@@ -44,7 +50,7 @@ const v3User: Credentials = {
 };
 
 beforeEach(() => {
-  vault.current = { credentials: [community, v3User], loading: false, error: null };
+  vault.current = { ...mutations, credentials: [community, v3User], loading: false, error: null };
 });
 
 function fill(): Promise<void> {
@@ -233,7 +239,7 @@ describe('TargetForm — credential picker', () => {
   });
 
   it('says when the vault holds nothing for the chosen version', () => {
-    vault.current = { credentials: [v3User], loading: false, error: null };
+    vault.current = { ...mutations, credentials: [v3User], loading: false, error: null };
     render(
       <TargetForm mode="create" initial={emptyInput()} onSubmit={vi.fn()} onCancel={vi.fn()} />,
     );
@@ -245,7 +251,7 @@ describe('TargetForm — credential picker', () => {
   });
 
   it('reports a vault that failed to load instead of an empty list', () => {
-    vault.current = { credentials: [], loading: false, error: 'Forbidden' };
+    vault.current = { ...mutations, credentials: [], loading: false, error: 'Forbidden' };
     render(
       <TargetForm mode="create" initial={emptyInput()} onSubmit={vi.fn()} onCancel={vi.fn()} />,
     );

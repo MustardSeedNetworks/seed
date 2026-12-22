@@ -333,6 +333,11 @@ func (s *Server) interfaceUnusable(loc *i18n.Localizer, name string) *apierr.Err
 
 // handleGetInterface returns current interface information.
 func (s *Server) handleGetInterface(w http.ResponseWriter, r *http.Request) {
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, s.interfaceSelection(r))
+}
+
+// interfaceSelection reads the selected interface and whether a scan can run on it.
+func (s *Server) interfaceSelection(r *http.Request) InterfaceSelectionResponse {
 	currentIface := s.netManager().GetCurrentInterface()
 	ifaceInfo, _ := s.netManager().GetInterface(currentIface)
 
@@ -358,8 +363,7 @@ func (s *Server) handleGetInterface(w http.ResponseWriter, r *http.Request) {
 		resp.WarningHint = unusable.Hint
 		resp.ActiveInterfaces = s.netManager().ActiveInterfaces()
 	}
-
-	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
+	return resp
 }
 
 // handlePutInterface sets the current interface.
@@ -373,6 +377,8 @@ func (s *Server) handlePutInterface(
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) {
 		return
 	}
+
+	before := s.interfaceSelection(r)
 
 	// #756: Validate interface exists and is available
 	ifaceInfo, err := s.netManager().GetInterface(req.Interface)
@@ -430,6 +436,8 @@ func (s *Server) handlePutInterface(
 	if s.wifiManager() != nil {
 		isWireless = s.wifiManager().IsWireless()
 	}
+
+	s.recordSettingsAudit(r, "config.interface.updated", "interface", before, s.interfaceSelection(r))
 
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, SetInterfaceResponse{
 		Status:      "ok",
@@ -492,6 +500,15 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	iface := req.Interface
+	if iface == "" {
+		iface = s.netManager().GetCurrentInterface()
+	}
+	beforeMTU := 0
+	if info, infoErr := s.netManager().GetInterface(iface); infoErr == nil {
+		beforeMTU = info.MTU
+	}
+
 	// Set the MTU (the use-case resolves the current interface when unset and
 	// refreshes best-effort).
 	iface, err := s.networkIP.SetMTU(req.Interface, req.MTU)
@@ -499,6 +516,8 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, osErr(r, err, "errors.mtu.setFailed"))
 		return
 	}
+	s.recordSettingsAudit(r, "config.mtu.updated", "mtu",
+		map[string]any{"interface": iface, "mtu": beforeMTU}, map[string]any{"interface": iface, "mtu": req.MTU})
 
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, SetMTUResponse{
 		Status:    statusSuccess,

@@ -259,6 +259,20 @@ type VulnerabilitySettingsUpdate struct {
 	AutoScan          bool   `json:"autoScan"`
 }
 
+// vulnerabilitySettings is the stored scanner settings with the NVD key masked.
+func (s *Server) vulnerabilitySettings() VulnerabilitySettings {
+	v := s.securitySettings.Vuln()
+	return VulnerabilitySettings{
+		Enabled:           v.Enabled,
+		CVEDatabase:       v.CVEDatabase,
+		HasNVDAPIKey:      v.NVDAPIKey != "",
+		UpdateInterval:    v.UpdateInterval,
+		SeverityThreshold: v.SeverityThreshold,
+		MaxConcurrent:     v.MaxConcurrent,
+		AutoScan:          v.AutoScan,
+	}
+}
+
 // handleVulnerabilitySettings returns or updates vulnerability scanner settings
 // GET/PUT /api/vulnerabilities/settings (fixes #703).
 func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Request) {
@@ -267,16 +281,7 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 
 	switch r.Method {
 	case http.MethodGet:
-		v := s.securitySettings.Vuln()
-		apierr.WriteJSON(w, r, logger, http.StatusOK, VulnerabilitySettings{
-			Enabled:           v.Enabled,
-			CVEDatabase:       v.CVEDatabase,
-			HasNVDAPIKey:      v.NVDAPIKey != "",
-			UpdateInterval:    v.UpdateInterval,
-			SeverityThreshold: v.SeverityThreshold,
-			MaxConcurrent:     v.MaxConcurrent,
-			AutoScan:          v.AutoScan,
-		})
+		apierr.WriteJSON(w, r, logger, http.StatusOK, s.vulnerabilitySettings())
 
 	case http.MethodPut:
 		var settings VulnerabilitySettingsUpdate
@@ -297,11 +302,19 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 			return
 		}
 
+		before := s.vulnerabilitySettings()
 		err := s.securitySettings.UpdateVuln(securitysettings.VulnUpdate(settings))
 		if err != nil {
 			writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 			return
 		}
+		s.recordSettingsAudit(
+			r,
+			"config.vulnerabilities.updated",
+			"vulnerabilities",
+			before,
+			s.vulnerabilitySettings(),
+		)
 
 		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 

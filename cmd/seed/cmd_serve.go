@@ -86,6 +86,12 @@ func serve(cmd *cobra.Command, args []string, state *cliState) {
 // lock, listener and database released, when an administrator asked for a
 // restart.
 func runServe(_ *cobra.Command, _ []string, state *cliState) error {
+	// Take SIGHUP before any startup work, for the life of the process:
+	// unhandled, it kills the process, and a certificate renewer may send it
+	// while the database is still opening.
+	reload := make(chan os.Signal, 1)
+	notifyCertReload(reload)
+
 	// Resolve config path using paths package
 	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto)
 
@@ -154,7 +160,7 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 			logging.GetLogger().Warn("Could not record the listening port on the instance lock", "error", err)
 		}
 	})
-	return runServerWithShutdown(server, cfg, components)
+	return runServerWithShutdown(server, cfg, components, reload)
 }
 
 // mustNewServer builds the API server, exiting when a dependency is missing.
@@ -490,8 +496,11 @@ func stopServing(ctx context.Context, server gracefulServer, stopComponents func
 
 // runServerWithShutdown starts the server and shuts it down gracefully on a
 // stop signal or an administrator's restart request, returning
-// reexec.ErrRestart for the latter.
-func runServerWithShutdown(server *api.Server, cfg *config.Config, components *api.BackgroundComponents) error {
+// reexec.ErrRestart for the latter. A signal on reload re-reads the TLS
+// certificate and keeps serving.
+func runServerWithShutdown(
+	server *api.Server, cfg *config.Config, components *api.BackgroundComponents, reload <-chan os.Signal,
+) error {
 	// Start components
 	ctx := context.Background()
 	if components != nil {
@@ -514,26 +523,33 @@ func runServerWithShutdown(server *api.Server, cfg *config.Config, components *a
 	defer signal.Stop(sigChan)
 
 	restart := false
-	select {
-	case err := <-serverErrors:
-		if err != nil {
-			logging.GetLogger().Error("Server error", "error", err)
-			return startupFailure(err)
-		}
-		logging.GetLogger().Info("Seed stopped")
-		return nil
-	case sig := <-sigChan:
-		logging.GetLogger().
-			Info("Received signal, shutting down gracefully (press Ctrl+C again to force)", "signal", sig)
+wait:
+	for {
+		select {
+		case err := <-serverErrors:
+			if err != nil {
+				logging.GetLogger().Error("Server error", "error", err)
+				return startupFailure(err)
+			}
+			logging.GetLogger().Info("Seed stopped")
+			return nil
+		case <-reload:
+			reloadCertificate(server)
+		case sig := <-sigChan:
+			logging.GetLogger().
+				Info("Received signal, shutting down gracefully (press Ctrl+C again to force)", "signal", sig)
 
-		go func() {
-			<-sigChan
-			logging.GetLogger().Info("Force quitting...")
-			os.Exit(1)
-		}()
-	case <-server.RestartRequested():
-		logging.GetLogger().Info("Restarting Seed", "event", "service.restarting")
-		restart = true
+			go func() {
+				<-sigChan
+				logging.GetLogger().Info("Force quitting...")
+				os.Exit(1)
+			}()
+			break wait
+		case <-server.RestartRequested():
+			logging.GetLogger().Info("Restarting Seed", "event", "service.restarting")
+			restart = true
+			break wait
+		}
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeoutSeconds*time.Second)
@@ -549,6 +565,15 @@ func runServerWithShutdown(server *api.Server, cfg *config.Config, components *a
 		return reexec.ErrRestart
 	}
 	return nil
+}
+
+// reloadCertificate serves the certificate files as they are now. A pair that
+// does not load leaves the previous one serving.
+func reloadCertificate(server *api.Server) {
+	if err := server.ReloadCertificate(); err != nil {
+		logging.GetLogger().Warn("TLS certificate not reloaded; the previous one keeps serving",
+			"event", "tls.certificate.reload_failed", "error", err)
+	}
 }
 
 // printSetupBanner displays a message directing users to the web UI for setup.

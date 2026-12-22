@@ -326,9 +326,19 @@ def make_var(fragment: str, name: str) -> str:
     sys.exit(f"validate-touched: mk/{fragment} sets no {name}")
 
 
+def ci_golangci_pin() -> str:
+    """ci.yml's golangci-lint-version, the one pin mk/lint.mk also reads."""
+    pins = re.findall(
+        r"^\s*golangci-lint-version:\s*(\S+)\s*$", (ROOT / ".github/workflows/ci.yml").read_text(), re.MULTILINE
+    )
+    if len(pins) != 1:
+        sys.exit(f"validate-touched: ci.yml must set golangci-lint-version exactly once, got {pins}")
+    return pins[0]
+
+
 def golangci_binary() -> str:
     """The GOPATH golangci-lint, refused unless it is the version CI pins."""
-    want = make_var("lint.mk", "GOLANGCI_LINT_VERSION")
+    want = ci_golangci_pin()
     gopath = subprocess.run(["go", "env", "GOPATH"], check=True, capture_output=True, text=True).stdout.strip()
     binary = str(Path(gopath) / "bin" / "golangci-lint")
     try:

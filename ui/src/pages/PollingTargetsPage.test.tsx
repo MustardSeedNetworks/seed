@@ -42,6 +42,23 @@ const targets: PollingTargetResponse[] = [
     createdAt: '',
     updatedAt: '',
   },
+  {
+    id: 'partial',
+    clientId: 'c',
+    name: 'dist-04',
+    ipAddress: '10.44.10.4',
+    snmpVersion: 'v2c',
+    credentialsId: '',
+    pollIntervalSeconds: 300,
+    enabled: true,
+    collectorChain: ['sys_info', 'lldp'],
+    lastStatus: 'partial',
+    lastError: 'lldp: timeout',
+    lastPolledAt: '2026-08-17T10:00:00Z',
+    lastSuccessAt: '2026-08-17T10:00:00Z',
+    createdAt: '',
+    updatedAt: '',
+  },
 ];
 
 const mockPoll = vi.fn<(id: string) => Promise<PollingTargetResponse>>();
@@ -98,6 +115,17 @@ describe('PollingTargetsPage — list + detail', () => {
 
     expect(screen.getByText('Polling paused')).toBeTruthy();
     expect(screen.queryByText('Polling normally')).toBeNull();
+  });
+
+  it('warns on a partial poll and names the collector that failed, without calling it failed', async () => {
+    await userEvent.click(screen.getByTestId('target-row-partial'));
+
+    expect(screen.getAllByText('lldp: timeout').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Last poll failed')).toBeNull();
+    expect(screen.queryByText('Polling normally')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: /^Failing/ }));
+    expect(screen.queryByTestId('target-row-partial')).toBeNull();
   });
 
   it('shows the selected target detail, including its collector chain', async () => {

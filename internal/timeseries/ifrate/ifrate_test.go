@@ -240,11 +240,11 @@ func TestRaterEtherLike(t *testing.T) {
 			want:   map[string]float64{fcs: 1, late: 0},
 		},
 		{
-			name:   "one 32-bit wrap",
-			first:  map[string]uint64{fcs: math.MaxUint32 - 9},
-			second: map[string]uint64{fcs: 50},
-			upTime: 106000,
-			want:   map[string]float64{fcs: 1},
+			name:     "a smaller value is an unsignalled reset, not a wrap",
+			first:    map[string]uint64{fcs: 50},
+			second:   map[string]uint64{fcs: 0},
+			upTime:   106000,
+			wantNone: true,
 		},
 		{
 			name:   "a counter in only one reading is not rated",
@@ -323,6 +323,7 @@ func TestRaterLineRate(t *testing.T) {
 	tests := []struct {
 		name       string
 		speedBps   uint64
+		ifType     uint32
 		wide       bool
 		in, out    uint64
 		wantOctets *ifrate.Octets
@@ -364,6 +365,23 @@ func TestRaterLineRate(t *testing.T) {
 			wantOctets: &ifrate.Octets{In: float64(1<<40) / 60},
 		},
 		{
+			// #4155: Linux reports lo at 10 Mb/s; its traffic is not a
+			// share of that, and more of it than 10 Mb/s is not a reset.
+			name:     "loopback: rated past its placeholder speed, no utilization",
+			speedBps: 10_000_000, ifType: 24, wide: true, in: 6_000_000_000,
+			wantOctets: &ifrate.Octets{In: 100_000_000},
+		},
+		{
+			name:     "tunnel: no utilization",
+			speedBps: 100_000_000, ifType: 131, wide: true, in: 6000,
+			wantOctets: &ifrate.Octets{In: 100},
+		},
+		{
+			name:     "Ethernet at the same speed is still bounded",
+			speedBps: 10_000_000, ifType: 6, wide: true, in: 6_000_000_000,
+			wantNone: true,
+		},
+		{
 			name:     "32-bit counter the line could wrap twice is not rated",
 			speedBps: gig, in: 6000,
 		},
@@ -377,9 +395,9 @@ func TestRaterLineRate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			r := ifrate.NewRater()
-			r.Observe(snap(0, 100000, ifrate.Reading{SpeedBps: tt.speedBps, WideOctets: tt.wide}))
+			r.Observe(snap(0, 100000, ifrate.Reading{SpeedBps: tt.speedBps, IfType: tt.ifType, WideOctets: tt.wide}))
 			got := r.Observe(snap(60, 106000, ifrate.Reading{
-				SpeedBps: tt.speedBps, WideOctets: tt.wide,
+				SpeedBps: tt.speedBps, IfType: tt.ifType, WideOctets: tt.wide,
 				InOctets: tt.in, OutOctets: tt.out, InErrors: 60,
 			}))
 			if tt.wantNone {
@@ -439,6 +457,59 @@ func TestRatePointsOctetsAndUtilization(t *testing.T) {
 			t.Parallel()
 			if got := (ifrate.Rate{Octets: tt.octets}).Points(); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("points = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestRaterUnsignalledReset pins D-SEED-175 with the #3004 net-snmp repro:
+// the agent cleared the interface's counters, moved neither sysUpTime nor
+// ifCounterDiscontinuityTime, and served ifHCInOctets 2^32 higher. The error
+// counter falling with it is the only in-band sign of the reset.
+func TestRaterUnsignalledReset(t *testing.T) {
+	t.Parallel()
+	const tenGig = 10_000_000_000
+	reading := func(octets, inErrors uint64) ifrate.Reading {
+		return ifrate.Reading{InOctets: octets, WideOctets: true, InErrors: inErrors, SpeedBps: tenGig}
+	}
+	tests := []struct {
+		name      string
+		readings  [3]ifrate.Reading
+		wantRates []float64
+	}{
+		{
+			name:      "an error counter that falls withholds the interval, octets included",
+			readings:  [3]ifrate.Reading{reading(1501619, 50), reading(4295106468, 0), reading(4295274344, 0)},
+			wantRates: []float64{6715},
+		},
+		{
+			name:      "an error counter that falls alone gives no 4.29e9 spike",
+			readings:  [3]ifrate.Reading{reading(1000, 50), reading(1000, 0), reading(1000, 3)},
+			wantRates: []float64{0},
+		},
+		{
+			name: "a real 64-bit octet count past 2^32 with errors unchanged still rates",
+			readings: [3]ifrate.Reading{
+				reading(1<<32-1_000_000, 50), reading(1<<32+500_000, 50), reading(1<<32+1_000_000, 50),
+			},
+			wantRates: []float64{60000, 20000},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := ifrate.NewRater()
+			var got []float64
+			for i, rd := range tt.readings {
+				for _, rate := range r.Observe(snap(25*i, uint32(10825+2500*i), rd)) {
+					got = append(got, math.Round(rate.Octets.In*10)/10)
+					if rate.InErrors > 1 {
+						t.Errorf("InErrors = %v, want no spike", rate.InErrors)
+					}
+				}
+			}
+			if !reflect.DeepEqual(got, tt.wantRates) {
+				t.Errorf("octet rates = %v, want %v", got, tt.wantRates)
 			}
 		})
 	}

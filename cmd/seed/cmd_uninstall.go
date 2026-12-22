@@ -37,7 +37,8 @@ func initUninstallCmd(state *cliState) {
 By default, configuration and data files are preserved.
 Use --purge to remove all files including configuration.
 
-Linux only. On macOS, run 'sudo ./uninstall.sh' from the release archive.`,
+Linux only. On macOS, run 'sudo ./uninstall.sh' from the release archive.
+On Windows, remove Seed from Settings > Apps.`,
 		Example: `  # Remove the system-wide installation (keeps /etc/seed + data)
   sudo seed uninstall --system
 

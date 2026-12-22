@@ -157,3 +157,57 @@ func TestPrimaryMAC_ARPWinsOverTheIfTableFallback(t *testing.T) {
 		}
 	}
 }
+
+// The polled address fills a node nothing has addressed; an ARP binding
+// overwrites it, and a later fill does not undo the ARP choice (#4153).
+func TestPrimaryIP_ARPWinsOverThePolledAddress(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db, err := database.Open(dbtest.Path(t))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	topo := db.Topology()
+
+	const (
+		polledIP = "192.0.2.1"
+		otherIP  = "192.0.2.2"
+		arpIP    = "192.0.2.10"
+		arpMAC   = "aa:bb:cc:00:00:02"
+		fillOnly = "node-fill-only"
+		fillARP  = "node-fill-then-arp"
+	)
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	for _, id := range []string{fillOnly, fillARP} {
+		if _, err = topo.Upsert(ctx, &topology.Node{
+			ID: id, ClientID: "default", IdentityHash: "h-" + id,
+			DisplayName: id, LastSeen: now,
+		}); err != nil {
+			t.Fatalf("upsert %s: %v", id, err)
+		}
+	}
+	steps := []func() error{
+		func() error { return topo.FillNodePrimaryIP(ctx, fillOnly, polledIP) },
+		func() error { return topo.FillNodePrimaryIP(ctx, fillOnly, otherIP) },
+		func() error { return topo.FillNodePrimaryIP(ctx, fillARP, polledIP) },
+		func() error { return topo.SetNodePrimaryAddress(ctx, fillARP, arpIP, arpMAC) },
+		func() error { return topo.FillNodePrimaryIP(ctx, fillARP, polledIP) },
+	}
+	for i, step := range steps {
+		if err = step(); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+
+	nodes, err := topo.List(ctx, topology.ListOptions{})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	want := map[string]string{fillOnly: polledIP, fillARP: arpIP}
+	for _, n := range nodes {
+		if n.PrimaryIP != want[n.ID] {
+			t.Errorf("%s primary_ip = %q, want %q", n.ID, n.PrimaryIP, want[n.ID])
+		}
+	}
+}

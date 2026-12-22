@@ -172,11 +172,7 @@ func (r *IfTableReconciler) reconcileOnceInner(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load high-water: %w", err)
 	}
-	observations, err := r.obs.List(ctx, observation.ListOptions{
-		Kind:  "if_table",
-		Since: since,
-		Limit: defaultBatchLimit,
-	})
+	observations, err := r.obs.List(ctx, observation.Since("if_table", since, r.now(), defaultBatchLimit))
 	if err != nil {
 		return fmt.Errorf("list if_table observations: %w", err)
 	}

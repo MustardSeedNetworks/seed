@@ -7,9 +7,11 @@
 // of readings yields no rate when the agent restarted (sysUpTime went
 // backwards), when the interface's counters were cleared
 // (ifCounterDiscontinuityTime changed), or when the agent switched between
-// 32-bit and 64-bit octet counters. A smaller 32-bit value with none of
-// those is one wrap through 2^32; a smaller 64-bit value is a reset, since a
-// Counter64 does not wrap in practice. Every skipped pair re-baselines, so
+// 32-bit and 64-bit octet counters. A smaller 32-bit octet value with none
+// of those is one wrap through 2^32; a smaller 64-bit value is a reset, since
+// a Counter64 does not wrap in practice, and so is a smaller error, discard
+// or EtherLike value, which would need 2^32 events in one interval to wrap.
+// Every skipped pair re-baselines, so
 // the next reading rates normally. The EtherLike-MIB counters an Ethernet
 // interface carries follow the same rules (ADR-0033).
 //
@@ -27,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
 )
 
@@ -107,9 +110,12 @@ func etherLikeUnit(metric string) string {
 // ifCounterDiscontinuityTime. EtherLike maps an EtherLike metric type to
 // its Counter32 and holds only the counters the agent served; it is nil for
 // an interface that is not Ethernet. SpeedBps is the line rate, 0 when the
-// agent does not report one.
+// agent does not report one. IfType is the IANAifType; an interface with no
+// physical line (see [lineRateBps]) is rated without a line rate whatever
+// SpeedBps says.
 type Reading struct {
 	IfIndex       uint32
+	IfType        uint32
 	InOctets      uint64
 	OutOctets     uint64
 	WideOctets    bool
@@ -266,16 +272,18 @@ func (r *Rater) Observe(snap Snapshot) []Rate {
 		if !ok {
 			continue
 		}
-		deltas, ok := counterDeltas(before, rd, prev.sysUpTime, cur.sysUpTime)
-		if !ok {
-			continue
+		deltas, reason := counterDeltas(before, rd, prev.sysUpTime, cur.sysUpTime)
+		var etherLike map[string]float64
+		if reason == "" {
+			etherLike, reason = etherLikeRates(before.EtherLike, rd.EtherLike, prev.sysUpTime, cur.sysUpTime, seconds)
 		}
-		etherLike, ok := etherLikeRates(before.EtherLike, rd.EtherLike, prev.sysUpTime, cur.sysUpTime, seconds)
-		if !ok {
-			continue
+		var octets *Octets
+		if reason == "" {
+			octets, reason = octetRates(rd, deltas[0], deltas[1], seconds)
 		}
-		octets, ok := octetRates(rd, deltas[0], deltas[1], seconds)
-		if !ok {
+		if reason != "" {
+			logging.GetLogger().Debug("interface interval withheld",
+				"target", snap.TargetID, "if_index", rd.IfIndex, "reason", reason)
 			continue
 		}
 		rates = append(rates, Rate{
@@ -294,88 +302,126 @@ func (r *Rater) Observe(snap Snapshot) []Rate {
 	return rates
 }
 
+// Reasons an interface's interval is withheld rather than rated.
+const (
+	reasonRestart        = "agent restarted"
+	reasonCleared        = "ifCounterDiscontinuityTime changed"
+	reasonWidthChanged   = "octet counter width changed"
+	reasonCounter64Down  = "64-bit octet counter went down"
+	reasonEventCounter   = "error, discard or EtherLike counter went down or is not a Counter32"
+	reasonAboveLineRate  = "octet rate above line rate"
+	reasonOctets32Broken = "32-bit octet counter is not a Counter32"
+)
+
 // counterDeltas returns how far each counter advanced, in Rate field
-// order, or false when any of them was discontinuous: one reset counter
-// means the whole interface's counters restarted.
-func counterDeltas(prev, cur Reading, prevUp, curUp uint32) ([6]uint64, bool) {
-	if curUp < prevUp || prev.Discontinuity != cur.Discontinuity || prev.WideOctets != cur.WideOctets {
-		return [6]uint64{}, false
-	}
-	// A Counter64 moving at 100 Gb/s takes decades to wrap, so a smaller
-	// 64-bit value is a reset rather than a wrap.
-	delta := func(p, c uint64, wide bool) (uint64, bool) {
-		if wide {
-			return c - p, c >= p
-		}
-		return snmp.Counter32Delta(p, c, prevUp, curUp)
+// order, or the reason the interval is withheld when any of them was
+// discontinuous: one reset counter means the whole interface's counters
+// restarted.
+func counterDeltas(prev, cur Reading, prevUp, curUp uint32) ([6]uint64, string) {
+	switch {
+	case curUp < prevUp:
+		return [6]uint64{}, reasonRestart
+	case prev.Discontinuity != cur.Discontinuity:
+		return [6]uint64{}, reasonCleared
+	case prev.WideOctets != cur.WideOctets:
+		return [6]uint64{}, reasonWidthChanged
 	}
 	var out [6]uint64
-	var ok [6]bool
-	out[0], ok[0] = delta(prev.InOctets, cur.InOctets, cur.WideOctets)
-	out[1], ok[1] = delta(prev.OutOctets, cur.OutOctets, cur.WideOctets)
-	out[2], ok[2] = delta(prev.InErrors, cur.InErrors, false)
-	out[3], ok[3] = delta(prev.OutErrors, cur.OutErrors, false)
-	out[4], ok[4] = delta(prev.InDiscards, cur.InDiscards, false)
-	out[5], ok[5] = delta(prev.OutDiscards, cur.OutDiscards, false)
-	return out, ok == [6]bool{true, true, true, true, true, true}
+	var ok bool
+	// A Counter64 moving at 100 Gb/s takes decades to wrap, so a smaller
+	// 64-bit value is a reset rather than a wrap. A 32-bit octet counter on
+	// a fast link wraps in minutes, so a smaller value is one wrap.
+	for i, pair := range [2][2]uint64{{prev.InOctets, cur.InOctets}, {prev.OutOctets, cur.OutOctets}} {
+		if cur.WideOctets {
+			if pair[1] < pair[0] {
+				return [6]uint64{}, reasonCounter64Down
+			}
+			out[i] = pair[1] - pair[0]
+		} else if out[i], ok = snmp.Counter32Delta(pair[0], pair[1], prevUp, curUp); !ok {
+			return [6]uint64{}, reasonOctets32Broken
+		}
+	}
+	for i, pair := range [4][2]uint64{
+		{prev.InErrors, cur.InErrors},
+		{prev.OutErrors, cur.OutErrors},
+		{prev.InDiscards, cur.InDiscards},
+		{prev.OutDiscards, cur.OutDiscards},
+	} {
+		if out[i+2], ok = snmp.EventCounterDelta(pair[0], pair[1], prevUp, curUp); !ok {
+			return [6]uint64{}, reasonEventCounter
+		}
+	}
+	return out, ""
 }
 
 // etherLikeRates rates every EtherLike counter served in both readings. It
 // runs after counterDeltas accepted the interval, so the restart and clear
-// checks have passed; it reports false only for a value that is not a
-// Counter32, and the interface's whole interval is then dropped like any
-// other discontinuity.
-func etherLikeRates(prev, cur map[string]uint64, prevUp, curUp uint32, seconds float64) (map[string]float64, bool) {
+// checks have passed. These count frames and line events, so a smaller value
+// is a reset, as for the error counters, and the interface's whole interval
+// is withheld.
+func etherLikeRates(prev, cur map[string]uint64, prevUp, curUp uint32, seconds float64) (map[string]float64, string) {
 	var rates map[string]float64
 	for metric, c := range cur {
 		p, ok := prev[metric]
 		if !ok {
 			continue
 		}
-		d, ok := snmp.Counter32Delta(p, c, prevUp, curUp)
+		d, ok := snmp.EventCounterDelta(p, c, prevUp, curUp)
 		if !ok {
-			return nil, false
+			return nil, reasonEventCounter
 		}
 		if rates == nil {
 			rates = make(map[string]float64, len(cur))
 		}
 		rates[metric] = float64(d) / seconds
 	}
-	return rates, true
+	return rates, ""
 }
 
 // octetRates turns the octet deltas into rates and, with the line rate
 // known, bounds them by it. It returns nil for a 32-bit counter the line
-// could wrap more than once in the interval, and false when either
-// direction ran faster than the line allows: net-snmp reports a silent
-// counter reset as a jump of 2^32 with nothing else moving (#3004), so such
-// a rate is a reset, and the interface's whole interval is dropped like any
-// other discontinuity.
-func octetRates(rd Reading, in, out uint64, seconds float64) (*Octets, bool) {
+// could wrap more than once in the interval, and a reason when either
+// direction ran faster than the line allows: no traffic can, so such a rate
+// is a counter reset, and the interface's whole interval is withheld like
+// any other discontinuity. That catches net-snmp's silent 2^32 jump (#3004)
+// only where the jump exceeds what the line carries in the interval.
+func octetRates(rd Reading, in, out uint64, seconds float64) (*Octets, string) {
 	octets := &Octets{In: float64(in) / seconds, Out: float64(out) / seconds}
-	lineOctets := lineRateBps(rd.SpeedBps) / bitsPerOctet
+	lineOctets := lineRateBps(rd) / bitsPerOctet
 	if lineOctets == 0 {
-		return octets, true
+		return octets, ""
 	}
 	if !rd.WideOctets && lineOctets*seconds >= 1<<32 {
-		return nil, true
+		return nil, ""
 	}
 	if octets.In > lineOctets*lineRateSlack || octets.Out > lineOctets*lineRateSlack {
-		return nil, false
+		return nil, reasonAboveLineRate
 	}
 	octets.Utilization = &Utilization{
 		In:  min(fullPercent*octets.In/lineOctets, fullPercent),
 		Out: min(fullPercent*octets.Out/lineOctets, fullPercent),
 	}
-	return octets, true
+	return octets, ""
 }
+
+// IANAifType values of interfaces with no physical line. Their ifSpeed is a
+// placeholder (Linux reports 10 Mb/s for lo), so it neither bounds a rate nor
+// makes a utilization (#4155).
+const (
+	ifTypeSoftwareLoopback = 24
+	ifTypePropVirtual      = 53
+	ifTypeTunnel           = 131
+)
 
 // lineRateBps is the interface's line rate, or 0 when unknown. An agent
 // that serves no ifHighSpeed reports a link faster than ifSpeed can hold
 // as ifSpeed's maximum (RFC 2863 ifSpeed), which is a floor, not a rate.
-func lineRateBps(speedBps uint64) float64 {
-	if speedBps == math.MaxUint32 {
+func lineRateBps(rd Reading) float64 {
+	switch {
+	case rd.SpeedBps == math.MaxUint32:
+		return 0
+	case rd.IfType == ifTypeSoftwareLoopback, rd.IfType == ifTypePropVirtual, rd.IfType == ifTypeTunnel:
 		return 0
 	}
-	return float64(speedBps)
+	return float64(rd.SpeedBps)
 }

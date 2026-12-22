@@ -40,7 +40,9 @@ This command will:
 6. Create a default configuration file if needed
 
 Linux only. On macOS, run 'sudo ./install.sh' from the release archive,
-which installs Seed as a launchd daemon.`,
+which installs Seed as a launchd daemon. On Windows, run the release's
+seed-<version>-windows-amd64.msi as an administrator, which installs the
+Seed service.`,
 		Example: `  # System-wide install (Linux, requires root)
   sudo seed install --system
 
@@ -76,6 +78,7 @@ Group={{.Group}}
 WorkingDirectory={{.DataDir}}
 ExecStartPre=/sbin/setcap cap_net_raw,cap_net_admin,cap_net_bind_service=+ep {{.BinaryPath}}
 ExecStart={{.BinaryPath}} serve
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
 StandardOutput=journal
@@ -99,6 +102,7 @@ After=network-online.target
 [Service]
 Type=simple
 ExecStart={{.BinaryPath}} serve
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
 
@@ -258,11 +262,17 @@ func createDefaultConfig(configDir string) {
 }
 
 // unsupportedServiceMessage refuses the systemd-based install and uninstall
-// commands off Linux, naming the launchd script the darwin archive ships.
+// commands off Linux, naming what installs Seed there instead: the launchd
+// script the darwin archive ships, or the Windows MSI.
 func unsupportedServiceMessage(command, goos string) string {
 	msg := "Error: " + command + " command is only supported on Linux"
-	if goos == "darwin" {
+	switch {
+	case goos == "darwin":
 		msg += "; on macOS run 'sudo ./" + command + ".sh' from the release archive"
+	case goos == "windows" && command == "install":
+		msg += "; on Windows run seed-<version>-windows-amd64.msi from the release as an administrator"
+	case goos == "windows":
+		msg += "; on Windows remove Seed from Settings > Apps"
 	}
 	return msg + "\n"
 }

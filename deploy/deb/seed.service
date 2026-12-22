@@ -10,6 +10,7 @@ User=seed
 Group=seed
 WorkingDirectory=/var/lib/seed
 ExecStart=/usr/bin/seed serve
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
 StandardOutput=journal

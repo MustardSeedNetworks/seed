@@ -159,7 +159,7 @@ type LivenessResponse struct {
 
 // ReadinessCheck is the outcome of one dependency check in ReadinessResponse.
 type ReadinessCheck struct {
-	Status string `json:"status"` // "ok" or "error"
+	Status string `json:"status"` // "ok", "pending" or "error"
 	Error  string `json:"error,omitempty"`
 }
 
@@ -182,18 +182,28 @@ func (s *Server) handleHealthLive(w http.ResponseWriter, r *http.Request) {
 const readinessTimeout = 2 * time.Second
 
 // handleHealthReady is the unauthenticated readiness probe: 200 when the
-// database answers, 503 otherwise.
+// database answers and the alert pipeline has primed its state after
+// start-up, 503 otherwise.
 func (s *Server) handleHealthReady(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
-	check := ReadinessCheck{Status: "ok"}
+	database := ReadinessCheck{Status: "ok"}
 	if err := s.persist.Ping(r.Context(), readinessTimeout); err != nil {
 		logger.WarnContext(r.Context(), "readiness: database check failed", "error", err)
-		check = ReadinessCheck{Status: "error", Error: "database unavailable"}
+		database = ReadinessCheck{Status: "error", Error: "database unavailable"}
+	}
+	// Until the replay finishes, a device that went down across the restart
+	// would not alert (D-SEED-164).
+	replay := ReadinessCheck{Status: "ok"}
+	if s.alertReplay != nil && s.alertReplay.ReplayPending() {
+		replay = ReadinessCheck{Status: "pending", Error: "alert state is still being restored"}
 	}
 
-	resp := ReadinessResponse{Status: "ready", Checks: map[string]ReadinessCheck{"database": check}}
+	resp := ReadinessResponse{Status: "ready", Checks: map[string]ReadinessCheck{
+		"database":     database,
+		"alert_replay": replay,
+	}}
 	code := http.StatusOK
-	if check.Status != "ok" {
+	if database.Status != "ok" || replay.Status != "ok" {
 		resp.Status = "not_ready"
 		code = http.StatusServiceUnavailable
 	}

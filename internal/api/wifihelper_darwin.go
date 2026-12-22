@@ -51,6 +51,9 @@ func (s *Server) startWiFiHelper() {
 			"event", "wifi.helper.skipped")
 		return
 	}
+	// The per-user Wi-Fi helper runs as whichever user is at the console, so
+	// the directory stays traversable; the code-signing check gates connects.
+	// #nosec G301 -- read by the per-user Wi-Fi helper agent
 	if err := os.MkdirAll(wifiHelperSocketDir, wifiHelperSocketPerm); err != nil {
 		logging.GetLogger().Warn("Wi-Fi helper socket directory unavailable",
 			"event", "wifi.helper.unavailable", "error", err)

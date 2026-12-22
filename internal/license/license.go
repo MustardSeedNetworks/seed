@@ -27,24 +27,29 @@ type (
 	DeviceFingerprint = fnd.DeviceFingerprint
 )
 
-// NewManager creates a license manager rooted at Seed's default config
-// directory, verifying tokens against the embedded production key.
-//
-// On Windows with a service install, that directory is the service's, not the
-// caller's profile: roots' default is ~/.config/seed, which is the SYSTEM
-// profile for the service and the administrator's for a console, so an
-// activation made at the console would never reach the service.
+// NewManager creates a license manager, verifying tokens against the embedded
+// production key. On a host with a service install it is rooted at the
+// service's config directory, so `seed serve` and `seed license`, run by any
+// account, read one state (seed#4147). Otherwise it is the caller's own
+// ~/.config/seed.
 func NewManager() (*Manager, error) {
-	if dir, ok := paths.WindowsSystemConfigDir(); ok {
-		return NewManagerWithDir(dir)
+	return newManager(paths.ServiceConfigDir())
+}
+
+// newManager is NewManager with the service lookup's answer passed in.
+func newManager(serviceDir string, service bool) (*Manager, error) {
+	if service {
+		return NewManagerWithDir(serviceDir)
 	}
 	return fnd.NewManager(fnd.NewProductionVerifier(Policy()), Policy())
 }
 
-// NewManagerWithDir creates a license manager that persists state in configDir.
-// Used by tests to isolate activation state in a temp directory.
+// NewManagerWithDir creates a license manager that persists state in configDir,
+// an absolute directory that must be private to this process's account or the
+// service account (see licenseTrust). Tests use it to isolate activation state
+// in a temp directory.
 func NewManagerWithDir(configDir string) (*Manager, error) {
-	return fnd.NewManagerWithDir(fnd.NewProductionVerifier(Policy()), Policy(), configDir)
+	return fnd.NewManagerWithDir(fnd.NewProductionVerifier(Policy()), Policy(), configDir, licenseTrust())
 }
 
 // EffectiveTier is the tier m grants now. Anything short of a live grant is

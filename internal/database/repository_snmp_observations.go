@@ -55,28 +55,51 @@ func (r *SNMPObservationsRepository) Insert(ctx context.Context, obs *observatio
 	return nil
 }
 
-// List returns observations matching opts ordered by ObservedAt
-// descending (newest first). Limit defaults to 100; clamped to 1000.
+// errUnboundedList refuses the zero ListOptions, which has no lower bound.
+var errUnboundedList = errors.New("list snmp_observations: no lower bound; build the options with observation.Since")
+
+// List returns the observations opts selects, newest first. Limit defaults to
+// 100; clamped to 1000. The bound keeps the scan to the observed_at range
+// it names (D-SEED-169).
 func (r *SNMPObservationsRepository) List(
 	ctx context.Context,
 	opts observation.ListOptions,
 ) ([]*observation.SNMPObservation, error) {
 	const defaultLimit, maxLimit = 100, 1000
+	if opts.Bound().IsZero() {
+		return nil, errUnboundedList
+	}
 
 	query, args := newListQueryBuilder(`
 		SELECT id, client_id, target_id, kind, observed_at, payload_json, ingested_at
 		FROM snmp_observations
 		WHERE 1=1
 	`).
-		Where("AND client_id = ?", opts.ClientID).
-		Where("AND target_id = ?", opts.TargetID).
-		Where("AND kind = ?", opts.Kind).
-		WhereTime("AND observed_at >= ?", opts.Since).
-		WhereTime("AND observed_at <= ?", opts.Until).
-		OrderLimit("ORDER BY observed_at DESC", opts.Limit, defaultLimit, maxLimit).
+		Where("AND kind = ?", opts.Kind()).
+		WhereTime("AND observed_at >= ?", opts.Bound()).
+		OrderLimit("ORDER BY observed_at DESC", opts.Limit(), defaultLimit, maxLimit).
 		Build()
 
 	return queryRows(ctx, r.db, query, args, scanSNMPObservation, "list snmp_observations")
+}
+
+// LatestPerTarget returns each polling target's most recent observation of
+// kind, across every client; a target with none contributes nothing. Each
+// target is one seek on idx_snmp_observations_latest, so the cost follows the
+// number of targets, not the table's size.
+func (r *SNMPObservationsRepository) LatestPerTarget(
+	ctx context.Context,
+	kind string,
+) ([]*observation.SNMPObservation, error) {
+	return queryRows(ctx, r.db, `
+		SELECT o.id, o.client_id, o.target_id, o.kind, o.observed_at, o.payload_json, o.ingested_at
+		FROM polling_targets pt
+		JOIN snmp_observations o ON o.id = (
+			SELECT latest.id FROM snmp_observations latest
+			WHERE latest.client_id = pt.client_id AND latest.target_id = pt.id AND latest.kind = ?
+			ORDER BY latest.observed_at DESC, latest.id DESC LIMIT 1
+		)
+	`, []any{kind}, scanSNMPObservation, "latest snmp_observations per target")
 }
 
 // observationPurgeBatch caps one purge statement. A whole backlog in one

@@ -12,6 +12,7 @@ func (obs Observation) RateSnapshot() ifrate.Snapshot {
 		c := row.Counters
 		readings[i] = ifrate.Reading{
 			IfIndex:       row.IfIndex,
+			IfType:        row.IfType,
 			InOctets:      c.InOctets,
 			OutOctets:     c.OutOctets,
 			WideOctets:    c.HCOctets,

@@ -299,8 +299,56 @@ func TestPoller_RunChain_UnknownCollectorIsSkipped(t *testing.T) {
 	if sys.callCount() != 1 {
 		t.Errorf("sys_info called %d times, want 1", sys.callCount())
 	}
-	if len(storage.updates) != 1 || storage.updates[0].status != "error" {
-		t.Errorf("expected one update with status=error; got %+v", storage.updates)
+	// sys_info answered, so the poll is partial, not failed (#4154).
+	if len(storage.updates) != 1 || storage.updates[0].status != polling.StatusPartial {
+		t.Errorf("expected one update with status=partial; got %+v", storage.updates)
+	}
+}
+
+// A poll's status says how much of the chain answered, and last_error names
+// every collector that did not (#4154).
+func TestPoller_RunChain_Outcome(t *testing.T) {
+	t.Parallel()
+	timeout := errors.New("lldp: walk lldpRemTable: request timeout")
+	refused := errors.New("arp: walk neighbour tables: request timeout")
+	for _, tc := range []struct {
+		name       string
+		lldp, arp  error
+		wantStatus string
+		wantErr    string
+	}{
+		{name: "all answered", wantStatus: polling.StatusOK},
+		{name: "one failed", lldp: timeout, wantStatus: polling.StatusPartial, wantErr: timeout.Error()},
+		{
+			name: "two failed", lldp: timeout, arp: refused,
+			wantStatus: polling.StatusPartial, wantErr: timeout.Error() + "; " + refused.Error(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			target := &polling.Target{
+				ID: "t-1", IPAddress: "10.0.0.1", Enabled: true,
+				PollIntervalSec: 60, CredentialsID: "cred-1",
+				CollectorChain: []string{"sys_info", "lldp", "arp"},
+			}
+			storage := &fakeStorage{targets: []*polling.Target{target}}
+			sched := newFakeScheduler()
+			p := snmp.NewPoller(storage, sched, silentLogger())
+			p.SetCredentialResolver(testResolver(t))
+			p.RegisterCollector(&stubCollector{name: "sys_info"})
+			p.RegisterCollector(&stubCollector{name: "lldp", err: tc.lldp})
+			p.RegisterCollector(&stubCollector{name: "arp", err: tc.arp})
+
+			_ = p.Start(context.Background())
+			_ = sched.firstJob().Run(context.Background())
+
+			if len(storage.updates) != 1 {
+				t.Fatalf("UpdateLastPoll called %d times, want 1", len(storage.updates))
+			}
+			if got := storage.updates[0]; got.status != tc.wantStatus || got.errMsg != tc.wantErr {
+				t.Errorf("outcome = (%q, %q), want (%q, %q)", got.status, got.errMsg, tc.wantStatus, tc.wantErr)
+			}
+		})
 	}
 }
 

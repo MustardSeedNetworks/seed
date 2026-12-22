@@ -177,6 +177,7 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 		if !decodeJSONStrict(w, r, &in, MaxBodySizeConfig) {
 			return
 		}
+		before := lifecycleFeedResponse(s.lifecycleFeed.Settings())
 		err := s.lifecycleFeed.Update(lifecycle.FeedUpdate{
 			Choice:            in.Choice,
 			Endpoint:          strings.TrimSpace(in.Endpoint),
@@ -200,19 +201,14 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 		enabled := in.Choice == outbound.ChoiceOn
 		logger.InfoContext(r.Context(), "EoX feed settings changed",
 			"event", "lifecycle.feed.updated", "enabled", enabled, "user", usernameFromContext(r))
+		s.recordSettingsAudit(r, "lifecycle.feed.updated", "lifecycle-feed",
+			before, lifecycleFeedResponse(s.lifecycleFeed.Settings()))
 		if enabled && s.lifecycleRefresher != nil {
 			s.lifecycleRefresher.Wake()
 		}
 	}
 
-	settings := s.lifecycleFeed.Settings()
-	resp := LifecycleFeedResponse{
-		Choice:          settings.Choice,
-		Endpoint:        settings.Endpoint,
-		TokenURL:        settings.TokenURL,
-		ClientID:        settings.ClientID,
-		HasClientSecret: settings.HasClientSecret,
-	}
+	resp := lifecycleFeedResponse(s.lifecycleFeed.Settings())
 	if s.lifecycleRefresher != nil {
 		status := s.lifecycleRefresher.Status()
 		if !status.LastAttempt.IsZero() {
@@ -225,6 +221,18 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 		resp.Fetched = status.Fetched
 	}
 	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
+}
+
+// lifecycleFeedResponse is the stored feed setting as the API serves it: the
+// client secret shows only as hasClientSecret.
+func lifecycleFeedResponse(settings lifecycle.FeedSettings) LifecycleFeedResponse {
+	return LifecycleFeedResponse{
+		Choice:          settings.Choice,
+		Endpoint:        settings.Endpoint,
+		TokenURL:        settings.TokenURL,
+		ClientID:        settings.ClientID,
+		HasClientSecret: settings.HasClientSecret,
+	}
 }
 
 // initLifecycleFeed builds the feed settings and registers the refresher,
