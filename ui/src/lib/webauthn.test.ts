@@ -86,12 +86,12 @@ describe('registerPasskey', () => {
     );
     authUI.createPasskeyCredential.mockResolvedValue(attestation);
 
-    await registerPasskey();
+    await registerPasskey('Laptop');
 
     expect(authUI.createPasskeyCredential).toHaveBeenCalledWith(CREATION_OPTIONS.publicKey);
     expect(mockPost.mock.calls).toEqual([
       ['/api/v1/auth/webauthn/register/begin', {}],
-      ['/api/v1/auth/webauthn/register/finish', attestation],
+      ['/api/v1/auth/webauthn/register/finish', { name: 'Laptop', credential: attestation }],
     ]);
   });
 
@@ -99,7 +99,7 @@ describe('registerPasskey', () => {
     mockPost.mockResolvedValue(CREATION_OPTIONS);
     authUI.createPasskeyCredential.mockRejectedValue(new DOMException('no', 'NotAllowedError'));
 
-    await expect(registerPasskey()).rejects.toThrow(/cancelled/i);
+    await expect(registerPasskey('Laptop')).rejects.toThrow(/cancelled/i);
     expect(mockPost).toHaveBeenCalledTimes(1);
   });
 
@@ -108,13 +108,13 @@ describe('registerPasskey', () => {
     const failure = new DOMException('already enrolled', 'InvalidStateError');
     authUI.createPasskeyCredential.mockRejectedValue(failure);
 
-    await expect(registerPasskey()).rejects.toBe(failure);
+    await expect(registerPasskey('Laptop')).rejects.toBe(failure);
   });
 
   it('refuses on a browser with no WebAuthn rather than calling begin', async () => {
     authUI.supportsPasskeys.mockReturnValue(false);
 
-    await expect(registerPasskey()).rejects.toThrow(/cannot create a passkey/i);
+    await expect(registerPasskey('Laptop')).rejects.toThrow(/cannot create a passkey/i);
     expect(mockPost).not.toHaveBeenCalled();
   });
 });

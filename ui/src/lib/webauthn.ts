@@ -39,42 +39,47 @@ async function ceremony<T>(
   }
 }
 
-/** Asks the daemon to begin enrolling a passkey for the signed-in user. */
+/**
+ * Asks the daemon to begin enrolling a passkey for the signed-in user. The
+ * route takes a step-up: pass its header, or leave it out and the api client
+ * asks for the password itself (StepUpDialog).
+ */
 export async function beginPasskeyRegistration(
   signal?: AbortSignal,
+  headers?: Record<string, string>,
 ): Promise<PublicKeyCredentialCreationOptionsJSON> {
   const options = await api.post<WebAuthnCreationOptionsResponse>(
     '/api/v1/auth/webauthn/register/begin',
     {},
-    signal ? { signal } : undefined,
+    { ...(signal ? { signal } : {}), ...(headers ? { headers } : {}) },
   );
   return options.publicKey;
 }
 
 /**
- * Enrols the credential the browser created. The username is not sent:
- * register/finish reads it from the session (`usernameFromContext`), because
- * enrolment happens while already logged in.
+ * Enrols the credential the browser created under the name the user gave it.
+ * The username is not sent: register/finish reads it from the session.
  */
 export async function finishPasskeyRegistration(
   credential: RegistrationResponseJSON,
+  name: string,
   signal?: AbortSignal,
 ): Promise<void> {
   await api.post(
     '/api/v1/auth/webauthn/register/finish',
-    credential,
+    { name, credential },
     signal ? { signal } : undefined,
   );
 }
 
-/** registerPasskey runs the creation ceremony and enrols the result. */
-export async function registerPasskey(): Promise<void> {
+/** registerPasskey runs the creation ceremony and enrols the result as name. */
+export async function registerPasskey(name: string): Promise<void> {
   await ceremony(
     'This browser cannot create a passkey.',
     'Passkey creation was cancelled.',
     async () => {
       const credential = await createPasskeyCredential(await beginPasskeyRegistration());
-      await finishPasskeyRegistration(credential);
+      await finishPasskeyRegistration(credential, name);
     },
   );
 }

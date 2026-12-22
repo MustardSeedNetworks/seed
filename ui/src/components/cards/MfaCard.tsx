@@ -159,7 +159,7 @@ export function MfaCard(): JSX.Element {
       // window.seedWebAuthnRegister helper that was defined nowhere, so the
       // guard was always false, nothing was enrolled and the card still
       // reported success.
-      await registerPasskey();
+      await registerPasskey(t('mfa.passkeyDefaultName'));
       await refresh();
     } catch (err) {
       action.setError(failure(err));

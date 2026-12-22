@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
 
-import { TEST_CREDENTIALS } from './helpers/auth';
+import { confirmStepUp, TEST_CREDENTIALS } from './helpers/auth';
 import { totpCode, wrongTotpCode } from './helpers/totp';
 
 /**
@@ -32,6 +32,7 @@ test.describe('MFA TOTP', () => {
     );
     await page.goto('/security');
     await page.getByTestId('mfa-setup-totp').click();
+    await confirmStepUp(page);
 
     const setupResponse = await setup;
     expect(

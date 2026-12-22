@@ -558,7 +558,8 @@
     "currentCode": "Current code",
     "wrongPassword": "Wrong password. TOTP is still on.",
     "wrongCode": "Wrong or expired code. Try the next one.",
-    "tooManyAttempts": "Too many attempts. Wait a minute, then try again."
+    "tooManyAttempts": "Too many attempts. Wait a minute, then try again.",
+    "passkeyDefaultName": "Passkey"
   },
   "pathDiscovery": {
     "copy": "Copy",

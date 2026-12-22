@@ -558,7 +558,8 @@
     "currentCode": "Código actual",
     "wrongPassword": "Contraseña incorrecta. TOTP sigue activado.",
     "wrongCode": "Código incorrecto o expirado. Pruebe con el siguiente.",
-    "tooManyAttempts": "Demasiados intentos. Espere un minuto y vuelva a intentarlo."
+    "tooManyAttempts": "Demasiados intentos. Espere un minuto y vuelva a intentarlo.",
+    "passkeyDefaultName": "Llave de acceso"
   },
   "pathDiscovery": {
     "copy": "Copiar",
