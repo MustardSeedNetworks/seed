@@ -126,14 +126,10 @@ export function ReportsCard({
                 {t('reports.download')}
               </a>
             ) : null}
-            {onDelete && terminalStatuses.has(report.status) ? (
+            {onDelete && !isUnfinished(report) ? (
               <Button
                 variant="destructive"
                 size="sm"
-            {onDelete && !isUnfinished(report) ? (
-              <button
-                type="button"
-                className="caption underline text-status-error"
                 onClick={() => onDelete(report.id)}
                 data-testid={`report-delete-${report.id}`}
               >
