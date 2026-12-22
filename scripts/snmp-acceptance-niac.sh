@@ -844,4 +844,8 @@ run_conflict_leg rogue-dhcp TestNIACRogueDHCP \
 run_conflict_leg bad-mask TestNIACBadMask \
   SEED_NIAC_MASK_TARGETS SEED_NIAC_MASK_AT SEED_NIAC_MASK_CLEAR_AT
 
-finish "$# pack(s), the resource-pressure faults, the probe faults, the address conflicts and the bad mask"
+scenarios='the resource-pressure faults, the probe faults, the address conflicts and the bad mask'
+if [ "$#" -gt 0 ]; then
+  scenarios="$# pack(s), $scenarios"
+fi
+finish "$scenarios"
