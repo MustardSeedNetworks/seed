@@ -113,6 +113,24 @@ func TestClientRefusesForeignNextLink(t *testing.T) {
 	require.ErrorContains(t, err, "next page link leaves the configured endpoint")
 }
 
+func TestClientRefusesDotSegmentOrganization(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"", ".", ".."} {
+		var paths []string
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			paths = append(paths, r.URL.Path)
+			w.Header().Set("Content-Type", "application/json")
+			assert.NoError(t, json.NewEncoder(w).Encode([]map[string]string{{"id": id, "name": "Odd"}}))
+		}))
+		_, err := meraki.NewClient(srv.Client()).Devices(context.Background(),
+			outbound.Credentials{Endpoint: srv.URL + "/api/v1", APIKey: testKey})
+		srv.Close()
+		require.ErrorContains(t, err, "invalid organization ID", "id %q", id)
+		assert.Equal(t, []string{"/api/v1/organizations"}, paths,
+			"id %q: nothing but the organization list is fetched", id)
+	}
+}
+
 func TestClientErrorOmitsBody(t *testing.T) {
 	t.Parallel()
 	_, srv := newFakeDashboard(t)

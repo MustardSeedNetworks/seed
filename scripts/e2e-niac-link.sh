@@ -19,6 +19,8 @@
 # ui/e2e/niac-link-promotion.spec.ts runs next against the same daemon: it
 # saves the scenario's community and requires the agents to become polled
 # polling targets and topology nodes (seed#2692).
+# ui/e2e/credential-picker.spec.ts then adds a device through the credential
+# picker, polls it, and sees the vault refuse to delete a credential in use.
 set -eu
 
 template=${1:-basic-network}
@@ -91,7 +93,7 @@ fi
   exit 1
 }
 
-niac template use "$template" "$run_dir/scenario.yaml" >/dev/null
+niac scenario use "$template" "$run_dir/scenario.yaml" >/dev/null
 
 # The addresses the specs expect: each device's first address inside seed's
 # subnet. A device with none there (a second interface on another network)
@@ -148,7 +150,7 @@ sudo ip addr add "$seed_cidr" dev "$seed_link"
 sudo ip link set "$seed_link" up
 
 setsid sudo ip netns exec "$netns" niac daemon --once "$niac_link" "$run_dir/scenario.yaml" \
-  --storage disabled --cert-dir "$root_dir/niac-certs" >"$run_dir/niac.log" 2>&1 &
+  --attachment-policy "$niac_link=direct" --storage disabled --cert-dir "$root_dir/niac-certs" >"$run_dir/niac.log" 2>&1 &
 niac_pid=$!
 
 attempt=0
@@ -255,3 +257,14 @@ E2E_BASE_URL="$base_url" \
 PLAYWRIGHT_IGNORE_HTTPS_ERRORS=true \
   node --disable-warning=DEP0205 ./node_modules/playwright/cli.js test \
   e2e/niac-link-promotion.spec.ts --project=chromium
+
+# Its own run, after promotion: Playwright orders files by name, and a device
+# this spec adds on an agent's address would stand in for the one promotion
+# must create.
+SEED_E2E_NIAC_LINK=1 \
+SEED_E2E_SNMP_IPS="$snmp_ips" \
+SEED_E2E_SNMP_COMMUNITY="$snmp_community" \
+E2E_BASE_URL="$base_url" \
+PLAYWRIGHT_IGNORE_HTTPS_ERRORS=true \
+  node --disable-warning=DEP0205 ./node_modules/playwright/cli.js test \
+  e2e/credential-picker.spec.ts --project=chromium

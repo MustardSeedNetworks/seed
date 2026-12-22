@@ -22,7 +22,7 @@ import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
-import { Plus } from 'lucide-react';
+import { KeyRound, Plus } from 'lucide-react';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../contexts/RoleContext';
@@ -38,6 +38,7 @@ import {
   RecordRow,
   type RecordState,
 } from '../ui/ListDetail';
+import { CredentialsManager } from './pollingTargets/CredentialsManager';
 import { MibBrowser } from './pollingTargets/MibBrowser';
 import { emptyInput, TargetForm, targetToInput } from './pollingTargets/TargetForm';
 
@@ -46,7 +47,8 @@ type Facet = 'all' | 'failing' | 'paused';
 /**
  * A target that is not enabled is not being polled, so its health is not
  * merely fine — it is unmeasured, and says so rather than showing green.
- * A target that has never completed a poll is in the same position.
+ * A target that has never completed a poll is in the same position. A partial
+ * poll — some collectors answered, some did not — is a warning, not a failure.
  */
 function targetState(target: PollingTargetResponse): RecordState {
   if (!target.enabled) {
@@ -55,7 +57,10 @@ function targetState(target: PollingTargetResponse): RecordState {
   if (!target.lastPolledAt) {
     return 'unknown';
   }
-  return target.lastStatus === 'ok' ? 'ok' : 'crit';
+  if (target.lastStatus === 'ok') {
+    return 'ok';
+  }
+  return target.lastStatus === 'partial' ? 'warn' : 'crit';
 }
 
 /** The figure worth seeing without selecting the row: when it last succeeded. */
@@ -82,6 +87,7 @@ export function PollingTargetsPage(): JSX.Element {
   const { targets, loading, error, create, update, remove, poll, walk } = usePollingTargets();
   const [editing, setEditing] = useState<PollingTargetResponse | null>(null);
   const [showCreate, setShowCreate] = useState<boolean>(false);
+  const [showCredentials, setShowCredentials] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<PollingTargetResponse | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [facet, setFacet] = useState<Facet>('all');
@@ -125,16 +131,25 @@ export function PollingTargetsPage(): JSX.Element {
             ? t('common:status.loading')
             : t('pollingTargets.targetCount', { count: targets.length })}
         </p>
-        <Button
-          variant="primary"
-          icon={<Plus className="h-4 w-4" />}
-          disabled={Boolean(readOnlyReason)}
-          disabledReason={readOnlyReason}
-          onClick={(): void => setShowCreate(true)}
-          data-testid="target-add"
-        >
-          {t('pollingTargets.addTarget')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            icon={<KeyRound className="h-4 w-4" />}
+            onClick={(): void => setShowCredentials(true)}
+            data-testid="credentials-manage"
+          >
+            {t('pollingTargets.credentials.manage')}
+          </Button>
+          <Button
+            variant="primary"
+            icon={<Plus className="h-4 w-4" />}
+            disabled={Boolean(readOnlyReason)}
+            disabledReason={readOnlyReason}
+            onClick={(): void => setShowCreate(true)}
+            data-testid="target-add"
+          >
+            {t('pollingTargets.addTarget')}
+          </Button>
+        </div>
       </div>
 
       <ListDetail>
@@ -304,6 +319,10 @@ export function PollingTargetsPage(): JSX.Element {
         />
       ) : null}
 
+      {showCredentials ? (
+        <CredentialsManager canWrite={canWrite} onClose={(): void => setShowCredentials(false)} />
+      ) : null}
+
       <ConfirmDialog
         open={deleting !== null}
         title={t('pollingTargets.confirmDelete', { name: deleting?.name ?? '' })}
@@ -331,6 +350,11 @@ function TargetStatus({ target }: { target: PollingTargetResponse }): JSX.Elemen
   if (state === 'crit') {
     return (
       <StatusPill tone="error" label={target.lastError || t('pollingTargets.lastPollFailed')} />
+    );
+  }
+  if (state === 'warn') {
+    return (
+      <StatusPill tone="warning" label={target.lastError || t('pollingTargets.lastPollPartial')} />
     );
   }
   if (state === 'unknown') {

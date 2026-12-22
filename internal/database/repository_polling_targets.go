@@ -224,21 +224,26 @@ func randomID() string {
 }
 
 // UpdateLastPoll records the outcome of the most recent poll attempt.
-// errMsg may be empty on success. A success also stamps last_success_at; a
-// failure leaves it, so a failing target still says when it last answered.
+// errMsg may be empty on success. A poll the device answered, wholly or in
+// part, also stamps last_success_at; a failure leaves it, so a failing target
+// still says when it last answered.
 func (r *PollingTargetRepository) UpdateLastPoll(ctx context.Context, id, status, errMsg string) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var answeredAt sql.NullString
+	if polling.Answered(status) {
+		answeredAt = sql.NullString{String: now, Valid: true}
+	}
 	_, err := r.db.Exec(ctx, `
 		UPDATE polling_targets
 		SET last_polled_at = ?, last_status = ?, last_error = ?, updated_at = ?,
-			last_success_at = CASE WHEN ? = 'ok' THEN ? ELSE last_success_at END
+			last_success_at = COALESCE(?, last_success_at)
 		WHERE id = ?
 	`,
 		now,
 		status,
 		toNullString(errMsg),
 		now,
-		status, now,
+		answeredAt,
 		id,
 	)
 	if err != nil {

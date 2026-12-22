@@ -164,13 +164,11 @@ test.describe('promotion over a NIAC link', () => {
     await page.goto('/polling-targets');
     await page.getByTestId('target-add').click();
     const dialog = page.getByRole('dialog', { name: 'Add device' });
-    await dialog.getByLabel('Name', { exact: true }).fill(name);
-    await dialog.getByLabel('IP address', { exact: true }).fill(agentIPs[0] ?? '');
-    await dialog.getByLabel(/^SNMP version/).selectOption('v2c');
-    await dialog
-      .getByLabel('Credential', { exact: true })
-      .selectOption({ label: 'discovery-first-run' });
-    await dialog.getByRole('button', { name: 'Add device' }).click();
+    await dialog.getByTestId('target-name').fill(name);
+    await dialog.getByTestId('target-ip').fill(agentIPs[0] ?? '');
+    await dialog.getByTestId('target-version').selectOption('v2c');
+    await dialog.getByTestId('target-credential').selectOption({ label: 'discovery-first-run' });
+    await dialog.getByTestId('target-save').click();
     await expect(dialog).toBeHidden();
 
     const added = (await pollingTargets(page.request)).find((t) => t.name === name);

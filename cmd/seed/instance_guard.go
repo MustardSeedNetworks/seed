@@ -144,6 +144,9 @@ func exitCodeFor(err error) int {
 	if _, ok := errors.AsType[*untrustedDataDirError](err); ok {
 		return exitRefused
 	}
+	if _, ok := errors.AsType[*serviceAccountRequiredError](err); ok {
+		return exitRefused
+	}
 	return 1
 }
 
@@ -197,10 +200,15 @@ func guardConfigRead(state *cliState) error {
 }
 
 // guardLicenseCommand is the PreRunE for the license verbs that write
-// activation state. The license manager resolves its own directory from the
-// user's home and honors no --config flag, so the lock dir is resolved without
-// one rather than pretending the flag reaches it.
-func guardLicenseCommand() error {
+// activation state. Root is refused first on a host whose service owns the
+// state, since no other check can make that write right. The license manager
+// resolves its own directory (the service's on a service host, else the
+// caller's home) and honors no --config flag, so the lock dir is resolved
+// without one rather than pretending the flag reaches it.
+func guardLicenseCommand(command string) error {
+	if err := refuseRootLicenseWrite(command); err != nil {
+		return err
+	}
 	configPath := paths.ResolveConfigPath("", paths.ModeAuto)
 	if err := requireElevation(configPath); err != nil {
 		return err

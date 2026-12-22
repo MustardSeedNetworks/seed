@@ -220,6 +220,7 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 		if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) {
 			return
 		}
+		before := rogueViewToResponse(s.securitySettings.RogueDHCP())
 		err := s.securitySettings.UpdateRogueDHCP(securitysettings.RogueUpdate{
 			Enabled:          req.Enabled,
 			KnownServers:     req.KnownServers,
@@ -229,7 +230,9 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 			return
 		}
-		apierr.WriteJSON(w, r, logger, http.StatusOK, rogueViewToResponse(s.securitySettings.RogueDHCP()))
+		after := rogueViewToResponse(s.securitySettings.RogueDHCP())
+		s.recordSettingsAudit(r, "config.rogue_dhcp.updated", "rogue-dhcp", before, after)
+		apierr.WriteJSON(w, r, logger, http.StatusOK, after)
 
 	default:
 		writeMethodNotAllowed(w, r)
@@ -398,10 +401,18 @@ func (s *Server) updateSNMPSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := snmpViewToResponse(s.securitySettings.SNMP())
 	switch err := s.securitySettings.UpdateSNMP(snmpRequestToUpdate(req)); {
 	case err != nil:
 		writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 	default:
+		s.recordSettingsAudit(
+			r,
+			"config.snmp.updated",
+			"snmp",
+			before,
+			snmpViewToResponse(s.securitySettings.SNMP()),
+		)
 		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 			Status: statusSuccess, Message: "SNMP settings updated",
 		})

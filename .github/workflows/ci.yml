@@ -233,7 +233,7 @@ jobs:
       setup-node: true
       ui-artifact: frontend-dist
       ui-install: true
-      golangci-lint-version: v2.15.0
+      golangci-lint-version: v2.16.0
       golangci-lint-args: --timeout=5m
       fetch-depth: 0
       native-fetch-depth: 0

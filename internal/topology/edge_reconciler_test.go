@@ -363,10 +363,10 @@ func (p *perKindObservations) List(
 ) ([]*observation.SNMPObservation, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if err, ok := p.errByKind[opts.Kind]; ok {
+	if err, ok := p.errByKind[opts.Kind()]; ok {
 		return nil, err
 	}
-	return p.byKind[opts.Kind], nil
+	return p.byKind[opts.Kind()], nil
 }
 
 func TestEdgeReconcileOnce_MaxObservedAtAcrossKinds(t *testing.T) {

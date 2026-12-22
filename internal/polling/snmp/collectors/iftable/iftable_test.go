@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -27,10 +28,20 @@ func (f *fakeClient) Get(_ context.Context, oids []string) ([]snmp.Varbind, erro
 	if f.getErr != nil {
 		return nil, f.getErr
 	}
-	if len(oids) != 1 || oids[0] != "1.3.6.1.2.1.1.3.0" {
-		return nil, errors.New("iftable reads only sysUpTime.0")
+	if len(oids) == 1 && oids[0] == "1.3.6.1.2.1.1.3.0" {
+		return []snmp.Varbind{{OID: oids[0], Value: f.upTime}}, nil
 	}
-	return []snmp.Varbind{{OID: oids[0], Value: f.upTime}}, nil
+	// The paired error read: answer each OID from the walked tables.
+	out := make([]snmp.Varbind, len(oids))
+	for i, oid := range oids {
+		out[i].OID = oid
+		for _, vb := range slices.Concat(f.ifTableVbs, f.dot3Vbs) {
+			if vb.OID == oid {
+				out[i].Value = vb.Value
+			}
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeClient) Walk(_ context.Context, prefix string) ([]snmp.Varbind, error) {

@@ -27,6 +27,7 @@ const observationHighWaterKey = "alerts.observation.high_water"
 // observationReader is the narrowed surface this pipeline needs.
 type observationReader interface {
 	List(ctx context.Context, opts observation.ListOptions) ([]*observation.SNMPObservation, error)
+	LatestPerTarget(ctx context.Context, kind string) ([]*observation.SNMPObservation, error)
 }
 
 // ObservationPipeline consumes the snmp_observations stream, detects
@@ -48,7 +49,12 @@ type ObservationPipeline struct {
 	now         func() time.Time
 	interval    time.Duration
 	suppression time.Duration
-	replayDepth int
+	replay      bool
+
+	// replayed closes once the start-up replay has finished, failed or
+	// been cancelled, or at Start when replay is off.
+	replayed   chan struct{}
+	replayOnce sync.Once
 
 	mu       sync.Mutex
 	started  bool
@@ -72,12 +78,6 @@ type ObservationPipeline struct {
 	poeState   map[string]int            // (target, group, port) -> last pethPsePortDetectionStatus
 }
 
-// defaultReplayDepth is how many recent observations per kind get
-// pulled at startup to prime the state caches. Two = the previous
-// state plus the current one, which is enough to detect the most
-// recent transition without a deeper history walk.
-const defaultReplayDepth = 2
-
 // ObservationConfig wires the pipeline.
 type ObservationConfig struct {
 	Observations observationReader
@@ -91,11 +91,10 @@ type ObservationConfig struct {
 	// Suppressions is the persistence backend; see ListenerConfig.
 	Suppressions SuppressionStore
 
-	// ReplayDepth controls how many recent observations per kind
-	// are read at Start to prime the state caches (#1381). Zero
-	// uses defaultReplayDepth (2). Set to -1 to disable replay
-	// (legacy in-memory behavior — fresh state every restart).
-	ReplayDepth int
+	// DisableReplay skips priming the state caches from each
+	// target's latest observations at Start (#1381), so every
+	// entity starts with no previous state.
+	DisableReplay bool
 }
 
 // NewObservationPipeline returns an unstarted pipeline.
@@ -128,10 +127,6 @@ func NewObservationPipeline(cfg ObservationConfig) (*ObservationPipeline, error)
 	if suppress == nil {
 		suppress = newInMemorySuppressionStore()
 	}
-	replayDepth := cfg.ReplayDepth
-	if replayDepth == 0 {
-		replayDepth = defaultReplayDepth
-	}
 	return &ObservationPipeline{
 		obs:         cfg.Observations,
 		alerts:      cfg.Alerts,
@@ -141,7 +136,8 @@ func NewObservationPipeline(cfg ObservationConfig) (*ObservationPipeline, error)
 		interval:    cfg.Interval,
 		suppression: cfg.Suppression,
 		suppress:    suppress,
-		replayDepth: replayDepth,
+		replay:      !cfg.DisableReplay,
+		replayed:    make(chan struct{}),
 		ifaceState:  make(map[string]int),
 		bgpState:    make(map[string]int),
 		stpState:    make(map[string]stpSnapshot),
@@ -180,28 +176,20 @@ func (p *ObservationPipeline) Status() engine.Status {
 
 // Start kicks off the scan loop. Idempotent.
 //
-// Before the loop kicks, Start primes the per-entity state caches
-// from the most recent observations in the DB (#1381). Without this,
-// a Seed restart would re-fire every "interface down" alert on the
-// first scan because the state cache starts empty and any non-up
-// reading looks like a transition. The replay is bounded by
-// replayDepth so we don't pay for unbounded history at startup.
+// The loop first primes the per-entity state caches from every target's
+// latest observation of each kind (#1381). Without this, a restart would
+// re-fire every "interface down" alert on the first scan because the state
+// cache starts empty and any non-up reading looks like a transition. The
+// replay runs in the loop, not here, so start-up does not wait on the
+// database (D-SEED-164); [ObservationPipeline.ReplayPending] reports it.
 func (p *ObservationPipeline) Start(ctx context.Context) error {
-	// Prime state outside the mu — primeFromHistory takes its own
-	// locks on the per-kind state maps. Replay errors are non-fatal:
-	// the worst case is a few spurious alerts on first scan, which
-	// suppression then absorbs.
-	if p.replayDepth > 0 {
-		if err := p.primeFromHistory(ctx); err != nil {
-			p.logger.WarnContext(ctx, "observation pipeline state replay failed",
-				"error", err)
-		}
-	}
-
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.started {
 		return nil
+	}
+	if !p.replay {
+		p.finishReplay()
 	}
 	loopCtx, cancel := context.WithCancel(ctx)
 	p.cancel = cancel
@@ -209,8 +197,50 @@ func (p *ObservationPipeline) Start(ctx context.Context) error {
 	p.wg.Add(1)
 	go p.loop(loopCtx)
 	p.logger.InfoContext(ctx, "observation alert pipeline started",
-		"interval", p.interval, "replay_depth", p.replayDepth)
+		"interval", p.interval, "replay", p.replay)
 	return nil
+}
+
+// ReplayPending reports whether the pipeline is running but has not yet
+// primed its state, so its first scan is still to come.
+func (p *ObservationPipeline) ReplayPending() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.started {
+		return false
+	}
+	select {
+	case <-p.replayed:
+		return false
+	default:
+		return true
+	}
+}
+
+// Replayed is closed once the start-up replay has finished, failed or
+// been cancelled.
+func (p *ObservationPipeline) Replayed() <-chan struct{} { return p.replayed }
+
+func (p *ObservationPipeline) finishReplay() {
+	p.replayOnce.Do(func() { close(p.replayed) })
+}
+
+// primeOnce runs the start-up replay the first time the loop starts.
+// Replay errors are non-fatal: the worst case is a few spurious alerts on
+// the first scan, which suppression then absorbs.
+func (p *ObservationPipeline) primeOnce(ctx context.Context) {
+	p.replayOnce.Do(func() {
+		defer close(p.replayed)
+		began := p.now()
+		primed, err := p.primeFromHistory(ctx)
+		if err != nil {
+			p.logger.WarnContext(ctx, "observation pipeline state replay failed",
+				"error", err, "primed", primed)
+			return
+		}
+		p.logger.InfoContext(ctx, "observation pipeline state replayed",
+			"primed", primed, "took", p.now().Sub(began))
+	})
 }
 
 // Stop terminates the scan loop. Honors ctx deadline.
@@ -243,6 +273,10 @@ func (p *ObservationPipeline) Stop(ctx context.Context) error {
 
 func (p *ObservationPipeline) loop(ctx context.Context) {
 	defer p.wg.Done()
+	p.primeOnce(ctx)
+	if ctx.Err() != nil {
+		return
+	}
 	t := time.NewTicker(p.interval)
 	defer t.Stop()
 	if err := p.ScanOnce(ctx); err != nil {

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -223,7 +224,8 @@ func New(factory snmp.ClientFactory, publisher Publisher, now func() time.Time) 
 func (*Collector) Name() string { return Name }
 
 // Collect walks the ifTable, ifXTable and dot3StatsTable subtrees, merges
-// them by ifIndex, and publishes the resulting Observation. An agent
+// them by ifIndex, re-reads each Ethernet port's error pair (see
+// [readErrorPairs]), and publishes the resulting Observation. An agent
 // without the EtherLike-MIB answers its walk with nothing, which is not an
 // error.
 func (c *Collector) Collect(
@@ -265,6 +267,9 @@ func (c *Collector) Collect(
 	}
 
 	rows := mergeRows(ifVarbinds, ifXVarbinds, dot3Varbinds)
+	if pairErr := readErrorPairs(ctx, client, rows); pairErr != nil {
+		return pairErr
+	}
 
 	if pubErr := c.publisher.PublishIfTable(ctx, Observation{
 		ClientID:   target.ClientID,
@@ -274,6 +279,51 @@ func (c *Collector) Collect(
 		Rows:       rows,
 	}); pubErr != nil {
 		return fmt.Errorf("iftable: publish: %w", pubErr)
+	}
+	return nil
+}
+
+// errorPairsPerGet bounds one paired read to 20 varbinds, well inside
+// gosnmp's 60-OID limit and a 484-octet minimum message size.
+const errorPairsPerGet = 10
+
+// readErrorPairs re-reads ifInErrors and dot3StatsFCSErrors of every port
+// that serves both, in the same GET. An FCS error is also counted in
+// ifInErrors (RFC 3635 §3.2.7), and the SNMP rules subtract one rate from the
+// other to judge the errors that are not FCS. The walks read the two columns
+// seconds apart, so on a port taking FCS errors a change in that gap between
+// polls reads as receive errors that are not FCS. One PDU is one sample.
+func readErrorPairs(ctx context.Context, client snmp.Client, rows []Row) error {
+	var paired []*Row
+	for i := range rows {
+		if _, ok := rows[i].Counters.EtherLike[Dot3FCSErrors]; ok {
+			paired = append(paired, &rows[i])
+		}
+	}
+	for chunk := range slices.Chunk(paired, errorPairsPerGet) {
+		var oids []string
+		for _, row := range chunk {
+			index := strconv.FormatUint(uint64(row.IfIndex), 10)
+			oids = append(oids,
+				ifTablePrefix+"."+colIfInErrors+"."+index,
+				dot3StatsPrefix+"."+colDot3FCSErrors+"."+index)
+		}
+		vbs, err := client.Get(ctx, oids)
+		if err != nil {
+			return fmt.Errorf("iftable: get error pairs: %w", err)
+		}
+		if len(vbs) != len(oids) {
+			return fmt.Errorf("iftable: get error pairs: %d varbinds for %d OIDs", len(vbs), len(oids))
+		}
+		for i, row := range chunk {
+			inErrors, inOK := counterValue(vbs[2*i].Value)
+			fcs, fcsOK := counterValue(vbs[2*i+1].Value)
+			if !inOK || !fcsOK {
+				continue
+			}
+			row.Counters.InErrors = inErrors
+			row.Counters.EtherLike[Dot3FCSErrors] = fcs
+		}
 	}
 	return nil
 }

@@ -251,6 +251,7 @@ func (s *Server) handleInterfaceApproval(w http.ResponseWriter, r *http.Request)
 	name := host[i]
 
 	user := usernameFromContext(r)
+	before, _ := s.interfaces.Load()
 	outcome, err := s.interfaces.Approve(r.Context(), name)
 	if err != nil {
 		logging.FromContext(r.Context()).WarnContext(r.Context(), "Interface approval not recorded",
@@ -258,6 +259,11 @@ func (s *Server) handleInterfaceApproval(w http.ResponseWriter, r *http.Request)
 			"interface", name, "error", err)
 		writeErr(w, r, s.approvalFailure(loc, name, err))
 		return
+	}
+	if outcome == ifpolicy.Added {
+		after, _ := s.interfaces.Load()
+		s.recordSettingsAudit(r, "interface.approved", "interface-approvals",
+			map[string]any{"approved": before}, map[string]any{"approved": after})
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "Interface approved",
 		"event", "interface.approved", "user", user,

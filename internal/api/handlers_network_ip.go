@@ -189,14 +189,18 @@ func (s *Server) handleIPSettings(w http.ResponseWriter, r *http.Request) {
 
 // handleIPSettingsGet returns the current IP configuration settings.
 func (s *Server) handleIPSettingsGet(w http.ResponseWriter, r *http.Request) {
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, s.ipSettingsResponse())
+}
+
+func (s *Server) ipSettingsResponse() IPSettingsResponse {
 	st := s.networkIP.Settings()
-	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, IPSettingsResponse{
+	return IPSettingsResponse{
 		Mode:    st.Mode,
 		Address: st.Address,
 		Netmask: st.Netmask,
 		Gateway: st.Gateway,
 		DNS:     st.DNS,
-	})
+	}
 }
 
 // handleIPSettingsPut updates the IP configuration settings.
@@ -213,6 +217,7 @@ func (s *Server) handleIPSettingsPut(
 	}
 
 	iface := s.getInterfaceFromRequest(r)
+	before := s.ipSettingsResponse()
 	err := s.networkIP.Apply(iface, req.Mode, ipconfig.StaticIP{
 		Address: req.Address, Netmask: req.Netmask, Gateway: req.Gateway, DNS: req.DNS,
 	})
@@ -220,6 +225,7 @@ func (s *Server) handleIPSettingsPut(
 		s.writeIPApplyError(w, r, localizer, err)
 		return
 	}
+	s.recordSettingsAudit(r, "config.ip.updated", "ip", before, s.ipSettingsResponse())
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,

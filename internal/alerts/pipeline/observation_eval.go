@@ -14,9 +14,7 @@ import (
 func (p *ObservationPipeline) scanKind(
 	ctx context.Context, kind string, since time.Time,
 ) (int, time.Time, error) {
-	observations, err := p.obs.List(ctx, observation.ListOptions{
-		Kind: kind, Since: since, Limit: defaultBatch,
-	})
+	observations, err := p.obs.List(ctx, observation.Since(kind, since, p.now(), defaultBatch))
 	if err != nil {
 		return 0, time.Time{}, err
 	}
