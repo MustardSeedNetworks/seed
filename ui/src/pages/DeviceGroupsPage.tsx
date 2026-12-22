@@ -125,6 +125,7 @@ export function DeviceGroupsPage(): JSX.Element {
           <DetailPane
             eyebrow={t('deviceGroups.selectedGroup')}
             title={selected.name}
+            titleKind="prose"
             meta={selected.description || undefined}
             actions={
               <>

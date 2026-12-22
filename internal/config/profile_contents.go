@@ -80,18 +80,66 @@ func stripCredentials(value any) bool {
 	return removed
 }
 
-// ProfileForReader returns the profile document as shown to someone who may
-// not edit alerting: the receivers without their secrets, and the webhook's
+// AcceptProfile returns the document to store for one that came from outside.
+// It holds no credential, and a receiver's secret only where the stored
+// document has one for the same destination: secrets are entered in Settings,
+// never through a profile.
+func AcceptProfile(document, stored string) (string, error) {
+	document, err := StripProfileCredentials(document)
+	if err != nil {
+		return "", err
+	}
+	kept, err := profileAlerts(stored)
+	if err != nil {
+		// Whatever the unreadable document held stays behind.
+		kept = AlertsConfig{}
+	}
+	return editProfileAlerts(document, func(alerts AlertsConfig) AlertsConfig {
+		return alerts.withoutSecrets().WithSecretsOf(kept)
+	})
+}
+
+// ProfileForOperator returns the profile document as shown to someone who may
+// edit alerting: the receivers without their secrets, sealed or not.
+func ProfileForOperator(document string) (string, error) {
+	return editProfileAlerts(document, AlertsConfig.withoutSecrets)
+}
+
+// ProfileForReader is ProfileForOperator for everyone else, with the webhook's
 // host in place of its address.
 func ProfileForReader(document string) (string, error) {
+	return editProfileAlerts(document, func(alerts AlertsConfig) AlertsConfig {
+		alerts = alerts.withoutSecrets()
+		alerts.Webhook.URL = WebhookHost(alerts.Webhook.URL)
+		return alerts
+	})
+}
+
+func profileAlerts(document string) (AlertsConfig, error) {
+	if strings.TrimSpace(document) == "" {
+		return AlertsConfig{}, nil
+	}
+	var profile struct {
+		Alerts AlertsConfig `json:"alerts"`
+	}
+	if err := json.Unmarshal([]byte(document), &profile); err != nil {
+		return AlertsConfig{}, fmt.Errorf("parse profile alerts: %w", err)
+	}
+	return profile.Alerts, nil
+}
+
+// editProfileAlerts applies edit to the document's alerts section. A document
+// without one is returned as it came.
+func editProfileAlerts(document string, edit func(AlertsConfig) AlertsConfig) (string, error) {
 	if strings.TrimSpace(document) == "" {
 		return document, nil
 	}
-	var root map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(document), &root); err != nil {
+	var sections map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(document), &sections); err != nil {
 		return "", fmt.Errorf("parse profile settings: %w", err)
 	}
-	for key, section := range root {
+	edited := false
+	for key, section := range sections {
 		if !strings.EqualFold(key, profileAlertsKey) {
 			continue
 		}
@@ -99,15 +147,16 @@ func ProfileForReader(document string) (string, error) {
 		if err := json.Unmarshal(section, &alerts); err != nil {
 			return "", fmt.Errorf("parse profile alerts: %w", err)
 		}
-		alerts.Webhook = AlertWebhookConfig{URL: WebhookHost(alerts.Webhook.URL)}
-		alerts.Email.Password, alerts.Trap.Community = "", ""
-		shown, err := json.Marshal(alerts)
+		encoded, err := json.Marshal(edit(alerts))
 		if err != nil {
 			return "", fmt.Errorf("encode profile alerts: %w", err)
 		}
-		root[key] = shown
+		sections[key], edited = encoded, true
 	}
-	return encodeProfile(root)
+	if !edited {
+		return document, nil
+	}
+	return encodeProfile(sections)
 }
 
 // WebhookHost reduces a webhook address to its scheme and host. The rest of the

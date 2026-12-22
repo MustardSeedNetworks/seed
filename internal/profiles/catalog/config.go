@@ -50,8 +50,12 @@ func (s *Service) save(
 		if p, err = s.records.Get(ctx, id); err != nil {
 			return Profile{}, err
 		}
+		stored := p.ConfigJSON
 		if err = change(&p); err != nil {
 			return Profile{}, err
+		}
+		if p.ConfigJSON, err = s.accept(p.ConfigJSON, stored); err != nil {
+			return Profile{}, fmt.Errorf("%w: %w", ErrConfigUnreadable, err)
 		}
 		version := ifMatch
 		if version == "" {

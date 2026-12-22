@@ -143,6 +143,15 @@ func (k configKeyring) EncryptValue(plaintext string) (string, error) {
 	return keyring.EncryptValue(plaintext)
 }
 
+// refusedSecret names the field a secret could not be sealed for. A value the
+// operator can correct is reported as invalid, anything else as a failure.
+func refusedSecret(invalid error, field string, err error) error {
+	if errors.Is(err, config.ErrSealedInput) {
+		return fmt.Errorf("%w: %s: %w", invalid, field, err)
+	}
+	return fmt.Errorf("encrypt %s: %w", field, err)
+}
+
 // alertReconfigurer re-points the running alert receivers at what was just
 // written.
 type alertReconfigurer struct {

@@ -72,10 +72,21 @@ test.describe('Alert email', () => {
       'noc@example.test, oncall@example.test',
     );
 
-    // Edit: implicit TLS on a custom port, keeping the stored password.
+    // The stored password is for that server on that port: a change asks for it
+    // again and is refused without it.
+    const enterAgain = page.getByText('the stored value no longer applies');
+    await expect(enterAgain).toHaveCount(0);
     await page.getByTestId('alert-email-tls').selectOption('tls');
     await page.getByTestId('alert-email-port').fill('2465');
+    await expect(enterAgain).toBeVisible();
     await save(page);
+    await expect(page.getByTestId('alert-email-action-error')).toContainText(
+      'the destination changed',
+    );
+    await page.getByTestId('alert-email-password').fill('relay-password');
+    await expect(enterAgain).toHaveCount(0);
+    await save(page);
+    await expect(page.getByTestId('alert-email-action-error')).toHaveCount(0);
 
     await openEmail(page);
     await expect(page.getByTestId('alert-email-tls')).toHaveValue('tls');

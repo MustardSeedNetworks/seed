@@ -219,9 +219,8 @@ func applyAlertsUpdates(updates map[string]any, cfg *config.Config, encrypt Encr
 // the alternative is a setting that looks accepted and silently never
 // delivers, which is the failure #2606 had to make visible in the inbox.
 // Signing material is required whenever a URL is set — the receiver verifies
-// origin by signature, so an unsigned receiver is not a receiver — but it may
-// be the material already stored, so re-pointing a URL does not make the
-// operator re-type a secret they cannot read back.
+// origin by signature, so an unsigned receiver is not a receiver — and it may
+// be the material already stored, but only for the address it was entered for.
 func applyWebhookUpdates(section map[string]any, cfg *config.Config, encrypt Encrypter) error {
 	hookVal, exists := section["webhook"]
 	if !exists {
@@ -243,6 +242,7 @@ func applyWebhookUpdates(section map[string]any, cfg *config.Config, encrypt Enc
 	secret = strings.TrimSpace(secret)
 
 	next := cfg.Alerts.Webhook
+	fresh := false
 	if urlGiven {
 		next.URL = url
 	}
@@ -253,6 +253,7 @@ func applyWebhookUpdates(section map[string]any, cfg *config.Config, encrypt Enc
 			return fmt.Errorf("encrypt alerts.webhook.secret: %w", encErr)
 		}
 		next.Secret = ciphertext
+		fresh = true
 	}
 
 	if next.URL == "" {
@@ -271,6 +272,9 @@ func applyWebhookUpdates(section map[string]any, cfg *config.Config, encrypt Enc
 			"the receiver verifies the signature to know the alert came from Seed")
 	}
 
+	if next.Secret != "" && !fresh && !next.SameDestination(cfg.Alerts.Webhook) {
+		return fmt.Errorf("alerts.webhook.secret: %w", config.ErrDestinationChanged)
+	}
 	cfg.Alerts.Webhook = next
 	return nil
 }
@@ -278,8 +282,8 @@ func applyWebhookUpdates(section map[string]any, cfg *config.Config, encrypt Enc
 // applyEmailUpdates applies alerts.email. It follows the webhook's rules: a
 // relay that could never deliver is refused with its reason, clearing the
 // host turns email off and takes the stored password with it, and an omitted
-// or empty password keeps the one already stored, which the operator cannot
-// read back.
+// or empty password keeps the one stored for the same relay, which the operator
+// cannot read back.
 func applyEmailUpdates(section map[string]any, cfg *config.Config, encrypt Encrypter) error {
 	val, exists := section["email"]
 	if !exists {
@@ -291,6 +295,7 @@ func applyEmailUpdates(section map[string]any, cfg *config.Config, encrypt Encry
 	}
 
 	next := cfg.Alerts.Email
+	fresh := false
 	password, passwordGiven, err := readEmailFields(fields, &next)
 	if err != nil {
 		return err
@@ -311,6 +316,7 @@ func applyEmailUpdates(section map[string]any, cfg *config.Config, encrypt Encry
 			return fmt.Errorf("encrypt alerts.email.password: %w", encErr)
 		}
 		next.Password = ciphertext
+		fresh = true
 	}
 
 	// The password is left out: what is stored is ciphertext, and it was
@@ -320,6 +326,9 @@ func applyEmailUpdates(section map[string]any, cfg *config.Config, encrypt Encry
 		Username: next.Username, From: next.From, To: next.To,
 	}); invalid != nil {
 		return invalid
+	}
+	if next.Password != "" && !fresh && !next.SameDestination(cfg.Alerts.Email) {
+		return fmt.Errorf("alerts.email.password: %w", config.ErrDestinationChanged)
 	}
 	cfg.Alerts.Email = next
 	return nil
@@ -415,7 +424,8 @@ func applySyslogUpdates(section map[string]any, cfg *config.Config) error {
 // applyTrapUpdates applies alerts.trap by the email relay's rules: a receiver
 // that could never receive is refused with its reason, clearing the host turns
 // traps off and takes the stored community with it, and an omitted or empty
-// community keeps the one already stored, which the operator cannot read back.
+// community keeps the one stored for the same receiver, which the operator
+// cannot read back.
 func applyTrapUpdates(section map[string]any, cfg *config.Config, encrypt Encrypter) error {
 	val, exists := section["trap"]
 	if !exists {
@@ -428,6 +438,7 @@ func applyTrapUpdates(section map[string]any, cfg *config.Config, encrypt Encryp
 
 	const prefix = "alerts.trap"
 	next := cfg.Alerts.Trap
+	fresh := false
 	var errs []error
 	if host, given, err := extractString(fields, "host", prefix); err != nil {
 		errs = append(errs, err)
@@ -463,12 +474,16 @@ func applyTrapUpdates(section map[string]any, cfg *config.Config, encrypt Encryp
 			return fmt.Errorf("encrypt alerts.trap.community: %w", encErr)
 		}
 		next.Community = ciphertext
+		fresh = true
 	}
 	// What is stored is ciphertext; ValidateTrap only needs to know one is.
 	if invalid := delivery.ValidateTrap(delivery.TrapConfig{
 		Host: next.Host, Port: next.Port, Community: next.Community,
 	}); invalid != nil {
 		return invalid
+	}
+	if next.Community != "" && !fresh && !next.SameDestination(cfg.Alerts.Trap) {
+		return fmt.Errorf("alerts.trap.community: %w", config.ErrDestinationChanged)
 	}
 	cfg.Alerts.Trap = next
 	return nil

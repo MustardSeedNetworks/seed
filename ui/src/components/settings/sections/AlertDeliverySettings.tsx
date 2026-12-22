@@ -27,6 +27,7 @@ import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { useAlertWebhookSettings } from '../../../hooks/useAlertWebhookSettings';
+import { sameUrl } from '../../../lib/destinations';
 import { LogComponents, logger } from '../../../lib/logger';
 import { icon as iconTokens, layout } from '../../../styles/theme';
 import { Bell } from '../../ui/Icons';
@@ -41,6 +42,14 @@ export function AlertDeliverySettings() {
   const { t } = useTranslation(['settings', 'common']);
   const { canWrite } = useRole();
   const readOnlyReason = canWrite ? undefined : t('common.readOnly');
+  let secretError: string | undefined;
+  if (webhook.secretSet && webhook.secret === '' && webhook.url !== '') {
+    if (!sameUrl(webhook.url, webhook.secretUrl)) {
+      secretError = t('common:secret.destinationChanged');
+    } else if (webhook.secretNeedsReentry) {
+      secretError = t('common:secret.needsReentry');
+    }
+  }
 
   return (
     <CollapsibleSection
@@ -103,9 +112,7 @@ export function AlertDeliverySettings() {
           id="alert-webhook-secret"
           label={t('alertDelivery.secret')}
           hint={t('alertDelivery.secretHelp')}
-          {...(webhook.secretNeedsReentry && webhook.secret === ''
-            ? { error: t('common:secret.needsReentry') }
-            : {})}
+          {...(secretError === undefined ? {} : { error: secretError })}
         >
           {(control) => (
             <Tooltip text={readOnlyReason}>

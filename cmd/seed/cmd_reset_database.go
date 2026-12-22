@@ -3,11 +3,8 @@
 package main
 
 import (
-	"bufio"
-	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -88,14 +85,8 @@ func runResetDatabase(cmd *cobra.Command, state *cliState) error {
 
 func confirmResetDatabase(in io.Reader, out io.Writer, dbPath string) (bool, error) {
 	if _, err := fmt.Fprintf(out, "This moves the database aside:\n  %s\n\n"+
-		"Seed will start with no users, history or stored device credentials.\n"+
-		"Continue? [y/N]: ", dbPath); err != nil {
+		"Seed will start with no users, history or stored device credentials.\n", dbPath); err != nil {
 		return false, err
 	}
-	answer, err := bufio.NewReader(in).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return false, fmt.Errorf("read the answer: %w", err)
-	}
-	answer = strings.ToLower(strings.TrimSpace(answer))
-	return answer == "y" || answer == "yes", nil
+	return confirm(in, out, "Continue?")
 }

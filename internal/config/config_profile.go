@@ -155,7 +155,11 @@ func (c *Config) ApplyProfileJSON(jsonStr string) error {
 	assignHeld(&c.DisplayOptions, imported.DisplayOptions)
 	assignHeld(&c.DNS, imported.DNS)
 	assignHeld(&c.SNMP, imported.SNMP)
-	assignHeld(&c.Alerts, imported.Alerts)
+	if imported.Alerts != nil {
+		// A document that came from outside holds no secrets, so a receiver
+		// that stays the same keeps the one in use.
+		c.Alerts = imported.Alerts.WithSecretsOf(c.Alerts)
+	}
 	assignHeld(&c.NetworkDiscovery, imported.NetworkDiscovery)
 	assignHeld(&c.Link, imported.Link)
 	assignHeld(&c.CableTest, imported.CableTest)

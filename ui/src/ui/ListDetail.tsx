@@ -194,6 +194,8 @@ interface DetailPaneProps {
   /** Names what the pane is showing, not the record — "Selected target". */
   eyebrow: string;
   title: string;
+  /** As RecordRow's `nameKind`: a sentence or a given name is prose. */
+  titleKind?: 'figure' | 'prose';
   meta?: string;
   /** A status readout for the record, shown opposite the title. */
   status?: ReactNode;
@@ -201,13 +203,21 @@ interface DetailPaneProps {
   children?: ReactNode;
 }
 
-export function DetailPane({ eyebrow, title, meta, status, actions, children }: DetailPaneProps) {
+export function DetailPane({
+  eyebrow,
+  title,
+  titleKind = 'figure',
+  meta,
+  status,
+  actions,
+  children,
+}: DetailPaneProps) {
   return (
     <Card className="stack-lg">
       <div className="flex flex-wrap items-start gap-default">
         <div className="stack-xs min-w-0">
           <p className="kicker">{eyebrow}</p>
-          <h2 className="heading-3 figure">{title}</h2>
+          <h2 className={cn('heading-3', titleKind === 'figure' && 'figure')}>{title}</h2>
           {meta ? <p className="body-small">{meta}</p> : null}
         </div>
         {status ? <div className="ml-auto">{status}</div> : null}

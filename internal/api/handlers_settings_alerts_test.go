@@ -195,17 +195,17 @@ func TestPutSettingsStoresTheMailRelayAndGetNeverServesThePassword(t *testing.T)
 		t.Errorf("GET alerts.email = %+v", got)
 	}
 
-	// Re-pointing the relay keeps the password the operator cannot read back;
-	// clearing the host takes it with it.
+	// Another relay needs its password again: the operator cannot read the
+	// stored one back. Clearing the host takes it with it.
 	if repoint := putSettings(
 		t,
 		server,
 		emailBody(map[string]any{"host": "relay2.example.com"}),
-	); repoint.Code != http.StatusOK {
+	); repoint.Code != http.StatusBadRequest {
 		t.Fatalf("re-point status = %d (body %s)", repoint.Code, repoint.Body)
 	}
-	if !config.IsEncrypted(cfg.Alerts.Email.Password) {
-		t.Error("re-pointing the host dropped the stored password")
+	if !config.IsEncrypted(cfg.Alerts.Email.Password) || cfg.Alerts.Email.Host != "mail.example.com" {
+		t.Errorf("a refused re-point changed the relay to %+v", cfg.Alerts.Email)
 	}
 	if cleared := putSettings(t, server, emailBody(map[string]any{"host": ""})); cleared.Code != http.StatusOK {
 		t.Fatalf("clear status = %d (body %s)", cleared.Code, cleared.Body)
@@ -358,11 +358,11 @@ func TestPutSettingsStoresTheTrapReceiverAndGetNeverServesTheCommunity(t *testin
 	}
 
 	repoint := putSettings(t, server, trapBody(map[string]any{"host": "nms2.example.com"}))
-	if repoint.Code != http.StatusOK {
+	if repoint.Code != http.StatusBadRequest {
 		t.Fatalf("re-point status = %d (body %s)", repoint.Code, repoint.Body)
 	}
-	if !config.IsEncrypted(cfg.Alerts.Trap.Community) {
-		t.Error("re-pointing the host dropped the stored community")
+	if !config.IsEncrypted(cfg.Alerts.Trap.Community) || cfg.Alerts.Trap.Host != "nms.example.com" {
+		t.Errorf("a refused re-point changed the receiver to %+v", cfg.Alerts.Trap)
 	}
 
 	if cleared := putSettings(t, server, trapBody(map[string]any{"host": ""})); cleared.Code != http.StatusOK {

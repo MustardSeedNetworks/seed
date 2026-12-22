@@ -121,6 +121,12 @@ func ssoSettingsFromConfig(pc config.SSOProviderConfig) SSOProviderSettings {
 	}
 }
 
+// errSealedInput refuses an encrypted value entered as a secret.
+func errSealedInput() *apierr.Error {
+	return apierr.New(apierr.InvalidInput, "The value is already encrypted.",
+		"Enter the password, community or key itself. Seed encrypts it when it saves.")
+}
+
 func (s *Server) updateSSOSettings(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	var req SSOSettingsRequest
@@ -148,7 +154,7 @@ func (s *Server) updateSSOSettings(w http.ResponseWriter, r *http.Request) {
 		old, kept := stored[p.ID]
 		// A kept secret belongs to the issuer it was issued by; it is never
 		// sent to another one.
-		if kept && p.ClientSecret == "" && old.ClientSecret != "" && old.Issuer != p.Issuer {
+		if kept && p.ClientSecret == "" && old.ClientSecret != "" && !config.SameURL(old.Issuer, p.Issuer) {
 			s.config.Unlock()
 			writeErr(
 				w,
@@ -162,6 +168,10 @@ func (s *Server) updateSSOSettings(w http.ResponseWriter, r *http.Request) {
 		if p.ClientSecret != "" {
 			if secret, err = keyring.EncryptValue(p.ClientSecret); err != nil {
 				s.config.Unlock()
+				if errors.Is(err, config.ErrSealedInput) {
+					writeErr(w, r, errSealedInput().WithField("clientSecret"))
+					return
+				}
 				writeErr(w, r, internalErrMsg(r, err, "The client secret could not be encrypted."))
 				return
 			}

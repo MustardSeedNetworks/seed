@@ -143,6 +143,7 @@ jobs:
           - 'internal/paths/**'
           - 'internal/api/handlers_update.go'
           - 'internal/api/update_msi_windows_test.go'
+          - 'scripts/windows-admin-files-check.ps1'
           - 'scripts/windows-service-check.ps1'
           - 'go.mod'
           - 'go.sum'
@@ -208,7 +209,7 @@ jobs:
 
 
   # ===========================================================================
-  # Backend (Go, macOS, Windows, GOOS=windows lint) — fleet-shared ci-backend.yml
+  # Backend (Go, macOS, Windows, darwin/Windows lint) — fleet-shared ci-backend.yml
   # ===========================================================================
   # One caller. The Linux job is the product gate: golangci-lint, vet, the
   # drift and policy scripts, tests, the coverage floor, the deterministic
@@ -224,11 +225,11 @@ jobs:
   # A frontend-only dispatch now builds darwin and windows too. PRs still
   # skip them.
   #
-  # lint-cross is false here. The shared job would run the same full-tree
-  # GOOS=windows lint, but ci-conformance reads the golangci-lint version from
-  # a golangci-lint-action pin in THIS file. That pin stays on the local job
-  # below. A frontend-only PR still runs the Linux backend, because the UI is
-  # embedded, and does not lint the Windows tree.
+  # The shared lint-cross jobs lint GOOS=darwin and GOOS=windows without cgo
+  # (G-68); the darwin run leaves out the packages that need cgo (dhcp, dns,
+  # netif detection, the Wi-Fi tree) and logs them. ci-conformance reads the
+  # linter version from golangci-lint-version below. A frontend-only PR still
+  # runs the Linux backend, because the UI is embedded.
   backend:
     needs: [changes, build-ui]
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
@@ -245,7 +246,6 @@ jobs:
       fetch-depth: 0
       native-fetch-depth: 0
       timeout-minutes: 20
-      lint-cross: false
       windows-vet-command: GOOS=windows CGO_ENABLED=0 go vet ./internal/api/...
       darwin-test-command: go test -race ./internal/wifi/...
       windows-test-command: go test ./internal/api/ ./internal/wifi/ -run 'IsAddrInUse|BindWithFallback|Netsh' -v
@@ -294,42 +294,6 @@ jobs:
       tidy-command: |
         go mod tidy
         git diff --exit-code go.mod go.sum
-
-  # Stays in this file. ci-conformance.yml greps ci.yml for
-  # golangci/golangci-lint-action and the version: line within six lines of
-  # it, then installs that version to check the linter floor. The shared
-  # lint-cross job cannot satisfy that grep, so the caller sets
-  # lint-cross: false and this job is the gate.
-  #
-  # golangci-lint on ubuntu skips every *_windows.go file. GOOS=windows makes
-  # it compile and lint the whole Windows tree on Linux -- nothing Windows-side
-  # needs cgo -- so this costs one job, no runner. The tree is at zero findings
-  # (#2421), so this gates the whole tree on every event, merge queue included
-  # (#2291).
-  lint-windows:
-    name: Lint (GOOS=windows)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: changes
-    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.ci_infra == 'true'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
-
-      - name: Run golangci-lint for GOOS=windows
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        env:
-          GOOS: windows
-        with:
-          version: v2.15.0
-          # The action's cache key carries no GOOS, so this job and the Linux
-          # lint inside ci-backend.yml would share one entry while analysing
-          # two different trees. #2511.
-          skip-cache: true
 
   # ===========================================================================
   # Windows service — the MSI and the SCM-started service, for real
@@ -495,6 +459,15 @@ jobs:
           SEED_TEST_MSI_OLDER: ${{ github.workspace }}\dist\seed-0.0.1.msi
           SEED_TEST_MSI_NEWER: ${{ github.workspace }}\dist\seed-0.0.2.msi
         run: go test -count=1 -v -run '^TestUpdateReplacesTheInstalledPackage$' ./internal/api
+
+      # An administrator's commands write into the data directory the service
+      # verifies at every start, so what they leave there must be the service's.
+      # Git Bash is the harder shell: Windows gives the files of a process it
+      # starts to the administrator's own account, not to Administrators.
+      - name: The service starts after administrator commands write its data
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./scripts/windows-admin-files-check.ps1 -Msi "dist\seed-windows-amd64.msi"
 
       # The checks run as five steps, so a hang is named by its step in the
       # jobs API even when the runner uploads no log: two runs (seed#4313,
@@ -1586,6 +1559,18 @@ jobs:
     with:
       config-test: scripts/test-gitleaks-config.sh
 
+  # A release PR queued behind a releasable commit would merge with a stale
+  # changelog (roots v0.65.3 shipped F-96 without one). merge_group only;
+  # skipped on pull_request (support plan G-69).
+  release-pr-freshness:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: MustardSeedNetworks/.github/.github/workflows/release-pr-freshness.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    secrets:
+      APP_CLIENT_ID: ${{ secrets.APP_CLIENT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+
   # ===========================================================================
   # CI Complete — dispatcher / branch-protection aggregator
   # ===========================================================================
@@ -1599,8 +1584,8 @@ jobs:
   # Body" from their own workflows). CodeQL and license-check are not required
   # contexts; gosec in `security` and `codeql-alert-gate` are the SAST gates.
   #
-  # macOS and Windows run inside the backend caller. GOOS=windows lint stays
-  # a local job: ci-conformance reads its golangci-lint version from this file.
+  # macOS and Windows, and the darwin and Windows lint, run inside the
+  # backend caller.
   # The E2E daemon, the sharded browser suite, and smoke run inside the e2e
   # caller. A failed inner job fails that caller, so this list needs the
   # caller, not each shard. A docs-only PR skips those callers and still
@@ -1610,10 +1595,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs:
+      - release-pr-freshness
       - changes
       - build-ui
       - backend
-      - lint-windows
       - windows-service
       - race
       - bench
