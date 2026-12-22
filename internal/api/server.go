@@ -221,6 +221,8 @@ type Server struct {
 	// licenseDir is Deps.LicenseDir: empty means the real user config
 	// directory, which production wants and a test must never get.
 	licenseDir string
+	// licenseStart is what this start found wrong with the license.
+	licenseStart licenseStart
 
 	// --- Rate limiting ---
 	loginLimiter    *ratelimit.Limiter

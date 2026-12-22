@@ -27,6 +27,8 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -120,8 +122,14 @@ type LicenseStatusResponse struct {
 	Features []string `json:"features"`
 	// Reason says why a licence that is present grants nothing: "expired",
 	// "trialExpired", "otherDevice", or the load status of a file that could
-	// not be used. Absent when the licence is live or there is none.
+	// not be used. "misplaced" is a file where Seed used to keep it, and
+	// "missing" none on a host whose last run had one. Absent when the licence
+	// is live or there never was one.
 	Reason string `json:"reason,omitempty"`
+	// Fix is the file Reason is about and the command to run on the host.
+	Fix *securedir.HostStep `json:"fix,omitempty"`
+	// PreviousTier is the last run's edition when this run started below it.
+	PreviousTier string `json:"previousTier,omitempty"`
 }
 
 // handleLicenseStatus exposes the local license state to the UI. The
@@ -150,11 +158,17 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.licenseStart.lowerThan > license.EffectiveTier(mgr) {
+		resp.PreviousTier = s.licenseStart.lowerThan.String()
+	}
+
 	// GetState still returns an expired, foreign-device or unverified state.
 	// It grants nothing, so it reports as Free with the reason it is not in
 	// force; only the live grant reaches the fields below.
 	if !mgr.IsActivated() {
-		resp.Reason = license.InactiveReason(mgr)
+		if problem := s.licenseStart.currentProblem(mgr); problem != nil {
+			resp.Reason, resp.Fix = problem.Reason, problem.HostStep()
+		}
 		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 		return
 	}

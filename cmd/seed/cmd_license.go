@@ -3,13 +3,11 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
-	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/license"
@@ -88,7 +86,7 @@ to this device's hash and unlocks the tier features encoded in the key.`,
 	}
 	activateCmd.Flags().StringP("key", "k", "", "License key to activate (XXXX-XXXX-XXXX-XXXX)")
 	_ = activateCmd.MarkFlagRequired("key")
-	licenseCmd.AddCommand(activateCmd)
+	licenseCmd.AddCommand(activateCmd, newLicenseMoveCmd())
 
 	licenseCmd.AddCommand(&cobra.Command{
 		Use:   "deactivate",
@@ -118,6 +116,26 @@ features.`,
 	state.rootCmd.AddCommand(licenseCmd)
 }
 
+func newLicenseMoveCmd() *cobra.Command {
+	moveCmd := &cobra.Command{
+		Use:   "move",
+		Short: "Move a license file from where Seed used to keep it",
+		Long: `Move the license of an earlier Seed release to where this release reads it.
+Releases before 0.304.0 kept the license of a service install under the
+service account's home; Seed now reads it from its config directory. The old
+file is removed once the new one works. Restart Seed afterwards.`,
+		Example: `  # Move the license an earlier release left behind
+  sudo -u seed seed license move
+
+  # Name the file, as the log and the banner in the UI do
+  sudo -u seed seed license move --from /var/lib/seed/.config/seed/.license`,
+		PreRunE: licenseWriteGuard("move"),
+		Run:     func(cmd *cobra.Command, _ []string) { runLicenseMove(cmd) },
+	}
+	moveCmd.Flags().String("from", "", "License file to move (default: where earlier releases kept it)")
+	return moveCmd
+}
+
 // licenseWriteGuard is the PreRunE of a license verb that writes state. A
 // refusal is not a usage mistake, so it prints without the usage text.
 func licenseWriteGuard(command string) func(*cobra.Command, []string) error {
@@ -133,7 +151,42 @@ func runLicenseStatus(showToken bool) {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
+	store, err := license.DefaultStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+	if problem := store.Diagnose(mgr); problem != nil && problem.Reason == license.ReasonMisplaced {
+		writeMisplacedLicense(os.Stdout, problem)
+		return
+	}
 	writeLicenseStatus(os.Stdout, os.Stderr, mgr, showToken)
+}
+
+// writeMisplacedLicense reports a license Seed no longer reads (seed#4408).
+func writeMisplacedLicense(w io.Writer, problem *license.Problem) {
+	_, _ = fmt.Fprintln(w, "Tier:        Free (the license is where Seed no longer reads it)")
+	_, _ = fmt.Fprintf(w, "File:        %s\n", problem.File)
+	_, _ = fmt.Fprintf(w, "Next step:   %s\n", problem.NextStep())
+}
+
+func runLicenseMove(cmd *cobra.Command) {
+	from, err := cmd.Flags().GetString("from")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error reading --from flag: %v\n", err)
+		os.Exit(1)
+	}
+	store, err := license.DefaultStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+	moved, err := store.Move(from)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Move failed: %v\n", err)
+		os.Exit(1)
+	}
+	_, _ = fmt.Fprintf(os.Stdout, "License moved from %s. Restart Seed to use it.\n", moved)
 }
 
 // keyID names a license key without disclosing it: the first 12 hex digits of
@@ -150,7 +203,7 @@ func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool)
 		_, _ = fmt.Fprintf(w, "Tier:        Free (license state is %s)\n", status)
 		_, _ = fmt.Fprintf(w, "Reason:      %v\n", mgr.LoadError())
 		if status == fnd.StatusUnreadable {
-			_, _ = fmt.Fprintf(w, "Next step:   %s\n", unreadableStep(mgr.LoadError()))
+			_, _ = fmt.Fprintf(w, "Next step:   %s\n", license.UnreadableStep(mgr.LoadError()))
 			_, _ = fmt.Fprintln(w, "Neither a trial nor a new key replaces state that cannot be read.")
 			return
 		}
@@ -270,24 +323,11 @@ func runLicenseTrial(_ *cliState) {
 func activationFailure(action string, mgr *license.Manager, res *license.ActivationResult) string {
 	if mgr.LoadStatus() == fnd.StatusUnreadable {
 		return fmt.Sprintf("%s failed: the license state cannot be read: %v\nNext step: %s",
-			action, mgr.LoadError(), unreadableStep(mgr.LoadError()))
+			action, mgr.LoadError(), license.UnreadableStep(mgr.LoadError()))
 	}
 	out := action + " failed: " + res.Message
 	if res.Hint != "" {
 		out += "\nNext step: " + res.Hint
 	}
 	return out
-}
-
-// unreadableStep is the fix for license state that cannot be read. The reason
-// it is given names the path, and for a path roots securedir refuses, why:
-// its owner, a link, or access beyond the trusted accounts.
-func unreadableStep(reason error) string {
-	if errors.Is(reason, securedir.ErrUntrustedOwner) || errors.Is(reason, securedir.ErrReparsePoint) ||
-		errors.Is(reason, securedir.ErrUnsafeAccess) {
-		return "seed keeps its license only where this account or root controls it: a regular file, " +
-			"in directories they own, with no link on the way. Fix the path named above, " +
-			"or run seed as the account that owns it."
-	}
-	return "restore this account's read access to the path named above."
 }

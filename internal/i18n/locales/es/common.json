@@ -447,6 +447,20 @@
     "jobFailed": "El trabajo falló.",
     "jobFailedHint": "Vuelva a ejecutarlo. Si falla de nuevo, el registro del servicio contiene la causa."
   },
+  "licenseNotice": {
+    "previousTier": "Seed funciona con la edición {{tier}}. Antes funcionaba con {{previous}}.",
+    "misplaced": "Su licencia está en un lugar que Seed ya no lee, así que sus funciones están desactivadas.",
+    "unreadable": "Seed no puede leer su archivo de licencia, así que sus funciones están desactivadas.",
+    "malformed": "Su archivo de licencia está dañado o se activó en otro equipo, así que sus funciones están desactivadas.",
+    "unverified": "Seed no pudo verificar su licencia, así que sus funciones están desactivadas.",
+    "otherDevice": "Su licencia se activó en otro equipo, así que sus funciones están desactivadas aquí.",
+    "expired": "Su licencia ha caducado, así que sus funciones están desactivadas.",
+    "trialExpired": "Su período de prueba ha terminado, así que sus funciones están desactivadas.",
+    "missing": "Seed no encontró ninguna licencia, así que las funciones de la ejecución anterior están desactivadas.",
+    "file": "Archivo: {{file}}",
+    "run": "Ejecute este comando y después reinicie Seed.",
+    "inspect": "Este comando muestra el motivo y qué corregir. Después, reinicie Seed."
+  },
   "hostStep": {
     "shell": {
       "posix": "Ejecute esto en una terminal del equipo de Seed:",

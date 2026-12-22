@@ -37,6 +37,7 @@ import { DnsSettings } from './DnsSettings';
 import { GuestNetworkAuditSettings } from './GuestNetworkAuditSettings';
 import { HealthChecksSettings } from './HealthChecksSettings';
 import { InterfacesSettings } from './InterfacesSettings';
+import { LicenseSettings } from './LicenseSettings';
 import { LinkSettings } from './LinkSettings';
 import { PerformanceSettings } from './PerformanceSettings';
 import { SsoSettings } from './SsoSettings';
@@ -326,6 +327,7 @@ export const COPY_ONLY_SECTIONS: SectionFixture[] = [
     header: /alert escalation/i,
     render: () => <AlertEscalationSettings />,
   },
+  { name: 'LicenseSettings', header: /^license$/i, render: () => <LicenseSettings /> },
   { name: 'ApiTokensSettings', header: /api tokens/i, render: () => <ApiTokensSettings /> },
   {
     name: 'GuestNetworkAuditSettings',

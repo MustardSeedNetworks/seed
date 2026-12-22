@@ -143,11 +143,14 @@ func (s *Server) initLicense() {
 			"error", lmErr)
 		return
 	}
-	if status := lm.LoadStatus(); !status.Usable() {
-		logging.GetLogger().Warn("license state is unusable; running as Free until the key is re-entered",
-			"status", status.String(), "error", lm.LoadError())
-	}
 	s.licenseMgr = lm
+
+	store, storeErr := s.licenseStore()
+	if storeErr != nil {
+		logging.GetLogger().Warn("license location unknown; a misplaced license will not be reported",
+			"error", storeErr)
+	}
+	s.reportLicense(context.Background(), store)
 }
 
 // newLicenseManager builds the manager against s.licenseDir, falling back to

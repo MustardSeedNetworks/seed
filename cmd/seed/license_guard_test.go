@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/MustardSeedNetworks/seed/internal/license"
 )
 
 // TestCheckLicenseWriter pins seed#4147's write rule: root never writes the
@@ -14,16 +16,16 @@ import (
 func TestCheckLicenseWriter(t *testing.T) {
 	t.Parallel()
 
-	seedOwner := dirOwner{uid: 997, name: "seed"}
+	seedOwner := license.Owner{UID: 997, Name: "seed"}
 	tests := []struct {
 		name    string
 		euid    int
-		owner   dirOwner
+		owner   license.Owner
 		refused bool
 	}{
 		{name: "root on a service run as seed", euid: 0, owner: seedOwner, refused: true},
 		{name: "the service account itself", euid: 997, owner: seedOwner},
-		{name: "root on a service run as root", euid: 0, owner: dirOwner{uid: 0, name: "root"}},
+		{name: "root on a service run as root", euid: 0, owner: license.Owner{UID: 0, Name: "root"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -447,6 +447,20 @@
     "jobFailed": "The job failed.",
     "jobFailedHint": "Run it again. If it fails again, the service log holds the cause."
   },
+  "licenseNotice": {
+    "previousTier": "Seed is running on the {{tier}} edition. It ran on {{previous}} before.",
+    "misplaced": "Your license is in a place Seed no longer reads, so its features are off.",
+    "unreadable": "Seed cannot read your license file, so its features are off.",
+    "malformed": "Your license file is damaged or was activated on another device, so its features are off.",
+    "unverified": "Seed could not verify your license, so its features are off.",
+    "otherDevice": "Your license was activated on another device, so its features are off here.",
+    "expired": "Your license has expired, so its features are off.",
+    "trialExpired": "Your trial has ended, so its features are off.",
+    "missing": "Seed found no license, so the features of the last run are off.",
+    "file": "File: {{file}}",
+    "run": "Run this command, then restart Seed.",
+    "inspect": "This command prints the reason and what to fix. Restart Seed afterwards."
+  },
   "hostStep": {
     "shell": {
       "posix": "Run this in a terminal on the Seed host:",
