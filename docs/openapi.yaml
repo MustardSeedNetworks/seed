@@ -5871,8 +5871,12 @@ components:
                     items:
                         type: string
                     type: array
+                fix:
+                    $ref: '#/components/schemas/HostStep'
                 isTrialMode:
                     type: boolean
+                previousTier:
+                    type: string
                 reason:
                     type: string
                 tier:

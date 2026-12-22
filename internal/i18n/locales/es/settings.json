@@ -18,6 +18,7 @@
     "alertEmail": "Correo de alertas",
     "alertEscalation": "Escalado de alertas",
     "identity": "Identidad del equipo",
+    "license": "Licencia",
     "eoxFeed": "Fuente EoX",
     "update": "Actualizaciones"
   },
@@ -641,6 +642,14 @@
     "repeatHelp": "Déjelo vacío para enviar la última etapa una sola vez.",
     "addLadder": "Añadir escalera",
     "save": "Guardar escalado"
+  },
+  "license": {
+    "edition": "Edición",
+    "expires": "Caduca",
+    "never": "Nunca",
+    "trialDaysLeft_one": "Queda {{count}} día de prueba",
+    "trialDaysLeft_other": "Quedan {{count}} días de prueba",
+    "none": "No hay ninguna licencia activa. Inicie una prueba de 14 días con `seed license trial` o active una clave con `seed license activate -k <KEY>`, y después reinicie Seed."
   },
   "identity": {
     "description": "Asigne un nombre a este Seed e indique dónde está instalado, para distinguirlo de los demás en el encabezado y en la pestaña del navegador.",

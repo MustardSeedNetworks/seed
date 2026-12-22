@@ -3,6 +3,26 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/license-status-response.schema.json",
   "$ref": "#/$defs/LicenseStatusResponse",
   "$defs": {
+    "HostStep": {
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "shell": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "file",
+        "command",
+        "shell"
+      ]
+    },
     "LicenseStatusResponse": {
       "properties": {
         "tier": {
@@ -34,6 +54,12 @@
           "type": "array"
         },
         "reason": {
+          "type": "string"
+        },
+        "fix": {
+          "$ref": "#/$defs/HostStep"
+        },
+        "previousTier": {
           "type": "string"
         }
       },
