@@ -315,7 +315,11 @@ SEED_TLS_KEY_FILE=/etc/seed/server.key
 ```
 
 Leave `cert_file` and `key_file` empty to use Seed's generated self-signed
-certificate. Set both paths for an operator-provided certificate. Remote
+certificate. Set both paths for an operator-provided certificate. A renewed
+certificate written over those files is served to new connections within a
+few seconds, without a restart; `systemctl reload seed` (SIGHUP) makes it
+immediate. A pair that does not load is logged and the previous one keeps
+serving. Remote
 deployments that use passkeys must set `public_origin` to the exact HTTPS
 origin browsers use to reach Seed.
 

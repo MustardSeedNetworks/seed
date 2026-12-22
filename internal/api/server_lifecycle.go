@@ -242,6 +242,7 @@ func (s *Server) startHTTPS(srv *http.Server) error {
 
 	logging.GetLogger().
 		Info("Starting HTTPS server", "addr", srv.Addr, "tls_version", "1.3")
+	s.listener.Store(ln)
 	serving := httpserver.Start(srv, ln)
 	s.serving.Store(serving)
 	if err := <-serving.Err(); err != nil {
