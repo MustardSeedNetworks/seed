@@ -418,10 +418,30 @@ jobs:
           icon: deploy/windows/seed.ico
           output: dist/seed-windows-amd64.msi
 
+      - name: Build a newer MSI to upgrade to
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        with:
+          product-name: Seed
+          version: '255.0.0'
+          upgrade-code: 30FD0766-C044-453A-8E22-0E96F336FEDE
+          binary: dist/seed.exe
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          service-display-name: Seed Network Diagnostic Service
+          service-description: Network diagnostics and monitoring service by Mustard Seed Networks
+          port: '8443'
+          npcap: 'true'
+          update-task-name: Seed Update
+          update-task-args: update --scheduled
+          output: dist/seed-newer.msi
+
       - name: Install, check, uninstall
         uses: MustardSeedNetworks/.github/.github/actions/windows-msi-smoke@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         with:
           msi: dist/seed-windows-amd64.msi
+          newer-msi: dist/seed-newer.msi
           product-name: Seed
           binary-name: seed.exe
           install-dir-name: Seed
