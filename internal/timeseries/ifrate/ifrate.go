@@ -275,7 +275,7 @@ func (r *Rater) Observe(snap Snapshot) []Rate {
 		deltas, reason := counterDeltas(before, rd, prev.sysUpTime, cur.sysUpTime)
 		var etherLike map[string]float64
 		if reason == "" {
-			etherLike, reason = etherLikeRates(before.EtherLike, rd.EtherLike, seconds)
+			etherLike, reason = etherLikeRates(before.EtherLike, rd.EtherLike, prev.sysUpTime, cur.sysUpTime, seconds)
 		}
 		var octets *Octets
 		if reason == "" {
@@ -308,8 +308,7 @@ const (
 	reasonCleared        = "ifCounterDiscontinuityTime changed"
 	reasonWidthChanged   = "octet counter width changed"
 	reasonCounter64Down  = "64-bit octet counter went down"
-	reasonCounter32Down  = "error, discard or EtherLike counter went down"
-	reasonNotCounter32   = "EtherLike value is not a Counter32"
+	reasonEventCounter   = "error, discard or EtherLike counter went down or is not a Counter32"
 	reasonAboveLineRate  = "octet rate above line rate"
 	reasonOctets32Broken = "32-bit octet counter is not a Counter32"
 )
@@ -334,54 +333,42 @@ func counterDeltas(prev, cur Reading, prevUp, curUp uint32) ([6]uint64, string) 
 	// a fast link wraps in minutes, so a smaller value is one wrap.
 	for i, pair := range [2][2]uint64{{prev.InOctets, cur.InOctets}, {prev.OutOctets, cur.OutOctets}} {
 		if cur.WideOctets {
-			if out[i], ok = counterAdvance(pair[0], pair[1]); !ok {
+			if pair[1] < pair[0] {
 				return [6]uint64{}, reasonCounter64Down
 			}
+			out[i] = pair[1] - pair[0]
 		} else if out[i], ok = snmp.Counter32Delta(pair[0], pair[1], prevUp, curUp); !ok {
 			return [6]uint64{}, reasonOctets32Broken
 		}
 	}
-	// Errors and discards would need 2^32 events in one interval to wrap, so
-	// a smaller value is a reset the agent did not signal (#3004): net-snmp
-	// clears them with the interface and moves neither sysUpTime nor
-	// ifCounterDiscontinuityTime. Rated as a wrap, 50 → 0 read as 4.29e9.
 	for i, pair := range [4][2]uint64{
 		{prev.InErrors, cur.InErrors},
 		{prev.OutErrors, cur.OutErrors},
 		{prev.InDiscards, cur.InDiscards},
 		{prev.OutDiscards, cur.OutDiscards},
 	} {
-		if out[i+2], ok = counterAdvance(pair[0], pair[1]); !ok {
-			return [6]uint64{}, reasonCounter32Down
+		if out[i+2], ok = snmp.EventCounterDelta(pair[0], pair[1], prevUp, curUp); !ok {
+			return [6]uint64{}, reasonEventCounter
 		}
 	}
 	return out, ""
 }
 
-// counterAdvance is how far a counter that cannot wrap in one interval
-// advanced, or false when it went down.
-func counterAdvance(prev, cur uint64) (uint64, bool) {
-	return cur - prev, cur >= prev
-}
-
 // etherLikeRates rates every EtherLike counter served in both readings. It
 // runs after counterDeltas accepted the interval, so the restart and clear
-// checks have passed. These count frames and line events, which cannot
-// wrap a Counter32 in one interval, so a smaller value is a reset, as for
-// the error counters, and the interface's whole interval is withheld.
-func etherLikeRates(prev, cur map[string]uint64, seconds float64) (map[string]float64, string) {
+// checks have passed. These count frames and line events, so a smaller value
+// is a reset, as for the error counters, and the interface's whole interval
+// is withheld.
+func etherLikeRates(prev, cur map[string]uint64, prevUp, curUp uint32, seconds float64) (map[string]float64, string) {
 	var rates map[string]float64
 	for metric, c := range cur {
 		p, ok := prev[metric]
 		if !ok {
 			continue
 		}
-		if p > math.MaxUint32 || c > math.MaxUint32 {
-			return nil, reasonNotCounter32
-		}
-		d, ok := counterAdvance(p, c)
+		d, ok := snmp.EventCounterDelta(p, c, prevUp, curUp)
 		if !ok {
-			return nil, reasonCounter32Down
+			return nil, reasonEventCounter
 		}
 		if rates == nil {
 			rates = make(map[string]float64, len(cur))
