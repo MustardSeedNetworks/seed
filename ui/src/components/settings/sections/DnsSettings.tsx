@@ -27,6 +27,7 @@
  * State: Receives test settings and save status from parent, callbacks for updates
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
@@ -154,13 +155,9 @@ export function DnsSettings({
             <span className="caption text-text-muted font-medium">
               {t('dns.additionalServers')}
             </span>
-            <button
-              type="button"
-              onClick={addDnsServer}
-              className="caption text-brand-primary hover:text-brand-accent"
-            >
+            <Button variant="link" size="sm" onClick={addDnsServer}>
               {t('common.add')}
-            </button>
+            </Button>
           </div>
           <p className={cn('caption', 'text-text-muted', spacing.margin.bottom.inline)}>
             {t('dns.serversDescription')}
