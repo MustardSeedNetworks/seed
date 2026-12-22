@@ -259,6 +259,14 @@ func (s *Server) checkPassword(ctx context.Context, username, password string) e
 func (s *Server) enforcePassword(
 	w http.ResponseWriter, r *http.Request, source, username, password string,
 ) bool {
+	return s.enforcePasswordOn(w, r, "password", source, username, password)
+}
+
+// enforcePasswordOn is enforcePassword with the refusal on field, for a form
+// whose new password is not called password.
+func (s *Server) enforcePasswordOn(
+	w http.ResponseWriter, r *http.Request, field, source, username, password string,
+) bool {
 	err := s.checkPassword(r.Context(), username, password)
 	if err == nil {
 		return true
@@ -268,7 +276,7 @@ func (s *Server) enforcePassword(
 		writeErr(w, r, internalErr(r, err, "errors.password.checkFailed"))
 		return false
 	}
-	s.writePasswordRejection(w, r, source, rej)
+	s.writePasswordRejectionOn(w, r, field, source, rej)
 	return false
 }
 
@@ -276,6 +284,12 @@ func (s *Server) enforcePassword(
 // on the password field, with how to pick one that passes) and logs why.
 func (s *Server) writePasswordRejection(
 	w http.ResponseWriter, r *http.Request, source string, rej *passwordpolicy.Rejection,
+) {
+	s.writePasswordRejectionOn(w, r, "password", source, rej)
+}
+
+func (s *Server) writePasswordRejectionOn(
+	w http.ResponseWriter, r *http.Request, field, source string, rej *passwordpolicy.Rejection,
 ) {
 	ctx := r.Context()
 	logger := logging.FromContext(ctx)
@@ -290,7 +304,7 @@ func (s *Server) writePasswordRejection(
 		"breach_count", rej.BreachCount)
 
 	loc := i18n.FromRequest(r)
-	writeErr(w, r, apierr.Invalid("password", loc.TWithData(key, data), loc.TWithData(key+"Hint", data)))
+	writeErr(w, r, apierr.Invalid(field, loc.TWithData(key, data), loc.TWithData(key+"Hint", data)))
 }
 
 // rejectionText maps a policy rejection to its wire reason and i18n key.

@@ -1,0 +1,342 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/shirou/gopsutil/v4/disk"
+
+	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/support"
+	"github.com/MustardSeedNetworks/seed/internal/version"
+)
+
+// upgradeCopyMark sits between a database's name and the schema versions in
+// the name of its copy: seed.db.before-upgrade-46-to-48-<timestamp>.tar.gz.
+const (
+	upgradeCopyMark   = ".before-upgrade-"
+	upgradeCopySuffix = ".tar.gz"
+	copyRowsMark      = upgradeCopyMark + "rows.part"
+	copyArchiveMark   = upgradeCopyMark + "archive.part"
+)
+
+// tablesWithoutRowsInUpgradeCopy are the raw measurements. They are most of a
+// large database, so copying them would stop an install whose database is
+// larger than its free space from ever upgrading. Their rollups are copied.
+func tablesWithoutRowsInUpgradeCopy() []string {
+	return []string{"flow_records", "listener_events", "metrics", "probe_results", "snmp_observations"}
+}
+
+// copySpaceError is a disk with no room for the copy a migration needs first.
+type copySpaceError struct {
+	need, free uint64
+}
+
+func (e *copySpaceError) Error() string {
+	return fmt.Sprintf(
+		"this version changes the database and Seed copies it first, which needs %d MB free; %d MB is free",
+		megabytesNeeded(e.need),
+		e.free/megabyte,
+	)
+}
+
+const megabyte = 1 << 20
+
+// megabytesNeeded rounds up, so freeing the amount named is enough.
+func megabytesNeeded(n uint64) uint64 { return (n + megabyte - 1) / megabyte }
+
+// upgradeCopier copies a database before migrations change it.
+type upgradeCopier struct {
+	path    string // the database file
+	uriPath string // path, encoded for a SQLite URI
+	free    func(dir string) (uint64, error)
+	now     time.Time
+}
+
+func newUpgradeCopier(path string) upgradeCopier {
+	return upgradeCopier{path: path, uriPath: sqliteURIPath(path), free: freeSpace, now: time.Now()}
+}
+
+func freeSpace(dir string) (uint64, error) {
+	usage, err := disk.Usage(dir)
+	if err != nil {
+		return 0, fmt.Errorf("read the free space of %s: %w", dir, err)
+	}
+	return usage.Free, nil
+}
+
+// sqliteURIPath encodes a file path for a SQLite URI: raw, a '#' starts a
+// fragment and a '?' the query, so distinct paths opened one file (#2906).
+// Clean folds a leading "//", which would otherwise parse as a URI authority.
+func sqliteURIPath(path string) string {
+	return (&url.URL{Path: filepath.ToSlash(filepath.Clean(path))}).EscapedPath()
+}
+
+// copyBefore keeps the database as it is at schema version from, in an
+// archive 'seed restore' of the version that wrote it accepts, and returns the
+// archive's path. It keeps one copy: the newest, except that an upgrade that
+// stopped part way keeps the copy from before it began, because the previous
+// version cannot use anything newer.
+func (c upgradeCopier) copyBefore(ctx context.Context, from, to int64) (string, error) {
+	earlier, err := c.existing()
+	if err != nil {
+		return "", err
+	}
+	for _, name := range earlier {
+		start, end, ok := c.versions(name)
+		if ok && start < from && from < end {
+			logging.GetLogger().
+				InfoContext(ctx, "Finishing an interrupted database upgrade; the copy from before it is kept", "copy", name)
+			return name, nil
+		}
+	}
+
+	if err = c.removeParts(); err != nil {
+		return "", err
+	}
+	defer func() { _ = c.removeParts() }()
+	if err = c.copyRows(ctx); err != nil {
+		return "", err
+	}
+	archive := fmt.Sprintf("%s%s%d-to-%d-%s%s",
+		c.path, upgradeCopyMark, from, to, c.now.UTC().Format("20060102T150405Z"), upgradeCopySuffix)
+	if err = c.writeArchive(archive); err != nil {
+		return "", err
+	}
+	logging.GetLogger().InfoContext(ctx, "Copied the database before upgrading it",
+		"copy", archive, "without_rows_of", tablesWithoutRowsInUpgradeCopy())
+
+	for _, name := range earlier {
+		if name == archive {
+			continue
+		}
+		if removeErr := os.Remove(name); removeErr != nil {
+			logging.GetLogger().
+				WarnContext(ctx, "An older copy of the database could not be removed", "copy", name, "error", removeErr)
+		}
+	}
+	return archive, nil
+}
+
+// existing lists the finished copies beside the database.
+func (c upgradeCopier) existing() ([]string, error) {
+	dir := filepath.Dir(c.path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("look for earlier copies: %w", err)
+	}
+	var names []string
+	for _, entry := range entries {
+		name := filepath.Join(dir, entry.Name())
+		if _, _, ok := c.versions(name); ok {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+// versions reads the schema versions out of a copy's name.
+func (c upgradeCopier) versions(name string) (int64, int64, bool) {
+	rest, isCopy := strings.CutPrefix(filepath.Base(name), filepath.Base(c.path)+upgradeCopyMark)
+	rest, isArchive := strings.CutSuffix(rest, upgradeCopySuffix)
+	fields := strings.Split(rest, "-") // from, "to", to, timestamp
+	if !isCopy || !isArchive || len(fields) != 4 || fields[1] != "to" {
+		return 0, 0, false
+	}
+	from, fromErr := strconv.ParseInt(fields[0], 10, 64)
+	to, toErr := strconv.ParseInt(fields[2], 10, 64)
+	return from, to, fromErr == nil && toErr == nil
+}
+
+func (c upgradeCopier) removeParts() error {
+	for _, mark := range []string{copyRowsMark, copyArchiveMark} {
+		if err := os.Remove(c.path + mark); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove an unfinished copy: %w", err)
+		}
+	}
+	return nil
+}
+
+// copyRows writes the copy as a database file: the whole schema, and the rows
+// of every table except the raw measurements, read in one transaction.
+func (c upgradeCopier) copyRows(ctx context.Context) error {
+	part := c.path + copyRowsMark
+	// SQLite would create the file with the umask's mode.
+	file, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, dbFileMode)
+	if err != nil {
+		return fmt.Errorf("create the database copy: %w", err)
+	}
+	if err = file.Close(); err != nil {
+		return fmt.Errorf("create the database copy: %w", err)
+	}
+	// The file is thrown away unless it is finished, so it needs no journal.
+	conn, err := openHandle("file:"+sqliteURIPath(part)+
+		"?_pragma=journal_mode(OFF)&_pragma=synchronous(OFF)&_pragma=foreign_keys(0)", 1, 1, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err = conn.ExecContext(ctx, "ATTACH DATABASE ? AS src", "file:"+c.uriPath+"?mode=ro"); err != nil {
+		return fmt.Errorf("read the database to copy it: %w", err)
+	}
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("copy the database: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	objects, err := schemaObjects(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if err = c.requireSpace(ctx, tx, objects); err != nil {
+		return err
+	}
+	if err = copyObjects(ctx, tx, objects); err != nil {
+		return fmt.Errorf("copy the database: %w", err)
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("copy the database: %w", err)
+	}
+	return nil
+}
+
+// schemaObject is a table, index, view or trigger. sql is empty for an index
+// SQLite makes itself.
+type schemaObject struct {
+	kind, name, table, sql string
+}
+
+func (o schemaObject) hasRows() bool {
+	return !slices.Contains(tablesWithoutRowsInUpgradeCopy(), o.table)
+}
+
+func schemaObjects(ctx context.Context, tx *sql.Tx) ([]schemaObject, error) {
+	rows, err := tx.QueryContext(ctx,
+		"SELECT type, name, tbl_name, COALESCE(sql, '') FROM src.sqlite_schema ORDER BY type = 'table' DESC, rowid")
+	if err != nil {
+		return nil, fmt.Errorf("read the schema: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var objects []schemaObject
+	for rows.Next() {
+		var o schemaObject
+		if err = rows.Scan(&o.kind, &o.name, &o.table, &o.sql); err != nil {
+			return nil, fmt.Errorf("read the schema: %w", err)
+		}
+		objects = append(objects, o)
+	}
+	return objects, rows.Err()
+}
+
+// requireSpace refuses unless the copy fits with diskReserve to spare. For a
+// moment there are two: the rows, and the archive made of them, which is no
+// larger.
+func (c upgradeCopier) requireSpace(ctx context.Context, tx *sql.Tx, objects []schemaObject) error {
+	free, err := c.free(filepath.Dir(c.path))
+	if err != nil {
+		return err
+	}
+	var size int64
+	for _, o := range objects {
+		if !o.hasRows() || (o.kind != "table" && o.kind != "index") {
+			continue
+		}
+		var bytes sql.NullInt64
+		if err = tx.QueryRowContext(ctx,
+			"SELECT SUM(pgsize) FROM dbstat('src') WHERE aggregate = 1 AND name = ?", o.name).Scan(&bytes); err != nil {
+			return fmt.Errorf("measure %s: %w", o.name, err)
+		}
+		size += bytes.Int64
+	}
+	copied := uint64(max(size, 0))
+	need := copied + copied + diskReserve
+	if free < need {
+		return &copySpaceError{need: need, free: free}
+	}
+	return nil
+}
+
+// insertStatement has SQLite write the statement that copies one table, so the
+// names in it are quoted by SQLite's own rule (%w).
+const insertStatement = `
+	SELECT printf('INSERT INTO main."%w" (%s) SELECT %s FROM src."%w"', ?1, columns, columns, ?1)
+	FROM (SELECT group_concat(printf('"%w"', name), ', ') AS columns FROM pragma_table_info(?1, 'src'))`
+
+// copyObjects expects tables first, so each index is built over the rows.
+func copyObjects(ctx context.Context, tx *sql.Tx, objects []schemaObject) error {
+	numbered := false
+	for _, o := range objects {
+		// SQLite creates its own tables: sqlite_sequence with the first
+		// AUTOINCREMENT table.
+		if strings.HasPrefix(o.name, "sqlite_") {
+			numbered = numbered || o.name == "sqlite_sequence"
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, o.sql); err != nil {
+			return fmt.Errorf("create %s: %w", o.name, err)
+		}
+		if o.kind != "table" || !o.hasRows() {
+			continue
+		}
+		var insert string
+		if err := tx.QueryRowContext(ctx, insertStatement, o.name).Scan(&insert); err != nil {
+			return fmt.Errorf("copy %s: %w", o.name, err)
+		}
+		if _, err := tx.ExecContext(ctx, insert); err != nil {
+			return fmt.Errorf("copy %s: %w", o.name, err)
+		}
+	}
+	if !numbered {
+		return nil
+	}
+	// Row numbers carry on where they were, for the emptied tables too.
+	_, err := tx.ExecContext(ctx, `DELETE FROM main.sqlite_sequence;
+		INSERT INTO main.sqlite_sequence (name, seq) SELECT name, seq FROM src.sqlite_sequence`)
+	return err
+}
+
+// writeArchive packs the copied rows as a seed backup under its final name,
+// which appears only once the archive is complete and on disk.
+func (c upgradeCopier) writeArchive(archive string) error {
+	part := c.path + copyArchiveMark
+	file, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, dbFileMode)
+	if err != nil {
+		return fmt.Errorf("create the database copy: %w", err)
+	}
+	member := support.Member{Entry: support.EntryDatabase, Path: c.path + copyRowsMark}
+	writeErr := support.Backup(io.Writer(file), []support.Member{member}, version.GetVersion(), c.now)
+	if err = errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
+		return fmt.Errorf("write the database copy: %w", err)
+	}
+	if err = os.Rename(part, archive); err != nil {
+		return fmt.Errorf("write the database copy: %w", err)
+	}
+	return syncDir(filepath.Dir(archive))
+}
+
+// syncDir makes a rename in dir survive a power loss. Windows has no such call.
+func syncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return fmt.Errorf("write the database copy: %w", err)
+	}
+	if err = errors.Join(d.Sync(), d.Close()); err != nil {
+		return fmt.Errorf("write the database copy: %w", err)
+	}
+	return nil
+}

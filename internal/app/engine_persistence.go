@@ -14,6 +14,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	snmpanomaly "github.com/MustardSeedNetworks/seed/internal/polling/snmp/anomaly"
 	snmporchestrator "github.com/MustardSeedNetworks/seed/internal/polling/snmp/orchestrator"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/retention"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/telemetry"
@@ -31,6 +32,9 @@ type EnginePersistence struct {
 	// SNMPPoller carries the poller's stores; the caller adds the rest of the
 	// orchestrator config.
 	SNMPPoller snmporchestrator.Config
+	// SNMPAnomalyHistory is the stored polls the SNMP anomaly producer learns,
+	// on start, which ports were up before a restart.
+	SNMPAnomalyHistory snmpanomaly.History
 	// Topology and the alert pipelines carry each engine's stores; the caller
 	// adds the logger and, for the pipelines, the alert writer.
 	Topology          TopologyReconcilers
@@ -68,6 +72,7 @@ func NewEnginePersistence(persist *Persistence) EnginePersistence {
 			Metrics:      db.Metrics(),
 			Credentials:  db.DeviceCredentials(),
 		},
+		SNMPAnomalyHistory: obs,
 		Topology: TopologyReconcilers{
 			SysInfo: topology.Config{Observations: obs, Nodes: topo, Settings: settings},
 			IfTable: topology.IfTableConfig{Observations: obs, Store: topo, Settings: settings},

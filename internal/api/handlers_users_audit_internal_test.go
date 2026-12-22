@@ -8,11 +8,31 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
+
+// lockedBuffer is captureLogs' sink. The logger is process-global, so any
+// goroutine still running may write to it while the test reads.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
 
 // captureLogs swaps the global logger to a buffer-backed JSON sink for
 // the duration of fn so assertions can read the structured records that
@@ -20,7 +40,7 @@ import (
 // because the swap is process-global.
 func captureLogs(t *testing.T, fn func()) []map[string]any {
 	t.Helper()
-	var buf bytes.Buffer
+	var buf lockedBuffer
 	if err := logging.InitLogger(&logging.LoggingConfig{
 		Format: "json",
 		Level:  "debug",

@@ -28,7 +28,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -236,10 +235,7 @@ func open(cfg Config) (*DB, error) {
 		}
 	}
 
-	// The path is percent-encoded into the URI: raw, a '#' starts a fragment and
-	// a '?' the query, so distinct paths opened one file (#2906). Clean folds a
-	// leading "//", which would otherwise parse as a URI authority.
-	uriPath := (&url.URL{Path: filepath.ToSlash(filepath.Clean(cfg.Path))}).EscapedPath()
+	uriPath := sqliteURIPath(cfg.Path)
 
 	if err := refuseCorrupt(cfg.Path, uriPath); err != nil {
 		return nil, err
@@ -300,7 +296,10 @@ func open(cfg Config) (*DB, error) {
 	}
 
 	// Run migrations
-	if migrateErr := migrate(base + "&_pragma=foreign_keys(0)"); migrateErr != nil {
+	// secure_delete: a value a migration removes must not survive in the
+	// file's freed space.
+	migrateDSN := base + "&_pragma=foreign_keys(0)&_pragma=secure_delete(1)"
+	if migrateErr := migrate(migrateDSN, newUpgradeCopier(cfg.Path)); migrateErr != nil {
 		_ = db.closeHandles()
 		return nil, fmt.Errorf("failed to run migrations: %w", migrateErr)
 	}

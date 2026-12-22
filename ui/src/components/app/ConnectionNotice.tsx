@@ -11,11 +11,12 @@
  * indicator would just repeat it.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Spinner } from '@mustardseednetworks/ui-shared/Spinner';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SseConnectionStatus } from '../../hooks/useSse';
 import { cn, radius, spacing } from '../../styles/theme';
-import { Loader } from '../ui/Icons';
 
 interface ConnectionNoticeProps {
   status: SseConnectionStatus;
@@ -47,21 +48,13 @@ export function ConnectionNotice({
       )}
     >
       <span className="body-small flex items-center gap-tight">
-        {connecting ? (
-          <Loader className="h-4 w-4 animate-spin" aria-hidden="true" />
-        ) : (
-          <span aria-hidden="true">●</span>
-        )}
+        {connecting ? <Spinner size="sm" /> : <span aria-hidden="true">●</span>}
         {connecting ? t('status.connecting') : t('status.disconnected')}
       </span>
       {connecting ? null : (
-        <button
-          type="button"
-          onClick={onReconnect}
-          className="body-small font-medium underline min-h-11 px-2"
-        >
+        <Button variant="link" size="sm" onClick={onReconnect}>
           {t('status.tapToReconnect')}
-        </button>
+        </Button>
       )}
     </div>
   );

@@ -17,12 +17,11 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
-	"github.com/MustardSeedNetworks/seed/internal/alerts/pipeline"
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
 )
 
-// This is the row's acceptance in a test: a real threshold breach, through the
-// real observation pipeline, arrives at an external receiver as a signed POST.
+// This is the row's acceptance in a test: a real interface going down, through
+// the SNMP anomaly bridge, arrives at an external receiver as a signed POST.
 // Only the SNMP observations and the alert store are fakes — the rule
 // evaluation, the alert it produces, the store decorator and the HTTP transport
 // are the production code paths.
@@ -122,28 +121,13 @@ func TestInterfaceDownReachesAnExternalReceiver(t *testing.T) {
 	store := &recordingStore{}
 	now := func() time.Time { return time.Date(2026, 9, 14, 12, 0, 0, 0, time.UTC) }
 
-	p, err := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
-		Observations: &staticObservations{rows: []*observation.SNMPObservation{
-			ifTableObservation(now().Add(-time.Minute), "sw-1", 1), // up
-			ifTableObservation(now(), "sw-1", 2),                   // down
-		}},
-		Alerts:   delivery.WrapWriter(store, manager),
-		Settings: &memorySettings{values: map[string]string{}},
-		Logger:   slog.New(slog.DiscardHandler),
-		Now:      now,
-	})
-	if err != nil {
-		t.Fatalf("NewObservationPipeline: %v", err)
-	}
-	if scanErr := p.ScanOnce(context.Background()); scanErr != nil {
-		t.Fatalf("ScanOnce: %v", scanErr)
-	}
+	raiseInterfaceDown(t, delivery.WrapWriter(store, manager), "sw-1", now())
 
 	store.mu.Lock()
 	stored := len(store.created)
 	store.mu.Unlock()
 	if stored != 1 {
-		t.Fatalf("pipeline stored %d alerts, want 1", stored)
+		t.Fatalf("stored %d alerts, want 1", stored)
 	}
 
 	select {

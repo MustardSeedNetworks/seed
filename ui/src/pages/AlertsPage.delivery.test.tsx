@@ -200,7 +200,7 @@ describe('AlertsPage — escalation', () => {
   it('shows the stage a ladder escalated the alert to, in both locales', async () => {
     const escalated: Alert = {
       ...baseAlert,
-      rule: 'iface.down',
+      rule: 'snmp-interface-down',
       escalationStage: 2,
       escalatedAt: '2026-09-06T10:15:00Z',
     };

@@ -83,6 +83,13 @@ func (s *Server) collectEnabledSubnets(cfg *config.Config) []string {
 	return enabledCIDRs
 }
 
+// accountSessionsEnded drops what an account's ended sessions held: the
+// sessions themselves and any TOTP enrolment one of them had staged.
+func (s *Server) accountSessionsEnded(username string) {
+	s.sessions.RevokeAccount(username)
+	s.totpEnrolments.spend(username)
+}
+
 // initDatabaseServices configures database-backed services if a database is
 // wired.
 func (s *Server) initDatabaseServices(cfg *config.Config) {
@@ -93,7 +100,7 @@ func (s *Server) initDatabaseServices(cfg *config.Config) {
 	// Set up database-backed user store for authentication
 	userStore := app.NewAuthUserStore(s.persist)
 	s.authManager().SetUserStore(userStore)
-	s.persist.OnSessionsEnded(s.sessions.RevokeAccount)
+	s.persist.OnSessionsEnded(s.accountSessionsEnded)
 
 	s.restoreBootstrapAdmin(context.Background(), cfg, userStore)
 
@@ -104,8 +111,7 @@ func (s *Server) initDatabaseServices(cfg *config.Config) {
 	// (the function returns early otherwise), so it always runs: it sweeps jobs
 	// retention every tick (the runner map + jobs table always grow) and applies
 	// the data-retention policy when a positive window is configured.
-	s.retentionStopCh = make(chan struct{})
-	go s.startMaintenance(cfg.Database.RetentionDays)
+	s.startMaintenance(cfg.Database.RetentionDays)
 }
 
 // initDatabaseDependentServices wires every service that needs a
@@ -128,7 +134,7 @@ func (s *Server) initDatabaseDependentServices() {
 	s.initListeners(app.NewListenerPersistence(db))
 	s.initTopologyReconcilers(engines.Topology)
 	s.initAlertPipelines(engines.ListenerAlerts, engines.ObservationAlerts)
-	s.initSNMPPoller(engines.SNMPPoller)
+	s.initSNMPPoller(engines.SNMPPoller, engines.SNMPAnomalyHistory)
 }
 
 // initMibDatabase initializes the MIB database and loads built-in OID definitions.

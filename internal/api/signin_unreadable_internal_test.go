@@ -80,10 +80,7 @@ func TestLoginRefusesWhenASignInReadFails(t *testing.T) {
 
 func enrolTOTP(t *testing.T, db *database.DB, username string) {
 	t.Helper()
-	if err := db.SetTOTPSecret(t.Context(), username, "JBSWY3DPEHPK3PXP"); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.EnableTOTP(t.Context(), username); err != nil {
+	if err := db.EnrolTOTP(t.Context(), username, "JBSWY3DPEHPK3PXP"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -117,7 +114,7 @@ func expectNoAttemptCounted(t *testing.T, s *Server, db *database.DB, req *http.
 }
 
 // The other routes that re-check a password give nothing away either: no
-// step-up token, no password change, no factor removed, no attempt counted.
+// step-up token, no password change, no attempt counted.
 func TestPasswordRechecksRefuseWhenTheLockCannotBeRead(t *testing.T) {
 	tests := []struct {
 		name, method, path, body string
@@ -128,13 +125,9 @@ func TestPasswordRechecksRefuseWhenTheLockCannotBeRead(t *testing.T) {
 			`{"password":"` + stepUpPassword + `"}`, http.StatusServiceUnavailable,
 		},
 		{
-			"own password change", http.MethodPatch, "/api/v1/users/admin",
-			`{"password":"quokka lantern orbit marmalade thistle","currentPassword":"` + stepUpPassword + `"}`,
+			"own password change", http.MethodPost, "/api/v1/auth/password",
+			`{"newPassword":"quokka lantern orbit marmalade thistle","currentPassword":"` + stepUpPassword + `"}`,
 			http.StatusInternalServerError,
-		},
-		{
-			"two-factor removal", http.MethodPost, "/api/v1/auth/totp/disable",
-			`{"password":"` + stepUpPassword + `","code":"000000"}`, http.StatusInternalServerError,
 		},
 	}
 	for _, tt := range tests {

@@ -61,19 +61,6 @@ func TestAllConstantsHaveValidValues(t *testing.T) {
 	}
 }
 
-func TestRedactedValueConstantFormat(t *testing.T) {
-	redacted := GetRedactedValue()
-
-	if redacted == "" {
-		t.Error("redactedValue should not be empty")
-	}
-
-	// Should be visually distinct as redacted
-	if redacted != "[REDACTED]" {
-		t.Errorf("redactedValue should be '[REDACTED]', got %q", redacted)
-	}
-}
-
 func TestSystemdServiceTemplateValid(t *testing.T) {
 	tmpl := GetSystemdServiceTemplate()
 

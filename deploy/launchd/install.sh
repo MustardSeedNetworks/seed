@@ -109,6 +109,16 @@ cp "$BINARY_PATH" "$INSTALL_DIR/$BINARY_NAME"
 chmod 755 "$INSTALL_DIR/$BINARY_NAME"
 log_info "Binary installed"
 
+# As the .pkg does (deploy/macos/scripts/postinstall): the commands the UI and
+# the docs show are `sudo seed ...`. A file someone else put there stays.
+COMMAND_LINK="/usr/local/bin/$BINARY_NAME"
+mkdir -p "$(dirname "$COMMAND_LINK")"
+if [[ ! -e "$COMMAND_LINK" && ! -L "$COMMAND_LINK" ]]; then
+    ln -s "$INSTALL_DIR/$BINARY_NAME" "$COMMAND_LINK"
+elif [[ "$(readlink "$COMMAND_LINK")" != "$INSTALL_DIR/$BINARY_NAME" ]]; then
+    log_warn "$COMMAND_LINK is not this install's; run $INSTALL_DIR/$BINARY_NAME instead"
+fi
+
 # Step 4: Install launchd plist
 log_step "4/6 Installing launchd service..."
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -188,18 +198,18 @@ if launchctl list | grep -q "com.seed"; then
         echo "  Restart:        sudo launchctl unload $PLIST_DEST && sudo launchctl load $PLIST_DEST"
         echo ""
 
-        # Check if initial setup is required and display instructions
-        log_info "Checking setup status..."
-        # Run as root with no --config, so it resolves the same /etc/seed config
-        # the root daemon uses.
-        if [[ "$("$INSTALL_DIR/$BINARY_NAME" credentials --json 2>/dev/null | plutil -extract needs_setup raw -o - -)" == "true" ]]; then
-            echo ""
-            log_warn "Initial setup required!"
-            log_warn "Visit the web UI to set your admin password: https://localhost:8443"
-            echo ""
-        else
-            log_info "Setup already complete. Use the web UI to change your password if needed."
-        fi
+        # As the .deb and .rpm do (deploy/nfpm/posttrans.sh): the one-time link
+        # for a first install, or where to sign in once an admin exists.
+        link_status=0
+        link=$("$INSTALL_DIR/$BINARY_NAME" setup link --wait 30s 2>/dev/null) || link_status=$?
+        case "$link_status" in
+            0)
+                echo "Finish setup in your browser (the link works once, for 15 minutes):"
+                echo "  $link"
+                ;;
+            3) echo "Sign in at https://localhost:8443" ;;
+            *) echo "Open https://localhost:8443; the setup page explains how to finish setup." ;;
+        esac
     else
         log_error "Service loaded but process not running!"
         log_error "Check logs: tail -f $INSTALL_DIR/logs/seed.error.log"

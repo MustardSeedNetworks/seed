@@ -36,52 +36,6 @@ func TestCheckConfigWarningsNoneMissing(t *testing.T) {
 	}
 }
 
-func TestRedactSecretsComprehensive(t *testing.T) {
-	cfg := &config.Config{
-		Version: 1,
-		Server: config.ServerConfig{
-			Port: 8443,
-		},
-		Auth: config.AuthConfig{
-			DefaultUsername:     "admin",
-			DefaultPasswordHash: "secret-hash",
-		},
-		Security: config.SecurityConfig{
-			VulnerabilityScanning: config.VulnerabilityScanConfig{
-				NVDAPIKey: "api-key-12345",
-			},
-		},
-	}
-
-	redacted := redactSecrets(cfg)
-
-	// Check auth secrets are redacted
-	if redacted.Auth.DefaultPasswordHash != GetRedactedValue() {
-		t.Errorf("Password hash should be redacted: got %q", redacted.Auth.DefaultPasswordHash)
-	}
-
-	// Check security secrets are redacted
-	if redacted.Security.VulnerabilityScanning.NVDAPIKey != GetRedactedValue() {
-		t.Errorf("NVD API key should be redacted: got %q", redacted.Security.VulnerabilityScanning.NVDAPIKey)
-	}
-
-	// Check non-sensitive fields are preserved
-	if redacted.Version != 1 {
-		t.Errorf("Version should be preserved: got %d", redacted.Version)
-	}
-	if redacted.Server.Port != 8443 {
-		t.Errorf("Port should be preserved: got %d", redacted.Server.Port)
-	}
-	if redacted.Auth.DefaultUsername != "admin" {
-		t.Errorf("Username should be preserved: got %q", redacted.Auth.DefaultUsername)
-	}
-
-	// Check original is not modified
-	if cfg.Auth.DefaultPasswordHash == GetRedactedValue() {
-		t.Error("Original config should not be modified")
-	}
-}
-
 func TestDistroParsingEdgeCases(t *testing.T) {
 	tests := []struct {
 		name       string

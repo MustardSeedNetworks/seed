@@ -77,21 +77,21 @@ export function useProfileInterfaces(): ProfileInterfaceHelpers {
     // Built outside the try: the React Compiler cannot compile `?.` or `??`
     // inside one, and an uncompiled hook hands out new helpers every render.
     const currentInterfaces = currentProfile.config?.interfaces ?? { ethernet: [], wifi: [] };
-    const updatedConfig = { ...currentProfile.config, interfaces: updater(currentInterfaces) };
 
-    // PUT replaces the whole profile: a field left out is cleared, and an
-    // isDefault left out demoted the only profile on a fresh install, leaving
-    // no active profile at all.
+    // PUT clears a description or isDefault that is left out, and an isDefault
+    // left out demoted the only profile on a fresh install, leaving no active
+    // profile at all. A config key left out is kept, so only this one is sent:
+    // the rest of what this tab holds may be older than what is stored.
     const request: ProfileRequest = {
       name: currentProfile.name,
       description: currentProfile.description,
-      config: updatedConfig,
+      config: { interfaces: updater(currentInterfaces) },
       isDefault: currentProfile.isDefault,
     };
     try {
-      await api.put(`/api/v1/profiles/${currentProfile.id}`, request);
+      const updated = await api.put<Profile>(`/api/v1/profiles/${currentProfile.id}`, request);
 
-      useProfileStore.getState().setActiveProfile({ ...currentProfile, config: updatedConfig });
+      useProfileStore.getState().setActiveProfile(updated);
 
       const queryClient = getQueryClient();
       await queryClient.invalidateQueries({ queryKey: profileKeys.active() });
