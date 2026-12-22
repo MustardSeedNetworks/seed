@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 )
@@ -34,6 +35,8 @@ func everyHealthCheck() config.HealthChecksConfig {
 		}
 		list.Set(reflect.Append(list, endpoint))
 	}
+	hc.FHIREndpoints[0].AuthType, hc.FHIREndpoints[0].ClearCredentials = "basic", false
+	hc.SQLEndpoints[0].Driver = "sqlite"
 	return hc
 }
 
@@ -57,6 +60,7 @@ func TestSavingTestsKeepsWhatTheyDoNotShow(t *testing.T) {
 	s.handleHealthChecksSettings(shown, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
 	require.Equal(t, http.StatusOK, shown.Code)
 	require.NotContains(t, shown.Body.String(), "assword")
+	require.NotContains(t, shown.Body.String(), "enc:")
 	saved := httptest.NewRecorder()
 	s.handleHealthChecksSettings(saved, httptest.NewRequest(http.MethodPut, "/", shown.Body))
 	require.Equal(t, http.StatusOK, saved.Code, saved.Body.String())
@@ -68,6 +72,13 @@ func TestSavingTestsKeepsWhatTheyDoNotShow(t *testing.T) {
 	}
 	st, err := s.healthSettings.Get(ctx)
 	require.NoError(t, err)
+	open := app.NewCheckSecretOpener(s.config)
+	ehr := &st.Endpoints.FHIREndpoints[0]
+	for _, sealed := range []*string{&ehr.Username, &ehr.Password, &ehr.BearerToken} {
+		require.True(t, config.IsEncrypted(*sealed))
+		*sealed, err = open(*sealed)
+		require.NoError(t, err)
+	}
 	got, expected := reflect.ValueOf(st.Endpoints), reflect.ValueOf(want)
 	for at, list := range expected.Fields() {
 		if list.Kind() == reflect.Slice {

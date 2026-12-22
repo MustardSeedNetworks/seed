@@ -91,8 +91,8 @@ func ValidateTrap(cfg TrapConfig) error {
 		return fmt.Errorf("%w: trap receiver host is required", ErrInvalidConfig)
 	}
 	if strings.ContainsAny(cfg.Host, " /@") || (strings.Contains(cfg.Host, ":") && net.ParseIP(cfg.Host) == nil) {
-		return fmt.Errorf("%w: trap receiver host %q must be a bare host name or address, without scheme or port",
-			ErrInvalidConfig, cfg.Host)
+		return fmt.Errorf("%w: the trap receiver host must be a bare host name or address, without scheme or port",
+			ErrInvalidConfig)
 	}
 	if cfg.Community == "" {
 		return fmt.Errorf("%w: trap receiver community is required", ErrInvalidConfig)

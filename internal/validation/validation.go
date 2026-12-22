@@ -152,7 +152,7 @@ func ValidateURL(rawURL string) error {
 
 	u, err := url.Parse(testURL)
 	if err != nil {
-		return fmt.Errorf("invalid URL format: %w", err)
+		return errors.New("invalid URL format") // err quotes the address, password included
 	}
 
 	host := u.Hostname()
@@ -162,7 +162,7 @@ func ValidateURL(rawURL string) error {
 
 	// Validate host is valid IP or hostname
 	if !IsValidHostOrIP(host) {
-		return fmt.Errorf("invalid host in URL: %s", host)
+		return errors.New("invalid host in URL")
 	}
 
 	// Check for private/internal IP addresses (SSRF prevention)
@@ -250,7 +250,7 @@ func ValidateDNSAddress(dns string) error {
 
 	ip := net.ParseIP(dns)
 	if ip == nil {
-		return fmt.Errorf("invalid DNS server: must be a valid IP address, got %q", dns)
+		return errors.New("invalid DNS server: must be a valid IP address")
 	}
 
 	return nil

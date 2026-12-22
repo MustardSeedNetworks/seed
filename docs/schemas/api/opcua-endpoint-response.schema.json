@@ -11,12 +11,6 @@
         "endpointUrl": {
           "type": "string"
         },
-        "securityMode": {
-          "type": "string"
-        },
-        "securityPolicy": {
-          "type": "string"
-        },
         "enabled": {
           "type": "boolean"
         }

@@ -87,27 +87,29 @@ export interface HL7EndpointResponse {
 export interface FHIREndpointResponse {
   name: string;
   baseUrl: string;
-  authType: string;
+  authType: 'none' | 'basic' | 'bearer';
   enabled: boolean;
+  credentials?: FHIRCredentials;
+  clearCredentials?: boolean;
+  credentialsSet?: boolean;
+}
+export interface FHIRCredentials {
+  username?: string;
+  password?: string;
+  bearerToken?: string;
 }
 export interface SQLEndpointResponse {
   name: string;
   driver: string;
   host: string;
   port: number;
-  database: string;
-  sslMode?: string;
+  database?: string;
   enabled: boolean;
 }
 export interface FileShareEndpointResponse {
   name: string;
   protocol: string;
   host: string;
-  share: string;
-  path?: string;
-  testReadPerformance?: boolean;
-  testWritePerformance?: boolean;
-  testFileSizeMb?: number;
   enabled: boolean;
 }
 export interface LDAPEndpointResponse {
@@ -115,22 +117,16 @@ export interface LDAPEndpointResponse {
   host: string;
   port: number;
   useTls: boolean;
-  startTls: boolean;
-  baseDn: string;
-  searchFilter?: string;
   enabled: boolean;
 }
 export interface LTIEndpointResponse {
   name: string;
   launchUrl: string;
-  ltiVersion?: string;
   enabled: boolean;
 }
 export interface OPCUAEndpointResponse {
   name: string;
   endpointUrl: string;
-  securityMode?: string;
-  securityPolicy?: string;
   enabled: boolean;
 }
 export interface ModbusEndpointResponse {

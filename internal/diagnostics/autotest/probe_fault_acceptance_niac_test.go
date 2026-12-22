@@ -133,7 +133,7 @@ func TestNIACProbeFaults(t *testing.T) {
 		return tester.Test()
 	})
 	engine := probe.NewEngine(slog.New(slog.DiscardHandler))
-	engine.RegisterChecker(checkers.NewHTTPChecker())
+	engine.RegisterChecker(checkers.NewHTTPChecker(func(stored string) (string, error) { return stored, nil }))
 	portalCheck := probe.Probe{
 		ID: "niac-connectivity-check", Kind: probe.KindHTTP, DisplayName: "Connectivity check",
 		Target: targets.HTTPURL, Params: json.RawMessage(`{"expect_status":[204]}`), Enabled: true,

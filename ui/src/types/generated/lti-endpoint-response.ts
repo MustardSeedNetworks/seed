@@ -8,6 +8,5 @@
 export interface LTIEndpointResponse {
   name: string;
   launchUrl: string;
-  ltiVersion?: string;
   enabled: boolean;
 }

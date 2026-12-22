@@ -182,7 +182,7 @@
     "invalidTarget": "Dirección IP de objetivo inválida",
     "invalidPort": "El puerto debe estar entre 1 y 65535",
     "runFailed": "No se pudo ejecutar la auditoría de la red de invitados.",
-    "invalidTargetHint": "\"{{value}}\" no es una dirección IP; introduzca la dirección IPv4 o IPv6 de un host de la red de invitados.",
+    "invalidTargetHint": "El objetivo número {{number}} no es una dirección IP; introduzca la dirección IPv4 o IPv6 de un host de la red de invitados.",
     "notEnabledHint": "Actívela en Ajustes > Seguridad, añada al menos un destino interno y vuelva a ejecutarla."
   },
   "vlan": {
@@ -283,6 +283,25 @@
     "updateActiveFailed": "Error al cambiar si la cuenta está activa",
     "linkFailed": "Error al actualizar la identidad de inicio de sesión",
     "resetFactorsFailed": "No se pudieron restablecer los factores de inicio de sesión del usuario"
+  },
+  "healthChecks": {
+    "addressUser": "La dirección de la comprobación {{check}} número {{number}} lleva un usuario o una contraseña.",
+    "addressUserHint": "Quítelo: cualquiera que inicie sesión en Seed ve la dirección.",
+    "addressUserFhirHint": "Quítelo, elija autenticación básica para la comprobación y escriba ahí el usuario y la contraseña. Cualquiera que inicie sesión en Seed ve la dirección.",
+    "unusedSetting": "La comprobación {{check}} solo prueba si el servidor responde, así que no usa {{setting}}.",
+    "unusedSettingHint": "Quite ese ajuste y guarde de nuevo. Solo las comprobaciones FHIR inician sesión.",
+    "fhirAuthType": "La comprobación FHIR {{name}} pide un tipo de autenticación que Seed no tiene.",
+    "fhirAuthTypeHint": "Use none, basic o bearer. Si el servidor usa OAuth2, escriba un token como token de portador y renuévelo usted.",
+    "fhirSetAndClear": "La comprobación FHIR {{name}} define y borra sus credenciales a la vez.",
+    "fhirSetAndClearHint": "Envíe solo una de las dos cosas.",
+    "fhirBasic": "La comprobación FHIR {{name}} necesita un usuario y una contraseña.",
+    "fhirBasicHint": "Envíe ambos, sin token de portador.",
+    "fhirBearer": "La comprobación FHIR {{name}} necesita un token de portador.",
+    "fhirBearerHint": "Envíe el token, sin usuario ni contraseña.",
+    "fhirNoSignIn": "La comprobación FHIR {{name}} no inicia sesión, así que no usa credenciales.",
+    "fhirNoSignInHint": "Elija antes la autenticación básica o por token.",
+    "fhirCharacters": "Las credenciales de la comprobación FHIR {{name}} contienen un carácter que no se puede enviar.",
+    "fhirCharactersHint": "El usuario no puede llevar dos puntos, y ninguna credencial un salto de línea u otro carácter de control."
   },
   "settings": {
     "conflict": "Otro usuario cambió esta configuración después de que usted la cargara.",

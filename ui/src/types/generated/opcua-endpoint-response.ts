@@ -8,7 +8,5 @@
 export interface OPCUAEndpointResponse {
   name: string;
   endpointUrl: string;
-  securityMode?: string;
-  securityPolicy?: string;
   enabled: boolean;
 }

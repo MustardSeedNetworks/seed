@@ -91,6 +91,7 @@ export type TestsSettings = {
 
 export type DnsServer = TestsSettings['dnsServers'][number];
 export type SqlEndpoint = TestsSettings['sqlEndpoints'][number];
+export type FhirEndpoint = TestsSettings['fhirEndpoints'][number];
 
 /** The ten protocol endpoint lists, empty: the editors start from these. */
 export const EMPTY_PROTOCOL_ENDPOINTS = {

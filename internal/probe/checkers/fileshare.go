@@ -25,7 +25,7 @@ const (
 )
 
 // FileShareParams is the kind-specific params shape. Protocol selects the
-// port; Share is surfaced in metadata only (no mount or filesystem I/O).
+// port.
 // TimeoutMs overrides the default dial timeout.
 //
 // V1.0 scope: TCP reachability only. Protocol-level mount, read, and write
@@ -33,7 +33,6 @@ const (
 // OS-mounted at a local path, which is fragile in a network-probe context.
 type FileShareParams struct {
 	Protocol  string `json:"protocol,omitempty"`   // "smb"|"nfs", default "smb"
-	Share     string `json:"share,omitempty"`      // e.g. "//host/sharename" (metadata only)
 	TimeoutMs int    `json:"timeout_ms,omitempty"` // default 10000
 }
 
@@ -103,7 +102,6 @@ func (c *FileShareChecker) Run(ctx context.Context, p probe.Probe) probe.Result 
 	meta, _ := json.Marshal(map[string]any{
 		"protocol":  protocol,
 		metaKeyAddr: addr,
-		"share":     params.Share,
 	})
 	return probe.Result{
 		ProbeID:   p.ID,

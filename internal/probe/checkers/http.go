@@ -36,6 +36,8 @@ const bodySnippetMaxBytes = 200
 // the URL (host[:port]/path); Params.Method defaults to GET.
 // BodyMatch enables a substring check on the response body.
 type HTTPParams struct {
+	SignIn
+
 	Method             string            `json:"method,omitempty"`               // default GET
 	Headers            map[string]string `json:"headers,omitempty"`              // optional request headers
 	ExpectStatus       []int             `json:"expect_status,omitempty"`        // empty = "any 2xx"
@@ -56,20 +58,21 @@ type HTTPDoer interface {
 type HTTPChecker struct {
 	kind  string
 	doer  HTTPDoer
+	open  SecretOpener
 	clock func() time.Time
 }
 
 // NewHTTPChecker returns an HTTPChecker for kind="http". The
 // production doer is created per-Run from the params (timeout,
 // follow-redirects, TLS) so each probe gets isolated client state.
-func NewHTTPChecker() *HTTPChecker {
-	return &HTTPChecker{kind: probe.KindHTTP, clock: time.Now}
+func NewHTTPChecker(open SecretOpener) *HTTPChecker {
+	return &HTTPChecker{kind: probe.KindHTTP, open: open, clock: time.Now}
 }
 
 // NewHTTPSChecker returns an HTTPChecker for kind="https" — same
 // implementation, different Kind reported.
-func NewHTTPSChecker() *HTTPChecker {
-	return &HTTPChecker{kind: probe.KindHTTPS, clock: time.Now}
+func NewHTTPSChecker(open SecretOpener) *HTTPChecker {
+	return &HTTPChecker{kind: probe.KindHTTPS, open: open, clock: time.Now}
 }
 
 // WithHTTPDoer overrides the default per-request client construction;
@@ -111,6 +114,9 @@ func (c *HTTPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	}
 	for k, v := range params.Headers {
 		req.Header.Set(k, v)
+	}
+	if signInErr := params.apply(req, c.open); signInErr != nil {
+		return c.failResult(p, 0, "authentication failed: "+signInErr.Error())
 	}
 
 	doer := c.doer
@@ -237,8 +243,9 @@ func buildHTTPClient(timeout time.Duration, params HTTPParams) HTTPDoer {
 	}
 
 	client := &http.Client{
-		Timeout:   timeout,
-		Transport: transport,
+		Timeout:       timeout,
+		Transport:     transport,
+		CheckRedirect: followRedirect,
 	}
 	if !params.FollowRedirects {
 		client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {

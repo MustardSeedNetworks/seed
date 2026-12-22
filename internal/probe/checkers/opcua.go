@@ -34,10 +34,6 @@ const opcuaHello = "HELF"
 
 // OPCUAParams is the kind-specific params shape. All fields are optional.
 type OPCUAParams struct {
-	// SecurityMode is informational only (None / Sign / SignAndEncrypt).
-	// V1.0 does not negotiate a secure channel; it is stored in metadata.
-	SecurityMode string `json:"security_mode,omitempty"`
-
 	// TimeoutMs overrides the per-attempt dial timeout. Default 10000.
 	TimeoutMs int `json:"timeout_ms,omitempty"`
 }
@@ -131,9 +127,6 @@ func (c *OPCUAChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	}
 	if msgType != "" {
 		meta["msg_type"] = msgType
-	}
-	if params.SecurityMode != "" {
-		meta["security_mode"] = params.SecurityMode
 	}
 	metaJSON, _ := json.Marshal(meta)
 

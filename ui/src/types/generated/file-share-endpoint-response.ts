@@ -9,10 +9,5 @@ export interface FileShareEndpointResponse {
   name: string;
   protocol: string;
   host: string;
-  share: string;
-  path?: string;
-  testReadPerformance?: boolean;
-  testWritePerformance?: boolean;
-  testFileSizeMb?: number;
   enabled: boolean;
 }

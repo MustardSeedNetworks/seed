@@ -48,15 +48,15 @@ func ltiMockTLSResponse(status int) *http.Response {
 
 func TestLTIChecker_Kind(t *testing.T) {
 	t.Parallel()
-	if checkers.NewLTIChecker().Kind() != "lti" {
-		t.Errorf("LTIChecker.Kind = %q; want %q", checkers.NewLTIChecker().Kind(), "lti")
+	if checkers.NewLTIChecker(inTheClear).Kind() != "lti" {
+		t.Errorf("LTIChecker.Kind = %q; want %q", checkers.NewLTIChecker(inTheClear).Kind(), "lti")
 	}
 }
 
 func TestLTIChecker_Run_200_Success(t *testing.T) {
 	t.Parallel()
 	doer := &fakeLTIDoer{resp: ltiMockResponse(200)}
-	c := checkers.NewLTIChecker().WithLTIDoer(doer)
+	c := checkers.NewLTIChecker(inTheClear).WithLTIDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   probe.KindLTI,
 		Target: "https://lms.example.com/lti/launch",
@@ -74,7 +74,7 @@ func TestLTIChecker_Run_302_Success(t *testing.T) {
 	// 3xx is intentionally a success for LTI (endpoints often redirect to
 	// a login page before the actual launch).
 	doer := &fakeLTIDoer{resp: ltiMockResponse(302)}
-	c := checkers.NewLTIChecker().WithLTIDoer(doer)
+	c := checkers.NewLTIChecker(inTheClear).WithLTIDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   probe.KindLTI,
 		Target: "https://lms.example.com/lti/launch",
@@ -87,7 +87,7 @@ func TestLTIChecker_Run_302_Success(t *testing.T) {
 func TestLTIChecker_Run_500_Failure(t *testing.T) {
 	t.Parallel()
 	doer := &fakeLTIDoer{resp: ltiMockResponse(500)}
-	c := checkers.NewLTIChecker().WithLTIDoer(doer)
+	c := checkers.NewLTIChecker(inTheClear).WithLTIDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   probe.KindLTI,
 		Target: "https://lms.example.com/lti/launch",
@@ -103,7 +103,7 @@ func TestLTIChecker_Run_500_Failure(t *testing.T) {
 func TestLTIChecker_Run_TransportError_Failure(t *testing.T) {
 	t.Parallel()
 	doer := &fakeLTIDoer{err: errors.New("connection refused")}
-	c := checkers.NewLTIChecker().WithLTIDoer(doer)
+	c := checkers.NewLTIChecker(inTheClear).WithLTIDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   probe.KindLTI,
 		Target: "https://lms.example.com/lti/launch",
@@ -119,7 +119,7 @@ func TestLTIChecker_Run_TransportError_Failure(t *testing.T) {
 func TestLTIChecker_Run_SSLValid_Captured(t *testing.T) {
 	t.Parallel()
 	doer := &fakeLTIDoer{resp: ltiMockTLSResponse(200)}
-	c := checkers.NewLTIChecker().WithLTIDoer(doer)
+	c := checkers.NewLTIChecker(inTheClear).WithLTIDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   probe.KindLTI,
 		Target: "https://lms.example.com/lti/launch",

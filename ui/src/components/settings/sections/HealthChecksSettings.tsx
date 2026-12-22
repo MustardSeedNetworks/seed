@@ -116,6 +116,7 @@ export function HealthChecksSettings({
 
   return (
     <CollapsibleSection
+      data-testid="health-checks-settings-section"
       readOnlyReason={readOnlyReason}
       title={
         <div className={layout.inline.default}>

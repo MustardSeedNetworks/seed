@@ -35,10 +35,10 @@ func mockResponse(status int, body string) *http.Response {
 
 func TestHTTPChecker_Kind(t *testing.T) {
 	t.Parallel()
-	if checkers.NewHTTPChecker().Kind() != "http" {
+	if checkers.NewHTTPChecker(inTheClear).Kind() != "http" {
 		t.Errorf("HTTPChecker.Kind != http")
 	}
-	if checkers.NewHTTPSChecker().Kind() != "https" {
+	if checkers.NewHTTPSChecker(inTheClear).Kind() != "https" {
 		t.Errorf("HTTPSChecker.Kind != https")
 	}
 }
@@ -46,7 +46,7 @@ func TestHTTPChecker_Kind(t *testing.T) {
 func TestHTTPChecker_Run_200_Default(t *testing.T) {
 	t.Parallel()
 	doer := &fakeHTTPDoer{resp: mockResponse(200, "ok")}
-	c := checkers.NewHTTPChecker().WithHTTPDoer(doer)
+	c := checkers.NewHTTPChecker(inTheClear).WithHTTPDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "http",
 		Target: "http://example.com/",
@@ -62,7 +62,7 @@ func TestHTTPChecker_Run_200_Default(t *testing.T) {
 func TestHTTPChecker_Run_404_NotInExpect(t *testing.T) {
 	t.Parallel()
 	doer := &fakeHTTPDoer{resp: mockResponse(404, "not found")}
-	c := checkers.NewHTTPChecker().WithHTTPDoer(doer)
+	c := checkers.NewHTTPChecker(inTheClear).WithHTTPDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "http",
 		Target: "http://example.com/missing",
@@ -75,7 +75,7 @@ func TestHTTPChecker_Run_404_NotInExpect(t *testing.T) {
 func TestHTTPChecker_Run_ExpectStatusMatches(t *testing.T) {
 	t.Parallel()
 	doer := &fakeHTTPDoer{resp: mockResponse(404, "")}
-	c := checkers.NewHTTPChecker().WithHTTPDoer(doer)
+	c := checkers.NewHTTPChecker(inTheClear).WithHTTPDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "http",
 		Target: "http://example.com/x",
@@ -89,7 +89,7 @@ func TestHTTPChecker_Run_ExpectStatusMatches(t *testing.T) {
 func TestHTTPChecker_Run_BodyMatchPasses(t *testing.T) {
 	t.Parallel()
 	doer := &fakeHTTPDoer{resp: mockResponse(200, "OK seed is healthy")}
-	c := checkers.NewHTTPChecker().WithHTTPDoer(doer)
+	c := checkers.NewHTTPChecker(inTheClear).WithHTTPDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "http",
 		Target: "http://example.com/health",
@@ -103,7 +103,7 @@ func TestHTTPChecker_Run_BodyMatchPasses(t *testing.T) {
 func TestHTTPChecker_Run_BodyMatchFails(t *testing.T) {
 	t.Parallel()
 	doer := &fakeHTTPDoer{resp: mockResponse(200, "unrelated response")}
-	c := checkers.NewHTTPChecker().WithHTTPDoer(doer)
+	c := checkers.NewHTTPChecker(inTheClear).WithHTTPDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "http",
 		Target: "http://example.com/",
@@ -117,7 +117,7 @@ func TestHTTPChecker_Run_BodyMatchFails(t *testing.T) {
 func TestHTTPChecker_Run_TransportError(t *testing.T) {
 	t.Parallel()
 	doer := &fakeHTTPDoer{err: errors.New("connection refused")}
-	c := checkers.NewHTTPChecker().WithHTTPDoer(doer)
+	c := checkers.NewHTTPChecker(inTheClear).WithHTTPDoer(doer)
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "http",
 		Target: "http://down.example.com/",
@@ -130,7 +130,7 @@ func TestHTTPChecker_Run_TransportError(t *testing.T) {
 func TestHTTPChecker_Run_CustomMethodAndHeaders(t *testing.T) {
 	t.Parallel()
 	doer := &fakeHTTPDoer{resp: mockResponse(200, "")}
-	c := checkers.NewHTTPChecker().WithHTTPDoer(doer)
+	c := checkers.NewHTTPChecker(inTheClear).WithHTTPDoer(doer)
 	_ = c.Run(context.Background(), probe.Probe{
 		Kind:   "http",
 		Target: "http://example.com/",
@@ -165,7 +165,7 @@ func TestHTTPChecker_Run_CapturesPhaseTimings(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	r := checkers.NewHTTPChecker().Run(context.Background(), probe.Probe{
+	r := checkers.NewHTTPChecker(inTheClear).Run(context.Background(), probe.Probe{
 		Kind:   "http",
 		Target: srv.URL,
 	})
@@ -198,7 +198,7 @@ func TestHTTPSChecker_Run_CapturesCertInfo(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	r := checkers.NewHTTPSChecker().Run(context.Background(), probe.Probe{
+	r := checkers.NewHTTPSChecker(inTheClear).Run(context.Background(), probe.Probe{
 		Kind:   "https",
 		Target: srv.URL,
 		// httptest TLS server presents a self-signed cert; let the probe
@@ -228,7 +228,7 @@ func TestHTTPChecker_Run_PlainHTTPHasNoCert(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
 
-	r := checkers.NewHTTPChecker().Run(context.Background(), probe.Probe{Kind: "http", Target: srv.URL})
+	r := checkers.NewHTTPChecker(inTheClear).Run(context.Background(), probe.Probe{Kind: "http", Target: srv.URL})
 	if _, hasTLS := httpMeta(t, r)["tls"]; hasTLS {
 		t.Error("plain-HTTP probe should not carry a tls cert object")
 	}

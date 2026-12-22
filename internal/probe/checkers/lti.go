@@ -24,11 +24,11 @@ const (
 )
 
 // LTIParams is the kind-specific params shape. Probe.Target is the LTI
-// launch URL. LTIVersion is carried through to metadata only; it does
-// not alter the probe logic. TimeoutMs overrides the default 10 s.
+// launch URL. TimeoutMs overrides the default 10 s.
 type LTIParams struct {
-	LTIVersion string `json:"lti_version,omitempty"` // informational (1.1 / 1.3 / advantage)
-	TimeoutMs  int    `json:"timeout_ms,omitempty"`  // default 10000
+	SignIn
+
+	TimeoutMs int `json:"timeout_ms,omitempty"` // default 10000
 }
 
 // LTIChecker implements probe.Checker for Kind="lti". It issues an HTTP
@@ -36,14 +36,15 @@ type LTIParams struct {
 // response, mirroring the legacy testLTIEndpoint behaviour.
 type LTIChecker struct {
 	doer  HTTPDoer
+	open  SecretOpener
 	clock func() time.Time
 }
 
 // NewLTIChecker returns an LTIChecker backed by the default production
 // [http.Client]. The client is constructed per Run call so each probe gets
 // isolated state (timeout, redirect chain).
-func NewLTIChecker() *LTIChecker {
-	return &LTIChecker{clock: time.Now}
+func NewLTIChecker(open SecretOpener) *LTIChecker {
+	return &LTIChecker{open: open, clock: time.Now}
 }
 
 // WithLTIDoer replaces the default per-request client; used by tests to
@@ -76,10 +77,13 @@ func (c *LTIChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	if err != nil {
 		return ltiFailure(p, c.clock().UTC(), 0, fmt.Sprintf("invalid request: %v", err))
 	}
+	if signInErr := params.apply(req, c.open); signInErr != nil {
+		return ltiFailure(p, c.clock().UTC(), 0, "authentication failed: "+signInErr.Error())
+	}
 
 	doer := c.doer
 	if doer == nil {
-		doer = ltiDefaultClient(timeout)
+		doer = &http.Client{Timeout: timeout, CheckRedirect: followRedirect}
 	}
 
 	start := c.clock()
@@ -96,7 +100,6 @@ func (c *LTIChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 
 	meta, _ := json.Marshal(map[string]any{
 		"status_code": resp.StatusCode,
-		"lti_version": params.LTIVersion,
 		"ssl_valid":   sslValid,
 	})
 
@@ -134,21 +137,6 @@ func ltiFailure(p probe.Probe, ts time.Time, latencyMs float64, msg string) prob
 		Success:   false,
 		LatencyMs: latencyMs,
 		Error:     msg,
-	}
-}
-
-// ltiDefaultClient returns a production [http.Client] that follows up to
-// ten redirects (matching legacy ltiMaxRedirects) with the given timeout.
-func ltiDefaultClient(timeout time.Duration) HTTPDoer {
-	const maxRedirects = 10
-	return &http.Client{
-		Timeout: timeout,
-		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
-			if len(via) >= maxRedirects {
-				return fmt.Errorf("lti: exceeded %d redirects", maxRedirects)
-			}
-			return nil
-		},
 	}
 }
 

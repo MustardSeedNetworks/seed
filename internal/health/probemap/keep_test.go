@@ -57,25 +57,34 @@ func TestKeepStoredFollowsAnEditedCheck(t *testing.T) {
 }
 
 func TestKeepStoredSendsNoCredentialToAnotherHost(t *testing.T) {
-	stored := storedProbes(t, config.HealthChecksConfig{SQLEndpoints: []config.SQLEndpoint{
-		{Name: "db", Driver: "mysql", Host: "h1", Username: "reader", Password: "example", Enabled: true},
+	stored := storedProbes(t, config.HealthChecksConfig{FHIREndpoints: []config.FHIREndpoint{
+		{Name: "ehr", BaseURL: "https://h1", AuthType: "basic", Username: "reader", Password: "example", Enabled: true},
 	}})
 	stored[0].IntervalSeconds = 300
 	stored[0].Warning = []byte(`{"latency_ms":5}`)
-	for host, keeps := range map[string]bool{"h1": true, "h2": false} {
-		saved, err := probemap.ProbesFromConfig(&config.HealthChecksConfig{SQLEndpoints: []config.SQLEndpoint{
-			{Name: "db", Driver: "postgres", Host: host, Enabled: false},
+	for host, keeps := range map[string]bool{"https://h1/": true, "https://h2": false} {
+		saved, err := probemap.ProbesFromConfig(&config.HealthChecksConfig{FHIREndpoints: []config.FHIREndpoint{
+			{Name: "ehr", BaseURL: host, AuthType: "basic", Enabled: false},
 		}})
 		require.NoError(t, err)
 		require.NoError(t, probemap.KeepStored(stored, saved))
 		hc, err := probemap.EndpointsFromProbes(saved)
 		require.NoError(t, err)
-		want := config.SQLEndpoint{Name: "db", Driver: "postgres", Host: host}
+		want := config.FHIREndpoint{Name: "ehr", BaseURL: host, AuthType: "basic"}
 		if keeps {
 			want.Username, want.Password = "reader", "example"
 			require.Equal(t, 300, saved[0].IntervalSeconds)
 			require.JSONEq(t, `{"latency_ms":5}`, string(saved[0].Warning))
 		}
-		require.Equal(t, want, hc.SQLEndpoints[0])
+		require.Equal(t, want, hc.FHIREndpoints[0])
 	}
+}
+
+func TestFHIRAuthenticationTypeIsStoredInLowerCase(t *testing.T) {
+	probes := storedProbes(t, config.HealthChecksConfig{FHIREndpoints: []config.FHIREndpoint{
+		{Name: "ehr", BaseURL: "https://h1", AuthType: " Basic "},
+	}})
+	hc, err := probemap.EndpointsFromProbes(probes)
+	require.NoError(t, err)
+	require.Equal(t, "basic", hc.FHIREndpoints[0].AuthType)
 }

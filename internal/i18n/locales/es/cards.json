@@ -405,10 +405,6 @@
     "rtsp": "RTSP Video",
     "detail": {
       "connect": "Conexión {{ms}}",
-      "query": "Consulta {{ms}}",
-      "bind": "Vinculación {{ms}}",
-      "read": "Lectura {{rate}} MB/s",
-      "write": "Escritura {{rate}} MB/s",
       "echo": "C-ECHO {{ms}}",
       "response": "Respuesta {{ms}}",
       "resources_one": "{{count}} recurso",

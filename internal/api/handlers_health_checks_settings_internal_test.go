@@ -36,6 +36,7 @@ func newHealthSettingsServer(t *testing.T) (*Server, *database.DB) {
 		configPath: filepath.Join(t.TempDir(), "config.yaml"),
 		persist:    app.NewPersistence(db),
 	}
+	require.NoError(t, s.config.InitCredentialKeyring(t.TempDir()))
 	wireHealthSettings(s)
 	return s, db
 }

@@ -6,11 +6,13 @@ package api
 // handlers_health_checks_settings_types.go.
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/health/probemap"
 	healthsettings "github.com/MustardSeedNetworks/seed/internal/health/settings"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -124,7 +126,7 @@ func buildFHIREndpointsResponse(eps []config.FHIREndpoint) []FHIREndpointRespons
 	for _, f := range eps {
 		resp = append(resp, FHIREndpointResponse{
 			Name: f.Name, BaseURL: f.BaseURL, AuthType: f.AuthType,
-			Enabled: f.Enabled,
+			Enabled: f.Enabled, CredentialsSet: probemap.SetCredentials(f),
 		})
 	}
 	return resp
@@ -136,8 +138,7 @@ func buildSQLEndpointsResponse(eps []config.SQLEndpoint) []SQLEndpointResponse {
 	for _, sq := range eps {
 		resp = append(resp, SQLEndpointResponse{
 			Name: sq.Name, Driver: sq.Driver, Host: sq.Host, Port: sq.Port,
-			Database: sq.Database, SSLMode: sq.SSLMode,
-			Enabled: sq.Enabled,
+			Database: sq.Database, Enabled: sq.Enabled,
 		})
 	}
 	return resp
@@ -148,9 +149,7 @@ func buildFileShareEndpointsResponse(eps []config.FileShareEndpoint) []FileShare
 	resp := make([]FileShareEndpointResponse, 0, len(eps))
 	for _, fs := range eps {
 		resp = append(resp, FileShareEndpointResponse{
-			Name: fs.Name, Protocol: fs.Protocol, Host: fs.Host, Share: fs.Share, Path: fs.Path,
-			TestReadPerformance: fs.TestReadPerformance, TestWritePerformance: fs.TestWritePerformance,
-			TestFileSizeMB: fs.TestFileSizeMB, Enabled: fs.Enabled,
+			Name: fs.Name, Protocol: fs.Protocol, Host: fs.Host, Enabled: fs.Enabled,
 		})
 	}
 	return resp
@@ -161,8 +160,7 @@ func buildLDAPEndpointsResponse(eps []config.LDAPEndpoint) []LDAPEndpointRespons
 	resp := make([]LDAPEndpointResponse, 0, len(eps))
 	for _, l := range eps {
 		resp = append(resp, LDAPEndpointResponse{
-			Name: l.Name, Host: l.Host, Port: l.Port, UseTLS: l.UseTLS, StartTLS: l.StartTLS,
-			BaseDN: l.BaseDN, SearchFilter: l.SearchFilter, Enabled: l.Enabled,
+			Name: l.Name, Host: l.Host, Port: l.Port, UseTLS: l.UseTLS, Enabled: l.Enabled,
 		})
 	}
 	return resp
@@ -173,8 +171,7 @@ func buildLTIEndpointsResponse(eps []config.LTIEndpoint) []LTIEndpointResponse {
 	resp := make([]LTIEndpointResponse, 0, len(eps))
 	for _, lt := range eps {
 		resp = append(resp, LTIEndpointResponse{
-			Name: lt.Name, LaunchURL: lt.LaunchURL, LTIVersion: lt.LTIVersion,
-			Enabled: lt.Enabled,
+			Name: lt.Name, LaunchURL: lt.LaunchURL, Enabled: lt.Enabled,
 		})
 	}
 	return resp
@@ -185,9 +182,7 @@ func buildOPCUAEndpointsResponse(eps []config.OPCUAEndpoint) []OPCUAEndpointResp
 	resp := make([]OPCUAEndpointResponse, 0, len(eps))
 	for _, opc := range eps {
 		resp = append(resp, OPCUAEndpointResponse{
-			Name: opc.Name, EndpointURL: opc.EndpointURL,
-			SecurityMode: opc.SecurityMode, SecurityPolicy: opc.SecurityPolicy,
-			Enabled: opc.Enabled,
+			Name: opc.Name, EndpointURL: opc.EndpointURL, Enabled: opc.Enabled,
 		})
 	}
 	return resp
@@ -281,10 +276,7 @@ func requestDNSServers(req *TestsSettingsResponse) []config.DNSServer {
 // endpoint lists, covering all fourteen health-check kinds. This is the
 // inverse of the build*Response helpers; the resulting config is flattened
 // into probe rows by healthCheckProbesFromConfig for persistence in the
-// probes table (ADR-0027 P2). Only the fields the settings DTO carries are
-// mapped; credential-bearing fields not yet exposed by the settings UI
-// (FHIR/SQL/LDAP/OPC-UA/LTI secrets) are out of scope until the P4 frontend
-// rework surfaces them.
+// probes table (ADR-0027 P2).
 //
 //nolint:funlen // A flat fan over the fourteen endpoint lists; one block each.
 func requestEndpointTargets(req *TestsSettingsResponse) config.HealthChecksConfig {
@@ -349,48 +341,42 @@ func requestEndpointTargets(req *TestsSettingsResponse) config.HealthChecksConfi
 
 	hc.FHIREndpoints = make([]config.FHIREndpoint, 0, len(req.FHIREndpoints))
 	for _, f := range req.FHIREndpoints {
-		hc.FHIREndpoints = append(hc.FHIREndpoints, config.FHIREndpoint{
-			Name: f.Name, BaseURL: f.BaseURL, AuthType: f.AuthType, Enabled: f.Enabled,
-		})
+		hc.FHIREndpoints = append(hc.FHIREndpoints, fhirEndpointConfig(f))
 	}
 
 	hc.SQLEndpoints = make([]config.SQLEndpoint, 0, len(req.SQLEndpoints))
 	for _, sq := range req.SQLEndpoints {
 		hc.SQLEndpoints = append(hc.SQLEndpoints, config.SQLEndpoint{
 			Name: sq.Name, Driver: sq.Driver, Host: sq.Host, Port: sq.Port,
-			Database: sq.Database, SSLMode: sq.SSLMode, Enabled: sq.Enabled,
+			Database: sq.Database, Enabled: sq.Enabled,
 		})
 	}
 
 	hc.FileShareEndpoints = make([]config.FileShareEndpoint, 0, len(req.FileShareEndpoints))
 	for _, fs := range req.FileShareEndpoints {
 		hc.FileShareEndpoints = append(hc.FileShareEndpoints, config.FileShareEndpoint{
-			Name: fs.Name, Protocol: fs.Protocol, Host: fs.Host, Share: fs.Share, Path: fs.Path,
-			TestReadPerformance: fs.TestReadPerformance, TestWritePerformance: fs.TestWritePerformance,
-			TestFileSizeMB: fs.TestFileSizeMB, Enabled: fs.Enabled,
+			Name: fs.Name, Protocol: fs.Protocol, Host: fs.Host, Enabled: fs.Enabled,
 		})
 	}
 
 	hc.LDAPEndpoints = make([]config.LDAPEndpoint, 0, len(req.LDAPEndpoints))
 	for _, l := range req.LDAPEndpoints {
 		hc.LDAPEndpoints = append(hc.LDAPEndpoints, config.LDAPEndpoint{
-			Name: l.Name, Host: l.Host, Port: l.Port, UseTLS: l.UseTLS, StartTLS: l.StartTLS,
-			BaseDN: l.BaseDN, SearchFilter: l.SearchFilter, Enabled: l.Enabled,
+			Name: l.Name, Host: l.Host, Port: l.Port, UseTLS: l.UseTLS, Enabled: l.Enabled,
 		})
 	}
 
 	hc.LTIEndpoints = make([]config.LTIEndpoint, 0, len(req.LTIEndpoints))
 	for _, lt := range req.LTIEndpoints {
 		hc.LTIEndpoints = append(hc.LTIEndpoints, config.LTIEndpoint{
-			Name: lt.Name, LaunchURL: lt.LaunchURL, LTIVersion: lt.LTIVersion, Enabled: lt.Enabled,
+			Name: lt.Name, LaunchURL: lt.LaunchURL, Enabled: lt.Enabled,
 		})
 	}
 
 	hc.OPCUAEndpoints = make([]config.OPCUAEndpoint, 0, len(req.OPCUAEndpoints))
 	for _, opc := range req.OPCUAEndpoints {
 		hc.OPCUAEndpoints = append(hc.OPCUAEndpoints, config.OPCUAEndpoint{
-			Name: opc.Name, EndpointURL: opc.EndpointURL,
-			SecurityMode: opc.SecurityMode, SecurityPolicy: opc.SecurityPolicy, Enabled: opc.Enabled,
+			Name: opc.Name, EndpointURL: opc.EndpointURL, Enabled: opc.Enabled,
 		})
 	}
 
@@ -412,8 +398,15 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
 
+	if refuseUnusedSettings(w, r) {
+		return
+	}
 	var req TestsSettingsResponse
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) {
+		return
+	}
+	if refused := checkSignInError(r, &req); refused != nil {
+		writeErr(w, r, refused)
 		return
 	}
 
@@ -439,6 +432,10 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 		SpeedtestAutoRunOnLink: req.Speedtest.AutoRunOnLink,
 		IperfAutoRunOnLink:     req.Iperf.AutoRunOnLink,
 	})
+	if errors.Is(err, config.ErrSealedInput) {
+		writeErr(w, r, errSealedInput().WithField("fhirEndpoints"))
+		return
+	}
 	if err != nil {
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return

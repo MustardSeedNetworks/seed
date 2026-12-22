@@ -59,8 +59,8 @@ type SQLParams struct {
 	// sqlserver=1433, oracle=1521). Unused for sqlite.
 	Port int `json:"port,omitempty"`
 
-	// Database names the database / file path. For sqlite the value is
-	// used as the file path when non-empty, falling back to Probe.Target.
+	// Database is the file to look for, for sqlite only; empty falls back to
+	// Probe.Target.
 	Database string `json:"database,omitempty"`
 
 	// TimeoutMs overrides the default 10 000 ms dial/stat timeout.
@@ -130,11 +130,10 @@ func (c *SQLChecker) runSQLite(p probe.Probe, params SQLParams, _ time.Duration)
 	}
 
 	meta, _ := json.Marshal(map[string]any{
-		"driver":         sqlDriverSQLite,
-		"path":           path,
-		"size":           fi.Size(),
-		"modified":       fi.ModTime().UTC().Format(time.RFC3339),
-		"server_version": "SQLite",
+		"driver":   sqlDriverSQLite,
+		"path":     path,
+		"size":     fi.Size(),
+		"modified": fi.ModTime().UTC().Format(time.RFC3339),
 	})
 	return probe.Result{
 		ProbeID:   p.ID,
@@ -176,7 +175,6 @@ func (c *SQLChecker) runNetwork(
 	meta, _ := json.Marshal(map[string]any{
 		"driver":    driver,
 		metaKeyAddr: addr,
-		"database":  params.Database,
 	})
 	return probe.Result{
 		ProbeID:   p.ID,

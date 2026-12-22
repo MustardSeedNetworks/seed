@@ -183,10 +183,10 @@ func parseTFTPAllowFrom(in []string) ([]netip.Prefix, error) {
 		return nil, fmt.Errorf("allowFrom lists %d prefixes, at most %d are allowed", len(in), tftpMaxAllowFrom)
 	}
 	out := make([]netip.Prefix, 0, len(in))
-	for _, raw := range in {
+	for i, raw := range in {
 		p, err := netip.ParsePrefix(raw)
 		if err != nil || !p.Addr().Is4() {
-			return nil, fmt.Errorf("allowFrom %q is not an IPv4 prefix such as 192.0.2.0/24", raw)
+			return nil, fmt.Errorf("allowFrom entry %d is not an IPv4 prefix such as 192.0.2.0/24", i+1)
 		}
 		out = append(out, p.Masked())
 	}

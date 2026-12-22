@@ -658,15 +658,6 @@
         "bearer_token": {
           "type": "string"
         },
-        "client_id": {
-          "type": "string"
-        },
-        "client_secret": {
-          "type": "string"
-        },
-        "token_url": {
-          "type": "string"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -691,30 +682,6 @@
         "host": {
           "type": "string"
         },
-        "share": {
-          "type": "string"
-        },
-        "path": {
-          "type": "string"
-        },
-        "username": {
-          "type": "string"
-        },
-        "password": {
-          "type": "string"
-        },
-        "domain": {
-          "type": "string"
-        },
-        "test_read_performance": {
-          "type": "boolean"
-        },
-        "test_write_performance": {
-          "type": "boolean"
-        },
-        "test_file_size_mb": {
-          "type": "integer"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -725,7 +692,6 @@
         "name",
         "protocol",
         "host",
-        "share",
         "enabled"
       ]
     },
@@ -1168,21 +1134,6 @@
         "use_tls": {
           "type": "boolean"
         },
-        "start_tls": {
-          "type": "boolean"
-        },
-        "base_dn": {
-          "type": "string"
-        },
-        "bind_dn": {
-          "type": "string"
-        },
-        "bind_password": {
-          "type": "string"
-        },
-        "search_filter": {
-          "type": "string"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -1194,8 +1145,6 @@
         "host",
         "port",
         "use_tls",
-        "start_tls",
-        "base_dn",
         "enabled"
       ]
     },
@@ -1205,24 +1154,6 @@
           "type": "string"
         },
         "launch_url": {
-          "type": "string"
-        },
-        "consumer_key": {
-          "type": "string"
-        },
-        "consumer_secret": {
-          "type": "string"
-        },
-        "lti_version": {
-          "type": "string"
-        },
-        "client_id": {
-          "type": "string"
-        },
-        "deployment_id": {
-          "type": "string"
-        },
-        "platform_url": {
           "type": "string"
         },
         "enabled": {
@@ -1393,24 +1324,6 @@
         "endpoint_url": {
           "type": "string"
         },
-        "security_mode": {
-          "type": "string"
-        },
-        "security_policy": {
-          "type": "string"
-        },
-        "username": {
-          "type": "string"
-        },
-        "password": {
-          "type": "string"
-        },
-        "cert_path": {
-          "type": "string"
-        },
-        "key_path": {
-          "type": "string"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -1571,18 +1484,6 @@
         "database": {
           "type": "string"
         },
-        "username": {
-          "type": "string"
-        },
-        "password": {
-          "type": "string"
-        },
-        "ssl_mode": {
-          "type": "string"
-        },
-        "test_query": {
-          "type": "string"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -1594,7 +1495,6 @@
         "driver",
         "host",
         "port",
-        "database",
         "enabled"
       ]
     },

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 )
@@ -60,6 +61,8 @@ func StripProfileCredentials(document string) (string, error) {
 	return encodeProfile(sections)
 }
 
+// stripCredentials removes every credential field below value, and the user part
+// of every address, and reports whether there was any.
 func stripCredentials(value any) bool {
 	removed := false
 	switch typed := value.(type) {
@@ -70,14 +73,76 @@ func stripCredentials(value any) bool {
 				removed = true
 				continue
 			}
-			removed = stripCredentials(child) || removed
+			clean, changed := stripChild(child)
+			typed[key] = clean
+			removed = removed || changed
 		}
 	case []any:
-		for _, child := range typed {
-			removed = stripCredentials(child) || removed
+		for i, child := range typed {
+			clean, changed := stripChild(child)
+			typed[i] = clean
+			removed = removed || changed
 		}
 	}
 	return removed
+}
+
+func stripChild(child any) (any, bool) {
+	if text, isText := child.(string); isText {
+		clean := CleanAddress(text)
+		return clean, clean != text
+	}
+	return child, stripCredentials(child)
+}
+
+// DropCheckCredentials takes the credentials of health checks out of c, and out
+// of its file at path if that holds any: the probes table has them, sealed.
+func (c *Config) DropCheckCredentials(path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read the configuration file: %w", err)
+	}
+	if err = c.stripChecks(); err != nil {
+		return err
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	var file struct {
+		HealthChecks any `json:"healthChecks"`
+	}
+	if err = json.Unmarshal(raw, &file); err != nil {
+		return fmt.Errorf("parse the configuration file: %w", err)
+	}
+	if !stripCredentials(file.HealthChecks) {
+		return nil
+	}
+	return c.Save(path)
+}
+
+func (c *Config) stripChecks() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	data, err := json.Marshal(c.HealthChecks)
+	if err != nil {
+		return fmt.Errorf("encode the health checks: %w", err)
+	}
+	var document any
+	if err = json.Unmarshal(data, &document); err != nil {
+		return fmt.Errorf("read the health checks: %w", err)
+	}
+	if !stripCredentials(document) {
+		return nil
+	}
+	if data, err = json.Marshal(document); err != nil {
+		return fmt.Errorf("encode the health checks: %w", err)
+	}
+	var stripped HealthChecksConfig
+	if err = json.Unmarshal(data, &stripped); err != nil {
+		return fmt.Errorf("read the health checks: %w", err)
+	}
+	c.HealthChecks = stripped
+	return nil
 }
 
 // AcceptProfile returns the document to store for one that came from outside.

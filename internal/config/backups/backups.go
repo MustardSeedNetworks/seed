@@ -71,6 +71,10 @@ func (s *Service) Restore(name string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrReloadFailed, err)
 	}
+	// A backup from an older version can hold check credentials in plain text.
+	if err = newCfg.DropCheckCredentials(s.path); err != nil {
+		return fmt.Errorf("%w: %w", ErrReloadFailed, err)
+	}
 	s.cfg.Lock()
 	s.cfg.CopyFieldsFrom(newCfg)
 	s.cfg.Unlock()

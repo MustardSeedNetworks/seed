@@ -7,7 +7,7 @@
 package settings
 
 import (
-	"strconv"
+	"fmt"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -220,16 +220,15 @@ func (s *Service) UpdateRogueDHCP(in RogueUpdate) error {
 // ---------------------------------------------------------------------------
 
 // GuestAuditValidationError reports an invalid guest-audit setting. Kind is
-// "target" (Value is the offending IP) or "port" (Value is the offending port).
-// The transport layer maps Kind to the matching i18n message and surfaces Value
-// as the error detail.
+// "target" or "port", and Number its place in the list. The value itself is left
+// out: the error is logged, and people type passwords into addresses.
 type GuestAuditValidationError struct {
-	Kind  string
-	Value string
+	Kind   string
+	Number int
 }
 
 func (e GuestAuditValidationError) Error() string {
-	return "settings: invalid guest-audit " + e.Kind + ": " + e.Value
+	return fmt.Sprintf("settings: invalid guest-audit %s number %d", e.Kind, e.Number)
 }
 
 // GuestAudit returns the configured guest-network isolation audit settings.
@@ -243,14 +242,14 @@ func (s *Service) GuestAudit() config.GuestNetworkAuditConfig {
 // IP must parse and every port must be in 1..65535; the first offender is
 // returned as a GuestAuditValidationError before anything is persisted.
 func (s *Service) UpdateGuestAudit(in config.GuestNetworkAuditConfig) error {
-	for _, t := range in.Targets {
+	for i, t := range in.Targets {
 		if !validation.IsValidIP(t.IP) {
-			return GuestAuditValidationError{Kind: "target", Value: t.IP}
+			return GuestAuditValidationError{Kind: "target", Number: i + 1}
 		}
 	}
-	for _, p := range in.Ports {
+	for i, p := range in.Ports {
 		if p < 1 || p > 65535 {
-			return GuestAuditValidationError{Kind: "port", Value: strconv.Itoa(p)}
+			return GuestAuditValidationError{Kind: "port", Number: i + 1}
 		}
 	}
 	return s.store.Write(func(c *config.Config) error {

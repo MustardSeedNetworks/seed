@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
@@ -161,7 +162,7 @@ func decodeVulnScanParams(params any) (VulnScanRequest, error) {
 		return VulnScanRequest{}, fmt.Errorf("invalid vuln-scan params: %w", err)
 	}
 	if p.IP != "" && !validation.IsValidIP(p.IP) {
-		return VulnScanRequest{}, fmt.Errorf("invalid vuln-scan params: %q is not an IP address", p.IP)
+		return VulnScanRequest{}, errors.New("invalid vuln-scan params: ip is not an IP address")
 	}
 	return p, nil
 }

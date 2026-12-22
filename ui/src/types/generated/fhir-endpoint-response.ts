@@ -8,6 +8,14 @@
 export interface FHIREndpointResponse {
   name: string;
   baseUrl: string;
-  authType: string;
+  authType: 'none' | 'basic' | 'bearer';
   enabled: boolean;
+  credentials?: FHIRCredentials;
+  clearCredentials?: boolean;
+  credentialsSet?: boolean;
+}
+export interface FHIRCredentials {
+  username?: string;
+  password?: string;
+  bearerToken?: string;
 }

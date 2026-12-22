@@ -55,6 +55,7 @@ function setup(thresholds: unknown = FIXED.thresholds): {
         ...FIXED,
         thresholds: current as never,
         setThresholdsStatus: record as never,
+        setTestsSettings: vi.fn(),
         setTestsStatus: record as never,
         setWifiStatus: record as never,
         setCableTestStatus: record as never,

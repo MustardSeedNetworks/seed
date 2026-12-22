@@ -2,9 +2,7 @@ package checkers
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,11 +21,9 @@ const fhirMaxResponseBody = 1 << 20
 // FHIRParams is the kind-specific params shape for Kind="fhir".
 // All fields are optional; AuthType defaults to "none".
 type FHIRParams struct {
-	AuthType    string `json:"auth_type,omitempty"`    // none|basic|bearer|oauth2, default none
-	Username    string `json:"username,omitempty"`     // required for basic
-	Password    string `json:"password,omitempty"`     // used with basic
-	BearerToken string `json:"bearer_token,omitempty"` // required for bearer/oauth2
-	TimeoutMs   int    `json:"timeout_ms,omitempty"`   // default 30000
+	SignIn
+
+	TimeoutMs int `json:"timeout_ms,omitempty"` // default 30000
 }
 
 // fhirCapabilityStatement represents the relevant fields of a FHIR
@@ -51,13 +47,15 @@ type fhirCapabilityStatement struct {
 // FHIR /metadata endpoint and validates the returned CapabilityStatement.
 type FHIRChecker struct {
 	doer  HTTPDoer
+	open  SecretOpener
 	clock func() time.Time
 }
 
 // NewFHIRChecker returns a FHIRChecker wired to a real HTTP client
-// built per-Run from the probe params (timeout, auth).
-func NewFHIRChecker() *FHIRChecker {
-	return &FHIRChecker{clock: time.Now}
+// built per-Run from the probe params (timeout, auth). open is called as a
+// request is made, so a credential is in the clear for no longer than that.
+func NewFHIRChecker(open SecretOpener) *FHIRChecker {
+	return &FHIRChecker{open: open, clock: time.Now}
 }
 
 // WithFHIRDoer overrides the default per-request client; used by tests
@@ -96,13 +94,13 @@ func (c *FHIRChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	req.Header.Set("Accept", "application/fhir+json")
 
 	// Apply authentication before sending.
-	if authErr := fhirApplyAuth(req, params); authErr != nil {
+	if authErr := params.apply(req, c.open); authErr != nil {
 		return fhirFailResult(p, c.clock().UTC(), 0, fmt.Sprintf("authentication failed: %v", authErr))
 	}
 
 	doer := c.doer
 	if doer == nil {
-		doer = &http.Client{Timeout: timeout}
+		doer = &http.Client{Timeout: timeout, CheckRedirect: followRedirect}
 	}
 
 	start := c.clock()
@@ -172,44 +170,6 @@ func fhirFailResult(p probe.Probe, ts time.Time, latencyMs float64, msg string) 
 		LatencyMs: latencyMs,
 		Error:     msg,
 	}
-}
-
-// fhirApplyAuth sets the appropriate Authorization header on req based
-// on params.AuthType. Mirrors the legacy applyFHIRAuth logic exactly.
-func fhirApplyAuth(req *http.Request, params FHIRParams) error {
-	switch strings.ToLower(params.AuthType) {
-	case "", "none":
-		// No authentication required.
-		return nil
-
-	case "basic":
-		if params.Username == "" {
-			return errors.New("basic auth requires username")
-		}
-		encoded := base64.StdEncoding.EncodeToString(
-			[]byte(params.Username + ":" + params.Password),
-		)
-		req.Header.Set("Authorization", "Basic "+encoded)
-
-	case "bearer":
-		if params.BearerToken == "" {
-			return errors.New("bearer auth requires token")
-		}
-		req.Header.Set("Authorization", "Bearer "+params.BearerToken)
-
-	case "oauth2":
-		// Simplified OAuth2: expects a pre-obtained bearer token.
-		if params.BearerToken != "" {
-			req.Header.Set("Authorization", "Bearer "+params.BearerToken)
-		} else {
-			return errors.New("oauth2 auth requires token_url and credentials (not yet implemented)")
-		}
-
-	default:
-		return fmt.Errorf("unknown auth type: %s", params.AuthType)
-	}
-
-	return nil
 }
 
 // parseFHIRParams deserialises Probe.Params into FHIRParams. An empty

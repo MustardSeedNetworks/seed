@@ -1,13 +1,19 @@
 package database
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
+
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
+	"github.com/MustardSeedNetworks/seed/internal/support"
 )
 
 // Data retention period defaults (in days).
@@ -415,6 +421,24 @@ func (db *DB) NewestRecord(ctx context.Context) (time.Time, error) {
 	return newest, nil
 }
 
+// maskAuditValue hides the credentials in a recorded value, which stays JSON.
+// The rows are kept as they were written, and older versions wrote passwords in
+// addresses.
+func maskAuditValue(value string) string {
+	if value == "" {
+		return ""
+	}
+	masked, _, err := support.RedactJSON([]byte(value))
+	if err != nil {
+		return strconv.Quote(redact.Placeholder)
+	}
+	var out bytes.Buffer
+	if err = json.Compact(&out, masked); err != nil {
+		return strconv.Quote(redact.Placeholder)
+	}
+	return out.String()
+}
+
 // GetAuditLogs retrieves audit log entries matching opts, newest first. The
 // order is by ID, since entries written in the same second share a timestamp.
 func (db *DB) GetAuditLogs(ctx context.Context, opts AuditLogOptions) ([]*AuditLogEntry, error) {
@@ -484,8 +508,8 @@ func (db *DB) GetAuditLogs(ctx context.Context, opts AuditLogOptions) ([]*AuditL
 		e.User = user
 		e.ResourceType = resType
 		e.ResourceID = resID
-		e.OldValueJSON = oldVal
-		e.NewValueJSON = newVal
+		e.OldValueJSON = maskAuditValue(oldVal)
+		e.NewValueJSON = maskAuditValue(newVal)
 		e.IPAddress = ip
 		e.UserAgent = ua
 		if t, parseErr := time.Parse(time.RFC3339, timestamp); parseErr == nil {

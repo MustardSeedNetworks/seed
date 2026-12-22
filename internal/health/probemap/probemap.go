@@ -19,6 +19,7 @@ package probemap
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/probe"
@@ -106,7 +107,20 @@ func hl7EndpointToProbe(e config.HL7Endpoint) (probe.Probe, error) {
 }
 
 func fhirEndpointToProbe(e config.FHIREndpoint) (probe.Probe, error) {
-	return endpointToProbe(probe.KindFHIR, e.Name, e.BaseURL, e.Enabled, e)
+	// A configuration file may spell the type in any letter case.
+	e.AuthType = strings.ToLower(strings.TrimSpace(e.AuthType))
+	p, err := endpointToProbe(probe.KindFHIR, e.Name, e.BaseURL, e.Enabled, e)
+	if err != nil || !e.ClearCredentials {
+		return p, err
+	}
+	params, err := decodeParams(p)
+	if err != nil {
+		return p, err
+	}
+	for _, key := range credentialParams() {
+		params[key] = json.RawMessage(`""`)
+	}
+	return p, encodeParams(&p, params)
 }
 
 func sqlEndpointToProbe(e config.SQLEndpoint) (probe.Probe, error) {

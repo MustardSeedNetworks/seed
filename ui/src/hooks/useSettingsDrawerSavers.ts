@@ -26,6 +26,7 @@ interface UseSettingsDrawerSaversArgs {
   thresholds: ThresholdSettings;
   setThresholdsStatus: (status: SaveStatus) => void;
   testsSettings: TestsSettings;
+  setTestsSettings: React.Dispatch<React.SetStateAction<TestsSettings>>;
   setTestsStatus: (status: SaveStatus) => void;
   testsSettingsChangedRef: React.MutableRefObject<boolean>;
   wifiSettings: WiFiSettingsType;
@@ -56,10 +57,35 @@ interface UseSettingsDrawerSaversResult {
   };
 }
 
+/**
+ * What was sent about signing in has been done: keep only whether credentials
+ * are set. A row edited since the save keeps what the next one will send.
+ */
+function dropSentCredentials(current: TestsSettings, sent: TestsSettings): TestsSettings {
+  const sentRows = new Map(sent.fhirEndpoints.map((row) => [row.id, row]));
+  return {
+    ...current,
+    fhirEndpoints: current.fhirEndpoints.map((row) => {
+      const was = sentRows.get(row.id);
+      if (
+        was === undefined ||
+        (was.credentials === undefined && was.clearCredentials === undefined) ||
+        row.credentials !== was.credentials ||
+        row.clearCredentials !== was.clearCredentials
+      ) {
+        return row;
+      }
+      const { credentials, clearCredentials: _done, ...rest } = row;
+      return { ...rest, credentialsSet: credentials !== undefined };
+    }),
+  };
+}
+
 export function useSettingsDrawerSavers({
   thresholds,
   setThresholdsStatus,
   testsSettings,
+  setTestsSettings,
   setTestsStatus,
   testsSettingsChangedRef,
   wifiSettings,
@@ -96,6 +122,7 @@ export function useSettingsDrawerSavers({
     if (result.ok) {
       setTestsStatus('saved');
       testsSettingsChangedRef.current = true;
+      setTestsSettings((current) => dropSentCredentials(current, testsSettings));
     } else {
       setTestsStatus('idle');
     }

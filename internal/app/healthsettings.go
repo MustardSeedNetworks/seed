@@ -37,7 +37,7 @@ func NewHealthSettings(
 ) *healthsettings.Service {
 	db := lazyHandle(persist)
 	return healthsettings.NewService(
-		healthProbeStore{probes: lazyRepo(db, (*database.DB).Probes), reschedule: reschedule},
+		healthProbeStore{probes: lazyRepo(db, (*database.DB).Probes), reschedule: reschedule, cfg: cfg},
 		healthConfigStore{cfg: cfg, path: path},
 		healthAppliers{dnsTester: dnsTester, speedTester: speedTester},
 		healthSeedMarker{settings: lazyRepo(db, (*database.DB).Settings)},
@@ -49,6 +49,7 @@ func NewHealthSettings(
 type healthProbeStore struct {
 	probes     func() *database.ProbeRepository
 	reschedule func(context.Context) error
+	cfg        *config.Config
 }
 
 func (a healthProbeStore) Endpoints(ctx context.Context) (config.HealthChecksConfig, error) {
@@ -92,6 +93,9 @@ func (a healthProbeStore) Count(ctx context.Context) (int, error) {
 func (a healthProbeStore) SaveEndpoints(ctx context.Context, hc config.HealthChecksConfig) error {
 	domain, err := probemap.ProbesFromConfig(&hc)
 	if err != nil {
+		return err
+	}
+	if err = sealProbes(ctx, domain, a.cfg); err != nil {
 		return err
 	}
 	stored, err := a.list(ctx)

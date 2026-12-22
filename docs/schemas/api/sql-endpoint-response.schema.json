@@ -20,9 +20,6 @@
         "database": {
           "type": "string"
         },
-        "sslMode": {
-          "type": "string"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -34,7 +31,6 @@
         "driver",
         "host",
         "port",
-        "database",
         "enabled"
       ]
     }
