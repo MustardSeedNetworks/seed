@@ -6,6 +6,7 @@
  * so the parent only forwards testsSettings + setter.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type React from 'react';
 import type { JSX } from 'react';
@@ -41,13 +42,9 @@ export function StreamingEndpoints({
       <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
         <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
           <span className="caption text-text-muted font-medium">{t('health.rtspEndpoints')}</span>
-          <button
-            type="button"
-            onClick={addRtspEndpoint}
-            className="caption text-brand-primary hover:text-brand-accent"
-          >
+          <Button variant="link" size="sm" onClick={addRtspEndpoint}>
             {t('common.add')}
-          </button>
+          </Button>
         </div>
         <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
           {t('health.rtspDescription')}
@@ -79,13 +76,13 @@ export function StreamingEndpoints({
                 placeholder="rtsp://host:554/stream"
               />
             </div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={(): void => removeRtspEndpoint(endpoint.id ?? '')}
-              className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
             >
               {t('common.remove')}
-            </button>
+            </Button>
           </div>
         ))}
       </div>

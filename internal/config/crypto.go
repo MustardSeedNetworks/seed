@@ -2,7 +2,6 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 )
 
@@ -11,8 +10,11 @@ const (
 	encryptedPrefix = "enc:"
 )
 
-// ErrInvalidCiphertext is returned when decryption fails due to invalid input.
-var ErrInvalidCiphertext = errors.New("invalid ciphertext")
+// ErrInvalidCiphertext is a stored secret this install's credential key does
+// not open. The text reaches the operator, as a polling target's last error for
+// one, so it says what to do.
+var ErrInvalidCiphertext = errors.New("the stored secret cannot be decrypted with this install's credential key " +
+	"and must be entered again")
 
 // IsEncrypted checks if a credential value is encrypted.
 func IsEncrypted(value string) bool {
@@ -20,8 +22,8 @@ func IsEncrypted(value string) bool {
 }
 
 // InitCredentialKeyring loads or creates the credential DEK keyring in dir
-// (ADR-0015). It must be called once during startup, before any credential
-// encryption or decryption, so ciphertext is persisted and survives restart.
+// (ADR-0015). Every startup path must call it before any credential is sealed
+// or opened, and must not start when it fails: the error is a [*KeyringError].
 func (c *Config) InitCredentialKeyring(dir string) error {
 	kr, err := LoadOrCreateKeyring(dir)
 	if err != nil {
@@ -31,25 +33,25 @@ func (c *Config) InitCredentialKeyring(dir string) error {
 	return nil
 }
 
-// ensureKeyring returns the configured keyring, lazily creating a non-persistent
-// ephemeral one if InitCredentialKeyring was never called. Production startup
-// always initialises a persistent keyring; the ephemeral fallback exists only
-// so unit tests and incidental code paths round-trip within a process.
-func (c *Config) ensureKeyring() (*Keyring, error) {
-	if c.credentialKeyring != nil {
-		return c.credentialKeyring, nil
-	}
-	kr, err := newEphemeralKeyring()
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrKeyringUnavailable, err)
-	}
-	c.credentialKeyring = kr
-	return kr, nil
-}
-
 // CredentialKeyring exposes the credential DEK keyring so components that
 // decrypt stored secrets at use time — the SNMP poller's credential resolver —
-// share the one keyring rather than each loading their own.
+// share the one keyring rather than each loading their own. Without one it
+// fails: a key made up here would be gone at the next start, and every secret
+// sealed with it too (#4384).
 func (c *Config) CredentialKeyring() (*Keyring, error) {
-	return c.ensureKeyring()
+	if c.credentialKeyring == nil {
+		return nil, ErrKeyringUnavailable
+	}
+	return c.credentialKeyring, nil
+}
+
+// SecretNeedsReentry reports whether stored holds a secret that cannot be
+// decrypted, so it is of no use until the operator enters it again. A value
+// without the `enc:` prefix was put in the file in plaintext and is usable.
+func (c *Config) SecretNeedsReentry(stored string) bool {
+	if !IsEncrypted(stored) || c.credentialKeyring == nil {
+		return false
+	}
+	_, err := c.credentialKeyring.DecryptValue(stored)
+	return err != nil
 }

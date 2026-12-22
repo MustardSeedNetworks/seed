@@ -5,6 +5,7 @@ body:
     "email": {
       "from": "",
       "host": "",
+      "passwordNeedsReentry": false,
       "passwordSet": false,
       "port": 0,
       "tls": "",
@@ -18,11 +19,13 @@ body:
       "transport": ""
     },
     "trap": {
+      "communityNeedsReentry": false,
       "communitySet": false,
       "host": "",
       "port": 0
     },
     "webhook": {
+      "secretNeedsReentry": false,
       "secretSet": false,
       "url": ""
     }

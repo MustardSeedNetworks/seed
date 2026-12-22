@@ -26,7 +26,7 @@ func TestGooseBaselineReproducesSchema(t *testing.T) {
 		t.Fatalf("open raw sqlite: %v", err)
 	}
 	defer func() { _ = rawDB.Close() }()
-	if _, pragmaErr := rawDB.Exec("PRAGMA foreign_keys = ON"); pragmaErr != nil {
+	if _, pragmaErr := rawDB.Exec("PRAGMA foreign_keys = OFF"); pragmaErr != nil {
 		t.Fatalf("pragma: %v", pragmaErr)
 	}
 

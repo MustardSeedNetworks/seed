@@ -5,6 +5,73 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.304.0](https://github.com/MustardSeedNetworks/seed/compare/v0.303.0...v0.304.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** Windows installs must enter their stored secrets again, once: SNMP communities and passwords, device passwords, API keys and tokens. The Windows service never saved the key that seals them, so the stored copies cannot be read. On every platform Seed now refuses to start when credential.key cannot be used, and names the file and the fix.
+* **tls:** license state in a group- or world-writable directory, or one owned by an untrusted account, now loads as unreadable (Free).
+* **license:** a pre-alpha service install keeps its license in /etc/seed now, not in the service account's home. Re-enter the key once with `sudo -u seed seed license activate -k <KEY>`.
+
+### Features
+
+* **auth:** reset a forgotten password with a passkey ([#4284](https://github.com/MustardSeedNetworks/seed/issues/4284)) ([48dfae5](https://github.com/MustardSeedNetworks/seed/commit/48dfae5f2036ba9f35d577c5e113d269e66456e2))
+* **tls:** serve a renewed certificate without a restart (roots v0.67.0) ([#4333](https://github.com/MustardSeedNetworks/seed/issues/4333)) ([d587523](https://github.com/MustardSeedNetworks/seed/commit/d587523b27871a8f3ae3632b02eb5cc29815d813))
+* **ui:** adopt the shared type and spacing scale (UI-C-SEED-1) ([#4343](https://github.com/MustardSeedNetworks/seed/issues/4343)) ([2fcba50](https://github.com/MustardSeedNetworks/seed/commit/2fcba50a5026d98dbbcce6e27f5c1c56967f7fac))
+* **ui:** manage SNMP credentials from the devices page ([#4320](https://github.com/MustardSeedNetworks/seed/issues/4320)) ([64d86bd](https://github.com/MustardSeedNetworks/seed/commit/64d86bdffb6a3f30bbc9f781172f4111f8374920))
+
+
+### Bug Fixes
+
+* **alerts:** bind HTTPS before the alert replay and prime every target ([#4319](https://github.com/MustardSeedNetworks/seed/issues/4319)) ([cd9b4f8](https://github.com/MustardSeedNetworks/seed/commit/cd9b4f8a50e27071f96a9aade6051e4288e1392b))
+* **audit:** record who changed each setting, with before and after (D-SEED-153) ([#4340](https://github.com/MustardSeedNetworks/seed/issues/4340)) ([66bb2ae](https://github.com/MustardSeedNetworks/seed/commit/66bb2aeaa1519bb6210738875000f88ad334a5ae))
+* **auth:** refuse a sign-in when account state cannot be read ([#4381](https://github.com/MustardSeedNetworks/seed/issues/4381)) ([c851ea5](https://github.com/MustardSeedNetworks/seed/commit/c851ea53344efbb637dd35b51ab7eac1f03d40dd)), closes [#4379](https://github.com/MustardSeedNetworks/seed/issues/4379)
+* **auth:** require the current password to change your own password ([#4306](https://github.com/MustardSeedNetworks/seed/issues/4306)) ([31da646](https://github.com/MustardSeedNetworks/seed/commit/31da646951d98618777cc72eb732adb44a884867))
+* **config:** refuse to start on an unusable credential key ([#4387](https://github.com/MustardSeedNetworks/seed/issues/4387)) ([11542ed](https://github.com/MustardSeedNetworks/seed/commit/11542eda47d880d0b2e7827a13d202349c380548))
+* **database:** refuse to start on a database that will not open ([#4354](https://github.com/MustardSeedNetworks/seed/issues/4354)) ([e5dccef](https://github.com/MustardSeedNetworks/seed/commit/e5dccefc04a8d5bba6ccff1f3adfcad8d65d58be))
+* **dhcp:** write the lease probe's files where a confined dhclient may ([#4325](https://github.com/MustardSeedNetworks/seed/issues/4325)) ([9183f98](https://github.com/MustardSeedNetworks/seed/commit/9183f981c485a4622d9f47956e0a8c22a6be1d73))
+* **discovery:** judge hosts by the majority and refresh IP-MIB each sweep ([#4304](https://github.com/MustardSeedNetworks/seed/issues/4304)) ([9e1c067](https://github.com/MustardSeedNetworks/seed/commit/9e1c067dbeb04389ad024fd621150f51e7d5ddf6))
+* **e2e:** give the root-run seed a root-owned HOME in the NIAC E2E harnesses ([#4347](https://github.com/MustardSeedNetworks/seed/issues/4347)) ([6ad4a5b](https://github.com/MustardSeedNetworks/seed/commit/6ad4a5b2a7babfafb8ce643dc89968cb2c2f68db))
+* **ifrate:** rate loopback, virtual and tunnel interfaces without a line rate ([#4308](https://github.com/MustardSeedNetworks/seed/issues/4308)) ([837fcbf](https://github.com/MustardSeedNetworks/seed/commit/837fcbfb5f23b9a16cf0431a381d8afa7d6e8b6d))
+* **license:** keep a service install's license in the service's directory ([#4314](https://github.com/MustardSeedNetworks/seed/issues/4314)) ([8307474](https://github.com/MustardSeedNetworks/seed/commit/830747457beb2b27a0bb142ba125013040fb4a81))
+* **license:** keep root's license in the system config directory, never under the caller's HOME ([#4351](https://github.com/MustardSeedNetworks/seed/issues/4351)) ([de826e3](https://github.com/MustardSeedNetworks/seed/commit/de826e308ca1b7fa348de36af2ebf996b0db24b3)), closes [#4350](https://github.com/MustardSeedNetworks/seed/issues/4350)
+* **listener:** parse syslog headers past the timestamp and retry SNMP by default ([#4303](https://github.com/MustardSeedNetworks/seed/issues/4303)) ([ef38867](https://github.com/MustardSeedNetworks/seed/commit/ef38867478ca267befa8d4f921fe5a5db8d4e3d8))
+* **multicast:** report when a listen has joined its group ([#4353](https://github.com/MustardSeedNetworks/seed/issues/4353)) ([03df2df](https://github.com/MustardSeedNetworks/seed/commit/03df2dff8e6acd69fb98b85ef0352f7a55736c2f))
+* **polling:** record a partial poll as partial and show it as a warning ([#4312](https://github.com/MustardSeedNetworks/seed/issues/4312)) ([e92a501](https://github.com/MustardSeedNetworks/seed/commit/e92a501568dc6b3733dc77fec44e3b938c8250cd))
+* **retention:** keep SNMP observations two days and warn on a low data disk ([#4301](https://github.com/MustardSeedNetworks/seed/issues/4301)) ([c59bce8](https://github.com/MustardSeedNetworks/seed/commit/c59bce89920f5125e77bef18da18e06ae31a456f)), closes [#4300](https://github.com/MustardSeedNetworks/seed/issues/4300)
+* **snmp:** poll with the install's snmp settings and a GETBULK of 10 ([#4309](https://github.com/MustardSeedNetworks/seed/issues/4309)) ([9dca2fd](https://github.com/MustardSeedNetworks/seed/commit/9dca2fdd82e0767c6a4c0d63feb50cf20c5c9216))
+* **snmp:** read ifInErrors and FCS errors in one request, and run the packs on SNMP changes ([#4330](https://github.com/MustardSeedNetworks/seed/issues/4330)) ([81b6ce7](https://github.com/MustardSeedNetworks/seed/commit/81b6ce7ec545f5ae69cf561dbc6ee13e5b9a2fac))
+* **snmp:** treat a falling error or discard counter as a reset, not a wrap ([#4341](https://github.com/MustardSeedNetworks/seed/issues/4341)) ([e1fa97a](https://github.com/MustardSeedNetworks/seed/commit/e1fa97a44569cc51f3df13dc7c834c1c4420e206))
+* **support:** redact the alert webhook address in the support bundle ([#4364](https://github.com/MustardSeedNetworks/seed/issues/4364)) ([09965ef](https://github.com/MustardSeedNetworks/seed/commit/09965ef0bcc3fa0a313f4d369bc7fe19ac4d0f20))
+* **topology:** name more vendors and address a polled node at its target ([#4310](https://github.com/MustardSeedNetworks/seed/issues/4310)) ([76a6896](https://github.com/MustardSeedNetworks/seed/commit/76a68966273f44c30354a8642cdf85652d586b23))
+
+
+### Performance Improvements
+
+* **database:** drop the three metrics indexes no query needs (D-SEED-165) ([#4323](https://github.com/MustardSeedNetworks/seed/issues/4323)) ([06a9226](https://github.com/MustardSeedNetworks/seed/commit/06a922689a640ae4c0e49673b911eb5ea32c183d))
+* **observations:** give every observation list a lower time bound ([#4339](https://github.com/MustardSeedNetworks/seed/issues/4339)) ([5241d07](https://github.com/MustardSeedNetworks/seed/commit/5241d07d41dfb92d279f824ca834b7dfda7538fa)), closes [#4336](https://github.com/MustardSeedNetworks/seed/issues/4336)
+
+
+### Documentation
+
+* name the Windows MSI in the artifact list, the install guide and seed help install ([#4316](https://github.com/MustardSeedNetworks/seed/issues/4316)) ([8d40a4d](https://github.com/MustardSeedNetworks/seed/commit/8d40a4d345a75e6f6f5dcce00e2c0bdd083a6103))
+
+
+### Tests
+
+* **dns:** make the lookup tests hermetic ([#4297](https://github.com/MustardSeedNetworks/seed/issues/4297)) ([e62514c](https://github.com/MustardSeedNetworks/seed/commit/e62514cc370fbe90ac593d9eabe1b3f0eab520fb)), closes [#4296](https://github.com/MustardSeedNetworks/seed/issues/4296)
+* **storybook:** fail a run that stalls after its last story file (D-SEED-156) ([#4331](https://github.com/MustardSeedNetworks/seed/issues/4331)) ([8e07777](https://github.com/MustardSeedNetworks/seed/commit/8e07777d37ab88ba64e58b25bf2fb6edd65ca7f4))
+
+
+### Continuous Integration
+
+* add NIAC Packs Gate, a check that reports on every PR and queue entry ([#4299](https://github.com/MustardSeedNetworks/seed/issues/4299)) ([eef676d](https://github.com/MustardSeedNetworks/seed/commit/eef676d6928b6adc742f0554e3a55eb2204de780))
+* bound and split the Windows Service checks so a hang fails fast and names itself (G-72) ([#4328](https://github.com/MustardSeedNetworks/seed/issues/4328)) ([21d79a9](https://github.com/MustardSeedNetworks/seed/commit/21d79a9a5e61f75dbeda4c02ca6093ec0679ae39))
+* install the pinned clang-format from PyPI for the bridge-format job (G-64) ([#4271](https://github.com/MustardSeedNetworks/seed/issues/4271)) ([fb2adb8](https://github.com/MustardSeedNetworks/seed/commit/fb2adb89f93afc495b439a32e647d4df82a528e2))
+* **niac-packs:** run the packs and the fault scenarios side by side ([#4345](https://github.com/MustardSeedNetworks/seed/issues/4345)) ([f9965c0](https://github.com/MustardSeedNetworks/seed/commit/f9965c069ed6199aeeeab60d8a152853d9359b3c))
+* start E2E and build beside the tests and shard the slow jobs (G-70) ([#4313](https://github.com/MustardSeedNetworks/seed/issues/4313)) ([c2c46c4](https://github.com/MustardSeedNetworks/seed/commit/c2c46c497d6bf097e8e8a4f5fa081122e81b2d4e))
+
 ## [0.303.0](https://github.com/MustardSeedNetworks/seed/compare/v0.302.0...v0.303.0) (2026-12-21)
 
 

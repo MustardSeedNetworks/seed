@@ -67,7 +67,7 @@ func GetChannelGraphData(networks []*ScannedNetwork, connectedBSSID string) *Cha
 
 	for _, network := range networks {
 		// Determine band from frequency
-		band := getBand(network.Frequency)
+		band := BandOf(network.Frequency)
 		if band == "" {
 			continue // Skip networks with unknown band
 		}
@@ -104,9 +104,9 @@ func GetChannelGraphData(networks []*ScannedNetwork, connectedBSSID string) *Cha
 	return data
 }
 
-// getBand determines the frequency band from the frequency in MHz.
+// BandOf names the band of a frequency in MHz.
 // Returns Band24GHz, Band5GHz, Band6GHz, or empty string for unknown.
-func getBand(freq int) string {
+func BandOf(freq int) string {
 	switch {
 	case freq >= 2400 && freq <= 2500:
 		return Band24GHz
@@ -137,7 +137,7 @@ func detectChannelWidth(freq int, htMode string) int {
 	}
 
 	// Fallback: Guess based on frequency band
-	band := getBand(freq)
+	band := BandOf(freq)
 	switch band {
 	case Band24GHz:
 		return ChannelWidth20MHz // 2.4 GHz typically uses 20 MHz (rarely 40 MHz)

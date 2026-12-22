@@ -143,8 +143,9 @@ func InitLogger(cfg *LoggingConfig) error {
 }
 
 // initLogger installs the process logger: the encoder for cfg's output and
-// format, the UI stream tee when broadcaster is set, and the redactor outside
-// both, so neither the sinks nor the stream see a secret.
+// format, the UI stream tee when broadcaster is set, the redactor outside
+// both, so neither the sinks nor the stream see a secret, and the disk-full
+// throttle outside that.
 func initLogger(cfg *LoggingConfig, broadcaster *LogBroadcaster) error {
 	if cfg == nil {
 		cfg = DefaultLoggingConfig()
@@ -186,7 +187,7 @@ func initLogger(cfg *LoggingConfig, broadcaster *LogBroadcaster) error {
 	if broadcaster != nil {
 		handler = NewStreamingHandler(handler, broadcaster)
 	}
-	logger := slog.New(newRedactor().NewHandler(handler))
+	logger := slog.New(newDiskFullThrottle(newRedactor().NewHandler(handler), diskFullWindow))
 	setLogger(logger)
 	slog.SetDefault(logger)
 	return nil

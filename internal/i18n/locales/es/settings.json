@@ -30,6 +30,7 @@
     "port": "Puerto",
     "enabled": "Habilitado",
     "hideHelp": "Ocultar ayuda",
+    "helpFor": "Ayuda: {{label}}",
     "needKey": "Requiere una clave API",
     "readOnly": "Solo lectura: se requiere el rol de operador para cambiar esta configuración.",
     "refresh": "Actualizar",

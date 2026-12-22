@@ -543,19 +543,21 @@ func UseSetupCodes(t *testing.T, s *Server) {
 	s.setupCodes = codes
 }
 
-// BreakSetupCodes gives s a setup-code manager whose directory is gone, so
-// the next code it issues cannot be written.
-func BreakSetupCodes(t *testing.T, s *Server) {
+// BreakSetupCodes gives s a setup-code manager whose directory is a file, so
+// the next code it issues cannot be written, and returns the path to remove.
+func BreakSetupCodes(t *testing.T, s *Server) string {
 	t.Helper()
-	dir := t.TempDir()
-	codes, err := newSetupCodes(dir)
+	dataDir := t.TempDir()
+	codes, err := newSetupCodes(dataDir)
 	if err != nil {
 		t.Fatalf("setup codes: %v", err)
 	}
-	if err = os.RemoveAll(dir); err != nil {
+	dir := SetupCodeDir(dataDir)
+	if err = os.WriteFile(dir, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s.setupCodes = codes
+	return dir
 }
 
 // IssueSetupToken issues s's setup code into a test directory and returns it
@@ -586,6 +588,14 @@ func ApproveInterfacesForTest(t testing.TB, s *Server, names ...string) {
 	}
 }
 
+// initTestKeyring gives cfg the credential keyring startup loads.
+func initTestKeyring(t testing.TB, cfg *config.Config) {
+	t.Helper()
+	if err := cfg.InitCredentialKeyring(t.TempDir()); err != nil {
+		t.Fatalf("InitCredentialKeyring: %v", err)
+	}
+}
+
 // MustNewServer builds a Server from d and fails the test on a construction
 // error; it registers no cleanup, so the caller still owns Close. A test that
 // names no approvals store, data directory or license directory gets an empty
@@ -600,6 +610,11 @@ func MustNewServer(t testing.TB, d Deps) *Server {
 	}
 	if d.LicenseDir == "" {
 		d.LicenseDir = t.TempDir()
+	}
+	if d.Config != nil {
+		if _, err := d.Config.CredentialKeyring(); err != nil {
+			initTestKeyring(t, d.Config)
+		}
 	}
 	s, err := NewServer(d)
 	if err != nil {

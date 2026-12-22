@@ -224,6 +224,7 @@
       "credentialNew": "New SSH login…",
       "credentialsLoadFailed": "Could not load the stored logins: {{reason}}",
       "credentialRequired": "Choose the SSH login the backup signs in with.",
+      "loginNeedsReentry": "Seed can no longer read the password of this login. Choose “New SSH login…” and enter it again.",
       "newLoginHint": "Stored in the credential vault. The password is never shown again.",
       "loginName": "Login name",
       "loginUser": "User",
@@ -790,7 +791,7 @@
   "autotest": {
     "label": "AutoTest",
     "title": "AutoTest",
-    "description": "One wired port check on arrival: link, cable, DHCP, DNS, gateway, VLAN and internet, with one verdict and a fix for each finding.",
+    "description": "One port check on arrival: link, Wi-Fi on a wireless interface, cable, DHCP, DNS, gateway, VLAN and internet, with one verdict and a fix for each finding.",
     "jackLabel": "Jack label",
     "assetTag": "Asset tag",
     "expectedVlan": "Expected VLAN",
@@ -824,6 +825,7 @@
     },
     "stage": {
       "link": "Link",
+      "wifi": "Wi-Fi",
       "cable": "Cable",
       "dhcp": "DHCP",
       "dns": "DNS",
@@ -861,7 +863,14 @@
       "noTargets": "No ping target is enabled",
       "cancelled": "Not run: the run was cancelled",
       "timeout": "The check ran out of time",
-      "error": "The check could not run"
+      "error": "The check could not run",
+      "wired": "Not run: the interface is wired",
+      "notAssociated": "Not joined to any Wi-Fi network",
+      "withheld": "The operating system withheld the network details",
+      "weakSignal": "The signal is weak",
+      "lowSnr": "The signal is too close to the noise floor",
+      "slowerBand": "On 2.4 GHz while 5 or 6 GHz of this network is in reach",
+      "strongerBss": "A stronger access point of this network is in reach"
     },
     "reading": {
       "speed": "Speed",
@@ -880,7 +889,14 @@
       "avgMs": "Average (ms)",
       "nativeVlan": "Native VLAN",
       "voiceVlan": "Voice VLAN",
-      "expectedVlan": "Expected VLAN"
+      "expectedVlan": "Expected VLAN",
+      "ssid": "Network (SSID)",
+      "bssid": "Access point (BSSID)",
+      "signal": "Signal",
+      "snr": "SNR",
+      "band": "Band",
+      "channel": "Channel",
+      "txRate": "Transmit rate"
     },
     "stagesCaption": "Stages",
     "howToFix": "How to fix",

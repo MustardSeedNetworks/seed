@@ -3,16 +3,13 @@ package pipeline
 // listener_rules_loader compiles operator-configured alert_rules rows
 // into the engine.Rule shape the listener pipeline already consumes.
 //
-// Semantics (#1377): when alert_rules has at least one enabled row,
-// the DB ruleset replaces DefaultListenerRules entirely. When the
-// table is empty (or every row is disabled), the pipeline falls back
-// to DefaultListenerRules so a fresh install keeps emitting alerts
-// without any operator action. Mixing the two ("additive merging")
-// was rejected because it makes "why did this fire twice?" harder to
-// answer than "my rules win or yours do". The pinned rules
-// (pinnedListenerRules) are outside that choice and always run: they act
-// on operator configuration held elsewhere, such as the threat indicator
-// list, and an unrelated rule edit must not silence them.
+// Semantics (D-SEED-172): the enabled alert_rules rows are the whole rule
+// set. The built-ins (severe syslog, linkDown and authenticationFailure
+// traps) are rows seeded by migration 00049, so an operator sees, edits and
+// replaces them like any other rule, and adding a rule never switches them
+// off. The pinned rules (pinnedListenerRules) are not rows and always run:
+// they act on operator configuration held elsewhere, such as the threat
+// indicator list, and an unrelated rule edit must not silence them.
 //
 // Group scope (P-D10): a row naming a device group matches only events
 // whose source address is one of the group's members. A group with no
@@ -65,10 +62,8 @@ type ListenerEventContext struct {
 }
 
 // CompileRulesFromDB converts every enabled alert_rules row into a
-// runtime Rule. Disabled rows are dropped. Returns an empty slice
-// when no enabled rows are present so callers can decide to fall
-// back to DefaultListenerRules. groups maps a device group id to its
-// members' addresses; a row whose group is absent matches nothing.
+// runtime Rule. Disabled rows are dropped. groups maps a device group id
+// to its members' addresses; a row whose group is absent matches nothing.
 func CompileRulesFromDB(rows []*alerts.Rule, groups map[string][]string) []Rule {
 	out := make([]Rule, 0, len(rows))
 	for _, row := range rows {

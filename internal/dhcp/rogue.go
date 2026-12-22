@@ -86,7 +86,7 @@ type RogueDetector struct {
 	// default is the expiry window rather than anything shorter.
 	quiet time.Duration
 	// reported holds the rogue servers the listener was last told about, by
-	// IP, as they were then.
+	// IP, as they were then, and those Restore carried over a restart.
 	reported map[string]RogueServer
 }
 
@@ -126,6 +126,19 @@ func (rd *RogueDetector) SetListener(l RogueListener) {
 	rd.mu.Lock()
 	defer rd.mu.Unlock()
 	rd.listener = l
+}
+
+// Restore carries over the rogue servers that were reported before a restart.
+// Each stays reported while it offers, and is reported resolved like any
+// other: after a quiet window counted from now, or at once if it has been
+// authorized or alerting is off. Call it after SetListener.
+func (rd *RogueDetector) Restore(ips []string) {
+	now := time.Now()
+	rd.mu.Lock()
+	for _, ip := range ips {
+		rd.reported[ip] = RogueServer{IP: ip, FirstSeen: now, LastSeen: now}
+	}
+	rd.reconcileLocked(now)()
 }
 
 // Start begins monitoring for DHCP OFFER packets.
@@ -383,12 +396,13 @@ func (rd *RogueDetector) reconcileLocked(now time.Time) func() {
 		}
 	}
 	for ip, last := range rd.reported {
-		server, tracked := rd.detectedServers[ip]
-		if tracked && rd.offeringRogue(server, now) {
-			continue
-		}
-		if tracked {
+		if server, tracked := rd.detectedServers[ip]; tracked {
 			last = *server
+		} else {
+			last.IsAuthorized = rd.knownServerSet[ip]
+		}
+		if rd.offeringRogue(&last, now) {
+			continue
 		}
 		delete(rd.reported, ip)
 		resolved = append(resolved, last)

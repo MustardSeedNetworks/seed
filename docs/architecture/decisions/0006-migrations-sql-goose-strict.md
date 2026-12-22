@@ -17,6 +17,15 @@
 > without the second factor, or opens first-run setup. Starting over is an
 > operator's decision, made with `seed reset-database`, which moves the files
 > aside and deletes none of them.
+>
+> **Amendment (2026-12-22, #4385):** every migration commits in one transaction
+> with its version. The table rebuilds used `NO TRANSACTION` to turn foreign
+> keys off, so they committed before goose recorded them, and a crash in
+> between made every later start fail. The runner now has its own connection
+> with foreign keys off, and no migration manages a transaction or sets a
+> pragma (`TestMigrationsLeaveTheTransactionToGoose`). No `ON DELETE` rule fires
+> in a migration, so one that deletes parent rows deletes their children by
+> name.
 
 ## Context
 

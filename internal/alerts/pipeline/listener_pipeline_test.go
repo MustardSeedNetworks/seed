@@ -135,6 +135,7 @@ func TestScanOnce_SyslogSevereErrorEmitsAlert(t *testing.T) {
 	p, _ := pipeline.NewListenerPipeline(pipeline.ListenerConfig{
 		Events: events, Alerts: alerts, Settings: newFakeSettings(),
 		Logger: silentLogger(), Now: at,
+		AlertRules: seededRules(t),
 	})
 	if err := p.ScanOnce(context.Background()); err != nil {
 		t.Fatalf("ScanOnce: %v", err)
@@ -156,6 +157,7 @@ func TestScanOnce_SyslogInfoDoesNotAlert(t *testing.T) {
 	p, _ := pipeline.NewListenerPipeline(pipeline.ListenerConfig{
 		Events: events, Alerts: alerts, Settings: newFakeSettings(),
 		Logger: silentLogger(), Now: at,
+		AlertRules: seededRules(t),
 	})
 	_ = p.ScanOnce(context.Background())
 	if len(alerts.created) != 0 {
@@ -172,6 +174,7 @@ func TestScanOnce_TrapLinkDownEmitsConnectivityAlert(t *testing.T) {
 	p, _ := pipeline.NewListenerPipeline(pipeline.ListenerConfig{
 		Events: events, Alerts: alerts, Settings: newFakeSettings(),
 		Logger: silentLogger(), Now: at,
+		AlertRules: seededRules(t),
 	})
 	_ = p.ScanOnce(context.Background())
 	if len(alerts.created) != 1 {
@@ -192,6 +195,7 @@ func TestScanOnce_TrapAuthFailureEmitsSecurityAlert(t *testing.T) {
 	p, _ := pipeline.NewListenerPipeline(pipeline.ListenerConfig{
 		Events: events, Alerts: alerts, Settings: newFakeSettings(),
 		Logger: silentLogger(), Now: at,
+		AlertRules: seededRules(t),
 	})
 	_ = p.ScanOnce(context.Background())
 	if len(alerts.created) != 1 {
@@ -214,6 +218,7 @@ func TestScanOnce_SuppressionBlocksRepeats(t *testing.T) {
 	p, _ := pipeline.NewListenerPipeline(pipeline.ListenerConfig{
 		Events: events, Alerts: alerts, Settings: newFakeSettings(),
 		Logger: silentLogger(), Now: at, Suppression: time.Minute,
+		AlertRules: seededRules(t),
 	})
 	_ = p.ScanOnce(context.Background())
 	if len(alerts.created) != 1 {
@@ -231,6 +236,7 @@ func TestScanOnce_DifferentSourcesNotSuppressed(t *testing.T) {
 	p, _ := pipeline.NewListenerPipeline(pipeline.ListenerConfig{
 		Events: events, Alerts: alerts, Settings: newFakeSettings(),
 		Logger: silentLogger(), Now: at, Suppression: time.Minute,
+		AlertRules: seededRules(t),
 	})
 	_ = p.ScanOnce(context.Background())
 	if len(alerts.created) != 2 {
@@ -292,7 +298,7 @@ func TestScanOnce_CreateErrorContinuesBatch(t *testing.T) {
 	}
 }
 
-func TestScanOnce_CustomRulesOverrideDefaults(t *testing.T) {
+func TestScanOnce_StaticRulesRunAsGiven(t *testing.T) {
 	t.Parallel()
 	hits := 0
 	custom := []pipeline.Rule{
@@ -309,8 +315,8 @@ func TestScanOnce_CustomRulesOverrideDefaults(t *testing.T) {
 		},
 	}
 	events := &fakeEvents{rows: []*listener.EventRecord{
-		// An informational syslog would NOT trip the defaults but
-		// will trip our match-all custom rule.
+		// No seeded row matches an informational syslog; the
+		// match-all custom rule does.
 		syslogEvent("informational", "10.0.0.1:514", at(), "noise"),
 	}}
 	p, _ := pipeline.NewListenerPipeline(pipeline.ListenerConfig{

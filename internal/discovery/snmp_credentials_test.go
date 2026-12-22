@@ -144,6 +144,35 @@ func TestVaultSNMPCredentialsEmptyVaultYieldsNoCredential(t *testing.T) {
 	require.Empty(t, got.V3Credentials)
 }
 
+// onlyDecrypts opens one ciphertext, as after a key was lost and one
+// credential entered again.
+type onlyDecrypts string
+
+func (o onlyDecrypts) DecryptValue(encrypted string) (string, error) {
+	if encrypted != string(o) {
+		return "", errors.New("sealed with another key")
+	}
+	return "readable", nil
+}
+
+func TestVaultSNMPCredentialsUsesTheReadableOnes(t *testing.T) {
+	p, err := discovery.NewVaultSNMPCredentials(
+		fakeClients{ids: []string{"acme"}},
+		fakeVault{byClient: map[string][]*polling.Credentials{"acme": {
+			{ID: "c1", Kind: polling.CredentialKindV2c, SNMPCommunityCT: "lost"},
+			{ID: "c2", Kind: polling.CredentialKindV2c, SNMPCommunityCT: "entered again"},
+		}}},
+		onlyDecrypts("entered again"),
+		&config.SNMPConfig{},
+	)
+	require.NoError(t, err)
+
+	session, err := p.SNMPSession(context.Background())
+	require.NoError(t, err)
+	require.Len(t, session.Communities, 1)
+	require.Equal(t, "c2", session.Communities[0].ID)
+}
+
 func TestVaultSNMPCredentialsPropagatesDecryptFailure(t *testing.T) {
 	p, err := discovery.NewVaultSNMPCredentials(
 		fakeClients{ids: []string{"acme"}},

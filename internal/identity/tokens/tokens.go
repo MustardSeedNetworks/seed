@@ -89,6 +89,10 @@ func NewService(store Store, gate LicenseGate) *Service {
 	return &Service{store: store, gate: gate}
 }
 
+// MintingAllowed reports whether the active license permits minting, so a
+// caller can refuse before spending anything on a mint that would fail.
+func (s *Service) MintingAllowed() bool { return s.gate.AllowsMinting() }
+
 // Mint persists a pre-built token record. The handler is responsible for
 // token-material generation (id/secret/hash/prefix) and scope/authorization
 // checks before calling Mint. Mint enforces the license gate and the store

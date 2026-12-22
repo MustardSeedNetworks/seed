@@ -257,7 +257,7 @@ function getCsrfToken(): Promise<string | null> {
   return fetchCsrfToken();
 }
 
-/** The header a host action carries its password step-up token in. */
+/** The header a guarded action carries its password step-up token in. */
 export const STEP_UP_HEADER = 'X-Seed-Step-Up';
 
 /**
@@ -463,7 +463,7 @@ async function mutate<T>(
       issuedGeneration,
     );
   } catch (err) {
-    // A host action wants the password re-entered: ask once, then send the
+    // A guarded action wants the password re-entered: ask once, then send the
     // same request with the token. A cancelled prompt surfaces the refusal.
     if (!(err instanceof ApiError) || !isStepUpRequired(err, STEP_UP_HEADER) || !stepUpPrompt) {
       throw err;

@@ -99,7 +99,9 @@ export function SshLoginFields({
         label={t('deviceConfigs.form.credential')}
         {...(login.error
           ? { error: t('deviceConfigs.form.credentialsLoadFailed', { reason: login.error }) }
-          : {})}
+          : login.stored.find((c) => c.id === login.credential)?.needsReentry
+            ? { error: t('deviceConfigs.form.loginNeedsReentry') }
+            : {})}
       >
         {(control) => (
           <Select
