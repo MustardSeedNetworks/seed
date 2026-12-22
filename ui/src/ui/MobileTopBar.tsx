@@ -22,7 +22,7 @@ export function MobileTopBar({ mobileOpen, toggleMobile, deviceName }: MobileTop
   return (
     <header className="lg:hidden fixed top-0 left-0 right-0 z-50 flex-between px-4 py-row-lg bg-surface-raised/95 backdrop-blur-xl border-b border-surface-border">
       <div className="flex min-w-0 items-center gap-compact">
-        <SeedLogo badge badgeClassName="h-8 w-8" glyphClassName="h-6 w-6" />
+        <SeedLogo className="h-8 w-8" />
         <ProductTitle
           bar="topbar"
           deviceName={deviceName}
