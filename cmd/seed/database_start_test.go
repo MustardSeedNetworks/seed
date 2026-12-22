@@ -86,15 +86,7 @@ func requireRefusedStart(t *testing.T, bin, runDir string, wants ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "serve", "--config", filepath.Join(runDir, "seed.json"),
-		"--cert-dir", filepath.Join(runDir, "certs"), "--data-dir", filepath.Join(runDir, "state"))
-	cmd.Dir = runDir
-	cmd.Env = append(os.Environ(), "HOME="+runDir,
-		"XDG_CONFIG_HOME="+filepath.Join(runDir, "config"),
-		"XDG_DATA_HOME="+filepath.Join(runDir, "data"),
-		"XDG_STATE_HOME="+filepath.Join(runDir, "state"),
-		"XDG_CACHE_HOME="+filepath.Join(runDir, "cache"),
-	)
+	cmd := daemonCommand(ctx, bin, runDir)
 	out, err := cmd.CombinedOutput()
 
 	exit, ok := errors.AsType[*exec.ExitError](err)
@@ -106,6 +98,21 @@ func requireRefusedStart(t *testing.T, bin, runDir string, wants ...string) {
 			t.Errorf("output does not contain %q:\n%s", want, out)
 		}
 	}
+}
+
+// daemonCommand is seed serve on the config in runDir, with everything it
+// writes kept inside runDir.
+func daemonCommand(ctx context.Context, bin, runDir string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, bin, "serve", "--config", filepath.Join(runDir, "seed.json"),
+		"--cert-dir", filepath.Join(runDir, "certs"), "--data-dir", filepath.Join(runDir, "state"))
+	cmd.Dir = runDir
+	cmd.Env = append(os.Environ(), "HOME="+runDir,
+		"XDG_CONFIG_HOME="+filepath.Join(runDir, "config"),
+		"XDG_DATA_HOME="+filepath.Join(runDir, "data"),
+		"XDG_STATE_HOME="+filepath.Join(runDir, "state"),
+		"XDG_CACHE_HOME="+filepath.Join(runDir, "cache"),
+	)
+	return cmd
 }
 
 // The status in the units and the one the daemon exits with are one contract
