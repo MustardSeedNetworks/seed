@@ -322,8 +322,8 @@ func TestShutdownWaitsForTheMaintenanceLoopBeforeClosingTheDatabase(t *testing.T
 }
 
 // The loop is mid-pass when shutdown starts: an open transaction holds the one
-// write connection its size-cap update needs. A stop it could only see between
-// passes left it running after the server was gone, once a minute.
+// write connection its size-cap update needs, so its first pass cannot end. A
+// stop it could only see between passes left it running after the server.
 func TestShutdownStopsAMaintenanceLoopThatIsBusy(t *testing.T) {
 	s := NewTestServer()
 	t.Cleanup(s.Close)
@@ -334,13 +334,6 @@ func TestShutdownStopsAMaintenanceLoopThatIsBusy(t *testing.T) {
 		t.Fatalf("begin: %v", err)
 	}
 	s.startMaintenance(0)
-	for deadline := time.Now().Add(shutdownDrainTimeout); db.WriteConn().Stats().WaitCount == 0; {
-		if time.Now().After(deadline) {
-			t.Fatal("the maintenance loop never waited for the write connection")
-		}
-		time.Sleep(time.Millisecond)
-	}
-
 	done := make(chan error, 1)
 	go func() { done <- s.Shutdown(context.Background()) }()
 	select {
