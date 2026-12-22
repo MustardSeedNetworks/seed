@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
@@ -93,16 +94,6 @@ func (s *Server) initDatabaseServices(cfg *config.Config) {
 	userStore := app.NewAuthUserStore(s.persist)
 	s.authManager().SetUserStore(userStore)
 	s.persist.OnSessionsEnded(s.sessions.RevokeAccount)
-
-	// No user may keep the old default password as a live credential. One
-	// Argon2 per user, once, here; never on a request path.
-	if retired, err := app.RetireLegacyDefaultPasswords(context.Background(), s.persist); err != nil {
-		logging.GetLogger().Error("Failed to check stored passwords for the old default", "error", err)
-	} else if len(retired) > 0 {
-		logging.GetLogger().Warn("Users still had the old default password; it no longer works. "+
-			"Reset them through setup or password recovery",
-			"users", retired, "event", "auth.password.legacy_default_retired")
-	}
 
 	s.restoreBootstrapAdmin(context.Background(), cfg, userStore)
 
@@ -312,6 +303,7 @@ func (s *Server) initWiredAnomalies() {
 		s.problemDet.AddListener(wired)
 		s.wiredProducer = wired
 	}
+	s.initDeviceAuthorizations(logger)
 	if s.rogueDet == nil {
 		return
 	}
@@ -321,7 +313,22 @@ func (s *Server) initWiredAnomalies() {
 		return
 	}
 	s.rogueDet.SetListener(rogues)
-	s.rogueDet.Restore(rogues.Restore())
+	s.rogueDet.Restore(rogues.Restore(s.config.DHCP.RogueDetection.Enabled))
+}
+
+// initDeviceAuthorizations builds the service that keeps the class operators
+// give discovered devices and raises the unauthorized and flagged ones.
+func (s *Server) initDeviceAuthorizations(logger *slog.Logger) {
+	if s.persist == nil || s.deviceDisc == nil {
+		return
+	}
+	auths, err := discoveryanomaly.NewAuthorizations(
+		s.anomalyCoord, app.NewAuthorizationStore(s.persist), s.deviceDisc.GetDevice, logger)
+	if err != nil {
+		logger.Warn("device authorization init failed", "error", err)
+		return
+	}
+	s.deviceAuth = auths
 }
 
 // initVulnerabilityScanner initializes the vulnerability scanner if enabled.

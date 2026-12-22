@@ -44,7 +44,8 @@ type UserStore interface {
 	GetClientID(ctx context.Context, username string) (string, error)
 	// RecordLoginSuccess records a successful login.
 	RecordLoginSuccess(ctx context.Context, username string) error
-	// RecordLoginFailure records a failed login attempt.
+	// RecordLoginFailure records a failed login attempt. An error means the
+	// attempt was not saved; it still counts toward the lock IsLocked reports.
 	RecordLoginFailure(ctx context.Context, username string) error
 	// IsLocked checks if a user account is locked.
 	IsLocked(ctx context.Context, username string) (bool, error)
@@ -160,12 +161,12 @@ func (m *Manager) verifyPasswordWithStore(
 		return fmt.Errorf("%w: %w", ErrStoreUnreadable, err)
 	}
 	if err != nil {
-		_ = userStore.RecordLoginFailure(ctx, username)
+		recordFailure(ctx, userStore, username, false)
 		return ErrInvalidCredentials
 	}
 	matched, verifyErr := fndpw.Verify(dbHash, password)
 	if verifyErr != nil || !matched {
-		_ = userStore.RecordLoginFailure(ctx, username)
+		recordFailure(ctx, userStore, username, true)
 		return ErrInvalidCredentials
 	}
 	if !recordSuccess {
@@ -176,6 +177,26 @@ func (m *Manager) verifyPasswordWithStore(
 			"Failed to record login success", "username", username, "error", successErr)
 	}
 	return nil
+}
+
+// recordFailure counts a wrong password toward the account's lock. The caller
+// hanging up must not stop that, so the write outlives the request. When it
+// fails the store counts the attempt in memory instead (see
+// UserStore.RecordLoginFailure); the refusal stays the ordinary one, because
+// only a real account has a write that can fail and a different answer would
+// say which names exist. known allows the name in the log.
+func recordFailure(ctx context.Context, userStore UserStore, username string, known bool) {
+	ctx = context.WithoutCancel(ctx)
+	err := userStore.RecordLoginFailure(ctx, username)
+	if err == nil {
+		return
+	}
+	logger := logging.GetLogger()
+	if known {
+		logger = logger.With("username", username)
+	}
+	logger.ErrorContext(ctx, "A failed sign-in could not be saved; it counts toward the lock until Seed restarts",
+		"event", "auth.failure_not_saved", "error", err)
 }
 
 // SetPasswordHash replaces the in-memory hash, the credential when no user

@@ -91,18 +91,6 @@ type setupCredentials struct {
 	Config   string `json:"config_path"`
 }
 
-// ensureConfigDir creates the config directory if needed.
-func ensureConfigDir(configPath string) error {
-	dir := filepath.Dir(configPath)
-	if dir == "" || dir == "." {
-		return nil
-	}
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return fmt.Errorf("creating config directory: %w", err)
-	}
-	return nil
-}
-
 // outputCredentials writes the result to stdout in the requested format.
 func outputCredentials(creds setupCredentials, asJSON bool) error {
 	if asJSON {
@@ -181,6 +169,9 @@ func setupHeadless(
 	if err := updates.Validate(); err != nil {
 		return setupCredentials{}, fmt.Errorf("--updates: %w", err)
 	}
+	if err := ensureOwnedDir(lockDir(configPath)); err != nil {
+		return setupCredentials{}, fmt.Errorf("creating the config directory: %w", err)
+	}
 	lock, err := instance.Acquire(lockDir(configPath))
 	if err != nil {
 		if held, ok := errors.AsType[*instance.HeldError](err); ok {
@@ -189,12 +180,16 @@ func setupHeadless(
 		return setupCredentials{}, fmt.Errorf("take the single-instance lock: %w", err)
 	}
 	defer func() { _ = lock.Release() }()
+	if err = giveDirOwner(filepath.Join(lockDir(configPath), instance.LockFileName)); err != nil {
+		return setupCredentials{}, err
+	}
 
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		return setupCredentials{}, fmt.Errorf("loading config: %w", err)
 	}
-	if _, err = retireLegacyDefault(cfg, func() error { return cfg.Save(configPath) }); err != nil {
+	saveConfig := func() error { return saveOwnedConfig(cfg, configPath) }
+	if _, err = retireLegacyDefault(cfg, saveConfig); err != nil {
 		return setupCredentials{}, err
 	}
 	if !auth.IsDefaultPasswordHash(cfg.Auth.DefaultPasswordHash) {
@@ -215,6 +210,9 @@ func setupHeadless(
 	if err != nil {
 		return setupCredentials{}, fmt.Errorf("hashing password: %w", err)
 	}
+	if err = ensureOwnedDir(filepath.Dir(dbPath)); err != nil {
+		return setupCredentials{}, fmt.Errorf("creating the data directory: %w", err)
+	}
 	if err = storeSetupAdmin(ctx, dbPath, creds.Username, hash); err != nil {
 		return setupCredentials{}, err
 	}
@@ -223,10 +221,7 @@ func setupHeadless(
 	}
 
 	cfg.Auth.DefaultUsername, cfg.Auth.DefaultPasswordHash = username, hash
-	if err = ensureConfigDir(configPath); err != nil {
-		return setupCredentials{}, err
-	}
-	if err = cfg.Save(configPath); err != nil {
+	if err = saveConfig(); err != nil {
 		return setupCredentials{}, fmt.Errorf("saving config: %w", err)
 	}
 	if generate {

@@ -249,6 +249,7 @@ for setting in 'draft: true' 'use_existing_draft: true'; do
     exit 1
   fi
 done
+require "uses: MustardSeedNetworks/.github/.github/actions/release-page@"
 require "run: gh release edit \"\$TARGET_TAG\" --draft=false"
 
 # The MSI installs Seed on Windows; the zip carries no installer script.

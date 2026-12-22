@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -97,6 +96,9 @@ func createConfigBackup(configPath string) {
 	const maxBackups = 10
 	backupMgr := config.NewBackupManager(configPath, "", maxBackups)
 	backupInfo, backupErr := backupMgr.CreateBackup()
+	if backupErr == nil {
+		backupErr = giveDirOwner(backupInfo.Path)
+	}
 	if backupErr != nil {
 		fmt.Fprintf(os.Stderr, "Warning: Failed to create backup: %v\n", backupErr)
 	} else {
@@ -145,16 +147,7 @@ func runReset(cmd *cobra.Command, _ []string, state *cliState) {
 	newCfg := config.DefaultConfig()
 	preserveExistingCredentials(newCfg, existingCfg, flags)
 
-	// Ensure config directory exists
-	if dir := filepath.Dir(configPath); dir != "" && dir != "." {
-		if mkdirErr := os.MkdirAll(dir, 0o750); mkdirErr != nil {
-			fmt.Fprintf(os.Stderr, "Error creating config directory: %v\n", mkdirErr)
-			os.Exit(1)
-		}
-	}
-
-	// Save new config
-	if saveErr := newCfg.Save(configPath); saveErr != nil {
+	if saveErr := saveOwnedConfig(newCfg, configPath); saveErr != nil {
 		fmt.Fprintf(os.Stderr, "Error saving config: %v\n", saveErr)
 		os.Exit(1)
 	}

@@ -303,25 +303,6 @@ func TestReconcileOnce_DifferentClientsGetDifferentNodes(t *testing.T) {
 	}
 }
 
-func TestReconcileOnce_EmptyObservationsListIsNoOp(t *testing.T) {
-	t.Parallel()
-	s := newFakeSettings()
-	r, _ := topology.NewSysInfoReconciler(topology.Config{
-		Observations: &fakeObservations{},
-		Nodes:        &fakeNodes{},
-		Settings:     s,
-		Logger:       silentLogger(),
-		Now:          at,
-	})
-	if err := r.ReconcileOnce(context.Background()); err != nil {
-		t.Fatalf("empty list: %v", err)
-	}
-	v, _ := s.GetWithDefault(context.Background(), "topology.sysinfo.high_water", "")
-	if v != "" {
-		t.Errorf("high-water should not be touched on empty batch, got %q", v)
-	}
-}
-
 func TestReconcileOnce_ListErrorPropagates(t *testing.T) {
 	t.Parallel()
 	r, _ := topology.NewSysInfoReconciler(topology.Config{

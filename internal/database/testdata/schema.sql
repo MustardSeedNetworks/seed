@@ -593,6 +593,14 @@ CREATE TABLE clients (
 				updated_at TEXT NOT NULL
 			) STRICT;
 
+-- table: device_authorizations
+CREATE TABLE device_authorizations (
+    mac    TEXT NOT NULL PRIMARY KEY,
+    class  TEXT NOT NULL CHECK (class IN ('authorized','neighbor','flagged','unauthorized')),
+    set_by TEXT NOT NULL,
+    set_at TEXT NOT NULL
+) STRICT;
+
 -- table: device_config_backups
 CREATE TABLE device_config_backups (
 				id         TEXT NOT NULL PRIMARY KEY,

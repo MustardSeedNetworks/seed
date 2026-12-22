@@ -29,6 +29,9 @@
 //   - Cache: /var/cache/seed/
 //   - Binary: /usr/local/bin/
 //
+// macOS system mode differs in three: the launchd daemon works in
+// /usr/local/seed, so data, logs (logs/) and the binary are there.
+//
 // Windows system mode (a service started by the Service Control Manager, or
 // ModeSystem) keeps everything under %ProgramData%\Seed (config, data, logs,
 // certs, cache) and the binary under %ProgramFiles%\Seed. The folders come

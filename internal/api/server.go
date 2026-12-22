@@ -222,6 +222,8 @@ type Server struct {
 	// licenseDir is Deps.LicenseDir: empty means the real user config
 	// directory, which production wants and a test must never get.
 	licenseDir string
+	// licenseStart is what this start found wrong with the license.
+	licenseStart licenseStart
 
 	// --- Rate limiting ---
 	loginLimiter    *ratelimit.Limiter
@@ -244,7 +246,8 @@ type Server struct {
 	discoverySvc  *enumerate.Service
 	vulnScan      *vuln.VulnerabilityScanner
 	problemDet    *discovery.ProblemDetector
-	wiredProducer *discoveryanomaly.Producer // nil without the anomaly platform
+	deviceAuth    *discoveryanomaly.Authorizations // operator classes of discovered devices (S6-3d)
+	wiredProducer *discoveryanomaly.Producer       // nil without the anomaly platform
 	bluetoothScan *enumerate.BluetoothScanner
 	wifiBridgeSvc *enumerate.WiFiBridge
 	profiler      *discovery.DeviceProfiler        // shared profiler for SNMP/ports/fingerprinting

@@ -1,12 +1,12 @@
 /**
  * Sparkline Component Stories
  *
- * Showcases the Sparkline, SparklineWithLabel, and HealthScoreBadge components
- * for displaying health check trends and scores.
+ * Showcases the Sparkline and SparklineWithLabel components for displaying
+ * health check trends.
  */
 
 import type { Meta, StoryObj } from '@storybook/react';
-import { HealthScoreBadge, Sparkline, SparklineWithLabel } from './Sparkline';
+import { Sparkline, SparklineWithLabel } from './Sparkline';
 
 // Generate sample data with variations
 const generateAvailabilityData = (count: number, baseValue: number = 99): number[] =>
@@ -177,39 +177,6 @@ export const WithLabelLatency: StoryObj<typeof SparklineWithLabel> = {
   ),
 };
 
-// HealthScoreBadge Stories
-export const BadgeHealthy: StoryObj<typeof HealthScoreBadge> = {
-  render: () => <HealthScoreBadge score={92} size="md" />,
-};
-
-export const BadgeDegraded: StoryObj<typeof HealthScoreBadge> = {
-  render: () => <HealthScoreBadge score={65} size="md" />,
-};
-
-export const BadgeCritical: StoryObj<typeof HealthScoreBadge> = {
-  render: () => <HealthScoreBadge score={35} size="md" />,
-};
-
-export const BadgeSizes: StoryObj<typeof HealthScoreBadge> = {
-  render: () => (
-    <div className="flex items-center gap-4">
-      <HealthScoreBadge score={92} size="sm" />
-      <HealthScoreBadge score={92} size="md" />
-      <HealthScoreBadge score={92} size="lg" />
-    </div>
-  ),
-};
-
-export const BadgeValueOnly: StoryObj<typeof HealthScoreBadge> = {
-  render: () => (
-    <div className="flex items-center gap-4">
-      <HealthScoreBadge score={92} size="md" showValue={true} />
-      <HealthScoreBadge score={65} size="md" showValue={true} />
-      <HealthScoreBadge score={35} size="md" showValue={true} />
-    </div>
-  ),
-};
-
 // Combined example showing all components together
 export const CombinedExample: StoryObj<typeof Sparkline> = {
   render: () => (
@@ -221,7 +188,6 @@ export const CombinedExample: StoryObj<typeof Sparkline> = {
         <div className="flex items-center justify-between p-3 bg-bg-secondary rounded-md">
           <div className="flex items-center gap-3">
             <span className="text-text-primary font-medium">API Gateway</span>
-            <HealthScoreBadge score={94} size="sm" />
           </div>
           <div className="flex items-center gap-4">
             <SparklineWithLabel
@@ -246,7 +212,6 @@ export const CombinedExample: StoryObj<typeof Sparkline> = {
         <div className="flex items-center justify-between p-3 bg-bg-secondary rounded-md">
           <div className="flex items-center gap-3">
             <span className="text-text-primary font-medium">Database</span>
-            <HealthScoreBadge score={72} size="sm" />
           </div>
           <div className="flex items-center gap-4">
             <SparklineWithLabel
@@ -271,7 +236,6 @@ export const CombinedExample: StoryObj<typeof Sparkline> = {
         <div className="flex items-center justify-between p-3 bg-bg-secondary rounded-md">
           <div className="flex items-center gap-3">
             <span className="text-text-primary font-medium">CDN</span>
-            <HealthScoreBadge score={45} size="sm" />
           </div>
           <div className="flex items-center gap-4">
             <SparklineWithLabel

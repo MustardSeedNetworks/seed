@@ -27,6 +27,9 @@ export interface Cards {
   cable?: CableCard;
   speedtest?: SpeedtestCard;
   iperf?: IperfCard;
+  publicIp?: PublicIPCard;
+  healthChecks?: HealthChecksCard;
+  devices?: DevicesCard;
 }
 export interface LinkCard {
   linkUp: boolean;
@@ -124,4 +127,39 @@ export interface IperfCard {
   server: string;
   port: number;
   timestamp: string;
+}
+export interface PublicIPCard {
+  ipv4?: string;
+  ipv6?: string;
+  isp?: string;
+  asn?: string;
+  lastChecked: string;
+  error?: string;
+}
+export interface HealthChecksCard {
+  checks: HealthCheckRecord[];
+}
+export interface HealthCheckRecord {
+  name: string;
+  kind: string;
+  result?: HealthCheckResult;
+}
+export interface HealthCheckResult {
+  timestamp: string;
+  success: boolean;
+  latency: number;
+  error?: string;
+}
+export interface DevicesCard {
+  devices: DeviceRecord[];
+}
+export interface DeviceRecord {
+  ip: string;
+  ipv6Addresses: string[];
+  mac: string;
+  name?: string;
+  vendor?: string;
+  os?: string;
+  discoveryMethod: string[];
+  lastSeen: string;
 }

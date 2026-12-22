@@ -156,8 +156,9 @@ the menu entry.
    or from an elevated prompt, prints it again for a fresh code.
 2. Otherwise open `https://<device-ip>:8443` (accept the self-signed cert)
    and, on the seed host, copy the setup code:
-   `sudo cat /var/lib/seed/setup/setup-code` for the system service (the
-   wizard shows the exact path). Only someone who can read that file can
+   `sudo cat /var/lib/seed/setup/setup-code` for the Linux service,
+   `sudo cat /usr/local/seed/setup/setup-code` on macOS (the wizard shows the
+   exact path). Only someone who can read that file can
    finish setup. A code expires after 15 minutes (the wizard shows when);
    reloading the wizard writes a new one.
 3. Walk the first-run setup wizard: paste the code, choose the admin
@@ -279,7 +280,11 @@ seed version --json             # build metadata, same keys as /__version
 `backup` and `restore` refuse while the daemon is running (exit 2): a database
 copied under a writing daemon is not a valid backup. A backup holds the
 install's secrets, so it is created readable by you alone and should be kept
-that way. The license activation is device-bound and is not part of it.
+that way. The license activation is device-bound and is not part of it. On
+Windows the TLS certificate and key are not part of it either, because only the
+service's SYSTEM account can read the key: a rebuilt host makes a new pair, so its
+certificate fingerprint changes. Keep your own copy of a certificate you
+supplied.
 
 #### When the database will not open
 

@@ -138,9 +138,23 @@ built by the release pipeline.
 ## 4. Licensing at install time
 
 Nothing to do. An unlicensed install runs as Free, and a key is applied
-afterwards through the UI or `seed license`. Validation is local, so a Seed
+afterwards with `seed license`, then a restart. Validation is local, so a Seed
 that never reaches the internet works exactly like one that does — see
 [EDITIONS.md §3](EDITIONS.md#3-validation-is-local).
+
+A service install keeps its license in the service's config directory
+(`/etc/seed` on Linux). Releases before 0.304.0 kept it under the service
+account's home. Seed does not take the old file over by itself: it runs as Free
+and names the file and the command in its log, in a banner on every page and in
+**Settings → Account → License**. On Linux:
+
+```bash
+sudo -u seed seed license move
+sudo systemctl restart seed
+```
+
+A start on a lower edition than the last run is reported in the same places and
+in the audit log.
 
 ## 5. Updating
 
@@ -173,8 +187,6 @@ sudo seed update                                          # install the newest r
 An `update.json` from before update modes cannot be read; Seed refuses to use
 it and says how to replace it: run `sudo seed update --mode check` (add
 `--source <dir or URL>` if this install updates from a mirror).
-
-On macOS, add `--workdir /usr/local/seed` (#4175).
 
 The installer asks once whether to install updates automatically, defaulting
 to no (Check stays the mode):

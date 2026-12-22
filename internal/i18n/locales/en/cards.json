@@ -55,6 +55,23 @@
     "ula": "ULA"
   },
   "discovery": {
+    "authorization": {
+      "label": "Authorization",
+      "class": {
+        "unknown": "Unknown",
+        "authorized": "Authorized",
+        "neighbor": "Neighbor",
+        "flagged": "Flagged",
+        "unauthorized": "Unauthorized"
+      },
+      "meaning": {
+        "unknown": "Nobody has classed this device. It raises nothing.",
+        "authorized": "This device belongs here. It raises nothing.",
+        "neighbor": "This device belongs to an adjacent network you know about. It raises nothing.",
+        "flagged": "Seed reports this device as a warning while it is on the network.",
+        "unauthorized": "This device must not be here. Seed reports it as an error while it is on the network."
+      }
+    },
     "title": "Network Discovery",
     "scanning": "Scanning...",
     "devices": "devices",
@@ -380,6 +397,7 @@
     },
     "expired": "EXPIRED",
     "unknown": "Unknown",
+    "certWithheld": "Certificate not checked: Free covers 2 HTTPS endpoints, Starter 5 and Pro all of them.",
     "certExpiry1Day": "1 day",
     "certExpiryDays": "{{days}} days",
     "certExpiryMonths": "{{months}}mo",

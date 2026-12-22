@@ -110,6 +110,8 @@
         "deviceInventory": "Device inventory"
       }
     },
+    "dnsServerLimit": "This install's license tests {{limit}} added DNS servers at most, and {{enabled}} are listed.",
+    "dnsServerLimitHint": "Remove servers until {{limit}} remain. Starter tests 5 and Pro any number: start a 14-day Pro trial with `seed license trial`, or activate a key with `seed license activate -k <KEY>`.",
     "featureNotLicensed": "The `{{feature}}` feature is not included in this install's {{tier}} licence."
   },
   "validation": {
@@ -310,6 +312,15 @@
     "limitedGeneric": "This works here, but not completely. Some fields may be empty or approximate.",
     "capabilityUnsupported": "This operating system does not support that feature.",
     "capabilityUnsupportedHint": "Run `seed platform` to see what this host supports, and run Seed on an operating system that provides this feature."
+  },
+  "deviceAuthorization": {
+    "storeUnavailable": "Device authorization is unavailable: the database is not open",
+    "readFailed": "Failed to read the device classes",
+    "writeFailed": "Failed to save the device class",
+    "invalidClass": "Class must be one of authorized, neighbor, flagged, unauthorized or unknown",
+    "invalidClassHint": "Send one of `authorized`, `neighbor`, `flagged` or `unauthorized`, or `unknown` to remove the class.",
+    "invalidMac": "That is not a MAC address.",
+    "invalidMacHint": "Use the 48-bit hardware address the device list shows, such as 00:1B:21:AA:BB:01."
   },
   "vulnerability": {
     "invalidApiKey": "Invalid API key",

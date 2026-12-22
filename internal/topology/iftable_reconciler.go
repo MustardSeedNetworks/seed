@@ -177,7 +177,7 @@ func (r *IfTableReconciler) reconcileOnceInner(ctx context.Context) error {
 		return fmt.Errorf("list if_table observations: %w", err)
 	}
 	if len(observations) == 0 {
-		return nil
+		return r.saveHighWater(ctx, observation.AfterEmptyScan(since, r.now()))
 	}
 
 	var maxObservedAt time.Time
@@ -202,12 +202,7 @@ func (r *IfTableReconciler) reconcileOnceInner(ctx context.Context) error {
 	r.logger.DebugContext(ctx, "iftable reconcile pass",
 		"batch", len(observations), "rows", rowsUpserted, "max_observed_at", maxObservedAt)
 
-	if !maxObservedAt.IsZero() {
-		if saveErr := r.saveHighWater(ctx, maxObservedAt); saveErr != nil {
-			return fmt.Errorf("save high-water: %w", saveErr)
-		}
-	}
-	return nil
+	return r.saveHighWater(ctx, maxObservedAt)
 }
 
 // ifTablePayload mirrors the iftable.Observation JSON shape.
@@ -309,5 +304,8 @@ func (r *IfTableReconciler) loadHighWater(ctx context.Context) (time.Time, error
 }
 
 func (r *IfTableReconciler) saveHighWater(ctx context.Context, t time.Time) error {
-	return r.settings.Set(ctx, ifTableHighWaterKey, t.UTC().Format(time.RFC3339Nano))
+	if err := r.settings.Set(ctx, ifTableHighWaterKey, t.UTC().Format(time.RFC3339Nano)); err != nil {
+		return fmt.Errorf("save high-water: %w", err)
+	}
+	return nil
 }
