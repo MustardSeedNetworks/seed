@@ -14,6 +14,7 @@
  * the product because one optional secret is unavailable.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type React from 'react';
@@ -21,7 +22,6 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { LogComponents, logger } from '../../lib/logger';
-import { button, cn } from '../../styles/theme';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 
 interface SetupSnmpStepProps {
@@ -93,25 +93,19 @@ export function SetupSnmpStep({ onDone }: SetupSnmpStepProps): React.JSX.Element
       />
 
       <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
+        <Button
+          variant="primary"
           data-testid="setup-snmp-save"
           disabled={isSaving}
           onClick={(): void => {
             void handleSave();
           }}
-          className={cn(button.base, button.variant.primary, button.size.md)}
         >
           {isSaving ? t('snmp.buttons.saving') : t('snmp.buttons.save')}
-        </button>
-        <button
-          type="button"
-          data-testid="setup-snmp-skip"
-          onClick={onDone}
-          className={cn(button.base, button.variant.secondary, button.size.md)}
-        >
+        </Button>
+        <Button data-testid="setup-snmp-skip" onClick={onDone}>
           {t('snmp.buttons.skip')}
-        </button>
+        </Button>
       </div>
 
       <p className="caption text-text-muted">{t('snmp.later')}</p>
