@@ -211,7 +211,6 @@ describe('hook effects do not re-run on an unrelated re-render', () => {
       setWifiSettings: set,
       setNetworkDiscoverySettings: set,
       setSnmpSettings: set,
-      setLinkSettings: set,
       setCableTestSettings: set,
       setLogPreview: set,
       setLogLoading: set,

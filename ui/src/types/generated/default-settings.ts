@@ -13,7 +13,6 @@ export interface DefaultSettings {
   tests: TestsDefaults;
   networkDiscovery: NetworkDiscoveryDefaults;
   snmp: SNMPDefaults;
-  link: LinkDefaults;
   cableTest: CableTestDefaults;
   vulnerability: VulnerabilityDefaults;
 }
@@ -142,10 +141,6 @@ export interface SNMPDefaults {
   timeoutMs: number;
   retries: number;
   port: number;
-}
-export interface LinkDefaults {
-  mode: string;
-  availableModes: string[];
 }
 export interface CableTestDefaults {
   enabled: boolean;

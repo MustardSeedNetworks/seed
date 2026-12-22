@@ -1,0 +1,1 @@
+- **The link speed and duplex setting is gone.** Settings offered it, but Seed never changed the interface, and saving it could fail. If you chose a fixed speed there, set it in the operating system or on the switch port instead. Seed drops the old value from its configuration file when it starts. The `/api/v1/settings/link` API is removed too.

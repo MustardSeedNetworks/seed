@@ -31,7 +31,7 @@ func TestProfileJSONRoundTrip(t *testing.T) {
 	}
 
 	// Every per-profile section must round-trip exactly (catches any field —
-	// incl. snake_case nested ones like link.available_modes — being dropped).
+	// incl. snake_case nested ones like networkDiscovery.target_networks — being dropped).
 	checks := []struct {
 		name      string
 		got, want any
@@ -45,7 +45,6 @@ func TestProfileJSONRoundTrip(t *testing.T) {
 		{"DNS", dst.DNS, src.DNS},
 		{"SNMP", dst.SNMP, src.SNMP},
 		{"NetworkDiscovery", dst.NetworkDiscovery, src.NetworkDiscovery},
-		{"Link", dst.Link, src.Link},
 		{"CableTest", dst.CableTest, src.CableTest},
 	}
 	for _, c := range checks {

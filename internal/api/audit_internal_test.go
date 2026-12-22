@@ -39,11 +39,6 @@ func auditCases() []auditCase {
 			action: "config.snmp.updated", resourceID: "snmp",
 		},
 		{
-			name: "link mode", method: http.MethodPut, path: "/api/v1/settings/link",
-			body:   `{"mode":"100/full"}`,
-			action: "config.link.updated", resourceID: "link",
-		},
-		{
 			name: "cable test", method: http.MethodPut, path: "/api/v1/settings/cable",
 			body:   `{"enabled":true}`,
 			action: "config.cable.updated", resourceID: "cable",

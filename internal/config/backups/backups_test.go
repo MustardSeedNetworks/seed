@@ -77,14 +77,13 @@ func (p *alertProbe) ReconfigureAlerts() {
 	p.seen = append(p.seen, p.cfg.Alerts.Webhook.URL)
 }
 
-// A restore applies every section of the backup, including the three that
+// A restore applies every section of the backup, including the two that
 // CopyFieldsFrom used to drop, and re-points the alert receiver at the
 // restored one (#2928).
-func TestRestoreAppliesAlertsLinkAndCableTest(t *testing.T) {
+func TestRestoreAppliesAlertsAndCableTest(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	cfg := testutil.NewConfigBuilder().Build()
 	cfg.Alerts.Webhook.URL = "https://restored.example/hook"
-	cfg.Link.Mode = "100/full"
 	cfg.CableTest.Enabled = true
 	if err := cfg.Save(path); err != nil {
 		t.Fatalf("save config: %v", err)
@@ -97,7 +96,6 @@ func TestRestoreAppliesAlertsLinkAndCableTest(t *testing.T) {
 	}
 
 	cfg.Alerts.Webhook.URL = "https://live.example/hook"
-	cfg.Link.Mode = "auto"
 	cfg.CableTest.Enabled = false
 	if err = cfg.Save(path); err != nil {
 		t.Fatalf("save live config: %v", err)
@@ -108,9 +106,6 @@ func TestRestoreAppliesAlertsLinkAndCableTest(t *testing.T) {
 	}
 	if got := cfg.Alerts.Webhook.URL; got != "https://restored.example/hook" {
 		t.Errorf("alert receiver = %q, want the restored one", got)
-	}
-	if got := cfg.Link.Mode; got != "100/full" {
-		t.Errorf("link mode = %q, want 100/full", got)
 	}
 	if !cfg.CableTest.Enabled {
 		t.Error("cable test not restored to enabled")
