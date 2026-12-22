@@ -27,7 +27,6 @@
 /api/v1/discovery/engine                  # PAT-only allow-list (owner 2026-09-04)
 /api/v1/discovery/engine/capabilities     # PAT-only allow-list (owner 2026-09-04)
 /api/v1/discovery/engine/device/{mac}     # PAT-only allow-list (owner 2026-09-04)
-/api/v1/discovery/engine/events           # PAT-only allow-list (owner 2026-09-04)
 /api/v1/discovery/engine/full             # PAT-only allow-list (owner 2026-09-04)
 /api/v1/discovery/engine/quick            # PAT-only allow-list (owner 2026-09-04)
 /api/v1/discovery/engine/scan             # PAT-only allow-list (owner 2026-09-04)
