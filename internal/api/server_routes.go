@@ -236,6 +236,16 @@ func (s *Server) setupAPITokenRoutes() {
 			Auth:    true,
 			CSRF:    true,
 		},
+		// For a user who lost their second factor: an administrator removes
+		// them all, and the user signs in with the password and enrols again.
+		{
+			Path:    APIVersionPrefix + "/users/{username}/factors",
+			Handler: s.requireStepUp(s.handleUserFactorsReset),
+			Methods: del,
+			Scope:   roles.Admin,
+			Auth:    true,
+			CSRF:    true,
+		},
 		// Linking a single sign-on identity to a local account (§33): admin
 		// and Pro, like every other single sign-on write.
 		{

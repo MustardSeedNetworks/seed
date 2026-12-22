@@ -23624,6 +23624,54 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
+    /api/v1/users/{username}/factors:
+        delete:
+            description: Requires an admin-scoped token.
+            operationId: deleteApiV1UsersUsernameFactors
+            responses:
+                "204":
+                    description: The user's authenticator app and every passkey are removed and their sessions ended; the password is kept. Resetting your own is a 409.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+        parameters:
+            - description: Path parameter.
+              in: path
+              name: username
+              required: true
+              schema:
+                type: string
     /api/v1/users/{username}/sso-identity:
         delete:
             description: Requires an admin-scoped token.

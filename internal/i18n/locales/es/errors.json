@@ -272,7 +272,8 @@
     "updateRoleFailed": "Error al actualizar el rol",
     "deleteFailed": "Error al eliminar el usuario",
     "updateActiveFailed": "Error al cambiar si la cuenta está activa",
-    "linkFailed": "Error al actualizar la identidad de inicio de sesión"
+    "linkFailed": "Error al actualizar la identidad de inicio de sesión",
+    "resetFactorsFailed": "No se pudieron restablecer los factores de inicio de sesión del usuario"
   },
   "settings": {
     "conflict": "Otro usuario cambió esta configuración después de que usted la cargara.",

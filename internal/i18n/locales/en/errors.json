@@ -272,7 +272,8 @@
     "updateRoleFailed": "Failed to update role",
     "deleteFailed": "Failed to delete user",
     "updateActiveFailed": "Failed to change whether the account is active",
-    "linkFailed": "Failed to update the sign-on identity"
+    "linkFailed": "Failed to update the sign-on identity",
+    "resetFactorsFailed": "Failed to reset the user's sign-in factors"
   },
   "settings": {
     "conflict": "Another user changed these settings after you loaded them.",

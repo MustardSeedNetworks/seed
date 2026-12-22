@@ -159,6 +159,11 @@ func grantCases(t *testing.T) []grantCase {
 			path: userTarget, body: fixed(""), wantStatus: http.StatusNoContent,
 		},
 		{
+			name: "reset a user's sign-in factors", route: "DELETE /api/v1/users/{username}/factors",
+			path: func(n string) string { return userTarget(n) + "/factors" }, body: fixed(""),
+			wantStatus: http.StatusNoContent,
+		},
+		{
 			name: "link a single sign-on identity", route: "PUT /api/v1/users/{username}/sso-identity",
 			path: func(n string) string { return userTarget(n) + "/sso-identity" },
 			body: func(n string) string {

@@ -1,7 +1,7 @@
 import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page, type Route } from '@playwright/test';
 import { test } from './fixtures';
-import { sidebarSettingsButton, TEST_CREDENTIALS } from './helpers/auth';
+import { confirmStepUp, sidebarSettingsButton, TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * An admin reactivates a deactivated account from Settings → Account → Users.
@@ -116,4 +116,37 @@ test('cancelling the password prompt leaves the user deactivated', async ({ page
   await expect(page.getByTestId('users-settings-error')).toBeVisible();
   await expect(page.getByTestId('reactivate-user-carol')).toBeVisible();
   expect(sent).toEqual([]);
+});
+
+/** TestAdminResetsAUsersFactors (internal/api) pins what the daemon does. */
+test("an admin resets another user's sign-in factors after confirming", async ({ page }) => {
+  const carol: StubUser = {
+    id: 99,
+    username: 'carol',
+    role: 'operator',
+    isActive: true,
+    authProvider: 'local',
+  };
+  let resets = 0;
+  await skipSetupWizard(page);
+  await serveCarol(page, carol, []);
+  await page.route('**/api/v1/users/carol/factors', async (route: Route) => {
+    // Unconfirmed, it reaches the daemon, which asks for the password.
+    if (route.request().headers()['x-seed-step-up'] === undefined) {
+      await route.fallback();
+      return;
+    }
+    expect(route.request().method()).toBe('DELETE');
+    resets += 1;
+    await route.fulfill({ status: 204 });
+  });
+  await openUsers(page);
+
+  await page.getByTestId('reset-factors-carol').click();
+  expect(resets).toBe(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Reset sign-in factors' }).click();
+  await confirmStepUp(page);
+
+  await expect(page.getByTestId('users-factors-reset')).toContainText('carol');
+  expect(resets).toBe(1);
 });
