@@ -39,23 +39,19 @@ sooner and the full suite still runs once, on the exact commit that lands.
 
 ### ci.yml - Main CI Pipeline
 
-| Job             | Description              | Checks                                                                                                                                           |
-| --------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `changes`       | Path filtering           | Shared `ci-changes`: decides which downstream jobs run                                                                                           |
-| `build-ui`      | Shared frontend build    | Builds `internal/api/ui/` once and uploads it as an artifact                                                                                     |
-| `backend`       | Go checks                | Shared `ci-backend`: lint, darwin and Windows lint, vet, fmt, tests, macOS, Windows, coverage floor (55%)                                        |
-| `race`          | Go race detector         | Shared `ci-race`: `go test -race` in four shards (database, api, cmd/seed, the rest), split from `backend` so it fails distinctly                |
-| `frontend`      | React/TS checks          | Shared `ci-frontend`: tsc typecheck, Biome, Vitest, lockfile integrity                                                                           |
-| `storybook`     | Component tests          | Shared `ci-storybook`: interactions and axe accessibility                                                                                        |
-| `security`      | Security scans           | Shared `ci-security`: govulncheck, npm audit and Trivy all gate; gosec reports to code scanning (the gosec that gates runs inside golangci-lint) |
-| `quality`       | Code quality gates       | The shared repo checks listed on the job (vocabulary, file size, token discipline, JSON casing, untracked TODOs and others), sensitive files     |
-| `bridge-format` | Darwin bridge format     | clang-format on the cgo bridge headers (seed has no C)                                                                                           |
-| `workflow-lint` | Workflow static analysis | Shared `ci-workflow-lint`: actionlint; zizmor (blocks on High)                                                                                   |
-| `i18n`          | Internationalization     | Catalog completeness, no translated standard terms                                                                                               |
-| `docs`          | Documentation            | Markdown lint (blocking, scoped to changed files)                                                                                                |
-| `build`         | Build verification       | Multi-arch binaries with full ldflags, UIBuildHash verified                                                                                      |
-| `e2e`           | Browser tests            | Shared `ci-e2e`: daemon, chromium + webkit, 4 shards, and the `@smoke` job                                                                       |
-| `ci-complete`   | Aggregate gate           | The required status check, named exactly `CI Complete`                                                                                           |
+| Job | Description | Checks |
+| --- | --- | --- |
+| `changes` | Path filtering | Shared `ci-changes`: decides which downstream jobs run |
+| `build-ui` | Shared frontend build | Builds `internal/api/ui/` once and uploads it as an artifact |
+| `backend` | Go checks | Shared `ci-backend`: lint, darwin and Windows lint, vet, fmt, tests, macOS, Windows, coverage floor (55%) |
+| `race` | Go race detector | Shared `ci-race`: `go test -race` in four shards (database, api, cmd/seed, the rest), split from `backend` so it fails distinctly |
+| `frontend` | React/TS checks | Shared `ci-frontend`: tsc typecheck, Biome, Vitest, lockfile integrity |
+| `storybook` | Component tests | Shared `ci-storybook`: interactions and axe accessibility |
+| `security` | Security scans | Shared `ci-security`: govulncheck, npm audit and Trivy all gate; gosec reports to code scanning (the gosec that gates runs inside golangci-lint) |
+| `short-checks` | The short Linux gates | One job, and every step runs even if an earlier one failed. The shared `short-checks` action (secret scan, opaque errors, actionlint, zizmor blocking on High, CI conformance), the shared repo checks listed on the job, sensitive files, unsafe logging, release notes, Darwin bridge format, markdown lint of changed files, this repo's script self-tests, and i18n. Steps keep their own path filters |
+| `build` | Build verification | Multi-arch binaries with full ldflags, UIBuildHash verified |
+| `e2e` | Browser tests | Shared `ci-e2e`: daemon, chromium + webkit, 4 shards, and the `@smoke` job. A pull request that changes the UI runs `@smoke` alone unless it runs the full suite |
+| `ci-complete` | Aggregate gate | The required status check, named exactly `CI Complete` |
 
 ### Other Workflows
 
@@ -75,10 +71,9 @@ sooner and the full suite still runs once, on the exact commit that lands.
 
 These jobs stay in `ci.yml` because the shared product workflows do not cover
 them: `build-ui` (the production bundle and the first-load budget),
-`bench`, `security`, `quality`, `release-notes`, `bridge-format`,
-`workflow-lint`, `i18n`, `docs`, `build`, `iperf3`, and `phone-width`.
-`dependency-review`, `ci-conformance`, and `codeql-alert-gate` were already
-calls into `MustardSeedNetworks/.github`. `ci-complete` stays local so branch
+`bench`, `security`, the repo-specific steps of `short-checks`, `build`,
+`iperf3`, and `phone-width`. `dependency-review` and `codeql-alert-gate` were
+already calls into `MustardSeedNetworks/.github`. `ci-complete` stays local so branch
 protection and `release.yml` keep matching the check name `CI Complete`.
 
 ## Shared UI artifact
@@ -102,7 +97,7 @@ failure that check exists to catch.
 
 ## Workflow security
 
-`workflow-lint` runs two scanners over `.github/workflows/` itself:
+`short-checks` runs two scanners over `.github/workflows/` itself:
 
 - **actionlint** — syntax, expression and shell errors inside `run:` blocks. It
   catches things a plain YAML parse does not; it found a duplicated `with:` key

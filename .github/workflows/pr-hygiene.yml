@@ -27,11 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     # Runs on merge_group too so the required check reports; there is no PR
     # there, so the action's steps skip and the job succeeds.
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    if: github.event_name == 'pull_request'
     permissions:
       pull-requests: read
     steps:
-      - uses: MustardSeedNetworks/.github/.github/actions/pr-lint@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
+      - uses: MustardSeedNetworks/.github/.github/actions/pr-lint@7dcf1e8826e438886da45370b6d37f58eb53d6f0 # v1.34.3
         with:
           rule: title
 
@@ -40,11 +40,11 @@ jobs:
     runs-on: ubuntu-latest
     # Runs on merge_group too so the required check reports; there is no PR
     # there, so the action's steps skip and the job succeeds.
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    if: github.event_name == 'pull_request'
     permissions:
       pull-requests: read
     steps:
-      - uses: MustardSeedNetworks/.github/.github/actions/pr-lint@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
+      - uses: MustardSeedNetworks/.github/.github/actions/pr-lint@7dcf1e8826e438886da45370b6d37f58eb53d6f0 # v1.34.3
         with:
           rule: body
 
@@ -56,7 +56,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    uses: MustardSeedNetworks/.github/.github/workflows/pr-hygiene.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
+    uses: MustardSeedNetworks/.github/.github/workflows/pr-hygiene.yml@7dcf1e8826e438886da45370b6d37f58eb53d6f0 # v1.34.3
     with:
       component-map: |
         {
