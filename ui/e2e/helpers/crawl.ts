@@ -106,7 +106,7 @@ async function controlKind(control: Locator): Promise<string | null> {
  * first Escape (WCAG 1.4.13), so a dialog or drawer can need a second. A
  * dialog that a few Escapes do not close fails here, by name.
  */
-async function closeOverlays(page: Page) {
+export async function closeOverlays(page: Page) {
   const open = page.getByRole('dialog').filter({ visible: true });
   // Checked and closed as one retried step: a drawer whose chunk loads on
   // demand (settings) can become visible just after a first count of none,

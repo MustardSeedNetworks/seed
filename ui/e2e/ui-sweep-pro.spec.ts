@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { crawlPage, guard, RAIL_PAGES } from './helpers/crawl';
+import { closeOverlays, crawlPage, guard, RAIL_PAGES } from './helpers/crawl';
 import { test } from './helpers/own-daemon';
 
 /**
@@ -12,6 +12,12 @@ import { test } from './helpers/own-daemon';
 
 /** A speed test measures against a server on the internet. */
 const NOT_PRESSED = /speed ?test/i;
+
+/** Asks for the password again: the refusal is what opens the dialog. */
+const STEP_UP = [
+  'response: 403 POST /api/v1/auth/totp/setup',
+  'response: 403 POST /api/v1/auth/webauthn/register/begin',
+];
 
 /**
  * Count what the page shows changing: any DOM change but the tooltip that
@@ -76,8 +82,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const railId of RAIL_PAGES) {
-  test(`every action on a Pro /${railId} works and shows it`, async ({ page, trial }) => {
+  test(`every action on a Pro /${railId} works and shows it`, async ({
+    page,
+    trial,
+    browserName,
+  }) => {
     test.setTimeout(5 * 60_000);
+    // Headless Chromium refuses the clipboard a person's click is granted.
+    if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-write']);
     const problems = guard(page);
     const silent: string[] = [];
     let downloads = 0;
@@ -94,7 +106,11 @@ for (const railId of RAIL_PAGES) {
         const current = await isCurrent(control);
         // A client address per press: the crawl is not testing the rate limit.
         await page.setExtraHTTPHeaders({ 'X-Forwarded-For': trial.daemon.nextClientAddress() });
-        await control.hover();
+        // As for the press: a drawer that loads on demand can land over the control.
+        await control.hover({ timeout: 10_000 }).catch(async () => {
+          await closeOverlays(page);
+          await control.hover({ timeout: 10_000 });
+        });
         const changes = await watchChanges(page);
         const before = downloads + choosers;
         const from = page.url();
@@ -111,6 +127,6 @@ for (const railId of RAIL_PAGES) {
       },
     });
     expect.soft(silent, 'actions that show nothing').toEqual([]);
-    expect(problems).toEqual([]);
+    expect(problems.filter((problem) => !STEP_UP.includes(problem))).toEqual([]);
   });
 }
