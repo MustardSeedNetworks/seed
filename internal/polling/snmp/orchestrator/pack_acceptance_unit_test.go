@@ -489,6 +489,8 @@ func TestPackDetections(t *testing.T) {
 		{Device: "acc4", Interface: "Hu1/0/50", Type: "high_utilization", Value: 79},
 		{Device: "PLT-ACC-SW01", Interface: "GigabitEthernet1/0/10", Type: "half_duplex"},
 		{Device: "ap-sw", Interface: "Te1/0/1", Type: "poe_loss"},
+		{Device: "core", Interface: "Gi0/2", Type: "link_down"},
+		{Device: "dns01", Interface: "eth0", Type: "dns_timeout"},
 	})
 	want := []expectedDetection{
 		{snmpanomaly.DefSTPTopologyChange, "core", "signalled a topology change on"},
@@ -497,6 +499,8 @@ func TestPackDetections(t *testing.T) {
 		{snmpanomaly.DefInterfaceErrors, "acc3/Hu1/0/49", "authors interface_errors on"},
 		{snmpanomaly.DefHighUtilization, "acc4/Hu1/0/49", "authors high_utilization on"},
 		{snmpanomaly.DefHalfDuplex, "PLT-ACC-SW01/GigabitEthernet1/0/10", "authors half_duplex on"},
+		{snmpanomaly.DefInterfaceDown, "ap-sw/Te1/0/1", "authors poe_loss on"},
+		{snmpanomaly.DefInterfaceDown, "core/Gi0/2", "authors link_down on"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("detections = %v, want %v", got, want)
@@ -509,9 +513,13 @@ func TestFirstPollDetections(t *testing.T) {
 		{Device: "acc2", Interface: "Hu1/0/49", Type: "fcs_errors", Value: 12},
 		{Device: "PLT-ACC-SW01", Interface: "GigabitEthernet1/0/10", Type: "half_duplex"},
 		{Device: "ap-sw", Interface: "Te1/0/1", Type: "poe_loss"},
+		{Device: "core", Interface: "Gi0/2", Type: "link_down"},
+		{Device: "dns01", Interface: "eth0", Type: "dns_timeout"},
 	})
 	want := []expectedDetection{
 		{snmpanomaly.DefHalfDuplex, "PLT-ACC-SW01/GigabitEthernet1/0/10", "authors half_duplex on"},
+		{snmpanomaly.DefInterfaceDown, "ap-sw/Te1/0/1", "authors poe_loss on"},
+		{snmpanomaly.DefInterfaceDown, "core/Gi0/2", "authors link_down on"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("detections = %v, want %v", got, want)

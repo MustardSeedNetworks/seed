@@ -635,8 +635,9 @@ type packFinding struct {
 
 // detection is the anomaly seed raises for the finding: for a counter fault
 // once two polls rate the port's counters, for half_duplex from the port's
-// dot3StatsDuplexStatus. False for a busy port under the utilization
-// threshold, or a fault the pack's polls cannot see (PoE loss, a service
+// dot3StatsDuplexStatus, for link_down and poe_loss, which takes the carrier
+// with it, from the port's operational status. False for a busy port under the
+// utilization threshold, or a fault the pack's polls cannot see (a service
 // fault).
 func (f packFinding) detection() (expectedDetection, bool) {
 	var def string
@@ -649,6 +650,8 @@ func (f packFinding) detection() (expectedDetection, bool) {
 		def = snmpanomaly.DefPacketDiscards
 	case f.Type == "half_duplex":
 		def = snmpanomaly.DefHalfDuplex
+	case f.Type == "link_down", f.Type == "poe_loss":
+		def = snmpanomaly.DefInterfaceDown
 	case f.Type == "high_utilization" && float64(f.Value) >= snmpanomaly.UtilizationPercent:
 		def = snmpanomaly.DefHighUtilization
 	default:
@@ -658,12 +661,13 @@ func (f packFinding) detection() (expectedDetection, bool) {
 }
 
 // firstPollDetections is what the pack's own findings make the baseline poll
-// detect: a half-duplex port is the port's configuration, read from its first
+// detect: a port's duplex and its operational status are read from its first
 // poll, while every counter finding needs two polls to rate.
 func firstPollDetections(authored []packFinding) []expectedDetection {
 	var want []expectedDetection
 	for _, f := range authored {
-		if d, ok := f.detection(); ok && f.Type == "half_duplex" {
+		d, ok := f.detection()
+		if ok && (d.Def == snmpanomaly.DefHalfDuplex || d.Def == snmpanomaly.DefInterfaceDown) {
 			want = append(want, d)
 		}
 	}
