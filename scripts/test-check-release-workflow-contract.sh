@@ -316,6 +316,11 @@ assert_rejected \
   "draft-never-published" \
   "run: gh release edit \"\$TARGET_TAG\" --draft=false --repo \"\${GITHUB_REPOSITORY}\"" \
   'run: echo "release left as a draft"'
+# The release goes out without its page: no upgrade notes, no breaking changes.
+assert_rejected \
+  "release-page-not-written" \
+  "uses: MustardSeedNetworks/.github/.github/actions/release-page@" \
+  "uses: MustardSeedNetworks/.github/.github/actions/repo-checks@"
 assert_rejected \
   "publish-before-provenance" \
   "needs: [goreleaser, provenance]" \
