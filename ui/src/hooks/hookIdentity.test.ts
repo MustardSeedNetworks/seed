@@ -21,7 +21,6 @@ import { useBonjourBrowse } from './useBonjourBrowse';
 import { useCapabilities } from './useCapabilities';
 import { useChannelGraph } from './useChannelGraph';
 import { useDefaults } from './useDefaults';
-import { useDiscoveredDevices } from './useDiscoveredDevices';
 import { useDriverStats } from './useDriverStats';
 import { useEngineScan } from './useEngineScan';
 import { useGuestNetworkAudit } from './useGuestNetworkAudit';
@@ -121,7 +120,6 @@ const cases: [string, () => object][] = [
   ['useCapabilities', () => useCapabilities(true)],
   ['useChannelGraph', () => useChannelGraph({ isWifi: true, currentInterface: 'wlan0' })],
   ['useDefaults', () => useDefaults()],
-  ['useDiscoveredDevices', () => useDiscoveredDevices()],
   ['useDriverStats', () => useDriverStats('eth0')],
   ['useEngineScan', () => useEngineScan()],
   ['useGuestNetworkAudit', () => useGuestNetworkAudit()],

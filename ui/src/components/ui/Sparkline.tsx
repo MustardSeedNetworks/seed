@@ -1,4 +1,3 @@
-import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { useTranslation } from 'react-i18next';
 /**
  * Sparkline Component
@@ -39,7 +38,7 @@ import { useTranslation } from 'react-i18next';
 
 import type React from 'react';
 import { useId } from 'react';
-import { cn, radius } from '../../styles/theme';
+import { cn } from '../../styles/theme';
 
 export type SparklineType = 'availability' | 'latency' | 'score';
 
@@ -384,78 +383,5 @@ export function SparklineWithLabel({
         </span>
       ) : null}
     </div>
-  );
-}
-
-/**
- * HealthScoreBadge - Compact badge showing health score with color coding
- */
-interface HealthScoreBadgeProps {
-  /** Score from 0-100 */
-  score: number;
-  /** Size variant */
-  size?: 'sm' | 'md' | 'lg';
-  /** Show numeric value */
-  showValue?: boolean;
-  /** Custom className */
-  className?: string;
-}
-
-export function HealthScoreBadge({
-  score,
-  size = 'md',
-  showValue = true,
-  className,
-}: HealthScoreBadgeProps): React.JSX.Element {
-  const { t } = useTranslation();
-  // Determine status color
-  const getStatusColor = (): string => {
-    if (score >= 80) {
-      return 'bg-status-success/15 text-status-success-strong border-status-success/30';
-    }
-    if (score >= 50) {
-      return 'bg-status-warning/15 text-status-warning-strong border-status-warning/30';
-    }
-    return 'bg-status-error/15 text-status-error-strong border-status-error/30';
-  };
-
-  const getStatusLabel = (): string => {
-    if (score >= 80) {
-      return t('health.healthy');
-    }
-    if (score >= 50) {
-      return t('health.degraded');
-    }
-    return t('health.critical');
-  };
-
-  const sizeClasses = {
-    sm: 'px-1.5 py-0.5 text-[10px]',
-    md: 'px-cell py-compact text-xs',
-    lg: 'px-3 py-compact-md text-sm',
-  };
-
-  return (
-    <Tooltip
-      text={t('health.scoreDescription', { score: score.toFixed(0), status: getStatusLabel() })}
-    >
-      <button
-        type="button"
-        aria-label={t('health.scoreDescription', {
-          score: score.toFixed(0),
-          status: getStatusLabel(),
-        })}
-        className={cn(
-          'inline-flex items-center gap-tight font-medium border',
-          radius.md,
-          sizeClasses[size],
-          getStatusColor(),
-          className,
-        )}
-      >
-        {showValue ? <span className="tabular-nums">{Math.round(score)} </span> : null}
-        <span className={showValue ? 'hidden sm:inline' : ''}>{getStatusLabel()}</span>
-      </button>
-    </Tooltip>
   );
 }

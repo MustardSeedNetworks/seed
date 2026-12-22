@@ -9,10 +9,8 @@
  * the English one is gone: a key that silently falls back renders English,
  * which a single-locale test cannot see.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Server } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Router } from 'wouter';
 import { memoryLocation } from 'wouter/memory-location';
@@ -22,7 +20,6 @@ import { NotFoundPage } from '../../pages/NotFoundPage';
 import { useTestRunStore } from '../../stores/testRunStore';
 import { SidebarLayout } from '../../ui/Sidebar';
 import { CommandPalette } from './CommandPalette';
-import { DeviceSelector } from './DeviceSelector';
 import { Fab } from './Fab';
 
 beforeEach(async () => {
@@ -34,11 +31,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   await i18n.changeLanguage('en');
 });
-
-function withQuery(node: ReactNode): ReactNode {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return <QueryClientProvider client={client}>{node}</QueryClientProvider>;
-}
 
 describe('shared chrome — Spanish, with no English left behind', () => {
   it('labels the command palette, its search, its actions and the theme toggle', () => {
@@ -61,18 +53,6 @@ describe('shared chrome — Spanish, with no English left behind', () => {
       expect(screen.queryByText(english)).not.toBeInTheDocument();
     }
     expect(screen.queryByPlaceholderText('Search pages and actions…')).not.toBeInTheDocument();
-  });
-
-  it('shows the DeviceSelector placeholder', () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation((async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ devices: [] }),
-    })) as unknown as typeof fetch);
-    render(withQuery(<DeviceSelector value="" onChange={() => {}} />));
-
-    expect(screen.getByText('Seleccionar dispositivo')).toBeInTheDocument();
-    expect(screen.queryByText('Select device')).not.toBeInTheDocument();
   });
 
   it('names the Fab after a partial run', () => {

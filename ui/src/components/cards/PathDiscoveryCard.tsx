@@ -21,7 +21,7 @@ import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
  * <PathDiscoveryCard gateway="192.168.1.1" dnsServer="8.8.8.8" />
  * ```
  *
- * Dependencies: Card UI, DeviceSelector, theme utilities, path discovery API
+ * Dependencies: Card UI, theme utilities, path discovery API
  */
 
 import { valibotResolver } from '@hookform/resolvers/valibot';
