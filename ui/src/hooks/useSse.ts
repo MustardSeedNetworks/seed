@@ -7,13 +7,12 @@
  *
  * Features:
  * - Automatic connection management with authentication (cookies)
- * - Built-in browser reconnection (via EventSource)
+ * - Reconnection, by the browser and after a refusal (openEventStream)
  * - Type-safe message handling
  * - Connection status tracking
  *
  * Advantages over WebSocket:
  * - Simpler protocol (standard HTTP)
- * - Automatic reconnection handled by browser
  * - Works through HTTP proxies and load balancers
  * - No special upgrade handshake required
  *
@@ -29,6 +28,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { type EventStreamState, openEventStream } from '../lib/eventStream';
 import { LogComponents, logger } from '../lib/logger';
 import {
   parseSseCardUpdate,
@@ -75,6 +75,12 @@ interface UseSseOptions {
   onCardUpdate?: (update: SseCardUpdate) => void;
 }
 
+const statusOf: Record<EventStreamState, SseConnectionStatus> = {
+  connecting: 'connecting',
+  open: 'connected',
+  closed: 'disconnected',
+};
+
 /** Return value from useSse hook */
 interface UseSseReturn {
   /** Current connection status */
@@ -99,8 +105,7 @@ export function useSse(options: UseSseOptions): UseSseReturn {
   const isAuthenticated = options.isAuthenticated ?? true;
   const { licensed } = options;
   const [status, setStatus] = useState<SseConnectionStatus>('disconnected');
-  const eventSourceRef = useRef<EventSource | null>(null);
-  const connectionIdRef = useRef(0);
+  const closeRef = useRef<(() => void) | null>(null);
 
   // Store callbacks in refs to avoid recreating connect() when callbacks change
   const onMessageRef = useRef(onMessage);
@@ -118,12 +123,7 @@ export function useSse(options: UseSseOptions): UseSseReturn {
   /**
    * Processes an SSE message and routes it to appropriate handlers.
    */
-  const handleSseMessage = (data: string, connectionId: number): void => {
-    // Ignore messages from stale connections
-    if (connectionId !== connectionIdRef.current) {
-      return;
-    }
-
+  const handleSseMessage = (data: string): void => {
     let raw: unknown;
     try {
       raw = JSON.parse(data);
@@ -162,9 +162,8 @@ export function useSse(options: UseSseOptions): UseSseReturn {
   };
 
   /**
-   * Establishes SSE connection with automatic browser-managed reconnection.
+   * Opens the stream; openEventStream keeps it open.
    *
-   * EventSource provides built-in reconnection with exponential backoff.
    * Authentication is handled via httpOnly cookies (sent automatically).
    */
   const connect = (): void => {
@@ -179,80 +178,22 @@ export function useSse(options: UseSseOptions): UseSseReturn {
       return;
     }
 
-    // Avoid duplicate connections
-    if (eventSourceRef.current?.readyState === EventSource.OPEN) {
-      return;
-    }
-
-    // Close any existing connection
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
-    }
-
     setStatus('connecting');
-    connectionIdRef.current += 1;
-    const connectionId = connectionIdRef.current;
-
-    // Determine the full URL (EventSource doesn't support relative URLs in all browsers)
-    const fullUrl = url.startsWith('http')
-      ? url
-      : `${window.location.protocol}//${window.location.host}${url}`;
-
-    try {
-      // Create EventSource with credentials to send cookies
-      const eventSource = new EventSource(fullUrl, { withCredentials: true });
-      eventSourceRef.current = eventSource;
-
-      // Connection opened successfully
-      eventSource.onopen = (): void => {
-        if (connectionId !== connectionIdRef.current) {
-          return;
-        }
-        setStatus('connected');
-        logger.info(LogComponents.SSE, 'SSE connected', { url: fullUrl });
-      };
-
-      // Handle incoming messages
-      eventSource.onmessage = (event: MessageEvent): void => {
-        if (connectionId !== connectionIdRef.current) {
-          return;
-        }
-        handleSseMessage(event.data, connectionId);
-      };
-
-      // Handle connection errors
-      eventSource.onerror = (event: Event): void => {
-        if (connectionId !== connectionIdRef.current) {
-          return;
-        }
-
-        // EventSource reconnects automatically, but we track status
-        if (eventSource.readyState === EventSource.CLOSED) {
-          setStatus('disconnected');
-          logger.warn(LogComponents.SSE, 'SSE connection closed');
-        } else if (eventSource.readyState === EventSource.CONNECTING) {
-          setStatus('connecting');
-          logger.info(LogComponents.SSE, 'SSE reconnecting...');
-        } else {
-          setStatus('error');
-          logger.error(LogComponents.SSE, 'SSE error', event);
-        }
-      };
-    } catch (error) {
-      setStatus('error');
-      logger.error(LogComponents.SSE, 'Failed to create EventSource', error, { url });
-    }
+    closeRef.current = openEventStream(url, {
+      on: { message: (event) => handleSseMessage(event.data) },
+      onState: (state) => {
+        setStatus(statusOf[state]);
+        logger.info(LogComponents.SSE, `SSE ${state}`, { url });
+      },
+    });
   };
 
   /**
    * Cleanly disconnects the SSE connection.
    */
   const disconnect = (): void => {
-    connectionIdRef.current += 1; // Invalidate handlers
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
-      eventSourceRef.current = null;
-    }
+    closeRef.current?.();
+    closeRef.current = null;
     setStatus('disconnected');
   };
 
@@ -261,8 +202,7 @@ export function useSse(options: UseSseOptions): UseSseReturn {
    */
   const reconnect = (): void => {
     disconnect();
-    // Small delay to ensure clean disconnect
-    setTimeout(connect, 100);
+    connect();
   };
 
   // Connect on mount, disconnect on unmount
