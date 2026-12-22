@@ -16,7 +16,7 @@ func silentLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 type fakeTierProvider struct{ tier license.Tier }
 
-func (f fakeTierProvider) GetTier() license.Tier { return f.tier }
+func (f fakeTierProvider) HistoryTier(context.Context) license.Tier { return f.tier }
 
 type fakeSource struct {
 	mu sync.Mutex

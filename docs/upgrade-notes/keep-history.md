@@ -1,0 +1,1 @@
+**Starter and Pro:** when a license expires or goes missing, Seed now keeps the hourly and daily history for 30 more days. Before, it deleted it a minute after the next start. The license notice and Settings > License show the date.

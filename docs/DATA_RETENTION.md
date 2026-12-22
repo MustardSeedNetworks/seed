@@ -19,6 +19,15 @@ fails does not stop the others.
 | Inactive devices | four times `retention_days` |
 | Resolved anomalies | 90 days, fixed |
 
+When Seed drops to a lower edition, because a license expired, was removed or
+is missing, it keeps the rollups by the higher edition's limits for 30 more
+days. The license notice and Settings > License name the date. With the license
+back before then, nothing is lost. A lower edition still shows only its own
+window. Seed deletes nothing on the first check after the 30 days: the clock
+must say the same a day later, so a clock that jumped ahead can be set right.
+While Seed cannot read or verify the license file, it keeps the rollups by the
+last known edition's limits, however long that lasts.
+
 Setting `retention_days` to 0 keeps the data it controls forever.
 
 SNMP observations have a fixed 2-day window because each poll stores a full

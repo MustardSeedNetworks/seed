@@ -5909,6 +5909,11 @@ components:
                     type: array
                 fix:
                     $ref: '#/components/schemas/HostStep'
+                historyTier:
+                    type: string
+                historyUntil:
+                    format: date-time
+                    type: string
                 isTrialMode:
                     type: boolean
                 previousTier:

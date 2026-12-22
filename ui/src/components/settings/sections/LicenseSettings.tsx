@@ -7,7 +7,7 @@ import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSe
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type LicenseStatus, useLicense } from '../../../contexts/LicenseContext';
-import { hasLicenseProblem, LicenseProblem } from '../../app/LicenseNotice';
+import { hasLicenseProblem, KeptHistory, LicenseProblem } from '../../app/LicenseNotice';
 
 export function LicenseSettings(): JSX.Element | null {
   const { t } = useTranslation('settings');
@@ -25,6 +25,7 @@ export function LicenseSettings(): JSX.Element | null {
       <div className="stack body-small">
         <LicenseTerms status={status} />
         {problem ? <LicenseProblem status={status} /> : null}
+        <KeptHistory status={status} />
         {status.activated || problem ? null : (
           <p className="text-text-muted">{t('license.none')}</p>
         )}

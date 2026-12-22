@@ -61,6 +61,13 @@
         },
         "previousTier": {
           "type": "string"
+        },
+        "historyTier": {
+          "type": "string"
+        },
+        "historyUntil": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
