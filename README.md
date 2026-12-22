@@ -315,7 +315,11 @@ SEED_TLS_KEY_FILE=/etc/seed/server.key
 ```
 
 Leave `cert_file` and `key_file` empty to use Seed's generated self-signed
-certificate. Set both paths for an operator-provided certificate. Remote
+certificate. Set both paths for an operator-provided certificate. A renewed
+certificate written over those files is served to new connections within a
+few seconds, without a restart; `systemctl reload seed` (SIGHUP) makes it
+immediate. A pair that does not load is logged and the previous one keeps
+serving. Remote
 deployments that use passkeys must set `public_origin` to the exact HTTPS
 origin browsers use to reach Seed.
 
@@ -371,7 +375,7 @@ npm run typecheck
 npm run test:e2e     # or `make test-e2e`, which builds an isolated backend first
 ```
 
-Verified versions: **Go 1.27.5**, Node.js 26.13.0, golangci-lint v2.15.0.
+Verified versions: **Go 1.27.5**, Node.js 26.13.0; golangci-lint is the version `.github/workflows/ci.yml` pins.
 Cross-platform releases (linux/macOS/windows × amd64/arm64) are built by
 `release.yml` on tag push and signed with cosign keyless OIDC.
 

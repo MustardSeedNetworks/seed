@@ -10,7 +10,6 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
-	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/fdb"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/sink"
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
@@ -104,10 +103,6 @@ func WiFiWiredSource(
 	}
 }
 
-// polledObservationPage is the largest page the observation repository returns.
-// Rows come newest first, so every target that polled recently is in it.
-const polledObservationPage = 1000
-
 // polledTable is the part of an ARP or FDB observation payload the wired set
 // reads; ARP rows carry no status.
 type polledTable struct {
@@ -120,18 +115,12 @@ type polledTable struct {
 // latestPolledMACs returns the MACs in the newest observation of kind from each
 // polled target. Older observations are what the target used to hold.
 func latestPolledMACs(ctx context.Context, repo *database.SNMPObservationsRepository, kind string) ([]string, error) {
-	rows, err := repo.List(ctx, observation.ListOptions{Kind: kind, Limit: polledObservationPage})
+	rows, err := repo.LatestPerTarget(ctx, kind)
 	if err != nil {
 		return nil, fmt.Errorf("list %s observations: %w", kind, err)
 	}
-	seen := make(map[string]struct{})
 	var macs []string
 	for _, row := range rows {
-		target := row.ClientID + "/" + row.TargetID
-		if _, ok := seen[target]; ok {
-			continue
-		}
-		seen[target] = struct{}{}
 		var table polledTable
 		if decodeErr := json.Unmarshal([]byte(row.PayloadJSON), &table); decodeErr != nil {
 			return nil, fmt.Errorf("decode %s observation %d: %w", kind, row.ID, decodeErr)

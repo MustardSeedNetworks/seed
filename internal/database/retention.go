@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
 )
 
 // Data retention period defaults (in days).
@@ -42,15 +44,9 @@ const (
 	// events (3 months, as the metrics derived from them).
 	defaultRawIngestDays = 90
 
-	// defaultSNMPObservationDays is how long raw SNMP observations are kept,
-	// whatever the operator's retention window (D-SEED-160). Each poll stores
-	// a full snapshot of every collector's table, and nothing reads history:
-	// the topology reconcilers and the alert pipeline read past their own
-	// high-water marks, the start-up replay reads the latest two per kind, and
-	// IP-SLA reads the latest per target. Under the 90-day window a 90-device
-	// site (614 interfaces) grew the table by about 0.7 GB a day; two days
-	// bounds it at roughly 15 MB per polled device.
-	defaultSNMPObservationDays = 2
+	// defaultSNMPObservationDays is how long raw SNMP observations are kept;
+	// observation.RetentionDays says why, and bounds every list by it.
+	defaultSNMPObservationDays = observation.RetentionDays
 )
 
 // SQL query fragment constants.

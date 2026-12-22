@@ -64,6 +64,7 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before, _ := s.settingsManagement.Get()
 	switch err := s.settingsManagement.Update(updates, parseIfMatch(r)); {
 	case errors.Is(err, management.ErrConflict):
 		writeErr(w, r, localErr(r, apierr.Precondition, "errors.settings.conflict", "errors.settings.conflictHint"))
@@ -88,8 +89,11 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	after, etag := s.settingsManagement.Get()
+	s.recordSettingsAudit(r, "config.settings.updated", "general", before, after)
+
 	// Emit the fresh token so the client can chain a subsequent conditional write.
-	w.Header().Set("ETag", s.settingsManagement.ETag())
+	w.Header().Set("ETag", etag)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 }
 
@@ -123,6 +127,7 @@ func (s *Server) updateLinkSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := s.settingsManagement.Link()
 	// Validate + persist via the settings use-case; an invalid mode is a 400.
 	if err := s.settingsManagement.UpdateLink(updates); err != nil {
 		if errors.Is(err, management.ErrValidation) {
@@ -133,6 +138,7 @@ func (s *Server) updateLinkSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
+	s.recordSettingsAudit(r, "config.link.updated", "link", before, s.settingsManagement.Link())
 
 	// Persist to the active profile (ADR-0016 phase 3; no-op without a db).
 	if err := s.settingsStore.SaveToActiveProfile(ctx); err != nil {
@@ -179,11 +185,13 @@ func (s *Server) updateCableTestSettings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	before := s.settingsManagement.CableTest()
 	// Persist via the settings use-case, then to the active profile.
 	if err := s.settingsManagement.UpdateCableTest(updates); err != nil {
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
+	s.recordSettingsAudit(r, "config.cable.updated", "cable", before, s.settingsManagement.CableTest())
 
 	// Persist to the active profile (ADR-0016 phase 3; no-op without a db).
 	if err := s.settingsStore.SaveToActiveProfile(ctx); err != nil {

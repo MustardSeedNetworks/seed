@@ -423,8 +423,8 @@ func rateErrorSample(prev, cur errorSample) errorSample {
 	if !cur.collectedAt.After(prev.collectedAt) {
 		return prev
 	}
-	inDelta, inOK := snmp.Counter32Delta(prev.inErrors, cur.inErrors, prev.upTime, cur.upTime)
-	outDelta, outOK := snmp.Counter32Delta(prev.outErrors, cur.outErrors, prev.upTime, cur.upTime)
+	inDelta, inOK := snmp.EventCounterDelta(prev.inErrors, cur.inErrors, prev.upTime, cur.upTime)
+	outDelta, outOK := snmp.EventCounterDelta(prev.outErrors, cur.outErrors, prev.upTime, cur.upTime)
 	if !inOK || !outOK {
 		return cur
 	}

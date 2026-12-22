@@ -25,7 +25,7 @@ func (f *fakeObservations) List(
 ) ([]*observation.SNMPObservation, error) {
 	out := make([]*observation.SNMPObservation, 0, len(f.rows))
 	for _, row := range f.rows {
-		if opts.Kind != "" && row.Kind != opts.Kind {
+		if opts.Kind() != "" && row.Kind != opts.Kind() {
 			continue
 		}
 		out = append(out, row)

@@ -44,10 +44,12 @@ func newManager(serviceDir string, service bool) (*Manager, error) {
 	return fnd.NewManager(fnd.NewProductionVerifier(Policy()), Policy())
 }
 
-// NewManagerWithDir creates a license manager that persists state in configDir.
-// Used by tests to isolate activation state in a temp directory.
+// NewManagerWithDir creates a license manager that persists state in configDir,
+// an absolute directory that must be private to this process's account or the
+// service account (see licenseTrust). Tests use it to isolate activation state
+// in a temp directory.
 func NewManagerWithDir(configDir string) (*Manager, error) {
-	return fnd.NewManagerWithDir(fnd.NewProductionVerifier(Policy()), Policy(), configDir)
+	return fnd.NewManagerWithDir(fnd.NewProductionVerifier(Policy()), Policy(), configDir, licenseTrust())
 }
 
 // EffectiveTier is the tier m grants now. Anything short of a live grant is

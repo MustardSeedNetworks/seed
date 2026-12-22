@@ -38,7 +38,7 @@ func (o scriptedObservations) List(
 ) ([]*observation.SNMPObservation, error) {
 	var out []*observation.SNMPObservation
 	for _, obs := range o {
-		if obs.Kind == opts.Kind && obs.ObservedAt.After(opts.Since) {
+		if obs.Kind == opts.Kind() && obs.ObservedAt.After(opts.Bound()) {
 			out = append(out, obs)
 		}
 	}

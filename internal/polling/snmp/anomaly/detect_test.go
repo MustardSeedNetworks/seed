@@ -59,6 +59,15 @@ func TestInterfaceRulesMapOneCauseToOneFinding(t *testing.T) {
 			EtherLike: map[string]float64{ifrate.MetricDot3FCSErrors: 1},
 		}, []string{snmpanomaly.DefFCSErrors}, ""},
 		{
+			"fcs and other receive errors",
+			ifrate.Rate{
+				InErrors:  1 + 10.0/60,
+				EtherLike: map[string]float64{ifrate.MetricDot3FCSErrors: 1},
+			},
+			[]string{snmpanomaly.DefFCSErrors, snmpanomaly.DefInterfaceErrors},
+			"",
+		},
+		{
 			"generic errors",
 			ifrate.Rate{InErrors: 0.1, OutErrors: 0.1},
 			[]string{snmpanomaly.DefInterfaceErrors},

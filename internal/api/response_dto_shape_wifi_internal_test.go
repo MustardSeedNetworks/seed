@@ -158,7 +158,9 @@ func TestWiFiDisconnectResponseShape(t *testing.T) {
 
 func TestWiFiSettingsUpdateResponseShape(t *testing.T) {
 	t.Parallel()
-	s := &Server{wifiManagement: troubleshooting.NewManagement(scanRadio{}, nil, fixedWiFiInterface("wlan0"))}
+	s := &Server{
+		wifiManagement: troubleshooting.NewManagement(scanRadio{}, wirelessNames{"wlan0"}, fixedWiFiInterface("wlan0")),
+	}
 	w := httptest.NewRecorder()
 	s.handleWiFiSettings(w, httptest.NewRequest(http.MethodPut, "/api/v1/wifi/wifi/settings",
 		strings.NewReader(`{"interface":"wlan1"}`)))
