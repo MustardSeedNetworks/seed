@@ -188,7 +188,9 @@ describe('AlertEscalationSettings', () => {
     await userEvent.click(await screen.findByTestId('escalation-save'));
 
     const failure = await screen.findByTestId('alert-escalation-action-error');
-    expect(failure).toHaveTextContent('snmp-interface-down stage 1 must come at least 1m0s after the alert');
+    expect(failure).toHaveTextContent(
+      'snmp-interface-down stage 1 must come at least 1m0s after the alert',
+    );
     expect(failure).toHaveTextContent('Lengthen the stage delay.');
     expect(failure).toHaveTextContent('req-9');
 
