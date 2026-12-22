@@ -229,59 +229,19 @@ func TestTopologyFindings(t *testing.T) {
 	}
 }
 
-func TestAlertFindings(t *testing.T) {
+func TestLinkDownDetections(t *testing.T) {
 	t.Parallel()
 	fault := packFault{Device: "core", Interface: "Gi0/2"}
-	down := func(source, iface string) *alerts.Alert {
-		return &alerts.Alert{Rule: ifaceDownRule, Source: source, Title: "Interface " + iface + " down on " + source}
+	linkDown := expectedDetection{Def: snmpanomaly.DefInterfaceDown, Subject: "core/Gi0/2", Fault: "took down"}
+	if got := linkDownDetections(fault, packPoELoss{}); !slices.Equal(got, []expectedDetection{linkDown}) {
+		t.Errorf("no power cut: %+v, want only the link fault", got)
 	}
-	noDown := "alerts: no iface.down for core Gi0/2, which NIAC took down"
-	tests := []struct {
-		name   string
-		raised []*alerts.Alert
-		want   []string
-	}{
-		{name: "the fault once", raised: []*alerts.Alert{down("core", "Gi0/2")}},
-		{name: "nothing raised", want: []string{noDown}},
-		{
-			name:   "an interface whose name extends the faulted one",
-			raised: []*alerts.Alert{down("core", "Gi0/20")},
-			want: []string{
-				`alerts: iface.down on core ("Interface Gi0/20 down on core"), which the faults do not explain`,
-				noDown,
-			},
-		},
-		{
-			name:   "the same interface on another device",
-			raised: []*alerts.Alert{down("core", "Gi0/2"), down("dist", "Gi0/2")},
-			want: []string{
-				`alerts: iface.down on dist ("Interface Gi0/2 down on dist"), which the faults do not explain`,
-			},
-		},
-		{
-			name: "another rule on the faulted device",
-			raised: []*alerts.Alert{
-				down("core", "Gi0/2"),
-				{Rule: alerts.RuleSTPRootChange, Source: "core", Title: "Spanning-tree root bridge changed on core"},
-			},
-			want: []string{
-				`alerts: stp.root_change on core ("Spanning-tree root bridge changed on core"), ` +
-					"which the faults do not explain",
-			},
-		},
-		{
-			name:   "raised twice",
-			raised: []*alerts.Alert{down("core", "Gi0/2"), down("core", "Gi0/2")},
-			want:   []string{"alerts: 2 iface.down alerts for core Gi0/2, want one"},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := alertFindings(fault, tt.raised); !slices.Equal(got, tt.want) {
-				t.Errorf("findings = %q, want %q", got, tt.want)
-			}
-		})
+	got := linkDownDetections(fault, packPoELoss{Device: "acc1", Interface: "Te1/0/2", Powered: "ap2"})
+	want := []expectedDetection{linkDown, {
+		Def: snmpanomaly.DefInterfaceDown, Subject: "acc1/Te1/0/2", Fault: "cut the power on",
+	}}
+	if !slices.Equal(got, want) {
+		t.Errorf("power cut: %+v, want %+v", got, want)
 	}
 }
 
@@ -563,8 +523,8 @@ func TestFirstPollDetections(t *testing.T) {
 
 func TestUnexplainedAlerts(t *testing.T) {
 	t.Parallel()
-	got := unexplainedAlerts([]*alerts.Alert{{Rule: "iface.down", Source: "app01", Title: "t"}})
-	if want := []string{`alerts: iface.down on app01 ("t"), which no active fault explains`}; !slices.Equal(got, want) {
+	got := unexplainedAlerts([]*alerts.Alert{{Rule: alerts.RuleBGPFlap, Source: "app01", Title: "t"}})
+	if want := []string{`alerts: bgp.flap on app01 ("t"), which no active fault explains`}; !slices.Equal(got, want) {
 		t.Errorf("findings = %q, want %q", got, want)
 	}
 	if quiet := unexplainedAlerts(nil); len(quiet) != 0 {
@@ -634,10 +594,7 @@ func TestPoEAlertFindings(t *testing.T) {
 			Title: fmt.Sprintf("PoE power lost on %s port 1/%d", source, port),
 		}
 	}
-	down := func(source, iface string) *alerts.Alert {
-		return &alerts.Alert{Rule: ifaceDownRule, Source: source, Title: "Interface " + iface + " down on " + source}
-	}
-	linkDown := down("core", "Gi0/2")
+	other := &alerts.Alert{Rule: alerts.RuleSTPRootChange, Source: "acc1", Title: "root changed"}
 	tests := []struct {
 		name     string
 		loss     packPoELoss
@@ -646,68 +603,48 @@ func TestPoEAlertFindings(t *testing.T) {
 		findings []string
 	}{
 		{
-			name:   "the loss and its carrier, beside the link fault",
+			name:   "the loss, beside another alert",
 			loss:   loss,
-			raised: []*alerts.Alert{lost("acc1", 10002), down("acc1", "Te1/0/2"), linkDown},
-			rest:   []*alerts.Alert{linkDown},
+			raised: []*alerts.Alert{lost("acc1", 10002), other},
+			rest:   []*alerts.Alert{other},
 		},
 		{
 			name:   "no power cut in the pack",
-			raised: []*alerts.Alert{linkDown, lost("acc1", 10002)},
-			rest:   []*alerts.Alert{linkDown, lost("acc1", 10002)},
+			raised: []*alerts.Alert{other, lost("acc1", 10002)},
+			rest:   []*alerts.Alert{other, lost("acc1", 10002)},
 		},
 		{
-			name:   "nothing raised",
-			loss:   loss,
-			raised: []*alerts.Alert{linkDown},
-			rest:   []*alerts.Alert{linkDown},
-			findings: []string{
-				"alerts: no poe.power_lost for acc1 Te1/0/2, which NIAC cut the power on",
-				"alerts: no iface.down for acc1 Te1/0/2, which NIAC cut the power on",
-			},
+			name:     "nothing raised",
+			loss:     loss,
+			rest:     []*alerts.Alert{},
+			findings: []string{"alerts: no poe.power_lost for acc1 Te1/0/2, which NIAC cut the power on"},
 		},
 		{
 			name:     "a loss on another port is not this one",
 			loss:     loss,
-			raised:   []*alerts.Alert{lost("acc1", 10003), down("acc1", "Te1/0/2")},
+			raised:   []*alerts.Alert{lost("acc1", 10003)},
 			rest:     []*alerts.Alert{lost("acc1", 10003)},
 			findings: []string{"alerts: no poe.power_lost for acc1 Te1/0/2, which NIAC cut the power on"},
 		},
 		{
-			name:     "the same port on another switch is not this one",
-			loss:     loss,
-			raised:   []*alerts.Alert{lost("acc2", 10002), lost("acc1", 10002), down("acc1", "Te1/0/2")},
-			rest:     []*alerts.Alert{lost("acc2", 10002)},
-			findings: nil,
+			name:   "the same port on another switch is not this one",
+			loss:   loss,
+			raised: []*alerts.Alert{lost("acc2", 10002), lost("acc1", 10002)},
+			rest:   []*alerts.Alert{lost("acc2", 10002)},
 		},
 		{
-			name:     "an interface whose name extends the cut one",
+			name:     "evidence that does not decode names no port",
 			loss:     loss,
-			raised:   []*alerts.Alert{lost("acc1", 10002), down("acc1", "Te1/0/20")},
-			rest:     []*alerts.Alert{down("acc1", "Te1/0/20")},
-			findings: []string{"alerts: no iface.down for acc1 Te1/0/2, which NIAC cut the power on"},
-		},
-		{
-			name: "evidence that does not decode names no port",
-			loss: loss,
-			raised: []*alerts.Alert{
-				{Rule: alerts.RulePoEPowerLost, Source: "acc1", Metadata: "{"},
-				down("acc1", "Te1/0/2"),
-			},
+			raised:   []*alerts.Alert{{Rule: alerts.RulePoEPowerLost, Source: "acc1", Metadata: "{"}},
 			rest:     []*alerts.Alert{{Rule: alerts.RulePoEPowerLost, Source: "acc1", Metadata: "{"}},
 			findings: []string{"alerts: no poe.power_lost for acc1 Te1/0/2, which NIAC cut the power on"},
 		},
 		{
-			name: "raised twice",
-			loss: loss,
-			raised: []*alerts.Alert{
-				lost("acc1", 10002), lost("acc1", 10002), down("acc1", "Te1/0/2"), down("acc1", "Te1/0/2"),
-			},
-			rest: []*alerts.Alert{},
-			findings: []string{
-				"alerts: 2 poe.power_lost alerts for acc1 Te1/0/2, want one",
-				"alerts: 2 iface.down alerts for acc1 Te1/0/2, want one",
-			},
+			name:     "raised twice",
+			loss:     loss,
+			raised:   []*alerts.Alert{lost("acc1", 10002), lost("acc1", 10002)},
+			rest:     []*alerts.Alert{},
+			findings: []string{"alerts: 2 poe.power_lost alerts for acc1 Te1/0/2, want one"},
 		},
 	}
 	for _, tt := range tests {
