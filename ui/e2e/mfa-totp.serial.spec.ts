@@ -25,10 +25,13 @@ test.describe('MFA TOTP', () => {
     page,
     browser,
   }) => {
+    // The first setup request is refused for a step-up; the one to check is
+    // the retry that carries the step-up token.
     const setup = page.waitForResponse(
       (candidate) =>
         candidate.url().includes('/api/v1/auth/totp/setup') &&
-        candidate.request().method() === 'POST',
+        candidate.request().method() === 'POST' &&
+        candidate.request().headers()['x-seed-step-up'] !== undefined,
     );
     await page.goto('/security');
     await page.getByTestId('mfa-setup-totp').click();
