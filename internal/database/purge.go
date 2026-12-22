@@ -29,7 +29,7 @@ const (
 
 // purgeOlderThan runs stmt, a DELETE taking (cutoff, row limit), until no row
 // before cutoff is left, and returns the number of rows deleted.
-func (db *DB) purgeOlderThan(ctx context.Context, table, stmt, cutoff string) (int64, error) {
+func (db *DB) purgeOlderThan(ctx context.Context, table, stmt string, cutoff any) (int64, error) {
 	// Move what the WAL already holds into the database file while there is
 	// room for it: a batch that fills the disk would otherwise pin the WAL.
 	// Best effort, since the purge can still work without it.

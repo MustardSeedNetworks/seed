@@ -14,6 +14,7 @@ import (
 	alertmodel "github.com/MustardSeedNetworks/seed/internal/alerts"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
+	"github.com/MustardSeedNetworks/seed/internal/timeseries/telemetry"
 )
 
 // testDB creates a temporary database for testing.
@@ -391,7 +392,7 @@ func TestStageA11ClientsArtifacts(t *testing.T) {
 
 	// client_id column exists on every targeted legacy + V1.0 table.
 	tables := []string{
-		"profiles", "alerts", "metrics",
+		"profiles", "alerts", "metric_series",
 		"speedtest_results",
 	}
 	for _, tbl := range tables {
@@ -559,109 +560,6 @@ func TestProfileRepository(t *testing.T) {
 	_, err = repo.Get(ctx, profile.ID)
 	if !errors.Is(err, database.ErrProfileNotFound) {
 		t.Errorf("expected ErrProfileNotFound, got %v", err)
-	}
-}
-
-func TestMetricsRepository(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-
-	ctx := context.Background()
-	repo := db.Metrics()
-
-	// Record
-	metric := &database.Metric{
-		InterfaceName: "eth0",
-		MetricType:    database.MetricTypeLatency,
-		Value:         42.5,
-		Unit:          "ms",
-	}
-
-	err := repo.Record(ctx, metric)
-	if err != nil {
-		t.Fatalf("failed to record metric: %v", err)
-	}
-
-	if metric.ID == 0 {
-		t.Error("metric ID should be set after record")
-	}
-
-	// Query
-	metrics, err := repo.Query(ctx, database.MetricQueryOptions{
-		InterfaceName: "eth0",
-		MetricType:    database.MetricTypeLatency,
-		Limit:         10,
-	})
-	if err != nil {
-		t.Fatalf("failed to query metrics: %v", err)
-	}
-
-	if len(metrics) != 1 {
-		t.Errorf("expected 1 metric, got %d", len(metrics))
-	}
-
-	// GetLatest
-	latest, err := repo.GetLatest(ctx, "eth0", database.MetricTypeLatency)
-	if err != nil {
-		t.Fatalf("failed to get latest: %v", err)
-	}
-
-	if latest == nil {
-		t.Fatal("expected latest metric, got nil")
-	}
-
-	if latest.Value != 42.5 {
-		t.Errorf("expected value 42.5, got %f", latest.Value)
-	}
-
-	// GetAggregates
-	agg, err := repo.GetAggregates(ctx, database.MetricAggregateOptions{
-		InterfaceName: "eth0",
-		MetricType:    database.MetricTypeLatency,
-	})
-	if err != nil {
-		t.Fatalf("failed to get aggregates: %v", err)
-	}
-
-	if agg.Count != 1 {
-		t.Errorf("expected count 1, got %d", agg.Count)
-	}
-
-	// Record batch
-	batch := []*database.Metric{
-		{InterfaceName: "eth0", MetricType: database.MetricTypeLatency, Value: 10},
-		{InterfaceName: "eth0", MetricType: database.MetricTypeLatency, Value: 20},
-		{InterfaceName: "eth0", MetricType: database.MetricTypeLatency, Value: 30},
-	}
-
-	err = repo.RecordBatch(ctx, batch)
-	if err != nil {
-		t.Fatalf("failed to record batch: %v", err)
-	}
-
-	count, err := repo.Count(ctx)
-	require.NoError(t, err)
-	if count != 4 {
-		t.Errorf("expected 4 metrics, got %d", count)
-	}
-
-	// Delete old - set cutoff to future time to delete all records
-	futureTime := time.Now().Add(time.Hour) // All records are before this
-	deleted, err := repo.DeleteOlderThan(ctx, futureTime)
-	if err != nil {
-		t.Fatalf("failed to delete: %v", err)
-	}
-
-	// All 4 records should be deleted (they're older than future time)
-	if deleted != 4 {
-		t.Errorf("expected to delete 4, deleted %d", deleted)
-	}
-
-	// Verify records are gone
-	count, err = repo.Count(ctx)
-	require.NoError(t, err)
-	if count != 0 {
-		t.Errorf("expected 0 remaining metrics, got %d", count)
 	}
 }
 
@@ -942,22 +840,30 @@ func TestSettingsRepository(t *testing.T) {
 	}
 }
 
+// recordCarrier stores n telemetry samples, a second apart up to last.
+func recordCarrier(t *testing.T, db *database.DB, last time.Time, n int) {
+	t.Helper()
+	for i := range n {
+		require.NoError(t, db.Metrics().RecordTelemetry(t.Context(), telemetry.Sample{
+			Interface: "eth0", At: last.Add(-time.Duration(i) * time.Second),
+			Points: []telemetry.Point{{Type: telemetry.LinkCarrier, Value: 1, Unit: telemetry.UnitBool}},
+		}))
+	}
+}
+
+func sampleCount(ctx context.Context, db *database.DB) (int, error) {
+	var n int
+	err := db.QueryRow(ctx, `SELECT COUNT(*) FROM metric_samples`).Scan(&n)
+	return n, err
+}
+
 func TestRetention(t *testing.T) {
 	db, cleanup := testDB(t)
 	defer cleanup()
 
 	ctx := context.Background()
 
-	// Add some test data
-	for i := range 5 {
-		metric := &database.Metric{
-			InterfaceName: "eth0",
-			MetricType:    database.MetricTypeLatency,
-			Value:         float64(i * 10),
-		}
-		err := db.Metrics().Record(ctx, metric)
-		require.NoError(t, err)
-	}
+	recordCarrier(t, db, time.Now(), 5)
 
 	// Run cleanup with all data retention set to delete everything
 	policy := database.RetentionPolicy{
@@ -965,7 +871,7 @@ func TestRetention(t *testing.T) {
 	}
 
 	// First, verify data exists
-	count, err := db.Metrics().Count(ctx)
+	count, err := sampleCount(ctx, db)
 	require.NoError(t, err)
 	if count != 5 {
 		t.Fatalf("expected 5 metrics, got %d", count)
@@ -978,7 +884,7 @@ func TestRetention(t *testing.T) {
 	}
 
 	// Data should still exist (it's not old enough)
-	count, err = db.Metrics().Count(ctx)
+	count, err = sampleCount(ctx, db)
 	require.NoError(t, err)
 	if count != 5 {
 		t.Errorf("expected 5 metrics after cleanup, got %d", count)
@@ -1346,61 +1252,6 @@ func TestSettingsRepositoryExtended(t *testing.T) {
 		if setting.Value != "new_value" {
 			t.Errorf("expected 'new_value', got %q", setting.Value)
 		}
-	})
-}
-
-func TestMetricsRepositoryExtended(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-
-	ctx := context.Background()
-	repo := db.Metrics()
-
-	t.Run("GetDistinctInterfaces", func(t *testing.T) {
-		// Record some metrics with different interfaces
-		err := repo.Record(
-			ctx,
-			&database.Metric{InterfaceName: "eth0", MetricType: "bandwidth", Value: 100},
-		)
-		require.NoError(t, err)
-		err = repo.Record(
-			ctx,
-			&database.Metric{InterfaceName: "eth1", MetricType: "bandwidth", Value: 200},
-		)
-		require.NoError(t, err)
-
-		interfaces, err := repo.GetDistinctInterfaces(ctx)
-		require.NoError(t, err)
-		if len(interfaces) < 2 {
-			t.Errorf("expected at least 2 interfaces, got %d", len(interfaces))
-		}
-	})
-
-	t.Run("GetDistinctTypes", func(t *testing.T) {
-		// Record metrics with different types
-		err := repo.Record(
-			ctx,
-			&database.Metric{InterfaceName: "eth0", MetricType: "latency", Value: 10},
-		)
-		require.NoError(t, err)
-
-		types, err := repo.GetDistinctTypes(ctx)
-		require.NoError(t, err)
-		if len(types) < 2 {
-			t.Errorf("expected at least 2 types, got %d", len(types))
-		}
-	})
-
-	t.Run("RecordSpeedTest", func(t *testing.T) {
-		result := &database.SpeedTestResult{
-			InterfaceName: "eth0",
-			ServerName:    "Test Server",
-			DownloadMbps:  100.5,
-			UploadMbps:    50.25,
-			LatencyMs:     15.0,
-		}
-		err := repo.RecordSpeedTest(ctx, result)
-		require.NoError(t, err)
 	})
 }
 

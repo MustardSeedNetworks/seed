@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/MustardSeedNetworks/seed/internal/timeseries/telemetry"
 )
 
 // sqliteFullError is the driver's own error for a file that cannot grow.
@@ -87,10 +89,12 @@ func TestMetricsPurgeCrossesBatches(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	const backlog = purgeBatch + 10
+	_, err = db.Exec(ctx, `INSERT INTO metric_series (id, client_id, target_kind, target_id, metric_type, unit)
+		VALUES (1, 'default', 'interface', 'gone', 'm', ''), (2, 'default', 'interface', 'eth0', 'm', '')`)
+	require.NoError(t, err)
 	const series = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < ?) `
 	for _, stmt := range []string{
-		`INSERT INTO metrics (interface_name, metric_type, value, timestamp) ` + series +
-			`SELECT 'eth' || i, 'm', 0, '2026-01-01T00:00:00Z' FROM n`,
+		`INSERT INTO metric_samples (series_id, ts, value) ` + series + `SELECT 1, unixepoch('2026-01-01') + i, 0 FROM n`,
 		`INSERT INTO metrics_hourly (metric_type, interface_name, hour_bucket, sample_count, avg_value, min_value, max_value, target_id) ` +
 			series + `SELECT 'm', 'eth' || i, '2026-01-01T00:00:00Z', 1, 0, 0, 0, 'eth' || i FROM n`,
 		`INSERT INTO metrics_daily (metric_type, interface_name, day_bucket, sample_count, avg_value, min_value, max_value, target_id) ` +
@@ -100,7 +104,7 @@ func TestMetricsPurgeCrossesBatches(t *testing.T) {
 		require.NoError(t, err)
 	}
 	for _, stmt := range []string{
-		`INSERT INTO metrics (interface_name, metric_type, value, timestamp) VALUES ('eth0', 'm', 0, '2026-02-02T00:00:00Z')`,
+		`INSERT INTO metric_samples (series_id, ts, value) VALUES (2, unixepoch('2026-02-02'), 0)`,
 		`INSERT INTO metrics_hourly (metric_type, interface_name, hour_bucket, sample_count, avg_value, min_value, max_value)
 			VALUES ('m', 'eth0', '2026-02-02T00:00:00Z', 1, 0, 0, 0)`,
 		`INSERT INTO metrics_daily (metric_type, interface_name, day_bucket, sample_count, avg_value, min_value, max_value)
@@ -113,7 +117,7 @@ func TestMetricsPurgeCrossesBatches(t *testing.T) {
 	src := NewMetricsRollupSource(db)
 	cutoff := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 	for table, purge := range map[string]func(context.Context, time.Time) (int64, error){
-		"metrics": src.PurgeRaw, "metrics_hourly": src.PurgeHourly, "metrics_daily": src.PurgeDaily,
+		"metric_samples": src.PurgeRaw, "metrics_hourly": src.PurgeHourly, "metrics_daily": src.PurgeDaily,
 	} {
 		deleted, purgeErr := purge(ctx, cutoff)
 		require.NoError(t, purgeErr, table)
@@ -122,6 +126,9 @@ func TestMetricsPurgeCrossesBatches(t *testing.T) {
 		require.NoError(t, db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table).Scan(&left))
 		require.Equal(t, 1, left, table)
 	}
+	var kept string
+	require.NoError(t, db.QueryRow(ctx, `SELECT group_concat(target_id) FROM metric_series`).Scan(&kept))
+	require.Equal(t, "eth0", kept, "a series with no samples left goes too")
 }
 
 // TestLimitGrowthLeavesPurgesRoom pins the order things stop in as the disk
@@ -134,9 +141,9 @@ func TestLimitGrowthLeavesPurgesRoom(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	measure := func() error {
-		return db.Metrics().Record(ctx, &Metric{
-			InterfaceName: "eth0", MetricType: "m",
-			Timestamp: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		return db.Metrics().RecordTelemetry(ctx, telemetry.Sample{
+			Interface: "eth0", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			Points: []telemetry.Point{{Type: telemetry.LinkCarrier, Value: 1, Unit: telemetry.UnitBool}},
 		})
 	}
 	audit := func() error {
@@ -185,10 +192,12 @@ func TestRunCleanupContinuesPastFailures(t *testing.T) {
 	for _, stmt := range []string{
 		`INSERT INTO speedtest_results (interface_name, timestamp) VALUES ('eth0', '2026-01-01T00:00:00Z')`,
 		`INSERT INTO audit_log (action, timestamp) VALUES ('login', '2020-01-01T00:00:00Z')`,
-		`INSERT INTO metrics (interface_name, metric_type, value, timestamp) VALUES ('eth0', 'm', 0, '2020-01-01T00:00:00Z')`,
+		`INSERT INTO metric_series (id, client_id, target_kind, target_id, metric_type, unit)
+			VALUES (1, 'default', 'interface', 'eth0', 'm', '')`,
+		`INSERT INTO metric_samples (series_id, ts, value) VALUES (1, unixepoch('2020-01-01'), 0)`,
 		`INSERT INTO listener_events (kind, source_addr, observed_at, payload_json, ingested_at)
 			VALUES ('syslog', '192.0.2.1', '2020-01-01T00:00:00Z', '{}', '2020-01-01T00:00:00Z')`,
-		`CREATE TRIGGER keep_metrics BEFORE DELETE ON metrics BEGIN SELECT RAISE(ABORT, 'metrics stuck'); END`,
+		`CREATE TRIGGER keep_metrics BEFORE DELETE ON metric_samples BEGIN SELECT RAISE(ABORT, 'metrics stuck'); END`,
 		`CREATE TRIGGER keep_audit BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit stuck'); END`,
 		`DROP TABLE anomaly_rollups_daily`,
 	} {

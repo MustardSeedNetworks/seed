@@ -272,6 +272,7 @@ seed logs [-f] [--lines N]      # end of the daemon log, or follow it
 seed support-bundle [-o FILE]   # redacted diagnostics to send to support
 seed backup [-o FILE]           # config, keyring, database, certificate
 seed restore FILE               # put a backup back, keeping a pre-restore copy
+seed compact-database           # give unused space inside the database back to the disk
 seed reset-database             # last resort: move a damaged database aside
 seed version --json             # build metadata, same keys as /__version
 ```

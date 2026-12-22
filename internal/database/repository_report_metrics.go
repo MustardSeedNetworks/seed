@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
@@ -77,7 +79,7 @@ func (r *ReportMetricsRepository) VulnerabilitySeverityCounts(
 
 // PerformanceMetrics returns averaged latency / packet-loss / bandwidth /
 // uptime since `since`. Gateway figures come from the telemetry series in
-// metrics; uptime is the share of gateway samples that got a reply, 100% when
+// metric_samples; uptime is the share of gateway samples that got a reply, 100% when
 // there are none.
 func (r *ReportMetricsRepository) PerformanceMetrics(
 	ctx context.Context,
@@ -85,36 +87,39 @@ func (r *ReportMetricsRepository) PerformanceMetrics(
 ) (reporting.PerformanceMetrics, error) {
 	var perf reporting.PerformanceMetrics
 
-	row := r.db.QueryRow(ctx, `
-		SELECT
-			AVG(CASE WHEN metric_type = ? THEN value END),
-			AVG(CASE WHEN metric_type = ? THEN value END),
-			AVG(CASE WHEN metric_type = ? THEN value END) * 100.0
-		FROM metrics
-		WHERE target_kind = ? AND metric_type IN (?, ?, ?) AND timestamp >= ?
-	`, telemetry.GatewayLatencyMs, telemetry.GatewayLossPct, telemetry.GatewayReachable,
-		telemetry.TargetKind, telemetry.GatewayLatencyMs, telemetry.GatewayLossPct, telemetry.GatewayReachable,
-		since.UTC().Format(time.RFC3339))
-
-	var avgLatency, avgPacketLoss, uptime sql.NullFloat64
-	if err := row.Scan(&avgLatency, &avgPacketLoss, &uptime); err != nil {
+	var latency, loss, reachable weightedMean
+	err := r.db.eachMetricHour(ctx, metricHours{
+		kind:    telemetry.TargetKind,
+		metrics: []string{telemetry.GatewayLatencyMs, telemetry.GatewayLossPct, telemetry.GatewayReachable},
+		from:    since, to: untilNow(),
+	}, func(h metricHour) {
+		switch h.metric {
+		case telemetry.GatewayLatencyMs:
+			latency.add(h)
+		case telemetry.GatewayLossPct:
+			loss.add(h)
+		case telemetry.GatewayReachable:
+			reachable.add(h)
+		}
+	})
+	if err != nil {
 		return perf, fmt.Errorf("querying gateway telemetry: %w", err)
 	}
-	perf.AvgLatencyMs = avgLatency.Float64
-	perf.AvgPacketLoss = avgPacketLoss.Float64
-	perf.UptimePercent = 100.0
-	if uptime.Valid {
-		perf.UptimePercent = uptime.Float64
+	perf.AvgLatencyMs = latency.value()
+	perf.AvgPacketLoss = loss.value()
+	perf.UptimePercent = percentScale
+	if reachable.samples > 0 {
+		perf.UptimePercent = reachable.value() * percentScale
 	}
 
-	row = r.db.QueryRow(ctx, `
+	row := r.db.QueryRow(ctx, `
 		SELECT AVG((download_mbps + upload_mbps) / 2)
 		FROM speedtest_results
 		WHERE timestamp >= ?
 	`, since.UTC().Format(time.RFC3339))
 
 	var avgBandwidth sql.NullFloat64
-	if err := row.Scan(&avgBandwidth); err != nil {
+	if err = row.Scan(&avgBandwidth); err != nil {
 		return perf, fmt.Errorf("querying speed tests: %w", err)
 	}
 	perf.AvgBandwidthMbps = avgBandwidth.Float64
@@ -181,17 +186,9 @@ func (r *ReportMetricsRepository) Trends(
 	}
 
 	var query string
-	var args []any
 	switch metric {
 	case "latency":
-		query = fmt.Sprintf(`
-			SELECT strftime('%s', timestamp) as period, AVG(value)
-			FROM metrics
-			WHERE target_kind = ? AND metric_type = ? AND timestamp >= ?
-			GROUP BY period
-			ORDER BY period
-		`, groupFormat)
-		args = append(args, telemetry.TargetKind, telemetry.GatewayLatencyMs)
+		return r.latencyTrend(ctx, startDate, period == reporting.PeriodDaily)
 	case "bandwidth":
 		query = fmt.Sprintf(`
 			SELECT strftime('%s', timestamp) as period, AVG(download_mbps)
@@ -212,8 +209,7 @@ func (r *ReportMetricsRepository) Trends(
 		return nil, fmt.Errorf("unsupported metric: %s", metric)
 	}
 
-	args = append(args, startDate.UTC().Format(time.RFC3339))
-	rows, err := r.db.Query(ctx, query, args...)
+	rows, err := r.db.Query(ctx, query, startDate.UTC().Format(time.RFC3339))
 	if err != nil {
 		return nil, fmt.Errorf("querying trends: %w", err)
 	}
@@ -237,5 +233,37 @@ func (r *ReportMetricsRepository) Trends(
 		return nil, fmt.Errorf("iterating trend data: %w", rowsErr)
 	}
 
+	return points, nil
+}
+
+// untilNow bounds a window that is open at its end. It lies past the present
+// second, which may have samples already.
+func untilNow() time.Time { return time.Now().Add(time.Minute) }
+
+// latencyTrend is the mean gateway latency by hour, or by day.
+func (r *ReportMetricsRepository) latencyTrend(
+	ctx context.Context, since time.Time, hourly bool,
+) ([]reporting.DataPoint, error) {
+	width := hoursPerDay * time.Hour
+	if hourly {
+		width = time.Hour
+	}
+	means := make(map[time.Time]*weightedMean)
+	err := r.db.eachMetricHour(ctx, metricHours{
+		kind: telemetry.TargetKind, metrics: []string{telemetry.GatewayLatencyMs}, from: since, to: untilNow(),
+	}, func(h metricHour) {
+		bucket := h.start.Truncate(width)
+		if means[bucket] == nil {
+			means[bucket] = &weightedMean{}
+		}
+		means[bucket].add(h)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("querying trends: %w", err)
+	}
+	var points []reporting.DataPoint
+	for _, bucket := range slices.SortedFunc(maps.Keys(means), time.Time.Compare) {
+		points = append(points, reporting.DataPoint{Timestamp: bucket, Value: means[bucket].value()})
+	}
 	return points, nil
 }

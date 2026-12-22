@@ -98,30 +98,18 @@ func TestRatingSinkPersistsRatesAcrossPolls(t *testing.T) {
 		{ifrate.MetricOutUtilization, 0},
 		{ifrate.MetricDot3FCSErrors, 0.5},
 	} {
-		got, queryErr := db.Metrics().Query(ctx, database.MetricQueryOptions{
-			InterfaceName: "sw-1/3",
-			MetricType:    tc.metric,
-		})
-		if queryErr != nil {
-			t.Fatalf("query %s: %v", tc.metric, queryErr)
-		}
+		got := storedValues(t, db, "sw-1/3", tc.metric)
 		if len(got) != 4 {
 			t.Fatalf("%s samples = %d, want 4 (five intervals, one across the restart)", tc.metric, len(got))
 		}
-		for _, m := range got {
-			if m.Value != tc.want {
-				t.Errorf("%s at %s = %v, want %v", tc.metric, m.Timestamp, m.Value, tc.want)
+		for _, v := range got {
+			if v != tc.want {
+				t.Errorf("%s = %v, want %v", tc.metric, v, tc.want)
 			}
 		}
 	}
 
-	unserved, err := db.Metrics().Query(ctx, database.MetricQueryOptions{
-		InterfaceName: "sw-1/3",
-		MetricType:    ifrate.MetricDot3SymbolErrors,
-	})
-	if err != nil {
-		t.Fatalf("query %s: %v", ifrate.MetricDot3SymbolErrors, err)
-	}
+	unserved := storedValues(t, db, "sw-1/3", ifrate.MetricDot3SymbolErrors)
 	if len(unserved) != 0 {
 		t.Errorf("%s samples = %d, want none for a counter the agent never served",
 			ifrate.MetricDot3SymbolErrors, len(unserved))
@@ -138,4 +126,28 @@ type rateObserver struct {
 
 func (o *rateObserver) ObserveIfTable(_ context.Context, _ iftable.Observation, rates []ifrate.Rate) {
 	o.rates = append(o.rates, len(rates))
+}
+
+// storedValues returns one series' values, smallest first.
+func storedValues(t *testing.T, db *database.DB, target, metric string) []float64 {
+	t.Helper()
+	rows, err := db.Query(t.Context(), `
+		SELECT m.value FROM metric_series s JOIN metric_samples m ON m.series_id = s.id
+		WHERE s.target_id = ? AND s.metric_type = ? ORDER BY m.value`, target, metric)
+	if err != nil {
+		t.Fatalf("query %s: %v", metric, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var values []float64
+	for rows.Next() {
+		var v float64
+		if err = rows.Scan(&v); err != nil {
+			t.Fatalf("scan %s: %v", metric, err)
+		}
+		values = append(values, v)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatalf("read %s: %v", metric, err)
+	}
+	return values
 }

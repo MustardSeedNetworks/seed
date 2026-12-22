@@ -47,29 +47,6 @@ type Profile struct {
 	RowVersion int64 `json:"-"`
 }
 
-// Metric represents a single metric data point.
-type Metric struct {
-	ID            int64     `json:"id"`
-	InterfaceName string    `json:"interfaceName"`
-	MetricType    string    `json:"metricType"` // e.g., "latency", "throughput", "packet_loss"
-	Value         float64   `json:"value"`
-	Unit          string    `json:"unit,omitempty"` // e.g., "ms", "Mbps", "%"
-	Timestamp     time.Time `json:"timestamp"`
-	Metadata      string    `json:"metadata,omitempty"` // JSON string for extra data
-}
-
-// MetricType constants for common metric types.
-const (
-	MetricTypeLatency     = "latency"
-	MetricTypeThroughput  = "throughput"
-	MetricTypePacketLoss  = "packet_loss"
-	MetricTypeJitter      = "jitter"
-	MetricTypeSignal      = "signal"
-	MetricTypeNoise       = "noise"
-	MetricTypeSNR         = "snr"
-	MetricTypeDNSResponse = "dns_response"
-)
-
 // Device represents a discovered network device.
 type Device struct {
 	ID         string    `json:"id"`

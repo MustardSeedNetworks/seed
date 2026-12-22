@@ -79,8 +79,8 @@ func TestServiceHistory(t *testing.T) {
 		{
 			name: "a lone run per bucket is served as recorded",
 			runs: []sla.Run{
-				{At: at(time.Minute), CompletedPct: 100, RTTMs: new(7.0)},
-				{At: at(7 * time.Minute), CompletedPct: 0},
+				{At: at(time.Minute), Runs: 1, CompletedPct: 100, RTTMs: new(7.0)},
+				{At: at(7 * time.Minute), Runs: 1, CompletedPct: 0},
 			},
 			want: []sla.Run{
 				{At: at(time.Minute), Runs: 1, CompletedPct: 100, RTTMs: new(7.0)},
@@ -91,15 +91,15 @@ func TestServiceHistory(t *testing.T) {
 			name: "a bucket is the share completed and the mean of what was measured",
 			runs: []sla.Run{
 				{
-					At: at(time.Minute), CompletedPct: 100,
+					At: at(time.Minute), Runs: 1, CompletedPct: 100,
 					RTTMs: new(10.0), JitterMs: new(2.0), LossPct: new(0.0), MOS: new(4.4),
 				},
-				{At: at(2 * time.Minute), CompletedPct: 0},
+				{At: at(2 * time.Minute), Runs: 1, CompletedPct: 0},
 				{
-					At: at(3 * time.Minute), CompletedPct: 100,
+					At: at(3 * time.Minute), Runs: 1, CompletedPct: 100,
 					RTTMs: new(20.0), JitterMs: new(4.0), LossPct: new(10.0), MOS: new(4.0),
 				},
-				{At: at(4 * time.Minute), CompletedPct: 0},
+				{At: at(4 * time.Minute), Runs: 1, CompletedPct: 0},
 			},
 			want: []sla.Run{{
 				At: at(4 * time.Minute), Runs: 4, CompletedPct: 50,
@@ -108,7 +108,7 @@ func TestServiceHistory(t *testing.T) {
 		},
 		{
 			name: "a run at the window's end lands in the last bucket",
-			runs: []sla.Run{{At: to, CompletedPct: 100}},
+			runs: []sla.Run{{At: to, Runs: 1, CompletedPct: 100}},
 			want: []sla.Run{{At: to, Runs: 1, CompletedPct: 100}},
 		},
 	}

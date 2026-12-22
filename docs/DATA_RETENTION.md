@@ -31,14 +31,22 @@ grew this table by about 0.7 GB a day.
 
 The raw tables dominate the file. Size the disk from what you poll:
 
-- **Metrics:** about 3 MB per polled interface per day, so about 22 MB per
-  interface over the 7-day raw window. 600 interfaces need about 13 GB.
+- **Metrics:** about 130 KB per polled interface per day, so about 0.9 MB per
+  interface over the 7-day raw window (nine metrics, polled every 110 seconds).
+  600 interfaces need about 0.6 GB. The rollups come on top: about 45 KB per
+  interface per day kept.
 - **SNMP observations:** about 7.5 MB per polled device per day, so about
   15 MB per device over the 2-day window.
 
 Leave as much free space again on top of that. SQLite reuses the pages a purge
 frees, so the file stops growing once the windows are full, but it does not
-shrink on its own.
+shrink on its own. To give the space back to the disk, stop Seed and run
+`seed compact-database`. It writes a smaller copy first and changes nothing if
+the disk has no room for it.
+
+Up to version 0.304 raw metrics took about 20 times the room. After the update
+Seed no longer reads those rows; it purges them over the next 7 days and reuses
+the space. `seed compact-database` removes them at once.
 
 ## Low disk warning
 

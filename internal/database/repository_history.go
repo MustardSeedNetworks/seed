@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
+	"math"
+	"slices"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/history"
@@ -212,76 +215,45 @@ func scanAnomalyCounts(rows *sql.Rows, op string) ([]history.AnomalyDayCount, er
 	return counts, nil
 }
 
-// telemetryHourlySQL buckets one interface's telemetry by hour. The metric
-// filter keeps the read on idx_metrics_interface_type_time; the CASE columns
-// pivot the four series into one row per hour.
-const telemetryHourlySQL = `
-	SELECT strftime(` + sqliteHourBucket + `, timestamp) AS bucket,
-	       AVG(CASE WHEN metric_type = ? THEN value END),
-	       AVG(CASE WHEN metric_type = ? THEN value END),
-	       AVG(CASE WHEN metric_type = ? THEN value END),
-	       COUNT(CASE WHEN metric_type = ? THEN 1 END),
-	       COUNT(CASE WHEN metric_type = ? AND value = 0 THEN 1 END)
-	FROM metrics
-	WHERE interface_name = ? AND target_kind = ?
-	  AND metric_type IN (?, ?, ?, ?)
-	  AND timestamp >= ? AND timestamp < ?
-	GROUP BY bucket
-	ORDER BY bucket`
-
-// TelemetryHourly aggregates the telemetry engine's samples of iface in
-// [from, to) into hourly buckets, the hour in progress included.
+// TelemetryHourly returns the telemetry engine's samples of iface in
+// [from, to) by hour, the hour in progress included.
 func (r *HistoryRepository) TelemetryHourly(
 	ctx context.Context, iface string, from, to time.Time,
 ) ([]history.TelemetryHourPoint, error) {
-	rows, err := r.db.Query(ctx, telemetryHourlySQL,
-		telemetry.GatewayLatencyMs, telemetry.GatewayLossPct, telemetry.DNSQueryMs,
-		telemetry.LinkCarrier, telemetry.LinkCarrier,
-		iface, telemetry.TargetKind,
-		telemetry.GatewayLatencyMs, telemetry.GatewayLossPct, telemetry.DNSQueryMs, telemetry.LinkCarrier,
-		from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339),
-	)
+	byHour := make(map[time.Time]*history.TelemetryHourPoint)
+	err := r.db.eachMetricHour(ctx, metricHours{
+		kind:   telemetry.TargetKind,
+		target: iface,
+		metrics: []string{
+			telemetry.GatewayLatencyMs, telemetry.GatewayLossPct, telemetry.DNSQueryMs, telemetry.LinkCarrier,
+		},
+		from: from, to: to,
+	}, func(h metricHour) {
+		point := byHour[h.start]
+		if point == nil {
+			point = &history.TelemetryHourPoint{Bucket: h.start}
+			byHour[h.start] = point
+		}
+		mean := h.mean
+		switch h.metric {
+		case telemetry.GatewayLatencyMs:
+			point.GatewayLatencyMs = &mean
+		case telemetry.GatewayLossPct:
+			point.GatewayLossPct = &mean
+		case telemetry.DNSQueryMs:
+			point.DNSQueryMs = &mean
+		case telemetry.LinkCarrier:
+			// Each sample is 1 for up or 0 for down, so the mean is the share up.
+			point.LinkSamples = h.samples
+			point.LinkDownSamples = h.samples - int(math.Round(mean*float64(h.samples)))
+		}
+	})
 	if err != nil {
 		return nil, fmt.Errorf("telemetry history: %w", err)
 	}
-	return scanTelemetryHourly(rows)
-}
-
-func scanTelemetryHourly(rows *sql.Rows) ([]history.TelemetryHourPoint, error) {
-	defer func() { _ = rows.Close() }()
-
-	var points []history.TelemetryHourPoint
-	for rows.Next() {
-		var (
-			bucket                string
-			latency, loss, dnsMs  sql.NullFloat64
-			linkSamples, linkDown int
-		)
-		if err := rows.Scan(&bucket, &latency, &loss, &dnsMs, &linkSamples, &linkDown); err != nil {
-			return nil, fmt.Errorf("telemetry history scan: %w", err)
-		}
-		ts, err := time.Parse(hourFormat, bucket)
-		if err != nil {
-			return nil, fmt.Errorf("telemetry history bucket %q: %w", bucket, err)
-		}
-		points = append(points, history.TelemetryHourPoint{
-			Bucket:           ts,
-			GatewayLatencyMs: nullableFloat(latency),
-			GatewayLossPct:   nullableFloat(loss),
-			DNSQueryMs:       nullableFloat(dnsMs),
-			LinkSamples:      linkSamples,
-			LinkDownSamples:  linkDown,
-		})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("telemetry history rows: %w", err)
+	points := make([]history.TelemetryHourPoint, 0, len(byHour))
+	for _, hour := range slices.SortedFunc(maps.Keys(byHour), time.Time.Compare) {
+		points = append(points, *byHour[hour])
 	}
 	return points, nil
-}
-
-func nullableFloat(v sql.NullFloat64) *float64 {
-	if !v.Valid {
-		return nil
-	}
-	return &v.Float64
 }
