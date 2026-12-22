@@ -255,6 +255,19 @@ func (s *Server) drainJobSubstrate(ctx context.Context) {
 // free space.
 const growthLimitInterval = time.Minute
 
+// startMaintenance runs the maintenance loop until stopMaintenance. The loop
+// gets its own context: one that re-read a Server field to learn of a stop
+// missed it when it was busy at that moment, and never ended.
+func (s *Server) startMaintenance(retentionDays int) {
+	ctx, stop := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	s.stopMaintenanceLoop, s.maintenanceStopped = stop, stopped
+	go func() {
+		defer close(stopped)
+		s.runMaintenance(ctx, retentionDays)
+	}()
+}
+
 // stopMaintenance ends the maintenance loop and waits for it to return, so
 // nothing it does can reach a closed database. The wait has its own bound: a
 // drain that used up ctx must not turn it into no wait at all.

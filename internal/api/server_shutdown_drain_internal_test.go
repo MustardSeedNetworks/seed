@@ -320,3 +320,37 @@ func TestShutdownWaitsForTheMaintenanceLoopBeforeClosingTheDatabase(t *testing.T
 		t.Errorf("the maintenance loop reached the database: %v, want nil", err)
 	}
 }
+
+// The loop is mid-pass when shutdown starts: an open transaction holds the one
+// write connection its size-cap update needs. A stop it could only see between
+// passes left it running after the server was gone, once a minute.
+func TestShutdownStopsAMaintenanceLoopThatIsBusy(t *testing.T) {
+	s := NewTestServer()
+	t.Cleanup(s.Close)
+	db := newShutdownTestDB(t)
+	SetTestPersistence(s, app.NewPersistence(db))
+	tx, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	s.startMaintenance(0)
+	for deadline := time.Now().Add(shutdownDrainTimeout); db.WriteConn().Stats().WaitCount == 0; {
+		if time.Now().After(deadline) {
+			t.Fatal("the maintenance loop never waited for the write connection")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- s.Shutdown(context.Background()) }()
+	select {
+	case <-s.maintenanceStopped:
+	case <-time.After(shutdownDrainTimeout):
+		t.Error("Shutdown did not stop a busy maintenance loop")
+	}
+	// The close checkpoints on the write connection, so it needs it back.
+	_ = tx.Rollback()
+	if err = <-done; err != nil {
+		t.Errorf("Shutdown: %v", err)
+	}
+}
