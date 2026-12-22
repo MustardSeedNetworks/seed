@@ -21,7 +21,7 @@ const (
 
 // Defs returns the discovery anomaly definitions.
 func Defs() []anomaly.Def {
-	return []anomaly.Def{{
+	return append([]anomaly.Def{{
 		ID:                DefDuplicateIP,
 		RaisesAlert:       true,
 		AlertsAtEveryTier: true,
@@ -87,7 +87,12 @@ func Defs() []anomaly.Def {
 			"community, restrict it with an access list to that poller's address and plan " +
 			"its move to SNMPv3. Clears when the next discovery sweep gets no answer from " +
 			"the device to any community configured in Seed.",
-	}, {
+	}}, authorizationDefs()...)
+}
+
+// authorizationDefs are the devices an operator classed, raised by [Authorizations].
+func authorizationDefs() []anomaly.Def {
+	return []anomaly.Def{{
 		ID:              DefUnauthorizedDevice,
 		RaisesAlert:     true,
 		Category:        anomaly.CategoryAuthorization,

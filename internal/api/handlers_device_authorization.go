@@ -94,10 +94,12 @@ func (s *Server) handleDeviceAuthorization(w http.ResponseWriter, r *http.Reques
 		apierr.WriteJSON(w, r, logger, http.StatusOK, deviceAuthorizationResponse(rec))
 	case errors.Is(err, discoveryanomaly.ErrInvalidClass):
 		writeErr(w, r, localErr(r, apierr.InvalidInput,
-			"errors.deviceAuthorization.invalidClass", "errors.deviceAuthorization.invalidClassHint").WithField("class"))
+			"errors.deviceAuthorization.invalidClass",
+			"errors.deviceAuthorization.invalidClassHint").WithField("class"))
 	case errors.Is(err, discoveryanomaly.ErrInvalidMAC):
 		writeErr(w, r, localErr(r, apierr.InvalidInput,
-			"errors.deviceAuthorization.invalidMac", "errors.deviceAuthorization.invalidMacHint").WithField("mac"))
+			"errors.deviceAuthorization.invalidMac",
+			"errors.deviceAuthorization.invalidMacHint").WithField("mac"))
 	default:
 		writeErr(w, r, internalErr(r, err, "errors.deviceAuthorization.writeFailed"))
 	}
