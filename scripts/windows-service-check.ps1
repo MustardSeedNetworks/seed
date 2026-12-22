@@ -74,7 +74,7 @@ switch ($Stage) {
         if ([string]::IsNullOrEmpty($version.uiBuildHash) -or $version.uiBuildHash -eq "unknown") { throw "uiBuildHash is empty: the UI was not embedded" }
     }
     "data" {
-        foreach ($file in "config\seed.json", "data\seed.db", "logs\seed.log", "certs\server.crt", "certs\server.key", "data\setup\setup-code") {
+        foreach ($file in "config\seed.json", "config\credential.key", "data\seed.db", "logs\seed.log", "certs\server.crt", "certs\server.key", "data\setup\setup-code") {
             if (-not (Test-Path -LiteralPath (Join-Path $dataDir $file))) { throw "missing $dataDir\$file" }
         }
         # What the audit found: cwd-relative paths landing in System32, and

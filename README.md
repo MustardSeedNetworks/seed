@@ -302,6 +302,22 @@ seconds, and Windows retries twice.
   recorded there and no second factor; with none recorded, first-run setup
   opens again. Sign in and set the password and second factor straight away.
 
+#### When the credential key cannot be used
+
+Stored passwords, SNMP communities and tokens are sealed with the key in
+`credential.key`, beside `seed.json`, or in `SEED_CREDENTIAL_KEY`. Seed refuses
+to start when it cannot use that key, in the same way as for the database, and
+leaves the file as it was. The message names the file and the cause.
+
+- **Permissions or a full disk:** fix that and start Seed again.
+- **`SEED_CREDENTIAL_KEY` missing or malformed:** set it to the key this
+  install has used so far.
+- **Damaged file:** put `credential.key` back from a backup, or restore the
+  whole install with `seed restore FILE`.
+- **Damaged file and no backup:** rename `credential.key` and start Seed. It
+  creates a new key. The stored secrets cannot be recovered; enter each of them
+  again.
+
 ## Editions
 
 Seed ships as one binary on three tiers — **Free**, **Starter** and **Pro**.

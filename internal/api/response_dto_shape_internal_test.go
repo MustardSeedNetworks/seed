@@ -278,6 +278,7 @@ func TestSubnetWriteAckShape(t *testing.T) {
 func TestSettingsWriteAckShape(t *testing.T) {
 	t.Parallel()
 	cfg := config.DefaultConfig()
+	initTestKeyring(t, cfg)
 	s := &Server{config: cfg, configPath: filepath.Join(t.TempDir(), "config.yaml")}
 	s.settingsStore = app.NewSettings(s.persistence, s.config)
 	s.settingsManagement = app.NewSettingsManagement(s.config, s.configPath,

@@ -127,6 +127,9 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 	icmpAvailable := checkICMPCapabilities()
 	cfg := loadAndConfigureConfig(configPath)
 	logPath := setupLogging(cfg)
+	if err := openCredentialKeyring(cfg, configPath); err != nil {
+		return err
+	}
 
 	netMgr := setupNetworkInterface(cfg, configPath)
 
@@ -321,8 +324,6 @@ func loadAndConfigureConfig(configPath string) *config.Config {
 		os.Exit(1)
 	}
 
-	ensureCredentialKeyring(cfg, configPath)
-
 	retired, retireErr := retireLegacyDefault(cfg, func() error { return cfg.Save(configPath) })
 	if retireErr != nil {
 		fmt.Fprintf(os.Stderr, "Fatal: %v\n", retireErr)
@@ -351,15 +352,16 @@ func loadAndConfigureConfig(configPath string) *config.Config {
 	return cfg
 }
 
-// ensureCredentialKeyring loads or creates the credential DEK keyring (ADR-0015)
-// in the config directory. Note: Called before logging is initialized, so uses
-// [fmt.Fprintf]. A failure here is non-fatal: encryption falls back to an
-// in-memory key, but persisted ciphertext would not survive a restart, so the
-// warning is loud.
-func ensureCredentialKeyring(cfg *config.Config, configPath string) {
+// openCredentialKeyring loads or creates the key that seals stored secrets
+// (ADR-0015), or fails the start: secrets saved under a temporary key are lost
+// at the next one.
+func openCredentialKeyring(cfg *config.Config, configPath string) error {
 	if err := cfg.InitCredentialKeyring(filepath.Dir(configPath)); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: Failed to initialize credential key: %v\n", err)
+		logging.GetLogger().Error("Refusing to start: the credential key could not be used",
+			"event", "keyring.open_failed", "error", err)
+		return withExitCode(exitNeedsOperator, err)
 	}
+	return nil
 }
 
 // setupNetworkInterface initializes the network manager and finds an active interface.
