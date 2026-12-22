@@ -172,6 +172,11 @@ if [[ "$(readlink "$COMMAND_LINK")" == "$INSTALL_DIR/$BINARY_NAME" ]]; then
     log_info "Removed $COMMAND_LINK"
 fi
 
+# Forget the package receipts, or macOS still lists Seed as installed.
+for id in com.seed.pkg com.seed.trust.pkg com.seed.autoupdate.pkg com.seed.open-setup.pkg; do
+    pkgutil --forget "$id" >/dev/null 2>&1 || true
+done
+
 if [[ "$PURGE" == true ]]; then
     log_warn "Purge mode: Removing ALL data including configs and surveys"
     for dir in "$INSTALL_DIR" "${DAEMON_DIRS[@]}"; do

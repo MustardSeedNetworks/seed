@@ -97,7 +97,10 @@ a terminal, installs `/Library/LaunchDaemons/com.seed.plist` and bootstraps
 it. The daemon keeps its config in `/etc/seed`, and its database (`data/`) and
 generated certificates (`certs/`) under `/usr/local/seed`, its working
 directory. None of those are in the package payload, so an upgrade leaves them
-untouched; `uninstall.sh --purge` removes them.
+untouched.
+
+To remove Seed, run `sudo /usr/local/seed/uninstall.sh`, which the package puts
+there. It keeps your configuration and data; add `--purge` to delete them.
 
 The package is signed and notarized, so double-clicking it in Finder works; the
 command line install is equivalent:
