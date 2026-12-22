@@ -5,6 +5,7 @@
  * own save action and status.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
@@ -87,14 +88,15 @@ export function EoxFeedFields({ stored, draft, setDraft }: EoxFeedFieldsProps): 
             )}
           </FormField>
           {secretStored && draft.clientSecret === '' ? (
-            <button
-              type="button"
+            <Button
+              variant="link"
+              size="sm"
+              className="self-start"
               data-testid="eox-feed-clear-secret"
               onClick={(): void => setDraft((current) => ({ ...current, clearClientSecret: true }))}
-              className="self-start caption text-status-error hover:underline"
             >
               {t('eoxFeed.clearSecret')}
-            </button>
+            </Button>
           ) : null}
           {text(
             'endpoint',

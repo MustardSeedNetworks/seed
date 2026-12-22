@@ -143,6 +143,7 @@ export function AppearanceSettings({
           )}
         </FormField>
 
+        {/* raw: full-width settings row with a label and an emoji state indicator, not a standard action button */}
         <button
           type="button"
           onClick={(): void => setTheme(isDark ? 'light' : 'dark')}

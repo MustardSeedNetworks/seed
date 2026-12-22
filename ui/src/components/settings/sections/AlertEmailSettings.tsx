@@ -9,6 +9,7 @@
  * The password is write-only; an empty field on save keeps the stored one.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
@@ -20,7 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { type AlertEmailTLS, useAlertEmailSettings } from '../../../hooks/useAlertEmailSettings';
 import { LogComponents, logger } from '../../../lib/logger';
-import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
+import { icon as iconTokens, layout } from '../../../styles/theme';
 import { ApiActionError } from '../../ui/ApiActionError';
 import { Mail } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
@@ -189,17 +190,17 @@ export function AlertEmailSettings(): JSX.Element {
 
         <div className={layout.inline.default}>
           <Tooltip text={readOnlyReason}>
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               data-testid="alert-email-save"
               disabled={!canWrite || status === 'saving'}
               onClick={(): void => {
                 save().catch(logUnexpected);
               }}
-              className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
             >
               {t('alertEmail.save')}
-            </button>
+            </Button>
           </Tooltip>
         </div>
       </div>
