@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"math"
@@ -96,25 +97,63 @@ func isDiskFull(err error) bool {
 // fits.
 const diskReserve = 256 << 20
 
+// measurementReserve is the part of the remaining room that only sign-in,
+// settings, alerts, audit records and the like may use. Measurements stop
+// first, so an operator can still sign in and fix a full disk.
+const measurementReserve = 256 << 20
+
+// errMeasurementsPaused refuses a measurement. It carries SQLite's text, which
+// is what the log throttle recognizes.
+var errMeasurementsPaused = errors.New("measurements are paused: database or disk is full")
+
 // LimitGrowth caps the database file so that it stops growing diskReserve
-// bytes before its disk is full; free is the disk's free space now. Past the
-// cap a write that needs a new page fails as on a full disk, while purges
-// work and the pages they free are reused. The cap belongs to the writer's
-// connection, which is replaced hourly, so callers repeat this.
+// bytes before its disk is full, and pauses measurements measurementReserve
+// bytes before that; free is the disk's free space now. Past the cap a write
+// that needs a new page fails as on a full disk, while purges work and the
+// pages they free are reused. The cap belongs to the writer's connection,
+// which is replaced hourly, so callers repeat this; measurements resume by
+// themselves once a purge or the operator has made room.
 func (db *DB) LimitGrowth(ctx context.Context, free uint64) error {
-	var pages, pageSize uint64
+	var pages, unused, pageSize uint64
 	if err := db.QueryRow(ctx,
-		`SELECT page_count, page_size FROM pragma_page_count, pragma_page_size`,
-	).Scan(&pages, &pageSize); err != nil {
+		`SELECT page_count, freelist_count, page_size
+		FROM pragma_page_count, pragma_freelist_count, pragma_page_size`,
+	).Scan(&pages, &unused, &pageSize); err != nil {
 		return fmt.Errorf("read database size: %w", err)
 	}
+	room := unused * pageSize
 	if free > diskReserve {
+		room += free - diskReserve
 		pages += (free - diskReserve) / pageSize
 	}
+	db.pause.Store(room < measurementReserve)
 	// SQLite numbers pages in 32 bits; a pragma takes no bound parameters.
 	pages = min(pages, math.MaxUint32-1)
 	if _, err := db.Exec(ctx, "PRAGMA max_page_count = "+strconv.FormatUint(pages, 10)); err != nil {
 		return fmt.Errorf("cap database size: %w", err)
 	}
 	return nil
+}
+
+// execMeasurement is Exec for a measurement, refused while they are paused.
+func (db *DB) execMeasurement(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if db.pause.Load() {
+		return nil, errMeasurementsPaused
+	}
+	return db.Exec(ctx, query, args...)
+}
+
+// withMeasurementTx is WithTx for measurements, refused while they are paused.
+func (db *DB) withMeasurementTx(ctx context.Context, fn func(*sql.Tx) error) error {
+	if db.pause.Load() {
+		return errMeasurementsPaused
+	}
+	return db.WithTx(ctx, fn)
+}
+
+// SpaceNeeded is the free space a database of size bytes wants on its disk:
+// both reserves, and a second copy of itself for a schema migration that
+// rebuilds its largest table.
+func SpaceNeeded(size int64) uint64 {
+	return uint64(max(size, 0)) + diskReserve + measurementReserve
 }

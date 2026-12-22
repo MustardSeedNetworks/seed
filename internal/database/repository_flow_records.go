@@ -42,7 +42,7 @@ func (r *FlowRecordsRepository) InsertFlows(ctx context.Context, records []flow.
 		return sigErr
 	}
 	receivedAt := time.Now().UTC().Format(flowTimeFormat)
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
+	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `
 			INSERT INTO flow_records
 			  (exporter, format, observation_domain, flow_start, flow_end,

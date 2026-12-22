@@ -43,7 +43,9 @@ shrink on its own.
 ## Low disk warning
 
 Once an hour Seed checks the filesystem that holds `seed.db`. When less than
-10% of it, or less than 1 GiB, is free (whichever is larger), it logs:
+10% of it, 1 GiB, or the size of the database plus 512 MiB is free (whichever is
+largest), it logs the line below. An update can rebuild a table, which briefly
+needs up to a second copy of the database.
 
 ```text
 level=WARN msg="Data disk is low on free space" dir=... free_bytes=... total_bytes=... database_bytes=...
@@ -52,9 +54,16 @@ level=WARN msg="Data disk is low on free space" dir=... free_bytes=... total_byt
 The System Health card and `GET /api/v1/telemetry/system/health` (`dataDisk`)
 show the same check and the size of the database.
 
-Seed stops growing `seed.db` when 256 MiB of the disk is left, because a purge
-needs some room to work in. From then on new results are refused with
-`database or disk is full` until a purge or an operator frees space.
+As the disk fills, Seed stops in this order:
+
+1. **512 MiB left:** measurements are no longer stored: metrics, probe results,
+   SNMP observations, flows, microbursts, VoIP windows, and syslog and trap
+   events. Sign-in, settings, alerts and the audit log still work.
+2. **256 MiB left:** `seed.db` stops growing, because a purge needs some room to
+   work in. Any write that needs new space fails.
+
+Space inside `seed.db` that a purge has freed counts as room. Seed checks once a
+minute and resumes by itself when there is room again.
 
 When the disk fills, writes fail with `database or disk is full` while reads
 keep working. Purges retry in smaller batches, so they still free space inside

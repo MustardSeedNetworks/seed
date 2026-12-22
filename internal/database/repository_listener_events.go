@@ -35,7 +35,7 @@ func (r *ListenerEventsRepository) Insert(ctx context.Context, evt *listener.Eve
 		evt.ClientID = "default"
 	}
 
-	res, err := r.db.Exec(ctx, `
+	res, err := r.db.execMeasurement(ctx, `
 		INSERT INTO listener_events
 		  (client_id, kind, source_addr, target_kind, target_id,
 		   severity, observed_at, payload_json, ingested_at)

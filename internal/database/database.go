@@ -33,6 +33,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // SQLite driver
@@ -68,6 +69,7 @@ type DB struct {
 	writeConn *sql.DB
 	path      string
 	mu        sync.RWMutex
+	pause     atomic.Bool // measurements are not stored; see LimitGrowth
 	closed    bool
 
 	// sessionsEnded is told every account whose token version a write moved

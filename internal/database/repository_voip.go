@@ -21,7 +21,7 @@ func (r *VoIPStreamsRepository) InsertVoIPReports(ctx context.Context, reports [
 	if len(reports) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
+	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `
 			INSERT INTO voip_streams
 			  (interface_name, src_addr, dst_addr, ssrc, codec, started_at, ended_at,

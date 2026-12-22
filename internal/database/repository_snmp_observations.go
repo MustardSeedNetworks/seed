@@ -35,7 +35,7 @@ func (r *SNMPObservationsRepository) Insert(ctx context.Context, obs *observatio
 		obs.ClientID = "default"
 	}
 
-	res, err := r.db.Exec(ctx, `
+	res, err := r.db.execMeasurement(ctx, `
 		INSERT INTO snmp_observations (client_id, target_id, kind, observed_at, payload_json, ingested_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 	`,

@@ -124,37 +124,53 @@ func TestMetricsPurgeCrossesBatches(t *testing.T) {
 	}
 }
 
-// TestLimitGrowthLeavesPurgesRoom pins that a capped database refuses to grow,
-// still purges, and then reuses the space.
+// TestLimitGrowthLeavesPurgesRoom pins the order things stop in as the disk
+// fills: measurements, then growth. Purges run throughout, and both come back
+// once there is room.
 func TestLimitGrowthLeavesPurgesRoom(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	db, err := Open(filepath.Join(t.TempDir(), "seed.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	insert := func() error {
-		_, execErr := db.Exec(ctx, `INSERT INTO metrics (interface_name, metric_type, value, timestamp, metadata_json)
-			VALUES ('eth0', 'm', 0, '2026-01-01T00:00:00Z', hex(randomblob(4000)))`)
+	measure := func() error {
+		return db.Metrics().Record(ctx, &Metric{
+			InterfaceName: "eth0", MetricType: "m",
+			Timestamp: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		})
+	}
+	audit := func() error {
+		_, execErr := db.Exec(ctx, `INSERT INTO audit_log (action, resource_id, timestamp)
+			VALUES ('login', hex(randomblob(4000)), '2020-01-01T00:00:00Z')`)
 		return execErr
 	}
 
-	require.NoError(t, db.LimitGrowth(ctx, diskReserve+40*4096))
-	stored := int64(0)
+	const room = 40 * 4096
+	require.NoError(t, db.LimitGrowth(ctx, diskReserve+measurementReserve))
+	require.NoError(t, measure())
+
+	require.NoError(t, db.LimitGrowth(ctx, diskReserve+room))
+	require.ErrorIs(t, measure(), errMeasurementsPaused)
+	require.NoError(t, audit(), "sign-in and audit records keep the last of the room")
+	stored := int64(1)
 	for ; stored < 100; stored++ {
-		if err = insert(); err != nil {
+		if err = audit(); err != nil {
 			break
 		}
 	}
 	require.True(t, isDiskFull(err), "got %v after %d rows", err, stored)
-	require.Positive(t, stored)
 
 	require.NoError(t, db.LimitGrowth(ctx, 0), "no free space caps it where it is")
 	deleted, err := db.Metrics().DeleteOlderThan(ctx, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
-	require.Equal(t, stored, deleted)
-	require.NoError(t, insert())
+	require.Equal(t, int64(1), deleted)
+	_, err = db.Exec(ctx, `DELETE FROM audit_log`)
+	require.NoError(t, err)
+	require.NoError(t, audit(), "freed pages are reused")
+	require.ErrorIs(t, measure(), errMeasurementsPaused, "until there is room for both")
 
 	require.NoError(t, db.LimitGrowth(ctx, 1<<62), "a huge disk is no cap")
+	require.NoError(t, measure(), "measurements resume by themselves")
 }
 
 // TestRunCleanupContinuesPastFailures pins #4315: one failed task used to skip

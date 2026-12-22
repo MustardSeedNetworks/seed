@@ -11,11 +11,14 @@ import (
 	"path/filepath"
 
 	"github.com/shirou/gopsutil/v4/disk"
+
+	"github.com/MustardSeedNetworks/seed/internal/database"
 )
 
 // A data disk is low when less than lowDiskFraction of it, or less than
 // lowDiskBytes, is free, whichever is larger: the fraction for large disks,
-// the floor for small appliance and container ones.
+// the floor for small appliance and container ones. It is also low when the
+// database itself could not do its own work there; see database.SpaceNeeded.
 const (
 	lowDiskFraction = 0.10
 	lowDiskBytes    = 1 << 30
@@ -44,7 +47,7 @@ func CheckDataDisk(persist *Persistence) (DataDisk, error) {
 			d.DBBytes += info.Size()
 		}
 	}
-	d.Low = lowDisk(d.Free, d.Total)
+	d.Low = lowDisk(d.Free, d.Total, d.DBBytes)
 	return d, nil
 }
 
@@ -58,6 +61,6 @@ func LimitDatabaseGrowth(ctx context.Context, persist *Persistence) error {
 	return persist.handle().LimitGrowth(ctx, d.Free)
 }
 
-func lowDisk(free, total uint64) bool {
-	return free < max(uint64(float64(total)*lowDiskFraction), lowDiskBytes)
+func lowDisk(free, total uint64, dbBytes int64) bool {
+	return free < max(uint64(float64(total)*lowDiskFraction), lowDiskBytes, database.SpaceNeeded(dbBytes))
 }
