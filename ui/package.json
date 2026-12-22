@@ -57,7 +57,7 @@
   },
   "devDependencies": {
     "@babel/core": "7.29.19",
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@chromatic-com/storybook": "5.6.1",
     "@playwright/test": "1.65.2",
     "@rolldown/plugin-babel": "0.3.2",
@@ -72,8 +72,8 @@
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.15",
     "@types/babel__core": "7.20.5",
-    "@types/node": "26.6.11",
-    "@types/react": "19.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "@vitest/browser-playwright": "5.1.2",
@@ -87,7 +87,7 @@
     "rollup-plugin-visualizer": "7.3.0",
     "storybook": "10.6.10",
     "typescript": "7.0.2",
-    "vite": "8.4.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2"
   },
   "overrides": {
