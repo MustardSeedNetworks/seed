@@ -449,6 +449,11 @@ jobs:
           EXPECTED_VERSION: ${{ steps.build.outputs.version }}
         run: ./scripts/windows-service-check.ps1 -Stage console
 
+      - name: Console backs up and restores the stopped service
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./scripts/windows-service-check.ps1 -Stage backup
+
       - name: Service keeps a stored secret across a restart
         shell: pwsh
         timeout-minutes: 8

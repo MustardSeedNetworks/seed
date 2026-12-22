@@ -18,7 +18,7 @@ file served, so Seed keeps a session as small as the protocol allows:
   `"allowFrom":["10.20.0.0/16"]`; the list then replaces the interface's
   subnets, and up to 16 prefixes are accepted.
 - **One directory.** Only `<data dir>/tftp` is served; on a packaged Linux
-  install that is `/var/lib/seed/tftp`. A request cannot leave it, through
+  install that is `/var/lib/seed/tftp`, on macOS `/usr/local/seed/tftp`. A request cannot leave it, through
   `..` or through a symbolic link.
 - **Read-only unless you allow uploads.** With uploads allowed, a device can
   write new files into `<data dir>/tftp-incoming`, a separate directory that
