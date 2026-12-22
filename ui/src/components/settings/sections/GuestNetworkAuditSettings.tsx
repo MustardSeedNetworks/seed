@@ -38,15 +38,15 @@ function ReadOnlyInfo({
 }) {
   if (!reason) return null;
   return (
-    <button
-      type="button"
-      {...description}
+    <Button
+      variant="ghost"
+      size="xs"
+      iconOnly
+      icon={<Info className="h-4 w-4" aria-hidden="true" />}
       aria-label={reason}
+      {...description}
       onClick={(event) => event.preventDefault()}
-      className="inline-flex text-text-muted rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-    >
-      <Info className="h-4 w-4" aria-hidden="true" />
-    </button>
+    />
   );
 }
 

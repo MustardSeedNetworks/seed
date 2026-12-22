@@ -2051,6 +2051,23 @@ components:
             required:
                 - widgets
             type: object
+        DataDisk:
+            additionalProperties: false
+            properties:
+                databaseBytes:
+                    type: integer
+                free:
+                    type: integer
+                low:
+                    type: boolean
+                total:
+                    type: integer
+            required:
+                - free
+                - total
+                - databaseBytes
+                - low
+            type: object
         DatabaseConfig:
             additionalProperties: false
             properties:
@@ -10105,10 +10122,18 @@ components:
                         - cancelled
                         - timeout
                         - error
+                        - wired
+                        - notAssociated
+                        - withheld
+                        - weakSignal
+                        - lowSnr
+                        - slowerBand
+                        - strongerBss
                     type: string
                 stage:
                     enum:
                         - link
+                        - wifi
                         - cable
                         - dhcp
                         - dns
@@ -10381,6 +10406,8 @@ components:
             properties:
                 application:
                     $ref: '#/components/schemas/SystemHealthApplicationResponse'
+                dataDisk:
+                    $ref: '#/components/schemas/DataDisk'
                 services:
                     $ref: '#/components/schemas/SystemHealthServicesResponse'
                 system:

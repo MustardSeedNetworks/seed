@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
@@ -135,14 +136,14 @@ export function DiscoverySettings({
             <fieldset disabled={!canWrite} className="stack min-w-0">
               {readOnlyReason ? (
                 <legend>
-                  <button
-                    type="button"
-                    {...description}
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    icon={<Info className="h-4 w-4" aria-hidden="true" />}
                     aria-label={readOnlyReason}
-                    className="text-text-muted inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-                  >
-                    <Info className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                    {...description}
+                  />
                 </legend>
               ) : null}
               {/* Card Visibility & FAB Controls */}
@@ -198,14 +199,14 @@ export function DiscoverySettings({
             <fieldset disabled={!canWrite} className="stack min-w-0">
               {readOnlyReason ? (
                 <legend>
-                  <button
-                    type="button"
-                    {...description}
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    icon={<Info className="h-4 w-4" aria-hidden="true" />}
                     aria-label={readOnlyReason}
-                    className="text-text-muted inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-                  >
-                    <Info className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                    {...description}
+                  />
                 </legend>
               ) : null}
               {/* Discovery Options */}

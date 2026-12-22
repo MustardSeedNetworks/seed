@@ -430,6 +430,8 @@
     "load1m": "Carga (1m)",
     "goroutines": "Goroutinas",
     "processMem": "Mem. proceso",
+    "databaseSize": "Base de datos",
+    "dataDiskLow": "Queda poco espacio en el disco de la base de datos: {{free}} libres de {{total}}. Cuando se llene, Seed dejará de guardar resultados. Libere espacio o amplíe el disco.",
     "tip": "Consejo:",
     "platform": "{{os}}/{{arch}} - {{cpus}} CPU",
     "suggestion": {

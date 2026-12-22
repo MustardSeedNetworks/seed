@@ -311,6 +311,7 @@ func (s *Server) initWiredAnomalies() {
 		logger.Warn("wired anomaly producer init failed", "error", err)
 	} else {
 		s.problemDet.AddListener(wired)
+		s.wiredProducer = wired
 	}
 	s.initDeviceAuthorizations(logger)
 	if s.rogueDet == nil {
@@ -322,6 +323,7 @@ func (s *Server) initWiredAnomalies() {
 		return
 	}
 	s.rogueDet.SetListener(rogues)
+	s.rogueDet.Restore(rogues.Restore())
 }
 
 // initDeviceAuthorizations builds the service that keeps the class operators

@@ -6,6 +6,7 @@
  * so the parent only forwards testsSettings + setter.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
 import type React from 'react';
@@ -71,13 +72,9 @@ export function ClinicalEndpoints({
       <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
         <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
           <span className="caption text-text-muted font-medium">{t('health.dicomEndpoints')}</span>
-          <button
-            type="button"
-            onClick={addDicomEndpoint}
-            className="caption text-brand-primary hover:text-brand-accent"
-          >
+          <Button variant="link" size="sm" onClick={addDicomEndpoint}>
             {t('common.add')}
-          </button>
+          </Button>
         </div>
         <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
           {t('health.dicomDescription')}
@@ -135,13 +132,13 @@ export function ClinicalEndpoints({
                 placeholder="AE Title"
               />
             </div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={(): void => removeDicomEndpoint(endpoint.id ?? '')}
-              className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
             >
               {t('common.remove')}
-            </button>
+            </Button>
           </div>
         ))}
       </div>
@@ -149,13 +146,9 @@ export function ClinicalEndpoints({
       <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
         <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
           <span className="caption text-text-muted font-medium">{t('health.hl7Endpoints')}</span>
-          <button
-            type="button"
-            onClick={addHl7Endpoint}
-            className="caption text-brand-primary hover:text-brand-accent"
-          >
+          <Button variant="link" size="sm" onClick={addHl7Endpoint}>
             {t('common.add')}
-          </button>
+          </Button>
         </div>
         <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
           {t('health.hl7Description')}
@@ -209,13 +202,13 @@ export function ClinicalEndpoints({
                   placeholder="2575"
                 />
               </div>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={(): void => removeHl7Endpoint(endpoint.id ?? '')}
-                className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
               >
                 {t('common.remove')}
-              </button>
+              </Button>
             </div>
             <div className={cn('flex', spacing.gap.compact)}>
               <div className="min-w-0 flex-1">
@@ -272,13 +265,9 @@ export function ClinicalEndpoints({
       <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
         <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
           <span className="caption text-text-muted font-medium">{t('health.fhirEndpoints')}</span>
-          <button
-            type="button"
-            onClick={addFhirEndpoint}
-            className="caption text-brand-primary hover:text-brand-accent"
-          >
+          <Button variant="link" size="sm" onClick={addFhirEndpoint}>
             {t('common.add')}
-          </button>
+          </Button>
         </div>
         <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
           {t('health.fhirDescription')}
@@ -328,13 +317,13 @@ export function ClinicalEndpoints({
                 ]}
               />
             </div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={(): void => removeFhirEndpoint(endpoint.id ?? '')}
-              className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
             >
               {t('common.remove')}
-            </button>
+            </Button>
           </div>
         ))}
       </div>

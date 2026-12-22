@@ -8,6 +8,7 @@
  * the notes or roll back, as the API enforces. The choice saves at once.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
 import type { JSX } from 'react';
@@ -15,7 +16,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { type UpdateMode, useUpdateActions, useUpdateState } from '../../../hooks/useUpdate';
-import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
+import { cn, icon as iconTokens, layout } from '../../../styles/theme';
 import type { UpdateResponse } from '../../../types/generated/update-response';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { RefreshCw } from '../../ui/Icons';
@@ -150,21 +151,17 @@ export function UpdateSettings(): JSX.Element {
 
         {isAdmin && callsOut ? (
           <div className={layout.inline.default}>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               data-testid="update-check-now"
               disabled={busy}
               onClick={(): void => {
                 void run(checkNow);
               }}
-              className={cn(
-                buttonTokens.base,
-                buttonTokens.variant.secondary,
-                buttonTokens.size.sm,
-              )}
             >
               {busy ? t('update.checking') : t('update.checkNow')}
-            </button>
+            </Button>
           </div>
         ) : null}
 

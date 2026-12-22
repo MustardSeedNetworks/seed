@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
@@ -5,6 +6,7 @@ import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn, layout, radius, spacing } from '../../../../styles/theme';
 import type { SaveStatus, SubnetConfig } from '../../../../types/settings';
+import { Trash2 } from '../../../ui/Icons';
 import { AutoSaveIndicator } from '../AutoSaveIndicator';
 
 interface SubnetManagerProps {
@@ -96,13 +98,14 @@ export function SubnetManager({
                   )}
                 </Tooltip>
                 <Tooltip text={t('discovery.removeNetwork')}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    iconOnly
+                    icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+                    aria-label={t('discovery.removeNetwork')}
                     onClick={(): void => deleteSubnet(subnet.cidr)}
-                    className="text-status-error hover:text-status-error/70 body-small"
-                  >
-                    X
-                  </button>
+                  />
                 </Tooltip>
               </div>
             </div>
@@ -127,19 +130,9 @@ export function SubnetManager({
           aria-label={t('discovery.namePlaceholder')}
         />
         {subnetError ? <p className="caption text-status-error">{subnetError}</p> : null}
-        <button
-          type="button"
-          onClick={addSubnet}
-          className={cn(
-            'w-full',
-            spacing.pad.sm,
-            'bg-brand-primary hover:bg-brand-accent text-on-brand',
-            radius.default,
-            'body-small',
-          )}
-        >
+        <Button variant="primary" size="md" className="w-full" onClick={addSubnet}>
           {t('discovery.addNetwork')}
-        </button>
+        </Button>
       </div>
     </div>
   );

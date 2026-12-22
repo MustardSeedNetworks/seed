@@ -30,6 +30,7 @@
     "port": "Port",
     "enabled": "Enabled",
     "hideHelp": "Hide help",
+    "helpFor": "Help: {{label}}",
     "needKey": "Requires an API key",
     "readOnly": "Read-only — operator role required to change these settings.",
     "refresh": "Refresh",

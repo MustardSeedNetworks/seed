@@ -669,7 +669,7 @@
   "autotest": {
     "label": "AutoTest",
     "title": "AutoTest",
-    "description": "Una comprobación del puerto cableado al llegar: enlace, cable, DHCP, DNS, puerta de enlace, VLAN e Internet, con un veredicto y una solución para cada hallazgo.",
+    "description": "Una comprobación del puerto al llegar: enlace, Wi-Fi en una interfaz inalámbrica, cable, DHCP, DNS, puerta de enlace, VLAN e Internet, con un veredicto y una solución para cada hallazgo.",
     "jackLabel": "Etiqueta de toma",
     "assetTag": "Etiqueta de activo",
     "expectedVlan": "VLAN esperada",
@@ -703,6 +703,7 @@
     },
     "stage": {
       "link": "Enlace",
+      "wifi": "Wi-Fi",
       "cable": "Cable",
       "dhcp": "DHCP",
       "dns": "DNS",
@@ -740,7 +741,14 @@
       "noTargets": "No hay ningún destino de ping activado",
       "cancelled": "No se ejecutó: la ejecución se canceló",
       "timeout": "La comprobación se quedó sin tiempo",
-      "error": "La comprobación no pudo ejecutarse"
+      "error": "La comprobación no pudo ejecutarse",
+      "wired": "No se ejecutó: la interfaz es cableada",
+      "notAssociated": "No está conectado a ninguna red Wi-Fi",
+      "withheld": "El sistema operativo ocultó los datos de la red",
+      "weakSignal": "La señal es débil",
+      "lowSnr": "La señal está demasiado cerca del nivel de ruido",
+      "slowerBand": "En 2,4 GHz mientras 5 o 6 GHz de esta red está al alcance",
+      "strongerBss": "Hay al alcance un punto de acceso más fuerte de esta red"
     },
     "reading": {
       "speed": "Velocidad",
@@ -759,7 +767,14 @@
       "avgMs": "Media (ms)",
       "nativeVlan": "VLAN nativa",
       "voiceVlan": "VLAN de voz",
-      "expectedVlan": "VLAN esperada"
+      "expectedVlan": "VLAN esperada",
+      "ssid": "Red (SSID)",
+      "bssid": "Punto de acceso (BSSID)",
+      "signal": "Señal",
+      "snr": "SNR",
+      "band": "Banda",
+      "channel": "Canal",
+      "txRate": "Velocidad de transmisión"
     },
     "stagesCaption": "Etapas",
     "howToFix": "Cómo solucionarlo",

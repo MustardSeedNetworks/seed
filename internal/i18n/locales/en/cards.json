@@ -430,6 +430,8 @@
     "load1m": "Load (1m)",
     "goroutines": "Goroutines",
     "processMem": "Process Mem",
+    "databaseSize": "Database",
+    "dataDiskLow": "The disk that holds the database is low: {{free}} free of {{total}}. When it fills, Seed stops saving results. Make room or add disk.",
     "tip": "Tip:",
     "platform": "{{os}}/{{arch}} - {{cpus}} CPUs",
     "suggestion": {
