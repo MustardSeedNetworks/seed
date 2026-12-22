@@ -8,10 +8,12 @@ package api
 // TOTP endpoints and the shared MFA helpers are in handlers_mfa.go.
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -198,7 +200,8 @@ func (s *Server) handleWebAuthnRegisterBegin(w http.ResponseWriter, r *http.Requ
 }
 
 // handleWebAuthnRegisterFinish completes the registration ceremony and
-// persists the new credential to webauthn_credentials.
+// persists the new credential, under the name the user gave it, to
+// webauthn_credentials.
 func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	if !requirePost(w, r) {
@@ -207,6 +210,16 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 	username := usernameFromContext(r)
 	if username == "" || s.passkeys == nil {
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
+		return
+	}
+	// A refused name leaves the ceremony in place, so the same credential can
+	// be saved again under a name that passes.
+	var req WebAuthnRegisterFinishRequest
+	if !decodeJSONStrict(w, r, &req, MaxBodySizePasskey) {
+		return
+	}
+	if !validPasskeyName(req.Name) {
+		writeErr(w, r, errPasskeyName(r))
 		return
 	}
 	user, dbUser, err := s.loadPasskeyUser(r.Context(), username)
@@ -219,6 +232,7 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.mfa.sessionExpired", "errors.mfa.sessionExpiredHint"))
 		return
 	}
+	r.Body = io.NopCloser(bytes.NewReader(req.Credential))
 	credential, err := s.passkeys.FinishRegistration(user, session, r)
 	if err != nil {
 		logger.WarnContext(r.Context(), "WebAuthn finish registration failed", "error", err,
@@ -233,7 +247,7 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 	record, err := passkey.MarshalCredential(*credential)
 	if err == nil {
 		_, err = s.identityMFA.AddWebAuthnCredential(r.Context(), dbUser.ID, mfa.WebAuthnCredential{
-			CredentialID: credential.ID, Record: record,
+			CredentialID: credential.ID, Name: req.Name, Record: record,
 		})
 	}
 	if err != nil {

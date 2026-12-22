@@ -337,8 +337,10 @@ func (s *Server) setupCoreRoutes() {
 			MaxBodyBytes: authBody,
 		},
 		{
+			// Enrolment replaces the stored secret, so it asks for the
+			// password again (requireStepUp) like every factor change.
 			Path:         APIVersionPrefix + "/auth/totp/setup",
-			Handler:      s.handleTOTPSetup,
+			Handler:      s.requireStepUp(s.handleTOTPSetup),
 			Methods:      post,
 			MaxBodyBytes: authBody,
 			Auth:         true,
@@ -369,7 +371,7 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			Path:         APIVersionPrefix + "/auth/webauthn/register/begin",
-			Handler:      s.handleWebAuthnRegisterBegin,
+			Handler:      s.requireStepUp(s.handleWebAuthnRegisterBegin),
 			Methods:      post,
 			MaxBodyBytes: authBody,
 			Auth:         true,
@@ -380,6 +382,30 @@ func (s *Server) setupCoreRoutes() {
 			Handler:      s.handleWebAuthnRegisterFinish,
 			Methods:      post,
 			MaxBodyBytes: passkeyBody,
+			Auth:         true,
+			CSRF:         true,
+		},
+		// The caller's own passkeys (handlers_passkeys.go). Removal changes
+		// how the account signs in, so it asks for the password again.
+		{
+			Path:    APIVersionPrefix + "/auth/webauthn/credentials",
+			Handler: s.handlePasskeyList,
+			Methods: get,
+			Auth:    true,
+		},
+		{
+			Path:         APIVersionPrefix + "/auth/webauthn/credentials/{id}/rename",
+			Handler:      s.handlePasskeyRename,
+			Methods:      post,
+			MaxBodyBytes: authBody,
+			Auth:         true,
+			CSRF:         true,
+		},
+		{
+			Path:         APIVersionPrefix + "/auth/webauthn/credentials/{id}",
+			Handler:      s.requireStepUp(s.handlePasskeyRemove),
+			Methods:      del,
+			MaxBodyBytes: authBody,
 			Auth:         true,
 			CSRF:         true,
 		},

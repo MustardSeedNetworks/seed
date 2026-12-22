@@ -24,6 +24,8 @@ type Store interface {
 	ListWebAuthnCredentials(ctx context.Context, userID int64) ([]WebAuthnCredential, error)
 	WebAuthnCredentialOwner(ctx context.Context, credentialID []byte) (username string, err error)
 	UpdateWebAuthnCredential(ctx context.Context, credentialID, record []byte) error
+	RenameWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte, name string) error
+	DeleteWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte) error
 	Resetter
 }
 
@@ -38,7 +40,8 @@ type Resetter interface {
 }
 
 // ErrCredentialNotFound is returned when a WebAuthn credential lookup
-// finds no matching row.
+// finds no matching row. Rename and delete also return it for a credential
+// another user owns, so one account cannot learn another's passkey IDs.
 var ErrCredentialNotFound = errors.New("webauthn credential not found")
 
 // WebAuthnCredential is a single registered authenticator. A user may have
@@ -48,6 +51,7 @@ type WebAuthnCredential struct {
 	ID           int64
 	UserID       int64
 	CredentialID []byte // raw credential ID bytes (NOT base64-encoded)
+	Name         string // the label its owner gave it
 	Record       []byte
 	CreatedAt    time.Time
 	LastUsedAt   *time.Time

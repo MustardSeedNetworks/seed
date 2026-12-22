@@ -275,6 +275,16 @@ func (a dbMFAAdapter) UpdateWebAuthnCredential(ctx context.Context, credentialID
 	return a.db().UpdateWebAuthnCredential(ctx, credentialID, record)
 }
 
+func (a dbMFAAdapter) RenameWebAuthnCredential(
+	ctx context.Context, userID int64, credentialID []byte, name string,
+) error {
+	return a.db().RenameWebAuthnCredential(ctx, userID, credentialID, name)
+}
+
+func (a dbMFAAdapter) DeleteWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte) error {
+	return a.db().DeleteWebAuthnCredential(ctx, userID, credentialID)
+}
+
 // RetireLegacyDefaultPasswords finds users whose stored hash still verifies
 // the old default password and resets them to an unusable password, clearing
 // their second factors and sessions in the same write. It runs once at startup

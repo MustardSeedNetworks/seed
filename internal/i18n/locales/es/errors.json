@@ -45,7 +45,12 @@
     "tooManyAttempts": "Demasiados códigos incorrectos para esta cuenta en el último minuto.",
     "tooManyAttemptsHint": "Espere un minuto e introduzca el código actual de su aplicación de autenticación.",
     "notEnrolledHint": "Configure primero el inicio de sesión en dos pasos en Ajustes > Cuenta.",
-    "signInAgainHint": "Empiece de nuevo desde la página de inicio de sesión con su usuario y contraseña."
+    "signInAgainHint": "Empiece de nuevo desde la página de inicio de sesión con su usuario y contraseña.",
+    "passkeyNotFound": "Esa llave de acceso no está registrada en esta cuenta.",
+    "passkeyNotFoundHint": "Recarga la página: puede que ya se haya eliminado.",
+    "passkeyName": "Ese nombre de llave de acceso no se puede usar.",
+    "passkeyNameHint": "Usa un nombre de hasta 64 caracteres, sin espacios al principio ni al final.",
+    "passkeyChangeFailed": "No se pudo cambiar la llave de acceso."
   },
   "network": {
     "connectionFailed": "Conexión fallida",

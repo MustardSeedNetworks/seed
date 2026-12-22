@@ -45,7 +45,12 @@
     "tooManyAttempts": "Too many wrong codes for this account in the last minute.",
     "tooManyAttemptsHint": "Wait a minute, then enter the current code from your authenticator app.",
     "notEnrolledHint": "Set up two-factor sign-in first under Settings > Account.",
-    "signInAgainHint": "Start again from the sign-in page with your username and password."
+    "signInAgainHint": "Start again from the sign-in page with your username and password.",
+    "passkeyNotFound": "That passkey is not registered on this account.",
+    "passkeyNotFoundHint": "Reload the page: it may already have been removed.",
+    "passkeyName": "That passkey name cannot be used.",
+    "passkeyNameHint": "Use a name of up to 64 characters, with no spaces at the start or end.",
+    "passkeyChangeFailed": "The passkey could not be changed."
   },
   "network": {
     "connectionFailed": "Connection failed",

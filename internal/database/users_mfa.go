@@ -129,9 +129,9 @@ func (db *DB) AddWebAuthnCredential(
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	res, err := db.writeConn.ExecContext(ctx, `
-		INSERT INTO webauthn_credentials (user_id, credential_id, record, created_at)
-		VALUES (?, ?, ?, ?)
-	`, userID, cred.CredentialID, cred.Record, now)
+		INSERT INTO webauthn_credentials (user_id, credential_id, name, record, created_at)
+		VALUES (?, ?, ?, ?, ?)
+	`, userID, cred.CredentialID, cred.Name, cred.Record, now)
 	if err != nil {
 		return 0, fmt.Errorf("add webauthn credential: %w", err)
 	}
@@ -151,7 +151,7 @@ func (db *DB) ListWebAuthnCredentials(
 	}
 
 	rows, err := db.readConn.QueryContext(ctx, `
-		SELECT id, user_id, credential_id, record, created_at, last_used_at
+		SELECT id, user_id, credential_id, name, record, created_at, last_used_at
 		FROM webauthn_credentials
 		WHERE user_id = ?
 		ORDER BY created_at ASC
@@ -169,7 +169,7 @@ func (db *DB) ListWebAuthnCredentials(
 			lastUsed  sql.NullString
 		)
 		if scanErr := rows.Scan(
-			&c.ID, &c.UserID, &c.CredentialID, &c.Record, &createdAt, &lastUsed,
+			&c.ID, &c.UserID, &c.CredentialID, &c.Name, &c.Record, &createdAt, &lastUsed,
 		); scanErr != nil {
 			return nil, fmt.Errorf("scan webauthn credential: %w", scanErr)
 		}
@@ -303,5 +303,39 @@ func (db *DB) resetCredentials(ctx context.Context, username, passwordHash strin
 	}
 	delete(db.unsaved, username)
 	db.endSessions(username)
+	return nil
+}
+
+// RenameWebAuthnCredential relabels one of userID's credentials, or returns
+// mfa.ErrCredentialNotFound when userID has no credential with that ID.
+func (db *DB) RenameWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte, name string) error {
+	return db.changeOwnWebAuthnCredential(ctx, "rename", `
+		UPDATE webauthn_credentials SET name = ? WHERE user_id = ? AND credential_id = ?
+	`, name, userID, credentialID)
+}
+
+// DeleteWebAuthnCredential removes one of userID's credentials, or returns
+// mfa.ErrCredentialNotFound when userID has no credential with that ID.
+func (db *DB) DeleteWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte) error {
+	return db.changeOwnWebAuthnCredential(ctx, "delete", `
+		DELETE FROM webauthn_credentials WHERE user_id = ? AND credential_id = ?
+	`, userID, credentialID)
+}
+
+// changeOwnWebAuthnCredential runs a write that names one credential of one
+// user and reports a write that matched no row as not found.
+func (db *DB) changeOwnWebAuthnCredential(ctx context.Context, op, query string, args ...any) error {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return errors.New("database is closed")
+	}
+	res, err := db.writeConn.ExecContext(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s webauthn credential: %w", op, err)
+	}
+	if rows, _ := res.RowsAffected(); rows == 0 {
+		return mfa.ErrCredentialNotFound
+	}
 	return nil
 }

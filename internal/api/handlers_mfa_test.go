@@ -109,6 +109,34 @@ func (f *mfaTestFixture) post(
 	t *testing.T, path string, body any, token string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
+	return f.send(t, http.MethodPost, path, body, token, nil)
+}
+
+// postSteppedUp re-enters the password at the step-up route, as the UI does
+// before a factor change, and sends the guarded POST with the token it got.
+func (f *mfaTestFixture) postSteppedUp(
+	t *testing.T, path string, body any, token string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.sendSteppedUp(t, http.MethodPost, path, body, token)
+}
+
+// sendSteppedUp is postSteppedUp for any method.
+func (f *mfaTestFixture) sendSteppedUp(
+	t *testing.T, method, path string, body any, token string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	w := f.post(t, "/api/v1/auth/step-up", map[string]string{"password": testUserPassword}, token)
+	require.Equal(t, http.StatusOK, w.Code, "step-up: %s", w.Body.String())
+	var grant api.StepUpResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &grant))
+	return f.send(t, method, path, body, token, http.Header{"X-Seed-Step-Up": {grant.Token}})
+}
+
+func (f *mfaTestFixture) send(
+	t *testing.T, method, path string, body any, token string, header http.Header,
+) *httptest.ResponseRecorder {
+	t.Helper()
 	var bodyReader *bytes.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -117,8 +145,11 @@ func (f *mfaTestFixture) post(
 	} else {
 		bodyReader = bytes.NewReader(nil)
 	}
-	req := httptest.NewRequest(http.MethodPost, path, bodyReader)
+	req := httptest.NewRequest(method, path, bodyReader)
 	req.Header.Set("Content-Type", "application/json")
+	for name, values := range header {
+		req.Header[name] = values
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 		// A session-bearing POST now crosses the CSRF middleware, exactly as the
@@ -186,7 +217,7 @@ func TestTOTPEnrollmentFlow(t *testing.T) {
 	f := newMFAFixture(t)
 
 	// 1. setup
-	w := f.post(t, "/api/v1/auth/totp/setup", nil, f.token)
+	w := f.postSteppedUp(t, "/api/v1/auth/totp/setup", nil, f.token)
 	require.Equal(t, http.StatusOK, w.Code, "setup body: %s", w.Body.String())
 	var setupResp struct {
 		Secret          string `json:"secret"`
@@ -238,7 +269,7 @@ func TestTOTPEnrollmentFlow(t *testing.T) {
 func TestTOTPVerify_WrongCode(t *testing.T) {
 	f := newMFAFixture(t)
 
-	w := f.post(t, "/api/v1/auth/totp/setup", nil, f.token)
+	w := f.postSteppedUp(t, "/api/v1/auth/totp/setup", nil, f.token)
 	require.Equal(t, http.StatusOK, w.Code)
 
 	w = f.post(t, "/api/v1/auth/totp/verify",
@@ -267,7 +298,7 @@ func TestLoginTOTP_BadMFAToken(t *testing.T) {
 func TestTOTPRateLimit(t *testing.T) {
 	f := newMFAFixture(t)
 
-	w := f.post(t, "/api/v1/auth/totp/setup", nil, f.token)
+	w := f.postSteppedUp(t, "/api/v1/auth/totp/setup", nil, f.token)
 	require.Equal(t, http.StatusOK, w.Code)
 
 	// Five failed verifications use up the budget…
@@ -287,7 +318,7 @@ func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 	f := newMFAFixture(t)
 
 	// enrol first
-	w := f.post(t, "/api/v1/auth/totp/setup", nil, f.token)
+	w := f.postSteppedUp(t, "/api/v1/auth/totp/setup", nil, f.token)
 	require.Equal(t, http.StatusOK, w.Code)
 	var setup struct {
 		Secret string `json:"secret"`
@@ -346,7 +377,7 @@ func TestMFAStatus(t *testing.T) {
 	assert.Equal(t, 0, status.WebAuthnCredCount)
 
 	// enroll TOTP
-	w = f.post(t, "/api/v1/auth/totp/setup", nil, f.token)
+	w = f.postSteppedUp(t, "/api/v1/auth/totp/setup", nil, f.token)
 	require.Equal(t, http.StatusOK, w.Code)
 	var setup struct {
 		Secret string `json:"secret"`
@@ -369,7 +400,7 @@ func TestMFAStatus(t *testing.T) {
 // authenticator apps expect.
 func TestSecretIsBase32(t *testing.T) {
 	f := newMFAFixture(t)
-	w := f.post(t, "/api/v1/auth/totp/setup", nil, f.token)
+	w := f.postSteppedUp(t, "/api/v1/auth/totp/setup", nil, f.token)
 	require.Equal(t, http.StatusOK, w.Code)
 	var resp struct {
 		Secret string `json:"secret"`
@@ -390,7 +421,7 @@ func decodeStrict(t *testing.T, w *httptest.ResponseRecorder, v any) {
 // enrolTOTP enrols the fixture's admin in TOTP and returns the secret.
 func (f *mfaTestFixture) enrolTOTP(t *testing.T) string {
 	t.Helper()
-	w := f.post(t, "/api/v1/auth/totp/setup", nil, f.token)
+	w := f.postSteppedUp(t, "/api/v1/auth/totp/setup", nil, f.token)
 	require.Equal(t, http.StatusOK, w.Code, "setup body: %s", w.Body.String())
 	var setup struct {
 		Secret string `json:"secret"`

@@ -225,19 +225,49 @@ operations:
   POST /api/v1/auth/webauthn/register/begin:
     responses:
       "200":
-        description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser.
+        description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Needs a step-up token in X-Seed-Step-Up. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/WebAuthnCreationOptionsResponse'
   POST /api/v1/auth/webauthn/register/finish:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WebAuthnRegisterFinishRequest'
     responses:
       "200":
-        description: The attestation verified and the passkey is enrolled.
+        description: The attestation verified and the passkey is enrolled under the name given. A refused name is a 400 on field name and leaves the ceremony usable.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/MFAToggleResponse'
+  GET /api/v1/auth/webauthn/credentials:
+    responses:
+      "200":
+        description: The signed-in user's passkeys, oldest first. Each id is the credential ID, base64url without padding.
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/PasskeyEntry'
+  POST /api/v1/auth/webauthn/credentials/{id}/rename:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PasskeyRenameRequest'
+    responses:
+      "204":
+        description: The passkey was renamed. Another account's passkey is a 404.
+  DELETE /api/v1/auth/webauthn/credentials/{id}:
+    responses:
+      "204":
+        description: The passkey was removed. Needs a step-up token in X-Seed-Step-Up; another account's passkey is a 404.
   POST /api/v1/auth/webauthn/login/begin:
     responses:
       "200":

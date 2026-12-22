@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -67,7 +68,7 @@ func ceremonyCookie(t *testing.T, w *httptest.ResponseRecorder, name, path strin
 // the authenticator holding the new credential.
 func enrolPasskey(t *testing.T, f *mfaTestFixture) *softAuthenticator {
 	t.Helper()
-	w := f.post(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
+	w := f.postSteppedUp(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	cookie := ceremonyCookie(t, w, "seed_passkey_register", "/api/v1/auth/webauthn/register/finish")
 	var creation api.WebAuthnCreationOptionsResponse
@@ -79,7 +80,7 @@ func enrolPasskey(t *testing.T, f *mfaTestFixture) *softAuthenticator {
 	require.NoError(t, err)
 
 	authenticator := newSoftAuthenticator(t, passkeyRPID, passkeyOrigin)
-	body := authenticator.register(t, creation.PublicKey.Challenge, handle)
+	body := finishBody(t, "Laptop", authenticator.register(t, creation.PublicKey.Challenge, handle))
 	require.Greater(t, int64(len(body)), api.MaxBodySizeAuth, "the browser's credential JSON outgrows the auth limit")
 	w = f.postCeremony(t, "/api/v1/auth/webauthn/register/finish", body, f.token, cookie)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
@@ -88,6 +89,15 @@ func enrolPasskey(t *testing.T, f *mfaTestFixture) *softAuthenticator {
 	w = f.postCeremony(t, "/api/v1/auth/webauthn/register/finish", body, f.token, cookie)
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	return authenticator
+}
+
+// finishBody is the register/finish body: the credential the browser
+// created and the name the user gave it.
+func finishBody(t *testing.T, name string, credential []byte) []byte {
+	t.Helper()
+	body, err := json.Marshal(api.WebAuthnRegisterFinishRequest{Name: name, Credential: credential})
+	require.NoError(t, err)
+	return body
 }
 
 func beginPasskeyLogin(t *testing.T, f *mfaTestFixture) (string, *http.Cookie) {
@@ -135,7 +145,7 @@ func TestPasskeyRegisterThenSignIn(t *testing.T) {
 // holding it refuses instead of silently replacing it.
 func TestPasskeyRegistrationExcludesEnrolledCredentials(t *testing.T) {
 	f := newPasskeyFixture(t)
-	first := f.post(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
+	first := f.postSteppedUp(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
 	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
 	var none api.WebAuthnCreationOptionsResponse
 	decodeStrict(t, first, &none)
@@ -150,7 +160,7 @@ func TestPasskeyRegistrationExcludesEnrolledCredentials(t *testing.T) {
 	credential, err := passkey.UnmarshalCredential(stored[0].Record)
 	require.NoError(t, err)
 
-	w := f.post(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
+	w := f.postSteppedUp(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var creation api.WebAuthnCreationOptionsResponse
 	decodeStrict(t, w, &creation)
@@ -187,7 +197,7 @@ func TestPasskeySignInRejectsForeignCeremonyAndHandle(t *testing.T) {
 	})
 
 	t.Run("registration ceremony cannot finish a sign-in", func(t *testing.T) {
-		w := f.post(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
+		w := f.postSteppedUp(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		cookie := ceremonyCookie(t, w, "seed_passkey_register", "/api/v1/auth/webauthn/register/finish")
 		var creation api.WebAuthnCreationOptionsResponse
@@ -204,6 +214,6 @@ func TestPasskeyRoutesDisabledWithoutRelyingParty(t *testing.T) {
 	f := newMFAFixture(t)
 	w := f.post(t, "/api/v1/auth/webauthn/login/begin", nil, "")
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
-	w = f.post(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
+	w = f.postSteppedUp(t, "/api/v1/auth/webauthn/register/begin", struct{}{}, f.token)
 	assert.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 }
