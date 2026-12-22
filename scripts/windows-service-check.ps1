@@ -50,10 +50,11 @@ function Invoke-Bounded([string]$name, [string]$file, [string[]]$arguments, [int
     Get-Content $out -Raw
 }
 
-# /norestart: a test must never let msiexec restart the machine it runs on.
+# /norestart: a test must never let msiexec restart the machine it runs on. Exit
+# code 3010 (restart needed) fails: the MSI must stop whatever holds its files.
 function Invoke-Msiexec([string]$name, [string[]]$arguments) {
     $log = Join-Path $logs "service-data-$name.log"
-    $null = Invoke-Bounded "msiexec-$name" msiexec.exe ($arguments + "/norestart", "/l*v", "`"$log`"") 300 @(0, 3010)
+    $null = Invoke-Bounded "msiexec-$name" msiexec.exe ($arguments + "/norestart", "/l*v", "`"$log`"") 300
 }
 
 switch ($Stage) {
