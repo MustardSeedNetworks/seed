@@ -632,7 +632,7 @@
     "stageRules": "A stage comes at least a minute after the alert and after the stage before it. A ladder has up to five stages.",
     "empty": "No ladders. Each alert is sent once, when it is raised.",
     "rule": "Rule",
-    "ruleHelp": "The rule the alert carries, such as iface.down. Rules seen in the alert inbox are suggested.",
+    "ruleHelp": "The rule the alert carries, such as snmp-interface-down. Rules seen in the alert inbox are suggested.",
     "stageAfter": "Stage {{stage}}: minutes after the alert",
     "stageChannels": "Stage {{stage}} channels",
     "channelWebhook": "Webhook",

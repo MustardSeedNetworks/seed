@@ -26,8 +26,6 @@ func (p *ObservationPipeline) scanKind(
 			maxAt = obs.ObservedAt
 		}
 		switch kind {
-		case "if_table":
-			count += p.evaluateIfTable(ctx, obs)
 		case "bgp4_mib":
 			count += p.evaluateBGP(ctx, obs)
 		case "stp":
@@ -41,59 +39,6 @@ func (p *ObservationPipeline) scanKind(
 		}
 	}
 	return count, maxAt, nil
-}
-
-// ifTableObsPayload mirrors the iftable Observation. Subset of
-// fields needed for the delta check.
-type ifTableObsPayload struct {
-	Rows []struct {
-		IfIndex uint32 `json:"IfIndex"`
-		IfName  string `json:"IfName"`
-		IfAdmin int    `json:"IfAdmin"`
-		IfOper  int    `json:"IfOper"`
-	} `json:"Rows"`
-}
-
-const ifOperUp = 1
-
-// evaluateIfTable detects oper status transitions. Fires "interface
-// down" alerts when admin=up AND oper changes from up to anything
-// else. Up→up and any change from initial unknown state do NOT fire
-// (we need a "previous up" to define a transition).
-func (p *ObservationPipeline) evaluateIfTable(
-	ctx context.Context, obs *observation.SNMPObservation,
-) int {
-	var pay ifTableObsPayload
-	if err := json.Unmarshal([]byte(obs.PayloadJSON), &pay); err != nil {
-		return 0
-	}
-	count := 0
-	for _, row := range pay.Rows {
-		key := fmt.Sprintf("if/%s/%d", obs.TargetID, row.IfIndex)
-		prev := p.lookupIface(key)
-		p.recordIface(key, row.IfOper)
-
-		// Transition: previously up, now not. Admin-down doesn't
-		// alert (operator intentionally disabled the port).
-		if prev != ifOperUp || row.IfOper == ifOperUp || row.IfAdmin != ifOperUp {
-			continue
-		}
-		alert := &alerts.Alert{
-			Type:     alerts.TypeConnectivity,
-			Severity: alerts.SeverityWarning,
-			Title:    fmt.Sprintf("Interface %s down on %s", row.IfName, obs.TargetID),
-			Message: fmt.Sprintf("ifOperStatus transitioned from up to %d (ifIndex=%d, admin=up)",
-				row.IfOper, row.IfIndex),
-			Source: obs.TargetID,
-			Metadata: evidenceJSON(alerts.InterfaceDownEvidence{
-				IfIndex: row.IfIndex, IfName: row.IfName, IfOperStatus: row.IfOper,
-			}),
-		}
-		if p.fire(ctx, alerts.RuleInterfaceDown, key, alert) {
-			count++
-		}
-	}
-	return count
 }
 
 // bgpObsPayload mirrors the bgp4 Observation peers subset.

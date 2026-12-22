@@ -34,8 +34,6 @@ func (p *ObservationPipeline) primeFromHistory(ctx context.Context) (int, error)
 // at the caller, but we double-check here for safety.
 func (p *ObservationPipeline) primeOne(kind string, obs *observation.SNMPObservation) {
 	switch kind {
-	case "if_table":
-		p.primeIfTable(obs)
 	case "bgp4_mib":
 		p.primeBGP(obs)
 	case "stp":
@@ -46,17 +44,6 @@ func (p *ObservationPipeline) primeOne(kind string, obs *observation.SNMPObserva
 		p.primeIPSLA(obs)
 	case "poe":
 		p.primePoE(obs)
-	}
-}
-
-func (p *ObservationPipeline) primeIfTable(obs *observation.SNMPObservation) {
-	var pay ifTableObsPayload
-	if err := json.Unmarshal([]byte(obs.PayloadJSON), &pay); err != nil {
-		return
-	}
-	for _, row := range pay.Rows {
-		key := fmt.Sprintf("if/%s/%d", obs.TargetID, row.IfIndex)
-		p.recordIface(key, row.IfOper)
 	}
 }
 

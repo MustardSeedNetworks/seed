@@ -17,7 +17,7 @@ func escalationUpdate(ladders any) map[string]any {
 // as they are from the handler.
 func ifaceDownLadder() map[string]any {
 	return map[string]any{
-		"rule": "iface.down",
+		"rule": "snmp-interface-down",
 		"stages": []any{
 			map[string]any{"afterSeconds": float64(300), "channels": []any{"webhook"}},
 			map[string]any{"afterSeconds": float64(900), "channels": []any{"webhook", "email"}},
@@ -35,7 +35,7 @@ func TestUpdateStoresEscalationLaddersAndServesThemBack(t *testing.T) {
 		t.Fatalf("Update: %v", err)
 	}
 	want := []config.AlertEscalationConfig{{
-		Rule: "iface.down",
+		Rule: "snmp-interface-down",
 		Stages: []config.AlertEscalationStage{
 			{AfterSeconds: 300, Channels: []string{"webhook"}},
 			{AfterSeconds: 900, Channels: []string{"webhook", "email"}},
@@ -81,7 +81,7 @@ func TestUpdateRefusesALadderThatCouldNotRun(t *testing.T) {
 		"unknown channel":            []any{badChannel},
 		"two ladders for one rule":   []any{ifaceDownLadder(), ifaceDownLadder()},
 		"unknown field":              []any{unknownField},
-		"not a list":                 "iface.down",
+		"not a list":                 "snmp-interface-down",
 	}
 	for name, ladders := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -39,7 +39,7 @@ func TestUnacknowledgedAlertEscalatesTwoStagesAndStopsOnAcknowledge(t *testing.T
 	manager.ApplyWebhook(delivery.WebhookConfig{URL: posts.url, Secret: "escalation-test-signing-key"})
 	defer manager.Stop(ctx)
 	manager.ApplyEscalations([]escalation.Ladder{{
-		Rule: "iface.down",
+		Rule: "snmp-interface-down",
 		Stages: []escalation.Stage{
 			{After: 5 * time.Minute, Channels: []alerts.Channel{alerts.ChannelWebhook}},
 			{After: 15 * time.Minute, Channels: []alerts.Channel{alerts.ChannelWebhook}},
@@ -62,11 +62,11 @@ func TestUnacknowledgedAlertEscalatesTwoStagesAndStopsOnAcknowledge(t *testing.T
 	writer := delivery.WrapWriter(repo, manager)
 	open := &alerts.Alert{
 		Type: alerts.TypeConnectivity, Severity: alerts.SeverityError,
-		Title: "Interface eth0 down on t-1", Source: "t-1", Rule: "iface.down", CreatedAt: raised,
+		Title: "Interface eth0 down on t-1", Source: "t-1", Rule: "snmp-interface-down", CreatedAt: raised,
 	}
 	resolved := &alerts.Alert{
 		Type: alerts.TypeConnectivity, Severity: alerts.SeverityError,
-		Title: "Interface eth1 down on t-1", Source: "t-1", Rule: "iface.down", CreatedAt: raised,
+		Title: "Interface eth1 down on t-1", Source: "t-1", Rule: "snmp-interface-down", CreatedAt: raised,
 	}
 	for _, a := range []*alerts.Alert{open, resolved} {
 		if err = writer.Create(ctx, a); err != nil {

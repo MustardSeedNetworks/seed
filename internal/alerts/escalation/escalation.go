@@ -49,7 +49,7 @@ type Stage struct {
 
 // Ladder is the escalation policy for one rule.
 type Ladder struct {
-	// Rule is the alert's rule identifier: a built-in such as "iface.down",
+	// Rule is the alert's rule identifier: a built-in such as "snmp-interface-down",
 	// or "db.<id>" for an operator rule.
 	Rule   string
 	Stages []Stage

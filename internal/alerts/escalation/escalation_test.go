@@ -19,7 +19,7 @@ func both() []alerts.Channel {
 
 func twoStages(repeat time.Duration) escalation.Ladder {
 	return escalation.Ladder{
-		Rule: "iface.down",
+		Rule: "snmp-interface-down",
 		Stages: []escalation.Stage{
 			{After: 5 * time.Minute, Channels: webhook()},
 			{After: 15 * time.Minute, Channels: both()},
@@ -144,7 +144,7 @@ func TestLadderDue(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			a := &alerts.Alert{
-				ID: 1, Rule: "iface.down", CreatedAt: raised, EscalationStage: tt.stage,
+				ID: 1, Rule: "snmp-interface-down", CreatedAt: raised, EscalationStage: tt.stage,
 				Acknowledged: tt.acked, Resolved: tt.resolved,
 			}
 			if tt.escalated != 0 {
@@ -231,7 +231,7 @@ func newEscalator(
 func TestTickSendsOnlyRulesWithALadder(t *testing.T) {
 	raised := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
 	store := &fakeStore{alerts: map[int64]*alerts.Alert{
-		1: {ID: 1, Rule: "iface.down", CreatedAt: raised},
+		1: {ID: 1, Rule: "snmp-interface-down", CreatedAt: raised},
 		2: {ID: 2, Rule: "bgp.flap", CreatedAt: raised},
 	}}
 	sender := &fakeSender{}
@@ -242,7 +242,7 @@ func TestTickSendsOnlyRulesWithALadder(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("Tick() = %d, %v; want 1, nil", n, err)
 	}
-	if !slices.Equal(store.listed, []string{"iface.down"}) {
+	if !slices.Equal(store.listed, []string{"snmp-interface-down"}) {
 		t.Fatalf("listed rules %v, want only the laddered one", store.listed)
 	}
 	if len(sender.sent) != 1 || sender.sent[0].id != 1 || sender.sent[0].stage != 1 ||
@@ -272,7 +272,7 @@ func (s *racingStore) AdvanceEscalation(
 func TestTickDoesNotSendWhenTheAdvanceIsLost(t *testing.T) {
 	raised := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
 	store := &racingStore{fakeStore{alerts: map[int64]*alerts.Alert{
-		1: {ID: 1, Rule: "iface.down", CreatedAt: raised},
+		1: {ID: 1, Rule: "snmp-interface-down", CreatedAt: raised},
 	}}}
 	sender := &fakeSender{}
 	now := raised.Add(time.Hour)
@@ -303,7 +303,7 @@ func (s syncSender) Escalate(_ context.Context, a *alerts.Alert, _ []alerts.Chan
 // waits for the loop to exit.
 func TestEngineEscalatesOnItsIntervalUntilStopped(t *testing.T) {
 	raised := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
-	store := &fakeStore{alerts: map[int64]*alerts.Alert{1: {ID: 1, Rule: "iface.down", CreatedAt: raised}}}
+	store := &fakeStore{alerts: map[int64]*alerts.Alert{1: {ID: 1, Rule: "snmp-interface-down", CreatedAt: raised}}}
 	sender := syncSender{got: make(chan int64, 1)}
 	e, err := escalation.New(escalation.Config{
 		Store: store, Sender: sender,
