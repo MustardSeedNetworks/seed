@@ -46,6 +46,8 @@ export interface SidebarNavItem {
 }
 
 export interface SidebarNavGroup {
+  /** Unique among the groups; the label can repeat or be empty. */
+  id: string;
   label: string;
   items: SidebarNavItem[];
   /**

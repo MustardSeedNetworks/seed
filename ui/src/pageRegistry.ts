@@ -9,6 +9,7 @@
  * table, not by the page itself — one edit per route, and page bodies
  * can't drift from the nav label the way hand-rolled headers did.
  */
+import { lazyPage } from '@mustardseednetworks/ui-shared/lazyPage';
 import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
@@ -30,54 +31,36 @@ import {
   Timer,
   Wifi,
 } from 'lucide-react';
-import { type ComponentType, lazy } from 'react';
+import type { ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 
-const DashboardPage = lazy(() =>
-  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+const DashboardPage = lazyPage(() => import('./pages/DashboardPage').then((m) => m.DashboardPage));
+const LinkPage = lazyPage(() => import('./pages/LinkPage').then((m) => m.LinkPage));
+const NetworkPage = lazyPage(() => import('./pages/NetworkPage').then((m) => m.NetworkPage));
+const PathAnalysisPage = lazyPage(() =>
+  import('./pages/PathAnalysisPage').then((m) => m.PathAnalysisPage),
 );
-const LinkPage = lazy(() => import('./pages/LinkPage').then((m) => ({ default: m.LinkPage })));
-const NetworkPage = lazy(() =>
-  import('./pages/NetworkPage').then((m) => ({ default: m.NetworkPage })),
+const WifiPage = lazyPage(() => import('./pages/WifiPage').then((m) => m.WifiPage));
+const SecurityPage = lazyPage(() => import('./pages/SecurityPage').then((m) => m.SecurityPage));
+const PerformancePage = lazyPage(() =>
+  import('./pages/PerformancePage').then((m) => m.PerformancePage),
 );
-const PathAnalysisPage = lazy(() =>
-  import('./pages/PathAnalysisPage').then((m) => ({ default: m.PathAnalysisPage })),
+const ReportsPage = lazyPage(() => import('./pages/ReportsPage').then((m) => m.ReportsPage));
+const LogsPage = lazyPage(() => import('./pages/LogsPage').then((m) => m.LogsPage));
+const DevicesPage = lazyPage(() => import('./pages/DevicesPage').then((m) => m.DevicesPage));
+const IpamPage = lazyPage(() => import('./pages/IpamPage').then((m) => m.IpamPage));
+const LifecyclePage = lazyPage(() => import('./pages/LifecyclePage').then((m) => m.LifecyclePage));
+const IpSlaPage = lazyPage(() => import('./pages/IpSlaPage').then((m) => m.IpSlaPage));
+const TopologyPage = lazyPage(() => import('./pages/TopologyPage').then((m) => m.TopologyPage));
+const InterfacesPage = lazyPage(() =>
+  import('./pages/InterfacesPage').then((m) => m.InterfacesPage),
 );
-const WifiPage = lazy(() => import('./pages/WifiPage').then((m) => ({ default: m.WifiPage })));
-const SecurityPage = lazy(() =>
-  import('./pages/SecurityPage').then((m) => ({ default: m.SecurityPage })),
+const DeviceConfigsPage = lazyPage(() =>
+  import('./pages/DeviceConfigsPage').then((m) => m.DeviceConfigsPage),
 );
-const PerformancePage = lazy(() =>
-  import('./pages/PerformancePage').then((m) => ({ default: m.PerformancePage })),
-);
-const ReportsPage = lazy(() =>
-  import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })),
-);
-const LogsPage = lazy(() => import('./pages/LogsPage').then((m) => ({ default: m.LogsPage })));
-const DevicesPage = lazy(() =>
-  import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })),
-);
-const IpamPage = lazy(() => import('./pages/IpamPage').then((m) => ({ default: m.IpamPage })));
-const LifecyclePage = lazy(() =>
-  import('./pages/LifecyclePage').then((m) => ({ default: m.LifecyclePage })),
-);
-const IpSlaPage = lazy(() => import('./pages/IpSlaPage').then((m) => ({ default: m.IpSlaPage })));
-const TopologyPage = lazy(() =>
-  import('./pages/TopologyPage').then((m) => ({ default: m.TopologyPage })),
-);
-const InterfacesPage = lazy(() =>
-  import('./pages/InterfacesPage').then((m) => ({ default: m.InterfacesPage })),
-);
-const DeviceConfigsPage = lazy(() =>
-  import('./pages/DeviceConfigsPage').then((m) => ({ default: m.DeviceConfigsPage })),
-);
-const FlowsPage = lazy(() => import('./pages/FlowsPage').then((m) => ({ default: m.FlowsPage })));
-const AutotestPage = lazy(() =>
-  import('./pages/AutotestPage').then((m) => ({ default: m.AutotestPage })),
-);
-const AlertsPage = lazy(() =>
-  import('./pages/AlertsPage').then((m) => ({ default: m.AlertsPage })),
-);
+const FlowsPage = lazyPage(() => import('./pages/FlowsPage').then((m) => m.FlowsPage));
+const AutotestPage = lazyPage(() => import('./pages/AutotestPage').then((m) => m.AutotestPage));
+const AlertsPage = lazyPage(() => import('./pages/AlertsPage').then((m) => m.AlertsPage));
 
 /**
  * PageConfig is one entry in the route table, resolved at render time
