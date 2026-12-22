@@ -100,7 +100,7 @@ func (c *Client) Devices(ctx context.Context, creds outbound.Credentials) ([]Dev
 	if err != nil {
 		return nil, fmt.Errorf("endpoint: %w", err)
 	}
-	orgs, err := list[organization](ctx, c, creds.APIKey, base, "/organizations")
+	orgs, err := list[organization](ctx, c, creds.APIKey, base, base.JoinPath("organizations"))
 	if err != nil {
 		return nil, fmt.Errorf("list organizations: %w", err)
 	}
@@ -116,12 +116,17 @@ func (c *Client) Devices(ctx context.Context, creds outbound.Credentials) ([]Dev
 }
 
 func (c *Client) orgDevices(ctx context.Context, key string, base *url.URL, org organization) ([]Device, error) {
-	prefix := "/organizations/" + url.PathEscape(org.ID) + "/devices"
-	devices, err := list[apiDevice](ctx, c, key, base, prefix)
+	// PathEscape covers "/", but JoinPath would still resolve a dot segment.
+	if org.ID == "" || org.ID == "." || org.ID == ".." {
+		return nil, fmt.Errorf("invalid organization ID %q", org.ID)
+	}
+	devices, err := list[apiDevice](ctx, c, key, base,
+		paged(base.JoinPath("organizations", url.PathEscape(org.ID), "devices")))
 	if err != nil {
 		return nil, fmt.Errorf("list devices: %w", err)
 	}
-	availabilities, err := list[availability](ctx, c, key, base, prefix+"/availabilities")
+	availabilities, err := list[availability](ctx, c, key, base,
+		paged(base.JoinPath("organizations", url.PathEscape(org.ID), "devices", "availabilities")))
 	if err != nil {
 		return nil, fmt.Errorf("list availabilities: %w", err)
 	}
@@ -141,14 +146,15 @@ func (c *Client) orgDevices(ctx context.Context, key string, base *url.URL, org 
 	return out, nil
 }
 
-// list GETs path under base and follows the Link header's next page. A next
-// link to any other host is refused, since following it would send the key
-// there.
-func list[T any](ctx context.Context, c *Client, key string, base *url.URL, path string) ([]T, error) {
-	target := base.JoinPath(path)
-	if path != "/organizations" {
-		target.RawQuery = url.Values{"perPage": {strconv.Itoa(perPage)}}.Encode()
-	}
+// paged asks a device endpoint for its largest page.
+func paged(u *url.URL) *url.URL {
+	u.RawQuery = url.Values{"perPage": {strconv.Itoa(perPage)}}.Encode()
+	return u
+}
+
+// list GETs target and follows the Link header's next page. A next link off
+// base's host is refused, since following it would send the key there.
+func list[T any](ctx context.Context, c *Client, key string, base, target *url.URL) ([]T, error) {
 	var out []T
 	for page := 1; ; page++ {
 		if page > maxPages {
