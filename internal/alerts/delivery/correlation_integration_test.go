@@ -17,22 +17,10 @@ import (
 )
 
 // The slice's acceptance, in the same shape slice 1 used: two real conditions
-// on one device, through the real observation pipeline and the production
+// on one device, the interface through the SNMP anomaly bridge and the BGP
+// session through the real observation pipeline, both into the production
 // decorator stack, and the receiver is told which one explains the other.
-// Only the SNMP observations and the alert store are fakes.
-
-func ifTableObservation(observed time.Time, target string, ifOper int) *observation.SNMPObservation {
-	payload, err := json.Marshal(map[string]any{"Rows": []map[string]any{
-		{"IfIndex": 5, "IfName": "eth0", "IfAdmin": 1, "IfOper": ifOper},
-	}})
-	if err != nil {
-		panic(err)
-	}
-	return &observation.SNMPObservation{
-		ClientID: "default", TargetID: target, Kind: "if_table",
-		ObservedAt: observed, PayloadJSON: string(payload),
-	}
-}
+// Only the SNMP observations and the stores are fakes.
 
 func bgpObservation(observed time.Time, target string, state int) *observation.SNMPObservation {
 	payload, err := json.Marshal(map[string]any{"Peers": []map[string]any{
@@ -51,8 +39,6 @@ func TestBGPFlapReachesTheReceiverNamingTheInterfaceThatCausedIt(t *testing.T) {
 	const (
 		bgpEstablished = 6
 		bgpIdle        = 1
-		ifUp           = 1
-		ifDown         = 2
 	)
 
 	got := make(chan received, 4)
@@ -82,12 +68,11 @@ func TestBGPFlapReachesTheReceiverNamingTheInterfaceThatCausedIt(t *testing.T) {
 		manager,
 	)
 
+	// The interface and the session are both healthy, then both fail: the
+	// link drops and the session it carried drops with it.
+	raiseInterfaceDown(t, writer, "t-1", now())
 	p, err := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
 		Observations: &staticObservations{rows: []*observation.SNMPObservation{
-			// The interface and the session are both healthy, then both fail:
-			// the link drops and the session it carried drops with it.
-			ifTableObservation(now().Add(-time.Minute), "t-1", ifUp),
-			ifTableObservation(now(), "t-1", ifDown),
 			bgpObservation(now().Add(-time.Minute), "t-1", bgpEstablished),
 			bgpObservation(now(), "t-1", bgpIdle),
 		}},
@@ -107,12 +92,12 @@ func TestBGPFlapReachesTheReceiverNamingTheInterfaceThatCausedIt(t *testing.T) {
 	created := append([]*alerts.Alert(nil), store.created...)
 	store.mu.Unlock()
 	if len(created) != 2 {
-		t.Fatalf("pipeline stored %d alerts, want 2 (iface.down and bgp.flap)", len(created))
+		t.Fatalf("stored %d alerts, want 2 (snmp-interface-down and bgp.flap)", len(created))
 	}
 
-	cause, effect := byRule(created, "iface.down"), byRule(created, "bgp.flap")
+	cause, effect := byRule(created, alerts.RuleInterfaceDown), byRule(created, "bgp.flap")
 	if cause == nil || effect == nil {
-		t.Fatalf("want one iface.down and one bgp.flap, got %q and %q",
+		t.Fatalf("want one snmp-interface-down and one bgp.flap, got %q and %q",
 			created[0].Rule, created[1].Rule)
 	}
 	if cause.ID == 0 {
@@ -123,7 +108,7 @@ func TestBGPFlapReachesTheReceiverNamingTheInterfaceThatCausedIt(t *testing.T) {
 		t.Fatal("the BGP flap named no cause; want the interface-down alert")
 	}
 	if *effect.RootCauseID != cause.ID {
-		t.Errorf("root cause = %d, want %d (the iface.down alert)", *effect.RootCauseID, cause.ID)
+		t.Errorf("root cause = %d, want %d (the snmp-interface-down alert)", *effect.RootCauseID, cause.ID)
 	}
 
 	// Both alerts still reach the receiver — correlation annotates, it never
@@ -137,10 +122,10 @@ func TestBGPFlapReachesTheReceiverNamingTheInterfaceThatCausedIt(t *testing.T) {
 		t.Errorf("delivered rootCauseId = %v, want %d — the receiver was not told the cause",
 			deliveredEffect.RootCauseID, cause.ID)
 	}
-	if _, sawSymptom := seen["iface.down"]; !sawSymptom {
-		t.Error("the iface.down symptom did not reach the receiver; correlation must not swallow it")
+	if _, sawSymptom := seen[alerts.RuleInterfaceDown]; !sawSymptom {
+		t.Error("the interface-down symptom did not reach the receiver; correlation must not swallow it")
 	}
-	t.Logf("receiver got bgp.flap %q with rootCauseId=%d (the iface.down alert %q)",
+	t.Logf("receiver got bgp.flap %q with rootCauseId=%d (the snmp-interface-down alert %q)",
 		deliveredEffect.Title, *deliveredEffect.RootCauseID, cause.Title)
 }
 

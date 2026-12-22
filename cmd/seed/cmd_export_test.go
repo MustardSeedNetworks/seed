@@ -1,172 +1,55 @@
 package main
 
 import (
+	"encoding/json"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 )
 
+// TestRedactSecrets fills every place the config can hold a secret, so a
+// setting the export forgets fails here.
 func TestRedactSecrets(t *testing.T) {
-	tests := []struct {
-		name string
-		cfg  *config.Config
-	}{
-		{
-			name: "redacts auth secrets",
-			cfg: &config.Config{
-				Auth: config.AuthConfig{
-					DefaultUsername:     "admin",
-					DefaultPasswordHash: "secret-hash-value",
-				},
-			},
+	t.Parallel()
+	const secret = "export-secret"
+	cfg := &config.Config{Version: 2}
+	cfg.Server.Port = 8443
+	cfg.Interface.Default = "eth0"
+	cfg.Auth.DefaultUsername = "admin"
+	cfg.Auth.DefaultPasswordHash = secret
+	cfg.Auth.SSO.Providers = []config.SSOProviderConfig{{ID: "idp", ClientSecret: secret}}
+	cfg.Security.VulnerabilityScanning.NVDAPIKey = secret
+	cfg.Lifecycle.EoXFeed.ClientSecret = secret
+	cfg.Integrations.Meraki.APIKey = secret
+	cfg.Integrations.PaloAlto.APIKey = secret
+	cfg.Alerts.Webhook = config.AlertWebhookConfig{URL: "https://hooks.example/" + secret, Secret: secret}
+	cfg.Alerts.Email.Password = secret
+	cfg.Alerts.Trap.Community = secret
+	cfg.HealthChecks = config.HealthChecksConfig{
+		FHIREndpoints: []config.FHIREndpoint{
+			{Name: "ehr", BaseURL: "https://ehr.example", Password: secret, BearerToken: secret, ClientSecret: secret},
 		},
-		{
-			name: "redacts vulnerability scanning API key",
-			cfg: &config.Config{
-				Security: config.SecurityConfig{
-					VulnerabilityScanning: config.VulnerabilityScanConfig{
-						NVDAPIKey: "nvd-api-key-12345",
-					},
-				},
-			},
-		},
-		{
-			name: "handles empty config",
-			cfg:  &config.Config{},
-		},
-		{
-			name: "preserves non-sensitive fields",
-			cfg: &config.Config{
-				Version: 1,
-				Server: config.ServerConfig{
-					Port: 8443,
-				},
-				Interface: config.InterfaceConfig{
-					Default: "eth0",
-				},
-				Auth: config.AuthConfig{
-					DefaultUsername:     "admin",
-					DefaultPasswordHash: "hash",
-				},
-			},
-		},
+		SQLEndpoints:       []config.SQLEndpoint{{Password: secret}},
+		FileShareEndpoints: []config.FileShareEndpoint{{Password: secret}},
+		LDAPEndpoints:      []config.LDAPEndpoint{{BindPassword: secret}},
+		LTIEndpoints:       []config.LTIEndpoint{{ConsumerKey: secret, ConsumerSecret: secret}},
+		OPCUAEndpoints:     []config.OPCUAEndpoint{{Password: secret}},
 	}
+	document, err := cfg.Marshal()
+	require.NoError(t, err)
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			redacted := redactSecrets(tc.cfg)
-			assertRedactedSecrets(t, tc.cfg, redacted)
-		})
-	}
-}
+	exported, err := redactSecrets(document)
 
-func TestRedactSecretsPreservesNonSensitiveData(t *testing.T) {
-	original := &config.Config{
-		Version: 2,
-		Server: config.ServerConfig{
-			Port: 8443,
-		},
-		Interface: config.InterfaceConfig{
-			Default:   "eth0",
-			Fallbacks: []string{"eth1", "wlan0"},
-		},
-		Auth: config.AuthConfig{
-			DefaultUsername:     "admin",
-			DefaultPasswordHash: "secret-hash",
-		},
-	}
-
-	redacted := redactSecrets(original)
-
-	assertPreservedNonSensitiveData(t, original, redacted)
-}
-
-func assertRedactedSecrets(t *testing.T, original, redacted *config.Config) {
-	t.Helper()
-	assertAuthRedacted(t, original, redacted)
-	assertSecurityRedacted(t, original, redacted)
-}
-
-func assertAuthRedacted(t *testing.T, original, redacted *config.Config) {
-	t.Helper()
-	if original.Auth.DefaultPasswordHash != "" && redacted.Auth.DefaultPasswordHash != redactedValue {
-		t.Errorf("DefaultPasswordHash should be redacted, got %q", redacted.Auth.DefaultPasswordHash)
-	}
-}
-
-func assertSecurityRedacted(t *testing.T, original, redacted *config.Config) {
-	t.Helper()
-	if original.Security.VulnerabilityScanning.NVDAPIKey != "" &&
-		redacted.Security.VulnerabilityScanning.NVDAPIKey != redactedValue {
-		t.Errorf(
-			"NVDAPIKey should be redacted, got %q",
-			redacted.Security.VulnerabilityScanning.NVDAPIKey,
-		)
-	}
-}
-
-func assertPreservedNonSensitiveData(t *testing.T, original, redacted *config.Config) {
-	t.Helper()
-	if redacted.Version != original.Version {
-		t.Errorf("Version should be preserved: got %d, want %d", redacted.Version, original.Version)
-	}
-	if redacted.Server.Port != original.Server.Port {
-		t.Errorf("Server.Port should be preserved: got %d, want %d", redacted.Server.Port, original.Server.Port)
-	}
-	if redacted.Interface.Default != original.Interface.Default {
-		t.Errorf(
-			"Interface.Default should be preserved: got %q, want %q",
-			redacted.Interface.Default,
-			original.Interface.Default,
-		)
-	}
-	if redacted.Auth.DefaultUsername != original.Auth.DefaultUsername {
-		t.Errorf(
-			"Auth.DefaultUsername should be preserved: got %q, want %q",
-			redacted.Auth.DefaultUsername,
-			original.Auth.DefaultUsername,
-		)
-	}
-}
-
-func TestRedactSecretsDoesNotModifyOriginal(t *testing.T) {
-	original := &config.Config{
-		Auth: config.AuthConfig{
-			DefaultPasswordHash: "original-hash",
-		},
-		Security: config.SecurityConfig{
-			VulnerabilityScanning: config.VulnerabilityScanConfig{
-				NVDAPIKey: "original-api-key",
-			},
-		},
-	}
-
-	// Store original values
-	originalHash := original.Auth.DefaultPasswordHash
-	originalAPIKey := original.Security.VulnerabilityScanning.NVDAPIKey
-
-	// Call redactSecrets
-	_ = redactSecrets(original)
-
-	// Verify original is not modified
-	if original.Auth.DefaultPasswordHash != originalHash {
-		t.Errorf(
-			"Original DefaultPasswordHash was modified: got %q, want %q",
-			original.Auth.DefaultPasswordHash,
-			originalHash,
-		)
-	}
-	if original.Security.VulnerabilityScanning.NVDAPIKey != originalAPIKey {
-		t.Errorf(
-			"Original NVDAPIKey was modified: got %q, want %q",
-			original.Security.VulnerabilityScanning.NVDAPIKey,
-			originalAPIKey,
-		)
-	}
-}
-
-func TestRedactedValueConstant(t *testing.T) {
-	if redactedValue != "[REDACTED]" {
-		t.Errorf("redactedValue should be '[REDACTED]', got %q", redactedValue)
-	}
+	require.NoError(t, err)
+	require.NotContains(t, string(exported), secret)
+	var got config.Config
+	require.NoError(t, json.Unmarshal(exported, &got))
+	require.Equal(t, 2, got.Version)
+	require.Equal(t, 8443, got.Server.Port)
+	require.Equal(t, "eth0", got.Interface.Default)
+	require.Equal(t, "admin", got.Auth.DefaultUsername)
+	require.Equal(t, "https://ehr.example", got.HealthChecks.FHIREndpoints[0].BaseURL)
+	require.Equal(t, "[REDACTED]", got.Auth.DefaultPasswordHash)
 }

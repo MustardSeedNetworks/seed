@@ -77,7 +77,7 @@ seedAlertRule OBJECT-TYPE
     MAX-ACCESS  accessible-for-notify
     STATUS      current
     DESCRIPTION
-        "The rule that raised the alert, for example iface.down. Empty when
+        "The rule that raised the alert, for example snmp-interface-down. Empty when
         no rule did."
     ::= { seedAlertObjects 4 }
 

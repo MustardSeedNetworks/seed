@@ -2,7 +2,9 @@ package catalog_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/profiles/catalog"
@@ -14,6 +16,8 @@ type fakeStore struct {
 	activeID   string
 	createErr  error
 	failGetDef bool
+	// beforeWrite runs between a caller's read and its write.
+	beforeWrite func()
 }
 
 func newFakeStore() *fakeStore { return &fakeStore{byID: map[string]catalog.Profile{}} }
@@ -71,15 +75,19 @@ func (f *fakeStore) Create(_ context.Context, p catalog.Profile) error {
 }
 
 func (f *fakeStore) Update(_ context.Context, p catalog.Profile, ifMatch string) error {
+	if f.beforeWrite != nil {
+		f.beforeWrite()
+	}
 	existing, ok := f.byID[p.ID]
 	if ifMatch != "" {
 		if !ok {
 			return catalog.ErrNotFound
 		}
-		if existing.ConfigJSON != ifMatch { // tests use ConfigJSON as the version token
+		if strconv.FormatInt(existing.RowVersion, 10) != ifMatch {
 			return catalog.ErrConflict
 		}
 	}
+	p.RowVersion = existing.RowVersion + 1
 	f.byID[p.ID] = p
 	return nil
 }
@@ -90,6 +98,12 @@ func (f *fakeStore) ActiveID(context.Context) (string, error)  { return f.active
 func (f *fakeStore) SetActiveID(_ context.Context, id string) error {
 	f.activeID = id
 	return nil
+}
+
+func (f *fakeStore) put(id, configJSON string) {
+	p := f.byID[id]
+	p.ID, p.ConfigJSON, p.RowVersion = id, configJSON, p.RowVersion+1
+	f.byID[id] = p
 }
 
 func ctx() context.Context { return context.Background() }
@@ -124,7 +138,7 @@ func TestUpdatePartialSemantics(t *testing.T) {
 	svc := catalog.NewService(store, store, nil)
 
 	// Empty name keeps existing; nil config keeps existing; description always applied.
-	got, err := svc.Update(ctx(), "p1", catalog.ProfileUpdate{Name: "", Description: "new", ConfigJSON: nil}, "")
+	got, err := svc.Update(ctx(), "p1", catalog.ProfileUpdate{Name: "", Description: "new"}, "")
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}
@@ -132,9 +146,12 @@ func TestUpdatePartialSemantics(t *testing.T) {
 		t.Fatalf("partial update mismatch: %+v", got)
 	}
 
-	cfg := `{"x":2}`
-	got, _ = svc.Update(ctx(), "p1", catalog.ProfileUpdate{Name: "renamed", ConfigJSON: &cfg}, "")
-	if got.Name != "renamed" || got.ConfigJSON != cfg {
+	store.put("p1", `{"settings":{"dns":1},"interfaces":{},"notes":"old"}`)
+	got, _ = svc.Update(ctx(), "p1", catalog.ProfileUpdate{
+		Name:   "renamed",
+		Config: map[string]json.RawMessage{"notes": json.RawMessage(`"new"`), "interfaces": json.RawMessage(`null`)},
+	}, "")
+	if got.Name != "renamed" || got.ConfigJSON != `{"notes":"new","settings":{"dns":1}}` {
 		t.Fatalf("full update mismatch: %+v", got)
 	}
 
@@ -148,19 +165,16 @@ func TestUpdatePartialSemantics(t *testing.T) {
 
 func TestUpdateIfMatch(t *testing.T) {
 	store := newFakeStore()
-	// fakeStore.UpdateIfMatch treats ConfigJSON as the version token.
-	store.byID["p1"] = catalog.Profile{ID: "p1", Name: "n", ConfigJSON: "v1"}
+	store.byID["p1"] = catalog.Profile{ID: "p1", Name: "n", RowVersion: 1}
 	svc := catalog.NewService(store, store, nil)
 
 	// Matching ETag writes through.
-	upd := `v2`
-	if _, err := svc.Update(ctx(), "p1", catalog.ProfileUpdate{ConfigJSON: &upd}, "v1"); err != nil {
+	if _, err := svc.Update(ctx(), "p1", catalog.ProfileUpdate{Name: "v2"}, "1"); err != nil {
 		t.Fatalf("matching if-match should succeed: %v", err)
 	}
 
-	// Stale ETag (the row is now "v2") conflicts.
-	again := `v3`
-	if _, err := svc.Update(ctx(), "p1", catalog.ProfileUpdate{ConfigJSON: &again}, "v1"); !errors.Is(
+	// Stale ETag (the row is now version 2) conflicts.
+	if _, err := svc.Update(ctx(), "p1", catalog.ProfileUpdate{Name: "v3"}, "1"); !errors.Is(
 		err,
 		catalog.ErrConflict,
 	) {
@@ -168,8 +182,7 @@ func TestUpdateIfMatch(t *testing.T) {
 	}
 
 	// Empty if-match stays unconditional.
-	last := `v4`
-	if _, err := svc.Update(ctx(), "p1", catalog.ProfileUpdate{ConfigJSON: &last}, ""); err != nil {
+	if _, err := svc.Update(ctx(), "p1", catalog.ProfileUpdate{Name: "v4"}, ""); err != nil {
 		t.Fatalf("unconditional update should succeed: %v", err)
 	}
 }

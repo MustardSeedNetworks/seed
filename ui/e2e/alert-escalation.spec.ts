@@ -55,14 +55,14 @@ test.describe('Alert escalation', () => {
       'rule is required',
     );
 
-    await page.getByTestId('escalation-rule-0').fill('iface.down');
+    await page.getByTestId('escalation-rule-0').fill('snmp-interface-down');
     await page.getByTestId('escalation-add-stage-0').click();
     await page.getByTestId('escalation-channel-0-1-syslog').check();
     await save(page);
     await expect(page.getByTestId('alert-escalation-action-error')).toHaveCount(0);
 
     await openEscalation(page);
-    await expect(page.getByTestId('escalation-rule-0')).toHaveValue('iface.down');
+    await expect(page.getByTestId('escalation-rule-0')).toHaveValue('snmp-interface-down');
     await expect(page.getByTestId('escalation-after-0-0')).toHaveValue('5');
     await expect(page.getByTestId('escalation-after-0-1')).toHaveValue('10');
     await expect(page.getByTestId('escalation-channel-0-1-syslog')).toBeChecked();
@@ -100,7 +100,7 @@ test.describe('Alert escalation', () => {
               resolved: false,
               createdAt: '2026-10-07T10:00:00Z',
               metadata: {},
-              rule: 'iface.down',
+              rule: 'snmp-interface-down',
               escalationStage: 2,
               escalatedAt: '2026-10-07T10:30:00Z',
             },

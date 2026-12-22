@@ -63,7 +63,7 @@ func (s *Server) handleDuplicateProfile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	apierr.WriteJSON(w, r, logger, http.StatusCreated, profileToResponse(duplicate))
+	apierr.WriteJSON(w, r, logger, http.StatusCreated, s.profileView(r)(duplicate))
 }
 
 // handleImportProfiles imports profiles from JSON.
@@ -134,8 +134,9 @@ func (s *Server) handleExportProfiles(w http.ResponseWriter, r *http.Request) {
 		ExportedAt: time.Now().UTC().Format(time.RFC3339),
 		Profiles:   make([]ProfileResponse, 0, len(profiles)),
 	}
+	view := s.profileView(r)
 	for _, p := range profiles {
-		response.Profiles = append(response.Profiles, profileToResponse(p))
+		response.Profiles = append(response.Profiles, view(p))
 	}
 
 	// Set headers for file download

@@ -35,7 +35,7 @@ import (
 // Rates, Credentials); the rest of the config is filled in here.
 //
 // V1.0 NMS expansion — Stage A5.4.
-func (s *Server) initSNMPPoller(stores snmporchestrator.Config) {
+func (s *Server) initSNMPPoller(stores snmporchestrator.Config, history snmpanomaly.History) {
 	logger := logging.GetLogger()
 	sched := scheduler.New(snmpPollerSchedulerTick)
 	// Without a config there is no keyring, so no target could be authenticated.
@@ -65,7 +65,7 @@ func (s *Server) initSNMPPoller(stores snmporchestrator.Config) {
 	cfg.Logger = logger
 	cfg.Decrypter = keyring
 	cfg.Licensed = s.collectorLicensed
-	cfg.Anomalies = s.initSNMPAnomalies(logger)
+	cfg.Anomalies = s.initSNMPAnomalies(history, logger)
 	poller, err := snmporchestrator.Build(cfg)
 	if err != nil {
 		logger.Warn("snmp poller init failed", "error", err)
@@ -108,11 +108,11 @@ func (s *Server) reloadSNMPPoller(ctx context.Context) {
 // initSNMPAnomalies builds the SNMP anomaly producer over the shared anomaly
 // Coordinator and registers it as a Pro engine. It returns nil,
 // so the poller raises nothing, when the anomaly platform is off.
-func (s *Server) initSNMPAnomalies(logger *slog.Logger) snmporchestrator.AnomalyObserver {
+func (s *Server) initSNMPAnomalies(history snmpanomaly.History, logger *slog.Logger) snmporchestrator.AnomalyObserver {
 	if s.anomalyCoord == nil {
 		return nil
 	}
-	producer, err := snmpanomaly.New(s.anomalyCoord, logger)
+	producer, err := snmpanomaly.New(s.anomalyCoord, history, logger)
 	if err != nil {
 		logger.Warn("snmp anomaly producer init failed", "error", err)
 		return nil

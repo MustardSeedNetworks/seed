@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
@@ -373,5 +374,113 @@ func TestPatchSettingsPreservesTheRestOfTheProfile(t *testing.T) {
 	}
 	if fmt.Sprint(updated.Config.Settings["theme"]) != "dark" {
 		t.Errorf("config.settings = %v, want the patched theme", updated.Config.Settings)
+	}
+}
+
+// profileSettingsSections are the sections of ProfileSettings in
+// ui/src/types/profile.ts.
+func profileSettingsSections() []string {
+	return []string{
+		"link", "cableTest", "displayOptions", "wifi", "dns", "tests", "speedtest", "iperf",
+		"networkDiscovery", "snmp", "vulnerability", "thresholds", "appearance", "cardSettings",
+	}
+}
+
+func (f *profileRouterFixture) patchSettings(t *testing.T, id string, sections map[string]any) {
+	t.Helper()
+	status, body := f.do(t, http.MethodPatch, "/api/v1/profiles/"+id+"/settings", sections)
+	if status != http.StatusOK {
+		t.Fatalf("PATCH settings %v = %d, want 200: %s", sections, status, body)
+	}
+}
+
+func (f *profileRouterFixture) settings(t *testing.T, id string) map[string]any {
+	t.Helper()
+	status, body := f.do(t, http.MethodGet, "/api/v1/profiles/"+id, nil)
+	if status != http.StatusOK {
+		t.Fatalf("GET profile = %d, want 200: %s", status, body)
+	}
+	var got struct {
+		Config struct {
+			Settings map[string]any `json:"settings"`
+		} `json:"config"`
+	}
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("decode %s: %v", body, err)
+	}
+	return got.Config.Settings
+}
+
+// The settings drawer sends only the section that changed. Saving one used to
+// drop every other from the profile, which showed on the next page load.
+func TestPatchSettingsKeepsEverySectionItIsNotSent(t *testing.T) {
+	t.Parallel()
+
+	fixture := newProfileRouterFixture(t)
+	id := fixture.workingProfileID(t)
+	want := map[string]any{}
+	for _, name := range profileSettingsSections() {
+		fixture.patchSettings(t, id, map[string]any{name: map[string]any{"a": "1", "b": "1"}})
+		want[name] = map[string]any{"a": "1", "b": "1"}
+	}
+	if got := fixture.settings(t, id); !reflect.DeepEqual(got, want) {
+		t.Fatalf("settings = %v, want %v", got, want)
+	}
+
+	// A section that is sent replaces the stored one whole.
+	fixture.patchSettings(t, id, map[string]any{"dns": map[string]any{"a": "2"}})
+	want["dns"] = map[string]any{"a": "2"}
+	// The daemon's own settings are saved to the same profile.
+	if status, body := fixture.do(t, http.MethodPut, "/api/v1/settings/cable",
+		map[string]any{"enabled": true}); status != http.StatusOK {
+		t.Fatalf("PUT cable settings = %d, want 200: %s", status, body)
+	}
+	if got := fixture.settings(t, id); !reflect.DeepEqual(got, want) {
+		t.Fatalf("settings = %v, want %v", got, want)
+	}
+
+	// Null clears one.
+	fixture.patchSettings(t, id, map[string]any{"dns": nil})
+	delete(want, "dns")
+	if got := fixture.settings(t, id); !reflect.DeepEqual(got, want) {
+		t.Fatalf("settings = %v, want %v", got, want)
+	}
+}
+
+func TestPatchSettingsRefusesABodyThatIsNotSections(t *testing.T) {
+	t.Parallel()
+
+	fixture := newProfileRouterFixture(t)
+	id := fixture.workingProfileID(t)
+	fixture.patchSettings(t, id, map[string]any{"dns": "kept"})
+	if status, body := fixture.do(t, http.MethodPatch, "/api/v1/profiles/"+id+"/settings",
+		[]string{"dns"}); status != http.StatusBadRequest {
+		t.Fatalf("PATCH a list = %d, want 400: %s", status, body)
+	}
+	if got := fixture.settings(t, id); !reflect.DeepEqual(got, map[string]any{"dns": "kept"}) {
+		t.Errorf("settings = %v after a refused save", got)
+	}
+}
+
+// The profile editor sends the name, description and notes. It used to replace
+// the whole config with the notes.
+func TestPutProfileKeepsTheConfigItIsNotSent(t *testing.T) {
+	t.Parallel()
+
+	fixture := newProfileRouterFixture(t)
+	id := fixture.workingProfileID(t)
+	fixture.patchSettings(t, id, map[string]any{"dns": "kept"})
+	if status, body := fixture.do(t, http.MethodPut, "/api/v1/profiles/"+id, map[string]any{
+		"name": "edited", "config": map[string]any{"notes": "edited"},
+	}); status != http.StatusOK {
+		t.Fatalf("PUT = %d, want 200: %s", status, body)
+	}
+	if got := fixture.settings(t, id); !reflect.DeepEqual(got, map[string]any{"dns": "kept"}) {
+		t.Errorf("settings = %v after editing the notes", got)
+	}
+	if status, body := fixture.do(t, http.MethodPut, "/api/v1/profiles/"+id, map[string]any{
+		"name": "edited", "config": []string{},
+	}); status != http.StatusBadRequest {
+		t.Errorf("PUT a list as config = %d, want 400: %s", status, body)
 	}
 }

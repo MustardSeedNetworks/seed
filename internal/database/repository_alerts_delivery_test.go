@@ -39,7 +39,7 @@ func TestAlertDeliveryStatusRoundTripsPerChannel(t *testing.T) {
 	alert := &alerts.Alert{
 		Type: alerts.TypeConnectivity, Severity: alerts.SeverityError,
 		Title: "Interface eth0 down on t-1", Message: "ifOperStatus up -> down",
-		Source: "t-1", Rule: "iface.down",
+		Source: "t-1", Rule: "snmp-interface-down",
 		Deliveries: []alerts.Delivery{
 			{Channel: alerts.ChannelWebhook, Status: alerts.DeliveryPending},
 			{Channel: alerts.ChannelEmail, Status: alerts.DeliveryPending},
@@ -204,7 +204,7 @@ func TestFailedDeliveryIsVisibleOnTheStoredAlert(t *testing.T) {
 	alert := &alerts.Alert{
 		Type: alerts.TypeConnectivity, Severity: alerts.SeverityError,
 		Title: "Interface eth0 down on t-1", Message: "ifOperStatus up -> down",
-		Source: "t-1", Rule: "iface.down",
+		Source: "t-1", Rule: "snmp-interface-down",
 	}
 	if createErr := store.Create(ctx, alert); createErr != nil {
 		t.Fatalf("create through the delivering writer: %v", createErr)
