@@ -1,4 +1,4 @@
--- 00050_metrics_compact.sql — store raw metric samples compactly (D-SEED-200).
+-- 00053_metrics_compact.sql — store raw metric samples compactly (D-SEED-200).
 --
 -- A metrics row repeated its target, metric, unit and client as text, in the
 -- table and again in each index: 327 bytes a sample. A sample is now its

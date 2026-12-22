@@ -180,7 +180,7 @@ func (r *MetricsRepository) DeleteOlderThan(ctx context.Context, cutoff time.Tim
 	return deleted, r.db.retireOldMetrics(ctx, cutoff)
 }
 
-// retireOldMetrics purges the table that metric_samples replaced in schema 50,
+// retireOldMetrics purges the table that metric_samples replaced in schema 53,
 // and drops it once it is empty. Nothing reads its rows, but dropping them all
 // at once would keep Seed from starting for minutes. While measurements are
 // paused for lack of room, all of them go.
