@@ -3,20 +3,15 @@
 --
 -- device_config_targets admits a fifth platform, 'netconf': any vendor's
 -- NETCONF server, whose running datastore is read with <get-config> over SSH.
--- SQLite cannot alter a CHECK in place, so the table is rebuilt; NO
--- TRANSACTION + foreign_keys=OFF for the reason 00011 gives
+-- SQLite cannot alter a CHECK in place, so the table is rebuilt,
+-- with foreign_keys=OFF for the reason 00011 gives
 -- (device_config_backups references the targets with ON DELETE CASCADE, and
 -- dropping the old table with enforcement on would delete every backup).
 --
 -- Regenerate the gate golden after edits:
 --   UPDATE_SCHEMA_GOLDEN=1 go test ./internal/database/ -run TestSchemaSnapshot
 
--- +goose NO TRANSACTION
-
 -- +goose Up
-PRAGMA foreign_keys=OFF;
-BEGIN;
-
 CREATE TABLE device_config_targets_new (
 				id              TEXT NOT NULL PRIMARY KEY,
 				client_id       TEXT NOT NULL REFERENCES clients(id),
@@ -39,13 +34,7 @@ DROP TABLE device_config_targets;
 ALTER TABLE device_config_targets_new RENAME TO device_config_targets;
 CREATE INDEX idx_device_config_targets_credentials ON device_config_targets(client_id, credentials_id);
 
-COMMIT;
-PRAGMA foreign_keys=ON;
-
 -- +goose Down
-PRAGMA foreign_keys=OFF;
-BEGIN;
-
 -- The previous schema has no netconf platform, so those targets and their
 -- backups cannot survive the rollback. Enforcement is off, so the cascade
 -- that would remove the backups does not run.
@@ -74,6 +63,3 @@ INSERT INTO device_config_targets_old SELECT * FROM device_config_targets;
 DROP TABLE device_config_targets;
 ALTER TABLE device_config_targets_old RENAME TO device_config_targets;
 CREATE INDEX idx_device_config_targets_credentials ON device_config_targets(client_id, credentials_id);
-
-COMMIT;
-PRAGMA foreign_keys=ON;

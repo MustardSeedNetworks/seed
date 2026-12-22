@@ -12,7 +12,6 @@ package database_test
 import (
 	"context"
 	"database/sql"
-	"os"
 	"strings"
 	"testing"
 
@@ -311,11 +310,10 @@ func TestMigration00011RefusesAnAmbiguousLegacyRow(t *testing.T) {
 		t.Fatalf("seed ambiguous row: %v", err)
 	}
 
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, os.DirFS("migrations"))
-	if err != nil {
-		t.Fatalf("goose provider: %v", err)
-	}
-	if _, upErr := provider.UpTo(context.Background(), credMigrationVersion); upErr == nil {
+	if err := runGoose(t, db, func(p *goose.Provider) error {
+		_, err := p.UpTo(t.Context(), credMigrationVersion)
+		return err
+	}); err == nil {
 		t.Error("migration accepted a row that is both a v2c and a v3 credential")
 	}
 }
@@ -323,11 +321,10 @@ func TestMigration00011RefusesAnAmbiguousLegacyRow(t *testing.T) {
 // downTo rolls the schema back to version.
 func downTo(t *testing.T, db *sql.DB, version int64) {
 	t.Helper()
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, os.DirFS("migrations"))
-	if err != nil {
-		t.Fatalf("goose provider: %v", err)
-	}
-	if _, downErr := provider.DownTo(context.Background(), version); downErr != nil {
-		t.Fatalf("goose down to %d: %v", version, downErr)
+	if err := runGoose(t, db, func(p *goose.Provider) error {
+		_, err := p.DownTo(t.Context(), version)
+		return err
+	}); err != nil {
+		t.Fatalf("goose down to %d: %v", version, err)
 	}
 }

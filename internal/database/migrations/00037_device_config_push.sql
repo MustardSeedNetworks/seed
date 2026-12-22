@@ -7,7 +7,7 @@
 --     a push logs in with. NULL means pushing is off, the default. It must be
 --     another credential than the backup's, so the read-only backup login
 --     never gains write access. SQLite cannot add a composite foreign key to
---     an existing table, so the table is rebuilt; NO TRANSACTION +
+--     an existing table, so the table is rebuilt, with
 --     foreign_keys=OFF for the reason 00011 gives (device_config_backups
 --     references the targets with ON DELETE CASCADE, and dropping the old
 --     table with enforcement on would delete every backup).
@@ -23,12 +23,7 @@
 -- Regenerate the gate golden after edits:
 --   UPDATE_SCHEMA_GOLDEN=1 go test ./internal/database/ -run TestSchemaSnapshot
 
--- +goose NO TRANSACTION
-
 -- +goose Up
-PRAGMA foreign_keys=OFF;
-BEGIN;
-
 CREATE TABLE device_config_targets_new (
 				id              TEXT NOT NULL PRIMARY KEY,
 				client_id       TEXT NOT NULL REFERENCES clients(id),
@@ -82,13 +77,7 @@ CREATE TABLE device_config_push_plans (
 			) STRICT;
 CREATE INDEX idx_device_config_push_plans_target ON device_config_push_plans(client_id, target_id, created_at);
 
-COMMIT;
-PRAGMA foreign_keys=ON;
-
 -- +goose Down
-PRAGMA foreign_keys=OFF;
-BEGIN;
-
 DROP TABLE device_config_push_plans;
 
 CREATE TABLE device_config_targets_old (
@@ -115,6 +104,3 @@ INSERT INTO device_config_targets_old
 DROP TABLE device_config_targets;
 ALTER TABLE device_config_targets_old RENAME TO device_config_targets;
 CREATE INDEX idx_device_config_targets_credentials ON device_config_targets(client_id, credentials_id);
-
-COMMIT;
-PRAGMA foreign_keys=ON;

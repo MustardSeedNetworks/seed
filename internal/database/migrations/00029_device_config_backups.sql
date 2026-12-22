@@ -7,7 +7,7 @@
 --     both stored the way the SNMP secrets are (versioned ciphertext, never
 --     plaintext). The kinds stay mutually exclusive, so an SSH row carries no
 --     SNMP column and an SNMP row no SSH column. SQLite cannot alter a CHECK in
---     place, so the table is rebuilt; NO TRANSACTION + foreign_keys=OFF for the
+--     place, so the table is rebuilt, with foreign_keys=OFF for the
 --     reason 00011 gives (polling_targets references the vault, and dropping
 --     the old table with enforcement on would fire that reference).
 --
@@ -26,12 +26,7 @@
 -- Regenerate the gate golden after edits:
 --   UPDATE_SCHEMA_GOLDEN=1 go test ./internal/database/ -run TestSchemaSnapshot
 
--- +goose NO TRANSACTION
-
 -- +goose Up
-PRAGMA foreign_keys=OFF;
-BEGIN;
-
 CREATE TABLE device_credentials_new (
 				id                 TEXT NOT NULL,
 				client_id          TEXT NOT NULL DEFAULT 'default' REFERENCES clients(id),
@@ -167,13 +162,7 @@ CREATE INDEX idx_device_device_config_backups_target ON device_config_backups(cl
 
 ALTER TABLE jobs ADD COLUMN client_id TEXT;
 
-COMMIT;
-PRAGMA foreign_keys=ON;
-
 -- +goose Down
-PRAGMA foreign_keys=OFF;
-BEGIN;
-
 ALTER TABLE jobs DROP COLUMN client_id;
 DROP TABLE device_config_backups;
 DROP TABLE device_config_targets;
@@ -246,6 +235,3 @@ DROP TABLE device_credentials;
 ALTER TABLE device_credentials_old RENAME TO device_credentials;
 CREATE INDEX idx_device_credentials_client ON device_credentials(client_id);
 CREATE INDEX idx_device_credentials_name   ON device_credentials(name);
-
-COMMIT;
-PRAGMA foreign_keys=ON;

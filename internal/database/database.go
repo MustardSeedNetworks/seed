@@ -244,9 +244,8 @@ func open(cfg Config) (*DB, error) {
 	// replacement for one recycled at ConnMaxLifetime — silently reverts to the
 	// SQLite default. On the write handle that matters most: it is one
 	// connection, and losing synchronous=NORMAL there means an fsync per commit.
-	dsn := fmt.Sprintf(
+	base := fmt.Sprintf(
 		"file:%s?_txlock=immediate"+
-			"&_pragma=foreign_keys(1)"+
 			"&_pragma=journal_mode(WAL)"+
 			"&_pragma=synchronous(NORMAL)"+
 			"&_pragma=cache_size(-64000)"+ // 64MB cache
@@ -254,8 +253,9 @@ func open(cfg Config) (*DB, error) {
 		uriPath,
 	)
 	if cfg.BusyTimeout > 0 {
-		dsn += fmt.Sprintf("&_busy_timeout=%d", cfg.BusyTimeout)
+		base += fmt.Sprintf("&_busy_timeout=%d", cfg.BusyTimeout)
 	}
+	dsn := base + "&_pragma=foreign_keys(1)"
 
 	// SQLite allows exactly one writer at a time. When several pooled
 	// connections write concurrently the loser is rejected with SQLITE_BUSY once
@@ -292,7 +292,7 @@ func open(cfg Config) (*DB, error) {
 	}
 
 	// Run migrations
-	if migrateErr := db.migrate(); migrateErr != nil {
+	if migrateErr := migrate(base + "&_pragma=foreign_keys(0)"); migrateErr != nil {
 		_ = db.closeHandles()
 		return nil, fmt.Errorf("failed to run migrations: %w", migrateErr)
 	}
