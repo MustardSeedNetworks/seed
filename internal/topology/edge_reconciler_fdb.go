@@ -47,11 +47,7 @@ func (r *EdgeReconciler) reconcileFDB(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("load fdb high-water: %w", err)
 	}
-	observations, err := r.obs.List(ctx, observation.ListOptions{
-		Kind:  fdbKind,
-		Since: since,
-		Limit: defaultBatchLimit,
-	})
+	observations, err := r.obs.List(ctx, observation.Since(fdbKind, since, r.now(), defaultBatchLimit))
 	if err != nil {
 		return 0, fmt.Errorf("list fdb observations: %w", err)
 	}

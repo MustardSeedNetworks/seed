@@ -171,11 +171,7 @@ func (r *ARPReconciler) reconcileOnceInner(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load high-water: %w", err)
 	}
-	observations, err := r.obs.List(ctx, observation.ListOptions{
-		Kind:  "arp",
-		Since: since,
-		Limit: defaultBatchLimit,
-	})
+	observations, err := r.obs.List(ctx, observation.Since("arp", since, r.now(), defaultBatchLimit))
 	if err != nil {
 		return fmt.Errorf("list arp observations: %w", err)
 	}

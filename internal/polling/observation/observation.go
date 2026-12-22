@@ -24,12 +24,41 @@ type SNMPObservation struct {
 	IngestedAt  time.Time
 }
 
-// ListOptions narrows the query — empty values disable that filter.
+// RetentionDays is how long raw observations are kept, whatever the
+// operator's retention window (D-SEED-160). Each poll stores a full snapshot
+// of every collector's table, and nothing reads history: the topology
+// reconcilers and the alert pipeline read past their own high-water marks,
+// the start-up replay and IP-SLA read the latest per target. Under the
+// 90-day window a 90-device site (614 interfaces) grew the table by about
+// 0.7 GB a day; two days bounds it at roughly 15 MB per polled device.
+const RetentionDays = 2
+
+// ListOptions selects one kind's observations at or after a lower bound,
+// newest first. Build it with Since: a list with no bound walks the whole
+// table for a kind that is rare (D-SEED-169), so there is no unbounded form.
+// The zero ListOptions is not a query.
 type ListOptions struct {
-	ClientID string
-	TargetID string
-	Kind     string
-	Since    time.Time
-	Until    time.Time
-	Limit    int
+	kind  string
+	since time.Time
+	limit int
 }
+
+// Since lists kind's observations at or after highWater, at most limit of
+// them. A zero or older high-water floors at now less RetentionDays: the
+// purge has deleted anything older, so the floor loses nothing.
+func Since(kind string, highWater, now time.Time, limit int) ListOptions {
+	floor := now.AddDate(0, 0, -RetentionDays)
+	if highWater.Before(floor) {
+		highWater = floor
+	}
+	return ListOptions{kind: kind, since: highWater, limit: limit}
+}
+
+// Kind is the observation kind listed.
+func (o ListOptions) Kind() string { return o.kind }
+
+// Bound is the earliest observed_at listed; zero only for the zero ListOptions.
+func (o ListOptions) Bound() time.Time { return o.since }
+
+// Limit is the most rows listed; the repository applies its own default and cap.
+func (o ListOptions) Limit() int { return o.limit }

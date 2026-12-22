@@ -8,6 +8,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	"github.com/MustardSeedNetworks/seed/internal/polling"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/arp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/fdb"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/sink"
@@ -25,6 +26,13 @@ func TestWiFiWiredSourceReadsDiscoveryAndPolledTables(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	ctx := t.Context()
+	for _, id := range []string{"sw1", "sw2", "rtr1"} {
+		if createErr := db.PollingTargets().Create(ctx, &polling.Target{
+			ID: id, ClientID: "default", Name: id, IPAddress: "192.0.2.1",
+		}); createErr != nil {
+			t.Fatalf("create target %s: %v", id, createErr)
+		}
+	}
 	pub := sink.New(db.SNMPObservations(), nil, nil)
 	old := time.Now().Add(-time.Hour)
 	now := time.Now()

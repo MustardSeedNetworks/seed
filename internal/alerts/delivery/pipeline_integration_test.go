@@ -62,7 +62,7 @@ func (s *staticObservations) List(
 ) ([]*observation.SNMPObservation, error) {
 	out := make([]*observation.SNMPObservation, 0, len(s.rows))
 	for _, row := range s.rows {
-		if opts.Kind != "" && row.Kind != opts.Kind {
+		if opts.Kind() != "" && row.Kind != opts.Kind() {
 			continue
 		}
 		out = append(out, row)

@@ -79,7 +79,7 @@ func TestRatingSinkPersistsRatesAcrossPolls(t *testing.T) {
 		t.Errorf("rates handed to the anomaly rules per poll = %v, want %v", observer.rates, want)
 	}
 
-	stored, err := db.SNMPObservations().List(ctx, observation.ListOptions{Kind: sink.KindIfTable})
+	stored, err := db.SNMPObservations().List(ctx, observation.Since(sink.KindIfTable, start, start, 0))
 	if err != nil {
 		t.Fatalf("list observations: %v", err)
 	}

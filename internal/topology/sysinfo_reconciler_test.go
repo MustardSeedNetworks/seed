@@ -35,7 +35,7 @@ func (f *fakeObservations) List(
 	// multiple kinds (lldp/cdp/fdp) don't see each other's rows.
 	out := make([]*observation.SNMPObservation, 0, len(f.rows))
 	for _, row := range f.rows {
-		if opts.Kind != "" && row.Kind != opts.Kind {
+		if opts.Kind() != "" && row.Kind != opts.Kind() {
 			continue
 		}
 		out = append(out, row)

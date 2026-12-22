@@ -225,11 +225,7 @@ func (r *EdgeReconciler) reconcileKind(
 	kind string,
 	since time.Time,
 ) (int, time.Time, error) {
-	observations, err := r.obs.List(ctx, observation.ListOptions{
-		Kind:  kind,
-		Since: since,
-		Limit: defaultBatchLimit,
-	})
+	observations, err := r.obs.List(ctx, observation.Since(kind, since, r.now(), defaultBatchLimit))
 	if err != nil {
 		return 0, time.Time{}, fmt.Errorf("list %s observations: %w", kind, err)
 	}
