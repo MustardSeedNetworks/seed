@@ -385,6 +385,8 @@
     }
   },
   "commandPalette": {
+    "apiTokens": "API tokens",
+    "apiTokensHint": "Personal access tokens (PAT), in Settings",
     "label": "Command palette",
     "placeholder": "Search pages and actions…",
     "actions": "Actions",

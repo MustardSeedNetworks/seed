@@ -100,11 +100,13 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
     recommendedEthernet,
     profilesOpen,
     settingsOpen,
+    settingsSection,
     helpOpen,
     helpSection,
     openProfiles,
     closeProfiles,
     openSettings,
+    openApiTokens,
     closeSettings,
     openHelp,
     closeHelp,
@@ -279,6 +281,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
         {settingsMounted ? (
           <SettingsDrawer
             isOpen={settingsOpen}
+            section={settingsSection}
             onClose={closeSettings}
             version={appVersion}
             isWifi={isWifi}
@@ -322,6 +325,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         onOpenSettings={openSettings}
+        onOpenApiTokens={openApiTokens}
         onOpenHelp={openPageHelp}
         onToggleTheme={toggleTheme}
         isDark={isDark}

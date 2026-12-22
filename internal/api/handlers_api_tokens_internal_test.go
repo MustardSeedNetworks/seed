@@ -148,7 +148,7 @@ func TestMintRequiresPro_TrialAllowed(t *testing.T) {
 	if err := json.NewDecoder(w.Body).Decode(&out); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if !strings.HasPrefix(out.Token, APITokenPrefix) {
+	if !strings.HasPrefix(out.Token, tokens.Prefix) {
 		t.Errorf("token missing prefix: %q", out.Token)
 	}
 	if out.Prefix == "" || !strings.HasPrefix(out.Token, out.Prefix) {
@@ -257,15 +257,9 @@ func TestAPITokenMiddlewareResolvesValidToken(t *testing.T) {
 	mgr.StartTrial()
 
 	// Mint a token directly via the repo so we have the plaintext.
-	id, secret, err := mintTokenMaterial()
+	rec, plaintext, err := tokens.New("carol", "ci", "")
 	if err != nil {
-		t.Fatalf("mintTokenMaterial: %v", err)
-	}
-	plaintext := APITokenPrefix + secret
-	rec := tokens.Record{
-		ID: id, OwnerUsername: "carol", Name: "ci",
-		TokenHash: hashAPIToken(plaintext),
-		Prefix:    plaintext[:apiTokenDisplayPrefix],
+		t.Fatalf("generate token: %v", err)
 	}
 	if insErr := database.NewAPITokenRepository(db).Insert(context.Background(), rec); insErr != nil {
 		t.Fatalf("insert: %v", insErr)
@@ -296,7 +290,7 @@ func TestAPITokenMiddlewareRejectsBadToken(t *testing.T) {
 	mw := apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies, next)
 
 	req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/anything", http.NoBody)
-	req.Header.Set("Authorization", "Bearer "+APITokenPrefix+"deadbeef")
+	req.Header.Set("Authorization", "Bearer "+tokens.Prefix+"deadbeef")
 	w := httptest.NewRecorder()
 	mw.ServeHTTP(w, req)
 
@@ -335,7 +329,7 @@ func TestAPITokenMiddlewareSkipsNonAPI(t *testing.T) {
 	mw := apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies, next)
 
 	req := httptest.NewRequest(http.MethodGet, "/static/app.js", http.NoBody)
-	req.Header.Set("Authorization", "Bearer "+APITokenPrefix+"anything")
+	req.Header.Set("Authorization", "Bearer "+tokens.Prefix+"anything")
 	w := httptest.NewRecorder()
 	mw.ServeHTTP(w, req)
 

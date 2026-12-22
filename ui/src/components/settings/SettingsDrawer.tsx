@@ -35,6 +35,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { useRole } from '../../contexts/RoleContext';
 import { useSettings } from '../../contexts/useSettings';
+import type { SettingsSection } from '../../hooks/useAppDrawers';
 import { useDebouncedAutoSave } from '../../hooks/useDebouncedAutoSave';
 import { useSettingsDrawerLoaders } from '../../hooks/useSettingsDrawerLoaders';
 import { useSettingsDrawerSavers } from '../../hooks/useSettingsDrawerSavers';
@@ -96,6 +97,8 @@ const TAB_ICON = 'h-4 w-4';
 interface SettingsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  /** The section to open on; without one the drawer keeps the tab it was left on. */
+  section?: SettingsSection;
   version?: string;
   /** Whether currently viewing WiFi mode (shows WiFi settings instead of Link/Cable). */
   isWifi?: boolean;
@@ -106,6 +109,7 @@ interface SettingsDrawerProps {
 export function SettingsDrawer({
   isOpen,
   onClose,
+  section,
   version = 'dev',
   isWifi = false,
   onManageProfiles,
@@ -113,7 +117,14 @@ export function SettingsDrawer({
   const { t } = useTranslation(['settings', 'errors']);
   const { canWrite } = useRole();
   const { theme, setTheme, isDark } = useTheme();
-  const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(section ? 'account' : 'general');
+  const [shownSection, setShownSection] = useState(section);
+  if (section !== shownSection) {
+    setShownSection(section);
+    if (section) {
+      setActiveTab('account');
+    }
+  }
   const tabs = [
     { id: 'general', label: t('tabs.general'), icon: <SlidersHorizontal className={TAB_ICON} /> },
     { id: 'network', label: t('tabs.network'), icon: <Network className={TAB_ICON} /> },
@@ -590,7 +601,12 @@ export function SettingsDrawer({
           <>
             <LicenseSettings />
 
-            <ApiTokensSettings />
+            {/* The key remounts it: defaultOpen is read once, and the tab may
+                already be showing. */}
+            <ApiTokensSettings
+              key={section === 'apiTokens' ? 'open' : 'folded'}
+              defaultOpen={section === 'apiTokens'}
+            />
 
             {/* Users CRUD (multi_user, seed#1191) — admin-only section, so an
                 operator/viewer never sees user management at all (#1254). The

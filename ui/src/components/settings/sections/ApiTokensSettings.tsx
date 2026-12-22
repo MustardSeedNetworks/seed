@@ -63,7 +63,11 @@ function listTokens(): Promise<ApiToken[]> {
   return api.get<ApiToken[] | null>('/api/v1/tokens').then((list) => list ?? []);
 }
 
-export function ApiTokensSettings(): React.ReactElement {
+export function ApiTokensSettings({
+  defaultOpen = false,
+}: {
+  defaultOpen?: boolean;
+}): React.ReactElement {
   const { t } = useTranslation(['settings', 'common']);
   // License state is sourced from the shared LicenseProvider so every
   // tier-aware UI surface stays in sync; this panel used to fetch it
@@ -169,7 +173,7 @@ export function ApiTokensSettings(): React.ReactElement {
           <span>{t('apiTokens.title')}</span>
         </div>
       }
-      defaultOpen={false}
+      defaultOpen={defaultOpen}
     >
       <div className="stack-sm">
         <p className="text-sm text-text-secondary">

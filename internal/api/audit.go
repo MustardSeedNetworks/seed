@@ -17,11 +17,16 @@ const auditResourceSettings = "settings"
 // discovered device.
 const auditResourceDevice = "device"
 
-// auditResourceUser and auditResourceToken are the audit_log resource_type of a
-// change to an account, by username, and to an API token, by ID.
+// auditResourceUser is the audit_log resource_type of a change to an account, by
+// username.
+const auditResourceUser = "user"
+
+// An API token in the audit log, by ID. Exported for `seed token`, which makes
+// the same changes from the host.
 const (
-	auditResourceUser  = "user"
-	auditResourceToken = "token"
+	AuditResourceToken = "token"
+	AuditPATCreated    = "auth.token.created"
+	AuditPATRevoked    = "auth.token.revoked"
 )
 
 // recordSettingsAudit is recordAudit for a settings change.

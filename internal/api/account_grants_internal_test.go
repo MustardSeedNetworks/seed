@@ -132,10 +132,10 @@ func grantCases(t *testing.T) []grantCase {
 // mintFor stores an admin-scope API token and returns its plaintext.
 func mintFor(t *testing.T, s *Server, id, owner string) string {
 	t.Helper()
-	plaintext := APITokenPrefix + strings.Repeat("0", 32) + id
+	plaintext := tokens.Prefix + strings.Repeat("0", 32) + id
 	if err := s.identityTokens.Mint(t.Context(), tokens.Record{
-		ID: id, OwnerUsername: owner, Name: id, TokenHash: hashAPIToken(plaintext),
-		Prefix: plaintext[:apiTokenDisplayPrefix], CreatedAt: time.Now().UTC(), Scope: roles.Admin,
+		ID: id, OwnerUsername: owner, Name: id, TokenHash: tokens.Hash(plaintext),
+		Prefix: plaintext[:12], CreatedAt: time.Now().UTC(), Scope: roles.Admin,
 	}); err != nil {
 		t.Fatalf("mint %s: %v", id, err)
 	}

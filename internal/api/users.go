@@ -558,34 +558,11 @@ func (s *Server) callerRole(r *http.Request) (string, bool) {
 	// would lock the token out entirely, the wrong failure mode for a
 	// malformed value).
 	if scope := auth.TokenScopeFromContext(r.Context()); scope != "" && roles.IsValid(scope) {
-		if roleRank(scope) < roleRank(u.Role) {
+		if roles.Rank(scope) < roles.Rank(u.Role) {
 			return scope, true
 		}
 	}
 	return u.Role, true
-}
-
-// Role ranks order the three roles for >= comparisons. Unknown/unresolved
-// roles rank at rankNone so they never satisfy a minimum of viewer or above.
-const (
-	rankNone     = 0
-	rankViewer   = 1
-	rankOperator = 2
-	rankAdmin    = 3
-)
-
-// roleRank maps a role string to its comparable rank.
-func roleRank(role string) int {
-	switch role {
-	case roles.Admin:
-		return rankAdmin
-	case roles.Operator:
-		return rankOperator
-	case roles.Viewer:
-		return rankViewer
-	default:
-		return rankNone
-	}
 }
 
 // callerIsAdmin reports whether the request's user is an admin. Tolerates
@@ -612,7 +589,7 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 		writeErr(w, r, errAuthRequired())
 		return false
 	}
-	if roleRank(role) < roleRank(minRole) {
+	if roles.Rank(role) < roles.Rank(minRole) {
 		// authlog fixes the fleet record (event=auth.forbidden, reason, client
 		// IP, path, method, username); the roles ride along as extra attributes.
 		authlog.Forbidden(r.Context(),

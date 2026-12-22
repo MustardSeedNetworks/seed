@@ -14,10 +14,7 @@ package api
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"slices"
@@ -39,30 +36,8 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// APITokenPrefix is the visible prefix that distinguishes a Seed
-// personal-access token from a JWT or other Bearer value.
-const APITokenPrefix = "sd_pat_"
-
 // patRejectedHint is the next step for every refused personal-access token.
 const patRejectedHint = "Check the token was copied in full, or mint a new one and send it as `Authorization: Bearer <token>`."
-
-// apiTokenIDLength is the random byte count for token IDs (16 bytes →
-// 32 hex chars). Small enough to be friendly, large enough to avoid
-// any collision risk over the lifetime of the deployment.
-const apiTokenIDLength = 16
-
-// apiTokenSecretLength is the random byte count for the secret portion
-// of the token (32 bytes → 64 hex chars → ~256 bits of entropy).
-const apiTokenSecretLength = 32
-
-// apiTokenDisplayPrefix is how many chars of the plaintext token are
-// retained in the DB so the UI can identify it without revealing it.
-// "sd_pat_" (7) + first 5 chars of the secret = 12.
-const apiTokenDisplayPrefix = 12
-
-// apiTokenNameMaxLen caps the user-supplied token label length. The
-// limit keeps DB rows compact and prevents UI overflow.
-const apiTokenNameMaxLen = 64
 
 // MintTokenRequest is the body of POST /api/v1/tokens. Scope is the
 // optional per-token role cap (#1255): omit / empty means the token
@@ -221,7 +196,7 @@ func (s *Server) mintRequestRefusal(r *http.Request, req *MintTokenRequest) *api
 	case req.Name == "":
 		return apierr.Invalid("name", "`name` is required",
 			"Give the token a short label, such as `ci-pipeline`, and resend.")
-	case len(req.Name) > apiTokenNameMaxLen:
+	case len(req.Name) > tokens.NameMaxLen:
 		return apierr.Invalid("name", "`name` must be 64 characters or fewer",
 			"Shorten the label to 64 characters or fewer and resend.")
 	}
@@ -233,7 +208,7 @@ func (s *Server) mintRequestRefusal(r *http.Request, req *MintTokenRequest) *api
 		return apierr.Invalid("scope", "`scope` must be one of viewer, operator, admin",
 			"Use `viewer`, `operator` or `admin`, or omit `scope` to give the token your own role.")
 	}
-	if ownerRole, ok := s.callerRole(r); !ok || roleRank(req.Scope) > roleRank(ownerRole) {
+	if ownerRole, ok := s.callerRole(r); !ok || roles.Rank(req.Scope) > roles.Rank(ownerRole) {
 		return apierr.New(apierr.PermissionDenied, "`scope` may not exceed your own role",
 			"Choose a scope at or below your own role, or ask an admin to mint a token with the wider scope.").
 			WithField("scope")
@@ -274,20 +249,10 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, secret, mintErr := mintTokenMaterial()
+	rec, plaintext, mintErr := tokens.New(username, req.Name, req.Scope)
 	if mintErr != nil {
 		writeErr(w, r, internalErrMsg(r, mintErr, "The token could not be generated."))
 		return
-	}
-	plaintext := APITokenPrefix + secret
-	rec := tokens.Record{
-		ID:            id,
-		OwnerUsername: username,
-		Name:          req.Name,
-		TokenHash:     hashAPIToken(plaintext),
-		Prefix:        plaintext[:apiTokenDisplayPrefix],
-		CreatedAt:     time.Now().UTC(),
-		Scope:         req.Scope,
 	}
 
 	if insertErr := s.identityTokens.Mint(r.Context(), rec); insertErr != nil {
@@ -310,7 +275,7 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.recordAudit(r, "auth.token.created", auditResourceToken, rec.ID, nil, toTokenListItem(rec))
+	s.recordAudit(r, AuditPATCreated, AuditResourceToken, rec.ID, nil, NewTokenListItem(rec))
 
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusCreated, MintTokenResponse{
 		ID:        rec.ID,
@@ -344,12 +309,14 @@ func (s *Server) handleAPITokenList(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]TokenListItem, 0, len(rows))
 	for _, t := range rows {
-		out = append(out, toTokenListItem(t))
+		out = append(out, NewTokenListItem(t))
 	}
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, out)
 }
 
-func toTokenListItem(t tokens.Record) TokenListItem {
+// NewTokenListItem is t as the token list serves it and the audit log records
+// it: without the hash.
+func NewTokenListItem(t tokens.Record) TokenListItem {
 	return TokenListItem{
 		ID:         t.ID,
 		Name:       t.Name,
@@ -372,7 +339,7 @@ func (s *Server) tokenAudit(ctx context.Context, owner, id string) any {
 	if i < 0 {
 		return nil
 	}
-	return toTokenListItem(rows[i])
+	return NewTokenListItem(rows[i])
 }
 
 func (s *Server) handleAPITokenRevoke(w http.ResponseWriter, r *http.Request) {
@@ -415,32 +382,8 @@ func (s *Server) handleAPITokenRevoke(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	s.recordAudit(r, "auth.token.revoked", auditResourceToken, id, before, s.tokenAudit(r.Context(), username, id))
+	s.recordAudit(r, AuditPATRevoked, AuditResourceToken, id, before, s.tokenAudit(r.Context(), username, id))
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// mintTokenMaterial returns (id, secret, err). The ID is a hex string
-// used as the public handle; the secret is the high-entropy portion
-// appended to APITokenPrefix to form the plaintext.
-func mintTokenMaterial() (string, string, error) {
-	idBytes := make([]byte, apiTokenIDLength)
-	if _, err := rand.Read(idBytes); err != nil {
-		return "", "", err
-	}
-	secretBytes := make([]byte, apiTokenSecretLength)
-	if _, err := rand.Read(secretBytes); err != nil {
-		return "", "", err
-	}
-	return hex.EncodeToString(idBytes), hex.EncodeToString(secretBytes), nil
-}
-
-// hashAPIToken returns the SHA-256 hex digest of the plaintext token.
-// We use SHA-256 (not bcrypt/argon) because tokens are high-entropy
-// random values; the goal is "DB compromise doesn't yield usable
-// tokens," not slowing down password guessing.
-func hashAPIToken(plaintext string) string {
-	sum := sha256.Sum256([]byte(plaintext))
-	return hex.EncodeToString(sum[:])
 }
 
 // clientResolver answers which client owns a user. It is a function rather
@@ -476,12 +419,12 @@ func apiTokenMiddleware(
 			return
 		}
 		token := strings.TrimPrefix(authz, bearer)
-		if !strings.HasPrefix(token, APITokenPrefix) {
+		if !strings.HasPrefix(token, tokens.Prefix) {
 			// Not a PAT — let the JWT middleware handle it.
 			next.ServeHTTP(w, r)
 			return
 		}
-		rec, ok := pats.Resolve(r.Context(), hashAPIToken(token))
+		rec, ok := pats.Resolve(r.Context(), tokens.Hash(token))
 		if !ok {
 			writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or revoked API token", patRejectedHint))
 			return

@@ -13,6 +13,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
+	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 )
 
@@ -142,7 +143,7 @@ func TestTokenChangesAreAudited(t *testing.T) {
 		t.Errorf("before = %s, want the token still active", revoked.before)
 	}
 	for _, row := range []auditRow{created, revoked} {
-		for _, secret := range []string{minted.Token, hashAPIToken(minted.Token)} {
+		for _, secret := range []string{minted.Token, tokens.Hash(minted.Token)} {
 			if strings.Contains(row.before+row.after, secret) {
 				t.Errorf("audit row %s carries the token or its hash", row.action)
 			}
