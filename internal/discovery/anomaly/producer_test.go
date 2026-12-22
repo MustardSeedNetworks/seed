@@ -62,8 +62,13 @@ func (p *platform) Resolve(_ context.Context, ids []string, _ time.Time) error {
 func conflict(ip string) *discovery.NetworkProblem {
 	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
 	return &discovery.NetworkProblem{
-		Category: discovery.ProblemCategoryIPConflict, Type: "duplicate_ip",
-		IPAddress: ip, AffectedMACs: "02:00:00:00:00:01,02:00:00:00:00:02", FirstSeen: now, LastSeen: now, ResolvedAt: &now,
+		Category:     discovery.ProblemCategoryIPConflict,
+		Type:         "duplicate_ip",
+		IPAddress:    ip,
+		AffectedMACs: "02:00:00:00:00:01,02:00:00:00:00:02",
+		FirstSeen:    now,
+		LastSeen:     now,
+		ResolvedAt:   &now,
 	}
 }
 
