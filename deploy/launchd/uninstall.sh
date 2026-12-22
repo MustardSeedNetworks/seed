@@ -165,6 +165,13 @@ fi
 # Step 3: Remove files
 log_step "3/3 Removing files..."
 
+# The link the installer made, and not a file someone else put there.
+COMMAND_LINK="/usr/local/bin/$BINARY_NAME"
+if [[ "$(readlink "$COMMAND_LINK")" == "$INSTALL_DIR/$BINARY_NAME" ]]; then
+    rm -f "$COMMAND_LINK"
+    log_info "Removed $COMMAND_LINK"
+fi
+
 if [[ "$PURGE" == true ]]; then
     log_warn "Purge mode: Removing ALL data including configs and surveys"
     for dir in "$INSTALL_DIR" "${DAEMON_DIRS[@]}"; do
