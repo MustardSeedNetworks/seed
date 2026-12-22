@@ -117,7 +117,7 @@ func TestPasskeyRecoveryRejectedPasswordKeepsTheGrant(t *testing.T) {
 func TestPasskeyRecoveryRefusesAPasskeyNoAccountHolds(t *testing.T) {
 	f := newPasskeyFixture(t)
 	enrolPasskey(t, f)
-	stranger := newSoftAuthenticator(t, passkeyRPID, passkeyOrigin)
+	stranger := newSoftAuthenticator(t)
 	stranger.handle = []byte("no-such-account")
 
 	w := f.post(t, "/api/v1/recovery/passkey/begin", nil, "")
@@ -187,7 +187,7 @@ func TestPasskeyRecoveryTakesTheLoginLimiter(t *testing.T) {
 func TestPasskeyRecoveryChargesRefusedProofs(t *testing.T) {
 	f := newPasskeyFixture(t)
 	enrolPasskey(t, f)
-	stranger := newSoftAuthenticator(t, passkeyRPID, passkeyOrigin)
+	stranger := newSoftAuthenticator(t)
 	stranger.handle = []byte("no-such-account")
 
 	for range 5 {

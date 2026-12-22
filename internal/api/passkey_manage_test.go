@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -109,10 +110,7 @@ func TestPasskeyRoutesAreScopedToTheCaller(t *testing.T) {
 func TestPasskeyNameRule(t *testing.T) {
 	f := newPasskeyFixture(t)
 	id := enrolledID(t, f)
-	long := ""
-	for range 65 {
-		long += "é"
-	}
+	long := strings.Repeat("é", 65)
 	for _, name := range []string{"", " Laptop", "Laptop ", long} {
 		w := f.post(t, passkeysPath+"/"+id+"/rename", api.PasskeyRenameRequest{Name: name}, f.token)
 		require.Equal(t, http.StatusBadRequest, w.Code, "%q: %s", name, w.Body.String())
@@ -133,13 +131,14 @@ func TestPasskeyFinishRefusesABadNameAndKeepsTheCeremony(t *testing.T) {
 	decodeStrict(t, w, &creation)
 	handle, err := base64.RawURLEncoding.DecodeString(creation.PublicKey.User.ID)
 	require.NoError(t, err)
-	credential := newSoftAuthenticator(t, passkeyRPID, passkeyOrigin).register(t, creation.PublicKey.Challenge, handle)
+	credential := newSoftAuthenticator(t).register(t, creation.PublicKey.Challenge, handle)
 
-	w = f.postCeremony(t, "/api/v1/auth/webauthn/register/finish", finishBody(t, " ", credential), f.token, cookie)
+	const finish = "/api/v1/auth/webauthn/register/finish"
+	w = f.postCeremony(t, finish, finishBody(t, " ", credential), f.token, cookie)
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	assert.Equal(t, "name", errorBody(t, w).Field)
 
-	w = f.postCeremony(t, "/api/v1/auth/webauthn/register/finish", finishBody(t, "Desk key", credential), f.token, cookie)
+	w = f.postCeremony(t, finish, finishBody(t, "Desk key", credential), f.token, cookie)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, "Desk key", listPasskeys(t, f, f.token)[0].Name)
 }
