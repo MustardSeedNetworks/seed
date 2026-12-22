@@ -9,6 +9,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -67,13 +68,13 @@ type NewProfile struct {
 	IsDefault   bool
 }
 
-// ProfileUpdate is the input for Update. Name "" keeps the existing name and a
-// nil ConfigJSON keeps the existing config; Description and IsDefault are always
-// applied — mirroring the pre-strangle handler's partial-update semantics.
+// ProfileUpdate is the input for Update. Name "" keeps the existing name. Each
+// key in Config replaces that key of the stored config, null removes it, and a
+// key that is left out is kept. Description and IsDefault are always applied.
 type ProfileUpdate struct {
 	Name        string
 	Description string
-	ConfigJSON  *string
+	Config      map[string]json.RawMessage
 	IsDefault   bool
 }
 
@@ -188,32 +189,19 @@ func (s *Service) Create(ctx context.Context, in NewProfile) (Profile, error) {
 
 // Update applies a partial update to an existing profile. When ifMatch is
 // non-empty the write is optimistic-concurrency-checked against that ETag
-// (ErrConflict on mismatch); an empty ifMatch performs an unconditional write,
-// preserving the prior behavior. It re-reads the row so the returned profile
-// carries the fresh updated_at (the new ETag).
+// (ErrConflict on mismatch); an empty ifMatch applies the update to whatever is
+// stored. The returned profile carries the fresh version (the new ETag).
 func (s *Service) Update(ctx context.Context, id string, u ProfileUpdate, ifMatch string) (Profile, error) {
-	p, err := s.records.Get(ctx, id)
-	if err != nil {
-		return Profile{}, err
-	}
-	if u.Name != "" {
-		p.Name = u.Name
-	}
-	p.Description = u.Description
-	if u.ConfigJSON != nil {
-		p.ConfigJSON = *u.ConfigJSON
-	}
-	p.IsDefault = u.IsDefault
-
-	if err = s.records.Update(ctx, p, ifMatch); err != nil {
-		return Profile{}, err
-	}
-
-	// Re-read so the caller gets the persisted updated_at for the next ETag.
-	if current, getErr := s.records.Get(ctx, id); getErr == nil {
-		return current, nil
-	}
-	return p, nil
+	return s.save(ctx, id, ifMatch, func(p *Profile) error {
+		if u.Name != "" {
+			p.Name = u.Name
+		}
+		p.Description = u.Description
+		p.IsDefault = u.IsDefault
+		var err error
+		p.ConfigJSON, err = overlay(p.ConfigJSON, u.Config)
+		return err
+	})
 }
 
 // Delete removes a profile, refusing to delete the default or active profile.

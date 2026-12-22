@@ -18223,7 +18223,7 @@ paths:
               schema:
                 type: string
         put:
-            description: Replaces the profile. An If-Match header naming a stale ETag answers 412 and leaves it unchanged.
+            description: Saves the profile. The description and the default flag are set to what is sent, or cleared when left out; an empty name keeps the stored one. Each key in config replaces that key of the stored config whole, a key left out is kept, and null clears one. An If-Match header naming a stale ETag answers 422 and leaves the profile unchanged.
             operationId: putApiV1ProfilesProfileId
             requestBody:
                 content:
@@ -18337,7 +18337,7 @@ paths:
               schema:
                 type: string
         patch:
-            description: Replaces the settings block of the profile's config with the JSON object in the body, leaving its name, description, default flag and the rest of its config unchanged.
+            description: Saves sections of the profile's settings block. The body is a JSON object whose keys are section names, such as cardSettings or displayOptions. A section in the body replaces the stored section whole, so send all of it. A section left out of the body is kept. To clear a section, so that its defaults apply again, send it as null. The profile's name, description, default flag and the rest of its config are unchanged. Without an If-Match header the sections go over whatever is stored, so clients that save different sections at the same time both keep theirs. With one, a profile that has changed since answers 422.
             operationId: patchApiV1ProfilesProfileIdSettings
             responses:
                 "200":
