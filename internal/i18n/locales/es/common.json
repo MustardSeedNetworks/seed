@@ -434,9 +434,12 @@
     "shell": {
       "posix": "Ejecute esto en una terminal del equipo de Seed:",
       "powershellAdmin": "Ejecute esto en PowerShell como administrador en el equipo de Seed:"
-    },
+    }
+  },
+  "copyButton": {
     "copy": "Copiar",
-    "copied": "Copiado"
+    "copied": "Copiado",
+    "failed": "No se pudo copiar"
   },
   "trustCertificate": {
     "downloadCrt": "Descargar certificado (.crt)",

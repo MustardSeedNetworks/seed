@@ -207,6 +207,12 @@ export async function crawlPage(
     // is closed and the click made again; any other refusal still fails.
     await around(control, kind, () =>
       control.click({ timeout: 10_000 }).catch(async (error: unknown) => {
+        // Work an earlier press started can disable the control in between, or
+        // put another in its place: it is pressed when the crawl next meets it.
+        if ((await controlKind(control)) !== kind || (await control.isDisabled())) {
+          pressed.delete(kind);
+          return;
+        }
         if ((await page.getByRole('dialog').filter({ visible: true }).count()) === 0) throw error;
         await closeOverlays(page);
         await control.click({ timeout: 10_000 });

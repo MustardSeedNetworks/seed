@@ -544,7 +544,6 @@
     "tooManyAttempts": "Demasiados intentos. Espere un minuto y vuelva a intentarlo."
   },
   "pathDiscovery": {
-    "copy": "Copiar",
     "destination": "Destino",
     "dns": "DNS",
     "egressPort": "Puerto de salida",
