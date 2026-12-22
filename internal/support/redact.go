@@ -4,26 +4,10 @@
 package support
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"net/url"
 	"regexp"
-	"strings"
 
 	"github.com/MustardSeedNetworks/roots/pkg/redact"
 )
-
-// Placeholder replaces every credential a bundle would otherwise carry. One
-// fixed string, not a length-preserving mask, so a reader can see a value was
-// removed rather than merely obscured. Roots' redaction writes the same
-// string into the log tail.
-const Placeholder = "[REDACTED]"
-
-// minScrubLen is the shortest secret value scrubbed from free text by value.
-// Shorter values ("on", "1") would rewrite unrelated log words; they are still
-// removed from the structured config by key.
-const minScrubLen = 4
 
 // configKeys is roots' credential vocabulary plus the config key
 // classes the bundle has always redacted beyond it: a bare license, private
@@ -33,149 +17,27 @@ func configKeys() *redact.Redactor {
 }
 
 var (
-	pathLikeKey = regexp.MustCompile(`(?i)(_file|_path|_dir|_url)$`)
+	// notSecretKey names where a secret lives or how long it lasts
+	// ("key_file", "token_url", "token_ttl"), not the secret.
+	notSecretKey = regexp.MustCompile(`(?i)(_file|_path|_dir|_url|_ttl)$`)
 	// kindKey names which kind of credential an endpoint uses ("basic",
 	// "oauth2"), not the credential: scrubbing those words from the log tail
 	// would blank ordinary text.
 	kindKey = regexp.MustCompile(`(?i)^auth_type$`)
-	// opaqueURLKey names settings whose URL is itself the credential: a
-	// webhook or receiver endpoint carries its token in the path or query.
-	// The name may sit on an object above the URL ("webhook": {"url": ...}).
-	opaqueURLKey = regexp.MustCompile(`(?i)(webhook|receiver|notification)`)
-	// secretQueryParam names the query parameters that carry a credential.
-	secretQueryParam = regexp.MustCompile(`(?i)(token|secret|password|passwd|api[_-]?key|key|sig|signature|auth|code)`)
+	// sectionKey names a section of settings. Redaction is inherited, so the
+	// section's own keys decide; roots removes a webhook section's URL itself.
+	sectionKey = regexp.MustCompile(`(?i)^(auth|webhook)$`)
 )
 
-// IsSensitiveKey reports whether a config key names a credential. File, path,
-// directory and URL keys are never credentials even when their name contains
-// one ("token_url", "key_file"): they name where a secret lives, not the secret.
+// IsSensitiveKey reports whether a config key names a credential.
 func IsSensitiveKey(key string) bool {
-	return configKeys().Key(key) && !pathLikeKey.MatchString(key) && !kindKey.MatchString(key)
+	return configKeys().Key(key) && !notSecretKey.MatchString(key) &&
+		!kindKey.MatchString(key) && !sectionKey.MatchString(key)
 }
 
-// RedactJSON replaces every string under a credential-named key with
-// Placeholder and returns the document plus the removed values, so free text
-// elsewhere (log lines) can be scrubbed of the same strings.
-//
-// Redaction is structural over the parsed document, not textual: it covers a
-// field added tomorrow as long as its key names a credential, and it never
-// rewrites an unrelated occurrence of a word. An unset value stays unset: a
-// placeholder in a field the operator never configured would claim a
-// credential exists where none does.
+// RedactJSON removes every credential from a config document and returns the
+// document plus the removed values, so free text elsewhere (log lines) can be
+// scrubbed of the same strings.
 func RedactJSON(data []byte) ([]byte, []string, error) {
-	var doc any
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	if err := decoder.Decode(&doc); err != nil {
-		return nil, nil, fmt.Errorf("parse config: %w", err)
-	}
-	var secrets []string
-	doc = redactValue(doc, "", false, &secrets)
-	var out bytes.Buffer
-	encoder := json.NewEncoder(&out)
-	encoder.SetIndent("", "  ")
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(doc); err != nil {
-		return nil, nil, fmt.Errorf("render config: %w", err)
-	}
-	return out.Bytes(), secrets, nil
-}
-
-func redactValue(value any, key string, opaque bool, secrets *[]string) any {
-	opaque = opaque || opaqueURLKey.MatchString(key)
-	switch typed := value.(type) {
-	case map[string]any:
-		for childKey, child := range typed {
-			typed[childKey] = redactValue(child, childKey, opaque, secrets)
-		}
-		return typed
-	case []any:
-		for i, child := range typed {
-			typed[i] = redactValue(child, key, opaque, secrets)
-		}
-		return typed
-	case string:
-		return redactString(typed, key, opaque, secrets)
-	default:
-		return value
-	}
-}
-
-func redactString(value, key string, opaque bool, secrets *[]string) string {
-	if value == "" {
-		return value
-	}
-	if IsSensitiveKey(key) {
-		remember(secrets, value)
-		return Placeholder
-	}
-	parsed, ok := parseURL(value)
-	if !ok {
-		return value
-	}
-	if opaque {
-		remember(secrets, value)
-		remember(secrets, lastSegment(parsed.Path))
-		for _, values := range parsed.Query() {
-			for _, v := range values {
-				remember(secrets, v)
-			}
-		}
-		return Placeholder
-	}
-	return redactURL(value, parsed, secrets)
-}
-
-func remember(secrets *[]string, value string) {
-	if len(value) >= minScrubLen {
-		*secrets = append(*secrets, value)
-	}
-}
-
-func parseURL(value string) (*url.URL, bool) {
-	if !strings.Contains(value, "://") {
-		return nil, false
-	}
-	parsed, err := url.Parse(value)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return nil, false
-	}
-	return parsed, true
-}
-
-func lastSegment(p string) string {
-	return p[strings.LastIndex(p, "/")+1:]
-}
-
-// redactURL removes the credential parts of a URL that is not credential-named
-// as a whole: a userinfo password (or a bare userinfo token) and the values of
-// credential-named query parameters. The rest of the URL stays readable.
-func redactURL(raw string, parsed *url.URL, secrets *[]string) string {
-	changed := false
-	if parsed.User != nil {
-		if password, has := parsed.User.Password(); has {
-			remember(secrets, password)
-			parsed.User = url.UserPassword(parsed.User.Username(), Placeholder)
-		} else {
-			remember(secrets, parsed.User.Username())
-			parsed.User = url.User(Placeholder)
-		}
-		changed = true
-	}
-	query := parsed.Query()
-	for name, values := range query {
-		if !secretQueryParam.MatchString(name) {
-			continue
-		}
-		for i, v := range values {
-			remember(secrets, v)
-			values[i] = Placeholder
-			changed = true
-		}
-	}
-	if !changed {
-		return raw
-	}
-	parsed.RawQuery = query.Encode()
-	return strings.ReplaceAll(parsed.String(), url.QueryEscape(Placeholder), Placeholder)
+	return configKeys().JSON(data, IsSensitiveKey)
 }
