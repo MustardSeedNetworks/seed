@@ -143,7 +143,7 @@ func TestUserDelete_RefusesLastAdmin(t *testing.T) {
 	}
 
 	// First delete admin2 — fine because two admins still exist.
-	req := newAuthedRequest(http.MethodDelete, APIVersionPrefix+"/users/admin2", nil, "admin")
+	req := newSteppedUpRequest(t, s, http.MethodDelete, APIVersionPrefix+"/users/admin2", nil, "admin")
 	w := httptest.NewRecorder()
 	routed(userPath, s.handleUserByName)(w, req)
 	if w.Code != http.StatusNoContent {
@@ -162,7 +162,7 @@ func TestUserDelete_RefusesLastAdmin(t *testing.T) {
 		t.Fatalf("demote admin3: %v", upErr)
 	}
 
-	req = newAuthedRequest(http.MethodDelete, APIVersionPrefix+"/users/admin", nil, "admin3")
+	req = newSteppedUpRequest(t, s, http.MethodDelete, APIVersionPrefix+"/users/admin", nil, "admin3")
 	w = httptest.NewRecorder()
 	routed(userPath, s.handleUserByName)(w, req)
 	if w.Code != http.StatusForbidden {
@@ -178,7 +178,7 @@ func TestUserDelete_RefusesSelfDelete(t *testing.T) {
 		t.Fatalf("StartTrial: %s", r.Message)
 	}
 
-	req := newAuthedRequest(http.MethodDelete, APIVersionPrefix+"/users/admin", nil, "admin")
+	req := newSteppedUpRequest(t, s, http.MethodDelete, APIVersionPrefix+"/users/admin", nil, "admin")
 	w := httptest.NewRecorder()
 	routed(userPath, s.handleUserByName)(w, req)
 	requireToolsErr(t, w, toolsErrCase{"self delete", http.StatusConflict, apierr.Conflict, "", "signed in"})
@@ -263,7 +263,7 @@ func TestDeleteUser_CascadesAPITokens(t *testing.T) {
 	}
 
 	// Delete bob (as admin "admin").
-	req := newAuthedRequest(http.MethodDelete, APIVersionPrefix+"/users/bob", nil, "admin")
+	req := newSteppedUpRequest(t, s, http.MethodDelete, APIVersionPrefix+"/users/bob", nil, "admin")
 	w := httptest.NewRecorder()
 	routed(userPath, s.handleUserByName)(w, req)
 	if w.Code != http.StatusNoContent {

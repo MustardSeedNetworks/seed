@@ -151,8 +151,8 @@ func TestSSOSignInFollowsGroupChanges(t *testing.T) {
 
 func TestSSOLinkedLocalAccountKeepsItsRole(t *testing.T) {
 	s, idp := ssoServer(t)
-	link := authedRequest(t, s, http.MethodPut, "/api/v1/users/admin/sso-identity", "admin",
-		`{"issuer":"`+idp.issuer()+`","subject":"kris"}`)
+	link := withStepUp(t, s, authedRequest(t, s, http.MethodPut, "/api/v1/users/admin/sso-identity", "admin",
+		`{"issuer":"`+idp.issuer()+`","subject":"kris"}`))
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, link)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
@@ -251,7 +251,7 @@ func TestSSOSettings(t *testing.T) {
 	s, idp := ssoServer(t)
 	serve := func(method, user, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, authedRequest(t, s, method, "/api/v1/sso/settings", user, body))
+		s.Handler().ServeHTTP(w, withStepUp(t, s, authedRequest(t, s, method, "/api/v1/sso/settings", user, body)))
 		return w
 	}
 
@@ -305,7 +305,7 @@ func TestSSOIdentityLink(t *testing.T) {
 	s, idp := ssoServer(t)
 	serve := func(method, user, target, body string) int {
 		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, authedRequest(t, s, method, target, user, body))
+		s.Handler().ServeHTTP(w, withStepUp(t, s, authedRequest(t, s, method, target, user, body)))
 		return w.Code
 	}
 	body := `{"issuer":"` + idp.issuer() + `","subject":"s-1"}`
@@ -350,7 +350,8 @@ func TestSSOAccountHasNoPassword(t *testing.T) {
 
 	patch := func(caller, body string) int {
 		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, authedRequest(t, s, http.MethodPatch, "/api/v1/users/"+name, caller, body))
+		s.Handler().
+			ServeHTTP(w, withStepUp(t, s, authedRequest(t, s, http.MethodPatch, "/api/v1/users/"+name, caller, body)))
 		return w.Code
 	}
 	const password = `{"password":"Correct-Horse-Battery-9"}`
@@ -375,7 +376,8 @@ func TestSSOSettingsChangeEndsSessions(t *testing.T) {
 			`","clientId":"` + testIDPClientID + `","redirectUrl":"https://seed.example.test/api/v1/sso/callback",` +
 			`"roleMap":` + roleMap + `}]}`
 		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, authedRequest(t, s, http.MethodPut, "/api/v1/sso/settings", "admin", body))
+		s.Handler().
+			ServeHTTP(w, withStepUp(t, s, authedRequest(t, s, http.MethodPut, "/api/v1/sso/settings", "admin", body)))
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	}
 
@@ -392,7 +394,8 @@ func TestSSOSettingsKeepsNoSecretAcrossIssuers(t *testing.T) {
 	body := `{"providers":[{"id":"corp","enabled":true,"issuer":"https://elsewhere.example.test/",` +
 		`"clientId":"` + testIDPClientID + `","redirectUrl":"https://seed.example.test/api/v1/sso/callback"}]}`
 	w := httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, authedRequest(t, s, http.MethodPut, "/api/v1/sso/settings", "admin", body))
+	s.Handler().
+		ServeHTTP(w, withStepUp(t, s, authedRequest(t, s, http.MethodPut, "/api/v1/sso/settings", "admin", body)))
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Contains(t, w.Body.String(), "clientSecret")
 }

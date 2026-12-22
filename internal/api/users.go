@@ -201,7 +201,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Any new account is a grant of access (D-SEED-167).
-	if !s.requireGrantStepUp(w, r) {
+	if !s.redeemStepUp(w, r) {
 		return
 	}
 
@@ -300,7 +300,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 		return
 	}
 
-	if !s.authorizeAccountChange(w, r, target, existing, &req) {
+	if !s.authorizeAccountChange(w, r, target, &req) {
 		return
 	}
 	if req.Password != "" && !s.applyPasswordUpdate(w, r, target, req.Password) {
@@ -445,6 +445,9 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target
 	if caller == target {
 		writeErr(w, r, apierr.New(apierr.Conflict, "You cannot delete the account you are signed in with.",
 			"Ask another administrator to delete it."))
+		return
+	}
+	if !s.redeemStepUp(w, r) {
 		return
 	}
 	if err := s.identityUsers.Delete(r.Context(), target); err != nil {

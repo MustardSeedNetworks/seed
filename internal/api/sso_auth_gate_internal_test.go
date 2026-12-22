@@ -106,7 +106,7 @@ func TestSSOSettingsRefusesSpoofedUsernameHeader(t *testing.T) {
 	body := `{"providers":[{"id":"corp","enabled":true,"issuer":"https://attacker.example/",` +
 		`"clientId":"attacker-client-id","redirectUrl":"https://attacker.example/cb"}]}`
 	for _, caller := range []string{"viewer", "operator"} {
-		req := authedRequest(t, s, http.MethodPut, "/api/v1/sso/settings", caller, body)
+		req := withStepUp(t, s, authedRequest(t, s, http.MethodPut, "/api/v1/sso/settings", caller, body))
 		req.Header.Set("X-Username", "admin")
 
 		w := httptest.NewRecorder()

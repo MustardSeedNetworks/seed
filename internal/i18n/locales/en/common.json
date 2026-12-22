@@ -476,10 +476,10 @@
     "ssoReopen": "Open the window again",
     "ssoTitle": "Confirm with your identity provider",
     "ssoWaiting": "Waiting for your identity provider…",
-    "ssoWhy": "This changes this computer's network settings. Sign in again at {{provider}} in the window that opens to continue.",
-    "ssoWhyUnnamed": "This changes this computer's network settings. Sign in again at your identity provider in the window that opens to continue.",
+    "ssoWhy": "This change needs a fresh sign-in. Sign in again at {{provider}} in the window that opens to continue.",
+    "ssoWhyUnnamed": "This change needs a fresh sign-in. Sign in again at your identity provider in the window that opens to continue.",
     "title": "Confirm with your password",
-    "why": "This changes this computer's network settings. Enter the password you sign in to Seed with to continue."
+    "why": "This change needs your password. Enter the password you sign in to Seed with to continue."
   },
   "restartSeed": {
     "adminOnly": "Only an administrator can restart Seed.",

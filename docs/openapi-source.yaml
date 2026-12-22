@@ -2342,6 +2342,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusUpdatedResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/status:
     responses:
       "200":
@@ -2718,6 +2728,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/MintTokenResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/tokens:
     responses:
       "200":
@@ -2732,6 +2752,16 @@ operations:
     responses:
       "204":
         description: The token was revoked.
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/topology/interfaces:
     responses:
       "200":
@@ -2772,6 +2802,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/UserResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/users/{username}:
     responses:
       "200":
@@ -2794,10 +2834,32 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/UserResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. A role, `isActive`, or another user's
+          password needs a step-up token from `POST /api/v1/auth/step-up` in
+          `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`.
+          Your own password needs `currentPassword` instead. An API token cannot
+          make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   DELETE /api/v1/users/{username}:
     responses:
       "204":
         description: The user was deleted.
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   PUT /api/v1/users/{username}/sso-identity:
     requestBody:
       required: true
@@ -2814,6 +2876,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusUpdatedResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
       "409":
         description: Another account holds the identity, or the account was created by single sign-on.
         content:
@@ -2828,6 +2900,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusUpdatedResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/users/me:
     responses:
       "200":

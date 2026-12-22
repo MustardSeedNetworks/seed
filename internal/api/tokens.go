@@ -255,7 +255,7 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A token is access that outlives the session, at any scope (D-SEED-167).
-	if !s.requireGrantStepUp(w, r) {
+	if !s.redeemStepUp(w, r) {
 		return
 	}
 

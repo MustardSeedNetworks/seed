@@ -9,9 +9,11 @@ package api
 //   - Your own password needs the current one. A wrong one counts toward the
 //     account's lock and the per-address sign-in limiter, exactly as a failed
 //     sign-in does.
-//   - Every grant needs a step-up token, the same confirmation a host change
-//     needs: setting someone else's password, creating an account, raising a
-//     role, and minting an API token.
+//   - Every change to who can use Seed needs a step-up token, the same
+//     confirmation a host change needs: creating or deleting an account,
+//     changing a role, activating or deactivating an account, setting someone
+//     else's password, linking or unlinking a single sign-on identity, mapping
+//     single sign-on groups to roles, and minting or revoking an API token.
 //
 // Either way it takes a signed-in browser session: an API token can do none
 // of these. Seed keeps each account's lock in the users table, so the
@@ -29,51 +31,28 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
-	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // authorizeAccountChange checks the proof a PATCH to target needs, writing
 // the refusal when it is missing: the current password to change your own
-// password, a step-up to set someone else's or to raise a role. existing is
-// target's stored account, nil when it was not found.
+// password, a step-up to set someone else's, change a role or change whether
+// the account is active.
 func (s *Server) authorizeAccountChange(
-	w http.ResponseWriter, r *http.Request, target string, existing *users.User, req *UpdateUserRequest,
+	w http.ResponseWriter, r *http.Request, target string, req *UpdateUserRequest,
 ) bool {
 	self := usernameFromContext(r) == target
-	grant := (req.Password != "" && !self) || raisesRole(existing, req.Role)
-	if req.Password == "" && !grant {
-		return true
+	if req.Password != "" && self {
+		if _, err := stepUpClaims(r); err != nil {
+			s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
+			return false
+		}
+		if !s.checkCurrentPassword(w, r, target, req.CurrentPassword) {
+			return false
+		}
 	}
-	if grant {
-		return s.requireGrantStepUp(w, r)
-	}
-	if _, err := stepUpClaims(r); err != nil {
-		refuseAccountChange(w, r, s.proxies.ClientIP(r), stepup.ErrBrowserOnly)
-		return false
-	}
-	return s.checkCurrentPassword(w, r, target, req.CurrentPassword)
-}
-
-// raisesRole reports whether setting role would give existing more privilege
-// than it has.
-func raisesRole(existing *users.User, role string) bool {
-	return role != "" && existing != nil && roleRank(role) > roleRank(existing.Role)
-}
-
-// requireGrantStepUp spends the request's step-up token for a change that
-// grants access, writing the refusal when there is none or the caller is not
-// a browser session.
-func (s *Server) requireGrantStepUp(w http.ResponseWriter, r *http.Request) bool {
-	claims, err := stepUpClaims(r)
-	if err == nil {
-		err = s.stepUps.Redeem(claims, r.Header.Get(stepUpHeader))
-	} else {
-		err = stepup.ErrBrowserOnly
-	}
-	if err != nil {
-		refuseAccountChange(w, r, s.proxies.ClientIP(r), err)
-		return false
+	if (req.Password != "" && !self) || req.Role != "" || req.IsActive != nil {
+		return s.redeemStepUp(w, r)
 	}
 	return true
 }
@@ -115,23 +94,6 @@ func (s *Server) checkCurrentPassword(w http.ResponseWriter, r *http.Request, us
 			WithField("currentPassword"))
 	}
 	return false
-}
-
-// refuseAccountChange answers an account change made without a browser
-// session or without a valid step-up token. A missing or spent token names
-// the step-up header, which tells the UI to ask for the password and retry.
-func refuseAccountChange(w http.ResponseWriter, r *http.Request, clientIP string, err error) {
-	authlog.Forbidden(r.Context(), logging.FromContext(r.Context()).With("source", "account_change"), r,
-		authlog.ReasonCredentials, clientIP, usernameFromContext(r))
-	if errors.Is(err, stepup.ErrRequired) {
-		writeErr(w, r, apierr.New(apierr.PermissionDenied,
-			"Confirm with your password to change who can use Seed or what they can do.",
-			"Enter your password when Seed asks, then try again.").WithField(stepUpHeader))
-		return
-	}
-	writeErr(w, r, apierr.New(apierr.PermissionDenied,
-		"Only a signed-in browser session can change passwords, accounts, roles or API tokens.",
-		"Sign in to Seed in a browser and do this from there; an API token cannot."))
 }
 
 // keepCallerSignedIn opens a new session for a caller who just changed their
