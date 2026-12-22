@@ -59,6 +59,9 @@ func (e *OpenError) nextStep() string {
 	if e.Locked() {
 		return "Another process is using it: close that process, then start Seed again."
 	}
+	if _, ok := errors.AsType[*copySpaceError](e.err); ok {
+		return "Free that much space on its disk, then start Seed again. The previous version still opens this database."
+	}
 	switch resultCode(e.err) {
 	case sqlite3.SQLITE_FULL:
 		return "Free space on its disk, then start Seed again."

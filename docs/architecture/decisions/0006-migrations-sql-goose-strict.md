@@ -70,3 +70,25 @@ make this the right moment to change _how_ the schema is expressed.
 - STRICT tables may surface latent type-sloppiness in repository code — caught at the
   Phase-5 cutover, by design.
 - Reference data (OUI, MIB) is split to embedded read-only stores, not the mutable DB.
+
+## Amendment: a copy before every upgrade (2026-12-22, seed#4386)
+
+Atomic migrations do not help when a later one fails after earlier ones were
+applied, or when the new version itself is unwanted: the previous version
+cannot open a newer schema. So an existing database with a pending migration is
+copied first.
+
+- **The copy is a `seed backup` archive** holding the database alone, so the
+  `seed restore` of the version that wrote the database accepts it.
+- **Raw measurements are left out**, always: `metrics`, `snmp_observations`,
+  `probe_results`, `flow_records` and `listener_events` keep their tables but no
+  rows. They are most of a large database, and an install whose database is
+  larger than its free space could otherwise never upgrade, not even to a
+  version that shrinks it. The list is `tablesWithoutRowsInUpgradeCopy`, and a
+  test fails on a new table nobody has decided about.
+- **No room, no upgrade.** Seed refuses to start unless the copy fits with the
+  256 MB reserve of seed#4315 to spare. For a moment there are two copies, the
+  rows and the archive, so it asks for both.
+- **One copy is kept, the newest**, except that an upgrade that stopped part way
+  keeps the copy from before it began. A later one would hold a schema no
+  release has.
