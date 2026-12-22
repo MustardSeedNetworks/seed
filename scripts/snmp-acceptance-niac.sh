@@ -361,12 +361,15 @@ if len(candidates) != 1:
     sys.exit(f"VLAN {vlan} behind {', '.join(pool)} resolves to {len(candidates)} networks, not one")
 access = candidates[0]
 
+# A pack's own dead link can cut a device off; NIAC names those, and they
+# answer nothing.
+silent = set(generated["manifest"].get("silentDevices") or [])
 agents, used, gateway = [], set(), None
 for device in scenario.get("devices") or []:
     addresses = [ipaddress.ip_address(a) for a in device.get("ips") or []]
     used.update(addresses)
     agent = device.get("snmp_agent") or {}
-    if agent and addresses:
+    if agent and addresses and device["name"] not in silent:
         agents.append({
             "name": device["name"],
             "address": str(addresses[0]),
@@ -410,6 +413,12 @@ fault = next((
 ), None)
 if fault is None:
     sys.exit("no polled device has an up interface off every polled subnet to take down")
+# A cut cable takes the port at its other end down too.
+far = next((
+    {"device": trunk["remote_device"], "interface": trunk["remote_interface"]}
+    for trunk in devices[fault["device"]].get("trunk_ports") or []
+    if trunk["interface"] == fault["interface"] and trunk.get("remote_device") in agent_names
+), None)
 stp_change = next((
     {"device": device["name"]}
     for device in scenario.get("devices") or []
@@ -489,8 +498,8 @@ findings = [
     if authored["device"] in agent_names and authored.get("interface")
 ]
 json.dump({
-    "pack": pack, "agents": agents, "links": agent_links, "fault": fault, "stp": stp_change, "findings": findings,
-    "poe": poe_loss or {},
+    "pack": pack, "agents": agents, "links": agent_links, "fault": {**fault, "far": far or {}},
+    "stp": stp_change, "findings": findings, "poe": poe_loss or {},
 }, open(f"{run_dir}/{pack}.targets.json", "w", encoding="utf-8"))
 with open(f"{run_dir}/{pack}.wiring", "w", encoding="utf-8") as wiring:
     for value in (attachment["name"], vlan, f"{poller}/{access.prefixlen}", gateway, settle, fault_offset):

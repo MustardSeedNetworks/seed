@@ -144,7 +144,7 @@ that never reaches the internet works exactly like one that does — see
 [EDITIONS.md §3](EDITIONS.md#3-validation-is-local).
 
 A service install keeps its license in the service's config directory
-(`/etc/seed` on Linux). Releases before 0.304.0 kept it under the service
+(`/etc/seed` on Linux and macOS). Releases before 0.304.0 kept it under the service
 account's home. Seed does not take the old file over by itself: it runs as Free
 and names the file and the command in its log, in a banner on every page and in
 **Settings → Account → License**. On Linux:
@@ -152,6 +152,12 @@ and names the file and the command in its log, in a banner on every page and in
 ```bash
 sudo -u seed seed license move
 sudo systemctl restart seed
+```
+
+On macOS, run the command the banner shows, then restart Seed:
+
+```bash
+sudo launchctl kickstart -k system/com.seed
 ```
 
 A start on a lower edition than the last run is reported in the same places and

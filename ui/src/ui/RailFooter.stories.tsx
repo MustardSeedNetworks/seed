@@ -8,7 +8,7 @@ const meta = {
   component: RailFooter,
   decorators: [
     (Story) => (
-      <div className="w-64 bg-surface-raised">
+      <div className="w-56 border-r border-hairline bg-surface-raised">
         <Story />
       </div>
     ),
@@ -46,5 +46,25 @@ export const AppSwitcherOpen: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByTestId('rail-apps'));
     await expect(await canvas.findByTestId('rail-apps-stem')).toBeVisible();
+  },
+};
+
+/** All five actions in the 224px rail: Sign out stays inside its padding. */
+export const FiveActions: Story = {
+  args: {
+    apps: {
+      label: 'Mustard Seed apps',
+      load: () =>
+        Promise.resolve({
+          siblings: [{ product: 'stem', displayName: 'Stem', port: 8444, version: 'v1.0.0' }],
+        }),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByTestId('rail-apps');
+    const footer = canvas.getByTestId('rail-footer').getBoundingClientRect();
+    const last = canvas.getByTestId('rail-sign-out').getBoundingClientRect();
+    await expect(last.right).toBeLessThanOrEqual(footer.right - 12 + 0.5);
   },
 };
