@@ -9,7 +9,6 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
-	"fmt"
 	"sync"
 
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
@@ -34,8 +33,6 @@ type UserStore interface {
 	GetTokenVersion(ctx context.Context, username string) (int, error)
 	// GetClientID returns the id of the client that owns a user.
 	GetClientID(ctx context.Context, username string) (string, error)
-	// UpdatePassword updates a user's password hash.
-	UpdatePassword(ctx context.Context, username, hash string) error
 	// RecordLoginSuccess records a successful login.
 	RecordLoginSuccess(ctx context.Context, username string) error
 	// RecordLoginFailure records a failed login attempt.
@@ -182,25 +179,6 @@ func (m *Manager) SetCredentials(username, hash string) {
 	defer m.mu.Unlock()
 	m.username = username
 	m.passwordHash = hash
-}
-
-// UpdatePasswordHashForUser updates the password hash for a specific user.
-// This is used when changing password for a user that may differ from the default.
-func (m *Manager) UpdatePasswordHashForUser(ctx context.Context, username, hash string) error {
-	m.mu.RLock()
-	userStore := m.userStore
-	m.mu.RUnlock()
-
-	if userStore == nil {
-		return errors.New("no UserStore configured")
-	}
-
-	if err := userStore.UpdatePassword(ctx, username, hash); err != nil {
-		return fmt.Errorf("failed to update password: %w", err)
-	}
-
-	logging.GetLogger().InfoContext(ctx, "Password hash updated for user", "username", username)
-	return nil
 }
 
 // IsDefaultPasswordHash reports whether hash marks an unclaimed install: empty

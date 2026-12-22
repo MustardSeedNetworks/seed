@@ -111,16 +111,23 @@ func TestLogoutEndsTheSession(t *testing.T) {
 // deactivation of a user ends that user's sessions at once, through the real
 // database and the server's session hook, and leaves the administrator's own.
 func TestStoredChangesEndTheUsersSessions(t *testing.T) {
-	for _, tc := range []struct{ name, body string }{
-		{"password change", `{"password":"a brand new passphrase for oper"}`},
-		{"deactivation", `{"isActive":false}`},
+	for _, tc := range []struct {
+		name, body string
+		stepUp     bool
+	}{
+		{"password change", `{"password":"a brand new passphrase for oper"}`, true},
+		{"deactivation", `{"isActive":false}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := stepUpServer(t)
 			oper := s.TestSession(t, "oper")
 			admins := newBrowsers(s)
 
-			w := serveRouted(s, admins.request(t, http.MethodPatch, "/api/v1/users/oper", "admin", tc.body))
+			req := admins.request(t, http.MethodPatch, "/api/v1/users/oper", "admin", tc.body)
+			if tc.stepUp {
+				req.Header.Set(stepUpHeader, adminStepUp(t, admins))
+			}
+			w := serveRouted(s, req)
 			if w.Code != http.StatusOK {
 				t.Fatalf("PATCH /users/oper = %d: %s", w.Code, w.Body)
 			}
