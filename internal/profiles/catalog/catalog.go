@@ -133,11 +133,16 @@ type LiveConfig interface {
 	Apply(ctx context.Context, profileJSON string) error
 }
 
+// AcceptConfig returns the settings document to store for one a caller sent,
+// given the one already stored ("" for a new profile).
+type AcceptConfig func(document, stored string) (string, error)
+
 // Service is the profiles use-case.
 type Service struct {
 	records ProfileRepository
 	active  ActiveProfileStore
 	live    LiveConfig
+	accept  AcceptConfig
 }
 
 // NewService builds the use-case over its ProfileRepository + ActiveProfileStore
@@ -145,8 +150,10 @@ type Service struct {
 // running config). records and active are typically backed by the same adapter
 // (see internal/app.profilesStore), but are accepted as separate segregated
 // interfaces so a consumer that only needs one seam is not forced onto the other.
-func NewService(records ProfileRepository, active ActiveProfileStore, live LiveConfig) *Service {
-	return &Service{records: records, active: active, live: live}
+func NewService(
+	records ProfileRepository, active ActiveProfileStore, live LiveConfig, accept AcceptConfig,
+) *Service {
+	return &Service{records: records, active: active, live: live, accept: accept}
 }
 
 // Available reports whether the profiles subsystem can serve requests.
@@ -174,14 +181,18 @@ func (s *Service) Create(ctx context.Context, in NewProfile) (Profile, error) {
 	if in.Name == "" {
 		return Profile{}, ErrNameRequired
 	}
+	configJSON, err := s.accept(in.ConfigJSON, "")
+	if err != nil {
+		return Profile{}, fmt.Errorf("%w: %w", ErrConfigUnreadable, err)
+	}
 	p := Profile{
 		ID:          uuid.New().String(),
 		Name:        in.Name,
 		Description: in.Description,
-		ConfigJSON:  in.ConfigJSON,
+		ConfigJSON:  configJSON,
 		IsDefault:   in.IsDefault,
 	}
-	if err := s.records.Create(ctx, p); err != nil {
+	if err = s.records.Create(ctx, p); err != nil {
 		return Profile{}, err
 	}
 	// What is stored can hold less than what was sent.
@@ -337,14 +348,7 @@ func (s *Service) Import(ctx context.Context, items []ImportItem, overwrite bool
 			continue
 		}
 
-		p := Profile{
-			ID:          uuid.New().String(),
-			Name:        item.Name,
-			Description: item.Description,
-			ConfigJSON:  item.ConfigJSON,
-			IsDefault:   false,
-		}
-		if err := s.records.Create(ctx, p); err != nil {
+		if err := s.importNew(ctx, item); err != nil {
 			result.Errors = append(result.Errors, fmt.Sprintf("Profile '%s': failed to create - %v", item.Name, err))
 			result.Skipped++
 			continue
@@ -353,6 +357,19 @@ func (s *Service) Import(ctx context.Context, items []ImportItem, overwrite bool
 	}
 
 	return result
+}
+
+func (s *Service) importNew(ctx context.Context, item ImportItem) error {
+	configJSON, err := s.accept(item.ConfigJSON, "")
+	if err != nil {
+		return err
+	}
+	return s.records.Create(ctx, Profile{
+		ID:          uuid.New().String(),
+		Name:        item.Name,
+		Description: item.Description,
+		ConfigJSON:  configJSON,
+	})
 }
 
 func (s *Service) importExisting(
@@ -372,8 +389,12 @@ func (s *Service) importExisting(
 	}
 
 	existing.Description = item.Description
-	existing.ConfigJSON = item.ConfigJSON
-	if err := s.records.Update(ctx, existing, ""); err != nil {
+	configJSON, err := s.accept(item.ConfigJSON, existing.ConfigJSON)
+	if err == nil {
+		existing.ConfigJSON = configJSON
+		err = s.records.Update(ctx, existing, "")
+	}
+	if err != nil {
 		result.Errors = append(result.Errors, fmt.Sprintf("Profile '%s': failed to update - %v", item.Name, err))
 		result.Skipped++
 		return

@@ -41,3 +41,9 @@ func emptyIfDefault(value, fallback string) string {
 	}
 	return value
 }
+
+// sameEndpoint reports whether two stored endpoints are one address, an empty
+// one being the vendor's own.
+func sameEndpoint(a, b, fallback string) bool {
+	return config.SameURL(orDefault(a, fallback), orDefault(b, fallback))
+}

@@ -83,7 +83,10 @@ func TestHandleMerakiSettings(t *testing.T) {
 	require.Empty(t, stored.Endpoint, "Meraki's endpoint is stored as the default, not copied")
 
 	// Answering off keeps the stored key when none is re-typed.
-	w = serve(http.MethodPut, `{"choice":"off","endpoint":"https://api.meraki.ca/api/v1"}`)
+	w = serve(http.MethodPut, `{"choice":"off"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Equal(t, stored.APIKey, cfg.Integrations.Meraki.APIKey)
+	w = serve(http.MethodPut, `{"choice":"off","endpoint":"https://api.meraki.ca/api/v1","apiKey":"hunter22hunter22"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, outbound.ChoiceOff, resp.Choice)

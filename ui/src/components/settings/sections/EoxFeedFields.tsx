@@ -12,6 +12,7 @@ import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeedDraft } from '../../../hooks/useLifecycleFeed';
+import { sameUrl } from '../../../lib/destinations';
 import type { LifecycleFeedResponse } from '../../../types/generated/lifecycle-feed-response';
 
 interface EoxFeedFieldsProps {
@@ -24,6 +25,18 @@ interface EoxFeedFieldsProps {
 export function EoxFeedFields({ stored, draft, setDraft }: EoxFeedFieldsProps): JSX.Element {
   const { t } = useTranslation(['settings', 'common']);
   const secretStored = stored?.hasClientSecret === true && !draft.clearClientSecret;
+  let secretError: string | undefined;
+  if (secretStored && draft.clientSecret === '') {
+    // An emptied field means Cisco's address, which only the server knows.
+    const moved = (['endpoint', 'tokenUrl'] as const).some(
+      (key) => draft[key] !== '' && !sameUrl(draft[key], stored[key]),
+    );
+    if (moved) {
+      secretError = t('common:secret.destinationChanged');
+    } else if (stored.clientSecretNeedsReentry) {
+      secretError = t('common:secret.needsReentry');
+    }
+  }
 
   const text = (
     key: 'endpoint' | 'tokenUrl' | 'clientId',
@@ -71,9 +84,7 @@ export function EoxFeedFields({ stored, draft, setDraft }: EoxFeedFieldsProps): 
             id="eox-feed-client-secret"
             label={t('eoxFeed.clientSecret')}
             hint={t('eoxFeed.clientSecretHelp')}
-            {...(secretStored && stored.clientSecretNeedsReentry && draft.clientSecret === ''
-              ? { error: t('common:secret.needsReentry') }
-              : {})}
+            {...(secretError === undefined ? {} : { error: secretError })}
           >
             {(control) => (
               <Input
