@@ -68,10 +68,11 @@ func (r *EdgeReconciler) reconcileFDB(ctx context.Context) (int, error) {
 		}
 		count += r.applyFDBObservation(ctx, obs, sourceNodeID)
 	}
-	if !maxAt.IsZero() {
-		if saveErr := r.saveHighWaterAt(ctx, fdbHighWaterKey, maxAt); saveErr != nil {
-			return count, fmt.Errorf("save fdb high-water: %w", saveErr)
-		}
+	if len(observations) == 0 {
+		maxAt = observation.AfterEmptyScan(since, r.now())
+	}
+	if saveErr := r.saveHighWaterAt(ctx, fdbHighWaterKey, maxAt); saveErr != nil {
+		return count, fmt.Errorf("save fdb high-water: %w", saveErr)
 	}
 	return count, nil
 }
