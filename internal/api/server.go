@@ -313,9 +313,10 @@ type Server struct {
 	auditLog     func(context.Context, app.AuditRecord) error // configuration-change audit trail (seed#3115)
 
 	// --- Database ---
-	persist         *app.Persistence
-	mibDB           *mibdb.DB // MIB database for SNMP OID resolution
-	retentionStopCh chan struct{}
+	persist             *app.Persistence
+	mibDB               *mibdb.DB // MIB database for SNMP OID resolution
+	stopMaintenanceLoop context.CancelFunc
+	maintenanceStopped  chan struct{} // closed once the loop has returned
 
 	// --- Update service ---
 

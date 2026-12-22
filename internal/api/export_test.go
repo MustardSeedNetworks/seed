@@ -597,7 +597,8 @@ func initTestKeyring(t testing.TB, cfg *config.Config) {
 }
 
 // MustNewServer builds a Server from d and fails the test on a construction
-// error; it registers no cleanup, so the caller still owns Close. A test that
+// error. The caller still owns Close; only the maintenance loop is stopped here,
+// so it never logs into a later test or outlives the test's database. A test that
 // names no approvals store, data directory or license directory gets an empty
 // one of its own, never the host's.
 func MustNewServer(t testing.TB, d Deps) *Server {
@@ -620,6 +621,7 @@ func MustNewServer(t testing.TB, d Deps) *Server {
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
+	t.Cleanup(func() { s.stopMaintenance(context.Background()) })
 	if d.Persistence == nil {
 		// With no database a real server admits no session, so a test of its
 		// handlers gets the test server's sessions and routes over them.
