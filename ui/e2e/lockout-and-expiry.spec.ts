@@ -125,7 +125,7 @@ test('an expired access token is renewed, and a session that is over asks for a 
   expect(first).toBeTruthy();
 
   // The browser drops the access cookie when it expires; the refresh cookie
-  // outlives it. Reloading here signs out instead of renewing: seed#4407.
+  // outlives it.
   await context.clearCookies({ name: ACCESS_COOKIE });
   await page.getByTestId('sidebar-nav-polling-targets').filter({ visible: true }).click();
   await expect(page.getByTestId('target-add')).toBeEnabled();
