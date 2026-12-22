@@ -32,6 +32,12 @@ export function CopyButton({
     return () => clearTimeout(timer);
   }, [outcome]);
 
+  const label = {
+    copy: t('copyButton.copy'),
+    copied: t('copyButton.copied'),
+    failed: t('copyButton.failed'),
+  }[outcome ?? 'copy'];
+
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(text);
@@ -43,7 +49,7 @@ export function CopyButton({
 
   return (
     <Button size="sm" variant={variant} data-testid={testId} onClick={() => void copy()}>
-      <span aria-live="polite">{t(`copyButton.${outcome ?? 'copy'}`)}</span>
+      <span aria-live="polite">{label}</span>
     </Button>
   );
 }
