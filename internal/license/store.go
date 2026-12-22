@@ -14,6 +14,7 @@ import (
 
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
