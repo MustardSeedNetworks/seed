@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
@@ -25,11 +26,7 @@ const (
 	// bundleLogBytes is how much of the log a bundle carries. A bundle is
 	// mailed, and the last few megabytes hold the failure.
 	bundleLogBytes = 4 << 20
-	// archiveFileMode is the permission an output archive is created with:
-	// the operator only, because a bundle describes the host and a backup
-	// holds its keys.
-	archiveFileMode = 0o600
-	keyringEnv      = "SEED_CREDENTIAL_KEY"
+	keyringEnv     = "SEED_CREDENTIAL_KEY"
 )
 
 func initSupportBundleCmd(state *cliState) {
@@ -257,23 +254,19 @@ func osRelease() string {
 	return ""
 }
 
-// writeArchive creates output exclusively, with owner-only permission, and
-// removes it again if the write fails: an operator must never mail a
-// truncated bundle believing it complete.
+// writeArchive creates output, which must not exist, so that only the operator
+// and the system's administrators can open it: a bundle describes the host and
+// a backup holds its keys. It is removed again if the write fails, because an
+// operator must never mail a truncated bundle believing it complete.
 func writeArchive(output string, write func(io.Writer) error) error {
-	root, base, err := fsutil.RootAt(output)
-	if err != nil {
-		return fmt.Errorf("create %s: %w", output, err)
-	}
-	defer func() { _ = root.Close() }()
-	file, err := root.OpenFile(base, os.O_WRONLY|os.O_CREATE|os.O_EXCL, archiveFileMode)
+	file, err := securedir.CreateFile(output)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", output, err)
 	}
 	writeErr := write(file)
 	closeErr := file.Close()
 	if failed := errors.Join(writeErr, closeErr); failed != nil {
-		_ = root.Remove(base)
+		_ = os.Remove(output)
 		return fmt.Errorf("write %s: %w", output, failed)
 	}
 	return nil
