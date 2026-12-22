@@ -2,6 +2,7 @@ import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LogComponents, logger } from '../../lib/logger';
 
 interface CopyButtonProps {
   text: string;
@@ -42,7 +43,8 @@ export function CopyButton({
     try {
       await navigator.clipboard.writeText(text);
       setOutcome('copied');
-    } catch {
+    } catch (err: unknown) {
+      logger.warn(LogComponents.UI, 'Copying to the clipboard failed', err);
       setOutcome('failed');
     }
   };
