@@ -52,6 +52,16 @@ func TestRedactJSON(t *testing.T) {
 			wantSecrets: []string{"https://hooks.example.com/services/T000/B000/XXXXSECRETXXXX", "XXXXSECRETXXXX"},
 		},
 		{
+			name:     "webhook url under a webhook object",
+			in:       `{"alerts":{"webhook":{"url":"https://hooks.example.com/services/T000/XXXXSECRETXXXX","format":"json"}}}`,
+			wantKept: []string{`"format": "json"`},
+			wantGone: []string{"hooks.example.com", "XXXXSECRETXXXX"},
+			wantSecrets: []string{
+				"https://hooks.example.com/services/T000/XXXXSECRETXXXX",
+				"XXXXSECRETXXXX",
+			},
+		},
+		{
 			name:     "receiver and notification urls too",
 			in:       `{"a":{"receiver":"https://r.example/in/tok-aaaa1111"},"b":{"notification_endpoint":"https://n.example/x?y=tok-bbbb2222"}}`,
 			wantGone: []string{"tok-aaaa1111", "tok-bbbb2222"},
