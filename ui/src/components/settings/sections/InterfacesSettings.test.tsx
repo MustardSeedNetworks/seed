@@ -11,11 +11,12 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useProfileStore } from '../../../stores/profileStore';
+import type { ProfileRequest } from '../../../types/generated/profile-request';
 import type { Profile } from '../../../types/profile';
 import { InterfacesSettings } from './InterfacesSettings';
 
 const { mockPut } = vi.hoisted(() => ({
-  mockPut: vi.fn<(path: string, body: unknown) => Promise<unknown>>(),
+  mockPut: vi.fn<(path: string, body: ProfileRequest) => Promise<unknown>>(),
 }));
 vi.mock('../../../api', () => ({ api: { put: mockPut } }));
 vi.mock('../../../contexts/RoleContext', () => ({ useRole: () => ({ canWrite: true }) }));
@@ -38,7 +39,10 @@ const EMPTY_PROFILE: Profile = {
 
 describe('InterfacesSettings', () => {
   beforeEach(() => {
-    mockPut.mockReset().mockResolvedValue({});
+    // The daemon answers a save with the profile it stored.
+    mockPut
+      .mockReset()
+      .mockImplementation((_path, sent) => Promise.resolve({ ...EMPTY_PROFILE, ...sent }));
     act(() => useProfileStore.getState().setActiveProfile(EMPTY_PROFILE));
   });
 
