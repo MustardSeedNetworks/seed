@@ -81,7 +81,7 @@ func TestAlertListResponseShape(t *testing.T) {
 		}
 		byRule[row.Rule] = topLevelKeys(t, raw)
 	}
-	require.Equal(t, sortedKeys(fixed, "narrative", "rule"), byRule["iface.down"])
+	require.Equal(t, sortedKeys(fixed, "narrative", "rule"), byRule["snmp-interface-down"])
 	require.Equal(t, sortedKeys(fixed, "rootCauseId", "rule"), byRule["bgp.flap"])
 }
 

@@ -8,9 +8,6 @@
         "password": {
           "type": "string"
         },
-        "currentPassword": {
-          "type": "string"
-        },
         "role": {
           "type": "string"
         },

@@ -2201,6 +2201,42 @@ components:
             required:
                 - reason
             type: object
+        DeviceAuthorizationRequest:
+            additionalProperties: false
+            properties:
+                class:
+                    type: string
+            required:
+                - class
+            type: object
+        DeviceAuthorizationResponse:
+            additionalProperties: false
+            properties:
+                class:
+                    type: string
+                mac:
+                    type: string
+                setAt:
+                    format: date-time
+                    type: string
+                setBy:
+                    type: string
+            required:
+                - mac
+                - class
+                - setBy
+                - setAt
+            type: object
+        DeviceAuthorizationsResponse:
+            additionalProperties: false
+            properties:
+                authorizations:
+                    items:
+                        $ref: '#/components/schemas/DeviceAuthorizationResponse'
+                    type: array
+            required:
+                - authorizations
+            type: object
         DeviceCredentialListResponse:
             additionalProperties: false
             properties:
@@ -7331,6 +7367,24 @@ components:
                 - grant
                 - password
             type: object
+        PasskeyEntry:
+            additionalProperties: false
+            properties:
+                createdAt:
+                    format: date-time
+                    type: string
+                id:
+                    type: string
+                lastUsedAt:
+                    format: date-time
+                    type: string
+                name:
+                    type: string
+            required:
+                - id
+                - name
+                - createdAt
+            type: object
         PasskeyGrant:
             additionalProperties: false
             properties:
@@ -7342,6 +7396,33 @@ components:
             required:
                 - grant
                 - expiresAt
+            type: object
+        PasskeyRenameRequest:
+            additionalProperties: false
+            properties:
+                name:
+                    type: string
+            required:
+                - name
+            type: object
+        PasswordChangeRequest:
+            additionalProperties: false
+            properties:
+                currentPassword:
+                    type: string
+                newPassword:
+                    type: string
+            required:
+                - currentPassword
+                - newPassword
+            type: object
+        PasswordChangeResponse:
+            additionalProperties: false
+            properties:
+                signedIn:
+                    type: boolean
+            required:
+                - signedIn
             type: object
         PathMTURequest:
             additionalProperties: false
@@ -10667,10 +10748,7 @@ components:
             properties:
                 code:
                     type: string
-                password:
-                    type: string
             required:
-                - password
                 - code
             type: object
         TOTPLoginRequest:
@@ -11626,8 +11704,6 @@ components:
         UpdateUserRequest:
             additionalProperties: false
             properties:
-                currentPassword:
-                    type: string
                 isActive:
                     type: boolean
                 password:
@@ -12348,6 +12424,16 @@ components:
             required:
                 - type
                 - alg
+            type: object
+        WebAuthnRegisterFinishRequest:
+            additionalProperties: false
+            properties:
+                credential: true
+                name:
+                    type: string
+            required:
+                - name
+                - credential
             type: object
         WebAuthnRelyingParty:
             additionalProperties: false
@@ -13561,6 +13647,55 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
+    /api/v1/auth/password:
+        post:
+            operationId: postApiV1AuthPassword
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PasswordChangeRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PasswordChangeResponse'
+                    description: The password changed and every session of the account ended. signedIn says whether the caller got a new session in its cookies. A wrong current password is permission_denied on field password and counts toward the account's lock; a new password the policy refuses is a 400 on field newPassword; an account single sign-on created is a 409.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid CSRF token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 1024 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
     /api/v1/auth/refresh:
         post:
             operationId: postApiV1AuthRefresh
@@ -13756,7 +13891,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/MFAToggleResponse'
-                    description: Password and code matched; TOTP is no longer required.
+                    description: The code matched; TOTP is no longer required. Needs a step-up token in X-Seed-Step-Up.
                 "401":
                     content:
                         application/json:
@@ -13799,7 +13934,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/TOTPSetupResponse'
-                    description: A new, not yet enabled TOTP secret, its provisioning URI and QR code.
+                    description: A new TOTP secret, its provisioning URI and QR code, staged for this browser session only; nothing is stored until /auth/totp/verify from the same session confirms a code within ten minutes. Needs a step-up token in X-Seed-Step-Up. An account that already has TOTP gets 409 and must remove it first.
                 "401":
                     content:
                         application/json:
@@ -13848,7 +13983,135 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/MFAToggleResponse'
-                    description: The code matched; TOTP is now required at sign-in.
+                    description: The code matched the secret this session staged; it is stored and TOTP is now required at sign-in. Another session, or a staged secret past ten minutes, gets 422.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid CSRF token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 1024 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/auth/webauthn/credentials:
+        get:
+            operationId: getApiV1AuthWebauthnCredentials
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                items:
+                                    $ref: '#/components/schemas/PasskeyEntry'
+                                type: array
+                    description: The signed-in user's passkeys, oldest first. Each id is the credential ID, base64url without padding.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/auth/webauthn/credentials/{id}:
+        delete:
+            operationId: deleteApiV1AuthWebauthnCredentialsId
+            responses:
+                "204":
+                    description: The passkey was removed. Needs a step-up token in X-Seed-Step-Up; another account's passkey is a 404.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid CSRF token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 1024 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+        parameters:
+            - description: Path parameter.
+              in: path
+              name: id
+              required: true
+              schema:
+                type: string
+    /api/v1/auth/webauthn/credentials/{id}/rename:
+        parameters:
+            - description: Path parameter.
+              in: path
+              name: id
+              required: true
+              schema:
+                type: string
+        post:
+            operationId: postApiV1AuthWebauthnCredentialsIdRename
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PasskeyRenameRequest'
+                required: true
+            responses:
+                "204":
+                    description: The passkey was renamed. Another account's passkey is a 404.
                 "401":
                     content:
                         application/json:
@@ -13949,7 +14212,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/WebAuthnCreationOptionsResponse'
-                    description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser.
+                    description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Needs a step-up token in X-Seed-Step-Up. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser.
                 "401":
                     content:
                         application/json:
@@ -13986,13 +14249,19 @@ paths:
     /api/v1/auth/webauthn/register/finish:
         post:
             operationId: postApiV1AuthWebauthnRegisterFinish
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/WebAuthnRegisterFinishRequest'
+                required: true
             responses:
                 "200":
                     content:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/MFAToggleResponse'
-                    description: The attestation verified and the passkey is enrolled.
+                    description: The attestation verified and the passkey is enrolled under the name given. A refused name is a 400 on field name and leaves the ceremony usable.
                 "401":
                     content:
                         application/json:
@@ -18224,7 +18493,7 @@ paths:
               schema:
                 type: string
         put:
-            description: Replaces the profile. An If-Match header naming a stale ETag answers 412 and leaves it unchanged.
+            description: Saves the profile. The description and the default flag are set to what is sent, or cleared when left out; an empty name keeps the stored one. Each key in config replaces that key of the stored config whole, a key left out is kept, and null clears one. An If-Match header naming a stale ETag answers 422 and leaves the profile unchanged.
             operationId: putApiV1ProfilesProfileId
             requestBody:
                 content:
@@ -18338,7 +18607,7 @@ paths:
               schema:
                 type: string
         patch:
-            description: Replaces the settings block of the profile's config with the JSON object in the body, leaving its name, description, default flag and the rest of its config unchanged.
+            description: Saves sections of the profile's settings block. The body is a JSON object whose keys are section names, such as cardSettings or displayOptions. A section in the body replaces the stored section whole, so send all of it. A section left out of the body is kept. To clear a section, so that its defaults apply again, send it as null. The profile's name, description, default flag and the rest of its config are unchanged. Without an If-Match header the sections go over whatever is stored, so clients that save different sections at the same time both keep theirs. With one, a profile that has changed since answers 422.
             operationId: patchApiV1ProfilesProfileIdSettings
             responses:
                 "200":
@@ -19273,6 +19542,91 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/DevicesResponse'
                     description: Every device in the discovery registry and the registry's scan state.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/security/devices/{mac}/authorization:
+        parameters:
+            - description: Path parameter.
+              in: path
+              name: mac
+              required: true
+              schema:
+                type: string
+        put:
+            description: Requires an operator-scoped token.
+            operationId: putApiV1SecurityDevicesMacAuthorization
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DeviceAuthorizationRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DeviceAuthorizationResponse'
+                    description: The device has the requested class. class is authorized, neighbor, flagged or unauthorized, or unknown to remove it. Unauthorized and flagged devices raise an anomaly while discovery hears them.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/security/devices/authorizations:
+        get:
+            operationId: getApiV1SecurityDevicesAuthorizations
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DeviceAuthorizationsResponse'
+                    description: Every device an operator has classed. A device not listed is unknown.
                 "401":
                     content:
                         application/json:
@@ -23235,7 +23589,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/UserResponse'
-                    description: The user after the update.
+                    description: The user after the update. Setting a password here is an administrator's reset of another user's, which needs a step-up token in X-Seed-Step-Up; your own is a 400 on field password and changes at POST /api/v1/auth/password.
                 "401":
                     content:
                         application/json:

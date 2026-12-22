@@ -92,7 +92,7 @@ func TestNarrativesExplainCausesWithTheirEffects(t *testing.T) {
 	downAt := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
 	cause := &alerts.Alert{
 		ID: causeID, Rule: alerts.RuleInterfaceDown, Source: "tgt-1", CreatedAt: downAt,
-		Metadata: `{"ifIndex":2,"ifName":"eth1","ifOperStatus":2}`,
+		Metadata: `{"ifIndex":"2","ifName":"eth1","ifOperStatus":"2"}`,
 	}
 	// The effect is outside the page; it is found by its cause.
 	effect := &alerts.Alert{
@@ -146,7 +146,7 @@ func TestNarrativesPropagatesCounterReadError(t *testing.T) {
 	cause := &alerts.Alert{
 		ID:       1,
 		Rule:     alerts.RuleInterfaceDown,
-		Metadata: `{"ifIndex":2,"ifName":"eth1","ifOperStatus":2}`,
+		Metadata: `{"ifIndex":"2","ifName":"eth1","ifOperStatus":"2"}`,
 	}
 	if _, err := svc.Narratives(context.Background(), []*alerts.Alert{cause}); !errors.Is(err, wantErr) {
 		t.Errorf("counter read error not propagated: %v", err)

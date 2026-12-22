@@ -94,6 +94,20 @@ func (s *Server) setupSecurityRoutes() {
 			Auth:    true,
 			CSRF:    true,
 		},
+		{
+			Path:    APIVersionPrefix + "/security/devices/authorizations",
+			Handler: s.handleDeviceAuthorizations,
+			Methods: get,
+			Auth:    true,
+		},
+		{
+			Path:    APIVersionPrefix + "/security/devices/{mac}/authorization",
+			Handler: s.handleDeviceAuthorization,
+			Methods: []string{http.MethodPut},
+			Scope:   op,
+			Auth:    true,
+			CSRF:    true,
+		},
 		// Reports (#2154). export_csv_json is Starter+ (license/policy.go), the
 		// same gate ReportsPage already applies -- but the page gate is
 		// cosmetic on its own, so it belongs here too.

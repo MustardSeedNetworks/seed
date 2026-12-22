@@ -210,7 +210,10 @@ type Server struct {
 	// passkeyGrants holds the password resets a passkey proof earned on
 	// "Forgot password" (POST /recovery/passkey/finish), in memory only.
 	passkeyGrants *recovery.Grants
-	licenseMgr    *license.Manager // offline license manager (Phase D-2); nil in tests
+	// totpEnrolments are TOTP secrets staged by setup, waiting for a code
+	// from the session that began them; in memory only.
+	totpEnrolments *totpEnrolments
+	licenseMgr     *license.Manager // offline license manager (Phase D-2); nil in tests
 
 	// renewSupportedFn/renewLeaseFn are the DHCP-renewal seam; vlanSeam is the
 	// analogous VLAN seam (handlers_vlan.go). Nil/zero in production; a test
@@ -246,7 +249,8 @@ type Server struct {
 	discoverySvc  *enumerate.Service
 	vulnScan      *vuln.VulnerabilityScanner
 	problemDet    *discovery.ProblemDetector
-	wiredProducer *discoveryanomaly.Producer // nil without the anomaly platform
+	deviceAuth    *discoveryanomaly.Authorizations // operator classes of discovered devices (S6-3d)
+	wiredProducer *discoveryanomaly.Producer       // nil without the anomaly platform
 	bluetoothScan *enumerate.BluetoothScanner
 	wifiBridgeSvc *enumerate.WiFiBridge
 	profiler      *discovery.DeviceProfiler        // shared profiler for SNMP/ports/fingerprinting
@@ -312,9 +316,10 @@ type Server struct {
 	auditLog     func(context.Context, app.AuditRecord) error // configuration-change audit trail (seed#3115)
 
 	// --- Database ---
-	persist         *app.Persistence
-	mibDB           *mibdb.DB // MIB database for SNMP OID resolution
-	retentionStopCh chan struct{}
+	persist             *app.Persistence
+	mibDB               *mibdb.DB // MIB database for SNMP OID resolution
+	stopMaintenanceLoop context.CancelFunc
+	maintenanceStopped  chan struct{} // closed once the loop has returned
 
 	// --- Update service ---
 
@@ -458,6 +463,7 @@ func NewServer(d Deps) (*Server, error) {
 
 		passkeyCeremonies: passkey.NewStore(),
 		passkeyGrants:     recovery.NewGrants(),
+		totpEnrolments:    newTOTPEnrolments(nil),
 	}
 	if s.interfaces.Path() == "" {
 		s.interfaces = ifapproval.Installed()

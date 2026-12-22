@@ -43,7 +43,9 @@ func gooseProvider(conn *sql.DB) (*goose.Provider, error) {
 // still commit together with its version, and one that commits first is run
 // again if the process dies in between (seed#4385). It follows that no ON
 // DELETE rule fires in a migration: delete dependent rows by name.
-func migrate(dsn string) error {
+//
+// An existing database is copied before the first pending migration.
+func migrate(dsn string, copier upgradeCopier) error {
 	conn, err := openHandle(dsn, 1, 1, 0)
 	if err != nil {
 		return err
@@ -53,10 +55,50 @@ func migrate(dsn string) error {
 	if err != nil {
 		return err
 	}
-	if _, upErr := provider.Up(context.Background()); upErr != nil {
+	ctx := context.Background()
+	archive, err := copyExisting(ctx, conn, provider, copier)
+	if err != nil {
+		return err
+	}
+	if _, upErr := provider.Up(ctx); upErr != nil {
+		if archive != "" {
+			return fmt.Errorf(
+				"failed to apply migrations: %w (%s holds the database from before this upgrade)",
+				upErr,
+				archive,
+			)
+		}
 		return fmt.Errorf("failed to apply migrations: %w", upErr)
 	}
 	return nil
+}
+
+// copyExisting returns the copy made, or "" for a new database or one with
+// nothing pending.
+func copyExisting(
+	ctx context.Context, conn *sql.DB, provider *goose.Provider, copier upgradeCopier,
+) (string, error) {
+	var tables int
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_schema
+		WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\' AND name <> 'goose_db_version'`,
+	).Scan(&tables); err != nil {
+		return "", fmt.Errorf("read the schema: %w", err)
+	}
+	if tables == 0 {
+		return "", nil
+	}
+	pending, err := provider.HasPending(ctx)
+	if err != nil {
+		return "", fmt.Errorf("look for pending migrations: %w", err)
+	}
+	if !pending {
+		return "", nil
+	}
+	from, to, err := provider.GetVersions(ctx)
+	if err != nil {
+		return "", fmt.Errorf("read the schema version: %w", err)
+	}
+	return copier.copyBefore(ctx, from, to)
 }
 
 // MigrationInfo represents the status of a migration.

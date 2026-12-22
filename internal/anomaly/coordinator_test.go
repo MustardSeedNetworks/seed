@@ -2,6 +2,7 @@ package anomaly_test
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -539,5 +540,62 @@ func TestCoordinatorResolveInstance(t *testing.T) {
 	cleared, err = c.ResolveInstance(ctx, "open-ssid", subject, time.Unix(3000, 0))
 	if err != nil || cleared {
 		t.Fatalf("second ResolveInstance = %v, %v; want false, nil", cleared, err)
+	}
+}
+
+// TestRestoredInstancesAgeFromTheRestart pins #4373: silence while Seed was
+// stopped does not resolve an anomaly, and an anomaly nobody reports again after
+// the restart does not stay open.
+func TestRestoredInstancesAgeFromTheRestart(t *testing.T) {
+	ctx := t.Context()
+	store := newFakeStore()
+	longAgo := time.Now().Add(-48 * time.Hour)
+	for _, id := range []string{"ended", "ongoing", "kept"} {
+		store.rows["open-ssid|bssid|"+id] = anomaly.Record{
+			ID: "open-ssid|bssid|" + id, Source: anomaly.SourceWiFi,
+			Anomaly: anomaly.Anomaly{
+				DefKey: "open-ssid", Severity: anomaly.SeverityWarning, Count: 1,
+				Subject:   anomaly.SubjectRef{Kind: anomaly.SubjectBSSID, ID: id},
+				FirstSeen: longAgo, LastSeen: longAgo,
+			},
+		}
+	}
+	c := newCoord(t, store)
+	if n, err := c.Load(ctx); err != nil || n != 3 {
+		t.Fatalf("Load = %d, %v", n, err)
+	}
+	open := func() []string {
+		var ids []string
+		for _, a := range c.OpenOf("open-ssid") {
+			ids = append(ids, a.Subject.ID)
+		}
+		slices.Sort(ids)
+		return ids
+	}
+
+	now := time.Now()
+	if n, err := c.Prune(ctx, anomaly.SourceWiFi, now.Add(-5*time.Minute)); err != nil || n != 0 {
+		t.Fatalf("Prune just after the restart cleared %d (%v), want 0", n, err)
+	}
+	if n, err := c.PruneRestored(ctx, now.Add(-24*time.Hour)); err != nil || n != 0 {
+		t.Fatalf("PruneRestored just after the restart cleared %d (%v), want 0", n, err)
+	}
+
+	ongoing := anomaly.Detection{
+		DefKey: "open-ssid", Source: anomaly.SourceWiFi,
+		Subject: anomaly.SubjectRef{Kind: anomaly.SubjectBSSID, ID: "ongoing"},
+	}
+	if err := c.Observe(ctx, ongoing, now); err != nil {
+		t.Fatal(err)
+	}
+	c.KeepRestored("open-ssid", anomaly.SubjectRef{Kind: anomaly.SubjectBSSID, ID: "kept"})
+	if n, err := c.PruneRestored(ctx, now.Add(time.Minute)); err != nil || n != 1 {
+		t.Fatalf("PruneRestored cleared %d (%v), want 1", n, err)
+	}
+	if got := open(); !slices.Equal(got, []string{"kept", "ongoing"}) {
+		t.Errorf("open = %v, want kept and ongoing", got)
+	}
+	if n, err := c.Prune(ctx, anomaly.SourceWiFi, now.Add(time.Minute)); err != nil || n != 2 {
+		t.Errorf("a source's own window cleared %d (%v), want 2", n, err)
 	}
 }

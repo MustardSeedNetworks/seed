@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { loginAndAwaitDashboard } from './helpers/auth';
+import { confirmStepUp, loginAndAwaitDashboard } from './helpers/auth';
 
 /**
  * Passkey enrolment and username-free sign-in against the real daemon
@@ -46,6 +46,7 @@ test('enrols a passkey on the security page and signs in with it, naming no acco
   );
   await page.goto(`${origin.origin}/security`);
   await page.getByTestId('mfa-add-passkey').click();
+  await confirmStepUp(page);
   expect((await finish).status(), 'register/finish refused the new passkey').toBe(200);
   await expect(page.getByTestId('mfa-action-error')).toHaveCount(0);
 

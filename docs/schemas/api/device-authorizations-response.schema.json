@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/device-authorizations-response.schema.json",
+  "$ref": "#/$defs/DeviceAuthorizationsResponse",
+  "$defs": {
+    "DeviceAuthorizationResponse": {
+      "properties": {
+        "mac": {
+          "type": "string"
+        },
+        "class": {
+          "type": "string"
+        },
+        "setBy": {
+          "type": "string"
+        },
+        "setAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "mac",
+        "class",
+        "setBy",
+        "setAt"
+      ]
+    },
+    "DeviceAuthorizationsResponse": {
+      "properties": {
+        "authorizations": {
+          "items": {
+            "$ref": "#/$defs/DeviceAuthorizationResponse"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "authorizations"
+      ]
+    }
+  },
+  "title": "DeviceAuthorizationsResponse",
+  "description": "DeviceAuthorizationsResponse — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}

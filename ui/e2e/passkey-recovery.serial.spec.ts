@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { AUTH_STORAGE_STATE } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page, test } from '@playwright/test';
 
-import { loginAndAwaitDashboard, TEST_CREDENTIALS } from './helpers/auth';
+import { confirmStepUp, loginAndAwaitDashboard, TEST_CREDENTIALS } from './helpers/auth';
 import { signIn } from './helpers/sign-in';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -93,6 +93,7 @@ test('resets a forgotten password with a passkey from the sign-in page', async (
   );
   await page.goto(`${origin.origin}/security`);
   await page.getByTestId('mfa-add-passkey').click();
+  await confirmStepUp(page);
   expect((await enrolled).status(), 'register/finish refused the new passkey').toBe(200);
 
   await page.context().clearCookies();

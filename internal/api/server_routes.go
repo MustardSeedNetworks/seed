@@ -308,6 +308,16 @@ func (s *Server) setupCoreRoutes() {
 			Limiter:      limitStepUpSSO,
 		},
 		{
+			// Change your own password (users_password.go). The current
+			// password is the proof and counts toward the account's lock.
+			Path:         APIVersionPrefix + "/auth/password",
+			Handler:      s.handleChangePassword,
+			Methods:      post,
+			MaxBodyBytes: authBody,
+			Auth:         true,
+			CSRF:         true,
+		},
+		{
 			// Not behind the auth wrapper: an expired access cookie must not
 			// stop logout from ending the session. The handler ends only a
 			// session whose token it verifies.
@@ -337,8 +347,11 @@ func (s *Server) setupCoreRoutes() {
 			MaxBodyBytes: authBody,
 		},
 		{
+			// Every factor change asks for the password again
+			// (requireStepUp). Setup only stages a secret for this session
+			// (totp_enrolment.go); verify from the same session stores it.
 			Path:         APIVersionPrefix + "/auth/totp/setup",
-			Handler:      s.handleTOTPSetup,
+			Handler:      s.requireStepUp(s.handleTOTPSetup),
 			Methods:      post,
 			MaxBodyBytes: authBody,
 			Auth:         true,
@@ -354,7 +367,7 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			Path:         APIVersionPrefix + "/auth/totp/disable",
-			Handler:      s.handleTOTPDisable,
+			Handler:      s.requireStepUp(s.handleTOTPDisable),
 			Methods:      post,
 			MaxBodyBytes: authBody,
 			Auth:         true,
@@ -369,7 +382,7 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			Path:         APIVersionPrefix + "/auth/webauthn/register/begin",
-			Handler:      s.handleWebAuthnRegisterBegin,
+			Handler:      s.requireStepUp(s.handleWebAuthnRegisterBegin),
 			Methods:      post,
 			MaxBodyBytes: authBody,
 			Auth:         true,
@@ -380,6 +393,30 @@ func (s *Server) setupCoreRoutes() {
 			Handler:      s.handleWebAuthnRegisterFinish,
 			Methods:      post,
 			MaxBodyBytes: passkeyBody,
+			Auth:         true,
+			CSRF:         true,
+		},
+		// The caller's own passkeys (handlers_passkeys.go). Removal changes
+		// how the account signs in, so it asks for the password again.
+		{
+			Path:    APIVersionPrefix + "/auth/webauthn/credentials",
+			Handler: s.handlePasskeyList,
+			Methods: get,
+			Auth:    true,
+		},
+		{
+			Path:         APIVersionPrefix + "/auth/webauthn/credentials/{id}/rename",
+			Handler:      s.handlePasskeyRename,
+			Methods:      post,
+			MaxBodyBytes: authBody,
+			Auth:         true,
+			CSRF:         true,
+		},
+		{
+			Path:         APIVersionPrefix + "/auth/webauthn/credentials/{id}",
+			Handler:      s.requireStepUp(s.handlePasskeyRemove),
+			Methods:      del,
+			MaxBodyBytes: authBody,
 			Auth:         true,
 			CSRF:         true,
 		},

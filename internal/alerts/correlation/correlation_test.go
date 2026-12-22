@@ -54,7 +54,7 @@ func newFixture() (*recordingStore, *clock, correlation.Writer) {
 
 func ifaceDown() *alerts.Alert {
 	return &alerts.Alert{
-		Rule: "iface.down", Type: alerts.TypeConnectivity,
+		Rule: "snmp-interface-down", Type: alerts.TypeConnectivity,
 		Severity: alerts.SeverityWarning, Title: "Interface down", Source: device,
 	}
 }
@@ -84,10 +84,10 @@ func TestBGPFlapNamesTheInterfaceDownThatCausedIt(t *testing.T) {
 	}
 
 	if effect.RootCauseID == nil {
-		t.Fatal("bgp.flap did not name a root cause; want the iface.down alert")
+		t.Fatal("bgp.flap did not name a root cause; want the snmp-interface-down alert")
 	}
 	if *effect.RootCauseID != cause.ID {
-		t.Errorf("root cause = %d, want %d (the iface.down alert)", *effect.RootCauseID, cause.ID)
+		t.Errorf("root cause = %d, want %d (the snmp-interface-down alert)", *effect.RootCauseID, cause.ID)
 	}
 	// The annotation must be on the record the store persisted, not only on
 	// the caller's struct — the inbox and the webhook both read the store.
@@ -164,7 +164,7 @@ func TestCorrelationIsDirectional(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 	if effect.RootCauseID != nil {
-		t.Errorf("root cause = %d, want none (iface.down has no cause rule)", *effect.RootCauseID)
+		t.Errorf("root cause = %d, want none (snmp-interface-down has no cause rule)", *effect.RootCauseID)
 	}
 }
 

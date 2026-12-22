@@ -79,11 +79,12 @@ given `<host>:8443` without a scheme, gets a `308` redirect to the same URL
 over `https://` and nothing else.
 
 On macOS (Apple silicon only), install the `.pkg`. It puts the daemon in
-`/usr/local/seed`, installs `/Library/LaunchDaemons/com.seed.plist` and
-bootstraps it. The daemon keeps its config in `/etc/seed`, and its database
-(`data/`) and generated certificates (`certs/`) under `/usr/local/seed`, its
-working directory. None of those are in the package payload, so an upgrade
-leaves them untouched; `uninstall.sh --purge` removes them.
+`/usr/local/seed`, links it as `/usr/local/bin/seed` so `sudo seed …` works in
+a terminal, installs `/Library/LaunchDaemons/com.seed.plist` and bootstraps
+it. The daemon keeps its config in `/etc/seed`, and its database (`data/`) and
+generated certificates (`certs/`) under `/usr/local/seed`, its working
+directory. None of those are in the package payload, so an upgrade leaves them
+untouched; `uninstall.sh --purge` removes them.
 
 The package is signed and notarized, so double-clicking it in Finder works; the
 command line install is equivalent:
@@ -174,7 +175,7 @@ or on the command line as root or Administrator:
 | Automatic | As Check, and once a day around 03:00 the newest release is installed. |
 
 After an in-place update, admins also get **Roll back**, which restores the
-release it replaced (not on Windows).
+release it replaced.
 
 ```bash
 sudo seed update --mode automatic                         # install updates automatically
@@ -187,8 +188,6 @@ sudo seed update                                          # install the newest r
 An `update.json` from before update modes cannot be read; Seed refuses to use
 it and says how to replace it: run `sudo seed update --mode check` (add
 `--source <dir or URL>` if this install updates from a mirror).
-
-On macOS, add `--workdir /usr/local/seed` (#4175).
 
 The installer asks once whether to install updates automatically, defaulting
 to no (Check stays the mode):
@@ -215,16 +214,18 @@ The root-owned job that installs:
 | --- | --- | --- |
 | `.deb`, `.rpm` | `seed-update.service`, started by `seed-update.path` and `seed-update.timer` (`journalctl -u seed-update`) | Starts within seconds |
 | macOS | `com.seed.update` (`/usr/local/seed/logs/update.log`) | Starts within seconds |
-| Windows | Scheduled task `Seed Update` | Waits for the next daily run (#4173) |
+| Windows | Scheduled task `Seed Update` | Starts within seconds |
+
+On Windows an update installs the release's `.msi`, so the service, the
+scheduled task and folder permissions move to the new version. It keeps your
+firewall choice. An install from the `.zip` takes every file the new `.zip`
+ships. Uninstalling the MSI removes the task.
 
 Limits:
 
 - Configuration and the keyring in `/etc/seed` (or `%ProgramData%\Seed`
   outside `data`), and a `database.path` outside the default data directory,
   are not part of the state copy that rollback restores.
-- Windows replaces only `seed.exe`. Changes a newer `.msi` would make (the
-  scheduled task, the firewall rule, the data-directory ACL) need that MSI to
-  be run by hand (#4174). Uninstalling the MSI removes the task.
 - macOS loads `com.seed.update` once. A later package that changes it takes
   effect after a reboot.
 - An install from the tarball or `seed install` has no update job, and

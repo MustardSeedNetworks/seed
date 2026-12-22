@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
@@ -82,6 +83,13 @@ func (s *Server) collectEnabledSubnets(cfg *config.Config) []string {
 	return enabledCIDRs
 }
 
+// accountSessionsEnded drops what an account's ended sessions held: the
+// sessions themselves and any TOTP enrolment one of them had staged.
+func (s *Server) accountSessionsEnded(username string) {
+	s.sessions.RevokeAccount(username)
+	s.totpEnrolments.spend(username)
+}
+
 // initDatabaseServices configures database-backed services if a database is
 // wired.
 func (s *Server) initDatabaseServices(cfg *config.Config) {
@@ -92,7 +100,7 @@ func (s *Server) initDatabaseServices(cfg *config.Config) {
 	// Set up database-backed user store for authentication
 	userStore := app.NewAuthUserStore(s.persist)
 	s.authManager().SetUserStore(userStore)
-	s.persist.OnSessionsEnded(s.sessions.RevokeAccount)
+	s.persist.OnSessionsEnded(s.accountSessionsEnded)
 
 	s.restoreBootstrapAdmin(context.Background(), cfg, userStore)
 
@@ -103,8 +111,7 @@ func (s *Server) initDatabaseServices(cfg *config.Config) {
 	// (the function returns early otherwise), so it always runs: it sweeps jobs
 	// retention every tick (the runner map + jobs table always grow) and applies
 	// the data-retention policy when a positive window is configured.
-	s.retentionStopCh = make(chan struct{})
-	go s.startMaintenance(cfg.Database.RetentionDays)
+	s.startMaintenance(cfg.Database.RetentionDays)
 }
 
 // initDatabaseDependentServices wires every service that needs a
@@ -127,7 +134,7 @@ func (s *Server) initDatabaseDependentServices() {
 	s.initListeners(app.NewListenerPersistence(db))
 	s.initTopologyReconcilers(engines.Topology)
 	s.initAlertPipelines(engines.ListenerAlerts, engines.ObservationAlerts)
-	s.initSNMPPoller(engines.SNMPPoller)
+	s.initSNMPPoller(engines.SNMPPoller, engines.SNMPAnomalyHistory)
 }
 
 // initMibDatabase initializes the MIB database and loads built-in OID definitions.
@@ -302,6 +309,7 @@ func (s *Server) initWiredAnomalies() {
 		s.problemDet.AddListener(wired)
 		s.wiredProducer = wired
 	}
+	s.initDeviceAuthorizations(logger)
 	if s.rogueDet == nil {
 		return
 	}
@@ -311,7 +319,22 @@ func (s *Server) initWiredAnomalies() {
 		return
 	}
 	s.rogueDet.SetListener(rogues)
-	s.rogueDet.Restore(rogues.Restore())
+	s.rogueDet.Restore(rogues.Restore(s.config.DHCP.RogueDetection.Enabled))
+}
+
+// initDeviceAuthorizations builds the service that keeps the class operators
+// give discovered devices and raises the unauthorized and flagged ones.
+func (s *Server) initDeviceAuthorizations(logger *slog.Logger) {
+	if s.persist == nil || s.deviceDisc == nil {
+		return
+	}
+	auths, err := discoveryanomaly.NewAuthorizations(
+		s.anomalyCoord, app.NewAuthorizationStore(s.persist), s.deviceDisc.GetDevice, logger)
+	if err != nil {
+		logger.Warn("device authorization init failed", "error", err)
+		return
+	}
+	s.deviceAuth = auths
 }
 
 // initVulnerabilityScanner initializes the vulnerability scanner if enabled.

@@ -279,7 +279,12 @@ export const MIXED_SECTIONS: MixedSectionFixture[] = [
  * asserted at all, so the stub answers each status route with a running one.
  */
 export const RAW_GET_BODIES: Record<string, unknown> = {
-  '/api/v1/security/discovery/service/status': { running: true, scanning: false, deviceCount: 1 },
+  '/api/v1/security/discovery/service/status': {
+    running: true,
+    scanning: false,
+    deviceCount: 1,
+    sweepCoverage: [],
+  },
   '/api/v1/config/backups': {
     backups: [{ name: 'b1', createdAt: '2026-09-07T00:00:00Z', size: 1 }],
   },
@@ -351,7 +356,7 @@ export const API_GET_BODIES: Record<string, unknown> = {
     ports: [22, 443],
   },
   // The escalation section's rule picker reads only each alert's rule.
-  '/api/v1/alerts?limit=1000': { count: 1, alerts: [{ rule: 'iface.down' }] },
+  '/api/v1/alerts?limit=1000': { count: 1, alerts: [{ rule: 'snmp-interface-down' }] },
   '/api/v1/settings': {
     ...SETTINGS_RESPONSE,
     alerts: {
@@ -374,7 +379,7 @@ export const API_GET_BODIES: Record<string, unknown> = {
       },
       escalations: [
         {
-          rule: 'iface.down',
+          rule: 'snmp-interface-down',
           stages: [
             { afterSeconds: 300, channels: ['webhook'] },
             { afterSeconds: 900, channels: ['webhook', 'email'] },

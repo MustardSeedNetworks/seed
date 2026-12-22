@@ -189,7 +189,7 @@ operations:
   POST /api/v1/auth/totp/setup:
     responses:
       "200":
-        description: A new, not yet enabled TOTP secret, its provisioning URI and QR code.
+        description: A new TOTP secret, its provisioning URI and QR code, staged for this browser session only; nothing is stored until /auth/totp/verify from the same session confirms a code within ten minutes. Needs a step-up token in X-Seed-Step-Up. An account that already has TOTP gets 409 and must remove it first.
         content:
           application/json:
             schema:
@@ -203,7 +203,7 @@ operations:
             $ref: '#/components/schemas/TOTPVerifyRequest'
     responses:
       "200":
-        description: The code matched; TOTP is now required at sign-in.
+        description: The code matched the secret this session staged; it is stored and TOTP is now required at sign-in. Another session, or a staged secret past ten minutes, gets 422.
         content:
           application/json:
             schema:
@@ -217,27 +217,71 @@ operations:
             $ref: '#/components/schemas/TOTPDisableRequest'
     responses:
       "200":
-        description: Password and code matched; TOTP is no longer required.
+        description: The code matched; TOTP is no longer required. Needs a step-up token in X-Seed-Step-Up.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/MFAToggleResponse'
+  POST /api/v1/auth/password:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PasswordChangeRequest'
+    responses:
+      "200":
+        description: The password changed and every session of the account ended. signedIn says whether the caller got a new session in its cookies. A wrong current password is permission_denied on field password and counts toward the account's lock; a new password the policy refuses is a 400 on field newPassword; an account single sign-on created is a 409.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeResponse'
   POST /api/v1/auth/webauthn/register/begin:
     responses:
       "200":
-        description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser.
+        description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Needs a step-up token in X-Seed-Step-Up. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/WebAuthnCreationOptionsResponse'
   POST /api/v1/auth/webauthn/register/finish:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WebAuthnRegisterFinishRequest'
     responses:
       "200":
-        description: The attestation verified and the passkey is enrolled.
+        description: The attestation verified and the passkey is enrolled under the name given. A refused name is a 400 on field name and leaves the ceremony usable.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/MFAToggleResponse'
+  GET /api/v1/auth/webauthn/credentials:
+    responses:
+      "200":
+        description: The signed-in user's passkeys, oldest first. Each id is the credential ID, base64url without padding.
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/PasskeyEntry'
+  POST /api/v1/auth/webauthn/credentials/{id}/rename:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PasskeyRenameRequest'
+    responses:
+      "204":
+        description: The passkey was renamed. Another account's passkey is a 404.
+  DELETE /api/v1/auth/webauthn/credentials/{id}:
+    responses:
+      "204":
+        description: The passkey was removed. Needs a step-up token in X-Seed-Step-Up; another account's passkey is a 404.
   POST /api/v1/auth/webauthn/login/begin:
     responses:
       "200":
@@ -1434,7 +1478,12 @@ operations:
             schema:
               $ref: '#/components/schemas/ProfileResponse'
   PUT /api/v1/profiles/{profileId}:
-    description: Replaces the profile. An If-Match header naming a stale ETag answers 412 and leaves it unchanged.
+    description: >-
+      Saves the profile. The description and the default flag are set to what is
+      sent, or cleared when left out; an empty name keeps the stored one. Each
+      key in config replaces that key of the stored config whole, a key left out
+      is kept, and null clears one. An If-Match header naming a stale ETag
+      answers 422 and leaves the profile unchanged.
     requestBody:
       required: true
       content:
@@ -1473,7 +1522,16 @@ operations:
             schema:
               $ref: '#/components/schemas/ProfileResponse'
   PATCH /api/v1/profiles/{profileId}/settings:
-    description: Replaces the settings block of the profile's config with the JSON object in the body, leaving its name, description, default flag and the rest of its config unchanged.
+    description: >-
+      Saves sections of the profile's settings block. The body is a JSON object
+      whose keys are section names, such as cardSettings or displayOptions. A
+      section in the body replaces the stored section whole, so send all of it.
+      A section left out of the body is kept. To clear a section, so that its
+      defaults apply again, send it as null. The profile's name, description,
+      default flag and the rest of its config are unchanged. Without an If-Match
+      header the sections go over whatever is stored, so clients that save
+      different sections at the same time both keep theirs. With one, a profile
+      that has changed since answers 422.
     responses:
       "200":
         description: The updated profile.
@@ -1968,6 +2026,28 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusMessageResponse'
+  GET /api/v1/security/devices/authorizations:
+    responses:
+      "200":
+        description: Every device an operator has classed. A device not listed is unknown.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceAuthorizationsResponse'
+  PUT /api/v1/security/devices/{mac}/authorization:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DeviceAuthorizationRequest'
+    responses:
+      "200":
+        description: The device has the requested class. class is authorized, neighbor, flagged or unauthorized, or unknown to remove it. Unauthorized and flagged devices raise an anomaly while discovery hears them.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceAuthorizationResponse'
   GET /api/v1/security/vulnerabilities/device:
     responses:
       "200":
@@ -2853,7 +2933,7 @@ operations:
             $ref: '#/components/schemas/UpdateUserRequest'
     responses:
       "200":
-        description: The user after the update.
+        description: The user after the update. Setting a password here is an administrator's reset of another user's, which needs a step-up token in X-Seed-Step-Up; your own is a 400 on field password and changes at POST /api/v1/auth/password.
         content:
           application/json:
             schema:

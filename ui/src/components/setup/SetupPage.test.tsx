@@ -209,7 +209,7 @@ describe('SetupPage', () => {
     expect(await screen.findByTestId('setup-token')).toBeInTheDocument();
   });
 
-  it('enrols an authenticator app with the QR code the daemon rendered', async () => {
+  it('steps up with the claimed password and enrols an authenticator app with the QR code the daemon rendered', async () => {
     const user = userEvent.setup();
     renderPage();
     await claim(user, 'on');
@@ -224,9 +224,10 @@ describe('SetupPage', () => {
     await user.click(screen.getByTestId('setup-totp-confirm'));
 
     expect(await screen.findByTestId('setup-secure-continue')).toBeInTheDocument();
-    expect(posted.map((p) => [p.path, p.body])).toEqual([
-      ['/api/v1/auth/totp/setup', {}],
-      ['/api/v1/auth/totp/verify', { code: '123456' }],
+    expect(posted.map((p) => [p.path, p.body, p.headers])).toEqual([
+      ['/api/v1/auth/step-up', { password: 'Correct-Horse-Battery-9' }, undefined],
+      ['/api/v1/auth/totp/setup', {}, { 'X-Seed-Step-Up': 'grant-1' }],
+      ['/api/v1/auth/totp/verify', { code: '123456' }, undefined],
     ]);
   });
 

@@ -74,10 +74,13 @@ type Member struct {
 // Target is where one archive entry lands on restore. RemoveIfAbsent deletes
 // the destination when the archive has no such entry: a restored database must
 // not keep the old database's write-ahead log, which would replay onto it.
+// Skip accepts the entry and leaves the destination alone, for a file this
+// install keeps to itself but an archive from another platform carries.
 type Target struct {
 	Entry          string
 	Path           string
 	RemoveIfAbsent bool
+	Skip           bool
 }
 
 type manifest struct {
@@ -204,10 +207,13 @@ func validate(src io.Reader, targets map[string]Target) (map[string]bool, error)
 		if !sawManifest {
 			return fmt.Errorf("%w: %s must lead the archive", supportbundle.ErrArchive, ManifestEntry)
 		}
-		if _, ok := targets[e.Name]; !ok || !knownEntry(e.Name) {
+		target, ok := targets[e.Name]
+		if !ok || !knownEntry(e.Name) {
 			return fmt.Errorf("%w: unexpected entry %q", supportbundle.ErrArchive, e.Name)
 		}
-		present[e.Name] = true
+		if !target.Skip {
+			present[e.Name] = true
+		}
 		return nil
 	})
 	if err != nil {
@@ -243,6 +249,9 @@ func stage(src io.Reader, targets map[string]Target, dirs targetDirs, swap *supp
 			return nil
 		}
 		target := targets[e.Name]
+		if target.Skip {
+			return nil
+		}
 		root, base, err := dirs.open(target.Path)
 		if err != nil {
 			return err

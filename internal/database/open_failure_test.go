@@ -154,7 +154,9 @@ func requireUnchanged(t *testing.T, path string, before map[string]string) {
 		}
 	}
 	for name, content := range after {
-		if _, ok := before[name]; !ok && content != "" {
+		// The copy an upgrade makes first is the one file that may be new.
+		copied := strings.Contains(name, ".before-upgrade-") && strings.HasSuffix(name, ".tar.gz")
+		if _, ok := before[name]; !ok && content != "" && !copied {
 			t.Errorf("%s (%d bytes) appeared", name, len(content))
 		}
 	}
@@ -214,7 +216,7 @@ const cappedName = "capped.db"
 // capPages applies that limit. Registering the hook twice is harmless.
 func capPages() {
 	sqlite.RegisterConnectionHook(func(conn sqlite.ExecQuerierContext, dsn string) error {
-		if !strings.Contains(dsn, cappedName) {
+		if !strings.Contains(dsn, cappedName+"?") {
 			return nil
 		}
 		// SQLite raises a limit below the current size to the current size.

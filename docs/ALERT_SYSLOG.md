@@ -88,7 +88,7 @@ alert has it:
 | `id` | Alert ID, as served by `GET /api/v1/alerts`. Absent on a test send. |
 | `severity` | `critical`, `error`, `warning` or `info`. |
 | `type` | Alert type, e.g. `performance`, `connectivity`, `security`. |
-| `rule` | The rule that raised it, e.g. `iface.down`. |
+| `rule` | The rule that raised it, e.g. `snmp-interface-down`. |
 | `source` | What generated it. |
 | `device` | The device it is about. |
 | `cause` | ID of an earlier alert that probably caused this one. |

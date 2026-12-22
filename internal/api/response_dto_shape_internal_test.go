@@ -528,7 +528,7 @@ func TestSettingsResponseShape(t *testing.T) {
 	cfg.Identity = config.IdentityConfig{Name: "seed-idf-3b", Location: "IDF 3B"}
 	cfg.Alerts.Webhook = config.AlertWebhookConfig{URL: "https://receiver.example.com/hook", Secret: "enc:s3cret"}
 	cfg.Alerts.Escalations = []config.AlertEscalationConfig{{
-		Rule: "iface.down", RepeatSeconds: 3600,
+		Rule: "snmp-interface-down", RepeatSeconds: 3600,
 		Stages: []config.AlertEscalationStage{{AfterSeconds: 300, Channels: []string{"webhook"}}},
 	}}
 	s := &Server{config: cfg}
@@ -563,7 +563,7 @@ func TestSettingsResponseShape(t *testing.T) {
 			"webhook": {"url": "https://receiver.example.com/hook", "secretSet": true, "secretNeedsReentry": false},
 			"email": {"host": "", "port": 0, "tls": "", "username": "", "passwordSet": false, "passwordNeedsReentry": false, "from": "", "to": []},
 			"escalations": [
-				{"rule": "iface.down", "stages": [{"afterSeconds": 300, "channels": ["webhook"]}], "repeatSeconds": 3600}
+				{"rule": "snmp-interface-down", "stages": [{"afterSeconds": 300, "channels": ["webhook"]}], "repeatSeconds": 3600}
 			],
 			"syslog": {"host": "", "port": 0, "transport": ""},
 			"trap": {"host": "", "port": 0, "communitySet": false, "communityNeedsReentry": false}

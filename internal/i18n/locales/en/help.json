@@ -356,7 +356,7 @@
           "0": "SSH into the server running Seed",
           "1": "Create an empty file named 'recover' in the 'recovery' folder of the data directory",
           "2": "User mode: touch ~/.local/share/seed/recovery/recover",
-          "3": "System mode: sudo touch /var/lib/seed/recovery/recover",
+          "3": "System mode: sudo touch /var/lib/seed/recovery/recover (macOS: /usr/local/seed/recovery/recover)",
           "4": "Reload the recovery page; Seed then writes a one-time recovery token",
           "5": "Read the token from 'recovery-token' in the same folder",
           "6": "Enter the token on the login page along with your new password",

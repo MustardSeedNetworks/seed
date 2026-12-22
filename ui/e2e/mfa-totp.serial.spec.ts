@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
 
-import { TEST_CREDENTIALS } from './helpers/auth';
+import { confirmStepUp, TEST_CREDENTIALS } from './helpers/auth';
 import { totpCode, wrongTotpCode } from './helpers/totp';
 
 /**
@@ -25,13 +25,17 @@ test.describe('MFA TOTP', () => {
     page,
     browser,
   }) => {
+    // The first setup request is refused for a step-up; the one to check is
+    // the retry that carries the step-up token.
     const setup = page.waitForResponse(
       (candidate) =>
         candidate.url().includes('/api/v1/auth/totp/setup') &&
-        candidate.request().method() === 'POST',
+        candidate.request().method() === 'POST' &&
+        candidate.request().headers()['x-seed-step-up'] !== undefined,
     );
     await page.goto('/security');
     await page.getByTestId('mfa-setup-totp').click();
+    await confirmStepUp(page);
 
     const setupResponse = await setup;
     expect(
@@ -46,9 +50,9 @@ test.describe('MFA TOTP', () => {
     await expect(page.getByTestId('mfa-disable-totp')).toBeVisible();
 
     await page.getByTestId('mfa-disable-totp').click();
-    await page.getByTestId('mfa-disable-password').fill(TEST_CREDENTIALS.password);
     await page.getByTestId('mfa-disable-code').fill(wrongTotpCode(secret));
     await page.getByTestId('mfa-disable-confirm').click();
+    await confirmStepUp(page);
 
     // The refusal is reported on the card and the session survives it.
     await expect(page.getByTestId('mfa-action-error')).toContainText(
@@ -61,6 +65,7 @@ test.describe('MFA TOTP', () => {
     // next step's, which the ±1 window already accepts.
     await page.getByTestId('mfa-disable-code').fill(totpCode(secret, 1));
     await page.getByTestId('mfa-disable-confirm').click();
+    await confirmStepUp(page);
     await expect(page.getByTestId('mfa-setup-totp')).toBeVisible();
     await expect(page.getByTestId('mfa-disable-totp')).toHaveCount(0);
 

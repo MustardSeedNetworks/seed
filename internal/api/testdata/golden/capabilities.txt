@@ -104,6 +104,16 @@ body:
     "rateLimited": true
   },
   {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/auth/password",
+    "rateLimited": false
+  },
+  {
     "auth": false,
     "csrf": false,
     "maxBodyBytes": 1024,
@@ -201,6 +211,36 @@ body:
       "POST"
     ],
     "path": "/api/v1/auth/webauthn/register/finish",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/auth/webauthn/credentials",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/auth/webauthn/credentials/{id}/rename",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 1024,
+    "methods": [
+      "DELETE"
+    ],
+    "path": "/api/v1/auth/webauthn/credentials/{id}",
     "rateLimited": false
   },
   {
@@ -1091,6 +1131,27 @@ body:
       "PUT"
     ],
     "path": "/api/v1/security/devices/settings",
+    "rateLimited": false,
+    "scope": "operator"
+  },
+  {
+    "auth": true,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/security/devices/authorizations",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "PUT"
+    ],
+    "path": "/api/v1/security/devices/{mac}/authorization",
     "rateLimited": false,
     "scope": "operator"
   },

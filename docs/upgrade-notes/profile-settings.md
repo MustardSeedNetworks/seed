@@ -1,0 +1,4 @@
+- **If Seed shows only "Something went wrong":** upgrading fixes it, and you don't need to do anything else. In 0.304.0 and older, changing a card's switch in Settings, such as **Show card**, could stop the whole app, and reloading didn't help.
+- **Check these settings once after upgrading.** In 0.304.0 and older, saving one setting could drop others saved in the same profile. Seed now keeps them, but it can't bring back what was already lost:
+  - **Everyone:** the card switches, measurement units and iPerf settings in **Settings**, and the network interfaces chosen for each profile.
+  - **If you switched to a profile that was new, or whose name, description or notes you had edited:** thresholds, speed test, iPerf, display, DNS, SNMP, alert receivers, discovery and link settings. Switching could blank them.

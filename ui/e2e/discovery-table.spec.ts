@@ -1,5 +1,5 @@
 import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { expectFocused } from './helpers/focus';
 
@@ -112,9 +112,11 @@ test('every column is a column at full width, with nothing duplicated', async ({
   for (const name of ['MAC', 'Vendor', 'Discovery', 'Ports', 'CVEs', 'Last Seen']) {
     await expect(dialog.getByRole('columnheader', { name })).toBeVisible();
   }
-  // These rows carry no protocol, SNMP or port detail, so at full width they
-  // have nothing to expand.
-  await expect(page.getByTestId('discovery-row-toggle').first()).toBeHidden();
+  // Every device with a hardware address can be classed, so its panel opens
+  // at full width too, without repeating a column.
+  await page.getByTestId('discovery-row-toggle').first().click();
+  await expect(page.getByTestId('device-authorization')).toBeVisible();
+  await expect(page.getByTestId('discovery-row-summary').first()).toBeHidden();
 });
 
 test('sorting and expanding work from the keyboard', async ({ page }) => {
@@ -147,13 +149,13 @@ test('a long list mounts only the rows in view, and Tab walks past them', async 
   expect(initial, 'a 5,000-device list mounted too many rows').toBeLessThan(60);
   const lastMounted = Number(await mountedRows(page).last().getAttribute('data-index'));
 
-  // At full width a row's only control is its Scan button (these rows have
-  // no details to toggle). Tabbing well past the rows mounted at first has to
-  // reach rows that were not in the DOM when it started.
+  // A row's controls are its Scan button and its details toggle. Tabbing well
+  // past the rows mounted at first has to reach rows that were not in the DOM
+  // when it started.
   const firstScan = mountedRows(page).first().getByRole('button', { name: 'Scan' });
   await firstScan.focus();
   await expectFocused(firstScan);
-  for (let i = 0; i < lastMounted + 10; i++) {
+  for (let i = 0; i < 2 * (lastMounted + 10); i++) {
     await page.keyboard.press('Tab');
   }
   // Polled: at the edge of the mounted rows focus moves once the next row is
@@ -180,11 +182,12 @@ function focusedRowIndex(page: Page): Promise<number> {
 // to the Rescan button (seen on WebKit under load).
 test('Tab and Shift+Tab cross the edge of the mounted rows', async ({ page }) => {
   await openWithDevices(page, 5000, 1440);
-  const scanIn = (row: ReturnType<typeof mountedRows>) =>
-    row.getByRole('button', { name: 'Scan' }).evaluate((b) => b.focus({ preventScroll: true }));
+  // Scan is a row's first stop and the details toggle its last.
+  const focusIn = (control: Locator) =>
+    control.evaluate((b: HTMLElement) => b.focus({ preventScroll: true }));
 
   const lastIndex = Number(await mountedRows(page).last().getAttribute('data-index'));
-  await scanIn(mountedRows(page).last());
+  await focusIn(mountedRows(page).last().getByTestId('discovery-row-toggle'));
   // Every stop focus makes on the way, not only where it ends: a detour
   // through the Rescan button is announced by a screen reader even when focus
   // then lands on the right row.
@@ -227,7 +230,7 @@ test('Tab and Shift+Tab cross the edge of the mounted rows', async ({ page }) =>
     'the list moved again after it was scrolled',
   ).toBe(30000);
   const firstIndex = Number(await mountedRows(page).first().getAttribute('data-index'));
-  await scanIn(mountedRows(page).first());
+  await focusIn(mountedRows(page).first().getByRole('button', { name: 'Scan' }));
   await page.keyboard.press('Shift+Tab');
   await expect.poll(() => focusedRowIndex(page)).toBe(firstIndex - 1);
   await expect(page.locator(':focus')).toBeInViewport();

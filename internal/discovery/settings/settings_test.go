@@ -216,6 +216,13 @@ func TestUpdateAndDeleteSubnet(t *testing.T) {
 	if st.cfg.TargetNetworks[0].Name != "new" || st.cfg.TargetNetworks[0].Enabled {
 		t.Errorf("subnet not updated: %+v", st.cfg.TargetNetworks[0])
 	}
+	// A toggle sends no name.
+	if err := svc.UpdateSubnet(config.SubnetConfig{CIDR: "192.168.1.0/24", Enabled: false}); err != nil {
+		t.Fatalf("UpdateSubnet without a name: %v", err)
+	}
+	if got := st.cfg.TargetNetworks[0].Name; got != "new" {
+		t.Errorf("name = %q after a toggle, want new", got)
+	}
 	// Disabled subnet is excluded from the scanner sync.
 	if len(sk.last) != 0 {
 		t.Errorf("disabled subnet should not sync: %v", sk.last)

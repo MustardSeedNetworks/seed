@@ -254,7 +254,7 @@ func TestHandleAlerts_ServesRuleAndEscalation(t *testing.T) {
 	ctx := context.Background()
 	escalated := &alerts.Alert{
 		Type: alerts.TypeConnectivity, Severity: alerts.SeverityError,
-		Title: "Interface eth0 down", Source: "t-1", Rule: "iface.down",
+		Title: "Interface eth0 down", Source: "t-1", Rule: "snmp-interface-down",
 	}
 	if err := db.Alerts().Create(ctx, escalated); err != nil {
 		t.Fatalf("create: %v", err)
@@ -277,7 +277,7 @@ func TestHandleAlerts_ServesRuleAndEscalation(t *testing.T) {
 	for _, a := range resp.Alerts {
 		switch int64(a["id"].(float64)) {
 		case escalated.ID:
-			if a["rule"] != "iface.down" || a["escalationStage"] != float64(2) ||
+			if a["rule"] != "snmp-interface-down" || a["escalationStage"] != float64(2) ||
 				a["escalatedAt"] != "2026-10-04T07:16:47Z" {
 				t.Errorf("escalated alert serves rule %v, stage %v at %v",
 					a["rule"], a["escalationStage"], a["escalatedAt"])
