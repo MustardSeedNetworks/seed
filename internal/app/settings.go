@@ -78,6 +78,9 @@ func (s settingsProfileStore) SaveProfileConfig(ctx context.Context, id, configJ
 			return fmt.Errorf("load profile %s: %w", id, getErr)
 		}
 		profile.ConfigJSON, err = config.MergeProfileJSON(profile.ConfigJSON, configJSON)
+		if err == nil {
+			profile.ConfigJSON, err = config.StripProfileCredentials(profile.ConfigJSON)
+		}
 		if err != nil {
 			return fmt.Errorf("save settings to profile %s: %w", id, err)
 		}

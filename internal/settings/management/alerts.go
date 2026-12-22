@@ -43,6 +43,7 @@ type AlertSettings struct {
 
 // WebhookSettings is the webhook receiver.
 type WebhookSettings struct {
+	// URL is the receiver's address. A viewer is shown its scheme and host only.
 	URL       string `json:"url"`
 	SecretSet bool   `json:"secretSet"`
 	// SecretNeedsReentry says the stored secret cannot be decrypted, so the

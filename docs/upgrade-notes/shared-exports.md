@@ -1,0 +1,3 @@
+- **If you share a profile export or an exported configuration from an older version:** change any check or SNMP credentials that were in it. Profiles and exported configurations no longer include them, and upgrading removes them from the profiles you already have. Checks and SNMP polling keep working: they use their own stored copy.
+- **Viewers see only the host of the alert webhook address.** Operators and administrators still see all of it.
+- **The copy Seed makes before it upgrades still holds the old values.** It is your way back, so Seed leaves it as it was. It is the file `seed.db.before-upgrade-….tar.gz` beside `seed.db`, only Seed's account can read it, and the next upgrade that changes the database replaces it. Delete it once the new version runs well.
