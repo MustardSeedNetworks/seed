@@ -18,8 +18,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-const deviceAuthorizationsPath = APIVersionPrefix + "/security/devices/authorizations"
-
 // DeviceAuthorizationResponse is one device's class and who set it when.
 type DeviceAuthorizationResponse struct {
 	MAC   string    `json:"mac"`

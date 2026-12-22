@@ -149,8 +149,9 @@ test('a long list mounts only the rows in view, and Tab walks past them', async 
   expect(initial, 'a 5,000-device list mounted too many rows').toBeLessThan(60);
   const lastMounted = Number(await mountedRows(page).last().getAttribute('data-index'));
 
-  // A row's controls are its Scan button and its details toggle. Tabbing well past the rows mounted at first has to
-  // reach rows that were not in the DOM when it started.
+  // A row's controls are its Scan button and its details toggle. Tabbing well
+  // past the rows mounted at first has to reach rows that were not in the DOM
+  // when it started.
   const firstScan = mountedRows(page).first().getByRole('button', { name: 'Scan' });
   await firstScan.focus();
   await expectFocused(firstScan);

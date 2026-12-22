@@ -14,8 +14,8 @@ for (const width of [1440, 390]) {
   test(`an operator classes a device at ${width} px and the class persists`, async ({
     page,
   }, testInfo) => {
-    // One address per project and width, so parallel runs share no state.
-    const host = [...`${testInfo.project.name}-${width}`].reduce(
+    // One address per project, width and repeat, so parallel runs share no state.
+    const host = [...`${testInfo.project.name}-${width}-${testInfo.repeatEachIndex}`].reduce(
       (n, c) => (n * 31 + c.charCodeAt(0)) % 65_536,
       7,
     );

@@ -67,7 +67,7 @@ func TestDeviceAuthorizationRoundTrip(t *testing.T) {
 
 func listAuthorizations(t *testing.T, s *Server, user string) []DeviceAuthorizationResponse {
 	t.Helper()
-	w := serveAs(s, authedRequest(t, s, http.MethodGet, deviceAuthorizationsPath, user, ""))
+	w := serveAs(s, authedRequest(t, s, http.MethodGet, APIVersionPrefix+"/security/devices/authorizations", user, ""))
 	require.Equal(t, http.StatusOK, w.Code, w.Body)
 	var got DeviceAuthorizationsResponse
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))

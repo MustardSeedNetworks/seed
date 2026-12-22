@@ -94,7 +94,12 @@ func (s *Server) setupSecurityRoutes() {
 			Auth:    true,
 			CSRF:    true,
 		},
-		{Path: deviceAuthorizationsPath, Handler: s.handleDeviceAuthorizations, Methods: get, Auth: true},
+		{
+			Path:    APIVersionPrefix + "/security/devices/authorizations",
+			Handler: s.handleDeviceAuthorizations,
+			Methods: get,
+			Auth:    true,
+		},
 		{
 			Path:    APIVersionPrefix + "/security/devices/{mac}/authorization",
 			Handler: s.handleDeviceAuthorization,
