@@ -13,6 +13,7 @@
     "invalidCredentialsHint": "Check the username and password. After {{remaining}} more failed attempts, sign-in from this address pauses for {{minutes}} minutes.",
     "signInPausedHint": "Wait {{minutes}} minutes, then sign in again with the correct username and password.",
     "sessionCreateFailed": "The password was accepted, but Seed could not start the session.",
+    "signInUnreadable": "Seed could not complete the sign-in because it could not read its account store.",
     "csrfFailed": "Seed could not issue the request-protection token for this session."
   },
   "mfa": {
