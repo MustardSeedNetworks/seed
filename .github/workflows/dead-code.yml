@@ -55,7 +55,7 @@ jobs:
           cache: true
 
       - name: Install libpcap-dev
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
         timeout-minutes: 10
         # The hand-rolled wrapper this replaces ran `timeout ... sudo apt-get`,
         # which cannot reap the root-owned apt-get it starts: an unprivileged
@@ -77,7 +77,7 @@ jobs:
       # identifiers inside a package being compiled, and a package nobody
       # imports still looks used from within its own tests.
       - name: Check package reachability
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
         with:
           checks: package-reachability
 
@@ -132,7 +132,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
 
       - name: Install dependencies
         working-directory: ui
