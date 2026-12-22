@@ -32,6 +32,7 @@ import {
   apiErrorFromBody,
   type ApiError as FleetApiError,
 } from '@mustardseednetworks/auth-ui/errors';
+import { createSessionRefresh } from '@mustardseednetworks/auth-ui/refresh';
 import { isStepUpRequired } from '@mustardseednetworks/auth-ui/stepup';
 import { describeThrown, LogComponents, logger } from '../lib/logger';
 
@@ -42,8 +43,7 @@ const API_BASE: string = import.meta.env.VITE_API_BASE || '';
 type SessionExpiredCallback = () => void;
 
 /**
- * Thrown by {@link handleResponse} when a 401 survives a refresh attempt (or
- * refresh itself fails). Callers that need to distinguish "the session ended,
+ * Thrown when a 401 survives a session refresh and a second try. Callers that need to distinguish "the session ended,
  * the global session-expired flow is already handling it" from any other
  * request failure should check `instanceof SessionExpiredError` rather than
  * matching on the error message.
@@ -105,9 +105,6 @@ let onSessionExpired: SessionExpiredCallback | null = null;
  */
 let sessionGeneration = 0;
 
-/** Promise to track ongoing refresh attempts and prevent race conditions */
-let refreshPromise: Promise<boolean> | null = null;
-
 /** CSRF token cache - fetched once after login, used for all state-changing requests */
 let csrfToken: string | null = null;
 
@@ -118,7 +115,7 @@ let csrfToken: string | null = null;
  * session's stored token, so two concurrent fetches leave the first caller
  * holding a token the server has already discarded. Two mutations that both
  * 401 wake from the same refresh and both need a token, which is exactly that
- * race — so they queue behind one fetch, the way refreshPromise queues refreshes.
+ * race — so they queue behind one fetch.
  */
 let csrfFetchPromise: Promise<string | null> | null = null;
 
@@ -168,53 +165,19 @@ export function setSessionExpiredCallback(callback: SessionExpiredCallback | nul
 }
 
 /**
- * Attempts to refresh the access token using the refresh token cookie.
- * Returns true if refresh succeeded, false otherwise.
- *
- * Uses a mutex pattern to prevent multiple simultaneous refresh attempts.
- * If a refresh is already in progress, waits for it to complete instead of
- * making duplicate requests.
+ * Sends a request under the session: a 401 refreshes the session once and
+ * sends it again (roots auth-ui). A 401 it returns survived that.
  */
-async function refreshAccessToken(): Promise<boolean> {
-  // If refresh is already in progress, wait for it to complete
-  const existingPromise: Promise<boolean> | null = refreshPromise;
-  if (existingPromise !== null) {
-    return existingPromise;
-  }
-
-  // Start new refresh attempt
-  const newPromise: Promise<boolean> = (async (): Promise<boolean> => {
-    try {
-      const response = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include', // Send refresh token cookie
-        // A reload must not lose the answer: the server has already spent the
-        // old refresh token, and the new one comes in this response's cookies.
-        keepalive: true,
-      });
-      if (response.ok) {
-        // The server keys CSRF tokens by the bearer (auth.GetSessionIDFromRequest
-        // → csrf.SessionKey), and a refresh mints a new JWT, so the cached token
-        // belongs to a session key that no longer exists. Cleared here rather
-        // than after the await so a second caller waiting on this same promise
-        // cannot resume and reuse it (#2633).
-        csrfToken = null;
-      }
-      return response.ok;
-    } catch (err) {
-      logger.warn(LogComponents.AUTH, 'Token refresh request failed', {
-        error: describeThrown(err),
-      });
-      return false;
-    }
-  })();
-  refreshPromise = newPromise;
-
-  // Clear the promise when done (success or failure)
-  const result: boolean = await newPromise;
-  refreshPromise = null;
-  return result;
-}
+export const withSession = createSessionRefresh({
+  url: `${API_BASE}/api/v1/auth/refresh`,
+  onSessionChanged: () => {
+    // The server keys CSRF tokens by the bearer (auth.GetSessionIDFromRequest
+    // → csrf.SessionKey), and a refresh mints a new JWT, so the cached token
+    // belongs to a session key that no longer exists (#2633). That holds when
+    // this tab's refresh was refused too: another tab may have won it (#4407).
+    csrfToken = null;
+  },
+});
 
 /**
  * Fetches a CSRF token from the backend.
@@ -348,58 +311,29 @@ async function requestError(response: Response): Promise<ApiError> {
 }
 
 /**
- * Handles API response processing including error handling and JSON parsing.
+ * Sends a request and parses the answer. Endpoints that need a session go
+ * through {@link withSession}; the pre-session ones answer 401 for bad
+ * credentials, which no refresh can fix.
  *
- * Automatically attempts token refresh on 401 responses (except for auth endpoints).
- * Throws errors for non-2xx status codes.
- *
- * @param response - Fetch API Response object
- * @param isAuthEndpoint - If true, skips token refresh and session expiration handling
- * @param retryRequest - Optional function to retry the original request after token refresh
- * @returns Parsed JSON response data
  * @throws ApiError on non-2xx status codes, SessionExpiredError on session expiration
  */
-async function handleResponse<T>(
-  response: Response,
+async function request<T>(
+  send: () => Promise<Response>,
   isAuthEndpoint: boolean,
-  retryRequest: (() => Promise<Response>) | undefined,
   issuedGeneration: number,
 ): Promise<T> {
-  // Check for unauthorized access (token expired)
+  const response = await (isAuthEndpoint ? send() : withSession(send));
+
   if (response.status === 401 && !isAuthEndpoint) {
-    // Attempt to refresh access token using refresh token cookie
-    await refreshAccessToken();
-
-    if (retryRequest) {
-      // Retried even when this tab's refresh was refused: each refresh token
-      // works once, so a tab that lost the race to another (a browser restoring
-      // several Seed tabs) finds the winner's live session in the shared
-      // cookies (#4407).
-      const retryResponse = await retryRequest();
-      if (retryResponse.ok) {
-        return responseBody<T>(retryResponse);
-      }
-      // The retry reached the server under a live access token, so anything
-      // other than a second 401 is an ordinary request error and must surface
-      // as one. Reporting it as an expired session logged the operator out of
-      // a valid session — a 403 from a stale CSRF token did exactly that
-      // before the cache was cleared on refresh (#2633).
-      if (retryResponse.status !== 401) {
-        throw await requestError(retryResponse);
-      }
-    }
-
-    // The retry was itself a 401. Only expire a session
-    // this client actually held, and only the one this request was issued
-    // under.
+    // Only expire a session this client actually held, and only the one this
+    // request was issued under.
     //
     // Generation 0 means no session has been established in this page load,
     // so a 401 there is the ordinary unauthenticated answer — not an expiry.
     // Without that clause `issuedGeneration === sessionGeneration` compares
-    // 0 to 0 and passes, and every pre-auth fetch (ProfileProvider wraps
-    // <App> in main.tsx and queries /api/v1/profiles on mount) told a
-    // first-time visitor "Session expired. Please sign in again." before they
-    // had ever signed in (#2643).
+    // 0 to 0 and passes, and every pre-auth fetch told a first-time visitor
+    // "Session expired. Please sign in again." before they had ever signed in
+    // (#2643).
     //
     // Above 0, a straggler from a session the user has already replaced must
     // not tear down its successor (#2204).
@@ -420,7 +354,7 @@ async function handleResponse<T>(
  * Issues a state-changing request, attaching the CSRF token the server expects.
  *
  * The token is read inside `makeRequest`, not captured before the first
- * attempt: a 401 retry runs after `refreshAccessToken` has dropped the cached
+ * attempt: a 401 retry runs after {@link withSession} has dropped the cached
  * token, so the retry mints one keyed to the new bearer. Capturing it once sent
  * the old session's token to the retry and earned a 403 (#2633).
  */
@@ -459,12 +393,7 @@ async function mutate<T>(
   };
 
   try {
-    return await handleResponse<T>(
-      await makeRequest(),
-      isAuthEndpoint,
-      makeRequest,
-      issuedGeneration,
-    );
+    return await request<T>(makeRequest, isAuthEndpoint, issuedGeneration);
   } catch (err) {
     // A guarded action wants the password re-entered: ask once, then send the
     // same request with the token. A cancelled prompt surfaces the refusal.
@@ -475,7 +404,7 @@ async function mutate<T>(
     if (!stepUpToken) {
       throw err;
     }
-    return handleResponse<T>(await makeRequest(), isAuthEndpoint, makeRequest, issuedGeneration);
+    return request<T>(makeRequest, isAuthEndpoint, issuedGeneration);
   }
 }
 
@@ -492,7 +421,7 @@ export const api = {
    * @example
    * const status = await api.get<NetworkStatus>('/api/v1/network/status');
    */
-  async get<T>(endpoint: string, init?: RequestInit): Promise<T> {
+  get<T>(endpoint: string, init?: RequestInit): Promise<T> {
     const isAuthEndpoint: boolean = isPreSessionEndpoint(endpoint);
     const issuedGeneration = sessionGeneration;
     const makeRequest = (): Promise<Response> =>
@@ -503,8 +432,7 @@ export const api = {
         headers: new Headers(init?.headers),
       });
 
-    const response = await makeRequest();
-    return handleResponse<T>(response, isAuthEndpoint, makeRequest, issuedGeneration);
+    return request<T>(makeRequest, isAuthEndpoint, issuedGeneration);
   },
 
   /**

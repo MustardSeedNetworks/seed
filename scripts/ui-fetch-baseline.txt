@@ -17,7 +17,7 @@
 # goes through the api client (seed#2389). The read-only ones are the
 # remaining debt — they bypass the client 401 refresh/retry.
 
-ui/src/components/setup/setupApi.ts:26  # read-only — bypasses the client 401 refresh/retry
+ui/src/components/setup/setupStatus.ts:12  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useCapabilities.ts:48  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkDiscoveryAutoScan.ts:63  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkDiscoveryAutoScan.ts:70  # read-only — bypasses the client 401 refresh/retry
@@ -46,4 +46,4 @@ ui/src/hooks/useSubnetSettings.ts:48  # read-only — bypasses the client 401 re
 ui/src/lib/logger.ts:305  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
 ui/src/components/settings/sections/DiscoverySettings.tsx:97  # read-only — bypasses the client 401 refresh/retry
 ui/src/components/settings/sections/VulnerabilitySettings.tsx:74  # read-only — bypasses the client 401 refresh/retry
-ui/src/components/setup/setupApi.ts:47  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch
+ui/src/components/setup/setupApi.ts:25  # mutating but CSRF-exempt by design (the route declares no CSRF) — correct as a raw fetch

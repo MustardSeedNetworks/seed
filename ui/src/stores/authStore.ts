@@ -6,7 +6,7 @@
  */
 
 import { create } from 'zustand';
-import { ApiError, api, beginSession, clearCSRFToken } from '../api';
+import { ApiError, api, beginSession, clearCSRFToken, withSession } from '../api';
 import i18n from '../i18n';
 import { LogComponents, logger } from '../lib/logger';
 
@@ -57,21 +57,17 @@ export const useAuthStore = create<AuthState & AuthActions>()((set, get) => ({
     // The server revokes the refresh token it is sent even when the access
     // cookie has expired. A 401 means neither token was accepted, so refresh
     // once and retry; any other refusal leaves the session possibly live.
-    const post = async (path: string): Promise<'ok' | 'unauthorized' | 'failed'> => {
-      try {
-        await api.post<unknown>(path);
-        return 'ok';
-      } catch (err) {
-        logger.error(LogComponents.AUTH, 'Sign-out request failed', err, { endpoint: path });
-        return err instanceof ApiError && err.status === 401 ? 'unauthorized' : 'failed';
-      }
-    };
-    let outcome = await post('/api/v1/auth/logout');
-    if (outcome === 'unauthorized') {
-      await post('/api/v1/auth/refresh');
-      outcome = await post('/api/v1/auth/logout');
-    }
-    if (outcome !== 'ok') {
+    const path = '/api/v1/auth/logout';
+    try {
+      await withSession(
+        () => api.post<unknown>(path),
+        (outcome) =>
+          outcome.status === 'rejected' &&
+          outcome.reason instanceof ApiError &&
+          outcome.reason.status === 401,
+      );
+    } catch (err) {
+      logger.error(LogComponents.AUTH, 'Sign-out request failed', err, { endpoint: path });
       return false;
     }
     clearCSRFToken();
