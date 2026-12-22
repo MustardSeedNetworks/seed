@@ -15,14 +15,12 @@
 # Features:
 # - Actions pinned to full commit SHAs for reproducibility
 # - Go version from go.mod, Node.js from .github/actions/setup-node
-# - Full staticcheck analysis (dead-code.yml handles weekly U* reports)
 # - Deterministic builds with -trimpath -buildvcs=false
 # - Build verification for amd64 and arm64 release targets
 # - Frontend build artifact sharing between jobs
 #
 # Related workflows:
 # - license-check.yml: License compliance (not duplicated here)
-# - dead-code.yml: Weekly unused code reports
 # - codeql.yml: Security analysis
 # =============================================================================
 
@@ -80,7 +78,7 @@ jobs:
       contents: read
       pull-requests: read
       id-token: write
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     with:
       filters: |
         # Paths that run the PR-skipped jobs (race, E2E) without the full-ci
@@ -185,7 +183,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
 
       - name: Install dependencies
         working-directory: ui
@@ -236,7 +234,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-backend.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-backend.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     with:
       setup-node: true
       ui-artifact: frontend-dist
@@ -254,15 +252,11 @@ jobs:
         node scripts/check-ui-file-reachability.ts
         ./scripts/check-hardware-matrix.sh
         ./scripts/check-tailwind-classes.sh
-        ./scripts/check-schema-drift.sh
-        ./scripts/check-openapi-drift.sh
-        ./scripts/shared-check.sh types-drift
+        ./scripts/shared-check.sh schema-drift openapi-drift types-drift
         ./scripts/check-snmp-credential-surface.sh
         ./scripts/check-single-writer.sh
         ./scripts/check-route-policy.sh
-        ./scripts/check-json-casing.sh
         ./scripts/check-error-shape.sh
-        ./scripts/check-filename-policy.sh
         python3 scripts/test-check-route-consumers.py
         python3 scripts/check-route-consumers.py
         python3 scripts/check-ui-fetch.py
@@ -325,7 +319,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
 
       - name: Download frontend build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -364,7 +358,7 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Build the MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
         with:
           product-name: Seed
           version: ${{ steps.build.outputs.version }}
@@ -385,7 +379,7 @@ jobs:
           output: dist/seed-windows-amd64.msi
 
       - name: Install, check, uninstall
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi-smoke@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi-smoke@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
         with:
           msi: dist/seed-windows-amd64.msi
           product-name: Seed
@@ -414,7 +408,7 @@ jobs:
           done
 
       - name: Build the older MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
         with:
           product-name: Seed
           version: 0.0.1
@@ -433,7 +427,7 @@ jobs:
           output: dist/seed-0.0.1.msi
 
       - name: Build the newer MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
         with:
           product-name: Seed
           version: 0.0.2
@@ -565,7 +559,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-race.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-race.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     with:
       ui-artifact: frontend-dist
       test-command: go test -race ${{ matrix.packages }}
@@ -602,7 +596,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
 
       - name: Install libpcap-dev
         uses: ./.github/actions/setup-libpcap
@@ -690,10 +684,9 @@ jobs:
     if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
     permissions:
       contents: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-frontend.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-frontend.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     with:
       timeout-minutes: 15
-      extra-command: ../scripts/check-token-discipline.sh
 
   # ===========================================================================
   # Storybook interaction and accessibility checks — fleet-shared ci-storybook.yml
@@ -706,7 +699,7 @@ jobs:
     if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
     permissions:
       contents: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-storybook.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-storybook.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     with:
       playwright-image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 
@@ -714,125 +707,15 @@ jobs:
   # Security Scanning
   # ===========================================================================
   security:
-    name: Security Scanning
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Always runs — security checks are non-negotiable on every PR.
+    # No path filter: an advisory is published without a change to this repo.
     permissions:
       contents: read
-      # Uploads gosec + Trivy SARIF to the code-scanning tab. actions:read
-      # is paired with security-events:write per the pattern already used in
-      # codeql.yml — SARIF upload fails without it.
       security-events: write
       actions: read
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
-
-      - name: Install libpcap-dev
-        uses: ./.github/actions/setup-libpcap
-        timeout-minutes: 10
-
-      - name: Run govulncheck
-        run: make security-backend-quiet
-
-      # gosec is ENFORCED (blocking) by the golangci-lint job: `gosec` is an
-      # enabled linter there, and high-signal rules fail the build — verified:
-      # G401/G501 (weak crypto), G101 literal secrets, etc. are caught. The
-      # taint/heuristic rules that are FP-prone by nature (G204 subprocess,
-      # G304 file-from-variable, G115 integer-conversion) are excluded from the
-      # gate via golangci-lint's `common-false-positives` preset (.golangci.yml,
-      # exclusions.presets) — a deliberate, documented decision: in this codebase
-      # those fire on safe dynamic paths, controlled network-tool args, and
-      # already-bounds-checked SNMP conversions.
-      #
-      # The standalone run below scans with the DEFAULT (un-pruned) rule set and
-      # exists ONLY to publish SARIF to the GitHub code-scanning / Security tab,
-      # so those taint-rule findings stay visible for review. It is intentionally
-      # continue-on-error (a visibility feed, not a second gate) and must not be
-      # promoted to blocking — that would gate on the known FP-prone rule set the
-      # golangci-lint gate intentionally excludes.
-      - name: Run gosec (SARIF visibility only — gate is golangci-lint)
-        uses: securego/gosec@5eb1d104ef85ff2c905c877eb600e8c1dee33a22 # v2.30.0
-        # Visibility feed, not a gate. golangci-lint already fails the build on
-        # the curated gosec rules; this default ruleset is the false-positive
-        # set that gate excludes, published to the Security tab as SARIF.
-        continue-on-error: true
-        with:
-          args: "-fmt sarif -out gosec-results.sarif ./..."
-
-      # The SCAN above stays continue-on-error -- it is a visibility feed, not a
-      # second gate (gosec runs blocking inside golangci-lint). The UPLOAD is
-      # different: if it fails silently the Security tab keeps showing an older
-      # scan, so the dashboard says "clean" because nothing new arrived rather
-      # than because nothing was found. A stale security view is worse than an
-      # absent one, so this step fails loudly on pull_request.
-      #
-      # Not on merge_group, and not on a gh-readonly-queue ref. GitHub
-      # deletes that ref before upload-sarif posts, and the code-scanning
-      # API then fails the step with "ref not found". That failed Security
-      # Scanning, CI Complete, and dropped the PR (#3568, #3573, #3590).
-      # The scan above still ran; skipping the upload does not weaken the
-      # gate.
-      - name: Upload gosec results
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        if: always() && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/') && hashFiles('gosec-results.sarif') != ''
-        with:
-          sarif_file: gosec-results.sarif
-
-      - name: Set up Node.js
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
-
-      - name: Run npm audit
-        run: |
-          cd ui && npm ci
-          cd .. && ./scripts/test-npm-audit-retry.sh
-          make security-frontend-quiet
-
-      - name: Run Trivy vulnerability scanner
-        # exit-code is 0 here so the SARIF always gets written; we still
-        # surface findings as a separate step that fails CI when the SARIF
-        # contains CRITICAL/HIGH entries.
-        id: trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: "fs"
-          scan-ref: "."
-          format: "sarif"
-          output: "trivy-results.sarif"
-          severity: "CRITICAL,HIGH"
-          exit-code: "0"
-
-      # Inline upload, same failure as gosec: the queue ref is gone by the
-      # time this runs, so the upload cannot succeed on merge_group or on
-      # refs/heads/gh-readonly-queue/..., and a failed upload fails this job
-      # and CI Complete. The CRITICAL/HIGH gate below still reads the local
-      # SARIF and still fails the job.
-      - name: Upload Trivy results
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        if: always() && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/gh-readonly-queue/') && hashFiles('trivy-results.sarif') != ''
-        with:
-          sarif_file: trivy-results.sarif
-
-      - name: Fail on CRITICAL/HIGH findings
-        # Reads the SARIF Trivy just produced and fails CI if any CRITICAL or
-        # HIGH-severity result is present. Independent of the upload, so the
-        # gate still runs on merge_group where the upload is skipped.
-        if: always() && hashFiles('trivy-results.sarif') != ''
-        run: |
-          if jq -e '.runs[].results[] | select(.level=="error" or .properties.security_severity == "high" or .properties.security_severity == "critical")' trivy-results.sarif >/dev/null; then
-            echo "::error::Trivy found CRITICAL or HIGH severity issues — see Security tab."
-            jq '.runs[].results[] | {ruleId, level, severity: .properties.security_severity, message: .message.text}' trivy-results.sarif
-            exit 1
-          fi
-
-      # License compliance is handled by the dedicated license-check.yml workflow
-      # to avoid duplication. See .github/workflows/license-check.yml
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-security.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
+    with:
+      apt-packages: libpcap-dev
+      gosec: true
 
   # Refuses a PR that INTRODUCES a Go dependency carrying a High advisory,
   # whether or not the vulnerable symbol is ever called.
@@ -855,7 +738,7 @@ jobs:
   # ci-complete still needs: [dependency-review].
   dependency-review:
     if: github.event_name == 'pull_request'
-    uses: MustardSeedNetworks/.github/.github/workflows/dependency-review.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/dependency-review.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     permissions:
       contents: read
       # Only to post the findings comment when it fails.
@@ -873,7 +756,7 @@ jobs:
   # of .github@main (a canonical change there reaches this repo only when this
   # pin moves).
   ci-conformance:
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     permissions:
       contents: read
       id-token: write
@@ -892,15 +775,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: File-size gate (baseline-ratchet)
-        # Adopts niac/go's implementation, which enforces instead of warning.
-        # The previous STRICT=0 mode reported violations and always exited 0,
-        # so the gate was inert. Red-flag files present at adoption are
-        # recorded in scripts/file-size-baseline.txt with their current size
-        # and may not grow; anything new or increased fails. Sub-red-flag size
-        # debt still reports as a warning without failing.
-        run: ./scripts/check-file-size.sh
-
       # The fleet's shared gates, one copy in .github (G-21): the vocabulary
       # policy, variants on `@layer components` classes (Tailwind compiles
       # `sm:` on one to nothing, .github#80), output escaping (G-42; this
@@ -908,9 +782,12 @@ jobs:
       # TypeScript strictness contract and Go package reachability.
       # scripts/shared-check.sh reads this pin to run the same copy locally.
       - name: Shared repo checks
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
         with:
-          checks: banned-vocabulary component-variants output-escaping playwright-pin tsconfig-flags package-reachability
+          checks: >-
+            banned-vocabulary component-variants file-size filename-policy
+            json-casing npm-deps output-escaping package-reachability playwright-pin
+            token-discipline tsconfig-flags untracked-todo
 
       # Separate from the vocabulary gate above on purpose: that matcher folds
       # case, which is why the articled product name cannot live in its term
@@ -928,10 +805,8 @@ jobs:
       - name: Verify release workflow dispatch contract
         run: ./scripts/test-check-release-workflow-contract.sh
 
-      # The two guards below are not exercised by a pull_request run: the
-      # SARIF failure only happens after the merge queue deletes its ref,
-      # and the enqueue race only happens when CI Complete has not been
-      # created yet. The script is what fails if either regresses.
+      # A pull_request run does not exercise this guard: the enqueue race only
+      # happens when CI Complete has not been created yet.
       - name: Verify merge-queue CI reliability guards
         run: ./scripts/test-ci-merge-queue-reliability.sh
 
@@ -1072,35 +947,11 @@ jobs:
   #                `# zizmor: ignore[...]` comments with the reasoning inline.
   #                Low/Informational (~25) are reported but not yet enforced.
   workflow-lint:
-    name: Workflow Lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
     needs: changes
     if: needs.changes.outputs.ci_infra == 'true'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
-
-      - name: Run actionlint
-        run: |
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          # SC2129 is a pure style preference about grouping `>>` redirects in
-          # step summaries; the ungrouped form stays readable and diffs one
-          # line at a time. Every correctness-level rule stays enabled.
-          actionlint -ignore 'SC2129' -color
-
-      - name: Run zizmor
-        env:
-          # zizmor resolves action refs against the API; without a token it
-          # falls back to unauthenticated requests and gets rate-limited.
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          pipx install zizmor==1.33.1
-          zizmor --min-severity high --color always .github/workflows/
+    permissions:
+      contents: read
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-workflow-lint.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
 
 
   # ===========================================================================
@@ -1130,7 +981,7 @@ jobs:
       # key cross-reference, locked versions, and a blocking hardcoded-JSX
       # check.
       - name: Set up Node.js
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
 
       - name: Install UI dependencies for help-key analysis
         working-directory: ui
@@ -1142,7 +993,7 @@ jobs:
           node scripts/check-help-i18n.ts
 
       - name: Run shared i18n validator
-        uses: MustardSeedNetworks/.github/.github/actions/i18n-validate@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/i18n-validate@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
 
   # ===========================================================================
   # Documentation Checks
@@ -1251,7 +1102,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
 
       - name: Download frontend build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1278,7 +1129,7 @@ jobs:
 
       - name: Install libpcap build tools
         if: steps.libpcap-cache.outputs.cache-hit != 'true'
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
         timeout-minutes: 10
         with:
           packages: flex bison
@@ -1399,8 +1250,7 @@ jobs:
       (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true')
     permissions:
       contents: read
-      actions: write
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-e2e.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-e2e.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     with:
       shards: "[1, 2, 3, 4]"
       shard-count: "4"
@@ -1438,7 +1288,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
 
       # internal/api links the capture package, so its iperf3 route test needs
       # libpcap like the backend job does.
@@ -1509,7 +1359,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: MustardSeedNetworks/.github/.github/workflows/phone-width.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/phone-width.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     with:
       base-url: https://127.0.0.1:8443
       prepare-command: CGO_ENABLED=0 ./scripts/build-backend-e2e.sh
@@ -1529,7 +1379,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: MustardSeedNetworks/.github/.github/workflows/actionable-errors.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/actionable-errors.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     with:
       ui-dir: ui/src
       go-dir: internal
@@ -1543,7 +1393,7 @@ jobs:
   # severity, several of which encode deliberate decisions.
   codeql-alert-gate:
     name: CodeQL Alert Gate
-    uses: MustardSeedNetworks/.github/.github/workflows/codeql-alert-gate.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/codeql-alert-gate.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     permissions:
       security-events: read
 
@@ -1555,7 +1405,7 @@ jobs:
     name: Gitleaks
     permissions:
       contents: read
-    uses: MustardSeedNetworks/.github/.github/workflows/gitleaks.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/gitleaks.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     with:
       config-test: scripts/test-gitleaks-config.sh
 
@@ -1566,7 +1416,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: MustardSeedNetworks/.github/.github/workflows/release-pr-freshness.yml@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+    uses: MustardSeedNetworks/.github/.github/workflows/release-pr-freshness.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
     secrets:
       APP_CLIENT_ID: ${{ secrets.APP_CLIENT_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

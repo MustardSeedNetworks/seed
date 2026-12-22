@@ -2,7 +2,7 @@
 // Fails when a ui/src module is reachable from no entry point.
 //
 // The Go side has had this gate for a while (the shared package-reachability check);
-// the UI only had dead-code.yml's weekly advisory grep, so AppDashboard.tsx
+// the UI only had a weekly advisory grep, so AppDashboard.tsx
 // sat unimported for months and took NetworkDiscoveryCard's only non-Pro
 // mount with it (#2707). A whole file nothing imports has few honest false
 // positives, so this one blocks.

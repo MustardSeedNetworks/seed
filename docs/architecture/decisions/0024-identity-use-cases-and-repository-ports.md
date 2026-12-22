@@ -102,7 +102,7 @@ nil store degrades to the use-case's `ErrUnavailable` (preserving the golden-pin
 503 paths). `internal/api` wires via those constructors in `s.initUseCases()` and
 keeps no `*_usecases.go` file. The handler files are renamed to drop the monolith
 prefix (`handlers_users.go` → `users.go`, `handlers_oauth.go` → `oauth.go`,
-`handlers_api_tokens.go` → `tokens.go`) per the filename policy (`scripts/check-filename-policy.sh`).
+`handlers_api_tokens.go` → `tokens.go`) per the filename policy (`shared-check.sh filename-policy`).
 
 ## Consequences
 

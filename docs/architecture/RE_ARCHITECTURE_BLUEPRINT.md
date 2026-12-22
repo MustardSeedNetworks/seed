@@ -345,7 +345,7 @@ tooling.
 
 ```text
 Go DTO ──seed-schema──► docs/schemas/api/*.schema.json ──gen-types──► ui generated TS
-   gated by check-schema-drift.sh + check-types-drift.sh
+   gated by shared-check.sh schema-drift + shared-check.sh types-drift
 ```
 
 - **Go DTOs stay the single source of truth.** Widen `seed-schema`'s target list from

@@ -89,7 +89,7 @@ sync-burden parallel tree (the explicit anti-goal of the Phase 2 policy).
   jobs spine (the frontend can consume typed device results instead of an
   opaque `unknown`).
 - The published wire contract for the engine endpoint is now explicit and
-  drift-gated (`check-schema-drift.sh` / `check-types-drift.sh`), where before
+  drift-gated (`shared-check.sh schema-drift` / `shared-check.sh types-drift`), where before
   it was an undocumented runtime serialization. This is a net increase in
   contract discipline, not a decrease.
 - The wire shape is coupled to `discovery`'s pure-data struct layout. Because

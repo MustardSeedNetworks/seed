@@ -39,23 +39,23 @@ sooner and the full suite still runs once, on the exact commit that lands.
 
 ### ci.yml - Main CI Pipeline
 
-| Job             | Description              | Checks                                                                                                                                                   |
-| --------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `changes`       | Path filtering           | Shared `ci-changes`: decides which downstream jobs run                                                                                                   |
-| `build-ui`      | Shared frontend build    | Builds `internal/api/ui/` once and uploads it as an artifact                                                                                             |
-| `backend`       | Go checks                | Shared `ci-backend`: lint, darwin and Windows lint, vet, fmt, tests, macOS, Windows, coverage floor (55%)                                                |
-| `race`          | Go race detector         | Shared `ci-race`: `go test -race` in four shards (database, api, cmd/seed, the rest), split from `backend` so it fails distinctly                        |
-| `frontend`      | React/TS checks          | Shared `ci-frontend`: tsc typecheck, Biome, design-token gate, Vitest, lockfile integrity                                                                |
-| `storybook`     | Component tests          | Shared `ci-storybook`: interactions and axe accessibility                                                                                                |
-| `security`      | Security scans           | govulncheck (hard gate), gosec via golangci-lint (blocking gate; G103/G204/G304/G702 are SARIF-only via the standalone step), npm audit, gitleaks, Trivy |
-| `quality`       | Code quality gates       | banned vocabulary, file size ratchet, output escaping, sensitive files                                                                                   |
-| `bridge-format` | Darwin bridge format     | clang-format on the cgo bridge headers (seed has no C)                                                                                                   |
-| `workflow-lint` | Workflow static analysis | actionlint; zizmor (blocks on High)                                                                                                                      |
-| `i18n`          | Internationalization     | Catalog completeness, no translated standard terms                                                                                                       |
-| `docs`          | Documentation            | Markdown lint (blocking, scoped to changed files)                                                                                                        |
-| `build`         | Build verification       | Multi-arch binaries with full ldflags, UIBuildHash verified                                                                                              |
-| `e2e`           | Browser tests            | Shared `ci-e2e`: daemon, chromium + webkit, 4 shards, and the `@smoke` job                                                                               |
-| `ci-complete`   | Aggregate gate           | The required status check, named exactly `CI Complete`                                                                                                   |
+| Job             | Description              | Checks                                                                                                                                           |
+| --------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `changes`       | Path filtering           | Shared `ci-changes`: decides which downstream jobs run                                                                                           |
+| `build-ui`      | Shared frontend build    | Builds `internal/api/ui/` once and uploads it as an artifact                                                                                     |
+| `backend`       | Go checks                | Shared `ci-backend`: lint, darwin and Windows lint, vet, fmt, tests, macOS, Windows, coverage floor (55%)                                        |
+| `race`          | Go race detector         | Shared `ci-race`: `go test -race` in four shards (database, api, cmd/seed, the rest), split from `backend` so it fails distinctly                |
+| `frontend`      | React/TS checks          | Shared `ci-frontend`: tsc typecheck, Biome, Vitest, lockfile integrity                                                                           |
+| `storybook`     | Component tests          | Shared `ci-storybook`: interactions and axe accessibility                                                                                        |
+| `security`      | Security scans           | Shared `ci-security`: govulncheck, npm audit and Trivy all gate; gosec reports to code scanning (the gosec that gates runs inside golangci-lint) |
+| `quality`       | Code quality gates       | The shared repo checks listed on the job (vocabulary, file size, token discipline, JSON casing, untracked TODOs and others), sensitive files     |
+| `bridge-format` | Darwin bridge format     | clang-format on the cgo bridge headers (seed has no C)                                                                                           |
+| `workflow-lint` | Workflow static analysis | Shared `ci-workflow-lint`: actionlint; zizmor (blocks on High)                                                                                   |
+| `i18n`          | Internationalization     | Catalog completeness, no translated standard terms                                                                                               |
+| `docs`          | Documentation            | Markdown lint (blocking, scoped to changed files)                                                                                                |
+| `build`         | Build verification       | Multi-arch binaries with full ldflags, UIBuildHash verified                                                                                      |
+| `e2e`           | Browser tests            | Shared `ci-e2e`: daemon, chromium + webkit, 4 shards, and the `@smoke` job                                                                       |
+| `ci-complete`   | Aggregate gate           | The required status check, named exactly `CI Complete`                                                                                           |
 
 ### Other Workflows
 
@@ -63,7 +63,6 @@ sooner and the full suite still runs once, on the exact commit that lands.
 | -------------------------- | -------------------------------------------------- |
 | `ci-main-smoke.yml`        | Push-to-main signal for release-please             |
 | `codeql.yml`               | CodeQL security analysis (Go, JS/TS)               |
-| `dead-code.yml`            | Weekly dead code detection                         |
 | `docs-link-check.yml`      | Weekly external link check (split out of `ci.yml`) |
 | `label-sync.yml`           | Sync label definitions                             |
 | `license-check.yml`        | Verify dependency licenses                         |
@@ -72,7 +71,6 @@ sooner and the full suite still runs once, on the exact commit that lands.
 | `release-please.yml`       | Automated version management and release PRs       |
 | `release.yml`              | goreleaser release builds, signing, provenance     |
 | `scorecard.yml`            | OpenSSF Scorecard                                  |
-| `todo-tracker.yml`         | Weekly TODO tracking                               |
 | `update-oui.yml`           | Refresh the OUI vendor database                    |
 
 These jobs stay in `ci.yml` because the shared product workflows do not cover

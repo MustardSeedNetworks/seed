@@ -8,62 +8,15 @@ on:
 
 jobs:
   analyze:
-    # Skip CodeQL on private repos unless explicitly enabled.
-    # release-please's own PR changes only CHANGELOG.md, the manifest and
-    # version strings, so a fresh analysis there repeats main's; it ran on
-    # every regeneration of that branch. Analyze is not a required check. A
-    # fork can name a branch the same, so the skip also requires the head to
-    # be this repository.
     if: >-
       github.event.repository.visibility == 'public' &&
       !(github.head_ref == 'release-please--branches--main' &&
         github.event.pull_request.head.repo.full_name == github.repository)
-    name: Analyze
-    runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: read
       security-events: write
-
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [go, javascript-typescript]
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        with:
-          languages: ${{ matrix.language }}
-          # config-file selects the query suites.
-          config-file: ./.github/codeql/codeql-config.yml
-
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        with:
-          category: "/language:${{ matrix.language }}"
-          # Keep the SARIF local. failure-only does not upload alerts on
-          # success; the next step uploads them. On merge_group the
-          # code-scanning API rejects the deleted queue ref, so a failure
-          # upload must not run either.
-          upload: ${{ github.event_name == 'merge_group' && 'never' || 'failure-only' }}
-          output: ${{ runner.temp }}/codeql-sarif
-
-      # Skip on merge_group. This workflow is not triggered there today;
-      # the condition is so a later trigger cannot fail the job when the
-      # queue ref has already been deleted ("ref not found"). Analysis
-      # above still runs whenever the job does.
-      - name: Upload CodeQL results
-        if: github.event_name != 'merge_group'
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        with:
-          sarif_file: ${{ runner.temp }}/codeql-sarif
-          category: "/language:${{ matrix.language }}"
+    uses: MustardSeedNetworks/.github/.github/workflows/codeql.yml@b6fde21531ff8018d67002eb6570220a6104cc04 # v1.34.1
+    with:
+      languages: '["go", "javascript-typescript"]'
+      config-file: ./.github/codeql/codeql-config.yml

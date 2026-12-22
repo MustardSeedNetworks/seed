@@ -123,7 +123,7 @@
   description: "Renovate does not rebase or re-arm this PR"
 - name: "todo"
   color: FBCA04
-  description: "Auto-filed from a TODO/FIXME/HACK/XXX code comment (todo-tracker workflow)."
+  description: "A TODO/FIXME/HACK/XXX left in the code."
 - name: "release: pending"
   color: EDEDED
   description: "Release automation is pending."

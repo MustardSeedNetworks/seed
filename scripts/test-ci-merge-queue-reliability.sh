@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# The two guards this covers do not fire on a pull_request run.
-#
-# SARIF upload fails only after the merge queue deletes
-# refs/heads/gh-readonly-queue/... . release-please's enqueue goes red only
-# when `gh pr checks --required` passes before a check named "CI Complete"
-# exists. Both are reproduced here against the workflow source.
+# The guard this covers does not fire on a pull_request run: release-please's
+# enqueue goes red only when `gh pr checks --required` passes before a check
+# named "CI Complete" exists. It is reproduced here against the workflow source.
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,76 +15,6 @@ fail() {
 ok() {
   echo "ok: $*"
 }
-
-python3 - "$root" <<'PY' || failures=$((failures + 1))
-import sys
-from pathlib import Path
-
-root = Path(sys.argv[1])
-workflows = sorted((root / ".github" / "workflows").glob("*.yml"))
-uploads = []
-for path in workflows:
-    lines = path.read_text(encoding="utf-8").splitlines()
-    i = 0
-    while i < len(lines):
-        if lines[i].startswith("      - name:") or lines[i].startswith("      - uses:"):
-            start = i
-            i += 1
-            while i < len(lines) and not lines[i].startswith("      - "):
-                i += 1
-            step = "\n".join(lines[start:i])
-            if "github/codeql-action/upload-sarif@" in step:
-                uploads.append((path.name, step))
-        else:
-            i += 1
-
-if len(uploads) < 4:
-    print(f"FAIL: expected gosec, trivy, codeql, and scorecard uploads, found {len(uploads)}", file=sys.stderr)
-    sys.exit(1)
-
-for name, step in uploads:
-    if "github.event_name != 'merge_group'" not in step:
-        print(f"FAIL: {name} SARIF upload does not skip merge_group:\n{step}", file=sys.stderr)
-        sys.exit(1)
-    print(f"ok: {name} upload skips merge_group")
-
-ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-codeql = (root / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
-
-def step_named(text, title):
-    marker = f"- name: {title}"
-    start = text.index(marker)
-    rest = text[start + len(marker):]
-    end = rest.find("\n      - name:")
-    return rest[:end if end != -1 else len(rest)]
-
-for title in ("Upload gosec results", "Upload Trivy results"):
-    body = step_named(ci, title)
-    if "github.event_name != 'merge_group'" not in body or "gh-readonly-queue" not in body:
-        print(f"FAIL: inline {title} does not skip merge-queue SARIF upload", file=sys.stderr)
-        sys.exit(1)
-    if "upload-sarif@" not in body:
-        print(f"FAIL: {title} is not an upload-sarif step", file=sys.stderr)
-        sys.exit(1)
-    print(f"ok: inline {title} skips merge_group and gh-readonly-queue refs")
-
-for title in (
-    "Run govulncheck",
-    "Run gosec (SARIF visibility only — gate is golangci-lint)",
-    "Run Trivy vulnerability scanner",
-    "Fail on CRITICAL/HIGH findings",
-):
-    body = step_named(ci, title)
-    if "github.event_name != 'merge_group'" in body:
-        print(f"FAIL: scan gate {title!r} is skipped on merge_group", file=sys.stderr)
-        sys.exit(1)
-    print(f"ok: {title} still gates merge_group")
-
-if "upload: ${{ github.event_name == 'merge_group' && 'never' || 'failure-only' }}" not in codeql:
-    print("FAIL: CodeQL analyze still uploads SARIF on merge_group when analysis fails", file=sys.stderr)
-    sys.exit(1)
-print("ok: CodeQL analyze does not upload on merge_group")
-PY
 
 workflow="${root}/.github/workflows/release-please.yml"
 script="$(mktemp)"
