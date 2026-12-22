@@ -323,6 +323,11 @@ To go back:
 What was recorded since the update is not in the copy. Seed keeps the newest
 copy only. You can delete it once you are satisfied with the new version.
 
+Treat the copy like a backup. It holds what the previous version stored, in the
+form that version stored it, so a copy from a version that kept two-factor
+(TOTP) secrets in plain text has them in plain text. Do not send it to anyone,
+and delete any copy you moved elsewhere.
+
 ## Editions
 
 Seed ships as one binary on three tiers — **Free**, **Starter** and **Pro**.
