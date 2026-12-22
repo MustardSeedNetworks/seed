@@ -13,6 +13,7 @@
 
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLifecycleFeed } from '../../../hooks/useLifecycleFeed';
@@ -26,6 +27,7 @@ import { EoxFeedFields } from './EoxFeedFields';
 export function EoxFeedSettings(): JSX.Element {
   const { stored, draft, setDraft, status, error, failure, save } = useLifecycleFeed();
   const { t } = useTranslation('settings');
+  const locale = useLocale();
   // Before a load there is nothing to save, so an error then is the load's.
   const loadErrorText =
     error !== '' && stored === null ? t('eoxFeed.loadFailed', { reason: error }) : '';
@@ -56,7 +58,7 @@ export function EoxFeedSettings(): JSX.Element {
         {stored?.lastSuccess ? (
           <p data-testid="eox-feed-last-success" className="caption text-text-muted">
             {t('eoxFeed.lastSuccess', {
-              time: new Date(stored.lastSuccess).toLocaleString(),
+              time: new Date(stored.lastSuccess).toLocaleString(locale),
               count: stored.fetched,
             })}
           </p>
@@ -64,7 +66,7 @@ export function EoxFeedSettings(): JSX.Element {
         {stored?.lastError && stored.lastAttempt ? (
           <p data-testid="eox-feed-last-error" className="caption text-status-error">
             {t('eoxFeed.lastError', {
-              time: new Date(stored.lastAttempt).toLocaleString(),
+              time: new Date(stored.lastAttempt).toLocaleString(locale),
               reason: stored.lastError,
             })}
           </p>

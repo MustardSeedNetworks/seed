@@ -15,6 +15,7 @@ import {
   type SetupTestIds,
   SetupWizard,
 } from '@mustardseednetworks/auth-ui/setup';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { Activity } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
@@ -70,6 +71,7 @@ export const SETUP_TEST_IDS: SetupTestIds = {
 
 function useSetupCopy(): SetupCopy {
   const { t } = useTranslation('setup');
+  const locale = useLocale();
   return {
     progress: t('wizard.progress'),
     stepOf: (step, total) => t('wizard.stepOf', { step, total }),
@@ -91,7 +93,7 @@ function useSetupCopy(): SetupCopy {
       copy: t('account.copy'),
       copied: t('account.copied'),
       codeFromLink: t('account.codeFromLink'),
-      expires: (at) => t('account.expires', { time: at.toLocaleTimeString() }),
+      expires: (at) => t('account.expires', { time: at.toLocaleTimeString(locale) }),
       username: t('account.username'),
       password: t('account.password'),
       passwordHint: t('account.passwordHint'),

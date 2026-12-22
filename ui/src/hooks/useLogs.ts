@@ -331,9 +331,9 @@ export const LOG_LEVEL_COLORS = {
 /**
  * Format a timestamp for display.
  */
-export function formatLogTimestamp(timestamp: string): string {
+export function formatLogTimestamp(timestamp: string, locale: string): string {
   const date = new Date(timestamp);
-  return date.toLocaleTimeString('en-US', {
+  return date.toLocaleTimeString(locale, {
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',
