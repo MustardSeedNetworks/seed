@@ -26,6 +26,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 	"github.com/MustardSeedNetworks/roots/pkg/stepup"
 
+	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -70,6 +71,12 @@ func (s *Server) checkCurrentPassword(w http.ResponseWriter, r *http.Request, us
 		return true
 	case isHashBusy(err):
 		writeHashBusy(w, r)
+	case errors.Is(err, auth.ErrStoreUnreadable):
+		writeErr(
+			w,
+			r,
+			internalErrMsg(r, err, "The current password could not be checked, so the password was not changed."),
+		)
 	default:
 		s.loginRateLimiter().Allow(clientIP)
 		authlog.Forbidden(r.Context(), logger.With("source", "password_change"), r,
