@@ -1639,6 +1639,8 @@ components:
                     type: string
                 name:
                     type: string
+                needsReentry:
+                    type: boolean
                 securityLevel:
                     type: string
                 snmpV3AuthProto:
@@ -1659,6 +1661,7 @@ components:
                 - clientId
                 - name
                 - kind
+                - needsReentry
                 - createdAt
                 - updatedAt
             type: object
@@ -2855,6 +2858,8 @@ components:
                     type: string
                 host:
                     type: string
+                passwordNeedsReentry:
+                    type: boolean
                 passwordSet:
                     type: boolean
                 port:
@@ -2873,6 +2878,7 @@ components:
                 - tls
                 - username
                 - passwordSet
+                - passwordNeedsReentry
                 - from
                 - to
             type: object
@@ -4860,6 +4866,8 @@ components:
         IntegrationSettingsResponse:
             additionalProperties: false
             properties:
+                apiKeyNeedsReentry:
+                    type: boolean
                 choice:
                     enum:
                         - unanswered
@@ -4882,6 +4890,7 @@ components:
                 - choice
                 - endpoint
                 - hasApiKey
+                - apiKeyNeedsReentry
             type: object
         IntegrationSettingsUpdate:
             additionalProperties: false
@@ -5893,6 +5902,8 @@ components:
                     type: string
                 clientId:
                     type: string
+                clientSecretNeedsReentry:
+                    type: boolean
                 endpoint:
                     type: string
                 fetched:
@@ -5915,6 +5926,7 @@ components:
                 - tokenUrl
                 - clientId
                 - hasClientSecret
+                - clientSecretNeedsReentry
                 - fetched
             type: object
         LifecycleFeedUpdate:
@@ -9208,6 +9220,8 @@ components:
                     type: string
                 clientSecret:
                     type: string
+                clientSecretNeedsReentry:
+                    type: boolean
                 displayName:
                     type: string
                 enabled:
@@ -9237,6 +9251,7 @@ components:
                 - issuer
                 - clientId
                 - hasClientSecret
+                - clientSecretNeedsReentry
                 - redirectUrl
                 - scopes
                 - groupsClaim
@@ -11313,6 +11328,8 @@ components:
         TrapSettings:
             additionalProperties: false
             properties:
+                communityNeedsReentry:
+                    type: boolean
                 communitySet:
                     type: boolean
                 host:
@@ -11323,6 +11340,7 @@ components:
                 - host
                 - port
                 - communitySet
+                - communityNeedsReentry
             type: object
         UDPPortResponse:
             additionalProperties: false
@@ -12285,6 +12303,8 @@ components:
         WebhookSettings:
             additionalProperties: false
             properties:
+                secretNeedsReentry:
+                    type: boolean
                 secretSet:
                     type: boolean
                 url:
@@ -12292,6 +12312,7 @@ components:
             required:
                 - url
                 - secretSet
+                - secretNeedsReentry
             type: object
         WiFiAccessPoint:
             additionalProperties: false
@@ -21268,7 +21289,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Admin scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -22526,7 +22548,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Operator scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -22566,7 +22589,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Operator scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -23083,7 +23107,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -23122,7 +23147,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -23204,7 +23230,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. A role, `isActive`, or another user's password needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. Your own password needs `currentPassword` instead. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -23248,7 +23275,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Admin scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -23305,7 +23333,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Admin scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:

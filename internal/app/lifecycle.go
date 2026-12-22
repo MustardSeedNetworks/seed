@@ -90,11 +90,12 @@ func (f *LifecycleFeed) Settings() lifecycle.FeedSettings {
 	f.store.Read(func(cfg *config.Config) {
 		feed := cfg.Lifecycle.EoXFeed
 		out = lifecycle.FeedSettings{
-			Choice:          optInChoice(feed.Choice),
-			Endpoint:        orDefault(feed.Endpoint, lifecycle.DefaultEndpoint),
-			TokenURL:        orDefault(feed.TokenURL, lifecycle.DefaultOAuthURL),
-			ClientID:        feed.ClientID,
-			HasClientSecret: feed.ClientSecret != "",
+			Choice:                   optInChoice(feed.Choice),
+			Endpoint:                 orDefault(feed.Endpoint, lifecycle.DefaultEndpoint),
+			TokenURL:                 orDefault(feed.TokenURL, lifecycle.DefaultOAuthURL),
+			ClientID:                 feed.ClientID,
+			HasClientSecret:          feed.ClientSecret != "",
+			ClientSecretNeedsReentry: cfg.SecretNeedsReentry(feed.ClientSecret),
 		}
 	})
 	return out

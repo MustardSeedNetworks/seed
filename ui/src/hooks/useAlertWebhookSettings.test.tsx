@@ -86,6 +86,7 @@ describe('useAlertWebhookSettings', () => {
         url: 'https://receiver.example.com/hook',
         secret: 's3cret',
         secretSet: false,
+        secretNeedsReentry: false,
       });
     });
     await act(async () => {
@@ -115,7 +116,12 @@ describe('useAlertWebhookSettings', () => {
     );
     const { result } = renderHook(() => useAlertWebhookSettings());
     act(() => {
-      result.current.setWebhook({ url: 'ftp://nope', secret: 's3cret', secretSet: false });
+      result.current.setWebhook({
+        url: 'ftp://nope',
+        secret: 's3cret',
+        secretSet: false,
+        secretNeedsReentry: false,
+      });
     });
     await act(async () => {
       await result.current.saveWebhook();
@@ -128,7 +134,12 @@ describe('useAlertWebhookSettings', () => {
     });
 
     act(() => {
-      result.current.setWebhook({ url: 'https://ok.example', secret: '', secretSet: false });
+      result.current.setWebhook({
+        url: 'https://ok.example',
+        secret: '',
+        secretSet: false,
+        secretNeedsReentry: false,
+      });
     });
     expect(result.current.error).toBeNull();
   });

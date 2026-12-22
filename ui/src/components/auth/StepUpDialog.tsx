@@ -18,9 +18,9 @@ import { ApiActionError } from '../ui/ApiActionError';
 
 /**
  * Asks for the signed-in user's password before an action that changes this
- * computer's network settings (D-SEED-124). The API client calls the prompt
- * this registers when the server refuses a host action for want of a step-up,
- * then retries the action with the token, so no control needs its own dialog.
+ * computer (D-SEED-124) or who can use Seed (D-SEED-167). The API client calls
+ * the prompt this registers when the server refuses an action for want of a
+ * step-up, then retries it with the token, so no control needs its own dialog.
  *
  * An account single sign-on created has no password: it signs in again at its
  * identity provider in a window this dialog opens, while the action waits.

@@ -112,14 +112,14 @@ export function ReportsCard({
               </a>
             ) : null}
             {onDelete && terminalStatuses.has(report.status) ? (
-              <button
-                type="button"
-                className="caption underline text-status-error"
+              <Button
+                variant="destructive"
+                size="sm"
                 onClick={() => onDelete(report.id)}
                 data-testid={`report-delete-${report.id}`}
               >
                 {t('reports.delete')}
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>

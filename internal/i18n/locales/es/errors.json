@@ -440,11 +440,11 @@
     "readFailed": "Seed no pudo leer el certificado que sirve."
   },
   "stepUp": {
-    "browserOnly": "Solo una sesión iniciada en el navegador puede cambiar la configuración de red de este equipo.",
+    "browserOnly": "Solo una sesión iniciada en el navegador puede hacer este cambio.",
     "browserOnlyHint": "Inicie sesión en Seed en un navegador y hágalo desde allí; un token de API no puede.",
     "passwordWrong": "Esa contraseña no es correcta.",
     "passwordWrongHint": "Introduzca la contraseña con la que inicia sesión en Seed. Varias contraseñas erróneas bloquean la cuenta como los inicios de sesión fallidos.",
-    "required": "Confirme con su contraseña para cambiar la configuración de red de este equipo.",
+    "required": "Confirme con su contraseña para hacer este cambio.",
     "requiredHint": "Introduzca su contraseña cuando Seed la pida y vuelva a intentarlo.",
     "ssoFailed": "Su proveedor de identidad no le confirmó.",
     "ssoFailedHint": "Vuelva a iniciar sesión en la ventana que se abre. Si su proveedor no le pide iniciar sesión, pida a un administrador que compruebe que acepta una solicitud de inicio de sesión nuevo.",

@@ -90,10 +90,10 @@ func TestSSOSettingsResponseShape(t *testing.T) {
 	require.JSONEq(t,
 		`{"providers":[`+
 			`{"id":"corp","displayName":"Corp","enabled":true,"issuer":"https://idp.example.test/","clientId":"id",`+
-			`"hasClientSecret":true,"redirectUrl":"https://seed.example.test/cb","scopes":[],"groupsClaim":"",`+
+			`"hasClientSecret":true,"clientSecretNeedsReentry":false,"redirectUrl":"https://seed.example.test/cb","scopes":[],"groupsClaim":"",`+
 			`"roleMap":[{"group":"ops","role":"operator"}]},`+
 			`{"id":"lab","displayName":"","enabled":false,"issuer":"https://lab.example.test/","clientId":"c",`+
-			`"hasClientSecret":false,"redirectUrl":"https://seed.example.test/cb","scopes":[],"groupsClaim":"",`+
+			`"hasClientSecret":false,"clientSecretNeedsReentry":false,"redirectUrl":"https://seed.example.test/cb","scopes":[],"groupsClaim":"",`+
 			`"roleMap":[]}]}`,
 		w.Body.String())
 }
@@ -560,13 +560,13 @@ func TestSettingsResponseShape(t *testing.T) {
 			"direction": "download", "duration": 10, "serverPort": 5201, "enableServer": true
 		},
 		"alerts": {
-			"webhook": {"url": "https://receiver.example.com/hook", "secretSet": true},
-			"email": {"host": "", "port": 0, "tls": "", "username": "", "passwordSet": false, "from": "", "to": []},
+			"webhook": {"url": "https://receiver.example.com/hook", "secretSet": true, "secretNeedsReentry": false},
+			"email": {"host": "", "port": 0, "tls": "", "username": "", "passwordSet": false, "passwordNeedsReentry": false, "from": "", "to": []},
 			"escalations": [
 				{"rule": "iface.down", "stages": [{"afterSeconds": 300, "channels": ["webhook"]}], "repeatSeconds": 3600}
 			],
 			"syslog": {"host": "", "port": 0, "transport": ""},
-			"trap": {"host": "", "port": 0, "communitySet": false}
+			"trap": {"host": "", "port": 0, "communitySet": false, "communityNeedsReentry": false}
 		},
 		"displayOptions": {"showPublicIP": true, "unitSystem": "sae"},
 		"identity": {"name": "seed-idf-3b", "location": "IDF 3B"}
