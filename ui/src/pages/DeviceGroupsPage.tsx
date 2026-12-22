@@ -14,6 +14,7 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { TFunction } from 'i18next';
 import { type JSX, useState } from 'react';
@@ -39,6 +40,7 @@ import { emptyGroup, GroupForm, groupToInput } from './deviceGroups/GroupForm';
 
 export function DeviceGroupsPage(): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const { canWrite } = useRole();
   const { groups, loading, error, create, update, remove } = useDeviceGroups();
   const { targets } = usePollingTargets();
@@ -175,7 +177,7 @@ export function DeviceGroupsPage(): JSX.Element {
                 },
                 {
                   label: t('deviceGroups.labelUpdated'),
-                  value: new Date(selected.updatedAt).toLocaleString(),
+                  value: new Date(selected.updatedAt).toLocaleString(locale),
                 },
               ]}
             />
@@ -291,6 +293,7 @@ const MEMBER_CONDITION_LABEL = {
 
 function MemberList({ members }: { members: DeviceGroupMemberResponse[] | null }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const labels = useTableLabels<DeviceGroupMemberResponse>({
     loading: t('deviceGroups.loadingMembers'),
   });
@@ -328,7 +331,7 @@ function MemberList({ members }: { members: DeviceGroupMemberResponse[] | null }
     {
       key: 'lastPoll',
       header: t('deviceGroups.columnLastPoll'),
-      cell: (member) => memberPoll(member, t),
+      cell: (member) => memberPoll(member, t, locale),
       sortValue: (member) => member.target.lastPolledAt ?? '',
     },
     {
@@ -364,7 +367,11 @@ function MemberList({ members }: { members: DeviceGroupMemberResponse[] | null }
   );
 }
 
-function memberPoll(member: DeviceGroupMemberResponse, t: TFunction<['pages', 'common']>): string {
+function memberPoll(
+  member: DeviceGroupMemberResponse,
+  t: TFunction<['pages', 'common']>,
+  locale: string,
+): string {
   const { target } = member;
   if (!target.enabled) {
     return t('pollingTargets.pollingPaused');
@@ -378,5 +385,7 @@ function memberPoll(member: DeviceGroupMemberResponse, t: TFunction<['pages', 'c
   if (target.lastStatus !== 'ok') {
     return target.lastError || t('pollingTargets.lastPollFailed');
   }
-  return t('deviceGroups.polledAt', { time: new Date(target.lastPolledAt).toLocaleTimeString() });
+  return t('deviceGroups.polledAt', {
+    time: new Date(target.lastPolledAt).toLocaleTimeString(locale),
+  });
 }

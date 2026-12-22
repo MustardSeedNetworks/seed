@@ -10,6 +10,7 @@
 
 import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { Card, CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type { TFunction } from 'i18next';
 import type React from 'react';
 import { useEffect, useState } from 'react';
@@ -98,11 +99,11 @@ function useReportOnSettle(test: string, phase: JobPhase): void {
   }, [test, phase]);
 }
 
-function formatSpeed(mbps: number): string {
+function formatSpeed(mbps: number, locale: string): string {
   if (mbps >= 1000) {
-    return `${(mbps / 1000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Gbps`;
+    return `${(mbps / 1000).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Gbps`;
   }
-  return `${mbps.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Mbps`;
+  return `${mbps.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Mbps`;
 }
 
 function SpeedtestResultView({ result }: { result: SpeedtestResponse }): React.ReactElement {
@@ -121,19 +122,20 @@ function SpeedtestResultView({ result }: { result: SpeedtestResponse }): React.R
 
 function IperfResultView({ result }: { result: IperfResultResponse }): React.ReactElement {
   const { t } = useTranslation('cards');
+  const locale = useLocale();
   return (
     <div className={cn(spacing.margin.bottom.heading, 'stack-sm')}>
       {result.direction === 'bidirectional' ? (
         <div className={cn('grid grid-cols-1 sm:grid-cols-2', spacing.gap.default)}>
           <CardValue
             label={t('performance.download')}
-            value={formatSpeed(result.downloadBandwidth ?? result.bandwidth)}
+            value={formatSpeed(result.downloadBandwidth ?? result.bandwidth, locale)}
             size="md"
             status="success"
           />
           <CardValue
             label={t('performance.upload')}
-            value={formatSpeed(result.uploadBandwidth ?? result.bandwidth)}
+            value={formatSpeed(result.uploadBandwidth ?? result.bandwidth, locale)}
             size="md"
             status="success"
           />
@@ -143,7 +145,7 @@ function IperfResultView({ result }: { result: IperfResultResponse }): React.Rea
           label={
             result.direction === 'download' ? t('performance.download') : t('performance.upload')
           }
-          value={formatSpeed(result.bandwidth)}
+          value={formatSpeed(result.bandwidth, locale)}
           size="md"
           status="success"
         />

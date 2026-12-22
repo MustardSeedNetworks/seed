@@ -2,6 +2,7 @@ import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
 import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 
 /** Create, edit, switch and transfer saved profiles. */
 
@@ -361,6 +362,7 @@ function ProfileCard({
   onSetActive,
 }: ProfileCardProps): React.ReactElement {
   const { t } = useTranslation();
+  const locale = useLocale();
 
   return (
     <div
@@ -396,7 +398,7 @@ function ProfileCard({
 
         {/* Updated date */}
         <p className="caption text-text-muted mb-heading">
-          {t('profile.updated')} {new Date(profile.updatedAt).toLocaleDateString()}
+          {t('profile.updated')} {new Date(profile.updatedAt).toLocaleDateString(locale)}
         </p>
 
         {/* Action buttons - hidden for viewers (#1226). */}

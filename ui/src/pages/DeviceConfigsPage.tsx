@@ -17,6 +17,7 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -343,6 +344,7 @@ function BackupList({
   onPick: (id: string) => void;
 }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const labels = useTableLabels<DeviceConfigBackup>({ loading: t('deviceConfigs.loadingBackups') });
   const columns: DataTableColumn<DeviceConfigBackup>[] = [
     {
@@ -350,7 +352,7 @@ function BackupList({
       header: t('deviceConfigs.columnTaken'),
       cell: (backup) => (
         <span data-testid={`config-backup-${backup.id}`} className="figure text-text-primary">
-          {new Date(backup.takenAt).toLocaleString()}
+          {new Date(backup.takenAt).toLocaleString(locale)}
         </span>
       ),
       sortValue: (backup) => backup.takenAt,
@@ -411,6 +413,7 @@ function BackupChange({ backup }: { backup: DeviceConfigBackup }): JSX.Element {
 
 function SavedChange({ backupId }: { backupId: string }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const state = useDeviceConfigDiff(backupId);
 
   switch (state.kind) {
@@ -432,7 +435,7 @@ function SavedChange({ backupId }: { backupId: string }): JSX.Element {
             items={[
               {
                 label: t('deviceConfigs.labelComparedWith'),
-                value: new Date(diff.previousTakenAt).toLocaleString(),
+                value: new Date(diff.previousTakenAt).toLocaleString(locale),
               },
               {
                 label: t('deviceConfigs.labelChanges'),

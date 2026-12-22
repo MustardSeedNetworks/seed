@@ -17,6 +17,7 @@ import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { TFunction } from 'i18next';
 import { Check, CheckCircle2 } from 'lucide-react';
@@ -66,11 +67,11 @@ function alertState(alert: Alert): RecordState {
   return isSeverity(alert.severity) ? SEVERITY_STATE[alert.severity] : 'unknown';
 }
 
-function fmtTime(iso?: string): string {
+function fmtTime(iso: string | undefined, locale: string): string {
   if (!iso) {
     return '—';
   }
-  return new Date(iso).toLocaleString();
+  return new Date(iso).toLocaleString(locale);
 }
 
 /**
@@ -94,6 +95,7 @@ type AlertsT = TFunction<['pages', 'common']>;
 
 export function AlertsPage(): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const { canWrite } = useRole();
   const { alerts, loading, error, filter, setFilter, acknowledge, resolve } = useAlerts({
     unresolvedOnly: true,
@@ -157,7 +159,7 @@ export function AlertsPage(): JSX.Element {
               data-testid={`alert-row-${a.id}`}
               name={a.title}
               nameKind="prose"
-              meta={rowMeta(t, a)}
+              meta={rowMeta(t, a, locale)}
               state={alertState(a)}
               selected={selected?.id === a.id}
               onSelect={(): void => setSelectedId(a.id)}
@@ -225,22 +227,24 @@ export function AlertsPage(): JSX.Element {
                   prose: true,
                 },
                 { label: t('alerts.labelSource'), value: selected.source || '—' },
-                { label: t('alerts.labelRaised'), value: fmtTime(selected.createdAt) },
+                { label: t('alerts.labelRaised'), value: fmtTime(selected.createdAt, locale) },
                 {
                   label: t('alerts.labelAcknowledged'),
                   value: selected.acknowledged
                     ? selected.acknowledgedBy
                       ? t('alerts.acknowledgedByAt', {
-                          time: fmtTime(selected.acknowledgedAt),
+                          time: fmtTime(selected.acknowledgedAt, locale),
                           user: selected.acknowledgedBy,
                         })
-                      : fmtTime(selected.acknowledgedAt)
+                      : fmtTime(selected.acknowledgedAt, locale)
                     : t('alerts.valueNo'),
                   prose: true,
                 },
                 {
                   label: t('alerts.labelResolved'),
-                  value: selected.resolved ? fmtTime(selected.resolvedAt) : t('alerts.valueNo'),
+                  value: selected.resolved
+                    ? fmtTime(selected.resolvedAt, locale)
+                    : t('alerts.valueNo'),
                 },
                 // Only once a ladder has sent a stage: most alerts never
                 // escalate, and "not escalated" on each would be noise.
@@ -251,7 +255,7 @@ export function AlertsPage(): JSX.Element {
                         testId: 'alert-escalation',
                         value: t('alerts.escalatedStage', {
                           stage: selected.escalationStage,
-                          time: fmtTime(selected.escalatedAt),
+                          time: fmtTime(selected.escalatedAt, locale),
                         }),
                         prose: true,
                       },
@@ -263,7 +267,7 @@ export function AlertsPage(): JSX.Element {
                 // report a failure that never happened.
                 ...(selected.deliveries ?? []).map((delivery) => ({
                   label: t(DELIVERY_LABEL[delivery.channel]),
-                  value: deliveryText(t, delivery),
+                  value: deliveryText(t, delivery, locale),
                   prose: true,
                 })),
               ]}
@@ -284,8 +288,8 @@ export function AlertsPage(): JSX.Element {
  * discoverable without opening each alert, and the meta line is the only place
  * on a row that carries words.
  */
-function rowMeta(t: AlertsT, alert: Alert): string {
-  const base = `${alert.source || t('alerts.unknownSource')} · ${fmtTime(alert.createdAt)}`;
+function rowMeta(t: AlertsT, alert: Alert, locale: string): string {
+  const base = `${alert.source || t('alerts.unknownSource')} · ${fmtTime(alert.createdAt, locale)}`;
   if (alert.deliveries?.some((delivery) => UNDELIVERED.has(delivery.status))) {
     return `${base} · ${t('alerts.deliveryNotDeliveredShort')}`;
   }
@@ -297,8 +301,8 @@ function rowMeta(t: AlertsT, alert: Alert): string {
  * a refused connection and a 401 need different fixes, and the operator should
  * not have to read the daemon log to tell them apart.
  */
-function deliveryText(t: AlertsT, delivery: AlertDelivery): string {
-  const time = fmtTime(delivery.attemptedAt);
+function deliveryText(t: AlertsT, delivery: AlertDelivery, locale: string): string {
+  const time = fmtTime(delivery.attemptedAt, locale);
   switch (delivery.status) {
     case 'delivered':
       return t('alerts.deliveryDelivered', { time });

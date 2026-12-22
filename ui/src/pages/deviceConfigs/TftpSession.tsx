@@ -14,6 +14,7 @@ import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { type FormEvent, type JSX, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
@@ -59,12 +60,13 @@ function RunningSession({
   onStop: () => Promise<void>;
 }): JSX.Element {
   const { t } = useTranslation(['pages']);
+  const locale = useLocale();
   return (
     <div className="space-y-3">
       <p data-testid="tftp-running" className="text-sm text-text-secondary">
         {t('deviceConfigs.tftp.running', {
           minutes: Math.round(session.idleTimeoutSeconds / 60),
-          until: new Date(session.expiresAt).toLocaleTimeString(),
+          until: new Date(session.expiresAt).toLocaleTimeString(locale),
         })}
       </p>
       <DetailFacts
@@ -95,7 +97,7 @@ function RunningSession({
           },
           {
             label: t('deviceConfigs.tftp.labelStarted'),
-            value: new Date(session.startedAt).toLocaleString(),
+            value: new Date(session.startedAt).toLocaleString(locale),
           },
           {
             label: t('deviceConfigs.tftp.labelTransfers'),
