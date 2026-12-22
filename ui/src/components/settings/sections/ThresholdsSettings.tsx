@@ -1,14 +1,14 @@
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { HelpIcon } from '@mustardseednetworks/ui-shared/HelpIcon';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
-import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
 import type { ThresholdSettings } from '../../../types/generated/settings-response';
 import type { SaveStatus } from '../../../types/settings';
-import { Info, SlidersHorizontal } from '../../ui/Icons';
+import { SlidersHorizontal } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 import { ThresholdsHttpSection } from './ThresholdsHttpSection';
 
@@ -92,20 +92,10 @@ export function ThresholdsSettings({
             <span className="body-small font-medium text-text-primary">
               {t('thresholds.dnsLookup')}
             </span>
-            <Tooltip text={t('help:thresholds.dnsLookup')} side="top">
-              <button
-                type="button"
-                aria-label={t('help:thresholds.dnsLookup')}
-                className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-              >
-                <Info
-                  className={cn(
-                    iconTokens.size.xs,
-                    'text-text-muted hover:text-text-secondary cursor-help',
-                  )}
-                />
-              </button>
-            </Tooltip>
+            <HelpIcon
+              label={t('common.helpFor', { label: t('thresholds.dnsLookup') })}
+              text={t('help:thresholds.dnsLookup')}
+            />
           </div>
           <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
             <FormField id="dns-good" label={t('thresholds.goodLess')}>
@@ -148,20 +138,10 @@ export function ThresholdsSettings({
             <span className="body-small font-medium text-text-primary">
               {t('thresholds.gatewayPing')}
             </span>
-            <Tooltip text={t('help:thresholds.gatewayPing')} side="top">
-              <button
-                type="button"
-                aria-label={t('help:thresholds.gatewayPing')}
-                className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-              >
-                <Info
-                  className={cn(
-                    iconTokens.size.xs,
-                    'text-text-muted hover:text-text-secondary cursor-help',
-                  )}
-                />
-              </button>
-            </Tooltip>
+            <HelpIcon
+              label={t('common.helpFor', { label: t('thresholds.gatewayPing') })}
+              text={t('help:thresholds.gatewayPing')}
+            />
           </div>
           <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
             <FormField id="gateway-good" label={t('thresholds.goodLess')}>
@@ -204,20 +184,10 @@ export function ThresholdsSettings({
             <span className="body-small font-medium text-text-primary">
               {t('thresholds.wifiSignal')}
             </span>
-            <Tooltip text={t('help:thresholds.wifiSignal')} side="top">
-              <button
-                type="button"
-                aria-label={t('help:thresholds.wifiSignal')}
-                className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-              >
-                <Info
-                  className={cn(
-                    iconTokens.size.xs,
-                    'text-text-muted hover:text-text-secondary cursor-help',
-                  )}
-                />
-              </button>
-            </Tooltip>
+            <HelpIcon
+              label={t('common.helpFor', { label: t('thresholds.wifiSignal') })}
+              text={t('help:thresholds.wifiSignal')}
+            />
           </div>
           <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
             <FormField id="wifi-good" label={t('thresholds.goodGreater')}>
@@ -260,20 +230,10 @@ export function ThresholdsSettings({
             <span className="body-small font-medium text-text-primary">
               {t('thresholds.healthPing')}
             </span>
-            <Tooltip text={t('help:thresholds.healthCheckPing')} side="top">
-              <button
-                type="button"
-                aria-label={t('help:thresholds.healthCheckPing')}
-                className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-              >
-                <Info
-                  className={cn(
-                    iconTokens.size.xs,
-                    'text-text-muted hover:text-text-secondary cursor-help',
-                  )}
-                />
-              </button>
-            </Tooltip>
+            <HelpIcon
+              label={t('common.helpFor', { label: t('thresholds.healthPing') })}
+              text={t('help:thresholds.healthCheckPing')}
+            />
           </div>
           <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
             <FormField id="ping-good" label={t('thresholds.goodLess')}>
@@ -316,20 +276,10 @@ export function ThresholdsSettings({
             <span className="body-small font-medium text-text-primary">
               {t('thresholds.healthTcp')}
             </span>
-            <Tooltip text={t('help:thresholds.healthCheckTcp')} side="top">
-              <button
-                type="button"
-                aria-label={t('help:thresholds.healthCheckTcp')}
-                className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-              >
-                <Info
-                  className={cn(
-                    iconTokens.size.xs,
-                    'text-text-muted hover:text-text-secondary cursor-help',
-                  )}
-                />
-              </button>
-            </Tooltip>
+            <HelpIcon
+              label={t('common.helpFor', { label: t('thresholds.healthTcp') })}
+              text={t('help:thresholds.healthCheckTcp')}
+            />
           </div>
           <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
             <FormField id="tcp-good" label={t('thresholds.goodLess')}>

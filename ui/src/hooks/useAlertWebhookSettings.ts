@@ -37,6 +37,8 @@ export interface AlertWebhookSettings {
   secret: string;
   /** Whether signing material is already stored. */
   secretSet: boolean;
+  /** The stored secret cannot be decrypted, so nothing is delivered. */
+  secretNeedsReentry: boolean;
 }
 
 interface UseAlertWebhookSettingsResult {
@@ -52,6 +54,7 @@ export const EMPTY_ALERT_WEBHOOK: AlertWebhookSettings = {
   url: '',
   secret: '',
   secretSet: false,
+  secretNeedsReentry: false,
 };
 
 export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
@@ -67,6 +70,7 @@ export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
           url: data.alerts.webhook.url,
           secret: '',
           secretSet: data.alerts.webhook.secretSet,
+          secretNeedsReentry: data.alerts.webhook.secretNeedsReentry,
         });
       })
       .catch((err: unknown) => {
@@ -97,6 +101,7 @@ export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
       url: current.url,
       secret: '',
       secretSet: current.url !== '' && (current.secret !== '' || current.secretSet),
+      secretNeedsReentry: current.url !== '' && current.secret === '' && current.secretNeedsReentry,
     }));
     setTimeout(() => setStatus('idle'), 2000);
   };

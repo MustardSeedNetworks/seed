@@ -578,7 +578,15 @@
         },
         "snr": {
           "term": "Signal / SNR",
-          "description": "Signal is measured in dBm; SNR compares the signal with background noise. Higher SNR generally indicates a cleaner link."
+          "description": "Signal is measured in dBm; SNR compares the signal with background noise. Higher SNR generally indicates a cleaner link. AutoTest warns below 25 dB SNR, the usual floor for voice and data, and fails below 15 dB."
+        },
+        "band": {
+          "term": "Slower band",
+          "description": "A client on 2.4 GHz gets less airtime and lower rates than on 5 or 6 GHz. When AutoTest hears this network on 5 or 6 GHz above the signal warning level, move closer to that access point or turn on band steering for the network."
+        },
+        "stickyClient": {
+          "term": "Stronger access point in reach",
+          "description": "The client stays joined to an access point at least 10 dB weaker than another of the same network. Turn Wi-Fi off and on to rejoin; if it recurs, check the client’s roaming setting and the access points’ minimum signal for joining."
         }
       }
     },
@@ -934,7 +942,7 @@
       }
     },
     "autotest": {
-      "description": "AutoTest runs the wired checks a technician makes on arrival, in order, on the selected interface: link, cable, DHCP, DNS, gateway, VLAN and internet reachability. Every check runs even when an earlier one fails, so the run shows each answer rather than stopping at the first problem. The verdict is the worst stage outcome, fail before warn before unknown before pass.",
+      "description": "AutoTest runs the checks a technician makes on arrival, in order, on the selected interface: link, the Wi-Fi link when the interface is wireless (signal, SNR, and whether a faster band or a stronger access point of the same network is in reach), cable, DHCP, DNS, gateway, VLAN and internet reachability. Every check runs even when an earlier one fails, so the run shows each answer rather than stopping at the first problem. The verdict is the worst stage outcome, fail before warn before unknown before pass.",
       "terms": {
         "pass": {
           "term": "Pass",

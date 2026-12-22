@@ -143,8 +143,11 @@ else
         <key>HOME</key>
         <string>/usr/local/seed</string>
     </dict>
+    <!-- launchd cannot stop on an exit status, so this is what keeps a start
+         that fails every time from looping: at most one start in 30 seconds.
+         A daemon that ran longer than that is restarted at once. -->
     <key>ThrottleInterval</key>
-    <integer>5</integer>
+    <integer>30</integer>
 </dict>
 </plist>
 EOF

@@ -32,6 +32,8 @@ type IntegrationSettingsResponse struct {
 	Choice    outbound.Choice `json:"choice"    jsonschema:"enum=unanswered,enum=off,enum=on"`
 	Endpoint  string          `json:"endpoint"`
 	HasAPIKey bool            `json:"hasApiKey"`
+	// APIKeyNeedsReentry says the stored key cannot be decrypted.
+	APIKeyNeedsReentry bool `json:"apiKeyNeedsReentry"`
 	// LastAttempt, LastSuccess and LastError describe the last read since the
 	// daemon started; absent when none has run.
 	LastAttempt *time.Time `json:"lastAttempt,omitempty"`
@@ -230,8 +232,9 @@ func integrationDevices[T any](settings vendorAPISettings, reader *outbound.Read
 // API key shows only as hasApiKey.
 func integrationSettingsResponse(current outbound.Settings) IntegrationSettingsResponse {
 	return IntegrationSettingsResponse{
-		Choice:    current.Choice,
-		Endpoint:  current.Endpoint,
-		HasAPIKey: current.HasAPIKey,
+		Choice:             current.Choice,
+		Endpoint:           current.Endpoint,
+		HasAPIKey:          current.HasAPIKey,
+		APIKeyNeedsReentry: current.APIKeyNeedsReentry,
 	}
 }

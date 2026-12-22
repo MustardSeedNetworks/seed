@@ -273,6 +273,7 @@ seed logs [-f] [--lines N]      # end of the daemon log, or follow it
 seed support-bundle [-o FILE]   # redacted diagnostics to send to support
 seed backup [-o FILE]           # config, keyring, database, certificate
 seed restore FILE               # put a backup back, keeping a pre-restore copy
+seed reset-database             # last resort: move a damaged database aside
 seed version --json             # build metadata, same keys as /__version
 ```
 
@@ -284,6 +285,43 @@ Windows the TLS certificate and key are not part of it either, because only the
 service's SYSTEM account can read the key: a rebuilt host makes a new pair, so its
 certificate fingerprint changes. Keep your own copy of a certificate you
 supplied.
+
+#### When the database will not open
+
+Seed refuses to start when it cannot open its database, whatever the cause: a
+full disk, a permission, a failed update step or a damaged file. It leaves
+`seed.db` and the files beside it where they are and logs the path, the cause
+and the next step (`journalctl -u seed`, or `logs/seed.log`). The systemd
+service then stays stopped until you start it, launchd retries every 30
+seconds, and Windows retries twice.
+
+- **Disk full, permissions, or another process using the file:** fix that and
+  start Seed again. Nothing is lost.
+- **After an update:** reinstall the previous version and send a support
+  bundle.
+- **Damaged file:** restore a backup with `seed restore FILE`. With no backup,
+  `seed reset-database` renames the database and its log to
+  `seed.db.set-aside-<timestamp>`, and the next start creates an empty one. Users,
+  history and stored device credentials are then gone from the running
+  product. The administrator in `seed.json` can sign in with the password
+  recorded there and no second factor; with none recorded, first-run setup
+  opens again. Sign in and set the password and second factor straight away.
+
+#### When the credential key cannot be used
+
+Stored passwords, SNMP communities and tokens are sealed with the key in
+`credential.key`, beside `seed.json`, or in `SEED_CREDENTIAL_KEY`. Seed refuses
+to start when it cannot use that key, in the same way as for the database, and
+leaves the file as it was. The message names the file and the cause.
+
+- **Permissions or a full disk:** fix that and start Seed again.
+- **`SEED_CREDENTIAL_KEY` missing or malformed:** set it to the key this
+  install has used so far.
+- **Damaged file:** put `credential.key` back from a backup, or restore the
+  whole install with `seed restore FILE`.
+- **Damaged file and no backup:** rename `credential.key` and start Seed. It
+  creates a new key. The stored secrets cannot be recovered; enter each of them
+  again.
 
 ## Editions
 

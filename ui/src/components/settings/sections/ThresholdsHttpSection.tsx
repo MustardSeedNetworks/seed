@@ -8,13 +8,12 @@
  */
 
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
+import { HelpIcon } from '@mustardseednetworks/ui-shared/HelpIcon';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
-import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import { cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
+import { cn, layout, radius, spacing } from '../../../styles/theme';
 import type { ThresholdSettings } from '../../../types/generated/settings-response';
-import { Info } from '../../ui/Icons';
 
 interface ThresholdsHttpSectionProps {
   thresholds: ThresholdSettings;
@@ -88,20 +87,12 @@ export function ThresholdsHttpSection({
           <span className="caption font-medium text-text-primary">
             {t('thresholds.totalResponseTime')}
           </span>
-          <Tooltip text={t('help:thresholds.httpTotal')} side="top">
-            <button
-              type="button"
-              aria-label={t('help:thresholds.httpTotal')}
-              className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-            >
-              <Info
-                className={cn(
-                  iconTokens.size.xs,
-                  'text-text-muted hover:text-text-secondary cursor-help',
-                )}
-              />
-            </button>
-          </Tooltip>
+          <HelpIcon
+            label={t('common.helpFor', {
+              label: t('thresholds.totalResponseTime'),
+            })}
+            text={t('help:thresholds.httpTotal')}
+          />
         </div>
         <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
           <FormField id="http-total-good" label={t('thresholds.goodLess')}>
@@ -148,20 +139,12 @@ export function ThresholdsHttpSection({
           <span className="caption font-medium text-text-primary">
             {t('thresholds.dnsLookupPhase')}
           </span>
-          <Tooltip text={t('help:thresholds.httpDns')} side="top">
-            <button
-              type="button"
-              aria-label={t('help:thresholds.httpDns')}
-              className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-            >
-              <Info
-                className={cn(
-                  iconTokens.size.xs,
-                  'text-text-muted hover:text-text-secondary cursor-help',
-                )}
-              />
-            </button>
-          </Tooltip>
+          <HelpIcon
+            label={t('common.helpFor', {
+              label: t('thresholds.dnsLookupPhase'),
+            })}
+            text={t('help:thresholds.httpDns')}
+          />
         </div>
         <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
           <FormField id="http-dns-good" label={t('thresholds.goodLess')}>
@@ -197,20 +180,10 @@ export function ThresholdsHttpSection({
           <span className="caption font-medium text-text-primary">
             {t('thresholds.tcpConnect')}
           </span>
-          <Tooltip text={t('help:thresholds.httpTcp')} side="top">
-            <button
-              type="button"
-              aria-label={t('help:thresholds.httpTcp')}
-              className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-            >
-              <Info
-                className={cn(
-                  iconTokens.size.xs,
-                  'text-text-muted hover:text-text-secondary cursor-help',
-                )}
-              />
-            </button>
-          </Tooltip>
+          <HelpIcon
+            label={t('common.helpFor', { label: t('thresholds.tcpConnect') })}
+            text={t('help:thresholds.httpTcp')}
+          />
         </div>
         <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
           <FormField id="http-tcp-good" label={t('thresholds.goodLess')}>
@@ -246,20 +219,10 @@ export function ThresholdsHttpSection({
           <span className="caption font-medium text-text-primary">
             {t('thresholds.tlsHandshake')}
           </span>
-          <Tooltip text={t('help:thresholds.httpTls')} side="top">
-            <button
-              type="button"
-              aria-label={t('help:thresholds.httpTls')}
-              className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-            >
-              <Info
-                className={cn(
-                  iconTokens.size.xs,
-                  'text-text-muted hover:text-text-secondary cursor-help',
-                )}
-              />
-            </button>
-          </Tooltip>
+          <HelpIcon
+            label={t('common.helpFor', { label: t('thresholds.tlsHandshake') })}
+            text={t('help:thresholds.httpTls')}
+          />
         </div>
         <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
           <FormField id="http-tls-good" label={t('thresholds.goodLess')}>
@@ -293,20 +256,10 @@ export function ThresholdsHttpSection({
       <div>
         <div className={cn(layout.inline.tight, spacing.margin.bottom.inline)}>
           <span className="caption font-medium text-text-primary">{t('thresholds.ttfb')}</span>
-          <Tooltip text={t('help:thresholds.httpTtfb')} side="top">
-            <button
-              type="button"
-              aria-label={t('help:thresholds.httpTtfb')}
-              className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-            >
-              <Info
-                className={cn(
-                  iconTokens.size.xs,
-                  'text-text-muted hover:text-text-secondary cursor-help',
-                )}
-              />
-            </button>
-          </Tooltip>
+          <HelpIcon
+            label={t('common.helpFor', { label: t('thresholds.ttfb') })}
+            text={t('help:thresholds.httpTtfb')}
+          />
         </div>
         <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
           <FormField id="http-ttfb-good" label={t('thresholds.goodLess')}>

@@ -271,6 +271,7 @@ function L2TimelineHop({ hop, index, isExpanded, onToggle, t }: L2HopProps): Rea
       data-testid={`l2-hop-${index}`}
       className={cn('border border-surface-border', radius.default)}
     >
+      {/* raw: whole-row click target with multi-column content */}
       <button
         type="button"
         onClick={onToggle}

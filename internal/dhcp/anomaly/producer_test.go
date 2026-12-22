@@ -179,3 +179,38 @@ func TestNewRejectsNilCoordinator(t *testing.T) {
 	_, err := dhcpanomaly.New(nil, func() string { return "eth0" }, nil)
 	require.Error(t, err)
 }
+
+// After a restart the producer takes up the anomaly on the capture interface,
+// so the last of its servers going resolves it, and resolves the one left on
+// an interface nothing watches any more.
+func TestProducerRestoresOpenAnomalies(t *testing.T) {
+	t.Parallel()
+	p := &platform{active: map[string]anomaly.Record{}}
+	cat, err := anomaly.NewCatalog(dhcpanomaly.Defs()...)
+	require.NoError(t, err)
+	coord := anomaly.NewCoordinator(anomaly.NewEngine(cat), p)
+	coord.SetAlertSink(p)
+	id := func(iface string) string {
+		return anomaly.RecordID(dhcpanomaly.DefRogueServer,
+			anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: iface})
+	}
+	start := func(iface string) *dhcpanomaly.Producer {
+		producer, newErr := dhcpanomaly.New(coord, func() string { return iface }, nil)
+		require.NoError(t, newErr)
+		return producer
+	}
+	start("eth1").OnRogueDetected(rogue("10.0.1.9", 1, false))
+	before := start("eth0")
+	before.OnRogueDetected(rogue("10.0.0.9", 1, false))
+	before.OnRogueDetected(rogue("10.0.0.7", 1, false))
+
+	after := start("eth0")
+	require.ElementsMatch(t, []string{"10.0.0.7", "10.0.0.9"}, after.Restore())
+	require.Equal(t, []string{id("eth1")}, p.resolved)
+	after.OnRogueResolved(dhcp.RogueServer{IP: "10.0.0.7"})
+	require.Contains(t, p.active, id("eth0"))
+	after.OnRogueResolved(dhcp.RogueServer{IP: "10.0.0.9"})
+	require.Equal(t, []string{id("eth1"), id("eth0")}, p.resolved)
+	require.Empty(t, p.active)
+	require.Len(t, p.raised, 2)
+}

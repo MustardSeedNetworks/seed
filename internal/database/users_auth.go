@@ -108,7 +108,7 @@ func (db *DB) IsUserLocked(ctx context.Context, username string) (bool, error) {
 
 	lockTime, err := time.Parse(time.RFC3339, lockedUntil.String)
 	if err != nil {
-		return false, nil
+		return false, fmt.Errorf("failed to read lock expiry: %w", err)
 	}
 
 	return time.Now().Before(lockTime), nil

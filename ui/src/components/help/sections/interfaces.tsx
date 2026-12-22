@@ -209,7 +209,15 @@ export const interfaceSections: HelpSection[] = [
     id: 'wifiTroubleshooting',
     titleKey: 'sections.wifiTroubleshooting',
     icon: <Signal className={ICON} />,
-    keywords: ['wifi troubleshooting', 'channel utilization', 'neighbor', 'snr', 'canopy'],
+    keywords: [
+      'wifi troubleshooting',
+      'channel utilization',
+      'neighbor',
+      'snr',
+      'band',
+      'roaming',
+      'canopy',
+    ],
     blocks: [
       {
         kind: 'paragraph',
@@ -234,6 +242,14 @@ export const interfaceSections: HelpSection[] = [
           {
             term: 'content.wifiTroubleshooting.terms.snr.term',
             description: 'content.wifiTroubleshooting.terms.snr.description',
+          },
+          {
+            term: 'content.wifiTroubleshooting.terms.band.term',
+            description: 'content.wifiTroubleshooting.terms.band.description',
+          },
+          {
+            term: 'content.wifiTroubleshooting.terms.stickyClient.term',
+            description: 'content.wifiTroubleshooting.terms.stickyClient.description',
           },
         ],
       },

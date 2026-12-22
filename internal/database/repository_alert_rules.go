@@ -54,14 +54,69 @@ func (r *AlertRulesRepository) Create(ctx context.Context, rule *alerts.Rule) er
 	if err := validateRule(rule); err != nil {
 		return err
 	}
-	now := time.Now().UTC()
+	return insertRule(ctx, r.db.Exec, rule, time.Now().UTC())
+}
+
+// AlertRulesAuditResource is the audit_log resource type of a rule-set
+// replacement.
+const AlertRulesAuditResource = "alert_rules"
+
+// ReplaceAll makes rules the whole rule set (D-SEED-172): every rule is
+// validated first, then one transaction deletes every row, inserts the new
+// set and records the audit entry by (its user, address and agent) with the
+// counts before and after, so a bad rule anywhere in it changes nothing. It
+// returns how many rows the set replaced. The IDs and timestamps of rules
+// are overwritten.
+func (r *AlertRulesRepository) ReplaceAll(ctx context.Context, rules []*alerts.Rule, by AuditLogEntry) (int, error) {
+	names := make(map[string]bool, len(rules))
+	for i, rule := range rules {
+		if err := validateRule(rule); err != nil {
+			return 0, fmt.Errorf("%w (rule %d)", err, i+1)
+		}
+		if names[rule.Name] {
+			return 0, fmt.Errorf("alert_rules: Name %q is used twice", rule.Name)
+		}
+		names[rule.Name] = true
+	}
+	var replaced int
+	err := r.db.WithTx(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM alert_rules`).Scan(&replaced); err != nil {
+			return fmt.Errorf("count alert_rules: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM alert_rules`); err != nil {
+			return fmt.Errorf("clear alert_rules: %w", err)
+		}
+		now := time.Now().UTC()
+		for _, rule := range rules {
+			if err := insertRule(ctx, tx.ExecContext, rule, now); err != nil {
+				return err
+			}
+		}
+		by.Action = "alert_rules.replace"
+		by.ResourceType = AlertRulesAuditResource
+		by.OldValueJSON = fmt.Sprintf(`{"count":%d}`, replaced)
+		by.NewValueJSON = fmt.Sprintf(`{"count":%d}`, len(rules))
+		by.Timestamp = now
+		return recordAuditLog(ctx, tx.ExecContext, &by)
+	})
+	return replaced, err
+}
+
+// insertRule writes one validated rule through exec and sets its ID and
+// timestamps.
+func insertRule(
+	ctx context.Context,
+	exec func(context.Context, string, ...any) (sql.Result, error),
+	rule *alerts.Rule,
+	now time.Time,
+) error {
 	rule.CreatedAt = now
 	rule.UpdatedAt = now
 	enabled := 0
 	if rule.Enabled {
 		enabled = 1
 	}
-	res, err := r.db.Exec(ctx, `
+	res, err := exec(ctx, `
 		INSERT INTO alert_rules
 		  (name, enabled, match_kind, match_severity, match_payload_contains,
 		   alert_type, alert_severity, alert_title, alert_message,

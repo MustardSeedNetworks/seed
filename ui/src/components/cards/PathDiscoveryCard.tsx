@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 /**
  * PathDiscoveryCard Component
@@ -37,7 +38,6 @@ import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLa
 import { LogComponents, logger } from '../../lib/logger';
 import { PathDiscoverySchema } from '../../schemas/auth';
 import {
-  button as buttonTokens,
   cn,
   icon as iconTokens,
   layout,
@@ -369,18 +369,15 @@ export function PathDiscoveryCard({
               </div>
             )}
 
-            <button
+            <Button
               type="submit"
+              variant="primary"
+              size="sm"
               disabled={loading || !target?.trim()}
-              className={cn(
-                buttonTokens.base,
-                buttonTokens.variant.primary,
-                buttonTokens.size.sm,
-                'whitespace-nowrap',
-              )}
+              className="whitespace-nowrap"
             >
               {loading ? '...' : t('pathDiscovery.trace')}
-            </button>
+            </Button>
           </div>
         </div>
         {errors.target ? (
@@ -394,45 +391,36 @@ export function PathDiscoveryCard({
         <div className="flex items-center gap-compact flex-wrap">
           <span className="caption text-text-muted shrink-0">{t('pathDiscovery.quick')}:</span>
           <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={traceGateway}
               disabled={loading || !gateway}
-              className={cn(
-                buttonTokens.base,
-                buttonTokens.variant.ghost,
-                buttonTokens.size.xs,
-                'caption whitespace-nowrap',
-              )}
+              className="whitespace-nowrap"
             >
+              {' '}
               {t('pathDiscovery.gateway')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={traceDns}
               disabled={loading}
-              className={cn(
-                buttonTokens.base,
-                buttonTokens.variant.ghost,
-                buttonTokens.size.xs,
-                'caption whitespace-nowrap',
-              )}
+              className="whitespace-nowrap"
             >
+              {' '}
               {t('pathDiscovery.dns')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={traceInternet}
               disabled={loading}
-              className={cn(
-                buttonTokens.base,
-                buttonTokens.variant.ghost,
-                buttonTokens.size.xs,
-                'caption whitespace-nowrap',
-              )}
+              className="whitespace-nowrap"
             >
+              {' '}
               {t('pathDiscovery.internet')}
-            </button>
+            </Button>
           </div>
         </div>
       </form>
@@ -502,57 +490,29 @@ export function PathDiscoveryCard({
           <div
             className={cn(layout.inline.default, spacing.gap.compact, spacing.margin.top.inline)}
           >
-            <button
-              type="button"
-              onClick={exportJson}
-              className={cn(
-                buttonTokens.base,
-                buttonTokens.variant.ghost,
-                buttonTokens.size.xs,
-                'caption',
-              )}
-            >
+            <Button variant="ghost" size="sm" onClick={exportJson}>
+              {' '}
               {t('pathDiscovery.exportJSON')}
-            </button>
-            <button
-              type="button"
-              onClick={exportCsv}
-              className={cn(
-                buttonTokens.base,
-                buttonTokens.variant.ghost,
-                buttonTokens.size.xs,
-                'caption',
-              )}
-            >
+            </Button>
+            <Button variant="ghost" size="sm" onClick={exportCsv}>
+              {' '}
               {t('pathDiscovery.exportCSV')}
-            </button>
-            <button
-              type="button"
-              onClick={copyToClipboard}
-              className={cn(
-                buttonTokens.base,
-                buttonTokens.variant.ghost,
-                buttonTokens.size.xs,
-                'caption',
-              )}
-            >
+            </Button>
+            <Button variant="ghost" size="sm" onClick={copyToClipboard}>
+              {' '}
               {t('pathDiscovery.copy')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={(): void => {
                 traceInBackground(target);
               }}
               disabled={loading}
-              className={cn(
-                buttonTokens.base,
-                buttonTokens.variant.ghost,
-                buttonTokens.size.xs,
-                'caption',
-              )}
             >
+              {' '}
               {t('pathDiscovery.rerun')}
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}

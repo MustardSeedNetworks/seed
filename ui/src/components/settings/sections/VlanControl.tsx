@@ -16,11 +16,12 @@
  * ```
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
-import { button, cn, layout, radius, status as statusColor } from '../../../styles/theme';
+import { cn, layout, status as statusColor } from '../../../styles/theme';
 
 export function VlanControl() {
   const { t } = useTranslation('settings');
@@ -86,32 +87,17 @@ export function VlanControl() {
           className="flex-1"
           disabled={loading}
         />
-        <button
-          type="button"
-          onClick={handleCreate}
-          disabled={loading || !vlanId}
-          className={cn(
-            button.size.sm,
-            'bg-brand-primary text-on-brand',
-            radius.md,
-            'body-small font-medium hover:bg-brand-accent disabled:control-disabled',
-          )}
-        >
+        <Button variant="primary" size="sm" onClick={handleCreate} disabled={loading || !vlanId}>
           {t('network.vlan.add')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="destructive"
+          size="sm"
           onClick={handleDelete}
           disabled={loading || !vlanId}
-          className={cn(
-            button.size.sm,
-            'bg-status-error text-text-inverse',
-            radius.md,
-            'body-small font-medium hover:opacity-80 disabled:control-disabled',
-          )}
         >
           {t('network.vlan.remove')}
-        </button>
+        </Button>
       </div>
       {message ? (
         <p

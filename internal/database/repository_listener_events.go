@@ -35,7 +35,7 @@ func (r *ListenerEventsRepository) Insert(ctx context.Context, evt *listener.Eve
 		evt.ClientID = "default"
 	}
 
-	res, err := r.db.Exec(ctx, `
+	res, err := r.db.execMeasurement(ctx, `
 		INSERT INTO listener_events
 		  (client_id, kind, source_addr, target_kind, target_id,
 		   severity, observed_at, payload_json, ingested_at)
@@ -87,22 +87,10 @@ func (r *ListenerEventsRepository) List(
 
 // DeleteOlderThan removes events whose observed_at is before cutoff.
 // Returns the number of rows deleted.
-func (r *ListenerEventsRepository) DeleteOlderThan(
-	ctx context.Context,
-	cutoff time.Time,
-) (int64, error) {
-	res, err := r.db.Exec(ctx,
-		`DELETE FROM listener_events WHERE observed_at < ?`,
-		cutoff.UTC().Format(time.RFC3339Nano),
-	)
-	if err != nil {
-		return 0, fmt.Errorf("purge listener_events: %w", err)
-	}
-	if res == nil {
-		return 0, errors.New("purge listener_events: nil sql.Result")
-	}
-	n, _ := res.RowsAffected()
-	return n, nil
+func (r *ListenerEventsRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
+	return r.db.purgeOlderThan(ctx, "listener_events",
+		`DELETE FROM listener_events WHERE id IN (SELECT id FROM listener_events WHERE observed_at < ? LIMIT ?)`,
+		cutoff.UTC().Format(time.RFC3339Nano))
 }
 
 // scanListenerEvent reads a row via either [sql.Row.Scan] or
