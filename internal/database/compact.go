@@ -29,7 +29,7 @@ type Compacted struct {
 }
 
 // Compact gives the space Seed no longer uses inside the database at path back
-// to the disk: free pages, and the metrics table that schema 49 replaced. It
+// to the disk: free pages, and the metrics table that schema 50 replaced. It
 // writes a copy without them beside the database and swaps it in once it
 // is complete and on disk, so nothing Seed reads is lost if anything fails.
 //
