@@ -153,9 +153,6 @@
         "snmp": {
           "$ref": "#/$defs/SNMPDefaults"
         },
-        "link": {
-          "$ref": "#/$defs/LinkDefaults"
-        },
         "cableTest": {
           "$ref": "#/$defs/CableTestDefaults"
         },
@@ -173,7 +170,6 @@
         "tests",
         "networkDiscovery",
         "snmp",
-        "link",
         "cableTest",
         "vulnerability"
       ]
@@ -320,25 +316,6 @@
         "serverPort",
         "enableServer",
         "autoRunOnLink"
-      ]
-    },
-    "LinkDefaults": {
-      "properties": {
-        "mode": {
-          "type": "string"
-        },
-        "availableModes": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "mode",
-        "availableModes"
       ]
     },
     "NetworkDiscoveryDefaults": {

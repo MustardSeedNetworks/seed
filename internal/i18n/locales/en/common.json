@@ -210,7 +210,10 @@
   "errorBoundary": {
     "title": "Something went wrong",
     "defaultMessage": "An unexpected error occurred",
-    "reload": "Reload"
+    "reload": "Reload",
+    "pageTitle": "This page stopped working",
+    "updatedTitle": "Seed was updated",
+    "updatedMessage": "This tab still runs the version from before the update, and that version's files are gone. Reload to open the page in the current version."
   },
   "table": {
     "actions": "Actions",
@@ -434,9 +437,12 @@
     "shell": {
       "posix": "Run this in a terminal on the Seed host:",
       "powershellAdmin": "Run this in PowerShell as administrator on the Seed host:"
-    },
+    }
+  },
+  "copyButton": {
     "copy": "Copy",
-    "copied": "Copied"
+    "copied": "Copied",
+    "failed": "Copy failed"
   },
   "trustCertificate": {
     "downloadCrt": "Download certificate (.crt)",

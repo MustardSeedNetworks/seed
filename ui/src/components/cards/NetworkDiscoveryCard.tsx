@@ -282,6 +282,7 @@ export function NetworkDiscoveryCard({
         scanRunning={running}
         scanPercent={scanStatus.percentComplete}
         scanPhase={scanPhase}
+        scanCancelable={scanStatus.jobId !== ''}
         onCancelScan={(): void => {
           cancelScan().catch((err: unknown) => {
             logger.error(LogComponents.DISCOVERY, 'Engine scan cancel failed', err);

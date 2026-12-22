@@ -57,16 +57,16 @@ import { useTranslation } from 'react-i18next';
 import type { NavGroupKey } from './pageRegistry';
 import type { SidebarNavGroup } from './ui/Sidebar';
 
-/** A rail group that also names its registry group, so tests can hold the two together. */
+/** A rail group whose id is its registry group, so tests can hold the two together. */
 export interface SeedNavGroup extends SidebarNavGroup {
-  group: NavGroupKey;
+  id: NavGroupKey;
 }
 
 export function useNavGroups(): SeedNavGroup[] {
   const { t } = useTranslation('pages');
   return [
     {
-      group: 'overview',
+      id: 'overview',
       label: t('groups.overview'),
       items: [
         {
@@ -79,7 +79,7 @@ export function useNavGroups(): SeedNavGroup[] {
       ],
     },
     {
-      group: 'thisDevice',
+      id: 'thisDevice',
       label: t('groups.thisDevice'),
       items: [
         { path: '/link', label: t('link.label'), icon: Network, accent: 'text-module-telemetry' },
@@ -93,7 +93,7 @@ export function useNavGroups(): SeedNavGroup[] {
       ],
     },
     {
-      group: 'tests',
+      id: 'tests',
       label: t('groups.tests'),
       items: [
         {
@@ -119,7 +119,7 @@ export function useNavGroups(): SeedNavGroup[] {
     },
     {
       // NMS pages have no botanical module; they keep the neutral colouring.
-      group: 'devices',
+      id: 'devices',
       label: t('groups.devices'),
       items: [
         { path: '/polling-targets', label: t('pollingTargets.label'), icon: Target },
@@ -128,7 +128,7 @@ export function useNavGroups(): SeedNavGroup[] {
       ],
     },
     {
-      group: 'networkMonitoring',
+      id: 'networkMonitoring',
       label: t('groups.networkMonitoring'),
       items: [
         { path: '/topology', label: t('topology.label'), icon: Share2 },
@@ -139,7 +139,7 @@ export function useNavGroups(): SeedNavGroup[] {
       ],
     },
     {
-      group: 'reports',
+      id: 'reports',
       label: t('groups.reports'),
       hideHeading: true,
       items: [
@@ -152,7 +152,7 @@ export function useNavGroups(): SeedNavGroup[] {
       ],
     },
     {
-      group: 'system',
+      id: 'system',
       label: t('groups.system'),
       items: [{ path: '/logs', label: t('logs.label'), icon: ScrollText }],
     },

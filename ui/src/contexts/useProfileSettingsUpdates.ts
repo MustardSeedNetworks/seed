@@ -13,7 +13,6 @@ import type {
   DisplayOptionsConfig,
   DnsSettingsConfig,
   IperfConfig,
-  LinkConfig,
   NetworkDiscoveryConfig,
   Profile,
   ProfileSettings,
@@ -26,7 +25,6 @@ import type {
 } from '../types/profile';
 
 export interface ProfileSettingsUpdaters {
-  updateLinkSettings: (updates: Partial<LinkConfig>) => void;
   updateCableTestSettings: (updates: Partial<CableTestConfig>) => void;
   updateDisplayOptions: (updates: Partial<DisplayOptionsConfig>) => void;
   updateWifiSettings: (updates: Partial<WiFiSettingsConfig>) => void;
@@ -87,7 +85,6 @@ export function useProfileSettingsUpdates(activeProfile: Profile | null): Profil
   const updateSnmpSettings = (updates: Partial<SnmpConfig>) => updateSettingsField('snmp', updates);
   const updateWifiSettings = (updates: Partial<WiFiSettingsConfig>) =>
     updateSettingsField('wifi', updates);
-  const updateLinkSettings = (updates: Partial<LinkConfig>) => updateSettingsField('link', updates);
   const updateCableTestSettings = (updates: Partial<CableTestConfig>) =>
     updateSettingsField('cableTest', updates);
   const updateVulnerabilitySettings = (updates: Partial<VulnerabilityConfig>) =>
@@ -110,7 +107,6 @@ export function useProfileSettingsUpdates(activeProfile: Profile | null): Profil
   };
 
   return {
-    updateLinkSettings,
     updateCableTestSettings,
     updateDisplayOptions,
     updateWifiSettings,

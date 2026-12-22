@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { cn, spacing } from '../../styles/theme';
 import type { ReportInfo } from '../../types/generated/reports-response';
+import { isReportFinished } from '../../utils/reportStatus';
 import { ApiActionError } from '../ui/ApiActionError';
 
 export interface ReportsCardProps {
@@ -28,9 +29,6 @@ export interface ReportsCardProps {
   onDelete?: (id: string) => void;
   generating?: boolean;
 }
-
-/** Report statuses the backend can report. */
-const terminalStatuses = new Set(['complete', 'failed']);
 
 type CardsT = ReturnType<typeof useTranslation<'cards'>>['t'];
 
@@ -128,7 +126,7 @@ export function ReportsCard({
                 {t('reports.download')}
               </a>
             ) : null}
-            {onDelete && terminalStatuses.has(report.status) ? (
+            {onDelete && isReportFinished(report) ? (
               <Button
                 variant="destructive"
                 size="sm"

@@ -3,6 +3,7 @@
  * by the settings section and the update-available notice.
  */
 
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type { TFunction } from 'i18next';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -43,10 +44,11 @@ export function UpdateLastAttempt({
   'data-testid': testId,
 }: UpdateLastAttemptProps): JSX.Element | null {
   const { t } = useTranslation('settings');
+  const locale = useLocale();
   if (attempt === null) {
     return null;
   }
-  const time = new Date(attempt.at).toLocaleString();
+  const time = new Date(attempt.at).toLocaleString(locale);
   const outcome = outcomeText(t, attempt);
   return (
     <p

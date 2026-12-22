@@ -7,6 +7,7 @@ import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { type ReactElement, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import '../../i18n/helpTexts';
 import { HelpSectionBody } from './HelpSectionBody';
 import { sectionSearchText } from './helpModel';
 import { helpSections } from './helpSections';

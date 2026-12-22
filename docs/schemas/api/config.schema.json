@@ -283,9 +283,6 @@
         "database": {
           "$ref": "#/$defs/DatabaseConfig"
         },
-        "link": {
-          "$ref": "#/$defs/LinkConfig"
-        },
         "cableTest": {
           "$ref": "#/$defs/CableTestConfig"
         },
@@ -1244,21 +1241,6 @@
       "properties": {
         "eox_feed": {
           "$ref": "#/$defs/EoXFeedConfig"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object"
-    },
-    "LinkConfig": {
-      "properties": {
-        "mode": {
-          "type": "string"
-        },
-        "available_modes": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
         }
       },
       "additionalProperties": false,

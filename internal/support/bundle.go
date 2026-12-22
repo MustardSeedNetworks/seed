@@ -6,6 +6,11 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 )
 
+// minScrubLen is the shortest secret value scrubbed from free text by value.
+// Shorter values ("on", "1") would rewrite unrelated log words; they are still
+// removed from the structured config by key.
+const minScrubLen = 4
+
 // File is one document in a support bundle. A structured document (the
 // config) is redacted by its caller first; every file is scrubbed again on
 // the way into the archive.

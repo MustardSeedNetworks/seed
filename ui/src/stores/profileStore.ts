@@ -22,7 +22,6 @@ import type {
   DisplayOptionsConfig,
   DnsSettingsConfig,
   IperfConfig,
-  LinkConfig,
   NetworkDiscoveryConfig,
   Profile,
   ProfileSettings,
@@ -113,7 +112,6 @@ const DEFAULT_TESTS_SETTINGS: TestsConfig = {};
 const DEFAULT_NETWORK_DISCOVERY_SETTINGS: NetworkDiscoveryConfig = {};
 const DEFAULT_SNMP_SETTINGS: SnmpConfig = {};
 const DEFAULT_WIFI_SETTINGS: WiFiSettingsConfig = {};
-const DEFAULT_LINK_SETTINGS: LinkConfig = {};
 const DEFAULT_CABLE_TEST_SETTINGS: CableTestConfig = {};
 const DEFAULT_VULNERABILITY_SETTINGS: VulnerabilityConfig = {};
 const DEFAULT_DNS_SETTINGS: DnsSettingsConfig = {};
@@ -340,16 +338,6 @@ export const useWifiSettings = (): WiFiSettingsConfig => {
     activeProfile?.config?.settings?.wifi,
     undefined, // backend DefaultSettings does not currently expose wifi
     DEFAULT_WIFI_SETTINGS,
-  );
-};
-
-export const useLinkSettings = (): LinkConfig => {
-  const activeProfile = useProfileStore((s) => s.activeProfile);
-  const backendDefaults = useProfileStore((s) => s.backendDefaults);
-  return mergeWithDefaults(
-    activeProfile?.config?.settings?.link,
-    backendDefaults?.link,
-    DEFAULT_LINK_SETTINGS,
   );
 };
 

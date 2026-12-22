@@ -8,6 +8,7 @@
 import i18n from 'i18next';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defaultNs, languages, namespaces } from './index';
+import './helpTexts';
 
 describe('i18n configuration', () => {
   it('declares the expected set of supported languages', () => {

@@ -103,19 +103,23 @@ GATES: tuple[Gate, ...] = (
     ),
     Gate(
         "file-size",
-        (_sh("check-file-size.sh"),),
-        ("*.go", "*.ts", "*.tsx", "scripts/file-size-baseline.txt"),
+        (_shared("file-size"),),
+        ("*.go", "*.ts", "*.tsx", "scripts/file-size-baseline.txt", ".github/workflows/ci.yml"),
     ),
-    Gate("filename-policy", (_sh("check-filename-policy.sh"),), ("internal/*",)),
+    Gate("filename-policy", (_shared("filename-policy"),), ("internal/*", ".github/workflows/ci.yml")),
     Gate(
         "hardware-matrix",
         (_sh("check-hardware-matrix.sh"),),
         ("HARDWARE.md", "cmd/seed-hardware/*", "internal/capabilities/*"),
     ),
-    Gate("json-casing", (_sh("check-json-casing.sh"),), ("internal/*.go",)),
+    Gate(
+        "json-casing",
+        (_shared("json-casing"),),
+        ("internal/*.go", "scripts/json-casing-dirs.txt", ".github/workflows/ci.yml"),
+    ),
     Gate(
         "openapi-drift",
-        (_sh("check-openapi-drift.sh"),),
+        (_shared("openapi-drift"),),
         ("internal/*.go", "cmd/seed-openapi/*", "docs/openapi*.yaml"),
     ),
     Gate(
@@ -136,14 +140,20 @@ GATES: tuple[Gate, ...] = (
     Gate("route-policy", (_sh("check-route-policy.sh"),), ("internal/api/*",)),
     Gate(
         "schema-drift",
-        (_sh("check-schema-drift.sh"),),
+        (_shared("schema-drift"),),
         ("internal/*.go", "cmd/seed-schema/*", "docs/schemas/api/*"),
     ),
     Gate("single-writer", (_sh("check-single-writer.sh"),), ("internal/*.go", "cmd/*.go")),
     Gate("snmp-credential-surface", (_sh("check-snmp-credential-surface.sh"),), ("internal/*", "configs/*")),
     Gate("tailwind-classes", (_sh("check-tailwind-classes.sh"),), ("ui/src/*",)),
-    Gate("token-discipline", (Step(("../scripts/check-token-discipline.sh",), cwd="ui"),), ("ui/*",)),
+    Gate(
+        "token-discipline",
+        (_shared("token-discipline"),),
+        ("ui/*", "scripts/token-discipline-exclusions.txt", ".github/workflows/ci.yml"),
+    ),
     Gate("tsconfig-flags", (_shared("tsconfig-flags"),), ("ui/tsconfig*", ".github/workflows/ci.yml")),
+    Gate("npm-deps", (_shared("npm-deps"),), ("ui/*", "package.json", "package-lock.json")),
+    Gate("untracked-todo", (_shared("untracked-todo"),), ("*",)),
     Gate(
         "types-drift",
         (_shared("types-drift"),),

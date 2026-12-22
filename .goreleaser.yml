@@ -249,7 +249,7 @@ nfpms:
         dst: /usr/share/applications/seed.desktop
         file_info:
           mode: 0o644
-      - src: ./deploy/nfpm/seed.svg
+      - src: ./ui/public/favicon.svg
         dst: /usr/share/icons/hicolor/scalable/apps/seed.svg
         file_info:
           mode: 0o644

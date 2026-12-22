@@ -28,7 +28,6 @@ ui/src/types/profile.ts:DiscoveryConfig # profile settings shape, not the daemon
 ui/src/types/profile.ts:DisplayOptionsConfig # profile settings shape, not the daemon Config namespace
 ui/src/types/profile.ts:HealthChecksConfig # profile settings shape, not the daemon Config namespace
 ui/src/types/profile.ts:IperfConfig # profile settings shape, not the daemon Config namespace
-ui/src/types/profile.ts:LinkConfig # profile settings shape, not the daemon Config namespace
 ui/src/types/profile.ts:NetworkDiscoveryConfig # profile settings shape, not the daemon Config namespace
 ui/src/types/profile.ts:SpeedtestConfig # profile settings shape, not the daemon Config namespace
 ui/src/types/profile.ts:ThresholdsConfig # profile settings shape, not the daemon Config namespace

@@ -42,7 +42,7 @@ stalled and was papered over:**
 9. **Deferred blueprint phases:** Phase 3.x IA & API-taxonomy redesign; Phase 7
    discovery-orchestrator convergence (ADR-0007 Amended); docs reconcile.
 
-## Naming/folder rules (ADR-0010 + `check-filename-policy.sh`) — enforced throughout
+## Naming/folder rules (ADR-0010 + `shared-check.sh filename-policy`) — enforced throughout
 
 - Go dirs/packages: short, **lowercase, no underscores** (`internal/discovery`).
 - `cmd/` dirs: kebab allowed (binary name). Shell scripts: kebab. Generated

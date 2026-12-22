@@ -368,33 +368,6 @@ export const DEFAULT_SNMP_SETTINGS: SnmpSettings = {
 };
 
 // ============================================================================
-// Link Settings
-// ============================================================================
-
-/** Supported link speed values (Mbps) - includes copper and fiber speeds */
-export type LinkSpeed =
-  | 'auto'
-  | '10' // 10BASE-T
-  | '100' // 100BASE-TX
-  | '1000' // 1000BASE-T (1G)
-  | '2500' // 2.5GBASE-T
-  | '5000' // 5GBASE-T
-  | '10000' // 10GBASE-T
-  | '25000' // 25GBASE-CR/SR (fiber)
-  | '40000' // 40GBASE-CR4/SR4 (fiber)
-  | '100000'; // 100GBASE-CR4/SR4 (fiber)
-
-/** Supported duplex modes */
-export type DuplexMode = 'auto' | 'full' | 'half';
-
-export interface LinkSettings {
-  /** Combined speed/duplex mode (e.g., "100/full", "1000/full") or "auto" for auto-negotiation */
-  mode: string;
-  /** Available speed/duplex modes for the interface (e.g., ["10/half", "100/full", "1000/full"]) */
-  availableModes: string[];
-}
-
-// ============================================================================
 // Cable Test Settings
 // ============================================================================
 
@@ -402,12 +375,6 @@ export interface CableTestSettings {
   /** Whether the cable test card is enabled (requires PHY TDR support) */
   enabled: boolean;
 }
-
-/** @deprecated Use useDefaults() hook instead - backend is single source of truth */
-export const DEFAULT_LINK_SETTINGS: LinkSettings = {
-  mode: 'auto',
-  availableModes: [],
-};
 
 /** @deprecated Use useDefaults() hook instead - backend is single source of truth */
 export const DEFAULT_CABLE_TEST_SETTINGS: CableTestSettings = {

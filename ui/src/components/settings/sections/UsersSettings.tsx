@@ -25,6 +25,7 @@ import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { TFunction } from 'i18next';
 import type React from 'react';
@@ -40,10 +41,10 @@ const ROLES = ['admin', 'operator', 'viewer'] as const;
 type Role = (typeof ROLES)[number];
 type UserRow = Omit<UserResponse, 'role'> & { role: Role };
 
-function formatLastLogin(value: string | undefined): string {
+function formatLastLogin(value: string | undefined, locale: string): string {
   if (!value) return '—';
   try {
-    return new Date(value).toLocaleString();
+    return new Date(value).toLocaleString(locale);
   } catch {
     return value;
   }
@@ -86,6 +87,7 @@ function providerLabel(u: UserRow, t: StatusT): string {
 
 export function UsersSettings(): React.ReactElement {
   const { t } = useTranslation(['settings', 'errors', 'common']);
+  const locale = useLocale();
   const { status: licenseStatus, refresh: refreshLicense } = useLicense();
 
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -157,7 +159,7 @@ export function UsersSettings(): React.ReactElement {
       key: 'lastLogin',
       header: t('settings:users.columns.lastLogin'),
       sortValue: (u) => u.lastLogin ?? '',
-      cell: (u) => formatLastLogin(u.lastLogin),
+      cell: (u) => formatLastLogin(u.lastLogin, locale),
     },
     {
       key: 'status',

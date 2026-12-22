@@ -21,6 +21,8 @@ interface ScanProgressProps {
   /** Engine phase name (e.g. discovery / enrichment); empty if not yet known. */
   phase: string;
   onCancel?: () => void;
+  /** False while the scan is still being submitted and has no job to cancel. */
+  cancelable: boolean;
 }
 
 // Engine scan phase → locale key for its label.
@@ -36,7 +38,12 @@ function isKnownPhase(phase: string): phase is keyof typeof PHASE_KEYS {
   return Object.hasOwn(PHASE_KEYS, phase);
 }
 
-export function ScanProgress({ percent, phase, onCancel }: ScanProgressProps): React.ReactElement {
+export function ScanProgress({
+  percent,
+  phase,
+  onCancel,
+  cancelable,
+}: ScanProgressProps): React.ReactElement {
   const { t } = useTranslation('cards');
   const clamped = Math.min(Math.max(percent, 0), 100);
   const phaseLabel = isKnownPhase(phase) ? t(PHASE_KEYS[phase]) : phase;
@@ -56,6 +63,7 @@ export function ScanProgress({ percent, phase, onCancel }: ScanProgressProps): R
           <Button
             variant="secondary"
             size="sm"
+            disabled={!cancelable}
             onClick={onCancel}
             data-testid="scan-cancel-button"
             aria-label={t('pipeline.cancel')}

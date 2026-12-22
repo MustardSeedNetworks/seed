@@ -23,6 +23,8 @@ export type AutotestRunState = 'idle' | 'running' | 'complete' | 'failed' | 'can
 
 export interface AutotestRun {
   state: AutotestRunState;
+  /** Empty until the submitted run is accepted; it cannot be cancelled before. */
+  jobId: string;
   /** 0–1, as the job reports it after each stage. */
   progress: number;
   error: ActionErrorValue | null;
@@ -38,7 +40,7 @@ export interface UseAutotestReturn {
   cancel: () => Promise<void>;
 }
 
-const IDLE: AutotestRun = { state: 'idle', progress: 0, error: null };
+const IDLE: AutotestRun = { state: 'idle', jobId: '', progress: 0, error: null };
 
 function isReport(result: unknown): result is Report {
   return (
@@ -52,13 +54,13 @@ function isReport(result: unknown): result is Report {
 function runFromJob(job: JobResponse): AutotestRun {
   switch (job.state) {
     case 'succeeded':
-      return { state: 'complete', progress: 1, error: null };
+      return { state: 'complete', jobId: job.id, progress: 1, error: null };
     case 'failed':
-      return { state: 'failed', progress: job.progress, error: jobFailure(job) };
+      return { state: 'failed', jobId: job.id, progress: job.progress, error: jobFailure(job) };
     case 'cancelled':
-      return { state: 'cancelled', progress: job.progress, error: null };
+      return { state: 'cancelled', jobId: job.id, progress: job.progress, error: null };
     default:
-      return { state: 'running', progress: job.progress, error: null };
+      return { state: 'running', jobId: job.id, progress: job.progress, error: null };
   }
 }
 
@@ -98,14 +100,15 @@ export function useAutotest(): UseAutotestReturn {
   });
 
   const start = async (spec: AutotestSpec): Promise<void> => {
-    setRun({ state: 'running', progress: 0, error: null });
+    jobIdRef.current = '';
+    setRun({ state: 'running', jobId: '', progress: 0, error: null });
     try {
       const job = await submitJob({ kind: 'autotest', params: spec });
       jobIdRef.current = job.id;
       applyJob(job);
     } catch (err) {
       jobIdRef.current = '';
-      setRun({ state: 'failed', progress: 0, error: toApiError(err) });
+      setRun({ state: 'failed', jobId: '', progress: 0, error: toApiError(err) });
     }
   };
 
@@ -115,7 +118,7 @@ export function useAutotest(): UseAutotestReturn {
       return;
     }
     try {
-      await cancelJob(id);
+      applyJob(await cancelJob(id));
     } catch (err) {
       setRun((prev) => ({ ...prev, error: toApiError(err) }));
     }

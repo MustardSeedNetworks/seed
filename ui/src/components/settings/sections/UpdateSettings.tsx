@@ -11,6 +11,7 @@
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type { JSX } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,6 +31,7 @@ function isUpdateMode(value: string): value is UpdateMode {
 
 function CheckResult({ state }: { state: UpdateResponse }): JSX.Element | null {
   const { t } = useTranslation('settings');
+  const locale = useLocale();
   const { availability } = state;
   if (state.settings.mode === 'off') {
     return null;
@@ -41,7 +43,7 @@ function CheckResult({ state }: { state: UpdateResponse }): JSX.Element | null {
       </p>
     );
   }
-  const time = new Date(availability.checkedAt).toLocaleString();
+  const time = new Date(availability.checkedAt).toLocaleString(locale);
   let text = t('update.current', { time, running: availability.running });
   if (availability.error) {
     text = t('update.checkFailed', { time, reason: availability.error });

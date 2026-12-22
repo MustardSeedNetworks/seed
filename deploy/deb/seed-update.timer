@@ -5,7 +5,7 @@ Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/DISTRIB
 # Off-hours, spread over an hour. A run missed while the host was down runs at
 # the next boot. While automatic install is off the run exits before any
 # network call; while a measurement, capture or scan holds the run lock it
-# waits for the next day.
+# waits for the run to end.
 [Timer]
 OnCalendar=*-*-* 03:00:00
 RandomizedDelaySec=1h

@@ -123,6 +123,26 @@ describe('useEngineScan', () => {
     expect(result.current.status.state).toBe('canceled');
   });
 
+  it('never cancels the last scan while the next one is being submitted', async () => {
+    vi.mocked(submitJob).mockResolvedValueOnce(queuedJob);
+    const { result } = renderHook(() => useEngineScan());
+    await act(async () => {
+      await result.current.startScan();
+    });
+    emit({ ...queuedJob, state: 'succeeded', progress: 1 });
+
+    vi.mocked(submitJob).mockReturnValueOnce(new Promise(() => undefined));
+    act(() => {
+      void result.current.startScan();
+    });
+    expect(result.current.status).toMatchObject({ state: 'running', jobId: '' });
+    await act(async () => {
+      await result.current.cancelScan();
+    });
+
+    expect(cancelJob).not.toHaveBeenCalled();
+  });
+
   it('cancel is a no-op when no scan is running', async () => {
     const { result } = renderHook(() => useEngineScan());
     await act(async () => {

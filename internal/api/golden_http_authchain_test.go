@@ -45,7 +45,7 @@ func stableSecurityHeaderNames() []string {
 
 // authChainRoutes is the representative slice through the full chain: public
 // pass-through (version, status), protected GET (settings, profiles), writeGated
-// mutating POST (settings/link, wifi/wifi/connect), and a feature-gated route
+// mutating POST (settings/cable, wifi/wifi/connect), and a feature-gated route
 // (path/path). The harness records whatever the current behavior is
 // (characterization); it asserts nothing — a refactor that changes any outcome
 // produces a reviewable golden diff.
@@ -55,7 +55,7 @@ func authChainRoutes() []goldenRoute {
 		{name: "status", method: http.MethodGet, path: "/api/v1/status"},
 		{name: "settings-get", method: http.MethodGet, path: "/api/v1/settings"},
 		{name: "profiles-get", method: http.MethodGet, path: "/api/v1/profiles"},
-		{name: "settings-link-post", method: http.MethodPost, path: "/api/v1/settings/link"},
+		{name: "settings-cable-post", method: http.MethodPost, path: "/api/v1/settings/cable"},
 		{name: "wifi-connect-post", method: http.MethodPost, path: "/api/v1/wifi/wifi/connect"},
 		{name: "path-get", method: http.MethodGet, path: "/api/v1/path/path"},
 		// Unified job runner (ADR-0005): create is operator-gated/mutating,
