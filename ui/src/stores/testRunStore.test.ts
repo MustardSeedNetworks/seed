@@ -9,7 +9,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { reportSkippedWhenAwaited, useTestRunStore } from './testRunStore';
+import { useTestRunStore } from './testRunStore';
 
 const store = (): ReturnType<typeof useTestRunStore.getState> => useTestRunStore.getState();
 
@@ -73,15 +73,29 @@ describe('testRunStore', () => {
     expect(store().status).toBe('running');
   });
 
-  it('ignores reportComplete arriving before awaitTests (race with no listener)', () => {
+  it('counts a report that arrives before awaitTests', () => {
     store().start();
-    // A card finishes before the orchestrator declares what to await — mirrors
-    // the prior behaviour where the cardTestComplete listener was attached only
-    // after the fetch phase. The early report is dropped, not double-counted.
-    store().reportComplete('speedtest');
-    store().awaitTests(['speedtest']);
-
+    store().reportComplete('healthchecks');
     expect(store().status).toBe('running');
+
+    store().awaitTests(['speedtest', 'healthchecks']);
+    expect(store().pending).toEqual(['speedtest']);
+    store().reportComplete('speedtest');
+    expect(store().status).toBe('idle');
+  });
+
+  it('settles when every awaited test reported before awaitTests', () => {
+    store().start();
+    store().reportComplete('healthchecks');
+    store().awaitTests(['healthchecks']);
+    expect(store().status).toBe('idle');
+  });
+
+  it('does not carry an early report into the next run', () => {
+    store().start();
+    store().reportComplete('speedtest');
+    store().start();
+    store().awaitTests(['speedtest']);
     expect(store().pending).toEqual(['speedtest']);
   });
 
@@ -126,31 +140,5 @@ describe('testRunStore', () => {
 
     store().start();
     expect(store().status).toBe('running');
-  });
-});
-
-describe('reportSkippedWhenAwaited', () => {
-  it('reports a skipped test once the run declares it', () => {
-    const runId = store().start();
-    reportSkippedWhenAwaited(runId, ['speedtest']);
-    expect(store().status).toBe('running');
-
-    store().awaitTests(['speedtest', 'iperf']);
-    expect(store().pending).toEqual(['iperf']);
-  });
-
-  it('reports at once when the run already awaits it', () => {
-    const runId = store().start();
-    store().awaitTests(['iperf']);
-    reportSkippedWhenAwaited(runId, ['iperf']);
-    expect(store().status).toBe('idle');
-  });
-
-  it('does not carry a skip into the next run', () => {
-    const first = store().start();
-    reportSkippedWhenAwaited(first, ['speedtest']);
-    store().start();
-    store().awaitTests(['speedtest']);
-    expect(store().pending).toEqual(['speedtest']);
   });
 });

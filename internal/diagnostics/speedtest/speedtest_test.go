@@ -577,33 +577,6 @@ func TestProgressConstants(t *testing.T) {
 	}
 }
 
-func TestBytesToMbpsConstant(t *testing.T) {
-	// 1 Mbps = 125000 bytes/sec (1,000,000 bits / 8 bits per byte).
-	if speedtest.BytesToMbps != 125000.0 {
-		t.Errorf("expected BytesToMbps 125000.0, got %v", speedtest.BytesToMbps)
-	}
-
-	// Verify conversion: 1,000,000 bytes/sec = 8 Mbps.
-	bytesPerSec := 1_000_000.0
-	mbps := bytesPerSec / speedtest.BytesToMbps
-	if mbps != 8.0 {
-		t.Errorf("1,000,000 bytes/sec should be 8 Mbps, got %v", mbps)
-	}
-
-	// Verify conversion: 125,000 bytes/sec = 1 Mbps.
-	bytesPerSec = 125_000.0
-	mbps = bytesPerSec / speedtest.BytesToMbps
-	if mbps != 1.0 {
-		t.Errorf("125,000 bytes/sec should be 1 Mbps, got %v", mbps)
-	}
-}
-
-func TestSpeedPollIntervalConstant(t *testing.T) {
-	if speedtest.SpeedPollInterval != 100*time.Millisecond {
-		t.Errorf("expected SpeedPollInterval 100ms, got %v", speedtest.SpeedPollInterval)
-	}
-}
-
 func TestIdleResetDelayConstant(t *testing.T) {
 	if speedtest.IdleResetDelay != 2*time.Second {
 		t.Errorf("expected IdleResetDelay 2s, got %v", speedtest.IdleResetDelay)

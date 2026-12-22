@@ -4,8 +4,9 @@
  *
  * POST /jobs starts the job, the job event stream reports its end (GET
  * /jobs/{id} fills what the stream missed), and DELETE /jobs/{id} stops it
- * early. The kinds this serves keep what they recorded when stopped, so a stop
- * ends in `succeeded` with a partial result, not in `cancelled`.
+ * early. Most kinds this serves keep what they recorded when stopped, so a stop
+ * ends in `succeeded` with a partial result. One with nothing to keep ends in
+ * `cancelled`, which is idle again after a stop asked for here.
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
@@ -56,9 +57,16 @@ export function useBoundedJob<Request, Result>(
         );
         return;
       case 'failed':
-      case 'cancelled':
         jobIdRef.current = '';
         setState({ phase: 'failed', error: jobFailure(job) });
+        return;
+      case 'cancelled':
+        jobIdRef.current = '';
+        setState((prev) =>
+          prev.phase === 'stopping'
+            ? { phase: 'idle' }
+            : { phase: 'failed', error: jobFailure(job) },
+        );
         return;
       default:
         // `detail` is the kind's structured progress (phase, live value); the

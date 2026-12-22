@@ -669,53 +669,8 @@ func TestConstantsIntegrity(t *testing.T) {
 	}
 
 	// Test timing constants are positive
-	if speedtest.SpeedPollInterval <= 0 {
-		t.Errorf("SpeedPollInterval should be positive, got %v", speedtest.SpeedPollInterval)
-	}
 	if speedtest.IdleResetDelay <= 0 {
 		t.Errorf("IdleResetDelay should be positive, got %v", speedtest.IdleResetDelay)
-	}
-
-	// Test BytesToMbps conversion factor
-	// 1 Mbps = 1,000,000 bits/sec = 125,000 bytes/sec
-	if speedtest.BytesToMbps != 125000.0 {
-		t.Errorf("BytesToMbps should be 125000.0, got %v", speedtest.BytesToMbps)
-	}
-}
-
-// TestBytesToMbpsConversions tests various byte to Mbps conversions.
-func TestBytesToMbpsConversions(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name         string
-		bytesPerSec  float64
-		expectedMbps float64
-		tolerance    float64
-	}{
-		{"1 Mbps", 125000, 1.0, 0.001},
-		{"10 Mbps", 1250000, 10.0, 0.001},
-		{"100 Mbps", 12500000, 100.0, 0.001},
-		{"1 Gbps", 125000000, 1000.0, 0.001},
-		{"10 Gbps", 1250000000, 10000.0, 0.001},
-		{"500 Kbps", 62500, 0.5, 0.001},
-		{"zero", 0, 0, 0},
-		{"very small", 125, 0.001, 0.0001},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			mbps := tt.bytesPerSec / speedtest.BytesToMbps
-			diff := mbps - tt.expectedMbps
-			if diff < 0 {
-				diff = -diff
-			}
-			if diff > tt.tolerance {
-				t.Errorf("got %.6f Mbps, want %.6f Mbps (tolerance %.6f)",
-					mbps, tt.expectedMbps, tt.tolerance)
-			}
-		})
 	}
 }
 

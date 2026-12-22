@@ -14,7 +14,7 @@
 //   - Optional manual server selection via server ID
 //   - Real-time progress updates via Status
 //   - Thread-safe concurrent access to status and results
-//   - Cancellable via [context.Context]
+//   - Cancellable at any point via [context.Context]
 //
 // Performance considerations:
 //   - Tests consume significant bandwidth (multiple MB of data transfer)
@@ -42,7 +42,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"path"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/showwin/speedtest-go/speedtest"
@@ -59,12 +62,13 @@ const (
 
 // Timing and conversion constants.
 const (
-	// speedPollInterval is the interval for polling live speed updates during tests.
-	speedPollInterval = 100 * time.Millisecond
-	// bytesToMbps converts bytes/sec to Mbps (1 Mbps = 125000 bytes/sec).
-	bytesToMbps = 125000.0
 	// idleResetDelay is the delay before resetting status to idle after test completion.
 	idleResetDelay = 2 * time.Second
+	// retryPause is how long a measurement worker waits after a request that
+	// failed. The library's workers repeat until its capture time is up, with no
+	// pause of their own, so without it a refusing server is hammered and a
+	// cancelled run spins.
+	retryPause = 100 * time.Millisecond
 )
 
 // Result contains the complete speedtest results including bandwidth, latency, and server information.
@@ -106,20 +110,22 @@ type Tester struct {
 	status     Status
 	lastResult *Result
 	serverID   string // Optional: specific server ID to use
+
+	transport http.RoundTripper
+	capture   time.Duration // how long each direction is measured; 0 is the library's own
 }
 
 // NewTester creates a new speedtest tester.
 func NewTester() *Tester {
-	return &Tester{
-		status: Status{Phase: "idle"},
-	}
+	return NewTesterWithConfig("")
 }
 
 // NewTesterWithConfig creates a new speedtest tester with a specific server ID.
 func NewTesterWithConfig(serverID string) *Tester {
 	return &Tester{
-		status:   Status{Phase: "idle"},
-		serverID: serverID,
+		status:    Status{Phase: "idle"},
+		serverID:  serverID,
+		transport: http.DefaultTransport,
 	}
 }
 
@@ -164,102 +170,136 @@ func (t *Tester) setCurrentSpeeds(download, upload float64) {
 	t.status.CurrentUpload = upload
 }
 
-// abortIfCancelled returns ctx.Err() and resets status to idle if ctx is done,
-// so a cancelled run leaves the tester in a clean state. It is the phase-boundary
-// cancellation check used throughout RunTest.
-func (t *Tester) abortIfCancelled(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		t.setStatus("idle", 0)
-		return err
-	}
-	return nil
+// measureTransport carries one run's requests. The library ignores the status
+// of a download, so a server's error pages would be measured as data; here a
+// refusal is an error.
+type measureTransport struct {
+	next    http.RoundTripper
+	refused atomic.Bool // an upload got an error page for an answer
 }
 
-// findTestServer discovers and selects the best speedtest server.
-func (t *Tester) findTestServer() (*speedtest.Server, error) {
-	speedtestClient := speedtest.New()
-	serverList, err := speedtestClient.FetchServers()
+func (m *measureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("User-Agent", speedtest.DefaultUserAgent)
+	resp, err := m.next.RoundTrip(req)
+	if err != nil {
+		time.Sleep(retryPause)
+		return nil, err
+	}
+	// Any answer to the latency probe times the round trip.
+	if resp.StatusCode < http.StatusBadRequest || path.Base(req.URL.Path) == "latency.txt" {
+		return resp, nil
+	}
+	if req.Method == http.MethodPost {
+		m.refused.Store(true)
+	}
+	_ = resp.Body.Close()
+	time.Sleep(retryPause)
+	return nil, fmt.Errorf("%s answered %s", req.URL.Host, resp.Status)
+}
+
+// untilDone runs one phase and returns when it ends or when ctx does. The
+// library measures for a fixed time whatever happens to the context, so a
+// cancelled phase is left to run out: its requests carry ctx and fail at once.
+func untilDone(ctx context.Context, phase func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- phase() }()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case err := <-done:
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return err
+	}
+}
+
+// findTestServer returns the configured server, or the one that answers fastest.
+func (t *Tester) findTestServer(ctx context.Context, via *measureTransport) (*speedtest.Server, error) {
+	client := speedtest.New(speedtest.WithDoer(&http.Client{Transport: via}))
+	if t.capture > 0 {
+		client.SetCaptureTime(t.capture)
+	}
+
+	t.mu.RLock()
+	serverID := t.serverID
+	t.mu.RUnlock()
+	if serverID != "" {
+		server, err := client.FetchServerByIDContext(ctx, serverID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to find speed test server %s: %w", serverID, err)
+		}
+		return server, nil
+	}
+
+	serverList, err := client.FetchServerListContext(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch servers: %w", err)
 	}
-
-	if len(serverList) == 0 {
-		return nil, errors.New("no servers available")
-	}
-
-	// Select server (first one is closest by default)
-	targets, err := serverList.FindServer([]int{})
-	if err != nil || len(targets) == 0 {
+	targets, err := serverList.FindServer(nil)
+	if err != nil {
 		return nil, fmt.Errorf("failed to find server: %w", err)
 	}
-
 	return targets[0], nil
 }
 
+// showSpeeds updates the live rates of the run ctx belongs to, in Mbps. A
+// cancelled run's last measurements must not show on the run after it.
+func (t *Tester) showSpeeds(ctx context.Context, download, upload float64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if ctx.Err() == nil {
+		t.status.CurrentDownload = download
+		t.status.CurrentUpload = upload
+	}
+}
+
 // runDownloadTest performs the download test with live speed updates.
-func (t *Tester) runDownloadTest(server *speedtest.Server) error {
+func (t *Tester) runDownloadTest(ctx context.Context, server *speedtest.Server) error {
 	t.setStatus("testing_download", progressTestingDownload)
 	t.setCurrentSpeeds(0, 0)
 
-	// Start polling goroutine for live download speed from Context
-	done := make(chan struct{})
-	go func() {
-		ticker := time.NewTicker(speedPollInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-ticker.C:
-				// GetEWMADownloadRate returns bytes/sec, convert to Mbps
-				rate := server.Context.GetEWMADownloadRate()
-				mbps := rate / bytesToMbps
-				t.setCurrentSpeeds(mbps, 0)
-			}
-		}
-	}()
-
-	err := server.DownloadTest()
-	close(done)
-	if err != nil {
-		t.setCurrentSpeeds(0, 0)
-		return fmt.Errorf("download test failed: %w", err)
+	server.Context.SetCallbackDownload(func(rate speedtest.ByteRate) { t.showSpeeds(ctx, rate.Mbps(), 0) })
+	if err := untilDone(ctx, func() error { return server.DownloadTestContext(ctx) }); err != nil {
+		return err
 	}
-
-	// Capture final download speed
+	// The library reports a measurement that moved nothing as a rate of zero or less.
+	if server.DLSpeed <= 0 {
+		return fmt.Errorf("no data could be downloaded from %s", server.Host)
+	}
 	t.setCurrentSpeeds(server.DLSpeed.Mbps(), 0)
 	return nil
 }
 
-// runUploadTest performs the upload test with live speed updates.
-func (t *Tester) runUploadTest(server *speedtest.Server, finalDownload float64) error {
+// runUploadTest performs the upload test with live speed updates. The library
+// counts an upload once the server has answered it, and sends several 1 MB ones
+// side by side, so on a slow uplink none may end in time: then one is sent at a
+// time.
+func (t *Tester) runUploadTest(ctx context.Context, server *speedtest.Server, via *measureTransport) error {
 	t.setStatus("testing_upload", progressTestingUpload)
 
-	// Start polling goroutine for live upload speed from Context
-	done := make(chan struct{})
-	go func() {
-		ticker := time.NewTicker(speedPollInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-ticker.C:
-				// GetEWMAUploadRate returns bytes/sec, convert to Mbps
-				rate := server.Context.GetEWMAUploadRate()
-				mbps := rate / bytesToMbps
-				t.setCurrentSpeeds(finalDownload, mbps)
-			}
-		}
-	}()
-
-	err := server.UploadTest()
-	close(done)
-	if err != nil {
-		t.setCurrentSpeeds(0, 0)
-		return fmt.Errorf("upload test failed: %w", err)
+	download := server.DLSpeed.Mbps()
+	upload := func() error {
+		server.Context.SetCallbackUpload(func(rate speedtest.ByteRate) { t.showSpeeds(ctx, download, rate.Mbps()) })
+		return untilDone(ctx, func() error { return server.UploadTestContext(ctx) })
 	}
-
+	if err := upload(); err != nil {
+		return err
+	}
+	if server.ULSpeed <= 0 && !via.refused.Load() {
+		server.Context.Reset()
+		server.Context.SetNThread(1)
+		if err := upload(); err != nil {
+			return err
+		}
+	}
+	if server.ULSpeed <= 0 {
+		return fmt.Errorf("no data could be uploaded to %s", server.Host)
+	}
 	return nil
 }
 
@@ -278,87 +318,75 @@ func (t *Tester) buildTestResult(server *speedtest.Server, startTime time.Time) 
 	}
 }
 
-// RunTest performs a complete speedtest. It honors ctx at every phase boundary:
-// if ctx is cancelled (or its deadline passes), RunTest stops before the next
-// phase and returns ctx.Err(), rather than running the full ~minute test to
-// completion. The underlying library calls are not themselves interruptible, so
-// cancellation takes effect at the next boundary, not mid-phase.
+// RunTest performs a complete speedtest. When ctx ends it stops measuring and
+// returns ctx.Err() at once.
 func (t *Tester) RunTest(ctx context.Context) (*Result, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 
-	// Check if already running
-	t.mu.RLock()
+	t.mu.Lock()
 	if t.status.Running {
-		t.mu.RUnlock()
+		t.mu.Unlock()
 		return nil, errors.New("test already in progress")
 	}
-	t.mu.RUnlock()
-
-	t.setRunning(true)
+	t.status.Running = true
+	t.mu.Unlock()
 	defer t.setRunning(false)
 
-	startTime := time.Now()
-
-	// Find servers
-	if cerr := t.abortIfCancelled(ctx); cerr != nil {
-		return nil, cerr
-	}
-	t.setStatus("finding_server", progressFindingServer)
-	server, err := t.findTestServer()
+	result, err := t.measure(ctx)
 	if err != nil {
+		t.setCurrentSpeeds(0, 0)
 		t.setStatus("idle", 0)
 		return nil, err
 	}
 
-	// Test latency
-	if cerr := t.abortIfCancelled(ctx); cerr != nil {
-		return nil, cerr
-	}
-	t.setStatus("testing_latency", progressTestingLatency)
-	err = server.PingTest(nil)
-	if err != nil {
-		t.setStatus("idle", 0)
-		return nil, fmt.Errorf("latency test failed: %w", err)
-	}
-
-	// Test download with live speed updates
-	if cerr := t.abortIfCancelled(ctx); cerr != nil {
-		return nil, cerr
-	}
-	err = t.runDownloadTest(server)
-	if err != nil {
-		t.setStatus("idle", 0)
-		return nil, err
-	}
-
-	// Capture final download speed for upload phase display
-	finalDownload := server.DLSpeed.Mbps()
-
-	// Test upload with live speed updates
-	if cerr := t.abortIfCancelled(ctx); cerr != nil {
-		return nil, cerr
-	}
-	err = t.runUploadTest(server, finalDownload)
-	if err != nil {
-		t.setStatus("idle", 0)
-		return nil, err
-	}
-
-	// Build and store result
 	t.setStatus("complete", progressComplete)
-	result := t.buildTestResult(server, startTime)
-
 	t.mu.Lock()
 	t.lastResult = result
 	t.mu.Unlock()
 
-	// Reset to idle after a moment
+	// Reset to idle after a moment, unless another run has started by then.
 	// Fixes #864: Use time.AfterFunc instead of goroutine to allow GC if Tester is discarded
 	time.AfterFunc(idleResetDelay, func() {
-		t.setStatus("idle", 0)
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.status.Phase == "complete" {
+			t.status.Phase = "idle"
+			t.status.Progress = 0
+		}
 	})
 
 	return result, nil
+}
+
+// measure runs the phases in order and builds their result.
+func (t *Tester) measure(ctx context.Context) (*Result, error) {
+	startTime := time.Now()
+
+	t.setStatus("finding_server", progressFindingServer)
+	via := &measureTransport{next: t.transport}
+	var server *speedtest.Server
+	if err := untilDone(ctx, func() error {
+		var findErr error
+		server, findErr = t.findTestServer(ctx, via)
+		return findErr
+	}); err != nil {
+		return nil, err
+	}
+
+	t.setStatus("testing_latency", progressTestingLatency)
+	if err := untilDone(ctx, func() error { return server.PingTestContext(ctx, nil) }); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("latency test failed: %w", err)
+	}
+	if err := t.runDownloadTest(ctx, server); err != nil {
+		return nil, err
+	}
+	if err := t.runUploadTest(ctx, server, via); err != nil {
+		return nil, err
+	}
+	return t.buildTestResult(server, startTime), nil
 }

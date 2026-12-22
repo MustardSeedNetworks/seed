@@ -7,6 +7,7 @@
  */
 
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTestRunStore } from '../../stores/testRunStore';
 import type { JobResponse } from '../../types/generated/job-response';
@@ -146,6 +147,19 @@ describe('PerformanceCard jobs', () => {
     expect(error).toHaveTextContent('An iperf3 test is already running.');
     expect(error).toHaveTextContent('Wait for it to finish');
     expect(useTestRunStore.getState().status).toBe('idle');
+  });
+
+  it('stops a running speed test and is ready for another, with no error', async () => {
+    render(<PerformanceCard />);
+    await screen.findByText('3.17');
+    await runAll(['speedtest', 'iperf']);
+    const stop = await screen.findByTestId('speedtest-stop');
+    await vi.waitFor(() => expect(stop).toBeEnabled());
+    await userEvent.click(stop);
+    expect(screen.queryByTestId('speedtest-running')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('speedtest-action-error')).not.toBeInTheDocument();
+    expect(screen.getByTestId('iperf-running')).toBeInTheDocument();
+    expect(useTestRunStore.getState().pending).toEqual(['iperf']);
   });
 
   it('starts nothing for a viewer and settles the run', async () => {

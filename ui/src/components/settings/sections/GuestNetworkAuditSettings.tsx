@@ -342,7 +342,7 @@ export function GuestNetworkAuditSettings(): React.ReactElement {
                 setPortsError(null);
                 setSettings({ ...settings, ports: undefined });
               }}
-              disabled={!canWrite}
+              disabled={!canWrite || portsValue === DEFAULT_PORTS.join(', ')}
               className="self-start"
             >
               {t('guestAudit.restoreDefaultPorts')}

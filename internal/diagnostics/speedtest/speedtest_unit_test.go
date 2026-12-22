@@ -621,62 +621,6 @@ func TestSpeedUpdatesDuringUploadPhase(t *testing.T) {
 	}
 }
 
-// TestBytesToMbpsConversionExamples tests the bytes to Mbps conversion with real-world examples.
-func TestBytesToMbpsConversionExamples(t *testing.T) {
-	tests := []struct {
-		name         string
-		bytesPerSec  float64
-		expectedMbps float64
-		description  string
-	}{
-		{
-			name:         "1 Mbps",
-			bytesPerSec:  125000,
-			expectedMbps: 1.0,
-			description:  "Basic DSL upload",
-		},
-		{
-			name:         "10 Mbps",
-			bytesPerSec:  1250000,
-			expectedMbps: 10.0,
-			description:  "Typical DSL download",
-		},
-		{
-			name:         "25 Mbps",
-			bytesPerSec:  3125000,
-			expectedMbps: 25.0,
-			description:  "Entry-level cable",
-		},
-		{
-			name:         "100 Mbps",
-			bytesPerSec:  12500000,
-			expectedMbps: 100.0,
-			description:  "Fast cable",
-		},
-		{
-			name:         "1 Gbps",
-			bytesPerSec:  125000000,
-			expectedMbps: 1000.0,
-			description:  "Gigabit fiber",
-		},
-		{
-			name:         "10 Gbps",
-			bytesPerSec:  1250000000,
-			expectedMbps: 10000.0,
-			description:  "10 gigabit enterprise",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			mbps := tt.bytesPerSec / speedtest.BytesToMbps
-			if mbps != tt.expectedMbps {
-				t.Errorf("%s: got %v Mbps, want %v Mbps", tt.description, mbps, tt.expectedMbps)
-			}
-		})
-	}
-}
-
 // TestStatusResetAfterTest tests that status is reset correctly after test completion.
 func TestStatusResetAfterTest(t *testing.T) {
 	tester := speedtest.NewTester()
@@ -943,14 +887,8 @@ func TestProgressConstantsValues(t *testing.T) {
 
 // TestTimingConstantsValues tests the exact values of timing constants.
 func TestTimingConstantsValues(t *testing.T) {
-	if speedtest.SpeedPollInterval != 100*time.Millisecond {
-		t.Errorf("SpeedPollInterval: got %v, want 100ms", speedtest.SpeedPollInterval)
-	}
 	if speedtest.IdleResetDelay != 2*time.Second {
 		t.Errorf("IdleResetDelay: got %v, want 2s", speedtest.IdleResetDelay)
-	}
-	if speedtest.BytesToMbps != 125000.0 {
-		t.Errorf("BytesToMbps: got %v, want 125000.0", speedtest.BytesToMbps)
 	}
 }
 
