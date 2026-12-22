@@ -12,7 +12,10 @@
 // fix.
 package snmpanomaly
 
-import "github.com/MustardSeedNetworks/seed/internal/anomaly"
+import (
+	"github.com/MustardSeedNetworks/seed/internal/alerts"
+	"github.com/MustardSeedNetworks/seed/internal/anomaly"
+)
 
 // Def IDs are the stable catalog keys of the SNMP-sourced anomalies.
 const (
@@ -21,6 +24,7 @@ const (
 	DefPacketDiscards    = "snmp-packet-discards"
 	DefHighUtilization   = "snmp-high-utilization"
 	DefHalfDuplex        = "snmp-half-duplex"
+	DefInterfaceDown     = alerts.RuleInterfaceDown
 	DefHighCPU           = "snmp-high-cpu"
 	DefHighMemory        = "snmp-high-memory"
 	DefHighDisk          = "snmp-high-disk"
@@ -131,6 +135,29 @@ func interfaceDefs() []anomaly.Def {
 				"same fixed speed and full duplex. If both are already auto, swap the " +
 				"cable, since a damaged pair can fail negotiation. Fixed when the next " +
 				"poll reads full duplex and the late-collision counter stops climbing.",
+		},
+		{
+			ID:              DefInterfaceDown,
+			RaisesAlert:     true,
+			Category:        anomaly.CategoryNetHealth,
+			DefaultSeverity: anomaly.SeverityWarning,
+			Standards:       []string{"RFC 2863 ifAdminStatus/ifOperStatus/ifAlias"},
+			Title:           "Interface down",
+			Description: "A port that is administratively up is not operationally up " +
+				"(ifOperStatus down, lowerLayerDown, notPresent or dormant). It is " +
+				"reported when Seed has seen the port up before, or when the port has " +
+				"a description (ifAlias): label a port to have Seed expect it up. An " +
+				"unlabelled port that has never been up is an unused port and is left " +
+				"alone. The finding names the port and its operational status.",
+			Impact: "Whatever this port connects is cut off: the host, phone or " +
+				"access point behind it, or every device beyond it when the port is " +
+				"an uplink.",
+			Recommendation: "Check the far end first: is the device powered, and is " +
+				"its port enabled? Then reseat or swap the cable and run a cable test " +
+				"on the Link page. lowerLayerDown on a port channel member or VLAN " +
+				"interface points at the physical port beneath it. If the port is " +
+				"no longer used, shut it down or clear its description. Clears as soon " +
+				"as a poll reads the port up, or administratively down.",
 		},
 	}
 }

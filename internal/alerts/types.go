@@ -7,7 +7,9 @@
 package alerts
 
 import (
+	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 )
 
@@ -68,11 +70,16 @@ const (
 	TypeDiscovery    = "discovery"
 )
 
+// RuleInterfaceDown is the SNMP anomaly an admin-up, operationally down port
+// raises through the anomaly bridge: the bridged alert carries its def id
+// as its rule. It is spelled here so the correlation and narrative that read
+// it need not import the producer that raises it.
+const RuleInterfaceDown = "snmp-interface-down"
+
 // The rule ids of the built-in observation pipeline, spelled once for the
 // pipeline that raises them and everything that reasons about them.
 const (
-	RuleInterfaceDown = "iface.down"
-	RuleBGPFlap       = "bgp.flap"
+	RuleBGPFlap = "bgp.flap"
 	// RuleSTPRootChange is a switch electing a different spanning-tree root
 	// bridge. Every other topology change is the SNMP anomaly
 	// snmp-stp-topology-change, raised through the anomaly bridge.
@@ -145,13 +152,39 @@ type DHCPScopeEvidence struct {
 	Exhaustion string `json:"exhaustion"`
 }
 
-// InterfaceDownEvidence is the Metadata of a RuleInterfaceDown alert: the one
-// ifTable row that went down, not the whole table it was read from.
+// The evidence keys a RuleInterfaceDown alert's Metadata carries beside the
+// anomaly's own: the one ifTable row that went down.
+const (
+	EvidenceIfIndex      = "ifIndex"
+	EvidenceIfName       = "ifName"
+	EvidenceIfOperStatus = "ifOperStatus"
+)
+
+// InterfaceDownEvidence is the row a RuleInterfaceDown alert names.
 type InterfaceDownEvidence struct {
-	IfIndex uint32 `json:"ifIndex"`
-	IfName  string `json:"ifName"`
-	// IfOperStatus is the RFC 2863 value the interface went down to.
-	IfOperStatus int `json:"ifOperStatus"`
+	IfIndex uint32
+	IfName  string
+	// IfOperStatus is the RFC 2863 value the interface is down at.
+	IfOperStatus int
+}
+
+// ParseInterfaceDownEvidence reads the row out of a RuleInterfaceDown alert's
+// Metadata, which the anomaly bridge writes as a JSON object of strings. It
+// reports false for any other rule or for evidence it cannot read.
+func ParseInterfaceDownEvidence(a *Alert) (InterfaceDownEvidence, bool) {
+	if a.Rule != RuleInterfaceDown {
+		return InterfaceDownEvidence{}, false
+	}
+	var meta map[string]string
+	if err := json.Unmarshal([]byte(a.Metadata), &meta); err != nil {
+		return InterfaceDownEvidence{}, false
+	}
+	index, indexErr := strconv.ParseUint(meta[EvidenceIfIndex], 10, 32)
+	oper, operErr := strconv.Atoi(meta[EvidenceIfOperStatus])
+	if indexErr != nil || operErr != nil {
+		return InterfaceDownEvidence{}, false
+	}
+	return InterfaceDownEvidence{IfIndex: uint32(index), IfName: meta[EvidenceIfName], IfOperStatus: oper}, true
 }
 
 // BGPPeerEvidence is the Metadata of a RuleBGPFlap alert: the peer that left

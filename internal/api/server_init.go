@@ -137,7 +137,7 @@ func (s *Server) initDatabaseDependentServices() {
 	s.initListeners(app.NewListenerPersistence(db))
 	s.initTopologyReconcilers(engines.Topology)
 	s.initAlertPipelines(engines.ListenerAlerts, engines.ObservationAlerts)
-	s.initSNMPPoller(engines.SNMPPoller)
+	s.initSNMPPoller(engines.SNMPPoller, engines.SNMPAnomalyHistory)
 }
 
 // initMibDatabase initializes the MIB database and loads built-in OID definitions.

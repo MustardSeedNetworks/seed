@@ -24,7 +24,7 @@ func TestInitSNMPPoller_RegistersOnPro(t *testing.T) {
 		Observations: db.SNMPObservations(),
 		Metrics:      db.Metrics(),
 		Credentials:  db.DeviceCredentials(),
-	})
+	}, db.SNMPObservations())
 
 	names := make(map[string]bool)
 	for _, e := range s.engines.Engines() {
