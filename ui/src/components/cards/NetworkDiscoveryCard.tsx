@@ -12,7 +12,7 @@ import { useEnginePhase } from '../../hooks/useEnginePhase';
 import { useEngineScan } from '../../hooks/useEngineScan';
 import { useNetworkDiscoveryAutoScan } from '../../hooks/useNetworkDiscoveryAutoScan';
 import { LogComponents, logger } from '../../lib/logger';
-import { button, cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
+import { cn, icon as iconTokens, spacing } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
 import { RefreshCw, ScanSearch } from '../ui/Icons';
 import { DiscoveryEmptyState, discoveryPhase } from './DiscoveryEmptyState';
@@ -173,17 +173,11 @@ export function NetworkDiscoveryCard({
           onOpenSettings={onOpenSettings}
         />
         {onScan && discoveryEnabled ? (
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="md"
             onClick={onScan}
-            className={cn(
-              spacing.margin.top.heading,
-              'w-full',
-              button.size.md,
-              'bg-brand-primary text-on-brand',
-              radius.md,
-              'hover:bg-brand-primary/90 transition-colors font-medium body-small',
-            )}
+            className={cn(spacing.margin.top.heading, 'w-full')}
             aria-label={accessibleNameIncluding(
               t('discovery.startScanAria'),
               t('discovery.startScan'),
@@ -191,7 +185,7 @@ export function NetworkDiscoveryCard({
             data-testid="discovery-scan-button"
           >
             {t('discovery.startScan')}
-          </button>
+          </Button>
         ) : null}
         <ScanErrors
           scanError={scanError}
@@ -247,8 +241,9 @@ export function NetworkDiscoveryCard({
           </Button>
 
           {/* Scan button */}
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             onClick={(): void => {
               // Submit an engine-scan job (name resolution + service
               // discovery at quick intensity) via the unified jobs spine.
@@ -258,13 +253,11 @@ export function NetworkDiscoveryCard({
               onScan?.();
             }}
             disabled={status.scanning || running}
-            className={cn(
-              spacing.chip.sm,
-              'bg-brand-primary text-on-brand',
-              radius.md,
-              'hover:bg-brand-primary/90 transition-colors font-medium caption disabled:control-disabled disabled:cursor-not-allowed flex items-center',
-              spacing.inline.sm,
-            )}
+            icon={
+              status.scanning || running ? (
+                <RefreshCw className={cn(iconTokens.size.xs, 'animate-spin')} aria-hidden="true" />
+              ) : undefined
+            }
             aria-label={accessibleNameIncluding(
               status.scanning || running
                 ? t('discovery.scanningNetwork')
@@ -273,15 +266,8 @@ export function NetworkDiscoveryCard({
             )}
             data-testid="discovery-scan-button"
           >
-            {status.scanning || running ? (
-              <>
-                <RefreshCw className={cn(iconTokens.size.xs, 'animate-spin')} aria-hidden="true" />
-                {t('discovery.scan')}
-              </>
-            ) : (
-              t('discovery.scan')
-            )}
-          </button>
+            {t('discovery.scan')}
+          </Button>
         </div>
       }
     >

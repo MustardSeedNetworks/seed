@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { ApiActionError } from '../../ui/ApiActionError';
 import { Info } from '../../ui/Icons';
@@ -27,7 +28,7 @@ import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { useAlertWebhookSettings } from '../../../hooks/useAlertWebhookSettings';
 import { LogComponents, logger } from '../../../lib/logger';
-import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
+import { icon as iconTokens, layout } from '../../../styles/theme';
 import { Bell } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 
@@ -37,7 +38,7 @@ const logUnexpected = (err: unknown): void => {
 
 export function AlertDeliverySettings() {
   const { webhook, setWebhook, status, error, saveWebhook } = useAlertWebhookSettings();
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'common']);
   const { canWrite } = useRole();
   const readOnlyReason = canWrite ? undefined : t('common.readOnly');
 
@@ -82,15 +83,15 @@ export function AlertDeliverySettings() {
                     }}
                   />
                   {!canWrite && readOnlyReason ? (
-                    <button
-                      type="button"
-                      {...description}
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      icon={<Info className="h-4 w-4" aria-hidden="true" />}
                       aria-label={readOnlyReason}
+                      {...description}
                       onClick={(event) => event.preventDefault()}
-                      className="inline-flex text-text-muted rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-                    >
-                      <Info className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    />
                   ) : null}
                 </span>
               )}
@@ -102,6 +103,9 @@ export function AlertDeliverySettings() {
           id="alert-webhook-secret"
           label={t('alertDelivery.secret')}
           hint={t('alertDelivery.secretHelp')}
+          {...(webhook.secretNeedsReentry && webhook.secret === ''
+            ? { error: t('common:secret.needsReentry') }
+            : {})}
         >
           {(control) => (
             <Tooltip text={readOnlyReason}>
@@ -130,15 +134,15 @@ export function AlertDeliverySettings() {
                     }}
                   />
                   {!canWrite && readOnlyReason ? (
-                    <button
-                      type="button"
-                      {...description}
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      icon={<Info className="h-4 w-4" aria-hidden="true" />}
                       aria-label={readOnlyReason}
+                      {...description}
                       onClick={(event) => event.preventDefault()}
-                      className="inline-flex text-text-muted rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-                    >
-                      <Info className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    />
                   ) : null}
                 </span>
               )}
@@ -150,17 +154,17 @@ export function AlertDeliverySettings() {
 
         <div className={layout.inline.default}>
           <Tooltip text={readOnlyReason}>
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               data-testid="alert-webhook-save"
               disabled={!canWrite || status === 'saving'}
               onClick={(): void => {
                 saveWebhook().catch(logUnexpected);
               }}
-              className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
             >
               {t('alertDelivery.save')}
-            </button>
+            </Button>
           </Tooltip>
         </div>
       </div>

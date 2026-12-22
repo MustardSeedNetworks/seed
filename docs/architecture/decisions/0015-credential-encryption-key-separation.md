@@ -242,3 +242,21 @@ default off, with a Settings toggle; an air-gapped install never calls out.
 The credential-key decision here is unaffected; the citation is no longer
 absolute. Seed's own update package was deleted (#2354) before that decision,
 so the opt-in updater is new work (plan row S-U1).
+
+## Amendment 3 (2026-12-22, #4384): no start without the persisted key
+
+A keyring that could not be loaded used to cost a warning, and Seed sealed
+secrets with a temporary key that was gone at the next start. The Windows
+service never loaded the keyring at all, and restoring a config backup from the
+UI dropped it from the running process, both with the same result.
+
+- There is no temporary key. `Config.CredentialKeyring()` fails when
+  `InitCredentialKeyring` has not run, so a startup path that forgets it cannot
+  store a secret.
+- `seed serve` and the Windows service refuse to start on a key they cannot
+  use, with exit status 78 and a message naming the file, the cause and the fix.
+- The key file is replaced atomically, so a full disk or a crash leaves no
+  partial file.
+- A missing file still means a new key. Seed cannot tell a first start from a
+  deleted file at that point, and existing Windows installs have a database but
+  never had a key file.

@@ -16,13 +16,14 @@
  * ```
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
 import { LogComponents, logger } from '../../../lib/logger';
-import { button, cn, layout, radius, status as statusColor } from '../../../styles/theme';
+import { cn, layout, status as statusColor } from '../../../styles/theme';
 import type { SetMTURequest } from '../../../types/generated/set-mtu';
 import type { SetMTUResponse } from '../../../types/generated/set-mtu-response';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
@@ -70,8 +71,9 @@ export function MtuControl(): React.ReactElement {
           disabled={loading}
           data-testid="mtu-input"
         />
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="md"
           onClick={(): void => {
             handleApply().catch((err: unknown) => {
               logger.error(LogComponents.NETWORK, 'Unexpected MTU apply failure', err);
@@ -79,15 +81,9 @@ export function MtuControl(): React.ReactElement {
           }}
           disabled={loading}
           data-testid="mtu-apply"
-          className={cn(
-            button.size.md,
-            'bg-brand-primary text-on-brand',
-            radius.md,
-            'body-small font-medium hover:bg-brand-accent disabled:control-disabled',
-          )}
         >
           {loading ? t('network.applying') : t('network.mtuControl.apply')}
-        </button>
+        </Button>
       </div>
       {message ? (
         <p

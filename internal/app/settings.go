@@ -112,12 +112,8 @@ func NewConfigBackups(cfg *config.Config, path string, webhook func() *alertdeli
 }
 
 // configKeyring encrypts through whatever keyring the config holds *at the
-// time of the write*, rather than capturing one at construction. Capturing
-// would be a latent bug wherever this service is built before
-// InitCredentialKeyring runs: ensureKeyring installs an ephemeral keyring on
-// first use, init later replaces it, and every secret written in between would
-// be encrypted with a DEK that dies at restart — decrypting to an error on the
-// next boot, which for the webhook means delivery silently off.
+// time of the write*, rather than capturing one at construction, so a service
+// built before InitCredentialKeyring runs still seals with the loaded key.
 type configKeyring struct{ cfg *config.Config }
 
 func (k configKeyring) EncryptValue(plaintext string) (string, error) {

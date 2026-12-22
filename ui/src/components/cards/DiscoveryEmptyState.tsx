@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 /**
  * DiscoveryEmptyState — why the discovered-device list is empty (seed#2674).
  *
@@ -14,7 +15,7 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { button, cn, spacing } from '../../styles/theme';
+import { cn, spacing } from '../../styles/theme';
 import { RefreshCw } from '../ui/Icons';
 import type { DiscoveryStatus } from './networkDiscoveryCardTypes';
 
@@ -88,14 +89,14 @@ export function DiscoveryEmptyState({
         {message}
       </p>
       {offerOptions ? (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={onOpenSettings}
-          className={cn(button.base, button.variant.secondary, button.size.sm)}
           data-testid="discovery-open-options"
         >
           {t('discovery.openOptions')}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

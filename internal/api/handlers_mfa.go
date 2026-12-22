@@ -345,9 +345,14 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.hashGuard.Hash(r.Context(), s.proxies.ClientIP(r), func() error {
+	passwordErr := s.hashGuard.Hash(r.Context(), s.proxies.ClientIP(r), func() error {
 		return s.authManager().VerifyPasswordOnly(r.Context(), username, req.Password)
-	}); err != nil {
+	})
+	if errors.Is(passwordErr, auth.ErrStoreUnreadable) {
+		writeErr(w, r, internalErr(r, passwordErr, "errors.mfa.disableFailed"))
+		return
+	}
+	if passwordErr != nil {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_password")
 		sendReauthRejected(

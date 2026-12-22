@@ -23,6 +23,10 @@ func (testEncrypter) EncryptValue(plaintext string) (string, error) {
 	return "enc:v1:" + plaintext, nil
 }
 
+func (testEncrypter) DecryptValue(encrypted string) (string, error) {
+	return strings.TrimPrefix(encrypted, "enc:v1:"), nil
+}
+
 func newDeviceCredentialsTestServer(t *testing.T) (*Server, *database.DB) {
 	t.Helper()
 	db := newTestDB(t)

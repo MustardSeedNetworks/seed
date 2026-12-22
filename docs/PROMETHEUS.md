@@ -11,9 +11,12 @@ owner could not already read.
 
 ## Scraping it
 
-Mint a token in Settings, or with `POST /api/v1/tokens`
-(`{"name": "prometheus", "scope": "viewer"}`), and give it to Prometheus as a
-bearer credential:
+Mint a token in Settings, which gives it your own role, or choose the scope with
+`POST /api/v1/tokens` (`{"name": "prometheus", "scope": "viewer"}`). Either way
+Seed asks for your password first: over the API, send it to
+`POST /api/v1/auth/step-up` in the same signed-in session and pass the `token` it
+returns in the `X-Seed-Step-Up` header. An API token cannot mint another one.
+Give the new token to Prometheus as a bearer credential:
 
 ```yaml
 scrape_configs:

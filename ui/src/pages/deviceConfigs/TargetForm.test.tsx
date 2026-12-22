@@ -21,6 +21,7 @@ function credential(id: string, kind: string, sshUser?: string): Credentials {
     sshUser,
     createdAt: '2026-10-17T00:00:00Z',
     updatedAt: '2026-10-17T00:00:00Z',
+    needsReentry: false,
   };
 }
 
@@ -51,6 +52,15 @@ describe('TargetForm', () => {
     await screen.findByRole('option', { name: 'ssh-ro (backup)' });
     expect(select).not.toHaveTextContent('snmp');
     expect(screen.queryByTestId('config-target-new-login')).toBeNull();
+  });
+
+  it('says when the chosen login can no longer be read', async () => {
+    credentials = [{ ...credential('ssh-ro', 'ssh', 'backup'), needsReentry: true }];
+    render(<TargetForm onSubmit={vi.fn()} onCancel={vi.fn()} />);
+
+    await screen.findByRole('option', { name: 'ssh-ro (backup)' });
+    await userEvent.selectOptions(screen.getByTestId('config-target-credential'), 'ssh-ro');
+    expect(screen.getByText(/can no longer read the password of this login/i)).toBeInTheDocument();
   });
 
   it('stores a new SSH login once, even when the device save is refused', async () => {

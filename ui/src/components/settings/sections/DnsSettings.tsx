@@ -27,6 +27,7 @@
  * State: Receives test settings and save status from parent, callbacks for updates
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
@@ -34,13 +35,7 @@ import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
-import {
-  cn,
-  icon as iconTokens,
-  layout,
-  spacing,
-  status as statusColor,
-} from '../../../styles/theme';
+import { cn, icon as iconTokens, layout, spacing } from '../../../styles/theme';
 import type { CardSettings, DnsServer, SaveStatus, TestsSettings } from '../../../types/settings';
 import { generateId } from '../../../utils/id';
 import { Globe } from '../../ui/Icons';
@@ -154,13 +149,9 @@ export function DnsSettings({
             <span className="caption text-text-muted font-medium">
               {t('dns.additionalServers')}
             </span>
-            <button
-              type="button"
-              onClick={addDnsServer}
-              className="caption text-brand-primary hover:text-brand-accent"
-            >
+            <Button variant="link" size="sm" onClick={addDnsServer}>
               {t('common.add')}
-            </button>
+            </Button>
           </div>
           <p className={cn('caption', 'text-text-muted', spacing.margin.bottom.inline)}>
             {t('dns.serversDescription')}
@@ -177,18 +168,14 @@ export function DnsSettings({
                 aria-label={t('dns.serverIp')}
                 className="flex-1"
               />
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={(): void => removeDnsServer(server.id ?? '')}
-                className={cn(
-                  statusColor.text.error,
-                  'hover:text-status-error/80',
-                  spacing.actionBtn,
-                )}
                 aria-label={t('common.remove')}
               >
                 {t('common.remove')}
-              </button>
+              </Button>
             </div>
           ))}
         </div>

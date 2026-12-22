@@ -310,6 +310,7 @@ func (s *Server) initWiredAnomalies() {
 		logger.Warn("wired anomaly producer init failed", "error", err)
 	} else {
 		s.problemDet.AddListener(wired)
+		s.wiredProducer = wired
 	}
 	if s.rogueDet == nil {
 		return
@@ -320,6 +321,7 @@ func (s *Server) initWiredAnomalies() {
 		return
 	}
 	s.rogueDet.SetListener(rogues)
+	s.rogueDet.Restore(rogues.Restore())
 }
 
 // initVulnerabilityScanner initializes the vulnerability scanner if enabled.

@@ -51,6 +51,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/speedtest"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/vlan"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/devices"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/fingerprint"
@@ -178,9 +179,9 @@ type Server struct {
 	sessionClient func(ctx context.Context, username string) (string, error)
 	totpCodes     *totp.Verifier // one for every TOTP check, so a used code stays used
 	csrf          *csrf.Manager
-	setupCodes    *setupcode.Manager // nil when its directory could not be prepared
-	hashGuard     *lockout.Guard     // caps concurrent Argon2 work per client and overall
-	stepUps       *stepup.Store      // outstanding password step-ups for host actions
+	setupCodes    *setupcode.Manager
+	hashGuard     *lockout.Guard // caps concurrent Argon2 work per client and overall
+	stepUps       *stepup.Store  // outstanding password step-ups for host actions
 	// interfaces holds the host interfaces an administrator approved Seed to
 	// send or capture on (D-SEED-128); read on every check.
 	interfaces ifapproval.Store
@@ -243,6 +244,7 @@ type Server struct {
 	discoverySvc  *enumerate.Service
 	vulnScan      *vuln.VulnerabilityScanner
 	problemDet    *discovery.ProblemDetector
+	wiredProducer *discoveryanomaly.Producer // nil without the anomaly platform
 	bluetoothScan *enumerate.BluetoothScanner
 	wifiBridgeSvc *enumerate.WiFiBridge
 	profiler      *discovery.DeviceProfiler        // shared profiler for SNMP/ports/fingerprinting

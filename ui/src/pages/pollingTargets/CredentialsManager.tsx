@@ -17,6 +17,7 @@ import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
+import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
 import { Plus } from 'lucide-react';
 import { type FormEvent, type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -223,6 +224,9 @@ export function CredentialsManager({ canWrite, onClose }: CredentialsManagerProp
                 {c.name} <span className="text-text-muted">· {c.kind}</span>
               </p>
               <p className="text-xs text-text-muted">{describeCredential(c, t)}</p>
+              {c.needsReentry ? (
+                <StatusPill tone="error" label={t('common:secret.needsReentryShort')} />
+              ) : null}
             </div>
             <div className="flex shrink-0 gap-compact">
               <Button

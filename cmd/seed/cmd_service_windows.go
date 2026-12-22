@@ -152,6 +152,9 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 	configPath := p.configPath
 	cfg := p.config
 	logPath := setupLoggingForService(cfg)
+	if err := openCredentialKeyring(cfg, configPath); err != nil {
+		return false, err
+	}
 
 	netMgr := setupNetworkInterfaceForService(cfg, configPath)
 
