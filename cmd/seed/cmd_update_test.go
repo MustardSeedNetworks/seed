@@ -47,6 +47,7 @@ func TestUpdateArgs(t *testing.T) {
 		},
 		{name: "an empty mode is still given", args: []string{"--mode", ""}, want: update.Args{ModeSet: true}},
 		{name: "scheduled", args: []string{"--scheduled"}, want: update.Args{Scheduled: true}},
+		{name: "settle", args: []string{"--settle"}, want: update.Args{Settle: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -84,6 +85,7 @@ func TestUpdateRefusesBadFlagsFirst(t *testing.T) {
 	for _, args := range [][]string{
 		{"update", "--mode", "bogus"},
 		{"update", "--scheduled", "--mode", "check"},
+		{"update", "--settle", "--scheduled"},
 		{"update", "--source", "http://mirror/seed"},
 	} {
 		var out, errOut bytes.Buffer

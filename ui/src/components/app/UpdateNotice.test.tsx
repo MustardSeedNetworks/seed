@@ -107,6 +107,7 @@ describe('UpdateNotice', () => {
         from: '0.300.0',
         to: '0.301.0',
         error: 'health check',
+        cutShort: false,
       },
     });
     renderWith(<UpdateNotice />);

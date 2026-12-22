@@ -23,6 +23,7 @@ const (
 	updateModeFlag      = "mode"
 	updateSourceFlag    = "source"
 	updateScheduledFlag = "scheduled"
+	updateSettleFlag    = "settle"
 )
 
 func initUpdateCmd(state *cliState) {
@@ -47,6 +48,9 @@ version if the new one does not report itself healthy within 60 seconds. Only a
 newer version is ever installed, and never while a measurement, capture, scan
 or device change is running: an update that is due then waits for it to end.
 
+A power failure can cut an update off. Two minutes after the next boot Seed
+finishes or undoes it by itself, in any mode; "seed update" does the same first.
+
 Sources:
   github                  the GitHub releases of Seed (default)
   https://mirror/seed     a mirror laid out as <base>/vX.Y.Z/<asset>, naming
@@ -67,7 +71,10 @@ Run it as root (an elevated Administrator prompt on Windows).`,
   sudo seed update --mode check --source /srv/seed-releases
 
   # What the update timer and the Install button's trigger run
-  sudo seed update --scheduled`,
+  sudo seed update --scheduled
+
+  # What runs after a boot: finish an update that a power failure cut off
+  sudo seed update --settle`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SilenceUsage = true
@@ -81,6 +88,8 @@ Run it as root (an elevated Administrator prompt on Windows).`,
 			"saved with --mode, otherwise used for this install only")
 	flags.Bool(updateScheduledFlag, false,
 		"run as the update timer does: act only when an Install or Roll back request, or an automatic install, is due")
+	flags.Bool(updateSettleFlag, false,
+		"finish an update or rollback that was cut off, and do nothing else; it needs no network")
 	addWorkDirFlag(updateCmd)
 	state.rootCmd.AddCommand(updateCmd)
 }
@@ -90,13 +99,15 @@ func updateArgs(cmd *cobra.Command) (update.Args, error) {
 	mode, modeErr := flags.GetString(updateModeFlag)
 	source, sourceErr := flags.GetString(updateSourceFlag)
 	scheduled, scheduledErr := flags.GetBool(updateScheduledFlag)
+	settle, settleErr := flags.GetBool(updateSettleFlag)
 	return update.Args{
 		Mode:      update.Mode(mode),
 		ModeSet:   flags.Changed(updateModeFlag),
 		Source:    source,
 		SourceSet: flags.Changed(updateSourceFlag),
 		Scheduled: scheduled,
-	}, errors.Join(modeErr, sourceErr, scheduledErr)
+		Settle:    settle,
+	}, errors.Join(modeErr, sourceErr, scheduledErr, settleErr)
 }
 
 func runUpdateCommand(cmd *cobra.Command, state *cliState) error {

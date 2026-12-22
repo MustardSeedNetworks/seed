@@ -538,6 +538,26 @@ func TestUpdateStateFollowsTheOptIn(t *testing.T) {
 	}
 }
 
+// TestUpdateAttemptCutShort: an attempt that has not ended is under way at
+// first, and cut off once no update could still be running.
+func TestUpdateAttemptCutShort(t *testing.T) {
+	t.Parallel()
+
+	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeOff})
+	for age, want := range map[time.Duration]bool{time.Minute: false, time.Hour: true} {
+		st := update.Status{
+			At: time.Now().Add(-age).UTC(), Outcome: update.OutcomeUnsettled, From: "0.300.0", To: "0.301.0",
+		}
+		if err := update.SaveStatus(s.updates.dir, st); err != nil {
+			t.Fatal(err)
+		}
+		_, resp := updateCall(t, s, http.MethodGet, "", "viewer1", "")
+		if resp.LastAttempt == nil || resp.LastAttempt.Outcome != "unsettled" || resp.LastAttempt.CutShort != want {
+			t.Errorf("after %s: lastAttempt = %+v, want cutShort %v", age, resp.LastAttempt, want)
+		}
+	}
+}
+
 func TestRunLock(t *testing.T) {
 	t.Parallel()
 
