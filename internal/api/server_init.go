@@ -103,8 +103,13 @@ func (s *Server) initDatabaseServices(cfg *config.Config) {
 	// (the function returns early otherwise), so it always runs: it sweeps jobs
 	// retention every tick (the runner map + jobs table always grow) and applies
 	// the data-retention policy when a positive window is configured.
-	s.retentionStopCh = make(chan struct{})
-	go s.startMaintenance(cfg.Database.RetentionDays)
+	maintenanceCtx, stop := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	s.stopMaintenanceLoop, s.maintenanceStopped = stop, stopped
+	go func() {
+		defer close(stopped)
+		s.runMaintenance(maintenanceCtx, cfg.Database.RetentionDays)
+	}()
 }
 
 // initDatabaseDependentServices wires every service that needs a

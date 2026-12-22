@@ -293,3 +293,30 @@ func TestDrainBeforeTheListenerIsBound(t *testing.T) {
 		t.Fatalf("drainHTTP before bind = %v, want nil", err)
 	}
 }
+
+// Shutdown used to signal the maintenance loop and close the database at once,
+// so a sweep already under way ran on a closed database.
+func TestShutdownWaitsForTheMaintenanceLoopBeforeClosingTheDatabase(t *testing.T) {
+	s := NewTestServer()
+	t.Cleanup(s.Close)
+	db := newShutdownTestDB(t)
+	SetTestPersistence(s, app.NewPersistence(db))
+
+	stopped := make(chan struct{})
+	pinged := make(chan error, 1)
+	s.maintenanceStopped = stopped
+	s.stopMaintenanceLoop = func() {
+		go func() {
+			defer close(stopped)
+			time.Sleep(100 * time.Millisecond) // the rest of the sweep
+			pinged <- db.Ping(context.Background())
+		}()
+	}
+
+	if err := s.Shutdown(t.Context()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if err := <-pinged; err != nil {
+		t.Errorf("the maintenance loop reached the database: %v, want nil", err)
+	}
+}
