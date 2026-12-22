@@ -377,7 +377,7 @@ export const API_GET_BODIES: Record<string, unknown> = {
     ports: [22, 443],
   },
   // The escalation section's rule picker reads only each alert's rule.
-  '/api/v1/alerts?limit=1000': { count: 1, alerts: [{ rule: 'iface.down' }] },
+  '/api/v1/alerts?limit=1000': { count: 1, alerts: [{ rule: 'snmp-interface-down' }] },
   '/api/v1/settings': {
     ...SETTINGS_RESPONSE,
     alerts: {
@@ -400,7 +400,7 @@ export const API_GET_BODIES: Record<string, unknown> = {
       },
       escalations: [
         {
-          rule: 'iface.down',
+          rule: 'snmp-interface-down',
           stages: [
             { afterSeconds: 300, channels: ['webhook'] },
             { afterSeconds: 900, channels: ['webhook', 'email'] },

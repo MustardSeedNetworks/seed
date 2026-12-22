@@ -77,7 +77,7 @@ The varbinds, in this order:
 | 3 | `seedAlertId.0` | `1.3.6.1.4.1.67249.1.1.1.1.1.0` | Counter64 | Alert ID, as served by `GET /api/v1/alerts`. `0` on a test send. |
 | 4 | `seedAlertSeverity.0` | `1.3.6.1.4.1.67249.1.1.1.1.2.0` | INTEGER | `critical(1)`, `error(2)`, `warning(3)` or `info(4)`. An unknown severity is sent as `warning`. |
 | 5 | `seedAlertType.0` | `1.3.6.1.4.1.67249.1.1.1.1.3.0` | SnmpAdminString | Alert type, e.g. `performance`, `connectivity`, `security`. |
-| 6 | `seedAlertRule.0` | `1.3.6.1.4.1.67249.1.1.1.1.4.0` | SnmpAdminString | The rule that raised it, e.g. `iface.down`. |
+| 6 | `seedAlertRule.0` | `1.3.6.1.4.1.67249.1.1.1.1.4.0` | SnmpAdminString | The rule that raised it, e.g. `snmp-interface-down`. |
 | 7 | `seedAlertSource.0` | `1.3.6.1.4.1.67249.1.1.1.1.5.0` | SnmpAdminString | What generated it. |
 | 8 | `seedAlertDevice.0` | `1.3.6.1.4.1.67249.1.1.1.1.6.0` | SnmpAdminString | The device it is about. |
 | 9 | `seedAlertCause.0` | `1.3.6.1.4.1.67249.1.1.1.1.7.0` | Counter64 | ID of an earlier alert that probably caused this one, `0` when none. |

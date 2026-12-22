@@ -21,7 +21,7 @@ func TestAlertRuleAndRootCauseRoundTrip(t *testing.T) {
 	cause := &alerts.Alert{
 		Type: alerts.TypeConnectivity, Severity: alerts.SeverityWarning,
 		Title: "Interface eth0 down on t-1", Message: "ifOperStatus up -> down",
-		Source: "t-1", Rule: "iface.down",
+		Source: "t-1", Rule: "snmp-interface-down",
 	}
 	if err := repo.Create(ctx, cause); err != nil {
 		t.Fatalf("create cause: %v", err)
@@ -82,7 +82,7 @@ func TestDeletingTheCauseKeepsTheEffect(t *testing.T) {
 
 	cause := &alerts.Alert{
 		Type: alerts.TypeConnectivity, Severity: alerts.SeverityWarning,
-		Title: "Interface down", Source: "t-1", Rule: "iface.down",
+		Title: "Interface down", Source: "t-1", Rule: "snmp-interface-down",
 	}
 	if err := repo.Create(ctx, cause); err != nil {
 		t.Fatalf("create cause: %v", err)
@@ -123,7 +123,7 @@ func TestRetentionDeletesACorrelatedPair(t *testing.T) {
 	old := time.Now().UTC().Add(-48 * time.Hour)
 	cause := &alerts.Alert{
 		Type: alerts.TypeConnectivity, Severity: alerts.SeverityWarning,
-		Title: "Interface down", Source: "t-1", Rule: "iface.down", CreatedAt: old,
+		Title: "Interface down", Source: "t-1", Rule: "snmp-interface-down", CreatedAt: old,
 	}
 	if err := repo.Create(ctx, cause); err != nil {
 		t.Fatalf("create cause: %v", err)
@@ -160,7 +160,7 @@ func TestRetentionKeepsAnEffectWhoseCauseAgedOut(t *testing.T) {
 
 	cause := &alerts.Alert{
 		Type: alerts.TypeConnectivity, Severity: alerts.SeverityWarning,
-		Title: "Interface down", Source: "t-1", Rule: "iface.down",
+		Title: "Interface down", Source: "t-1", Rule: "snmp-interface-down",
 		CreatedAt: time.Now().UTC().Add(-48 * time.Hour),
 	}
 	if err := repo.Create(ctx, cause); err != nil {

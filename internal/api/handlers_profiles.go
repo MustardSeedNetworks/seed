@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -119,13 +120,9 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleUpdateProfileSettings replaces the settings block of a profile's
-// config, leaving the rest of the profile alone.
-//
-// It is a read-modify-write rather than a call straight through to Update,
-// because Update assigns Description and IsDefault unconditionally: handing it
-// only the new config would blank a profile's description and silently clear
-// its default flag every time a setting changed.
+// handleUpdateProfileSettings saves the sections it is sent to the settings
+// block of a profile's config. The settings drawer sends only the section that
+// changed, as the operator types and with no If-Match.
 func (s *Server) handleUpdateProfileSettings(w http.ResponseWriter, r *http.Request) {
 	if !s.profileStoreAvailable(w, r) {
 		return
@@ -134,44 +131,12 @@ func (s *Server) handleUpdateProfileSettings(w http.ResponseWriter, r *http.Requ
 	localizer := i18n.FromRequest(r)
 	id := r.PathValue("profileId")
 
-	var settings json.RawMessage
+	var settings map[string]json.RawMessage
 	if !decodeJSONStrictLocalized(w, r, &settings, MaxBodySizeJSON, logger, localizer) {
 		return
 	}
 
-	current, err := s.profiles.Get(r.Context(), id)
-	if err != nil {
-		s.sendProfileLookupError(w, r, err)
-		return
-	}
-
-	merged, err := mergeProfileSettings(current.ConfigJSON, settings)
-	if err != nil {
-		writeErr(
-			w,
-			r,
-			localErr(
-				r,
-				apierr.InvalidInput,
-				"errors.profile.invalidConfig",
-				"errors.profile.invalidConfigHint",
-			).WithField("config").
-				WithCause(err),
-		)
-		return
-	}
-
-	update := catalog.ProfileUpdate{
-		Name:        current.Name,
-		Description: current.Description,
-		IsDefault:   current.IsDefault,
-		ConfigJSON:  &merged,
-	}
-
-	// The settings drawer saves as the operator types and sends no If-Match,
-	// so this is deliberately unconditional -- the same as PUT without the
-	// header. parseIfMatch still honours one when a caller supplies it.
-	profile, err := s.profiles.Update(r.Context(), id, update, parseIfMatch(r))
+	profile, err := s.profiles.UpdateSettings(r.Context(), id, settings, parseIfMatch(r))
 	if err != nil {
 		s.sendProfileUpdateError(w, r, err)
 		return
@@ -179,26 +144,6 @@ func (s *Server) handleUpdateProfileSettings(w http.ResponseWriter, r *http.Requ
 
 	w.Header().Set("ETag", profileETag(profile))
 	apierr.WriteJSON(w, r, logger, http.StatusOK, profileToResponse(profile))
-}
-
-// mergeProfileSettings replaces the "settings" key of a profile config,
-// preserving every other key. The rest of the config -- interfaces, health
-// checks, thresholds -- belongs to other surfaces and is not this endpoint's
-// to rewrite.
-func mergeProfileSettings(configJSON string, settings json.RawMessage) (string, error) {
-	config := map[string]json.RawMessage{}
-	if strings.TrimSpace(configJSON) != "" {
-		if err := json.Unmarshal([]byte(configJSON), &config); err != nil {
-			return "", err
-		}
-	}
-	config["settings"] = settings
-
-	merged, err := json.Marshal(config)
-	if err != nil {
-		return "", err
-	}
-	return string(merged), nil
 }
 
 // sendProfileLookupError maps a Get failure onto a response.
@@ -219,6 +164,10 @@ func (s *Server) sendProfileUpdateError(w http.ResponseWriter, r *http.Request, 
 		writeErr(w, r, localErr(r, apierr.Conflict, "errors.profile.nameExists", "errors.profile.nameExistsHint"))
 	case errors.Is(err, catalog.ErrConflict):
 		writeErr(w, r, localErr(r, apierr.Precondition, "errors.profile.conflict", "errors.profile.conflictHint"))
+	case errors.Is(err, catalog.ErrConfigUnreadable):
+		writeErr(w, r, localErr(
+			r, apierr.InvalidInput, "errors.profile.invalidConfig", "errors.profile.invalidConfigHint",
+		).WithField("config").WithCause(err))
 	default:
 		writeErr(w, r, internalErr(r, err, "errors.profile.updateFailed"))
 	}
@@ -320,11 +269,7 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request, id str
 
 	profile, err := s.profiles.Get(r.Context(), id)
 	if err != nil {
-		if errors.Is(err, catalog.ErrNotFound) {
-			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
-			return
-		}
-		writeErr(w, r, internalErr(r, err, "errors.profile.getFailed"))
+		s.sendProfileLookupError(w, r, err)
 		return
 	}
 
@@ -354,8 +299,10 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, id 
 		IsDefault:   req.IsDefault,
 	}
 	if req.Config != nil {
-		cfg := string(req.Config)
-		update.ConfigJSON = &cfg
+		if err := json.Unmarshal(req.Config, &update.Config); err != nil {
+			s.sendProfileUpdateError(w, r, fmt.Errorf("%w: %w", catalog.ErrConfigUnreadable, err))
+			return
+		}
 	}
 
 	// Optimistic concurrency (ADR re-arch Phase 5): an If-Match ETag, when
@@ -363,16 +310,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, id 
 	// since the caller read it. Absent (or "*") => unconditional, as before.
 	profile, err := s.profiles.Update(r.Context(), id, update, parseIfMatch(r))
 	if err != nil {
-		switch {
-		case errors.Is(err, catalog.ErrNotFound):
-			writeErr(w, r, localErr(r, apierr.NotFound, "errors.profile.notFound", "errors.profile.notFoundHint"))
-		case errors.Is(err, catalog.ErrNameExists):
-			writeErr(w, r, localErr(r, apierr.Conflict, "errors.profile.nameExists", "errors.profile.nameExistsHint"))
-		case errors.Is(err, catalog.ErrConflict):
-			writeErr(w, r, localErr(r, apierr.Precondition, "errors.profile.conflict", "errors.profile.conflictHint"))
-		default:
-			writeErr(w, r, internalErr(r, err, "errors.profile.updateFailed"))
-		}
+		s.sendProfileUpdateError(w, r, err)
 		return
 	}
 

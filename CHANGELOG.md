@@ -5,6 +5,67 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.305.0](https://github.com/MustardSeedNetworks/seed/compare/v0.304.0...v0.305.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **settings:** Windows installs must enter their stored secrets again, once: SNMP communities and passwords, device passwords, API keys and tokens. The Windows service never saved the key that seals them, so the stored copies cannot be read. On every platform Seed now refuses to start when credential.key cannot be used, and names the file and the fix.
+* **alerts:** make the built-in listener rules rows and let PUT replace the set (D-SEED-172) ([#4335](https://github.com/MustardSeedNetworks/seed/issues/4335))
+
+### Features
+
+* **auth:** account screen backend, with TOTP enrolment that can no longer switch TOTP off (UI-AUTH-SEED part 2) ([#4361](https://github.com/MustardSeedNetworks/seed/issues/4361)) ([7877a9f](https://github.com/MustardSeedNetworks/seed/commit/7877a9f9bb4cc54215290c404496bfcb69f9575d))
+* **autotest:** grade the Wi-Fi link of a wireless interface (D-SEED-174) ([#4321](https://github.com/MustardSeedNetworks/seed/issues/4321)) ([f56c5fc](https://github.com/MustardSeedNetworks/seed/commit/f56c5fc81431bc848f0bdcedd7078eabdd72735a))
+* **database:** copy the database before an update changes it ([#4423](https://github.com/MustardSeedNetworks/seed/issues/4423)) ([8f07913](https://github.com/MustardSeedNetworks/seed/commit/8f07913ac36c2492fcf5da10c97027ddbc955c85))
+* **discovery:** let operators class wired devices and raise the unauthorized ones (S6-3d) ([#4370](https://github.com/MustardSeedNetworks/seed/issues/4370)) ([7fb73ab](https://github.com/MustardSeedNetworks/seed/commit/7fb73ab35bd950cdc659b1254e25331d7deec92e))
+* **install:** open Seed from the Windows Start Menu (LS-SEED) ([#4433](https://github.com/MustardSeedNetworks/seed/issues/4433)) ([6c0eecb](https://github.com/MustardSeedNetworks/seed/commit/6c0eecb93b48d3e94fb13ccb58d2aff583ef5ceb))
+* **setup:** recover the setup code without a restart (FR-F6) ([#4378](https://github.com/MustardSeedNetworks/seed/issues/4378)) ([3b622b0](https://github.com/MustardSeedNetworks/seed/commit/3b622b0c2b206a2d548bfc0c363bc9a5a38b7873))
+* **ui:** card controls use the shared Button (UI-C-SEED-2) ([#4360](https://github.com/MustardSeedNetworks/seed/issues/4360)) ([cfca2df](https://github.com/MustardSeedNetworks/seed/commit/cfca2df8abefe3185b4f9d55dbb574a762877b0e))
+* **ui:** settings controls use the shared Button (UI-C-SEED-2) ([#4357](https://github.com/MustardSeedNetworks/seed/issues/4357)) ([4f05e6b](https://github.com/MustardSeedNetworks/seed/commit/4f05e6bc71e7f60d5a469d4dd525057a670b550f))
+* **ui:** shared components use the shared Button and one monospace font (UI-C-SEED-2) ([#4413](https://github.com/MustardSeedNetworks/seed/issues/4413)) ([a287221](https://github.com/MustardSeedNetworks/seed/commit/a2872216bf9ee410ccbb1170715ea2c6d12823bb))
+* **ui:** show the checks that did not run and why an alert happened ([#4390](https://github.com/MustardSeedNetworks/seed/issues/4390)) ([1384af3](https://github.com/MustardSeedNetworks/seed/commit/1384af3f51e1692242c828f2b05bdc9780fb477a)), closes [#3389](https://github.com/MustardSeedNetworks/seed/issues/3389) [#3064](https://github.com/MustardSeedNetworks/seed/issues/3064) [#3026](https://github.com/MustardSeedNetworks/seed/issues/3026)
+
+
+### Bug Fixes
+
+* **alerts:** advance the high-water mark after an empty scan ([#4391](https://github.com/MustardSeedNetworks/seed/issues/4391)) ([a820456](https://github.com/MustardSeedNetworks/seed/commit/a82045672b9ba8eefdd2e8d6a93303dc82459e28)), closes [#4371](https://github.com/MustardSeedNetworks/seed/issues/4371)
+* **alerts:** make the built-in listener rules rows and let PUT replace the set (D-SEED-172) ([#4335](https://github.com/MustardSeedNetworks/seed/issues/4335)) ([a21479f](https://github.com/MustardSeedNetworks/seed/commit/a21479f1189991f51d0d2c4adf2a82125bdce79d))
+* **alerts:** raise alerts missed by a failed insert or a restart ([#4374](https://github.com/MustardSeedNetworks/seed/issues/4374)) ([6e4809a](https://github.com/MustardSeedNetworks/seed/commit/6e4809af01ca38ee7fd12019a90aa824ef01b6d7))
+* **anomaly:** close anomalies that ended while Seed was stopped ([#4417](https://github.com/MustardSeedNetworks/seed/issues/4417)) ([54eb8b9](https://github.com/MustardSeedNetworks/seed/commit/54eb8b9e6e9a4ac3fa599cebbdd7657bdf644416))
+* **auth:** count failed sign-ins the database could not save ([#4400](https://github.com/MustardSeedNetworks/seed/issues/4400)) ([375652c](https://github.com/MustardSeedNetworks/seed/commit/375652c29da232d07c8c39e502a2d48ca18960d6))
+* **auth:** require a step-up for every user, role and API-token change ([#4358](https://github.com/MustardSeedNetworks/seed/issues/4358)) ([cca214d](https://github.com/MustardSeedNetworks/seed/commit/cca214d8e95178a7610f8e58bef5bc2a5e1e62da))
+* **cli:** use the installed macOS layout and let Windows back up ([#4375](https://github.com/MustardSeedNetworks/seed/issues/4375)) ([2bdd369](https://github.com/MustardSeedNetworks/seed/commit/2bdd369bb545dfed5dd1a32ded81c46cb1ea0cf1))
+* **config:** ask an administrator to confirm a configuration restore ([#4414](https://github.com/MustardSeedNetworks/seed/issues/4414)) ([c08d484](https://github.com/MustardSeedNetworks/seed/commit/c08d484cc6a8d986b268cd6263fa3de1fdf47c5d)), closes [#4412](https://github.com/MustardSeedNetworks/seed/issues/4412)
+* **database:** commit every migration together with its version ([#4388](https://github.com/MustardSeedNetworks/seed/issues/4388)) ([122b61c](https://github.com/MustardSeedNetworks/seed/commit/122b61cb99bce276fd1bd14dbecdc7fee9f4903c)), closes [#4385](https://github.com/MustardSeedNetworks/seed/issues/4385)
+* **database:** keep retention purges working on a full disk ([#4368](https://github.com/MustardSeedNetworks/seed/issues/4368)) ([582a50c](https://github.com/MustardSeedNetworks/seed/commit/582a50c902753aa3503d86ed44412139e5b5d58d))
+* **discovery:** show how much of each subnet a sweep covered ([#4422](https://github.com/MustardSeedNetworks/seed/issues/4422)) ([96cb922](https://github.com/MustardSeedNetworks/seed/commit/96cb92217b9abfc2c04bdee64ffa3fb24921bb77))
+* **export:** include health checks, devices and the public address ([#4402](https://github.com/MustardSeedNetworks/seed/issues/4402)) ([650739a](https://github.com/MustardSeedNetworks/seed/commit/650739a4cc6f4186f9868510352aa0b2b871b68e))
+* **health:** keep check results and credentials when settings are saved ([#4461](https://github.com/MustardSeedNetworks/seed/issues/4461)) ([554b7b8](https://github.com/MustardSeedNetworks/seed/commit/554b7b8467d1964ac44d6193f1d832952210cf4f))
+* **install:** keep the service's settings on a Windows upgrade and retry release signing ([#4434](https://github.com/MustardSeedNetworks/seed/issues/4434)) ([3084686](https://github.com/MustardSeedNetworks/seed/commit/3084686e0f2cef0e8ff12ffef17f31378723facb))
+* **install:** put the seed command on the PATH on macOS ([#4448](https://github.com/MustardSeedNetworks/seed/issues/4448)) ([9111489](https://github.com/MustardSeedNetworks/seed/commit/9111489f057f1f9e27141fcb10e7dfae93fd16c4))
+* **install:** stop the Windows installer restarting the machine, and show upgrade notes on releases ([#4415](https://github.com/MustardSeedNetworks/seed/issues/4415)) ([cbd6777](https://github.com/MustardSeedNetworks/seed/commit/cbd6777225e7c105e1e20c73f134489db9b84699))
+* **license:** let the banner's command run while Seed runs ([#4444](https://github.com/MustardSeedNetworks/seed/issues/4444)) ([e489ba5](https://github.com/MustardSeedNetworks/seed/commit/e489ba537a83fc22fd6ffcd46a5b51eb3c6b7b13))
+* **license:** never drop to a lower edition without saying so ([#4409](https://github.com/MustardSeedNetworks/seed/issues/4409)) ([effe1b8](https://github.com/MustardSeedNetworks/seed/commit/effe1b81f9262fe2a163018c46fb76be2ae43353))
+* **profiles:** keep what a save does not send ([#4445](https://github.com/MustardSeedNetworks/seed/issues/4445)) ([e152a07](https://github.com/MustardSeedNetworks/seed/commit/e152a0737b2a9c35f9043e270ae431e2baaf776e))
+* **server:** wait for the maintenance loop before closing the database ([#4432](https://github.com/MustardSeedNetworks/seed/issues/4432)) ([2cf5495](https://github.com/MustardSeedNetworks/seed/commit/2cf54950a6d0b2c719d4fd94876ce528f40022d5))
+* **settings:** show a stored secret that must be entered again ([#4404](https://github.com/MustardSeedNetworks/seed/issues/4404)) ([2b4ca57](https://github.com/MustardSeedNetworks/seed/commit/2b4ca5766ba39cf60c533ab79ecf55acecb74fec))
+* **setup:** create the data directory and leave files to the service account ([#4395](https://github.com/MustardSeedNetworks/seed/issues/4395)) ([dcdd689](https://github.com/MustardSeedNetworks/seed/commit/dcdd689b3b5ea57a8c50fcd8eac8502d74a54d92)), closes [#4389](https://github.com/MustardSeedNetworks/seed/issues/4389)
+
+
+### Tests
+
+* cover a TFTP request flood, the http redirect and unsupported reports ([#4418](https://github.com/MustardSeedNetworks/seed/issues/4418)) ([3464e64](https://github.com/MustardSeedNetworks/seed/commit/3464e64ef0eb03215d92a7cc278ca09426b3c506)), closes [#3436](https://github.com/MustardSeedNetworks/seed/issues/3436) [#3450](https://github.com/MustardSeedNetworks/seed/issues/3450) [#2685](https://github.com/MustardSeedNetworks/seed/issues/2685)
+* **e2e:** drive lockout and session expiry on a real daemon ([#4442](https://github.com/MustardSeedNetworks/seed/issues/4442)) ([a23dbe7](https://github.com/MustardSeedNetworks/seed/commit/a23dbe7b6d8e97aec4952cb914132e0728b24c75))
+* **e2e:** drive polling, alerts, reports, licensing, roles and tokens on a licensed daemon ([#4369](https://github.com/MustardSeedNetworks/seed/issues/4369)) ([20da017](https://github.com/MustardSeedNetworks/seed/commit/20da0176570b0d73e85e7e0c8f06de1b5250ebef))
+* **sso:** cover admin mapping and sign-in with the provider down ([#4367](https://github.com/MustardSeedNetworks/seed/issues/4367)) ([88f2a92](https://github.com/MustardSeedNetworks/seed/commit/88f2a92bc32eebe34adff2f3a3087701f563598c))
+* **ui:** check contrast, 200% zoom and keyboard use on every page ([#4424](https://github.com/MustardSeedNetworks/seed/issues/4424)) ([2dc38e0](https://github.com/MustardSeedNetworks/seed/commit/2dc38e04b6d31e162240b7d807e713e84ea6988b))
+
+
+### Miscellaneous
+
+* **ui:** adopt auth-ui 0.18.1 (UI-AUTH-SEED part 1) ([#4334](https://github.com/MustardSeedNetworks/seed/issues/4334)) ([5502871](https://github.com/MustardSeedNetworks/seed/commit/550287118d9a509cc59400f26a57d579acc2db58))
+
 ## [0.304.0](https://github.com/MustardSeedNetworks/seed/compare/v0.303.0...v0.304.0) (2026-12-22)
 
 

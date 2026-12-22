@@ -645,7 +645,7 @@
     "stageRules": "Una etapa llega al menos un minuto después de la alerta y después de la etapa anterior. Una escalera tiene hasta cinco etapas.",
     "empty": "Sin escaleras. Cada alerta se envía una vez, al generarse.",
     "rule": "Regla",
-    "ruleHelp": "La regla que lleva la alerta, como iface.down. Se sugieren las reglas vistas en la bandeja de alertas.",
+    "ruleHelp": "La regla que lleva la alerta, como snmp-interface-down. Se sugieren las reglas vistas en la bandeja de alertas.",
     "stageAfter": "Etapa {{stage}}: minutos tras la alerta",
     "stageChannels": "Canales de la etapa {{stage}}",
     "channelWebhook": "Webhook",
