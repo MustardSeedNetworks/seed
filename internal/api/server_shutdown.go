@@ -169,6 +169,10 @@ func (s *Server) stopServices(ctx context.Context) {
 		disc.Stop()
 	}
 
+	if rogue := s.rogueDetector(); rogue != nil {
+		_ = rogue.Stop()
+	}
+
 	// Stop every engine registered with the lifecycle registry
 	// (probe, retention, snmp-poller, listeners, …) in reverse
 	// registration order. Registry.Stop continues past per-engine
