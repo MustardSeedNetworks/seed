@@ -17,6 +17,8 @@ type Settings struct {
 	Choice    Choice
 	Endpoint  string
 	HasAPIKey bool
+	// APIKeyNeedsReentry says the stored key cannot be decrypted.
+	APIKeyNeedsReentry bool
 }
 
 // Update is a vendor API integration's write model. The operator answers on

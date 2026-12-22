@@ -50,6 +50,7 @@ function newProvider(existing: readonly SSOProviderSettings[]): SSOProviderSetti
     clientId: '',
     clientSecret: '',
     hasClientSecret: false,
+    clientSecretNeedsReentry: false,
     redirectUrl: callbackUrl(),
     scopes: [],
     groupsClaim: '',
@@ -212,7 +213,7 @@ function ProviderCard({
   onChange,
   onRemove,
 }: ProviderCardProps): React.ReactElement {
-  const { t } = useTranslation(['settings']);
+  const { t } = useTranslation(['settings', 'common']);
   const roleOptions = ROLES.map((r) => ({
     value: r,
     label: t(`settings:users.roles.${r}`),
@@ -309,7 +310,13 @@ function ProviderCard({
         )}
       </FormField>
 
-      <FormField label={t('settings:sso.fields.clientSecret')} id={`sso-${p.id}-cs`}>
+      <FormField
+        label={t('settings:sso.fields.clientSecret')}
+        id={`sso-${p.id}-cs`}
+        {...(p.clientSecretNeedsReentry && !p.clientSecret
+          ? { error: t('common:secret.needsReentry') }
+          : {})}
+      >
         {(control) => (
           <Input
             {...control}

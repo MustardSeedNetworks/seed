@@ -66,6 +66,12 @@ type ListenRequest struct {
 	DurationSeconds int    `json:"durationSeconds,omitempty"`
 }
 
+// ListenProgress is a running listen's job detail. A listen job runs before
+// the group is joined, and nothing sent until then can be heard.
+type ListenProgress struct {
+	Joined bool `json:"joined"`
+}
+
 // ListenResult is what a listen heard.
 type ListenResult struct {
 	Group      string `json:"group"`

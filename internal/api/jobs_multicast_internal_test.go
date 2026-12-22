@@ -22,11 +22,13 @@ type fakeMulticastListen struct {
 func (f *fakeMulticastListen) listen(
 	ctx context.Context,
 	req multicast.ListenRequest,
+	joined func(),
 ) (*multicast.ListenResult, error) {
 	f.got = req
 	if f.err != nil {
 		return nil, f.err
 	}
+	joined()
 	if f.release != nil {
 		<-ctx.Done()
 	}
@@ -70,6 +72,23 @@ func TestMulticastListenKindPassesTheRequestThrough(t *testing.T) {
 	if !ok || res.Packets != 7 {
 		t.Fatalf("result = %#v, want the listen's result", j.Result)
 	}
+}
+
+// The runner calls a job running before its handler has joined the group, so
+// the detail is what tells a sender it can be heard (#4197).
+func TestMulticastListenKindReportsTheJoin(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeMulticastListen{release: make(chan struct{})}
+	runner, id := submitMulticastListen(t, fake, `{"group":"239.1.1.1","port":5004,"interface":"en0"}`)
+	waitFor(t, "the join to be reported", func() bool {
+		j, ok := runner.Get(id)
+		return ok && j.Detail == multicast.ListenProgress{Joined: true}
+	})
+	if err := runner.Cancel(id); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+	waitForState(t, runner, id, jobs.StateSucceeded)
 }
 
 // Stopping a listen is how an operator says "I have my answer", so a

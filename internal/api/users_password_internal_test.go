@@ -156,7 +156,7 @@ func TestSelfPasswordChangeKeepsTheCallerSignedInWhenTheRestFails(t *testing.T) 
 	before := passwordHash(t, db, "admin")
 	body := `{"password":"` + newPassphrase + `","currentPassword":"` + stepUpPassword + `","role":"bogus"}`
 
-	w := changePassword(t, ss, "admin", "admin", body, "")
+	w := changePassword(t, ss, "admin", "admin", body, adminStepUp(t, ss))
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 for the role: %s", w.Code, w.Body)
 	}

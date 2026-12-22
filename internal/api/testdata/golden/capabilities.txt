@@ -1702,6 +1702,17 @@ body:
     "csrf": true,
     "maxBodyBytes": 262144,
     "methods": [
+      "PUT"
+    ],
+    "path": "/api/v1/alert-rules",
+    "rateLimited": false,
+    "scope": "admin"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
       "GET",
       "PUT",
       "DELETE"

@@ -105,6 +105,17 @@ describe('AlertEmailSettings', () => {
     );
   });
 
+  it('asks for a password Seed can no longer read until one is saved', async () => {
+    serve('operator', { ...STORED, passwordNeedsReentry: true });
+    await open();
+
+    expect(await screen.findByText(/can no longer read the stored value/i)).toBeInTheDocument();
+    await userEvent.type(screen.getByTestId('alert-email-password'), 'new');
+    await userEvent.click(screen.getByTestId('alert-email-save'));
+    await waitFor(() => expect(screen.getByTestId('alert-email-password')).toHaveValue(''));
+    expect(screen.queryByText(/can no longer read the stored value/i)).toBeNull();
+  });
+
   it('saves a new relay with its recipients as a list', async () => {
     serve('operator', { host: '', port: 0, tls: '', username: '', passwordSet: false, to: [] });
     await open();
