@@ -5,6 +5,7 @@ package app
 // disk is full" (D-SEED-160).
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,11 +23,11 @@ const (
 
 // DataDisk is the state of the filesystem that holds the database.
 type DataDisk struct {
-	Dir     string
-	Free    uint64
-	Total   uint64
-	DBBytes int64 // the database file plus its WAL
-	Low     bool
+	Dir     string `json:"-"`
+	Free    uint64 `json:"free"`
+	Total   uint64 `json:"total"`
+	DBBytes int64  `json:"databaseBytes"` // the database file plus its WAL
+	Low     bool   `json:"low"`
 }
 
 // CheckDataDisk reads the free space where the database lives.
@@ -45,6 +46,16 @@ func CheckDataDisk(persist *Persistence) (DataDisk, error) {
 	}
 	d.Low = lowDisk(d.Free, d.Total)
 	return d, nil
+}
+
+// LimitDatabaseGrowth keeps the database from taking the last of its disk, so
+// a purge still has room to run (#4315).
+func LimitDatabaseGrowth(ctx context.Context, persist *Persistence) error {
+	d, err := CheckDataDisk(persist)
+	if err != nil {
+		return err
+	}
+	return persist.handle().LimitGrowth(ctx, d.Free)
 }
 
 func lowDisk(free, total uint64) bool {

@@ -38,7 +38,6 @@ import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLa
 import { formatBytes } from '../../lib/format';
 import { cn, icon as iconTokens, radius, spacing, status as statusColor } from '../../styles/theme';
 import type {
-  Health,
   ProcessInfo,
   SystemHealthResponse,
 } from '../../types/generated/system-health-response';
@@ -153,10 +152,9 @@ function ResourceBar({
   );
 }
 
-/** The host's resource usage. A 401 is the api client's session-expiry path. */
-async function fetchSystemHealth(): Promise<Health> {
-  const result = await api.get<SystemHealthResponse>('/api/v1/telemetry/system/health');
-  return result.system;
+/** The health answer. A 401 is the api client's session-expiry path. */
+function fetchSystemHealth(): Promise<SystemHealthResponse> {
+  return api.get<SystemHealthResponse>('/api/v1/telemetry/system/health');
 }
 
 /**
@@ -165,7 +163,7 @@ async function fetchSystemHealth(): Promise<Health> {
 export function SystemHealthCard(): React.ReactElement {
   const { t } = useTranslation('cards');
   const statusLabel = useCardStatusLabel();
-  const [data, setData] = useState<Health | null>(null);
+  const [data, setData] = useState<SystemHealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ActionErrorValue | null>(null);
 
@@ -190,9 +188,10 @@ export function SystemHealthCard(): React.ReactElement {
     return (): void => clearInterval(interval);
   }, [fetchHealth]);
 
-  const getStatus = (health: Health): CardStatus => {
-    const maxPercent = Math.max(health.cpuPercent, health.memoryPercent, health.diskPercent);
-    return getResourceStatus(maxPercent);
+  const getStatus = ({ system, dataDisk }: SystemHealthResponse): CardStatus => {
+    const maxPercent = Math.max(system.cpuPercent, system.memoryPercent, system.diskPercent);
+    const status = getResourceStatus(maxPercent);
+    return status === 'success' && dataDisk?.low ? 'warning' : status;
   };
 
   if (error !== null) {
@@ -215,13 +214,13 @@ export function SystemHealthCard(): React.ReactElement {
   return (
     <BaseCard
       title={t('system.title')}
-      subtitle={data?.hostname}
+      subtitle={data?.system.hostname}
       icon={<Server className={iconTokens.size.md} />}
       data={data}
       loading={loading}
       getStatus={getStatus}
     >
-      {(health: Health): React.ReactElement => (
+      {({ system: health, dataDisk }: SystemHealthResponse): React.ReactElement => (
         <div className="stack">
           <ResourceBar
             label={t('system.cpu')}
@@ -246,6 +245,14 @@ export function SystemHealthCard(): React.ReactElement {
             total={health.diskTotal}
             type="disk"
           />
+          {dataDisk?.low ? (
+            <p className={cn('text-xs', statusColor.text.warning)} data-testid="data-disk-low">
+              {t('system.dataDiskLow', {
+                free: formatBytes(dataDisk.free),
+                total: formatBytes(dataDisk.total),
+              })}
+            </p>
+          ) : null}
 
           <CardDivider />
 
@@ -263,6 +270,13 @@ export function SystemHealthCard(): React.ReactElement {
               value={formatBytes(health.processMemory)}
               align="left"
             />
+            {dataDisk ? (
+              <CardRow
+                label={t('system.databaseSize')}
+                value={formatBytes(dataDisk.databaseBytes)}
+                align="left"
+              />
+            ) : null}
           </div>
 
           <div className={cn('caption text-center', spacing.padding.top.tight)}>

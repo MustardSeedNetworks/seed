@@ -384,19 +384,9 @@ type MetricAggregate struct {
 
 // DeleteOlderThan removes metrics older than the given time.
 func (r *MetricsRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
-	// Ensure UTC for consistent comparison with stored timestamps
-	result, err := r.db.Exec(ctx, `
-		DELETE FROM metrics WHERE timestamp < ?
-	`, cutoff.UTC().Format(time.RFC3339))
-	if err != nil {
-		return 0, fmt.Errorf("failed to delete old metrics: %w", err)
-	}
-
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("get rows affected: %w", err)
-	}
-	return affected, nil
+	return r.db.purgeOlderThan(ctx, "metrics",
+		`DELETE FROM metrics WHERE id IN (SELECT id FROM metrics WHERE timestamp < ? LIMIT ?)`,
+		cutoff.UTC().Format(time.RFC3339))
 }
 
 // Count returns the total number of metrics.

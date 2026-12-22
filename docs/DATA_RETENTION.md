@@ -2,7 +2,8 @@
 
 Seed keeps its data in one SQLite file, `seed.db`, in the data directory. Every
 table that grows with polling or traffic has a retention window. Purges run
-once an hour.
+once an hour, in batches, so collectors keep writing meanwhile. A purge that
+fails does not stop the others.
 
 ## Windows
 
@@ -48,5 +49,15 @@ Once an hour Seed checks the filesystem that holds `seed.db`. When less than
 level=WARN msg="Data disk is low on free space" dir=... free_bytes=... total_bytes=... database_bytes=...
 ```
 
+The System Health card and `GET /api/v1/telemetry/system/health` (`dataDisk`)
+show the same check and the size of the database.
+
+Seed stops growing `seed.db` when 256 MiB of the disk is left, because a purge
+needs some room to work in. From then on new results are refused with
+`database or disk is full` until a purge or an operator frees space.
+
 When the disk fills, writes fail with `database or disk is full` while reads
-keep working.
+keep working. Purges retry in smaller batches, so they still free space inside
+`seed.db` when the disk is nearly full. The log carries each such message once,
+then at most every five minutes with the number of repeats left out
+(`suppressed=`).
