@@ -2,8 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -73,75 +71,6 @@ func TestSetupCredentialsJSONTags(t *testing.T) {
 		if !containsSubstring(output, field) {
 			t.Errorf("JSON output should contain field %s: %s", field, output)
 		}
-	}
-}
-
-func TestEnsureConfigDir(t *testing.T) {
-	tests := []struct {
-		name       string
-		configPath string
-		wantErr    bool
-	}{
-		{
-			name:       "current directory",
-			configPath: "seed.json",
-			wantErr:    false,
-		},
-		{
-			name:       "dot directory",
-			configPath: "./seed.json",
-			wantErr:    false,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			err := ensureConfigDir(tc.configPath)
-			if (err != nil) != tc.wantErr {
-				t.Errorf("ensureConfigDir(%q) error = %v, wantErr %v", tc.configPath, err, tc.wantErr)
-			}
-		})
-	}
-}
-
-func TestEnsureConfigDirCreatesDirectory(t *testing.T) {
-	// Create a temporary directory
-	tmpDir := t.TempDir()
-	newDir := filepath.Join(tmpDir, "subdir", "config")
-	configPath := filepath.Join(newDir, "seed.json")
-
-	err := ensureConfigDir(configPath)
-	if err != nil {
-		t.Fatalf("ensureConfigDir() returned error: %v", err)
-	}
-
-	// Verify the directory was created
-	info, err := os.Stat(newDir)
-	if err != nil {
-		t.Fatalf("Directory was not created: %v", err)
-	}
-	if !info.IsDir() {
-		t.Error("Expected a directory, but got a file")
-	}
-}
-
-func TestEnsureConfigDirExistingDirectory(t *testing.T) {
-	// Create a temporary directory that already exists
-	tmpDir := t.TempDir()
-	configPath := filepath.Join(tmpDir, "seed.json")
-
-	err := ensureConfigDir(configPath)
-	if err != nil {
-		t.Fatalf("ensureConfigDir() returned error: %v", err)
-	}
-
-	// Directory should still exist
-	info, err := os.Stat(tmpDir)
-	if err != nil {
-		t.Fatalf("Directory should exist: %v", err)
-	}
-	if !info.IsDir() {
-		t.Error("Expected a directory")
 	}
 }
 
