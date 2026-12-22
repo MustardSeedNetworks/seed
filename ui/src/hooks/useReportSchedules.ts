@@ -20,7 +20,13 @@ import type { ReportFormat } from './useReports';
 
 const schedulesEndpoint = '/api/v1/report-schedules';
 
-export type ReportTemplate = 'executive' | 'vulnerability' | 'inventory' | 'performance';
+export type ReportTemplate =
+  | 'executive'
+  | 'vulnerability'
+  | 'inventory'
+  | 'performance'
+  | 'summary'
+  | 'capacity';
 
 /**
  * The formats each template produces that the generator implements. Mirrors
@@ -35,6 +41,8 @@ export const REPORT_TEMPLATE_FORMATS: Record<
   vulnerability: ['pdf', 'html', 'csv'],
   inventory: ['pdf', 'html', 'csv'],
   performance: ['pdf', 'html', 'json'],
+  summary: ['pdf', 'json'],
+  capacity: ['pdf', 'json'],
 };
 
 export const REPORT_TEMPLATES = Object.keys(REPORT_TEMPLATE_FORMATS) as ReportTemplate[];
@@ -62,7 +70,15 @@ export interface ScheduleDraft {
   /** IANA zone name. */
   timezone: string;
   enabled: boolean;
+  /**
+   * The device group a schedule made through the API covers. The editor has no
+   * field for it, and sends it back so that a save does not widen the report.
+   */
+  groupId?: string;
 }
+
+/** The templates a schedule can limit to a device group. */
+const GROUP_TEMPLATES: readonly ReportTemplate[] = ['summary', 'capacity'];
 
 function browserTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -113,6 +129,7 @@ export function draftFromSchedule(info: ReportScheduleInfo): ScheduleDraft {
     time: scheduleTime(info.schedule.hour, info.schedule.minute),
     timezone: info.schedule.timezone,
     enabled: info.enabled,
+    ...(info.groupId ? { groupId: info.groupId } : {}),
   };
 }
 
@@ -131,6 +148,9 @@ export function scheduleRequest(draft: ScheduleDraft): ReportScheduleRequest {
       timezone: draft.timezone.trim(),
     },
     enabled: draft.enabled,
+    ...(draft.groupId && GROUP_TEMPLATES.includes(draft.template)
+      ? { groupId: draft.groupId }
+      : {}),
   };
 }
 

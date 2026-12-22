@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 )
@@ -171,6 +173,39 @@ func TestSecondFactorChangesAreAudited(t *testing.T) {
 	wantContains(t, "after", row.after, `"totpEnabled":true`)
 	if strings.Contains(row.before+row.after, setup.Secret) {
 		t.Error("the audit row carries the TOTP secret")
+	}
+}
+
+func TestRemovingAPasskeyIsAudited(t *testing.T) {
+	s, db := ssoGateServerWithDB(t)
+	admin, err := db.GetUser(t.Context(), "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.AddWebAuthnCredential(t.Context(), admin.ID, mfa.WebAuthnCredential{
+		CredentialID: []byte("key"), Name: "Laptop", Record: []byte("{}"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	id := base64.RawURLEncoding.EncodeToString([]byte("key"))
+	serveStepUp(t, s, http.MethodDelete, "/api/v1/auth/webauthn/credentials/"+id, "", http.StatusNoContent)
+	row := lastAudit(t, db, auditMFAUpdated, "user", "admin")
+	wantContains(t, "before", row.before, `"webauthnCredentialCount":1`)
+	wantContains(t, "after", row.after, `"webauthnCredentialCount":0`)
+}
+
+func TestChangingYourOwnPasswordIsAudited(t *testing.T) {
+	s, db := stepUpServer(t)
+	w := changeOwnPassword(t, newBrowsers(s), "admin", newPassphrase, stepUpPassword)
+	if w.Code != http.StatusOK {
+		t.Fatalf("password change = %d: %s", w.Code, w.Body)
+	}
+	row := lastAudit(t, db, "auth.user.updated", "user", "admin")
+	wantContains(t, "after", row.after, `"passwordChanged":true`)
+	for _, secret := range []string{newPassphrase, stepUpPassword, passwordHash(t, db, "admin")} {
+		if strings.Contains(row.before+row.after, secret) {
+			t.Error("the audit row carries a password or its hash")
+		}
 	}
 }
 

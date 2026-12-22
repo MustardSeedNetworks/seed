@@ -56,13 +56,12 @@ export function MfaCard(): JSX.Element {
   const [code, setCode] = useState<string>('');
   const [busy, setBusy] = useState<boolean>(false);
   const [disabling, setDisabling] = useState<boolean>(false);
-  const [password, setPassword] = useState<string>('');
   const [disableCode, setDisableCode] = useState<string>('');
   // One error for the card: its actions are mutually exclusive in practice, and
-  // it stays until the operator edits the code or password or opens another
+  // it stays until the operator edits the code or opens another
   // step. disableCode is not an input: a refused code is cleared on purpose
   // (it is spent), and that must not take the reason with it.
-  const action = useApiActionError([code, password, setup, disabling]);
+  const action = useApiActionError([code, setup, disabling]);
 
   // A wrong factor names itself with its field, so the reason reads in the UI's
   // language rather than the browser's Accept-Language the server answered in.
@@ -76,9 +75,6 @@ export function MfaCard(): JSX.Element {
     }
     if (error.code === 'rate_limited') {
       return { ...error, message: t('mfa.tooManyAttempts') };
-    }
-    if (error.code === 'invalid_input' && error.field === 'password') {
-      return { ...error, message: t('mfa.wrongPassword') };
     }
     if (error.code === 'invalid_input' && error.field === 'code') {
       return { ...error, message: t('mfa.wrongCode') };
@@ -129,7 +125,6 @@ export function MfaCard(): JSX.Element {
 
   const closeDisable = (): void => {
     setDisabling(false);
-    setPassword('');
     setDisableCode('');
   };
 
@@ -138,7 +133,7 @@ export function MfaCard(): JSX.Element {
     action.clear();
     setBusy(true);
     try {
-      await api.post<unknown>('/api/v1/auth/totp/disable', { password, code: disableCode });
+      await api.post<unknown>('/api/v1/auth/totp/disable', { code: disableCode });
       closeDisable();
       await refresh();
     } catch (err) {
@@ -159,7 +154,7 @@ export function MfaCard(): JSX.Element {
       // window.seedWebAuthnRegister helper that was defined nowhere, so the
       // guard was always false, nothing was enrolled and the card still
       // reported success.
-      await registerPasskey();
+      await registerPasskey(t('mfa.passkeyDefaultName'));
       await refresh();
     } catch (err) {
       action.setError(failure(err));
@@ -244,18 +239,6 @@ export function MfaCard(): JSX.Element {
             }}
           >
             <p className="body-small text-text-muted">{t('mfa.disablePrompt')}</p>
-            <FormField id="mfa-disable-password" label={t('mfa.password')}>
-              {(control) => (
-                <Input
-                  {...control}
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  data-testid="mfa-disable-password"
-                />
-              )}
-            </FormField>
             <FormField id="mfa-disable-code" label={t('mfa.currentCode')}>
               {(control) => (
                 <Input
@@ -276,7 +259,7 @@ export function MfaCard(): JSX.Element {
                 type="submit"
                 variant="destructive"
                 size="sm"
-                disabled={busy || password === '' || disableCode.length !== 6}
+                disabled={busy || disableCode.length !== 6}
                 data-testid="mfa-disable-confirm"
               >
                 {t('mfa.disableTotp')}

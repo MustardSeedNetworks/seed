@@ -226,7 +226,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// The route is not behind the auth wrapper, so a refresh cookie alone (the
 	// access cookie expired) still ends the session. Logout clears both
 	// cookies.
-	s.sessions.Logout(w, r)
+	if username := s.sessions.Logout(w, r); username != "" {
+		s.totpEnrolments.spend(username)
+	}
 
 	// Security audit log: user logout (fixes #697)
 	clientIP := s.proxies.ClientIP(r)

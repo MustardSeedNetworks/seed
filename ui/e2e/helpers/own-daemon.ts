@@ -123,6 +123,8 @@ export class OwnDaemon {
         ...process.env,
         SEED_SYSLOG_BIND: `127.0.0.1:${this.syslogPort}`,
         SEED_E2E_SNMP_PORT: String(this.#snmpPort),
+        // The product's own limit: every test here is a client of its own.
+        SEED_LOGIN_MAX_ATTEMPTS: '5',
       },
     });
     this.#process = child;

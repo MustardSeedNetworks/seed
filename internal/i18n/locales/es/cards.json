@@ -553,12 +553,11 @@
     "addPasskey": "Añadir llave de acceso",
     "passkeyUnsupported": "Este navegador no admite claves de acceso.",
     "disableTotp": "Desactivar TOTP",
-    "disablePrompt": "Ingrese su contraseña y un código actual para desactivar TOTP.",
-    "password": "Contraseña",
+    "disablePrompt": "Introduzca un código actual para desactivar TOTP. También se le pedirá su contraseña.",
     "currentCode": "Código actual",
-    "wrongPassword": "Contraseña incorrecta. TOTP sigue activado.",
     "wrongCode": "Código incorrecto o expirado. Pruebe con el siguiente.",
-    "tooManyAttempts": "Demasiados intentos. Espere un minuto y vuelva a intentarlo."
+    "tooManyAttempts": "Demasiados intentos. Espere un minuto y vuelva a intentarlo.",
+    "passkeyDefaultName": "Llave de acceso"
   },
   "pathDiscovery": {
     "copy": "Copiar",
@@ -671,7 +670,9 @@
       "executive": "Resumen ejecutivo",
       "vulnerability": "Informe de vulnerabilidades",
       "inventory": "Inventario de dispositivos",
-      "performance": "Informe de rendimiento"
+      "performance": "Informe de rendimiento",
+      "summary": "Resumen de la red",
+      "capacity": "Previsión de capacidad"
     },
     "frequencies": {
       "daily": "Diario",

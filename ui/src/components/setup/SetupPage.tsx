@@ -24,7 +24,11 @@ import { cn, layout, spacing } from '../../styles/theme';
 import { SetupEoxStep } from './SetupEoxStep';
 import { SetupSnmpStep } from './SetupSnmpStep';
 import { claimSetup, fetchSetupStatus } from './setupApi';
-import { createTotpCapability, interfaceReadiness, passkeyCapability } from './setupCapabilities';
+import {
+  createPasskeyCapability,
+  createTotpCapability,
+  interfaceReadiness,
+} from './setupCapabilities';
 
 // Read once, when the setup chunk loads: it clears the code from the address
 // bar and history, so a second read finds nothing.
@@ -156,7 +160,7 @@ export function SetupPage({ onLogin, onDone }: SetupPageProps): React.JSX.Elemen
     status: fetchSetupStatus,
     complete: (request, signal) => claimSetup(request, signal, onLogin),
     totp,
-    passkey: passkeyCapability,
+    passkey: createPasskeyCapability(t('secure.passkeyDefaultName')),
     readiness: interfaceReadiness({
       title: (name) => t('readiness.interfaceTitle', { name }),
       detail: t('readiness.interfaceDetail'),

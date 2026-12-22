@@ -5,7 +5,8 @@
  * could only remove it with a direct API call. A wrong factor also answered
  * 401, which the client reads as an expired session — it refreshed, replayed
  * the request against the attempt limiter and signed the user out. The route
- * now answers 403 with a code naming the factor, and the card localizes it.
+ * now names the wrong field and the card localizes it. The password is asked
+ * for by the shared step-up dialog, not this card.
  */
 
 import { render, screen, waitFor } from '@testing-library/react';
@@ -52,9 +53,8 @@ function rejected(field: string): ApiError {
   );
 }
 
-async function submitDisable(password: string, code: string): Promise<void> {
+async function submitDisable(code: string): Promise<void> {
   await userEvent.click(await screen.findByTestId('mfa-disable-totp'));
-  await userEvent.type(screen.getByTestId('mfa-disable-password'), password);
   await userEvent.type(screen.getByTestId('mfa-disable-code'), code);
   await userEvent.click(screen.getByTestId('mfa-disable-confirm'));
 }
@@ -77,15 +77,14 @@ describe('MfaCard TOTP disable', () => {
     expect(screen.queryByTestId('mfa-disable-totp')).not.toBeInTheDocument();
   });
 
-  it('sends the password and code, then shows TOTP off', async () => {
+  it('sends the code, then shows TOTP off', async () => {
     mockPost.mockResolvedValue({ status: 'disabled', enabled: false });
     render(<MfaCard />);
     mockGet.mockResolvedValue(notEnrolled);
 
-    await submitDisable('hunter2-long', '123456');
+    await submitDisable('123456');
 
     expect(mockPost).toHaveBeenCalledWith('/api/v1/auth/totp/disable', {
-      password: 'hunter2-long',
       code: '123456',
     });
     expect(await screen.findByText('No second factor enrolled')).toBeInTheDocument();
@@ -93,27 +92,24 @@ describe('MfaCard TOTP disable', () => {
     expect(screen.getByTestId('mfa-setup-totp')).toBeInTheDocument();
   });
 
-  it('keeps the confirm button off until both factors are entered', async () => {
+  it('keeps the confirm button off until a whole code is entered', async () => {
     render(<MfaCard />);
 
     await userEvent.click(await screen.findByTestId('mfa-disable-totp'));
-    await userEvent.type(screen.getByTestId('mfa-disable-password'), 'hunter2-long');
     await userEvent.type(screen.getByTestId('mfa-disable-code'), '12345');
 
     expect(screen.getByTestId('mfa-disable-confirm')).toBeDisabled();
   });
 
   it.each([
-    ['password', 'en', 'Wrong password. TOTP is still on.'],
     ['code', 'en', 'Wrong or expired code. Try the next one.'],
-    ['password', 'es', 'Contraseña incorrecta. TOTP sigue activado.'],
     ['code', 'es', 'Código incorrecto o expirado. Pruebe con el siguiente.'],
   ])('names a rejected %s in %s and leaves TOTP on', async (field, language, message) => {
     await i18n.changeLanguage(language);
     mockPost.mockRejectedValue(rejected(field));
     render(<MfaCard />);
 
-    await submitDisable('hunter2-long', '123456');
+    await submitDisable('123456');
 
     const box = await screen.findByTestId('mfa-action-error');
     expect(box).toHaveTextContent(message);
@@ -125,22 +121,19 @@ describe('MfaCard TOTP disable', () => {
     expect(screen.getByTestId('mfa-disable-form')).toBeInTheDocument();
     expect(screen.getByTestId('mfa-disable-code')).toHaveValue('');
     expect(mockGet).toHaveBeenCalledTimes(1);
-    // Typing the password again changes what failed, so the reason goes.
-    await userEvent.type(screen.getByTestId('mfa-disable-password'), 'x');
-    expect(screen.queryByTestId('mfa-action-error')).not.toBeInTheDocument();
   });
 
   it('cancel closes the form and clears what was typed', async () => {
     render(<MfaCard />);
 
     await userEvent.click(await screen.findByTestId('mfa-disable-totp'));
-    await userEvent.type(screen.getByTestId('mfa-disable-password'), 'hunter2-long');
+    await userEvent.type(screen.getByTestId('mfa-disable-code'), '123');
     await userEvent.click(screen.getByTestId('mfa-disable-cancel'));
 
     expect(screen.queryByTestId('mfa-disable-form')).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId('mfa-disable-totp'));
     await waitFor(() => {
-      expect(screen.getByTestId('mfa-disable-password')).toHaveValue('');
+      expect(screen.getByTestId('mfa-disable-code')).toHaveValue('');
     });
     expect(mockPost).not.toHaveBeenCalled();
   });

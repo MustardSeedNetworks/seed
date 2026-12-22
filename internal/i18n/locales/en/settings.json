@@ -155,7 +155,10 @@
       "interface": "Discovery interface",
       "subnet": "Subnet",
       "localIP": "Local IP",
-      "autoInterface": "auto"
+      "autoInterface": "auto",
+      "sweepCoverage": "Addresses probed in the last sweep",
+      "sweepCoverageSubnet": "{{subnet}}: {{swept, number}} of {{total, number}}",
+      "sweepPartial": "Some addresses were not probed, so devices may be missing. To cover them, add the rest of the subnet as smaller target networks."
     },
     "enableNetworkNamed": "Enable network {{cidr}}",
     "disableNetworkNamed": "Disable network {{cidr}}",

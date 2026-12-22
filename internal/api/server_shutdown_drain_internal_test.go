@@ -293,3 +293,57 @@ func TestDrainBeforeTheListenerIsBound(t *testing.T) {
 		t.Fatalf("drainHTTP before bind = %v, want nil", err)
 	}
 }
+
+// Shutdown used to signal the maintenance loop and close the database at once,
+// so a sweep already under way ran on a closed database.
+func TestShutdownWaitsForTheMaintenanceLoopBeforeClosingTheDatabase(t *testing.T) {
+	s := NewTestServer()
+	t.Cleanup(s.Close)
+	db := newShutdownTestDB(t)
+	SetTestPersistence(s, app.NewPersistence(db))
+
+	stopped := make(chan struct{})
+	pinged := make(chan error, 1)
+	s.maintenanceStopped = stopped
+	s.stopMaintenanceLoop = func() {
+		go func() {
+			defer close(stopped)
+			time.Sleep(100 * time.Millisecond) // the rest of the sweep
+			pinged <- db.Ping(context.Background())
+		}()
+	}
+
+	if err := s.Shutdown(t.Context()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if err := <-pinged; err != nil {
+		t.Errorf("the maintenance loop reached the database: %v, want nil", err)
+	}
+}
+
+// The loop is mid-pass when shutdown starts: an open transaction holds the one
+// write connection its size-cap update needs, so its first pass cannot end. A
+// stop it could only see between passes left it running after the server.
+func TestShutdownStopsAMaintenanceLoopThatIsBusy(t *testing.T) {
+	s := NewTestServer()
+	t.Cleanup(s.Close)
+	db := newShutdownTestDB(t)
+	SetTestPersistence(s, app.NewPersistence(db))
+	tx, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	s.startMaintenance(0)
+	done := make(chan error, 1)
+	go func() { done <- s.Shutdown(context.Background()) }()
+	select {
+	case <-s.maintenanceStopped:
+	case <-time.After(shutdownDrainTimeout):
+		t.Error("Shutdown did not stop a busy maintenance loop")
+	}
+	// The close checkpoints on the write connection, so it needs it back.
+	_ = tx.Rollback()
+	if err = <-done; err != nil {
+		t.Errorf("Shutdown: %v", err)
+	}
+}

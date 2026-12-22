@@ -26,6 +26,7 @@ func TestMFAEnrolmentRequiresCSRFThroughTheRealChain(t *testing.T) {
 		APIVersionPrefix + "/auth/totp/disable",
 		APIVersionPrefix + "/auth/webauthn/register/begin",
 		APIVersionPrefix + "/auth/webauthn/register/finish",
+		APIVersionPrefix + "/auth/webauthn/credentials/AAAA/rename",
 	}
 
 	for _, path := range enrolment {
@@ -60,7 +61,9 @@ func TestMFAEnrolmentRequiresCSRFThroughTheRealChain(t *testing.T) {
 			if decodeErr := json.NewDecoder(w.Body).Decode(&body); decodeErr != nil {
 				t.Fatalf("POST %s with a valid CSRF token: decode body: %v", path, decodeErr)
 			}
-			if body.Code == apierr.PermissionDenied {
+			// Factor changes also need a step-up; that refusal names its
+			// header and comes after CSRF.
+			if body.Code == apierr.PermissionDenied && body.Field != stepUpHeader {
 				t.Fatalf("POST %s with a valid CSRF token was refused by CSRF: %d %+v", path, w.Code, body)
 			}
 		})

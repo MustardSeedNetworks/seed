@@ -109,6 +109,16 @@ cp "$BINARY_PATH" "$INSTALL_DIR/$BINARY_NAME"
 chmod 755 "$INSTALL_DIR/$BINARY_NAME"
 log_info "Binary installed"
 
+# As the .pkg does (deploy/macos/scripts/postinstall): the commands the UI and
+# the docs show are `sudo seed ...`. A file someone else put there stays.
+COMMAND_LINK="/usr/local/bin/$BINARY_NAME"
+mkdir -p "$(dirname "$COMMAND_LINK")"
+if [[ ! -e "$COMMAND_LINK" && ! -L "$COMMAND_LINK" ]]; then
+    ln -s "$INSTALL_DIR/$BINARY_NAME" "$COMMAND_LINK"
+elif [[ "$(readlink "$COMMAND_LINK")" != "$INSTALL_DIR/$BINARY_NAME" ]]; then
+    log_warn "$COMMAND_LINK is not this install's; run $INSTALL_DIR/$BINARY_NAME instead"
+fi
+
 # Step 4: Install launchd plist
 log_step "4/6 Installing launchd service..."
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
