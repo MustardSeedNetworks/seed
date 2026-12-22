@@ -98,19 +98,32 @@ jobs:
           - 'internal/diagnostics/dns/**'
           - 'internal/diagnostics/gateway/**'
 
+  # Two halves side by side (D-SEED-176): the six packs, and the resource,
+  # probe-fault and addressing scenarios. Serially they took 24:45; the gate
+  # reads the matrix as one result.
   packs:
-    name: Six packs against the pinned NIAC release
+    name: ${{ matrix.name }} against the pinned NIAC release
     needs: changes
     if: >-
       ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
       || (needs.changes.result == 'success' && fromJSON(needs.changes.outputs.filters).niac_packs == 'true')) }}
     runs-on: ubuntu-latest
-    # The budget: the acceptance step takes 24.7-25.1 minutes on a GitHub
-    # runner (2026-12-21: six packs at ~143 s each, then the resource,
-    # probe-fault and conflict legs), most of it the per-pack neighbour
-    # settling and fault timing the manifests set. The step gets ten minutes
-    # of headroom over that.
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The budgets, from the 2026-12-21 runs on GitHub runners: six packs
+        # at ~143 s each, most of it the neighbour settling and fault timing
+        # the manifests set; the scenarios at ~617 s (resource 103 s, probe
+        # faults 224 s, addressing 290 s). Each step gets about ten minutes of
+        # headroom.
+        include:
+          - legs: packs
+            name: Six packs
+            step-minutes: 25
+          - legs: scenarios
+            name: Fault scenarios
+            step-minutes: 20
+    timeout-minutes: 35
     env:
       GOMODCACHE: ${{ github.workspace }}/.cache/go/pkg/mod
       GOCACHE: ${{ github.workspace }}/.cache/go/build
@@ -138,7 +151,9 @@ jobs:
           token: ${{ github.token }}
 
       - name: Run the pack acceptance
-        timeout-minutes: 35
+        timeout-minutes: ${{ matrix.step-minutes }}
+        env:
+          SEED_NIAC_LEGS: ${{ matrix.legs }}
         run: ./scripts/snmp-acceptance-niac.sh
 
       # The probe-fault leg ran dhclient, Seed's DHCP probe and the harness's
