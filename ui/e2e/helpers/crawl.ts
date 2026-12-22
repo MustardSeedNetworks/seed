@@ -166,8 +166,11 @@ async function openSettled(page: Page, path: string) {
 interface CrawlOptions {
   /** Whether to press a kind of control. By default, all but NOT_CRAWLED. */
   presses?: (kind: string) => boolean;
-  /** Runs one press of a control: a caller can prepare it and check its effect. */
-  around?: (control: Locator, kind: string, press: () => Promise<void>) => Promise<void>;
+  /**
+   * Runs one press of a control, so a caller can prepare it and check its
+   * effect. The press answers false when the control was no longer there to press.
+   */
+  around?: (control: Locator, kind: string, press: () => Promise<boolean>) => Promise<void>;
 }
 
 /** Click each kind of control in the page body once and check the page survives it. */
@@ -176,7 +179,9 @@ export async function crawlPage(
   path: string,
   {
     presses = (kind) => !NOT_CRAWLED.test(kind),
-    around = (_control, _kind, press) => press(),
+    around = async (_control, _kind, press) => {
+      await press();
+    },
   }: CrawlOptions = {},
 ) {
   const inFlight = trackRequests(page);
@@ -205,19 +210,22 @@ export async function crawlPage(
     // A drawer whose body loads on demand (help, settings) can mount after the
     // previous pass closed what was open and land over this control. Then it
     // is closed and the click made again; any other refusal still fails.
-    await around(control, kind, () =>
-      control.click({ timeout: 10_000 }).catch(async (error: unknown) => {
+    await around(control, kind, async () => {
+      try {
+        await control.click({ timeout: 10_000 });
+      } catch (error) {
         // Work an earlier press started can disable the control in between, or
         // put another in its place: it is pressed when the crawl next meets it.
         if ((await controlKind(control)) !== kind || (await control.isDisabled())) {
           pressed.delete(kind);
-          return;
+          return false;
         }
         if ((await page.getByRole('dialog').filter({ visible: true }).count()) === 0) throw error;
         await closeOverlays(page);
         await control.click({ timeout: 10_000 });
-      }),
-    );
+      }
+      return true;
+    });
     await expectPageAlive(page, `${path} after "${kind}"`);
     await closeOverlays(page);
     // A link took the page elsewhere: let it finish loading, then come back

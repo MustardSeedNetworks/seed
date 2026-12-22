@@ -98,8 +98,8 @@ for (const railId of RAIL_PAGES) {
         const changes = await watchChanges(page);
         const before = downloads + choosers;
         const from = page.url();
-        await press();
-        if (current) return;
+        const pressed = await press();
+        if (!pressed || current) return;
         await expect
           .poll(
             async () =>

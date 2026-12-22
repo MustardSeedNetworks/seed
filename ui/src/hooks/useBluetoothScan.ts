@@ -34,6 +34,7 @@ export type BluetoothScanState = 'idle' | 'running' | 'complete' | 'failed' | 'c
 /** BluetoothScanStatus is the scan lifecycle the card renders. */
 export interface BluetoothScanStatus {
   state: BluetoothScanState;
+  /** Empty until the submitted scan is accepted; it cannot be cancelled before. */
   jobId: string;
   /** 0 while running, 100 on completion (scan reports no intermediate progress). */
   percentComplete: number;
@@ -131,6 +132,9 @@ export function useBluetoothScan(): UseBluetoothScanReturn {
   });
 
   const startScan = async (): Promise<void> => {
+    // Until this scan has a job of its own there is none to cancel: the last
+    // scan's id must not stand in for it.
+    jobIdRef.current = '';
     setStatus({ state: 'running', jobId: '', percentComplete: 0, error: null });
     try {
       // bluetooth-scan takes no params; the scanner is injected server-side.

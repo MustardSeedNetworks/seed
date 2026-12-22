@@ -225,7 +225,12 @@ export function AutotestPage(): JSX.Element {
   const actions = canWrite ? (
     <>
       {running ? (
-        <Button variant="secondary" onClick={() => void cancel()} data-testid="autotest-cancel">
+        <Button
+          variant="secondary"
+          disabled={run.jobId === ''}
+          onClick={() => void cancel()}
+          data-testid="autotest-cancel"
+        >
           {t('autotest.cancel')}
         </Button>
       ) : null}
