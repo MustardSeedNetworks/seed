@@ -10,6 +10,7 @@
 
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type { JSX } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -29,6 +30,7 @@ interface UpdateRollbackProps {
 export function UpdateRollback({ point, busy }: UpdateRollbackProps): JSX.Element {
   const { t } = useTranslation('settings');
   const { t: tCommon } = useTranslation('common');
+  const locale = useLocale();
   const { rollback } = useUpdateActions();
   const [confirming, setConfirming] = useState(false);
   const [requesting, setRequesting] = useState(false);
@@ -64,7 +66,7 @@ export function UpdateRollback({ point, busy }: UpdateRollbackProps): JSX.Elemen
         title={t('update.rollback.confirmTitle', { version: point.version })}
         message={t('update.rollback.confirmMessage', {
           version: point.version,
-          time: new Date(point.at).toLocaleString(),
+          time: new Date(point.at).toLocaleString(locale),
         })}
         confirmLabel={t('update.rollback.confirm')}
         cancelLabel={tCommon('buttons.cancel')}

@@ -210,7 +210,10 @@
   "errorBoundary": {
     "title": "Something went wrong",
     "defaultMessage": "An unexpected error occurred",
-    "reload": "Reload"
+    "reload": "Reload",
+    "pageTitle": "This page stopped working",
+    "updatedTitle": "Seed was updated",
+    "updatedMessage": "This tab still runs the version from before the update, and that version's files are gone. Reload to open the page in the current version."
   },
   "table": {
     "actions": "Actions",
@@ -478,6 +481,7 @@
   },
   "secret": {
     "needsReentry": "Seed can no longer read the stored value. Enter it again.",
+    "destinationChanged": "You changed where this is sent, so the stored value no longer applies. Enter it again.",
     "credentialNeedsReentry": "Seed can no longer read the stored secrets, so this credential is not used. Enter them again.",
     "needsReentryShort": "Enter again"
   }

@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { usePages } from '../../pageRegistry';
 import { sectionSearchText } from './helpModel';
 import { helpSections } from './helpSections';
+import '../../i18n/helpTexts';
 
 describe('GUI help — route coverage', () => {
   const { result } = renderHook(() => usePages());

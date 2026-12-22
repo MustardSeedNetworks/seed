@@ -7,6 +7,7 @@
  * Issue #803: UI detect/warn missing network capabilities
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { AlertTriangle, ChevronDown, ChevronUp, X } from 'lucide-react';
 import type { JSX } from 'react';
 import { useState } from 'react';
@@ -79,29 +80,32 @@ export function CapabilityWarnings({
         {/* Content */}
         <div className="flex-1 min-w-0">
           {/* Header with expand/collapse toggle */}
-          <button
-            type="button"
-            className="flex items-center gap-compact w-full text-left group"
-            onClick={(): void => setExpanded(!expanded)}
-            aria-expanded={expanded}
-            aria-controls="capability-details"
-          >
-            <h3 className="body font-medium text-text-primary">
-              {t('capabilities.warning.title')}
-            </h3>
-            <span className="caption text-text-muted">
-              ({missingCapabilities.length}{' '}
-              {missingCapabilities.length === 1
-                ? t('capabilities.warning.issue')
-                : t('capabilities.warning.issues')}
-              )
-            </span>
-            {expanded ? (
-              <ChevronUp className="h-4 w-4 text-text-muted group-hover:text-text-primary" />
-            ) : (
-              <ChevronDown className="h-4 w-4 text-text-muted group-hover:text-text-primary" />
-            )}
-          </button>
+          <h3 className="body font-medium">
+            {/* raw: the notice's whole heading row toggles its details */}
+            <button
+              type="button"
+              className="flex w-full items-center gap-compact text-left group"
+              onClick={(): void => setExpanded(!expanded)}
+              aria-expanded={expanded}
+              aria-controls="capability-details"
+            >
+              <span>
+                {t('capabilities.warning.title')}{' '}
+                <span className="caption whitespace-nowrap">
+                  ({missingCapabilities.length}{' '}
+                  {missingCapabilities.length === 1
+                    ? t('capabilities.warning.issue')
+                    : t('capabilities.warning.issues')}
+                  )
+                </span>
+              </span>
+              {expanded ? (
+                <ChevronUp className="h-4 w-4 text-text-muted group-hover:text-text-primary" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-text-muted group-hover:text-text-primary" />
+              )}
+            </button>
+          </h3>
 
           {/* Summary when collapsed */}
           {!expanded && (
@@ -130,14 +134,15 @@ export function CapabilityWarnings({
         </div>
 
         {/* Dismiss button */}
-        <button
-          type="button"
-          className="p-1 rounded-full hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors"
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon={<X className="h-4 w-4" aria-hidden="true" />}
           onClick={handleDismiss}
           aria-label={t('capabilities.warning.dismiss')}
-        >
-          <X className="h-4 w-4" />
-        </button>
+          className="-my-1"
+        />
       </div>
     </div>
   );

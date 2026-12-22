@@ -210,7 +210,10 @@
   "errorBoundary": {
     "title": "Algo salió mal",
     "defaultMessage": "Ocurrió un error inesperado",
-    "reload": "Recargar"
+    "reload": "Recargar",
+    "pageTitle": "Esta página dejó de funcionar",
+    "updatedTitle": "Seed se actualizó",
+    "updatedMessage": "Esta pestaña sigue usando la versión anterior a la actualización, y sus archivos ya no existen. Recarga para abrir la página en la versión actual."
   },
   "table": {
     "actions": "Acciones",
@@ -478,6 +481,7 @@
   },
   "secret": {
     "needsReentry": "Seed ya no puede leer el valor guardado. Escríbalo de nuevo.",
+    "destinationChanged": "Ha cambiado el destino, así que el valor guardado ya no sirve. Escríbalo de nuevo.",
     "credentialNeedsReentry": "Seed ya no puede leer los secretos guardados, así que esta credencial no se usa. Escríbalos de nuevo.",
     "needsReentryShort": "Escribir de nuevo"
   }

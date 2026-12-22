@@ -62,46 +62,49 @@ func (r *MetricsRepository) IPSLAOperations(ctx context.Context, clientID string
 	return out, nil
 }
 
+// slaMetrics are the points a run can carry.
+func slaMetrics() []string {
+	return []string{sla.MetricCompleted, sla.MetricRTT, sla.MetricJitter, sla.MetricLoss, sla.MetricMOS}
+}
+
 // IPSLARuns reads the runs RecordSLAResults stored for one operation of
-// clientID in (from, to], oldest first.
+// clientID in (from, to], oldest first. Hours whose runs are gone but were
+// rolled up come first, one entry an hour.
 func (r *MetricsRepository) IPSLARuns(
 	ctx context.Context, clientID, targetID string, index int, from, to time.Time,
 ) ([]sla.Run, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT timestamp, metric_type, value FROM metrics
-		WHERE interface_name = ? AND client_id = ? AND target_kind = ?
-		  AND timestamp > ? AND timestamp <= ?
-		ORDER BY timestamp
-	`, targetID+"/"+strconv.Itoa(index), clientID, sla.TargetKind,
-		from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339))
+	key := slaKey(targetID, index)
+	runs, err := samplesByTime(ctx, r.db, clientID, sla.TargetKind, key, from, to,
+		func(at time.Time) sla.Run { return sla.Run{At: at, Runs: 1} }, setRun)
 	if err != nil {
 		return nil, fmt.Errorf("query ip-sla runs: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	var first time.Time
+	if len(runs) > 0 {
+		first = runs[0].At
+	}
+	hours, err := r.db.hoursBeforeSamples(ctx, clientID, metricHours{
+		kind: sla.TargetKind, target: key, metrics: slaMetrics(), from: from, to: to,
+	}, first)
+	if err != nil {
+		return nil, fmt.Errorf("query ip-sla runs: %w", err)
+	}
+	var rolledUp []sla.Run
+	for _, h := range hours {
+		at := h.start.Add(hourMiddle)
+		if n := len(rolledUp); n == 0 || !rolledUp[n-1].At.Equal(at) {
+			rolledUp = append(rolledUp, sla.Run{At: at})
+		}
+		run := &rolledUp[len(rolledUp)-1]
+		run.Runs = max(run.Runs, h.samples)
+		setRun(run, h.metric, h.mean)
+	}
+	return append(rolledUp, runs...), nil
+}
 
-	var out []sla.Run
-	for rows.Next() {
-		var (
-			stamp, metric string
-			value         float64
-		)
-		if scanErr := rows.Scan(&stamp, &metric, &value); scanErr != nil {
-			return nil, fmt.Errorf("scan ip-sla run: %w", scanErr)
-		}
-		at, parseErr := time.Parse(time.RFC3339, stamp)
-		if parseErr != nil {
-			return nil, fmt.Errorf("parse ip-sla run time %q: %w", stamp, parseErr)
-		}
-		// Rows arrive grouped by run, one per stored point.
-		if n := len(out); n == 0 || !out[n-1].At.Equal(at) {
-			out = append(out, sla.Run{At: at})
-		}
-		setRun(&out[len(out)-1], metric, value)
-	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("ip-sla runs rows: %w", rowsErr)
-	}
-	return out, nil
+// slaKey is the target_id RecordSLAResults keys an operation's points by.
+func slaKey(targetID string, index int) string {
+	return targetID + "/" + strconv.Itoa(index)
 }
 
 // setRun files one stored point under its field. ip_sla_completed is stored

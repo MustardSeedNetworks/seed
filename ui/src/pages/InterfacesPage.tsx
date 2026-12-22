@@ -12,7 +12,7 @@
  */
 
 import { Alert } from '@mustardseednetworks/ui-shared/Alert';
-import { ButtonLink } from '@mustardseednetworks/ui-shared/Button';
+import { Button, ButtonLink } from '@mustardseednetworks/ui-shared/Button';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
@@ -142,15 +142,16 @@ export function InterfacesPage(): JSX.Element {
       cell: (iface) => (
         <div className="flex min-w-0 flex-col gap-0.5 py-1">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <Button
+              variant="link"
+              size="sm"
               onClick={(): void => setOpenKey(interfaceKey(iface))}
               aria-expanded={openKey === interfaceKey(iface)}
-              className="min-h-6 break-all text-left font-medium text-text-primary underline-offset-2 hover:underline"
+              className="break-all text-left"
               data-testid="interface-name"
             >
               {iface.name || `#${iface.ifIndex}`}
-            </button>
+            </Button>
             <StatusPill
               tone={STATUS_TONE[iface.operStatus]}
               label={t(`interfaces.status.${iface.operStatus}`)}

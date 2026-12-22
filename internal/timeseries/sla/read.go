@@ -24,8 +24,8 @@ type Operation struct {
 	ObservedAt time.Time
 }
 
-// Run is one recorded run of an operation, or in a History the Runs runs of
-// one bucket. CompletedPct is the share of them that reached the target, so 0
+// Run is one recorded run of an operation, or the Runs runs of one rolled-up
+// hour or one History bucket. CompletedPct is the share of them that reached the target, so 0
 // or 100 for a single run. The other values are the mean over the runs that
 // carry them, and absent when none does: RTT needs a completed run, and
 // jitter, loss and MOS a jitter-type operation.
@@ -40,8 +40,7 @@ type Run struct {
 }
 
 // Reader reads every target's operations from its latest poll, and the runs
-// recorded for one operation in (from, to], oldest first, one per run with
-// Runs unset.
+// recorded for one operation in (from, to], oldest first.
 type Reader interface {
 	Operations(ctx context.Context) ([]Operation, error)
 	Runs(ctx context.Context, targetID string, index int, from, to time.Time) ([]Run, error)
@@ -107,9 +106,7 @@ type History struct {
 }
 
 // History returns the operation's runs over the range ending at to, binned
-// to at most ifstats.HistoryBuckets points. The runs are read from the raw
-// metrics rows, which every tier keeps for the longest range, as the
-// interface history is. rng must be one of the ifstats ranges.
+// to at most ifstats.HistoryBuckets points. rng must be one of the ifstats ranges.
 func (s *Service) History(
 	ctx context.Context, targetID string, index int, rng ifstats.HistoryRange, to time.Time,
 ) (History, error) {
@@ -141,8 +138,8 @@ func binRuns(runs []Run, from time.Time, width time.Duration) []Run {
 		}
 		b := buckets[len(buckets)-1]
 		b.at = r.At
-		b.runs++
-		b.completed += r.CompletedPct
+		b.runs += r.Runs
+		b.completed += r.CompletedPct * float64(r.Runs)
 		b.rtt.add(r.RTTMs)
 		b.jitter.add(r.JitterMs)
 		b.loss.add(r.LossPct)

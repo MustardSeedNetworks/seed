@@ -21,6 +21,7 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { KeyRound, Plus } from 'lucide-react';
 import { type JSX, useState } from 'react';
@@ -64,11 +65,11 @@ function targetState(target: PollingTargetResponse): RecordState {
 }
 
 /** The figure worth seeing without selecting the row: when it last succeeded. */
-function lastPollFigure(target: PollingTargetResponse): string {
+function lastPollFigure(target: PollingTargetResponse, locale: string): string {
   if (!target.lastPolledAt) {
     return '—';
   }
-  return new Date(target.lastPolledAt).toLocaleTimeString();
+  return new Date(target.lastPolledAt).toLocaleTimeString(locale);
 }
 
 function matchesFacet(target: PollingTargetResponse, facet: Facet): boolean {
@@ -83,6 +84,7 @@ function matchesFacet(target: PollingTargetResponse, facet: Facet): boolean {
 
 export function PollingTargetsPage(): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const { canWrite } = useRole();
   const { targets, loading, error, create, update, remove, poll, walk } = usePollingTargets();
   const [editing, setEditing] = useState<PollingTargetResponse | null>(null);
@@ -194,7 +196,7 @@ export function PollingTargetsPage(): JSX.Element {
               data-testid={`target-row-${target.id}`}
               name={target.name}
               meta={`${target.ipAddress} · SNMP ${target.snmpVersion}`}
-              value={lastPollFigure(target)}
+              value={lastPollFigure(target, locale)}
               state={targetState(target)}
               selected={selected?.id === target.id}
               onSelect={(): void => setSelectedId(target.id)}
@@ -254,14 +256,14 @@ export function PollingTargetsPage(): JSX.Element {
                 {
                   label: t('pollingTargets.labelLastPoll'),
                   value: selected.lastPolledAt
-                    ? new Date(selected.lastPolledAt).toLocaleString()
+                    ? new Date(selected.lastPolledAt).toLocaleString(locale)
                     : t('common:status.never'),
                 },
                 {
                   label: t('pollingTargets.labelLastSuccess'),
                   testId: 'target-last-success',
                   value: selected.lastSuccessAt
-                    ? new Date(selected.lastSuccessAt).toLocaleString()
+                    ? new Date(selected.lastSuccessAt).toLocaleString(locale)
                     : t('common:status.never'),
                 },
                 {

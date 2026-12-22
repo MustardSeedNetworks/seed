@@ -157,7 +157,7 @@ function HistoryCharts({ op }: { op: IPSLAOperationResponse }): JSX.Element {
   return (
     <section className="flex flex-col gap-3" data-testid="ipsla-history">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h3 className="text-sm font-medium text-text-primary">{t('ipSla.trend')}</h3>
+        <h3 className="heading-4">{t('ipSla.trend')}</h3>
         <TrendWindowSelect value={range} onChange={setRange} testId="ipsla-history-range" />
       </div>
       {body}

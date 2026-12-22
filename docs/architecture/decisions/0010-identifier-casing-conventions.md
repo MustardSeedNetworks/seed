@@ -58,7 +58,7 @@ stay that way:
 | Go command directories | kebab-case allowed (binary name) | `cmd/seed-schema` |
 | SQL migration files | goose `NNNNN_snake.sql` | `00003_job_idempotency.sql` |
 | SQL tables / columns | snake_case | `polling_targets.credentials_id` |
-| Shell scripts | kebab-case | `check-json-casing.sh` |
+| Shell scripts | kebab-case | `check-route-policy.sh` |
 | Config files (on disk) | on-disk _format_ is a per-product best-practice choice; seed = JSON (`.json`), snake_case keys | `configs/seed.json`, `"jwt_secret"` (amended 2026-06-05 — see below) |
 | Generated JSON schema files | kebab-case | `engine-discovery-response.schema.json` |
 | UI React components (`.tsx`) | PascalCase | `NetworkDiscoveryCard.tsx` |
@@ -72,7 +72,7 @@ already conforms.
 ## Consequences
 
 - **Phase 8** normalizes the snake_case JSON wire tags in `internal/api` (102) and
-  `internal/discovery` (190) to camelCase, with a `scripts/check-json-casing.sh` CI gate to
+  `internal/discovery` (190) to camelCase, with a `shared-check.sh json-casing` CI gate to
   prevent re-drift (allow-listing `internal/config`, DB models, and protocol-mandated keys).
   Each change is a wire-contract change: edit tag → regenerate schemas + TS → fix consumers
   (tsc + grep) → golden regen → verify. Sequenced in `SEED_PHASE8_CASING_PLAN.md`.
@@ -126,7 +126,7 @@ burden), so we fix this now rather than grandfather it.
 >    re-emitted verbatim and never on a type the API serializes.
 >
 > Therefore the config blob delivered over the API is **camelCase** (mapped from the snake
-> config file by the loader), and `scripts/check-json-casing.sh` runs with an **empty
+> config file by the loader), and `shared-check.sh json-casing` runs with an **empty
 > baseline** — there is nothing legitimate to allow-list, because nothing foreign reaches the
 > wire.
 
@@ -134,7 +134,7 @@ burden), so we fix this now rather than grandfather it.
 on-disk config-file snake rule, and the **file/directory naming table** — in particular
 **Go source files remain snake_case** (`config_types_network.go`); that is idiomatic Go and is
 _not_ affected by this revision. The only naming work is killing monolith _stutter prefixes_
-during decomposition (ADR-0016), which `check-filename-policy.sh` already enforces.
+during decomposition (ADR-0016), which `shared-check.sh filename-policy` already enforces.
 
 **Consequences of the revision (tracked, per repo):**
 

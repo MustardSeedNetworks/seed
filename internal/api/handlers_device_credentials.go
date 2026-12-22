@@ -30,6 +30,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
@@ -250,6 +251,8 @@ func writeCredentialError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &ve):
 		writeErr(w, r, apierr.New(apierr.InvalidInput, ve.Msg, "Correct the request as described and send it again."))
+	case errors.Is(err, config.ErrSealedInput):
+		writeErr(w, r, errSealedInput())
 	case errors.Is(err, credentials.ErrNotFound), errors.Is(err, polling.ErrCredentialsNotFound):
 		writeErr(
 			w,

@@ -58,17 +58,23 @@ func dbToAppProfile(p *database.Profile) catalog.Profile {
 	}
 }
 
-func appToDBProfile(p catalog.Profile) *database.Profile {
+// appToDBProfile is the way into the profiles table, so it is where the
+// credentials a document arrived with are left out.
+func appToDBProfile(p catalog.Profile) (*database.Profile, error) {
+	configJSON, err := config.StripProfileCredentials(p.ConfigJSON)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", catalog.ErrConfigUnreadable, err)
+	}
 	return &database.Profile{
 		ID:          p.ID,
 		Name:        p.Name,
 		Description: p.Description,
-		ConfigJSON:  p.ConfigJSON,
+		ConfigJSON:  configJSON,
 		IsDefault:   p.IsDefault,
 		CreatedAt:   p.CreatedAt,
 		UpdatedAt:   p.UpdatedAt,
 		RowVersion:  p.RowVersion,
-	}
+	}, nil
 }
 
 func (s profilesStore) List(ctx context.Context) ([]catalog.Profile, error) {
@@ -114,12 +120,20 @@ func (s profilesStore) GetDefault(ctx context.Context) (catalog.Profile, error) 
 }
 
 func (s profilesStore) Create(ctx context.Context, p catalog.Profile) error {
-	return mapProfileErr(s.db().Profiles().Create(ctx, appToDBProfile(p)))
+	row, err := appToDBProfile(p)
+	if err != nil {
+		return err
+	}
+	return mapProfileErr(s.db().Profiles().Create(ctx, row))
 }
 
 func (s profilesStore) Update(ctx context.Context, p catalog.Profile, ifMatch string) error {
+	row, err := appToDBProfile(p)
+	if err != nil {
+		return err
+	}
 	if ifMatch == "" {
-		return mapProfileErr(s.db().Profiles().Update(ctx, appToDBProfile(p)))
+		return mapProfileErr(s.db().Profiles().Update(ctx, row))
 	}
 	// The ETag is the row_version as a decimal string. A token that does not parse
 	// to an int64 cannot match any row's version, so it is a precondition failure
@@ -128,7 +142,7 @@ func (s profilesStore) Update(ctx context.Context, p catalog.Profile, ifMatch st
 	if err != nil {
 		return catalog.ErrConflict
 	}
-	return mapProfileErr(s.db().Profiles().UpdateIfMatch(ctx, appToDBProfile(p), expectedVersion))
+	return mapProfileErr(s.db().Profiles().UpdateIfMatch(ctx, row, expectedVersion))
 }
 
 func (s profilesStore) Delete(ctx context.Context, id string) error {
@@ -179,5 +193,5 @@ func (a profilesLiveConfig) Apply(ctx context.Context, profileJSON string) error
 // Available()==false when no DB is wired.
 func NewProfiles(persist func() *Persistence, cfg *config.Config, path string) *catalog.Service {
 	store := profilesStore{db: lazyHandle(persist)}
-	return catalog.NewService(store, store, profilesLiveConfig{cfg: cfg, path: path})
+	return catalog.NewService(store, store, profilesLiveConfig{cfg: cfg, path: path}, config.AcceptProfile)
 }

@@ -190,6 +190,7 @@ func initCommands(state *cliState) {
 	initOpenCmd(state)
 	initResetCmd(state)
 	initResetDatabaseCmd(state)
+	initCompactDatabaseCmd(state)
 	initRestoreCmd(state)
 	initServeCmd(state)
 	initServiceCmd(state)

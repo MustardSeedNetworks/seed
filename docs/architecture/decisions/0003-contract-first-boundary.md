@@ -22,7 +22,7 @@ Go DTO ──seed-schema (invopop/jsonschema)──► docs/schemas/api/*.schema
                                                    │ json-schema-to-typescript (ui/scripts/gen-types.mjs)
                                                    ▼
                                             ui generated TS types
-   gated by check-schema-drift.sh + check-types-drift.sh
+   gated by shared-check.sh schema-drift + shared-check.sh types-drift
 ```
 
 The Go struct is the single source of truth; TS is generated; drift fails CI. The real
@@ -34,7 +34,7 @@ problem is **coverage** (6 of ~180 routes), not the absence of machinery.
 
 - **Go DTOs remain the single source of truth.** Widen `seed-schema`'s target list from
   6 DTOs to all request/response types, generating TS via the existing `gen-types`
-  step, gated by `check-schema-drift.sh` + `check-types-drift.sh`.
+  step, gated by `shared-check.sh schema-drift` + `shared-check.sh types-drift`.
 - **Replace hand-maintained dual types** — once a DTO is generated, delete its
   hand-written TS twin (`profile.ts`, `settings.ts`, etc.) in favour of the generated
   type.

@@ -17,19 +17,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/support"
 )
 
-// TestPlaceholderMatchesRoots keeps one placeholder across a bundle:
-// seed writes its own into config.json, roots writes its own into the log
-// tail.
-func TestPlaceholderMatchesRoots(t *testing.T) {
-	if support.Placeholder != redact.Placeholder {
-		t.Fatalf(
-			"support.Placeholder = %q, roots redact.Placeholder = %q",
-			support.Placeholder,
-			redact.Placeholder,
-		)
-	}
-}
-
 func TestRedactJSON(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -149,7 +136,7 @@ func TestRedactJSON(t *testing.T) {
 			}
 			text := string(out)
 			checkText(t, text, tc.wantKept, tc.wantGone)
-			if len(tc.wantGone) > 0 && !strings.Contains(text, support.Placeholder) {
+			if len(tc.wantGone) > 0 && !strings.Contains(text, redact.Placeholder) {
 				t.Errorf("output has no placeholder:\n%s", text)
 			}
 			if !sameSet(secrets, tc.wantSecrets) {

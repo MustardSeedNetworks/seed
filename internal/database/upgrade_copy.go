@@ -35,7 +35,10 @@ const (
 // large database, so copying them would stop an install whose database is
 // larger than its free space from ever upgrading. Their rollups are copied.
 func tablesWithoutRowsInUpgradeCopy() []string {
-	return []string{"flow_records", "listener_events", "metrics", "probe_results", "snmp_observations"}
+	return []string{
+		"flow_records", "listener_events", "metric_samples", "probe_results", "snmp_observations",
+		"metrics", // replaced by metric_samples in schema 53
+	}
 }
 
 // copySpaceError is a disk with no room for the copy a migration needs first.
@@ -316,7 +319,8 @@ func (c upgradeCopier) writeArchive(archive string) error {
 		return fmt.Errorf("create the database copy: %w", err)
 	}
 	member := support.Member{Entry: support.EntryDatabase, Path: c.path + copyRowsMark}
-	writeErr := support.Backup(io.Writer(file), []support.Member{member}, version.GetVersion(), c.now)
+	origin := support.Origin{SeedVersion: version.GetVersion(), BeforeUpgrade: true}
+	writeErr := support.Backup(io.Writer(file), []support.Member{member}, origin, c.now)
 	if err = errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
 		return fmt.Errorf("write the database copy: %w", err)
 	}

@@ -115,6 +115,9 @@ func (s *Server) rescanAfterLinkUp() {
 // runs against a server with no live requests left on it.
 func (s *Server) Shutdown(ctx context.Context) error {
 	logging.GetLogger().InfoContext(ctx, "Shutting down server...")
+	if s.updates != nil {
+		s.updates.runs.onIdle(nil)
+	}
 
 	// The SSE hub goes first, ahead of the drain rather than with the rest of
 	// the teardown: an SSE handler parks on its client channel until the hub
@@ -394,7 +397,7 @@ func (s *Server) warnIfDataDiskLow() {
 	if s.persistence() == nil {
 		return
 	}
-	d, err := app.CheckDataDisk(s.persistence())
+	d, err := app.CheckDataDisk(context.Background(), s.persistence())
 	if err != nil {
 		logging.GetLogger().Warn("Data disk check failed", "error", err)
 		return

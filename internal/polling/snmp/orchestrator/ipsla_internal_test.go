@@ -69,18 +69,7 @@ func TestRatingSinkTrendsIPSLAResults(t *testing.T) {
 		{sla.MetricCompleted, []float64{1, 0, 1}},
 		{sla.MetricRTT, []float64{10, 20}},
 	} {
-		got, queryErr := db.Metrics().Query(ctx, database.MetricQueryOptions{
-			InterfaceName: "rtr-1/5",
-			MetricType:    tc.metric,
-		})
-		if queryErr != nil {
-			t.Fatalf("query %s: %v", tc.metric, queryErr)
-		}
-		values := make([]float64, 0, len(got))
-		for _, m := range got {
-			values = append(values, m.Value)
-		}
-		slices.Sort(values)
+		values := storedValues(t, db, "rtr-1/5", tc.metric)
 		want := slices.Sorted(slices.Values(tc.want))
 		if !slices.Equal(values, want) {
 			t.Errorf("%s = %v, want %v (one point per run)", tc.metric, values, want)

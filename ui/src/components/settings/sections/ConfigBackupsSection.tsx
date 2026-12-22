@@ -1,5 +1,6 @@
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 /**
  * ConfigBackupsSection Component
  *
@@ -54,6 +55,7 @@ const logUnexpected = (err: unknown): void => {
  */
 export function ConfigBackupsSection(): React.ReactElement {
   const { t } = useTranslation('settings');
+  const locale = useLocale();
   const { canWrite, isAdmin } = useRole();
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [version, setVersion] = useState<ConfigVersion | null>(null);
@@ -119,7 +121,7 @@ export function ConfigBackupsSection(): React.ReactElement {
 
   const formatDate = (dateStr: string): string => {
     try {
-      return new Date(dateStr).toLocaleString();
+      return new Date(dateStr).toLocaleString(locale);
     } catch {
       return dateStr;
     }

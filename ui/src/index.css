@@ -12,10 +12,6 @@
      Usage: bg-brand-primary, text-module-path, etc.
      ========================================================================== */
 
-  /* Custom font sizes */
-  --font-size-2xs: 0.6875rem;
-  --font-size-2xs--line-height: 1rem;
-
   /* Custom max-width */
   --width-8xl: 88rem;
 

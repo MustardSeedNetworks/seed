@@ -1,11 +1,13 @@
 /** Contextual, translated help for the current Seed page. */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { RightDrawer } from '@mustardseednetworks/ui-shared/RightDrawer';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { type ReactElement, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import '../../i18n/helpTexts';
 import { HelpSectionBody } from './HelpSectionBody';
 import { sectionSearchText } from './helpModel';
 import { helpSections } from './helpSections';
@@ -116,17 +118,16 @@ export function HelpDrawer({
           key={currentSection.id}
           data-testid="help-drawer-content"
         >
-          <h3 className="mb-2 text-base font-semibold text-text-primary">
-            {t(currentSection.titleKey)}
-          </h3>
-          <button
-            type="button"
+          <h3 className="heading-4">{t(currentSection.titleKey)}</h3>
+          <Button
+            variant="link"
+            size="sm"
             onClick={() => sectionSelectRef.current?.focus()}
             data-testid="help-return-to-select"
-            className="mb-3 inline-block text-sm text-brand-primary-strong underline"
+            className="mb-2"
           >
             {t('modal.backToSections')}
-          </button>
+          </Button>
           <HelpSectionBody blocks={currentSection.blocks} />
         </div>
       </div>

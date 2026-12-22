@@ -1,0 +1,7 @@
+# Exceptions to the shared token-discipline check: `<rule> <path under ui/src>  # <why>`.
+# An entry that no longer matches anything fails the check, so remove it with
+# the code it covers.
+raw-palette components/cards/cableWire.ts  # the real colours of the wires in a cable
+raw-hex lib/logger.ts  # browser console styling; CSS variables do not resolve there
+dark-variant styles/themeComponents.ts  # alert tints are stronger in dark mode; the shared Alert replaces them
+bare-white-black styles/themeComponents.ts  # modal backdrop; the shared Dialog replaces it

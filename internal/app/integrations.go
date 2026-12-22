@@ -70,6 +70,10 @@ func (v *VendorAPI) Update(u outbound.Update) error {
 			Endpoint: emptyIfDefault(u.Endpoint, v.defaultEndpoint),
 			APIKey:   stored.APIKey,
 		}
+		if stored.APIKey != "" && u.APIKey == "" && !u.ClearAPIKey &&
+			!sameEndpoint(next.Endpoint, stored.Endpoint, v.defaultEndpoint) {
+			return fmt.Errorf("%w: apiKey: %w", outbound.ErrInvalidSettings, config.ErrDestinationChanged)
+		}
 		switch {
 		case u.ClearAPIKey:
 			next.APIKey = ""
@@ -77,7 +81,7 @@ func (v *VendorAPI) Update(u outbound.Update) error {
 			ciphertext, err := configKeyring{cfg: cfg}.EncryptValue(u.APIKey)
 			if err != nil {
 				// The message names the field, never the value.
-				return fmt.Errorf("encrypt apiKey: %w", err)
+				return refusedSecret(outbound.ErrInvalidSettings, "apiKey", err)
 			}
 			next.APIKey = ciphertext
 		}

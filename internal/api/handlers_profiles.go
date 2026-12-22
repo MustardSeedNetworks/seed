@@ -11,6 +11,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/profiles/catalog"
@@ -143,7 +144,7 @@ func (s *Server) handleUpdateProfileSettings(w http.ResponseWriter, r *http.Requ
 	}
 
 	w.Header().Set("ETag", profileETag(profile))
-	apierr.WriteJSON(w, r, logger, http.StatusOK, profileToResponse(profile))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.profileView(r)(profile))
 }
 
 // sendProfileLookupError maps a Get failure onto a response.
@@ -187,8 +188,9 @@ func (s *Server) handleListProfiles(w http.ResponseWriter, r *http.Request) {
 		Profiles: make([]ProfileResponse, 0, len(profiles)),
 		Total:    len(profiles),
 	}
+	view := s.profileView(r)
 	for _, p := range profiles {
-		response.Profiles = append(response.Profiles, profileToResponse(p))
+		response.Profiles = append(response.Profiles, view(p))
 	}
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, response)
@@ -254,13 +256,15 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 			)
 		case errors.Is(err, catalog.ErrNameExists):
 			writeErr(w, r, localErr(r, apierr.Conflict, "errors.profile.nameExists", "errors.profile.nameExistsHint"))
+		case errors.Is(err, catalog.ErrConfigUnreadable):
+			s.sendProfileUpdateError(w, r, err)
 		default:
 			writeErr(w, r, internalErr(r, err, "errors.profile.createFailed"))
 		}
 		return
 	}
 
-	apierr.WriteJSON(w, r, logger, http.StatusCreated, profileToResponse(profile))
+	apierr.WriteJSON(w, r, logger, http.StatusCreated, s.profileView(r)(profile))
 }
 
 // handleGetProfile returns a single profile by ID.
@@ -274,7 +278,7 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request, id str
 	}
 
 	w.Header().Set("ETag", profileETag(profile))
-	apierr.WriteJSON(w, r, logger, http.StatusOK, profileToResponse(profile))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.profileView(r)(profile))
 }
 
 // handleUpdateProfile updates an existing profile.
@@ -315,7 +319,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, id 
 	}
 
 	w.Header().Set("ETag", profileETag(profile))
-	apierr.WriteJSON(w, r, logger, http.StatusOK, profileToResponse(profile))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.profileView(r)(profile))
 }
 
 // profileETag returns the strong ETag for a profile — its row_version, the
@@ -421,7 +425,7 @@ func (s *Server) handleActiveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("ETag", profileETag(profile))
-	apierr.WriteJSON(w, r, logger, http.StatusOK, profileToResponse(profile))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.profileView(r)(profile))
 }
 
 // handleSetActiveProfile sets the active profile and applies its settings.
@@ -482,17 +486,42 @@ func (s *Server) handleSetActiveProfile(w http.ResponseWriter, r *http.Request) 
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, ProfileSwitchResponse{
 		Message: "Active profile updated",
-		Profile: profileToResponse(profile),
+		Profile: s.profileView(r)(profile),
 	})
+}
+
+// profileView returns how this request's user is shown a profile: no receiver
+// secret, sealed or not, and for one who may not edit alerting only the host of
+// the webhook.
+func (s *Server) profileView(r *http.Request) func(catalog.Profile) ProfileResponse {
+	show := config.ProfileForReader
+	if s.callerEditsAlerting(r) {
+		show = config.ProfileForOperator
+	}
+	logger := logging.FromContext(r.Context())
+	return func(p catalog.Profile) ProfileResponse {
+		shown, err := show(p.ConfigJSON)
+		if err != nil {
+			logger.WarnContext(r.Context(), "profile settings are unreadable, showing none",
+				"profile_id", p.ID, "error", err)
+		}
+		p.ConfigJSON = shown
+		return profileToResponse(p)
+	}
+}
+
+// callerEditsAlerting reports whether the caller may change the alert
+// receivers, which PUT /settings allows from operator up.
+func (s *Server) callerEditsAlerting(r *http.Request) bool {
+	role, ok := s.callerRole(r)
+	return ok && roleRank(role) >= rankOperator
 }
 
 // profileToResponse converts a use-case profile to an API response.
 func profileToResponse(p catalog.Profile) ProfileResponse {
-	var configJSON json.RawMessage
+	configJSON := json.RawMessage("{}")
 	if p.ConfigJSON != "" {
 		configJSON = json.RawMessage(p.ConfigJSON)
-	} else {
-		configJSON = json.RawMessage("{}")
 	}
 
 	return ProfileResponse{

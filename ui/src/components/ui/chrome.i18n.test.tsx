@@ -92,7 +92,7 @@ describe('shared chrome — Spanish, with no English left behind', () => {
   it('names the phone drawer scrim', () => {
     render(
       <SidebarLayout
-        groups={[{ label: 'g', items: [{ path: '/', label: 'x', icon: Server }] }]}
+        groups={[{ id: 'g', label: 'g', items: [{ path: '/', label: 'x', icon: Server }] }]}
         footer={{
           help: { label: 'h', onClick: () => undefined },
           settings: { label: 's', onClick: () => undefined },

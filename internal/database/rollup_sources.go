@@ -22,13 +22,8 @@ const (
 	hoursPerDay = 24
 )
 
-// MetricsRollupSource rolls up the metrics table into metrics_hourly and
-// metrics_daily.
-//
-// Aggregation key: (client_id, target_kind, target_id, metric_type, bucket).
-// Stage A2.1 added target_kind + target_id columns; new writes set them,
-// legacy rows default to ('interface', interface_name) which keeps the dual
-// representation working during the transition.
+// MetricsRollupSource rolls metric_samples up into metrics_hourly and
+// metrics_daily, one row per series and bucket.
 type MetricsRollupSource struct {
 	db *DB
 }
@@ -41,12 +36,9 @@ func NewMetricsRollupSource(db *DB) *MetricsRollupSource {
 // Name implements retention.RollupSource.
 func (*MetricsRollupSource) Name() string { return "metrics" }
 
-// RollupHour aggregates metrics in [hourStart, hourStart+1h) into
-// metrics_hourly. Keyed by (client_id, target_kind, target_id, metric_type,
-// hour_bucket). The legacy interface_name column is dual-populated for callers
-// that haven't migrated to target_id.
+// RollupHour aggregates the samples in [hourStart, hourStart+1h) into
+// metrics_hourly. interface_name repeats target_id: the table is unique on it.
 func (s *MetricsRollupSource) RollupHour(ctx context.Context, hourStart time.Time) (int, error) {
-	hourEnd := hourStart.Add(time.Hour)
 	hourBucket := hourStart.UTC().Format(hourFormat)
 
 	res, err := s.db.Exec(ctx, `
@@ -54,22 +46,13 @@ func (s *MetricsRollupSource) RollupHour(ctx context.Context, hourStart time.Tim
 		  (metric_type, interface_name, hour_bucket, sample_count,
 		   avg_value, min_value, max_value, p95_value,
 		   client_id, target_kind, target_id)
-		SELECT
-		  metric_type,
-		  -- Preserve interface_name for backwards compat; new writes
-		  -- set target_kind=interface, target_id=interface_name.
-		  COALESCE(NULLIF(MAX(interface_name), ''), MAX(target_id)),
-		  ?, COUNT(*),
-		  AVG(value), MIN(value), MAX(value), NULL,
-		  client_id, target_kind, target_id
-		FROM metrics
-		WHERE timestamp >= ? AND timestamp < ?
-		GROUP BY client_id, target_kind, target_id, metric_type
-	`,
-		hourBucket,
-		hourStart.UTC().Format(time.RFC3339Nano),
-		hourEnd.UTC().Format(time.RFC3339Nano),
-	)
+		SELECT s.metric_type, s.target_id, ?, COUNT(*),
+		  AVG(m.value), MIN(m.value), MAX(m.value), NULL,
+		  s.client_id, s.target_kind, s.target_id
+		`+seriesSamples+`
+		WHERE m.ts >= ? AND m.ts < ?
+		GROUP BY s.id
+	`, hourBucket, hourStart.Unix(), hourStart.Add(time.Hour).Unix())
 	if err != nil {
 		return 0, fmt.Errorf("metrics hourly rollup: %w", err)
 	}
@@ -110,7 +93,7 @@ func (s *MetricsRollupSource) RollupDay(ctx context.Context, dayStart time.Time)
 	return int(n), nil
 }
 
-// PurgeRaw deletes metrics older than cutoff.
+// PurgeRaw deletes samples older than cutoff.
 func (s *MetricsRollupSource) PurgeRaw(ctx context.Context, cutoff time.Time) (int64, error) {
 	return s.db.Metrics().DeleteOlderThan(ctx, cutoff)
 }

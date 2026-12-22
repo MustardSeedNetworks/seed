@@ -78,6 +78,9 @@ func (s settingsProfileStore) SaveProfileConfig(ctx context.Context, id, configJ
 			return fmt.Errorf("load profile %s: %w", id, getErr)
 		}
 		profile.ConfigJSON, err = config.MergeProfileJSON(profile.ConfigJSON, configJSON)
+		if err == nil {
+			profile.ConfigJSON, err = config.StripProfileCredentials(profile.ConfigJSON)
+		}
 		if err != nil {
 			return fmt.Errorf("save settings to profile %s: %w", id, err)
 		}
@@ -138,6 +141,15 @@ func (k configKeyring) EncryptValue(plaintext string) (string, error) {
 		return "", err
 	}
 	return keyring.EncryptValue(plaintext)
+}
+
+// refusedSecret names the field a secret could not be sealed for. A value the
+// operator can correct is reported as invalid, anything else as a failure.
+func refusedSecret(invalid error, field string, err error) error {
+	if errors.Is(err, config.ErrSealedInput) {
+		return fmt.Errorf("%w: %s: %w", invalid, field, err)
+	}
+	return fmt.Errorf("encrypt %s: %w", field, err)
 }
 
 // alertReconfigurer re-points the running alert receivers at what was just

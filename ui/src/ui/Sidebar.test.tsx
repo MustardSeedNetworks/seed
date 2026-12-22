@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { type SidebarFooterConfig, SidebarLayout } from './Sidebar';
 
-const groups = [{ label: 'g', items: [{ path: '/', label: 'x', icon: Server }] }];
+const groups = [{ id: 'g', label: 'g', items: [{ path: '/', label: 'x', icon: Server }] }];
 const footer: SidebarFooterConfig = {
   help: { label: 'Help', onClick: () => undefined },
   settings: { label: 'Settings', onClick: () => undefined },

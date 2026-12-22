@@ -28,6 +28,7 @@ import { LicenseNotice } from '../components/app/LicenseNotice';
 import { UpdateNotice } from '../components/app/UpdateNotice';
 import { useInterfaceApproval } from '../components/app/useInterfaceApproval';
 import { useInterfaceSlot } from '../components/app/useInterfaceSlot';
+import { PageErrorBoundary } from '../components/PageErrorBoundary';
 import { CommandPalette } from '../components/ui/CommandPalette';
 import { Fab } from '../components/ui/Fab';
 import { InterfaceNotice } from '../components/ui/InterfaceNotice';
@@ -253,23 +254,25 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
             </div>
           ) : null}
 
-          <Suspense fallback={<PageLoader label={t('status.loading')} />}>
-            <Switch>
-              <Route path="/">
-                <Redirect to="/link" replace={true} />
-              </Route>
-              {pages.map((page) => (
-                <Route key={page.path} path={page.path}>
-                  <PageWithHeader page={page} onOpenHelp={openHelp}>
-                    <page.component />
-                  </PageWithHeader>
+          <PageErrorBoundary key={routePath}>
+            <Suspense fallback={<PageLoader label={t('status.loading')} />}>
+              <Switch>
+                <Route path="/">
+                  <Redirect to="/link" replace={true} />
                 </Route>
-              ))}
-              <Route>
-                <NotFoundPage />
-              </Route>
-            </Switch>
-          </Suspense>
+                {pages.map((page) => (
+                  <Route key={page.path} path={page.path}>
+                    <PageWithHeader page={page} onOpenHelp={openHelp}>
+                      <page.component />
+                    </PageWithHeader>
+                  </Route>
+                ))}
+                <Route>
+                  <NotFoundPage />
+                </Route>
+              </Switch>
+            </Suspense>
+          </PageErrorBoundary>
 
           <AppFooter />
         </div>

@@ -3,10 +3,11 @@
  * About blurb. Pulled out so SettingsDrawer.tsx can shrink.
  */
 
-import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Button, ButtonLink } from '@mustardseednetworks/ui-shared/Button';
+import { Download } from 'lucide-react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
-import { button, cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
+import { cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
 
@@ -47,7 +48,7 @@ export function SettingsDrawerFooter({
           <pre
             className={cn(
               spacing.margin.top.inline,
-              'max-h-48 overflow-y-auto text-2xs leading-5 bg-surface-base border border-surface-border',
+              'max-h-48 overflow-y-auto text-xs bg-surface-base border border-surface-border',
               radius.md,
               spacing.chip.lg,
               'text-text-primary whitespace-pre-wrap',
@@ -62,35 +63,14 @@ export function SettingsDrawerFooter({
         <h3 className={cn('body-small font-medium text-text-muted', spacing.margin.bottom.heading)}>
           {t('export.title')}
         </h3>
-        <a
+        <ButtonLink
           href={`${API_BASE}/api/v1/reporting/export`}
           download="seed-export.json"
-          className={cn(
-            'w-full',
-            button.size.md,
-            'bg-surface-base border border-surface-border text-text-primary',
-            radius.md,
-            'font-medium hover:bg-surface-hover transition-colors flex-center',
-            spacing.gap.compact,
-            'touch-manipulation',
-          )}
+          icon={<Download className={iconTokens.size.sm} aria-hidden="true" />}
+          className="w-full"
         >
-          <svg
-            className={iconTokens.size.sm}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-            />
-          </svg>
           {t('export.download')}
-        </a>
+        </ButtonLink>
         <p className={cn('caption text-text-muted', spacing.margin.top.inline)}>
           {t('export.description')}
         </p>

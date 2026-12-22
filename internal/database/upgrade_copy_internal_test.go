@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -101,6 +102,12 @@ func TestUpgradeKeepsACopyThePreviousVersionCanUse(t *testing.T) {
 		require.Equal(t, fs.FileMode(0o600), info.Mode().Perm())
 	}
 
+	file, err := os.Open(made[0])
+	require.NoError(t, err)
+	extracted, err := support.Extract(file, t.TempDir())
+	require.NoError(t, errors.Join(err, file.Close()))
+	require.True(t, extracted.BeforeUpgrade, "the copy is not marked as one from before an update")
+
 	restored := restoreCopy(t, made[0])
 	conn := openRaw(t, restored)
 	require.Equal(t, "ok", scalar[string](t, conn, "PRAGMA integrity_check"))
@@ -113,12 +120,8 @@ func TestUpgradeKeepsACopyThePreviousVersionCanUse(t *testing.T) {
 	require.NoError(t, conn.Close())
 
 	upgraded := openRaw(t, path)
-	require.Equal(
-		t,
-		1,
-		scalar[int](t, upgraded, "SELECT COUNT(*) FROM metrics"),
-		"the upgraded database keeps raw rows",
-	)
+	require.Equal(t, "keeper", scalar[string](t, upgraded, "SELECT username FROM users"))
+	require.NoError(t, upgraded.Close())
 
 	// Going back and upgrading again works, and starts from a new copy.
 	again, err := Open(restored)
@@ -211,8 +214,8 @@ func TestEveryTableIsDecidedForTheUpgradeCopy(t *testing.T) {
 		device_config_push_plans device_config_targets device_credentials device_group_members
 		device_groups device_image_stagings device_images device_vulnerabilities devices
 		flow_applications_daily flow_applications_hourly flow_conversations_daily
-		flow_conversations_hourly goose_db_version job_idempotency jobs logs metrics_daily
-		metrics_hourly mib_oid_names microburst_events outbox polling_targets probe_rollups_daily
+		flow_conversations_hourly goose_db_version job_idempotency jobs logs metric_series
+		metrics_daily metrics_hourly mib_oid_names microburst_events outbox polling_targets probe_rollups_daily
 		probe_rollups_hourly probes profiles reports scheduled_reports settings snmp_engine
 		speedtest_results topology_arp_bindings topology_interfaces topology_links topology_nodes
 		topology_target_nodes user_dashboards users voip_streams vulnerability_status_history

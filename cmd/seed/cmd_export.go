@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -10,9 +9,8 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
+	"github.com/MustardSeedNetworks/seed/internal/support"
 )
-
-const redactedValue = "[REDACTED]"
 
 func initExportCmd(state *cliState) {
 	exportCmd := &cobra.Command{
@@ -59,15 +57,12 @@ func runExport(cmd *cobra.Command, _ []string, state *cliState) {
 		os.Exit(1)
 	}
 
-	// Redact secrets unless --no-redact
-	if !noRedact {
-		cfg = redactSecrets(cfg)
+	data, err := cfg.Marshal()
+	if err == nil && !noRedact {
+		data, err = redactSecrets(data)
 	}
-
-	// Marshal to JSON
-	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error marshaling config: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error exporting config: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -96,35 +91,10 @@ func writeExport(output string, data []byte, secrets bool) error {
 	})
 }
 
-func redactSecrets(cfg *config.Config) *config.Config {
-	// Make a shallow copy of the struct (excluding fields with mutexes)
-	redacted := config.Config{
-		Version:          cfg.Version,
-		Server:           cfg.Server,
-		Interface:        cfg.Interface,
-		VLAN:             cfg.VLAN,
-		IP:               cfg.IP,
-		Discovery:        cfg.Discovery,
-		NetworkDiscovery: cfg.NetworkDiscovery,
-		DNS:              cfg.DNS,
-		HealthChecks:     cfg.HealthChecks,
-		Speedtest:        cfg.Speedtest,
-		Iperf:            cfg.Iperf,
-		Thresholds:       cfg.Thresholds,
-		Auth:             cfg.Auth,
-		Security:         cfg.Security,
-		DHCP:             cfg.DHCP,
-		SNMP:             cfg.SNMP,
-		FABOptions:       cfg.FABOptions,
-		DisplayOptions:   cfg.DisplayOptions,
-		Logging:          cfg.Logging,
-	}
-
-	// Redact auth secrets
-	redacted.Auth.DefaultPasswordHash = redactedValue
-
-	// Redact vulnerability scanning API key
-	redacted.Security.VulnerabilityScanning.NVDAPIKey = redactedValue
-
-	return &redacted
+// redactSecrets removes every credential by the support bundle's rules, which
+// work on the names in the document, so a new setting is covered without a
+// change here.
+func redactSecrets(document []byte) ([]byte, error) {
+	redacted, _, err := support.RedactJSON(document)
+	return redacted, err
 }

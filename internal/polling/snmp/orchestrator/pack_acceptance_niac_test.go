@@ -59,22 +59,25 @@ type packTargets struct {
 	PoE      packPoELoss   `json:"poe"`
 }
 
-// packManifest is the part of NIAC's scenario manifest (schema version 6) this
+// packManifest is the part of NIAC's scenario manifest (schema version 7) this
 // suite asserts. NIAC keys expectedObservations by seed's collector names; an
 // absent key means the pack promises nothing for that collector, which is not
 // the same claim as zero. baselineConditions lists what the first poll must
-// detect, and an empty list says it must detect nothing.
+// detect, and an empty list says it must detect nothing. downInterfaces lists the
+// enabled, described ports a pack's own findings hold down, at each end seed polls.
 type packManifest struct {
 	SchemaVersion int                        `json:"schemaVersion"`
 	Expected      map[string]packObservation `json:"expectedObservations"`
 	Baseline      []packBaselineCondition    `json:"baselineConditions"`
+	Down          []packPort                 `json:"downInterfaces"`
 }
 
 // manifestSchemaVersion is the NIAC manifest version that introduced
-// baselineConditions; version 4 introduced expectedObservations. An older
-// manifest declares neither, and reading it as "nothing declared" would pass
-// vacuously or fail on a walk-backed device's recorded state.
-const manifestSchemaVersion = 6
+// downInterfaces and silentDevices; version 6 introduced baselineConditions and
+// version 4 expectedObservations. An older manifest leaves some of them out, and
+// reading that as "nothing declared" would pass vacuously or fail on a port the
+// pack holds down.
+const manifestSchemaVersion = 7
 
 func readJSON(path string, into any) error {
 	data, err := os.ReadFile(path)
@@ -107,6 +110,7 @@ func TestNIACPack(t *testing.T) {
 	// each of those.
 	want, baselineFindings := baselineDetections(manifest.Baseline)
 	want = append(want, firstPollDetections(targets.Findings)...)
+	want = append(want, downDetections(manifest.Down)...)
 	baselineFindings = append(baselineFindings, detectionFindings(want, store.take())...)
 	for _, finding := range baselineFindings {
 		t.Errorf("%s baseline: %s", targets.Pack, finding)
@@ -175,7 +179,7 @@ func packInputs(t *testing.T) (packTargets, packManifest, string, time.Time) {
 		t.Fatalf("read manifest: %v", err)
 	}
 	if manifest.SchemaVersion < manifestSchemaVersion {
-		t.Fatalf("manifest schema %d predates baselineConditions (schema %d); run against a newer NIAC release",
+		t.Fatalf("manifest schema %d predates downInterfaces (schema %d); run against a newer NIAC release",
 			manifest.SchemaVersion, manifestSchemaVersion)
 	}
 	if len(manifest.Expected) == 0 {
@@ -260,7 +264,7 @@ func checkAlerts(
 	// The anomaly rules over the same two polls: the links that went down,
 	// the topology change NIAC signalled and each of the pack's own findings
 	// (seed S6-3, D-SEED-171).
-	want := append(packDetections(targets.STP, targets.Findings), linkDownDetections(targets.Fault, targets.PoE)...)
+	want := faultPhaseDetections(targets, manifest)
 	detected := store.take()
 	findings = append(findings, detectionFindings(want, detected)...)
 	// Each of those raises its alert through the anomaly-to-alert bridge,
@@ -270,7 +274,7 @@ func checkAlerts(
 	if targets.PoE.Device != "" {
 		findings = append(
 			findings,
-			checkPoEClear(t, db, watcher, store, watch, targets, poePort, raised, poller, due)...)
+			checkPoEClear(t, db, watcher, store, watch, targets, manifest, poePort, raised, poller, due)...)
 	} else {
 		t.Logf("%s: PoE no polled switch powers a device on a port the harness can cut", targets.Pack)
 	}
@@ -281,13 +285,20 @@ func checkAlerts(
 		targets.Pack, targets.Fault.Device, targets.Fault.Interface, targets.STP.Device, len(raised), len(findings))
 }
 
+// faultPhaseDetections is everything the pack shows seed while the harness's
+// faults are on.
+func faultPhaseDetections(targets packTargets, manifest packManifest) []expectedDetection {
+	return slices.Concat(packDetections(targets.STP, targets.Findings),
+		linkDownDetections(targets.Fault, targets.PoE), downDetections(manifest.Down))
+}
+
 // checkPoEClear waits out the power cut, polls the PSE switch and the device
 // it powers once NIAC has restored power, and compares what seed read and
 // raised with the restored state. watcher is the pipeline that scanned the
 // fault poll, so it compares this poll with that one.
 func checkPoEClear(
 	t *testing.T, db *database.DB, watcher *pipeline.ObservationPipeline, store *detectingPublisher, watch *poeRecorder,
-	targets packTargets, port int, raised []*alerts.Alert, poller string, due time.Time,
+	targets packTargets, manifest packManifest, port int, raised []*alerts.Alert, poller string, due time.Time,
 ) []string {
 	t.Helper()
 	loss := targets.PoE
@@ -328,9 +339,7 @@ func checkPoEClear(
 	}
 	fresh := slices.DeleteFunc(all, func(a *alerts.Alert) bool { return seen[a.ID] })
 	findings = append(findings, poeClearFindings(loss, port, watch.portsOf(loss.Device), fresh)...)
-	findings = append(findings, unexplainedDetections(
-		append(packDetections(targets.STP, targets.Findings), linkDownDetections(targets.Fault, targets.PoE)...),
-		store.take())...)
+	findings = append(findings, unexplainedDetections(faultPhaseDetections(targets, manifest), store.take())...)
 	t.Logf("%s: PoE restored on %s %s: port %d reads detection status %d, %d new alerts, %d findings", targets.Pack,
 		loss.Device, loss.Interface, port, poeStatus(watch.portsOf(loss.Device), port), len(fresh), len(findings))
 	return findings

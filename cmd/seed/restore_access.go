@@ -1,0 +1,381 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/support"
+)
+
+// restorePlan is a backup made ready to install: its database already carries
+// the access decisions made on this machine since the backup (ADR-0038).
+type restorePlan struct {
+	dir     string
+	targets []support.Target
+	// from is where this install keeps its files now, to where the restored
+	// config will have Seed look for them.
+	from, to layout
+	// configFrom is the config to install when it is not the backup's as it is.
+	configFrom string
+	// hasDatabase is false for a backup without one, which changes no account.
+	hasDatabase bool
+	// current is what is known of the database being replaced.
+	current    currentDatabase
+	currentErr error
+	changes    database.AccessChanges
+	// beforeUpgrade says the archive is the copy from before an update, which is
+	// restored to go back to the previous version.
+	beforeUpgrade bool
+	// plainSecrets says a two-factor secret was stored in plaintext, because
+	// the previous version may not know sealed ones.
+	plainSecrets bool
+	// providers names the single sign-on providers the backup's config turns on.
+	providers []string
+}
+
+type currentDatabase int
+
+const (
+	noCurrentDatabase currentDatabase = iota
+	currentRead
+	currentUnreadable
+)
+
+// planRestore extracts archive into a private directory beside it and prepares
+// its database there. Nothing of the install changes.
+func planRestore(
+	ctx context.Context, l layout, archive string, file io.ReadSeeker, choice restorePaths,
+) (*restorePlan, error) {
+	dir, err := os.MkdirTemp(filepath.Dir(archive), ".seed-restore-")
+	if err != nil {
+		return nil, err
+	}
+	plan := &restorePlan{dir: dir, from: l, to: l}
+	if err = plan.prepare(ctx, file, choice); err != nil {
+		plan.close()
+		return nil, err
+	}
+	return plan, nil
+}
+
+func (p *restorePlan) close() { _ = os.RemoveAll(p.dir) }
+
+func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice restorePaths) error {
+	extracted, err := support.Extract(file, p.dir)
+	if err != nil {
+		return err
+	}
+	if _, err = file.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("rewind archive: %w", err)
+	}
+	p.beforeUpgrade = extracted.BeforeUpgrade
+	if configPath, found := extracted.Files[support.EntryConfig]; found {
+		if err = p.useBackupConfig(configPath, choice); err != nil {
+			return err
+		}
+	}
+	p.targets = p.to.restoreTargets()
+	for i := range p.targets {
+		if p.targets[i].Entry == support.EntryConfig {
+			p.targets[i].From = p.configFrom
+		}
+	}
+	dbPath, ok := extracted.Files[support.EntryDatabase]
+	if !ok {
+		return nil
+	}
+	p.hasDatabase = true
+	state, err := p.readCurrent(ctx, p.from.DBPath)
+	if err != nil {
+		return err
+	}
+	convert := resealTOTPSecret(p.from.credentialKeyPath(), extracted.Files[support.EntryKeyring])
+	if p.beforeUpgrade {
+		older, readErr := database.ReadAccessState(ctx, dbPath)
+		if readErr != nil {
+			return fmt.Errorf("the backup's database cannot be used: %w; nothing was changed", readErr)
+		}
+		if !older.HasTOTPSecret(config.IsEncrypted) {
+			convert = p.unsealTOTPSecret(p.from.credentialKeyPath())
+		}
+	}
+	p.changes, err = database.KeepAccess(ctx, dbPath, state, database.KeepAccessOptions{
+		Actor:      "seed restore",
+		DropTokens: true,
+		NoCurrent:  p.current == noCurrentDatabase,
+		TOTPSecret: convert,
+	})
+	if err != nil {
+		return fmt.Errorf("the backup's database cannot be used: %w; nothing was changed", err)
+	}
+	for i := range p.targets {
+		switch p.targets[i].Entry {
+		case support.EntryDatabase:
+			p.targets[i].From = dbPath
+		case support.EntryDatabaseWAL, support.EntryDatabaseSHM:
+			p.targets[i].Skip = true
+		}
+	}
+	return nil
+}
+
+// readCurrent reads who the database being replaced lets in. One that cannot be
+// read is reported rather than refused: a damaged database is what a restore is
+// often for.
+func (p *restorePlan) readCurrent(ctx context.Context, path string) (*database.AccessState, error) {
+	exists, err := fileExists(path)
+	if err != nil || !exists {
+		return nil, err
+	}
+	var state *database.AccessState
+	if state, p.currentErr = database.ReadAccessState(ctx, path); p.currentErr != nil {
+		p.current = currentUnreadable
+	} else {
+		p.current = currentRead
+	}
+	return state, nil
+}
+
+// approve shows what the restore will do and, when it replaces a database, asks
+// for a yes.
+func (p *restorePlan) approve(in io.Reader, out io.Writer, assumeYes bool) error {
+	if err := p.describe(out); err != nil {
+		return err
+	}
+	if p.current == noCurrentDatabase || assumeYes {
+		return nil
+	}
+	confirmed, err := confirm(in, out, "\nRestore this backup?")
+	if err != nil {
+		return err
+	}
+	if !confirmed {
+		return errRestoreDeclined
+	}
+	return nil
+}
+
+// install saves the current state beside archive and puts the backup in place.
+func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer) error {
+	if err := p.makeDatabaseDir(); err != nil {
+		return err
+	}
+	saved := ""
+	restored, err := support.Restore(file, p.targets, func() error {
+		var saveErr error
+		saved, saveErr = saveCurrentState(p.from, archive)
+		return saveErr
+	})
+	if err != nil {
+		return nothingChanged(err)
+	}
+	if saved != "" {
+		if _, err = fmt.Fprintf(out, "Kept the previous state in %s\n", saved); err != nil {
+			return err
+		}
+	}
+	if _, err = fmt.Fprintf(out, "Restored %d files from %s\n", len(restored), archive); err != nil {
+		return err
+	}
+	if p.hasDatabase {
+		_, err = fmt.Fprintf(out, "The database is %s\n", p.to.DBPath)
+	}
+	return err
+}
+
+// saveCurrentState backs the install up beside archive and returns where, or ""
+// for a new machine with nothing to keep.
+func saveCurrentState(l layout, archive string) (string, error) {
+	now := time.Now().UTC()
+	path := strings.TrimSuffix(
+		archive,
+		archiveSuffix,
+	) + ".pre-restore-" + now.Format(
+		"20060102T150405Z",
+	) + archiveSuffix
+	_, err := writeBackup(l, path, now)
+	switch {
+	case errors.Is(err, errNothingToBackUp):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("save the current state beside the backup: %w. Nothing was changed. If that disk is "+
+			"full, move the backup to one with room and restore it from there", err)
+	}
+	return path, nil
+}
+
+// describe says who can sign in after the restore, and with what.
+func (p *restorePlan) describe(out io.Writer) error {
+	if !p.hasDatabase {
+		_, err := fmt.Fprintln(out, "The backup holds no database. Accounts and API tokens stay as they are.")
+		return err
+	}
+	var b strings.Builder
+	fmt.Fprintln(&b, "API tokens are not restored. Create new ones.")
+	fmt.Fprintln(&b, "Everyone is signed out.")
+	switch p.current {
+	case noCurrentDatabase:
+		fmt.Fprintln(&b, "Accounts, passwords and second factors are the backup's.")
+	case currentUnreadable:
+		fmt.Fprintf(&b, "WARNING: the current database cannot be read (%v).\n"+
+			"Accounts, passwords and second factors are the backup's: an account deactivated or a password\n"+
+			"changed since then is not taken into account. Check every account after the restore.\n", p.currentErr)
+	case currentRead:
+		fmt.Fprintln(&b, "Accounts are the backup's, except where this machine is stricter now:")
+		p.describeKept(&b)
+	}
+	fmt.Fprintln(&b, "\nAccounts that can sign in after the restore:")
+	for _, a := range p.changes.Active {
+		signOn := ""
+		if a.SingleSignOn {
+			signOn = ", single sign-on"
+		}
+		fmt.Fprintf(&b, "  %s (%s%s)\n", a.Username, a.Role, signOn)
+	}
+	if p.changes.NoActiveAdmin() {
+		fmt.Fprintln(&b, "WARNING: none of them is an administrator. After the restore, start Seed and use "+
+			"\"Forgot password?\" on the sign-in page to recover the administrator account from this machine.")
+	}
+	if p.from.DBPath != p.to.DBPath && p.current != noCurrentDatabase {
+		fmt.Fprintf(
+			&b,
+			"The database goes to %s, where the backup's config has it. The one in %s stays there, unused.\n",
+			p.to.DBPath,
+			p.from.DBPath,
+		)
+	}
+	if len(p.providers) > 0 {
+		fmt.Fprintln(&b, "Single sign-on providers the backup turns on:")
+		for _, name := range p.providers {
+			fmt.Fprintf(&b, "  %s\n", name)
+		}
+	}
+	if p.plainSecrets {
+		fmt.Fprintln(&b, "Two-factor secrets are stored in plain text, as the previous version may need. "+
+			"Keep the database private.")
+	}
+	if p.beforeUpgrade {
+		fmt.Fprintln(&b, "This is the copy from before an update. Install the previous version before you start Seed: "+
+			"this one would update the database again.")
+	}
+	_, err := io.WriteString(out, b.String())
+	return err
+}
+
+func (p *restorePlan) describeKept(b *strings.Builder) {
+	kept := false
+	line := func(label string, names []string) {
+		if len(names) > 0 {
+			kept = true
+			fmt.Fprintf(b, "  %s: %s\n", label, strings.Join(names, ", "))
+		}
+	}
+	c := p.changes
+	line("deactivated or deleted here, so they stay deactivated", c.Deactivated)
+	line("use their current password, not the backup's", c.PasswordsKept)
+	lowered := make([]string, 0, len(c.RolesLowered))
+	for _, r := range c.RolesLowered {
+		lowered = append(lowered, r.Username+" ("+r.To+", was "+r.From+")")
+	}
+	line("keep their lower role", lowered)
+	line("keep their current authenticator app setting", c.TwoFactorKept)
+	line("lose passkeys removed here", c.PasskeysRemoved)
+	line("lose a single sign-on link removed here", c.SignOnLinksRemoved)
+	line("closed because their second factor cannot be read", c.TwoFactorUnreadable)
+	line("administrators added from this machine, since no other would be left", c.AdminsCarried)
+	if !kept {
+		fmt.Fprintln(b, "  nothing is; the backup's accounts apply as they are")
+	}
+}
+
+// signOnProviders names the providers cfg turns on.
+func signOnProviders(cfg *config.Config) []string {
+	var names []string
+	for _, p := range cfg.Auth.SSO.Providers {
+		if p.Enabled {
+			names = append(names, firstSet(p.DisplayName, p.ID)+" ("+p.Issuer+")")
+		}
+	}
+	return names
+}
+
+// resealTOTPSecret returns the conversion for a restore, which also replaces
+// the credential key: a secret sealed under the current key is sealed again
+// under the restored one. A backup without a key leaves the current one.
+func resealTOTPSecret(currentKey, restoredKey string) func(current, older string) (string, error) {
+	return func(current, older string) (string, error) {
+		if !config.IsEncrypted(current) {
+			return current, nil
+		}
+		plain, err := openSecret(currentKey, current)
+		if err != nil {
+			return "", err
+		}
+		key := firstSet(restoredKey, currentKey)
+		if config.IsEncrypted(older) {
+			if olderPlain, olderErr := openSecret(key, older); olderErr == nil && olderPlain == plain {
+				return older, nil
+			}
+		}
+		keyring, err := loadKeyring(key)
+		if err != nil {
+			return "", err
+		}
+		return keyring.EncryptValue(plain)
+	}
+}
+
+// unsealTOTPSecret returns the conversion for going back to a version that may
+// not know sealed secrets: it stores them in plaintext, as that version did. One
+// that does seal them does so at its next start.
+func (p *restorePlan) unsealTOTPSecret(currentKey string) func(current, older string) (string, error) {
+	return func(current, _ string) (string, error) {
+		if !config.IsEncrypted(current) {
+			return current, nil
+		}
+		plain, err := openSecret(currentKey, current)
+		p.plainSecrets = p.plainSecrets || err == nil
+		return plain, err
+	}
+}
+
+// loadKeyring reads the credential key at path. Unlike a start of Seed it never
+// creates one: a new key opens nothing.
+func loadKeyring(path string) (*config.Keyring, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
+	}
+	return config.LoadOrCreateKeyring(filepath.Dir(path))
+}
+
+func openSecret(keyPath, sealed string) (string, error) {
+	keyring, err := loadKeyring(keyPath)
+	if err != nil {
+		return "", err
+	}
+	return keyring.DecryptValue(sealed)
+}
+
+// confirm asks a yes-or-no question. No answer is a no.
+func confirm(in io.Reader, out io.Writer, question string) (bool, error) {
+	if _, err := fmt.Fprint(out, question+" [y/N]: "); err != nil {
+		return false, err
+	}
+	answer, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return false, fmt.Errorf("read the answer: %w", err)
+	}
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	return answer == "y" || answer == "yes", nil
+}

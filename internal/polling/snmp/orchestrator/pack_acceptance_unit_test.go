@@ -243,6 +243,13 @@ func TestLinkDownDetections(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("power cut: %+v, want %+v", got, want)
 	}
+	fault.Far = packPort{Device: "edge", Interface: "Gi0/9"}
+	want = []expectedDetection{linkDown, {
+		Def: snmpanomaly.DefInterfaceDown, Subject: "edge/Gi0/9", Fault: "took down from its far end",
+	}}
+	if got = linkDownDetections(fault, packPoELoss{}); !slices.Equal(got, want) {
+		t.Errorf("both ends polled: %+v, want %+v", got, want)
+	}
 }
 
 func TestResourceAlertFindings(t *testing.T) {
@@ -499,11 +506,21 @@ func TestPackDetections(t *testing.T) {
 		{snmpanomaly.DefInterfaceErrors, "acc3/Hu1/0/49", "authors interface_errors on"},
 		{snmpanomaly.DefHighUtilization, "acc4/Hu1/0/49", "authors high_utilization on"},
 		{snmpanomaly.DefHalfDuplex, "PLT-ACC-SW01/GigabitEthernet1/0/10", "authors half_duplex on"},
-		{snmpanomaly.DefInterfaceDown, "ap-sw/Te1/0/1", "authors poe_loss on"},
-		{snmpanomaly.DefInterfaceDown, "core/Gi0/2", "authors link_down on"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("detections = %v, want %v", got, want)
+	}
+}
+
+func TestDownDetections(t *testing.T) {
+	t.Parallel()
+	got := downDetections([]packPort{{Device: "ap-sw", Interface: "Te1/0/1"}})
+	want := []expectedDetection{{snmpanomaly.DefInterfaceDown, "ap-sw/Te1/0/1", "holds down"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("detections = %v, want %v", got, want)
+	}
+	if none := downDetections(nil); len(none) != 0 {
+		t.Errorf("detections = %v, want none", none)
 	}
 }
 
@@ -518,8 +535,6 @@ func TestFirstPollDetections(t *testing.T) {
 	})
 	want := []expectedDetection{
 		{snmpanomaly.DefHalfDuplex, "PLT-ACC-SW01/GigabitEthernet1/0/10", "authors half_duplex on"},
-		{snmpanomaly.DefInterfaceDown, "ap-sw/Te1/0/1", "authors poe_loss on"},
-		{snmpanomaly.DefInterfaceDown, "core/Gi0/2", "authors link_down on"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("detections = %v, want %v", got, want)

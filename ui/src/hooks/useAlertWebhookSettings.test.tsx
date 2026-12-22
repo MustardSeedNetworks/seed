@@ -87,6 +87,7 @@ describe('useAlertWebhookSettings', () => {
         secret: 's3cret',
         secretSet: false,
         secretNeedsReentry: false,
+        secretUrl: '',
       });
     });
     await act(async () => {
@@ -121,6 +122,7 @@ describe('useAlertWebhookSettings', () => {
         secret: 's3cret',
         secretSet: false,
         secretNeedsReentry: false,
+        secretUrl: '',
       });
     });
     await act(async () => {
@@ -139,6 +141,7 @@ describe('useAlertWebhookSettings', () => {
         secret: '',
         secretSet: false,
         secretNeedsReentry: false,
+        secretUrl: '',
       });
     });
     expect(result.current.error).toBeNull();

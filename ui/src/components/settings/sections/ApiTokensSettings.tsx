@@ -11,6 +11,7 @@
  * the UI until the user dismisses it.
  */
 
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type React from 'react';
 
 import type { MintTokenResponse } from '../../../types/generated/mint-token-response';
@@ -60,10 +61,10 @@ function isZeroTime(value: string | undefined): boolean {
   return !value || value.startsWith(ZERO_TIME_PREFIX);
 }
 
-function formatDate(value: string | undefined): string {
+function formatDate(value: string | undefined, locale: string): string {
   if (isZeroTime(value)) return '—';
   try {
-    return new Date(value as string).toLocaleDateString();
+    return new Date(value as string).toLocaleDateString(locale);
   } catch {
     return value as string;
   }
@@ -79,6 +80,7 @@ export function ApiTokensSettings({
   defaultOpen?: boolean;
 }): React.ReactElement {
   const { t } = useTranslation(['settings', 'common']);
+  const locale = useLocale();
   // License state is sourced from the shared LicenseProvider so every
   // tier-aware UI surface stays in sync; this panel used to fetch it
   // inline (pre-PR-A4).
@@ -108,8 +110,8 @@ export function ApiTokensSettings({
             label: t('apiTokens.access'),
             value: scope ? t(`users.roles.${scope}`) : t('apiTokens.accessOwner'),
           },
-          { label: t('apiTokens.colCreated'), value: formatDate(token.createdAt) },
-          { label: t('apiTokens.lastUsed'), value: formatDate(token.lastUsedAt) },
+          { label: t('apiTokens.colCreated'), value: formatDate(token.createdAt, locale) },
+          { label: t('apiTokens.lastUsed'), value: formatDate(token.lastUsedAt, locale) },
         ];
         return (
           <div className="max-w-40 break-words sm:max-w-72">

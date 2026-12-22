@@ -45,7 +45,8 @@ delivers.
 The signing secret is stored as keyring ciphertext (the `enc:` prefix,
 ADR-0015), so `config.json` and every backup of it hold the ciphertext and never
 the key. It is never served back: the settings screen reports only that a secret
-is set, and typing a new one replaces it.
+is set, and typing a new one replaces it. A new receiver URL needs its secret
+entered again.
 
 Seed read these from `SEED_ALERT_WEBHOOK_URL` and `SEED_ALERT_WEBHOOK_SECRET`
 before v1. Those variables are gone and are not read as a fallback; configure

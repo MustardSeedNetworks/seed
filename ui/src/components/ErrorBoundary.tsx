@@ -9,7 +9,7 @@ import type { ErrorInfo, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LogComponents, logger } from '../lib/logger';
 
-function logRenderError(error: Error, info: ErrorInfo): void {
+export function logRenderError(error: Error, info: ErrorInfo): void {
   logger.error(LogComponents.APP, 'ErrorBoundary caught an error', error, {
     componentStack: info.componentStack,
   });

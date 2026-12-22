@@ -84,6 +84,12 @@ The known costs of that choice:
 
 ### 3. Storage and retention
 
+> **Since schema 53** the raw points are in `metric_samples`, 18 bytes each with
+> its index instead of 327, and `metric_series` says once what each series
+> measures. `metrics` below means those two tables. The points, their keys and
+> the retention tiers are unchanged. `metrics_hourly` and `metrics_daily` still
+> carry `interface_name`.
+
 Each interval's six rates are written to `metrics` as six points with
 `target_kind = snmp_interface` and `target_id = <polling target ID>/<ifIndex>`.
 Octets are in `octets/s`, errors and discards in `packets/s`. An Ethernet

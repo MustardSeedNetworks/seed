@@ -80,7 +80,7 @@ func TestScanTrip(t *testing.T) {
 
 	server, client := connectedPair(t)
 	seen := replyOnce(t, client, Response{Networks: []Network{{
-		SSID: "Neuroplasticity", BSSID: "24:5a:4c:6b:b5:c9", RSSI: -54, Channel: 149, Band: 5,
+		SSID: "ExampleBeacon01", BSSID: "24:5a:4c:00:00:c9", RSSI: -54, Channel: 149, Band: 5,
 	}}})
 
 	s := newServerWithConn(server, slog.New(slog.DiscardHandler))
@@ -92,7 +92,7 @@ func TestScanTrip(t *testing.T) {
 	if op := <-seen; op != OpScan {
 		t.Errorf("helper saw op %q, want %q", op, OpScan)
 	}
-	if len(networks) != 1 || networks[0].BSSID != "24:5a:4c:6b:b5:c9" {
+	if len(networks) != 1 || networks[0].BSSID != "24:5a:4c:00:00:c9" {
 		t.Fatalf("Scan() = %+v, want the helper's network", networks)
 	}
 }

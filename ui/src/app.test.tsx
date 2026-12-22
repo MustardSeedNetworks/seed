@@ -123,7 +123,7 @@ class MockWebSocket {
 }
 
 // Mock EventSource for SSE connections
-class MockEventSource {
+class MockEventSource extends EventTarget {
   static CONNECTING = 0;
   static OPEN = 1;
   static CLOSED = 2;
@@ -131,38 +131,22 @@ class MockEventSource {
 
   url: string;
   readyState = MockEventSource.CONNECTING;
-  onopen: ((event: Event) => void) | null = null;
-  onclose: (() => void) | null = null;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
   withCredentials = false;
 
   constructor(url: string, options?: { withCredentials?: boolean }) {
+    super();
     this.url = url;
     this.withCredentials = options?.withCredentials ?? false;
     MockEventSource.instances.push(this);
     // Auto-open after construction
     setTimeout(() => {
       this.readyState = MockEventSource.OPEN;
-      this.onopen?.(new Event('open'));
+      this.dispatchEvent(new Event('open'));
     }, 0);
   }
 
   close(): void {
     this.readyState = MockEventSource.CLOSED;
-    this.onclose?.();
-  }
-
-  addEventListener(): void {
-    // No-op for tests
-  }
-
-  removeEventListener(): void {
-    // No-op for tests
-  }
-
-  dispatchEvent(): boolean {
-    return true;
   }
 }
 
