@@ -7,6 +7,8 @@
     "noToken": "No autorizado: no se proporcionó token",
     "invalidToken": "No autorizado: token inválido",
     "expiredToken": "Su sesión ha terminado.",
+    "refreshedElsewhere": "Otra pestaña acaba de renovar su sesión.",
+    "refreshedElsewhereHint": "Vuelva a intentarlo.",
     "refreshNotFound": "No ha iniciado sesión.",
     "sessionExpired": "Sesión expirada. Por favor inicie sesión nuevamente.",
     "unauthorizedHint": "Vuelva a iniciar sesión e inténtelo de nuevo.",

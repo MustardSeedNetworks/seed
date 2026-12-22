@@ -7,6 +7,8 @@
     "noToken": "Unauthorized: no token provided",
     "invalidToken": "Unauthorized: invalid token",
     "expiredToken": "Your session has ended.",
+    "refreshedElsewhere": "Another tab has just renewed your session.",
+    "refreshedElsewhereHint": "Try again.",
     "refreshNotFound": "You are not signed in.",
     "sessionExpired": "Session expired. Please log in again.",
     "unauthorizedHint": "Sign in again, then retry.",
