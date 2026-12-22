@@ -78,7 +78,7 @@ plain-HTTP listener, so clients must use the https:// scheme.`,
 func serve(cmd *cobra.Command, args []string, state *cliState) {
 	if err := reexec.Run(os.Args[1:], func() error { return runServe(cmd, args, state) }); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+		os.Exit(exitCodeFor(err))
 	}
 }
 
@@ -135,7 +135,10 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 	}
 
 	// Initialize database
-	persist := initializeDatabase(cfg)
+	persist, err := initializeDatabase(cfg)
+	if err != nil {
+		return err
+	}
 
 	// Initialize components
 	components := initializeBackgroundComponents(cfg, persist)
@@ -156,8 +159,8 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 	// Publish the port the listener settled on, so `seed license` and friends
 	// can name it when they refuse.
 	server.SetBoundPortObserver(func(port int) {
-		if err := lock.SetPort(port); err != nil {
-			logging.GetLogger().Warn("Could not record the listening port on the instance lock", "error", err)
+		if portErr := lock.SetPort(port); portErr != nil {
+			logging.GetLogger().Warn("Could not record the listening port on the instance lock", "error", portErr)
 		}
 	})
 	return runServerWithShutdown(server, cfg, components, reload)
@@ -173,26 +176,35 @@ func mustNewServer(deps api.Deps) *api.Server {
 	return server
 }
 
-// initializeDatabase opens and configures the SQLite database.
-func initializeDatabase(cfg *config.Config) *app.Persistence {
+// initializeDatabase opens the database, or fails the start. Seed does not run
+// without it: signing in would fall back to the admin in the config file, whose
+// password the database may have replaced and whose second factor only the
+// database holds.
+func initializeDatabase(cfg *config.Config) (*app.Persistence, error) {
 	dbPath := cfg.Database.Path
 	if dbPath == "" {
 		dbPath = filepath.FromSlash(paths.DefaultDatabaseFile)
 	}
 
-	db, err := database.OpenWithAutoRebuild(dbPath)
+	db, err := database.Open(dbPath)
 	if err != nil {
-		// Not fatal: the server runs in a documented degraded mode without a
-		// database. Say what that costs, because the bare "failed to open"
-		// reads like a warning and is in fact most of the product (#2380).
-		logging.GetLogger().Error(
-			"Failed to open database — reporting, history and stored users are unavailable",
-			"path", dbPath, "error", err)
-		return nil
+		logging.GetLogger().Error("Refusing to start: the database could not be opened",
+			"event", "database.open_failed", "path", dbPath, "error", err)
+		return nil, databaseStartError(err)
 	}
 
 	logging.GetLogger().Info("Database initialized", "path", dbPath)
-	return app.NewPersistence(db)
+	return app.NewPersistence(db), nil
+}
+
+// databaseStartError gives a database that will not open the exit status the
+// service manager does not restart on, so a start that cannot succeed is not
+// repeated. A locked database keeps the ordinary status: a retry may succeed.
+func databaseStartError(err error) error {
+	if openErr, ok := errors.AsType[*database.OpenError](err); ok && openErr.Locked() {
+		return err
+	}
+	return withExitCode(exitNeedsOperator, err)
 }
 
 // initializeBackgroundComponents creates all application components.
@@ -200,18 +212,8 @@ func initializeBackgroundComponents(cfg *config.Config, persist *app.Persistence
 	components := &api.BackgroundComponents{}
 
 	// Reporting: report generation, templates, scheduling.
-	//
-	// Every one of its stores is the database; with no handle its scheduler
-	// dereferences nil on the first schedule load and takes the daemon down
-	// before it binds a listener (#2380). internal/api treats a nil database as
-	// a supported degraded mode throughout, so this honours the same contract
-	// rather than inventing a second one here.
-	if persist != nil {
-		components.Reporting = app.NewReporting(cfg, persist)
-		logging.GetLogger().Info("Reporting module initialized")
-	} else {
-		logging.GetLogger().Warn("Reporting module disabled: no database is available")
-	}
+	components.Reporting = app.NewReporting(cfg, persist)
+	logging.GetLogger().Info("Reporting module initialized")
 
 	// Wi-Fi airspace visibility: holds the live airspace + Wi-Fi detector, fed by
 	// the monitor-mode capture source. It is a producer into the shared anomaly

@@ -1,0 +1,138 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+)
+
+// errOrphanedWAL is a write-ahead log whose database file is missing or empty.
+// SQLite would delete the log and create an empty database, discarding every
+// commit in it.
+var errOrphanedWAL = errors.New("the database file is missing or empty, but its write-ahead log (-wal) holds data")
+
+// primaryCodeMask reduces an extended SQLite result code to its primary code:
+// SQLITE_CORRUPT_INDEX is SQLITE_CORRUPT with detail in the high bits.
+const primaryCodeMask = 0xff
+
+// OpenError is a database that could not be opened. Its message names the
+// file, the cause and what the operator should do.
+type OpenError struct {
+	Path string
+	err  error
+}
+
+func (e *OpenError) Error() string {
+	return fmt.Sprintf("cannot open the database %s: %v. Seed did not replace or delete it. %s",
+		e.Path, e.err, e.nextStep())
+}
+
+func (e *OpenError) Unwrap() error { return e.err }
+
+// Corrupt reports whether SQLite judged the file itself damaged, or its
+// write-ahead log has lost its database.
+func (e *OpenError) Corrupt() bool {
+	return isCorrupt(e.err) || errors.Is(e.err, errOrphanedWAL)
+}
+
+// Locked reports whether another process holds the database, which passes by
+// itself: a retry is worth making.
+func (e *OpenError) Locked() bool {
+	code := resultCode(e.err)
+	return code == sqlite3.SQLITE_BUSY || code == sqlite3.SQLITE_LOCKED
+}
+
+func (e *OpenError) nextStep() string {
+	if e.Corrupt() {
+		return "Restore a backup with 'seed restore FILE'. If there is none, 'seed reset-database' " +
+			"moves the damaged files aside, keeping them, so that Seed starts with an empty database."
+	}
+	if e.Locked() {
+		return "Another process is using it: close that process, then start Seed again."
+	}
+	switch resultCode(e.err) {
+	case sqlite3.SQLITE_FULL:
+		return "Free space on its disk, then start Seed again."
+	case sqlite3.SQLITE_IOERR:
+		return "Check that its disk is healthy, mounted and not full, then start Seed again."
+	case sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_PERM, sqlite3.SQLITE_READONLY:
+		return "Check that Seed's account can read and write the file and its directory, then start Seed again."
+	default:
+		return "Fix the cause, then start Seed again. If this followed an update, " +
+			"reinstall the previous version and send 'seed support-bundle' to support."
+	}
+}
+
+// resultCode is the primary SQLite result code err carries, or SQLITE_OK when
+// it did not come from SQLite.
+func resultCode(err error) int {
+	if sqliteErr, ok := errors.AsType[*sqlite.Error](err); ok {
+		return sqliteErr.Code() & primaryCodeMask
+	}
+	return sqlite3.SQLITE_OK
+}
+
+func isCorrupt(err error) bool {
+	code := resultCode(err)
+	return code == sqlite3.SQLITE_CORRUPT || code == sqlite3.SQLITE_NOTADB
+}
+
+// refuseCorrupt reports damage it can see without writing. Opening the file
+// for writing is not harmless when it is damaged: closing the last connection
+// checkpoints the write-ahead log into it and deletes the log. Every other
+// failure is left for the real open to report, which can also repair what a
+// read-only connection cannot, such as a journal left by a crash.
+func refuseCorrupt(path, uriPath string) error {
+	size, err := fileSize(path)
+	if err != nil {
+		return err
+	}
+	if size == 0 {
+		walSize, walErr := fileSize(path + walSuffix)
+		if walErr != nil {
+			return walErr
+		}
+		if walSize > 0 {
+			return errOrphanedWAL
+		}
+		return nil
+	}
+
+	conn, err := sql.Open("sqlite", "file:"+uriPath+"?mode=ro")
+	if err != nil {
+		return fmt.Errorf("check database: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), dbConnTimeoutSeconds*time.Second)
+	defer cancel()
+	// goose reports an unreadable version table as one that already exists,
+	// without SQLite's result code, so it is read here. Before the first
+	// migration it is missing, which is not damage.
+	for _, table := range []string{"sqlite_schema", "goose_db_version"} {
+		var rows int
+		err = conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(&rows)
+		if isCorrupt(err) {
+			return fmt.Errorf("check database: %w", err)
+		}
+	}
+	return nil
+}
+
+// fileSize is the size of the file at path, 0 when there is none.
+func fileSize(path string) (int64, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
+}
