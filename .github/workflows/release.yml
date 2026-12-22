@@ -175,7 +175,7 @@ jobs:
       # apt-get it started (#1950).
       - name: Install missing build dependencies
         if: steps.probe-build-deps.outputs.needed == 'true'
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         timeout-minutes: 10
         with:
           packages: build-essential autoconf automake libtool
@@ -223,7 +223,7 @@ jobs:
       - name: Set up Node.js
         # The Node/npm pin lives in the composite action, same as ci.yml, so
         # the release path cannot drift from what CI tested against.
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         with:
           # No npm cache on the release path. This job's output is published
           # and attested, so a poisoned cache entry restored from a branch
@@ -309,7 +309,7 @@ jobs:
       # on (#1950). `update` stays on and strict, so an arch-mismatch drift
       # still fails loud rather than silently shipping a broken cross-build.
       - name: Install libpcap headers for amd64 + arm64
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         timeout-minutes: 10
         with:
           packages: libpcap-dev libpcap-dev:arm64 flex bison
@@ -378,8 +378,11 @@ jobs:
           echo "${COSIGN_SHA256}  $cosign_dir/cosign-linux-amd64" | sha256sum -c -
           install -m 0755 "$cosign_dir/cosign-linux-amd64" /usr/local/bin/cosign
 
+      - name: Retry signing when Sigstore answers slowly
+        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+
       - name: Assert release toolchain matches go.mod
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         with:
           checks: release-go
 
@@ -403,7 +406,7 @@ jobs:
         run: goreleaser release --clean
 
       - name: Assert release binaries were built with the go.mod toolchain
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         with:
           checks: release-go
           args: dist
@@ -486,7 +489,7 @@ jobs:
           "msi=seed-$version-windows-amd64.msi" >> $env:GITHUB_OUTPUT
 
       - name: Build the MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         with:
           product-name: Seed
           version: ${{ steps.unpack.outputs.version }}
@@ -739,6 +742,10 @@ jobs:
           chmod 0755 "${bin}/syft" "${bin}/cosign"
           echo "${bin}" >> "$GITHUB_PATH"
 
+      - name: Retry signing when Sigstore answers slowly
+        if: ${{ github.event_name == 'push' && !inputs.dry_run }}
+        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
+
       - name: SBOM, sign, and publish the .pkg
         if: ${{ github.event_name == 'push' && !inputs.dry_run }}
         shell: bash
@@ -857,7 +864,7 @@ jobs:
       # Fails when a breaking change is not on the page, which leaves the
       # release a draft.
       - name: Write the release page
-        uses: MustardSeedNetworks/.github/.github/actions/release-page@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+        uses: MustardSeedNetworks/.github/.github/actions/release-page@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         with:
           tag: ${{ github.ref_name }}
 
