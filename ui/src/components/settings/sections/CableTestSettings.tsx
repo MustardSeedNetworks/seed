@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { Info } from '../../ui/Icons';
 /**
@@ -177,16 +178,16 @@ export function CableTestSettings({
               <div className={cn('w-2 h-2', radius.full, getStatusIndicatorClass())} />
               <span className="body-small font-medium text-text-primary">{getStatusLabel()}</span>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={(): void => {
                 checkTdrSupport().catch(logUnexpected);
               }}
               disabled={checkingSupport}
-              className="caption text-text-muted hover:text-text-primary"
             >
               {checkingSupport ? '...' : t('common.refresh')}
-            </button>
+            </Button>
           </div>
           {tdrSupport?.driver ? (
             <p className={cn('caption text-text-muted', spacing.margin.top.tight)}>
@@ -230,15 +231,15 @@ export function CableTestSettings({
                   disabled={!canWrite}
                 />
                 {!canWrite ? (
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    icon={<Info className="h-4 w-4" aria-hidden="true" />}
                     {...description}
                     aria-label={t('common.readOnly')}
                     onClick={(event) => event.preventDefault()}
-                    className="inline-flex text-text-muted rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-                  >
-                    <Info className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  />
                 ) : null}
               </span>
             )}

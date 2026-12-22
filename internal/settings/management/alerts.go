@@ -45,17 +45,21 @@ type AlertSettings struct {
 type WebhookSettings struct {
 	URL       string `json:"url"`
 	SecretSet bool   `json:"secretSet"`
+	// SecretNeedsReentry says the stored secret cannot be decrypted, so the
+	// channel is off until it is entered again. Email and Trap have the same.
+	SecretNeedsReentry bool `json:"secretNeedsReentry"`
 }
 
 // EmailSettings is the mail relay alerts are emailed through.
 type EmailSettings struct {
-	Host        string   `json:"host"`
-	Port        int      `json:"port"`
-	TLS         string   `json:"tls"`
-	Username    string   `json:"username"`
-	PasswordSet bool     `json:"passwordSet"`
-	From        string   `json:"from"`
-	To          []string `json:"to"`
+	Host                 string   `json:"host"`
+	Port                 int      `json:"port"`
+	TLS                  string   `json:"tls"`
+	Username             string   `json:"username"`
+	PasswordSet          bool     `json:"passwordSet"`
+	PasswordNeedsReentry bool     `json:"passwordNeedsReentry"`
+	From                 string   `json:"from"`
+	To                   []string `json:"to"`
 }
 
 // SyslogSettings is the collector alerts are forwarded to.
@@ -67,9 +71,10 @@ type SyslogSettings struct {
 
 // TrapSettings is the SNMP trap receiver alerts are sent to.
 type TrapSettings struct {
-	Host         string `json:"host"`
-	Port         uint16 `json:"port"`
-	CommunitySet bool   `json:"communitySet"`
+	Host                  string `json:"host"`
+	Port                  uint16 `json:"port"`
+	CommunitySet          bool   `json:"communitySet"`
+	CommunityNeedsReentry bool   `json:"communityNeedsReentry"`
 }
 
 // EscalationLadder is the wire shape of one ladder in the settings read
@@ -96,10 +101,14 @@ func buildAlertSettings(cfg *config.Config) AlertSettings {
 		to = []string{}
 	}
 	return AlertSettings{
-		Webhook: WebhookSettings{URL: cfg.Alerts.Webhook.URL, SecretSet: cfg.Alerts.Webhook.Secret != ""},
+		Webhook: WebhookSettings{
+			URL: cfg.Alerts.Webhook.URL, SecretSet: cfg.Alerts.Webhook.Secret != "",
+			SecretNeedsReentry: cfg.SecretNeedsReentry(cfg.Alerts.Webhook.Secret),
+		},
 		Email: EmailSettings{
 			Host: email.Host, Port: email.Port, TLS: email.TLS, Username: email.Username,
-			PasswordSet: email.Password != "", From: email.From, To: to,
+			PasswordSet: email.Password != "", PasswordNeedsReentry: cfg.SecretNeedsReentry(email.Password),
+			From: email.From, To: to,
 		},
 		Escalations: escalationsView(cfg.Alerts.Escalations),
 		Syslog: SyslogSettings{
@@ -107,6 +116,7 @@ func buildAlertSettings(cfg *config.Config) AlertSettings {
 		},
 		Trap: TrapSettings{
 			Host: cfg.Alerts.Trap.Host, Port: cfg.Alerts.Trap.Port, CommunitySet: cfg.Alerts.Trap.Community != "",
+			CommunityNeedsReentry: cfg.SecretNeedsReentry(cfg.Alerts.Trap.Community),
 		},
 	}
 }

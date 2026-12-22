@@ -25,7 +25,7 @@ func (r *MicroburstsRepository) InsertMicrobursts(ctx context.Context, events []
 	if len(events) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
+	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `
 			INSERT INTO microburst_events
 			  (timestamp, interface_name, direction, peak_utilization_pct,

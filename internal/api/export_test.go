@@ -586,6 +586,14 @@ func ApproveInterfacesForTest(t testing.TB, s *Server, names ...string) {
 	}
 }
 
+// initTestKeyring gives cfg the credential keyring startup loads.
+func initTestKeyring(t testing.TB, cfg *config.Config) {
+	t.Helper()
+	if err := cfg.InitCredentialKeyring(t.TempDir()); err != nil {
+		t.Fatalf("InitCredentialKeyring: %v", err)
+	}
+}
+
 // MustNewServer builds a Server from d and fails the test on a construction
 // error; it registers no cleanup, so the caller still owns Close. A test that
 // names no approvals store, data directory or license directory gets an empty
@@ -600,6 +608,11 @@ func MustNewServer(t testing.TB, d Deps) *Server {
 	}
 	if d.LicenseDir == "" {
 		d.LicenseDir = t.TempDir()
+	}
+	if d.Config != nil {
+		if _, err := d.Config.CredentialKeyring(); err != nil {
+			initTestKeyring(t, d.Config)
+		}
 	}
 	s, err := NewServer(d)
 	if err != nil {

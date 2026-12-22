@@ -164,4 +164,9 @@ func (s *Server) detectProblems(ctx context.Context, discovered []*discovery.Dis
 	if _, err := s.problemDet.Scan(ctx, discovered); err != nil {
 		logging.FromContext(ctx).WarnContext(ctx, "problem detection after sweep failed", "error", err)
 	}
+	if s.wiredProducer != nil && s.deviceDisc != nil {
+		s.wiredProducer.ResolveEndedDuplicates(ctx, func() (map[string][]string, bool) {
+			return s.deviceDisc.IPConflicts(), s.deviceDisc.LastConflictProbe().Unavailable == ""
+		})
+	}
 }

@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 
 /**
@@ -123,20 +124,15 @@ export function LogViewerCard({ className = '' }: LogViewerCardProps): JSX.Eleme
 
           {/* Full Screen button */}
           <Tooltip text={t('logs.fullScreen')}>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon={<Maximize2 className={iconTokens.size.sm} aria-hidden="true" />}
               onClick={() => setIsModalOpen(true)}
               data-testid="logs-card-maximize"
-              className={cn(
-                'p-1.5',
-                'bg-surface-hover text-text-secondary',
-                radius.md,
-                'hover:bg-surface-border hover:text-text-primary transition-colors flex-center cursor-pointer',
-              )}
               aria-label={t('logs.openFullScreen')}
-            >
-              <Maximize2 className={iconTokens.size.sm} aria-hidden="true" />
-            </button>
+            />
           </Tooltip>
         </div>
       }

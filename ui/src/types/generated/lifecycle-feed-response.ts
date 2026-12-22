@@ -11,6 +11,7 @@ export interface LifecycleFeedResponse {
   tokenUrl: string;
   clientId: string;
   hasClientSecret: boolean;
+  clientSecretNeedsReentry: boolean;
   lastAttempt?: string;
   lastSuccess?: string;
   lastError?: string;

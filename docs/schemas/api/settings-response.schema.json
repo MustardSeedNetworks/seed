@@ -67,6 +67,9 @@
         "passwordSet": {
           "type": "boolean"
         },
+        "passwordNeedsReentry": {
+          "type": "boolean"
+        },
         "from": {
           "type": "string"
         },
@@ -85,6 +88,7 @@
         "tls",
         "username",
         "passwordSet",
+        "passwordNeedsReentry",
         "from",
         "to"
       ]
@@ -395,6 +399,9 @@
         },
         "communitySet": {
           "type": "boolean"
+        },
+        "communityNeedsReentry": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -402,7 +409,8 @@
       "required": [
         "host",
         "port",
-        "communitySet"
+        "communitySet",
+        "communityNeedsReentry"
       ]
     },
     "VLANSetting": {
@@ -428,13 +436,17 @@
         },
         "secretSet": {
           "type": "boolean"
+        },
+        "secretNeedsReentry": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "url",
-        "secretSet"
+        "secretSet",
+        "secretNeedsReentry"
       ]
     }
   },

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/multicast-listen-progress.schema.json",
+  "$ref": "#/$defs/ListenProgress",
+  "$defs": {
+    "ListenProgress": {
+      "properties": {
+        "joined": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "joined"
+      ]
+    }
+  },
+  "title": "ListenProgress",
+  "description": "ListenProgress — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}

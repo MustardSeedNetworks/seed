@@ -62,6 +62,13 @@ const KNOWN_READINGS = [
   'nativeVlan',
   'voiceVlan',
   'expectedVlan',
+  'ssid',
+  'bssid',
+  'signal',
+  'snr',
+  'band',
+  'channel',
+  'txRate',
 ] as const;
 type KnownReading = (typeof KNOWN_READINGS)[number];
 

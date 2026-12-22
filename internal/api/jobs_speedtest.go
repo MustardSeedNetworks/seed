@@ -130,14 +130,14 @@ func (s *Server) registerJobKinds() {
 	// it does, so a withdrawn approval stops the next run (D-SEED-128).
 	multicastApproved := s.interfaceGate(actionMulticast)
 	s.registerMulticastListenKind(func(
-		ctx context.Context, req multicast.ListenRequest,
+		ctx context.Context, req multicast.ListenRequest, joined func(),
 	) (*multicast.ListenResult, error) {
 		if req.Interface != "" {
 			if err := multicastApproved(req.Interface); err != nil {
 				return nil, err
 			}
 		}
-		return multicast.Listen(ctx, req)
+		return multicast.Listen(ctx, req, joined)
 	})
 	s.registerMulticastObserveKind(func(
 		ctx context.Context,

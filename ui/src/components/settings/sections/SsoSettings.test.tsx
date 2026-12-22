@@ -32,6 +32,7 @@ const STORED = {
   issuer: 'https://idp.example.test/',
   clientId: 'stored-client-id',
   hasClientSecret: true,
+  clientSecretNeedsReentry: false,
   redirectUrl: 'https://seed.example.test/api/v1/sso/callback',
   scopes: [],
   groupsClaim: '',
@@ -67,6 +68,15 @@ describe('SsoSettings', () => {
     );
     expect(screen.getByTestId('sso-id-corp')).toBeDisabled();
     expect(screen.getByTestId('sso-group-corp-0')).toHaveValue('seed-ops');
+  });
+
+  it('asks for a secret Seed can no longer read until one is typed', async () => {
+    mockGet.mockResolvedValue({ providers: [{ ...STORED, clientSecretNeedsReentry: true }] });
+    await open();
+
+    expect(await screen.findByText(/can no longer read the stored value/i)).toBeInTheDocument();
+    await userEvent.type(screen.getByTestId('sso-client-secret-corp'), 'x');
+    expect(screen.queryByText(/can no longer read the stored value/i)).toBeNull();
   });
 
   it('re-saves the stored provider and leaves the secret to the server', async () => {

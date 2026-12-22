@@ -46,7 +46,9 @@ function TotpQr({ png }: { png: string }): JSX.Element {
 export function createTotpCapability(): TotpCapability {
   const qrByUri = new Map<string, string>();
   return {
-    async begin(signal) {
+    // The wizard hands begin the password it just claimed with, for products
+    // whose factor routes need a step-up; Seed's still take the new session.
+    async begin(_password, signal) {
       const setup = await api.post<TOTPSetupResponse>('/api/v1/auth/totp/setup', {}, { signal });
       qrByUri.set(setup.provisioningUri, setup.qrCodePngBase64);
       return { secret: setup.secret, uri: setup.provisioningUri };
@@ -62,7 +64,7 @@ export function createTotpCapability(): TotpCapability {
 }
 
 export const passkeyCapability: PasskeyCapability = {
-  begin: beginPasskeyRegistration,
+  begin: (_password, signal) => beginPasskeyRegistration(signal),
   finish: finishPasskeyRegistration,
 };
 

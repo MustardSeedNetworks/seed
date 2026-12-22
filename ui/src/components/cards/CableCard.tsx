@@ -227,6 +227,7 @@ export function CableCard({
               {data.pinout.map((pin) => (
                 <div key={pin.pin} className="text-center">
                   <Tooltip text={pin.color}>
+                    {/* raw: wire-colour swatch, the colour is the data */}
                     <button
                       type="button"
                       aria-label={pin.color}
