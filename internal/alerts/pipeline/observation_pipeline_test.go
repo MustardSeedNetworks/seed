@@ -3,6 +3,7 @@ package pipeline_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -17,12 +18,19 @@ import (
 // repository does (ORDER BY observed_at DESC). Tests list them oldest first.
 type fakeObservations struct {
 	rows []*observation.SNMPObservation
+	// failKind is a kind List fails for; bounds is what each List started from.
+	failKind string
+	bounds   []time.Time
 }
 
 func (f *fakeObservations) List(
 	_ context.Context,
 	opts observation.ListOptions,
 ) ([]*observation.SNMPObservation, error) {
+	f.bounds = append(f.bounds, opts.Bound())
+	if f.failKind != "" && opts.Kind() == f.failKind {
+		return nil, errors.New("list failed")
+	}
 	out := make([]*observation.SNMPObservation, 0, len(f.rows))
 	for _, row := range f.rows {
 		if opts.Kind() != "" && row.Kind != opts.Kind() {
@@ -305,6 +313,51 @@ func TestObservationScanOnce_PersistsMaxObservedAtAcrossKinds(t *testing.T) {
 	}
 	if !parsed.Equal(newer) {
 		t.Errorf("high-water = %v, want %v", parsed, newer)
+	}
+}
+
+// An empty scan used to leave the mark at zero, so every later tick walked the
+// whole retention window again (seed#4371).
+func TestObservationScanOnce_AnEmptyScanAdvancesTheMark(t *testing.T) {
+	t.Parallel()
+	retentionFloor := at().Add(time.Minute).AddDate(0, 0, -observation.RetentionDays)
+	tests := []struct {
+		name     string
+		failKind string
+		want     time.Time
+	}{
+		{"every kind empty", "", observation.AfterEmptyScan(time.Time{}, at())},
+		{"a kind that failed may hold rows", "stp", retentionFloor},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			o := &fakeObservations{failKind: tt.failKind}
+			now := at()
+			p, err := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
+				Observations: o, Alerts: &fakeAlerts{}, Settings: newFakeSettings(),
+				Logger: silentLogger(), Now: func() time.Time { return now },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = p.ScanOnce(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			o.bounds = nil
+			now = now.Add(time.Minute)
+			if err = p.ScanOnce(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if len(o.bounds) == 0 {
+				t.Fatal("the second tick listed nothing")
+			}
+			for _, bound := range o.bounds {
+				if !bound.Equal(tt.want) {
+					t.Errorf("the second tick listed from %v, want %v", bound, tt.want)
+				}
+			}
+		})
 	}
 }
 

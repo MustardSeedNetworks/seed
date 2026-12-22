@@ -153,10 +153,22 @@ func (s *Server) afterSweep(sweepCtx context.Context, discovered []*discovery.Di
 	s.promoteDiscoveredDevices(ctx, discovered)
 	s.alertExhaustedScopes(ctx, discovered)
 	s.detectProblems(ctx, discovered)
+	s.checkDeviceAuthorizations(ctx, discovered)
+}
+
+// checkDeviceAuthorizations raises an anomaly for each device in the sweep an
+// operator classed unauthorized or flagged, and resolves the ones that ended.
+func (s *Server) checkDeviceAuthorizations(ctx context.Context, discovered []*discovery.DiscoveredDevice) {
+	if s.deviceAuth == nil {
+		return
+	}
+	if err := s.deviceAuth.Sweep(ctx, discovered, time.Now()); err != nil {
+		logging.FromContext(ctx).WarnContext(ctx, "device authorization check after sweep failed", "error", err)
+	}
 }
 
 // detectProblems runs problem detection over the sweep, which is what opens
-// and resolves duplicate-IP anomalies between operator-requested scans.
+// and resolves wired anomalies between operator-requested scans.
 func (s *Server) detectProblems(ctx context.Context, discovered []*discovery.DiscoveredDevice) {
 	if s.problemDet == nil {
 		return
@@ -164,7 +176,11 @@ func (s *Server) detectProblems(ctx context.Context, discovered []*discovery.Dis
 	if _, err := s.problemDet.Scan(ctx, discovered); err != nil {
 		logging.FromContext(ctx).WarnContext(ctx, "problem detection after sweep failed", "error", err)
 	}
-	if s.wiredProducer != nil && s.deviceDisc != nil {
+	if s.wiredProducer == nil {
+		return
+	}
+	s.wiredProducer.ResolveEndedSNMP(ctx, discovered, hostGateway())
+	if s.deviceDisc != nil {
 		s.wiredProducer.ResolveEndedDuplicates(ctx, func() (map[string][]string, bool) {
 			return s.deviceDisc.IPConflicts(), s.deviceDisc.LastConflictProbe().Unavailable == ""
 		})

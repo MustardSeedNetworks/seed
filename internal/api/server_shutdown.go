@@ -268,6 +268,26 @@ func (s *Server) limitDatabaseGrowth() {
 	}
 }
 
+// unconfirmedAnomalyWindow is how long an anomaly restored at start stays open
+// when nothing reports it again. Every source that still runs looks many times
+// a day.
+const unconfirmedAnomalyWindow = 24 * time.Hour
+
+// resolveUnconfirmedAnomalies closes the anomalies that ended while Seed was
+// stopped and that no source can report ended (#4373).
+func (s *Server) resolveUnconfirmedAnomalies(ctx context.Context) {
+	if s.anomalyCoord == nil {
+		return
+	}
+	n, err := s.anomalyCoord.PruneRestored(ctx, time.Now().UTC().Add(-unconfirmedAnomalyWindow))
+	if err != nil {
+		logging.GetLogger().WarnContext(ctx, "resolving unconfirmed anomalies failed", "error", err)
+	}
+	if n > 0 {
+		logging.GetLogger().InfoContext(ctx, "resolved anomalies not seen since the restart", "count", n)
+	}
+}
+
 // startMaintenance runs the periodic background maintenance loop: jobs retention
 // every tick (ADR-0005, Phase 5c) plus the data-retention policy (#755) when a
 // positive window is configured. The goroutine respects shutdown signals to
@@ -304,6 +324,7 @@ func (s *Server) startMaintenance(retentionDays int) {
 			s.sweepOutbox(context.Background())
 
 			s.warnIfDataDiskLow()
+			s.resolveUnconfirmedAnomalies(context.Background())
 
 			// Data-retention policy (metrics/alerts/etc.) is only applied when
 			// enabled; a zero window must never be interpreted as "delete all".

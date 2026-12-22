@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
@@ -302,6 +303,7 @@ func (s *Server) initWiredAnomalies() {
 		s.problemDet.AddListener(wired)
 		s.wiredProducer = wired
 	}
+	s.initDeviceAuthorizations(logger)
 	if s.rogueDet == nil {
 		return
 	}
@@ -311,7 +313,22 @@ func (s *Server) initWiredAnomalies() {
 		return
 	}
 	s.rogueDet.SetListener(rogues)
-	s.rogueDet.Restore(rogues.Restore())
+	s.rogueDet.Restore(rogues.Restore(s.config.DHCP.RogueDetection.Enabled))
+}
+
+// initDeviceAuthorizations builds the service that keeps the class operators
+// give discovered devices and raises the unauthorized and flagged ones.
+func (s *Server) initDeviceAuthorizations(logger *slog.Logger) {
+	if s.persist == nil || s.deviceDisc == nil {
+		return
+	}
+	auths, err := discoveryanomaly.NewAuthorizations(
+		s.anomalyCoord, app.NewAuthorizationStore(s.persist), s.deviceDisc.GetDevice, logger)
+	if err != nil {
+		logger.Warn("device authorization init failed", "error", err)
+		return
+	}
+	s.deviceAuth = auths
 }
 
 // initVulnerabilityScanner initializes the vulnerability scanner if enabled.
