@@ -450,7 +450,7 @@ jobs:
           done
 
       - name: Build the older MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         with:
           product-name: Seed
           version: 0.0.1
@@ -469,7 +469,7 @@ jobs:
           output: dist/seed-0.0.1.msi
 
       - name: Build the newer MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@063b9202b97e606e12c2254e8f492118cf0cd3b5 # v1.33.0
         with:
           product-name: Seed
           version: 0.0.2
