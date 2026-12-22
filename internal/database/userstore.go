@@ -59,11 +59,6 @@ func (a *UserStoreAdapter) GetClientID(ctx context.Context, username string) (st
 	return a.db.GetClientID(ctx, username)
 }
 
-// UpdatePassword updates a user's password hash.
-func (a *UserStoreAdapter) UpdatePassword(ctx context.Context, username, hash string) error {
-	return a.db.UpdateUserPassword(ctx, username, hash)
-}
-
 // RecordLoginSuccess records a successful login.
 func (a *UserStoreAdapter) RecordLoginSuccess(ctx context.Context, username string) error {
 	return a.db.RecordLoginSuccess(ctx, username)

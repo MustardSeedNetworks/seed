@@ -101,8 +101,11 @@ type CreateUserRequest struct {
 // strings on Password/Role are treated as "leave unchanged".
 type UpdateUserRequest struct {
 	Password string `json:"password,omitempty"`
-	Role     string `json:"role,omitempty"`
-	IsActive *bool  `json:"isActive,omitempty"` // admin only: false deactivates, true reactivates
+	// CurrentPassword is required when Password changes the caller's own
+	// password: a session alone must not be enough to take the account.
+	CurrentPassword string `json:"currentPassword,omitempty"`
+	Role            string `json:"role,omitempty"`
+	IsActive        *bool  `json:"isActive,omitempty"` // admin only: false deactivates, true reactivates
 }
 
 // handleUsers routes /api/v1/users (GET = list, POST = create).
@@ -293,7 +296,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 		return
 	}
 
-	if req.Password != "" && !s.applyPasswordUpdate(w, r, target, req.Password) {
+	if req.Password != "" && !s.applyPasswordUpdate(w, r, target, req.Password, req.CurrentPassword) {
 		return
 	}
 	if req.Role != "" && !s.applyRoleUpdate(w, r, target, req.Role) {
@@ -344,11 +347,16 @@ func passwordSource(r *http.Request, target string) string {
 	return "admin_reset"
 }
 
-// applyPasswordUpdate validates strength, hashes, and persists via the
-// use-case. Returns false (and writes the error response) on any failure.
+// applyPasswordUpdate checks the caller may set target's password, then
+// validates strength, hashes, and persists via the use-case. current is the
+// caller's re-entered password, needed for a change to their own. Returns
+// false (and writes the error response) on any failure.
 func (s *Server) applyPasswordUpdate(
-	w http.ResponseWriter, r *http.Request, target, password string,
+	w http.ResponseWriter, r *http.Request, target, password, current string,
 ) bool {
+	if !s.authorizePasswordChange(w, r, target, current) {
+		return false
+	}
 	if !s.enforcePassword(w, r, passwordSource(r, target), target, password) {
 		return false
 	}
@@ -371,6 +379,7 @@ func (s *Server) applyPasswordUpdate(
 	}
 	// A recovery grant earned before this change must not overwrite it.
 	s.passkeyGrants.Clear()
+	s.keepCallerSignedIn(w, r, target)
 	return true
 }
 
