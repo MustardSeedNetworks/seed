@@ -382,12 +382,14 @@ test.describe('Complete Authentication Lifecycle', () => {
       await loginAndAwaitDashboard(page);
 
       await context.clearCookies({ name: 'seed_access' });
-      const refreshed = page.waitForResponse('**/api/v1/auth/refresh');
       await page.reload();
 
-      expect((await refreshed).status()).toBe(200);
+      // Either page may renew it: a poll on the old one can be first, and its
+      // answer must survive the reload.
       await expect(page.getByTestId('page-header-title')).toBeVisible();
       await expect(page.getByTestId('login-title')).toHaveCount(0);
+      const cookies = await context.cookies();
+      expect(cookies.map((cookie) => cookie.name)).toContain('seed_access');
     });
 
     test('a reload with neither cookie asks for a sign-in, without calling it an expiry', async ({

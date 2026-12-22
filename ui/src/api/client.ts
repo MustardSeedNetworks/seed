@@ -188,6 +188,9 @@ async function refreshAccessToken(): Promise<boolean> {
       const response = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
         method: 'POST',
         credentials: 'include', // Send refresh token cookie
+        // A reload must not lose the answer: the server has already spent the
+        // old refresh token, and the new one comes in this response's cookies.
+        keepalive: true,
       });
       if (response.ok) {
         // The server keys CSRF tokens by the bearer (auth.GetSessionIDFromRequest
