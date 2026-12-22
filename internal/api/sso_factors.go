@@ -89,10 +89,26 @@ func (s *Server) removeFactors(r *http.Request, account *users.User) error {
 	logger := logging.FromContext(ctx).With("source", "sso_managed")
 	clientIP := s.proxies.ClientIP(r)
 	if removed.TOTP {
-		authlog.FactorChanged(ctx, logger, r, authlog.EventFactorRemoved, authlog.FactorTOTP, clientIP, account.Username)
+		authlog.FactorChanged(
+			ctx,
+			logger,
+			r,
+			authlog.EventFactorRemoved,
+			authlog.FactorTOTP,
+			clientIP,
+			account.Username,
+		)
 	}
 	if removed.Passkeys > 0 {
-		authlog.FactorChanged(ctx, logger, r, authlog.EventFactorRemoved, authlog.FactorPasskey, clientIP, account.Username)
+		authlog.FactorChanged(
+			ctx,
+			logger,
+			r,
+			authlog.EventFactorRemoved,
+			authlog.FactorPasskey,
+			clientIP,
+			account.Username,
+		)
 	}
 	return nil
 }
