@@ -6,7 +6,9 @@
 import type { AccountCopy } from '@mustardseednetworks/auth-ui/account';
 import type { PasskeyRecoveryCopy } from '@mustardseednetworks/auth-ui/recovery';
 import type { FileRecoveryCopy, SignInCopy } from '@mustardseednetworks/auth-ui/signin';
+import { localeFor } from '@mustardseednetworks/ui-shared/useLocale';
 import type { TFunction } from 'i18next';
+import i18n from '../../i18n';
 
 export type AuthCopyT = TFunction<readonly ['security', 'recovery']>;
 
@@ -20,7 +22,9 @@ function rateLimited(t: AuthCopyT, seconds: number | undefined): string {
     : t('security:rateLimited.minutes', { count: Math.ceil(seconds / 60) });
 }
 
-const dateTime: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' };
+function formatDateTime(at: Date): string {
+  return at.toLocaleString(localeFor(i18n.language), { dateStyle: 'medium', timeStyle: 'short' });
+}
 
 export function signInCopy(t: AuthCopyT): SignInCopy {
   return {
@@ -62,7 +66,10 @@ export function fileRecoveryCopy(t: AuthCopyT): FileRecoveryCopy {
     copied: t('recovery:file.copied'),
     expires: (at) =>
       t('recovery:file.expires', {
-        time: at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: at.toLocaleTimeString(localeFor(i18n.language), {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
       }),
     token: t('recovery:file.token'),
     password: t('recovery:file.password'),
@@ -124,10 +131,8 @@ export function accountCopy(t: AuthCopyT): AccountCopy {
       name: t('security:account.passkeys.name'),
       defaultName: t('security:account.passkeys.defaultName'),
       save: t('security:account.passkeys.save'),
-      created: (at) =>
-        t('security:account.passkeys.created', { date: at.toLocaleString([], dateTime) }),
-      lastUsed: (at) =>
-        t('security:account.passkeys.lastUsed', { date: at.toLocaleString([], dateTime) }),
+      created: (at) => t('security:account.passkeys.created', { date: formatDateTime(at) }),
+      lastUsed: (at) => t('security:account.passkeys.lastUsed', { date: formatDateTime(at) }),
       rename: t('security:account.passkeys.rename'),
       remove: t('security:account.passkeys.remove'),
       removeConfirm: (name) => t('security:account.passkeys.removeConfirm', { name }),

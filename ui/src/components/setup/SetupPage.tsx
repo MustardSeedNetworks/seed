@@ -188,7 +188,7 @@ export function SetupPage({ onDone }: SetupPageProps): React.JSX.Element {
     <div className={cn('min-h-screen bg-surface-base', layout.flex.center, 'pad')}>
       <div className="w-full max-w-xl">
         <div className={cn('text-center', spacing.margin.bottom.sectionLg)}>
-          <SeedLogo badge badgeClassName="mx-auto h-16 w-16" glyphClassName="h-10 w-10" />
+          <SeedLogo className="mx-auto h-16 w-16" />
           <h1 className={cn('heading-2', spacing.margin.top.heading)}>{t('welcome.title')}</h1>
           <p className={cn('body-small', spacing.margin.top.inline)}>{t('welcome.subtitle')}</p>
         </div>

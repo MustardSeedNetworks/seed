@@ -125,7 +125,7 @@ export function SignedOut(props: SignedOutProps): JSX.Element {
     <main className="flex min-h-screen justify-center p-4">
       <div className="my-auto w-full max-w-md">
         <div className="mb-6 flex flex-col items-center text-center">
-          <SeedLogo badge badgeClassName="h-16 w-16" glyphClassName="h-10 w-10" />
+          <SeedLogo className="h-16 w-16" />
           <h1 className="heading-1 mt-3">{t('app.title')}</h1>
           <p className="body-small">{t('app.tagline')}</p>
         </div>
