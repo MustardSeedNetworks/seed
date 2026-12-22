@@ -21,7 +21,6 @@ import (
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/config"
-	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
@@ -165,7 +164,10 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 	}
 
 	// Initialize database
-	persist := initializeDatabaseForService(cfg)
+	persist, err := initializeDatabase(cfg)
+	if err != nil {
+		return false, err
+	}
 
 	// Initialize components
 	p.components = initializeBackgroundComponentsForService(cfg, persist)
@@ -292,19 +294,6 @@ func setupNetworkInterfaceForService(cfg *config.Config, configPath string) *net
 	}
 
 	return netMgr
-}
-
-// initializeDatabaseForService initializes database for service mode.
-func initializeDatabaseForService(cfg *config.Config) *app.Persistence {
-	dbPath := cfg.Database.Path
-	db, err := database.OpenWithAutoRebuild(dbPath)
-	if err != nil {
-		logging.GetLogger().Error("Failed to open database", "path", dbPath, "error", err)
-		return nil
-	}
-
-	logging.GetLogger().Info("Database initialized", "path", dbPath)
-	return app.NewPersistence(db)
 }
 
 // initializeBackgroundComponentsForService creates all application components.

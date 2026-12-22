@@ -272,6 +272,7 @@ seed logs [-f] [--lines N]      # end of the daemon log, or follow it
 seed support-bundle [-o FILE]   # redacted diagnostics to send to support
 seed backup [-o FILE]           # config, keyring, database, certificate
 seed restore FILE               # put a backup back, keeping a pre-restore copy
+seed reset-database             # last resort: move a damaged database aside
 seed version --json             # build metadata, same keys as /__version
 ```
 
@@ -279,6 +280,27 @@ seed version --json             # build metadata, same keys as /__version
 copied under a writing daemon is not a valid backup. A backup holds the
 install's secrets, so it is created readable by you alone and should be kept
 that way. The license activation is device-bound and is not part of it.
+
+#### When the database will not open
+
+Seed refuses to start when it cannot open its database, whatever the cause: a
+full disk, a permission, a failed update step or a damaged file. It leaves
+`seed.db` and the files beside it where they are and logs the path, the cause
+and the next step (`journalctl -u seed`, or `logs/seed.log`). The systemd
+service then stays stopped until you start it, launchd retries every 30
+seconds, and Windows retries twice.
+
+- **Disk full, permissions, or another process using the file:** fix that and
+  start Seed again. Nothing is lost.
+- **After an update:** reinstall the previous version and send a support
+  bundle.
+- **Damaged file:** restore a backup with `seed restore FILE`. With no backup,
+  `seed reset-database` renames the database and its log to
+  `seed.db.set-aside-<timestamp>`, and the next start creates an empty one. Users,
+  history and stored device credentials are then gone from the running
+  product. The administrator in `seed.json` can sign in with the password
+  recorded there and no second factor; with none recorded, first-run setup
+  opens again. Sign in and set the password and second factor straight away.
 
 ## Editions
 
