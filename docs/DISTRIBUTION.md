@@ -160,7 +160,7 @@ or on the command line as root or Administrator:
 | Automatic | As Check, and once a day around 03:00 the newest release is installed. |
 
 After an in-place update, admins also get **Roll back**, which restores the
-release it replaced (not on Windows).
+release it replaced.
 
 ```bash
 sudo seed update --mode automatic                         # install updates automatically
@@ -201,16 +201,18 @@ The root-owned job that installs:
 | --- | --- | --- |
 | `.deb`, `.rpm` | `seed-update.service`, started by `seed-update.path` and `seed-update.timer` (`journalctl -u seed-update`) | Starts within seconds |
 | macOS | `com.seed.update` (`/usr/local/seed/logs/update.log`) | Starts within seconds |
-| Windows | Scheduled task `Seed Update` | Waits for the next daily run (#4173) |
+| Windows | Scheduled task `Seed Update` | Starts within seconds |
+
+On Windows an update installs the release's `.msi`, so the service, the
+scheduled task and folder permissions move to the new version. It keeps your
+firewall choice. An install from the `.zip` takes every file the new `.zip`
+ships. Uninstalling the MSI removes the task.
 
 Limits:
 
 - Configuration and the keyring in `/etc/seed` (or `%ProgramData%\Seed`
   outside `data`), and a `database.path` outside the default data directory,
   are not part of the state copy that rollback restores.
-- Windows replaces only `seed.exe`. Changes a newer `.msi` would make (the
-  scheduled task, the firewall rule, the data-directory ACL) need that MSI to
-  be run by hand (#4174). Uninstalling the MSI removes the task.
 - macOS loads `com.seed.update` once. A later package that changes it takes
   effect after a reboot.
 - An install from the tarball or `seed install` has no update job, and

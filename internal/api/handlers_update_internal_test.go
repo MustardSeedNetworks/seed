@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -62,9 +64,10 @@ func newUpdateTestServer(t *testing.T, mirror *releaseMirror, settings update.Se
 		t.Fatal(err)
 	}
 	s.updates = &updater{
-		dir:     dir,
-		checker: newMirrorChecker(t, mirror, dir, func() (bool, error) { return true, nil }),
-		runs:    newRunLock(dir),
+		dir:       dir,
+		checker:   newMirrorChecker(t, mirror, dir, func() (bool, error) { return true, nil }),
+		runs:      newRunLock(dir),
+		startTask: func(context.Context, string) error { return nil },
 	}
 	s.routes = s.newRegistrar()
 	s.routes.RegisterAll(s.updateRoutes())
@@ -364,6 +367,52 @@ func TestUpdateInstall(t *testing.T) {
 				t.Fatalf("request pending on disk %v, answered %v; want %v", pending, resp.RequestPending, wantPending)
 			}
 		})
+	}
+}
+
+// Windows watches no request file, so Install starts the update task. A task
+// that does not start leaves the request for the daily run.
+func TestUpdateInstallStartsTheWindowsTask(t *testing.T) {
+	t.Parallel()
+
+	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeCheck})
+	var started []string
+	s.updates.startTask = func(_ context.Context, task string) error {
+		if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || !pending {
+			t.Errorf("the task started before the request was saved (%v)", err)
+		}
+		started = append(started, task)
+		return errors.New("schtasks: access denied")
+	}
+	if rec, _ := updateCall(t, s, http.MethodPost, "/check", "admin", ""); rec.Code != http.StatusOK {
+		t.Fatalf("check: %d", rec.Code)
+	}
+	rec, resp := updateCall(t, s, http.MethodPost, "/install", "admin", "")
+	if rec.Code != http.StatusAccepted || !resp.RequestPending || !slices.Equal(started, []string{WindowsUpdateTask}) {
+		t.Fatalf("install: %d, pending %v, started %q", rec.Code, resp.RequestPending, started)
+	}
+}
+
+// The update finds the MSI install by its upgrade code and folder, and starts
+// the task by name, so the MSI must be built with the same ones.
+func TestInstallerMatchesTheUpdatePolicy(t *testing.T) {
+	t.Parallel()
+
+	pkg := UpdateProduct().WindowsPackage
+	for _, workflow := range []string{"ci.yml", "release.yml"} {
+		raw, err := os.ReadFile("../../.github/workflows/" + workflow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			"upgrade-code: " + pkg.UpgradeCode + "\n",
+			"install-dir-name: " + pkg.InstallDir + "\n",
+			"update-task-name: " + WindowsUpdateTask + "\n",
+		} {
+			if !strings.Contains(string(raw), want) {
+				t.Errorf("%s does not build the MSI with %q", workflow, want)
+			}
+		}
 	}
 }
 

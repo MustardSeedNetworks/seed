@@ -92,7 +92,7 @@ verifies. The trigger depends on the platform:
 | --- | --- |
 | systemd | `seed-update.path` (`PathChanged=`) starts `seed-update.service` (`Type=oneshot`, `seed update --scheduled`, `DEBIAN_FRONTEND=noninteractive`). `seed-update.timer` runs it daily at 03:00 with up to an hour of random delay, `Persistent=true`. |
 | launchd | `com.seed.update`, with `WatchPaths` on the request file plus `StartCalendarInterval` 03:00. |
-| Windows | Scheduled task `Seed Update`, run as SYSTEM daily at 03:00. It has no file trigger, so an Install waits for the next run (#4173). |
+| Windows | Scheduled task `Seed Update`, run as SYSTEM daily at 03:00. Windows has no file trigger, so the service starts the task when an Install or Roll back is requested. |
 
 `PathChanged=` rather than `PathExists=`: roots' `Updater.Run` takes
 the request only once it holds the run lock, so a request made while a run
@@ -159,7 +159,7 @@ The shape is shared with NIAC:
 | `POST /api/v1/update/check` | Admin, CSRF, endpoint rate limit | 409 when checking is off. |
 | `POST /api/v1/update/install` | Admin, CSRF, endpoint rate limit | 409 unless a newer release was found. 202 once the request is written. |
 | `GET /api/v1/update/changelog` | Any authenticated user, endpoint rate limit | The notes up to the newer release. 409, with no request, while the mode is off or nothing newer was found. |
-| `POST /api/v1/update/rollback` | Admin, step-up, CSRF, endpoint rate limit | 409 when no replaced release is kept (never on Windows). |
+| `POST /api/v1/update/rollback` | Admin, step-up, CSRF, endpoint rate limit | 409 when no replaced release is kept. |
 
 The daemon logs `update.settings_changed`, `update.requested` and
 `update.skipped`. Roots logs the rest.
@@ -180,9 +180,10 @@ The daemon logs `update.settings_changed`, `update.requested` and
 - macOS: once loaded, the update job is not reloaded by later packages, so a
   change to `com.seed.update.plist` takes effect only after a reboot or a
   manual `launchctl bootout` and `bootstrap`.
-- Windows: an in-place update replaces only `seed.exe`. The scheduled task,
-  firewall rule and ACL that the `.msi` set stay at the first-installed
-  version (#4174).
+- Windows: when the MSI owns `seed.exe`, an in-place update installs the
+  release's MSI, so the service, the scheduled task and the ACLs move to the new
+  version. The operator's firewall choice is kept. An install from the `.zip`
+  takes every file the new `.zip` ships.
 - Installs from the tarball or `seed install` have no update trigger. The
   verb refuses them (`ErrUnsupportedInstall`) except on macOS, where the
   binary path matches the `.pkg`.
