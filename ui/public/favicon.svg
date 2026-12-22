@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Seed">
   <title>Seed</title>
-  <!-- The hub mark from src/components/app/SeedLogo.tsx on the brand tile. The
-       lines are heavier than the in-app glyph's so it still reads at 16px. -->
+  <!-- Seed's one mark. Every icon Seed ships is generated from this file: edit or
+       replace it, then run `npm run gen-icons` in ui/. Keep it square and
+       readable at 16px. -->
   <rect width="48" height="48" rx="9" fill="#2d7a3e"/>
   <g stroke="#fafaf7" stroke-linecap="round" fill="none">
     <circle cx="24" cy="24" r="14" stroke-width="2" opacity="0.5"/>

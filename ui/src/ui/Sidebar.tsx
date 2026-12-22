@@ -164,7 +164,7 @@ function SidebarHeader({ collapsed, deviceName }: SidebarHeaderProps) {
       <div
         className={`flex items-center gap-compact rounded-lg ${collapsed ? 'justify-center' : ''}`}
       >
-        <SeedLogo badge badgeClassName="h-9 w-9 shadow-lg" glyphClassName="h-7 w-7" />
+        <SeedLogo className="h-9 w-9" />
         {!collapsed ? (
           <ProductTitle
             bar="rail"
