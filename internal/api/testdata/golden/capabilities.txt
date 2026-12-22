@@ -376,7 +376,7 @@ body:
     ],
     "path": "/api/v1/config/restore",
     "rateLimited": false,
-    "scope": "operator"
+    "scope": "admin"
   },
   {
     "auth": true,
