@@ -169,6 +169,7 @@ export function AlertsPage(): JSX.Element {
           <DetailPane
             eyebrow={t('alerts.selectedAlert')}
             title={selected.title}
+            titleKind="prose"
             meta={selected.message || undefined}
             status={<AlertState alert={selected} />}
             actions={
@@ -216,6 +217,7 @@ export function AlertsPage(): JSX.Element {
                         defaultValue: selected.severity,
                       })
                     : t('common:status.unknown'),
+                  prose: true,
                 },
                 // Type and source are the rule author's own identifiers, so
                 // they stay exactly as the rule wrote them.
@@ -225,7 +227,7 @@ export function AlertsPage(): JSX.Element {
                   prose: true,
                 },
                 { label: t('alerts.labelSource'), value: selected.source || '—' },
-                { label: t('alerts.labelRaised'), value: fmtTime(selected.createdAt) },
+                { label: t('alerts.labelRaised'), value: fmtTime(selected.createdAt), prose: true },
                 {
                   label: t('alerts.labelAcknowledged'),
                   value: selected.acknowledged
@@ -241,6 +243,7 @@ export function AlertsPage(): JSX.Element {
                 {
                   label: t('alerts.labelResolved'),
                   value: selected.resolved ? fmtTime(selected.resolvedAt) : t('alerts.valueNo'),
+                  prose: true,
                 },
                 // Only once a ladder has sent a stage: most alerts never
                 // escalate, and "not escalated" on each would be noise.
