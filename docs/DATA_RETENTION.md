@@ -46,13 +46,15 @@ the disk has no room for it.
 
 Up to version 0.304 raw metrics took about 20 times the room. After the update
 Seed no longer reads those rows; it purges them over the next 7 days and reuses
-the space. `seed compact-database` removes them at once.
+the space, so the file keeps its size. If the disk is too full to store new
+measurements, the next hourly purge removes all of them. To shrink the file, or
+to remove the rows at once, stop Seed and run `seed compact-database`.
 
 ## Low disk warning
 
 Once an hour Seed checks the filesystem that holds `seed.db`. When less than
-10% of it, 1 GiB, or the size of the database plus 512 MiB is free (whichever is
-largest), it logs the line below. An update can rebuild a table, which briefly
+10% of it, 1 GiB, or the size of the data in `seed.db` plus 512 MiB is free (whichever
+is largest), it logs the line below. An update can rebuild a table, which briefly
 needs up to a second copy of the database.
 
 ```text

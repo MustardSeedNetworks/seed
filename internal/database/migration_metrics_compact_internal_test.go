@@ -92,6 +92,14 @@ func TestOldMetricsAreRetired(t *testing.T) {
 			require.Equal(t, want, oldRows(t, db))
 		}
 	})
+	t.Run("purge with no room for measurements", func(t *testing.T) {
+		_, db := upgraded(t)
+		defer func() { _ = db.Close() }()
+		require.NoError(t, db.LimitGrowth(t.Context(), 0))
+		_, err := db.Metrics().DeleteOlderThan(t.Context(), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+		require.NoError(t, err)
+		require.Equal(t, -1, oldRows(t, db))
+	})
 	t.Run("compact", func(t *testing.T) {
 		path, db := upgraded(t)
 		require.NoError(t, db.Close())
