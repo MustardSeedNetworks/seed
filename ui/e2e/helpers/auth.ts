@@ -120,11 +120,19 @@ export async function revealSidebar(page: Page): Promise<void> {
   }
 }
 
+/** Opens Settings > Account, where the signed-in user's own security is. */
+export async function openAccountSettings(page: Page): Promise<void> {
+  await sidebarSettingsButton(page).click();
+  await page.getByRole('tab', { name: 'Account' }).click();
+  await expect(page.getByTestId('account-security')).toBeVisible();
+}
+
 /**
- * Adds a passkey on the security page with the suite's password. The browser
+ * Adds a passkey in Settings > Account with the suite's password. The browser
  * needs an authenticator (Chromium's virtual one) and a host name.
  */
 export async function addPasskey(page: Page): Promise<void> {
+  await openAccountSettings(page);
   await page.getByTestId('mfa-add-passkey').click();
   await page.getByTestId('account-current-password').fill(TEST_CREDENTIALS.password);
   await page.getByTestId('account-confirm').click();

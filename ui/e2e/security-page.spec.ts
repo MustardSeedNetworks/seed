@@ -8,7 +8,7 @@ import { mockBluetoothScanJob } from './helpers/bluetooth';
  *
  * Covers the shell module's security posture surface:
  * - Page renders with the proper heading
- * - Account card and Guest Network Audit card slots are present
+ * - Guest Network Audit card slot is present
  * - Bluetooth card scans (via the jobs spine) and surfaces decoded devices
  */
 
@@ -28,23 +28,6 @@ test.describe('Security Page', () => {
 
   test('should land on the /security route', async ({ page }) => {
     await expect(page).toHaveURL(/\/security$/);
-  });
-
-  // #2641: the enrolment buttons once ran together as one word.
-  test('should render the account card with separate controls', async ({ page }) => {
-    // Not the passkey button: WebKit on Linux has no passkeys, so it is absent.
-    const password = page.getByTestId('account-password-change');
-    const totp = page.getByTestId('mfa-setup-totp');
-    await expect(totp).toBeVisible();
-    await expect(password).toBeVisible();
-
-    const passwordBox = await password.boundingBox();
-    const totpBox = await totp.boundingBox();
-    if (!totpBox || !passwordBox) {
-      throw new Error('The enrolment buttons are not laid out');
-    }
-    expect(totpBox.y - (passwordBox.y + passwordBox.height)).toBeGreaterThanOrEqual(8);
-    expect(totpBox.height).toBeGreaterThanOrEqual(28);
   });
 
   test('should render the Guest Network Audit card', async ({ page }) => {

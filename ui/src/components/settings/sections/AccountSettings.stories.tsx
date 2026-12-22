@@ -2,7 +2,7 @@ import { AuthGate } from '@mustardseednetworks/auth-ui/signin';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { JSX } from 'react';
 import { expect, within } from 'storybook/test';
-import { AccountSecurityCard } from './AccountSecurityCard';
+import { AccountSettings } from './AccountSettings';
 
 const signedIn = {
   probe: async () => 'signed-in' as const,
@@ -12,8 +12,8 @@ const signedIn = {
 
 /** The signed-in user's password, passkeys, authenticator app and sign-out. */
 const meta = {
-  title: 'Auth/AccountSecurityCard',
-  component: AccountSecurityCard,
+  title: 'Settings/AccountSettings',
+  component: AccountSettings,
   parameters: { layout: 'centered', a11y: { test: 'error' } },
   decorators: [
     (StoryComponent: React.ComponentType): JSX.Element => (
@@ -24,7 +24,7 @@ const meta = {
       </AuthGate>
     ),
   ],
-} satisfies Meta<typeof AccountSecurityCard>;
+} satisfies Meta<typeof AccountSettings>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

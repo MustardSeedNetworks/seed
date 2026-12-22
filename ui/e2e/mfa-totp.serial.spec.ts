@@ -1,11 +1,11 @@
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
 
-import { TEST_CREDENTIALS } from './helpers/auth';
+import { openAccountSettings, TEST_CREDENTIALS } from './helpers/auth';
 import { totpCode, wrongTotpCode } from './helpers/totp';
 
 /**
- * TOTP enrolment and removal from the security page (#2725, #2731).
+ * TOTP enrolment and removal from Settings > Account (#2725, #2731).
  *
  * This enrols a real second factor on the shared `admin` account, so it runs in
  * the `serial-admin` project, which every browser project depends on: it
@@ -26,7 +26,8 @@ test.describe('MFA TOTP', () => {
     browser,
   }) => {
     const setup = page.waitForResponse('**/api/v1/auth/totp/setup');
-    await page.goto('/security');
+    await page.goto('/');
+    await openAccountSettings(page);
     await page.getByTestId('mfa-setup-totp').click();
     await page.getByTestId('account-current-password').fill(TEST_CREDENTIALS.password);
     await page.getByTestId('account-confirm').click();

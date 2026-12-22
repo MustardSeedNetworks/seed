@@ -91,7 +91,6 @@ test('resets a forgotten password with a passkey from the sign-in page', async (
       candidate.url().includes('/api/v1/auth/webauthn/register/finish') &&
       candidate.request().method() === 'POST',
   );
-  await page.goto(`${origin.origin}/security`);
   await addPasskey(page);
   expect((await enrolled).status(), 'register/finish refused the new passkey').toBe(200);
 

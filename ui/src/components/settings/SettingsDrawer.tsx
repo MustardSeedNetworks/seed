@@ -56,6 +56,7 @@ import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { RequireAdmin } from '../ui/RequireRole';
 import { SettingsDrawerFooter } from './SettingsDrawerFooter';
 import { SettingsDrawerNetworkSection } from './SettingsDrawerNetworkSection';
+import { AccountSettings } from './sections/AccountSettings';
 import { AlertDeliverySettings } from './sections/AlertDeliverySettings';
 import { AlertEmailSettings } from './sections/AlertEmailSettings';
 import { AlertEscalationSettings } from './sections/AlertEscalationSettings';
@@ -568,6 +569,8 @@ export function SettingsDrawer({
       case 'account':
         return (
           <>
+            <AccountSettings />
+
             <LicenseSettings />
 
             <ApiTokensSettings />

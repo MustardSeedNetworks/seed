@@ -1,15 +1,14 @@
 /**
- * The account card over Seed's adapter: which changes send a step-up, what a
+ * Settings > Account over Seed's adapter: which changes send a step-up, what a
  * password change does to this browser, and what an account single sign-on
  * created is offered.
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setStepUpPrompt } from '../../api';
-import { useAuthStore } from '../../stores/authStore';
-import { stubPasskeyBrowser } from '../../test/passkeyBrowser';
-import { AccountSecurityCard } from './AccountSecurityCard';
+import { useAuthStore } from '../../../stores/authStore';
+import { stubPasskeyBrowser } from '../../../test/passkeyBrowser';
+import { AccountSettings } from './AccountSettings';
 
 const recheck = vi.fn();
 vi.mock('@mustardseednetworks/auth-ui/signin', () => ({ useAuthGate: () => ({ recheck }) }));
@@ -66,7 +65,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  setStepUpPrompt(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -82,7 +80,7 @@ async function open(testId: string, password?: string) {
 
 describe('a local account', () => {
   it('sets up and removes an authenticator app, each behind a step-up', async () => {
-    render(<AccountSecurityCard />);
+    render(<AccountSettings />);
     const user = await open('mfa-setup-totp', 'right');
     await user.click(screen.getByTestId('account-confirm'));
     expect(await screen.findByTestId('mfa-totp-secret')).toHaveTextContent('JBSWY3DP');
@@ -103,7 +101,7 @@ describe('a local account', () => {
   });
 
   it('keeps a wrong password on its field and changes nothing', async () => {
-    render(<AccountSecurityCard />);
+    render(<AccountSettings />);
     const user = await open('mfa-setup-totp', 'wrong');
     await user.click(screen.getByTestId('account-confirm'));
     expect(await screen.findByText(/current password is wrong/)).toBeVisible();
@@ -114,7 +112,7 @@ describe('a local account', () => {
   it('adds a named passkey, renames and removes one', async () => {
     const credential = { id: 'new', response: { attestationObject: 'a' } };
     browser.create.mockResolvedValue(browser.credential(credential));
-    render(<AccountSecurityCard />);
+    render(<AccountSettings />);
     const user = await open('mfa-add-passkey', 'right');
     await user.click(screen.getByTestId('account-confirm'));
     expect(await screen.findByTestId('account-success')).toHaveTextContent('Passkey added');
@@ -144,7 +142,7 @@ describe('a local account', () => {
     browser.create.mockRejectedValue(
       new DOMException('This is an invalid domain.', 'SecurityError'),
     );
-    render(<AccountSecurityCard />);
+    render(<AccountSettings />);
     const user = await open('mfa-add-passkey', 'right');
     await user.click(screen.getByTestId('account-confirm'));
     expect(await screen.findByTestId('mfa-action-error')).toHaveTextContent(
@@ -159,7 +157,7 @@ describe('a local account', () => {
     'changes the password; signedIn %s keeps this browser signed in: %s',
     async (signedIn, kept, notice) => {
       daemon['POST auth/password'] = () => json({ signedIn });
-      render(<AccountSecurityCard />);
+      render(<AccountSettings />);
       const user = await open('account-password-change', 'old');
       await user.type(screen.getByTestId('account-new-password'), 'a-long-passphrase');
       await user.click(screen.getByTestId('account-confirm'));
@@ -176,7 +174,7 @@ describe('a local account', () => {
 
   it('signs out, or says it could not', async () => {
     daemon['POST auth/logout'] = () => json({ code: 'internal', message: 'x' }, 500);
-    render(<AccountSecurityCard />);
+    render(<AccountSettings />);
     const user = await open('account-sign-out');
     expect(await screen.findByTestId('mfa-action-error')).toHaveTextContent('could not confirm');
     expect(recheck).not.toHaveBeenCalled();
@@ -186,47 +184,20 @@ describe('a local account', () => {
   });
 });
 
-describe('an account single sign-on created', () => {
-  beforeEach(() => {
-    daemon['GET auth/step-up/method'] = () => json({ method: 'sso', provider: 'Corp' });
-  });
-
-  it('confirms each factor change at its provider, and has no password to change', async () => {
-    const guard = (route: string) => {
-      const answer = daemon[route];
-      daemon[route] = (body, headers) =>
-        headers.get(STEP_UP) === 'from-provider' && answer
-          ? answer(body, headers)
-          : json({ code: 'permission_denied', message: 'Confirm.', field: STEP_UP }, 403);
-    };
-    guard('DELETE auth/webauthn/credentials/pk%2F1');
-    guard('POST auth/totp/disable');
-    daemon['GET auth/mfa/status'] = () => json({ totpEnabled: true });
-    setStepUpPrompt(async () => 'from-provider');
-    render(<AccountSecurityCard />);
-    const user = await open('passkey-row-pk/1-remove');
-    expect(screen.queryByTestId('account-password-change')).toBeNull();
-    expect(screen.queryByTestId('account-current-password')).toBeNull();
-    await user.click(screen.getByTestId('account-confirm'));
-    expect(await screen.findByTestId('account-success')).toHaveTextContent('Passkey removed');
-
-    await user.click(screen.getByTestId('mfa-disable-totp'));
-    await user.type(screen.getByTestId('mfa-totp-code'), '654321');
-    await user.click(screen.getByTestId('account-confirm'));
-    await waitFor(() =>
-      expect(screen.getByTestId('account-success')).toHaveTextContent('app removed'),
-    );
-    expect(sent('POST auth/totp/disable').at(-1)).toEqual({
-      body: { code: '654321' },
-      stepUp: 'from-provider',
-    });
-    expect(sent('POST auth/step-up')).toHaveLength(0);
-  });
+it.each([
+  ['Corp SSO', 'You sign in through Corp SSO, which manages'],
+  ['', 'You sign in through single sign-on, which manages'],
+])('offers an account that %j manages nothing to change here', async (provider, text) => {
+  daemon['GET auth/step-up/method'] = () => json({ method: 'sso', provider });
+  render(<AccountSettings />);
+  expect(await screen.findByTestId('account-managed')).toHaveTextContent(text);
+  expect(screen.queryByTestId('account-security')).toBeNull();
+  expect(sent('GET auth/webauthn/credentials')).toHaveLength(0);
 });
 
 it('says why the account could not be loaded', async () => {
   daemon['GET auth/step-up/method'] = () =>
     json({ code: 'unavailable', message: 'The user store is unavailable.' }, 503);
-  render(<AccountSecurityCard />);
+  render(<AccountSettings />);
   expect(await screen.findByTestId('account-unavailable')).toHaveTextContent('unavailable');
 });

@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { addPasskey, loginAndAwaitDashboard, TEST_CREDENTIALS } from './helpers/auth';
+import {
+  addPasskey,
+  loginAndAwaitDashboard,
+  openAccountSettings,
+  TEST_CREDENTIALS,
+} from './helpers/auth';
 
 /**
  * Passkey enrolment and username-free sign-in against the real daemon
@@ -16,7 +21,7 @@ import { addPasskey, loginAndAwaitDashboard, TEST_CREDENTIALS } from './helpers/
  */
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test('enrols a passkey on the security page and signs in with it, naming no account', async ({
+test('enrols a passkey in Settings and signs in with it, naming no account', async ({
   page,
   baseURL,
 }) => {
@@ -44,7 +49,6 @@ test('enrols a passkey on the security page and signs in with it, naming no acco
       candidate.url().includes('/api/v1/auth/webauthn/register/finish') &&
       candidate.request().method() === 'POST',
   );
-  await page.goto(`${origin.origin}/security`);
   await addPasskey(page);
   expect((await finish).status(), 'register/finish refused the new passkey').toBe(200);
 
@@ -69,7 +73,7 @@ test('says a passkey needs a host name when Seed is opened by IP address', async
   await expect(page.getByTestId('login-action-error')).toContainText('Passkeys need a host name');
 
   await loginAndAwaitDashboard(page);
-  await page.goto('/security');
+  await openAccountSettings(page);
   await page.getByTestId('mfa-add-passkey').click();
   await page.getByTestId('account-current-password').fill(TEST_CREDENTIALS.password);
   await page.getByTestId('account-confirm').click();

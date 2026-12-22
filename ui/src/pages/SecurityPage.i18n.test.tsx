@@ -1,7 +1,7 @@
 /**
  * SecurityPage.i18n.test.tsx — the security page renders real locale copy.
  *
- * S1-14b. The page owns no copy of its own: it is four cards in a grid, and
+ * S1-14b. The page owns no copy of its own: it is a grid of cards, and
  * the copy a user reads belongs to them. So this suite renders the real cards
  * through the page, which is the surface an operator actually sees, rather
  * than each card in isolation.
@@ -12,7 +12,7 @@
  * expects the options object carrying `count`.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppContext, type AppContextValue } from '../contexts/AppContext';
@@ -59,13 +59,8 @@ vi.mock('../hooks/useBluetoothScan', () => ({
 }));
 
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
-vi.mock('../api/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/client')>()),
+vi.mock('../api', () => ({
   api: { get: (path: string): Promise<unknown> => mockGet(path), post: vi.fn() },
-}));
-// The page renders outside the app's auth gate here.
-vi.mock('@mustardseednetworks/auth-ui/signin', () => ({
-  useAuthGate: () => ({ recheck: vi.fn() }),
 }));
 
 // NetworkDiscoveryCard joined this page with #2674 and mounts the jobs-spine
@@ -116,8 +111,8 @@ async function mount(language: string): Promise<void> {
 
 async function renderIn(language: string): Promise<void> {
   await mount(language);
-  // The authenticator status line only appears once the status request resolves.
-  expect(await screen.findByText(i18n.t('security:account.totp.off'))).toBeVisible();
+  // The scan button waits for the role request.
+  expect(await screen.findByTestId('discovery-scan-button')).toBeVisible();
 }
 
 beforeEach(() => {
@@ -127,17 +122,10 @@ beforeEach(() => {
     if (path.includes('/users/me')) {
       return Promise.resolve({ username: 'u', role: 'admin', isActive: true });
     }
-    if (path.includes('/step-up/method')) {
-      return Promise.resolve({ method: 'password' });
-    }
-    if (path.includes('/subnets/pending') || path.includes('/webauthn/credentials')) {
+    if (path.includes('/subnets/pending')) {
       return Promise.resolve([]);
     }
-    return Promise.resolve({
-      totpEnabled: false,
-      webauthnEnabled: false,
-      webauthnCredentialCount: 0,
-    });
+    return Promise.resolve({});
   });
 });
 
@@ -147,32 +135,6 @@ afterEach(async () => {
 });
 
 describe('SecurityPage — real locale copy', () => {
-  it('waits for the authenticator status even when the other card controls have rendered', async () => {
-    let resolveStatus!: (value: unknown) => void;
-    const others = mockGet.getMockImplementation() ?? (() => status);
-    const status = new Promise<unknown>((resolve) => {
-      resolveStatus = resolve;
-    });
-    mockGet.mockImplementation((path: string) =>
-      path.includes('/auth/mfa/status') ? status : others(path),
-    );
-    await mount('en');
-    try {
-      await waitFor(() => expect(screen.getAllByRole('button').length).toBeGreaterThan(2));
-      await act(async () => {
-        await Promise.resolve();
-      });
-      expect(screen.queryByText('No authenticator app is set up.')).toBeNull();
-    } finally {
-      await act(async () => {
-        resolveStatus({ totpEnabled: false, webauthnEnabled: false, webauthnCredentialCount: 0 });
-      });
-    }
-    // Waited for only from here: findByText's one-second clock must not start
-    // at render, or a slow host spends it before the status is even resolved.
-    expect(await screen.findByText('No authenticator app is set up.')).toBeVisible();
-  });
-
   /* #2674: the posture cards below assess discovered devices, but the page
      never showed the inventory they work from, nor why it could be empty. */
   it('leads with the discovered-device list and says it is still sweeping', async () => {
@@ -182,17 +144,13 @@ describe('SecurityPage — real locale copy', () => {
     expect(screen.getByTestId('discovery-empty-discovering')).toBeVisible();
   });
 
-  it('renders the four card titles and their controls in English', async () => {
+  it('renders the card titles and their controls in English', async () => {
     await renderIn('en');
 
-    expect(screen.getByText('Account security')).toBeVisible();
     expect(screen.getByText('Guest Network Audit')).toBeVisible();
     expect(screen.getByText('Insecure Port Scan')).toBeVisible();
     expect(screen.getByText('Bluetooth')).toBeVisible();
 
-    expect(screen.getByText('No authenticator app is set up.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Set up an authenticator app' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Change password' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Scan for insecure ports' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Scan for devices' })).toBeVisible();
   });
@@ -218,30 +176,15 @@ describe('SecurityPage — real locale copy', () => {
   it('renders Spanish under es, with no English left behind', async () => {
     await renderIn('es');
 
-    for (const english of [
-      'Account security',
-      'No authenticator app is set up.',
-      'Guest Network Audit',
-      'Insecure Port Scan',
-    ]) {
+    for (const english of ['Guest Network Audit', 'Insecure Port Scan']) {
       expect(screen.queryByText(english)).toBeNull();
     }
-    for (const english of [
-      'Set up an authenticator app',
-      'Change password',
-      'Scan for insecure ports',
-      'Scan for devices',
-    ]) {
+    for (const english of ['Scan for insecure ports', 'Scan for devices']) {
       expect(screen.queryByRole('button', { name: english })).toBeNull();
     }
 
-    expect(screen.getByText('Seguridad de la cuenta')).toBeVisible();
-    expect(
-      screen.getByText('No hay ninguna aplicación de autenticación configurada.'),
-    ).toBeVisible();
     expect(screen.getByText('Auditoría de red de invitados')).toBeVisible();
     expect(screen.getByText('Escaneo de puertos inseguros')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Configurar la aplicación' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ejecutar auditoría (1 objetivo)' })).toBeVisible();
     expect(screen.queryByText(/\{\{count\}\}/)).toBeNull();
   });

@@ -140,15 +140,8 @@ export async function passkeyRecoveryComplete(
 
 // --- Account -----------------------------------------------------------------
 
-/**
- * Trades the password for the header of one guarded request. An account single
- * sign-on created has no password: its request goes out bare, and the API
- * client has the user confirm at their identity provider (StepUpDialog).
- */
+/** Trades the password for the header of one guarded request. */
 async function guarded(password: string, signal: AbortSignal): Promise<RequestInit> {
-  if (password === '') {
-    return { signal };
-  }
   const grant = await requestStepUp(password);
   return { signal, headers: { [STEP_UP_HEADER]: grant.token } };
 }
