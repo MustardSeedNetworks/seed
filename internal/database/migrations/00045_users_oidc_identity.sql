@@ -7,10 +7,9 @@
 -- may also carry an identity, linked by an administrator; it keeps its own
 -- role and its password sign-in.
 --
--- Rows from the old providers have no issuer to carry over. They are deleted
--- before the rebuild, with foreign keys still on, so their API tokens,
--- passkeys and dashboards go with them through the existing ON DELETE CASCADE
--- rather than being orphaned. The users they belonged to sign in again
+-- Rows from the old providers have no issuer to carry over. They are deleted,
+-- and so are their API tokens, passkeys and dashboards: by name, because no ON
+-- DELETE CASCADE fires here. The users they belonged to sign in again
 -- through a configured provider, or an administrator links them.
 --
 -- The rebuild itself runs with foreign_keys=OFF for the reason 00010 gives:
@@ -19,12 +18,11 @@
 -- Regenerate the gate golden after edits:
 --   UPDATE_SCHEMA_GOLDEN=1 go test ./internal/database/ -run TestSchemaSnapshot
 
--- +goose NO TRANSACTION
-
 -- +goose Up
+DELETE FROM api_tokens WHERE owner_username IN (SELECT username FROM users WHERE auth_provider <> 'local');
+DELETE FROM webauthn_credentials WHERE user_id IN (SELECT id FROM users WHERE auth_provider <> 'local');
+DELETE FROM user_dashboards WHERE user_id IN (SELECT id FROM users WHERE auth_provider <> 'local');
 DELETE FROM users WHERE auth_provider <> 'local';
-PRAGMA foreign_keys=OFF;
-BEGIN;
 CREATE TABLE users_new (
 				id              INTEGER PRIMARY KEY AUTOINCREMENT,
 				username        TEXT    NOT NULL UNIQUE CHECK (LENGTH(username) >= 3 AND LENGTH(username) <= 64),
@@ -67,13 +65,12 @@ CREATE INDEX idx_users_active    ON users(is_active);
 CREATE INDEX idx_users_email     ON users(email);
 CREATE INDEX idx_users_client    ON users(client_id);
 CREATE INDEX idx_users_username  ON users(username);
-COMMIT;
-PRAGMA foreign_keys=ON;
 
 -- +goose Down
+DELETE FROM api_tokens WHERE owner_username IN (SELECT username FROM users WHERE auth_provider <> 'local');
+DELETE FROM webauthn_credentials WHERE user_id IN (SELECT id FROM users WHERE auth_provider <> 'local');
+DELETE FROM user_dashboards WHERE user_id IN (SELECT id FROM users WHERE auth_provider <> 'local');
 DELETE FROM users WHERE auth_provider <> 'local';
-PRAGMA foreign_keys=OFF;
-BEGIN;
 CREATE TABLE users_old (
 				id              INTEGER PRIMARY KEY AUTOINCREMENT,
 				username        TEXT    NOT NULL UNIQUE CHECK (LENGTH(username) >= 3 AND LENGTH(username) <= 64),
@@ -114,5 +111,3 @@ CREATE INDEX idx_users_email                ON users(email);
 CREATE INDEX idx_users_provider_external_id ON users(auth_provider, external_id);
 CREATE INDEX idx_users_client               ON users(client_id);
 CREATE INDEX idx_users_username             ON users(username);
-COMMIT;
-PRAGMA foreign_keys=ON;

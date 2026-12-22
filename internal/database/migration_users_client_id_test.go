@@ -30,25 +30,31 @@ func migrateTo(t *testing.T, version int64) *sql.DB {
 	if _, pragmaErr := rawDB.Exec("PRAGMA foreign_keys = ON"); pragmaErr != nil {
 		t.Fatalf("pragma: %v", pragmaErr)
 	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, rawDB, os.DirFS("migrations"))
-	if err != nil {
-		t.Fatalf("goose provider: %v", err)
-	}
-	if _, upErr := provider.UpTo(context.Background(), version); upErr != nil {
-		t.Fatalf("goose up to %d: %v", version, upErr)
-	}
+	upTo(t, rawDB, version)
 	return rawDB
 }
 
 func upTo(t *testing.T, db *sql.DB, version int64) {
 	t.Helper()
+	if err := runGoose(t, db, func(p *goose.Provider) error {
+		_, err := p.UpTo(t.Context(), version)
+		return err
+	}); err != nil {
+		t.Fatalf("goose up to %d: %v", version, err)
+	}
+}
+
+// runGoose runs goose as Open does, with foreign keys off, and turns them back
+// on for the assertions.
+func runGoose(t *testing.T, db *sql.DB, run func(*goose.Provider) error) error {
+	t.Helper()
 	provider, err := goose.NewProvider(goose.DialectSQLite3, db, os.DirFS("migrations"))
 	if err != nil {
 		t.Fatalf("goose provider: %v", err)
 	}
-	if _, upErr := provider.UpTo(context.Background(), version); upErr != nil {
-		t.Fatalf("goose up to %d: %v", version, upErr)
-	}
+	rawExec(t, db, "PRAGMA foreign_keys = OFF")
+	defer rawExec(t, db, "PRAGMA foreign_keys = ON")
+	return run(provider)
 }
 
 func TestMigration00010PreservesUsersAndCascadeChildren(t *testing.T) {
