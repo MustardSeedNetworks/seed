@@ -167,7 +167,7 @@ func TestHandleLifecycleFeed(t *testing.T) {
 	w := serveLifecycleFeed(t, s, http.MethodGet, "")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.JSONEq(t, `{"choice":"unanswered","endpoint":"`+lifecycle.DefaultEndpoint+
-		`","tokenUrl":"`+lifecycle.DefaultOAuthURL+`","clientId":"","hasClientSecret":false,"fetched":0}`,
+		`","tokenUrl":"`+lifecycle.DefaultOAuthURL+`","clientId":"","hasClientSecret":false,"clientSecretNeedsReentry":false,"fetched":0}`,
 		w.Body.String(), "a fresh install has not been asked and is off")
 
 	w = serveLifecycleFeed(t, s, http.MethodPut, `{"choice":"on"}`)

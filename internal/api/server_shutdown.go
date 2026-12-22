@@ -255,6 +255,19 @@ func (s *Server) drainJobSubstrate(ctx context.Context) {
 	}
 }
 
+// growthLimitInterval is how often the database's size cap follows the disk's
+// free space.
+const growthLimitInterval = time.Minute
+
+func (s *Server) limitDatabaseGrowth() {
+	if s.persistence() == nil {
+		return
+	}
+	if err := app.LimitDatabaseGrowth(context.Background(), s.persistence()); err != nil {
+		logging.GetLogger().Warn("Database size cap not updated", "error", err)
+	}
+}
+
 // unconfirmedAnomalyWindow is how long an anomaly restored at start stays open
 // when nothing reports it again. Every source that still runs looks many times
 // a day.
@@ -284,11 +297,17 @@ func (s *Server) startMaintenance(retentionDays int) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 
+	growthTicker := time.NewTicker(growthLimitInterval)
+	defer growthTicker.Stop()
+	s.limitDatabaseGrowth()
+
 	for {
 		select {
 		case <-s.retentionStopCh:
 			logging.GetLogger().Debug("Data retention goroutine shutting down")
 			return
+		case <-growthTicker.C:
+			s.limitDatabaseGrowth()
 		case <-ticker.C:
 			// Jobs retention runs every tick, independent of the data-retention
 			// policy: the in-memory runner map and the durable jobs table both
@@ -320,7 +339,6 @@ func (s *Server) startMaintenance(retentionDays int) {
 				retentionDays, retention.HorizonsFor(tier).DailyDays)
 			if err != nil {
 				logging.GetLogger().Error("Data retention cleanup failed", "error", err)
-				continue
 			}
 			totalDeleted := result.MetricsDeleted + result.AlertsDeleted +
 				result.SpeedTestsDeleted + result.AuditLogsDeleted +

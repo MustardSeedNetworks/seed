@@ -86,7 +86,8 @@ type JobResponse struct {
 	Progress float64 `json:"progress"`
 	Result   any     `json:"result,omitempty"`
 	// Detail is a running job's structured progress, in its kind's shape
-	// (SpeedtestProgressResponse, IperfProgressResponse); absent when the kind
+	// (SpeedtestProgressResponse, IperfProgressResponse, multicast.ListenProgress);
+	// absent when the kind
 	// reports none or the job has ended.
 	Detail any `json:"detail,omitempty"`
 	// Err, ErrCode and ErrHint describe a failed job in the fleet error

@@ -476,10 +476,10 @@
     "ssoReopen": "Volver a abrir la ventana",
     "ssoTitle": "Confirme con su proveedor de identidad",
     "ssoWaiting": "Esperando a su proveedor de identidad…",
-    "ssoWhy": "Esto cambia la configuración de red de este equipo. Vuelva a iniciar sesión en {{provider}} en la ventana que se abre para continuar.",
-    "ssoWhyUnnamed": "Esto cambia la configuración de red de este equipo. Vuelva a iniciar sesión en su proveedor de identidad en la ventana que se abre para continuar.",
+    "ssoWhy": "Este cambio requiere un nuevo inicio de sesión. Vuelva a iniciar sesión en {{provider}} en la ventana que se abre para continuar.",
+    "ssoWhyUnnamed": "Este cambio requiere un nuevo inicio de sesión. Vuelva a iniciar sesión en su proveedor de identidad en la ventana que se abre para continuar.",
     "title": "Confirme con su contraseña",
-    "why": "Esto cambia la configuración de red de este equipo. Introduzca la contraseña con la que inicia sesión en Seed para continuar."
+    "why": "Este cambio requiere su contraseña. Introduzca la contraseña con la que inicia sesión en Seed para continuar."
   },
   "restartSeed": {
     "adminOnly": "Solo un administrador puede reiniciar Seed.",
@@ -490,5 +490,10 @@
     "title": "Reiniciar Seed",
     "warning": "Los análisis, capturas y pruebas en curso se detienen y se cierran todas las sesiones. Esta página se recarga cuando Seed vuelva y usted inicia sesión de nuevo.",
     "what": "Reinicie el servicio de Seed en este equipo, por ejemplo tras cambiar un ajuste que se aplica al iniciar. Seed le pide su contraseña primero."
+  },
+  "secret": {
+    "needsReentry": "Seed ya no puede leer el valor guardado. Escríbalo de nuevo.",
+    "credentialNeedsReentry": "Seed ya no puede leer los secretos guardados, así que esta credencial no se usa. Escríbalos de nuevo.",
+    "needsReentryShort": "Escribir de nuevo"
   }
 }

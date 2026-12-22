@@ -14,6 +14,12 @@ const (
 	exitFailure       = 1
 	exitStatusDown    = 1
 	exitStatusUnknown = 2
+
+	// exitNeedsOperator is how `serve` ends when starting again would fail the
+	// same way until someone acts (EX_CONFIG in sysexits.h). The systemd units
+	// name it in RestartPreventExitStatus; TestServiceUnitsStopOnNeedsOperator
+	// keeps them in step.
+	exitNeedsOperator = 78
 )
 
 // exitError carries a specific process exit status out to the single exit

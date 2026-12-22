@@ -33,6 +33,12 @@ func (m *Manager) Observe() Observation {
 	iface := m.interfaceName
 	m.mu.RUnlock()
 
+	return m.ObserveInterface(iface)
+}
+
+// ObserveInterface reports the association of iface, leaving the interface
+// the manager follows unchanged.
+func (m *Manager) ObserveInterface(iface string) Observation {
 	return observePlatform(iface, m.currentHelper())
 }
 

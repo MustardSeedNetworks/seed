@@ -195,6 +195,11 @@ func (s *Server) handleAPITokens(w http.ResponseWriter, r *http.Request) {
 // not have. #1255: the optional per-token scope must be a legal role and must
 // not exceed the minter's own role, or a PAT would defeat the role gate.
 // Scope validation stays in the handler (authorization edge concern, ADR-0024).
+func errMintingNeedsPro(r *http.Request) *apierr.Error {
+	return apierr.New(apierr.Precondition, "API token minting requires the Pro tier.",
+		i18n.FromRequest(r).TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"}))
+}
+
 func (s *Server) mintRequestRefusal(r *http.Request, req *MintTokenRequest) *apierr.Error {
 	req.Name = strings.TrimSpace(req.Name)
 	switch {
@@ -244,6 +249,15 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, refusal)
 		return
 	}
+	// Refuse an unlicensed mint before redeeming the single-use step-up token.
+	if !s.identityTokens.MintingAllowed() {
+		writeErr(w, r, errMintingNeedsPro(r))
+		return
+	}
+	// A token is access that outlives the session, at any scope (D-SEED-167).
+	if !s.redeemStepUp(w, r) {
+		return
+	}
 
 	id, secret, mintErr := mintTokenMaterial()
 	if mintErr != nil {
@@ -264,8 +278,7 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 	if insertErr := s.identityTokens.Mint(r.Context(), rec); insertErr != nil {
 		switch {
 		case errors.Is(insertErr, tokens.ErrMintingNotAllowed):
-			writeErr(w, r, apierr.New(apierr.Precondition, "API token minting requires the Pro tier.",
-				i18n.FromRequest(r).TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"})))
+			writeErr(w, r, errMintingNeedsPro(r))
 		case errors.Is(insertErr, tokens.ErrUnavailable):
 			writeErr(
 				w,

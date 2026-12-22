@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,5 +133,76 @@ func TestCredentialKeyEnvOverride(t *testing.T) {
 	}
 	if got != "byo-kms" {
 		t.Fatalf("env reload roundtrip mismatch: got %q", got)
+	}
+}
+
+// TestUnusableKeyringIsRefused pins #4384: each cause is an error that names
+// the file and the fix, and the file is left as it was.
+func TestUnusableKeyringIsRefused(t *testing.T) {
+	noMaster := `{"active":1,"versions":[{"version":1,"salt":"AAAAAAAAAAAAAAAAAAAAAA==","kdf":"hkdf-sha256"}]}`
+	for name, tc := range map[string]struct {
+		file, env, want string
+	}{
+		"half written":        {file: `{"active":1,"mas`, want: "seed restore FILE"},
+		"empty":               {file: "", want: "seed restore FILE"},
+		"key was in the env":  {file: noMaster, want: "Set SEED_CREDENTIAL_KEY"},
+		"malformed env value": {file: noMaster, env: "not base64!", want: "Set SEED_CREDENTIAL_KEY"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, config.KeyringFileName)
+			if err := os.WriteFile(path, []byte(tc.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("SEED_CREDENTIAL_KEY", tc.env)
+
+			requireRefusedKeyring(t, dir, path, tc.want)
+			if got, err := os.ReadFile(path); err != nil || string(got) != tc.file {
+				t.Errorf("the key file changed (%v)", err)
+			}
+		})
+	}
+}
+
+// requireRefusedKeyring fails unless loading the keyring in dir is refused with
+// every one of wants in the message, leaving no keyring behind.
+func requireRefusedKeyring(t *testing.T, dir string, wants ...string) {
+	t.Helper()
+	cfg := config.DefaultConfig()
+	err := cfg.InitCredentialKeyring(dir)
+	if _, ok := errors.AsType[*config.KeyringError](err); !ok {
+		t.Fatalf("error = %v, want a KeyringError", err)
+	}
+	for _, want := range wants {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+	if _, err = cfg.CredentialKeyring(); !errors.Is(err, config.ErrKeyringUnavailable) {
+		t.Errorf("a keyring is available after the refusal (%v)", err)
+	}
+}
+
+// TestKeyringThatCannotBeCreatedIsRefused covers a config directory that is
+// not one, which fails the same way on every platform and as root.
+func TestKeyringThatCannotBeCreatedIsRefused(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.LoadOrCreateKeyring(dir); err == nil || !strings.Contains(err.Error(), "read and write") {
+		t.Errorf("error = %v, want one about access", err)
+	}
+}
+
+// TestCopyKeepsTheRunningKeyring pins the backup restore in #4384: the config
+// read from disk has no keyring, and copying that over the live one left every
+// later secret sealed with a key that was never saved.
+func TestCopyKeepsTheRunningKeyring(t *testing.T) {
+	live := newKeyedConfig(t, t.TempDir())
+	want := keyringOf(t, live)
+	live.CopyFieldsFrom(config.DefaultConfig())
+	if got := keyringOf(t, live); got != want {
+		t.Error("the live config lost its keyring")
 	}
 }

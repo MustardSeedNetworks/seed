@@ -1,7 +1,7 @@
 import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page, type Route } from '@playwright/test';
 import { test } from './fixtures';
-import { sidebarSettingsButton } from './helpers/auth';
+import { sidebarSettingsButton, TEST_CREDENTIALS } from './helpers/auth';
 
 /**
  * An admin reactivates a deactivated account from Settings → Account → Users.
@@ -9,8 +9,9 @@ import { sidebarSettingsButton } from './helpers/auth';
  * The suite's daemon is unlicensed, and creating a second user needs the Pro
  * multi_user feature, so the daemon only ever has its own admin. The other
  * account and its update are served here; the request the page sends is the
- * one asserted. internal/api's TestUserReactivation pins what the daemon does
- * with that request.
+ * one asserted. The first attempt goes to the real daemon, which refuses it for
+ * want of a step-up (D-SEED-167); only the retry carrying the token is answered
+ * here. internal/api's TestUserReactivation pins what the daemon does with it.
  */
 
 interface StubUser {
@@ -38,7 +39,8 @@ async function serveCarol(page: Page, carol: StubUser, sent: unknown[]): Promise
     await route.fulfill({ json: [me, carol] });
   });
   await page.route('**/api/v1/users/carol', async (route: Route) => {
-    if (route.request().method() !== 'PATCH') {
+    const confirmed = route.request().headers()['x-seed-step-up'] !== undefined;
+    if (route.request().method() !== 'PATCH' || !confirmed) {
       await route.fallback();
       return;
     }
@@ -82,7 +84,36 @@ test('an admin reactivates a deactivated user from the users panel', async ({ pa
   const reactivate = page.getByTestId('reactivate-user-carol');
   await expect(reactivate).toBeVisible();
   await reactivate.click();
+  const dialog = page.getByTestId('step-up-dialog');
+  await expect(dialog).toBeVisible();
+  expect(sent).toEqual([]);
+  await dialog.getByTestId('step-up-password').fill(TEST_CREDENTIALS.password);
+  await dialog.getByTestId('step-up-confirm').click();
+  await expect(dialog).toBeHidden();
 
   await expect(page.getByTestId('deactivate-user-carol')).toBeVisible();
   expect(sent).toEqual([{ isActive: true }]);
+});
+
+test('cancelling the password prompt leaves the user deactivated', async ({ page }) => {
+  const carol: StubUser = {
+    id: 99,
+    username: 'carol',
+    role: 'operator',
+    isActive: false,
+    authProvider: 'local',
+  };
+  const sent: unknown[] = [];
+  await skipSetupWizard(page);
+  await serveCarol(page, carol, sent);
+  await openUsers(page);
+
+  await page.getByTestId('reactivate-user-carol').click();
+  const dialog = page.getByTestId('step-up-dialog');
+  await dialog.getByTestId('step-up-cancel').click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('users-settings-error')).toBeVisible();
+  await expect(page.getByTestId('reactivate-user-carol')).toBeVisible();
+  expect(sent).toEqual([]);
 });

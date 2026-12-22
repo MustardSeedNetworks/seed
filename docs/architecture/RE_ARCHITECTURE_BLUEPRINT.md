@@ -538,7 +538,8 @@ Today the schema lives as raw SQL **inside Go string literals** (`migrations.go`
 2,190 lines, ~40 tables; up-only homegrown runner; version = slice index+1). The
 _connection setup_ (`database.go`) is already sound and is **ported verbatim**:
 `foreign_keys=ON`, `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout`,
-`cache_size`, `temp_store=MEMORY`, pool limits, WAL-checkpoint on close, auto-rebuild.
+`cache_size`, `temp_store=MEMORY`, pool limits, WAL-checkpoint on close. (Its auto-rebuild was removed later:
+ADR-0006, amendment 2026-12-21.)
 
 Target (best practice):
 

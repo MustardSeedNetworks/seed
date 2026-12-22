@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 
 /**
@@ -58,13 +59,9 @@ export function IndustrialEndpoints({
       <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
         <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
           <span className="caption text-text-muted font-medium">{t('health.opcuaEndpoints')}</span>
-          <button
-            type="button"
-            onClick={addOpcuaEndpoint}
-            className="caption text-brand-primary hover:text-brand-accent"
-          >
+          <Button variant="link" size="sm" onClick={addOpcuaEndpoint}>
             {t('common.add')}
-          </button>
+          </Button>
         </div>
         <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
           {t('health.opcuaDescription')}
@@ -114,13 +111,13 @@ export function IndustrialEndpoints({
                 ]}
               />
             </div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={(): void => removeOpcuaEndpoint(endpoint.id ?? '')}
-              className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
             >
               {t('common.remove')}
-            </button>
+            </Button>
           </div>
         ))}
       </div>
@@ -128,13 +125,9 @@ export function IndustrialEndpoints({
       <div className={cn('border-t border-surface-border', spacing.padding.top.heading)}>
         <div className={cn(layout.flex.between, spacing.margin.bottom.inline)}>
           <span className="caption text-text-muted font-medium">{t('health.modbusEndpoints')}</span>
-          <button
-            type="button"
-            onClick={addModbusEndpoint}
-            className="caption text-brand-primary hover:text-brand-accent"
-          >
+          <Button variant="link" size="sm" onClick={addModbusEndpoint}>
             {t('common.add')}
-          </button>
+          </Button>
         </div>
         <p className={cn('caption text-text-muted', spacing.margin.bottom.inline)}>
           {t('health.modbusDescription')}
@@ -221,13 +214,13 @@ export function IndustrialEndpoints({
                 </div>
               )}
             </Tooltip>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={(): void => removeModbusEndpoint(endpoint.id ?? '')}
-              className={cn('text-status-error hover:text-status-error/80', spacing.actionBtn)}
             >
               {t('common.remove')}
-            </button>
+            </Button>
           </div>
         ))}
       </div>

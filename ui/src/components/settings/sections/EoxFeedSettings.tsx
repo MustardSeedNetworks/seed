@@ -11,12 +11,13 @@
  * fetch, such as Cisco's API without a client, with its reason shown as given.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLifecycleFeed } from '../../../hooks/useLifecycleFeed';
 import { LogComponents, logger } from '../../../lib/logger';
-import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
+import { icon as iconTokens, layout } from '../../../styles/theme';
 import { ApiActionError } from '../../ui/ApiActionError';
 import { CalendarClock } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
@@ -81,8 +82,9 @@ export function EoxFeedSettings(): JSX.Element {
         <ApiActionError error={failure} data-testid="eox-feed-error" />
 
         <div className={layout.inline.default}>
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             data-testid="eox-feed-save"
             disabled={stored === null || status === 'saving'}
             onClick={(): void => {
@@ -90,10 +92,9 @@ export function EoxFeedSettings(): JSX.Element {
                 logger.error(LogComponents.CONFIG, 'Unexpected EoX feed save failure', err);
               });
             }}
-            className={cn(buttonTokens.base, buttonTokens.variant.primary, buttonTokens.size.sm)}
           >
             {t('eoxFeed.save')}
-          </button>
+          </Button>
         </div>
       </div>
     </CollapsibleSection>

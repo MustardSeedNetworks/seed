@@ -17,6 +17,7 @@ const UNANSWERED: LifecycleFeedResponse = {
   tokenUrl: '',
   clientId: '',
   hasClientSecret: false,
+  clientSecretNeedsReentry: false,
   fetched: 0,
 };
 
@@ -98,6 +99,18 @@ describe('EoxFeedSettings', () => {
       ),
     );
     expect(screen.getByTestId('eox-feed-client-secret')).toHaveValue('');
+  });
+
+  it('asks for a secret Seed can no longer read', async () => {
+    stored = {
+      ...UNANSWERED,
+      choice: 'on',
+      clientId: 'seed-client',
+      hasClientSecret: true,
+      clientSecretNeedsReentry: true,
+    };
+    await openSection(userEvent.setup());
+    expect(await screen.findByText(/can no longer read the stored value/i)).toBeInTheDocument();
   });
 
   it('keeps a stored secret unless asked to remove it', async () => {

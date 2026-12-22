@@ -7,6 +7,7 @@
  * file stays manageable.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
@@ -15,14 +16,7 @@ import type React from 'react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
-import {
-  button,
-  cn,
-  icon as iconTokens,
-  radius,
-  spacing,
-  status as statusColor,
-} from '../../styles/theme';
+import { cn, icon as iconTokens, radius, spacing, status as statusColor } from '../../styles/theme';
 import type { DisplayOptions, IpSettings, SaveStatus } from '../../types/settings';
 import { Network } from '../ui/Icons';
 import { AutoSaveIndicator } from './sections/AutoSaveIndicator';
@@ -76,6 +70,7 @@ export function SettingsDrawerNetworkSection({
         <p className="section-title">{t('network.title')}</p>
         {/* Mode Toggle */}
         <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
+          {/* raw: DHCP/Static is a segmented two-option choice, not an action button */}
           <button
             type="button"
             onClick={(): void => setIpSettings((prev) => ({ ...prev, mode: 'dhcp' }))}
@@ -90,6 +85,7 @@ export function SettingsDrawerNetworkSection({
           >
             {t('network.dhcp')}
           </button>
+          {/* raw: second half of the DHCP/Static segmented choice */}
           <button
             type="button"
             onClick={(): void => setIpSettings((prev) => ({ ...prev, mode: 'static' }))}
@@ -171,20 +167,15 @@ export function SettingsDrawerNetworkSection({
         )}
 
         {/* Apply Button */}
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="md"
+          className="w-full"
           onClick={saveIpSettings}
           disabled={savingIp || (ipSettings.mode === 'static' && !ipSettings.address)}
-          className={cn(
-            'w-full',
-            button.size.md,
-            'bg-brand-primary text-on-brand',
-            radius.md,
-            'font-medium hover:bg-brand-accent disabled:control-disabled transition-colors',
-          )}
         >
           {savingIp ? t('network.applying') : t('network.applyIpSettings')}
-        </button>
+        </Button>
 
         {ipMessage ? (
           <p
