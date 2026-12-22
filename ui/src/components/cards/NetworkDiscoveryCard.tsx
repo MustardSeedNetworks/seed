@@ -175,7 +175,7 @@ export function NetworkDiscoveryCard({
         {onScan && discoveryEnabled ? (
           <Button
             variant="primary"
-            size="md"
+            size="sm"
             onClick={onScan}
             className={cn(spacing.margin.top.heading, 'w-full')}
             aria-label={accessibleNameIncluding(
@@ -231,7 +231,7 @@ export function NetworkDiscoveryCard({
               it opens before anything is found too. */}
           <Button
             variant="secondary"
-            size="xs"
+            size="sm"
             onClick={(): void => setIsModalOpen(true)}
             data-testid="discovery-card-maximize"
           >
