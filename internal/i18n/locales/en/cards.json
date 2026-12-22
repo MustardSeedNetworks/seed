@@ -671,7 +671,9 @@
       "executive": "Executive summary",
       "vulnerability": "Vulnerability report",
       "inventory": "Device inventory",
-      "performance": "Performance report"
+      "performance": "Performance report",
+      "summary": "Network summary",
+      "capacity": "Capacity forecast"
     },
     "frequencies": {
       "daily": "Daily",
