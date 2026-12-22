@@ -477,8 +477,31 @@ jobs:
   # The full suite under -race, not -short: the detector is most useful on the
   # paths -short skips. SKIP_NETWORK_TESTS=1 matches the Linux test job. The
   # built UI is the frontend-dist artifact from build-ui.
+  #
+  # Four shards, because three packages each take ~5.5 min under -race and
+  # shared one runner's CPUs, which made this the longest job in the queue
+  # (9.9 min, G-70). Each slow package gets a shard; the last takes every
+  # package not named, so one added later runs exactly once without an edit.
+  # A package moved or renamed out of the named list lands in that last shard.
   race:
+    name: race (${{ matrix.shard }})
     needs: [changes, build-ui]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: database
+            packages: ./internal/database
+          - shard: api
+            packages: ./internal/api
+          - shard: cmd-seed
+            packages: ./cmd/seed
+          - shard: rest
+            packages: >-
+              $(go list ./... | grep -vxF
+              -e github.com/MustardSeedNetworks/seed/internal/database
+              -e github.com/MustardSeedNetworks/seed/internal/api
+              -e github.com/MustardSeedNetworks/seed/cmd/seed)
     if: |
       (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || fromJSON(needs.changes.outputs.filters).full_ci == 'true') &&
       (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true')
@@ -488,6 +511,7 @@ jobs:
     uses: MustardSeedNetworks/.github/.github/workflows/ci-race.yml@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
     with:
       ui-artifact: frontend-dist
+      test-command: go test -race ${{ matrix.packages }}
       skip-network-tests: true
       timeout-minutes: 20
 
@@ -1146,15 +1170,14 @@ jobs:
   build:
     name: Build Verification
     runs-on: ubuntu-latest
-    needs: [changes, backend, frontend]
+    needs: [changes, build-ui]
     timeout-minutes: 25
-    # Build needs the frontend-dist artifact; only runs when frontend ran.
-    # The always() guard lets this job evaluate even when `backend` was
-    # skipped (skipped upstream would otherwise skip this job implicitly).
+    # Needs only the frontend-dist artifact from build-ui, so it starts beside
+    # the backend and frontend tests instead of after them (G-70); CI Complete
+    # still fails the run when either of those fails.
     if: |
-      always() &&
-      needs.frontend.result == 'success' &&
-      (needs.backend.result == 'success' || needs.backend.result == 'skipped')
+      needs.build-ui.result == 'success' &&
+      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true')
     # The release's toolchain image, pinned to the same digest as release.yml's
     # goreleaser job, so CI and release compile both architectures with one
     # toolchain. It ships the arm64 cross compiler, which this job used to
@@ -1301,27 +1324,29 @@ jobs:
   # the caller, so the check is skipped rather than a green workflow whose
   # inner jobs were skipped.
   #
-  # !cancelled() keeps a cancelled run from launching shards. A failed or
-  # skipped backend still reaches this if; frontend and build-ui have to have
-  # succeeded because the daemon embeds that artifact. The test commands,
-  # flake budget 0, and the two-by-two shard matrix are the workflow defaults,
-  # which are this repo's scripts/run-e2e.sh invocations.
+  # !cancelled() keeps a cancelled run from launching shards. build-ui has to
+  # have succeeded because the daemon embeds that artifact. E2E does not wait
+  # for the backend and frontend tests: waiting put the 8-minute backend job in
+  # front of the longest shard (a 20-minute queue run, G-70), and CI Complete
+  # fails the run on either anyway. Four shards per browser keep the webkit
+  # shard, the slowest, near 5 minutes. The test commands and flake budget 0
+  # are the workflow defaults, which are this repo's scripts/run-e2e.sh
+  # invocations.
   e2e:
-    needs: [changes, build-ui, backend, frontend]
+    needs: [changes, build-ui]
     if: |
       !cancelled() &&
       (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || fromJSON(needs.changes.outputs.filters).full_ci == 'true') &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
       needs.build-ui.result == 'success' &&
-      needs.frontend.result == 'success' &&
-      (needs.backend.result == 'success' || needs.backend.result == 'skipped')
+      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true')
     permissions:
       contents: read
       actions: write
     uses: MustardSeedNetworks/.github/.github/workflows/ci-e2e.yml@7249cc2aa15449e03df9b5ec203d1d63d5afdc5c # v1.22.0
     with:
-      backend-result: ${{ needs.backend.result }}
-      frontend-result: ${{ needs.frontend.result }}
+      shards: "[1, 2, 3, 4]"
+      shard-count: "4"
       playwright-image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
       ui-artifact: frontend-dist
       build-daemon: true
