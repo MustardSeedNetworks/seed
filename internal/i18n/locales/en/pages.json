@@ -281,7 +281,82 @@
     },
     "loadingBackups": "Loading backups",
     "columnTaken": "Taken",
-    "columnResult": "Result"
+    "columnResult": "Result",
+    "full": {
+      "show": "Show the full configuration",
+      "hide": "Hide the full configuration",
+      "label": "Saved configuration"
+    },
+    "push": {
+      "heading": "Change the configuration",
+      "intro": "Seed plans a change first and shows what it would do. Nothing is sent to the device until an admin applies the plan.",
+      "unsupported": "Seed only reads NX-OS devices. They cannot undo a change by themselves, so one that cut Seed off could not be reversed.",
+      "off": "Changes are off for this device. Turning them on needs a second SSH login that may change the configuration.",
+      "offOperator": "Changes are off for this device. An admin can turn them on.",
+      "needsHostKey": "Trust the device's SSH host key above before planning a change.",
+      "on": "Changes are on. They use their own SSH login, not the backup's.",
+      "turnOn": "Turn on changes",
+      "turnOff": "Turn off changes",
+      "plan": "Plan a change",
+      "onTitle": "Turn on changes for {{name}}",
+      "loginHint": "Choose the SSH login Seed changes the device with. It cannot be the login used for backups.",
+      "offTitle": "Turn off changes for {{name}}?",
+      "offMessage": "Seed stops using the second login for this device. Backups continue, and past plans stay listed.",
+      "planTitle": "Plan a change to {{name}}",
+      "planHint": "Seed takes a fresh backup, then works out the difference. The device is not changed.",
+      "planSubmit": "Plan the change",
+      "labelMode": "How to use this configuration",
+      "mode": {
+        "merge": "Add to the running configuration",
+        "replace": "Replace the whole configuration"
+      },
+      "modeMergeHint": "Lines you leave out stay as they are.",
+      "modeReplaceHint": "Lines you leave out are removed from the device.",
+      "labelCandidate": "Configuration",
+      "candidateHint": "Paste it as the device would show it.",
+      "candidateHintXml": "Paste the NETCONF XML for the change.",
+      "planning": "Planning the change…",
+      "ready": "The plan is ready. Read the difference below before applying it.",
+      "noChange": "The device already has this configuration, so there is nothing to apply.",
+      "refused": "This change cannot be planned: {{reason}}.",
+      "plansHeading": "Planned changes",
+      "plansFailed": "Could not load the planned changes: {{reason}}",
+      "planFailed": "Could not load this plan: {{reason}}",
+      "loadingPlans": "Loading planned changes",
+      "noPlans": "No changes planned for this device yet.",
+      "columnPlanned": "Planned",
+      "columnState": "State",
+      "state": {
+        "ready": "Ready to apply",
+        "expired": "Expired",
+        "applying": "Applying",
+        "confirmed": "Applied",
+        "rolled_back": "Rolled back",
+        "reverting": "Reverting",
+        "config_drifted": "Out of date",
+        "failed": "Failed"
+      },
+      "labelBy": "Planned by",
+      "labelExpires": "Expires",
+      "labelSource": "Difference",
+      "source": {
+        "device": "Reported by the device",
+        "predicted": "Predicted by Seed. This platform cannot test a change first."
+      },
+      "expired": "This plan has expired, because the device may have changed since. Plan the change again.",
+      "apply": "Apply to the device",
+      "applyTitle": "Apply this change to {{name}}?",
+      "applyMessage": "Seed sends the change, then signs in again to check that the device still answers. If it cannot, the device undoes the change by itself within 5 minutes.",
+      "applying": "Applying the change and checking the device…",
+      "reason": "Reason: {{reason}}.",
+      "applyOutcome": {
+        "confirmed": "The change is applied, and a new backup is saved.",
+        "rolled_back": "The change was undone.",
+        "reverting": "Seed could not confirm the change. The device undoes it by itself within 5 minutes.",
+        "config_drifted": "The device changed after this plan was made, so nothing was applied. Plan the change again.",
+        "failed": "The change was not applied."
+      }
+    }
   },
   "link": {
     "description": "Link state, cable diagnostics and Wi-Fi association for the active interface.",

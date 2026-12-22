@@ -32,6 +32,8 @@ export interface DeviceConfigTarget {
   hostKeySha256?: string;
   /** The key the device presented while none was pinned, awaiting confirmation. */
   pendingHostKeySha256?: string;
+  /** The login a push signs in with. Absent means pushing is off. */
+  pushCredentialsId?: string;
   updatedAt: string;
 }
 
@@ -59,6 +61,11 @@ export interface DeviceConfigBackup {
   sha256?: string;
 }
 
+/** One backup read on its own, which carries the configuration. */
+export interface DeviceConfigBackupRead extends DeviceConfigBackup {
+  config: string;
+}
+
 export interface DeviceConfigBackupList {
   count: number;
   backups: DeviceConfigBackup[];
@@ -81,4 +88,56 @@ export interface DeviceConfigDiff {
   removed: number;
   /** The change in unified diff format. */
   unified: string;
+}
+
+export type PushMode = 'merge' | 'replace';
+
+export type PushApplyOutcome =
+  | 'confirmed'
+  | 'rolled_back'
+  | 'reverting'
+  | 'config_drifted'
+  | 'failed';
+
+/** A stored dry run (internal/deviceconfig push.go). A list leaves the diff out. */
+export interface PushPlan {
+  id: string;
+  targetId: string;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  mode: PushMode;
+  /** `predicted` when Seed worked the diff out because the device cannot. */
+  diffSource: 'device' | 'predicted';
+  diffSha256: string;
+  added: number;
+  removed: number;
+  diff?: string;
+  /** Set once an apply claims the plan; the outcome follows when it ends. */
+  appliedAt?: string;
+  applyOutcome?: PushApplyOutcome;
+}
+
+export interface PushPlanList {
+  count: number;
+  plans: PushPlan[];
+}
+
+export interface PushPlanRequest {
+  targetId: string;
+  mode: PushMode;
+  candidate: string;
+}
+
+/** The planning job's result. */
+export interface PushPlanResult {
+  outcome: 'ready' | 'no_change' | 'refused';
+  planId?: string;
+  reason?: string;
+}
+
+/** The apply job's result. */
+export interface PushApplyResult {
+  outcome: PushApplyOutcome;
+  reason?: string;
 }
