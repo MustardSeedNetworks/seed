@@ -121,6 +121,7 @@ func (s *Server) initDatabaseDependentServices() {
 	}
 	engines := app.NewEnginePersistence(db)
 	s.initLicense()
+	s.auditLicense(context.Background())
 	s.initAnomalyPlatform(engines.Anomalies)
 	s.initProbeEngine(engines.Probes)
 	s.initRetentionEngine(engines.Rollups)

@@ -282,6 +282,9 @@ func (s *Server) handleSSOIdentity(w http.ResponseWriter, r *http.Request) {
 	}
 	logger := logging.FromContext(r.Context())
 	username := r.PathValue("username")
+	// Only the audit row needs the account as it was; Link and Unlink answer
+	// for one that does not exist.
+	before, _ := s.identityUsers.Get(r.Context(), username)
 	var err error
 	if r.Method == http.MethodDelete {
 		err = s.identitySSO.Unlink(r.Context(), username)
@@ -320,5 +323,6 @@ func (s *Server) handleSSOIdentity(w http.ResponseWriter, r *http.Request) {
 	}
 	logger.InfoContext(r.Context(), "SSO identity updated", "account", username, "method", r.Method,
 		"username", usernameFromContext(r), "event", "auth.sso.identity_updated")
+	s.recordAccountAudit(r, "auth.sso.identity_updated", username, before, false)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 }

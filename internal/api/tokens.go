@@ -20,6 +20,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -309,6 +310,8 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.recordAudit(r, "auth.token.created", auditResourceToken, rec.ID, nil, toTokenListItem(rec))
+
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusCreated, MintTokenResponse{
 		ID:        rec.ID,
 		Name:      rec.Name,
@@ -341,17 +344,35 @@ func (s *Server) handleAPITokenList(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]TokenListItem, 0, len(rows))
 	for _, t := range rows {
-		out = append(out, TokenListItem{
-			ID:         t.ID,
-			Name:       t.Name,
-			Prefix:     t.Prefix,
-			CreatedAt:  t.CreatedAt,
-			LastUsedAt: t.LastUsedAt,
-			RevokedAt:  t.RevokedAt,
-			Scope:      t.Scope,
-		})
+		out = append(out, toTokenListItem(t))
 	}
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, out)
+}
+
+func toTokenListItem(t tokens.Record) TokenListItem {
+	return TokenListItem{
+		ID:         t.ID,
+		Name:       t.Name,
+		Prefix:     t.Prefix,
+		CreatedAt:  t.CreatedAt,
+		LastUsedAt: t.LastUsedAt,
+		RevokedAt:  t.RevokedAt,
+		Scope:      t.Scope,
+	}
+}
+
+// tokenAudit is the owner's token id as the token list serves it, or nil when
+// it cannot be read.
+func (s *Server) tokenAudit(ctx context.Context, owner, id string) any {
+	rows, err := s.identityTokens.List(ctx, owner)
+	if err != nil {
+		return nil
+	}
+	i := slices.IndexFunc(rows, func(t tokens.Record) bool { return t.ID == id })
+	if i < 0 {
+		return nil
+	}
+	return toTokenListItem(rows[i])
 }
 
 func (s *Server) handleAPITokenRevoke(w http.ResponseWriter, r *http.Request) {
@@ -369,7 +390,9 @@ func (s *Server) handleAPITokenRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.identityTokens.Revoke(r.Context(), r.PathValue("tokenId"), username); err != nil {
+	id := r.PathValue("tokenId")
+	before := s.tokenAudit(r.Context(), username, id)
+	if err := s.identityTokens.Revoke(r.Context(), id, username); err != nil {
 		switch {
 		case errors.Is(err, tokens.ErrUnavailable):
 			writeErr(
@@ -392,6 +415,7 @@ func (s *Server) handleAPITokenRevoke(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	s.recordAudit(r, "auth.token.revoked", auditResourceToken, id, before, s.tokenAudit(r.Context(), username, id))
 	w.WriteHeader(http.StatusNoContent)
 }
 
