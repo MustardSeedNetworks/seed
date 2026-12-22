@@ -10748,10 +10748,7 @@ components:
             properties:
                 code:
                     type: string
-                password:
-                    type: string
             required:
-                - password
                 - code
             type: object
         TOTPLoginRequest:
@@ -13894,7 +13891,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/MFAToggleResponse'
-                    description: Password and code matched; TOTP is no longer required. Needs a step-up token in X-Seed-Step-Up.
+                    description: The code matched; TOTP is no longer required. Needs a step-up token in X-Seed-Step-Up.
                 "401":
                     content:
                         application/json:

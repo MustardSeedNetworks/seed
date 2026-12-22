@@ -217,7 +217,7 @@ operations:
             $ref: '#/components/schemas/TOTPDisableRequest'
     responses:
       "200":
-        description: Password and code matched; TOTP is no longer required. Needs a step-up token in X-Seed-Step-Up.
+        description: The code matched; TOTP is no longer required. Needs a step-up token in X-Seed-Step-Up.
         content:
           application/json:
             schema:

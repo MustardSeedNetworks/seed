@@ -36,8 +36,6 @@
     "registrationFailedHint": "Add the passkey again, using the device you were prompted on, or remove a stale entry and retry.",
     "assertionFailedHint": "Try the passkey again, or sign in with your password.",
     "invalidCodeHint": "Enter the current 6-digit code from your authenticator app; check that this device's clock is correct.",
-    "wrongPassword": "The password is not correct.",
-    "wrongPasswordHint": "Enter your account password again.",
     "enableFailed": "Two-factor sign-in could not be turned on.",
     "disableFailed": "Two-factor sign-in could not be turned off.",
     "storeUnavailable": "Two-factor sign-in is unavailable: its store did not open with the service.",

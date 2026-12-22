@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/roots/pkg/session"
@@ -25,6 +26,8 @@ type stepUpSession struct {
 	username    string
 	token       string
 	claimSecret string
+	// stepUp is sent with every request while set.
+	stepUp string
 }
 
 func newStepUpSession(t *testing.T, s *Server, username string) *stepUpSession {
@@ -38,6 +41,9 @@ func (c *stepUpSession) do(t *testing.T, method, path, body string) *httptest.Re
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Csrf-Token", c.s.TestCSRFToken(t, c.token))
+	if c.stepUp != "" {
+		req.Header.Set(stepUpHeader, c.stepUp)
+	}
 	w := httptest.NewRecorder()
 	c.s.Handler().ServeHTTP(w, req)
 	return w
@@ -116,6 +122,39 @@ func ssoStepUpServer(t *testing.T) (*Server, *testIDP, *stepUpSession) {
 	s, idp := ssoServer(t)
 	require.Equal(t, "/", newSSOBrowser(t, s).signIn(t, idp, "gina", []string{"seed-ops"}))
 	return s, idp, newStepUpSession(t, s, sso.Username(idp.issuer(), "gina"))
+}
+
+// confirm runs a whole step-up at the identity provider and returns its token.
+func (c *stepUpSession) confirm(t *testing.T, idp *testIDP, subject string) string {
+	t.Helper()
+	state, authURL, handshake := c.start(t)
+	code := idp.issueCodeAt(t, authURL, subject, []string{"seed-ops"}, time.Now())
+	require.Equal(t, http.StatusSeeOther, ssoCallback(t, c.s, handshake, state, code).Code)
+	w := c.claim(t, state)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var grant StepUpResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &grant))
+	return grant.Token
+}
+
+// TestSSOAccountTurnsTOTPOff: an account single sign-on created has no
+// password, so it proves itself at its provider. One that already has TOTP on
+// could not turn it off while removal asked for a password (D-SEED-213).
+func TestSSOAccountTurnsTOTPOff(t *testing.T) {
+	ResetMFAAttempts()
+	t.Cleanup(ResetMFAAttempts)
+	s, idp, gina := ssoStepUpServer(t)
+	const secret = "JBSWY3DPEHPK3PXP"
+	require.NoError(t, s.identityMFA.EnrolTOTP(t.Context(), gina.username, secret))
+	code, err := totp.GenerateCode(secret, time.Now())
+	require.NoError(t, err)
+
+	gina.stepUp = gina.confirm(t, idp, "gina")
+	w := gina.do(t, http.MethodPost, "/api/v1/auth/totp/disable", `{"code":"`+code+`"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	_, enabled, err := s.identityMFA.GetTOTP(t.Context(), gina.username)
+	require.NoError(t, err)
+	require.False(t, enabled)
 }
 
 func TestSSOStepUpWithAFreshSignIn(t *testing.T) {

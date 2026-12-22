@@ -311,47 +311,20 @@ func TestTOTPRateLimit(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, w.Code)
 }
 
-// TestTOTPDisableRequiresBothFactors ensures a stale session can't
-// silently remove the MFA enrolment with a password alone.
+// TestTOTPDisableRequiresBothFactors: the step-up proves the password, and a
+// wrong code still leaves TOTP on.
 func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 	f := newMFAFixture(t)
+	secret := f.enrolTOTP(t)
 
-	// enrol first
-	w := f.postSteppedUp(t, "/api/v1/auth/totp/setup", nil, f.token)
-	require.Equal(t, http.StatusOK, w.Code)
-	var setup struct {
-		Secret string `json:"secret"`
-	}
-	require.NoError(t, json.NewDecoder(w.Body).Decode(&setup))
-
-	w = f.post(t, "/api/v1/auth/totp/verify",
-		map[string]string{"code": f.nextCode(t, setup.Secret)}, f.token)
-	require.Equal(t, http.StatusOK, w.Code)
-
-	// Each wrong factor is named, and leaves TOTP enabled.
-	w = f.postSteppedUp(t, "/api/v1/auth/totp/disable", map[string]string{
-		"password": "WRONG",
-		"code":     f.nextCode(t, setup.Secret),
-	}, f.token)
-	assertReauthRejected(t, w, "password")
-	_, enabled, _ := f.db.GetTOTP(context.Background(), "admin")
-	assert.True(t, enabled)
-
-	w = f.postSteppedUp(t, "/api/v1/auth/totp/disable", map[string]string{
-		"password": testUserPassword,
-		"code":     "000000",
-	}, f.token)
+	w := f.postSteppedUp(t, "/api/v1/auth/totp/disable", map[string]string{"code": "000000"}, f.token)
 	assertReauthRejected(t, w, "code")
-	_, enabled, _ = f.db.GetTOTP(context.Background(), "admin")
+	_, enabled := f.storedTOTP(t)
 	assert.True(t, enabled)
 
-	// Correct password + correct code → disabled
-	w = f.postSteppedUp(t, "/api/v1/auth/totp/disable", map[string]string{
-		"password": testUserPassword,
-		"code":     f.nextCode(t, setup.Secret),
-	}, f.token)
-	assert.Equal(t, http.StatusOK, w.Code)
-	_, enabled, _ = f.db.GetTOTP(context.Background(), "admin")
+	w = f.postSteppedUp(t, "/api/v1/auth/totp/disable", map[string]string{"code": f.nextCode(t, secret)}, f.token)
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	_, enabled = f.storedTOTP(t)
 	assert.False(t, enabled)
 }
 

@@ -24,6 +24,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/MustardSeedNetworks/roots/pkg/passkey"
+	"github.com/MustardSeedNetworks/roots/pkg/stepup"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
@@ -207,8 +208,13 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 	if !requirePost(w, r) {
 		return
 	}
-	username := usernameFromContext(r)
-	if username == "" || s.passkeys == nil {
+	claims, err := stepUpClaims(r)
+	if err != nil {
+		s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
+		return
+	}
+	username := claims.Username
+	if s.passkeys == nil {
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}

@@ -553,10 +553,8 @@
     "addPasskey": "Add passkey",
     "passkeyUnsupported": "This browser does not support passkeys.",
     "disableTotp": "Turn off TOTP",
-    "disablePrompt": "Enter your password and a current code to turn off TOTP.",
-    "password": "Password",
+    "disablePrompt": "Enter a current code to turn off TOTP. You will also be asked for your password.",
     "currentCode": "Current code",
-    "wrongPassword": "Wrong password. TOTP is still on.",
     "wrongCode": "Wrong or expired code. Try the next one.",
     "tooManyAttempts": "Too many attempts. Wait a minute, then try again.",
     "passkeyDefaultName": "Passkey"

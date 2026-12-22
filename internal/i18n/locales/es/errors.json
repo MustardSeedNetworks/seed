@@ -36,8 +36,6 @@
     "registrationFailedHint": "Vuelve a añadir la llave de acceso con el dispositivo en el que se te solicitó, o elimina una entrada obsoleta e inténtalo de nuevo.",
     "assertionFailedHint": "Prueba la llave de acceso de nuevo, o inicia sesión con tu contraseña.",
     "invalidCodeHint": "Introduzca el código actual de 6 dígitos de su aplicación de autenticación; compruebe que el reloj de este dispositivo es correcto.",
-    "wrongPassword": "La contraseña no es correcta.",
-    "wrongPasswordHint": "Vuelva a introducir la contraseña de su cuenta.",
     "enableFailed": "No se pudo activar el inicio de sesión en dos pasos.",
     "disableFailed": "No se pudo desactivar el inicio de sesión en dos pasos.",
     "storeUnavailable": "El inicio de sesión en dos pasos no está disponible: su almacén no se abrió con el servicio.",

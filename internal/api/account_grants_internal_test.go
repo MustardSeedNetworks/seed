@@ -3,6 +3,7 @@
 package api
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,9 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pquerna/otp/totp"
+
+	"github.com/MustardSeedNetworks/roots/pkg/passkey"
 	"github.com/MustardSeedNetworks/roots/pkg/stepup"
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 )
@@ -32,6 +37,9 @@ type grantCase struct {
 	wantStatus int
 	// lowRole is a user whose role does not reach the change; oper when empty.
 	lowRole string
+	// ownFactor marks a change to the caller's own second factor, which any
+	// role may make.
+	ownFactor bool
 }
 
 func userTarget(n string) string         { return "/api/v1/users/u" + n }
@@ -52,6 +60,73 @@ func jsonBody(t *testing.T, v any) string {
 		t.Fatalf("marshal: %v", err)
 	}
 	return string(b)
+}
+
+// ownFactorCases is every change to the caller's own second factors that needs
+// a step-up. The two routes that complete an enrolment are exempt below: they
+// work only from the session whose stepped-up request began it.
+func ownFactorCases(t *testing.T) []grantCase {
+	t.Helper()
+	const secret = "JBSWY3DPEHPK3PXP"
+	return []grantCase{
+		{
+			name: "begin two-factor setup", route: "POST /api/v1/auth/totp/setup", ownFactor: true,
+			path: fixed("/api/v1/auth/totp/setup"), body: fixed("{}"), wantStatus: http.StatusOK,
+		},
+		{
+			name: "turn two-factor sign-in off", route: "POST /api/v1/auth/totp/disable", ownFactor: true,
+			path: fixed("/api/v1/auth/totp/disable"),
+			body: func(string) string {
+				code, err := totp.GenerateCode(secret, time.Now())
+				if err != nil {
+					t.Fatalf("generate a code: %v", err)
+				}
+				return jsonBody(t, TOTPDisableRequest{Code: code})
+			},
+			prepare: func(t *testing.T, _ *Server, db *database.DB, n string) {
+				t.Helper()
+				if n == "0" {
+					enrolTOTP(t, db, "admin")
+				}
+			},
+			wantStatus: http.StatusOK,
+		},
+		{
+			name: "begin adding a passkey", route: "POST /api/v1/auth/webauthn/register/begin", ownFactor: true,
+			path: fixed("/api/v1/auth/webauthn/register/begin"), body: fixed("{}"),
+			prepare: func(t *testing.T, s *Server, _ *database.DB, _ string) {
+				t.Helper()
+				service, err := passkey.New(passkey.Config{
+					RPID: "localhost", Origin: "https://localhost", DisplayName: "Seed",
+				})
+				if err != nil {
+					t.Fatalf("passkey service: %v", err)
+				}
+				s.SetPasskeyServiceForTest(service)
+			},
+			wantStatus: http.StatusOK,
+		},
+		{
+			name: "remove a passkey", route: "DELETE /api/v1/auth/webauthn/credentials/{id}", ownFactor: true,
+			path: func(n string) string {
+				return "/api/v1/auth/webauthn/credentials/" + base64.RawURLEncoding.EncodeToString([]byte("key"+n))
+			},
+			body: fixed(""),
+			prepare: func(t *testing.T, _ *Server, db *database.DB, n string) {
+				t.Helper()
+				admin, err := db.GetUser(t.Context(), "admin")
+				if err != nil {
+					t.Fatalf("read admin: %v", err)
+				}
+				if _, err = db.AddWebAuthnCredential(t.Context(), admin.ID, mfa.WebAuthnCredential{
+					CredentialID: []byte("key" + n), Name: "Key " + n, Record: []byte("{}"),
+				}); err != nil {
+					t.Fatalf("add a passkey: %v", err)
+				}
+			},
+			wantStatus: http.StatusNoContent,
+		},
+	}
 }
 
 // grantCases is every change to who can use Seed (D-SEED-167). A route in it
@@ -148,7 +223,7 @@ func mintFor(t *testing.T, s *Server, id, owner string) string {
 // role gate and never stands in for it, and an API token cannot make the
 // change at all.
 func TestAccountGrantsNeedAFreshStepUp(t *testing.T) {
-	for _, tc := range grantCases(t) {
+	for _, tc := range append(grantCases(t), ownFactorCases(t)...) {
 		t.Run(tc.name, func(t *testing.T) { runGrantCase(t, tc) })
 	}
 }
@@ -201,7 +276,9 @@ func runGrantCase(t *testing.T, tc grantCase) {
 	if low == "" {
 		low = "oper"
 	}
-	wantForbidden("role too low", serveRouted(s, withStepUp(t, s, request(low, "0"))))
+	if !tc.ownFactor {
+		wantForbidden("role too low", serveRouted(s, withStepUp(t, s, request(low, "0"))))
+	}
 	pat := httptest.NewRequest(method, tc.path("0"), strings.NewReader(tc.body("0")))
 	pat.Header.Set("Content-Type", "application/json")
 	pat.Header.Set("Authorization", "Bearer "+mintFor(t, s, "caller", "admin"))
@@ -216,6 +293,24 @@ func runGrantCase(t *testing.T, tc grantCase) {
 	spent := request("admin", "1")
 	spent.Header.Set(stepUpHeader, fresh.Header.Get(stepUpHeader))
 	wantPrompt("spent step-up", serveRouted(s, spent))
+}
+
+// TestAPITokenCannotFinishAnEnrolment: finishing takes no step-up token of its
+// own, so the routes refuse an API token themselves.
+func TestAPITokenCannotFinishAnEnrolment(t *testing.T) {
+	s, _ := stepUpServer(t)
+	if res := s.licenseManager().StartTrial(); !res.Success {
+		t.Fatalf("StartTrial: %s", res.Message)
+	}
+	token := mintFor(t, s, "caller", "admin")
+	for _, path := range []string{"/api/v1/auth/totp/verify", "/api/v1/auth/webauthn/register/finish"} {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		if w := serveRouted(s, req); w.Code != http.StatusForbidden {
+			t.Errorf("%s: %d %s, want 403", path, w.Code, w.Body)
+		}
+	}
 }
 
 // isIdentityPath reports whether a route is about who can use Seed, by the
@@ -244,13 +339,9 @@ func identityWritesWithoutStepUp() map[string]string {
 		"POST /api/v1/auth/step-up/sso":                      "is the step-up",
 		"POST /api/v1/auth/step-up/sso/claim":                "is the step-up",
 		"POST /api/v1/auth/password":                         "asks for the caller's current password",
-		"POST /api/v1/auth/totp/setup":                       "changes the caller's own second factor",
-		"POST /api/v1/auth/totp/verify":                      "changes the caller's own second factor",
-		"POST /api/v1/auth/totp/disable":                     "changes the caller's own second factor",
-		"POST /api/v1/auth/webauthn/register/begin":          "changes the caller's own second factor",
-		"POST /api/v1/auth/webauthn/register/finish":         "changes the caller's own second factor",
+		"POST /api/v1/auth/totp/verify":                      "completes the enrolment a stepped-up request began",
+		"POST /api/v1/auth/webauthn/register/finish":         "completes the enrolment a stepped-up request began",
 		"POST /api/v1/auth/webauthn/credentials/{id}/rename": "relabels the caller's own passkey",
-		"DELETE /api/v1/auth/webauthn/credentials/{id}":      "changes the caller's own second factor",
 		"POST /api/v1/setup/complete":                        "runs before any account exists, on the setup code",
 		"POST /api/v1/recovery/complete":                     "runs signed out, on the recovery code",
 		"POST /api/v1/recovery/passkey/begin":                "runs signed out, on the passkey",
@@ -267,7 +358,7 @@ func identityWritesWithoutStepUp() map[string]string {
 // the question being answered.
 func TestEveryIdentityWriteIsClassified(t *testing.T) {
 	gated := map[string]bool{}
-	for _, tc := range grantCases(t) {
+	for _, tc := range append(grantCases(t), ownFactorCases(t)...) {
 		gated[tc.route] = true
 	}
 	exempt := identityWritesWithoutStepUp()

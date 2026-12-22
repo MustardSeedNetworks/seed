@@ -6,7 +6,7 @@
 //  1. Enrolment (authenticated user, after initial login)
 //     POST /api/v1/auth/totp/setup    → step-up; stages a secret for this session (totp_enrolment.go)
 //     POST /api/v1/auth/totp/verify   → same session, a code from the staged secret: stores it, enables TOTP
-//     POST /api/v1/auth/totp/disable  → step-up, password + code required, clears the secret
+//     POST /api/v1/auth/totp/disable  → step-up, a current code required, clears the secret
 //     POST /api/v1/auth/webauthn/register/begin
 //     POST /api/v1/auth/webauthn/register/finish
 //
@@ -32,6 +32,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 	"github.com/MustardSeedNetworks/roots/pkg/session"
+	"github.com/MustardSeedNetworks/roots/pkg/stepup"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -124,14 +125,13 @@ func (s *mfaAttemptStore) Reset() {
 	s.failures = make(map[string][]time.Time)
 }
 
-// sendReauthRejected answers a wrong password or code on a route that
-// already holds a valid session (TOTP verify and disable). It is invalid
-// input, never a 401: the client reads 401 as an expired session, refreshes,
-// replays the request (spending a second attempt against mfaAttempts) and then
-// signs the user out over a typo (#2731). field tells the UI which factor was
-// wrong ("password" or "code").
-func sendReauthRejected(w http.ResponseWriter, r *http.Request, field, message, hint string) {
-	writeErr(w, r, apierr.Invalid(field, message, hint))
+// errWrongTOTPCode answers a wrong code on a route that already holds a valid
+// session (TOTP verify and disable). It is invalid input, never a 401: the
+// client reads 401 as an expired session, refreshes, replays the request
+// (spending a second attempt against mfaAttempts) and then signs the user out
+// over a typo (#2731).
+func errWrongTOTPCode(r *http.Request) error {
+	return localErr(r, apierr.InvalidInput, "errors.mfa.invalidCode", "errors.mfa.invalidCodeHint").WithField("code")
 }
 
 // mfaAttempts is a package-level singleton used by all MFA handlers.
@@ -250,7 +250,11 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	claims, claimsErr := stepUpClaims(r)
-	if claimsErr != nil || !s.identityMFA.Available() {
+	if claimsErr != nil {
+		s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
+		return
+	}
+	if !s.identityMFA.Available() {
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
@@ -287,13 +291,7 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 	if err := s.totpCodes.Verify(secret, req.Code); err != nil {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "rejected")
-		sendReauthRejected(
-			w,
-			r,
-			"code",
-			localizer.T("errors.mfa.invalidCode"),
-			localizer.T("errors.mfa.invalidCodeHint"),
-		)
+		writeErr(w, r, errWrongTOTPCode(r))
 		return
 	}
 
@@ -321,15 +319,13 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 }
 
 // TOTPDisableRequest is the body for POST /api/v1/auth/totp/disable.
-// Both factors are required to disable.
 type TOTPDisableRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code"`
+	Code string `json:"code" validate:"required,numeric,len=6"`
 }
 
-// handleTOTPDisable removes the TOTP enrolment for the authenticated
-// user. Behind the route's step-up it still requires the current password
-// AND a current code, so a stolen session alone cannot remove it.
+// handleTOTPDisable removes the caller's TOTP enrolment. It takes both
+// factors: the route's step-up, which re-checks the password or, for an
+// account single sign-on created, its identity provider, and a current code.
 func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
@@ -364,25 +360,6 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	passwordErr := s.hashGuard.Hash(r.Context(), s.proxies.ClientIP(r), func() error {
-		return s.authManager().VerifyPasswordOnly(r.Context(), username, req.Password)
-	})
-	if errors.Is(passwordErr, auth.ErrStoreUnreadable) {
-		writeErr(w, r, internalErr(r, passwordErr, "errors.mfa.disableFailed"))
-		return
-	}
-	if passwordErr != nil {
-		mfaAttempts.RecordFailure(username)
-		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_password")
-		sendReauthRejected(
-			w,
-			r,
-			"password",
-			localizer.T("errors.mfa.wrongPassword"),
-			localizer.T("errors.mfa.wrongPasswordHint"),
-		)
-		return
-	}
 	secret, enabled, getErr := s.identityMFA.GetTOTP(r.Context(), username)
 	if getErr != nil || !enabled || secret == "" {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "not_enrolled")
@@ -392,13 +369,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	if err := s.totpCodes.Verify(secret, req.Code); err != nil {
 		mfaAttempts.RecordFailure(username)
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_code")
-		sendReauthRejected(
-			w,
-			r,
-			"code",
-			localizer.T("errors.mfa.invalidCode"),
-			localizer.T("errors.mfa.invalidCodeHint"),
-		)
+		writeErr(w, r, errWrongTOTPCode(r))
 		return
 	}
 

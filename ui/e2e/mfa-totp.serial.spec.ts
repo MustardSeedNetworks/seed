@@ -50,7 +50,6 @@ test.describe('MFA TOTP', () => {
     await expect(page.getByTestId('mfa-disable-totp')).toBeVisible();
 
     await page.getByTestId('mfa-disable-totp').click();
-    await page.getByTestId('mfa-disable-password').fill(TEST_CREDENTIALS.password);
     await page.getByTestId('mfa-disable-code').fill(wrongTotpCode(secret));
     await page.getByTestId('mfa-disable-confirm').click();
     await confirmStepUp(page);

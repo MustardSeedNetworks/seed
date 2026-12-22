@@ -151,15 +151,12 @@ func TestSecondSessionCannotReplaceAnEnrolmentMadeMeanwhile(t *testing.T) {
 }
 
 // TestTOTPDisableNeedsAStepUp: a stolen session cannot remove TOTP without
-// the password, even before the handler's own password and code check.
+// a step-up, even with a current code.
 func TestTOTPDisableNeedsAStepUp(t *testing.T) {
 	f := newMFAFixture(t)
 	secret := f.enrolTOTP(t)
 
-	w := f.post(t, "/api/v1/auth/totp/disable", map[string]string{
-		"password": testUserPassword,
-		"code":     f.nextCode(t, secret),
-	}, f.token)
+	w := f.post(t, "/api/v1/auth/totp/disable", map[string]string{"code": f.nextCode(t, secret)}, f.token)
 	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 	assert.Equal(t, "X-Seed-Step-Up", errorBody(t, w).Field)
 	_, enabled := f.storedTOTP(t)
@@ -184,10 +181,7 @@ func TestFactorChangesAreLogged(t *testing.T) {
 	f := newPasskeyFixture(t)
 	records := api.CaptureLogs(t, func() {
 		secret := f.enrolTOTP(t)
-		w := f.postSteppedUp(t, "/api/v1/auth/totp/disable", map[string]string{
-			"password": testUserPassword,
-			"code":     f.nextCode(t, secret),
-		}, f.token)
+		w := f.postSteppedUp(t, "/api/v1/auth/totp/disable", map[string]string{"code": f.nextCode(t, secret)}, f.token)
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
 		id := enrolledID(t, f)
