@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,6 +48,7 @@ func backedUp(t *testing.T, mutate func(doc map[string]any)) (*opsInstall, strin
 func TestRestoreKeepsTheStricterAccess(t *testing.T) {
 	in, archive := backedUp(t, nil)
 	in.exec(`UPDATE users SET is_active = 0 WHERE username = 'bob';
+		INSERT INTO audit_log (action, user, timestamp) VALUES ('user.deactivated', 'ann', 't1');
 		UPDATE users SET password_hash = 'hash-new' WHERE username = 'ann'`)
 
 	code, stdout, stderr := in.run("restore", "--yes", archive)
@@ -59,6 +61,8 @@ func TestRestoreKeepsTheStricterAccess(t *testing.T) {
 		assert.Contains(t, stdout, want)
 	}
 	assert.NotContains(t, stdout, "hash-")
+	assert.Contains(t, stdout, "The audit log since the backup is kept.")
+	assert.Equal(t, []string{"user.deactivated", "access.current_kept"}, in.auditActions())
 
 	db, err := database.Open(in.dbPath)
 	require.NoError(t, err)
@@ -142,65 +146,38 @@ func TestRestoreNamesTheSignOnProviders(t *testing.T) {
 	assert.NotContains(t, stdout, "old.example.test")
 }
 
-// TestRestoreTOTPSecretForm: a sealed secret is stored in plaintext only for the
-// copy from before an update whose version may not know sealed ones, and the
-// command says so.
-func TestRestoreTOTPSecretForm(t *testing.T) {
-	tests := []struct {
-		name          string
-		beforeUpgrade bool
-		copySeals     bool // the copy already holds a sealed secret
-		wantPlain     bool
-	}{
-		{"ordinary backup", false, false, false},
-		{"copy from a version that stored plaintext", true, false, true},
-		{"copy from a version that seals", true, true, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+// TestRestoreKeepsASealedTOTPSecret: no kind of copy gets the secret in
+// plaintext, and the command never shows it.
+func TestRestoreKeepsASealedTOTPSecret(t *testing.T) {
+	for _, beforeUpgrade := range []bool{false, true} {
+		t.Run(fmt.Sprintf("before an update %v", beforeUpgrade), func(t *testing.T) {
 			in := newOpsInstall(t, nil)
 			keyring, err := config.LoadOrCreateKeyring(filepath.Dir(in.configPath))
 			require.NoError(t, err)
-			seal := func(secret string) string {
-				sealed, sealErr := keyring.EncryptValue(secret)
-				require.NoError(t, sealErr)
-				return sealed
-			}
+			sealed, err := keyring.EncryptValue("SECRET")
+			require.NoError(t, err)
 			in.plantDatabase("ann")
-			if tt.copySeals {
-				in.exec(
-					`INSERT INTO users (username, password_hash, role, totp_enabled, totp_secret, created_at, updated_at)
-					VALUES ('bob', 'hash-bob', 'operator', 1, '` + seal(
-						"OTHER",
-					) + `', 't0', 't0')`,
-				)
-			}
 			archive := filepath.Join(t.TempDir(), "copy.tar.gz")
 			file, err := os.Create(archive)
 			require.NoError(t, err)
 			require.NoError(t, support.Backup(file, []support.Member{{Entry: support.EntryDatabase, Path: in.dbPath}},
-				support.Origin{SeedVersion: "9.9.9", BeforeUpgrade: tt.beforeUpgrade}, time.Now()))
+				support.Origin{SeedVersion: "9.9.9", BeforeUpgrade: beforeUpgrade}, time.Now()))
 			require.NoError(t, file.Close())
-			in.exec(`UPDATE users SET totp_enabled = 1, totp_secret = '` + seal("SECRET") + `' WHERE username = 'ann'`)
+			in.exec(`UPDATE users SET totp_enabled = 1, totp_secret = '` + sealed + `' WHERE username = 'ann'`)
 
 			code, stdout, stderr := in.run("restore", "--yes", archive)
 			require.Zero(t, code, stderr)
+			assert.Equal(t, beforeUpgrade, strings.Contains(stdout, "Install the previous version"))
+			assert.NotContains(t, stdout, "SECRET")
 			db, err := database.Open(in.dbPath)
 			require.NoError(t, err)
 			defer func() { _ = db.Close() }()
 			stored, enabled, err := db.GetTOTP(t.Context(), "ann")
 			require.NoError(t, err)
 			assert.True(t, enabled)
-			assert.Equal(t, tt.wantPlain, strings.Contains(stdout, "stored in plain text"))
-			assert.Equal(t, tt.beforeUpgrade, strings.Contains(stdout, "Install the previous version"))
-			if tt.wantPlain {
-				assert.Equal(t, "SECRET", stored)
-				return
-			}
 			opened, err := keyring.DecryptValue(stored)
 			require.NoError(t, err)
 			assert.Equal(t, "SECRET", opened)
-			assert.NotContains(t, stdout, "SECRET")
 		})
 	}
 }
@@ -233,7 +210,7 @@ func TestResealTOTPSecret(t *testing.T) {
 
 	plain, err := convert("PLAIN", "")
 	require.NoError(t, err)
-	assert.Equal(t, "PLAIN", plain, "a secret stored before sealing is left to the next start")
+	assert.Equal(t, "PLAIN", plain, "a secret this version stores unsealed changed")
 
 	_, err = resealTOTPSecret(filepath.Join(t.TempDir(), config.KeyringFileName), restoredPath)(sealed, "")
 	assert.Error(t, err, "a missing key must not be created")

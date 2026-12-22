@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MustardSeedNetworks/roots/pkg/release"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/database"
+)
+
+// rolledBack is an install whose older state was just put back, and the
+// directory holding the state it replaced.
+func rolledBack(t *testing.T, since string) (*opsInstall, *updateAccess, string) {
+	t.Helper()
+	in, _ := backedUp(t, nil)
+	older, _ := in.read(in.dbPath)
+	in.exec(since)
+	replaced, _ := in.read(in.dbPath)
+	current := filepath.Join(t.TempDir(), "current")
+	in.writeFile(filepath.Join(current, filepath.Base(in.dbPath)), replaced)
+	in.writeFile(in.dbPath, older)
+	return in, &updateAccess{
+		layout: layout{DBPath: in.dbPath, ConfigPath: in.configPath},
+		log:    slog.New(slog.DiscardHandler),
+	}, current
+}
+
+func TestRollbackKeepsTheStricterAccess(t *testing.T) {
+	in, u, current := rolledBack(t, `UPDATE users SET is_active = 0 WHERE username = 'bob';
+		INSERT INTO audit_log (action, user, timestamp) VALUES ('user.deactivated', 'ann', 't1');
+		UPDATE users SET password_hash = 'hash-new' WHERE username = 'ann'`)
+	require.NoError(t, u.keepAccess(t.Context(), current, filepath.Dir(in.dbPath)))
+	assert.Equal(t, "ann:hash-new:true bob:hash-bob:false", in.accounts())
+	assert.Empty(t, u.notice)
+	assert.Equal(t, []string{"user.deactivated", "access.current_kept"}, in.auditActions())
+
+	// A rollback cut short runs the step again.
+	require.NoError(t, u.keepAccess(t.Context(), current, filepath.Dir(in.dbPath)))
+	assert.Equal(t, "ann:hash-new:true bob:hash-bob:false", in.accounts())
+}
+
+func TestRollbackWithoutAReadableCurrentState(t *testing.T) {
+	for name, prepare := range map[string]func(t *testing.T, current string) string{
+		"none was kept": func(*testing.T, string) string { return "" },
+		"it is damaged": func(t *testing.T, current string) string {
+			t.Helper()
+			require.NoError(t, os.WriteFile(filepath.Join(current, "seed.db"),
+				[]byte(strings.Repeat("damaged ", 1000)), 0o600))
+			return current
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in, u, current := rolledBack(t, `UPDATE users SET is_active = 0 WHERE username = 'bob'`)
+			require.NoError(t, u.keepAccess(t.Context(), prepare(t, current), filepath.Dir(in.dbPath)))
+			require.EqualError(t, u.extend(t.Context(), &update.Updater{})(), noticeAccessUnreadable)
+			assert.Equal(t, "ann:hash-ann:true bob:hash-bob:true", in.accounts())
+		})
+	}
+}
+
+// TestRollbackStepTwiceWithALaterState: a second run with what was saved since
+// the first adds to it, and keeps the first one's warning.
+func TestRollbackStepTwiceWithALaterState(t *testing.T) {
+	in, u, current := rolledBack(t, `UPDATE users SET is_active = 0 WHERE username = 'bob'`)
+	dataDir := filepath.Dir(in.dbPath)
+	require.NoError(t, u.keepAccess(t.Context(), current, dataDir))
+	require.NoError(t, u.keepAccess(t.Context(), "", dataDir))
+	assert.Equal(t, noticeAccessUnreadable, u.notice)
+	assert.Zero(t, in.validTokens())
+
+	later := filepath.Join(t.TempDir(), "later")
+	raw, _ := in.read(in.dbPath)
+	in.exec(`UPDATE users SET password_hash = 'hash-later' WHERE username = 'ann'`)
+	changed, _ := in.read(in.dbPath)
+	in.writeFile(filepath.Join(later, filepath.Base(in.dbPath)), changed)
+	in.writeFile(in.dbPath, raw)
+	require.NoError(t, u.keepAccess(t.Context(), later, dataDir))
+	assert.Equal(t, "ann:hash-later:true bob:hash-bob:false", in.accounts())
+	assert.Equal(t, noticeAccessUnreadable, u.notice, "the first run's warning was lost, or repeated")
+}
+
+// TestRollbackRefusesWhenTheCopyCannotBeChanged: the older release must not
+// start with revoked access working again.
+func TestRollbackRefusesWhenTheCopyCannotBeChanged(t *testing.T) {
+	in, u, current := rolledBack(t, `UPDATE users SET is_active = 0 WHERE username = 'bob'`)
+	in.exec(`CREATE TRIGGER refuse BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	require.Error(t, u.keepAccess(t.Context(), current, filepath.Dir(in.dbPath)))
+	assert.Equal(t, "ann:hash-ann:true bob:hash-bob:true", in.accounts(), "a failed step changed something")
+}
+
+// fakeInstall stands in for the package manager and the service. The updater,
+// its rollback point and its state copies are the real ones.
+type fakeInstall struct {
+	// onReapply runs in place of reinstalling the previous release.
+	onReapply func()
+	applyErr  error
+}
+
+func (*fakeInstall) Name() string                            { return "test" }
+func (*fakeInstall) Asset(version, _ string) (string, error) { return "seed-" + version, nil }
+func (f *fakeInstall) Apply(context.Context, string) error   { return f.applyErr }
+func (*fakeInstall) Stop(context.Context) error              { return nil }
+func (*fakeInstall) Start(context.Context) error             { return nil }
+func (*fakeInstall) Restarts(context.Context) (int, error)   { return 0, nil }
+func (*fakeInstall) Latest(context.Context) (string, error)  { return "v1.1.0", nil }
+func (*fakeInstall) Verify(string, string, string) error     { return nil }
+func (*fakeInstall) Open(context.Context, string, string) (io.ReadCloser, error) {
+	return nil, errors.New("not used")
+}
+
+func (f *fakeInstall) Reapply(context.Context, string) error {
+	if f.onReapply != nil {
+		f.onReapply()
+	}
+	return nil
+}
+
+func (*fakeInstall) Fetch(_ context.Context, _ release.Source, _, asset, dir string) (string, error) {
+	path := filepath.Join(dir, asset)
+	return path, os.WriteFile(path, []byte(asset), 0o600)
+}
+
+// updaterFor is Seed's updater over in, running version, with install doing
+// what a package manager would.
+func updaterFor(in *opsInstall, u *updateAccess, install *fakeInstall, version string) *update.Updater {
+	updater := &update.Updater{
+		Product: api.UpdateProduct(), Verifier: install, Source: install, Method: install,
+		DataDir: filepath.Dir(in.dbPath), Running: version, GOARCH: "amd64",
+		Health: func(context.Context, string) error { return nil }, Log: u.log,
+	}
+	_ = u.extend(context.Background(), updater)
+	return updater
+}
+
+func testUpdateAccess(in *opsInstall) *updateAccess {
+	return &updateAccess{
+		layout: layout{DBPath: in.dbPath, ConfigPath: in.configPath},
+		log:    slog.New(slog.DiscardHandler),
+	}
+}
+
+const accessSinceUpdate = `UPDATE users SET is_active = 0 WHERE username = 'bob';
+	UPDATE users SET password_hash = 'hash-new' WHERE username = 'ann';
+	UPDATE api_tokens SET revoked_at = 't1' WHERE id = 't1'`
+
+const accessKept = "ann:hash-new:true bob:hash-bob:false"
+
+func (in *opsInstall) validTokens() int {
+	in.t.Helper()
+	db, err := database.Open(in.dbPath)
+	require.NoError(in.t, err)
+	defer func() { _ = db.Close() }()
+	var n int
+	require.NoError(in.t, db.QueryRow(in.t.Context(),
+		`SELECT COUNT(*) FROM api_tokens WHERE revoked_at IS NULL`).Scan(&n))
+	return n
+}
+
+func requestRollback(t *testing.T, in *opsInstall) {
+	t.Helper()
+	require.NoError(t, update.SaveRequest(filepath.Dir(in.dbPath), update.Request{
+		Action: update.ActionRollback, Trigger: update.TriggerRequest, RequestedAt: time.Now(), By: "ann",
+	}))
+}
+
+// TestUpdaterRollbackKeepsAccess goes through the updater, first straight and
+// then cut short after the older state was put back, as by a power cut.
+func TestUpdaterRollbackKeepsAccess(t *testing.T) {
+	for _, cutShort := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cut short %v", cutShort), func(t *testing.T) {
+			in, _ := backedUp(t, nil)
+			install := &fakeInstall{}
+			u := testUpdateAccess(in)
+			_, err := updaterFor(in, u, install, "1.0.0").Run(t.Context())
+			require.NoError(t, err)
+			in.exec(accessSinceUpdate)
+			requestRollback(t, in)
+
+			if cutShort {
+				install.onReapply = func() { panic("power cut") }
+				require.Panics(t, func() { _, _ = updaterFor(in, u, install, "1.1.0").Run(t.Context()) })
+				install.onReapply = nil
+			}
+			installed, err := updaterFor(in, testUpdateAccess(in), install, "1.1.0").Run(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, "1.0.0", installed)
+			assert.Equal(t, accessKept, in.accounts())
+			assert.Zero(t, in.validTokens())
+		})
+	}
+}
+
+// TestUpdaterRollbackCutShortAtTheAccessStep: the step itself is cut short, so
+// nothing of it was saved, and the second run does it whole.
+func TestUpdaterRollbackCutShortAtTheAccessStep(t *testing.T) {
+	in, _ := backedUp(t, nil)
+	install, u := &fakeInstall{}, testUpdateAccess(in)
+	_, err := updaterFor(in, u, install, "1.0.0").Run(t.Context())
+	require.NoError(t, err)
+	in.exec(accessSinceUpdate)
+	requestRollback(t, in)
+
+	cut := updaterFor(in, u, install, "1.1.0")
+	cut.AfterRestore = func(context.Context, string, string) error { panic("power cut") }
+	require.Panics(t, func() { _, _ = cut.Run(t.Context()) })
+	_, err = updaterFor(in, u, install, "1.1.0").Run(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, accessKept, in.accounts())
+}
+
+// TestFailedUpdateKeepsAccess: what an administrator did while the new release
+// was coming up survives its undoing.
+func TestFailedUpdateKeepsAccess(t *testing.T) {
+	in, _ := backedUp(t, nil)
+	install, u := &fakeInstall{}, testUpdateAccess(in)
+	updater := updaterFor(in, u, install, "1.0.0")
+	updater.HealthTimeout = time.Second
+	changed := false
+	updater.Health = func(_ context.Context, version string) error {
+		if version == "1.0.0" {
+			return nil
+		}
+		if !changed {
+			changed = true
+			in.exec(accessSinceUpdate)
+		}
+		return errors.New("not up")
+	}
+	_, err := updater.Run(t.Context())
+	require.ErrorIs(t, err, update.ErrRolledBack)
+	assert.Equal(t, accessKept, in.accounts())
+	assert.Zero(t, in.validTokens())
+}
