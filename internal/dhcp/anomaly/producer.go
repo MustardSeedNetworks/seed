@@ -74,9 +74,9 @@ func New(coord *anomaly.Coordinator, iface func() string, logger *slog.Logger) (
 
 // Restore takes up the anomaly left open on the capture interface before a
 // restart and returns the servers in its evidence, for the detector to watch.
-// It resolves one left open on any other interface: nothing watches that
-// interface now, so nothing could ever report the rogue gone.
-func (p *Producer) Restore() []string {
+// It resolves one left open on any other interface, or on every interface when
+// watching is false: nothing could ever report that rogue gone.
+func (p *Producer) Restore(watching bool) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
 	defer cancel()
 	p.mu.Lock()
@@ -84,9 +84,10 @@ func (p *Producer) Restore() []string {
 	iface := p.captureIface()
 	var restored []string
 	for _, a := range p.coord.OpenOf(DefRogueServer) {
-		if a.Subject == subject(iface) && a.Evidence[EvidenceServers] != "" {
+		if watching && a.Subject == subject(iface) && a.Evidence[EvidenceServers] != "" {
 			p.iface = iface
 			restored = strings.Split(a.Evidence[EvidenceServers], ",")
+			p.coord.KeepRestored(DefRogueServer, a.Subject)
 			continue
 		}
 		if _, err := p.coord.ResolveInstance(ctx, DefRogueServer, a.Subject, time.Now().UTC()); err != nil {

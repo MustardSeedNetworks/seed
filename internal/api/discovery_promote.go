@@ -156,7 +156,7 @@ func (s *Server) afterSweep(sweepCtx context.Context, discovered []*discovery.Di
 }
 
 // detectProblems runs problem detection over the sweep, which is what opens
-// and resolves duplicate-IP anomalies between operator-requested scans.
+// and resolves wired anomalies between operator-requested scans.
 func (s *Server) detectProblems(ctx context.Context, discovered []*discovery.DiscoveredDevice) {
 	if s.problemDet == nil {
 		return
@@ -164,7 +164,11 @@ func (s *Server) detectProblems(ctx context.Context, discovered []*discovery.Dis
 	if _, err := s.problemDet.Scan(ctx, discovered); err != nil {
 		logging.FromContext(ctx).WarnContext(ctx, "problem detection after sweep failed", "error", err)
 	}
-	if s.wiredProducer != nil && s.deviceDisc != nil {
+	if s.wiredProducer == nil {
+		return
+	}
+	s.wiredProducer.ResolveEndedSNMP(ctx, discovered, hostGateway())
+	if s.deviceDisc != nil {
 		s.wiredProducer.ResolveEndedDuplicates(ctx, func() (map[string][]string, bool) {
 			return s.deviceDisc.IPConflicts(), s.deviceDisc.LastConflictProbe().Unavailable == ""
 		})

@@ -205,7 +205,7 @@ func TestProducerRestoresOpenAnomalies(t *testing.T) {
 	before.OnRogueDetected(rogue("10.0.0.7", 1, false))
 
 	after := start("eth0")
-	require.ElementsMatch(t, []string{"10.0.0.7", "10.0.0.9"}, after.Restore())
+	require.ElementsMatch(t, []string{"10.0.0.7", "10.0.0.9"}, after.Restore(true))
 	require.Equal(t, []string{id("eth1")}, p.resolved)
 	after.OnRogueResolved(dhcp.RogueServer{IP: "10.0.0.7"})
 	require.Contains(t, p.active, id("eth0"))
@@ -213,4 +213,8 @@ func TestProducerRestoresOpenAnomalies(t *testing.T) {
 	require.Equal(t, []string{id("eth1"), id("eth0")}, p.resolved)
 	require.Empty(t, p.active)
 	require.Len(t, p.raised, 2)
+
+	start("eth0").OnRogueDetected(rogue("10.0.0.9", 1, false))
+	require.Empty(t, start("eth0").Restore(false))
+	require.Empty(t, p.active, "nothing watches the interface once detection is off")
 }
