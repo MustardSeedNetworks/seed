@@ -369,7 +369,7 @@
   "export": {
     "title": "Export",
     "download": "Download JSON Export",
-    "description": "Export all diagnostic data as JSON for documentation or analysis."
+    "description": "Export the current test results and discovered devices as JSON."
   },
   "about": {
     "title": "About",

@@ -1153,16 +1153,22 @@ components:
             properties:
                 cable:
                     $ref: '#/components/schemas/CableCard'
+                devices:
+                    $ref: '#/components/schemas/DevicesCard'
                 dns:
                     $ref: '#/components/schemas/DNSCard'
                 gateway:
                     $ref: '#/components/schemas/GatewayCard'
+                healthChecks:
+                    $ref: '#/components/schemas/HealthChecksCard'
                 ipConfig:
                     $ref: '#/components/schemas/IPConfigCard'
                 iperf:
                     $ref: '#/components/schemas/IperfCard'
                 link:
                     $ref: '#/components/schemas/LinkCard'
+                publicIp:
+                    $ref: '#/components/schemas/PublicIPCard'
                 speedtest:
                     $ref: '#/components/schemas/SpeedtestCard'
                 switch:
@@ -2336,6 +2342,37 @@ components:
             required:
                 - profiledAt
             type: object
+        DeviceRecord:
+            additionalProperties: false
+            properties:
+                discoveryMethod:
+                    items:
+                        type: string
+                    type: array
+                ip:
+                    type: string
+                ipv6Addresses:
+                    items:
+                        type: string
+                    type: array
+                lastSeen:
+                    format: date-time
+                    type: string
+                mac:
+                    type: string
+                name:
+                    type: string
+                os:
+                    type: string
+                vendor:
+                    type: string
+            required:
+                - ip
+                - ipv6Addresses
+                - mac
+                - discoveryMethod
+                - lastSeen
+            type: object
         DeviceScanResponse:
             additionalProperties: false
             properties:
@@ -2380,6 +2417,16 @@ components:
                 - version
                 - vulnerabilities
                 - scanTime
+            type: object
+        DevicesCard:
+            additionalProperties: false
+            properties:
+                devices:
+                    items:
+                        $ref: '#/components/schemas/DeviceRecord'
+                    type: array
+            required:
+                - devices
             type: object
         DevicesResponse:
             additionalProperties: false
@@ -4014,6 +4061,36 @@ components:
                 - arch
                 - numCpu
             type: object
+        HealthCheckRecord:
+            additionalProperties: false
+            properties:
+                kind:
+                    type: string
+                name:
+                    type: string
+                result:
+                    $ref: '#/components/schemas/HealthCheckResult'
+            required:
+                - name
+                - kind
+            type: object
+        HealthCheckResult:
+            additionalProperties: false
+            properties:
+                error:
+                    type: string
+                latency:
+                    type: number
+                success:
+                    type: boolean
+                timestamp:
+                    format: date-time
+                    type: string
+            required:
+                - timestamp
+                - success
+                - latency
+            type: object
         HealthCheckRunResponse:
             additionalProperties: false
             properties:
@@ -4068,6 +4145,16 @@ components:
                 - runSpeedtest
                 - runIperf
                 - runDiscovery
+            type: object
+        HealthChecksCard:
+            additionalProperties: false
+            properties:
+                checks:
+                    items:
+                        $ref: '#/components/schemas/HealthCheckRecord'
+                    type: array
+            required:
+                - checks
             type: object
         HealthChecksConfig:
             additionalProperties: false
@@ -7909,6 +7996,25 @@ components:
                 - name
                 - packets
                 - bytes
+            type: object
+        PublicIPCard:
+            additionalProperties: false
+            properties:
+                asn:
+                    type: string
+                error:
+                    type: string
+                ipv4:
+                    type: string
+                ipv6:
+                    type: string
+                isp:
+                    type: string
+                lastChecked:
+                    format: date-time
+                    type: string
+            required:
+                - lastChecked
             type: object
         PublicIPResponse:
             additionalProperties: false

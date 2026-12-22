@@ -121,6 +121,18 @@ func (c *Checker) GetPublicIP(ctx context.Context) *Result {
 	return c.refresh(ctx)
 }
 
+// LastResult returns the last lookup however old it is, or nil before the
+// first. It never makes a request.
+func (c *Checker) LastResult() *Result {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.cache == nil {
+		return nil
+	}
+	result := *c.cache
+	return &result
+}
+
 // Refresh forces a refresh of the public IP cache.
 func (c *Checker) Refresh(ctx context.Context) *Result {
 	return c.refresh(ctx)

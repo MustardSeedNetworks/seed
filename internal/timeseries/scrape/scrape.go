@@ -61,6 +61,7 @@ type ProbeStatus struct {
 	LastRun   time.Time
 	Success   bool
 	LatencyMs float64
+	Error     string
 }
 
 // AlertCount is how many unresolved alerts share a severity and
