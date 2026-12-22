@@ -319,7 +319,7 @@ function InterfacesPanel({ interfaces }: { interfaces: TopologyInterface[] }): J
   ];
   return (
     <div className="space-y-2">
-      <h3 className="flex items-center gap-2 text-sm font-medium text-text-primary">
+      <h3 className="heading-4 flex items-center gap-2">
         <Activity className="h-4 w-4 text-text-muted" aria-hidden="true" />
         {t('topology.interfacesCount', { count: interfaces.length })}
       </h3>
@@ -370,7 +370,7 @@ function LinksPanel({ links, nodeID }: { links: TopologyLink[]; nodeID: string }
   ];
   return (
     <div className="space-y-2">
-      <h3 className="flex items-center gap-2 text-sm font-medium text-text-primary">
+      <h3 className="heading-4 flex items-center gap-2">
         <Cable className="h-4 w-4 text-text-muted" aria-hidden="true" />
         {t('topology.neighborLinksCount', { count: links.length })}
       </h3>
