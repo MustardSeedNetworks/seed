@@ -423,7 +423,8 @@ jobs:
           persist-credentials: false
 
       - name: Compare the changelog against the commits the tag contains
-        env:
-          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
-        run: python3 scripts/check-release-changelog.py --tag "${TAG_NAME}"
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@7dcf1e8826e438886da45370b6d37f58eb53d6f0 # v1.34.3
+        with:
+          checks: release-notes
+          args: ${{ needs.release-please.outputs.tag_name }}
 

@@ -785,7 +785,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The secret scan and the release-notes check read history and tags.
+          # The fleet's secret scan and release-notes check read history and tags.
           fetch-depth: 0
 
       # Secret scan, opaque errors, actionlint, zizmor and CI conformance, one
@@ -907,22 +907,6 @@ jobs:
           fi
 
           echo "✅ No unsafe logging patterns detected"
-
-      # Not path-gated: a release PR touches only
-      # CHANGELOG.md and the version files, and this is the check that has to
-      # judge exactly that PR.
-      - name: Gate self-test
-        if: ${{ !cancelled() }}
-        run: python3 scripts/test-check-release-changelog.py
-
-      # merge_group only (#2769). The queue tree is where a PR merged ahead of
-      # the release PR can still eject it. On pull_request a PR opened while a
-      # release PR is pending would stay red after that release merged
-      # (stem#1582); on push the release is already history, and
-      # release-please.yml's post-tag reconcile reports it.
-      - name: An untagged release must list every commit it would ship
-        if: ${{ !cancelled() && github.event_name == 'merge_group' }}
-        run: python3 scripts/check-release-changelog.py --pending
 
       # The fleet's pinned clang-format from PyPI, as stem's C gate installs it:
       # no apt (this step timed out on the apt mirror in the merge queue), and
