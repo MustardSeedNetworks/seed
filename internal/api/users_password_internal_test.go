@@ -130,15 +130,22 @@ func runSelfChange(t *testing.T, tc selfChangeCase) {
 }
 
 // TestSelfPasswordChangeKeepsOnlyTheCallersSession: the change ends every
-// other session of the account and hands the caller a new one.
+// other session of the account, hands the caller a new one, and is an
+// auth.password_changed record (F-100).
 func TestSelfPasswordChangeKeepsOnlyTheCallersSession(t *testing.T) {
 	s, _ := stepUpServer(t)
 	otherDevice := s.TestSession(t, "oper")
 	ss := newBrowsers(s)
 
-	w := changeOwnPassword(t, ss, "oper", newPassphrase, stepUpPassword)
+	var w *httptest.ResponseRecorder
+	records := captureLogs(t, func() {
+		w = changeOwnPassword(t, ss, "oper", newPassphrase, stepUpPassword)
+	})
 	if w.Code != http.StatusOK {
 		t.Fatalf("POST /auth/password = %d: %s", w.Code, w.Body)
+	}
+	if !hasEvent(records, "auth.password_changed", "oper") {
+		t.Errorf("no auth.password_changed record for oper in %v", records)
 	}
 	var resp PasswordChangeResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || !resp.SignedIn {
@@ -161,6 +168,15 @@ func TestSelfPasswordChangeKeepsOnlyTheCallersSession(t *testing.T) {
 	if !signedIn(t, s, access.Value) {
 		t.Error("the caller's new session does not admit a request")
 	}
+}
+
+func hasEvent(records []map[string]any, event, username string) bool {
+	for _, r := range records {
+		if r["event"] == event && r["username"] == username {
+			return true
+		}
+	}
+	return false
 }
 
 // TestPatchRefusesYourOwnPassword: PATCH /users/{u} is an administrator's

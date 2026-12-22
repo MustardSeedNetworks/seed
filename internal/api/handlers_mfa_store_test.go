@@ -58,10 +58,10 @@ func TestMFAWithoutDatabase(t *testing.T) {
 
 	code, _ := mfaStatusOf(t, f)
 	assert.Equal(t, http.StatusUnauthorized, code)
-	w := f.post(t, "/api/v1/auth/totp/setup", nil, f.token)
-	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
-	for _, path := range []string{"/api/v1/auth/totp/verify", "/api/v1/auth/totp/disable"} {
+	for _, path := range []string{"/api/v1/auth/totp/setup", "/api/v1/auth/totp/disable"} {
 		w := f.post(t, path, map[string]string{"code": "000000"}, f.token)
-		assert.Equal(t, http.StatusUnauthorized, w.Code, "%s: %s", path, w.Body.String())
+		assert.Equal(t, http.StatusForbidden, w.Code, "%s: %s", path, w.Body.String())
 	}
+	w := f.post(t, "/api/v1/auth/totp/verify", map[string]string{"code": "000000"}, f.token)
+	assert.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 }

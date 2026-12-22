@@ -241,12 +241,8 @@ func (a dbMFAAdapter) ClaimAdmin(ctx context.Context, username, hash string) err
 	return a.db().ClaimAdmin(ctx, username, hash)
 }
 
-func (a dbMFAAdapter) SetTOTPSecret(ctx context.Context, username, secret string) error {
-	return a.db().SetTOTPSecret(ctx, username, secret)
-}
-
-func (a dbMFAAdapter) EnableTOTP(ctx context.Context, username string) error {
-	return a.db().EnableTOTP(ctx, username)
+func (a dbMFAAdapter) EnrolTOTP(ctx context.Context, username, secret string) error {
+	return a.db().EnrolTOTP(ctx, username, secret)
 }
 
 func (a dbMFAAdapter) DisableTOTP(ctx context.Context, username string) error {

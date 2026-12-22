@@ -50,7 +50,9 @@
     "passkeyNotFoundHint": "Recarga la página: puede que ya se haya eliminado.",
     "passkeyName": "Ese nombre de llave de acceso no se puede usar.",
     "passkeyNameHint": "Usa un nombre de hasta 64 caracteres, sin espacios al principio ni al final.",
-    "passkeyChangeFailed": "No se pudo cambiar la llave de acceso."
+    "passkeyChangeFailed": "No se pudo cambiar la llave de acceso.",
+    "alreadyEnrolled": "El inicio de sesión en dos pasos con una aplicación de autenticación ya está activado para esta cuenta",
+    "alreadyEnrolledHint": "Quítelo primero para configurar una nueva aplicación de autenticación."
   },
   "network": {
     "connectionFailed": "Conexión fallida",

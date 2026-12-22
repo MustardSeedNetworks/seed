@@ -50,6 +50,7 @@ test.describe('MFA TOTP', () => {
     await page.getByTestId('mfa-disable-password').fill(TEST_CREDENTIALS.password);
     await page.getByTestId('mfa-disable-code').fill(wrongTotpCode(secret));
     await page.getByTestId('mfa-disable-confirm').click();
+    await confirmStepUp(page);
 
     // The refusal is reported on the card and the session survives it.
     await expect(page.getByTestId('mfa-action-error')).toContainText(
@@ -62,6 +63,7 @@ test.describe('MFA TOTP', () => {
     // next step's, which the ±1 window already accepts.
     await page.getByTestId('mfa-disable-code').fill(totpCode(secret, 1));
     await page.getByTestId('mfa-disable-confirm').click();
+    await confirmStepUp(page);
     await expect(page.getByTestId('mfa-setup-totp')).toBeVisible();
     await expect(page.getByTestId('mfa-disable-totp')).toHaveCount(0);
 

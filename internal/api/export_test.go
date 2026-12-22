@@ -254,9 +254,11 @@ func (s *Server) TestCSRFToken(t testing.TB, access string) string {
 }
 
 // SetTOTPClock makes TOTP codes verify against now, so a test can step time
-// past the replay guard instead of waiting out a 30-second period.
+// past the replay guard instead of waiting out a 30-second period, and a
+// staged enrolment expires against the same clock.
 func (s *Server) SetTOTPClock(now func() time.Time) {
 	s.totpCodes = totp.NewVerifier(now)
+	s.totpEnrolments = newTOTPEnrolments(now)
 }
 
 // Mux returns every route as a signed-in browser session reaches it, for tests
@@ -632,4 +634,11 @@ func MustNewServer(t testing.TB, d Deps) *Server {
 		s.setupRoutes()
 	}
 	return s
+}
+
+// CaptureLogs runs fn with the global logger writing JSON to a buffer and
+// returns the records, for tests outside the package.
+func CaptureLogs(t *testing.T, fn func()) []map[string]any {
+	t.Helper()
+	return captureLogs(t, fn)
 }

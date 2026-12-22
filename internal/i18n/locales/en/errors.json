@@ -50,7 +50,9 @@
     "passkeyNotFoundHint": "Reload the page: it may already have been removed.",
     "passkeyName": "That passkey name cannot be used.",
     "passkeyNameHint": "Use a name of up to 64 characters, with no spaces at the start or end.",
-    "passkeyChangeFailed": "The passkey could not be changed."
+    "passkeyChangeFailed": "The passkey could not be changed.",
+    "alreadyEnrolled": "Two-factor sign-in with an authenticator app is already on for this account",
+    "alreadyEnrolledHint": "Remove it first to set up a new authenticator app."
   },
   "network": {
     "connectionFailed": "Connection failed",

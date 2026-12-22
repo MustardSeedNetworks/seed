@@ -347,8 +347,9 @@ func (s *Server) setupCoreRoutes() {
 			MaxBodyBytes: authBody,
 		},
 		{
-			// Enrolment replaces the stored secret, so it asks for the
-			// password again (requireStepUp) like every factor change.
+			// Every factor change asks for the password again
+			// (requireStepUp). Setup only stages a secret for this session
+			// (totp_enrolment.go); verify from the same session stores it.
 			Path:         APIVersionPrefix + "/auth/totp/setup",
 			Handler:      s.requireStepUp(s.handleTOTPSetup),
 			Methods:      post,
@@ -366,7 +367,7 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			Path:         APIVersionPrefix + "/auth/totp/disable",
-			Handler:      s.handleTOTPDisable,
+			Handler:      s.requireStepUp(s.handleTOTPDisable),
 			Methods:      post,
 			MaxBodyBytes: authBody,
 			Auth:         true,

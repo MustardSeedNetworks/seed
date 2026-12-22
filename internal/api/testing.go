@@ -143,6 +143,7 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 
 		passkeyCeremonies: passkey.NewStore(),
 		passkeyGrants:     recovery.NewGrants(),
+		totpEnrolments:    newTOTPEnrolments(nil),
 	}
 
 	s.interfaces = noApprovalsForTest()

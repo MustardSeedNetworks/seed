@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 	"github.com/MustardSeedNetworks/roots/pkg/credstore"
 
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
@@ -156,5 +157,7 @@ func (s *Server) handlePasskeyRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	recordMFAAuditEvent(r, user.Username, "webauthn", mfaStatusDisabled)
+	authlog.FactorChanged(r.Context(), logging.FromContext(r.Context()), r, authlog.EventFactorRemoved,
+		authlog.FactorPasskey, s.proxies.ClientIP(r), user.Username)
 	w.WriteHeader(http.StatusNoContent)
 }

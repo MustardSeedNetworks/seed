@@ -189,7 +189,7 @@ operations:
   POST /api/v1/auth/totp/setup:
     responses:
       "200":
-        description: A new, not yet enabled TOTP secret, its provisioning URI and QR code.
+        description: A new TOTP secret, its provisioning URI and QR code, staged for this browser session only; nothing is stored until /auth/totp/verify from the same session confirms a code within ten minutes. Needs a step-up token in X-Seed-Step-Up. An account that already has TOTP gets 409 and must remove it first.
         content:
           application/json:
             schema:
@@ -203,7 +203,7 @@ operations:
             $ref: '#/components/schemas/TOTPVerifyRequest'
     responses:
       "200":
-        description: The code matched; TOTP is now required at sign-in.
+        description: The code matched the secret this session staged; it is stored and TOTP is now required at sign-in. Another session, or a staged secret past ten minutes, gets 422.
         content:
           application/json:
             schema:
@@ -217,7 +217,7 @@ operations:
             $ref: '#/components/schemas/TOTPDisableRequest'
     responses:
       "200":
-        description: Password and code matched; TOTP is no longer required.
+        description: Password and code matched; TOTP is no longer required. Needs a step-up token in X-Seed-Step-Up.
         content:
           application/json:
             schema:

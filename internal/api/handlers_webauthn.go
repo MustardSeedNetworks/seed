@@ -254,8 +254,8 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 		writeErr(w, r, internalErr(r, err, "errors.mfa.passkeySaveFailed"))
 		return
 	}
-	logger.InfoContext(r.Context(), "WebAuthn credential registered",
-		"event", "webauthn_register", "username", username, "result", "registered")
+	authlog.FactorChanged(r.Context(), logger, r, authlog.EventFactorEnrolled, authlog.FactorPasskey,
+		s.proxies.ClientIP(r), username)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, MFAToggleResponse{
 		Status:  "registered",
 		Enabled: true,

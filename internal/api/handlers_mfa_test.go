@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/base32"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -147,9 +148,7 @@ func (f *mfaTestFixture) send(
 	}
 	req := httptest.NewRequest(method, path, bodyReader)
 	req.Header.Set("Content-Type", "application/json")
-	for name, values := range header {
-		req.Header[name] = values
-	}
+	maps.Copy(req.Header, header)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 		// A session-bearing POST now crosses the CSRF middleware, exactly as the
@@ -330,7 +329,7 @@ func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 
 	// Each wrong factor is named, and leaves TOTP enabled.
-	w = f.post(t, "/api/v1/auth/totp/disable", map[string]string{
+	w = f.postSteppedUp(t, "/api/v1/auth/totp/disable", map[string]string{
 		"password": "WRONG",
 		"code":     f.nextCode(t, setup.Secret),
 	}, f.token)
@@ -338,7 +337,7 @@ func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 	_, enabled, _ := f.db.GetTOTP(context.Background(), "admin")
 	assert.True(t, enabled)
 
-	w = f.post(t, "/api/v1/auth/totp/disable", map[string]string{
+	w = f.postSteppedUp(t, "/api/v1/auth/totp/disable", map[string]string{
 		"password": testUserPassword,
 		"code":     "000000",
 	}, f.token)
@@ -347,7 +346,7 @@ func TestTOTPDisableRequiresBothFactors(t *testing.T) {
 	assert.True(t, enabled)
 
 	// Correct password + correct code → disabled
-	w = f.post(t, "/api/v1/auth/totp/disable", map[string]string{
+	w = f.postSteppedUp(t, "/api/v1/auth/totp/disable", map[string]string{
 		"password": testUserPassword,
 		"code":     f.nextCode(t, setup.Secret),
 	}, f.token)
