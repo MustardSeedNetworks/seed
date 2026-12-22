@@ -1,10 +1,8 @@
 package api_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -212,17 +210,10 @@ func TestPasskeyRecoveryGrantDiesWithAnotherPasswordChange(t *testing.T) {
 	f := newPasskeyFixture(t)
 	grant, cookie := proveRecoveryPasskey(t, f, enrolPasskey(t, f))
 
-	body, err := json.Marshal(api.UpdateUserRequest{
-		Password:        "amber-quartz-meadow-falcon-88",
+	w := f.post(t, "/api/v1/auth/password", api.PasswordChangeRequest{
 		CurrentPassword: testUserPassword,
-	})
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPatch, "/api/v1/users/admin", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+f.token)
-	req.Header.Set("X-Csrf-Token", f.csrfToken(t, f.token))
-	w := httptest.NewRecorder()
-	f.handler.ServeHTTP(w, req)
+		NewPassword:     "amber-quartz-meadow-falcon-88",
+	}, f.token)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
 	resp := completeRecovery(t, f, grant, recoveredPassword, cookie)

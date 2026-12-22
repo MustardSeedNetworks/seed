@@ -7405,6 +7405,25 @@ components:
             required:
                 - name
             type: object
+        PasswordChangeRequest:
+            additionalProperties: false
+            properties:
+                currentPassword:
+                    type: string
+                newPassword:
+                    type: string
+            required:
+                - currentPassword
+                - newPassword
+            type: object
+        PasswordChangeResponse:
+            additionalProperties: false
+            properties:
+                signedIn:
+                    type: boolean
+            required:
+                - signedIn
+            type: object
         PathMTURequest:
             additionalProperties: false
             properties:
@@ -11688,8 +11707,6 @@ components:
         UpdateUserRequest:
             additionalProperties: false
             properties:
-                currentPassword:
-                    type: string
                 isActive:
                     type: boolean
                 password:
@@ -13633,6 +13650,55 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
+    /api/v1/auth/password:
+        post:
+            operationId: postApiV1AuthPassword
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PasswordChangeRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PasswordChangeResponse'
+                    description: The password changed and every session of the account ended. signedIn says whether the caller got a new session in its cookies. A wrong current password is permission_denied on field password and counts toward the account's lock; a new password the policy refuses is a 400 on field newPassword; an account single sign-on created is a 409.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid CSRF token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 1024 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
     /api/v1/auth/refresh:
         post:
             operationId: postApiV1AuthRefresh
@@ -23526,7 +23592,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/UserResponse'
-                    description: The user after the update.
+                    description: The user after the update. Setting a password here is an administrator's reset of another user's, which needs a step-up token in X-Seed-Step-Up; your own is a 400 on field password and changes at POST /api/v1/auth/password.
                 "401":
                     content:
                         application/json:

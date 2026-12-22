@@ -423,9 +423,9 @@ func TestUserPasswordChange_PolicyApplies(t *testing.T) {
 
 			var w *httptest.ResponseRecorder
 			if tc.caller == "oper" {
-				w = changePassword(t, ss, "oper", "oper", passwordBody(t, tc.password, stepUpPassword), "")
+				w = changeOwnPassword(t, ss, "oper", tc.password, stepUpPassword)
 			} else {
-				w = changePassword(t, ss, "admin", "oper", passwordBody(t, tc.password, ""), adminStepUp(t, ss))
+				w = changePassword(t, ss, "admin", "oper", resetBody(t, tc.password), adminStepUp(t, ss))
 			}
 
 			if w.Code != tc.want {

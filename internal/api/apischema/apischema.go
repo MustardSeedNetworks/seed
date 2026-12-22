@@ -196,6 +196,8 @@ func Targets() []Target {
 		{&api.UserResponse{}, "user-response.schema.json"},
 		{&api.CreateUserRequest{}, "create-user-request.schema.json"},
 		{&api.UpdateUserRequest{}, "update-user-request.schema.json"},
+		{&api.PasswordChangeRequest{}, "password-change-request.schema.json"},
+		{&api.PasswordChangeResponse{}, "password-change-response.schema.json"},
 		{&api.MintTokenRequest{}, "mint-token-request.schema.json"},
 		{&api.MintTokenResponse{}, "mint-token-response.schema.json"},
 		{&api.TokenListItem{}, "token-list-item.schema.json"},

@@ -222,6 +222,20 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/MFAToggleResponse'
+  POST /api/v1/auth/password:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PasswordChangeRequest'
+    responses:
+      "200":
+        description: The password changed and every session of the account ended. signedIn says whether the caller got a new session in its cookies. A wrong current password is permission_denied on field password and counts toward the account's lock; a new password the policy refuses is a 400 on field newPassword; an account single sign-on created is a 409.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeResponse'
   POST /api/v1/auth/webauthn/register/begin:
     responses:
       "200":
@@ -2905,7 +2919,7 @@ operations:
             $ref: '#/components/schemas/UpdateUserRequest'
     responses:
       "200":
-        description: The user after the update.
+        description: The user after the update. Setting a password here is an administrator's reset of another user's, which needs a step-up token in X-Seed-Step-Up; your own is a 400 on field password and changes at POST /api/v1/auth/password.
         content:
           application/json:
             schema:

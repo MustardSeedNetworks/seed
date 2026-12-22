@@ -218,29 +218,6 @@ func runGrantCase(t *testing.T, tc grantCase) {
 	wantPrompt("spent step-up", serveRouted(s, spent))
 }
 
-// TestOwnPasswordAndRoleNeedBothProofs: a step-up for the role does not stand
-// in for the current password, and the current password does not stand in for
-// the step-up.
-func TestOwnPasswordAndRoleNeedBothProofs(t *testing.T) {
-	s, db := stepUpServer(t)
-	ss := newBrowsers(s)
-	before := passwordHash(t, db, "admin")
-	body := func(current string) string {
-		return jsonBody(t, UpdateUserRequest{Password: newPassphrase, CurrentPassword: current, Role: roles.Admin})
-	}
-
-	if w := changePassword(t, ss, "admin", "admin", body(stepUpPassword), ""); !isStepUpRefusal(t, w) {
-		t.Errorf("current password only: %d %s, want the step-up refusal", w.Code, w.Body)
-	}
-	w := changePassword(t, ss, "admin", "admin", body(""), adminStepUp(t, ss))
-	if b := decodeErr(t, w); w.Code != http.StatusBadRequest || b.Field != "currentPassword" {
-		t.Errorf("step-up only: %d %s, want 400 on currentPassword", w.Code, w.Body)
-	}
-	if passwordHash(t, db, "admin") != before {
-		t.Error("a refused change set the password")
-	}
-}
-
 // isIdentityPath reports whether a route is about who can use Seed, by the
 // words in its path.
 func isIdentityPath(path string) bool {
@@ -257,26 +234,29 @@ func isIdentityPath(path string) bool {
 // but do not take a step-up, each with why.
 func identityWritesWithoutStepUp() map[string]string {
 	return map[string]string{
-		"POST /api/v1/auth/login":                    "is the sign-in",
-		"POST /api/v1/auth/login/totp":               "is the sign-in's second factor",
-		"POST /api/v1/auth/webauthn/login/begin":     "is the sign-in",
-		"POST /api/v1/auth/webauthn/login/finish":    "is the sign-in",
-		"POST /api/v1/auth/logout":                   "ends the caller's own session",
-		"POST /api/v1/auth/refresh":                  "extends the caller's own session",
-		"POST /api/v1/auth/step-up":                  "is the step-up",
-		"POST /api/v1/auth/step-up/sso":              "is the step-up",
-		"POST /api/v1/auth/step-up/sso/claim":        "is the step-up",
-		"POST /api/v1/auth/totp/setup":               "changes the caller's own second factor",
-		"POST /api/v1/auth/totp/verify":              "changes the caller's own second factor",
-		"POST /api/v1/auth/totp/disable":             "changes the caller's own second factor",
-		"POST /api/v1/auth/webauthn/register/begin":  "changes the caller's own second factor",
-		"POST /api/v1/auth/webauthn/register/finish": "changes the caller's own second factor",
-		"POST /api/v1/setup/complete":                "runs before any account exists, on the setup code",
-		"POST /api/v1/recovery/complete":             "runs signed out, on the recovery code",
-		"POST /api/v1/recovery/passkey/begin":        "runs signed out, on the passkey",
-		"POST /api/v1/recovery/passkey/finish":       "runs signed out, on the passkey",
-		"POST /api/v1/recovery/passkey/complete":     "runs signed out, on the passkey",
-		"PUT /api/v1/users/me/dashboard":             "saves the caller's own page layout",
+		"POST /api/v1/auth/login":                            "is the sign-in",
+		"POST /api/v1/auth/login/totp":                       "is the sign-in's second factor",
+		"POST /api/v1/auth/webauthn/login/begin":             "is the sign-in",
+		"POST /api/v1/auth/webauthn/login/finish":            "is the sign-in",
+		"POST /api/v1/auth/logout":                           "ends the caller's own session",
+		"POST /api/v1/auth/refresh":                          "extends the caller's own session",
+		"POST /api/v1/auth/step-up":                          "is the step-up",
+		"POST /api/v1/auth/step-up/sso":                      "is the step-up",
+		"POST /api/v1/auth/step-up/sso/claim":                "is the step-up",
+		"POST /api/v1/auth/password":                         "asks for the caller's current password",
+		"POST /api/v1/auth/totp/setup":                       "changes the caller's own second factor",
+		"POST /api/v1/auth/totp/verify":                      "changes the caller's own second factor",
+		"POST /api/v1/auth/totp/disable":                     "changes the caller's own second factor",
+		"POST /api/v1/auth/webauthn/register/begin":          "changes the caller's own second factor",
+		"POST /api/v1/auth/webauthn/register/finish":         "changes the caller's own second factor",
+		"POST /api/v1/auth/webauthn/credentials/{id}/rename": "relabels the caller's own passkey",
+		"DELETE /api/v1/auth/webauthn/credentials/{id}":      "changes the caller's own second factor",
+		"POST /api/v1/setup/complete":                        "runs before any account exists, on the setup code",
+		"POST /api/v1/recovery/complete":                     "runs signed out, on the recovery code",
+		"POST /api/v1/recovery/passkey/begin":                "runs signed out, on the passkey",
+		"POST /api/v1/recovery/passkey/finish":               "runs signed out, on the passkey",
+		"POST /api/v1/recovery/passkey/complete":             "runs signed out, on the passkey",
+		"PUT /api/v1/users/me/dashboard":                     "saves the caller's own page layout",
 	}
 }
 

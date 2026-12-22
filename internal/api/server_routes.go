@@ -308,6 +308,16 @@ func (s *Server) setupCoreRoutes() {
 			Limiter:      limitStepUpSSO,
 		},
 		{
+			// Change your own password (users_password.go). The current
+			// password is the proof and counts toward the account's lock.
+			Path:         APIVersionPrefix + "/auth/password",
+			Handler:      s.handleChangePassword,
+			Methods:      post,
+			MaxBodyBytes: authBody,
+			Auth:         true,
+			CSRF:         true,
+		},
+		{
 			// Not behind the auth wrapper: an expired access cookie must not
 			// stop logout from ending the session. The handler ends only a
 			// session whose token it verifies.

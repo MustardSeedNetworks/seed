@@ -27,9 +27,19 @@ func changePassword(t *testing.T, ss *browsers, user, target, body, stepUpToken 
 	return serveRouted(ss.s, req)
 }
 
-func passwordBody(t *testing.T, next, current string) string {
+// changeOwnPassword sends POST /auth/password from user's browser session.
+func changeOwnPassword(t *testing.T, ss *browsers, user, next, current string) *httptest.ResponseRecorder {
 	t.Helper()
-	b, err := json.Marshal(UpdateUserRequest{Password: next, CurrentPassword: current})
+	b, err := json.Marshal(PasswordChangeRequest{CurrentPassword: current, NewPassword: next})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return serveRouted(ss.s, ss.request(t, http.MethodPost, "/api/v1/auth/password", user, string(b)))
+}
+
+func resetBody(t *testing.T, next string) string {
+	t.Helper()
+	b, err := json.Marshal(UpdateUserRequest{Password: next})
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -70,18 +80,20 @@ type selfChangeCase struct {
 
 // TestSelfPasswordChangeNeedsTheCurrentPassword (D-SEED-163): a session alone
 // cannot change its own password. Only the right current password does, a
-// wrong one counts toward the lock, and a missing one counts nothing.
+// wrong one counts toward the lock, and a missing one counts nothing. A wrong
+// one is permission_denied on password and a weak new one invalid input on
+// newPassword, the fields the shared account screen reads.
 func TestSelfPasswordChangeNeedsTheCurrentPassword(t *testing.T) {
 	const wrong = "not my password at all"
 	cases := []selfChangeCase{
 		{"missing current", "oper", newPassphrase, "", false, http.StatusBadRequest, "currentPassword", 0},
-		{"wrong current", "oper", newPassphrase, wrong, false, http.StatusForbidden, "currentPassword", 1},
+		{"wrong current", "oper", newPassphrase, wrong, false, http.StatusForbidden, "password", 1},
 		{"correct current", "oper", newPassphrase, stepUpPassword, false, http.StatusOK, "", 0},
 		{"admin's own needs it too", "admin", newPassphrase, "", false, http.StatusBadRequest, "currentPassword", 0},
 		{"admin's own with correct current", "admin", newPassphrase, stepUpPassword, false, http.StatusOK, "", 0},
 		// A locked account refuses every check before it counts, as sign-in does.
-		{"locked account", "oper", newPassphrase, stepUpPassword, true, http.StatusForbidden, "currentPassword", 0},
-		{"weak new password", "oper", weakPassword, stepUpPassword, false, http.StatusBadRequest, "password", 0},
+		{"locked account", "oper", newPassphrase, stepUpPassword, true, http.StatusForbidden, "password", 0},
+		{"weak new password", "oper", weakPassword, stepUpPassword, false, http.StatusBadRequest, "newPassword", 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) { runSelfChange(t, tc) })
@@ -99,7 +111,7 @@ func runSelfChange(t *testing.T, tc selfChangeCase) {
 	before := passwordHash(t, db, tc.user)
 	beforeFailures := failedAttempts(t, db, tc.user)
 
-	w := changePassword(t, newBrowsers(s), tc.user, tc.user, passwordBody(t, tc.next, tc.current), "")
+	w := changeOwnPassword(t, newBrowsers(s), tc.user, tc.next, tc.current)
 
 	if w.Code != tc.wantStatus {
 		t.Fatalf("status = %d, want %d: %s", w.Code, tc.wantStatus, w.Body)
@@ -124,9 +136,13 @@ func TestSelfPasswordChangeKeepsOnlyTheCallersSession(t *testing.T) {
 	otherDevice := s.TestSession(t, "oper")
 	ss := newBrowsers(s)
 
-	w := changePassword(t, ss, "oper", "oper", passwordBody(t, newPassphrase, stepUpPassword), "")
+	w := changeOwnPassword(t, ss, "oper", newPassphrase, stepUpPassword)
 	if w.Code != http.StatusOK {
-		t.Fatalf("PATCH /users/oper = %d: %s", w.Code, w.Body)
+		t.Fatalf("POST /auth/password = %d: %s", w.Code, w.Body)
+	}
+	var resp PasswordChangeResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || !resp.SignedIn {
+		t.Errorf("response = %s (%v), want signedIn", w.Body, err)
 	}
 
 	if signedIn(t, s, otherDevice.Access) {
@@ -147,25 +163,27 @@ func TestSelfPasswordChangeKeepsOnlyTheCallersSession(t *testing.T) {
 	}
 }
 
-// TestSelfPasswordChangeKeepsTheCallerSignedInWhenTheRestFails: the password
-// is written before the role, so a bad role in the same request still hands
-// the caller their new session.
-func TestSelfPasswordChangeKeepsTheCallerSignedInWhenTheRestFails(t *testing.T) {
-	s, db := stepUpServer(t)
-	ss := newBrowsers(s)
-	before := passwordHash(t, db, "admin")
-	body := `{"password":"` + newPassphrase + `","currentPassword":"` + stepUpPassword + `","role":"bogus"}`
-
-	w := changePassword(t, ss, "admin", "admin", body, adminStepUp(t, ss))
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400 for the role: %s", w.Code, w.Body)
-	}
-	if passwordHash(t, db, "admin") == before {
-		t.Fatal("the password was not changed")
-	}
-	access, ok := cookiesOf(w)[CookieAccess]
-	if !ok || !signedIn(t, s, access.Value) {
-		t.Error("the caller was left without a working session")
+// TestPatchRefusesYourOwnPassword: PATCH /users/{u} is an administrator's
+// reset of someone else's password. Your own goes through /auth/password,
+// which asks for the current one, so PATCH refuses it before changing
+// anything, an administrator's included.
+func TestPatchRefusesYourOwnPassword(t *testing.T) {
+	for _, user := range []string{"oper", "admin"} {
+		t.Run(user, func(t *testing.T) {
+			s, db := stepUpServer(t)
+			ss := newBrowsers(s)
+			before := passwordHash(t, db, user)
+			w := changePassword(t, ss, user, user, resetBody(t, newPassphrase), adminStepUp(t, ss))
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400: %s", w.Code, w.Body)
+			}
+			if b := decodeErr(t, w); b.Field != "password" {
+				t.Errorf("field = %q, want password", b.Field)
+			}
+			if passwordHash(t, db, user) != before {
+				t.Error("the password changed")
+			}
+		})
 	}
 }
 
@@ -176,7 +194,7 @@ func TestAdminPasswordResetNeedsAStepUp(t *testing.T) {
 	s, db := stepUpServer(t)
 	ss := newBrowsers(s)
 	before := passwordHash(t, db, "oper")
-	body := passwordBody(t, newPassphrase, "")
+	body := resetBody(t, newPassphrase)
 
 	if w := changePassword(t, ss, "admin", "oper", body, ""); !isStepUpRefusal(t, w) {
 		t.Fatalf("no step-up: %d %s, want the step-up refusal", w.Code, w.Body)
@@ -213,22 +231,28 @@ func TestAdminPasswordResetNeedsAStepUp(t *testing.T) {
 }
 
 // TestPasswordChangeRefusesAPITokens: without a browser session there is no
-// session to re-confirm, so neither a self change nor a reset is accepted.
+// session to re-confirm, so neither a change of your own nor a reset is
+// accepted.
 func TestPasswordChangeRefusesAPITokens(t *testing.T) {
-	for _, target := range []string{"oper", "admin"} {
-		t.Run(target, func(t *testing.T) {
-			s, db := stepUpServer(t)
-			before := passwordHash(t, db, target)
-			body := []byte(passwordBody(t, newPassphrase, stepUpPassword))
-			w := httptest.NewRecorder()
-			s.handleUserUpdate(w, newAuthedRequest(http.MethodPatch, "/api/v1/users/"+target, body, "admin"), target)
-			if w.Code != http.StatusForbidden {
-				t.Fatalf("status = %d, want 403: %s", w.Code, w.Body)
-			}
-			if passwordHash(t, db, target) != before {
-				t.Error("the password changed")
-			}
-		})
+	s, db := stepUpServer(t)
+	before := map[string]string{"admin": passwordHash(t, db, "admin"), "oper": passwordHash(t, db, "oper")}
+
+	own, _ := json.Marshal(PasswordChangeRequest{CurrentPassword: stepUpPassword, NewPassword: newPassphrase})
+	w := httptest.NewRecorder()
+	s.handleChangePassword(w, newAuthedRequest(http.MethodPost, "/api/v1/auth/password", own, "admin"))
+	if w.Code != http.StatusForbidden {
+		t.Errorf("own change = %d, want 403: %s", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	s.handleUserUpdate(w, newAuthedRequest(http.MethodPatch, "/api/v1/users/oper",
+		[]byte(resetBody(t, newPassphrase)), "admin"), "oper")
+	if w.Code != http.StatusForbidden {
+		t.Errorf("reset = %d, want 403: %s", w.Code, w.Body)
+	}
+	for user, hash := range before {
+		if passwordHash(t, db, user) != hash {
+			t.Errorf("%s's password changed", user)
+		}
 	}
 }
 
@@ -245,4 +269,21 @@ func adminStepUp(t *testing.T, ss *browsers) string {
 		t.Fatalf("decode step-up: %v", err)
 	}
 	return resp.Token
+}
+
+// TestOwnPasswordChangeRefusesASingleSignOnAccount: an account single sign-on
+// created has no password here; it changes it at its identity provider.
+func TestOwnPasswordChangeRefusesASingleSignOnAccount(t *testing.T) {
+	s, _, c := ssoStepUpServer(t)
+	b, err := json.Marshal(PasswordChangeRequest{CurrentPassword: "anything", NewPassword: newPassphrase})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	w := c.do(t, http.MethodPost, "/api/v1/auth/password", string(b))
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409: %s", w.Code, w.Body)
+	}
+	if signedIn(t, s, c.token) != true {
+		t.Error("the refusal ended the session")
+	}
 }
