@@ -113,7 +113,7 @@ switch ($Stage) {
             if ($want -notin $entries) { throw "the backup has no $want" }
         }
         if ($entries -match "server\.(key|crt)") { throw "the backup carries the TLS pair" }
-        $null = Invoke-Bounded restore $seed "restore", "`"$archive`"" 60
+        $null = Invoke-Bounded restore $seed "restore", "--yes", "`"$archive`"" 60
         Start-Service SeedNetworkDiagnostics
         $status = $null
         foreach ($attempt in 1..30) {

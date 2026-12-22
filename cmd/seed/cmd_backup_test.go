@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,9 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 
+	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/support"
 )
 
@@ -18,12 +22,51 @@ type fixture map[string]string
 
 func (in *opsInstall) fixtureFiles() fixture {
 	return fixture{
-		in.keyringPath():   "keyring-v1",
-		in.dbPath:          "db-v1",
-		in.dbPath + "-wal": "wal-v1",
-		in.certFile:        "cert-v1",
-		in.keyFile:         "key-v1",
+		in.keyringPath(): "keyring-v1",
+		in.certFile:      "cert-v1",
+		in.keyFile:       "key-v1",
 	}
+}
+
+// plantDatabase gives the install a database whose one account, an
+// administrator, is named marker.
+func (in *opsInstall) plantDatabase(marker string) {
+	in.t.Helper()
+	path := dbtest.Path(in.t)
+	db, err := database.Open(path)
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	if _, err = db.CreateUser(in.t.Context(), marker, "hash-"+marker, roles.Admin); err != nil {
+		in.t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		in.t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	in.writeFile(in.dbPath, string(raw))
+}
+
+// accounts lists the install's accounts as "name:hash:active", by name.
+func (in *opsInstall) accounts() string {
+	in.t.Helper()
+	db, err := database.Open(in.dbPath)
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	users, err := db.ListUsers(in.t.Context())
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	var list []string
+	for _, u := range users {
+		list = append(list, fmt.Sprintf("%s:%s:%v", u.Username, u.PasswordHash, u.IsActive))
+	}
+	return strings.Join(list, " ")
 }
 
 func (in *opsInstall) plant(f fixture) {
@@ -46,6 +89,7 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 	in := newOpsInstall(t, nil)
 	original := in.fixtureFiles()
 	in.plant(original)
+	in.plantDatabase("ann")
 	configV1, _ := in.read(in.configPath)
 
 	archive := filepath.Join(t.TempDir(), "seed-backup.tar.gz")
@@ -56,7 +100,7 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 	files := readTarGz(t, archive)
 	for _, entry := range []string{
 		support.ManifestEntry, support.EntryConfig, support.EntryKeyring,
-		support.EntryDatabase, support.EntryDatabaseWAL, support.EntryCertificate, support.EntryKey,
+		support.EntryDatabase, support.EntryCertificate, support.EntryKey,
 	} {
 		if _, ok := files[entry]; !ok {
 			t.Errorf("backup lacks %s; has %v", entry, keys(files))
@@ -70,15 +114,15 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 	// file the archive never had, which the restored database must not inherit.
 	in.plant(fixture{
 		in.keyringPath():   "keyring-v2",
-		in.dbPath:          "db-v2",
-		in.dbPath + "-wal": "wal-v2",
 		in.dbPath + "-shm": "shm-v2",
 		in.certFile:        "cert-v2",
 		in.keyFile:         "key-v2",
 	})
+	in.plantDatabase("ben")
+	replaced, _ := in.read(in.dbPath)
 	in.writeFile(in.configPath, `{"server":{"port":9999}}`)
 
-	code, stdout, stderr = in.run("restore", archive)
+	code, stdout, stderr = in.run("restore", "--yes", archive)
 	if code != 0 {
 		t.Fatalf("restore exit = %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
@@ -98,16 +142,16 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 		t.Errorf("restore did not say where the pre-restore copy is:\n%s", stdout)
 	}
 	kept := readTarGz(t, preRestore[0])
-	if kept[support.EntryDatabase] != "db-v2" || kept[support.EntryConfig] != `{"server":{"port":9999}}` {
+	if kept[support.EntryDatabase] != replaced || kept[support.EntryConfig] != `{"server":{"port":9999}}` {
 		t.Errorf("the pre-restore copy does not hold the state that was replaced: %v", keys(kept))
 	}
 
 	// Restoring the pre-restore copy undoes the restore.
-	if code, _, stderr = in.run("restore", preRestore[0]); code != 0 {
+	if code, _, stderr = in.run("restore", "--yes", preRestore[0]); code != 0 {
 		t.Fatalf("undo restore exit = %d (stderr %q)", code, stderr)
 	}
-	if got, _ := in.read(in.dbPath); got != "db-v2" {
-		t.Errorf("database after undo = %q, want db-v2", got)
+	if got := in.accounts(); got != "ben:hash-ben:true" {
+		t.Errorf("accounts after undo = %q", got)
 	}
 }
 
@@ -214,6 +258,7 @@ func TestBackupErrors(t *testing.T) {
 func TestRestoreRefusesTraversalThroughTheCommand(t *testing.T) {
 	in := newOpsInstall(t, nil)
 	in.plant(in.fixtureFiles())
+	in.plant(fixture{in.dbPath: "db-v1"})
 	outside := filepath.Join(filepath.Dir(in.workDir), "escaped.txt")
 
 	var buf bytes.Buffer
@@ -267,14 +312,19 @@ func TestRestoreRefusesTraversalThroughTheCommand(t *testing.T) {
 func TestRestoreOnAFreshHostKeepsNoPreRestoreCopy(t *testing.T) {
 	src := newOpsInstall(t, nil)
 	src.plant(src.fixtureFiles())
+	src.plantDatabase("ann")
 	archive := filepath.Join(t.TempDir(), "seed-backup.tar.gz")
 	if code, _, stderr := src.run("backup", "-o", archive); code != 0 {
 		t.Fatalf("backup exit = %d (stderr %q)", code, stderr)
 	}
 
+	// The backup's config names where its files go; the new machine has none there.
 	dst := newOpsInstall(t, nil)
-	if err := os.Remove(dst.configPath); err != nil {
-		t.Fatal(err)
+	dst.dbPath = src.dbPath
+	for _, path := range []string{dst.configPath, src.dbPath, src.certFile, src.keyFile} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 	code, stdout, stderr := dst.run("restore", archive)
 	if code != 0 {
@@ -283,7 +333,7 @@ func TestRestoreOnAFreshHostKeepsNoPreRestoreCopy(t *testing.T) {
 	if strings.Contains(stdout, "pre-restore") {
 		t.Errorf("restore claimed to keep a copy of nothing:\n%s", stdout)
 	}
-	if got, _ := dst.read(dst.dbPath); got != "db-v1" {
-		t.Errorf("database not restored on a fresh host: %q", got)
+	if got := dst.accounts(); got != "ann:hash-ann:true" {
+		t.Errorf("accounts on a fresh host = %q", got)
 	}
 }

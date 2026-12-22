@@ -272,7 +272,7 @@ seed status [--json]            # exit 0 running, 1 not running, 2 error
 seed logs [-f] [--lines N]      # end of the daemon log, or follow it
 seed support-bundle [-o FILE]   # redacted diagnostics to send to support
 seed backup [-o FILE]           # config, keyring, database, certificate
-seed restore FILE               # put a backup back, keeping a pre-restore copy
+seed restore FILE               # put a backup back; asks first, keeps a pre-restore copy
 seed reset-database             # last resort: move a damaged database aside
 seed version --json             # build metadata, same keys as /__version
 ```
@@ -336,10 +336,21 @@ how much space to free.
 
 To go back:
 
-1. Stop Seed and install the previous version.
-2. Move `seed.db`, `seed.db-wal` and `seed.db-shm` to another directory or
-   name. They are the updated database, with the raw measurements.
-3. Run `seed restore` with the copy, then start Seed.
+1. Stop Seed.
+2. Run `seed restore` with the copy, while the newer version is still
+   installed. Do not start Seed afterwards: it would update the database again.
+3. Install the previous version, then start Seed.
+
+Keep this order: the newer version compares the copy with the updated database
+and keeps access as strict as it is now. An account deactivated since the update
+stays deactivated and a changed password stays changed. API tokens are not
+restored; create new ones.
+
+Before it changes anything, `seed restore` saves the updated database, raw
+measurements included, beside the copy as
+`<copy>.pre-restore-<timestamp>.tar.gz`. If the disk has no room for that, it
+stops and changes nothing. Move the copy to a disk that has room and restore it
+from there.
 
 What was recorded since the update is not in the copy. Seed keeps the newest
 copy only. You can delete it once you are satisfied with the new version.
