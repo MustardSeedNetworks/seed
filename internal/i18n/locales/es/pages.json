@@ -224,6 +224,7 @@
       "credentialNew": "Nuevo inicio de sesión SSH…",
       "credentialsLoadFailed": "No se pudieron cargar los inicios de sesión guardados: {{reason}}",
       "credentialRequired": "Elija el inicio de sesión SSH con el que entra la copia.",
+      "loginNeedsReentry": "Seed ya no puede leer la contraseña de este inicio de sesión. Elija “Nuevo inicio de sesión SSH…” y escríbala de nuevo.",
       "newLoginHint": "Se guarda en el almacén de credenciales. La contraseña no se vuelve a mostrar.",
       "loginName": "Nombre del inicio de sesión",
       "loginUser": "Usuario",

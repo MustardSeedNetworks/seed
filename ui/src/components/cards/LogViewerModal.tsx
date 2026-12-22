@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
@@ -15,7 +16,7 @@ import {
   useLogs,
 } from '../../hooks/useLogs';
 import { compareUtf16 } from '../../lib/compareUtf16';
-import { button, cn, layout, radius, spacing } from '../../styles/theme';
+import { cn, layout, radius, spacing } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
 
 interface LogViewerModalProps {
@@ -43,6 +44,7 @@ interface FilterBadgeProps {
 
 function FilterBadge({ label, active, onClick, color }: FilterBadgeProps): React.JSX.Element {
   return (
+    // raw: filter chip whose selected state and colour are carried by its fill
     <button
       type="button"
       className={cn(
@@ -73,6 +75,7 @@ function LogEntryRow({ entry, expanded, onToggle, onClose }: LogEntryRowProps): 
   const colors = LOG_LEVEL_COLORS[entry.level];
 
   return (
+    // raw: whole-row click target with multi-column content
     <button
       type="button"
       className={cn(
@@ -157,27 +160,25 @@ function LogEntryRow({ entry, expanded, onToggle, onClose }: LogEntryRowProps): 
         <div className="flex items-center gap-compact">
           <span className="text-sm text-text-muted">{expanded ? '▼' : '▶'}</span>
           {expanded ? (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon={
+                <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  <path
+                    fillRule="evenodd"
+                    d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              }
               onClick={(e: React.MouseEvent): void => {
                 e.stopPropagation();
                 onClose();
               }}
-              className={cn(
-                'p-1 rounded-full',
-                'text-text-muted hover:text-text-primary hover:bg-surface-hover',
-                'transition-colors',
-              )}
               aria-label={tCards('logViewer.collapseEntry')}
-            >
-              <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <path
-                  fillRule="evenodd"
-                  d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </button>
+            />
           ) : null}
         </div>
       </div>
@@ -312,13 +313,9 @@ function LogFiltersBar({
           />
         </div>
         {hasActiveFilters ? (
-          <button
-            type="button"
-            onClick={onReset}
-            className={cn('px-4 py-row', 'text-base text-text-secondary hover:text-text-primary')}
-          >
+          <Button variant="ghost" size="sm" onClick={onReset}>
             {t('logs.clearFilters')}
-          </button>
+          </Button>
         ) : null}
       </div>
       {/* Level filters */}
@@ -490,95 +487,74 @@ export function LogViewerModal({ isOpen, onClose }: LogViewerModalProps): React.
               t as unknown as (k: string, f?: string) => string,
             )}
           >
-            <button
-              type="button"
+            <Button
+              variant={isStreaming ? 'primary' : 'secondary'}
+              size="sm"
               onClick={() => setIsStreaming(!isStreaming)}
-              className={cn(
-                button.size.md,
-                radius.lg,
-                'font-medium transition-colors',
-                isStreaming
-                  ? 'bg-status-success text-text-inverse hover:brightness-90'
-                  : 'bg-surface-base text-text-primary hover:bg-surface-hover border border-surface-border',
-              )}
             >
               {isStreaming ? t('logs.streaming') : t('logs.paused')}
-            </button>
+            </Button>
           </Tooltip>
 
           {/* Clear logs */}
           <Tooltip text={t('logs.clearHint')}>
-            <button
-              type="button"
-              className={cn(
-                button.size.md,
-                radius.lg,
-                'border border-surface-border hover:bg-surface-hover',
-              )}
-              onClick={clearLogs}
-            >
+            <Button variant="secondary" size="sm" onClick={clearLogs}>
               {t('logs.clear')}
-            </button>
+            </Button>
           </Tooltip>
 
           {/* Export JSON */}
           <Tooltip text={t('logs.exportJsonHint')}>
-            <button
-              type="button"
-              className={cn(
-                button.size.md,
-                radius.lg,
-                'border border-surface-border hover:bg-surface-hover',
-                'flex items-center gap-compact',
-              )}
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={exportJson}
+              icon={
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                  />
+                </svg>
+              }
             >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                />
-              </svg>
               JSON
-            </button>
+            </Button>
           </Tooltip>
 
           {/* Export CSV */}
           <Tooltip text={t('logs.exportCsvHint')}>
-            <button
-              type="button"
-              className={cn(
-                button.size.md,
-                radius.lg,
-                'border border-surface-border hover:bg-surface-hover',
-                'flex items-center gap-compact',
-              )}
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={exportCsv}
+              icon={
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                  />
+                </svg>
+              }
             >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                />
-              </svg>
               CSV
-            </button>
+            </Button>
           </Tooltip>
         </div>
       }

@@ -61,11 +61,14 @@ type SSOProviderSettings struct {
 	// ClientSecret is write-only. Empty keeps the stored secret.
 	ClientSecret string `json:"clientSecret,omitempty"`
 	// HasClientSecret is read-only: whether a secret is stored.
-	HasClientSecret bool             `json:"hasClientSecret"`
-	RedirectURL     string           `json:"redirectUrl"`
-	Scopes          []string         `json:"scopes"`
-	GroupsClaim     string           `json:"groupsClaim"`
-	RoleMap         []SSORoleMapping `json:"roleMap"`
+	HasClientSecret bool `json:"hasClientSecret"`
+	// ClientSecretNeedsReentry is read-only: the stored secret cannot be
+	// decrypted, so the provider is not on the sign-in page.
+	ClientSecretNeedsReentry bool             `json:"clientSecretNeedsReentry"`
+	RedirectURL              string           `json:"redirectUrl"`
+	Scopes                   []string         `json:"scopes"`
+	GroupsClaim              string           `json:"groupsClaim"`
+	RoleMap                  []SSORoleMapping `json:"roleMap"`
 }
 
 // SSOSettingsResponse is the provider list, without secrets.
@@ -89,6 +92,9 @@ func (s *Server) handleSSOSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	s.config.RLock()
 	out := ssoSettingsResponse(s.config.Auth.SSO.Providers)
+	for i, pc := range s.config.Auth.SSO.Providers {
+		out.Providers[i].ClientSecretNeedsReentry = s.config.SecretNeedsReentry(pc.ClientSecret)
+	}
 	s.config.RUnlock()
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, out)
 }

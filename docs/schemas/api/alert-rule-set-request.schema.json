@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/alert-rule-set-request.schema.json",
+  "$ref": "#/$defs/AlertRuleSetRequest",
+  "$defs": {
+    "AlertRuleSetItem": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "matchKind": {
+          "type": "string"
+        },
+        "matchSeverity": {
+          "type": "string"
+        },
+        "matchPayloadContains": {
+          "type": "string"
+        },
+        "alertType": {
+          "type": "string"
+        },
+        "alertSeverity": {
+          "type": "string"
+        },
+        "alertTitle": {
+          "type": "string"
+        },
+        "alertMessage": {
+          "type": "string"
+        },
+        "windowSeconds": {
+          "type": "integer"
+        },
+        "thresholdCount": {
+          "type": "integer"
+        },
+        "groupId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "enabled",
+        "alertType",
+        "alertSeverity",
+        "alertTitle",
+        "alertMessage"
+      ]
+    },
+    "AlertRuleSetRequest": {
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/AlertRuleSetItem"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "rules"
+      ]
+    }
+  },
+  "title": "AlertRuleSetRequest",
+  "description": "AlertRuleSetRequest — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}

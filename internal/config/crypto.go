@@ -10,8 +10,11 @@ const (
 	encryptedPrefix = "enc:"
 )
 
-// ErrInvalidCiphertext is returned when decryption fails due to invalid input.
-var ErrInvalidCiphertext = errors.New("invalid ciphertext")
+// ErrInvalidCiphertext is a stored secret this install's credential key does
+// not open. The text reaches the operator, as a polling target's last error for
+// one, so it says what to do.
+var ErrInvalidCiphertext = errors.New("the stored secret cannot be decrypted with this install's credential key " +
+	"and must be entered again")
 
 // IsEncrypted checks if a credential value is encrypted.
 func IsEncrypted(value string) bool {
@@ -40,4 +43,15 @@ func (c *Config) CredentialKeyring() (*Keyring, error) {
 		return nil, ErrKeyringUnavailable
 	}
 	return c.credentialKeyring, nil
+}
+
+// SecretNeedsReentry reports whether stored holds a secret that cannot be
+// decrypted, so it is of no use until the operator enters it again. A value
+// without the `enc:` prefix was put in the file in plaintext and is usable.
+func (c *Config) SecretNeedsReentry(stored string) bool {
+	if !IsEncrypted(stored) || c.credentialKeyring == nil {
+		return false
+	}
+	_, err := c.credentialKeyring.DecryptValue(stored)
+	return err != nil
 }

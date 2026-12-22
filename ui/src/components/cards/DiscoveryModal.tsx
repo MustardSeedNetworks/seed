@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
@@ -21,7 +22,7 @@ import { useTranslation } from 'react-i18next';
  * - Keyboard support (Escape to close)
  */
 
-import { button, cn, icon as iconTokens, radius } from '../../styles/theme';
+import { cn, icon as iconTokens, radius } from '../../styles/theme';
 import { ArrowUpDown, ChevronDown, ChevronUp, Download, RefreshCw } from '../ui/Icons';
 import { column } from './DiscoveryModalCells';
 import { DeviceRow } from './DiscoveryModalDeviceRow';
@@ -124,6 +125,7 @@ function SortableHeader({
       aria-sort={ariaSort}
       className={cn('text-left text-xs font-semibold uppercase tracking-wider', className)}
     >
+      {/* raw: sortable column header, a whole-cell click target */}
       <button
         type="button"
         onClick={() => onSort(field)}
@@ -338,57 +340,43 @@ export function DiscoveryModal({
             {onScan ? (
               // aria-disabled, not disabled: a scan started from this button
               // would otherwise drop the keyboard focus that pressed it (#2996).
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 data-testid="discovery-rescan"
                 onClick={data?.status?.scanning ? undefined : onScan}
                 aria-disabled={data?.status?.scanning}
-                className={cn(
-                  button.base,
-                  button.variant.secondary,
-                  button.size.sm,
-                  'flex items-center gap-compact',
-                  'aria-disabled:control-disabled aria-disabled:cursor-not-allowed',
-                )}
+                icon={
+                  <RefreshCw
+                    className={cn(iconTokens.size.sm, data?.status?.scanning ? 'animate-spin' : '')}
+                  />
+                }
               >
-                <RefreshCw
-                  className={cn(iconTokens.size.sm, data?.status?.scanning ? 'animate-spin' : '')}
-                />
                 {data?.status?.scanning ? t('discovery.scanning') : t('discovery.rescan')}
-              </button>
+              </Button>
             ) : null}
 
             {/* Export dropdown */}
             <div className="flex items-center gap-tight">
               <Tooltip text={t('discovery.exportCSV')}>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={exportCsv}
-                  className={cn(
-                    button.base,
-                    button.variant.ghost,
-                    button.size.sm,
-                    'flex items-center gap-tight',
-                  )}
+                  icon={<Download className={iconTokens.size.sm} />}
                 >
-                  <Download className={iconTokens.size.sm} />
                   CSV
-                </button>
+                </Button>
               </Tooltip>
               <Tooltip text={t('discovery.exportJSON')}>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={exportJson}
-                  className={cn(
-                    button.base,
-                    button.variant.ghost,
-                    button.size.sm,
-                    'flex items-center gap-tight',
-                  )}
+                  icon={<Download className={iconTokens.size.sm} />}
                 >
-                  <Download className={iconTokens.size.sm} />
                   JSON
-                </button>
+                </Button>
               </Tooltip>
             </div>
           </div>
@@ -414,6 +402,7 @@ export function DiscoveryModal({
 
           {/* Filter toggles */}
           <div className="flex items-center gap-compact">
+            {/* raw: filter toggle whose selected state is carried by its fill */}
             <button
               type="button"
               onClick={(): void => setShowLocalOnly(!showLocalOnly)}

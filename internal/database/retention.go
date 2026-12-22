@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -342,11 +343,21 @@ func (db *DB) cleanupResolvedAnomalies(ctx context.Context, cutoff time.Time) (i
 
 // RecordAuditLog records an audit log entry.
 func (db *DB) RecordAuditLog(ctx context.Context, entry *AuditLogEntry) error {
+	return recordAuditLog(ctx, db.Exec, entry)
+}
+
+// recordAuditLog writes entry through exec, so a caller can record it inside
+// the transaction of the change it audits.
+func recordAuditLog(
+	ctx context.Context,
+	exec func(context.Context, string, ...any) (sql.Result, error),
+	entry *AuditLogEntry,
+) error {
 	if entry.Timestamp.IsZero() {
 		entry.Timestamp = time.Now().UTC()
 	}
 
-	result, err := db.Exec(ctx, `
+	result, err := exec(ctx, `
 		INSERT INTO audit_log
 		(action, user, resource_type, resource_id, old_value_json, new_value_json,
 		 ip_address, user_agent, timestamp)
