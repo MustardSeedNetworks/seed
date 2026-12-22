@@ -140,6 +140,7 @@ jobs:
           - 'internal/license/**'
           - 'internal/paths/**'
           - 'scripts/windows-service-check.ps1'
+          - 'scripts/windows-recorder.ts'
           - 'go.mod'
           - 'go.sum'
           - '.github/workflows/ci.yml'
@@ -346,6 +347,8 @@ jobs:
     runs-on: windows-latest
     # A passing run takes 5-9 min.
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.build.outputs.version }}
     needs: [changes, build-ui]
     if: >-
       !cancelled()
@@ -414,22 +417,18 @@ jobs:
           update-task-args: update --scheduled
           output: dist/seed-windows-amd64.msi
 
-      - name: Install, check, uninstall
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi-smoke@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+      # Before the service steps, so windows-installer-uninstall gets it.
+      - name: Upload the MSI
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          msi: dist/seed-windows-amd64.msi
-          product-name: Seed
-          binary-name: seed.exe
-          install-dir-name: Seed
-          data-dir-name: Seed
-          service-name: SeedNetworkDiagnostics
-          port: '8443'
-          update-task-name: Seed Update
+          name: seed-service-msi
+          path: dist/seed-windows-amd64.msi
+          retention-days: 1
 
-      # The checks run as five steps, so a hang is named by its step in the
-      # jobs API even when the runner uploads no log: two runs (seed#4313,
-      # seed#4320) hung here past the old single step's 10-min bound without
-      # it firing (G-72). The script bounds every msiexec and seed.exe call.
+      # The checks run as separate steps, so a hang is named by its step in the
+      # jobs API even when the runner uploads no log (G-72). The script bounds
+      # every msiexec and seed.exe call. Uninstalling is not checked here: see
+      # windows-installer-uninstall.
       - name: Install the service MSI
         shell: pwsh
         timeout-minutes: 6
@@ -456,11 +455,6 @@ jobs:
           CGO_ENABLED: "0"
         run: ./scripts/windows-service-check.ps1 -Stage secret
 
-      - name: Uninstall with PURGE
-        shell: pwsh
-        timeout-minutes: 6
-        run: ./scripts/windows-service-check.ps1 -Stage uninstall
-
       - name: Diagnostics
         if: failure()
         shell: pwsh
@@ -479,6 +473,90 @@ jobs:
           Get-WinEvent -FilterHashtable @{ LogName = "System"; ProviderName = "Service Control Manager"; StartTime = (Get-Date).AddMinutes(-30) } -MaxEvents 20 -ErrorAction SilentlyContinue |
             Format-List TimeCreated, Message | Out-String -Width 200
 
+  # Every uninstall of the MSI. Now and then one takes the whole runner down,
+  # cause unknown (#4327), so this job is not in ci-complete's needs and a hang
+  # here blocks no merge. It becomes required again with #4393.
+  windows-installer-uninstall:
+    name: Windows installer uninstall (not required)
+    runs-on: windows-latest
+    # A passing run takes 2-3 min. Only a job limit ends a hang: the runner
+    # enforces step limits, and it is gone. GitHub adds about 5 min.
+    timeout-minutes: 8
+    needs: windows-service
+    if: ${{ !cancelled() && needs.windows-service.result == 'success' }}
+    env:
+      RECORDER: C:\recorder
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the MSI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: seed-service-msi
+          path: dist/
+
+      # A hang loses the job's log, so the installer logs, processes, services
+      # and event logs leave the machine every few seconds, as artifacts named
+      # windows-installer-record-*. A passing run deletes them again.
+      - name: Install the recorder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force $env:RECORDER | Out-Null
+          Copy-Item scripts/windows-recorder.ts $env:RECORDER
+          Set-Location $env:RECORDER
+          Set-Content package.json '{ "private": true, "type": "module" }'
+          npm install --ignore-scripts --no-audit --no-fund --save-exact @actions/artifact@6.3.1
+
+      # An action, because only actions get the token that uploads artifacts.
+      - name: Start the recorder
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { spawn } = require('node:child_process');
+            const fs = require('node:fs');
+            const dir = process.env.RECORDER;
+            const log = fs.openSync(`${dir}/recorder.log`, 'a');
+            // Without the tracking id the runner leaves it alone between steps.
+            spawn(process.execPath, ['windows-recorder.ts', dir], {
+              cwd: dir, detached: true, windowsHide: true, stdio: ['ignore', log, log],
+              env: { ...process.env, RUNNER_TRACKING_ID: '' },
+            }).unref();
+
+      - name: Install, check, uninstall
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi-smoke@d788ac225e993c40635a0d21cbc636e03b36a712 # v1.32.0
+        with:
+          msi: dist/seed-windows-amd64.msi
+          product-name: Seed
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          port: '8443'
+          update-task-name: Seed Update
+
+      - name: Install the service MSI
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ needs.windows-service.outputs.version }}
+        run: ./scripts/windows-service-check.ps1 -Stage install
+
+      - name: Uninstall with PURGE
+        shell: pwsh
+        run: ./scripts/windows-service-check.ps1 -Stage uninstall
+
+      - name: Stop the recorder
+        if: always()
+        shell: pwsh
+        env:
+          RECORDS: ${{ job.status == 'success' && 'drop' || 'keep' }}
+        run: |
+          Set-Content (Join-Path $env:RECORDER stop) $env:RECORDS
+          $limit = (Get-Date).AddSeconds(60)
+          while (-not (Test-Path (Join-Path $env:RECORDER stopped)) -and (Get-Date) -lt $limit) { Start-Sleep -Milliseconds 500 }
+          Get-Content (Join-Path $env:RECORDER recorder.log)
+          if (-not (Test-Path (Join-Path $env:RECORDER stopped))) { throw "the recorder did not stop within 60 s" }
 
   # ===========================================================================
   # Go Race Detector — fleet-shared ci-race.yml
