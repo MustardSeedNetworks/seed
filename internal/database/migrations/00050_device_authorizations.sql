@@ -1,4 +1,4 @@
--- 00049_device_authorizations.sql — the class an operator gives a discovered
+-- 00050_device_authorizations.sql — the class an operator gives a discovered
 -- device (S6-3d), keyed by hardware address.
 --
 -- No reference to devices: that table is a cache of what discovery heard and
