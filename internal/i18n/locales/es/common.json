@@ -98,8 +98,7 @@
     "lastSeen": "Visto por última vez",
     "noMatches": "Sin coincidencias.",
     "history": "Historial",
-    "manageProfiles": "Administrar perfiles",
-    "searchPlaceholder": "Buscar…"
+    "manageProfiles": "Administrar perfiles"
   },
   "time": {
     "seconds": "{{count}}s",
@@ -112,19 +111,12 @@
     "openSettings": "Abrir ajustes",
     "switchToLightMode": "Cambiar a modo claro",
     "switchToDarkMode": "Cambiar a modo oscuro",
-    "selectInterface": "Seleccionar interfaz de red",
     "clearSearch": "Limpiar búsqueda",
     "wsStatus": "Estado de WebSocket: {{status}}",
     "newCommunityString": "Nueva cadena de comunidad",
     "closeSettings": "Cerrar configuración",
     "openHistory": "Abrir historial de pruebas",
     "refreshInterfaces": "Actualizar interfaces",
-    "selectProfile": "Seleccionar perfil",
-    "deviceList": "Lista de dispositivos",
-    "dismiss": "Descartar",
-    "interfaceList": "Lista de interfaces",
-    "profileList": "Lista de perfiles",
-    "selectDevice": "Seleccionar dispositivo",
     "selectEthernet": "Seleccionar interfaz Ethernet",
     "selectWifi": "Seleccionar interfaz Wi-Fi",
     "skipToMainContent": "Saltar al contenido principal",
@@ -252,7 +244,6 @@
   "profile": {
     "edit": "Editar",
     "export": "Exportar",
-    "loading": "Cargando perfiles…",
     "management": "Gestión de perfiles",
     "managementDesc": "Crear y gestionar perfiles de dispositivos",
     "name": "Nombre",
@@ -260,7 +251,6 @@
     "noProfilesDesc": "Cree un perfil para guardar la configuración específica del dispositivo.",
     "noResults": "Sin perfiles coincidentes",
     "noResultsDesc": "Pruebe a ajustar la búsqueda.",
-    "none": "Sin perfil",
     "notes": "Notas",
     "notesPlaceholder": "Notas opcionales",
     "profiles": "Perfiles",
@@ -334,23 +324,6 @@
     "save": "Guardar",
     "saving": "Guardando…"
   },
-  "device": {
-    "manualEntry": "Entrada manual",
-    "manualIpEntry": "Ingrese la dirección IP manualmente",
-    "noDevices": "No se descubrieron dispositivos",
-    "noResults": "Sin resultados",
-    "other": "Otro",
-    "phones": "Teléfonos",
-    "printers": "Impresoras",
-    "routers": "Enrutadores",
-    "search": "Buscar dispositivos",
-    "clearSearch": "Borrar búsqueda",
-    "searchResults": "Resultados de búsqueda",
-    "select": "Seleccionar dispositivo",
-    "servers": "Servidores",
-    "switches": "Switches",
-    "workstations": "Estaciones de trabajo"
-  },
   "discovery": {
     "complete": "Completado",
     "dAgo": "hace {{value}}d",
@@ -380,19 +353,13 @@
   "health": {
     "database": "Base de datos",
     "fileShares": "Recursos compartidos",
-    "rtsp": "RTSP",
-    "healthy": "Correcto",
-    "degraded": "Degradado",
-    "critical": "Crítico",
-    "scoreDescription": "Estado de salud: {{score}}% — {{status}}"
+    "rtsp": "RTSP"
   },
   "interface": {
     "ethernet": "Ethernet",
     "ethernetInterfaces": "Interfaces Ethernet",
     "needsApproval": "requiere la aprobación de un administrador",
     "noEthernet": "Sin interfaces Ethernet",
-    "noInterfaces": "No se encontraron interfaces",
-    "noLink": "Sin enlace",
     "noWifiHardware": "Sin hardware Wi-Fi",
     "recommended": "Recomendado",
     "switchTo": "Cambiar a {{name}}",

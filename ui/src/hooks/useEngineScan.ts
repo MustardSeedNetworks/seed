@@ -6,9 +6,9 @@
  * job (ADR-0005/0007), tracks it over the shared /api/v1/jobs/events stream
  * (useJobEvents), and exposes a small status the discovery card renders.
  *
- * Devices are NOT returned here — they continue to load via
- * useDiscoveredDevices (GET /api/v1/security/devices), unchanged. This hook
- * owns only the scan lifecycle (start / progress / cancel).
+ * Devices are NOT returned here — they load from
+ * GET /api/v1/security/devices. This hook owns only the scan lifecycle
+ * (start / progress / cancel).
  *
  * Progress is the job's cumulative fraction (the engine reports it per phase,
  * S4.2). The phase *name* rides the engine event bus, not the job stream, so
