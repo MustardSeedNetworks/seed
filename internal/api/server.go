@@ -246,7 +246,8 @@ type Server struct {
 	discoverySvc  *enumerate.Service
 	vulnScan      *vuln.VulnerabilityScanner
 	problemDet    *discovery.ProblemDetector
-	wiredProducer *discoveryanomaly.Producer // nil without the anomaly platform
+	deviceAuth    *discoveryanomaly.Authorizations // operator classes of discovered devices (S6-3d)
+	wiredProducer *discoveryanomaly.Producer       // nil without the anomaly platform
 	bluetoothScan *enumerate.BluetoothScanner
 	wifiBridgeSvc *enumerate.WiFiBridge
 	profiler      *discovery.DeviceProfiler        // shared profiler for SNMP/ports/fingerprinting
