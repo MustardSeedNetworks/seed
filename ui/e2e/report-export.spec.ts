@@ -13,7 +13,12 @@ test('a generated report downloads as a PDF and can be deleted', async ({ page }
   const { id } = (await (await generated).json()) as { id: string };
 
   const link = page.getByTestId(`report-download-${id}`);
-  await expect(link).toBeVisible();
+  // The page reads the list once after generating, so a report that takes
+  // longer shows its link only on a reload (seed#4365).
+  await expect(async () => {
+    await page.reload();
+    await expect(link).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
   const downloading = page.waitForEvent('download');
   await link.click();
   const download = await downloading;
