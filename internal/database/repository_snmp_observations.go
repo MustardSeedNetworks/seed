@@ -35,7 +35,7 @@ func (r *SNMPObservationsRepository) Insert(ctx context.Context, obs *observatio
 		obs.ClientID = "default"
 	}
 
-	res, err := r.db.Exec(ctx, `
+	res, err := r.db.execMeasurement(ctx, `
 		INSERT INTO snmp_observations (client_id, target_id, kind, observed_at, payload_json, ingested_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 	`,
@@ -102,34 +102,12 @@ func (r *SNMPObservationsRepository) LatestPerTarget(
 	`, []any{kind}, scanSNMPObservation, "latest snmp_observations per target")
 }
 
-// observationPurgeBatch caps one purge statement. A whole backlog in one
-// statement held the single writer for 32 s on a 2.1-million-row table
-// (D-SEED-160), stalling every collector's insert; batches let them in.
-const observationPurgeBatch = 50_000
-
 // DeleteOlderThan removes observations whose observed_at is before
 // cutoff, in batches. Returns the number of rows deleted.
 func (r *SNMPObservationsRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
-	var total int64
-	for {
-		res, err := r.db.Exec(ctx, `
-			DELETE FROM snmp_observations WHERE id IN (
-				SELECT id FROM snmp_observations WHERE observed_at < ? LIMIT ?
-			)`,
-			cutoff.UTC().Format(time.RFC3339Nano), observationPurgeBatch,
-		)
-		if err != nil {
-			return total, fmt.Errorf("purge snmp_observations: %w", err)
-		}
-		if res == nil {
-			return total, errors.New("purge snmp_observations: nil sql.Result")
-		}
-		n, _ := res.RowsAffected()
-		total += n
-		if n < observationPurgeBatch {
-			return total, nil
-		}
-	}
+	return r.db.purgeOlderThan(ctx, "snmp_observations",
+		`DELETE FROM snmp_observations WHERE id IN (SELECT id FROM snmp_observations WHERE observed_at < ? LIMIT ?)`,
+		cutoff.UTC().Format(time.RFC3339Nano))
 }
 
 // scanSNMPObservation reads a row via a [sql.Row.Scan] or

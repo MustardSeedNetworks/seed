@@ -21,7 +21,7 @@ export interface Report {
   stages: StageReport[];
 }
 export interface StageReport {
-  stage: 'link' | 'cable' | 'dhcp' | 'dns' | 'gateway' | 'vlan' | 'internet';
+  stage: 'link' | 'wifi' | 'cable' | 'dhcp' | 'dns' | 'gateway' | 'vlan' | 'internet';
   outcome: 'pass' | 'warn' | 'fail' | 'unknown' | 'skipped';
   reason:
     | 'ok'
@@ -46,7 +46,14 @@ export interface StageReport {
     | 'noTargets'
     | 'cancelled'
     | 'timeout'
-    | 'error';
+    | 'error'
+    | 'wired'
+    | 'notAssociated'
+    | 'withheld'
+    | 'weakSignal'
+    | 'lowSnr'
+    | 'slowerBand'
+    | 'strongerBss';
   message?: string;
   readings?: Reading[];
   durationMs: number;

@@ -1,7 +1,7 @@
-// Package autotest runs the wired port checks a technician makes on arrival —
-// link, cable, DHCP, DNS, gateway, VLAN and internet reachability — as one
-// action with one verdict. Every check already exists on its own; this package
-// only sequences them and grades the set.
+// Package autotest runs the port checks a technician makes on arrival — link,
+// the Wi-Fi link on a wireless interface, cable, DHCP, DNS, gateway, VLAN and
+// internet reachability — as one action with one verdict. Every check already
+// exists on its own; this package only sequences them and grades the set.
 //
 // A stage that fails never stops the run. A port with no link fails DHCP,
 // DNS, the gateway and the internet too, and the operator is better served by
@@ -42,6 +42,7 @@ type StageName string
 // The stages, in the order a run performs them.
 const (
 	StageLink     StageName = "link"
+	StageWiFi     StageName = "wifi"
 	StageCable    StageName = "cable"
 	StageDHCP     StageName = "dhcp"
 	StageDNS      StageName = "dns"
@@ -79,6 +80,13 @@ const (
 	ReasonCancelled       Reason = "cancelled"
 	ReasonTimeout         Reason = "timeout"
 	ReasonError           Reason = "error"
+	ReasonWired           Reason = "wired"
+	ReasonNotAssociated   Reason = "notAssociated"
+	ReasonWithheld        Reason = "withheld"
+	ReasonWeakSignal      Reason = "weakSignal"
+	ReasonLowSNR          Reason = "lowSnr"
+	ReasonSlowerBand      Reason = "slowerBand"
+	ReasonStrongerBSS     Reason = "strongerBss"
 )
 
 // stageTimeout bounds one stage, so a check that hangs costs the run that
@@ -127,9 +135,9 @@ type Reading struct {
 
 // StageReport is one stage's answer.
 type StageReport struct {
-	Stage   StageName `json:"stage"   jsonschema:"enum=link,enum=cable,enum=dhcp,enum=dns,enum=gateway,enum=vlan,enum=internet"`
+	Stage   StageName `json:"stage"   jsonschema:"enum=link,enum=wifi,enum=cable,enum=dhcp,enum=dns,enum=gateway,enum=vlan,enum=internet"`
 	Outcome Outcome   `json:"outcome" jsonschema:"enum=pass,enum=warn,enum=fail,enum=unknown,enum=skipped"`
-	Reason  Reason    `json:"reason"  jsonschema:"enum=ok,enum=noCarrier,enum=halfDuplex,enum=linkUp,enum=unsupported,enum=cableFault,enum=incompleteLease,enum=noAddress,enum=leaseExpired,enum=noLeaseFound,enum=slow,enum=noResolvers,enum=noAnswer,enum=lossy,enum=noGateway,enum=unreachable,enum=notAdvertised,enum=vlanMismatch,enum=partial,enum=noTargets,enum=cancelled,enum=timeout,enum=error"`
+	Reason  Reason    `json:"reason"  jsonschema:"enum=ok,enum=noCarrier,enum=halfDuplex,enum=linkUp,enum=unsupported,enum=cableFault,enum=incompleteLease,enum=noAddress,enum=leaseExpired,enum=noLeaseFound,enum=slow,enum=noResolvers,enum=noAnswer,enum=lossy,enum=noGateway,enum=unreachable,enum=notAdvertised,enum=vlanMismatch,enum=partial,enum=noTargets,enum=cancelled,enum=timeout,enum=error,enum=wired,enum=notAssociated,enum=withheld,enum=weakSignal,enum=lowSnr,enum=slowerBand,enum=strongerBss"`
 	// Message is the underlying check's own error text, when it gave one.
 	Message    string    `json:"message,omitempty"`
 	Readings   []Reading `json:"readings,omitempty"`

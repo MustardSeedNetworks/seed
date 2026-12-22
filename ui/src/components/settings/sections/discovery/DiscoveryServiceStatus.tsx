@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { useTranslation } from 'react-i18next';
 import { cn, layout, radius, spacing, status as statusColor } from '../../../../styles/theme';
 import type { DiscoveryServiceStatusResponse } from '../../../../types/generated/discovery-service-status-response';
@@ -61,14 +62,9 @@ export function DiscoveryServiceStatus({
           <div className={cn('w-2 h-2', radius.full, getStatusIndicatorColor())} />
           <span className="body-small font-medium text-text-primary">{getStatusText()}</span>
         </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={loading}
-          className="caption text-text-muted hover:text-text-primary"
-        >
+        <Button variant="ghost" size="sm" onClick={onRefresh} disabled={loading}>
           {loading ? '...' : t('discovery.serviceStatus.refresh')}
-        </button>
+        </Button>
       </div>
       {status.running ? (
         <div

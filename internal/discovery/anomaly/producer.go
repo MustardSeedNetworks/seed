@@ -35,8 +35,10 @@ var errNilCoordinator = errors.New("discoveryanomaly: nil coordinator")
 //
 // The problem detector starts empty after a restart, while the Coordinator
 // restores the anomalies still open. A problem that persists coalesces onto
-// its restored anomaly and raises no second alert; one that ended while Seed
-// was down is never reported resolved, so its anomaly stays open.
+// its restored anomaly and raises no second alert. A duplicate IP address that
+// ended while Seed was down is resolved by ResolveEndedDuplicates; a bad mask
+// or an answering community is never reported resolved, so its anomaly stays
+// open.
 type Producer struct {
 	coord  *anomaly.Coordinator
 	logger *slog.Logger
@@ -86,6 +88,31 @@ func (p *Producer) OnProblemResolved(problem *discovery.NetworkProblem) {
 	if _, err := p.coord.ResolveInstance(ctx, det.DefKey, det.Subject, at.UTC()); err != nil {
 		p.logger.WarnContext(ctx, "wired anomaly resolve failed",
 			"def", det.DefKey, "subject", det.Subject.ID, "error", err)
+	}
+}
+
+// ResolveEndedDuplicates resolves every open duplicate-IP anomaly whose
+// address probe does not name. probe returns the addresses a completed
+// duplicate-address probe found duplicated, and false when none has completed.
+// probe is called after the open anomalies are read, so one a newer probe opened
+// meanwhile is not mistaken for ended.
+func (p *Producer) ResolveEndedDuplicates(ctx context.Context, probe func() (map[string][]string, bool)) {
+	open := p.coord.OpenOf(DefDuplicateIP)
+	if len(open) == 0 {
+		return
+	}
+	duplicated, ok := probe()
+	if !ok {
+		return
+	}
+	for _, a := range open {
+		if _, still := duplicated[a.Subject.ID]; still {
+			continue
+		}
+		if _, err := p.coord.ResolveInstance(ctx, DefDuplicateIP, a.Subject, time.Now().UTC()); err != nil {
+			p.logger.WarnContext(ctx, "wired anomaly resolve failed",
+				"def", DefDuplicateIP, "subject", a.Subject.ID, "error", err)
+		}
 	}
 }
 

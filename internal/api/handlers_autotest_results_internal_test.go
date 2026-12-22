@@ -134,7 +134,7 @@ func TestAutotestResultImportRefusesWhatARunCannotProduce(t *testing.T) {
 		"unknown field":    mutate(func(m map[string]any) { m["extra"] = 1 }),
 		"id not a uuid":    mutate(func(m map[string]any) { m["id"] = "../etc" }),
 		"verdict mismatch": mutate(func(m map[string]any) { m["verdict"] = "pass" }),
-		"unknown stage":    mutate(func(m map[string]any) { m["stages"].([]any)[0].(map[string]any)["stage"] = "wifi" }),
+		"unknown stage":    mutate(func(m map[string]any) { m["stages"].([]any)[0].(map[string]any)["stage"] = "bluetooth" }),
 		"label too long":   mutate(func(m map[string]any) { m["jackLabel"] = strings.Repeat("x", 65) }),
 		"no interface":     mutate(func(m map[string]any) { delete(m, "interface") }),
 	} {
