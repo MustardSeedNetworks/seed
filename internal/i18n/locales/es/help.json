@@ -783,6 +783,14 @@
         "tftp": {
           "term": "Servidor TFTP",
           "description": "Un administrador lo inicia en una interfaz para que los dispositivos descarguen archivos de Seed, o los envíen si se permiten subidas. TFTP no tiene contraseña, así que cualquier equipo de ese segmento puede usarlo mientras está en marcha. Se detiene tras 10 minutos inactivo."
+        },
+        "plan": {
+          "term": "Cambio planificado",
+          "description": "Un cambio que un administrador prepara para un dispositivo. Seed hace una copia nueva, muestra las líneas que el cambio añade y elimina, y no envía nada hasta que se aplica el plan. Un plan dura 15 minutos. Si Seed no puede iniciar sesión después de aplicarlo, el dispositivo deshace el cambio por sí mismo."
+        },
+        "image": {
+          "term": "Imagen de software",
+          "description": "El archivo del sistema operativo de un dispositivo, que solo se guarda si coincide con el hash que publica su fabricante. Prepararla la copia a un dispositivo y la configura para el próximo arranque. Reiniciar es un paso aparte que apaga el dispositivo."
         }
       }
     },

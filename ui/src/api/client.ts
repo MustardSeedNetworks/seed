@@ -34,6 +34,7 @@ import {
 } from '@mustardseednetworks/auth-ui/errors';
 import { isStepUpRequired } from '@mustardseednetworks/auth-ui/stepup';
 import { describeThrown, LogComponents, logger } from '../lib/logger';
+import { type FileUpload, sendFile } from './upload';
 
 // API base URL - can be overridden via VITE_API_BASE environment variable
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
@@ -419,6 +420,7 @@ async function mutate<T>(
   endpoint: string,
   body: unknown,
   init: RequestInit | undefined,
+  upload?: FileUpload,
 ): Promise<T> {
   const isAuthEndpoint: boolean = isPreSessionEndpoint(endpoint);
   const issuedGeneration = sessionGeneration;
@@ -426,7 +428,9 @@ async function mutate<T>(
   let stepUpToken: string | null = null;
   const makeRequest = async (): Promise<Response> => {
     const headers: Headers = new Headers(
-      method === 'DELETE' ? undefined : { 'Content-Type': 'application/json' },
+      method === 'DELETE'
+        ? undefined
+        : { 'Content-Type': upload ? 'application/octet-stream' : 'application/json' },
     );
     const token: string | null = isAuthEndpoint ? null : await getCsrfToken();
     if (token) {
@@ -439,6 +443,9 @@ async function mutate<T>(
       headers.set(STEP_UP_HEADER, stepUpToken);
     }
 
+    if (upload) {
+      return sendFile(`${API_BASE}${endpoint}`, headers, upload);
+    }
     return fetch(`${API_BASE}${endpoint}`, {
       ...init,
       method,
@@ -509,6 +516,11 @@ export const api = {
    */
   post<T>(endpoint: string, body?: unknown, init?: RequestInit): Promise<T> {
     return mutate<T>('POST', endpoint, body, init);
+  },
+
+  /** Posts a file as the request body and reports how much of it is sent. */
+  upload<T>(endpoint: string, upload: FileUpload): Promise<T> {
+    return mutate<T>('POST', endpoint, undefined, undefined, upload);
   },
 
   /**

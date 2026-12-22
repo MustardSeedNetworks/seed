@@ -523,6 +523,14 @@ export const reportingSections: HelpSection[] = [
             description: 'content.deviceConfigs.terms.hostKey.description',
           },
           {
+            term: 'content.deviceConfigs.terms.plan.term',
+            description: 'content.deviceConfigs.terms.plan.description',
+          },
+          {
+            term: 'content.deviceConfigs.terms.image.term',
+            description: 'content.deviceConfigs.terms.image.description',
+          },
+          {
             term: 'content.deviceConfigs.terms.tftp.term',
             description: 'content.deviceConfigs.terms.tftp.description',
           },

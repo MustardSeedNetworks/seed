@@ -7,8 +7,10 @@
  * key by the fingerprint shown, forgets a pinned one, and removes a device
  * only after confirming.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { compareUtf16 } from '../lib/compareUtf16';
 import type {
@@ -23,12 +25,20 @@ const license = { features: ['compliance_advanced'] };
 let canWrite = true;
 const requested: string[] = [];
 const writes: { method: string; path: string; body?: unknown }[] = [];
-let onJob: (job: JobResponse) => void = () => undefined;
+const listeners = new Set<(job: JobResponse) => void>();
+const onJob = (job: JobResponse): void => {
+  for (const listener of listeners) {
+    listener(job);
+  }
+};
 
 vi.mock('../hooks/useJobEvents', () => ({
   useJobEvents: (listener: (job: JobResponse) => void) => {
-    onJob = listener;
-    return { status: 'open' };
+    useEffect(() => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    }, [listener]);
+    return { status: 'connecting' };
   },
 }));
 
@@ -111,6 +121,15 @@ vi.mock('../api/client', async (importOriginal) => {
         if (path === '/api/v1/device-config-targets') {
           return { count: targets.length, targets };
         }
+        if (path === '/api/v1/device-images') {
+          return { count: 0, images: [] };
+        }
+        if (path.startsWith('/api/v1/device-config-pushes?')) {
+          return { count: 0, plans: [] };
+        }
+        if (path === '/api/v1/device-configs/dcb-000000000002') {
+          return { ...backups[1], config: 'hostname core-01\nntp server 10.0.0.2\n' };
+        }
         if (path.startsWith('/api/v1/device-configs?')) {
           return { count: backups.length, backups };
         }
@@ -138,6 +157,14 @@ vi.mock('../api/client', async (importOriginal) => {
 
 const { DeviceConfigsPage } = await import('./DeviceConfigsPage');
 
+function renderPage(): void {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DeviceConfigsPage />
+    </QueryClientProvider>,
+  );
+}
+
 describe('parseUnifiedDiff', () => {
   it('drops the file headers and classifies every other line by its prefix', () => {
     expect(parseUnifiedDiff(diff.unified).map((line) => [line.kind, line.text])).toEqual([
@@ -160,7 +187,7 @@ describe('DeviceConfigsPage', () => {
   });
 
   it('opens the newest saved backup with added and removed lines highlighted', async () => {
-    render(<DeviceConfigsPage />);
+    renderPage();
 
     const view = await screen.findByTestId('config-diff');
     const removed = within(view).getByText('-ntp server 10.0.0.1');
@@ -178,9 +205,25 @@ describe('DeviceConfigsPage', () => {
     );
   });
 
+  it('reads the full configuration only when asked, and closes it for another backup', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByTestId('config-diff');
+    expect(requested).not.toContain('/api/v1/device-configs/dcb-000000000002');
+
+    await user.click(screen.getByTestId('config-full-toggle'));
+    expect(await screen.findByTestId('config-full')).toHaveTextContent('ntp server 10.0.0.2');
+
+    await user.click(screen.getByTestId('config-backup-dcb-000000000001'));
+    expect(screen.queryByTestId('config-full')).toBeNull();
+    // This one's read is refused, and the page says so.
+    await user.click(screen.getByTestId('config-full-toggle'));
+    expect(await screen.findByText('Not found')).toBeVisible();
+  });
+
   it('explains a failed attempt without asking for its diff', async () => {
     const user = userEvent.setup();
-    render(<DeviceConfigsPage />);
+    renderPage();
     await screen.findByTestId('config-diff');
 
     await user.click(screen.getByTestId('config-backup-dcb-000000000003'));
@@ -194,7 +237,7 @@ describe('DeviceConfigsPage', () => {
 
   it('says the first configuration has nothing to compare with', async () => {
     const user = userEvent.setup();
-    render(<DeviceConfigsPage />);
+    renderPage();
     await screen.findByTestId('config-diff');
 
     await user.click(screen.getByTestId('config-backup-dcb-000000000001'));
@@ -207,7 +250,7 @@ describe('DeviceConfigsPage', () => {
 
   it('tells a viewer the reads are operator-only and requests nothing', async () => {
     canWrite = false;
-    render(<DeviceConfigsPage />);
+    renderPage();
 
     expect(await screen.findByText(/Operator role required/)).toBeInTheDocument();
     await waitFor(() => expect(requested).toEqual([]));
@@ -215,7 +258,7 @@ describe('DeviceConfigsPage', () => {
 
   it('shows the sample, not the live reads, without the licence', () => {
     license.features = [];
-    render(<DeviceConfigsPage />);
+    renderPage();
 
     expect(screen.getByTestId('gated-preview')).toHaveAttribute(
       'data-feature',
@@ -227,7 +270,7 @@ describe('DeviceConfigsPage', () => {
 
   it('backs up the selected device and re-reads its backups when the job ends', async () => {
     const user = userEvent.setup();
-    render(<DeviceConfigsPage />);
+    renderPage();
     await screen.findByTestId('config-diff');
 
     await user.click(screen.getByTestId('config-run-one'));
@@ -268,7 +311,7 @@ describe('DeviceConfigsPage', () => {
 
   it('backs up every device with no target list', async () => {
     const user = userEvent.setup();
-    render(<DeviceConfigsPage />);
+    renderPage();
     await screen.findByTestId('config-diff');
 
     await user.click(screen.getByTestId('config-run-all'));
@@ -279,7 +322,7 @@ describe('DeviceConfigsPage', () => {
   it('trusts a pending host key by the fingerprint it shows', async () => {
     const user = userEvent.setup();
     targets = [{ ...core, hostKeySha256: undefined, pendingHostKeySha256: 'SHA256:newkey' }];
-    render(<DeviceConfigsPage />);
+    renderPage();
 
     expect(await screen.findByTestId('config-host-key-pending')).toHaveTextContent('SHA256:newkey');
     await user.click(screen.getByTestId('config-host-key-confirm'));
@@ -295,7 +338,7 @@ describe('DeviceConfigsPage', () => {
 
   it('forgets a pinned host key, and says when there is none yet', async () => {
     const user = userEvent.setup();
-    render(<DeviceConfigsPage />);
+    renderPage();
 
     expect(await screen.findByTestId('config-host-key-pinned')).toHaveTextContent(
       'SHA256:pinnedpinnedpinned',
@@ -314,7 +357,7 @@ describe('DeviceConfigsPage', () => {
   });
 
   it('lists the backups as a table, newest first', async () => {
-    render(<DeviceConfigsPage />);
+    renderPage();
     await screen.findByTestId('config-diff');
 
     const table = screen.getByRole('table', { name: 'Backups' });
@@ -329,7 +372,7 @@ describe('DeviceConfigsPage', () => {
 
   it('removes a device only after the operator confirms', async () => {
     const user = userEvent.setup();
-    render(<DeviceConfigsPage />);
+    renderPage();
     await screen.findByTestId('config-diff');
 
     await user.click(screen.getByTestId('config-target-remove'));
