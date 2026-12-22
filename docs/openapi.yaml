@@ -11418,6 +11418,8 @@ components:
         UpdateUserRequest:
             additionalProperties: false
             properties:
+                currentPassword:
+                    type: string
                 isActive:
                     type: boolean
                 password:
