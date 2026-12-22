@@ -3,8 +3,8 @@
 --
 --   * The credential vault learns a fourth kind, 'winrm': a user and a password
 --     stored as versioned ciphertext, like SSH's. The kinds stay mutually
---     exclusive. SQLite cannot alter a CHECK in place, so the table is rebuilt;
---     NO TRANSACTION + foreign_keys=OFF for the reason 00011 gives
+--     exclusive. SQLite cannot alter a CHECK in place, so the table is rebuilt,
+--     with foreign_keys=OFF for the reason 00011 gives
 --     (polling_targets and device_config_targets reference the vault, and
 --     dropping the old table with enforcement on would fire those references).
 --
@@ -21,12 +21,7 @@
 -- Regenerate the gate golden after edits:
 --   UPDATE_SCHEMA_GOLDEN=1 go test ./internal/database/ -run TestSchemaSnapshot
 
--- +goose NO TRANSACTION
-
 -- +goose Up
-PRAGMA foreign_keys=OFF;
-BEGIN;
-
 CREATE TABLE device_credentials_new (
 				id                 TEXT NOT NULL,
 				client_id          TEXT NOT NULL DEFAULT 'default' REFERENCES clients(id),
@@ -171,13 +166,7 @@ CREATE TABLE wmi_inventories (
 					REFERENCES wmi_targets(client_id, id) ON DELETE CASCADE
 			) STRICT;
 
-COMMIT;
-PRAGMA foreign_keys=ON;
-
 -- +goose Down
-PRAGMA foreign_keys=OFF;
-BEGIN;
-
 DROP TABLE wmi_inventories;
 DROP TABLE wmi_targets;
 
@@ -274,6 +263,3 @@ DROP TABLE device_credentials;
 ALTER TABLE device_credentials_old RENAME TO device_credentials;
 CREATE INDEX idx_device_credentials_client ON device_credentials(client_id);
 CREATE INDEX idx_device_credentials_name   ON device_credentials(name);
-
-COMMIT;
-PRAGMA foreign_keys=ON;

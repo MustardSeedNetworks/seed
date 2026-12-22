@@ -69,7 +69,40 @@ func (f *fakeRuleStore) Delete(_ context.Context, id int64) error {
 	return nil
 }
 
+func (f *fakeRuleStore) ReplaceAll(_ context.Context, rs []rules.Rule, _ rules.Actor) (int, error) {
+	replaced := len(f.byID)
+	f.byID = map[int64]rules.Rule{}
+	for _, r := range rs {
+		r.ID = f.nextID
+		f.nextID++
+		f.byID[r.ID] = r
+	}
+	return replaced, nil
+}
+
 func ctx() context.Context { return context.Background() }
+
+func TestReplaceAllNormalizesAndReturnsTheNewSet(t *testing.T) {
+	store := newFakeRuleStore()
+	svc := rules.NewService(store)
+	if _, err := svc.Create(ctx(), rules.Rule{Name: "old"}); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	replaced, set, err := svc.ReplaceAll(
+		ctx(),
+		[]rules.Rule{{ID: 99, Name: "new", ThresholdCount: 0}},
+		rules.Actor{User: "root"},
+	)
+	if err != nil {
+		t.Fatalf("ReplaceAll: %v", err)
+	}
+	if replaced != 1 || len(set) != 1 {
+		t.Fatalf("replaced=%d set=%d, want 1 and 1", replaced, len(set))
+	}
+	if got := set[0]; got.Name != "new" || got.ID == 99 || got.ThresholdCount != 1 {
+		t.Errorf("stored %+v, want a new id and threshold 1", got)
+	}
+}
 
 func TestCreateNormalizesThresholdAndIgnoresInputID(t *testing.T) {
 	store := newFakeRuleStore()

@@ -29,24 +29,18 @@
 -- That is deliberate: guessing what a half-populated credential meant is how a
 -- device ends up polled with the wrong secret.
 --
--- Why NO TRANSACTION + foreign_keys=OFF: `polling_targets.credentials_id`
+-- Why migrations run with foreign_keys=OFF (goose.go): `polling_targets.credentials_id`
 -- references device_credentials ON DELETE SET NULL, so with enforcement on, the
 -- DROP inside the vault rebuild fires that rule and silently nulls every
 -- target's credential binding — verified on a scratch DB, 'c1' became NULL with
--- no error. PRAGMA foreign_keys is a no-op inside a transaction, which is why
--- the transaction is explicit. `PRAGMA foreign_key_check` runs clean afterwards
+-- no error. `PRAGMA foreign_key_check` runs clean afterwards
 -- and a test migrates a populated database across the boundary to prove the
 -- bindings survived.
 --
 -- Regenerate the gate golden after edits:
 --   UPDATE_SCHEMA_GOLDEN=1 go test ./internal/database/ -run TestSchemaSnapshot
 
--- +goose NO TRANSACTION
-
 -- +goose Up
-PRAGMA foreign_keys=OFF;
-BEGIN;
-
 CREATE TABLE device_credentials_new (
 				id                 TEXT NOT NULL,
 				client_id          TEXT NOT NULL DEFAULT 'default' REFERENCES clients(id),
@@ -185,13 +179,7 @@ CREATE INDEX idx_polling_targets_client  ON polling_targets(client_id);
 CREATE INDEX idx_polling_targets_enabled ON polling_targets(enabled);
 CREATE INDEX idx_polling_targets_ip      ON polling_targets(ip_address);
 
-COMMIT;
-PRAGMA foreign_keys=ON;
-
 -- +goose Down
-PRAGMA foreign_keys=OFF;
-BEGIN;
-
 CREATE TABLE device_credentials_old (
 				id TEXT PRIMARY KEY,
 				name TEXT NOT NULL,
@@ -249,6 +237,3 @@ ALTER TABLE polling_targets_old RENAME TO polling_targets;
 CREATE INDEX idx_polling_targets_client  ON polling_targets(client_id);
 CREATE INDEX idx_polling_targets_enabled ON polling_targets(enabled);
 CREATE INDEX idx_polling_targets_ip      ON polling_targets(ip_address);
-
-COMMIT;
-PRAGMA foreign_keys=ON;

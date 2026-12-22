@@ -331,6 +331,59 @@ components:
                 - createdAt
                 - updatedAt
             type: object
+        AlertRuleSetItem:
+            additionalProperties: false
+            properties:
+                alertMessage:
+                    type: string
+                alertSeverity:
+                    type: string
+                alertTitle:
+                    type: string
+                alertType:
+                    type: string
+                createdAt:
+                    type: string
+                enabled:
+                    type: boolean
+                groupId:
+                    type: string
+                id:
+                    type: integer
+                matchKind:
+                    type: string
+                matchPayloadContains:
+                    type: string
+                matchSeverity:
+                    type: string
+                name:
+                    type: string
+                thresholdCount:
+                    type: integer
+                updatedAt:
+                    type: string
+                windowSeconds:
+                    type: integer
+            required:
+                - name
+                - enabled
+                - alertType
+                - alertSeverity
+                - alertTitle
+                - alertMessage
+            type: object
+        AlertRuleSetRequest:
+            additionalProperties: false
+            properties:
+                count:
+                    type: integer
+                rules:
+                    items:
+                        $ref: '#/components/schemas/AlertRuleSetItem'
+                    type: array
+            required:
+                - rules
+            type: object
         AlertSettings:
             additionalProperties: false
             properties:
@@ -1586,6 +1639,8 @@ components:
                     type: string
                 name:
                     type: string
+                needsReentry:
+                    type: boolean
                 securityLevel:
                     type: string
                 snmpV3AuthProto:
@@ -1606,6 +1661,7 @@ components:
                 - clientId
                 - name
                 - kind
+                - needsReentry
                 - createdAt
                 - updatedAt
             type: object
@@ -1994,6 +2050,23 @@ components:
                     type: array
             required:
                 - widgets
+            type: object
+        DataDisk:
+            additionalProperties: false
+            properties:
+                databaseBytes:
+                    type: integer
+                free:
+                    type: integer
+                low:
+                    type: boolean
+                total:
+                    type: integer
+            required:
+                - free
+                - total
+                - databaseBytes
+                - low
             type: object
         DatabaseConfig:
             additionalProperties: false
@@ -2766,6 +2839,8 @@ components:
                     type: string
                 host:
                     type: string
+                passwordNeedsReentry:
+                    type: boolean
                 passwordSet:
                     type: boolean
                 port:
@@ -2784,6 +2859,7 @@ components:
                 - tls
                 - username
                 - passwordSet
+                - passwordNeedsReentry
                 - from
                 - to
             type: object
@@ -4771,6 +4847,8 @@ components:
         IntegrationSettingsResponse:
             additionalProperties: false
             properties:
+                apiKeyNeedsReentry:
+                    type: boolean
                 choice:
                     enum:
                         - unanswered
@@ -4793,6 +4871,7 @@ components:
                 - choice
                 - endpoint
                 - hasApiKey
+                - apiKeyNeedsReentry
             type: object
         IntegrationSettingsUpdate:
             additionalProperties: false
@@ -5804,6 +5883,8 @@ components:
                     type: string
                 clientId:
                     type: string
+                clientSecretNeedsReentry:
+                    type: boolean
                 endpoint:
                     type: string
                 fetched:
@@ -5826,6 +5907,7 @@ components:
                 - tokenUrl
                 - clientId
                 - hasClientSecret
+                - clientSecretNeedsReentry
                 - fetched
             type: object
         LifecycleFeedUpdate:
@@ -5954,6 +6036,14 @@ components:
                     $ref: '#/components/schemas/IntThreshold'
             required:
                 - flap_count_24h
+            type: object
+        ListenProgress:
+            additionalProperties: false
+            properties:
+                joined:
+                    type: boolean
+            required:
+                - joined
             type: object
         ListenSource:
             additionalProperties: false
@@ -9111,6 +9201,8 @@ components:
                     type: string
                 clientSecret:
                     type: string
+                clientSecretNeedsReentry:
+                    type: boolean
                 displayName:
                     type: string
                 enabled:
@@ -9140,6 +9232,7 @@ components:
                 - issuer
                 - clientId
                 - hasClientSecret
+                - clientSecretNeedsReentry
                 - redirectUrl
                 - scopes
                 - groupsClaim
@@ -9993,10 +10086,18 @@ components:
                         - cancelled
                         - timeout
                         - error
+                        - wired
+                        - notAssociated
+                        - withheld
+                        - weakSignal
+                        - lowSnr
+                        - slowerBand
+                        - strongerBss
                     type: string
                 stage:
                     enum:
                         - link
+                        - wifi
                         - cable
                         - dhcp
                         - dns
@@ -10269,6 +10370,8 @@ components:
             properties:
                 application:
                     $ref: '#/components/schemas/SystemHealthApplicationResponse'
+                dataDisk:
+                    $ref: '#/components/schemas/DataDisk'
                 services:
                     $ref: '#/components/schemas/SystemHealthServicesResponse'
                 system:
@@ -11216,6 +11319,8 @@ components:
         TrapSettings:
             additionalProperties: false
             properties:
+                communityNeedsReentry:
+                    type: boolean
                 communitySet:
                     type: boolean
                 host:
@@ -11226,6 +11331,7 @@ components:
                 - host
                 - port
                 - communitySet
+                - communityNeedsReentry
             type: object
         UDPPortResponse:
             additionalProperties: false
@@ -12188,6 +12294,8 @@ components:
         WebhookSettings:
             additionalProperties: false
             properties:
+                secretNeedsReentry:
+                    type: boolean
                 secretSet:
                     type: boolean
                 url:
@@ -12195,6 +12303,7 @@ components:
             required:
                 - url
                 - secretSet
+                - secretNeedsReentry
             type: object
         WiFiAccessPoint:
             additionalProperties: false
@@ -12815,7 +12924,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/AlertRuleListResponse'
-                    description: Operator-defined alert rules, applied on top of the built-in rule set. enabled_only=true lists only the enabled ones. A rule with a groupId fires only for events from that device group's members.
+                    description: The listener alert rules, the whole rule set. A fresh install holds the built-ins (severe syslog, linkDown and authenticationFailure traps) as rules like any other. enabled_only=true lists only the enabled ones. A rule with a groupId fires only for events from that device group's members.
                 "401":
                     content:
                         application/json:
@@ -12849,7 +12958,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/AlertRuleResponse'
-                    description: The created rule; Location names it. name, alertType, alertSeverity and alertTitle are required, and unknown fields are a 400. A groupId that is not one of the caller's device groups is a 400.
+                    description: The created rule, added beside the existing ones; Location names it. name, alertType, alertSeverity and alertTitle are required, and unknown fields are a 400. A groupId that is not one of the caller's device groups is a 400.
                 "401":
                     content:
                         application/json:
@@ -12862,6 +12971,55 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+        put:
+            description: Requires an admin-scoped token.
+            operationId: putApiV1AlertRules
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AlertRuleSetRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AlertRuleListResponse'
+                    description: The new rule set. The body replaces every rule, the built-ins included, in one transaction; it takes the shape GET returns, ignoring count and each rule's id and timestamps. Every rule is checked first, so a missing rules list, a rule POST would refuse, a name used twice, or a groupId that is not one of the caller's device groups is a 400 and changes nothing. Admin only.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Admin scope required, or CSRF token missing or invalid.
                 "405":
                     content:
                         application/json:
@@ -21037,7 +21195,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Admin scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -22295,7 +22454,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Operator scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -22335,7 +22495,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Operator scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -22852,7 +23013,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -22891,7 +23053,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -22973,7 +23136,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. A role, `isActive`, or another user's password needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. Your own password needs `currentPassword` instead. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -23017,7 +23181,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Admin scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:
@@ -23074,7 +23239,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Admin scope required, or CSRF token missing or invalid.
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
                 "405":
                     content:
                         application/json:

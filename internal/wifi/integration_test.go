@@ -183,9 +183,9 @@ func TestFrequencyChannelConsistency(t *testing.T) {
 			}
 
 			// Frequency -> Band
-			band := wifi.GetBand(freq)
+			band := wifi.BandOf(freq)
 			if band != tt.band {
-				t.Errorf("GetBand(%d) = %q, want %q", freq, band, tt.band)
+				t.Errorf("BandOf(%d) = %q, want %q", freq, band, tt.band)
 			}
 		})
 	}

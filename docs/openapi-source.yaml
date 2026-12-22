@@ -1021,7 +1021,7 @@ operations:
   GET /api/v1/alert-rules:
     responses:
       "200":
-        description: Operator-defined alert rules, applied on top of the built-in rule set. enabled_only=true lists only the enabled ones. A rule with a groupId fires only for events from that device group's members.
+        description: The listener alert rules, the whole rule set. A fresh install holds the built-ins (severe syslog, linkDown and authenticationFailure traps) as rules like any other. enabled_only=true lists only the enabled ones. A rule with a groupId fires only for events from that device group's members.
         content:
           application/json:
             schema:
@@ -1035,11 +1035,25 @@ operations:
             $ref: '#/components/schemas/AlertRuleRequest'
     responses:
       "200":
-        description: The created rule; Location names it. name, alertType, alertSeverity and alertTitle are required, and unknown fields are a 400. A groupId that is not one of the caller's device groups is a 400.
+        description: The created rule, added beside the existing ones; Location names it. name, alertType, alertSeverity and alertTitle are required, and unknown fields are a 400. A groupId that is not one of the caller's device groups is a 400.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/AlertRuleResponse'
+  PUT /api/v1/alert-rules:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AlertRuleSetRequest'
+    responses:
+      "200":
+        description: The new rule set. The body replaces every rule, the built-ins included, in one transaction; it takes the shape GET returns, ignoring count and each rule's id and timestamps. Every rule is checked first, so a missing rules list, a rule POST would refuse, a name used twice, or a groupId that is not one of the caller's device groups is a 400 and changes nothing. Admin only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertRuleListResponse'
   GET /api/v1/alert-rules/{ruleId}:
     responses:
       "200":
@@ -2342,6 +2356,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusUpdatedResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/status:
     responses:
       "200":
@@ -2718,6 +2742,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/MintTokenResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/tokens:
     responses:
       "200":
@@ -2732,6 +2766,16 @@ operations:
     responses:
       "204":
         description: The token was revoked.
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/topology/interfaces:
     responses:
       "200":
@@ -2772,6 +2816,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/UserResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/users/{username}:
     responses:
       "200":
@@ -2794,10 +2848,32 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/UserResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. A role, `isActive`, or another user's
+          password needs a step-up token from `POST /api/v1/auth/step-up` in
+          `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`.
+          Your own password needs `currentPassword` instead. An API token cannot
+          make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   DELETE /api/v1/users/{username}:
     responses:
       "204":
         description: The user was deleted.
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   PUT /api/v1/users/{username}/sso-identity:
     requestBody:
       required: true
@@ -2814,6 +2890,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusUpdatedResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
       "409":
         description: Another account holds the identity, or the account was created by single sign-on.
         content:
@@ -2828,6 +2914,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusUpdatedResponse'
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   GET /api/v1/users/me:
     responses:
       "200":

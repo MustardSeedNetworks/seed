@@ -92,7 +92,6 @@ func TestSetupStatusCodeStep(t *testing.T) {
 			api.UseSetupCodes(t, server)
 			return server
 		}, true},
-		{"pending, no code could be written", newSetupPendingServer, false},
 		{"already set up", func(t *testing.T) *api.Server {
 			server := api.NewTestServer()
 			t.Cleanup(server.Close)
@@ -283,27 +282,31 @@ func TestSetupCodeClaimsOnce(t *testing.T) {
 
 // A pending install that cannot write its setup code answers setup/status with
 // the fleet's 503, naming the log and the headless claim, rather than a status
-// with no step to follow. Without a manager at all the answer is the same.
-func TestSetupStatusCodeUnwritable(t *testing.T) {
-	for name, prepare := range map[string]func(*testing.T, *api.Server){
-		"write fails":  api.BreakSetupCodes,
-		"no directory": func(*testing.T, *api.Server) {},
-	} {
-		t.Run(name, func(t *testing.T) {
-			server := newSetupPendingServer(t)
-			prepare(t, server)
+// with no step to follow. Once the directory is repaired the next request
+// issues a code, with no restart (FR-F6).
+func TestSetupStatusRecoversOnceTheDirectoryIsRepaired(t *testing.T) {
+	server := newSetupPendingServer(t)
+	broken := api.BreakSetupCodes(t, server)
+	status := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		server.HandleSetupStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/setup/status", http.NoBody))
+		return w
+	}
 
-			w := httptest.NewRecorder()
-			server.HandleSetupStatus(w, httptest.NewRequest(http.MethodGet, "/api/v1/setup/status", http.NoBody))
+	w := status()
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503 (body %s)", w.Code, w.Body.String())
+	}
+	for _, want := range []string{`"code":"unavailable"`, "`seed setup --generate-password`"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("body = %s, want %s", w.Body.String(), want)
+		}
+	}
 
-			if w.Code != http.StatusServiceUnavailable {
-				t.Fatalf("status = %d, want 503 (body %s)", w.Code, w.Body.String())
-			}
-			for _, want := range []string{`"code":"unavailable"`, "`seed setup --generate-password`"} {
-				if !strings.Contains(w.Body.String(), want) {
-					t.Fatalf("body = %s, want %s", w.Body.String(), want)
-				}
-			}
-		})
+	if err := os.Remove(broken); err != nil {
+		t.Fatal(err)
+	}
+	if w = status(); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"needsSetup":true`) {
+		t.Fatalf("status after the repair = %d %s, want a code to read", w.Code, w.Body.String())
 	}
 }

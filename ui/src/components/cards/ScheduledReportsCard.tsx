@@ -352,22 +352,22 @@ export function ScheduledReportsCard({
             editor
           ) : onSave && onDelete && editing === null ? (
             <div className={cn('flex gap-compact', spacing.margin.top.inline)}>
-              <button
-                type="button"
-                className="caption underline"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={(): void => setEditing({ id: s.id, draft: draftFromSchedule(s) })}
                 data-testid={`schedule-edit-${s.id}`}
               >
                 {t('reportSchedules.edit')}
-              </button>
-              <button
-                type="button"
-                className="caption underline text-status-error"
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
                 onClick={(): void => onDelete(s.id)}
                 data-testid={`schedule-delete-${s.id}`}
               >
                 {t('reportSchedules.delete')}
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>

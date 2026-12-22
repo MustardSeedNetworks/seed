@@ -3,6 +3,8 @@ package anomaly
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 )
@@ -12,9 +14,10 @@ import (
 // Coordinator calls it only after the store write, so an alert never refers to
 // an instance the store does not hold. Implemented by internal/anomaly/alertbridge.
 type AlertSink interface {
-	// Raise is called once when an instance opens: not on recurrence or
-	// escalation, and not for instances restored by Load, whose alert was
-	// raised before the restart.
+	// Raise is called when an instance opens, and again on each later
+	// detection and flush until it succeeds. Once it has, recurrence and
+	// escalation do not call it, nor do instances restored by Load, whose alert
+	// was raised before the restart.
 	Raise(ctx context.Context, def Def, rec Record) error
 	// Escalate is called when an open instance's severity changes, by a new
 	// detection's severity or by recurrence escalation, with the instance as
@@ -40,6 +43,10 @@ type Coordinator struct {
 	mu    sync.Mutex
 	dirty map[instanceKey]struct{}
 	sink  AlertSink
+	// unraised holds the open instances whose Raise failed, which the next
+	// detection or flush retries. A flush does too because some producers
+	// report a condition only when it starts (#4096).
+	unraised map[instanceKey]struct{}
 }
 
 // NewCoordinator wraps engine with write-through persistence to store. Each
@@ -47,9 +54,10 @@ type Coordinator struct {
 // (ADR-0029), so one shared Coordinator serves every producer.
 func NewCoordinator(engine *Engine, store Store) *Coordinator {
 	return &Coordinator{
-		engine: engine,
-		store:  store,
-		dirty:  make(map[instanceKey]struct{}),
+		engine:   engine,
+		store:    store,
+		dirty:    make(map[instanceKey]struct{}),
+		unraised: make(map[instanceKey]struct{}),
 	}
 }
 
@@ -78,20 +86,26 @@ func (c *Coordinator) Observe(ctx context.Context, d Detection, at time.Time) er
 	if err != nil {
 		return err
 	}
-	if res.material {
-		recs := c.engine.recordsForKeys([]instanceKey{res.key})
-		err = c.store.Upsert(ctx, recs)
-		return errors.Join(err, c.notify(ctx, recs, res.created))
-	}
 	c.mu.Lock()
-	c.dirty[res.key] = struct{}{}
+	_, unraised := c.unraised[res.key]
+	if !res.material {
+		c.dirty[res.key] = struct{}{}
+	}
 	c.mu.Unlock()
-	return nil
+	if !res.material && !unraised {
+		return nil
+	}
+	recs := c.engine.recordsForKeys([]instanceKey{res.key})
+	if res.material {
+		err = c.store.Upsert(ctx, recs)
+	}
+	return errors.Join(err, c.notify(ctx, res.key, recs, res.created || unraised))
 }
 
 // Flush persists every instance touched by recurrence since the last Flush — the
-// batched write path for the high-frequency lastSeen/count updates. It is a
-// no-op when nothing is pending.
+// batched write path for the high-frequency lastSeen/count updates — and raises
+// the alerts that could not be raised before. It is a no-op when nothing is
+// pending.
 func (c *Coordinator) Flush(ctx context.Context) error {
 	c.mu.Lock()
 	keys := make([]instanceKey, 0, len(c.dirty))
@@ -99,18 +113,22 @@ func (c *Coordinator) Flush(ctx context.Context) error {
 		keys = append(keys, k)
 	}
 	c.dirty = make(map[instanceKey]struct{})
+	unraised := slices.Collect(maps.Keys(c.unraised))
 	c.mu.Unlock()
 
-	recs := c.engine.recordsForKeys(keys)
-	if len(recs) == 0 {
-		return nil
+	var err error
+	if recs := c.engine.recordsForKeys(keys); len(recs) > 0 {
+		err = c.store.Upsert(ctx, recs)
 	}
-	return c.store.Upsert(ctx, recs)
+	for _, k := range unraised {
+		err = errors.Join(err, c.notify(ctx, k, c.engine.recordsForKeys([]instanceKey{k}), true))
+	}
+	return err
 }
 
-// notify hands a material change of a type that raises alerts to the sink:
-// the instance opening, or its severity changing.
-func (c *Coordinator) notify(ctx context.Context, recs []Record, created bool) error {
+// notify hands key's instance to the sink if its type raises alerts: to open
+// its alert when raise is set, else to follow a change in severity.
+func (c *Coordinator) notify(ctx context.Context, key instanceKey, recs []Record, raise bool) error {
 	sink := c.alertSink()
 	if sink == nil {
 		return nil
@@ -120,13 +138,26 @@ func (c *Coordinator) notify(ctx context.Context, recs []Record, created bool) e
 		def, ok := c.engine.catalog.Lookup(r.Anomaly.DefKey)
 		switch {
 		case !ok || !def.RaisesAlert:
-		case created:
-			errs = append(errs, sink.Raise(ctx, def, r))
+		case raise:
+			err := sink.Raise(ctx, def, r)
+			c.markRaised(key, err == nil)
+			errs = append(errs, err)
 		default:
 			errs = append(errs, sink.Escalate(ctx, def, r))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// markRaised records whether key's alert was raised.
+func (c *Coordinator) markRaised(key instanceKey, raised bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if raised {
+		delete(c.unraised, key)
+	} else {
+		c.unraised[key] = struct{}{}
+	}
 }
 
 // Prune clears the given source's instances idle since cutoff and marks exactly
@@ -178,6 +209,7 @@ func (c *Coordinator) resolveKeys(ctx context.Context, keys []instanceKey, at ti
 	c.mu.Lock()
 	for _, k := range keys {
 		delete(c.dirty, k)
+		delete(c.unraised, k)
 	}
 	sink := c.sink
 	c.mu.Unlock()
@@ -197,6 +229,11 @@ func (c *Coordinator) Load(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	return c.engine.Restore(recs), nil
+}
+
+// OpenOf returns the open instances of def, including those Load restored.
+func (c *Coordinator) OpenOf(def string) []Anomaly {
+	return slices.DeleteFunc(c.engine.Snapshot(), func(a Anomaly) bool { return a.DefKey != def })
 }
 
 // Engine returns the underlying in-memory engine for read-only projection

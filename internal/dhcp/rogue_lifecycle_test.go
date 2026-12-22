@@ -22,10 +22,10 @@ func (e *rogueEvents) want(t *testing.T, step string, detected, resolved int) {
 	}
 }
 
-func newListenedDetector(alert bool, quiet time.Duration) (*dhcp.RogueDetector, *rogueEvents) {
+func newListenedDetector(alert bool) (*dhcp.RogueDetector, *rogueEvents) {
 	rd := dhcp.NewRogueDetector(&dhcp.RogueDetectorConfig{
 		Interface: "eth0", KnownServers: []string{"10.0.0.2"}, AlertOnDetection: alert,
-	}, dhcp.WithQuietWindow(quiet))
+	}, dhcp.WithQuietWindow(time.Minute))
 	events := &rogueEvents{}
 	rd.SetListener(events)
 	return rd, events
@@ -35,7 +35,7 @@ func newListenedDetector(alert bool, quiet time.Duration) (*dhcp.RogueDetector, 
 // resolved once it has been quiet for the window; an authorized one never.
 func TestRogueReportedOnceAndResolvedAfterQuietWindow(t *testing.T) {
 	t.Parallel()
-	rd, events := newListenedDetector(true, time.Minute)
+	rd, events := newListenedDetector(true)
 	rd.RecordDetectedServer("10.0.0.2", "02:00:00:00:00:02")
 	events.want(t, "authorized offer", 0, 0)
 	rd.RecordDetectedServer("10.0.0.3", "02:00:00:00:00:03")
@@ -58,7 +58,7 @@ func TestRogueReportedOnceAndResolvedAfterQuietWindow(t *testing.T) {
 // reports it while it is still offering.
 func TestRogueFollowsTheKnownServerList(t *testing.T) {
 	t.Parallel()
-	rd, events := newListenedDetector(true, time.Minute)
+	rd, events := newListenedDetector(true)
 	rd.RecordDetectedServer("10.0.0.3", "02:00:00:00:00:03")
 	rd.UpdateKnownServers([]string{"10.0.0.2", "10.0.0.3"})
 	events.want(t, "authorized", 1, 1)
@@ -70,7 +70,7 @@ func TestRogueFollowsTheKnownServerList(t *testing.T) {
 // offering, and turning it off resolves it.
 func TestRogueFollowsAlertOnDetection(t *testing.T) {
 	t.Parallel()
-	rd, events := newListenedDetector(false, time.Minute)
+	rd, events := newListenedDetector(false)
 	rd.RecordDetectedServer("10.0.0.3", "02:00:00:00:00:03")
 	events.want(t, "alerting off", 0, 0)
 	rd.SetAlertOnDetection(true)
@@ -96,4 +96,31 @@ func TestRogueServerCorroboration(t *testing.T) {
 	if !corroborated[rogueIP] || corroborated["192.0.2.200"] {
 		t.Fatalf("corroborated = %v, want only %s", corroborated, rogueIP)
 	}
+}
+
+// A rogue reported before a restart stays reported without a second report
+// while it offers, and is resolved once it has been quiet for the window.
+func TestRestoredRogueResolvesAfterTheQuietWindow(t *testing.T) {
+	t.Parallel()
+	rd, events := newListenedDetector(true)
+	rd.Restore([]string{"10.0.0.3", "10.0.0.4"})
+	rd.RogueReconcile(time.Now().Add(30 * time.Second))
+	events.want(t, "inside the window", 0, 0)
+	rd.RecordDetectedServer("10.0.0.3", "02:00:00:00:00:03")
+	events.want(t, "offering after the restart", 0, 0)
+	rd.RogueReconcile(time.Now().Add(2 * time.Minute))
+	events.want(t, "past the window", 0, 2)
+}
+
+// A restored rogue that has been authorized since is resolved at once, as is
+// every one when alerting is off.
+func TestRestoredRogueNoLongerAlertingResolvesAtOnce(t *testing.T) {
+	t.Parallel()
+	rd, events := newListenedDetector(true)
+	rd.Restore([]string{"10.0.0.2", "10.0.0.3"}) // .2 is on the known list
+	events.want(t, "authorized", 0, 1)
+
+	rd, events = newListenedDetector(false)
+	rd.Restore([]string{"10.0.0.3"})
+	events.want(t, "alerting off", 0, 1)
 }

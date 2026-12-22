@@ -9,7 +9,9 @@ successful workflow result on main.
 reusable workflows in `MustardSeedNetworks/.github`, pinned to one
 release commit (the `# vX.Y.Z` comment on each `uses:` line). macOS and Windows run inside
 `backend`. The E2E daemon, the sharded browser
-suite, and smoke run inside `e2e`. `CI Complete` stays a job in this file so
+suite, and smoke run inside `e2e`. `e2e` and `build` need only `build-ui`, so they
+run beside `backend` and `frontend` rather than after them; `CI Complete`
+still fails the run when any of them fails. `CI Complete` stays a job in this file so
 the required check keeps that exact name.
 
 Every job except `changes` is gated on the `changes` job's path filters, so a
@@ -43,7 +45,7 @@ sooner and the full suite still runs once, on the exact commit that lands.
 | `build-ui`      | Shared frontend build    | Builds `internal/api/ui/` once and uploads it as an artifact                                                                                             |
 | `backend`       | Go checks                | Shared `ci-backend`: lint, vet, fmt, tests, macOS, Windows, coverage floor (55%)                                                                         |
 | `lint-windows`  | Windows lint             | `GOOS=windows` golangci-lint; stays local so ci-conformance can read the pin                                                                             |
-| `race`          | Go race detector         | Shared `ci-race`: `go test -race`, split from `backend` so it fails distinctly                                                                           |
+| `race`          | Go race detector         | Shared `ci-race`: `go test -race` in four shards (database, api, cmd/seed, the rest), split from `backend` so it fails distinctly                        |
 | `frontend`      | React/TS checks          | Shared `ci-frontend`: tsc typecheck, Biome, design-token gate, Vitest, lockfile integrity                                                                |
 | `storybook`     | Component tests          | Shared `ci-storybook`: interactions and axe accessibility                                                                                                |
 | `security`      | Security scans           | govulncheck (hard gate), gosec via golangci-lint (blocking gate; G103/G204/G304/G702 are SARIF-only via the standalone step), npm audit, gitleaks, Trivy |
@@ -53,7 +55,7 @@ sooner and the full suite still runs once, on the exact commit that lands.
 | `i18n`          | Internationalization     | Catalog completeness, no translated standard terms                                                                                                       |
 | `docs`          | Documentation            | Markdown lint (blocking, scoped to changed files)                                                                                                        |
 | `build`         | Build verification       | Multi-arch binaries with full ldflags, UIBuildHash verified                                                                                              |
-| `e2e`           | Browser tests            | Shared `ci-e2e`: daemon, chromium + webkit, 2 shards, and the `@smoke` job                                                                               |
+| `e2e`           | Browser tests            | Shared `ci-e2e`: daemon, chromium + webkit, 4 shards, and the `@smoke` job                                                                               |
 | `ci-complete`   | Aggregate gate           | The required status check, named exactly `CI Complete`                                                                                                   |
 
 ### Other Workflows

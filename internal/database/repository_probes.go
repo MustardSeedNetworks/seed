@@ -229,7 +229,7 @@ func (r *ProbeRepository) RecordResult(ctx context.Context, pr *ProbeResult) err
 	if pr.Timestamp.IsZero() {
 		pr.Timestamp = time.Now().UTC()
 	}
-	_, err := r.db.Exec(ctx, `
+	_, err := r.db.execMeasurement(ctx, `
 		INSERT INTO probe_results (probe_id, client_id, kind, timestamp,
 			success, latency_ms, error, metadata_json)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)

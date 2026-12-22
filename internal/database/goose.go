@@ -35,10 +35,21 @@ func gooseProvider(conn *sql.DB) (*goose.Provider, error) {
 	return provider, nil
 }
 
-// migrate brings the schema up to date by applying all embedded migrations. It
-// runs during Open before the DB is shared, so it takes no lock.
-func (db *DB) migrate() error {
-	provider, err := gooseProvider(db.writeConn)
+// migrate brings the schema up to date by applying all embedded migrations over
+// a handle of its own. dsn must turn foreign_keys off: SQLite alters a
+// constraint by rebuilding the table, and dropping the old one with enforcement
+// on fires ON DELETE rules on every table that references it. The pragma does
+// nothing inside a transaction, so a migration cannot turn it off itself and
+// still commit together with its version, and one that commits first is run
+// again if the process dies in between (seed#4385). It follows that no ON
+// DELETE rule fires in a migration: delete dependent rows by name.
+func migrate(dsn string) error {
+	conn, err := openHandle(dsn, 1, 1, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	provider, err := gooseProvider(conn)
 	if err != nil {
 		return err
 	}

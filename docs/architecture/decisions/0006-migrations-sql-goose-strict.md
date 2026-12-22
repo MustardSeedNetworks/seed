@@ -7,6 +7,25 @@
 > the `.sql` migrations live under **`internal/database/migrations/`** (a peer
 > package), not `internal/adapters/store/migrations/`. Everything else (goose,
 > STRICT tables, `//go:embed`) stands.
+>
+> **Amendment (2026-12-21, #4349):** the connection setup no longer has the
+> corruption auto-rebuild listed below. It was ported from a time with no
+> production data. Seed now refuses to start on a database it cannot open and
+> changes nothing. Starting empty lost the history and the stored device
+> credentials, and it also weakened sign-in: an empty users table restores the
+> administrator from the config file, with the password recorded there and
+> without the second factor, or opens first-run setup. Starting over is an
+> operator's decision, made with `seed reset-database`, which moves the files
+> aside and deletes none of them.
+>
+> **Amendment (2026-12-22, #4385):** every migration commits in one transaction
+> with its version. The table rebuilds used `NO TRANSACTION` to turn foreign
+> keys off, so they committed before goose recorded them, and a crash in
+> between made every later start fail. The runner now has its own connection
+> with foreign keys off, and no migration manages a transaction or sets a
+> pragma (`TestMigrationsLeaveTheTransactionToGoose`). No `ON DELETE` rule fires
+> in a migration, so one that deletes parent rows deletes their children by
+> name.
 
 ## Context
 

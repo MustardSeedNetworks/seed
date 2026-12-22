@@ -40,6 +40,7 @@ var (
 	kindKey = regexp.MustCompile(`(?i)^auth_type$`)
 	// opaqueURLKey names settings whose URL is itself the credential: a
 	// webhook or receiver endpoint carries its token in the path or query.
+	// The name may sit on an object above the URL ("webhook": {"url": ...}).
 	opaqueURLKey = regexp.MustCompile(`(?i)(webhook|receiver|notification)`)
 	// secretQueryParam names the query parameters that carry a credential.
 	secretQueryParam = regexp.MustCompile(`(?i)(token|secret|password|passwd|api[_-]?key|key|sig|signature|auth|code)`)
@@ -69,7 +70,7 @@ func RedactJSON(data []byte) ([]byte, []string, error) {
 		return nil, nil, fmt.Errorf("parse config: %w", err)
 	}
 	var secrets []string
-	doc = redactValue(doc, "", &secrets)
+	doc = redactValue(doc, "", false, &secrets)
 	var out bytes.Buffer
 	encoder := json.NewEncoder(&out)
 	encoder.SetIndent("", "  ")
@@ -80,26 +81,27 @@ func RedactJSON(data []byte) ([]byte, []string, error) {
 	return out.Bytes(), secrets, nil
 }
 
-func redactValue(value any, key string, secrets *[]string) any {
+func redactValue(value any, key string, opaque bool, secrets *[]string) any {
+	opaque = opaque || opaqueURLKey.MatchString(key)
 	switch typed := value.(type) {
 	case map[string]any:
 		for childKey, child := range typed {
-			typed[childKey] = redactValue(child, childKey, secrets)
+			typed[childKey] = redactValue(child, childKey, opaque, secrets)
 		}
 		return typed
 	case []any:
 		for i, child := range typed {
-			typed[i] = redactValue(child, key, secrets)
+			typed[i] = redactValue(child, key, opaque, secrets)
 		}
 		return typed
 	case string:
-		return redactString(typed, key, secrets)
+		return redactString(typed, key, opaque, secrets)
 	default:
 		return value
 	}
 }
 
-func redactString(value, key string, secrets *[]string) string {
+func redactString(value, key string, opaque bool, secrets *[]string) string {
 	if value == "" {
 		return value
 	}
@@ -111,7 +113,7 @@ func redactString(value, key string, secrets *[]string) string {
 	if !ok {
 		return value
 	}
-	if opaqueURLKey.MatchString(key) {
+	if opaque {
 		remember(secrets, value)
 		remember(secrets, lastSegment(parsed.Path))
 		for _, values := range parsed.Query() {

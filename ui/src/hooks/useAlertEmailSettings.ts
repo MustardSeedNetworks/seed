@@ -35,6 +35,8 @@ export interface AlertEmailSettings {
   password: string;
   /** Whether a password is already stored. */
   passwordSet: boolean;
+  /** The stored password cannot be decrypted, so nothing is sent. */
+  passwordNeedsReentry: boolean;
   from: string;
   /** Recipients as typed: comma or newline separated. */
   to: string;
@@ -56,6 +58,7 @@ export const EMPTY_ALERT_EMAIL: AlertEmailSettings = {
   username: '',
   password: '',
   passwordSet: false,
+  passwordNeedsReentry: false,
   from: '',
   to: '',
 };
@@ -86,6 +89,7 @@ export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
           username: stored.username,
           password: '',
           passwordSet: stored.passwordSet,
+          passwordNeedsReentry: stored.passwordNeedsReentry,
           from: stored.from,
           to: stored.to.join(', '),
         });
@@ -135,6 +139,11 @@ export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
         payload.host !== '' &&
         payload.username !== '' &&
         (current.password !== '' || current.passwordSet),
+      passwordNeedsReentry:
+        payload.host !== '' &&
+        payload.username !== '' &&
+        current.password === '' &&
+        current.passwordNeedsReentry,
     }));
     setTimeout(() => setStatus('idle'), 2000);
   };

@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -160,13 +161,15 @@ func (db *DB) runCleanupTask(ctx context.Context, task cleanupTask, now time.Tim
 	cutoff := now.AddDate(0, 0, -task.retentionDays)
 	deleted, err := task.deleteFunc(ctx, cutoff)
 	if err != nil {
-		return 0, fmt.Errorf("failed to cleanup %s: %w", task.name, err)
+		return deleted, fmt.Errorf("failed to cleanup %s: %w", task.name, err)
 	}
 
 	return deleted, nil
 }
 
-// RunCleanup executes data cleanup based on the retention policy.
+// RunCleanup executes data cleanup based on the retention policy. A failed
+// task does not stop the others: the result counts what was deleted and the
+// error joins every failure.
 func (db *DB) RunCleanup(ctx context.Context, policy RetentionPolicy) (*CleanupResult, error) {
 	start := time.Now()
 	result := &CleanupResult{}
@@ -177,8 +180,15 @@ func (db *DB) RunCleanup(ctx context.Context, policy RetentionPolicy) (*CleanupR
 	// row — census first, purge second. Gated on the DailyDays horizon: Pro
 	// censuses + retains; Free/Starter (0) skip the census and purge any existing
 	// rollups in full.
-	if err := db.runAnomalyRollups(ctx, policy, now, result); err != nil {
-		return nil, err
+	var errs []error
+	resolvedDays := policy.AnomalyResolvedDays
+	if err := db.censusAnomalies(ctx, policy, now, result); err != nil {
+		errs = append(errs, err)
+		// Rows the census missed must still be there for the next one.
+		resolvedDays = 0
+	}
+	if err := db.purgeAnomalyRollups(ctx, policy, now, result); err != nil {
+		errs = append(errs, err)
 	}
 
 	tasks := []cleanupTask{
@@ -187,7 +197,7 @@ func (db *DB) RunCleanup(ctx context.Context, policy RetentionPolicy) (*CleanupR
 		{policy.InactiveDeviceDays, db.cleanupDevices, "devices"},
 		{policy.AuditLogDays, db.deleteAuditLogsOlderThan, "audit logs"},
 		{policy.SpeedTestDays, db.deleteSpeedTestsOlderThan, "speed tests"},
-		{policy.AnomalyResolvedDays, db.cleanupResolvedAnomalies, "resolved anomalies"},
+		{resolvedDays, db.cleanupResolvedAnomalies, "resolved anomalies"},
 		{policy.MicroburstDays, db.Microbursts().DeleteOlderThan, "microbursts"},
 		{policy.VoIPDays, db.VoIPStreams().DeleteOlderThan, "voip streams"},
 		{policy.SNMPObservationDays, db.SNMPObservations().DeleteOlderThan, "snmp observations"},
@@ -199,7 +209,7 @@ func (db *DB) RunCleanup(ctx context.Context, policy RetentionPolicy) (*CleanupR
 	for i, task := range tasks {
 		deleted, err := db.runCleanupTask(ctx, task, now)
 		if err != nil {
-			return nil, err
+			errs = append(errs, err)
 		}
 		results[i] = deleted
 	}
@@ -217,25 +227,32 @@ func (db *DB) RunCleanup(ctx context.Context, policy RetentionPolicy) (*CleanupR
 	result.BluetoothDevicesDeleted = results[10]
 	result.Duration = time.Since(start)
 
-	return result, nil
+	return result, errors.Join(errs...)
 }
 
-// runAnomalyRollups writes the daily census and purges aged census rows in one
-// step (ADR-0028). It is invoked at the top of RunCleanup so the census reads
-// resolved rows before they are TTL-purged. When AnomalyRollupDailyDays is 0
-// (Free/Starter) no census is written; any existing rollups are purged in full
-// (cutoff = now), mirroring probe_rollups_daily on those tiers.
-func (db *DB) runAnomalyRollups(
+// censusAnomalies writes the daily anomaly census (ADR-0028). RunCleanup calls
+// it first so it reads resolved rows before they are TTL-purged. When
+// AnomalyRollupDailyDays is 0 (Free/Starter) no census is written.
+func (db *DB) censusAnomalies(
 	ctx context.Context, policy RetentionPolicy, now time.Time, result *CleanupResult,
 ) error {
-	if policy.AnomalyRollupDailyDays > 0 {
-		censused, err := db.Anomalies().CensusThrough(ctx, now)
-		if err != nil {
-			return fmt.Errorf("anomaly rollup census: %w", err)
-		}
-		result.AnomalyRollupsCensused = censused
+	if policy.AnomalyRollupDailyDays <= 0 {
+		return nil
 	}
+	censused, err := db.Anomalies().CensusThrough(ctx, now)
+	if err != nil {
+		return fmt.Errorf("anomaly rollup census: %w", err)
+	}
+	result.AnomalyRollupsCensused = censused
+	return nil
+}
 
+// purgeAnomalyRollups drops census rows past the horizon. At 0 (Free/Starter)
+// the cutoff is now, so every rollup goes, mirroring probe_rollups_daily on
+// those tiers.
+func (db *DB) purgeAnomalyRollups(
+	ctx context.Context, policy RetentionPolicy, now time.Time, result *CleanupResult,
+) error {
 	cutoff := now.AddDate(0, 0, -policy.AnomalyRollupDailyDays)
 	deleted, err := db.Anomalies().PurgeRollupsDailyOlderThan(ctx, cutoff)
 	if err != nil {
@@ -342,11 +359,21 @@ func (db *DB) cleanupResolvedAnomalies(ctx context.Context, cutoff time.Time) (i
 
 // RecordAuditLog records an audit log entry.
 func (db *DB) RecordAuditLog(ctx context.Context, entry *AuditLogEntry) error {
+	return recordAuditLog(ctx, db.Exec, entry)
+}
+
+// recordAuditLog writes entry through exec, so a caller can record it inside
+// the transaction of the change it audits.
+func recordAuditLog(
+	ctx context.Context,
+	exec func(context.Context, string, ...any) (sql.Result, error),
+	entry *AuditLogEntry,
+) error {
 	if entry.Timestamp.IsZero() {
 		entry.Timestamp = time.Now().UTC()
 	}
 
-	result, err := db.Exec(ctx, `
+	result, err := exec(ctx, `
 		INSERT INTO audit_log
 		(action, user, resource_type, resource_id, old_value_json, new_value_json,
 		 ip_address, user_agent, timestamp)
