@@ -24,6 +24,7 @@ import (
 	"fmt"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
 )
@@ -122,12 +123,22 @@ func (v *VaultSNMPCredentials) SNMPSession(ctx context.Context) (*snmp.Session, 
 		return nil, fmt.Errorf("list discovery credentials: %w", err)
 	}
 
+	// One unreadable credential must not cost the sweep the others.
 	out := snmp.NewSession(&v.transport)
+	var unreadable []error
 	for _, cred := range stored {
 		if credErr := v.append(out, cred); credErr != nil {
-			return nil, credErr
+			unreadable = append(unreadable, credErr)
 		}
 	}
+	if len(unreadable) == 0 {
+		return out, nil
+	}
+	err = errors.Join(unreadable...)
+	if len(out.Communities) == 0 && len(out.V3Credentials) == 0 {
+		return nil, err
+	}
+	logging.FromContext(ctx).WarnContext(ctx, "Discovery is not using every SNMP credential", "error", err)
 	return out, nil
 }
 

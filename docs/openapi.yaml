@@ -1639,6 +1639,8 @@ components:
                     type: string
                 name:
                     type: string
+                needsReentry:
+                    type: boolean
                 securityLevel:
                     type: string
                 snmpV3AuthProto:
@@ -1659,6 +1661,7 @@ components:
                 - clientId
                 - name
                 - kind
+                - needsReentry
                 - createdAt
                 - updatedAt
             type: object
@@ -2819,6 +2822,8 @@ components:
                     type: string
                 host:
                     type: string
+                passwordNeedsReentry:
+                    type: boolean
                 passwordSet:
                     type: boolean
                 port:
@@ -2837,6 +2842,7 @@ components:
                 - tls
                 - username
                 - passwordSet
+                - passwordNeedsReentry
                 - from
                 - to
             type: object
@@ -4824,6 +4830,8 @@ components:
         IntegrationSettingsResponse:
             additionalProperties: false
             properties:
+                apiKeyNeedsReentry:
+                    type: boolean
                 choice:
                     enum:
                         - unanswered
@@ -4846,6 +4854,7 @@ components:
                 - choice
                 - endpoint
                 - hasApiKey
+                - apiKeyNeedsReentry
             type: object
         IntegrationSettingsUpdate:
             additionalProperties: false
@@ -5857,6 +5866,8 @@ components:
                     type: string
                 clientId:
                     type: string
+                clientSecretNeedsReentry:
+                    type: boolean
                 endpoint:
                     type: string
                 fetched:
@@ -5879,6 +5890,7 @@ components:
                 - tokenUrl
                 - clientId
                 - hasClientSecret
+                - clientSecretNeedsReentry
                 - fetched
             type: object
         LifecycleFeedUpdate:
@@ -9172,6 +9184,8 @@ components:
                     type: string
                 clientSecret:
                     type: string
+                clientSecretNeedsReentry:
+                    type: boolean
                 displayName:
                     type: string
                 enabled:
@@ -9201,6 +9215,7 @@ components:
                 - issuer
                 - clientId
                 - hasClientSecret
+                - clientSecretNeedsReentry
                 - redirectUrl
                 - scopes
                 - groupsClaim
@@ -11277,6 +11292,8 @@ components:
         TrapSettings:
             additionalProperties: false
             properties:
+                communityNeedsReentry:
+                    type: boolean
                 communitySet:
                     type: boolean
                 host:
@@ -11287,6 +11304,7 @@ components:
                 - host
                 - port
                 - communitySet
+                - communityNeedsReentry
             type: object
         UDPPortResponse:
             additionalProperties: false
@@ -12249,6 +12267,8 @@ components:
         WebhookSettings:
             additionalProperties: false
             properties:
+                secretNeedsReentry:
+                    type: boolean
                 secretSet:
                     type: boolean
                 url:
@@ -12256,6 +12276,7 @@ components:
             required:
                 - url
                 - secretSet
+                - secretNeedsReentry
             type: object
         WiFiAccessPoint:
             additionalProperties: false

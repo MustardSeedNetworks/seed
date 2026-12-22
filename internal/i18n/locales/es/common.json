@@ -490,5 +490,10 @@
     "title": "Reiniciar Seed",
     "warning": "Los análisis, capturas y pruebas en curso se detienen y se cierran todas las sesiones. Esta página se recarga cuando Seed vuelva y usted inicia sesión de nuevo.",
     "what": "Reinicie el servicio de Seed en este equipo, por ejemplo tras cambiar un ajuste que se aplica al iniciar. Seed le pide su contraseña primero."
+  },
+  "secret": {
+    "needsReentry": "Seed ya no puede leer el valor guardado. Escríbalo de nuevo.",
+    "credentialNeedsReentry": "Seed ya no puede leer los secretos guardados, así que esta credencial no se usa. Escríbalos de nuevo.",
+    "needsReentryShort": "Escribir de nuevo"
   }
 }

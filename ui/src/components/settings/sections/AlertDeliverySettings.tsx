@@ -37,7 +37,7 @@ const logUnexpected = (err: unknown): void => {
 
 export function AlertDeliverySettings() {
   const { webhook, setWebhook, status, error, saveWebhook } = useAlertWebhookSettings();
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'common']);
   const { canWrite } = useRole();
   const readOnlyReason = canWrite ? undefined : t('common.readOnly');
 
@@ -102,6 +102,9 @@ export function AlertDeliverySettings() {
           id="alert-webhook-secret"
           label={t('alertDelivery.secret')}
           hint={t('alertDelivery.secretHelp')}
+          {...(webhook.secretNeedsReentry && webhook.secret === ''
+            ? { error: t('common:secret.needsReentry') }
+            : {})}
         >
           {(control) => (
             <Tooltip text={readOnlyReason}>

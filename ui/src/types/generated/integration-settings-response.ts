@@ -9,6 +9,7 @@ export interface IntegrationSettingsResponse {
   choice: 'unanswered' | 'off' | 'on';
   endpoint: string;
   hasApiKey: boolean;
+  apiKeyNeedsReentry: boolean;
   lastAttempt?: string;
   lastSuccess?: string;
   lastError?: string;
