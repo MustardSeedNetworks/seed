@@ -551,6 +551,19 @@
     "revokeFailed": "No se pudo revocar el token.",
     "confirmRevokeTitle": "¿Revocar el token «{{name}}»?"
   },
+  "auditLog": {
+    "title": "Registro de auditoría",
+    "description": "Cambios en ajustes, cuentas, tokens de API y la licencia, del más reciente al más antiguo. Nunca se registran contraseñas ni claves.",
+    "byAt": "{{user}} · {{time}}",
+    "noUser": "Sin sesión",
+    "none": "Aún no hay cambios registrados.",
+    "resource": "Modificado",
+    "address": "Dirección de origen",
+    "client": "Cliente",
+    "before": "Antes",
+    "after": "Después",
+    "older": "Cargar anteriores"
+  },
   "guestAudit": {
     "title": "Auditoría de red de invitados",
     "description": "Sondea hosts que una red de invitados no debe alcanzar. Un objetivo alcanzable significa que el aislamiento no se está manteniendo.",

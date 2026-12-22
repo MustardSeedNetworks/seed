@@ -29,6 +29,7 @@ import { AlertEmailSettings } from './AlertEmailSettings';
 import { AlertEscalationSettings } from './AlertEscalationSettings';
 import { ApiTokensSettings } from './ApiTokensSettings';
 import { AppearanceSettings } from './AppearanceSettings';
+import { AuditLogSettings } from './AuditLogSettings';
 import { CableTestSettings } from './CableTestSettings';
 import { ConfigBackupsSection } from './ConfigBackupsSection';
 import { DeviceIdentitySettings } from './DeviceIdentitySettings';
@@ -330,6 +331,15 @@ export const COPY_ONLY_SECTIONS: SectionFixture[] = [
   { name: 'LicenseSettings', header: /^license$/i, render: () => <LicenseSettings /> },
   { name: 'ApiTokensSettings', header: /api tokens/i, render: () => <ApiTokensSettings /> },
   {
+    name: 'AuditLogSettings',
+    header: /audit log|registro de auditoría/i,
+    render: () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <AuditLogSettings />
+      </QueryClientProvider>
+    ),
+  },
+  {
     name: 'GuestNetworkAuditSettings',
     header: /guest network audit/i,
     render: () => <GuestNetworkAuditSettings />,
@@ -342,6 +352,17 @@ export const COPY_ONLY_SECTIONS: SectionFixture[] = [
  * than only the empty one, whose copy is a fraction of the section's.
  */
 export const API_GET_BODIES: Record<string, unknown> = {
+  '/api/v1/audit': {
+    entries: [
+      {
+        id: 1,
+        timestamp: '2026-09-07T00:00:00Z',
+        action: 'license.changed',
+        after: { tier: 'Pro' },
+      },
+    ],
+    nextBefore: 1,
+  },
   '/api/v1/tokens': [
     { id: 'tok-1', name: 'monitoring', prefix: 'sd_pat_ab', createdAt: '2026-09-07T00:00:00Z' },
   ],

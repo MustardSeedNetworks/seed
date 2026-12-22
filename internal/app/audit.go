@@ -7,6 +7,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -109,4 +110,48 @@ func RecordLicenseChange(ctx context.Context, persist func() *Persistence, free,
 		return err
 	}
 	return d.Settings().Set(ctx, settingKeyAuditedLicense, now)
+}
+
+// AuditEntry is one stored audit record. Before and After are the JSON the
+// record was written with, empty for a side the change did not have.
+type AuditEntry struct {
+	ID           int64
+	Timestamp    time.Time
+	Action       string
+	User         string
+	ResourceType string
+	ResourceID   string
+	Before       string
+	After        string
+	IPAddress    string
+	UserAgent    string
+}
+
+var errAuditStoreClosed = errors.New("the database is not open")
+
+// NewAuditReader returns the reader of the audit log: up to limit entries,
+// newest first, older than beforeID unless it is zero.
+func NewAuditReader(
+	persist func() *Persistence,
+) func(ctx context.Context, beforeID int64, limit int) ([]AuditEntry, error) {
+	return func(ctx context.Context, beforeID int64, limit int) ([]AuditEntry, error) {
+		d := lazyHandle(persist)()
+		if d == nil {
+			return nil, errAuditStoreClosed
+		}
+		rows, err := d.GetAuditLogs(ctx, database.AuditLogOptions{BeforeID: beforeID, Limit: limit})
+		if err != nil {
+			return nil, err
+		}
+		out := make([]AuditEntry, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, AuditEntry{
+				ID: row.ID, Timestamp: row.Timestamp, Action: row.Action, User: row.User,
+				ResourceType: row.ResourceType, ResourceID: row.ResourceID,
+				Before: row.OldValueJSON, After: row.NewValueJSON,
+				IPAddress: row.IPAddress, UserAgent: row.UserAgent,
+			})
+		}
+		return out, nil
+	}
 }

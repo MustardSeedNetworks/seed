@@ -62,6 +62,7 @@ import { AlertEmailSettings } from './sections/AlertEmailSettings';
 import { AlertEscalationSettings } from './sections/AlertEscalationSettings';
 import { ApiTokensSettings } from './sections/ApiTokensSettings';
 import { AppearanceSettings } from './sections/AppearanceSettings';
+import { AuditLogSettings } from './sections/AuditLogSettings';
 import { CableTestSettings } from './sections/CableTestSettings';
 import { ConfigBackupsSection } from './sections/ConfigBackupsSection';
 import { DeviceIdentitySettings } from './sections/DeviceIdentitySettings';
@@ -607,6 +608,11 @@ export function SettingsDrawer({
             {/* Opt-in EoX feed (P-D9) — admin-only, as GET/PUT /lifecycle/feed are. */}
             <RequireAdmin>
               <EoxFeedSettings />
+            </RequireAdmin>
+
+            {/* Admin-only, as GET /audit is (D-SEED-166). */}
+            <RequireAdmin>
+              <AuditLogSettings />
             </RequireAdmin>
           </>
         );

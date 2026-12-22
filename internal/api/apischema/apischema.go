@@ -104,6 +104,7 @@ func Targets() []Target {
 		{&api.TOTPDisableRequest{}, "totp-disable-request.schema.json"},
 		{&api.MFAToggleResponse{}, "mfa-toggle-response.schema.json"},
 		{&api.MFAStatusResponse{}, "mfa-status-response.schema.json"},
+		{&api.AuditTrailResponse{}, "audit-trail-response.schema.json"},
 		{&api.WebAuthnCreationOptionsResponse{}, "webauthn-creation-options-response.schema.json"},
 		{&api.WebAuthnRequestOptionsResponse{}, "webauthn-request-options-response.schema.json"},
 		{&api.CSRFTokenResponse{}, "csrf-token-response.schema.json"},

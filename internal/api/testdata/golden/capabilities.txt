@@ -640,6 +640,16 @@ body:
     "methods": [
       "GET"
     ],
+    "path": "/api/v1/audit",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
     "path": "/api/v1/users/me",
     "rateLimited": false
   },

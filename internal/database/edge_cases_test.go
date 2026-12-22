@@ -3,6 +3,7 @@ package database_test
 import (
 	"context"
 	"errors"
+	"math"
 	"path/filepath"
 	"testing"
 	"time"
@@ -451,8 +452,8 @@ func TestAuditLogEdgeCases(t *testing.T) {
 			ResourceType: "profile",
 			ResourceID:   "profile-1",
 			Since:        since,
+			BeforeID:     math.MaxInt64,
 			Limit:        10,
-			Offset:       0,
 		})
 		require.NoError(t, err)
 		if len(logs) < 1 {

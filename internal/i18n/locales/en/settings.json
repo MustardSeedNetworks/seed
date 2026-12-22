@@ -551,6 +551,19 @@
     "revokeFailed": "The token could not be revoked.",
     "confirmRevokeTitle": "Revoke token \"{{name}}\"?"
   },
+  "auditLog": {
+    "title": "Audit log",
+    "description": "Changes to settings, accounts, API tokens and the license, newest first. Passwords and keys are never recorded.",
+    "byAt": "{{user}} · {{time}}",
+    "noUser": "No sign-in",
+    "none": "No changes recorded yet.",
+    "resource": "Changed",
+    "address": "From address",
+    "client": "Client",
+    "before": "Before",
+    "after": "After",
+    "older": "Load older"
+  },
   "guestAudit": {
     "title": "Guest Network Audit",
     "description": "Probe hosts that a guest network must not reach. A reachable target means guest isolation is not holding.",
