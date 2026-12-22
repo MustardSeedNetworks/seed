@@ -65,7 +65,7 @@ export function MibBrowser({
             placeholder={t('pollingTargets.mibOidPlaceholder')}
             disabled={Boolean(disabledReason)}
             data-testid="mib-oid"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-primary focus:outline-none disabled:cursor-not-allowed disabled:control-disabled"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-primary disabled:cursor-not-allowed disabled:control-disabled"
           />
         </label>
         <Tooltip text={disabledReason}>
