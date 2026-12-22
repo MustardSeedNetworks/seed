@@ -292,8 +292,8 @@ seconds, and Windows retries twice.
 
 - **Disk full, permissions, or another process using the file:** fix that and
   start Seed again. Nothing is lost.
-- **After an update:** reinstall the previous version and send a support
-  bundle.
+- **After an update:** go back to the previous version, as described below,
+  and send a support bundle.
 - **Damaged file:** restore a backup with `seed restore FILE`. With no backup,
   `seed reset-database` renames the database and its log to
   `seed.db.set-aside-<timestamp>`, and the next start creates an empty one. Users,
@@ -301,6 +301,27 @@ seconds, and Windows retries twice.
   product. The administrator in `seed.json` can sign in with the password
   recorded there and no second factor; with none recorded, first-run setup
   opens again. Sign in and set the password and second factor straight away.
+
+#### Going back after an update
+
+When an update changes the database, Seed first copies it to
+`seed.db.before-upgrade-<from>-to-<to>-<timestamp>.tar.gz`, beside `seed.db`,
+and logs the name. The copy holds the install's credentials and is readable by
+Seed's account alone. It has everything except the raw measurements (interface
+and probe samples, SNMP observations, flow records and received syslog, trap
+and similar events); their hourly and daily summaries are in it. If the disk
+has no room for the copy, Seed does not start or change the database, and says
+how much space to free.
+
+To go back:
+
+1. Stop Seed and install the previous version.
+2. Move `seed.db`, `seed.db-wal` and `seed.db-shm` to another directory or
+   name. They are the updated database, with the raw measurements.
+3. Run `seed restore` with the copy, then start Seed.
+
+What was recorded since the update is not in the copy. Seed keeps the newest
+copy only. You can delete it once you are satisfied with the new version.
 
 ## Editions
 
