@@ -154,6 +154,9 @@ func TestMintRequiresPro_TrialAllowed(t *testing.T) {
 	if out.Prefix == "" || !strings.HasPrefix(out.Token, out.Prefix) {
 		t.Errorf("prefix mismatch: token=%q prefix=%q", out.Token, out.Prefix)
 	}
+	if out.Scope != roles.Viewer {
+		t.Errorf("a token minted without a scope has scope %q, want viewer", out.Scope)
+	}
 }
 
 func TestMintRejectsEmptyName(t *testing.T) {

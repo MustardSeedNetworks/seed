@@ -40,9 +40,9 @@ import (
 const patRejectedHint = "Check the token was copied in full, or mint a new one and send it as `Authorization: Bearer <token>`."
 
 // MintTokenRequest is the body of POST /api/v1/tokens. Scope is the
-// optional per-token role cap (#1255): omit / empty means the token
-// inherits the owner's role at auth time; "viewer"/"operator"/"admin"
-// caps the effective role at min(owner.role, scope). A scope above the
+// optional per-token role cap (#1255): "viewer", the default when it is
+// omitted, "operator" or "admin" caps the effective role at
+// min(owner.role, scope). A scope above the
 // owner's role is rejected up front so the UI surfaces a clear error
 // rather than minting a token that silently downgrades.
 type MintTokenRequest struct {
@@ -59,9 +59,8 @@ type MintTokenResponse struct {
 	Token     string    `json:"token"`
 	Prefix    string    `json:"prefix"`
 	CreatedAt time.Time `json:"createdAt"`
-	// Scope echoes the requested per-token cap (#1255). Empty when the
-	// token inherits the owner's role.
-	Scope string `json:"scope,omitempty"`
+	// Scope is the token's role cap (#1255).
+	Scope string `json:"scope"`
 }
 
 // TokenListItem is a sanitized projection of tokens.Record for the
@@ -202,11 +201,11 @@ func (s *Server) mintRequestRefusal(r *http.Request, req *MintTokenRequest) *api
 	}
 	req.Scope = strings.TrimSpace(req.Scope)
 	if req.Scope == "" {
-		return nil
+		req.Scope = roles.Viewer
 	}
 	if !roles.IsValid(req.Scope) {
 		return apierr.Invalid("scope", "`scope` must be one of viewer, operator, admin",
-			"Use `viewer`, `operator` or `admin`, or omit `scope` to give the token your own role.")
+			"Use `viewer`, `operator` or `admin`, or omit `scope` for a read-only token.")
 	}
 	if ownerRole, ok := s.callerRole(r); !ok || roles.Rank(req.Scope) > roles.Rank(ownerRole) {
 		return apierr.New(apierr.PermissionDenied, "`scope` may not exceed your own role",

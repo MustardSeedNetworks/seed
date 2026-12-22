@@ -60,7 +60,7 @@ now. API tokens need a Pro license or an active trial.
 
 --scope caps what the token may do: viewer reads, operator also changes
 settings and runs tests, admin also manages accounts. It cannot exceed the
-owner's role, and without it the token has the owner's role.`,
+owner's role.`,
 		Example: `  # Read-only token owned by the admin account
   seed token create --name monitoring --scope viewer
 
@@ -73,7 +73,7 @@ owner's role, and without it the token has the owner's role.`,
 		},
 	}
 	createCmd.Flags().String("name", "", "Label that says what the token is for (required, up to 64 characters)")
-	createCmd.Flags().String("scope", "", "Cap on the token: viewer, operator or admin (default: the owner's role)")
+	createCmd.Flags().String("scope", roles.Viewer, "Cap on the token: viewer, operator or admin")
 	createCmd.Flags().String("user", "", "Account that owns the token (default: the admin named at setup)")
 	createCmd.Flags().Bool("json", false, "Output the token as JSON")
 	addWorkDirFlag(createCmd)
@@ -226,7 +226,7 @@ func (st tokenStore) create(ctx context.Context, owner, name, scope string) (tok
 	if name == "" || len(name) > tokens.NameMaxLen {
 		return tokens.Record{}, "", fmt.Errorf("--name must be 1 to %d characters", tokens.NameMaxLen)
 	}
-	if scope != "" && !roles.IsValid(scope) {
+	if !roles.IsValid(scope) {
 		return tokens.Record{}, "", errors.New("--scope must be viewer, operator or admin")
 	}
 	user, err := st.users.Get(ctx, owner)
