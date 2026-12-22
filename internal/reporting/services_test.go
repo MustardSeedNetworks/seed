@@ -1389,15 +1389,11 @@ func TestGeneratorService_UnsupportedFormats(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, report)
 
-			// Wait for async generation to fail
-			time.Sleep(100 * time.Millisecond)
-
-			// Check report status
-			retrieved, _ := gs.GetReport(ctx, report.ID)
-			if retrieved != nil {
-				// Status should be failed for unsupported formats
-				assert.Equal(t, reporting.StatusFailed, retrieved.Status)
-			}
+			require.EventuallyWithT(t, func(c *assert.CollectT) {
+				retrieved, getErr := gs.GetReport(ctx, report.ID)
+				require.NoError(c, getErr)
+				assert.Equal(c, reporting.StatusFailed, retrieved.Status)
+			}, 10*time.Second, 10*time.Millisecond)
 		})
 	}
 }
