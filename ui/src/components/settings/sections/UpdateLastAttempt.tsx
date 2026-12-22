@@ -30,6 +30,10 @@ function outcomeText(t: TFunction<'settings'>, attempt: UpdateAttempt): string {
       return t('update.outcome.reverted', { to });
     case 'held':
       return t('update.outcome.held', { to });
+    case 'unsettled':
+      return attempt.cutShort
+        ? t('update.outcome.cutShort', { to })
+        : t('update.outcome.unsettled', { to });
   }
 }
 
@@ -54,7 +58,7 @@ export function UpdateLastAttempt({
       data-outcome={attempt.outcome}
       className={cn(
         'caption',
-        FAILED.has(attempt.outcome) ? 'text-status-error' : 'text-text-muted',
+        FAILED.has(attempt.outcome) || attempt.cutShort ? 'text-status-error' : 'text-text-muted',
       )}
     >
       {attempt.error

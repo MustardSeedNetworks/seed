@@ -119,6 +119,7 @@ log_step "3/6 Copying launchd configuration..."
 cp "$REPO_ROOT/deploy/launchd/com.seed.plist" "$BUILD_DIR/payload$INSTALL_LOCATION/launchd/"
 cp "$REPO_ROOT/deploy/launchd/com.seed.wifihelper.plist" "$BUILD_DIR/payload$INSTALL_LOCATION/launchd/"
 cp "$REPO_ROOT/deploy/launchd/com.seed.update.plist" "$BUILD_DIR/payload$INSTALL_LOCATION/launchd/"
+cp "$REPO_ROOT/deploy/launchd/com.seed.update-boot.plist" "$BUILD_DIR/payload$INSTALL_LOCATION/launchd/"
 
 # Build and stage the Wi-Fi helper application bundle.
 #

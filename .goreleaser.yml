@@ -233,6 +233,14 @@ nfpms:
         dst: /usr/lib/systemd/system/seed-update.path
         file_info:
           mode: 0o644
+      - src: ./deploy/deb/seed-update-boot.service
+        dst: /usr/lib/systemd/system/seed-update-boot.service
+        file_info:
+          mode: 0o644
+      - src: ./deploy/deb/seed-update-boot.timer
+        dst: /usr/lib/systemd/system/seed-update-boot.timer
+        file_info:
+          mode: 0o644
       # The root helper that records interface approvals for the seed
       # account (ADR 0036), and the root-owned directory it writes them in.
       - src: ./deploy/systemd/seed-interface-approve.socket

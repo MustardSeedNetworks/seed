@@ -86,6 +86,15 @@ if ! launchctl print system/com.seed.update >/dev/null 2>&1; then
         log "Warning: could not load the update job; check $UPDATE_PLIST_DEST"
 fi
 
+# The job that finishes a cut-off update after a boot. launchd loads it at the
+# next start. Never load or unload it here: loaded now it would run in the
+# middle of this installation, and when it installs this package it is the job
+# this script runs inside.
+BOOT_PLIST_DEST="/Library/LaunchDaemons/com.seed.update-boot.plist"
+cp "$INSTALL_DIR/launchd/com.seed.update-boot.plist" "$BOOT_PLIST_DEST"
+chmod 644 "$BOOT_PLIST_DEST"
+chown root:wheel "$BOOT_PLIST_DEST"
+
 # Wait for startup
 sleep 3
 

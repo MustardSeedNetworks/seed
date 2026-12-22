@@ -222,6 +222,11 @@ The root-owned job that installs:
 | macOS | `com.seed.update` (`/usr/local/seed/logs/update.log`) | Starts within seconds |
 | Windows | Scheduled task `Seed Update` | Starts within seconds |
 
+A power failure can cut an update off. Two minutes after the next boot a second
+job (`seed-update-boot.timer`, on macOS `com.seed.update-boot`) finishes or
+undoes it. `sudo seed update` does the same by hand. Until then Seed may refuse to
+start, and its log names that command.
+
 On Windows an update installs the release's `.msi`, so the service, the
 scheduled task and folder permissions move to the new version. It keeps your
 firewall choice. An install from the `.zip` takes every file the new `.zip`
