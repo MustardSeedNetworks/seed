@@ -79,11 +79,12 @@ given `<host>:8443` without a scheme, gets a `308` redirect to the same URL
 over `https://` and nothing else.
 
 On macOS (Apple silicon only), install the `.pkg`. It puts the daemon in
-`/usr/local/seed`, installs `/Library/LaunchDaemons/com.seed.plist` and
-bootstraps it. The daemon keeps its config in `/etc/seed`, and its database
-(`data/`) and generated certificates (`certs/`) under `/usr/local/seed`, its
-working directory. None of those are in the package payload, so an upgrade
-leaves them untouched; `uninstall.sh --purge` removes them.
+`/usr/local/seed`, links it as `/usr/local/bin/seed` so `sudo seed …` works in
+a terminal, installs `/Library/LaunchDaemons/com.seed.plist` and bootstraps
+it. The daemon keeps its config in `/etc/seed`, and its database (`data/`) and
+generated certificates (`certs/`) under `/usr/local/seed`, its working
+directory. None of those are in the package payload, so an upgrade leaves them
+untouched; `uninstall.sh --purge` removes them.
 
 The package is signed and notarized, so double-clicking it in Finder works; the
 command line install is equivalent:
