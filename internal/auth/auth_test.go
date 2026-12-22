@@ -182,7 +182,10 @@ func (m *mockUserStore) RecordLoginSuccess(_ context.Context, username string) e
 	return nil
 }
 
-func (m *mockUserStore) RecordLoginFailure(_ context.Context, username string) error {
+func (m *mockUserStore) RecordLoginFailure(ctx context.Context, username string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.failures[username]++
 	return nil
 }
@@ -278,6 +281,27 @@ func TestVerifyStepUpPasswordCountsFailuresAndNeverClearsThem(t *testing.T) {
 					store.failures[tt.username], store.successes[tt.username], tt.wantFailures, tt.wantSuccesses)
 			}
 		})
+	}
+}
+
+// Hanging up before the answer does not save a caller the failed attempt.
+func TestWrongPasswordIsCountedAfterTheCallerHangsUp(t *testing.T) {
+	hash, err := fndpw.Hash("operator-password")
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	m := auth.NewManager("op", "")
+	store := newMockUserStore()
+	store.passwords["op"] = hash
+	m.SetUserStore(store)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if err = m.VerifyPasswordOnly(ctx, "op", "wrong"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Errorf("err = %v, want ErrInvalidCredentials", err)
+	}
+	if store.failures["op"] != 1 {
+		t.Errorf("failures = %d, want 1", store.failures["op"])
 	}
 }
 
