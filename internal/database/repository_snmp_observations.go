@@ -55,25 +55,29 @@ func (r *SNMPObservationsRepository) Insert(ctx context.Context, obs *observatio
 	return nil
 }
 
-// List returns observations matching opts ordered by ObservedAt
-// descending (newest first). Limit defaults to 100; clamped to 1000.
+// errUnboundedList refuses the zero ListOptions, which has no lower bound.
+var errUnboundedList = errors.New("list snmp_observations: no lower bound; build the options with observation.Since")
+
+// List returns the observations opts selects, newest first. Limit defaults to
+// 100; clamped to 1000. The bound keeps the scan to the observed_at range
+// it names (D-SEED-169).
 func (r *SNMPObservationsRepository) List(
 	ctx context.Context,
 	opts observation.ListOptions,
 ) ([]*observation.SNMPObservation, error) {
 	const defaultLimit, maxLimit = 100, 1000
+	if opts.Bound().IsZero() {
+		return nil, errUnboundedList
+	}
 
 	query, args := newListQueryBuilder(`
 		SELECT id, client_id, target_id, kind, observed_at, payload_json, ingested_at
 		FROM snmp_observations
 		WHERE 1=1
 	`).
-		Where("AND client_id = ?", opts.ClientID).
-		Where("AND target_id = ?", opts.TargetID).
-		Where("AND kind = ?", opts.Kind).
-		WhereTime("AND observed_at >= ?", opts.Since).
-		WhereTime("AND observed_at <= ?", opts.Until).
-		OrderLimit("ORDER BY observed_at DESC", opts.Limit, defaultLimit, maxLimit).
+		Where("AND kind = ?", opts.Kind()).
+		WhereTime("AND observed_at >= ?", opts.Bound()).
+		OrderLimit("ORDER BY observed_at DESC", opts.Limit(), defaultLimit, maxLimit).
 		Build()
 
 	return queryRows(ctx, r.db, query, args, scanSNMPObservation, "list snmp_observations")

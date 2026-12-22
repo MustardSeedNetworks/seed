@@ -205,8 +205,8 @@ func (f *sinceObservations) List(
 	_ context.Context, opts observation.ListOptions,
 ) ([]*observation.SNMPObservation, error) {
 	var out []*observation.SNMPObservation
-	for i := len(f.rows) - 1; i >= 0 && (opts.Limit == 0 || len(out) < opts.Limit); i-- {
-		if row := f.rows[i]; row.Kind == opts.Kind && !row.ObservedAt.Before(opts.Since) {
+	for i := len(f.rows) - 1; i >= 0 && (opts.Limit() == 0 || len(out) < opts.Limit()); i-- {
+		if row := f.rows[i]; row.Kind == opts.Kind() && !row.ObservedAt.Before(opts.Bound()) {
 			out = append(out, row)
 		}
 	}

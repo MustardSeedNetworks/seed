@@ -217,11 +217,7 @@ func (r *SysInfoReconciler) reconcileOnceInner(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load high-water: %w", err)
 	}
-	observations, err := r.obs.List(ctx, observation.ListOptions{
-		Kind:  "sys_info",
-		Since: since,
-		Limit: defaultBatchLimit,
-	})
+	observations, err := r.obs.List(ctx, observation.Since("sys_info", since, r.now(), defaultBatchLimit))
 	if err != nil {
 		return fmt.Errorf("list sys_info observations: %w", err)
 	}

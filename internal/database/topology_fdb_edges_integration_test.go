@@ -179,9 +179,11 @@ func runTopologyReconcilers(t *testing.T, db *database.DB) {
 	ctx := context.Background()
 	obs, topo, settings := db.SNMPObservations(), db.Topology(), db.Settings()
 	logger := slog.New(slog.DiscardHandler)
+	// The reconcilers bound their reads by now less the observation retention.
+	now := func() time.Time { return fdbTestTime().Add(time.Hour) }
 
 	si, err := topology.NewSysInfoReconciler(topology.Config{
-		Observations: obs, Nodes: topo, Settings: settings, Logger: logger,
+		Observations: obs, Nodes: topo, Settings: settings, Logger: logger, Now: now,
 	})
 	if err != nil {
 		t.Fatalf("sysinfo reconciler: %v", err)
@@ -191,7 +193,7 @@ func runTopologyReconcilers(t *testing.T, db *database.DB) {
 	}
 
 	iface, err := topology.NewIfTableReconciler(topology.IfTableConfig{
-		Observations: obs, Store: topo, Settings: settings, Logger: logger,
+		Observations: obs, Store: topo, Settings: settings, Logger: logger, Now: now,
 	})
 	if err != nil {
 		t.Fatalf("iftable reconciler: %v", err)
@@ -201,7 +203,7 @@ func runTopologyReconcilers(t *testing.T, db *database.DB) {
 	}
 
 	arpRec, err := topology.NewARPReconciler(topology.ARPConfig{
-		Observations: obs, Store: topo, Settings: settings, Logger: logger,
+		Observations: obs, Store: topo, Settings: settings, Logger: logger, Now: now,
 	})
 	if err != nil {
 		t.Fatalf("arp reconciler: %v", err)
@@ -211,7 +213,7 @@ func runTopologyReconcilers(t *testing.T, db *database.DB) {
 	}
 
 	edge, err := topology.NewEdgeReconciler(topology.EdgeConfig{
-		Observations: obs, Store: topo, Settings: settings, Logger: logger,
+		Observations: obs, Store: topo, Settings: settings, Logger: logger, Now: now,
 	})
 	if err != nil {
 		t.Fatalf("edge reconciler: %v", err)
