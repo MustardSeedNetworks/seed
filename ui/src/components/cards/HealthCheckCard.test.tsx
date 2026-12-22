@@ -71,6 +71,27 @@ describe('HealthCheckCard', () => {
     expect(probeRuns()).toBe(1);
   });
 
+  it('says why a certificate past the licence limit is not shown', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({
+          ...health,
+          httpResults: [
+            { name: 'https://covered.test', success: true, latency: 5, certDaysLeft: 90 },
+            { name: 'https://withheld.test', success: true, latency: 5, certWithheld: true },
+          ],
+        }),
+    });
+    renderCard(new QueryClient());
+    fireEvent.click(screen.getByTestId('health-check-run'));
+
+    expect(await screen.findByTestId('health-cert-withheld')).toHaveTextContent(
+      'Certificate not checked',
+    );
+  });
+
   it('shows the last run again after navigation without running it again', async () => {
     const client = new QueryClient();
     const first = renderCard(client);

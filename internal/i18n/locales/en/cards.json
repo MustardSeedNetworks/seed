@@ -380,6 +380,7 @@
     },
     "expired": "EXPIRED",
     "unknown": "Unknown",
+    "certWithheld": "Certificate not checked: Free covers 2 HTTPS endpoints, Starter 5 and Pro all of them.",
     "certExpiry1Day": "1 day",
     "certExpiryDays": "{{days}} days",
     "certExpiryMonths": "{{months}}mo",

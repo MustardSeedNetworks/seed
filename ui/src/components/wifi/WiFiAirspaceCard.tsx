@@ -4,7 +4,7 @@ import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useWifiAirspace } from '../../hooks/useWifiVisibility';
 import { WiFiAirspaceTree } from './WiFiAirspaceTree';
 import { WiFiCaptureStatus } from './WiFiCaptureStatus';
-import { WiFiNeedsCapture } from './WiFiNeedsCapture';
+import { WiFiRulesNotRun } from './WiFiRulesNotRun';
 
 /**
  * WiFiAirspaceCard is the container for the live airspace tree: it polls the
@@ -38,7 +38,7 @@ export function WiFiAirspaceCard() {
       ) : (
         <div className="stack-md">
           <WiFiCaptureStatus status={data.status} clientsWithheld={data.clientsWithheld} />
-          <WiFiNeedsCapture rules={data.status.needsCapture} />
+          <WiFiRulesNotRun status={data.status} />
           <WiFiAirspaceTree ssids={data.ssids} clientsWithheld={data.clientsWithheld} />
         </div>
       )}

@@ -348,6 +348,11 @@ export function HealthCheckCard({ loading }: HealthCheckCardProps): React.JSX.El
             ) : null}
           </div>
         ) : null}
+        {result.certWithheld ? (
+          <p className="caption text-text-muted" data-testid="health-cert-withheld">
+            {t('health.certWithheld')}
+          </p>
+        ) : null}
       </div>
     );
   };

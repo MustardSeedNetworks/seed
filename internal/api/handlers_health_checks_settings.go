@@ -419,7 +419,10 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 
 	dnsServers := requestDNSServers(&req)
 	if limit := s.dnsServerLimit(); limit > 0 && enabledDNSServers(dnsServers) > limit {
-		s.sendFeatureGate(w, r, "dns_monitoring")
+		over := map[string]any{"limit": limit, "enabled": enabledDNSServers(dnsServers)}
+		writeErr(w, r, apierr.New(apierr.Precondition,
+			localizer.TWithData("errors.license.dnsServerLimit", over),
+			localizer.TWithData("errors.license.dnsServerLimitHint", over)))
 		return
 	}
 
