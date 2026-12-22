@@ -6,7 +6,7 @@ import {
   expect,
   type Page,
 } from '@playwright/test';
-import { csrfHeader, test } from './helpers/own-daemon';
+import { confirmedHeaders, csrfHeader, test } from './helpers/own-daemon';
 
 /**
  * The server, not the page, holds each role to its limits. Real viewer and
@@ -64,10 +64,9 @@ test.describe('role enforcement', () => {
 
   async function signInAs(admin: Page, role: 'viewer' | 'operator'): Promise<Page> {
     const username = `e2e-${role}-${Date.now()}`;
-    const created = await send(admin.request, 'POST', '/api/v1/users', {
-      username,
-      password: PASSWORD,
-      role,
+    const created = await admin.request.post('/api/v1/users', {
+      headers: await confirmedHeaders(admin.request),
+      data: { username, password: PASSWORD, role },
     });
     expect(created.ok(), await created.text()).toBe(true);
     const browser = admin.context().browser();
@@ -158,6 +157,7 @@ test.describe('role enforcement', () => {
     // A token may not carry more than its owner's role.
     const escalated = await send(api, 'POST', '/api/v1/tokens', { name: forged, scope: 'admin' });
     expect(escalated.status()).toBe(403);
+    expect(await escalated.text()).toContain('may not exceed your own role');
 
     const users = (await (await page.request.get('/api/v1/users')).json()) as {
       username: string;

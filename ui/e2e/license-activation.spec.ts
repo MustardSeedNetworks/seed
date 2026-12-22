@@ -1,5 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { csrfHeader, OwnDaemon } from './helpers/own-daemon';
+import { confirmedHeaders, OwnDaemon } from './helpers/own-daemon';
 import { signIn } from './helpers/sign-in';
 
 /**
@@ -23,7 +23,7 @@ async function licence(page: Page): Promise<{ tier: string; activated: boolean }
 
 async function mintStatus(page: Page): Promise<number> {
   const response = await page.request.post('/api/v1/tokens', {
-    headers: await csrfHeader(page.request),
+    headers: await confirmedHeaders(page.request),
     data: { name: 'licence-check' },
   });
   return response.status();

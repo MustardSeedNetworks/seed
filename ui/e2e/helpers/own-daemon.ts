@@ -6,7 +6,14 @@ import { chown, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { type APIRequest, type APIRequestContext, test as base, expect } from '@playwright/test';
+import {
+  type APIRequest,
+  type APIRequestContext,
+  test as base,
+  expect,
+  type Page,
+} from '@playwright/test';
+import { TEST_CREDENTIALS } from './auth';
 import { signIn } from './sign-in';
 import { SnmpAgent } from './snmp-agent';
 
@@ -167,6 +174,29 @@ export async function csrfHeader(api: APIRequestContext): Promise<Record<string,
   expect(response.status(), 'GET /api/v1/auth/csrf').toBe(200);
   const { token } = (await response.json()) as { token: string };
   return { 'X-CSRF-Token': token };
+}
+
+/**
+ * The headers of an administrator's write that changes who can use Seed. It
+ * needs a step-up: the password again, for a token that one request spends.
+ */
+export async function confirmedHeaders(api: APIRequestContext): Promise<Record<string, string>> {
+  const headers = await csrfHeader(api);
+  const response = await api.post('/api/v1/auth/step-up', {
+    headers,
+    data: { password: TEST_CREDENTIALS.password },
+  });
+  expect(response.status(), 'POST /api/v1/auth/step-up').toBe(200);
+  const { token } = (await response.json()) as { token: string };
+  return { ...headers, 'X-Seed-Step-Up': token };
+}
+
+/** Answers the page's own request for the password again. */
+export async function confirmInDialog(page: Page): Promise<void> {
+  const dialog = page.getByTestId('step-up-dialog');
+  await dialog.getByTestId('step-up-password').fill(TEST_CREDENTIALS.password);
+  await dialog.getByTestId('step-up-confirm').click();
+  await expect(dialog).toBeHidden();
 }
 
 interface Trial {

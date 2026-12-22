@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { sidebarSettingsButton } from './helpers/auth';
-import { test } from './helpers/own-daemon';
+import { confirmInDialog, test } from './helpers/own-daemon';
 
 /**
  * A personal access token from Settings: created, used by a client that has
@@ -21,6 +21,7 @@ test('a token works from the moment it is created until it is revoked', async ({
   const name = `e2e-token-${Date.now()}`;
   await drawer.getByTestId('api-token-name').fill(name);
   await drawer.getByTestId('api-token-create').click();
+  await confirmInDialog(page);
   const secret = (await drawer.getByTestId('api-token-secret').textContent()) ?? '';
   expect(secret).toMatch(/^sd_pat_/);
 
@@ -45,6 +46,7 @@ test('a token works from the moment it is created until it is revoked', async ({
       .getByRole('dialog', { name: new RegExp(name) })
       .getByRole('button', { name: 'Revoke' })
       .click();
+    await confirmInDialog(page);
     await expect(row.getByTestId(/^api-token-revoke-/)).toHaveCount(0);
 
     expect((await client.get('/api/v1/users/me')).status()).toBe(401);
