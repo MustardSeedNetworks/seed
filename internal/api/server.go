@@ -179,9 +179,9 @@ type Server struct {
 	sessionClient func(ctx context.Context, username string) (string, error)
 	totpCodes     *totp.Verifier // one for every TOTP check, so a used code stays used
 	csrf          *csrf.Manager
-	setupCodes    *setupcode.Manager // nil when its directory could not be prepared
-	hashGuard     *lockout.Guard     // caps concurrent Argon2 work per client and overall
-	stepUps       *stepup.Store      // outstanding password step-ups for host actions
+	setupCodes    *setupcode.Manager
+	hashGuard     *lockout.Guard // caps concurrent Argon2 work per client and overall
+	stepUps       *stepup.Store  // outstanding password step-ups for host actions
 	// interfaces holds the host interfaces an administrator approved Seed to
 	// send or capture on (D-SEED-128); read on every check.
 	interfaces ifapproval.Store

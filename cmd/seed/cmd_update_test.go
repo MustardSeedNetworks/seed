@@ -111,7 +111,7 @@ func savedUpdateRun(t *testing.T, settings update.Settings, action update.Action
 	if action != "" {
 		if err := update.SaveRequest(
 			u.dir,
-			update.Request{Action: action, RequestedAt: time.Now(), By: "admin"},
+			update.Request{Action: action, Trigger: update.TriggerRequest, RequestedAt: time.Now(), By: "admin"},
 		); err != nil {
 			t.Fatal(err)
 		}
