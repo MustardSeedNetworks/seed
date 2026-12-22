@@ -94,16 +94,6 @@ func (s *Server) initDatabaseServices(cfg *config.Config) {
 	s.authManager().SetUserStore(userStore)
 	s.persist.OnSessionsEnded(s.sessions.RevokeAccount)
 
-	// No user may keep the old default password as a live credential. One
-	// Argon2 per user, once, here; never on a request path.
-	if retired, err := app.RetireLegacyDefaultPasswords(context.Background(), s.persist); err != nil {
-		logging.GetLogger().Error("Failed to check stored passwords for the old default", "error", err)
-	} else if len(retired) > 0 {
-		logging.GetLogger().Warn("Users still had the old default password; it no longer works. "+
-			"Reset them through setup or password recovery",
-			"users", retired, "event", "auth.password.legacy_default_retired")
-	}
-
 	s.restoreBootstrapAdmin(context.Background(), cfg, userStore)
 
 	// Initialize MIB database for SNMP OID resolution

@@ -176,7 +176,8 @@ func mustNewServer(deps api.Deps) *api.Server {
 	return server
 }
 
-// initializeDatabase opens the database, or fails the start. Seed does not run
+// initializeDatabase opens the database and retires old default passwords in
+// it, or fails the start. Seed does not run
 // without it: signing in would fall back to the admin in the config file, whose
 // password the database may have replaced and whose second factor only the
 // database holds.
@@ -193,15 +194,40 @@ func initializeDatabase(cfg *config.Config) (*app.Persistence, error) {
 		return nil, databaseStartError(err)
 	}
 
+	persist := app.NewPersistence(db)
+	if err = retireStoredLegacyDefaults(context.Background(), persist); err != nil {
+		_ = persist.Close()
+		logging.GetLogger().Error("Refusing to start: the stored passwords could not be checked",
+			"event", "auth.password.check_failed", "path", dbPath, "error", err)
+		return nil, databaseStartError(fmt.Errorf("cannot check the stored passwords in %s: %w. "+
+			"Check that its disk is mounted, writable and not full, then start Seed again", dbPath, err))
+	}
+
 	logging.GetLogger().Info("Database initialized", "path", dbPath)
-	return app.NewPersistence(db), nil
+	return persist, nil
 }
 
-// databaseStartError gives a database that will not open the exit status the
+// retireStoredLegacyDefaults makes sure no user keeps the old default password
+// as a live credential. One Argon2 per user, once per start, before anything
+// can accept a sign-in.
+func retireStoredLegacyDefaults(ctx context.Context, persist *app.Persistence) error {
+	retired, err := app.RetireLegacyDefaultPasswords(ctx, persist)
+	if err != nil {
+		return err
+	}
+	if len(retired) > 0 {
+		logging.GetLogger().WarnContext(ctx, "Users still had the old default password; it no longer works. "+
+			"Reset them through setup or password recovery",
+			"users", retired, "event", "auth.password.legacy_default_retired")
+	}
+	return nil
+}
+
+// databaseStartError gives a database Seed cannot use the exit status the
 // service manager does not restart on, so a start that cannot succeed is not
 // repeated. A locked database keeps the ordinary status: a retry may succeed.
 func databaseStartError(err error) error {
-	if openErr, ok := errors.AsType[*database.OpenError](err); ok && openErr.Locked() {
+	if database.IsLocked(err) {
 		return err
 	}
 	return withExitCode(exitNeedsOperator, err)
