@@ -52,7 +52,7 @@ func (u *updateRun) keepAccess(ctx context.Context, current, dataDir string) err
 	}
 	u.log.InfoContext(ctx, "current access settings kept", "event", "update.access_kept",
 		"api_tokens_revoked", changes.TokensRevoked, "deactivated", changes.Deactivated,
-		"passwords_kept", changes.PasswordsKept, "roles_lowered", len(changes.RolesLowered),
+		"roles_lowered", len(changes.RolesLowered),
 		"two_factor_kept", changes.TwoFactorKept, "passkeys_removed", changes.PasskeysRemoved,
 		"sign_on_links_removed", changes.SignOnLinksRemoved, "administrators_carried", changes.AdminsCarried)
 	if changes.CurrentUnreadable {
