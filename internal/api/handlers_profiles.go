@@ -13,6 +13,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/profiles/catalog"
 )
@@ -514,7 +515,7 @@ func (s *Server) profileView(r *http.Request) func(catalog.Profile) ProfileRespo
 // receivers, which PUT /settings allows from operator up.
 func (s *Server) callerEditsAlerting(r *http.Request) bool {
 	role, ok := s.callerRole(r)
-	return ok && roleRank(role) >= rankOperator
+	return ok && roles.Rank(role) >= roles.Rank(roles.Operator)
 }
 
 // profileToResponse converts a use-case profile to an API response.
