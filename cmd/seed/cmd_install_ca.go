@@ -21,8 +21,8 @@ func initInstallCACmd(state *cliState) {
 	var flags truststore.Flags
 	installCACmd := &cobra.Command{
 		Use:   installCACommandName,
-		Short: "Install seed's self-signed root certificate into the OS trust store",
-		Long: `Install seed's self-signed root certificate into the operating
+		Short: "Trust seed's certificate in the OS trust store",
+		Long: `Install the certificate that vouches for seed into the operating
 system's trust store so browsers stop showing the "not secure" warning when
 visiting the seed UI over HTTPS.
 
@@ -32,9 +32,11 @@ certificate for the computer you browse from, with no sudo, and works for a
 remote browser. install-ca is for this host's own system store, which curl
 and other command-line clients on it read.
 
-The certificate seed generates on first start is a single-tier self-signed
-root: it is both the leaf served on the TLS handshake and its own issuer.
-Installing it as a trusted root tells the OS to accept it for SSL.
+On first start seed generates two certificates: the one it serves, and the
+authority that signed it. install-ca trusts the authority, which can only
+vouch for this host's own names, and its private key was discarded once it had
+signed. To replace both, use --new-certificate and restart the service; every
+computer that trusted the old one then has to trust the new one.
 
 install-ca finds the certificate the installed service uses, whatever
 directory you run it from:
@@ -53,13 +55,13 @@ Verification:
   seed install-ca --print-fingerprint
   curl -sk https://localhost:8443/__version | jq -r .tlsFingerprint
 The two values must match.`,
-		Example: `  # Install seed's self-signed root into the OS trust store
+		Example: `  # Trust seed's certificate on this host
   sudo seed install-ca
 
   # Print the cert's SHA-256 fingerprint (no trust-store change)
   seed install-ca --print-fingerprint
 
-  # Remove the previously installed root from the OS trust store
+  # Remove the trust again
   sudo seed install-ca --uninstall
 
   # Install a non-default certificate file
