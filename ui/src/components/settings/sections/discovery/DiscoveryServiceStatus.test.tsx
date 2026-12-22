@@ -1,0 +1,56 @@
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { DiscoveryServiceStatusResponse } from '../../../../types/generated/discovery-service-status-response';
+import { DiscoveryServiceStatus } from './DiscoveryServiceStatus';
+
+const status: DiscoveryServiceStatusResponse = {
+  running: true,
+  scanning: false,
+  deviceCount: 12,
+  interface: 'eth0',
+  subnet: '192.168.20.0/22',
+  subnets: ['192.168.20.0/22'],
+  localIP: '192.168.20.10',
+  activeMethods: [],
+  lastScan: '',
+  rescanIntervalMs: 60_000,
+  snmpProbe: { silent: 0, tried: 0, answered: 0 },
+  sweepCoverage: [],
+};
+
+function show(sweepCoverage: DiscoveryServiceStatusResponse['sweepCoverage']) {
+  render(
+    <DiscoveryServiceStatus
+      status={{ ...status, sweepCoverage }}
+      loading={false}
+      onRefresh={() => {}}
+    />,
+  );
+}
+
+const partialNote = /some addresses were not probed/i;
+
+describe('DiscoveryServiceStatus sweep coverage', () => {
+  it('says how much of each subnet was probed and warns about a partial one', () => {
+    show([
+      { subnet: '192.168.20.0/22', swept: 254, total: 1016 },
+      { subnet: '10.0.0.0/24', swept: 254, total: 254 },
+    ]);
+    const lines = within(screen.getByTestId('sweep-coverage')).getAllByRole('listitem');
+    expect(lines.map((l) => l.textContent)).toEqual([
+      '192.168.20.0/22: 254 of 1,016',
+      '10.0.0.0/24: 254 of 254',
+    ]);
+    expect(screen.getByText(partialNote)).toBeInTheDocument();
+  });
+
+  it('does not warn when every address was probed', () => {
+    show([{ subnet: '10.0.0.0/24', swept: 254, total: 254 }]);
+    expect(screen.queryByText(partialNote)).not.toBeInTheDocument();
+  });
+
+  it('shows nothing before the first sweep', () => {
+    show([]);
+    expect(screen.queryByTestId('sweep-coverage')).not.toBeInTheDocument();
+  });
+});
