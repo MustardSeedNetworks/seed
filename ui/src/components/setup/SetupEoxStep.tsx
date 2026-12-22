@@ -1,6 +1,6 @@
 /**
  * SetupEoxStep: the admin's answer to the opt-in EoX feed (P-D9, UI-SEED-47,
- * #3460), the last product step of the first-run wizard.
+ * #3460), a product step of the first-run wizard.
  *
  * The feed is off until an admin turns it on, and "no" is the default answer
  * (owner 2026-10-14), so the question opens on Off and saving it unchanged

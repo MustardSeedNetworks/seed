@@ -93,6 +93,16 @@ class FeatureGateParityTest(unittest.TestCase):
         self.assertIn("sso", out)
         self.assertIn("no route", out)
 
+    def test_a_gate_named_by_a_constant_is_enforced(self) -> None:
+        t = Tree()
+        t.write(gate.CATALOG, CATALOG_TS.replace("} as const", "  sso: { tier: 'Pro' },\n} as const"))
+        t.write(
+            gate.ROUTES + "/sso.go",
+            'package api\nconst (\n\tssoFeature = "sso"\n)\nvar r = route.Route{Feature: ssoFeature, Auth: true}\n',
+        )
+        code, out = t.run()
+        self.assertEqual(code, 0, out)
+
     def test_wrong_tier_fails(self) -> None:
         t = Tree()
         t.write(gate.CATALOG, CATALOG_TS.replace("export_csv_json: { tier: 'Starter' }", "export_csv_json: { tier: 'Pro' }"))

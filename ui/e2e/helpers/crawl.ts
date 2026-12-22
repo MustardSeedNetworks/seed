@@ -18,6 +18,7 @@ export const RAIL_PAGES = [
   'security',
   'polling-targets',
   'device-configs',
+  'windows-inventory',
   'lifecycle',
   'topology',
   'interfaces',

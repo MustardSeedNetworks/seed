@@ -2,7 +2,7 @@
  * First-run setup: the shared wizard from auth-ui, with Seed's copy, test IDs
  * and capabilities. Account, then the update choice, whose submit claims the
  * install with that choice, then (signed in) the second factor, the approval
- * of the interface Seed uses, the SNMP community and the EoX feed question.
+ * of the interface Seed uses, the SNMP community, and the EoX feed and vendor API questions.
  *
  * Shown while setup is pending, before the sign-in gate; the app keeps it
  * mounted until onComplete, so the session the claim opens does not end it.
@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import type { LoginOutcome } from '../../hooks/useAuth';
 import { cn, layout, spacing } from '../../styles/theme';
 import { SetupEoxStep } from './SetupEoxStep';
+import { SetupIntegrationsStep } from './SetupIntegrationsStep';
 import { SetupSnmpStep } from './SetupSnmpStep';
 import { claimSetup, fetchSetupStatus } from './setupApi';
 import {
@@ -177,6 +178,11 @@ export function SetupPage({ onLogin, onDone }: SetupPageProps): React.JSX.Elemen
         id: 'eox',
         title: t('eox.title'),
         render: (next) => <SetupEoxStep onDone={next} />,
+      },
+      {
+        id: 'integrations',
+        title: t('integrations.title'),
+        render: (next) => <SetupIntegrationsStep onDone={next} />,
       },
     ],
     onAlreadySetUp: onDone,

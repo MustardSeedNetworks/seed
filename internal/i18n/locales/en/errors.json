@@ -108,6 +108,10 @@
         "compliance_advanced": {
           "name": "Configuration backup",
           "pitch": "Save each device's running configuration over SSH or NETCONF and see exactly which lines changed between backups."
+        },
+        "server_monitoring": {
+          "name": "Windows inventory",
+          "pitch": "See what your Windows hosts run, from hardware and disks to installed software, without an agent on them."
         }
       },
       "samples": {

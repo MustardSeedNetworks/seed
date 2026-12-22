@@ -38,6 +38,7 @@ const PAGES = [
   // The group shares the page's name, so the crumb is not repeated.
   { path: '/polling-targets', label: 'Devices', group: null },
   { path: '/device-configs', label: 'Device configs', group: 'Devices' },
+  { path: '/windows-inventory', label: 'Windows inventory', group: 'Devices' },
   { path: '/lifecycle', label: 'Hardware lifecycle', group: 'Devices' },
   { path: '/topology', label: 'Topology', group: 'Network monitoring' },
   { path: '/interfaces', label: 'Interfaces', group: 'Network monitoring' },

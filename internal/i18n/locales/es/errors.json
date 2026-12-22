@@ -108,6 +108,10 @@
         "compliance_advanced": {
           "name": "Copia de configuración",
           "pitch": "Guarde la configuración en ejecución de cada dispositivo por SSH o NETCONF y vea exactamente qué líneas cambiaron entre copias."
+        },
+        "server_monitoring": {
+          "name": "Inventario de Windows",
+          "pitch": "Vea qué ejecutan sus equipos Windows, del hardware y los discos al software instalado, sin instalar un agente en ellos."
         }
       },
       "samples": {

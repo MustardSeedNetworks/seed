@@ -28,6 +28,7 @@ const ROUTES = [
   '/security',
   '/polling-targets',
   '/device-configs',
+  '/windows-inventory',
   '/lifecycle',
   '/topology',
   '/interfaces',

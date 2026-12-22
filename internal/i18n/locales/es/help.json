@@ -44,7 +44,8 @@
     "autotest": "AutoTest",
     "dhcp": "DHCP",
     "vlan": "VLAN",
-    "internet": "Acceso a Internet"
+    "internet": "Acceso a Internet",
+    "windowsInventory": "Inventario de Windows"
   },
   "content": {
     "about": {
@@ -1038,6 +1039,19 @@
         "noTargets": {
           "term": "Sin destinos",
           "description": "No hay ningún destino de ping activado, así que la etapa se omitió. Active al menos uno en Comprobaciones de estado, dentro de Configuración."
+        }
+      }
+    },
+    "windowsInventory": {
+      "description": "Añada los equipos Windows que Seed lee por WinRM, recopile de uno o de todos y vea el sistema, el hardware, los discos, los adaptadores de red y el software instalado de cada uno. Un intento fallido conserva el último inventario y dice por qué falló.",
+      "terms": {
+        "certificate": {
+          "term": "Certificado de WinRM",
+          "description": "El certificado con el que un equipo demuestra quién es. La primera recopilación lo registra y no lee nada hasta que un operador lo compara en el equipo y confía en él. Un equipo que presenta otro se rechaza. Olvídelo después de renovar el certificado."
+        },
+        "login": {
+          "term": "Acceso de Windows",
+          "description": "La cuenta con la que Seed inicia sesión, guardada cifrada en el almacén de credenciales. Solo se envía por HTTPS."
         }
       }
     }

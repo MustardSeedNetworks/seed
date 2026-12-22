@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 
 /**
- * Licence feature gate (/path, /reports, /device-configs) E2E — seed#2688, seed#2669.
+ * Licence feature gate (/path, /reports, /device-configs, /windows-inventory) E2E — seed#2688, seed#2669.
  *
  * Every licence-gated surface reads `features` off GET /api/v1/license
  * and nothing else. The endpoint never sent that field, so Pro and Trial
@@ -99,6 +99,11 @@ test.describe('licence feature gate', () => {
       path: '/device-configs',
       pitch: 'Pro feature: Configuration backup',
       sample: 'switchport access vlan 30',
+    },
+    {
+      path: '/windows-inventory',
+      pitch: 'Pro feature: Windows inventory',
+      sample: 'PowerEdge R660',
     },
   ] as const;
 

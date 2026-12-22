@@ -75,7 +75,7 @@ describe('rail layout', () => {
       ['overview', ['/dashboard', '/alerts']],
       ['thisDevice', ['/link', '/network', '/wifi']],
       ['tests', ['/autotest', '/path', '/performance', '/security']],
-      ['devices', ['/polling-targets', '/device-configs', '/lifecycle']],
+      ['devices', ['/polling-targets', '/device-configs', '/windows-inventory', '/lifecycle']],
       ['networkMonitoring', ['/topology', '/interfaces', '/flows', '/ip-sla', '/ipam']],
       ['reports', ['/reports']],
       ['system', ['/logs']],

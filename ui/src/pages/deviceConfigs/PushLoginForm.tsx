@@ -8,9 +8,9 @@ import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { type FormEvent, type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiActionError, useApiActionError } from '../../components/ui/ApiActionError';
+import { useVaultLogin, VaultLoginFields } from '../../components/ui/VaultLogin';
 import { enableConfigPush } from '../../hooks/useConfigPush';
 import type { DeviceConfigTarget } from '../../types/deviceConfigs';
-import { SshLoginFields, useSshLogin } from './SshLogin';
 
 export function PushLoginForm({
   target,
@@ -22,7 +22,7 @@ export function PushLoginForm({
   onSaved: () => void;
 }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
-  const login = useSshLogin({ exclude: target.credentialsId });
+  const login = useVaultLogin({ kind: 'ssh', exclude: target.credentialsId });
   const action = useApiActionError([login.credential, login.draft]);
   const [saving, setSaving] = useState(false);
 
@@ -67,7 +67,7 @@ export function PushLoginForm({
       >
         <p className="text-sm text-text-secondary">{t('deviceConfigs.push.loginHint')}</p>
         <ApiActionError error={action.error} />
-        <SshLoginFields login={login} testId="config-push" />
+        <VaultLoginFields login={login} testId="config-push" />
       </form>
     </Modal>
   );

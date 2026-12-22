@@ -20,7 +20,8 @@
     "identity": "Device Identity",
     "license": "License",
     "eoxFeed": "EoX feed",
-    "update": "Updates"
+    "update": "Updates",
+    "integrations": "Vendor management APIs"
   },
   "common": {
     "add": "+ Add",
@@ -732,6 +733,33 @@
       "confirmTitle": "Roll back to {{version}}?",
       "confirmMessage": "Seed restarts on {{version}} with its data as it was before the update on {{time}}. Everything saved since then is discarded, and this cannot be undone.",
       "confirm": "Roll back"
+    }
+  },
+  "integrations": {
+    "description": "Read device state from a vendor's own management API. While both are off, Seed makes no call to either. The API key stays on this host, encrypted.",
+    "unanswered": "Not decided yet. It stays off until you turn it on.",
+    "no": "No",
+    "yes": "Yes",
+    "apiKey": "API key",
+    "apiKeyHint": "Stored encrypted and never shown again.",
+    "apiKeyStoredHint": "Stored encrypted and never shown again. Leave empty to keep the stored one.",
+    "keyStored": "An API key is stored; type to replace it",
+    "clearKey": "Remove the stored key",
+    "save": "Save",
+    "lastSuccess": "Last read {{time}}.",
+    "lastError": "Last attempt {{time}} failed: {{reason}}",
+    "loadFailed": "Could not load this setting: {{reason}}",
+    "meraki": {
+      "name": "Cisco Meraki",
+      "choice": "Read devices from the Meraki Dashboard?",
+      "endpoint": "Dashboard API address",
+      "endpointHint": "Leave empty for the global address. Some regions use their own."
+    },
+    "paloalto": {
+      "name": "Palo Alto Networks",
+      "choice": "Read firewalls from PAN-OS or Panorama?",
+      "endpoint": "Firewall or Panorama address",
+      "endpointHint": "Required, and must start with https."
     }
   }
 }

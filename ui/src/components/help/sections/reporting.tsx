@@ -11,6 +11,7 @@
 
 import {
   AlertTriangle,
+  AppWindow,
   ArrowLeftRight,
   BarChart3,
   Boxes,
@@ -563,6 +564,32 @@ export const reportingSections: HelpSection[] = [
           {
             term: 'content.flows.terms.application.term',
             description: 'content.flows.terms.application.description',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'windowsInventory',
+    titleKey: 'sections.windowsInventory',
+    icon: <AppWindow className={ICON} />,
+    keywords: ['windows', 'winrm', 'wmi', 'inventory', 'software', 'certificate', 'server'],
+    blocks: [
+      {
+        kind: 'paragraph',
+        text: 'content.windowsInventory.description',
+      },
+      {
+        kind: 'terms',
+        heading: 'content.common.terms',
+        items: [
+          {
+            term: 'content.windowsInventory.terms.certificate.term',
+            description: 'content.windowsInventory.terms.certificate.description',
+          },
+          {
+            term: 'content.windowsInventory.terms.login.term',
+            description: 'content.windowsInventory.terms.login.description',
           },
         ],
       },

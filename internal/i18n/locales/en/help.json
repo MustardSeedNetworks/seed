@@ -44,7 +44,8 @@
     "autotest": "AutoTest",
     "dhcp": "DHCP",
     "vlan": "VLAN",
-    "internet": "Internet Reachability"
+    "internet": "Internet Reachability",
+    "windowsInventory": "Windows Inventory"
   },
   "content": {
     "about": {
@@ -1038,6 +1039,19 @@
         "noTargets": {
           "term": "No targets",
           "description": "No ping target is enabled, so the stage was skipped. Enable at least one target under Health Checks in Settings."
+        }
+      }
+    },
+    "windowsInventory": {
+      "description": "Add the Windows hosts Seed reads over WinRM, collect from one or all, and see each host's system, hardware, disks, network adapters and installed software. A failed attempt keeps the last inventory and says why it failed.",
+      "terms": {
+        "certificate": {
+          "term": "WinRM certificate",
+          "description": "The certificate a host proves itself with. The first collection records it and reads nothing until an operator compares it on the host and trusts it. A host that presents a different one is refused. Forget it after renewing the certificate."
+        },
+        "login": {
+          "term": "Windows login",
+          "description": "The account Seed signs in with, stored encrypted in the credential vault. It is sent only over HTTPS."
         }
       }
     }
