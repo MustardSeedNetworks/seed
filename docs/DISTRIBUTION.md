@@ -78,6 +78,19 @@ no plaintext listener. A plaintext request to that port, such as a browser
 given `<host>:8443` without a scheme, gets a `308` redirect to the same URL
 over `https://` and nothing else.
 
+`sudo apt remove seed` and `sudo dnf remove seed` keep the data in
+`/var/lib/seed`, the settings in `/etc/seed` and the logs in `/var/log/seed`,
+and a later install picks them up again. To delete them too:
+
+```bash
+# Debian / Ubuntu
+sudo apt purge seed
+
+# RHEL / Fedora: rpm has no purge, so after `sudo dnf remove seed`
+sudo rm -rf /etc/seed /etc/seed-policy /var/lib/seed /var/log/seed
+sudo userdel seed
+```
+
 On macOS (Apple silicon only), install the `.pkg`. It puts the daemon in
 `/usr/local/seed`, links it as `/usr/local/bin/seed` so `sudo seed …` works in
 a terminal, installs `/Library/LaunchDaemons/com.seed.plist` and bootstraps
