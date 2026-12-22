@@ -143,6 +143,7 @@ jobs:
           - 'internal/paths/**'
           - 'internal/api/handlers_update.go'
           - 'internal/api/update_msi_windows_test.go'
+          - 'scripts/windows-admin-files-check.ps1'
           - 'scripts/windows-service-check.ps1'
           - 'go.mod'
           - 'go.sum'
@@ -495,6 +496,15 @@ jobs:
           SEED_TEST_MSI_OLDER: ${{ github.workspace }}\dist\seed-0.0.1.msi
           SEED_TEST_MSI_NEWER: ${{ github.workspace }}\dist\seed-0.0.2.msi
         run: go test -count=1 -v -run '^TestUpdateReplacesTheInstalledPackage$' ./internal/api
+
+      # An administrator's commands write into the data directory the service
+      # verifies at every start, so what they leave there must be the service's.
+      # Git Bash is the harder shell: Windows gives the files of a process it
+      # starts to the administrator's own account, not to Administrators.
+      - name: The service starts after administrator commands write its data
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./scripts/windows-admin-files-check.ps1 -Msi "dist\seed-windows-amd64.msi"
 
       # The checks run as five steps, so a hang is named by its step in the
       # jobs API even when the runner uploads no log: two runs (seed#4313,
