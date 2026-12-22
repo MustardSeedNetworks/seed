@@ -47,6 +47,7 @@ func backedUp(t *testing.T, mutate func(doc map[string]any)) (*opsInstall, strin
 func TestRestoreKeepsTheStricterAccess(t *testing.T) {
 	in, archive := backedUp(t, nil)
 	in.exec(`UPDATE users SET is_active = 0 WHERE username = 'bob';
+		INSERT INTO audit_log (action, user, timestamp) VALUES ('user.deactivated', 'ann', 't1');
 		UPDATE users SET password_hash = 'hash-new' WHERE username = 'ann'`)
 
 	code, stdout, stderr := in.run("restore", "--yes", archive)
@@ -59,6 +60,8 @@ func TestRestoreKeepsTheStricterAccess(t *testing.T) {
 		assert.Contains(t, stdout, want)
 	}
 	assert.NotContains(t, stdout, "hash-")
+	assert.Contains(t, stdout, "The audit log since the backup is kept.")
+	assert.Equal(t, []string{"user.deactivated", "access.current_kept"}, in.auditActions())
 
 	db, err := database.Open(in.dbPath)
 	require.NoError(t, err)

@@ -43,6 +43,22 @@ func (u *updateRun) keepAccess(ctx context.Context, current, dataDir string) err
 				"event", "update.access_unreadable", "error", err)
 		}
 	}
+	if state != nil {
+		// Losing entries is no reason to refuse a rollback.
+		if added, err := database.CarryAuditLog(ctx, restored, filepath.Join(current, name)); err != nil {
+			u.log.WarnContext(ctx, "the audit log since the update could not be kept",
+				"event", "update.audit_log_lost", "error", err)
+		} else {
+			u.log.InfoContext(
+				ctx,
+				"audit log since the update kept",
+				"event",
+				"update.audit_log_kept",
+				"entries",
+				added,
+			)
+		}
+	}
 	changes, err := database.KeepAccess(ctx, restored, state, database.KeepAccessOptions{
 		Actor:      "seed update",
 		TOTPSecret: unsealTOTPSecret(u.layout.credentialKeyPath()),

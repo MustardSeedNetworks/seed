@@ -43,10 +43,12 @@ func rolledBack(t *testing.T, since string) (*opsInstall, *updateRun, string) {
 
 func TestRollbackKeepsTheStricterAccess(t *testing.T) {
 	in, u, current := rolledBack(t, `UPDATE users SET is_active = 0 WHERE username = 'bob';
+		INSERT INTO audit_log (action, user, timestamp) VALUES ('user.deactivated', 'ann', 't1');
 		UPDATE users SET password_hash = 'hash-new' WHERE username = 'ann'`)
 	require.NoError(t, u.keepAccess(t.Context(), current, filepath.Dir(in.dbPath)))
 	assert.Equal(t, "ann:hash-new:true bob:hash-bob:false", in.accounts())
 	assert.Empty(t, u.notice)
+	assert.Equal(t, []string{"user.deactivated", "access.current_kept"}, in.auditActions())
 
 	// A rollback cut short runs the step again.
 	require.NoError(t, u.keepAccess(t.Context(), current, filepath.Dir(in.dbPath)))

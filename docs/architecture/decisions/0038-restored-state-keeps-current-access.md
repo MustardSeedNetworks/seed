@@ -46,6 +46,9 @@ Further rules:
   may be on its way to an older release, which must find its own schema.
 - **It says what it did.** What was kept goes into the restored database's audit
   log as `access.current_kept`, by account name and never with a secret.
+- **The audit log goes on.** Entries written since the copy are added to it, so
+  what an administrator did in between stays on record. If they cannot be read,
+  Seed says so and goes ahead: a missing entry is no reason to refuse.
 - **It asks first.** `seed restore` shows who can sign in afterwards and waits
   for a yes when the machine already has a database; `--yes` skips the question.
   Single sign-on settings come from the backup, so it lists the providers they
@@ -72,4 +75,3 @@ reason. An ordinary backup never takes this path.
   version still installed, since that is the version that applies these rules.
 - A setting that decides access and is added to the database later must be added
   to `internal/database/access_keep.go` as well.
-- The audit log since the copy is not carried over yet.

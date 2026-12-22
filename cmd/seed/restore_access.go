@@ -40,6 +40,8 @@ type restorePlan struct {
 	// plainSecrets says a two-factor secret was stored in plaintext, because
 	// the previous version may not know sealed ones.
 	plainSecrets bool
+	// auditErr is why the audit log since the backup is not carried over.
+	auditErr error
 	// providers names the single sign-on providers the backup's config turns on.
 	providers []string
 }
@@ -109,6 +111,9 @@ func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice re
 		if !older.HasTOTPSecret(config.IsEncrypted) {
 			convert = p.unsealTOTPSecret(p.from.credentialKeyPath())
 		}
+	}
+	if state != nil {
+		_, p.auditErr = database.CarryAuditLog(ctx, dbPath, p.from.DBPath)
 	}
 	p.changes, err = database.KeepAccess(ctx, dbPath, state, database.KeepAccessOptions{
 		Actor:      "seed restore",
@@ -234,6 +239,11 @@ func (p *restorePlan) describe(out io.Writer) error {
 	case currentRead:
 		fmt.Fprintln(&b, "Accounts are the backup's, except where this machine is stricter now:")
 		p.describeKept(&b)
+		if p.auditErr != nil {
+			fmt.Fprintf(&b, "WARNING: the audit log since the backup cannot be carried over (%v).\n", p.auditErr)
+		} else {
+			fmt.Fprintln(&b, "The audit log since the backup is kept.")
+		}
 	}
 	fmt.Fprintln(&b, "\nAccounts that can sign in after the restore:")
 	for _, a := range p.changes.Active {
