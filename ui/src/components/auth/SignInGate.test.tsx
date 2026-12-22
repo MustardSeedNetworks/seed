@@ -3,9 +3,11 @@
  * the daemon, sign-in by password, code, passkey and single sign-on, and both
  * recovery screens.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ProfileProvider } from '../../contexts/profileContext';
 import i18n from '../../i18n';
 import { useAuthStore } from '../../stores/authStore';
 import { stubPasskeyBrowser } from '../../test/passkeyBrowser';
@@ -105,6 +107,33 @@ describe('a page load', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByTestId('login-notice')).toBeNull();
     expect(sent('POST auth/refresh')).toHaveLength(1);
+  });
+
+  it('asks for nothing that needs a session until there is one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const app = (
+      <QueryClientProvider client={new QueryClient()}>
+        <ProfileProvider>
+          <SignInGate>
+            <p data-testid="app">app</p>
+          </SignInGate>
+        </ProfileProvider>
+      </QueryClientProvider>
+    );
+    render(app);
+    await screen.findByTestId('login-title');
+    // Longer than any retry or refetch used to wait.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(calls.map((c) => c.route)).toEqual([
+      'GET setup/status',
+      'GET users/me',
+      'POST auth/refresh',
+      'GET users/me',
+      'GET sso/providers',
+    ]);
+
+    act(() => useAuthStore.getState().markSignedIn());
+    await waitFor(() => expect(sent('GET profiles')).toHaveLength(1));
   });
 
   it('says when Seed cannot be reached, and tries again', async () => {

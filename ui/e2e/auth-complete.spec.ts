@@ -67,6 +67,27 @@ test.describe('Complete Authentication Lifecycle', () => {
       await expect(page.getByText(/admin \/ seed/i)).toHaveCount(0);
     });
 
+    test('the sign-in page asks for nothing that needs a session', async ({ page }) => {
+      const asked: string[] = [];
+      page.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+        if (path.startsWith('/api/')) {
+          asked.push(path);
+        }
+      });
+      await page.goto('/');
+      await expect(page.getByTestId('login-title')).toBeVisible();
+      const forgot = await page.getByTestId('forgot-password').boundingBox();
+      const username = await page.getByTestId('login-username').boundingBox();
+      expect(forgot?.x).toBe(username?.x);
+
+      // A failed profile request used to retry after 1, 2 and 4 seconds, each
+      // retry with a refresh of its own.
+      await page.waitForTimeout(8_000);
+      expect(asked.filter((path) => path.endsWith('/auth/refresh'))).toHaveLength(1);
+      expect(asked.filter((path) => /profiles|settings/.test(path))).toEqual([]);
+    });
+
     test('should show error with invalid credentials', async ({ page }) => {
       await page.goto('/');
 

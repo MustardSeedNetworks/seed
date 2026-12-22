@@ -9,7 +9,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beginSession, clearCSRFToken } from '../api';
+import { clearCSRFToken } from '../api';
+import { useAuthStore } from './authStore';
 import { useActiveProfileQuery } from './profileQueries';
 import { useProfileStore } from './profileStore';
 
@@ -38,7 +39,7 @@ function renderActiveProfileQuery(): void {
 describe('useActiveProfileQuery errors', () => {
   beforeEach(() => {
     clearCSRFToken();
-    beginSession();
+    useAuthStore.getState().markSignedIn();
     useProfileStore.setState({ error: null, isSettingsLoaded: false });
   });
 
