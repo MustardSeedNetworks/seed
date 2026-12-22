@@ -881,8 +881,8 @@
       "WiFiAnomaliesCard": {
         "description": "Revise las anomalías de asociación a partir de tramas de gestión capturadas. Sin observaciones de captura no se puede declarar que el entorno funciona correctamente."
       },
-      "MfaCard": {
-        "description": "Cambie su contraseña, añada o quite llaves de acceso, o configure una aplicación de autenticación. Cada cambio pide su contraseña actual; una cuenta que inicia sesión con inicio de sesión único lo confirma en su proveedor de identidad."
+      "AccountSettings": {
+        "description": "En Configuración > Cuenta, cambie su contraseña, añada o quite llaves de acceso, o configure una aplicación de autenticación. Cada cambio pide su contraseña actual. Una cuenta que inicia sesión mediante inicio de sesión único no tiene nada de esto en Seed: lo gestiona su proveedor de identidad."
       },
       "GuestNetworkAuditCard": {
         "description": "Compruebe los destinos configurados para el aislamiento de la red de invitados. Pruebe únicamente redes que esté autorizado a evaluar."

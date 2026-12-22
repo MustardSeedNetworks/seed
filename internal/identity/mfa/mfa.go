@@ -33,14 +33,22 @@ type PasskeyStore interface {
 	DeleteWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte) error
 }
 
-// Resetter is the write behind recovery and first-run setup over a kept
-// database: whoever proved control of the host gets the password, the account
-// becomes an active admin whatever it was before, and every second factor
-// (TOTP enrolled or staged, all passkeys), the lockout and existing sessions
-// are cleared in one durable write. It returns users.ErrUserNotFound for an
-// unknown name.
+// Resetter holds the writes that clear every second factor (TOTP and all
+// passkeys) and end the account's sessions, each in one durable write. Both
+// return users.ErrUserNotFound for an unknown name.
 type Resetter interface {
+	// ClaimAdmin is behind recovery and first-run setup over a kept database:
+	// whoever proved control of the host sets the password, and the account
+	// becomes an active, unlocked admin whatever it was before.
 	ClaimAdmin(ctx context.Context, username, hash string) error
+	// ResetFactors keeps the password and returns what it removed.
+	ResetFactors(ctx context.Context, username string) (Factors, error)
+}
+
+// Factors counts the second factors an account has.
+type Factors struct {
+	TOTP     bool `json:"totp"`
+	Passkeys int  `json:"passkeys"`
 }
 
 // ErrTOTPEnrolled is returned by EnrolTOTP when the user already has TOTP

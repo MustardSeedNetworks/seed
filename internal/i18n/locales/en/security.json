@@ -82,7 +82,9 @@
       "button": "Sign out",
       "failed": "Seed could not confirm the sign-out, so this session may still work. Try again."
     },
-    "signInAgain": "Your password was changed. Sign in with the new password."
+    "signInAgain": "Your password was changed. Sign in with the new password.",
+    "managed": "You sign in through {{provider}}, which manages your password and any second step.",
+    "managedUnnamed": "You sign in through single sign-on, which manages your password and any second step."
   },
   "gate": {
     "checking": "Loading...",

@@ -881,8 +881,8 @@
       "WiFiAnomaliesCard": {
         "description": "Review association anomalies from captured management frames. Without capture observations there is no basis to declare the environment healthy."
       },
-      "MfaCard": {
-        "description": "Change your password, add or remove passkeys, or set up an authenticator app. Each change asks for your current password; an account that signs in through single sign-on confirms at its identity provider instead."
+      "AccountSettings": {
+        "description": "In Settings > Account, change your password, add or remove passkeys, or set up an authenticator app. Each change asks for your current password. An account that signs in through single sign-on has none of these in Seed: its identity provider manages them."
       },
       "GuestNetworkAuditCard": {
         "description": "Check configured guest-network isolation targets. Test only networks you are authorized to assess."

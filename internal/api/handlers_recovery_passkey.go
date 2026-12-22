@@ -105,6 +105,9 @@ func (s *Server) handlePasskeyRecoveryFinish(w http.ResponseWriter, r *http.Requ
 			"errors.recovery.passkeyNoAccount", "errors.recovery.passkeyNoAccountHint"))
 		return
 	}
+	if s.refusePasskeyOfSSOAccount(w, r, username) {
+		return
+	}
 	record, err := passkey.MarshalCredential(*credential)
 	if err == nil {
 		err = s.identityMFA.UpdateWebAuthnCredential(r.Context(), credential.ID, record)

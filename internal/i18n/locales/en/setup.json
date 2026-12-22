@@ -52,7 +52,7 @@
     "passkeyRecovers": "This passkey can also reset your password if you forget it.",
     "passkeyUnsupported": "This browser cannot create a passkey. Use an authenticator app, or add a passkey later from another browser.",
     "passkeyCancelled": "No passkey was created: the browser prompt was cancelled or timed out. Try again when ready.",
-    "passkeyNeedsHostName": "Passkeys need a host name, and the address of this page is not the one Seed uses for them (an IP address never works). Open Seed at the host name set as server.public_origin in its configuration, or at https://localhost on the Seed host. You can add one later on the Security page.",
+    "passkeyNeedsHostName": "Passkeys need a host name, and the address of this page is not the one Seed uses for them (an IP address never works). Open Seed at the host name set as server.public_origin in its configuration, or at https://localhost on the Seed host. You can add one later in Settings > Account.",
     "qrAlt": "QR code for your authenticator app",
     "passkeyDefaultName": "Passkey"
   },

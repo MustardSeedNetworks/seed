@@ -50,7 +50,11 @@
     "passkeyNameHint": "Use a name of up to 64 characters, with no spaces at the start or end.",
     "passkeyChangeFailed": "The passkey could not be changed.",
     "alreadyEnrolled": "Two-factor sign-in with an authenticator app is already on for this account",
-    "alreadyEnrolledHint": "Remove it first to set up a new authenticator app."
+    "alreadyEnrolledHint": "Remove it first to set up a new authenticator app.",
+    "managedByProvider": "Your identity provider manages how this account signs in.",
+    "managedByProviderHint": "Set up passkeys or two-factor sign-in at your identity provider. Only an account with its own Seed password can add them here.",
+    "useSignOn": "This account signs in through single sign-on, so Seed no longer accepts its passkey.",
+    "useSignOnHint": "Use the single sign-on button on the sign-in page."
   },
   "network": {
     "connectionFailed": "Connection failed",

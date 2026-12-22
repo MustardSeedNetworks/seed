@@ -82,7 +82,9 @@
       "button": "Cerrar sesión",
       "failed": "Seed no pudo confirmar el cierre de sesión, así que esta sesión puede seguir activa. Inténtelo de nuevo."
     },
-    "signInAgain": "Su contraseña cambió. Inicie sesión con la contraseña nueva."
+    "signInAgain": "Su contraseña cambió. Inicie sesión con la contraseña nueva.",
+    "managed": "Inicia sesión mediante {{provider}}, que gestiona su contraseña y cualquier segundo paso.",
+    "managedUnnamed": "Inicia sesión mediante inicio de sesión único, que gestiona su contraseña y cualquier segundo paso."
   },
   "gate": {
     "checking": "Cargando...",

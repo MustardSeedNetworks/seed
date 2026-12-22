@@ -350,8 +350,10 @@ func (s *Server) setupCoreRoutes() {
 			// Every factor change asks for the password again
 			// (requireStepUp). Setup only stages a secret for this session
 			// (totp_enrolment.go); verify from the same session stores it.
+			// An account single sign-on created can enrol neither factor
+			// (requireOwnSignIn, sso_factors.go).
 			Path:         APIVersionPrefix + "/auth/totp/setup",
-			Handler:      s.requireStepUp(s.handleTOTPSetup),
+			Handler:      s.requireOwnSignIn(s.requireStepUp(s.handleTOTPSetup)),
 			Methods:      post,
 			MaxBodyBytes: authBody,
 			Auth:         true,
@@ -359,7 +361,7 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			Path:         APIVersionPrefix + "/auth/totp/verify",
-			Handler:      s.handleTOTPVerify,
+			Handler:      s.requireOwnSignIn(s.handleTOTPVerify),
 			Methods:      post,
 			MaxBodyBytes: authBody,
 			Auth:         true,
@@ -382,7 +384,7 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			Path:         APIVersionPrefix + "/auth/webauthn/register/begin",
-			Handler:      s.requireStepUp(s.handleWebAuthnRegisterBegin),
+			Handler:      s.requireOwnSignIn(s.requireStepUp(s.handleWebAuthnRegisterBegin)),
 			Methods:      post,
 			MaxBodyBytes: authBody,
 			Auth:         true,
@@ -390,7 +392,7 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			Path:         APIVersionPrefix + "/auth/webauthn/register/finish",
-			Handler:      s.handleWebAuthnRegisterFinish,
+			Handler:      s.requireOwnSignIn(s.handleWebAuthnRegisterFinish),
 			Methods:      post,
 			MaxBodyBytes: passkeyBody,
 			Auth:         true,
