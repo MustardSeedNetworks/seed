@@ -43,7 +43,8 @@ const API_BASE: string = import.meta.env.VITE_API_BASE || '';
 type SessionExpiredCallback = () => void;
 
 /**
- * Thrown when a 401 survives a session refresh and a second try. Callers that need to distinguish "the session ended,
+ * Thrown when a 401 survives a session refresh and a second try. A refresh
+ * that settled nothing throws auth-ui's SessionUndecidedError instead. Callers that need to distinguish "the session ended,
  * the global session-expired flow is already handling it" from any other
  * request failure should check `instanceof SessionExpiredError` rather than
  * matching on the error message.
@@ -166,7 +167,9 @@ export function setSessionExpiredCallback(callback: SessionExpiredCallback | nul
 
 /**
  * Sends a request under the session: a 401 refreshes the session once and
- * sends it again (roots auth-ui). A 401 it returns survived that.
+ * sends it again (roots auth-ui). A 401 it returns means the session is over.
+ * When the refresh was rate-limited, failed or got no answer, it throws
+ * SessionUndecidedError instead, which must never sign anyone out.
  */
 export const withSession = createSessionRefresh({
   url: `${API_BASE}/api/v1/auth/refresh`,
@@ -315,7 +318,8 @@ async function requestError(response: Response): Promise<ApiError> {
  * through {@link withSession}; the pre-session ones answer 401 for bad
  * credentials, which no refresh can fix.
  *
- * @throws ApiError on non-2xx status codes, SessionExpiredError on session expiration
+ * @throws ApiError on non-2xx status codes, SessionExpiredError when the session
+ * is over, SessionUndecidedError when a failed refresh left that open
  */
 async function request<T>(
   send: () => Promise<Response>,

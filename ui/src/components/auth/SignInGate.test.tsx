@@ -109,6 +109,25 @@ describe('a page load', () => {
     expect(sent('POST auth/refresh')).toHaveLength(1);
   });
 
+  it.each([
+    ['is rate-limited', () => refused(429, 'rate_limited')],
+    ['fails', () => refused(503, 'unavailable')],
+    [
+      'gets no answer',
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ],
+  ])('offers another try, not sign-in, when the refresh %s', async (_, answer) => {
+    daemon['POST auth/refresh'] = answer;
+    const user = renderGate();
+    const retry = await screen.findByTestId('auth-retry');
+    expect(screen.queryByTestId('login-title')).toBeNull();
+    daemon['GET users/me'] = signedIn;
+    await user.click(retry);
+    expect(await screen.findByTestId('app')).toBeVisible();
+  });
+
   it('asks for nothing that needs a session until there is one', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const app = (
