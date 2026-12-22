@@ -132,6 +132,8 @@ jobs:
           - 'cmd/seed/cmd_setup*'
           - 'cmd/seed/cmd_install_ca*'
           - 'cmd/seed/secret_restart_*'
+          - 'cmd/seed/cmd_open*'
+          - 'deploy/windows/**'
           - 'cmd/seed/service_*'
           - 'internal/config/keyring*'
           - 'cmd/seed/elevation_*'
@@ -412,6 +414,8 @@ jobs:
           npcap: 'true'
           update-task-name: Seed Update
           update-task-args: update --scheduled
+          shortcut-args: open
+          icon: deploy/windows/seed.ico
           output: dist/seed-windows-amd64.msi
 
       - name: Install, check, uninstall
@@ -425,6 +429,8 @@ jobs:
           service-name: SeedNetworkDiagnostics
           port: '8443'
           update-task-name: Seed Update
+          shortcut-args: open
+          icon: 'true'
 
       # The checks run as five steps, so a hang is named by its step in the
       # jobs API even when the runner uploads no log: two runs (seed#4313,
