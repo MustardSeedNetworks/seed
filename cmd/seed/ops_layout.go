@@ -89,7 +89,10 @@ func resolveLayout(state *cliState, cmd *cobra.Command) (layout, error) {
 		return layout{}, fmt.Errorf("load config %s: %w", configPath, err)
 	}
 
-	l := layout{ConfigPath: configPath, WorkDir: workDir, Port: cfg.Server.Port, TLSPairStays: runtime.GOOS == "windows"}
+	l := layout{
+		ConfigPath: configPath, WorkDir: workDir, Port: cfg.Server.Port,
+		TLSPairStays: runtime.GOOS == "windows",
+	}
 	l.LogFile = l.resolve(firstSet(cfg.Logging.File, filepath.FromSlash(paths.DefaultLogFile)))
 	l.DBPath = l.resolve(firstSet(cfg.Database.Path, filepath.FromSlash(paths.DefaultDatabaseFile)))
 	l.CertFile = l.resolve(firstSet(cfg.Server.CertFile,
