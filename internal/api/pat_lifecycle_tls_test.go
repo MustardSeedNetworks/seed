@@ -92,11 +92,24 @@ func (s *tlsSession) startProTrial(t *testing.T) {
 	s.server.SetLicenseManagerForTest(mgr)
 }
 
-// mintPAT mints a token capped at scope through the API the operator uses.
+// mintPAT mints a token capped at scope through the API the operator uses,
+// confirming with the password first as a mint needs (D-SEED-167).
 func (s *tlsSession) mintPAT(t *testing.T, csrfToken, scope string) string {
 	t.Helper()
-	status, body := s.do(t, http.MethodPost, "/api/v1/tokens",
-		map[string]string{"name": "pat-" + scope, "scope": scope}, csrfToken)
+	status, body := s.do(t, http.MethodPost, "/api/v1/auth/step-up",
+		map[string]string{"password": lifecyclePassword}, csrfToken)
+	if status != http.StatusOK {
+		t.Fatalf("POST /auth/step-up = %d, want 200: %s", status, body)
+	}
+	var stepUp struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(body, &stepUp); err != nil {
+		t.Fatalf("decode step-up response: %v (%s)", err, body)
+	}
+	status, body = s.doWithHeader(t, http.MethodPost, "/api/v1/tokens",
+		map[string]string{"name": "pat-" + scope, "scope": scope}, csrfToken,
+		http.Header{"X-Seed-Step-Up": {stepUp.Token}})
 	if status != http.StatusCreated {
 		t.Fatalf("POST /tokens = %d, want 201: %s", status, body)
 	}

@@ -108,7 +108,7 @@ func TestUserCreate_Success(t *testing.T) {
 	body, _ := json.Marshal(
 		CreateUserRequest{Username: "operator1", Password: "GoodPassw0rd!ABC", Role: roles.Operator},
 	)
-	req := newAuthedRequest(http.MethodPost, APIVersionPrefix+"/users", body, "admin")
+	req := newSteppedUpRequest(t, s, http.MethodPost, APIVersionPrefix+"/users", body, "admin")
 	w := httptest.NewRecorder()
 	s.handleUsers(w, req)
 
@@ -143,7 +143,7 @@ func TestUserDelete_RefusesLastAdmin(t *testing.T) {
 	}
 
 	// First delete admin2 — fine because two admins still exist.
-	req := newAuthedRequest(http.MethodDelete, APIVersionPrefix+"/users/admin2", nil, "admin")
+	req := newSteppedUpRequest(t, s, http.MethodDelete, APIVersionPrefix+"/users/admin2", nil, "admin")
 	w := httptest.NewRecorder()
 	routed(userPath, s.handleUserByName)(w, req)
 	if w.Code != http.StatusNoContent {
@@ -162,7 +162,7 @@ func TestUserDelete_RefusesLastAdmin(t *testing.T) {
 		t.Fatalf("demote admin3: %v", upErr)
 	}
 
-	req = newAuthedRequest(http.MethodDelete, APIVersionPrefix+"/users/admin", nil, "admin3")
+	req = newSteppedUpRequest(t, s, http.MethodDelete, APIVersionPrefix+"/users/admin", nil, "admin3")
 	w = httptest.NewRecorder()
 	routed(userPath, s.handleUserByName)(w, req)
 	if w.Code != http.StatusForbidden {
@@ -178,7 +178,7 @@ func TestUserDelete_RefusesSelfDelete(t *testing.T) {
 		t.Fatalf("StartTrial: %s", r.Message)
 	}
 
-	req := newAuthedRequest(http.MethodDelete, APIVersionPrefix+"/users/admin", nil, "admin")
+	req := newSteppedUpRequest(t, s, http.MethodDelete, APIVersionPrefix+"/users/admin", nil, "admin")
 	w := httptest.NewRecorder()
 	routed(userPath, s.handleUserByName)(w, req)
 	requireToolsErr(t, w, toolsErrCase{"self delete", http.StatusConflict, apierr.Conflict, "", "signed in"})
@@ -263,7 +263,7 @@ func TestDeleteUser_CascadesAPITokens(t *testing.T) {
 	}
 
 	// Delete bob (as admin "admin").
-	req := newAuthedRequest(http.MethodDelete, APIVersionPrefix+"/users/bob", nil, "admin")
+	req := newSteppedUpRequest(t, s, http.MethodDelete, APIVersionPrefix+"/users/bob", nil, "admin")
 	w := httptest.NewRecorder()
 	routed(userPath, s.handleUserByName)(w, req)
 	if w.Code != http.StatusNoContent {
@@ -358,7 +358,7 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			if tc.body != "" {
 				body = []byte(tc.body)
 			}
-			req := newAuthedRequest(tc.method, APIVersionPrefix+tc.path, body, "admin")
+			req := newSteppedUpRequest(t, s, tc.method, APIVersionPrefix+tc.path, body, "admin")
 			w := httptest.NewRecorder()
 			if tc.path == "/users" {
 				s.handleUsers(w, req)
@@ -469,7 +469,7 @@ func TestUserCreate_RootsUsernameRule(t *testing.T) {
 	for _, name := range []string{"x", "ops@example.com", "a/b", "opé"} {
 		body, _ := json.Marshal(CreateUserRequest{Username: name, Password: "GoodPassw0rd!ABC", Role: roles.Viewer})
 		w := httptest.NewRecorder()
-		s.handleUsers(w, newAuthedRequest(http.MethodPost, APIVersionPrefix+"/users", body, "admin"))
+		s.handleUsers(w, newSteppedUpRequest(t, s, http.MethodPost, APIVersionPrefix+"/users", body, "admin"))
 		if w.Code != http.StatusCreated {
 			t.Fatalf("create %q: status = %d, want 201; body=%s", name, w.Code, w.Body.String())
 		}
