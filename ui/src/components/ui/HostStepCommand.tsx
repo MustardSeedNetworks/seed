@@ -1,8 +1,8 @@
 import type { HostStep } from '@mustardseednetworks/auth-ui/hoststep';
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type React from 'react';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useExpiringState } from '../../hooks/useExpiringState';
 import { cn, radius } from '../../styles/theme';
 
 interface HostStepCommandProps {
@@ -25,13 +25,12 @@ export function HostStepCommand({
   testId,
 }: HostStepCommandProps): React.ReactElement {
   const { t } = useTranslation('common');
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useExpiringState(false, 2000);
 
   const copy = (): void => {
     navigator.clipboard?.writeText(step.command).then(
       () => {
         setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
       },
       () => undefined,
     );

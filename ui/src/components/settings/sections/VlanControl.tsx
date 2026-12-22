@@ -20,16 +20,21 @@ import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
+import { useExpiringState } from '../../../hooks/useExpiringState';
 import { button, cn, layout, radius, status as statusColor } from '../../../styles/theme';
+
+interface Notice {
+  text: string;
+  isError: boolean;
+}
+
+const isSuccess = (notice: Notice | null): boolean => notice?.isError === false;
 
 export function VlanControl() {
   const { t } = useTranslation('settings');
   const [vlanId, setVlanId] = useState('');
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<{
-    text: string;
-    isError: boolean;
-  } | null>(null);
+  const [message, setMessage] = useExpiringState<Notice | null>(null, 3000, isSuccess);
 
   const handleCreate = async (): Promise<void> => {
     const id = Number.parseInt(vlanId, 10);
@@ -47,7 +52,6 @@ export function VlanControl() {
       setMessage({ text: t('network.vlan.createFailed'), isError: true });
     }
     setLoading(false);
-    setTimeout(() => setMessage(null), 3000);
   };
 
   const handleDelete = async (): Promise<void> => {
@@ -69,7 +73,6 @@ export function VlanControl() {
       setMessage({ text: t('network.vlan.deleteFailed'), isError: true });
     }
     setLoading(false);
-    setTimeout(() => setMessage(null), 3000);
   };
 
   return (

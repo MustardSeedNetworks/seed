@@ -18,6 +18,7 @@ import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
 import type { SettingsResponse } from '../types/generated/settings-response';
 import type { SaveStatus } from '../types/settings';
+import { useSaveStatus } from './useExpiringState';
 
 /** How the relay connection is encrypted. There is no plaintext mode. */
 export type AlertEmailTLS = 'starttls' | 'tls';
@@ -70,7 +71,7 @@ export function parseRecipients(to: string): string[] {
 
 export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
   const [email, setEmail] = useState<AlertEmailSettings>(EMPTY_ALERT_EMAIL);
-  const [status, setStatus] = useState<SaveStatus>('idle');
+  const [status, setStatus] = useSaveStatus();
   const action = useApiActionError([email]);
 
   const load = async (): Promise<void> => {
@@ -136,7 +137,6 @@ export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
         payload.username !== '' &&
         (current.password !== '' || current.passwordSet),
     }));
-    setTimeout(() => setStatus('idle'), 2000);
   };
 
   // Loaded on mount, like the other explicit-save sections: it has nothing to

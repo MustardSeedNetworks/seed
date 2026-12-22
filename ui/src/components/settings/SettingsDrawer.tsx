@@ -36,6 +36,7 @@ import { api } from '../../api';
 import { useRole } from '../../contexts/RoleContext';
 import { useSettings } from '../../contexts/useSettings';
 import { useDebouncedAutoSave } from '../../hooks/useDebouncedAutoSave';
+import { useExpiringState, useSaveStatus } from '../../hooks/useExpiringState';
 import { useSettingsDrawerLoaders } from '../../hooks/useSettingsDrawerLoaders';
 import { useSettingsDrawerSavers } from '../../hooks/useSettingsDrawerSavers';
 import { useSubnetSettings } from '../../hooks/useSubnetSettings';
@@ -276,13 +277,12 @@ export function SettingsDrawer({
   const [logLoading, setLogLoading] = useState(false);
   const [logError, setLogError] = useState<string | null>(null);
   // Auto-save status for each section
-  type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
-  const [thresholdsStatus, setThresholdsStatus] = useState<SaveStatus>('idle');
-  const [testsStatus, setTestsStatus] = useState<SaveStatus>('idle');
-  const [wifiStatus, setWifiStatus] = useState<SaveStatus>('idle');
-  const [linkStatus, setLinkStatus] = useState<SaveStatus>('idle');
-  const [cableTestStatus, setCableTestStatus] = useState<SaveStatus>('idle');
-  const [snmpStatus, setSnmpStatus] = useState<SaveStatus>('idle');
+  const [thresholdsStatus, setThresholdsStatus] = useSaveStatus();
+  const [testsStatus, setTestsStatus] = useSaveStatus();
+  const [wifiStatus, setWifiStatus] = useSaveStatus();
+  const [linkStatus, setLinkStatus] = useSaveStatus();
+  const [cableTestStatus, setCableTestStatus] = useSaveStatus();
+  const [snmpStatus, setSnmpStatus] = useSaveStatus();
   const {
     vulnSettings,
     setVulnSettings,
@@ -295,11 +295,11 @@ export function SettingsDrawer({
   const displayStatus = settingsStatus.display;
   const iperfStatus = settingsStatus.iperf;
 
-  const [networkDiscoveryStatus, setNetworkDiscoveryStatus] = useState<SaveStatus>('idle');
+  const [networkDiscoveryStatus, setNetworkDiscoveryStatus] = useSaveStatus();
 
   // Legacy state (keep for IP settings which still needs manual apply)
   const [savingIp, setSavingIp] = useState(false);
-  const [ipMessage, setIpMessage] = useState<string | null>(null);
+  const [ipMessage, setIpMessage] = useExpiringState<string | null>(null, 3000);
 
   // Per-section fetch callbacks + open-time orchestration live in their hook
   const { fetchIperfSuggestions, fetchLogPreview } = useSettingsDrawerLoaders({
@@ -372,7 +372,6 @@ export function SettingsDrawer({
     );
     if (result.ok) {
       setIpMessage('IP settings applied');
-      setTimeout(() => setIpMessage(null), 3000);
     }
     setSavingIp(false);
   };

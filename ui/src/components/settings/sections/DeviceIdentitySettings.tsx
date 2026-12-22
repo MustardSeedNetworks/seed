@@ -20,6 +20,7 @@ import {
   useDeviceIdentity,
   useSaveDeviceIdentity,
 } from '../../../hooks/useDeviceIdentity';
+import { useExpiringState } from '../../../hooks/useExpiringState';
 import { button as buttonTokens, cn, icon as iconTokens, layout } from '../../../styles/theme';
 import type { SaveStatus } from '../../../types/settings';
 import { Server } from '../../ui/Icons';
@@ -34,21 +35,13 @@ export function DeviceIdentitySettings() {
   const stored = useDeviceIdentity();
   const save = useSaveDeviceIdentity();
   const [draft, setDraft] = useState<DeviceIdentity>(stored);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useExpiringState(false, 2000);
 
   // The stored identity arrives after the first render and again after each
   // save (the server trims what it was sent); either way the inputs follow it.
   useEffect(() => {
     setDraft(stored);
   }, [stored]);
-
-  useEffect(() => {
-    if (!saved) {
-      return;
-    }
-    const timer = setTimeout(() => setSaved(false), 2000);
-    return (): void => clearTimeout(timer);
-  }, [saved]);
 
   let status: SaveStatus = 'idle';
   if (save.isPending) {
