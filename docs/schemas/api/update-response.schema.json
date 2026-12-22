@@ -18,7 +18,8 @@
             "failed",
             "run_active",
             "reverted",
-            "held"
+            "held",
+            "unsettled"
           ]
         },
         "from": {
@@ -29,6 +30,9 @@
         },
         "error": {
           "type": "string"
+        },
+        "cutShort": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -36,7 +40,8 @@
       "required": [
         "at",
         "outcome",
-        "from"
+        "from",
+        "cutShort"
       ]
     },
     "UpdateAvailability": {

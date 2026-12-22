@@ -37,7 +37,7 @@ type updateAccess struct {
 // extend is Seed's [update.CLI.Extend]. What it returns is saved with the
 // outcome, for the Updates page.
 func (a *updateAccess) extend(_ context.Context, u *update.Updater) func() error {
-	u.AfterRestore = a.keepAccess
+	u.AfterRestore, u.BeforeForward = a.keepAccess, a.forwardAccess
 	return func() error {
 		if a.notice == "" {
 			return nil
@@ -83,7 +83,7 @@ func (a *updateAccess) keepAccess(ctx context.Context, current, dataDir string) 
 			)
 		}
 	}
-	changes, err := database.KeepAccess(ctx, restored, state, database.KeepAccessOptions{Actor: "seed update"})
+	changes, err := database.KeepAccess(ctx, restored, state, keepOptions())
 	if err != nil {
 		return err
 	}
@@ -100,6 +100,36 @@ func (a *updateAccess) keepAccess(ctx context.Context, current, dataDir string) 
 		a.addNotice(noticeNoAdmin)
 		a.log.WarnContext(ctx, noticeNoAdmin, "event", "update.no_active_admin", "error", changes.AdminErr)
 	}
+	return nil
+}
+
+func keepOptions() database.KeepAccessOptions {
+	return database.KeepAccessOptions{Actor: "seed update"}
+}
+
+// forwardAccess takes what was changed while an older release was briefly up
+// over to the newer state in prepared, before that goes live again (ADR-0038).
+// older is the state the older release ran on, restored the copy the rollback
+// had put back. On an error the newer state goes back as it was.
+func (a *updateAccess) forwardAccess(ctx context.Context, older, restored, prepared string) error {
+	name := filepath.Base(a.layout.DBPath)
+	for _, dir := range []string{older, restored, prepared} {
+		if exists, err := fileExists(filepath.Join(dir, name)); err != nil || !exists {
+			return err // one of the releases had no database, so there is nothing to compare
+		}
+	}
+	if _, err := database.CarryAuditLog(ctx, filepath.Join(prepared, name), filepath.Join(older, name)); err != nil {
+		a.log.WarnContext(ctx, "the audit log of the older version could not be kept",
+			"event", "update.audit_log_lost", "error", err)
+	}
+	changes, err := database.ForwardAccess(ctx, filepath.Join(prepared, name), database.ForwardAccessOptions{
+		Older: filepath.Join(older, name), Restored: filepath.Join(restored, name), Keep: keepOptions(),
+	})
+	if err != nil {
+		return err
+	}
+	a.log.InfoContext(ctx, "access changes made while the older version was up are kept",
+		"event", "update.access_forwarded", "accounts", changes.Accounts, "api_tokens_revoked", changes.TokensRevoked)
 	return nil
 }
 

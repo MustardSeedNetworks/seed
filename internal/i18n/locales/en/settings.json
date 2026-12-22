@@ -695,7 +695,9 @@
       "failed": "failed",
       "run_active": "waited because a test, capture or scan was running",
       "reverted": "rolled back to {{to}} at an administrator's request",
-      "held": "skipped the release an administrator rolled back"
+      "held": "skipped the release an administrator rolled back",
+      "unsettled": "the change to {{to}} is still under way",
+      "cutShort": "the change to {{to}} was cut off before it finished. To finish it, run sudo seed update on the Seed host, or seed update as an administrator on Windows"
     },
     "available": "Seed {{latest}} is available; this Seed runs {{running}}.",
     "releaseNotes": "Release notes",
