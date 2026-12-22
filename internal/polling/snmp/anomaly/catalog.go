@@ -13,6 +13,8 @@
 package snmpanomaly
 
 import (
+	"slices"
+
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 )
@@ -36,7 +38,7 @@ const (
 // through the anomaly bridge and resolves it when it clears; these are the
 // only threshold and text for each condition.
 func Defs() []anomaly.Def {
-	return append(append(interfaceDefs(), resourceDefs()...), deviceDefs()...)
+	return slices.Concat(interfaceDefs(), linkDefs(), resourceDefs(), deviceDefs())
 }
 
 func interfaceDefs() []anomaly.Def {
@@ -115,6 +117,12 @@ func interfaceDefs() []anomaly.Def {
 				"load is broad, upgrade the link or add a member to its port channel. Fixed " +
 				"when utilization stays under the threshold for two polls.",
 		},
+	}
+}
+
+// linkDefs are the rules read from a port's state rather than its rates.
+func linkDefs() []anomaly.Def {
+	return []anomaly.Def{
 		{
 			ID:              DefHalfDuplex,
 			RaisesAlert:     true,

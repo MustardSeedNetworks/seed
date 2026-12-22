@@ -120,7 +120,8 @@ func seedLinkFault(t *testing.T, db *database.DB, alerts alertdelivery.Writer) {
 // through the SNMP anomaly producer, whose bridge raises the alert into
 // alerts.
 func raiseLinkDown(
-	t *testing.T, db *database.DB, alerts alertdelivery.Writer, history snmpanomaly.History, targetID string, t0 time.Time,
+	t *testing.T, db *database.DB, alerts alertdelivery.Writer,
+	history snmpanomaly.History, targetID string, t0 time.Time,
 ) {
 	t.Helper()
 	ctx := context.Background()

@@ -33,7 +33,9 @@ func ifaceDown(t *testing.T, oper int) *alerts.Alert {
 		ID: 1, Rule: alerts.RuleInterfaceDown, Source: "tgt-1", CreatedAt: base(),
 		// The anomaly bridge writes the detection's evidence as strings.
 		Metadata: evidence(t, map[string]string{
-			alerts.EvidenceIfIndex: "3", alerts.EvidenceIfName: "Gi0/3", alerts.EvidenceIfOperStatus: strconv.Itoa(oper),
+			alerts.EvidenceIfIndex:      "3",
+			alerts.EvidenceIfName:       "Gi0/3",
+			alerts.EvidenceIfOperStatus: strconv.Itoa(oper),
 		}),
 	}
 }
