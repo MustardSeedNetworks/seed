@@ -129,7 +129,6 @@ type mockUserStore struct {
 	locked        map[string]bool
 	successes     map[string]int
 	failures      map[string]int
-	updateErr     error
 	clientErr     error
 	versionErr    error
 }
@@ -170,14 +169,6 @@ func (m *mockUserStore) GetClientID(_ context.Context, username string) (string,
 		return c, nil
 	}
 	return auth.DefaultClientID, nil
-}
-
-func (m *mockUserStore) UpdatePassword(_ context.Context, username, hash string) error {
-	if m.updateErr != nil {
-		return m.updateErr
-	}
-	m.passwords[username] = hash
-	return nil
 }
 
 func (m *mockUserStore) RecordLoginSuccess(_ context.Context, username string) error {
@@ -225,34 +216,6 @@ func TestVerifyPasswordOnlyWithUserStore(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestUpdatePasswordHashForUser(t *testing.T) {
-	defaults := testutil.GetTestDefaults()
-	m := auth.NewManager(defaults.Auth.Username, defaults.Auth.PasswordHash)
-	ctx := context.Background()
-
-	t.Run("no UserStore configured", func(t *testing.T) {
-		err := m.UpdatePasswordHashForUser(ctx, "testuser", "newhash")
-		if err == nil {
-			t.Error("expected error when UserStore not configured")
-		}
-	})
-
-	t.Run("successful update", func(t *testing.T) {
-		store := newMockUserStore()
-		store.passwords["testuser"] = "oldhash"
-		m.SetUserStore(store)
-
-		err := m.UpdatePasswordHashForUser(ctx, "testuser", "newhash")
-		if err != nil {
-			t.Errorf("unexpected error: %v", err)
-		}
-
-		if store.passwords["testuser"] != "newhash" {
-			t.Error("password hash was not updated in store")
-		}
-	})
 }
 
 func TestVerifyStepUpPasswordCountsFailuresAndNeverClearsThem(t *testing.T) {

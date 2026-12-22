@@ -12,14 +12,15 @@
  */
 
 import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { ButtonLink } from '@mustardseednetworks/ui-shared/Button';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'wouter';
 import { Network } from '../components/ui/Icons';
-import { AccentLink } from '../components/ui/Typography';
 import { useInterfaceStats } from '../hooks/useInterfaceStats';
 import { formatBitRate, formatPerSecond } from '../lib/format';
 import type { InterfaceStatsResponse } from '../types/generated/interface-stats-list-response';
@@ -106,9 +107,13 @@ export function InterfacesPage(): JSX.Element {
           title={t('interfaces.emptyTitle')}
           hint={t('interfaces.emptyHint')}
           action={
-            <AccentLink to="/polling-targets" className="inline-flex min-h-6 items-center">
+            <ButtonLink
+              variant="link"
+              size="sm"
+              renderLink={(props) => <Link href="/polling-targets" {...props} />}
+            >
               {t('interfaces.addTarget')}
-            </AccentLink>
+            </ButtonLink>
           }
         />
       </div>
