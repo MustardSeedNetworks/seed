@@ -2,16 +2,19 @@ package snmpanomaly
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/anomaly"
+	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/hostresources"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/iftable"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/stp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/sysinfo"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/sink"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/ifrate"
 )
 
@@ -19,7 +22,15 @@ import (
 // pipelines.
 const EngineName = "snmp-anomaly"
 
-var errNilCoordinator = errors.New("snmpanomaly: nil coordinator")
+var (
+	errNilCoordinator = errors.New("snmpanomaly: nil coordinator")
+	errNilHistory     = errors.New("snmpanomaly: nil history")
+)
+
+// History reads each target's latest stored poll of a collector kind.
+type History interface {
+	LatestPerTarget(ctx context.Context, kind string) ([]*observation.SNMPObservation, error)
+}
 
 const (
 	flushInterval = 30 * time.Second
@@ -37,6 +48,7 @@ const (
 type Producer struct {
 	detector *Detector
 	coord    *anomaly.Coordinator
+	history  History
 	logger   *slog.Logger
 
 	mu      sync.Mutex
@@ -45,15 +57,19 @@ type Producer struct {
 	wg      sync.WaitGroup
 }
 
-// New builds a producer over the server-owned Coordinator.
-func New(coord *anomaly.Coordinator, logger *slog.Logger) (*Producer, error) {
+// New builds a producer over the server-owned Coordinator. history is the
+// stored polls it learns, on Start, which ports were up before a restart.
+func New(coord *anomaly.Coordinator, history History, logger *slog.Logger) (*Producer, error) {
 	if coord == nil {
 		return nil, errNilCoordinator
+	}
+	if history == nil {
+		return nil, errNilHistory
 	}
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Producer{detector: NewDetector(), coord: coord, logger: logger}, nil
+	return &Producer{detector: NewDetector(), coord: coord, history: history, logger: logger}, nil
 }
 
 // Name implements engine.Engine.
@@ -66,12 +82,45 @@ func (p *Producer) Start(ctx context.Context) error {
 	if p.running {
 		return nil
 	}
+	p.primeSeenUp(ctx)
 	loopCtx, cancel := context.WithCancel(ctx)
 	p.cancel = cancel
 	p.running = true
 	p.wg.Add(1)
 	go p.maintain(loopCtx)
 	return nil
+}
+
+// primeSeenUp teaches the detector the ports that were up before this start,
+// so one that went down across a restart still raises [DefInterfaceDown]: each
+// target's latest stored poll, and every open instance the Coordinator
+// restored. The open instance matters once the port has stayed down across
+// polls: the latest poll then reads it down, and without the instance the
+// detector would stop raising it and Prune would resolve a port still down.
+// The poll that triggers detection is stored before it is observed, so this
+// reads it at Start and never at detect time.
+func (p *Producer) primeSeenUp(ctx context.Context) {
+	for _, a := range p.coord.Engine().Snapshot() {
+		if a.DefKey == DefInterfaceDown {
+			p.detector.MarkSeenUp(a.Subject.ID)
+		}
+	}
+	polls, err := p.history.LatestPerTarget(ctx, sink.KindIfTable)
+	if err != nil {
+		p.logger.WarnContext(ctx, "snmp anomaly: read stored interface polls failed", "error", err)
+		return
+	}
+	for _, poll := range polls {
+		var obs iftable.Observation
+		if json.Unmarshal([]byte(poll.PayloadJSON), &obs) != nil {
+			continue
+		}
+		for _, row := range obs.Rows {
+			if row.IfOper == ifOperUp {
+				p.detector.MarkSeenUp(InterfaceSubject(poll.TargetID, row).ID)
+			}
+		}
+	}
 }
 
 // Stop implements engine.Engine: it stops the maintenance loop and flushes the
@@ -105,10 +154,19 @@ func (p *Producer) ObserveSysInfo(ctx context.Context, obs sysinfo.Observation) 
 	}
 }
 
-// ObserveIfTable implements the poller's anomaly hook.
+// ObserveIfTable implements the poller's anomaly hook. A port read up, or
+// shut down on purpose, resolves its down instance at once rather than when
+// Prune finds it silent.
 func (p *Producer) ObserveIfTable(ctx context.Context, obs iftable.Observation, rates []ifrate.Rate) {
-	if p.active() {
-		p.observe(ctx, p.detector.IfTable(obs, rates), obs.ObservedAt)
+	if !p.active() {
+		return
+	}
+	p.observe(ctx, p.detector.IfTable(obs, rates), obs.ObservedAt)
+	for _, subject := range Recovered(obs) {
+		if _, err := p.coord.ResolveInstance(ctx, DefInterfaceDown, subject, obs.ObservedAt.UTC()); err != nil {
+			p.logger.WarnContext(ctx, "snmp anomaly persist (resolve) failed",
+				"defKey", DefInterfaceDown, "subject", subject.ID, "error", err)
+		}
 	}
 }
 

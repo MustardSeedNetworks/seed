@@ -3,6 +3,7 @@
  * rail as a drawer. Below the `lg` breakpoint it stands in for the rail.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { Menu, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -29,15 +30,14 @@ export function MobileTopBar({ mobileOpen, toggleMobile, deviceName }: MobileTop
         />
       </div>
       <Tooltip text={mobileOpen ? t('accessibility.closeMenu') : t('accessibility.openMenu')}>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          iconOnly
+          icon={mobileOpen ? <X className={iconSizes.lg} /> : <Menu className={iconSizes.lg} />}
           onClick={toggleMobile}
           data-testid="mobile-menu-toggle"
-          className="pad-xs rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
           aria-label={mobileOpen ? t('accessibility.closeMenu') : t('accessibility.openMenu')}
-        >
-          {mobileOpen ? <X className={iconSizes.lg} /> : <Menu className={iconSizes.lg} />}
-        </button>
+        />
       </Tooltip>
     </header>
   );

@@ -39,6 +39,10 @@ type Cards struct {
 	Cable     *CableCard     `json:"cable,omitempty"`
 	Speedtest *SpeedtestCard `json:"speedtest,omitempty"`
 	Iperf     *IperfCard     `json:"iperf,omitempty"`
+
+	PublicIP     *PublicIPCard     `json:"publicIp,omitempty"`
+	HealthChecks *HealthChecksCard `json:"healthChecks,omitempty"`
+	Devices      *DevicesCard      `json:"devices,omitempty"`
 }
 
 // LinkCard is the exported interface's link state.
@@ -169,13 +173,61 @@ type IperfCard struct {
 	Timestamp   time.Time `json:"timestamp"`
 }
 
+// PublicIPCard is the last public address lookup; the export makes none.
+type PublicIPCard struct {
+	IPv4        string    `json:"ipv4,omitempty"`
+	IPv6        string    `json:"ipv6,omitempty"`
+	ISP         string    `json:"isp,omitempty"`
+	ASN         string    `json:"asn,omitempty"`
+	LastChecked time.Time `json:"lastChecked"`
+	Error       string    `json:"error,omitempty"`
+}
+
+// HealthChecksCard is every enabled health check with its newest result. The
+// export runs none of them.
+type HealthChecksCard struct {
+	Checks []HealthCheckRecord `json:"checks"`
+}
+
+// HealthCheckRecord is one health check. Result is left out until it has run.
+type HealthCheckRecord struct {
+	Name   string             `json:"name"`
+	Kind   string             `json:"kind"`
+	Result *HealthCheckResult `json:"result,omitempty"`
+}
+
+// HealthCheckResult is one run of a health check.
+type HealthCheckResult struct {
+	Timestamp time.Time `json:"timestamp"`
+	Success   bool      `json:"success"`
+	Latency   float64   `json:"latency"` // ms
+	Error     string    `json:"error,omitempty"`
+}
+
+// DevicesCard is every device discovery has found.
+type DevicesCard struct {
+	Devices []DeviceRecord `json:"devices"`
+}
+
+// DeviceRecord identifies one discovered device.
+type DeviceRecord struct {
+	IP              string    `json:"ip"`
+	IPv6Addresses   []string  `json:"ipv6Addresses"`
+	MAC             string    `json:"mac"`
+	Name            string    `json:"name,omitempty"`
+	Vendor          string    `json:"vendor,omitempty"`
+	OS              string    `json:"os,omitempty"`
+	DiscoveryMethod []string  `json:"discoveryMethod"`
+	LastSeen        time.Time `json:"lastSeen"`
+}
+
 // Sources provides the export's device info and the assembled per-card
 // diagnostic data; the per-card gathering/shaping lives in the adapter.
 type Sources interface {
 	RefreshInterfaces() error
 	DeviceMAC(iface string) string
 	IPMode() string
-	Cards(ctx context.Context, iface string) Cards
+	Cards(ctx context.Context, iface string) (Cards, error)
 }
 
 // Service is the diagnostic-export use-case.
@@ -193,6 +245,10 @@ func (s *Service) Build(ctx context.Context, iface, ver string) (Data, error) {
 	if err := s.src.RefreshInterfaces(); err != nil {
 		return Data{}, err
 	}
+	cards, err := s.src.Cards(ctx, iface)
+	if err != nil {
+		return Data{}, err
+	}
 	return Data{
 		Version:   ver,
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
@@ -201,6 +257,6 @@ func (s *Service) Build(ctx context.Context, iface, ver string) (Data, error) {
 			MAC:       s.src.DeviceMAC(iface),
 			IPMode:    s.src.IPMode(),
 		},
-		Cards: s.src.Cards(ctx, iface),
+		Cards: cards,
 	}, nil
 }

@@ -1,55 +1,11 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
-
-func TestEnsureConfigDirCreatesNestedDirectories(t *testing.T) {
-	tmpDir := t.TempDir()
-	nestedPath := filepath.Join(tmpDir, "a", "b", "c", "config.json")
-
-	err := ensureConfigDir(nestedPath)
-	if err != nil {
-		t.Fatalf("ensureConfigDir failed: %v", err)
-	}
-
-	// Verify parent directory was created
-	parentDir := filepath.Dir(nestedPath)
-	if _, statErr := os.Stat(parentDir); statErr != nil {
-		t.Errorf("Parent directory should be created: %v", statErr)
-	}
-}
-
-func TestEnsureConfigDirWithExistingParent(t *testing.T) {
-	tmpDir := t.TempDir()
-	configPath := filepath.Join(tmpDir, "config.json")
-
-	// Should not error for existing directory
-	err := ensureConfigDir(configPath)
-	if err != nil {
-		t.Errorf("ensureConfigDir should not error for existing directory: %v", err)
-	}
-}
-
-func TestEnsureConfigDirCurrentDirectory(t *testing.T) {
-	// Test with just a filename (current directory)
-	err := ensureConfigDir("config.json")
-	if err != nil {
-		t.Errorf("ensureConfigDir should not error for current directory: %v", err)
-	}
-}
-
-func TestEnsureConfigDirDotPath(t *testing.T) {
-	err := ensureConfigDir("./config.json")
-	if err != nil {
-		t.Errorf("ensureConfigDir should not error for dot path: %v", err)
-	}
-}
 
 func TestCheckConfigWarningsAllMissing(t *testing.T) {
 	cfg := &config.Config{

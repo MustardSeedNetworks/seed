@@ -356,7 +356,7 @@
           "0": "Conéctese por SSH al servidor donde se ejecuta Seed",
           "1": "Cree un archivo vacío llamado 'recover' en la carpeta 'recovery' del directorio de datos",
           "2": "Modo usuario: touch ~/.local/share/seed/recovery/recover",
-          "3": "Modo sistema: sudo touch /var/lib/seed/recovery/recover",
+          "3": "Modo sistema: sudo touch /var/lib/seed/recovery/recover (macOS: /usr/local/seed/recovery/recover)",
           "4": "Recargue la página de recuperación; Seed escribe entonces un token de recuperación de un solo uso",
           "5": "Lea el token de 'recovery-token' en la misma carpeta",
           "6": "Introduzca el token en la página de inicio de sesión junto con su nueva contraseña",
@@ -578,7 +578,15 @@
         },
         "snr": {
           "term": "Señal / SNR",
-          "description": "La señal se mide en dBm; la SNR compara la señal con el ruido de fondo. Una SNR mayor suele indicar un enlace más limpio."
+          "description": "La señal se mide en dBm; la SNR compara la señal con el ruido de fondo. Una SNR mayor suele indicar un enlace más limpio. AutoTest avisa por debajo de 25 dB de SNR, el mínimo habitual para voz y datos, y falla por debajo de 15 dB."
+        },
+        "band": {
+          "term": "Banda más lenta",
+          "description": "Un cliente en 2,4 GHz obtiene menos tiempo de aire y velocidades más bajas que en 5 o 6 GHz. Si AutoTest oye esta red en 5 o 6 GHz por encima del nivel de aviso de señal, acérquese a ese punto de acceso o active el direccionamiento de banda de la red."
+        },
+        "stickyClient": {
+          "term": "Punto de acceso más fuerte al alcance",
+          "description": "El cliente sigue conectado a un punto de acceso al menos 10 dB más débil que otro de la misma red. Desactive y active la Wi-Fi para volver a conectarse; si se repite, revise la configuración de itinerancia del cliente y la señal mínima de conexión de los puntos de acceso."
         }
       }
     },
@@ -934,7 +942,7 @@
       }
     },
     "autotest": {
-      "description": "AutoTest ejecuta en orden, en la interfaz seleccionada, las comprobaciones cableadas que un técnico hace al llegar: enlace, cable, DHCP, DNS, puerta de enlace, VLAN y acceso a Internet. Cada comprobación se ejecuta aunque falle una anterior, de modo que la ejecución muestra cada respuesta en lugar de detenerse en el primer problema. El veredicto es el peor resultado de las etapas: fallo antes que aviso, aviso antes que desconocido y desconocido antes que correcto.",
+      "description": "AutoTest ejecuta en orden, en la interfaz seleccionada, las comprobaciones que un técnico hace al llegar: enlace, el enlace Wi-Fi cuando la interfaz es inalámbrica (señal, SNR y si hay al alcance una banda más rápida o un punto de acceso más fuerte de la misma red), cable, DHCP, DNS, puerta de enlace, VLAN y acceso a Internet. Cada comprobación se ejecuta aunque falle una anterior, de modo que la ejecución muestra cada respuesta en lugar de detenerse en el primer problema. El veredicto es el peor resultado de las etapas: fallo antes que aviso, aviso antes que desconocido y desconocido antes que correcto.",
       "terms": {
         "pass": {
           "term": "Correcto",

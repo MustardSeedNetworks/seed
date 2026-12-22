@@ -54,8 +54,9 @@ func TestSNMPObservationsLatestPerTarget(t *testing.T) {
 		('sw1', 'sw1', '192.0.2.1', ?, ?), ('sw2', 'sw2', '192.0.2.2', ?, ?), ('sw3', 'sw3', '192.0.2.3', ?, ?)`,
 		now, now, now, now, now, now)
 	require.NoError(t, err)
+	base := time.Now().UTC()
 	at := func(minutes int) string {
-		return time.Now().UTC().Add(time.Duration(minutes) * time.Minute).Format(time.RFC3339Nano)
+		return base.Add(time.Duration(minutes) * time.Minute).Format(time.RFC3339Nano)
 	}
 	_, err = db.Exec(ctx, `
 		INSERT INTO snmp_observations (target_id, kind, observed_at, payload_json, ingested_at) VALUES

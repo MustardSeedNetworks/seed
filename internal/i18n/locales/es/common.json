@@ -98,8 +98,7 @@
     "lastSeen": "Visto por última vez",
     "noMatches": "Sin coincidencias.",
     "history": "Historial",
-    "manageProfiles": "Administrar perfiles",
-    "searchPlaceholder": "Buscar…"
+    "manageProfiles": "Administrar perfiles"
   },
   "time": {
     "seconds": "{{count}}s",
@@ -112,19 +111,12 @@
     "openSettings": "Abrir ajustes",
     "switchToLightMode": "Cambiar a modo claro",
     "switchToDarkMode": "Cambiar a modo oscuro",
-    "selectInterface": "Seleccionar interfaz de red",
     "clearSearch": "Limpiar búsqueda",
     "wsStatus": "Estado de WebSocket: {{status}}",
     "newCommunityString": "Nueva cadena de comunidad",
     "closeSettings": "Cerrar configuración",
     "openHistory": "Abrir historial de pruebas",
     "refreshInterfaces": "Actualizar interfaces",
-    "selectProfile": "Seleccionar perfil",
-    "deviceList": "Lista de dispositivos",
-    "dismiss": "Descartar",
-    "interfaceList": "Lista de interfaces",
-    "profileList": "Lista de perfiles",
-    "selectDevice": "Seleccionar dispositivo",
     "selectEthernet": "Seleccionar interfaz Ethernet",
     "selectWifi": "Seleccionar interfaz Wi-Fi",
     "skipToMainContent": "Saltar al contenido principal",
@@ -252,7 +244,6 @@
   "profile": {
     "edit": "Editar",
     "export": "Exportar",
-    "loading": "Cargando perfiles…",
     "management": "Gestión de perfiles",
     "managementDesc": "Crear y gestionar perfiles de dispositivos",
     "name": "Nombre",
@@ -260,7 +251,6 @@
     "noProfilesDesc": "Cree un perfil para guardar la configuración específica del dispositivo.",
     "noResults": "Sin perfiles coincidentes",
     "noResultsDesc": "Pruebe a ajustar la búsqueda.",
-    "none": "Sin perfil",
     "notes": "Notas",
     "notesPlaceholder": "Notas opcionales",
     "profiles": "Perfiles",
@@ -334,23 +324,6 @@
     "save": "Guardar",
     "saving": "Guardando…"
   },
-  "device": {
-    "manualEntry": "Entrada manual",
-    "manualIpEntry": "Ingrese la dirección IP manualmente",
-    "noDevices": "No se descubrieron dispositivos",
-    "noResults": "Sin resultados",
-    "other": "Otro",
-    "phones": "Teléfonos",
-    "printers": "Impresoras",
-    "routers": "Enrutadores",
-    "search": "Buscar dispositivos",
-    "clearSearch": "Borrar búsqueda",
-    "searchResults": "Resultados de búsqueda",
-    "select": "Seleccionar dispositivo",
-    "servers": "Servidores",
-    "switches": "Switches",
-    "workstations": "Estaciones de trabajo"
-  },
   "discovery": {
     "complete": "Completado",
     "dAgo": "hace {{value}}d",
@@ -380,19 +353,13 @@
   "health": {
     "database": "Base de datos",
     "fileShares": "Recursos compartidos",
-    "rtsp": "RTSP",
-    "healthy": "Correcto",
-    "degraded": "Degradado",
-    "critical": "Crítico",
-    "scoreDescription": "Estado de salud: {{score}}% — {{status}}"
+    "rtsp": "RTSP"
   },
   "interface": {
     "ethernet": "Ethernet",
     "ethernetInterfaces": "Interfaces Ethernet",
     "needsApproval": "requiere la aprobación de un administrador",
     "noEthernet": "Sin interfaces Ethernet",
-    "noInterfaces": "No se encontraron interfaces",
-    "noLink": "Sin enlace",
     "noWifiHardware": "Sin hardware Wi-Fi",
     "recommended": "Recomendado",
     "switchTo": "Cambiar a {{name}}",
@@ -447,6 +414,22 @@
     "jobFailed": "El trabajo falló.",
     "jobFailedHint": "Vuelva a ejecutarlo. Si falla de nuevo, el registro del servicio contiene la causa."
   },
+  "licenseNotice": {
+    "previousTier": "Seed funciona con la edición {{tier}}. Antes funcionaba con {{previous}}.",
+    "file": "Archivo: {{file}}",
+    "run": "Ejecute este comando y después reinicie Seed.",
+    "inspect": "Este comando muestra el motivo y qué corregir. Después, reinicie Seed.",
+    "reason": {
+      "misplaced": "Su licencia está en un lugar que Seed ya no lee, así que sus funciones están desactivadas.",
+      "unreadable": "Seed no puede leer su archivo de licencia, así que sus funciones están desactivadas.",
+      "malformed": "Su archivo de licencia está dañado o se activó en otro equipo, así que sus funciones están desactivadas.",
+      "unverified": "Seed no pudo verificar su licencia, así que sus funciones están desactivadas.",
+      "otherDevice": "Su licencia se activó en otro equipo, así que sus funciones están desactivadas aquí.",
+      "expired": "Su licencia ha caducado, así que sus funciones están desactivadas.",
+      "trialExpired": "Su período de prueba ha terminado, así que sus funciones están desactivadas.",
+      "missing": "Seed no encontró ninguna licencia, así que las funciones de la ejecución anterior están desactivadas."
+    }
+  },
   "hostStep": {
     "shell": {
       "posix": "Ejecute esto en una terminal del equipo de Seed:",
@@ -476,10 +459,10 @@
     "ssoReopen": "Volver a abrir la ventana",
     "ssoTitle": "Confirme con su proveedor de identidad",
     "ssoWaiting": "Esperando a su proveedor de identidad…",
-    "ssoWhy": "Esto cambia la configuración de red de este equipo. Vuelva a iniciar sesión en {{provider}} en la ventana que se abre para continuar.",
-    "ssoWhyUnnamed": "Esto cambia la configuración de red de este equipo. Vuelva a iniciar sesión en su proveedor de identidad en la ventana que se abre para continuar.",
+    "ssoWhy": "Este cambio requiere un nuevo inicio de sesión. Vuelva a iniciar sesión en {{provider}} en la ventana que se abre para continuar.",
+    "ssoWhyUnnamed": "Este cambio requiere un nuevo inicio de sesión. Vuelva a iniciar sesión en su proveedor de identidad en la ventana que se abre para continuar.",
     "title": "Confirme con su contraseña",
-    "why": "Esto cambia la configuración de red de este equipo. Introduzca la contraseña con la que inicia sesión en Seed para continuar."
+    "why": "Este cambio requiere su contraseña. Introduzca la contraseña con la que inicia sesión en Seed para continuar."
   },
   "restartSeed": {
     "adminOnly": "Solo un administrador puede reiniciar Seed.",
@@ -490,5 +473,10 @@
     "title": "Reiniciar Seed",
     "warning": "Los análisis, capturas y pruebas en curso se detienen y se cierran todas las sesiones. Esta página se recarga cuando Seed vuelva y usted inicia sesión de nuevo.",
     "what": "Reinicie el servicio de Seed en este equipo, por ejemplo tras cambiar un ajuste que se aplica al iniciar. Seed le pide su contraseña primero."
+  },
+  "secret": {
+    "needsReentry": "Seed ya no puede leer el valor guardado. Escríbalo de nuevo.",
+    "credentialNeedsReentry": "Seed ya no puede leer los secretos guardados, así que esta credencial no se usa. Escríbalos de nuevo.",
+    "needsReentryShort": "Escribir de nuevo"
   }
 }

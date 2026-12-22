@@ -20,6 +20,7 @@ type auditCase struct {
 	path       string
 	body       string
 	action     string
+	kind       string // audit resource_type; empty is settings
 	resourceID string
 	stepUp     bool
 }
@@ -135,6 +136,12 @@ func auditCases() []auditCase {
 			action: "update.settings_changed", resourceID: "update",
 		},
 		{
+			name: "device authorization", method: http.MethodPut,
+			path:   "/api/v1/security/devices/02-00-00-00-00-0a/authorization",
+			body:   `{"class":"flagged"}`,
+			action: "device.authorization.updated", kind: "device", resourceID: "02:00:00:00:00:0A",
+		},
+		{
 			name:   "sso providers",
 			method: http.MethodPut,
 			path:   "/api/v1/sso/settings",
@@ -144,6 +151,7 @@ func auditCases() []auditCase {
 				`"roleMap":[{"group":"netops","role":"operator"}]}]}`,
 			action:     "config.sso.updated",
 			resourceID: "sso",
+			stepUp:     true,
 		},
 	}
 }
@@ -188,6 +196,10 @@ func checkAuditRows(t *testing.T, db *database.DB, tc auditCase) {
 		t.Fatalf("read audit log: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
+	wantKind := tc.kind
+	if wantKind == "" {
+		wantKind = auditResourceSettings
+	}
 	var matched int
 	for rows.Next() {
 		var action, user, kind, id, before, after, ip, ua string
@@ -201,7 +213,7 @@ func checkAuditRows(t *testing.T, db *database.DB, tc auditCase) {
 			continue
 		}
 		matched++
-		if user != "admin" || kind != "settings" || id != tc.resourceID || ip == "" || ua != "audit-test" {
+		if user != "admin" || kind != wantKind || id != tc.resourceID || ip == "" || ua != "audit-test" {
 			t.Errorf("audit row = %s by %q on %s/%s from %q (%q)", action, user, kind, id, ip, ua)
 		}
 		if before == "" || after == "" || before == after {

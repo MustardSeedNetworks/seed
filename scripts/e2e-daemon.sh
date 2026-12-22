@@ -10,6 +10,8 @@
 # scripts/run-e2e.sh starts it on a free port and reaps it. The phone-width
 # job in ci.yml starts it on a fixed one, since the gate's base-url is a
 # workflow input.
+# ui/e2e/helpers/own-daemon.ts starts it on a Pro trial for the specs that need
+# one, with SEED_E2E_SNMP_PORT naming the unprivileged port its SNMP agent is on.
 set -eu
 
 if [ "$#" -ne 2 ]; then
@@ -25,8 +27,9 @@ case $(uname -s) in
   *) loopback=lo ;;
 esac
 mkdir -p "$run_dir"
-printf '%s\n' \
-  "{\"server\":{\"port\":$port},\"interface\":{\"default\":\"$loopback\",\"fallbacks\":[],\"startup_retries\":0,\"startup_retry_wait\":0},\"networkDiscovery\":{\"enabled\":false,\"options\":{\"passiveProtocols\":{\"lldp\":false,\"cdp\":false,\"edp\":false,\"ndp\":false},\"arpScan\":false,\"icmpScan\":false,\"portScan\":{\"enabled\":false},\"traceroute\":false,\"snmpQuery\":false},\"ipv6_enabled\":false},\"healthChecks\":{\"ping_targets\":[],\"tcp_ports\":[],\"udp_ports\":[],\"http_endpoints\":[],\"rtsp_endpoints\":[],\"dicom_endpoints\":[],\"hl7_endpoints\":[],\"fhir_endpoints\":[],\"sql_endpoints\":[],\"fileshare_endpoints\":[],\"ldap_endpoints\":[],\"lti_endpoints\":[],\"opcua_endpoints\":[],\"modbus_endpoints\":[],\"run_performance\":false,\"run_speedtest\":false,\"run_iperf\":false,\"run_discovery\":false},\"iperf\":{\"enable_server\":false,\"auto_run_on_link\":false},\"fabOptions\":{\"run_health_checks\":false,\"run_network_discovery\":false,\"run_speedtest\":false,\"run_iperf\":false,\"run_performance\":false,\"auto_scan_on_link\":false},\"database\":{\"path\":\"$run_dir/seed.db\"},\"logging\":{\"file\":\"$run_dir/seed.log\"}}" \
+# A daemon restarted on the same RUN_DIR keeps the config it was set up with.
+[ -f "$run_dir/config.json" ] || printf '%s\n' \
+  "{\"server\":{\"port\":$port},\"interface\":{\"default\":\"$loopback\",\"fallbacks\":[],\"startup_retries\":0,\"startup_retry_wait\":0},\"networkDiscovery\":{\"enabled\":false,\"options\":{\"passiveProtocols\":{\"lldp\":false,\"cdp\":false,\"edp\":false,\"ndp\":false},\"arpScan\":false,\"icmpScan\":false,\"portScan\":{\"enabled\":false},\"traceroute\":false,\"snmpQuery\":false},\"ipv6_enabled\":false},\"healthChecks\":{\"ping_targets\":[],\"tcp_ports\":[],\"udp_ports\":[],\"http_endpoints\":[],\"rtsp_endpoints\":[],\"dicom_endpoints\":[],\"hl7_endpoints\":[],\"fhir_endpoints\":[],\"sql_endpoints\":[],\"fileshare_endpoints\":[],\"ldap_endpoints\":[],\"lti_endpoints\":[],\"opcua_endpoints\":[],\"modbus_endpoints\":[],\"run_performance\":false,\"run_speedtest\":false,\"run_iperf\":false,\"run_discovery\":false},\"iperf\":{\"enable_server\":false,\"auto_run_on_link\":false},\"fabOptions\":{\"run_health_checks\":false,\"run_network_discovery\":false,\"run_speedtest\":false,\"run_iperf\":false,\"run_performance\":false,\"auto_scan_on_link\":false},\"snmp\":{\"port\":${SEED_E2E_SNMP_PORT:-161}},\"database\":{\"path\":\"$run_dir/seed.db\"},\"logging\":{\"file\":\"$run_dir/seed.log\"}}" \
   >"$run_dir/config.json"
 
 # HOME is repointed at the run directory so the daemon cannot read the
@@ -65,6 +68,6 @@ printf '%s\n' \
 "$repo_dir/scripts/e2e-approve-interfaces.sh" "$run_dir"
 cd "$run_dir"
 exec env -u INVOCATION_ID -u NOTIFY_SOCKET HOME="$run_dir" XDG_DATA_HOME="$run_dir/data" \
-  SEED_LOGIN_MAX_ATTEMPTS=200 "$repo_dir/seed" --config "$run_dir/config.json" \
+  SEED_LOGIN_MAX_ATTEMPTS="${SEED_LOGIN_MAX_ATTEMPTS:-200}" "$repo_dir/seed" --config "$run_dir/config.json" \
   --trusted-proxies 127.0.0.1,::1 --cert-dir "$run_dir/certs" --data-dir "$run_dir/data" \
   --interface-policy-file "$run_dir/interfaces"

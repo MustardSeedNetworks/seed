@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -390,6 +391,100 @@ func TestUpdateInstallStartsTheWindowsTask(t *testing.T) {
 	rec, resp := updateCall(t, s, http.MethodPost, "/install", "admin", "")
 	if rec.Code != http.StatusAccepted || !resp.RequestPending || !slices.Equal(started, []string{WindowsUpdateTask}) {
 		t.Fatalf("install: %d, pending %v, started %q", rec.Code, resp.RequestPending, started)
+	}
+}
+
+// raiseFixture is an updater with a rollback request waiting, asked for at
+// asked, and two runs holding the lock.
+type raiseFixture struct {
+	*updater
+
+	waiting update.Request
+	started int
+	ends    []func()
+}
+
+func newRaiseFixture(t *testing.T) *raiseFixture {
+	t.Helper()
+	f := &raiseFixture{waiting: update.Request{
+		Action: update.ActionRollback, Trigger: update.TriggerRequest,
+		RequestedAt: time.Date(2026, time.December, 1, 3, 0, 0, 0, time.UTC), By: "admin",
+	}}
+	f.updater = &updater{dir: t.TempDir(), startTask: func(context.Context, string) error {
+		f.started++
+		return nil
+	}}
+	f.runs = newRunLock(f.dir)
+	f.runs.onIdle(f.reraiseRequest)
+	for _, kind := range []string{speedtestJobKind, iperfJobKind} {
+		end, err := f.runs.hold(kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.ends = append(f.ends, end)
+	}
+	if err := update.SaveRequest(f.dir, f.waiting); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f *raiseFixture) request(t *testing.T) update.Request {
+	t.Helper()
+	req, pending, err := update.PendingRequest(f.dir)
+	if err != nil || !pending {
+		t.Fatalf("request pending %v, %v; want it waiting", pending, err)
+	}
+	return req
+}
+
+// A request made during a run waits for it. The last run to end raises it
+// again, unchanged but for its time, so it does not wait for the daily run.
+func TestLastRunEndRaisesTheWaitingRequest(t *testing.T) {
+	t.Parallel()
+
+	f := newRaiseFixture(t)
+	f.ends[0]()
+	if req := f.request(t); f.started != 0 || req != f.waiting {
+		t.Fatalf("raised with a run active: %+v, task started %d times", req, f.started)
+	}
+	f.ends[1]()
+	raised := f.request(t)
+	if f.started != 1 || !raised.RequestedAt.After(f.waiting.RequestedAt) {
+		t.Fatalf("request after the last run = %+v, task started %d times; want it raised once", raised, f.started)
+	}
+	if raised.RequestedAt = f.waiting.RequestedAt; raised != f.waiting {
+		t.Fatalf("request raised as %+v, want %+v", raised, f.waiting)
+	}
+}
+
+func TestRunEndWithNothingWaitingStartsNothing(t *testing.T) {
+	t.Parallel()
+
+	f := newRaiseFixture(t)
+	if _, _, err := update.TakeRequest(f.dir); err != nil {
+		t.Fatal(err)
+	}
+	f.ends[0]()
+	f.ends[1]()
+	if _, pending, err := update.PendingRequest(f.dir); f.started != 0 || pending || err != nil {
+		t.Fatalf("task started %d times, request pending %v, %v", f.started, pending, err)
+	}
+}
+
+// A shutdown ends the runs too. An update started then would bring back a
+// service the operator is stopping.
+func TestStoppingDaemonRaisesNothing(t *testing.T) {
+	t.Parallel()
+
+	f := newRaiseFixture(t)
+	if err := (&Server{updates: f.updater, csrf: csrf.NewManager()}).Shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.ends[0]()
+	f.ends[1]()
+	if req := f.request(t); f.started != 0 || req != f.waiting {
+		t.Fatalf("raised while stopping: %+v, task started %d times", req, f.started)
 	}
 }
 

@@ -2,21 +2,25 @@
 
 package api
 
-// Who may set a password through PATCH /api/v1/users/{username} (D-SEED-163).
-// A stolen session cookie must not be enough to take an account, so a
-// password change asks for proof beyond the session:
+// The proof an account change needs beyond the caller's role (D-SEED-163,
+// D-SEED-167, UI-AUTH-SEED). A stolen session cookie must not be enough to
+// take an account or to turn into access that outlives the session:
 //
-//   - Your own password needs the current one. A wrong one counts toward the
-//     account's lock and the per-address sign-in limiter, exactly as a failed
-//     sign-in does.
-//   - An administrator setting someone else's password needs a step-up
-//     token, the same confirmation a host change needs.
+//   - Your own password changes only at POST /api/v1/auth/password, with the
+//     current one. A wrong one counts toward the account's lock and the
+//     per-address sign-in limiter, exactly as a failed sign-in does. The
+//     change ends every session of the account; the caller gets a new one.
+//   - Every change to who can use Seed needs a step-up token, the same
+//     confirmation a host change needs: creating or deleting an account,
+//     changing a role, activating or deactivating an account, setting someone
+//     else's password, linking or unlinking a single sign-on identity, mapping
+//     single sign-on groups to roles, and minting or revoking an API token.
 //
-// Either way it takes a signed-in browser session: an API token cannot change
-// a password. Seed keeps each account's lock in the users table, so the check
-// goes through the user store's password verification under the hashing
-// guard, as step-up does, rather than roots pkg/passwordchange, which is
-// built for a single credstore account.
+// Either way it takes a signed-in browser session: an API token can do none
+// of these. Seed keeps each account's lock in the users table, so the
+// password check goes through the user store's verification under the
+// hashing guard, as step-up does, rather than roots pkg/passwordchange, which
+// is built for a single credstore account.
 
 import (
 	"errors"
@@ -26,25 +30,78 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 	"github.com/MustardSeedNetworks/roots/pkg/stepup"
 
+	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// authorizePasswordChange reports whether this request may set target's
-// password, writing the refusal when it may not. current is the password the
-// caller re-entered, needed when target is the caller.
-func (s *Server) authorizePasswordChange(w http.ResponseWriter, r *http.Request, target, current string) bool {
+// PasswordChangeRequest is the POST /api/v1/auth/password body.
+type PasswordChangeRequest struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+}
+
+// PasswordChangeResponse answers a password change. SignedIn is false when
+// the change stands but no new session could be opened, so the user signs in
+// again with the new password.
+type PasswordChangeResponse struct {
+	SignedIn bool `json:"signedIn"`
+}
+
+// handleChangePassword changes the caller's own password. A policy refusal is
+// a 400 on newPassword; a wrong current password is permission_denied on
+// password, the step-up contract, so the UI keeps the session and asks again.
+func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
+	clientIP := s.proxies.ClientIP(r)
 	claims, err := stepUpClaims(r)
 	if err != nil {
-		refusePasswordChange(w, r, s.proxies.ClientIP(r), stepup.ErrBrowserOnly)
-		return false
+		s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
+		return
 	}
-	if claims.Username == target {
-		return s.checkCurrentPassword(w, r, target, current)
+	var req PasswordChangeRequest
+	if !decodeJSONStrict(w, r, &req, MaxBodySizeAuth) {
+		return
 	}
-	if err = s.stepUps.Redeem(claims, r.Header.Get(stepUpHeader)); err != nil {
-		refusePasswordChange(w, r, s.proxies.ClientIP(r), err)
-		return false
+	username := claims.Username
+	switch _, accountErr := s.ssoAccount(r.Context(), username); {
+	case accountErr == nil:
+		writeErr(w, r, apierr.New(apierr.Conflict,
+			"This account signs in through single sign-on, so it has no password here.",
+			"Change the password at your identity provider."))
+		return
+	case !errors.Is(accountErr, errPasswordAccount):
+		writeErr(w, r, errUserStoreUnavailable())
+		return
+	}
+	if !s.checkCurrentPassword(w, r, username, req.CurrentPassword) ||
+		!s.enforcePasswordOn(w, r, "newPassword", "user_change", username, req.NewPassword) {
+		return
+	}
+	hash, err := s.hashPassword(r.Context(), clientIP, req.NewPassword)
+	if isHashBusy(err) {
+		writeHashBusy(w, r)
+		return
+	}
+	if err == nil {
+		err = s.identityUsers.UpdatePassword(r.Context(), username, hash)
+	}
+	if err != nil {
+		writeErr(w, r, internalErrMsg(r, err, "The new password could not be saved, so it was not changed."))
+		return
+	}
+	// A recovery grant earned before this change must not overwrite it.
+	s.passkeyGrants.Clear()
+	logger := logging.FromContext(r.Context())
+	authlog.Succeeded(r.Context(), logger, r, authlog.EventPasswordChanged, clientIP, username)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, PasswordChangeResponse{SignedIn: s.reopenSession(w, r, username)})
+}
+
+// authorizeAccountChange checks the step-up a PATCH to an account needs,
+// writing the refusal when it is missing: to set someone else's password,
+// change a role or change whether the account is active.
+func (s *Server) authorizeAccountChange(w http.ResponseWriter, r *http.Request, req *UpdateUserRequest) bool {
+	if req.Password != "" || req.Role != "" || req.IsActive != nil {
+		return s.redeemStepUp(w, r)
 	}
 	return true
 }
@@ -70,6 +127,12 @@ func (s *Server) checkCurrentPassword(w http.ResponseWriter, r *http.Request, us
 		return true
 	case isHashBusy(err):
 		writeHashBusy(w, r)
+	case errors.Is(err, auth.ErrStoreUnreadable):
+		writeErr(
+			w,
+			r,
+			internalErrMsg(r, err, "The current password could not be checked, so the password was not changed."),
+		)
 	default:
 		s.loginRateLimiter().Allow(clientIP)
 		authlog.Forbidden(r.Context(), logger.With("source", "password_change"), r,
@@ -77,42 +140,30 @@ func (s *Server) checkCurrentPassword(w http.ResponseWriter, r *http.Request, us
 		writeErr(w, r, apierr.New(apierr.PermissionDenied,
 			"The current password is wrong, so the password was not changed.",
 			"Re-enter your current password. Repeated wrong attempts lock the account.").
-			WithField("currentPassword"))
+			WithField("password"))
 	}
 	return false
 }
 
-// refusePasswordChange answers a password change made without a browser
-// session or without a valid step-up token. A missing or spent token names
-// the step-up header, which tells the UI to ask for the password and retry.
-func refusePasswordChange(w http.ResponseWriter, r *http.Request, clientIP string, err error) {
-	authlog.Forbidden(r.Context(), logging.FromContext(r.Context()).With("source", "password_change"), r,
-		authlog.ReasonCredentials, clientIP, usernameFromContext(r))
-	if errors.Is(err, stepup.ErrRequired) {
-		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Confirm with your password to set another user's password.",
-			"Enter your password when Seed asks, then try again.").WithField(stepUpHeader))
-		return
-	}
-	writeErr(w, r, apierr.New(apierr.PermissionDenied, "Only a signed-in browser session can change a password.",
-		"Sign in to Seed in a browser and do this from there; an API token cannot."))
+// errSelfPasswordReset refuses a PATCH that sets the caller's own password:
+// that change needs the current password, at its own route.
+func errSelfPasswordReset() error {
+	return apierr.New(apierr.InvalidInput, "Change your own password from your account page.",
+		"It asks for your current password (POST /api/v1/auth/password).").WithField("password")
 }
 
-// keepCallerSignedIn opens a new session for a caller who just changed their
-// own password, and does nothing when the password was someone else's. The
-// change ended every session of the account, this one included: the user who
-// proved the current password stays signed in and nobody else does. It runs
-// right after the write, so a later failure in the same request cannot leave
-// the caller signed out. If no session can be opened the change still stands;
-// the cookies are cleared and the user signs in with the new password.
-func (s *Server) keepCallerSignedIn(w http.ResponseWriter, r *http.Request, target string) {
-	username := usernameFromContext(r)
-	if username != target {
-		return
-	}
+// reopenSession opens a new session for a user who just changed their own
+// password. The change ended every session of the account, this one included:
+// the user who proved the current password stays signed in and nobody else
+// does. If no session can be opened the change still stands; the cookies are
+// cleared and the user signs in with the new password.
+func (s *Server) reopenSession(w http.ResponseWriter, r *http.Request, username string) bool {
 	if _, err := s.openSession(w, username); err != nil {
 		logging.FromContext(r.Context()).WarnContext(r.Context(),
 			"Password changed, but no new session could be opened; the user must sign in again",
 			"username", username, "error", err, "event", "auth.session.reissue_failed")
 		s.sessions.ClearCookies(w)
+		return false
 	}
+	return true
 }

@@ -7,6 +7,25 @@
 > the `.sql` migrations live under **`internal/database/migrations/`** (a peer
 > package), not `internal/adapters/store/migrations/`. Everything else (goose,
 > STRICT tables, `//go:embed`) stands.
+>
+> **Amendment (2026-12-21, #4349):** the connection setup no longer has the
+> corruption auto-rebuild listed below. It was ported from a time with no
+> production data. Seed now refuses to start on a database it cannot open and
+> changes nothing. Starting empty lost the history and the stored device
+> credentials, and it also weakened sign-in: an empty users table restores the
+> administrator from the config file, with the password recorded there and
+> without the second factor, or opens first-run setup. Starting over is an
+> operator's decision, made with `seed reset-database`, which moves the files
+> aside and deletes none of them.
+>
+> **Amendment (2026-12-22, #4385):** every migration commits in one transaction
+> with its version. The table rebuilds used `NO TRANSACTION` to turn foreign
+> keys off, so they committed before goose recorded them, and a crash in
+> between made every later start fail. The runner now has its own connection
+> with foreign keys off, and no migration manages a transaction or sets a
+> pragma (`TestMigrationsLeaveTheTransactionToGoose`). No `ON DELETE` rule fires
+> in a migration, so one that deletes parent rows deletes their children by
+> name.
 
 ## Context
 
@@ -51,3 +70,25 @@ make this the right moment to change _how_ the schema is expressed.
 - STRICT tables may surface latent type-sloppiness in repository code — caught at the
   Phase-5 cutover, by design.
 - Reference data (OUI, MIB) is split to embedded read-only stores, not the mutable DB.
+
+## Amendment: a copy before every upgrade (2026-12-22, seed#4386)
+
+Atomic migrations do not help when a later one fails after earlier ones were
+applied, or when the new version itself is unwanted: the previous version
+cannot open a newer schema. So an existing database with a pending migration is
+copied first.
+
+- **The copy is a `seed backup` archive** holding the database alone, so the
+  `seed restore` of the version that wrote the database accepts it.
+- **Raw measurements are left out**, always: `metrics`, `snmp_observations`,
+  `probe_results`, `flow_records` and `listener_events` keep their tables but no
+  rows. They are most of a large database, and an install whose database is
+  larger than its free space could otherwise never upgrade, not even to a
+  version that shrinks it. The list is `tablesWithoutRowsInUpgradeCopy`, and a
+  test fails on a new table nobody has decided about.
+- **No room, no upgrade.** Seed refuses to start unless the copy fits with the
+  256 MB reserve of seed#4315 to spare. For a moment there are two copies, the
+  rows and the archive, so it asks for both.
+- **One copy is kept, the newest**, except that an upgrade that stopped part way
+  keeps the copy from before it began. A later one would hold a schema no
+  release has.

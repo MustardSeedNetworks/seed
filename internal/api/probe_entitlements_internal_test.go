@@ -52,7 +52,15 @@ func TestDNSServerSettingsCappedByTier(t *testing.T) {
 				return
 			}
 			w := putHealthChecksSettings(t, s, TestsSettingsResponse{DNSServers: dnsServers(tt.limit + 1)})
-			requireFeatureGate(t, w, "dns_monitoring")
+			var refusal struct{ Message, Hint string }
+			if err := json.Unmarshal(w.Body.Bytes(), &refusal); err != nil {
+				t.Fatalf("body %s: %v", w.Body.String(), err)
+			}
+			limit := fmt.Sprintf(" %d ", tt.limit)
+			if w.Code != http.StatusUnprocessableEntity || !strings.Contains(refusal.Message, limit) ||
+				!strings.Contains(refusal.Hint, "seed license trial") {
+				t.Errorf("status %d, body %s, want 422 with the limit and how to raise it", w.Code, w.Body.String())
+			}
 			if got := len(s.config.DNS.Servers); got != len(servers) {
 				t.Errorf("config holds %d servers after the refused save, want the %d saved before", got, len(servers))
 			}

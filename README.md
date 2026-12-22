@@ -141,12 +141,12 @@ installer, which packet capture needs. Uninstalling keeps
 `msiexec /i seed-<version>-windows-amd64.msi /qn`. The MSI is not code-signed
 yet, so SmartScreen warns before it runs.
 
-After install, Seed is in the app menu (deb/rpm) and in `/Applications` on
-macOS. The entry runs `seed open`, which finds the port the service bound and
-opens it in your browser, or says how to start the service when it is stopped.
-On macOS, `sudo ./uninstall.sh` from the release archive removes
-`/Applications/Seed.app` with the rest; on Linux, removing the package removes
-the menu entry.
+After install, Seed is in the app menu (deb/rpm), in `/Applications` on macOS
+and in the Start Menu on Windows. The entry runs `seed open`, which finds the
+port the service bound and opens it in your browser, or says how to start the
+service when it is stopped. On macOS, `sudo ./uninstall.sh` from the release
+archive removes `/Applications/Seed.app` with the rest; on Linux and Windows,
+removing the package removes the entry.
 
 ### First run
 
@@ -156,8 +156,9 @@ the menu entry.
    or from an elevated prompt, prints it again for a fresh code.
 2. Otherwise open `https://<device-ip>:8443` (accept the self-signed cert)
    and, on the seed host, copy the setup code:
-   `sudo cat /var/lib/seed/setup/setup-code` for the system service (the
-   wizard shows the exact path). Only someone who can read that file can
+   `sudo cat /var/lib/seed/setup/setup-code` for the Linux service,
+   `sudo cat /usr/local/seed/setup/setup-code` on macOS (the wizard shows the
+   exact path). Only someone who can read that file can
    finish setup. A code expires after 15 minutes (the wizard shows when);
    reloading the wizard writes a new one.
 3. Walk the first-run setup wizard: paste the code, choose the admin
@@ -272,13 +273,81 @@ seed logs [-f] [--lines N]      # end of the daemon log, or follow it
 seed support-bundle [-o FILE]   # redacted diagnostics to send to support
 seed backup [-o FILE]           # config, keyring, database, certificate
 seed restore FILE               # put a backup back, keeping a pre-restore copy
+seed reset-database             # last resort: move a damaged database aside
 seed version --json             # build metadata, same keys as /__version
 ```
 
 `backup` and `restore` refuse while the daemon is running (exit 2): a database
 copied under a writing daemon is not a valid backup. A backup holds the
 install's secrets, so it is created readable by you alone and should be kept
-that way. The license activation is device-bound and is not part of it.
+that way. The license activation is device-bound and is not part of it. On
+Windows the TLS certificate and key are not part of it either, because only the
+service's SYSTEM account can read the key: a rebuilt host makes a new pair, so its
+certificate fingerprint changes. Keep your own copy of a certificate you
+supplied.
+
+#### When the database will not open
+
+Seed refuses to start when it cannot open its database, whatever the cause: a
+full disk, a permission, a failed update step or a damaged file. It leaves
+`seed.db` and the files beside it where they are and logs the path, the cause
+and the next step (`journalctl -u seed`, or `logs/seed.log`). The systemd
+service then stays stopped until you start it, launchd retries every 30
+seconds, and Windows retries twice.
+
+- **Disk full, permissions, or another process using the file:** fix that and
+  start Seed again. Nothing is lost.
+- **After an update:** go back to the previous version, as described below,
+  and send a support bundle.
+- **Damaged file:** restore a backup with `seed restore FILE`. With no backup,
+  `seed reset-database` renames the database and its log to
+  `seed.db.set-aside-<timestamp>`, and the next start creates an empty one. Users,
+  history and stored device credentials are then gone from the running
+  product. The administrator in `seed.json` can sign in with the password
+  recorded there and no second factor; with none recorded, first-run setup
+  opens again. Sign in and set the password and second factor straight away.
+
+#### When the credential key cannot be used
+
+Stored passwords, SNMP communities and tokens are sealed with the key in
+`credential.key`, beside `seed.json`, or in `SEED_CREDENTIAL_KEY`. Seed refuses
+to start when it cannot use that key, in the same way as for the database, and
+leaves the file as it was. The message names the file and the cause.
+
+- **Permissions or a full disk:** fix that and start Seed again.
+- **`SEED_CREDENTIAL_KEY` missing or malformed:** set it to the key this
+  install has used so far.
+- **Damaged file:** put `credential.key` back from a backup, or restore the
+  whole install with `seed restore FILE`.
+- **Damaged file and no backup:** rename `credential.key` and start Seed. It
+  creates a new key. The stored secrets cannot be recovered; enter each of them
+  again.
+
+#### Going back after an update
+
+When an update changes the database, Seed first copies it to
+`seed.db.before-upgrade-<from>-to-<to>-<timestamp>.tar.gz`, beside `seed.db`,
+and logs the name. The copy holds the install's credentials and is readable by
+Seed's account alone. It has everything except the raw measurements (interface
+and probe samples, SNMP observations, flow records and received syslog, trap
+and similar events); their hourly and daily summaries are in it. If the disk
+has no room for the copy, Seed does not start or change the database, and says
+how much space to free.
+
+To go back:
+
+1. Stop Seed and install the previous version.
+2. Move `seed.db`, `seed.db-wal` and `seed.db-shm` to another directory or
+   name. They are the updated database, with the raw measurements.
+3. Run `seed restore` with the copy, then start Seed.
+
+What was recorded since the update is not in the copy. Seed keeps the newest
+copy only. You can delete it once you are satisfied with the new version.
+
+Treat the copy like a backup. It holds what the previous version stored, in the
+form that version stored it, so a copy from a version that kept two-factor
+(TOTP) secrets in plain text has them in plain text. Do not send it to anyone,
+and delete any copy you moved elsewhere.
 
 ## Editions
 

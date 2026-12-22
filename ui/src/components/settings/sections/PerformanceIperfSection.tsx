@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { RadioGroup } from '@mustardseednetworks/ui-shared/RadioGroup';
@@ -20,7 +21,7 @@ import { Info } from '../../ui/Icons';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
-import { cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
+import { cn, icon as iconTokens, layout, spacing } from '../../../styles/theme';
 import type { IperfSuggestion } from '../../../types/generated/iperf-suggestion';
 import type { IperfSettings } from '../../../types/settings';
 
@@ -81,14 +82,14 @@ export function PerformanceIperfSection({
               <fieldset disabled={!canWrite} className="stack min-w-0">
                 {readOnlyReason ? (
                   <legend>
-                    <button
-                      type="button"
-                      {...description}
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      icon={<Info className="h-4 w-4" aria-hidden="true" />}
                       aria-label={readOnlyReason}
-                      className="text-text-muted inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-                    >
-                      <Info className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                      {...description}
+                    />
                   </legend>
                 ) : null}
                 <FormField id="iperf-server-address" label={t('performance.serverAddress')}>
@@ -111,16 +112,16 @@ export function PerformanceIperfSection({
             )}
           </Tooltip>
           <div className={cn(layout.flex.between, spacing.margin.top.inline)}>
-            <button
-              type="button"
+            <Button
+              variant="link"
+              size="sm"
               disabled={iperfSuggestionsStatus === 'loading'}
               onClick={fetchIperfSuggestions}
-              className="caption text-brand-primary hover:underline disabled:text-text-disabled disabled:cursor-not-allowed"
             >
               {iperfSuggestionsStatus === 'loading'
                 ? t('performance.scanning')
                 : t('performance.findIperfHosts')}
-            </button>
+            </Button>
             {iperfSuggestionsStatus === 'loading' && (
               <svg
                 className={cn(iconTokens.size.sm, 'animate-spin text-text-muted')}
@@ -141,14 +142,14 @@ export function PerformanceIperfSection({
               <fieldset disabled={!canWrite} className="stack min-w-0">
                 {readOnlyReason ? (
                   <legend>
-                    <button
-                      type="button"
-                      {...description}
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      icon={<Info className="h-4 w-4" aria-hidden="true" />}
                       aria-label={readOnlyReason}
-                      className="text-text-muted inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-                    >
-                      <Info className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                      {...description}
+                    />
                   </legend>
                 ) : null}
                 {iperfSuggestionsStatus === 'error' && (
@@ -161,14 +162,10 @@ export function PerformanceIperfSection({
                     className={cn('flex flex-wrap', spacing.gap.compact, spacing.margin.top.inline)}
                   >
                     {iperfSuggestions.map((sugg) => (
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="xs"
                         key={`${sugg.host}-${sugg.hostname || ''}`}
-                        className={cn(
-                          spacing.chip.sm,
-                          radius.full,
-                          'border border-surface-border bg-surface-base caption text-text-primary hover:bg-surface-hover',
-                        )}
                         onClick={(): void =>
                           setIperfSettings((prev) => ({
                             ...prev,
@@ -181,7 +178,7 @@ export function PerformanceIperfSection({
                           {sugg.hostname ? `(${sugg.host})` : ''}
                           {sugg.latencyMs !== undefined ? ` · ${Math.round(sugg.latencyMs)}ms` : ''}
                         </span>
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 )}
@@ -195,14 +192,14 @@ export function PerformanceIperfSection({
             <fieldset disabled={!canWrite} className="stack min-w-0">
               {readOnlyReason ? (
                 <legend>
-                  <button
-                    type="button"
-                    {...description}
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    icon={<Info className="h-4 w-4" aria-hidden="true" />}
                     aria-label={readOnlyReason}
-                    className="text-text-muted inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-                  >
-                    <Info className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                    {...description}
+                  />
                 </legend>
               ) : null}
               {/* Port */}

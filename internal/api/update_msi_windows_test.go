@@ -1,10 +1,12 @@
-package api
+package api_test
 
 import (
 	"os"
 	"testing"
 
 	"github.com/MustardSeedNetworks/roots/pkg/update/updatetest"
+
+	"github.com/MustardSeedNetworks/seed/internal/api"
 )
 
 // An in-place update moves a real MSI install to the next version and back. CI
@@ -16,9 +18,9 @@ func TestUpdateReplacesTheInstalledPackage(t *testing.T) {
 		t.Skip("set SEED_TEST_MSI_OLDER (0.0.1) and SEED_TEST_MSI_NEWER (0.0.2)")
 	}
 	updatetest.MSI{
-		Product:      UpdateProduct(),
+		Product:      api.UpdateProduct(),
 		ProductName:  "Seed",
-		Task:         WindowsUpdateTask,
+		Task:         api.WindowsUpdateTask,
 		Older:        older,
 		OlderVersion: "0.0.1",
 		Newer:        newer,

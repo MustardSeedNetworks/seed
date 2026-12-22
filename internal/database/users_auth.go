@@ -10,6 +10,13 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
 
+// unsavedFailures counts the failed sign-ins on one account that could not be
+// written, and when the lock they led to ends.
+type unsavedFailures struct {
+	count       int
+	lockedUntil time.Time
+}
+
 // RecordLoginSuccess records a successful login.
 func (db *DB) RecordLoginSuccess(ctx context.Context, username string) error {
 	db.mu.Lock()
@@ -26,12 +33,17 @@ func (db *DB) RecordLoginSuccess(ctx context.Context, username string) error {
 		SET last_login = ?, failed_attempts = 0, locked_until = NULL, updated_at = ?
 		WHERE username = ?
 	`, now, now, username)
-
-	return err
+	if err != nil {
+		return err
+	}
+	delete(db.unsaved, username)
+	return nil
 }
 
 // RecordLoginFailure records a failed login attempt.
-// Returns true if the account is now locked.
+// Returns true if the account is now locked. When the write fails the attempt
+// is kept in memory, where it counts toward the lock with the saved ones, and
+// the error is returned.
 func (db *DB) RecordLoginFailure(
 	ctx context.Context,
 	username string,
@@ -57,16 +69,19 @@ func (db *DB) RecordLoginFailure(
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil // User doesn't exist, don't reveal this
 	}
-	if err != nil {
-		return false, fmt.Errorf("failed to get user: %w", err)
-	}
-
-	newAttempts := failedAttempts + 1
+	pending := db.unsaved[username]
+	pending.count++
+	newAttempts := failedAttempts + pending.count
 	var lockedUntil *string
 
 	if newAttempts >= maxAttempts {
-		lockTime := now.Add(lockDuration).Format(time.RFC3339)
+		pending.lockedUntil = now.Add(lockDuration)
+		lockTime := pending.lockedUntil.Format(time.RFC3339)
 		lockedUntil = &lockTime
+	}
+	if err != nil {
+		db.unsaved[username] = pending
+		return lockedUntil != nil, fmt.Errorf("failed to get user: %w", err)
 	}
 
 	_, err = db.writeConn.ExecContext(ctx, `
@@ -75,8 +90,10 @@ func (db *DB) RecordLoginFailure(
 		WHERE username = ?
 	`, newAttempts, lockedUntil, nowStr, username)
 	if err != nil {
-		return false, fmt.Errorf("failed to record login failure: %w", err)
+		db.unsaved[username] = pending
+		return lockedUntil != nil, fmt.Errorf("failed to record login failure: %w", err)
 	}
+	delete(db.unsaved, username)
 
 	return lockedUntil != nil, nil
 }
@@ -88,6 +105,10 @@ func (db *DB) IsUserLocked(ctx context.Context, username string) (bool, error) {
 
 	if db.closed {
 		return false, errors.New("database is closed")
+	}
+
+	if time.Now().Before(db.unsaved[username].lockedUntil) {
+		return true, nil
 	}
 
 	var lockedUntil sql.NullString
@@ -108,7 +129,7 @@ func (db *DB) IsUserLocked(ctx context.Context, username string) (bool, error) {
 
 	lockTime, err := time.Parse(time.RFC3339, lockedUntil.String)
 	if err != nil {
-		return false, nil
+		return false, fmt.Errorf("failed to read lock expiry: %w", err)
 	}
 
 	return time.Now().Before(lockTime), nil

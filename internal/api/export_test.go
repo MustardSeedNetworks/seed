@@ -254,9 +254,26 @@ func (s *Server) TestCSRFToken(t testing.TB, access string) string {
 }
 
 // SetTOTPClock makes TOTP codes verify against now, so a test can step time
-// past the replay guard instead of waiting out a 30-second period.
+// past the replay guard instead of waiting out a 30-second period, and a
+// staged enrolment expires against the same clock.
 func (s *Server) SetTOTPClock(now func() time.Time) {
 	s.totpCodes = totp.NewVerifier(now)
+	s.totpEnrolments = newTOTPEnrolments(now)
+}
+
+// StagedTOTPSecret returns a function reading the secret the session access
+// names has staged, empty when none, which still answers once that session has
+// ended.
+func (s *Server) StagedTOTPSecret(t testing.TB, access string) func() string {
+	t.Helper()
+	claims, err := s.sessions.Authenticate(access)
+	if err != nil {
+		t.Fatalf("read the session: %v", err)
+	}
+	return func() string {
+		secret, _ := s.totpEnrolments.secretFor(claims.Username, claims.SessionID)
+		return secret
+	}
 }
 
 // Mux returns every route as a signed-in browser session reaches it, for tests
@@ -318,6 +335,7 @@ func (s *Server) withRouteDeps(t *testing.T) {
 	s.sessions = sessions
 	s.sessionClient = s.testSessionClient
 	s.totpCodes = totp.NewVerifier(nil)
+	s.totpEnrolments = newTOTPEnrolments(nil)
 	s.hashGuard = newHashGuard()
 	s.stepUps = stepup.New(nil, nil)
 	s.endpointLimiter = newEndpointLimiter()
@@ -588,8 +606,17 @@ func ApproveInterfacesForTest(t testing.TB, s *Server, names ...string) {
 	}
 }
 
+// initTestKeyring gives cfg the credential keyring startup loads.
+func initTestKeyring(t testing.TB, cfg *config.Config) {
+	t.Helper()
+	if err := cfg.InitCredentialKeyring(t.TempDir()); err != nil {
+		t.Fatalf("InitCredentialKeyring: %v", err)
+	}
+}
+
 // MustNewServer builds a Server from d and fails the test on a construction
-// error; it registers no cleanup, so the caller still owns Close. A test that
+// error. The caller still owns Close; only the maintenance loop is stopped here,
+// so it never logs into a later test or outlives the test's database. A test that
 // names no approvals store, data directory or license directory gets an empty
 // one of its own, never the host's.
 func MustNewServer(t testing.TB, d Deps) *Server {
@@ -603,10 +630,16 @@ func MustNewServer(t testing.TB, d Deps) *Server {
 	if d.LicenseDir == "" {
 		d.LicenseDir = t.TempDir()
 	}
+	if d.Config != nil {
+		if _, err := d.Config.CredentialKeyring(); err != nil {
+			initTestKeyring(t, d.Config)
+		}
+	}
 	s, err := NewServer(d)
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
+	t.Cleanup(func() { s.stopMaintenance(context.Background()) })
 	if d.Persistence == nil {
 		// With no database a real server admits no session, so a test of its
 		// handlers gets the test server's sessions and routes over them.
@@ -619,4 +652,11 @@ func MustNewServer(t testing.TB, d Deps) *Server {
 		s.setupRoutes()
 	}
 	return s
+}
+
+// CaptureLogs runs fn with the global logger writing JSON to a buffer and
+// returns the records, for tests outside the package.
+func CaptureLogs(t *testing.T, fn func()) []map[string]any {
+	t.Helper()
+	return captureLogs(t, fn)
 }

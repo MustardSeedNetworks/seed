@@ -1,0 +1,3 @@
+// The release page shows every line break and adds the title itself, so a note
+// keeps each paragraph on one line and starts without a heading.
+{ "config": { "MD013": false, "MD041": false } }

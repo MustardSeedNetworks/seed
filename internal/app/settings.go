@@ -9,6 +9,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -60,17 +61,32 @@ func (s settingsProfileStore) DefaultProfileID(ctx context.Context) (string, err
 	return profile.ID, nil
 }
 
+// saveAttempts bounds how often SaveProfileConfig starts over.
+const saveAttempts = 10
+
 func (s settingsProfileStore) SaveProfileConfig(ctx context.Context, id, configJSON string) error {
 	db := s.db()
 	if db == nil {
 		return nil
 	}
-	profile, err := db.Profiles().Get(ctx, id)
-	if err != nil {
-		return fmt.Errorf("load profile %s: %w", id, err)
+	var err error
+	// Another writer between the read and the write means starting over, so
+	// neither write is lost.
+	for range saveAttempts {
+		profile, getErr := db.Profiles().Get(ctx, id)
+		if getErr != nil {
+			return fmt.Errorf("load profile %s: %w", id, getErr)
+		}
+		profile.ConfigJSON, err = config.MergeProfileJSON(profile.ConfigJSON, configJSON)
+		if err != nil {
+			return fmt.Errorf("save settings to profile %s: %w", id, err)
+		}
+		err = db.Profiles().UpdateIfMatch(ctx, profile, profile.RowVersion)
+		if !errors.Is(err, database.ErrProfileConflict) {
+			return err
+		}
 	}
-	profile.ConfigJSON = configJSON
-	return db.Profiles().Update(ctx, profile)
+	return err
 }
 
 // settingsConfigSource implements persistence.ConfigSource over the live config,
@@ -112,12 +128,8 @@ func NewConfigBackups(cfg *config.Config, path string, webhook func() *alertdeli
 }
 
 // configKeyring encrypts through whatever keyring the config holds *at the
-// time of the write*, rather than capturing one at construction. Capturing
-// would be a latent bug wherever this service is built before
-// InitCredentialKeyring runs: ensureKeyring installs an ephemeral keyring on
-// first use, init later replaces it, and every secret written in between would
-// be encrypted with a DEK that dies at restart — decrypting to an error on the
-// next boot, which for the webhook means delivery silently off.
+// time of the write*, rather than capturing one at construction, so a service
+// built before InitCredentialKeyring runs still seals with the loaded key.
 type configKeyring struct{ cfg *config.Config }
 
 func (k configKeyring) EncryptValue(plaintext string) (string, error) {

@@ -221,7 +221,8 @@ export const useProfileStore: UseBoundStore<StoreApi<ProfileState & ProfileActio
 
 /**
  * Merge order: profileValue (user-saved) → backendDefault (server-shipped
- * canonical) → hardcodedDefault (last-resort, always type-safe).
+ * canonical) → hardcodedDefault (last-resort, always type-safe), field by
+ * field: a profile stores only the fields the operator has changed.
  *
  * backendDefault is typed as `unknown` because the backend Defaults
  * namespace (e.g. DisplayOptionsDefaults) is structurally similar but
@@ -234,7 +235,23 @@ function mergeWithDefaults<T>(
   backendDefault: unknown,
   hardcodedDefault: T,
 ): T {
-  return (profileValue ?? (backendDefault as T | undefined) ?? hardcodedDefault) as T;
+  return overlay(overlay(hardcodedDefault, backendDefault), profileValue) as T;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** `top` over `base`, field by field; a value that is not an object replaces. */
+function overlay(base: unknown, top: unknown): unknown {
+  if (!(isPlainObject(base) && isPlainObject(top))) {
+    return top ?? base;
+  }
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(top)) {
+    merged[key] = overlay(base[key], value);
+  }
+  return merged;
 }
 
 // Settings selectors - these replace the 15+ useMemo hooks

@@ -94,6 +94,13 @@ func (a healthProbeStore) SaveEndpoints(ctx context.Context, hc config.HealthChe
 	if err != nil {
 		return err
 	}
+	stored, err := a.list(ctx)
+	if err != nil {
+		return err
+	}
+	if err = probemap.KeepStored(stored, domain); err != nil {
+		return err
+	}
 	rows := make([]*database.Probe, 0, len(domain))
 	for _, p := range domain {
 		rows = append(rows, modelToDBProbe(p))

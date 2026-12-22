@@ -43,6 +43,24 @@ describe('scheduleRequest', () => {
 });
 
 describe('draftFromSchedule', () => {
+  // Made through the API: the editor used to open it as an executive report on
+  // every device, and a save made that so.
+  it.each(['summary', 'capacity'] as const)(
+    'keeps a %s schedule and its device group',
+    (template) => {
+      const stored = {
+        ...info({ frequency: 'daily', hour: 6, minute: 0, timezone: 'UTC' }),
+        template,
+        format: 'json',
+        groupId: 'g1',
+      };
+      const draft = draftFromSchedule(stored);
+      expect(scheduleRequest(draft)).toMatchObject({ template, format: 'json', groupId: 'g1' });
+      // The server refuses a group on the other templates.
+      expect(scheduleRequest({ ...draft, template: 'inventory' })).not.toHaveProperty('groupId');
+    },
+  );
+
   it('round-trips a stored schedule through the editor unchanged', () => {
     const stored = info({
       frequency: 'monthly',

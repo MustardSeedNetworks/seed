@@ -14,7 +14,7 @@ type AlertsConfig struct {
 }
 
 // AlertEscalationConfig is one rule's escalation ladder. Rule is the alert's
-// rule identifier: a built-in such as "iface.down", or "db.<id>" for an
+// rule identifier: a built-in such as "snmp-interface-down", or "db.<id>" for an
 // operator rule.
 type AlertEscalationConfig struct {
 	Rule   string                 `json:"rule"`

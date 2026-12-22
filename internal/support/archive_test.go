@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,6 +115,29 @@ func backupBytes(t *testing.T, members []support.Member) []byte {
 		t.Fatalf("Backup: %v", err)
 	}
 	return buf.Bytes()
+}
+
+// A skipped entry is accepted and leaves its destination as it was.
+func TestRestoreSkipsATargetTheInstallKeeps(t *testing.T) {
+	src, dst := newInstall(t), newInstall(t)
+	src.write(t, support.EntryConfig, "{}")
+	src.write(t, support.EntryKey, "archived-key")
+	dst.write(t, support.EntryKey, "own-key")
+	targets := slices.Clone(dst.targets)
+	for i := range targets {
+		targets[i].Skip = targets[i].Entry == support.EntryKey
+	}
+
+	restored, err := support.Restore(bytes.NewReader(backupBytes(t, src.members(t))), targets, nil)
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if !slices.Equal(restored, []string{support.EntryConfig}) {
+		t.Errorf("restored %v, want the config alone", restored)
+	}
+	if got, _ := dst.read(t, support.EntryKey); got != "own-key" {
+		t.Errorf("key = %q, want the install's own", got)
+	}
 }
 
 func TestBackupRestoreRoundTrip(t *testing.T) {

@@ -18,13 +18,19 @@
  */
 
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   DiscoveredDevice,
   Vulnerability,
 } from '../../types/generated/engine-discovery-response';
 import { highestSeverity } from './DiscoveryModalCells';
 import { DeviceRow } from './DiscoveryModalDeviceRow';
+
+// The class control has its own tests; it needs the query client and the role.
+vi.mock('./DeviceAuthorization', () => ({
+  DeviceAuthorizationControl: () => null,
+  DeviceClassPill: () => null,
+}));
 
 function finding(cveId: string, severity: string): Vulnerability {
   return {

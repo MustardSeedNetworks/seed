@@ -1,3 +1,4 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { Info } from '../../ui/Icons';
 
@@ -88,14 +89,14 @@ export function PerformanceSettings({
             <fieldset disabled={!canWrite} className="stack min-w-0">
               {readOnlyReason ? (
                 <legend>
-                  <button
-                    type="button"
-                    {...description}
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    icon={<Info className="h-4 w-4" aria-hidden="true" />}
                     aria-label={readOnlyReason}
-                    className="text-text-muted inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
-                  >
-                    <Info className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                    {...description}
+                  />
                 </legend>
               ) : null}
               {/* Enable/Disable Toggles */}
@@ -206,21 +207,18 @@ export function PerformanceSettings({
                         />
                       )}
                     </FormField>
-                    <button
-                      type="button"
+                    <Button
+                      variant="link"
+                      size="sm"
                       onClick={(): void =>
                         setTestsSettings((prev) => ({
                           ...prev,
                           speedtest: { ...prev.speedtest, serverId: '' },
                         }))
                       }
-                      className={cn(
-                        'caption text-brand-primary hover:underline',
-                        spacing.margin.top.tight,
-                      )}
                     >
                       {t('performance.resetToAuto')}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>

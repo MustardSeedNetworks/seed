@@ -95,6 +95,43 @@ step-up: it is the public certificate, installed by the browser's own computer.
 - Scripts that drove these routes with an API token stop working. That is the
   intent; there is no compatibility path before v1.0.0.
 
+## Amendment 2026-12-21: who can use Seed (D-SEED-167)
+
+An administrator's session was enough to create an account, raise a role, reset
+another user's password or mint an API token. Someone holding a stolen session
+could use any of them to keep access after the session ended. The same step-up
+now guards every change to who can use Seed:
+
+| Route | Change |
+| --- | --- |
+| `POST /api/v1/users` | create an account, any role |
+| `PATCH /api/v1/users/{username}` | any role change, activating or deactivating, setting **another** user's password |
+| `DELETE /api/v1/users/{username}` | delete an account |
+| `PUT`, `DELETE /api/v1/users/{username}/sso-identity` | link or unlink a sign-on identity |
+| `PUT /api/v1/sso/settings` | the providers and their group-to-role maps |
+| `POST /api/v1/tokens` | mint an API token, any scope |
+| `DELETE /api/v1/tokens/{tokenId}` | revoke an API token |
+
+- **Removals are guarded too.** Deleting, demoting or deactivating accounts and
+  revoking tokens grants nothing, but a stolen session could use them to lock
+  the other administrators out.
+- **Any scope of token.** A token outlives the session at every scope, so
+  guarding only `admin` would leave the same hole one scope down.
+- **API tokens are refused**, as in point 5. Automation cannot mint or revoke
+  tokens or manage accounts; do that in a browser. What a token could already
+  read or change elsewhere is unchanged.
+- **Your own password** takes the current password instead (D-SEED-163). A
+  request that also changes a role needs both proofs.
+- The step-up adds to the admin or operator role, CSRF and the licence, and
+  runs after them. Free checks such as field validation come first where the
+  handler makes them, so a typo does not spend the confirmation.
+- The caller's own passkeys and TOTP are not in this list. Seed has no route
+  that resets another user's second factor.
+- `TestEveryIdentityWriteIsClassified` fails for a new identity route that
+  neither needs a step-up nor states why not.
+- The refusal and dialog copy no longer name the network settings, since the
+  step-up now covers more than the host.
+
 ## Amendment 2026-12-16: interface approval (D-SEED-128)
 
 Seed sends and captures only on host interfaces an administrator approved

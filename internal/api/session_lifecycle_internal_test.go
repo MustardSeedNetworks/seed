@@ -113,10 +113,9 @@ func TestLogoutEndsTheSession(t *testing.T) {
 func TestStoredChangesEndTheUsersSessions(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
-		stepUp     bool
 	}{
-		{"password change", `{"password":"a brand new passphrase for oper"}`, true},
-		{"deactivation", `{"isActive":false}`, false},
+		{"password change", `{"password":"a brand new passphrase for oper"}`},
+		{"deactivation", `{"isActive":false}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := stepUpServer(t)
@@ -124,9 +123,7 @@ func TestStoredChangesEndTheUsersSessions(t *testing.T) {
 			admins := newBrowsers(s)
 
 			req := admins.request(t, http.MethodPatch, "/api/v1/users/oper", "admin", tc.body)
-			if tc.stepUp {
-				req.Header.Set(stepUpHeader, adminStepUp(t, admins))
-			}
+			req.Header.Set(stepUpHeader, adminStepUp(t, admins))
 			w := serveRouted(s, req)
 			if w.Code != http.StatusOK {
 				t.Fatalf("PATCH /users/oper = %d: %s", w.Code, w.Body)

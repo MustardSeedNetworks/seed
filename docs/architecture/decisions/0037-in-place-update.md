@@ -96,8 +96,10 @@ verifies. The trigger depends on the platform:
 
 `PathChanged=` rather than `PathExists=`: roots' `Updater.Run` takes
 the request only once it holds the run lock, so a request made while a run
-holds it stays in place and installs on the next trigger after the run. With
-`PathExists=` that waiting file would retrigger the unit in a loop.
+holds it stays in place. When the last run ends the daemon writes the request
+again, changing only its time, so it installs then; a daemon that is stopping
+does not. With `PathExists=` the waiting file would retrigger the unit in a
+loop.
 
 Package scripts never start, stop or boot out the update job. When an update
 installs the package, those scripts run inside that job. For the same reason
@@ -174,9 +176,6 @@ The daemon logs `update.settings_changed`, `update.requested` and
   autotest and speed test rows carry no build version, so a result taken just
   before an update cannot be told apart from one taken after it. This decision
   does not add that column.
-- macOS: the CLI's root layout defaults to `/var/lib/seed`, but the daemon
-  works in `/usr/local/seed` (#4175). The update job and the installer
-  scripts pass `--workdir /usr/local/seed`.
 - macOS: once loaded, the update job is not reloaded by later packages, so a
   change to `com.seed.update.plist` takes effect only after a reboot or a
   manual `launchctl bootout` and `bootstrap`.

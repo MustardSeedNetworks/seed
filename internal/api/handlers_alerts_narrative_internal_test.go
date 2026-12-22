@@ -16,12 +16,16 @@ import (
 	alertdelivery "github.com/MustardSeedNetworks/seed/internal/alerts/delivery"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/narrative"
 	alertpipeline "github.com/MustardSeedNetworks/seed/internal/alerts/pipeline"
+	"github.com/MustardSeedNetworks/seed/internal/anomaly"
+	"github.com/MustardSeedNetworks/seed/internal/anomaly/alertbridge"
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
+	snmpanomaly "github.com/MustardSeedNetworks/seed/internal/polling/snmp/anomaly"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/iftable"
 )
 
 // scriptedObservations lists newest first, as the snmp_observations
@@ -70,31 +74,32 @@ type narrativeRow struct {
 	} `json:"narrative"`
 }
 
-// seedLinkFault scans a link fault on core-sw1's Gi0/3 that takes the BGP
-// session to 192.0.2.2 with it, through the real pipeline into alerts.
+// seedLinkFault raises a link fault on core-sw1's Gi0/3 that takes the BGP
+// session to 192.0.2.2 with it: the interface through the SNMP anomaly
+// producer and bridge, the session through the real observation pipeline,
+// both into alerts.
 func seedLinkFault(t *testing.T, db *database.DB, alerts alertdelivery.Writer) {
 	t.Helper()
+	ctx := context.Background()
 	t0 := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
-	// The pipeline stamps the target id on the alert; the narrative names the
-	// device as the operator does.
+	// The alerts carry the target id; the narrative names the device as the
+	// operator does.
 	target := &polling.Target{
 		ClientID: database.DefaultClientID, Name: "core-sw1", IPAddress: "192.0.2.1",
 		SNMPVersion: "v2c", PollIntervalSec: 60, Enabled: true, CollectorChain: []string{"if_table"},
 	}
-	if err := db.PollingTargets().Create(context.Background(), target); err != nil {
+	if err := db.PollingTargets().Create(ctx, target); err != nil {
 		t.Fatal(err)
 	}
 
-	up := map[string]any{"Rows": []map[string]any{{"IfIndex": 3, "IfName": "Gi0/3", "IfAdmin": 1, "IfOper": 1}}}
-	down := map[string]any{"Rows": []map[string]any{{"IfIndex": 3, "IfName": "Gi0/3", "IfAdmin": 1, "IfOper": 2}}}
 	established := map[string]any{"Peers": []map[string]any{{"RemoteAddr": "192.0.2.2", "RemoteAS": 65001, "State": 6}}}
 	active := map[string]any{"Peers": []map[string]any{{"RemoteAddr": "192.0.2.2", "RemoteAS": 65001, "State": 3}}}
 	obs := scriptedObservations{
-		scriptedObs(t, target.ID, "if_table", t0, up),
 		scriptedObs(t, target.ID, "bgp4_mib", t0, established),
-		scriptedObs(t, target.ID, "if_table", t0.Add(time.Minute), down),
 		scriptedObs(t, target.ID, "bgp4_mib", t0.Add(time.Minute), active),
 	}
+	raiseLinkDown(t, db, alerts, obs, target.ID, t0)
+
 	p, err := alertpipeline.NewObservationPipeline(alertpipeline.ObservationConfig{
 		Observations:  obs,
 		Alerts:        alerts,
@@ -106,9 +111,48 @@ func seedLinkFault(t *testing.T, db *database.DB, alerts alertdelivery.Writer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = p.ScanOnce(context.Background()); err != nil {
+	if err = p.ScanOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// raiseLinkDown reads targetID's Gi0/3 up at t0 and down a minute later
+// through the SNMP anomaly producer, whose bridge raises the alert into
+// alerts.
+func raiseLinkDown(
+	t *testing.T, db *database.DB, alerts alertdelivery.Writer,
+	history snmpanomaly.History, targetID string, t0 time.Time,
+) {
+	t.Helper()
+	ctx := context.Background()
+	cat, err := anomaly.NewCatalog(snmpanomaly.Defs()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coord := anomaly.NewCoordinator(anomaly.NewEngine(cat), db.Anomalies())
+	bridge, err := alertbridge.New(alerts, db.Alerts(), logging.GetLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = bridge.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	coord.SetAlertSink(bridge)
+	producer, err := snmpanomaly.New(coord, history, logging.GetLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = producer.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = producer.Stop(context.Background()) })
+	port := func(oper int, at time.Time) iftable.Observation {
+		return iftable.Observation{TargetID: targetID, ObservedAt: at, Rows: []iftable.Row{
+			{IfIndex: 3, IfName: "Gi0/3", IfAdmin: 1, IfOper: oper},
+		}}
+	}
+	producer.ObserveIfTable(ctx, port(1, t0), nil)
+	producer.ObserveIfTable(ctx, port(2, t0.Add(time.Minute)), nil)
 }
 
 // A link fault that takes a BGP session with it, raised by the real pipeline
@@ -121,9 +165,9 @@ func TestHandleAlerts_SeededLinkFaultReadsAsOneNarrative(t *testing.T) {
 	seedLinkFault(t, db, alertcorrelation.WrapWriter(db.Alerts(), alertcorrelation.Config{}))
 
 	byRule := listNarrativeRows(t, s, "")
-	iface, bgp := byRule["iface.down"], byRule["bgp.flap"]
+	iface, bgp := byRule["snmp-interface-down"], byRule["bgp.flap"]
 	if iface.ID == 0 || bgp.ID == 0 {
-		t.Fatalf("want one iface.down and one bgp.flap alert, got %+v", byRule)
+		t.Fatalf("want one snmp-interface-down and one bgp.flap alert, got %+v", byRule)
 	}
 	if bgp.RootCauseID == nil || *bgp.RootCauseID != iface.ID {
 		t.Errorf("bgp.flap rootCauseId = %v, want %d", bgp.RootCauseID, iface.ID)
@@ -132,7 +176,7 @@ func TestHandleAlerts_SeededLinkFaultReadsAsOneNarrative(t *testing.T) {
 		t.Errorf("caused alert carries its own narrative: %+v", bgp.Narrative)
 	}
 	if iface.Narrative == nil {
-		t.Fatal("iface.down alert has no narrative")
+		t.Fatal("snmp-interface-down alert has no narrative")
 	}
 	n := iface.Narrative
 	for _, want := range []string{"Gi0/3", "core-sw1", "BGP"} {
@@ -148,7 +192,7 @@ func TestHandleAlerts_SeededLinkFaultReadsAsOneNarrative(t *testing.T) {
 		t.Errorf("next check = %q", n.NextCheck)
 	}
 
-	es := listNarrativeRows(t, s, "es")["iface.down"].Narrative
+	es := listNarrativeRows(t, s, "es")["snmp-interface-down"].Narrative
 	if es == nil || !strings.HasPrefix(es.Summary, "La interfaz Gi0/3 de core-sw1") {
 		t.Errorf("Spanish reader got %+v", es)
 	}
@@ -222,15 +266,15 @@ func TestAlertStore_DeliversTheNarrativeToAReceiver(t *testing.T) {
 		}
 		mu.Unlock()
 	}
-	iface, bgp := byRule["iface.down"], byRule["bgp.flap"]
+	iface, bgp := byRule["snmp-interface-down"], byRule["bgp.flap"]
 	if iface.Alert.Rule == "" || bgp.Alert.Rule == "" {
-		t.Fatalf("receiver got %+v, want an iface.down and a bgp.flap delivery", byRule)
+		t.Fatalf("receiver got %+v, want an snmp-interface-down and a bgp.flap delivery", byRule)
 	}
 	if bgp.Narrative != nil {
 		t.Errorf("caused alert was delivered with its own narrative: %+v", bgp.Narrative)
 	}
 	if iface.Narrative == nil {
-		t.Fatal("iface.down was delivered without its narrative")
+		t.Fatal("snmp-interface-down was delivered without its narrative")
 	}
 	if !strings.Contains(iface.Narrative.Summary, "Gi0/3") || !strings.Contains(iface.Narrative.Summary, "core-sw1") {
 		t.Errorf("summary = %q, want it to name Gi0/3 on core-sw1", iface.Narrative.Summary)
