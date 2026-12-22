@@ -97,10 +97,13 @@ type UpdateAvailability struct {
 // UpdateAttempt is the outcome of the last install the verb attempted.
 type UpdateAttempt struct {
 	At      time.Time `json:"at"`
-	Outcome string    `json:"outcome"         jsonschema:"enum=installed,enum=up_to_date,enum=rolled_back,enum=failed,enum=run_active,enum=reverted,enum=held"`
+	Outcome string    `json:"outcome"         jsonschema:"enum=installed,enum=up_to_date,enum=rolled_back,enum=failed,enum=run_active,enum=reverted,enum=held,enum=unsettled"`
 	From    string    `json:"from"`
 	To      string    `json:"to,omitempty"`
 	Error   string    `json:"error,omitempty"`
+	// CutShort is an attempt that started and never ended. The next run of
+	// `seed update` finishes it.
+	CutShort bool `json:"cutShort"`
 }
 
 // UpdateResponse is GET /api/v1/update and the answer to every update
@@ -472,6 +475,7 @@ func (s *Server) updateState() (UpdateResponse, error) {
 	if found {
 		resp.LastAttempt = &UpdateAttempt{
 			At: st.At, Outcome: string(st.Outcome), From: st.From, To: st.To, Error: st.Error,
+			CutShort: st.CutShort(time.Now()),
 		}
 	}
 	if _, resp.RequestPending, err = update.PendingRequest(u.dir); err != nil {

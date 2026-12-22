@@ -11580,6 +11580,8 @@ components:
                 at:
                     format: date-time
                     type: string
+                cutShort:
+                    type: boolean
                 error:
                     type: string
                 from:
@@ -11593,6 +11595,7 @@ components:
                         - run_active
                         - reverted
                         - held
+                        - unsettled
                     type: string
                 to:
                     type: string
@@ -11600,6 +11603,7 @@ components:
                 - at
                 - outcome
                 - from
+                - cutShort
             type: object
         UpdateAvailability:
             additionalProperties: false

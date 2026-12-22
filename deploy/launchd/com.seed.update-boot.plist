@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Finishes an update that a power failure cut off, once at every start
+  (ADR-0037). It needs no network, installs no release that was not under way,
+  and exits at once when there is nothing to finish.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.seed.update-boot</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/seed/seed</string>
+        <string>update</string>
+        <string>--settle</string>
+        <string>--workdir</string>
+        <string>/usr/local/seed</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/usr/local/seed</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/usr/local/seed/logs/update.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/usr/local/seed/logs/update.log</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

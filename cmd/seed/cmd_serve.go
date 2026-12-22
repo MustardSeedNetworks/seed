@@ -18,6 +18,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 	"github.com/MustardSeedNetworks/roots/pkg/reexec"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -188,6 +189,12 @@ func initializeDatabase(cfg *config.Config) (*app.Persistence, error) {
 	dbPath := cfg.Database.Path
 	if dbPath == "" {
 		dbPath = filepath.FromSlash(paths.DefaultDatabaseFile)
+	}
+
+	if err := update.CheckState(api.UpdateProduct(), filepath.Dir(dbPath)); err != nil {
+		logging.GetLogger().Error("Refusing to start: an update has to be finished first",
+			"event", "update.unfinished", "path", dbPath, "error", err)
+		return nil, withExitCode(exitNeedsOperator, err)
 	}
 
 	db, err := database.Open(dbPath)
