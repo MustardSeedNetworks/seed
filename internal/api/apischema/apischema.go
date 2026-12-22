@@ -336,6 +336,7 @@ func Targets() []Target {
 		// multicast package's own types for the same reason as the browse.
 		{&multicast.ListenRequest{}, "multicast-listen-request.schema.json"},
 		{&multicast.ListenResult{}, "multicast-listen-response.schema.json"},
+		{&multicast.ListenProgress{}, "multicast-listen-progress.schema.json"},
 		{&multicast.ObserveRequest{}, "multicast-observe-request.schema.json"},
 		{&multicast.ObserveResult{}, "multicast-observe-response.schema.json"},
 
@@ -455,6 +456,7 @@ func Targets() []Target {
 		{&api.AlertRuleRequest{}, "alert-rule-request.schema.json"},
 		{&api.AlertRuleResponse{}, "alert-rule-response.schema.json"},
 		{&api.AlertRuleListResponse{}, "alert-rule-list-response.schema.json"},
+		{&api.AlertRuleSetRequest{}, "alert-rule-set-request.schema.json"},
 		{&api.DeviceGroupRequest{}, "device-group-request.schema.json"},
 		{&api.DeviceGroupResponse{}, "device-group-response.schema.json"},
 		{&api.DeviceGroupListResponse{}, "device-group-list-response.schema.json"},

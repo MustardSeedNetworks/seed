@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -321,6 +322,14 @@ func waitForLifecycleListener(t *testing.T, client *http.Client, requestedPort i
 
 func (s *tlsSession) do(t *testing.T, method, path string, body any, csrfToken string) (int, []byte) {
 	t.Helper()
+	return s.doWithHeader(t, method, path, body, csrfToken, nil)
+}
+
+// doWithHeader is do with extra request headers, such as a step-up token.
+func (s *tlsSession) doWithHeader(
+	t *testing.T, method, path string, body any, csrfToken string, header http.Header,
+) (int, []byte) {
+	t.Helper()
 
 	var reader io.Reader
 	if body != nil {
@@ -341,6 +350,7 @@ func (s *tlsSession) do(t *testing.T, method, path string, body any, csrfToken s
 	if csrfToken != "" {
 		req.Header.Set("X-Csrf-Token", csrfToken)
 	}
+	maps.Copy(req.Header, header)
 
 	resp, err := s.client.Do(req)
 	if err != nil {

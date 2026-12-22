@@ -22,7 +22,7 @@ interface EoxFeedFieldsProps {
 }
 
 export function EoxFeedFields({ stored, draft, setDraft }: EoxFeedFieldsProps): JSX.Element {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'common']);
   const secretStored = stored?.hasClientSecret === true && !draft.clearClientSecret;
 
   const text = (
@@ -71,6 +71,9 @@ export function EoxFeedFields({ stored, draft, setDraft }: EoxFeedFieldsProps): 
             id="eox-feed-client-secret"
             label={t('eoxFeed.clientSecret')}
             hint={t('eoxFeed.clientSecretHelp')}
+            {...(secretStored && stored.clientSecretNeedsReentry && draft.clientSecret === ''
+              ? { error: t('common:secret.needsReentry') }
+              : {})}
           >
             {(control) => (
               <Input

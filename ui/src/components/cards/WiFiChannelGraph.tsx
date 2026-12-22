@@ -398,6 +398,7 @@ export function WifiChannelGraph({
           {availableBands.length > 1 ? (
             <div className={cn(layout.inline.default, spacing.margin.bottom.inline)}>
               {availableBands.map((band) => (
+                // raw: band selector, a choice group whose selected state is its fill
                 <button
                   type="button"
                   key={band}

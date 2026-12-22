@@ -143,3 +143,20 @@ func TestClaimAdmin(t *testing.T) {
 		t.Errorf("unknown user: err = %v, want ErrUserNotFound", err)
 	}
 }
+
+// A lock expiry that cannot be read is an error, never "not locked".
+func TestIsUserLockedReportsAnUnreadableExpiry(t *testing.T) {
+	uct := setupUserCRUDTest(t)
+	if _, err := uct.db.CreateUser(uct.ctx, "admin", "$2a$10$locked", "admin"); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	if _, err := uct.db.Exec(
+		uct.ctx,
+		`UPDATE users SET locked_until = 'garbled' WHERE username = 'admin'`,
+	); err != nil {
+		t.Fatalf("garble the expiry: %v", err)
+	}
+	if locked, err := uct.db.IsUserLocked(uct.ctx, "admin"); err == nil {
+		t.Errorf("IsUserLocked = %v, nil; want an error", locked)
+	}
+}

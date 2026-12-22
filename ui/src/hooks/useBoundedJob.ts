@@ -117,6 +117,7 @@ export function useBoundedJob<Request, Result>(
     if (!jobId) {
       return;
     }
+    const detail = state.phase === 'running' ? state.detail : undefined;
     setState({ phase: 'stopping', jobId });
     try {
       // A job that ended as the stop was sent answers with its end.
@@ -124,7 +125,7 @@ export function useBoundedJob<Request, Result>(
     } catch (err) {
       // The job is still running, so the operator can try again.
       logger.error(LogComponents.APP, `Stopping job ${jobId} failed`, err);
-      setState({ phase: 'running', jobId, stopFailed: true });
+      setState({ phase: 'running', jobId, stopFailed: true, detail });
     }
   };
 

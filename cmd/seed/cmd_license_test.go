@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"io"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -119,6 +122,10 @@ func TestLicenseStatusPrintsTheKeyOnlyWhenAsked(t *testing.T) {
 // next step on its own line.
 func TestActivationFailure(t *testing.T) {
 	t.Parallel()
+	mgr, err := license.NewManagerWithDir(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewManagerWithDir: %v", err)
+	}
 	for _, tt := range []struct {
 		res  license.ActivationResult
 		want string
@@ -129,8 +136,81 @@ func TestActivationFailure(t *testing.T) {
 		},
 		{license.ActivationResult{Message: "Already active."}, "Activation failed: Already active."},
 	} {
-		if got := activationFailure("Activation", &tt.res); got != tt.want {
+		if got := activationFailure("Activation", mgr, &tt.res); got != tt.want {
 			t.Errorf("activationFailure = %q, want %q", got, tt.want)
 		}
+	}
+}
+
+// State that cannot be read prints its reason, which names the path and what
+// is wrong with it, and the fix (D-SEED-178). Neither status nor a refused
+// trial suggests re-entering the key, which cannot help.
+func TestLicenseUnreadableStateNamesTheFix(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		dir   func(t *testing.T) string
+		wants []string
+	}{
+		{
+			"a linked directory",
+			linkedLicenseDir,
+			[]string{"license config directory: ", "is a link", "Fix the path named above"},
+		},
+		{
+			"a license path that is no file",
+			directoryAtLicensePath,
+			[]string{"open license file: ", "is not a regular file", "Fix the path named above"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mgr, err := license.NewManagerWithDir(tc.dir(t))
+			if err != nil {
+				t.Fatalf("NewManagerWithDir: %v", err)
+			}
+			var status bytes.Buffer
+			writeLicenseStatus(&status, io.Discard, mgr, false)
+			checkUnreadableOutput(t, status.String(), tc.wants)
+			checkUnreadableOutput(t, activationFailure("Trial", mgr, mgr.StartTrial()), tc.wants)
+		})
+	}
+}
+
+// linkedLicenseDir is a license directory that is a link, which the store
+// refuses like a directory another account owns.
+func linkedLicenseDir(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("a symlink needs a privilege on Windows")
+	}
+	link := filepath.Join(t.TempDir(), "seed")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	return link
+}
+
+// directoryAtLicensePath is a license directory whose state file is a directory.
+func directoryAtLicensePath(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Mkdir(licensetest.Path(dir), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	return dir
+}
+
+func checkUnreadableOutput(t *testing.T, out string, wants []string) {
+	t.Helper()
+	for _, w := range wants {
+		if !strings.Contains(out, w) {
+			t.Errorf("output lacks %q:\n%s", w, out)
+		}
+	}
+	if strings.Contains(strings.ToLower(out), "re-enter") {
+		t.Errorf("output suggests re-entering the key:\n%s", out)
 	}
 }

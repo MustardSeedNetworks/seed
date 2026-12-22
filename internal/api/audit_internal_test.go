@@ -144,6 +144,7 @@ func auditCases() []auditCase {
 				`"roleMap":[{"group":"netops","role":"operator"}]}]}`,
 			action:     "config.sso.updated",
 			resourceID: "sso",
+			stepUp:     true,
 		},
 	}
 }

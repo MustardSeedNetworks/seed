@@ -166,12 +166,20 @@ func (s *Server) setupTopologyRoutes() {
 		},
 		// A5.8 read-only engine registry surface.
 		{Path: APIVersionPrefix + "/engines", Handler: s.handleEngines, Methods: get, Auth: true},
-		// A5.10 operator-defined alert rules: both writeGated.
+		// A5.10 alert rules: writeGated. Replacing the whole set, the
+		// built-ins included, is admin (D-SEED-172).
 		{
 			Path:    APIVersionPrefix + "/alert-rules",
 			Handler: s.handleAlertRules,
 			Methods: getPost,
 			Scope:   op,
+			Auth:    true,
+			CSRF:    true,
+		},
+		{
+			Path:    http.MethodPut + " " + APIVersionPrefix + "/alert-rules",
+			Handler: s.handleAlertRules,
+			Scope:   roles.Admin,
 			Auth:    true,
 			CSRF:    true,
 		},
@@ -188,7 +196,10 @@ func (s *Server) setupTopologyRoutes() {
 
 // setupAPITokenRoutes registers the Phase D-2 personal-access-token
 // endpoints and the read-only license status endpoint the UI uses to
-// know whether the mint button should be enabled.
+// know whether the mint button should be enabled. Every write here that grants
+// or withdraws access needs a step-up (D-SEED-167): on the route where all its
+// methods do, in the handler otherwise. TestEveryIdentityWriteIsClassified
+// fails for a route that has neither a step-up nor a stated reason.
 func (s *Server) setupAPITokenRoutes() {
 	op := roles.Operator
 	get := []string{http.MethodGet}
@@ -206,7 +217,7 @@ func (s *Server) setupAPITokenRoutes() {
 		},
 		{
 			Path:    APIVersionPrefix + "/tokens/{tokenId}",
-			Handler: s.handleAPITokenRevoke,
+			Handler: s.requireStepUp(s.handleAPITokenRevoke),
 			Methods: del,
 			Scope:   op,
 			Auth:    true,
@@ -229,7 +240,7 @@ func (s *Server) setupAPITokenRoutes() {
 		// and Pro, like every other single sign-on write.
 		{
 			Path:    APIVersionPrefix + "/users/{username}/sso-identity",
-			Handler: s.handleSSOIdentity,
+			Handler: s.requireStepUp(s.handleSSOIdentity),
 			Methods: []string{http.MethodPut, http.MethodDelete},
 			Scope:   roles.Admin,
 			Feature: featureSSO,
@@ -612,13 +623,14 @@ func (s *Server) setupCoreRoutes() {
 		// bounds how many pkg/oidc ceremonies one client can hold open; login
 		// and callback both honour the password form's lockout, and a refused
 		// callback is charged to it. Settings are admin-only (handler-enforced
-		// for GET) and Pro.
+		// for GET) and Pro, and a write needs a step-up: the group-to-role map
+		// decides who becomes an administrator (D-SEED-167).
 		{Path: APIVersionPrefix + "/sso/providers", Handler: s.handleSSOProviders, Methods: get},
 		{Path: APIVersionPrefix + "/sso/login", Handler: s.handleSSOLogin, Methods: get, Limiter: limitSSO},
 		{Path: APIVersionPrefix + "/sso/callback", Handler: s.handleSSOCallback, Methods: get},
 		{
 			Path:    APIVersionPrefix + "/sso/settings",
-			Handler: s.handleSSOSettings,
+			Handler: s.requireStepUp(s.handleSSOSettings),
 			Methods: getPut,
 			Scope:   roles.Admin,
 			Feature: featureSSO,

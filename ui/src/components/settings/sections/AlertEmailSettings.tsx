@@ -32,7 +32,7 @@ const logUnexpected = (err: unknown): void => {
 
 export function AlertEmailSettings(): JSX.Element {
   const { email, setEmail, status, error, save } = useAlertEmailSettings();
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'common']);
   const { canWrite } = useRole();
   const readOnlyReason = canWrite ? undefined : t('common.readOnly');
 
@@ -136,6 +136,9 @@ export function AlertEmailSettings(): JSX.Element {
             id="alert-email-password"
             label={t('alertEmail.password')}
             hint={t('alertEmail.passwordHelp')}
+            {...(email.passwordNeedsReentry && email.password === ''
+              ? { error: t('common:secret.needsReentry') }
+              : {})}
           >
             {(control) => (
               <Input

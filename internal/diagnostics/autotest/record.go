@@ -42,7 +42,7 @@ func (r *Report) Labelled() bool {
 
 func (n StageName) known() bool {
 	switch n {
-	case StageLink, StageCable, StageDHCP, StageDNS, StageGateway, StageVLAN, StageInternet:
+	case StageLink, StageWiFi, StageCable, StageDHCP, StageDNS, StageGateway, StageVLAN, StageInternet:
 		return true
 	}
 	return false

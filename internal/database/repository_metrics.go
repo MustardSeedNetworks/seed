@@ -23,7 +23,7 @@ func (r *MetricsRepository) Record(ctx context.Context, metric *Metric) error {
 		metric.Timestamp = time.Now().UTC()
 	}
 
-	result, err := r.db.Exec(ctx, `
+	result, err := r.db.execMeasurement(ctx, `
 		INSERT INTO metrics (interface_name, metric_type, value, unit, timestamp, metadata_json)
 		VALUES (?, ?, ?, ?, ?, ?)
 	`, metric.InterfaceName, metric.MetricType, metric.Value, metric.Unit,
@@ -46,7 +46,7 @@ func (r *MetricsRepository) RecordBatch(ctx context.Context, metrics []*Metric) 
 		return nil
 	}
 
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
+	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `
 			INSERT INTO metrics (interface_name, metric_type, value, unit, timestamp, metadata_json)
 			VALUES (?, ?, ?, ?, ?, ?)
@@ -79,7 +79,7 @@ func (r *MetricsRepository) RecordInterfaceRates(ctx context.Context, rates []if
 	if len(rates) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
+	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `
 			INSERT INTO metrics
 			  (interface_name, metric_type, value, unit, timestamp,
@@ -113,7 +113,7 @@ func (r *MetricsRepository) RecordSLAResults(ctx context.Context, results []sla.
 	if len(results) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
+	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `
 			INSERT INTO metrics
 			  (interface_name, metric_type, value, unit, timestamp,
@@ -193,7 +193,7 @@ func (r *MetricsRepository) RecordTelemetry(ctx context.Context, s telemetry.Sam
 	if len(s.Points) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
+	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `
 			INSERT INTO metrics
 			  (interface_name, metric_type, value, unit, timestamp, target_kind, target_id)
@@ -384,19 +384,9 @@ type MetricAggregate struct {
 
 // DeleteOlderThan removes metrics older than the given time.
 func (r *MetricsRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
-	// Ensure UTC for consistent comparison with stored timestamps
-	result, err := r.db.Exec(ctx, `
-		DELETE FROM metrics WHERE timestamp < ?
-	`, cutoff.UTC().Format(time.RFC3339))
-	if err != nil {
-		return 0, fmt.Errorf("failed to delete old metrics: %w", err)
-	}
-
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("get rows affected: %w", err)
-	}
-	return affected, nil
+	return r.db.purgeOlderThan(ctx, "metrics",
+		`DELETE FROM metrics WHERE id IN (SELECT id FROM metrics WHERE timestamp < ? LIMIT ?)`,
+		cutoff.UTC().Format(time.RFC3339))
 }
 
 // Count returns the total number of metrics.

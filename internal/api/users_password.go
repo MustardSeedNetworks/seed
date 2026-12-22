@@ -2,21 +2,24 @@
 
 package api
 
-// Who may set a password through PATCH /api/v1/users/{username} (D-SEED-163).
-// A stolen session cookie must not be enough to take an account, so a
-// password change asks for proof beyond the session:
+// The proof an account change needs beyond the caller's role (D-SEED-163,
+// D-SEED-167). A stolen session cookie must not be enough to take an account
+// or to turn into access that outlives the session:
 //
 //   - Your own password needs the current one. A wrong one counts toward the
 //     account's lock and the per-address sign-in limiter, exactly as a failed
 //     sign-in does.
-//   - An administrator setting someone else's password needs a step-up
-//     token, the same confirmation a host change needs.
+//   - Every change to who can use Seed needs a step-up token, the same
+//     confirmation a host change needs: creating or deleting an account,
+//     changing a role, activating or deactivating an account, setting someone
+//     else's password, linking or unlinking a single sign-on identity, mapping
+//     single sign-on groups to roles, and minting or revoking an API token.
 //
-// Either way it takes a signed-in browser session: an API token cannot change
-// a password. Seed keeps each account's lock in the users table, so the check
-// goes through the user store's password verification under the hashing
-// guard, as step-up does, rather than roots pkg/passwordchange, which is
-// built for a single credstore account.
+// Either way it takes a signed-in browser session: an API token can do none
+// of these. Seed keeps each account's lock in the users table, so the
+// password check goes through the user store's verification under the
+// hashing guard, as step-up does, rather than roots pkg/passwordchange, which
+// is built for a single credstore account.
 
 import (
 	"errors"
@@ -26,25 +29,30 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 	"github.com/MustardSeedNetworks/roots/pkg/stepup"
 
+	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// authorizePasswordChange reports whether this request may set target's
-// password, writing the refusal when it may not. current is the password the
-// caller re-entered, needed when target is the caller.
-func (s *Server) authorizePasswordChange(w http.ResponseWriter, r *http.Request, target, current string) bool {
-	claims, err := stepUpClaims(r)
-	if err != nil {
-		refusePasswordChange(w, r, s.proxies.ClientIP(r), stepup.ErrBrowserOnly)
-		return false
+// authorizeAccountChange checks the proof a PATCH to target needs, writing
+// the refusal when it is missing: the current password to change your own
+// password, a step-up to set someone else's, change a role or change whether
+// the account is active.
+func (s *Server) authorizeAccountChange(
+	w http.ResponseWriter, r *http.Request, target string, req *UpdateUserRequest,
+) bool {
+	self := usernameFromContext(r) == target
+	if req.Password != "" && self {
+		if _, err := stepUpClaims(r); err != nil {
+			s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
+			return false
+		}
+		if !s.checkCurrentPassword(w, r, target, req.CurrentPassword) {
+			return false
+		}
 	}
-	if claims.Username == target {
-		return s.checkCurrentPassword(w, r, target, current)
-	}
-	if err = s.stepUps.Redeem(claims, r.Header.Get(stepUpHeader)); err != nil {
-		refusePasswordChange(w, r, s.proxies.ClientIP(r), err)
-		return false
+	if (req.Password != "" && !self) || req.Role != "" || req.IsActive != nil {
+		return s.redeemStepUp(w, r)
 	}
 	return true
 }
@@ -70,6 +78,12 @@ func (s *Server) checkCurrentPassword(w http.ResponseWriter, r *http.Request, us
 		return true
 	case isHashBusy(err):
 		writeHashBusy(w, r)
+	case errors.Is(err, auth.ErrStoreUnreadable):
+		writeErr(
+			w,
+			r,
+			internalErrMsg(r, err, "The current password could not be checked, so the password was not changed."),
+		)
 	default:
 		s.loginRateLimiter().Allow(clientIP)
 		authlog.Forbidden(r.Context(), logger.With("source", "password_change"), r,
@@ -80,21 +94,6 @@ func (s *Server) checkCurrentPassword(w http.ResponseWriter, r *http.Request, us
 			WithField("currentPassword"))
 	}
 	return false
-}
-
-// refusePasswordChange answers a password change made without a browser
-// session or without a valid step-up token. A missing or spent token names
-// the step-up header, which tells the UI to ask for the password and retry.
-func refusePasswordChange(w http.ResponseWriter, r *http.Request, clientIP string, err error) {
-	authlog.Forbidden(r.Context(), logging.FromContext(r.Context()).With("source", "password_change"), r,
-		authlog.ReasonCredentials, clientIP, usernameFromContext(r))
-	if errors.Is(err, stepup.ErrRequired) {
-		writeErr(w, r, apierr.New(apierr.PermissionDenied, "Confirm with your password to set another user's password.",
-			"Enter your password when Seed asks, then try again.").WithField(stepUpHeader))
-		return
-	}
-	writeErr(w, r, apierr.New(apierr.PermissionDenied, "Only a signed-in browser session can change a password.",
-		"Sign in to Seed in a browser and do this from there; an API token cannot."))
 }
 
 // keepCallerSignedIn opens a new session for a caller who just changed their

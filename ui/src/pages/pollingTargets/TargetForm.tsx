@@ -237,6 +237,9 @@ export function TargetForm({ mode, initial, onSubmit, onCancel }: TargetFormProp
 
 /** describeCredential says what the poller will authenticate with, minus the secrets. */
 export function describeCredential(c: Credentials, t: TFunction<['pages', 'common']>): string {
+  if (c.needsReentry) {
+    return t('common:secret.credentialNeedsReentry');
+  }
   if (c.kind !== 'v3') {
     return t('pollingTargets.credentialSummaryV2c');
   }
