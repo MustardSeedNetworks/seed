@@ -19,6 +19,17 @@ type tracked struct {
 	firstSeen    time.Time
 	lastSeen     time.Time
 	count        int
+	// restoredAt is when a restart brought the instance back, until it is
+	// observed again. Silence counts from then: nothing was watching before.
+	restoredAt time.Time
+}
+
+// idleSince is when the instance's silence began.
+func (t *tracked) idleSince() time.Time {
+	if t.restoredAt.After(t.lastSeen) {
+		return t.restoredAt
+	}
+	return t.lastSeen
 }
 
 // Engine coalesces detections from any source into one deduped, escalating,
@@ -114,6 +125,7 @@ func (e *Engine) observe(d Detection, at time.Time) (observeResult, error) {
 	t.det = d
 	t.baseSeverity = newBase
 	t.count++
+	t.restoredAt = time.Time{}
 	if at.After(t.lastSeen) {
 		t.lastSeen = at
 	}
@@ -138,10 +150,13 @@ func (e *Engine) Observe(d Detection, at time.Time) error {
 // re-detection then overrides it from the catalog default on the next Observe.
 // Records whose DefKey is no longer in the catalog are skipped — a catalog change
 // can orphan an old row. Intended to be called once, before Observe traffic
-// begins. Returns the number of instances restored.
+// begins. Pruning measures an instance's silence from this call, so a condition
+// that outlasted the restart is not resolved before its source has looked again.
+// Returns the number of instances restored.
 func (e *Engine) Restore(records []Record) int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	now := time.Now().UTC()
 	n := 0
 	for _, r := range records {
 		a := r.Anomaly
@@ -161,6 +176,7 @@ func (e *Engine) Restore(records []Record) int {
 			firstSeen:    a.FirstSeen,
 			lastSeen:     a.LastSeen,
 			count:        a.Count,
+			restoredAt:   now,
 		}
 		n++
 	}
@@ -231,12 +247,36 @@ func (e *Engine) pruneKeysForSource(source Source, cutoff time.Time) []instanceK
 	defer e.mu.Unlock()
 	var cleared []instanceKey
 	for k, t := range e.active {
-		if t.det.Source == source && t.lastSeen.Before(cutoff) {
+		if t.det.Source == source && t.idleSince().Before(cutoff) {
 			cleared = append(cleared, k)
 			delete(e.active, k)
 		}
 	}
 	return cleared
+}
+
+// pruneRestoredKeys clears the instances of any source that were restored
+// before cutoff and not observed since, returning their keys.
+func (e *Engine) pruneRestoredKeys(cutoff time.Time) []instanceKey {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var cleared []instanceKey
+	for k, t := range e.active {
+		if !t.restoredAt.IsZero() && t.restoredAt.Before(cutoff) {
+			cleared = append(cleared, k)
+			delete(e.active, k)
+		}
+	}
+	return cleared
+}
+
+// keepRestored takes one instance out of pruneRestoredKeys's reach.
+func (e *Engine) keepRestored(k instanceKey) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if t, ok := e.active[k]; ok {
+		t.restoredAt = time.Time{}
+	}
 }
 
 // clearSubject removes every live instance for subject (across all defs) and

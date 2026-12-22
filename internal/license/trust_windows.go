@@ -3,6 +3,8 @@
 package license
 
 import (
+	"errors"
+
 	"golang.org/x/sys/windows"
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
@@ -19,3 +21,11 @@ func licenseTrust() securedir.Options {
 	}
 	return securedir.Options{ExtraTrustedSIDs: []string{user.User.Sid.String()}}
 }
+
+// serviceAccountHome is empty: the Windows service runs as LocalSystem, whose
+// profile is the process's own home.
+func serviceAccountHome() string { return "" }
+
+// DirOwner is not needed on Windows, where an elevated console writes the
+// service's directory.
+func DirOwner(string) (Owner, error) { return Owner{}, errors.ErrUnsupported }

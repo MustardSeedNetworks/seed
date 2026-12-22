@@ -202,7 +202,10 @@ export function ApiTokensSettings(): React.ReactElement {
             <div className="text-sm font-medium text-status-success-strong">
               {t('apiTokens.created')}
             </div>
-            <code className="block break-all rounded bg-surface-raised px-cell py-compact text-xs">
+            <code
+              className="block break-all rounded bg-surface-raised px-cell py-compact text-xs"
+              data-testid="api-token-secret"
+            >
               {mintedToken.token}
             </code>
             <div className="flex gap-compact">
@@ -213,7 +216,12 @@ export function ApiTokensSettings(): React.ReactElement {
               >
                 {t('apiTokens.copy')}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => setMintedToken(null)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setMintedToken(null)}
+                data-testid="api-token-saved"
+              >
                 {t('apiTokens.saved')}
               </Button>
             </div>
@@ -225,6 +233,7 @@ export function ApiTokensSettings(): React.ReactElement {
             {(control) => (
               <Input
                 {...control}
+                data-testid="api-token-name"
                 value={newTokenName}
                 onChange={(e) => setNewTokenName(e.target.value)}
                 placeholder={t('apiTokens.namePlaceholder')}
@@ -248,6 +257,7 @@ export function ApiTokensSettings(): React.ReactElement {
               disabled={!canMint || !canWrite || minting || newTokenName.trim().length === 0}
               loading={minting}
               onClick={() => void handleMint()}
+              data-testid="api-token-create"
             >
               {t('apiTokens.createToken')}
             </Button>
@@ -277,6 +287,7 @@ export function ApiTokensSettings(): React.ReactElement {
                     icon={<Trash2 className="w-3 h-3" />}
                     disabled={!canWrite}
                     onClick={() => setRevokeTarget(token)}
+                    data-testid={`api-token-revoke-${token.id}`}
                   >
                     {t('apiTokens.revoke')}
                   </Button>

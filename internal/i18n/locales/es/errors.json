@@ -313,6 +313,15 @@
     "capabilityUnsupported": "Este sistema operativo no admite esa función.",
     "capabilityUnsupportedHint": "Ejecute `seed platform` para ver lo que admite este equipo, y ejecute Seed en un sistema operativo que ofrezca esta función."
   },
+  "deviceAuthorization": {
+    "storeUnavailable": "La autorización de dispositivos no está disponible: la base de datos no está abierta",
+    "readFailed": "No se pudieron leer las clases de los dispositivos",
+    "writeFailed": "No se pudo guardar la clase del dispositivo",
+    "invalidClass": "La clase debe ser authorized, neighbor, flagged, unauthorized o unknown",
+    "invalidClassHint": "Envíe `authorized`, `neighbor`, `flagged` o `unauthorized`, o `unknown` para quitar la clase.",
+    "invalidMac": "Eso no es una dirección MAC.",
+    "invalidMacHint": "Use la dirección de hardware de 48 bits que muestra la lista de dispositivos, como 00:1B:21:AA:BB:01."
+  },
   "vulnerability": {
     "invalidApiKey": "Clave de API inválida",
     "keyAndClear": "Envíe una nueva clave de API de NVD o borre la guardada, no ambas",

@@ -17,9 +17,9 @@ const VIRTUALIZE_ABOVE = 200;
 const ROW_HEIGHT_ESTIMATE = 65;
 
 function rowControls(row: Element): HTMLElement[] {
-  return Array.from(row.querySelectorAll<HTMLElement>('button:not([disabled])')).filter(
-    (control) => control.offsetParent !== null,
-  );
+  return Array.from(
+    row.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled])'),
+  ).filter((control) => control.offsetParent !== null);
 }
 
 interface PendingFocus {
@@ -109,6 +109,9 @@ export function useVirtualDeviceRows<T>(
       return;
     }
     event.preventDefault();
+    // The last row's last control is also the dialog's, so its focus trap would
+    // send this Tab to the top before the next row is mounted.
+    event.stopPropagation();
     pendingFocus.current = { index: next, backwards: event.shiftKey };
     virtualizer.scrollToIndex(next);
   };

@@ -345,11 +345,15 @@ signs:
 # There is no tap and there will not be one — owner decision, 2026-09-07. Do not
 # re-add a brews: block. macOS ships as the .tar.gz above and a .pkg (see the header).
 
+# release.yml writes the page from CHANGELOG.md (docs/upgrade-notes/README.md),
+# so goreleaser adds no commit list.
+changelog:
+  disable: true
+
 release:
   github:
     owner: MustardSeedNetworks
     name: seed
-  # Use release-please's CHANGELOG.md section as the release body. The
   # `replace_existing_artifacts: true` lets a re-run overwrite a partial
   # earlier failure cleanly.
   replace_existing_artifacts: true
@@ -361,12 +365,7 @@ release:
   use_existing_draft: true
   draft: true
   prerelease: auto
-  mode: replace
-  header: |
-    Seed {{ .Tag }} — Network Diagnostic Tool by Mustard Seed Networks.
-
-    See [CHANGELOG.md](https://github.com/MustardSeedNetworks/seed/blob/main/CHANGELOG.md)
-    for the full release notes.
+  mode: keep-existing
 
 snapshot:
   version_template: "0.0.0-dryrun-{{ .ShortCommit }}"

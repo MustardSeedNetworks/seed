@@ -213,6 +213,18 @@ func (db *DB) Microbursts() *MicroburstsRepository {
 	return db.microbursts
 }
 
+// DeviceAuthorizations returns the repository of the classes operators give
+// discovered devices.
+func (db *DB) DeviceAuthorizations() *DeviceAuthorizationsRepository {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+
+	if db.deviceAuthorizations == nil {
+		db.deviceAuthorizations = &DeviceAuthorizationsRepository{db: db}
+	}
+	return db.deviceAuthorizations
+}
+
 // BluetoothDevices returns the repository every Bluetooth scan writes into.
 func (db *DB) BluetoothDevices() *BluetoothDevicesRepository {
 	db.mu.Lock()

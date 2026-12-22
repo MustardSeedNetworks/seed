@@ -90,7 +90,13 @@ func (s *Server) handleConfigRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.configBackups.Restore(req.BackupName); err != nil {
+	before := s.configSnapshot()
+	err := s.configBackups.Restore(req.BackupName)
+	// A failed reload has already replaced the file the next start reads.
+	if err == nil || errors.Is(err, backups.ErrReloadFailed) {
+		s.recordRestore(r, req.BackupName, before, err == nil)
+	}
+	if err != nil {
 		msgKey := "errors.config.failedToRestoreBackup"
 		if errors.Is(err, backups.ErrReloadFailed) {
 			msgKey = "errors.config.failedToReloadAfterRestore"
@@ -112,6 +118,35 @@ func (s *Server) handleConfigRestore(w http.ResponseWriter, r *http.Request) {
 		http.StatusOK,
 		ConfigBackupResponse{Status: "restored", Backup: req.BackupName},
 	)
+}
+
+// RestoreAudit is one side of a restore in the audit log. ChangedSections
+// names the top-level parts of the configuration that differ, without values:
+// some hold secrets.
+type RestoreAudit struct {
+	SSO             SSOSettingsResponse `json:"sso"`
+	Applied         bool                `json:"applied"`
+	ChangedSections []string            `json:"changedSections,omitempty"`
+}
+
+func (s *Server) configSnapshot() *config.Config {
+	s.config.RLock()
+	defer s.config.RUnlock()
+	return s.config.Clone()
+}
+
+// recordRestore puts the restored sign-on providers into use, as saving them
+// does, and writes what the restore changed to the audit log.
+func (s *Server) recordRestore(r *http.Request, backup string, before *config.Config, applied bool) {
+	after := s.configSnapshot()
+	was, now := before.Auth.SSO.Providers, after.Auth.SSO.Providers
+	if applied {
+		s.initSSOProviders()
+		s.endChangedAdmissions(r, was, now)
+	}
+	s.recordSettingsAudit(r, "config.restored", backup,
+		RestoreAudit{SSO: ssoSettingsResponse(was), Applied: false},
+		RestoreAudit{SSO: ssoSettingsResponse(now), Applied: applied, ChangedSections: before.ChangedSections(after)})
 }
 
 // handleConfigBackupDelete handles DELETE /api/config/backup - delete a backup.

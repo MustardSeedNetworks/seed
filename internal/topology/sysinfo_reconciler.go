@@ -222,7 +222,7 @@ func (r *SysInfoReconciler) reconcileOnceInner(ctx context.Context) error {
 		return fmt.Errorf("list sys_info observations: %w", err)
 	}
 	if len(observations) == 0 {
-		return nil
+		return r.saveHighWater(ctx, observation.AfterEmptyScan(since, r.now()))
 	}
 
 	var maxObservedAt time.Time
@@ -267,15 +267,7 @@ func (r *SysInfoReconciler) reconcileOnceInner(ctx context.Context) error {
 	r.logger.DebugContext(ctx, "sysinfo reconcile pass",
 		"batch", len(observations), "upserted", upserted, "max_observed_at", maxObservedAt)
 
-	if !maxObservedAt.IsZero() {
-		// Save high-water = newest observation's timestamp.
-		// Next pass uses Since = high-water so we re-read it only
-		// if a duplicate row arrives (same observedAt).
-		if saveErr := r.saveHighWater(ctx, maxObservedAt); saveErr != nil {
-			return fmt.Errorf("save high-water: %w", saveErr)
-		}
-	}
-	return nil
+	return r.saveHighWater(ctx, maxObservedAt)
 }
 
 // sysInfoPayload mirrors the relevant subset of the sysinfo
@@ -482,5 +474,8 @@ func (r *SysInfoReconciler) loadHighWater(ctx context.Context) (time.Time, error
 }
 
 func (r *SysInfoReconciler) saveHighWater(ctx context.Context, t time.Time) error {
-	return r.settings.Set(ctx, sysInfoHighWaterKey, t.UTC().Format(time.RFC3339Nano))
+	if err := r.settings.Set(ctx, sysInfoHighWaterKey, t.UTC().Format(time.RFC3339Nano)); err != nil {
+		return fmt.Errorf("save high-water: %w", err)
+	}
+	return nil
 }

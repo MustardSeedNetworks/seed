@@ -54,6 +54,21 @@ func Since(kind string, highWater, now time.Time, limit int) ListOptions {
 	return ListOptions{kind: kind, since: highWater, limit: limit}
 }
 
+// storeLag bounds how long after its ObservedAt an observation can be stored: a
+// collector stamps it before it walks the device's table. An hour is far past
+// any walk, and still a small fraction of the retention window to list.
+const storeLag = time.Hour
+
+// AfterEmptyScan is the high-water mark to save when a list from highWater,
+// run at now, found nothing. Left where it was, the mark of a kind no device
+// reports would have every pass walk the whole retention window (seed#4371).
+func AfterEmptyScan(highWater, now time.Time) time.Time {
+	if mark := now.Add(-storeLag); mark.After(highWater) {
+		return mark
+	}
+	return highWater
+}
+
 // Kind is the observation kind listed.
 func (o ListOptions) Kind() string { return o.kind }
 
