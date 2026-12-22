@@ -779,6 +779,10 @@
         "plan": {
           "term": "Planned change",
           "description": "A change an admin prepares for a device. Seed takes a fresh backup, shows the lines the change adds and removes, and sends nothing until the plan is applied. A plan lasts 15 minutes. If Seed cannot sign in after applying it, the device undoes the change by itself."
+        },
+        "image": {
+          "term": "Software image",
+          "description": "A device's operating system file, kept only if it matches the hash its vendor publishes. Staging copies it to a device and sets it to start next. Reloading is a separate step that takes the device down."
         }
       }
     },

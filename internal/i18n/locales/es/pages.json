@@ -356,6 +356,53 @@
         "config_drifted": "El dispositivo cambió después de hacer este plan, así que no se aplicó nada. Vuelve a planificar el cambio.",
         "failed": "El cambio no se aplicó."
       }
+    },
+    "images": {
+      "title": "Imágenes de software",
+      "intro": "Sube la imagen de software de un dispositivo, prepárala en él y reinícialo con ella. Cada paso espera a que lo inicies.",
+      "introOperator": "Las imágenes de software que un administrador subió para los dispositivos. Solo un administrador puede subirlas, prepararlas o reiniciar.",
+      "upload": "Subir una imagen",
+      "uploadTitle": "Subir una imagen de software",
+      "stopUpload": "Detener la subida",
+      "labelFile": "Archivo de imagen",
+      "labelName": "Nombre de archivo",
+      "nameHint": "El nombre que tendrá el archivo en el dispositivo.",
+      "labelPlatform": "Plataforma",
+      "labelHash": "Hash del fabricante",
+      "hashHint": "El SHA-256 o SHA-512 que publica el fabricante para esta imagen. Una imagen que no coincide se elimina.",
+      "progressLabel": "Progreso de la subida",
+      "progress": "{{percent}} % enviado",
+      "checking": "Comprobando la imagen con su hash…",
+      "loadFailed": "No se pudieron cargar las imágenes de software: {{reason}}",
+      "none": "No hay imágenes de software.",
+      "columnSize": "Tamaño",
+      "columnUploaded": "Subida",
+      "uploadedBy": "{{when}} por {{user}}",
+      "stage": "Preparar",
+      "reload": "Reiniciar",
+      "deleteTitle": "¿Eliminar {{name}}?",
+      "deleteMessage": "Seed elimina su copia. Una copia ya preparada en un dispositivo se queda en él.",
+      "stageTitle": "Preparar {{name}}",
+      "stageHint": "Seed copia la imagen al dispositivo, comprueba la copia y la configura para el próximo arranque. El dispositivo no se reinicia y sigue funcionando.",
+      "reloadTitle": "Reiniciar con {{name}}",
+      "reloadWarning": "El dispositivo se apaga y deja de reenviar tráfico, normalmente durante varios minutos. Si la imagen nueva no arranca, Seed no puede reparar el dispositivo: ten listo el acceso por consola. Prepara antes la imagen.",
+      "labelDevice": "Dispositivo",
+      "pickDevice": "Elige un dispositivo",
+      "noTarget": "Ningún dispositivo {{platform}} está listo para esto. Activa primero los cambios en el dispositivo y confía en su clave de host.",
+      "staging": "Preparando la imagen en {{device}}. Puede tardar varios minutos…",
+      "stageOutcome": {
+        "boot_set": "La imagen está en {{device}} y arrancará en su próximo reinicio. El dispositivo no se ha reiniciado.",
+        "refused": "No se cambió nada en {{device}}.",
+        "failed": "No se pudo preparar la imagen en {{device}}."
+      },
+      "reloading": "Reiniciando {{device}} y esperando a que vuelva. Puede tardar hasta 45 minutos. Si sales de esta página, busca el resultado en el registro de auditoría.",
+      "reloadOutcome": {
+        "verified": "{{device}} volvió con la versión {{version}}.",
+        "refused": "{{device}} no se reinició.",
+        "failed": "El reinicio de {{device}} falló.",
+        "wrong_image": "{{device}} volvió con un software distinto de la imagen preparada, versión {{version}}.",
+        "unreachable": "{{device}} se apagó y no ha vuelto a responder. Compruébalo en su consola."
+      }
     }
   },
   "link": {

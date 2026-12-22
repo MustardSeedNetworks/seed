@@ -121,6 +121,9 @@ vi.mock('../api/client', async (importOriginal) => {
         if (path === '/api/v1/device-config-targets') {
           return { count: targets.length, targets };
         }
+        if (path === '/api/v1/device-images') {
+          return { count: 0, images: [] };
+        }
         if (path.startsWith('/api/v1/device-config-pushes?')) {
           return { count: 0, plans: [] };
         }

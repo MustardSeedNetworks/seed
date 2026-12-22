@@ -356,6 +356,53 @@
         "config_drifted": "The device changed after this plan was made, so nothing was applied. Plan the change again.",
         "failed": "The change was not applied."
       }
+    },
+    "images": {
+      "title": "Software images",
+      "intro": "Upload a device's software image, stage it on the device, then reload the device onto it. Each step waits for you.",
+      "introOperator": "The software images an admin uploaded for devices. Only an admin can upload, stage or reload.",
+      "upload": "Upload an image",
+      "uploadTitle": "Upload a software image",
+      "stopUpload": "Stop the upload",
+      "labelFile": "Image file",
+      "labelName": "File name",
+      "nameHint": "The name the file gets on the device.",
+      "labelPlatform": "Platform",
+      "labelHash": "Vendor hash",
+      "hashHint": "The SHA-256 or SHA-512 the vendor publishes for this image. An image that does not match is deleted.",
+      "progressLabel": "Upload progress",
+      "progress": "{{percent}}% sent",
+      "checking": "Checking the image against its hash…",
+      "loadFailed": "Could not load the software images: {{reason}}",
+      "none": "No software images uploaded.",
+      "columnSize": "Size",
+      "columnUploaded": "Uploaded",
+      "uploadedBy": "{{when}} by {{user}}",
+      "stage": "Stage",
+      "reload": "Reload",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteMessage": "Seed deletes its copy. A copy already staged on a device stays there.",
+      "stageTitle": "Stage {{name}}",
+      "stageHint": "Seed copies the image to the device, checks the copy and sets it to start next time. The device is not reloaded and keeps running.",
+      "reloadTitle": "Reload onto {{name}}",
+      "reloadWarning": "The device goes down and stops forwarding traffic, usually for several minutes. If the new image does not start, Seed cannot repair the device: have console access ready. Stage the image first.",
+      "labelDevice": "Device",
+      "pickDevice": "Choose a device",
+      "noTarget": "No {{platform}} device is ready for this. Turn on changes for the device and trust its host key first.",
+      "staging": "Staging the image on {{device}}. This can take several minutes…",
+      "stageOutcome": {
+        "boot_set": "The image is on {{device}} and starts at its next reload. The device has not been reloaded.",
+        "refused": "Nothing was changed on {{device}}.",
+        "failed": "Staging on {{device}} failed."
+      },
+      "reloading": "Reloading {{device}} and waiting for it to come back. This can take up to 45 minutes. If you leave this page, find the result in the audit log.",
+      "reloadOutcome": {
+        "verified": "{{device}} came back on version {{version}}.",
+        "refused": "{{device}} was not reloaded.",
+        "failed": "The reload of {{device}} failed.",
+        "wrong_image": "{{device}} came back on other software than the staged image, version {{version}}.",
+        "unreachable": "{{device}} went down and has not answered again. Check it on its console."
+      }
     }
   },
   "link": {

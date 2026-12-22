@@ -7,8 +7,8 @@
  * removed lines highlighted. An operator adds, edits and removes devices,
  * runs a backup of one or all, and confirms or forgets each device's SSH host
  * key (UI-SEED-45). An admin plans a change to a device and applies it (P-D3).
- * Below them, an admin runs the TFTP server that devices
- * push and pull files over (P-D4).
+ * Below them, an admin keeps the software images devices are upgraded with
+ * (P-D3) and runs the TFTP server that devices push and pull files over (P-D4).
  */
 
 import { Alert } from '@mustardseednetworks/ui-shared/Alert';
@@ -47,6 +47,7 @@ import {
   RecordRow,
 } from '../ui/ListDetail';
 import { ConfigPush } from './deviceConfigs/ConfigPush';
+import { DeviceImages } from './deviceConfigs/DeviceImages';
 import { DiffView } from './deviceConfigs/DiffView';
 import { HostKey } from './deviceConfigs/HostKey';
 import { SavedConfig } from './deviceConfigs/SavedConfig';
@@ -198,6 +199,7 @@ function DeviceConfigsManager(): JSX.Element {
         )}
       </ListDetail>
 
+      <DeviceImages targets={targets} />
       <TftpSession />
 
       {editing ? (

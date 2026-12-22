@@ -16,10 +16,6 @@
 /api/v1/alert-rules/{ruleId}              # PAT-only allow-list (owner 2026-09-04)
 /api/v1/autotest/results/import            # scheduled: UI half of P-E2 (#3558, fleet UI driver); the #4180 page wires list and export only
 /api/v1/autotest/results/{resultId}        # scheduled: UI half of P-E2 (#3558, fleet UI driver); the #4180 page wires list and export only
-/api/v1/device-images                     # scheduled: UI #3591; P-D3 image upload backend (#3499) landed first, API-driven until then
-/api/v1/device-images/{imageId}           # scheduled: UI #3591; P-D3 image upload backend (#3499) landed first, API-driven until then
-/api/v1/device-images/{imageId}/stage     # scheduled: UI #3596; P-D3 image staging backend (#3499) landed first, API-driven until then
-/api/v1/device-images/{imageId}/reload    # scheduled: UI #3649; P-D3 device reload backend (#3499) landed first, API-driven until then
 /api/v1/discovery/engine                  # PAT-only allow-list (owner 2026-09-04)
 /api/v1/discovery/engine/capabilities     # PAT-only allow-list (owner 2026-09-04)
 /api/v1/discovery/engine/device/{mac}     # PAT-only allow-list (owner 2026-09-04)
