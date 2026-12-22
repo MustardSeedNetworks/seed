@@ -4,6 +4,7 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 import type { Reporter } from 'vitest/node';
+import { createRunEndWatchdog, failStalledRun } from './src/test/runEndWatchdog';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 
@@ -18,6 +19,10 @@ const announceTestStart: Reporter = {
   },
 };
 
+// The last story file ends its run within seconds when nothing is stuck; the
+// job timeout is 25 minutes.
+const runEndStallMs = 60_000;
+
 export default defineConfig({
   /* Vite's first dependency scan misses auth-ui/firstrun (reached from the
      login and setup stories). It found it mid-run, re-optimized and reloaded
@@ -28,7 +33,14 @@ export default defineConfig({
     include: ['@mustardseednetworks/auth-ui/firstrun'],
   },
   test: {
-    reporters: process.env.CI ? ['default', announceTestStart] : ['default'],
+    reporters: process.env.CI
+      ? [
+          'default',
+          announceTestStart,
+          createRunEndWatchdog({ stallMs: runEndStallMs, onStall: failStalledRun(runEndStallMs) }),
+          'hanging-process',
+        ]
+      : ['default'],
     projects: [
       {
         extends: true,
