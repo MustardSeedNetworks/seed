@@ -437,6 +437,8 @@ jobs:
           npcap: 'true'
           update-task-name: Seed Update
           update-task-args: update --scheduled
+          shortcut-args: open
+          icon: deploy/windows/seed.ico
           output: dist/seed-newer.msi
 
       - name: Install, check, uninstall
