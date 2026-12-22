@@ -267,6 +267,7 @@
     "title": "DNS",
     "testHostname": "Test Hostname",
     "testHostnameDesc": "Hostname used for DNS forward/reverse lookups",
+    "serverLimit": "Free tests 1 added server, Starter 5 and Pro any number.",
     "additionalServers": "Additional DNS Servers",
     "serversDescription": "Add servers to compare DNS response times (e.g., 8.8.8.8, 1.1.1.1)",
     "serverIp": "DNS Server IP",

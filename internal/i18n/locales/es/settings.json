@@ -267,6 +267,7 @@
     "title": "DNS",
     "testHostname": "Hostname de prueba",
     "testHostnameDesc": "Hostname usado para búsquedas DNS directas/inversas",
+    "serverLimit": "Free prueba 1 servidor añadido, Starter 5 y Pro los que quieras.",
     "additionalServers": "Servidores DNS adicionales",
     "serversDescription": "Agregar servidores para comparar tiempos de respuesta DNS (ej., 8.8.8.8, 1.1.1.1)",
     "serverIp": "IP del servidor DNS",
