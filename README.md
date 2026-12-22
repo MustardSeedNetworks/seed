@@ -279,7 +279,11 @@ seed version --json             # build metadata, same keys as /__version
 `backup` and `restore` refuse while the daemon is running (exit 2): a database
 copied under a writing daemon is not a valid backup. A backup holds the
 install's secrets, so it is created readable by you alone and should be kept
-that way. The license activation is device-bound and is not part of it.
+that way. The license activation is device-bound and is not part of it. On
+Windows the TLS certificate and key are not part of it either, because only the
+service's SYSTEM account can read the key: a rebuilt host makes a new pair, so its
+certificate fingerprint changes. Keep your own copy of a certificate you
+supplied.
 
 ## Editions
 

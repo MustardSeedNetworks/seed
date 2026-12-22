@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -52,6 +53,10 @@ type layout struct {
 	CertFile   string
 	KeyFile    string
 	Port       int
+	// TLSPairStays keeps the certificate and key out of backups and restores.
+	// On Windows only SYSTEM can read the generated key, so an administrator's
+	// console can neither copy it nor put one back with that protection.
+	TLSPairStays bool
 }
 
 // addWorkDirFlag registers --workdir on an operations command.
@@ -84,7 +89,7 @@ func resolveLayout(state *cliState, cmd *cobra.Command) (layout, error) {
 		return layout{}, fmt.Errorf("load config %s: %w", configPath, err)
 	}
 
-	l := layout{ConfigPath: configPath, WorkDir: workDir, Port: cfg.Server.Port}
+	l := layout{ConfigPath: configPath, WorkDir: workDir, Port: cfg.Server.Port, TLSPairStays: runtime.GOOS == "windows"}
 	l.LogFile = l.resolve(firstSet(cfg.Logging.File, filepath.FromSlash(paths.DefaultLogFile)))
 	l.DBPath = l.resolve(firstSet(cfg.Database.Path, filepath.FromSlash(paths.DefaultDatabaseFile)))
 	l.CertFile = l.resolve(firstSet(cfg.Server.CertFile,
@@ -147,8 +152,11 @@ func (l layout) stateMembers() ([]support.Member, error) {
 		{Entry: support.EntryDatabase, Path: l.DBPath},
 		{Entry: support.EntryDatabaseWAL, Path: l.DBPath + "-wal"},
 		{Entry: support.EntryDatabaseSHM, Path: l.DBPath + "-shm"},
-		{Entry: support.EntryCertificate, Path: l.CertFile},
-		{Entry: support.EntryKey, Path: l.KeyFile},
+	}
+	if !l.TLSPairStays {
+		candidates = append(candidates,
+			support.Member{Entry: support.EntryCertificate, Path: l.CertFile},
+			support.Member{Entry: support.EntryKey, Path: l.KeyFile})
 	}
 	var members []support.Member
 	for _, candidate := range candidates {
@@ -171,8 +179,8 @@ func (l layout) restoreTargets() []support.Target {
 		{Entry: support.EntryDatabase, Path: l.DBPath},
 		{Entry: support.EntryDatabaseWAL, Path: l.DBPath + "-wal", RemoveIfAbsent: true},
 		{Entry: support.EntryDatabaseSHM, Path: l.DBPath + "-shm", RemoveIfAbsent: true},
-		{Entry: support.EntryCertificate, Path: l.CertFile},
-		{Entry: support.EntryKey, Path: l.KeyFile},
+		{Entry: support.EntryCertificate, Path: l.CertFile, Skip: l.TLSPairStays},
+		{Entry: support.EntryKey, Path: l.KeyFile, Skip: l.TLSPairStays},
 	}
 }
 

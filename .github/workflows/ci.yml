@@ -424,7 +424,7 @@ jobs:
           port: '8443'
           update-task-name: Seed Update
 
-      # The checks run as four steps, so a hang is named by its step in the
+      # The checks run as five steps, so a hang is named by its step in the
       # jobs API even when the runner uploads no log: two runs (seed#4313,
       # seed#4320) hung here past the old single step's 10-min bound without
       # it firing (G-72). The script bounds every msiexec and seed.exe call.
@@ -446,6 +446,11 @@ jobs:
         env:
           EXPECTED_VERSION: ${{ steps.build.outputs.version }}
         run: ./scripts/windows-service-check.ps1 -Stage console
+
+      - name: Console backs up and restores the stopped service
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./scripts/windows-service-check.ps1 -Stage backup
 
       - name: Uninstall with PURGE
         shell: pwsh
