@@ -30,7 +30,7 @@ type Alert struct {
 	Source   string  `json:"source,omitempty"` // What generated the alert
 	DeviceID *string `json:"deviceId,omitempty"`
 	// Rule is the pipeline rule that raised this alert ("bgp.flap",
-	// "iface.down", or an operator rule's name). It is the alert's identity
+	// "snmp-interface-down", or an operator rule's name). It is the alert's identity
 	// for anything reasoning about *why* it fired: the title is prose meant
 	// for a human and changes when the copy is improved.
 	Rule string `json:"rule,omitempty"`

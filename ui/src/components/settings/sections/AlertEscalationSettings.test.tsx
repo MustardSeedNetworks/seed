@@ -35,7 +35,7 @@ const { ApiError } =
   await vi.importActual<typeof import('../../../api/client')>('../../../api/client');
 
 const STORED = {
-  rule: 'iface.down',
+  rule: 'snmp-interface-down',
   stages: [
     { afterSeconds: 300, channels: ['webhook'] },
     { afterSeconds: 900, channels: ['webhook', 'email'] },
@@ -54,7 +54,7 @@ function serve(role: CurrentUser['role'], escalations: unknown[]): void {
     if (path === '/api/v1/alerts?limit=1000') {
       return Promise.resolve({
         count: 3,
-        alerts: [{ rule: 'bgp.flap' }, { rule: 'iface.down' }, { rule: 'bgp.flap' }, {}],
+        alerts: [{ rule: 'bgp.flap' }, { rule: 'snmp-interface-down' }, { rule: 'bgp.flap' }, {}],
       });
     }
     return Promise.resolve({});
@@ -93,7 +93,7 @@ describe('AlertEscalationSettings', () => {
     serve('operator', [STORED]);
     await open();
 
-    expect(await screen.findByTestId('escalation-rule-0')).toHaveValue('iface.down');
+    expect(await screen.findByTestId('escalation-rule-0')).toHaveValue('snmp-interface-down');
     expect(screen.getByTestId('escalation-after-0-0')).toHaveValue(5);
     expect(screen.getByTestId('escalation-after-0-1')).toHaveValue(15);
     expect(screen.getByTestId('escalation-channel-0-1-email')).toBeChecked();
@@ -109,7 +109,7 @@ describe('AlertEscalationSettings', () => {
       const options = [...document.querySelectorAll('datalist option')].map((o) =>
         o.getAttribute('value'),
       );
-      expect(options).toEqual(['bgp.flap', 'iface.down']);
+      expect(options).toEqual(['bgp.flap', 'snmp-interface-down']);
     });
   });
 
@@ -176,7 +176,7 @@ describe('AlertEscalationSettings', () => {
         {
           code: 'precondition',
           message:
-            'invalid escalation ladder: iface.down stage 1 must come at least 1m0s after the alert',
+            'invalid escalation ladder: snmp-interface-down stage 1 must come at least 1m0s after the alert',
           hint: 'Lengthen the stage delay.',
           requestId: 'req-9',
         },
@@ -188,7 +188,7 @@ describe('AlertEscalationSettings', () => {
     await userEvent.click(await screen.findByTestId('escalation-save'));
 
     const failure = await screen.findByTestId('alert-escalation-action-error');
-    expect(failure).toHaveTextContent('iface.down stage 1 must come at least 1m0s after the alert');
+    expect(failure).toHaveTextContent('snmp-interface-down stage 1 must come at least 1m0s after the alert');
     expect(failure).toHaveTextContent('Lengthen the stage delay.');
     expect(failure).toHaveTextContent('req-9');
 
@@ -213,7 +213,7 @@ describe('AlertEscalationSettings', () => {
     expect(screen.queryByTestId('escalation-empty')).toBeNull();
 
     arrive({ alerts: { escalations: [STORED] } });
-    expect(await screen.findByTestId('escalation-rule-0')).toHaveValue('iface.down');
+    expect(await screen.findByTestId('escalation-rule-0')).toHaveValue('snmp-interface-down');
     expect(screen.getByTestId('escalation-add')).toBeEnabled();
   });
 

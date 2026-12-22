@@ -60,22 +60,14 @@ func latestPerTarget(rows []*observation.SNMPObservation, kind string) []*observ
 	return out
 }
 
-func iftableObs(target string, observed time.Time, rows []map[string]any) *observation.SNMPObservation {
-	b, _ := json.Marshal(map[string]any{"Rows": rows})
-	return &observation.SNMPObservation{
-		ClientID: "default", TargetID: target, Kind: "if_table",
-		ObservedAt: observed, PayloadJSON: string(b),
-	}
+func bgpObs(observed time.Time, peers []map[string]any) *observation.SNMPObservation {
+	return targetBGPObs("t-1", observed, peers)
 }
 
-// bgpObs hardcodes target="t-1" because the V1.0 tests
-// only exercise single-target scenarios for these kinds; iftable
-// tests cover the multi-target case. If multi-target bgp/storage
-// tests arrive later, lift target back into a parameter.
-func bgpObs(observed time.Time, peers []map[string]any) *observation.SNMPObservation {
+func targetBGPObs(target string, observed time.Time, peers []map[string]any) *observation.SNMPObservation {
 	b, _ := json.Marshal(map[string]any{"Peers": peers})
 	return &observation.SNMPObservation{
-		ClientID: "default", TargetID: "t-1", Kind: "bgp4_mib",
+		ClientID: "default", TargetID: target, Kind: "bgp4_mib",
 		ObservedAt: observed, PayloadJSON: string(b),
 	}
 }
@@ -97,78 +89,6 @@ func TestNewObservationPipeline_RejectsMissingDeps(t *testing.T) {
 				t.Errorf("expected error for %s", tt.name)
 			}
 		})
-	}
-}
-
-func TestObservationScanOnce_InterfaceUpToDownEmitsAlert(t *testing.T) {
-	t.Parallel()
-	alerts := &fakeAlerts{}
-	o := &fakeObservations{rows: []*observation.SNMPObservation{
-		iftableObs("t-1", at().Add(-time.Minute), []map[string]any{
-			{"IfIndex": 1, "IfName": "Gi0/0", "IfAdmin": 1, "IfOper": 1},
-		}),
-		iftableObs("t-1", at(), []map[string]any{
-			{"IfIndex": 1, "IfName": "Gi0/0", "IfAdmin": 1, "IfOper": 7},
-			{"IfIndex": 2, "IfName": "Gi0/1", "IfAdmin": 1, "IfOper": 1},
-		}),
-	}}
-	p, _ := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
-		Observations: o, Alerts: alerts, Settings: newFakeSettings(),
-		Logger: silentLogger(), Now: at,
-	})
-	if err := p.ScanOnce(context.Background()); err != nil {
-		t.Fatalf("ScanOnce: %v", err)
-	}
-	if len(alerts.created) != 1 {
-		t.Fatalf("alerts = %d, want 1 (only the up->down transition)", len(alerts.created))
-	}
-	a := alerts.created[0]
-	if a.Severity != alertmodel.SeverityWarning || a.Type != alertmodel.TypeConnectivity {
-		t.Errorf("type/severity = %q/%q", a.Type, a.Severity)
-	}
-	// The evidence is the row that went down, not the table it came from.
-	assertEvidence(t, a, alertmodel.InterfaceDownEvidence{IfIndex: 1, IfName: "Gi0/0", IfOperStatus: 7})
-}
-
-func TestObservationScanOnce_AdminDownDoesNotAlert(t *testing.T) {
-	t.Parallel()
-	alerts := &fakeAlerts{}
-	o := &fakeObservations{rows: []*observation.SNMPObservation{
-		iftableObs("t-1", at().Add(-time.Minute), []map[string]any{
-			{"IfIndex": 1, "IfName": "Gi0/0", "IfAdmin": 1, "IfOper": 1},
-		}),
-		// Operator pulled the port down intentionally — admin=2,
-		// oper=2. Must not alert.
-		iftableObs("t-1", at(), []map[string]any{
-			{"IfIndex": 1, "IfName": "Gi0/0", "IfAdmin": 2, "IfOper": 2},
-		}),
-	}}
-	p, _ := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
-		Observations: o, Alerts: alerts, Settings: newFakeSettings(),
-		Logger: silentLogger(), Now: at,
-	})
-	_ = p.ScanOnce(context.Background())
-	if len(alerts.created) != 0 {
-		t.Errorf("admin-down should not alert, got %d", len(alerts.created))
-	}
-}
-
-func TestObservationScanOnce_FirstObservationDoesNotAlert(t *testing.T) {
-	t.Parallel()
-	// No prior state -> the first observation cannot be a transition.
-	alerts := &fakeAlerts{}
-	o := &fakeObservations{rows: []*observation.SNMPObservation{
-		iftableObs("t-1", at(), []map[string]any{
-			{"IfIndex": 1, "IfName": "Gi0/0", "IfAdmin": 1, "IfOper": 2},
-		}),
-	}}
-	p, _ := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
-		Observations: o, Alerts: alerts, Settings: newFakeSettings(),
-		Logger: silentLogger(), Now: at,
-	})
-	_ = p.ScanOnce(context.Background())
-	if len(alerts.created) != 0 {
-		t.Errorf("first-ever observation should not alert, got %d", len(alerts.created))
 	}
 }
 
@@ -256,39 +176,12 @@ func assertEvidence[T comparable](t *testing.T, a *alertmodel.Alert, want T) {
 	}
 }
 
-func TestObservationScanOnce_DifferentTargetsTrackedIndependently(t *testing.T) {
-	t.Parallel()
-	alerts := &fakeAlerts{}
-	o := &fakeObservations{rows: []*observation.SNMPObservation{
-		iftableObs("t-1", at().Add(-time.Minute), []map[string]any{
-			{"IfIndex": 1, "IfName": "Gi0/0", "IfAdmin": 1, "IfOper": 1},
-		}),
-		iftableObs("t-2", at().Add(-time.Minute), []map[string]any{
-			{"IfIndex": 1, "IfName": "Gi0/0", "IfAdmin": 1, "IfOper": 1},
-		}),
-		iftableObs("t-1", at(), []map[string]any{
-			{"IfIndex": 1, "IfName": "Gi0/0", "IfAdmin": 1, "IfOper": 2},
-		}),
-		iftableObs("t-2", at(), []map[string]any{
-			{"IfIndex": 1, "IfName": "Gi0/0", "IfAdmin": 1, "IfOper": 2},
-		}),
-	}}
-	p, _ := pipeline.NewObservationPipeline(pipeline.ObservationConfig{
-		Observations: o, Alerts: alerts, Settings: newFakeSettings(),
-		Logger: silentLogger(), Now: at,
-	})
-	_ = p.ScanOnce(context.Background())
-	if len(alerts.created) != 2 {
-		t.Errorf("two targets transitioning should fire 2 alerts, got %d", len(alerts.created))
-	}
-}
-
 func TestObservationScanOnce_PersistsMaxObservedAtAcrossKinds(t *testing.T) {
 	t.Parallel()
 	newer := at()
 	older := at().Add(-2 * time.Hour)
 	o := &fakeObservations{rows: []*observation.SNMPObservation{
-		iftableObs("t-1", older, nil),
+		stpObs(older, "8000.000000000001", 0),
 		bgpObs(newer, nil),
 	}}
 	s := newFakeSettings()

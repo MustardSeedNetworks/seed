@@ -28,7 +28,7 @@
 # polled again, and seed's alert pipeline must raise exactly one alert: that
 # interface going down. In a pack with a powered access port, NIAC also cuts
 # the power on one for 45 seconds from the same moment: seed must raise
-# poe.power_lost for it (and iface.down, since the powered device loses its
+# poe.power_lost for it (and snmp-interface-down, since the powered device loses its
 # link), then read the port delivering power again, and raise nothing more,
 # once NIAC restores it. Through the anomaly-to-alert bridge, the
 # spanning-tree topology change NIAC signals in the same phase on one other

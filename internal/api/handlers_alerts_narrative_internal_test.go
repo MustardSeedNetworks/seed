@@ -121,9 +121,9 @@ func TestHandleAlerts_SeededLinkFaultReadsAsOneNarrative(t *testing.T) {
 	seedLinkFault(t, db, alertcorrelation.WrapWriter(db.Alerts(), alertcorrelation.Config{}))
 
 	byRule := listNarrativeRows(t, s, "")
-	iface, bgp := byRule["iface.down"], byRule["bgp.flap"]
+	iface, bgp := byRule["snmp-interface-down"], byRule["bgp.flap"]
 	if iface.ID == 0 || bgp.ID == 0 {
-		t.Fatalf("want one iface.down and one bgp.flap alert, got %+v", byRule)
+		t.Fatalf("want one snmp-interface-down and one bgp.flap alert, got %+v", byRule)
 	}
 	if bgp.RootCauseID == nil || *bgp.RootCauseID != iface.ID {
 		t.Errorf("bgp.flap rootCauseId = %v, want %d", bgp.RootCauseID, iface.ID)
@@ -132,7 +132,7 @@ func TestHandleAlerts_SeededLinkFaultReadsAsOneNarrative(t *testing.T) {
 		t.Errorf("caused alert carries its own narrative: %+v", bgp.Narrative)
 	}
 	if iface.Narrative == nil {
-		t.Fatal("iface.down alert has no narrative")
+		t.Fatal("snmp-interface-down alert has no narrative")
 	}
 	n := iface.Narrative
 	for _, want := range []string{"Gi0/3", "core-sw1", "BGP"} {
@@ -148,7 +148,7 @@ func TestHandleAlerts_SeededLinkFaultReadsAsOneNarrative(t *testing.T) {
 		t.Errorf("next check = %q", n.NextCheck)
 	}
 
-	es := listNarrativeRows(t, s, "es")["iface.down"].Narrative
+	es := listNarrativeRows(t, s, "es")["snmp-interface-down"].Narrative
 	if es == nil || !strings.HasPrefix(es.Summary, "La interfaz Gi0/3 de core-sw1") {
 		t.Errorf("Spanish reader got %+v", es)
 	}
@@ -222,15 +222,15 @@ func TestAlertStore_DeliversTheNarrativeToAReceiver(t *testing.T) {
 		}
 		mu.Unlock()
 	}
-	iface, bgp := byRule["iface.down"], byRule["bgp.flap"]
+	iface, bgp := byRule["snmp-interface-down"], byRule["bgp.flap"]
 	if iface.Alert.Rule == "" || bgp.Alert.Rule == "" {
-		t.Fatalf("receiver got %+v, want an iface.down and a bgp.flap delivery", byRule)
+		t.Fatalf("receiver got %+v, want an snmp-interface-down and a bgp.flap delivery", byRule)
 	}
 	if bgp.Narrative != nil {
 		t.Errorf("caused alert was delivered with its own narrative: %+v", bgp.Narrative)
 	}
 	if iface.Narrative == nil {
-		t.Fatal("iface.down was delivered without its narrative")
+		t.Fatal("snmp-interface-down was delivered without its narrative")
 	}
 	if !strings.Contains(iface.Narrative.Summary, "Gi0/3") || !strings.Contains(iface.Narrative.Summary, "core-sw1") {
 		t.Errorf("summary = %q, want it to name Gi0/3 on core-sw1", iface.Narrative.Summary)

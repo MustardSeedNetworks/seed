@@ -99,7 +99,7 @@ the Alerts page shows, in English. It is a sibling of `alert`:
 
 ```json
 {
-  "alert": { "id": 43, "rule": "iface.down", "...": "..." },
+  "alert": { "id": 43, "rule": "snmp-interface-down", "...": "..." },
   "narrative": {
     "summary": "Interface Gi0/3 on core-sw1 went down while it was administratively up.",
     "evidence": [

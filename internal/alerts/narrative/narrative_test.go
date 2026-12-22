@@ -3,6 +3,7 @@ package narrative_test
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,10 @@ func ifaceDown(t *testing.T, oper int) *alerts.Alert {
 	t.Helper()
 	return &alerts.Alert{
 		ID: 1, Rule: alerts.RuleInterfaceDown, Source: "tgt-1", CreatedAt: base(),
-		Metadata: evidence(t, alerts.InterfaceDownEvidence{IfIndex: 3, IfName: "Gi0/3", IfOperStatus: oper}),
+		// The anomaly bridge writes the detection's evidence as strings.
+		Metadata: evidence(t, map[string]string{
+			alerts.EvidenceIfIndex: "3", alerts.EvidenceIfName: "Gi0/3", alerts.EvidenceIfOperStatus: strconv.Itoa(oper),
+		}),
 	}
 }
 
