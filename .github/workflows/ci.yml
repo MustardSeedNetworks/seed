@@ -517,9 +517,10 @@ jobs:
             const { spawn } = require('node:child_process');
             const fs = require('node:fs');
             const dir = process.env.RECORDER;
+            const logs = `${process.env.ProgramData}\\Seed\\logs`;
             const log = fs.openSync(`${dir}/recorder.log`, 'a');
             // Without the tracking id the runner leaves it alone between steps.
-            spawn(process.execPath, ['windows-recorder.ts', dir], {
+            spawn(process.execPath, ['windows-recorder.ts', dir, logs], {
               cwd: dir, detached: true, windowsHide: true, stdio: ['ignore', log, log],
               env: { ...process.env, RUNNER_TRACKING_ID: '' },
             }).unref();

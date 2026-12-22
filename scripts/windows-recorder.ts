@@ -1,5 +1,5 @@
 // Saves evidence from a Windows CI job while it runs, by uploading it as an
-// artifact every few seconds (seed#4327).
+// artifact every few seconds (seed#4327, stem#2525).
 //
 // The hang takes the whole machine out of reach: the job's log is lost, step
 // limits do not fire and `if: failure()` steps never run, so what is not off
@@ -13,10 +13,12 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
-const root = process.argv[2];
+const [root, productLogs] = process.argv.slice(2);
 const temp = process.env.RUNNER_TEMP;
 const attempt = process.env.GITHUB_RUN_ATTEMPT;
-if (!root || !temp || !attempt) throw new Error('usage: windows-recorder.ts <dir>, inside a workflow job');
+if (!root || !productLogs || !temp || !attempt) {
+  throw new Error('usage: windows-recorder.ts <dir> <product log dir>, inside a workflow job');
+}
 
 const stopFile = path.join(root, 'stop');
 const snapshot = path.join(root, 'snapshot');
@@ -57,7 +59,7 @@ async function record(): Promise<void> {
   fs.mkdirSync(snapshot, { recursive: true });
   fs.writeFileSync(path.join(snapshot, 'time.txt'), new Date().toISOString());
   copyLogs(path.join(temp as string, 'msi-logs'));
-  copyLogs('C:\\ProgramData\\Seed\\logs');
+  copyLogs(productLogs);
   await Promise.all(Object.entries(commands).map(([file, command]) => runInto(file, command)));
   const name = `windows-installer-record-${attempt}-${String(uploaded.length).padStart(3, '0')}`;
   const files = fs.readdirSync(snapshot).map((f) => path.join(snapshot, f));
