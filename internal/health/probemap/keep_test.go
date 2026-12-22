@@ -36,7 +36,11 @@ func TestKeepStoredFollowsAnEditedCheck(t *testing.T) {
 		{"renamed", []config.TCPPortTest{tcp("site", "h1", 80), stored[1], stored[2]}, []string{"a", "b", "c"}},
 		{"another port", []config.TCPPortTest{stored[0], tcp("tls", "h1", 8443), stored[2]}, []string{"a", "b", "c"}},
 		{"another host", []config.TCPPortTest{stored[0], stored[1], tcp("ssh", "h3", 22)}, []string{"a", "b", ""}},
-		{"added on the same host", append([]config.TCPPortTest{tcp("new", "h1", 81)}, stored...), []string{"", "a", "b", "c"}},
+		{
+			"added on the same host",
+			append([]config.TCPPortTest{tcp("new", "h1", 81)}, stored...),
+			[]string{"", "a", "b", "c"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

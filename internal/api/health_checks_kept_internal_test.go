@@ -23,14 +23,13 @@ func everyHealthCheck() config.HealthChecksConfig {
 		}
 		endpoint := reflect.New(list.Type().Elem()).Elem()
 		for at, field := range endpoint.Fields() {
-			switch field.Kind() {
-			case reflect.String:
-				field.SetString(at.Name)
-			case reflect.Int:
-				field.SetInt(7)
-			case reflect.Bool:
-				field.SetBool(true)
-			default:
+			switch value := field.Addr().Interface().(type) {
+			case *string:
+				*value = at.Name
+			case *int:
+				*value = 7
+			case *bool:
+				*value = true
 			}
 		}
 		list.Set(reflect.Append(list, endpoint))
