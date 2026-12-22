@@ -131,7 +131,9 @@ jobs:
           - 'cmd/seed/cmd_service*'
           - 'cmd/seed/cmd_setup*'
           - 'cmd/seed/cmd_install_ca*'
+          - 'cmd/seed/secret_restart_*'
           - 'cmd/seed/service_*'
+          - 'internal/config/keyring*'
           - 'cmd/seed/elevation_*'
           - 'cmd/seed/instance_guard*'
           - 'cmd/seed/dir_options_*'
@@ -342,8 +344,8 @@ jobs:
   windows-service:
     name: Windows Service
     runs-on: windows-latest
-    # A passing run takes 4-7 min.
-    timeout-minutes: 15
+    # A passing run takes 5-9 min.
+    timeout-minutes: 20
     needs: [changes, build-ui]
     if: >-
       !cancelled()
@@ -424,7 +426,7 @@ jobs:
           port: '8443'
           update-task-name: Seed Update
 
-      # The checks run as four steps, so a hang is named by its step in the
+      # The checks run as five steps, so a hang is named by its step in the
       # jobs API even when the runner uploads no log: two runs (seed#4313,
       # seed#4320) hung here past the old single step's 10-min bound without
       # it firing (G-72). The script bounds every msiexec and seed.exe call.
@@ -446,6 +448,13 @@ jobs:
         env:
           EXPECTED_VERSION: ${{ steps.build.outputs.version }}
         run: ./scripts/windows-service-check.ps1 -Stage console
+
+      - name: Service keeps a stored secret across a restart
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          CGO_ENABLED: "0"
+        run: ./scripts/windows-service-check.ps1 -Stage secret
 
       - name: Uninstall with PURGE
         shell: pwsh
