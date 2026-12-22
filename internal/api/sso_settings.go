@@ -88,12 +88,19 @@ func (s *Server) handleSSOSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.config.RLock()
-	out := SSOSettingsResponse{Providers: make([]SSOProviderSettings, 0, len(s.config.Auth.SSO.Providers))}
-	for _, pc := range s.config.Auth.SSO.Providers {
-		out.Providers = append(out.Providers, ssoSettingsFromConfig(pc))
-	}
+	out := ssoSettingsResponse(s.config.Auth.SSO.Providers)
 	s.config.RUnlock()
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, out)
+}
+
+// ssoSettingsResponse is the provider list as the API serves it: a client
+// secret shows only as hasClientSecret.
+func ssoSettingsResponse(providers []config.SSOProviderConfig) SSOSettingsResponse {
+	out := SSOSettingsResponse{Providers: make([]SSOProviderSettings, 0, len(providers))}
+	for _, pc := range providers {
+		out.Providers = append(out.Providers, ssoSettingsFromConfig(pc))
+	}
+	return out
 }
 
 func ssoSettingsFromConfig(pc config.SSOProviderConfig) SSOProviderSettings {
@@ -165,6 +172,7 @@ func (s *Server) updateSSOSettings(w http.ResponseWriter, r *http.Request) {
 	s.initSSOProviders()
 	logger.InfoContext(r.Context(), "SSO settings updated", "providers", len(next),
 		"username", usernameFromContext(r), "event", "config.sso.updated")
+	s.recordSettingsAudit(r, "config.sso.updated", "sso", ssoSettingsResponse(previous), ssoSettingsResponse(next))
 	s.endChangedAdmissions(r, previous, next)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 }

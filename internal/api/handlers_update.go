@@ -244,6 +244,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	previous := settings.Mode
+	before := UpdateSettings{Mode: string(previous), Source: settings.SourceSpec()}
 	settings.Mode = update.Mode(req.Mode)
 	if err = update.SaveSettings(u.dir, settings); err != nil {
 		writeErr(w, r, updateFileError(err, "save"))
@@ -253,6 +254,8 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		"event", "update.settings_changed",
 		"mode", string(settings.Mode), "previous_mode", string(previous),
 		"source", logsafe.String(settings.SourceSpec()), "user", logsafe.String(usernameFromContext(r)))
+	s.recordSettingsAudit(r, "update.settings_changed", "update",
+		before, UpdateSettings{Mode: string(settings.Mode), Source: settings.SourceSpec()})
 	s.writeUpdateState(w, r, http.StatusOK)
 }
 

@@ -149,12 +149,16 @@ func (s *Server) handleWiFiSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getWiFiSettings(w http.ResponseWriter, r *http.Request) {
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, s.wifiSettingsResponse())
+}
+
+func (s *Server) wifiSettingsResponse() WiFiSettingsResponse {
 	res := s.wifiManagement.Settings()
-	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, WiFiSettingsResponse{
+	return WiFiSettingsResponse{
 		Interface:     res.Interface,
 		AvailableWiFi: res.AvailableWiFi,
 		IsWireless:    res.IsWireless,
-	})
+	}
 }
 
 func (s *Server) updateWiFiSettings(
@@ -168,10 +172,12 @@ func (s *Server) updateWiFiSettings(
 		return
 	}
 
+	before := s.wifiSettingsResponse()
 	if err := s.wifiManagement.UpdateInterface(req.Interface); err != nil {
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
+	s.recordSettingsAudit(r, "config.wifi.updated", "wifi", before, s.wifiSettingsResponse())
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,

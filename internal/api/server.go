@@ -293,14 +293,15 @@ type Server struct {
 	wifiHelper io.Closer
 
 	// --- Real-time communication ---
-	sse          *SSEHub                 // SSE hub for real-time updates
-	logBroadcast *logging.LogBroadcaster // log streaming
-	bus          *events.Bus             // in-process domain event bus (ADR-0004)
-	jobRunner    *jobs.Runner            // unified async job runner (ADR-0005)
-	updates      *updater                // in-place update check, opt-in and run lock (ADR-0037)
-	jobIdemp     jobIdempotencyStore     // Idempotency-Key dedup for POST /jobs
-	captures     *packetcapture.Store    // packet-capture job files, downloaded by ID
-	tftp         tftpService             // admin-started TFTP session (P-D4)
+	sse          *SSEHub                                      // SSE hub for real-time updates
+	logBroadcast *logging.LogBroadcaster                      // log streaming
+	bus          *events.Bus                                  // in-process domain event bus (ADR-0004)
+	jobRunner    *jobs.Runner                                 // unified async job runner (ADR-0005)
+	updates      *updater                                     // in-place update check, opt-in and run lock (ADR-0037)
+	jobIdemp     jobIdempotencyStore                          // Idempotency-Key dedup for POST /jobs
+	captures     *packetcapture.Store                         // packet-capture job files, downloaded by ID
+	tftp         tftpService                                  // admin-started TFTP session (P-D4)
+	auditLog     func(context.Context, app.AuditRecord) error // configuration-change audit trail (seed#3115)
 
 	// --- Database ---
 	persist         *app.Persistence

@@ -332,6 +332,7 @@ func (s *Server) initUseCases() {
 	s.initEngineUseCases()
 	s.initIdentityUseCases()
 	s.initTFTP()
+	s.auditLog = app.NewAuditLog(s.persistence)
 }
 
 // passkeyConfigFromServer derives the relying-party config from the exact
