@@ -25,7 +25,7 @@ export function VendorIntegrationFields({
   vendor: Vendor;
   integration: VendorIntegration;
 }): JSX.Element {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'common']);
   const id = `integration-${vendor}`;
   const keyStored = stored?.hasApiKey === true && !draft.clearApiKey;
 
@@ -69,6 +69,9 @@ export function VendorIntegrationFields({
             id={`${id}-key`}
             label={t('integrations.apiKey')}
             hint={keyStored ? t('integrations.apiKeyStoredHint') : t('integrations.apiKeyHint')}
+            {...(keyStored && stored.apiKeyNeedsReentry && draft.apiKey === ''
+              ? { error: t('common:secret.needsReentry') }
+              : {})}
           >
             {(control) => (
               <Input

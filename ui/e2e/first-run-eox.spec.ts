@@ -39,7 +39,9 @@ test('setup ends by asking about outside connections, each off by default', asyn
 
   await page.route(/\/api\/v1\/integrations\/(meraki|paloalto)$/, (route) =>
     route.request().method() === 'GET'
-      ? route.fulfill({ json: { choice: 'unanswered', endpoint: '', hasApiKey: false } })
+      ? route.fulfill({
+          json: { choice: 'unanswered', endpoint: '', hasApiKey: false, apiKeyNeedsReentry: false },
+        })
       : route.continue(),
   );
 

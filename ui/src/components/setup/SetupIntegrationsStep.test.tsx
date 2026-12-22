@@ -13,6 +13,7 @@ const UNANSWERED: IntegrationSettingsResponse = {
   choice: 'unanswered',
   endpoint: '',
   hasApiKey: false,
+  apiKeyNeedsReentry: false,
 };
 const MERAKI = '/api/v1/integrations/meraki';
 const PALOALTO = '/api/v1/integrations/paloalto';

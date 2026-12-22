@@ -1,7 +1,8 @@
 /**
  * Vendor management API settings (seed#3519): an unanswered vendor is said to
  * be off, a stored key is never shown and is kept or removed only on request,
- * and the last read's failure is shown as the server gave it.
+ * a key Seed can no longer read is asked for again, and the last read's
+ * failure is shown as the server gave it.
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -15,13 +16,20 @@ const puts: { path: string; body: IntegrationSettingsUpdate }[] = [];
 vi.mock('../../../api', () => ({
   api: {
     get: async (path: string): Promise<IntegrationSettingsResponse> =>
-      path.endsWith('/meraki') ? meraki : { choice: 'unanswered', endpoint: '', hasApiKey: false },
+      path.endsWith('/meraki')
+        ? meraki
+        : { choice: 'unanswered', endpoint: '', hasApiKey: false, apiKeyNeedsReentry: false },
     put: async (
       path: string,
       body: IntegrationSettingsUpdate,
     ): Promise<IntegrationSettingsResponse> => {
       puts.push({ path, body });
-      return { choice: body.choice, endpoint: body.endpoint ?? '', hasApiKey: !body.clearApiKey };
+      return {
+        choice: body.choice,
+        endpoint: body.endpoint ?? '',
+        hasApiKey: !body.clearApiKey,
+        apiKeyNeedsReentry: false,
+      };
     },
   },
 }));
@@ -41,6 +49,7 @@ describe('VendorIntegrationSettings', () => {
       choice: 'on',
       endpoint: 'https://api.meraki.com/api/v1',
       hasApiKey: true,
+      apiKeyNeedsReentry: false,
       lastAttempt: '2026-12-20T10:00:00Z',
       lastError: 'the API key was refused',
     };
@@ -53,6 +62,15 @@ describe('VendorIntegrationSettings', () => {
     expect(section.getByTestId('integration-paloalto-unanswered')).toBeVisible();
     expect(section.getByTestId('integration-paloalto-off')).toBeChecked();
     expect(section.queryByTestId('integration-paloalto-key')).toBeNull();
+  });
+
+  it('asks again for a key Seed can no longer read, until one is typed', async () => {
+    meraki = { ...meraki, apiKeyNeedsReentry: true };
+    const user = userEvent.setup();
+    await open(user);
+    expect(screen.getByText(/can no longer read the stored value/i)).toBeVisible();
+    await user.type(screen.getByTestId('integration-meraki-key'), 'new-key');
+    expect(screen.queryByText(/can no longer read the stored value/i)).toBeNull();
   });
 
   it('keeps the stored key unless a new one is typed, and removes it on request', async () => {
