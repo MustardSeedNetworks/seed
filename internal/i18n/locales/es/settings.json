@@ -371,7 +371,7 @@
   "export": {
     "title": "Exportar",
     "download": "Descargar exportación JSON",
-    "description": "Exportar todos los datos de diagnóstico como JSON para documentación o análisis."
+    "description": "Exportar los resultados actuales de las pruebas y los dispositivos descubiertos como JSON."
   },
   "about": {
     "title": "Acerca de",

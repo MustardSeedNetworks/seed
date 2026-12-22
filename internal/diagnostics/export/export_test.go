@@ -13,14 +13,15 @@ import (
 // fakeSources returns a fixed device summary and a fixed set of cards.
 type fakeSources struct {
 	refreshErr error
+	cardsErr   error
 	cards      export.Cards
 }
 
 func (f fakeSources) RefreshInterfaces() error { return f.refreshErr }
 func (f fakeSources) DeviceMAC(string) string  { return "aa:bb:cc:dd:ee:ff" }
 func (f fakeSources) IPMode() string           { return "dhcp" }
-func (f fakeSources) Cards(context.Context, string) export.Cards {
-	return f.cards
+func (f fakeSources) Cards(context.Context, string) (export.Cards, error) {
+	return f.cards, f.cardsErr
 }
 
 func TestBuildComposesDocument(t *testing.T) {
@@ -43,6 +44,14 @@ func TestBuildComposesDocument(t *testing.T) {
 	}
 	if data.Cards.Link == nil || data.Cards.DNS == nil || data.Cards.Gateway != nil {
 		t.Errorf("cards not passed through: %+v", data.Cards)
+	}
+}
+
+func TestBuildAbortsOnCardsError(t *testing.T) {
+	wantErr := errors.New("read failed")
+	svc := export.NewService(fakeSources{cardsErr: wantErr})
+	if _, err := svc.Build(context.Background(), "eth0", "1"); !errors.Is(err, wantErr) {
+		t.Errorf("Build should abort when a card cannot be read, got %v", err)
 	}
 }
 
@@ -95,6 +104,15 @@ func TestCardsWire(t *testing.T) {
 			Bandwidth: 940, Transfer: 1120, Protocol: "tcp", Direction: "upload",
 			Duration: 10, Server: "192.0.2.9", Port: 5201, Timestamp: at,
 		},
+		PublicIP: &export.PublicIPCard{IPv4: "203.0.113.7", LastChecked: at},
+		HealthChecks: &export.HealthChecksCard{Checks: []export.HealthCheckRecord{
+			{Name: "portal", Kind: "http", Result: &export.HealthCheckResult{Timestamp: at, Error: "timeout"}},
+			{Name: "new", Kind: "ping"},
+		}},
+		Devices: &export.DevicesCard{Devices: []export.DeviceRecord{{
+			IP: "192.0.2.20", IPv6Addresses: []string{}, MAC: "aa:bb:cc:dd:ee:02", Name: "printer",
+			DiscoveryMethod: []string{"arp"}, LastSeen: at,
+		}}},
 	}
 
 	got, err := json.Marshal(cards)
@@ -118,7 +136,13 @@ func TestCardsWire(t *testing.T) {
 		`"distance":3,"timestamp":"2026-10-12T09:00:00Z","testDuration":20},` +
 		`"iperf":{"bandwidth":940,"transfer":1120,"retransmits":0,"jitter":0,"lostPackets":0,` +
 		`"lostPercent":0,"protocol":"tcp","direction":"upload","duration":10,"server":"192.0.2.9",` +
-		`"port":5201,"timestamp":"2026-10-12T09:00:00Z"}}`
+		`"port":5201,"timestamp":"2026-10-12T09:00:00Z"},` +
+		`"publicIp":{"ipv4":"203.0.113.7","lastChecked":"2026-10-12T09:00:00Z"},` +
+		`"healthChecks":{"checks":[{"name":"portal","kind":"http","result":` +
+		`{"timestamp":"2026-10-12T09:00:00Z","success":false,"latency":0,"error":"timeout"}},` +
+		`{"name":"new","kind":"ping"}]},` +
+		`"devices":{"devices":[{"ip":"192.0.2.20","ipv6Addresses":[],"mac":"aa:bb:cc:dd:ee:02",` +
+		`"name":"printer","discoveryMethod":["arp"],"lastSeen":"2026-10-12T09:00:00Z"}]}}`
 	if string(got) != want {
 		t.Errorf("cards wire\n got: %s\nwant: %s", got, want)
 	}
