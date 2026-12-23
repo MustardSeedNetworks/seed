@@ -4,6 +4,7 @@
  * the 202 arrives, and passes a refusal straight back.
  */
 
+import { SessionUndecidedError } from '@mustardseednetworks/auth-ui/refresh';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, beginSession, clearCSRFToken } from './client';
 import { restartSeed } from './restart';
@@ -14,6 +15,7 @@ const version = (startedAt: string): Response =>
 describe('restartSeed', () => {
   let versions: Array<() => Promise<Response>>;
   let restartAnswer: () => Promise<Response>;
+  let refreshAnswer: () => Promise<Response>;
 
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -24,6 +26,9 @@ describe('restartSeed', () => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/api/v1/auth/csrf')) {
         return Promise.resolve(new Response(JSON.stringify({ token: 'csrf-1' }), { status: 200 }));
+      }
+      if (url.includes('/api/v1/auth/refresh')) {
+        return refreshAnswer();
       }
       if (url.includes('/api/v1/service/restart')) {
         return restartAnswer();
@@ -67,5 +72,13 @@ describe('restartSeed', () => {
     versions = [() => Promise.resolve(version('t0'))];
 
     await expect(restartSeed()).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('does not wait for a restart Seed never accepted because the session was in doubt', async () => {
+    restartAnswer = () => Promise.resolve(new Response('{}', { status: 401 }));
+    refreshAnswer = () => Promise.resolve(new Response('{}', { status: 503 }));
+    versions = [() => Promise.resolve(version('t0'))];
+
+    await expect(restartSeed()).rejects.toBeInstanceOf(SessionUndecidedError);
   });
 });

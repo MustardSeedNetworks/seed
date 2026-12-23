@@ -18,7 +18,6 @@ src/i18n/dnt.ts                                                      # do-not-tr
 
 # Components and helpers only a story or test mounts. Each is a surface the
 # app does not show: mount it where the UI needs it or delete it.
-src/components/settings/SettingsSectionHeader.tsx   # story only
 src/components/ui/LimitedFeature.tsx                # PlatformGates test only
 
 # Nothing imports these at all.

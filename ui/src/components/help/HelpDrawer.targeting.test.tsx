@@ -90,7 +90,7 @@ describe('HelpDrawer — rendered content', () => {
   });
 
   it.each([
-    ['security', ['Autenticación de múltiples factores', 'Bluetooth']],
+    ['security', ['Seguridad de la cuenta', 'Bluetooth']],
     ['network', ['Caché de vecinos', 'Bonjour']],
   ])('explains the current %s cards in Spanish', async (section, labels) => {
     await i18next.changeLanguage('es');

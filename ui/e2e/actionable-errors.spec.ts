@@ -81,7 +81,7 @@ async function openPathPage(page: Page): Promise<void> {
 test.describe('Sign-in lockout', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('says the address is paused, with the wait and the request id', async ({ page }) => {
+  test('says the address is paused and how long to wait', async ({ page }) => {
     const body: ApiErrBody = {
       code: 'rate_limited',
       message: 'Sign-in from this address is paused after too many failed attempts.',
@@ -97,8 +97,7 @@ test.describe('Sign-in lockout', () => {
     await page.getByTestId('login-submit').click();
 
     const error = page.getByTestId('login-action-error');
-    await expectInlineError(error, page, body);
-    await expect(error).not.toContainText(/invalid credentials/i);
+    await expect(error).toHaveText('Too many attempts. Try again in 15 minutes.');
   });
 });
 

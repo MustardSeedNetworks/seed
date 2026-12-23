@@ -539,26 +539,6 @@
     "ping": "ping",
     "openPorts": "open ports"
   },
-  "mfa": {
-    "title": "Multi-factor authentication",
-    "loading": "Loading…",
-    "bothEnabled": "TOTP + Passkey enabled",
-    "totpEnabled": "TOTP enabled",
-    "passkeyEnabled": "Passkey enabled",
-    "none": "No second factor enrolled",
-    "setupTotp": "Set up TOTP",
-    "qrAlt": "TOTP QR code",
-    "scanAndEnter": "Scan with an authenticator app, then enter a code",
-    "verifyAndEnable": "Verify and enable",
-    "addPasskey": "Add passkey",
-    "passkeyUnsupported": "This browser does not support passkeys.",
-    "disableTotp": "Turn off TOTP",
-    "disablePrompt": "Enter a current code to turn off TOTP. You will also be asked for your password.",
-    "currentCode": "Current code",
-    "wrongCode": "Wrong or expired code. Try the next one.",
-    "tooManyAttempts": "Too many attempts. Wait a minute, then try again.",
-    "passkeyDefaultName": "Passkey"
-  },
   "pathDiscovery": {
     "destination": "Destination",
     "dns": "DNS",

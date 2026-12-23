@@ -28,6 +28,8 @@ import enCards from '@locales/en/cards.json';
 import enCommon from '@locales/en/common.json';
 import enErrors from '@locales/en/errors.json';
 import enPages from '@locales/en/pages.json';
+import enRecovery from '@locales/en/recovery.json';
+import enSecurity from '@locales/en/security.json';
 import enSettings from '@locales/en/settings.json';
 import enSetup from '@locales/en/setup.json';
 import i18n, { type BackendModule, type ResourceLanguage } from 'i18next';
@@ -56,6 +58,8 @@ export const namespaces = [
   'help',
   'setup',
   'pages',
+  'security',
+  'recovery',
 ] as const;
 
 export type Namespace = (typeof namespaces)[number];
@@ -111,6 +115,8 @@ export const i18nReady: Promise<unknown> = i18n
         errors: enErrors,
         pages: enPages,
         setup: enSetup,
+        security: enSecurity,
+        recovery: enRecovery,
       },
     },
     // Only the languages missing from `resources` go to the backend.

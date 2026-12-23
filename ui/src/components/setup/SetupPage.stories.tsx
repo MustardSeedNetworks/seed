@@ -10,7 +10,6 @@ const meta: Meta<typeof SetupPage> = {
   title: 'Setup/SetupPage',
   component: SetupPage,
   args: {
-    onLogin: async () => ({ status: 'ok' }) as const,
     onDone: () => undefined,
   },
   parameters: { layout: 'fullscreen' },

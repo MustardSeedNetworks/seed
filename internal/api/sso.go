@@ -326,6 +326,15 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		s.ssoAdmitFailed(w, r, logger, p.id, err)
 		return
 	}
+	// Before the session: removing a factor ends every session the account has.
+	if user.AuthProvider == sso.AuthProviderOIDC {
+		if err = s.removeFactors(r, user); err != nil {
+			logger.ErrorContext(r.Context(), "SSO account's second factors could not be removed",
+				"username", user.Username, "error", err)
+			s.redirectWithError(w, r, "Could not sign you in. Contact your administrator.")
+			return
+		}
+	}
 	if _, err = s.openSession(w, user.Username); err != nil {
 		logger.ErrorContext(r.Context(), "SSO session could not be issued", "username", user.Username, "error", err)
 		s.redirectWithError(w, r, "Failed to create session.")

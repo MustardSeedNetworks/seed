@@ -357,7 +357,7 @@
           "1": "Cree un archivo vacío llamado 'recover' en la carpeta 'recovery' del directorio de datos",
           "2": "Modo usuario: touch ~/.local/share/seed/recovery/recover",
           "3": "Modo sistema: sudo touch /var/lib/seed/recovery/recover (macOS: /usr/local/seed/recovery/recover)",
-          "4": "Recargue la página de recuperación; Seed escribe entonces un token de recuperación de un solo uso",
+          "4": "Deje abierta la página de recuperación; Seed escribe un token de recuperación de un solo uso y la página muestra el paso siguiente",
           "5": "Lea el token de 'recovery-token' en la misma carpeta",
           "6": "Introduzca el token en la página de inicio de sesión junto con su nueva contraseña",
           "7": "El token caduca a los 15 minutos y sirve una sola vez. Se eliminan el inicio de sesión en dos pasos y las llaves de acceso; vuelva a registrarlos después de iniciar sesión"
@@ -889,8 +889,8 @@
       "WiFiAnomaliesCard": {
         "description": "Revise las anomalías de asociación a partir de tramas de gestión capturadas. Sin observaciones de captura no se puede declarar que el entorno funciona correctamente."
       },
-      "MfaCard": {
-        "description": "Configure una aplicación de autenticación (TOTP), guarde los códigos de recuperación de forma segura o registre una clave de acceso si su navegador lo permite. Confirme el registro antes de depender del segundo factor."
+      "AccountSettings": {
+        "description": "En Configuración > Cuenta, cambie su contraseña, añada o quite llaves de acceso, o configure una aplicación de autenticación. Cada cambio pide su contraseña actual. Una cuenta que inicia sesión mediante inicio de sesión único no tiene nada de esto en Seed: lo gestiona su proveedor de identidad."
       },
       "GuestNetworkAuditCard": {
         "description": "Compruebe los destinos configurados para el aislamiento de la red de invitados. Pruebe únicamente redes que esté autorizado a evaluar."

@@ -29,6 +29,11 @@ An account created through a provider has no password, and its role is not
 edited in Seed: nobody, the account included, can give it a password or set
 its role. Change its groups at the provider, or disable it in **Users**.
 
+Such an account cannot have a passkey or an authenticator app in Seed either:
+both would keep working after the provider cut the person off. Any it has from
+an earlier version are removed at its next sign-in. A local account linked to
+a provider has its own password and keeps both.
+
 Saving a change to who a provider admits (removing or disabling it, changing
 its issuer, groups claim or group-to-role map) ends the sessions of every
 account it created, so each signs in again under the new rules. Changing only

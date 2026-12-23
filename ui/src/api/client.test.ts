@@ -8,6 +8,7 @@
  * "Session expired. Please log in again." immediately after a successful login.
  */
 
+import { SessionUndecidedError } from '@mustardseednetworks/auth-ui/refresh';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
@@ -65,6 +66,26 @@ describe('api client session expiry', () => {
 
     // The 401 belongs to the previous session. Acting on it would log out the
     // session that just replaced it.
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['is rate-limited', 429],
+    ['fails', 503],
+    ['gets no answer', null],
+  ])('keeps the session when the refresh %s', async (_, status) => {
+    vi.mocked(globalThis.fetch).mockImplementation((input) => {
+      if (!String(input).includes('/api/v1/auth/refresh')) {
+        return Promise.resolve(new Response('{}', { status: 401 }));
+      }
+      return status === null
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : Promise.resolve(new Response('{}', { status }));
+    });
+
+    const err: unknown = await api.get('/api/v1/status').catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(SessionUndecidedError);
     expect(onExpired).not.toHaveBeenCalled();
   });
 });

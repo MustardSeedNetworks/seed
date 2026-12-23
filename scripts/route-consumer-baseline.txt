@@ -14,10 +14,6 @@
 #                 its own change; reason on the line
 /api/v1/alert-rules                       # PAT-only allow-list (owner 2026-09-04)
 /api/v1/alert-rules/{ruleId}              # PAT-only allow-list (owner 2026-09-04)
-/api/v1/auth/password                     # scheduled: UI-AUTH-SEED part 3 (#4348) wires the shared account screen
-/api/v1/auth/webauthn/credentials         # scheduled: UI-AUTH-SEED part 3 (#4348) wires the shared account screen
-/api/v1/auth/webauthn/credentials/{id}    # scheduled: UI-AUTH-SEED part 3 (#4348) wires the shared account screen
-/api/v1/auth/webauthn/credentials/{id}/rename # scheduled: UI-AUTH-SEED part 3 (#4348) wires the shared account screen
 /api/v1/autotest/results/import            # scheduled: UI half of P-E2 (#3558, fleet UI driver); the #4180 page wires list and export only
 /api/v1/autotest/results/{resultId}        # scheduled: UI half of P-E2 (#3558, fleet UI driver); the #4180 page wires list and export only
 /api/v1/discovery/engine                  # PAT-only allow-list (owner 2026-09-04)

@@ -289,6 +289,52 @@ func (db *DB) resetCredentials(ctx context.Context, username, passwordHash strin
 	return nil
 }
 
+// ResetFactors removes username's TOTP secret and every passkey and bumps
+// token_version, so their sessions end, in one transaction. The password and
+// the lockout counters stay. It returns what it removed.
+func (db *DB) ResetFactors(ctx context.Context, username string) (mfa.Factors, error) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return mfa.Factors{}, errors.New("database is closed")
+	}
+
+	tx, err := db.writeConn.BeginTx(ctx, nil)
+	if err != nil {
+		return mfa.Factors{}, fmt.Errorf("reset factors: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var userID int64
+	var removed mfa.Factors
+	err = tx.QueryRowContext(ctx, `SELECT id, totp_enabled = 1 FROM users WHERE username = ?`, username).
+		Scan(&userID, &removed.TOTP)
+	if errors.Is(err, sql.ErrNoRows) {
+		return mfa.Factors{}, users.ErrUserNotFound
+	}
+	if err != nil {
+		return mfa.Factors{}, fmt.Errorf("reset factors: look up user: %w", err)
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM webauthn_credentials WHERE user_id = ?`, userID)
+	if err != nil {
+		return mfa.Factors{}, fmt.Errorf("reset factors: delete passkeys: %w", err)
+	}
+	passkeys, _ := res.RowsAffected()
+	removed.Passkeys = int(passkeys)
+	if _, err = tx.ExecContext(ctx, `
+		UPDATE users
+		SET totp_secret = NULL, totp_enabled = 0, token_version = token_version + 1, updated_at = ?
+		WHERE id = ?
+	`, time.Now().UTC().Format(time.RFC3339), userID); err != nil {
+		return mfa.Factors{}, fmt.Errorf("reset factors: update user: %w", err)
+	}
+	if err = tx.Commit(); err != nil {
+		return mfa.Factors{}, fmt.Errorf("reset factors: commit: %w", err)
+	}
+	db.endSessions(username)
+	return removed, nil
+}
+
 // RenameWebAuthnCredential relabels one of userID's credentials, or returns
 // mfa.ErrCredentialNotFound when userID has no credential with that ID.
 func (db *DB) RenameWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte, name string) error {

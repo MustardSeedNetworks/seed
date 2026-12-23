@@ -23,6 +23,8 @@ import type enErrors from '@locales/en/errors.json';
 import type enGlossary from '@locales/en/glossary.json';
 import type enHelp from '@locales/en/help.json';
 import type enPages from '@locales/en/pages.json';
+import type enRecovery from '@locales/en/recovery.json';
+import type enSecurity from '@locales/en/security.json';
 import type enSettings from '@locales/en/settings.json';
 import type enSetup from '@locales/en/setup.json';
 
@@ -37,6 +39,8 @@ export type GlossaryTranslations = typeof enGlossary;
 export type HelpTranslations = typeof enHelp;
 export type PagesTranslations = typeof enPages;
 export type SetupTranslations = typeof enSetup;
+export type SecurityTranslations = typeof enSecurity;
+export type RecoveryTranslations = typeof enRecovery;
 
 /**
  * All translations combined.
@@ -50,6 +54,8 @@ export interface Translations {
   help: HelpTranslations;
   pages: PagesTranslations;
   setup: SetupTranslations;
+  security: SecurityTranslations;
+  recovery: RecoveryTranslations;
 }
 
 /**

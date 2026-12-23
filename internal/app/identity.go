@@ -241,6 +241,10 @@ func (a dbMFAAdapter) ClaimAdmin(ctx context.Context, username, hash string) err
 	return a.db().ClaimAdmin(ctx, username, hash)
 }
 
+func (a dbMFAAdapter) ResetFactors(ctx context.Context, username string) (mfa.Factors, error) {
+	return a.db().ResetFactors(ctx, username)
+}
+
 func (a dbMFAAdapter) EnrolTOTP(ctx context.Context, username, secret string) error {
 	return a.db().EnrolTOTP(ctx, username, secret)
 }
