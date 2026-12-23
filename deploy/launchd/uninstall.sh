@@ -112,7 +112,9 @@ finish_update() {
         log_warn "an update that was cut off could not be finished; removing everything all the same."
         return 0
     fi
-    launchctl bootstrap system /Library/LaunchDaemons/com.seed.update.plist 2>/dev/null || true
+    for name in com.seed.update com.seed.update-boot; do
+        launchctl bootstrap system "/Library/LaunchDaemons/$name.plist" 2>/dev/null || true
+    done
     launchctl kickstart system/com.seed 2>/dev/null || true
     log_error "an update that was cut off could not be finished (shown above). Nothing was removed."
     log_error "Run 'sudo seed update', then uninstall again. To delete Seed and all its data instead, run: sudo $0 --purge"
