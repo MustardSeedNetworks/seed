@@ -125,12 +125,26 @@ require_step_condition "Upload dry-run artifact bundle for inspection" \
   "if: \${{ github.event_name != 'push' || inputs.dry_run }}"
 require_step_condition "Refuse a manual dispatch that asks to publish" \
   "if: \${{ github.event_name == 'workflow_dispatch' && !inputs.dry_run }}"
+
+# Nothing is published before the acceptance run passed on the draft's files.
+require_job_condition "acceptance" \
+  "if: \${{ !cancelled() && github.event_name == 'push' && !inputs.dry_run && needs.provenance.result == 'success' }}"
+require_job_condition "acceptance" "needs: [provenance]"
+require_job_condition "acceptance" "uses: MustardSeedNetworks/.github/.github/workflows/release-gate.yml@"
+require_job_condition "publish-release" "needs: [acceptance]"
 require_job_condition "publish-release" \
-  "if: \${{ github.event_name == 'push' && !inputs.dry_run }}"
+  "if: \${{ !cancelled() && github.event_name == 'push' && !inputs.dry_run && needs.acceptance.result == 'success' }}"
+require_job_condition "publish-release" "uses: MustardSeedNetworks/.github/.github/actions/publish-tested-release@"
+require_job_condition "publish-release" "assets: \${{ needs.acceptance.outputs.assets }}"
+
+# A release left as a draft is reported, whichever job stopped it.
+require_job_condition "not-published" \
+  "if: \${{ !cancelled() && github.event_name == 'push' && !inputs.dry_run && needs.acceptance.result != 'success' }}"
+require_job_condition "not-published" "gh issue create"
 
 # The macOS .pkg is a required release artifact. It is built outside goreleaser,
 # so three things keep it from being dropped: the job must exist and feed the
-# provenance job (which publish-release waits for), its publishing steps carry
+# provenance job (which the acceptance run waits for), its publishing steps carry
 # the same push predicate as goreleaser's, and the artifact list names it.
 require_job_condition "macos-pkg" "needs: [goreleaser, windows-msi]"
 require_job_condition "macos-pkg" "runs-on: macos-latest"
@@ -250,14 +264,20 @@ for setting in 'draft: true' 'use_existing_draft: true'; do
   fi
 done
 require "uses: MustardSeedNetworks/.github/.github/actions/release-page@"
-require "run: gh release edit \"\$TARGET_TAG\" --draft=false"
+if grep -Fq -- '--draft=false' "$workflow" || [ "$(grep -Fc 'actions/publish-tested-release@' "$workflow")" -ne 1 ]; then
+  echo "release workflow contract: the release must be published in one place, by publish-tested-release" >&2
+  exit 1
+fi
+if [ "$(grep -E '^      - name:' "$workflow" | tail -n 1)" != "      - name: Publish the tested release" ]; then
+  echo "release workflow contract: publishing the draft must be the workflow's last step" >&2
+  exit 1
+fi
 
 # The MSI installs Seed on Windows; the zip carries no installer script.
 if grep -Fq 'install.ps1' "$goreleaser_config"; then
   echo "release workflow contract: the windows archive must not ship install.ps1; the MSI installs Seed (FR-F3) ($goreleaser_config)" >&2
   exit 1
 fi
-require_job_condition "publish-release" "needs: [goreleaser, provenance]"
 
 validate_action_pins "$workflow"
 
