@@ -83,19 +83,6 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Only the installed program can finish an update that was cut off, and without
-# that the data may be no use to a later install. So this comes first, while
-# everything still runs. The program says how to finish it. It exits 3 only for
-# that: one that cannot answer could not finish the update either.
-if [[ -x "$INSTALL_DIR/seed" ]]; then
-    unfinished=0
-    "$INSTALL_DIR/seed" update --unfinished --workdir "$INSTALL_DIR" || unfinished=$?
-    if [[ $unfinished -eq 3 && "$PURGE" != true ]]; then
-        echo "Nothing was removed. To delete Seed and all its data instead, run: sudo $0 --purge" >&2
-        exit 1
-    fi
-fi
-
 log_info "Uninstalling Seed from macOS..."
 echo ""
 
