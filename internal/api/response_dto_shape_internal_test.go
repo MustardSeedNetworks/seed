@@ -297,7 +297,6 @@ func TestSettingsWriteAckShape(t *testing.T) {
 		body    string
 	}{
 		{"settings", s.handleSettings, "/api/v1/settings", `{}`},
-		{"link", s.handleLinkSettings, "/api/v1/settings/link", marshal(s.settingsManagement.Link())},
 		{"cable", s.handleCableTestSettings, "/api/v1/settings/cable", marshal(s.settingsManagement.CableTest())},
 		{
 			"guest audit", s.handleGuestAuditSettings, "/api/v1/security/guest-audit/settings",

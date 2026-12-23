@@ -405,3 +405,16 @@ func TestCertDirFlagIsLocalToServingCommands(t *testing.T) {
 		}
 	}
 }
+
+// install-ca trusts what the service account owns, so the account it names has
+// to be the one the packaged service runs as.
+func TestCertLocatorNamesTheServiceAccount(t *testing.T) {
+	unit, err := os.ReadFile(filepath.Join("..", "..", "deploy", "deb", "seed.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := certLocator("").ServiceAccount
+	if !strings.Contains(string(unit), "\nUser="+account+"\n") {
+		t.Errorf("ServiceAccount %q is not the unit's User=", account)
+	}
+}

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/seed/internal/support"
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
 )
 
 const (
@@ -71,7 +71,7 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 			t.Errorf("the bundle carries the %s (%q)", name, secret)
 		}
 	}
-	if !strings.Contains(files["config.json"], support.Placeholder) {
+	if !strings.Contains(files["config.json"], redact.Placeholder) {
 		t.Error("config.json shows no sign that anything was redacted")
 	}
 	if !strings.Contains(files["config.json"], `"okta"`) {

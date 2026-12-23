@@ -125,7 +125,7 @@ func TestSNMPObservationsStopGrowing(t *testing.T) {
 func TestCheckDataDisk(t *testing.T) {
 	t.Parallel()
 	db := dbtest.Open(t)
-	d, err := app.CheckDataDisk(app.NewPersistence(db))
+	d, err := app.CheckDataDisk(t.Context(), app.NewPersistence(db))
 	require.NoError(t, err)
 	require.Equal(t, filepath.Dir(db.Path()), d.Dir)
 	require.Positive(t, d.Total)

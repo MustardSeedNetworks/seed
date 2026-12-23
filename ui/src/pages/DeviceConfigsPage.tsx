@@ -6,8 +6,9 @@
  * attempt's change from the configuration before it (P-D2), with added and
  * removed lines highlighted. An operator adds, edits and removes devices,
  * runs a backup of one or all, and confirms or forgets each device's SSH host
- * key (UI-SEED-45). Below them, an admin runs the TFTP server that devices
- * push and pull files over (P-D4).
+ * key (UI-SEED-45). An admin plans a change to a device and applies it (P-D3).
+ * Below them, an admin keeps the software images devices are upgraded with
+ * (P-D3) and runs the TFTP server that devices push and pull files over (P-D4).
  */
 
 import { Alert } from '@mustardseednetworks/ui-shared/Alert';
@@ -17,6 +18,7 @@ import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -45,8 +47,11 @@ import {
   RecordPane,
   RecordRow,
 } from '../ui/ListDetail';
+import { ConfigPush } from './deviceConfigs/ConfigPush';
+import { DeviceImages } from './deviceConfigs/DeviceImages';
 import { DiffView } from './deviceConfigs/DiffView';
 import { HostKey } from './deviceConfigs/HostKey';
+import { SavedConfig } from './deviceConfigs/SavedConfig';
 import { TargetForm } from './deviceConfigs/TargetForm';
 import { TftpSession } from './deviceConfigs/TftpSession';
 
@@ -183,7 +188,8 @@ function DeviceConfigsManager(): JSX.Element {
             onRun={(): void => void start([selected.id])}
             onEdit={(): void => setEditing({ target: selected })}
             onRemove={(): void => setRemoving(selected)}
-            onHostKeyChanged={reload}
+            onTargetChanged={reload}
+            onBackedUp={(): void => setBackupsVersion((v) => v + 1)}
           />
         ) : (
           <DetailEmpty>
@@ -194,6 +200,7 @@ function DeviceConfigsManager(): JSX.Element {
         )}
       </ListDetail>
 
+      <DeviceImages targets={targets} />
       <TftpSession />
 
       {editing ? (
@@ -246,7 +253,7 @@ function RunStatus({ run }: { run: BackupRunState }): JSX.Element | null {
     case 'failed':
       return (
         <div data-testid="config-run-status">
-          <Alert tone="error">{t('deviceConfigs.run.failed', { reason: run.message })}</Alert>
+          <Alert tone="error">{t('deviceConfigs.run.failed', { reason: run.error.message })}</Alert>
         </div>
       );
   }
@@ -260,7 +267,8 @@ function TargetDetail({
   onRun,
   onEdit,
   onRemove,
-  onHostKeyChanged,
+  onTargetChanged,
+  onBackedUp,
 }: {
   target: DeviceConfigTarget;
   backupsVersion: number;
@@ -268,7 +276,8 @@ function TargetDetail({
   onRun: () => void;
   onEdit: () => void;
   onRemove: () => void;
-  onHostKeyChanged: () => void;
+  onTargetChanged: () => void;
+  onBackedUp: () => void;
 }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
   const { backups, error } = useDeviceConfigBackups(target.id, backupsVersion);
@@ -303,7 +312,7 @@ function TargetDetail({
           {t('deviceConfigs.remove.action')}
         </Button>
       </div>
-      <HostKey target={target} onChanged={onHostKeyChanged} />
+      <HostKey target={target} onChanged={onTargetChanged} />
       <BackupsBody
         backups={backups}
         error={error}
@@ -311,6 +320,7 @@ function TargetDetail({
         onPick={setPickedId}
       />
       {picked ? <BackupChange backup={picked} /> : null}
+      <ConfigPush target={target} onTargetChanged={onTargetChanged} onBackedUp={onBackedUp} />
     </DetailPane>
   );
 }
@@ -343,6 +353,7 @@ function BackupList({
   onPick: (id: string) => void;
 }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const labels = useTableLabels<DeviceConfigBackup>({ loading: t('deviceConfigs.loadingBackups') });
   const columns: DataTableColumn<DeviceConfigBackup>[] = [
     {
@@ -350,7 +361,7 @@ function BackupList({
       header: t('deviceConfigs.columnTaken'),
       cell: (backup) => (
         <span data-testid={`config-backup-${backup.id}`} className="figure text-text-primary">
-          {new Date(backup.takenAt).toLocaleString()}
+          {new Date(backup.takenAt).toLocaleString(locale)}
         </span>
       ),
       sortValue: (backup) => backup.takenAt,
@@ -406,11 +417,17 @@ function BackupChange({ backup }: { backup: DeviceConfigBackup }): JSX.Element {
       </div>
     );
   }
-  return <SavedChange backupId={backup.id} />;
+  return (
+    <>
+      <SavedChange backupId={backup.id} />
+      <SavedConfig key={backup.id} backupId={backup.id} />
+    </>
+  );
 }
 
 function SavedChange({ backupId }: { backupId: string }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const state = useDeviceConfigDiff(backupId);
 
   switch (state.kind) {
@@ -432,7 +449,7 @@ function SavedChange({ backupId }: { backupId: string }): JSX.Element {
             items={[
               {
                 label: t('deviceConfigs.labelComparedWith'),
-                value: new Date(diff.previousTakenAt).toLocaleString(),
+                value: new Date(diff.previousTakenAt).toLocaleString(locale),
               },
               {
                 label: t('deviceConfigs.labelChanges'),

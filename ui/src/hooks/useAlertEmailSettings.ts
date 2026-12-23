@@ -15,6 +15,7 @@ import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionErro
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useApiActionError } from '../components/ui/ApiActionError';
+import type { MailRelay } from '../lib/destinations';
 import { LogComponents, logger } from '../lib/logger';
 import type { SettingsResponse } from '../types/generated/settings-response';
 import type { SaveStatus } from '../types/settings';
@@ -38,6 +39,8 @@ export interface AlertEmailSettings {
   passwordSet: boolean;
   /** The stored password cannot be decrypted, so nothing is sent. */
   passwordNeedsReentry: boolean;
+  /** The relay the stored password was entered for. */
+  passwordRelay: MailRelay;
   from: string;
   /** Recipients as typed: comma or newline separated. */
   to: string;
@@ -46,6 +49,8 @@ export interface AlertEmailSettings {
 interface UseAlertEmailSettingsResult {
   email: AlertEmailSettings;
   setEmail: React.Dispatch<React.SetStateAction<AlertEmailSettings>>;
+  /** Whether the stored relay has been asked for; its answer replaces what was typed before. */
+  loaded: boolean;
   status: SaveStatus;
   /** The server's reason when a save was refused, for display. */
   error: ActionErrorValue | null;
@@ -60,6 +65,7 @@ export const EMPTY_ALERT_EMAIL: AlertEmailSettings = {
   password: '',
   passwordSet: false,
   passwordNeedsReentry: false,
+  passwordRelay: { host: '', port: 0, tls: 'starttls' },
   from: '',
   to: '',
 };
@@ -74,6 +80,7 @@ export function parseRecipients(to: string): string[] {
 
 export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
   const [email, setEmail] = useState<AlertEmailSettings>(EMPTY_ALERT_EMAIL);
+  const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useSaveStatus();
   const action = useApiActionError([email]);
 
@@ -82,11 +89,15 @@ export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
       .get<SettingsResponse>('/api/v1/settings')
       .then((data) => {
         const stored = data.alerts.email;
-        setEmail({
+        const relay: MailRelay = {
           host: stored.host,
           port: stored.port,
           // The server stores an empty mode as starttls.
           tls: stored.tls === 'tls' ? 'tls' : 'starttls',
+        };
+        setEmail({
+          ...relay,
+          passwordRelay: relay,
           username: stored.username,
           password: '',
           passwordSet: stored.passwordSet,
@@ -97,7 +108,8 @@ export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
       })
       .catch((err: unknown) => {
         logger.error(LogComponents.CONFIG, 'Failed to fetch alert email settings', err);
-      });
+      })
+      .finally(() => setLoaded(true));
   };
 
   const save = async (): Promise<void> => {
@@ -136,6 +148,7 @@ export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
     setEmail((current) => ({
       ...current,
       password: '',
+      passwordRelay: { host: payload.host, port: payload.port, tls: payload.tls },
       passwordSet:
         payload.host !== '' &&
         payload.username !== '' &&
@@ -156,5 +169,5 @@ export function useAlertEmailSettings(): UseAlertEmailSettingsResult {
     });
   }, [load]);
 
-  return { email, setEmail, status, error: action.error, save };
+  return { email, setEmail, loaded, status, error: action.error, save };
 }

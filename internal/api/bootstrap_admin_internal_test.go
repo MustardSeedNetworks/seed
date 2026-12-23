@@ -15,6 +15,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/password"
 	"github.com/MustardSeedNetworks/roots/pkg/recovery"
 
+	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -62,6 +63,7 @@ func TestRestartDoesNotRestoreDeletedAdmin(t *testing.T) {
 // other admin's password must come out with one that signs in.
 func TestRecoveryRestoresDeletedConfigAdmin(t *testing.T) {
 	s, db := deletedConfigAdminServer(t)
+	s.auditLog = app.NewAuditLog(s.persistence)
 	const newPassword = "quokka lantern orbit marmalade thistle"
 
 	dir := t.TempDir()
@@ -97,5 +99,14 @@ func TestRecoveryRestoresDeletedConfigAdmin(t *testing.T) {
 	}
 	if err = s.authMgr.VerifyPasswordOnly(t.Context(), "admin", newPassword); err != nil {
 		t.Errorf("sign-in after recovery: %v", err)
+	}
+
+	rows := auditRows(t, db)
+	if len(rows) != 1 || rows[0].action != auditPasswordRecovered || rows[0].user != "" || rows[0].id != "admin" {
+		t.Fatalf("audit rows = %+v, want one recovery of admin with no user", rows)
+	}
+	wantContains(t, "after", rows[0].after, `"passwordChanged":true`)
+	if strings.Contains(rows[0].after, newPassword) {
+		t.Error("the audit row carries the new password")
 	}
 }

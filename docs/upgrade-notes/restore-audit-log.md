@@ -1,0 +1,1 @@
+- **The audit log is kept:** entries written since the backup or the update stay in the log after a restore or a rollback.

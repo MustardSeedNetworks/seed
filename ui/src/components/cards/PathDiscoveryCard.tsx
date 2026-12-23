@@ -36,7 +36,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { LogComponents, logger } from '../../lib/logger';
-import { PathDiscoverySchema } from '../../schemas/auth';
+import { PathDiscoverySchema } from '../../schemas/forms';
 import {
   cn,
   icon as iconTokens,
@@ -47,6 +47,7 @@ import {
 } from '../../styles/theme';
 import type { PathResponse, TracerouteHop } from '../../types';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
+import { CopyButton } from '../ui/CopyButton';
 import { Route } from '../ui/Icons';
 import { PathTimeline } from './PathDiscoveryTimeline';
 import { formatRtt, getMaxRtt } from './pathDiscoveryHelpers';
@@ -290,14 +291,6 @@ export function PathDiscoveryCard({
     URL.revokeObjectURL(url);
   };
 
-  // Copy to clipboard
-  const copyToClipboard = () => {
-    if (!result) {
-      return;
-    }
-    navigator.clipboard.writeText(JSON.stringify(result, null, 2));
-  };
-
   const cardStatus = pathCardStatus(loading, error, result);
   const statusLabel = useCardStatusLabel();
 
@@ -376,7 +369,7 @@ export function PathDiscoveryCard({
               disabled={loading || !target?.trim()}
               className="whitespace-nowrap"
             >
-              {loading ? '...' : t('pathDiscovery.trace')}
+              {t('pathDiscovery.trace')}
             </Button>
           </div>
         </div>
@@ -498,10 +491,11 @@ export function PathDiscoveryCard({
               {' '}
               {t('pathDiscovery.exportCSV')}
             </Button>
-            <Button variant="ghost" size="sm" onClick={copyToClipboard}>
-              {' '}
-              {t('pathDiscovery.copy')}
-            </Button>
+            <CopyButton
+              text={JSON.stringify(result, null, 2)}
+              variant="ghost"
+              testId="path-discovery-copy"
+            />
             <Button
               variant="ghost"
               size="sm"

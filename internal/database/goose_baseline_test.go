@@ -38,6 +38,11 @@ func TestGooseBaselineReproducesSchema(t *testing.T) {
 		t.Fatalf("goose up: %v", upErr)
 	}
 
+	// Open drops this one after the migrations, once it is empty.
+	if _, dropErr := rawDB.Exec("DROP TABLE metrics"); dropErr != nil {
+		t.Fatalf("drop the replaced table: %v", dropErr)
+	}
+
 	got := dumpSchema(t, rawDB)
 	want, err := os.ReadFile(filepath.Join("testdata", "schema.sql"))
 	if err != nil {

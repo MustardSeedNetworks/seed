@@ -4,6 +4,7 @@
  * text, so it renders as preformatted text and never as markup.
  */
 
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUpdateChangelog } from '../../../hooks/useUpdate';
@@ -18,6 +19,7 @@ interface UpdateChangelogProps {
 
 export function UpdateChangelog({ target, notesUrl }: UpdateChangelogProps): JSX.Element {
   const { t } = useTranslation('settings');
+  const locale = useLocale();
   const query = useUpdateChangelog(target, true);
 
   const notesLink = (url: string | undefined): JSX.Element | null =>
@@ -67,7 +69,7 @@ export function UpdateChangelog({ target, notesUrl }: UpdateChangelogProps): JSX
               {release.publishedAt
                 ? t('update.changelog.releaseOn', {
                     tag: release.tag,
-                    date: new Date(release.publishedAt).toLocaleDateString(),
+                    date: new Date(release.publishedAt).toLocaleDateString(locale),
                   })
                 : release.tag}
             </p>

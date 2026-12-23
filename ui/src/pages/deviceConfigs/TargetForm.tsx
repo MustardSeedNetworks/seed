@@ -1,9 +1,7 @@
 /**
  * TargetForm — add or edit a configuration backup target (UI-SEED-45).
  *
- * A backup signs in over SSH with a credential from the vault. An operator
- * adding the first device has no SSH login stored yet, so the form can store
- * one in place rather than sending them to the API.
+ * A backup signs in over SSH with a credential from the vault.
  */
 
 import { Alert } from '@mustardseednetworks/ui-shared/Alert';
@@ -14,15 +12,12 @@ import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { type FormEvent, type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../api/client';
-import { useDeviceCredentials } from '../../hooks/useDeviceCredentials';
 import type {
   DeviceConfigPlatform,
   DeviceConfigTarget,
   DeviceConfigTargetInput,
 } from '../../types/deviceConfigs';
-import type { Credentials } from '../../types/generated/device-credential-list-response';
-import type { DeviceCredentialRequest } from '../../types/generated/device-credential-request';
+import { SshLoginFields, useSshLogin } from './SshLogin';
 
 const PLATFORMS: readonly DeviceConfigPlatform[] = [
   'cisco-ios',
@@ -31,9 +26,6 @@ const PLATFORMS: readonly DeviceConfigPlatform[] = [
   'juniper-junos',
   'netconf',
 ];
-
-/** The select's value for "store a new SSH login". */
-const NEW_LOGIN = 'new';
 
 export interface TargetFormProps {
   /** The target being edited; absent when adding one. */
@@ -44,45 +36,17 @@ export interface TargetFormProps {
 
 export function TargetForm({ target, onSubmit, onCancel }: TargetFormProps): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
-  const vault = useDeviceCredentials();
   const [name, setName] = useState(target?.name ?? '');
   const [host, setHost] = useState(target?.host ?? '');
   const [port, setPort] = useState(target ? String(target.port) : '');
   const [platform, setPlatform] = useState<DeviceConfigPlatform>(target?.platform ?? 'cisco-ios');
-  const [picked, setPicked] = useState(target?.credentialsId ?? '');
-  const [login, setLogin] = useState({ name: '', user: '', password: '' });
-  // A login stored by this form, which the vault list read on open lacks.
-  const [stored, setStored] = useState<Credentials | null>(null);
+  const login = useSshLogin({ current: target?.credentialsId ?? '' });
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // The service refuses any other kind (checkSSHCredential).
-  const sshLogins = [
-    ...vault.credentials.filter((c) => c.kind === 'ssh'),
-    ...(stored ? [stored] : []),
-  ];
-  // With no SSH login stored, storing one is the only way forward.
-  const credential = picked || (!vault.loading && sshLogins.length === 0 ? NEW_LOGIN : '');
-
-  async function credentialId(): Promise<string> {
-    if (credential !== NEW_LOGIN) {
-      return credential;
-    }
-    const body: DeviceCredentialRequest = {
-      name: login.name.trim(),
-      sshUser: login.user.trim(),
-      sshPassword: login.password,
-    };
-    const saved = await api.post<Credentials>('/api/v1/device-credentials', body);
-    // A retry after the device is refused must not store the login twice.
-    setStored(saved);
-    setPicked(saved.id);
-    return saved.id;
-  }
-
   async function handleSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    if (!credential) {
+    if (!login.credential) {
       setFormError(t('deviceConfigs.form.credentialRequired'));
       return;
     }
@@ -94,7 +58,7 @@ export function TargetForm({ target, onSubmit, onCancel }: TargetFormProps): JSX
         host: host.trim(),
         port: port ? Number(port) : undefined,
         platform,
-        credentialsId: await credentialId(),
+        credentialsId: await login.resolve(),
       });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : t('deviceConfigs.form.saveFailed'));
@@ -117,7 +81,7 @@ export function TargetForm({ target, onSubmit, onCancel }: TargetFormProps): JSX
             form="device-config-target-form"
             variant="primary"
             loading={submitting}
-            disabled={vault.loading}
+            disabled={login.loading}
             data-testid="config-target-save"
           >
             {submitting
@@ -196,79 +160,7 @@ export function TargetForm({ target, onSubmit, onCancel }: TargetFormProps): JSX
               />
             )}
           </FormField>
-          <FormField
-            label={t('deviceConfigs.form.credential')}
-            {...(vault.error
-              ? { error: t('deviceConfigs.form.credentialsLoadFailed', { reason: vault.error }) }
-              : sshLogins.find((c) => c.id === credential)?.needsReentry
-                ? { error: t('deviceConfigs.form.loginNeedsReentry') }
-                : {})}
-          >
-            {(control) => (
-              <Select
-                {...control}
-                value={credential}
-                onValueChange={setPicked}
-                disabled={vault.loading}
-                placeholder={
-                  vault.loading
-                    ? t('common:status.loading')
-                    : t('deviceConfigs.form.credentialPick')
-                }
-                options={[
-                  ...sshLogins.map((c) => ({
-                    value: c.id,
-                    label: c.sshUser ? `${c.name} (${c.sshUser})` : c.name,
-                  })),
-                  { value: NEW_LOGIN, label: t('deviceConfigs.form.credentialNew') },
-                ]}
-                data-testid="config-target-credential"
-              />
-            )}
-          </FormField>
-          {credential === NEW_LOGIN ? (
-            <fieldset data-testid="config-target-new-login" className="space-y-3">
-              <legend className="mb-1.5 text-xs text-text-muted">
-                {t('deviceConfigs.form.newLoginHint')}
-              </legend>
-              <FormField label={t('deviceConfigs.form.loginName')} required>
-                {(control) => (
-                  <Input
-                    {...control}
-                    value={login.name}
-                    onChange={(e): void => setLogin({ ...login, name: e.target.value })}
-                    required
-                    data-testid="config-target-login-name"
-                  />
-                )}
-              </FormField>
-              <FormField label={t('deviceConfigs.form.loginUser')} required>
-                {(control) => (
-                  <Input
-                    {...control}
-                    value={login.user}
-                    onChange={(e): void => setLogin({ ...login, user: e.target.value })}
-                    required
-                    autoComplete="off"
-                    data-testid="config-target-login-user"
-                  />
-                )}
-              </FormField>
-              <FormField label={t('deviceConfigs.form.loginPassword')} required>
-                {(control) => (
-                  <Input
-                    {...control}
-                    type="password"
-                    value={login.password}
-                    onChange={(e): void => setLogin({ ...login, password: e.target.value })}
-                    required
-                    autoComplete="new-password"
-                    data-testid="config-target-login-password"
-                  />
-                )}
-              </FormField>
-            </fieldset>
-          ) : null}
+          <SshLoginFields login={login} testId="config-target" />
         </div>
       </form>
     </Modal>

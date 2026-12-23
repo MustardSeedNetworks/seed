@@ -5,6 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.306.0](https://github.com/MustardSeedNetworks/seed/compare/v0.305.0...v0.306.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **settings:** profile answers and exports carry no check or SNMP credentials, and a viewer gets the webhook's scheme and host only.
+* **restore:** seed restore asks before it replaces a database, so scripts need --yes, and it no longer restores API tokens.
+* **profiles:** profile answers and exports carry no check or SNMP credentials, and a viewer gets the webhook's scheme and host only.
+* **snmp:** raise interface down on the anomaly engine for ports seen up or labelled (D-SEED-171) ([#4355](https://github.com/MustardSeedNetworks/seed/issues/4355))
+
+### Features
+
+* **ui:** notice, setup step and help controls use the shared Button (UI-C-SEED-2) ([#4419](https://github.com/MustardSeedNetworks/seed/issues/4419)) ([413992e](https://github.com/MustardSeedNetworks/seed/commit/413992e1623eccc306f51acba35b8480cbc3eadd))
+* **ui:** page controls, headings and alert details share one scale and font (UI-C-SEED-2) ([#4430](https://github.com/MustardSeedNetworks/seed/issues/4430)) ([6e23b2a](https://github.com/MustardSeedNetworks/seed/commit/6e23b2a3738ed203cadf140b1a0de099ba79b7e1))
+* **ui:** profile controls use the shared Button (UI-C-SEED-2) ([#4416](https://github.com/MustardSeedNetworks/seed/issues/4416)) ([b0e1bf4](https://github.com/MustardSeedNetworks/seed/commit/b0e1bf43cfef652e35ecd6102dcffa4384c9d6db))
+* **ui:** use one Seed mark and one button size in Network Discovery (UI-C-SEED-2) ([#4438](https://github.com/MustardSeedNetworks/seed/issues/4438)) ([501cfc0](https://github.com/MustardSeedNetworks/seed/commit/501cfc03beffdee4e31f59e594e6aca517942d7c))
+
+
+### Bug Fixes
+
+* **install:** print the setup link on a new Mac ([#4451](https://github.com/MustardSeedNetworks/seed/issues/4451)) ([9819e9b](https://github.com/MustardSeedNetworks/seed/commit/9819e9bc0154755207f3051e5861fd7d04c6df21))
+* **profiles:** leave check credentials out of profiles and exports ([#4471](https://github.com/MustardSeedNetworks/seed/issues/4471)) ([adaf7ac](https://github.com/MustardSeedNetworks/seed/commit/adaf7aca2a1338a3fc72ddf69c4c31f02ee49f84))
+* **restore:** keep the current access settings and use the backup's file locations ([#4481](https://github.com/MustardSeedNetworks/seed/issues/4481)) ([11a8b59](https://github.com/MustardSeedNetworks/seed/commit/11a8b596c8352e3cb805bad386f422a89b2b295e))
+* **service:** start after an administrator's commands in any shell ([#4437](https://github.com/MustardSeedNetworks/seed/issues/4437)) ([075abb3](https://github.com/MustardSeedNetworks/seed/commit/075abb3293bdf000c281b66ca45df263fba5c5f0))
+* **settings:** tie stored secrets to the destination they were entered for ([#4482](https://github.com/MustardSeedNetworks/seed/issues/4482)) ([f852a07](https://github.com/MustardSeedNetworks/seed/commit/f852a073301d6b843e591b85e823933049a5e163))
+* **snmp:** raise interface down on the anomaly engine for ports seen up or labelled (D-SEED-171) ([#4355](https://github.com/MustardSeedNetworks/seed/issues/4355)) ([03ce66e](https://github.com/MustardSeedNetworks/seed/commit/03ce66ec57067a32f9ab5489b0d7ab48d360a31c))
+* **ui:** reopen a live event stream the server refused once ([#4465](https://github.com/MustardSeedNetworks/seed/issues/4465)) ([aa9bdb4](https://github.com/MustardSeedNetworks/seed/commit/aa9bdb47c613731d44100f3e45f7a9072161435c))
+* **ui:** stack the phone page header and even out the rail icons (ui-shared 0.10.0) ([#4459](https://github.com/MustardSeedNetworks/seed/issues/4459)) ([c19ec02](https://github.com/MustardSeedNetworks/seed/commit/c19ec020279300933d614fb7c34c0417eabe6e65))
+* **update:** install the release's MSI on Windows and start it at once (D-SEED-186) ([#4435](https://github.com/MustardSeedNetworks/seed/issues/4435)) ([fc8a884](https://github.com/MustardSeedNetworks/seed/commit/fc8a88448803455ba6630583e38463a865ccc469))
+
+
+### Continuous Integration
+
+* lint the darwin and Windows trees in ci-backend and gate stale release PRs ([#4311](https://github.com/MustardSeedNetworks/seed/issues/4311)) ([42f7259](https://github.com/MustardSeedNetworks/seed/commit/42f72596ca3ee3cb835eba4041ab58e2c8c6137e))
+
+
+### Miscellaneous
+
+* **deps:** write archives with the shared private-file call ([#4428](https://github.com/MustardSeedNetworks/seed/issues/4428)) ([bec0e79](https://github.com/MustardSeedNetworks/seed/commit/bec0e796329b2044773b64338c07c0d42d4fae4d)), closes [#4425](https://github.com/MustardSeedNetworks/seed/issues/4425)
+* test against NIAC v0.159.0, made-up network names, and the macOS license note ([#4486](https://github.com/MustardSeedNetworks/seed/issues/4486)) ([d96a728](https://github.com/MustardSeedNetworks/seed/commit/d96a7286c98ded6f28f5abd232ee7c3a7b942e16))
+
 ## [0.305.0](https://github.com/MustardSeedNetworks/seed/compare/v0.304.0...v0.305.0) (2026-12-22)
 
 

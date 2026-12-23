@@ -1,11 +1,15 @@
 package database
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -101,6 +105,14 @@ func parseIfKey(client, targetID string) (ifKey, error) {
 	return ifKey{client: client, target: target, ifIndex: uint32(ifIndex)}, nil
 }
 
+func compareIfKeys(a, b ifKey) int {
+	return cmp.Or(
+		cmp.Compare(a.client, b.client),
+		cmp.Compare(a.target, b.target),
+		cmp.Compare(a.ifIndex, b.ifIndex),
+	)
+}
+
 // InterfaceHealth returns the rated interfaces' utilization and error and
 // discard rates in the window, named by polling target and, once the
 // topology has seen the interface, by ifName.
@@ -110,61 +122,57 @@ func (r *ReportMetricsRepository) InterfaceHealth(
 	group *reporting.GroupScope,
 ) ([]reporting.InterfaceHealth, error) {
 	scope := groupMembers(group)
-	from, to := windowBounds(window)
-	rows, err := r.db.Query(ctx, `
-		SELECT m.client_id, m.target_id,
-			MAX(CASE WHEN m.metric_type IN (?, ?) THEN m.value END),
-			AVG(CASE WHEN m.metric_type = ? THEN m.value END),
-			AVG(CASE WHEN m.metric_type = ? THEN m.value END),
-			AVG(CASE WHEN m.metric_type = ? THEN m.value END),
-			AVG(CASE WHEN m.metric_type = ? THEN m.value END),
-			AVG(CASE WHEN m.metric_type = ? THEN m.value END),
-			AVG(CASE WHEN m.metric_type = ? THEN m.value END)
-		FROM metrics m
-		WHERE m.target_kind = ? AND m.timestamp >= ? AND m.timestamp < ?
-		GROUP BY m.client_id, m.target_id
-		ORDER BY m.target_id
-	`, ifrate.MetricInUtilization, ifrate.MetricOutUtilization,
+	type rates struct {
+		peak  float64
+		means map[string]*weightedMean
+	}
+	measured := []string{
 		ifrate.MetricInUtilization, ifrate.MetricOutUtilization,
-		ifrate.MetricInErrors, ifrate.MetricOutErrors,
-		ifrate.MetricInDiscards, ifrate.MetricOutDiscards,
-		ifrate.TargetKind, from, to)
-	if err != nil {
+		ifrate.MetricInErrors, ifrate.MetricOutErrors, ifrate.MetricInDiscards, ifrate.MetricOutDiscards,
+	}
+	byInterface := make(map[ifKey]*rates)
+	var keyErr error
+	err := eachMetricHour(ctx, r.db, metricHours{
+		kind: ifrate.TargetKind, metrics: measured, from: window.Start, to: window.End,
+	}, func(h metricHour) {
+		k, parseErr := parseIfKey(h.clientID, h.targetID)
+		if parseErr != nil {
+			keyErr = parseErr
+			return
+		}
+		iface := byInterface[k]
+		if iface == nil {
+			iface = &rates{means: make(map[string]*weightedMean, len(measured))}
+			for _, metric := range measured {
+				iface.means[metric] = &weightedMean{}
+			}
+			byInterface[k] = iface
+		}
+		iface.means[h.metric].add(h)
+		if h.metric == ifrate.MetricInUtilization || h.metric == ifrate.MetricOutUtilization {
+			iface.peak = max(iface.peak, h.peak)
+		}
+	})
+	if err = errors.Join(err, keyErr); err != nil {
 		return nil, fmt.Errorf("querying interface rates: %w", err)
 	}
-	defer rows.Close()
 
-	var keys []ifKey
-	var health []reporting.InterfaceHealth
-	for rows.Next() {
-		var client, targetID string
-		var peak, inUtil, outUtil, inErr, outErr, inDisc, outDisc sql.NullFloat64
-		if scanErr := rows.Scan(&client, &targetID, &peak, &inUtil, &outUtil,
-			&inErr, &outErr, &inDisc, &outDisc); scanErr != nil {
-			return nil, fmt.Errorf("scanning interface rates: %w", scanErr)
-		}
-		k, parseErr := parseIfKey(client, targetID)
-		if parseErr != nil {
-			return nil, parseErr
-		}
-		if !scope.target(k.target) {
-			continue
-		}
-		keys = append(keys, k)
-		health = append(health, reporting.InterfaceHealth{
+	keys := slices.SortedFunc(maps.Keys(byInterface), compareIfKeys)
+	keys = slices.DeleteFunc(keys, func(k ifKey) bool { return !scope.target(k.target) })
+	health := make([]reporting.InterfaceHealth, len(keys))
+	for i, k := range keys {
+		iface := byInterface[k]
+		health[i] = reporting.InterfaceHealth{
 			Target:            k.target,
 			IfIndex:           k.ifIndex,
-			PeakUtilization:   peak.Float64,
-			AvgInUtilization:  inUtil.Float64,
-			AvgOutUtilization: outUtil.Float64,
-			InErrors:          inErr.Float64,
-			OutErrors:         outErr.Float64,
-			InDiscards:        inDisc.Float64,
-			OutDiscards:       outDisc.Float64,
-		})
-	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("iterating interface rates: %w", rowsErr)
+			PeakUtilization:   iface.peak,
+			AvgInUtilization:  iface.means[ifrate.MetricInUtilization].value(),
+			AvgOutUtilization: iface.means[ifrate.MetricOutUtilization].value(),
+			InErrors:          iface.means[ifrate.MetricInErrors].value(),
+			OutErrors:         iface.means[ifrate.MetricOutErrors].value(),
+			InDiscards:        iface.means[ifrate.MetricInDiscards].value(),
+			OutDiscards:       iface.means[ifrate.MetricOutDiscards].value(),
+		}
 	}
 	if len(health) == 0 {
 		return nil, nil

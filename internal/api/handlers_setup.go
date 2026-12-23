@@ -135,6 +135,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		"setup",
 		true,
 	)
+	s.recordAccountAudit(r, "auth.setup.completed", req.Username, nil, true)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, SetupCompleteResponse{Status: statusSuccess})
 }
 

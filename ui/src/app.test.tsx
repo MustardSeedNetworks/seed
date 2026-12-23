@@ -31,7 +31,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app';
 // App's lazy gates: compiled while the file is collected, outside any timeout.
 import './app/AppShell';
-import './app/LoginForm';
+import './components/auth/SignedOut';
 import { ProfileProvider } from './contexts/profileContext';
 
 const mockLocalStorage: Storage = (() => {
@@ -123,7 +123,7 @@ class MockWebSocket {
 }
 
 // Mock EventSource for SSE connections
-class MockEventSource {
+class MockEventSource extends EventTarget {
   static CONNECTING = 0;
   static OPEN = 1;
   static CLOSED = 2;
@@ -131,38 +131,22 @@ class MockEventSource {
 
   url: string;
   readyState = MockEventSource.CONNECTING;
-  onopen: ((event: Event) => void) | null = null;
-  onclose: (() => void) | null = null;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
   withCredentials = false;
 
   constructor(url: string, options?: { withCredentials?: boolean }) {
+    super();
     this.url = url;
     this.withCredentials = options?.withCredentials ?? false;
     MockEventSource.instances.push(this);
     // Auto-open after construction
     setTimeout(() => {
       this.readyState = MockEventSource.OPEN;
-      this.onopen?.(new Event('open'));
+      this.dispatchEvent(new Event('open'));
     }, 0);
   }
 
   close(): void {
     this.readyState = MockEventSource.CLOSED;
-    this.onclose?.();
-  }
-
-  addEventListener(): void {
-    // No-op for tests
-  }
-
-  removeEventListener(): void {
-    // No-op for tests
-  }
-
-  dispatchEvent(): boolean {
-    return true;
   }
 }
 
@@ -345,8 +329,7 @@ describe('App', () => {
             }),
         });
       }
-      // Handle both /api/status and /api/v1/status for auth check
-      if (url.endsWith('/api/status') || url.includes('/api/v1/status')) {
+      if (url.includes('/api/v1/users/me')) {
         // Default to unauthenticated unless overridden in specific tests
         return Promise.resolve({
           ok: false,
@@ -381,9 +364,9 @@ describe('App', () => {
         expect(screen.getByText('Seed')).toBeInTheDocument();
       });
       expect(screen.getByText('Network Diagnostics by Mustard Seed Networks')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('admin')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('••••••••')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /login/i })).toBeInTheDocument();
+      expect(screen.getByTestId('login-username')).toBeInTheDocument();
+      expect(screen.getByTestId('login-password')).toBeInTheDocument();
+      expect(screen.getByTestId('login-submit')).toBeInTheDocument();
     });
 
     it('shows no default-credentials hint', async () => {
@@ -444,8 +427,7 @@ describe('App', () => {
             json: () => Promise.resolve({ needsSetup: false }),
           });
         }
-        // Handle both /api/status and /api/v1/status for auth check
-        if (url.endsWith('/api/status') || url.includes('/api/v1/status')) {
+        if (url.includes('/api/v1/users/me')) {
           return Promise.resolve({
             ok: false,
             status: 401,
@@ -476,12 +458,12 @@ describe('App', () => {
       renderWithProviders(<App />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText('admin')).toBeInTheDocument();
+        expect(screen.getByTestId('login-username')).toBeInTheDocument();
       });
 
-      const usernameInput = screen.getByPlaceholderText('admin');
-      const passwordInput = screen.getByPlaceholderText('••••••••');
-      const loginButton = screen.getByRole('button', { name: /login/i });
+      const usernameInput = screen.getByTestId('login-username');
+      const passwordInput = screen.getByTestId('login-password');
+      const loginButton = screen.getByTestId('login-submit');
 
       fireEvent.change(usernameInput, { target: { value: 'admin' } });
       fireEvent.change(passwordInput, { target: { value: 'seed' } });
@@ -503,8 +485,7 @@ describe('App', () => {
             json: () => Promise.resolve({ needsSetup: false }),
           });
         }
-        // Handle both /api/status and /api/v1/status for auth check
-        if (url.endsWith('/api/status') || url.includes('/api/v1/status')) {
+        if (url.includes('/api/v1/users/me')) {
           return Promise.resolve({
             ok: false,
             status: 401,
@@ -530,12 +511,12 @@ describe('App', () => {
       renderWithProviders(<App />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText('admin')).toBeInTheDocument();
+        expect(screen.getByTestId('login-username')).toBeInTheDocument();
       });
 
-      const usernameInput = screen.getByPlaceholderText('admin');
-      const passwordInput = screen.getByPlaceholderText('••••••••');
-      const loginButton = screen.getByRole('button', { name: /login/i });
+      const usernameInput = screen.getByTestId('login-username');
+      const passwordInput = screen.getByTestId('login-password');
+      const loginButton = screen.getByTestId('login-submit');
 
       fireEvent.change(usernameInput, { target: { value: 'admin' } });
       fireEvent.change(passwordInput, { target: { value: 'wrong' } });
@@ -555,8 +536,7 @@ describe('App', () => {
             json: () => Promise.resolve({ needsSetup: false }),
           });
         }
-        // Handle both /api/status and /api/v1/status for auth check
-        if (url.endsWith('/api/status') || url.includes('/api/v1/status')) {
+        if (url.includes('/api/v1/users/me')) {
           return Promise.resolve({
             ok: false,
             status: 401,
@@ -579,19 +559,19 @@ describe('App', () => {
       renderWithProviders(<App />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText('admin')).toBeInTheDocument();
+        expect(screen.getByTestId('login-username')).toBeInTheDocument();
       });
 
-      const usernameInput = screen.getByPlaceholderText('admin');
-      const passwordInput = screen.getByPlaceholderText('••••••••');
-      const loginButton = screen.getByRole('button', { name: /login/i });
+      const usernameInput = screen.getByTestId('login-username');
+      const passwordInput = screen.getByTestId('login-password');
+      const loginButton = screen.getByTestId('login-submit');
 
       fireEvent.change(usernameInput, { target: { value: 'admin' } });
       fireEvent.change(passwordInput, { target: { value: 'password' } });
       fireEvent.click(loginButton);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /logging in/i })).toBeDisabled();
+        expect(screen.getByTestId('login-submit')).toBeDisabled();
       });
 
       // Cleanup - resolve the pending promise
@@ -605,7 +585,7 @@ describe('App', () => {
 
   describe('authenticated state', () => {
     beforeEach(() => {
-      // Set up authenticated state by mocking /api/v1/status to return authenticated
+      // A live session: /users/me answers
       mockFetch.mockImplementation((url: string) => {
         if (url.includes('/api/v1/setup/status')) {
           return Promise.resolve({
@@ -613,13 +593,11 @@ describe('App', () => {
             json: () => Promise.resolve({ needsSetup: false }),
           });
         }
-        // Handle both /api/status and /api/v1/status for auth check
-        if (url.endsWith('/api/status') || url.includes('/api/v1/status')) {
-          // Return authenticated status with version
+        if (url.includes('/api/v1/users/me')) {
           return Promise.resolve({
             ok: true,
             status: 200,
-            json: () => Promise.resolve({ version: 'test', authenticated: true }),
+            json: () => Promise.resolve({ username: 'admin', role: 'admin', isActive: true }),
           });
         }
         if (url.includes('/api/v1/settings')) {
@@ -674,12 +652,11 @@ describe('App', () => {
             json: () => Promise.resolve({ needsSetup: false }),
           });
         }
-        // Handle both /api/status and /api/v1/status for auth check
-        if (url.endsWith('/api/status') || url.includes('/api/v1/status')) {
+        if (url.includes('/api/v1/users/me')) {
           return Promise.resolve({
             ok: true,
             status: 200,
-            json: () => Promise.resolve({ version: 'test', authenticated: true }),
+            json: () => Promise.resolve({ username: 'admin', role: 'admin', isActive: true }),
           });
         }
         if (url.includes('/api/v1/interfaces')) {
@@ -761,7 +738,7 @@ describe('App', () => {
   });
 });
 
-describe('LoginForm input validation', () => {
+describe('sign-in form', () => {
   beforeEach(() => {
     mockLocalStorage.clear();
     vi.clearAllMocks();
@@ -773,8 +750,7 @@ describe('LoginForm input validation', () => {
           json: () => Promise.resolve({ needsSetup: false }),
         });
       }
-      // Handle both /api/status and /api/v1/status for auth check
-      if (url.endsWith('/api/status') || url.includes('/api/v1/status')) {
+      if (url.includes('/api/v1/users/me')) {
         return Promise.resolve({
           ok: false,
           status: 401,
@@ -797,11 +773,11 @@ describe('LoginForm input validation', () => {
     renderWithProviders(<App />);
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText('admin')).toBeInTheDocument();
+      expect(screen.getByTestId('login-username')).toBeInTheDocument();
     });
 
-    const usernameInput = screen.getByPlaceholderText('admin');
-    const passwordInput = screen.getByPlaceholderText('••••••••');
+    const usernameInput = screen.getByTestId('login-username');
+    const passwordInput = screen.getByTestId('login-password');
 
     expect(usernameInput).toBeRequired();
     expect(passwordInput).toBeRequired();
@@ -811,10 +787,10 @@ describe('LoginForm input validation', () => {
     renderWithProviders(<App />);
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText('••••••••')).toBeInTheDocument();
+      expect(screen.getByTestId('login-password')).toBeInTheDocument();
     });
 
-    const passwordInput = screen.getByPlaceholderText('••••••••');
+    const passwordInput = screen.getByTestId('login-password');
     expect(passwordInput).toHaveAttribute('type', 'password');
   });
 

@@ -80,7 +80,7 @@ copied first.
 
 - **The copy is a `seed backup` archive** holding the database alone, so the
   `seed restore` of the version that wrote the database accepts it.
-- **Raw measurements are left out**, always: `metrics`, `snmp_observations`,
+- **Raw measurements are left out**, always: `metric_samples`, `snmp_observations`,
   `probe_results`, `flow_records` and `listener_events` keep their tables but no
   rows. They are most of a large database, and an install whose database is
   larger than its free space could otherwise never upgrade, not even to a

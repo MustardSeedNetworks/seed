@@ -52,6 +52,7 @@
     "passkeyRecovers": "Esta llave de acceso también puede restablecer su contraseña si la olvida.",
     "passkeyUnsupported": "Este navegador no puede crear una llave de acceso. Use una aplicación de autenticación o añada una llave más tarde desde otro navegador.",
     "passkeyCancelled": "No se creó ninguna llave de acceso: el aviso del navegador se canceló o caducó. Inténtelo de nuevo cuando quiera.",
+    "passkeyNeedsHostName": "Las llaves de acceso necesitan un nombre de host, y la dirección de esta página no es la que Seed usa para ellas (una dirección IP nunca sirve). Abra Seed con el nombre de host definido como server.public_origin en su configuración, o en https://localhost en el equipo de Seed. Puede añadirla más tarde en Configuración > Cuenta.",
     "qrAlt": "Código QR para su aplicación de autenticación",
     "passkeyDefaultName": "Llave de acceso"
   },

@@ -1,0 +1,78 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../../i18n';
+import { AuditLogSettings } from './AuditLogSettings';
+
+const { get } = vi.hoisted(() => ({ get: vi.fn<(path: string) => Promise<unknown>>() }));
+vi.mock('../../../api/client', () => ({ api: { get } }));
+
+const roleChange = {
+  id: 9,
+  timestamp: '2026-12-21T18:00:00Z',
+  action: 'auth.user.updated',
+  user: 'admin',
+  resourceType: 'user',
+  resourceId: 'dana',
+  before: { role: 'viewer' },
+  after: { role: 'operator' },
+  ipAddress: '192.0.2.7',
+};
+const recovery = { id: 4, timestamp: '2026-12-20T18:00:00Z', action: 'auth.password.recovered' };
+
+function show(): void {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <AuditLogSettings />
+    </QueryClientProvider>,
+  );
+}
+
+describe('AuditLogSettings', () => {
+  beforeEach(() => {
+    get.mockReset();
+  });
+
+  it('reads the log when it is opened, and pages back to the oldest entry', async () => {
+    get.mockImplementation((path) =>
+      Promise.resolve(
+        path === '/api/v1/audit'
+          ? { entries: [roleChange], nextBefore: 9 }
+          : { entries: [recovery] },
+      ),
+    );
+    show();
+    expect(get).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: /audit log/i }));
+    expect(await screen.findByText('auth.user.updated')).toBeVisible();
+
+    await userEvent.click(screen.getByTestId('audit-log-older'));
+    expect(await screen.findByText('auth.password.recovered')).toBeVisible();
+    expect(get).toHaveBeenLastCalledWith('/api/v1/audit?before=9');
+    expect(screen.getByText(/^No sign-in · /)).toBeVisible();
+    await waitFor(() => expect(screen.queryByTestId('audit-log-older')).toBeNull());
+  });
+
+  it('shows what changed, on which resource and from where', async () => {
+    get.mockResolvedValue({ entries: [roleChange] });
+    show();
+    await userEvent.click(screen.getByRole('button', { name: /audit log/i }));
+    await userEvent.click(await screen.findByText('auth.user.updated'));
+    const details = within(screen.getByTestId('audit-log-entry'));
+    for (const text of ['user / dana', '192.0.2.7', /"viewer"/, /"operator"/]) {
+      expect(details.getByText(text)).toBeVisible();
+    }
+  });
+
+  it('says why the log could not be read', async () => {
+    get.mockRejectedValue(new Error('down'));
+    show();
+    await userEvent.click(screen.getByRole('button', { name: /audit log/i }));
+    expect(await screen.findByTestId('audit-log-error')).toBeVisible();
+    expect(screen.queryByTestId('audit-log-entries')).toBeNull();
+  });
+});

@@ -15,7 +15,6 @@ import { useApiActionError } from '../components/ui/ApiActionError';
 import type { ThresholdSettings } from '../types/generated/settings-response';
 import type {
   CableTestSettings as CableTestSettingsType,
-  LinkSettings as LinkSettingsType,
   NetworkDiscoverySettings,
   SaveStatus,
   SnmpSettings as SnmpSettingsType,
@@ -31,8 +30,6 @@ interface UseSettingsDrawerSaversArgs {
   testsSettingsChangedRef: React.MutableRefObject<boolean>;
   wifiSettings: WiFiSettingsType;
   setWifiStatus: (status: SaveStatus) => void;
-  linkSettings: LinkSettingsType;
-  setLinkStatus: (status: SaveStatus) => void;
   cableTestSettings: CableTestSettingsType;
   setCableTestStatus: (status: SaveStatus) => void;
   networkDiscoverySettings: NetworkDiscoverySettings;
@@ -45,7 +42,6 @@ interface UseSettingsDrawerSaversResult {
   saveThresholds: () => Promise<void>;
   saveTestsSettings: () => Promise<void>;
   saveWifiSettings: () => Promise<void>;
-  saveLinkSettings: () => Promise<void>;
   saveCableTestSettings: () => Promise<void>;
   saveNetworkDiscoverySettings: () => Promise<void>;
   saveSnmpSettings: () => Promise<void>;
@@ -54,7 +50,6 @@ interface UseSettingsDrawerSaversResult {
     thresholds: ActionErrorValue | null;
     tests: ActionErrorValue | null;
     wifi: ActionErrorValue | null;
-    link: ActionErrorValue | null;
     cable: ActionErrorValue | null;
     networkDiscovery: ActionErrorValue | null;
     snmp: ActionErrorValue | null;
@@ -69,8 +64,6 @@ export function useSettingsDrawerSavers({
   testsSettingsChangedRef,
   wifiSettings,
   setWifiStatus,
-  linkSettings,
-  setLinkStatus,
   cableTestSettings,
   setCableTestStatus,
   networkDiscoverySettings,
@@ -81,7 +74,6 @@ export function useSettingsDrawerSavers({
   const thresholdsAction = useApiActionError([thresholds]);
   const testsAction = useApiActionError([testsSettings]);
   const wifiAction = useApiActionError([wifiSettings.interface]);
-  const linkAction = useApiActionError([linkSettings]);
   const cableAction = useApiActionError([cableTestSettings]);
   const networkDiscoveryAction = useApiActionError([networkDiscoverySettings]);
   const snmpAction = useApiActionError([snmpSettings]);
@@ -118,21 +110,6 @@ export function useSettingsDrawerSavers({
       setWifiStatus('saved');
     } else {
       setWifiStatus('idle');
-    }
-  };
-
-  const saveLinkSettings = async (): Promise<void> => {
-    setLinkStatus('saving');
-    const result = await linkAction.run(() =>
-      api.put('/api/v1/settings/link', {
-        mode: linkSettings.mode,
-        availableModes: linkSettings.availableModes,
-      }),
-    );
-    if (result.ok) {
-      setLinkStatus('saved');
-    } else {
-      setLinkStatus('idle');
     }
   };
 
@@ -176,7 +153,6 @@ export function useSettingsDrawerSavers({
     saveThresholds,
     saveTestsSettings,
     saveWifiSettings,
-    saveLinkSettings,
     saveCableTestSettings,
     saveNetworkDiscoverySettings,
     saveSnmpSettings,
@@ -184,7 +160,6 @@ export function useSettingsDrawerSavers({
       thresholds: thresholdsAction.error,
       tests: testsAction.error,
       wifi: wifiAction.error,
-      link: linkAction.error,
       cable: cableAction.error,
       networkDiscovery: networkDiscoveryAction.error,
       snmp: snmpAction.error,

@@ -35,7 +35,6 @@ const FIXED = {
   testsSettings: {} as never,
   testsSettingsChangedRef: createRef<boolean>() as never,
   wifiSettings: {} as never,
-  linkSettings: { mode: 'auto', availableModes: [] } as never,
   cableTestSettings: { enabled: true } as never,
   networkDiscoverySettings: {} as never,
   snmpSettings: {} as never,
@@ -58,7 +57,6 @@ function setup(thresholds: unknown = FIXED.thresholds): {
         setThresholdsStatus: record as never,
         setTestsStatus: record as never,
         setWifiStatus: record as never,
-        setLinkStatus: record as never,
         setCableTestStatus: record as never,
         setNetworkDiscoveryStatus: record as never,
         setSnmpStatus: record as never,
@@ -88,13 +86,11 @@ describe('useSettingsDrawerSavers', () => {
     const { result } = setup();
 
     await act(async () => {
-      await result.current.saveLinkSettings();
       await result.current.saveCableTestSettings();
       await result.current.saveSnmpSettings();
     });
 
     const paths = mockPut.mock.calls.map(([path]) => path);
-    expect(paths).toContain('/api/v1/settings/link');
     expect(paths).toContain('/api/v1/settings/cable');
     expect(paths).toContain('/api/v1/telemetry/snmp/settings');
   });
@@ -115,7 +111,7 @@ describe('useSettingsDrawerSavers', () => {
       hint: 'H',
       requestId: 'R',
     });
-    expect(result.current.errors.link).toBeNull();
+    expect(result.current.errors.cable).toBeNull();
 
     rerender(FIXED.thresholds);
     expect(result.current.errors.thresholds).toMatchObject({ message: 'M' });

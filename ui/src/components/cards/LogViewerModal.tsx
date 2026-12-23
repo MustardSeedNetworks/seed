@@ -2,6 +2,7 @@ import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 /** Full-screen log filtering, streaming and export. */
 
 import { useState } from 'react';
@@ -72,6 +73,7 @@ interface LogEntryRowProps {
 
 function LogEntryRow({ entry, expanded, onToggle, onClose }: LogEntryRowProps): React.JSX.Element {
   const { t: tCards } = useTranslation('cards');
+  const locale = useLocale();
   const colors = LOG_LEVEL_COLORS[entry.level];
 
   return (
@@ -104,7 +106,7 @@ function LogEntryRow({ entry, expanded, onToggle, onClose }: LogEntryRowProps): 
 
         {/* Timestamp - larger */}
         <span className="text-sm text-text-muted font-mono">
-          {formatLogTimestamp(entry.timestamp)}
+          {formatLogTimestamp(entry.timestamp, locale)}
         </span>
 
         {/* Layer badge */}

@@ -304,18 +304,6 @@ body:
       "GET",
       "PUT"
     ],
-    "path": "/api/v1/settings/link",
-    "rateLimited": false,
-    "scope": "operator"
-  },
-  {
-    "auth": true,
-    "csrf": true,
-    "maxBodyBytes": 65536,
-    "methods": [
-      "GET",
-      "PUT"
-    ],
     "path": "/api/v1/settings/cable",
     "rateLimited": false,
     "scope": "operator"
@@ -671,6 +659,16 @@ body:
       "GET"
     ],
     "path": "/api/v1/license",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/audit",
     "rateLimited": false
   },
   {

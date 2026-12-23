@@ -189,7 +189,7 @@ operations:
   POST /api/v1/auth/totp/setup:
     responses:
       "200":
-        description: A new TOTP secret, its provisioning URI and QR code, staged for this browser session only; nothing is stored until /auth/totp/verify from the same session confirms a code within ten minutes. Needs a step-up token in X-Seed-Step-Up. An account that already has TOTP gets 409 and must remove it first.
+        description: A new TOTP secret, its provisioning URI and QR code, staged for this browser session only; nothing is stored until /auth/totp/verify from the same session confirms a code within ten minutes. Needs a step-up token in X-Seed-Step-Up. An account that already has TOTP gets 409 and must remove it first, and an account single sign-on created gets 409, since its identity provider manages its sign-in.
         content:
           application/json:
             schema:
@@ -239,7 +239,7 @@ operations:
   POST /api/v1/auth/webauthn/register/begin:
     responses:
       "200":
-        description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Needs a step-up token in X-Seed-Step-Up. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser.
+        description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Needs a step-up token in X-Seed-Step-Up. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser. An account single sign-on created gets 409.
         content:
           application/json:
             schema:
@@ -2236,28 +2236,6 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/DefaultSettings'
-  GET /api/v1/settings/link:
-    responses:
-      "200":
-        description: The link settings.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LinkConfig'
-  PUT /api/v1/settings/link:
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/LinkConfig'
-    responses:
-      "200":
-        description: The link settings were saved.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StatusUpdatedResponse'
   POST /api/v1/setup/complete:
     requestBody:
       required: true
@@ -3014,6 +2992,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
+  GET /api/v1/audit:
+    responses:
+      "200":
+        description: >
+          Up to 50 audit records, newest first. Pass `nextBefore` as `before`
+          for the next older page. Admin only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditTrailResponse'
   GET /api/v1/users/me:
     responses:
       "200":

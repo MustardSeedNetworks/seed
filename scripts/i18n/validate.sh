@@ -16,6 +16,11 @@ set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
+# A git hook exports GIT_DIR and GIT_INDEX_FILE for the repo it runs in. Left
+# set, `git -C "$CACHE" init` below re-initialises that repo instead of the
+# cache (it set core.bare=true on a product clone from a pre-push hook). The
+# checks run from REPO_ROOT, so nothing here needs them.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
 
 SHARED_REPO="${MSN_SHARED_REPO:-https://github.com/MustardSeedNetworks/.github.git}"
 WORKFLOW=".github/workflows/ci.yml"

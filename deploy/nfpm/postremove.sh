@@ -4,11 +4,11 @@ set -e
 is_purge=0
 is_final_remove=0
 case "$1" in
-    purge|0)
+    purge)
         is_purge=1
-        is_final_remove=1
         ;;
-    remove)
+    # rpm has no purge, so its removal keeps the data, as dpkg's remove does.
+    remove|0)
         is_final_remove=1
         ;;
 esac
@@ -31,7 +31,7 @@ if [ "$is_purge" -eq 1 ]; then
 
     rm -rf /etc/seed /etc/seed-policy /var/lib/seed /var/log/seed
 elif [ "$is_final_remove" -eq 1 ]; then
-    echo "Seed removed. Data preserved in /var/lib/seed"
+    echo "Seed removed. Its data is kept in /var/lib/seed, its settings in /etc/seed and its logs in /var/log/seed."
 fi
 
 if command -v systemctl >/dev/null 2>&1; then

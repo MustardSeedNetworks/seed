@@ -30,7 +30,6 @@ import {
   useDisplayOptions,
   useDnsSettings,
   useIperfSettings,
-  useLinkSettings,
   useNetworkDiscoverySettings,
   useProfileStore,
   useSnmpSettings,
@@ -47,7 +46,6 @@ import type {
   DisplayOptionsConfig,
   DnsSettingsConfig,
   IperfConfig,
-  LinkConfig,
   NetworkDiscoveryConfig,
   Profile,
   ProfileInterfaceSelection,
@@ -79,7 +77,6 @@ export interface ProfileContextValue {
 
   // Settings State (derived from active profile, merged with defaults)
   // Order matches Settings Drawer UI for consistency
-  linkSettings: LinkConfig;
   cableTestSettings: CableTestConfig;
   displayOptions: DisplayOptionsConfig;
   wifiSettings: WiFiSettingsConfig;
@@ -118,7 +115,6 @@ export interface ProfileContextValue {
 
   // Settings update methods - auto-save to active profile with debounce
   // Order matches Settings Drawer UI for consistency
-  updateLinkSettings: (updates: Partial<LinkConfig>) => void;
   updateCableTestSettings: (updates: Partial<CableTestConfig>) => void;
   updateDisplayOptions: (updates: Partial<DisplayOptionsConfig>) => void;
   updateWifiSettings: (updates: Partial<WiFiSettingsConfig>) => void;
@@ -193,7 +189,6 @@ export function ProfileProvider({ children }: ProfileProviderProps): React.JSX.E
   const isSettingsLoaded = useProfileStore((s) => s.isSettingsLoaded);
 
   // Memoized settings selectors
-  const linkSettings = useLinkSettings();
   const cableTestSettings = useCableTestSettings();
   const displayOptions = useDisplayOptions();
   const wifiSettings = useWifiSettings();
@@ -224,7 +219,6 @@ export function ProfileProvider({ children }: ProfileProviderProps): React.JSX.E
     error,
 
     // Settings state (from Zustand selectors)
-    linkSettings,
     cableTestSettings,
     displayOptions,
     wifiSettings,

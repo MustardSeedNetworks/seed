@@ -20,7 +20,6 @@ import type { TestsSettingsResponse } from '../types/generated/tests-settings-re
 import type {
   CableTestSettings as CableTestSettingsType,
   IpSettings,
-  LinkSettings as LinkSettingsType,
   NetworkDiscoverySettings,
   SnmpSettings as SnmpSettingsType,
   TestsSettings,
@@ -47,7 +46,6 @@ interface UseSettingsDrawerLoadersArgs {
   setWifiSettings: (s: WiFiSettingsType) => void;
   setNetworkDiscoverySettings: (s: NetworkDiscoverySettings) => void;
   setSnmpSettings: (s: SnmpSettingsType) => void;
-  setLinkSettings: (s: LinkSettingsType) => void;
   setCableTestSettings: (s: CableTestSettingsType) => void;
   setLogPreview: (lines: string[]) => void;
   setLogLoading: (loading: boolean) => void;
@@ -73,7 +71,6 @@ export function useSettingsDrawerLoaders({
   setWifiSettings,
   setNetworkDiscoverySettings,
   setSnmpSettings,
-  setLinkSettings,
   setCableTestSettings,
   setLogPreview,
   setLogLoading,
@@ -264,30 +261,6 @@ export function useSettingsDrawerLoaders({
       });
   };
 
-  const fetchLinkSettings = async (): Promise<void> => {
-    await fetch(`${API_BASE}/api/v1/settings/link`, { credentials: 'include' })
-      .then(async (response) => {
-        if (response.ok) {
-          const data = await (response.json() as Promise<{
-            mode?: string;
-            auto_negotiation?: boolean;
-            speed?: string;
-            duplex?: string;
-            available_modes?: string[];
-          }>);
-          const mode =
-            data.mode ?? (data.auto_negotiation ? 'auto' : `${data.speed}/${data.duplex}`);
-          setLinkSettings({
-            mode: mode,
-            availableModes: data.available_modes ?? [],
-          });
-        }
-      })
-      .catch((err: unknown) => {
-        logger.error(LogComponents.CONFIG, 'Failed to fetch link settings', err);
-      });
-  };
-
   const fetchCableTestSettings = async (): Promise<void> => {
     await fetch(`${API_BASE}/api/v1/settings/cable`, { credentials: 'include' })
       .then(async (response) => {
@@ -334,7 +307,6 @@ export function useSettingsDrawerLoaders({
     fetchNetworkDiscoverySettings().catch(logLoadFailure('NetworkDiscoverySettings'));
     fetchSnmpSettings().catch(logLoadFailure('SnmpSettings'));
     fetchVulnSettings().catch(logLoadFailure('VulnSettings'));
-    fetchLinkSettings().catch(logLoadFailure('LinkSettings'));
     fetchCableTestSettings().catch(logLoadFailure('CableTestSettings'));
     fetchSubnets().catch(logLoadFailure('Subnets'));
   }, [
@@ -346,7 +318,6 @@ export function useSettingsDrawerLoaders({
     fetchNetworkDiscoverySettings,
     fetchSnmpSettings,
     fetchVulnSettings,
-    fetchLinkSettings,
     fetchCableTestSettings,
     fetchSubnets,
   ]);

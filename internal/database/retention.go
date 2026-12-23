@@ -51,14 +51,13 @@ const (
 
 // SQL query fragment constants.
 const (
-	sqlAndTimestampGte  = " AND timestamp >= ?"
-	sqlAndTimestampLte  = " AND timestamp <= ?"
-	sqlAndType          = " AND type = ?"
-	sqlAndSeverity      = " AND severity = ?"
-	sqlAndDeviceID      = " AND device_id = ?"
-	sqlOrderByTimestamp = " ORDER BY timestamp DESC"
-	sqlLimit            = " LIMIT ?"
-	sqlOffset           = " OFFSET ?"
+	sqlAndTimestampGte = " AND timestamp >= ?"
+	sqlAndTimestampLte = " AND timestamp <= ?"
+	sqlAndType         = " AND type = ?"
+	sqlAndSeverity     = " AND severity = ?"
+	sqlAndDeviceID     = " AND device_id = ?"
+	sqlLimit           = " LIMIT ?"
+	sqlOffset          = " OFFSET ?"
 )
 
 // Error variables for common database errors.
@@ -393,8 +392,8 @@ func recordAuditLog(
 	return nil
 }
 
-// GetAuditLogs retrieves audit log entries matching opts (action, user,
-// resource type/ID, since, limit/offset), newest first.
+// GetAuditLogs retrieves audit log entries matching opts, newest first. The
+// order is by ID, since entries written in the same second share a timestamp.
 func (db *DB) GetAuditLogs(ctx context.Context, opts AuditLogOptions) ([]*AuditLogEntry, error) {
 	query := `
 		SELECT id, action, user, resource_type, resource_id, old_value_json,
@@ -429,16 +428,16 @@ func (db *DB) GetAuditLogs(ctx context.Context, opts AuditLogOptions) ([]*AuditL
 		args = append(args, opts.Since.UTC().Format(time.RFC3339))
 	}
 
-	query += sqlOrderByTimestamp
+	if opts.BeforeID > 0 {
+		query += " AND id < ?"
+		args = append(args, opts.BeforeID)
+	}
+
+	query += " ORDER BY id DESC"
 
 	if opts.Limit > 0 {
 		query += sqlLimit
 		args = append(args, opts.Limit)
-	}
-
-	if opts.Offset > 0 {
-		query += sqlOffset
-		args = append(args, opts.Offset)
 	}
 
 	rows, err := db.Query(ctx, query, args...)
@@ -486,8 +485,9 @@ type AuditLogOptions struct {
 	ResourceType string
 	ResourceID   string
 	Since        time.Time
-	Limit        int
-	Offset       int
+	// BeforeID keeps entries older than the one it names, to page back.
+	BeforeID int64
+	Limit    int
 }
 
 // Common audit log actions.

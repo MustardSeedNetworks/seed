@@ -107,7 +107,7 @@ class Selection(unittest.TestCase):
         lines = plan(["ui/src/App.tsx"])
         self.assertIn("(cd ui && npx @biomejs/biome check src/App.tsx)", lines)
         self.assertTrue(any("vitest.mjs related --run --passWithNoTests src/App.tsx" in line for line in lines))
-        self.assertIn("(cd ui && ../scripts/check-token-discipline.sh)", lines)
+        self.assertIn("./scripts/shared-check.sh token-discipline", lines)
 
     def test_deleted_files_select_gates_but_skip_per_file_tools(self) -> None:
         lines = plan(["ui/src/Gone.tsx"], deleted=frozenset({"ui/src/Gone.tsx"}))
@@ -115,8 +115,8 @@ class Selection(unittest.TestCase):
         self.assertIn("./scripts/check-tailwind-classes.sh", lines)
 
     def test_editing_a_gate_runs_that_gate(self) -> None:
-        lines = plan(["scripts/check-json-casing.sh"])
-        self.assertIn("./scripts/check-json-casing.sh", lines)
+        lines = plan(["scripts/json-casing-dirs.txt"])
+        self.assertIn("./scripts/shared-check.sh json-casing", lines)
         lines = plan(["scripts/test-check-feature-catalog.py"])
         self.assertIn("python3 scripts/check-feature-catalog.py", lines)
 

@@ -34,7 +34,7 @@ test('shows why a single sign-on was refused', async ({ page }) => {
   );
 
   await page.goto('/?sso_error=Your%20groups%20do%20not%20grant%20access%20to%20Seed.');
-  await expect(page.getByTestId('login-action-error')).toContainText(
+  await expect(page.getByTestId('login-sso-error')).toContainText(
     'Your groups do not grant access to Seed.',
   );
   await expect(page.getByTestId('login-submit')).toBeVisible();

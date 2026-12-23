@@ -84,6 +84,42 @@ afterEach(async () => {
 });
 
 describe('AlertEmailSettings', () => {
+  it('takes no input until the stored relay has loaded', async () => {
+    serve('operator', STORED);
+    let answer = (_: unknown): void => undefined;
+    const roles = mockGet.getMockImplementation();
+    mockGet.mockImplementation((path: string) =>
+      path === '/api/v1/settings'
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : (roles?.(path) ?? Promise.resolve({})),
+    );
+    await open();
+
+    expect(await screen.findByTestId('alert-email-host')).toBeDisabled();
+    answer({ alerts: { email: STORED } });
+    await waitFor(() => expect(screen.getByTestId('alert-email-host')).toBeEnabled());
+    expect(screen.getByTestId('alert-email-host')).toHaveValue('smtp.example.test');
+  });
+
+  it('asks for the password again when the relay changes, and only then', async () => {
+    serve('operator', STORED);
+    await open();
+    const again = /stored value no longer applies/i;
+
+    const host = await screen.findByTestId('alert-email-host');
+    await waitFor(() => expect(host).toHaveValue('smtp.example.test'));
+    expect(screen.queryByText(again)).not.toBeInTheDocument();
+    await userEvent.clear(host);
+    await userEvent.type(host, 'SMTP.example.test');
+    expect(screen.queryByText(again)).not.toBeInTheDocument();
+    await userEvent.type(host, 'x');
+    expect(screen.getByText(again)).toBeInTheDocument();
+    await userEvent.type(screen.getByTestId('alert-email-password'), 'new');
+    expect(screen.queryByText(again)).not.toBeInTheDocument();
+  });
+
   it('shows the stored relay without its password', async () => {
     serve('operator', STORED);
     await open();

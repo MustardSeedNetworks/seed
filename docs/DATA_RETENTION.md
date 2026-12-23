@@ -19,6 +19,15 @@ fails does not stop the others.
 | Inactive devices | four times `retention_days` |
 | Resolved anomalies | 90 days, fixed |
 
+When Seed drops to a lower edition, because a license expired, was removed or
+is missing, it keeps the rollups by the higher edition's limits for 30 more
+days. The license notice and Settings > License name the date. With the license
+back before then, nothing is lost. A lower edition still shows only its own
+window. Seed deletes nothing on the first check after the 30 days: the clock
+must say the same a day later, so a clock that jumped ahead can be set right.
+While Seed cannot read or verify the license file, it keeps the rollups by the
+last known edition's limits, however long that lasts.
+
 Setting `retention_days` to 0 keeps the data it controls forever.
 
 SNMP observations have a fixed 2-day window because each poll stores a full
@@ -31,20 +40,30 @@ grew this table by about 0.7 GB a day.
 
 The raw tables dominate the file. Size the disk from what you poll:
 
-- **Metrics:** about 3 MB per polled interface per day, so about 22 MB per
-  interface over the 7-day raw window. 600 interfaces need about 13 GB.
+- **Metrics:** about 130 KB per polled interface per day, so about 0.9 MB per
+  interface over the 7-day raw window (nine metrics, polled every 110 seconds).
+  600 interfaces need about 0.6 GB. The rollups come on top: about 45 KB per
+  interface per day kept.
 - **SNMP observations:** about 7.5 MB per polled device per day, so about
   15 MB per device over the 2-day window.
 
 Leave as much free space again on top of that. SQLite reuses the pages a purge
 frees, so the file stops growing once the windows are full, but it does not
-shrink on its own.
+shrink on its own. To give the space back to the disk, stop Seed and run
+`seed compact-database`. It writes a smaller copy first and changes nothing if
+the disk has no room for it.
+
+Up to version 0.306 raw metrics took about 20 times the room. After the update
+Seed no longer reads those rows; it purges them over the next 7 days and reuses
+the space, so the file keeps its size. If the disk is too full to store new
+measurements, the next hourly purge removes all of them. To shrink the file, or
+to remove the rows at once, stop Seed and run `seed compact-database`.
 
 ## Low disk warning
 
 Once an hour Seed checks the filesystem that holds `seed.db`. When less than
-10% of it, 1 GiB, or the size of the database plus 512 MiB is free (whichever is
-largest), it logs the line below. An update can rebuild a table, which briefly
+10% of it, 1 GiB, or the size of the data in `seed.db` plus 512 MiB is free (whichever
+is largest), it logs the line below. An update can rebuild a table, which briefly
 needs up to a second copy of the database.
 
 ```text

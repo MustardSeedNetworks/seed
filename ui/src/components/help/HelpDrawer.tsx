@@ -7,6 +7,7 @@ import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { type ReactElement, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import '../../i18n/helpTexts';
 import { HelpSectionBody } from './HelpSectionBody';
 import { sectionSearchText } from './helpModel';
 import { helpSections } from './helpSections';
@@ -30,7 +31,7 @@ export function HelpDrawer({
   version,
   section,
 }: HelpDrawerProps): ReactElement | null {
-  const { t } = useTranslation(['help', 'cards', 'pages', 'common']);
+  const { t } = useTranslation(['help', 'cards', 'pages', 'common', 'security']);
   const [activeSection, setActiveSection] = useState<string>(section ?? 'about');
   const [requestedSection, setRequestedSection] = useState(section);
   const [wasOpen, setWasOpen] = useState(isOpen);

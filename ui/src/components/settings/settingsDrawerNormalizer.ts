@@ -8,16 +8,10 @@
 import type { TestsSettingsResponse } from '../../types/generated/tests-settings-response';
 import type {
   CableTestSettings as CableTestSettingsType,
-  LinkSettings as LinkSettingsType,
   TestsSettings,
   VulnerabilityScanSettings,
 } from '../../types/settings';
 import { generateId } from '../../utils/id';
-
-export const INLINE_DEFAULT_LINK_SETTINGS: LinkSettingsType = {
-  mode: 'auto',
-  availableModes: [],
-};
 
 export const INLINE_DEFAULT_CABLE_TEST_SETTINGS: CableTestSettingsType = {
   enabled: true,

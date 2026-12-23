@@ -10,6 +10,7 @@ import { CommandPalette } from './CommandPalette';
 
 const navGroups: SidebarNavGroup[] = [
   {
+    id: 'diagnostics',
     label: 'Diagnostics',
     items: [
       { label: 'Path Analysis', path: '/path', icon: Home },
@@ -18,6 +19,7 @@ const navGroups: SidebarNavGroup[] = [
     ],
   },
   {
+    id: 'help',
     label: 'Help',
     items: [{ label: 'Documentation', path: '/help', icon: BookOpen }],
   },
@@ -63,6 +65,7 @@ export const Closed: Story = {
         onOpenChange={() => undefined}
         onOpenSettings={() => undefined}
         onOpenHelp={() => undefined}
+        onOpenApiTokens={() => undefined}
         onToggleTheme={() => undefined}
         isDark={true}
       />
@@ -78,6 +81,7 @@ export const Open: Story = {
       onOpenChange={() => undefined}
       onOpenSettings={() => undefined}
       onOpenHelp={() => undefined}
+      onOpenApiTokens={() => undefined}
       onToggleTheme={() => undefined}
       isDark={true}
     />
@@ -96,6 +100,7 @@ export const Interactive: Story = {
           onOpenChange={setOpen}
           onOpenSettings={() => undefined}
           onOpenHelp={() => undefined}
+          onOpenApiTokens={() => undefined}
           onToggleTheme={() => undefined}
           isDark={true}
         />
@@ -117,6 +122,7 @@ export const KeepsTabInsideAndClosesOnEscape: Story = {
           onOpenChange={setOpen}
           onOpenSettings={() => undefined}
           onOpenHelp={() => undefined}
+          onOpenApiTokens={() => undefined}
           onToggleTheme={() => undefined}
           isDark={true}
         />
@@ -134,32 +140,4 @@ export const KeepsTabInsideAndClosesOnEscape: Story = {
     await press('{Escape}');
     await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull());
   },
-};
-
-export const WithExtraActions: Story = {
-  render: () => (
-    <CommandPalette
-      groups={navGroups}
-      open={true}
-      onOpenChange={() => undefined}
-      onOpenSettings={() => undefined}
-      onOpenHelp={() => undefined}
-      onToggleTheme={() => undefined}
-      isDark={false}
-      extraActions={[
-        {
-          id: 'run-rfc2544',
-          label: 'Run RFC 2544 benchmark',
-          hint: 'modules',
-          perform: () => undefined,
-        },
-        {
-          id: 'export-report',
-          label: 'Export report',
-          hint: 'reports',
-          perform: () => undefined,
-        },
-      ]}
-    />
-  ),
 };

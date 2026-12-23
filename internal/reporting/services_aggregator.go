@@ -52,18 +52,21 @@ func (s *AggregatorService) Aggregate(
 		EndDate:   now,
 	}
 
-	// Aggregate device count (best-effort: a query error leaves the zero value)
-	data.DeviceCount, _ = s.metrics.CountDevices(ctx)
-
-	// Aggregate vulnerability counts
-	s.aggregateVulnerabilities(ctx, data, startDate)
-
-	// Aggregate performance metrics
-	s.aggregatePerformance(ctx, data, startDate)
-
-	// Get top issues
-	s.aggregateTopIssues(ctx, data)
-
+	// A failed read fails the report: a section left at zero would read as a
+	// network with nothing to report.
+	var err error
+	if data.DeviceCount, err = s.metrics.CountDevices(ctx); err != nil {
+		return nil, err
+	}
+	if err = s.aggregateVulnerabilities(ctx, data, startDate); err != nil {
+		return nil, err
+	}
+	if data.Performance, err = s.metrics.PerformanceMetrics(ctx, startDate); err != nil {
+		return nil, err
+	}
+	if data.TopIssues, err = s.metrics.TopIssues(ctx); err != nil {
+		return nil, err
+	}
 	return data, nil
 }
 
@@ -71,10 +74,13 @@ func (s *AggregatorService) aggregateVulnerabilities(
 	ctx context.Context,
 	data *AggregatedData,
 	since time.Time,
-) {
+) error {
 	// The domain owns the meaning of each severity bucket; the repo returns the
-	// raw severity → count. A query error leaves VulnCount at its zero value.
-	counts, _ := s.metrics.VulnerabilitySeverityCounts(ctx, since)
+	// raw severity → count.
+	counts, err := s.metrics.VulnerabilitySeverityCounts(ctx, since)
+	if err != nil {
+		return err
+	}
 	for severity, count := range counts {
 		switch severity {
 		case statusCritical:
@@ -88,19 +94,7 @@ func (s *AggregatorService) aggregateVulnerabilities(
 		}
 		data.VulnCount.Total += count
 	}
-}
-
-func (s *AggregatorService) aggregatePerformance(
-	ctx context.Context,
-	data *AggregatedData,
-	since time.Time,
-) {
-	data.Performance, _ = s.metrics.PerformanceMetrics(ctx, since)
-}
-
-func (s *AggregatorService) aggregateTopIssues(ctx context.Context, data *AggregatedData) {
-	issues, _ := s.metrics.TopIssues(ctx)
-	data.TopIssues = append(data.TopIssues, issues...)
+	return nil
 }
 
 // TrendSummary describes where a metric's series has been and where it is

@@ -241,15 +241,6 @@ CREATE INDEX idx_metrics_hourly_target ON metrics_hourly(target_kind, target_id,
 -- index: idx_metrics_hourly_type
 CREATE INDEX idx_metrics_hourly_type ON metrics_hourly(metric_type, hour_bucket);
 
--- index: idx_metrics_interface_type_time
-CREATE INDEX idx_metrics_interface_type_time ON metrics(interface_name, metric_type, timestamp);
-
--- index: idx_metrics_timestamp
-CREATE INDEX idx_metrics_timestamp ON metrics(timestamp);
-
--- index: idx_metrics_type
-CREATE INDEX idx_metrics_type ON metrics(metric_type);
-
 -- index: idx_mib_oid_names_mib
 CREATE INDEX idx_mib_oid_names_mib ON mib_oid_names(mib_name);
 
@@ -950,16 +941,24 @@ CREATE TABLE logs (
 				stack TEXT
 			) STRICT;
 
--- table: metrics
-CREATE TABLE metrics (
-				id INTEGER PRIMARY KEY AUTOINCREMENT,
-				interface_name TEXT NOT NULL,
-				metric_type TEXT NOT NULL,
-				value REAL NOT NULL,
-				unit TEXT,
-				timestamp TEXT NOT NULL,
-				metadata_json TEXT
-			, client_id TEXT NOT NULL DEFAULT 'default' REFERENCES clients(id), target_kind TEXT NOT NULL DEFAULT 'interface', target_id TEXT NOT NULL DEFAULT '') STRICT;
+-- table: metric_samples
+CREATE TABLE metric_samples (
+  series_id INTEGER NOT NULL REFERENCES metric_series(id),
+  ts INTEGER NOT NULL,
+  value REAL NOT NULL,
+  PRIMARY KEY (series_id, ts)
+) STRICT, WITHOUT ROWID;
+
+-- table: metric_series
+CREATE TABLE metric_series (
+  id INTEGER PRIMARY KEY,
+  client_id TEXT NOT NULL REFERENCES clients(id),
+  target_kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  metric_type TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  UNIQUE (target_id, metric_type, target_kind, client_id)
+) STRICT;
 
 -- table: metrics_daily
 CREATE TABLE metrics_daily (

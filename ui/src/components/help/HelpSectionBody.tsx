@@ -44,7 +44,7 @@ function blockKey(block: HelpBlock, index: number): string {
 }
 
 function BlockView({ block }: { block: HelpBlock }): ReactElement | null {
-  const { t } = useTranslation(['help', 'cards', 'pages', 'common']);
+  const { t } = useTranslation(['help', 'cards', 'pages', 'common', 'security']);
   switch (block.kind) {
     case 'paragraph':
       return <p className="body-small">{t(block.text)}</p>;

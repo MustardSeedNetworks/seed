@@ -11,6 +11,7 @@
  * the UI until the user dismisses it.
  */
 
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type React from 'react';
 
 import type { MintTokenResponse } from '../../../types/generated/mint-token-response';
@@ -25,6 +26,7 @@ import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
@@ -33,6 +35,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { api } from '../../../api/client';
 import { useLicense } from '../../../contexts/LicenseContext';
 import { useRole } from '../../../contexts/RoleContext';
+import { CopyButton } from '../../ui/CopyButton';
 import { Key, Plus, Trash2 } from '../../ui/Icons';
 
 interface ApiToken {
@@ -42,6 +45,15 @@ interface ApiToken {
   createdAt: string;
   lastUsedAt?: string;
   revokedAt?: string;
+  /** Absent on a token made before every token had a scope: it has its owner's role. */
+  scope?: string;
+}
+
+const SCOPES = ['viewer', 'operator', 'admin'] as const;
+type Scope = (typeof SCOPES)[number];
+
+function toScope(value: string | undefined): Scope | undefined {
+  return SCOPES.find((scope) => scope === value);
 }
 
 const ZERO_TIME_PREFIX = '0001-01-01';
@@ -50,10 +62,10 @@ function isZeroTime(value: string | undefined): boolean {
   return !value || value.startsWith(ZERO_TIME_PREFIX);
 }
 
-function formatDate(value: string | undefined): string {
+function formatDate(value: string | undefined, locale: string): string {
   if (isZeroTime(value)) return '—';
   try {
-    return new Date(value as string).toLocaleDateString();
+    return new Date(value as string).toLocaleDateString(locale);
   } catch {
     return value as string;
   }
@@ -63,18 +75,24 @@ function listTokens(): Promise<ApiToken[]> {
   return api.get<ApiToken[] | null>('/api/v1/tokens').then((list) => list ?? []);
 }
 
-export function ApiTokensSettings(): React.ReactElement {
+export function ApiTokensSettings({
+  defaultOpen = false,
+}: {
+  defaultOpen?: boolean;
+}): React.ReactElement {
   const { t } = useTranslation(['settings', 'common']);
+  const locale = useLocale();
   // License state is sourced from the shared LicenseProvider so every
   // tier-aware UI surface stays in sync; this panel used to fetch it
   // inline (pre-PR-A4).
   const { status: licenseStatus, refresh: refreshLicense } = useLicense();
   // #1226: viewers are read-only — block the mint flow regardless of tier.
-  const { canWrite } = useRole();
+  const { canWrite, isAdmin } = useRole();
   const [tokens, setTokens] = useState<ApiToken[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newTokenName, setNewTokenName] = useState('');
+  const [newTokenScope, setNewTokenScope] = useState<Scope>('viewer');
   const [minting, setMinting] = useState(false);
   const [mintedToken, setMintedToken] = useState<MintTokenResponse | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<ApiToken | null>(null);
@@ -85,34 +103,32 @@ export function ApiTokensSettings(): React.ReactElement {
       key: 'name',
       header: t('apiTokens.colName'),
       sortValue: (token) => token.name,
-      cell: (token) => token.name,
-    },
-    {
-      key: 'prefix',
-      header: t('apiTokens.colPrefix'),
-      cell: (token) => <span className="font-mono text-xs">{token.prefix}…</span>,
-    },
-    {
-      key: 'created',
-      header: t('apiTokens.colCreated'),
-      sortValue: (token) => token.createdAt,
-      cell: (token) => formatDate(token.createdAt),
-    },
-    {
-      key: 'lastUsed',
-      header: t('apiTokens.lastUsed'),
-      sortValue: (token) => (isZeroTime(token.lastUsedAt) ? '' : (token.lastUsedAt ?? '')),
-      cell: (token) => formatDate(token.lastUsedAt),
-    },
-    {
-      key: 'status',
-      header: t('apiTokens.colStatus'),
-      cell: (token) =>
-        isZeroTime(token.revokedAt) ? (
-          <StatusPill tone="success" label={t('apiTokens.statusActive')} />
-        ) : (
-          <StatusPill tone="error" label={t('apiTokens.statusRevoked')} />
-        ),
+      // One column, so Revoke needs no sideways scroll in the drawer or on a phone.
+      cell: (token) => {
+        const scope = toScope(token.scope);
+        const details = [
+          {
+            label: t('apiTokens.access'),
+            value: scope ? t(`users.roles.${scope}`) : t('apiTokens.accessOwner'),
+          },
+          { label: t('apiTokens.colCreated'), value: formatDate(token.createdAt, locale) },
+          { label: t('apiTokens.lastUsed'), value: formatDate(token.lastUsedAt, locale) },
+        ];
+        return (
+          <div className="max-w-40 break-words sm:max-w-72">
+            <div className="text-text-primary">{token.name}</div>
+            <div className="font-mono text-xs text-text-muted">{token.prefix}…</div>
+            <dl className="pt-1 text-xs">
+              {details.map(({ label, value }) => (
+                <div key={label} className="flex gap-tight">
+                  <dt className="shrink-0 text-text-muted">{label}</dt>
+                  <dd className="min-w-0">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        );
+      },
     },
   ];
 
@@ -120,7 +136,7 @@ export function ApiTokensSettings(): React.ReactElement {
     setError(null);
     try {
       const [, tokenList] = await Promise.all([refreshLicense(), listTokens()]);
-      setTokens(tokenList);
+      setTokens(tokenList.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
     } catch (err) {
       setError(err instanceof Error ? err.message : t('apiTokens.loadFailed'));
     }
@@ -137,9 +153,13 @@ export function ApiTokensSettings(): React.ReactElement {
     setMinting(true);
     setError(null);
     try {
-      const created = await api.post<MintTokenResponse>('/api/v1/tokens', { name: trimmed });
+      const created = await api.post<MintTokenResponse>('/api/v1/tokens', {
+        name: trimmed,
+        scope: newTokenScope,
+      });
       setMintedToken(created);
       setNewTokenName('');
+      setNewTokenScope('viewer');
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('apiTokens.mintFailed'));
@@ -169,7 +189,7 @@ export function ApiTokensSettings(): React.ReactElement {
           <span>{t('apiTokens.title')}</span>
         </div>
       }
-      defaultOpen={false}
+      defaultOpen={defaultOpen}
     >
       <div className="stack-sm">
         <p className="text-sm text-text-secondary">
@@ -209,13 +229,7 @@ export function ApiTokensSettings(): React.ReactElement {
               {mintedToken.token}
             </code>
             <div className="flex gap-compact">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void navigator.clipboard?.writeText(mintedToken.token)}
-              >
-                {t('apiTokens.copy')}
-              </Button>
+              <CopyButton text={mintedToken.token} testId="api-token-copy" />
               <Button
                 variant="ghost"
                 size="sm"
@@ -228,16 +242,30 @@ export function ApiTokensSettings(): React.ReactElement {
           </div>
         ) : null}
 
+        <FormField label={t('apiTokens.tokenName')} id="api-token-name">
+          {(control) => (
+            <Input
+              {...control}
+              data-testid="api-token-name"
+              value={newTokenName}
+              onChange={(e) => setNewTokenName(e.target.value)}
+              placeholder={t('apiTokens.namePlaceholder')}
+              maxLength={64}
+              disabled={!canMint || !canWrite || minting}
+            />
+          )}
+        </FormField>
         <div className="flex items-end gap-compact">
-          <FormField label={t('apiTokens.tokenName')} id="api-token-name" className="flex-1">
+          <FormField label={t('apiTokens.access')} id="api-token-scope" className="flex-1">
             {(control) => (
-              <Input
+              <Select
                 {...control}
-                data-testid="api-token-name"
-                value={newTokenName}
-                onChange={(e) => setNewTokenName(e.target.value)}
-                placeholder={t('apiTokens.namePlaceholder')}
-                maxLength={64}
+                value={newTokenScope}
+                onValueChange={(value): void => setNewTokenScope(toScope(value) ?? 'viewer')}
+                options={SCOPES.filter((scope) => isAdmin || scope !== 'admin').map((scope) => ({
+                  value: scope,
+                  label: t(`users.roles.${scope}`),
+                }))}
                 disabled={!canMint || !canWrite || minting}
               />
             )}
@@ -264,6 +292,8 @@ export function ApiTokensSettings(): React.ReactElement {
           </Tooltip>
         </div>
 
+        <p className="caption text-text-muted">{t('apiTokens.accessHint')}</p>
+
         {loading ? (
           <div className="text-sm text-text-muted">{t('common:status.loading')}</div>
         ) : tokens.length === 0 ? (
@@ -277,7 +307,6 @@ export function ApiTokensSettings(): React.ReactElement {
             empty={null}
             labels={labels}
             pageSize={10}
-            defaultSort={{ key: 'created', direction: 'desc' }}
             rowActions={(token) =>
               isZeroTime(token.revokedAt) ? (
                 <Tooltip text={canWrite ? undefined : t('apiTokens.revokeNeedsOperator')}>
@@ -292,7 +321,9 @@ export function ApiTokensSettings(): React.ReactElement {
                     {t('apiTokens.revoke')}
                   </Button>
                 </Tooltip>
-              ) : null
+              ) : (
+                <StatusPill tone="error" label={t('apiTokens.statusRevoked')} />
+              )
             }
           />
         )}

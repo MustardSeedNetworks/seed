@@ -30,21 +30,19 @@ func (r *MetricsRepository) InterfaceStats(ctx context.Context, clientID string)
 			JOIN topology_interfaces ti ON ti.node_id = ttn.node_id
 			WHERE pt.client_id = ?
 		), latest AS (
-			SELECT ifs.target_id, ifs.target_name, ifs.if_index, ifs.name, ifs.alias,
-			       ifs.oper, ifs.speed, ifs.rate_key, (
-				SELECT MAX(m.timestamp) FROM metrics m
-				WHERE m.interface_name = ifs.rate_key AND m.metric_type = ?
-				  AND m.client_id = ? AND m.target_kind = ?
-			) AS sampled_at
+			SELECT ifs.target_id, ifs.target_name, ifs.if_index, ifs.name, ifs.alias, ifs.oper, ifs.speed, ifs.rate_key,
+			       (SELECT MAX(ts) FROM metric_samples WHERE series_id = e.id) AS sampled_at
 			FROM ifs
+			LEFT JOIN metric_series e ON e.target_id = ifs.rate_key AND e.metric_type = ?
+			  AND e.target_kind = ? AND e.client_id = ?
 		)
 		SELECT l.target_id, l.target_name, l.if_index, l.name, l.alias, l.oper, l.speed,
-		       l.sampled_at, m.metric_type, m.value
+		       l.sampled_at, s.metric_type, m.value
 		FROM latest l
-		LEFT JOIN metrics m ON m.interface_name = l.rate_key AND m.timestamp = l.sampled_at
-		  AND m.client_id = ? AND m.target_kind = ?
+		LEFT JOIN metric_series s ON s.target_id = l.rate_key AND s.target_kind = ? AND s.client_id = ?
+		LEFT JOIN metric_samples m ON m.series_id = s.id AND m.ts = l.sampled_at
 		ORDER BY l.target_id, l.if_index
-	`, clientID, ifrate.MetricInErrors, clientID, ifrate.TargetKind, clientID, ifrate.TargetKind)
+	`, clientID, ifrate.MetricInErrors, ifrate.TargetKind, clientID, ifrate.TargetKind, clientID)
 	if err != nil {
 		return nil, fmt.Errorf("query interface stats: %w", err)
 	}
@@ -55,7 +53,7 @@ func (r *MetricsRepository) InterfaceStats(ctx context.Context, clientID string)
 		var (
 			iface     ifstats.Interface
 			oper      int
-			sampledAt sql.NullString
+			sampledAt sql.NullInt64
 			metric    sql.NullString
 			value     sql.NullFloat64
 		)
@@ -63,19 +61,16 @@ func (r *MetricsRepository) InterfaceStats(ctx context.Context, clientID string)
 			&iface.Alias, &oper, &iface.SpeedBps, &sampledAt, &metric, &value); scanErr != nil {
 			return nil, fmt.Errorf("scan interface stats: %w", scanErr)
 		}
-		// Rows arrive grouped by interface, one per stored point.
+		// Rows arrive grouped by interface, one per series; value is null for
+		// a series the latest poll did not store.
 		if n := len(out); n == 0 || out[n-1].TargetID != iface.TargetID || out[n-1].IfIndex != iface.IfIndex {
 			iface.OperStatus = ifstats.OperStatusFromMIB(oper)
 			if sampledAt.Valid {
-				at, parseErr := time.Parse(time.RFC3339, sampledAt.String)
-				if parseErr != nil {
-					return nil, fmt.Errorf("parse interface rate time %q: %w", sampledAt.String, parseErr)
-				}
-				iface.Rates = &ifstats.Rates{At: at}
+				iface.Rates = &ifstats.Rates{At: time.Unix(sampledAt.Int64, 0).UTC()}
 			}
 			out = append(out, iface)
 		}
-		if rates := out[len(out)-1].Rates; rates != nil && metric.Valid {
+		if rates := out[len(out)-1].Rates; rates != nil && value.Valid {
 			setRate(rates, metric.String, value.Float64)
 		}
 	}
@@ -101,20 +96,20 @@ func (r *MetricsRepository) PortUtilization(ctx context.Context, clientID string
 			JOIN topology_interfaces ti ON ti.node_id = ttn.node_id
 			WHERE pt.client_id = ?
 		), latest AS (
-			SELECT ports.node_id, ports.if_index, ports.if_name, ports.if_descr, ports.rate_key, (
-				SELECT MAX(m.timestamp) FROM metrics m
-				WHERE m.interface_name = ports.rate_key AND m.metric_type = ?
-				  AND m.client_id = ? AND m.target_kind = ?
-			) AS sampled_at
+			SELECT ports.node_id, ports.if_index, ports.if_name, ports.if_descr, ports.rate_key,
+			       (SELECT MAX(ts) FROM metric_samples WHERE series_id = e.id) AS sampled_at
 			FROM ports
+			LEFT JOIN metric_series e ON e.target_id = ports.rate_key AND e.metric_type = ?
+			  AND e.target_kind = ? AND e.client_id = ?
 		)
 		SELECT l.node_id, l.if_index, l.if_name, l.if_descr, MAX(m.value)
 		FROM latest l
-		LEFT JOIN metrics m ON m.interface_name = l.rate_key AND m.timestamp = l.sampled_at
-		  AND m.client_id = ? AND m.target_kind = ? AND m.metric_type IN (?, ?)
+		LEFT JOIN metric_series s ON s.target_id = l.rate_key AND s.target_kind = ? AND s.client_id = ?
+		  AND s.metric_type IN (?, ?)
+		LEFT JOIN metric_samples m ON m.series_id = s.id AND m.ts = l.sampled_at
 		GROUP BY l.rate_key, l.node_id, l.if_index, l.if_name, l.if_descr
-	`, clientID, ifrate.MetricInErrors, clientID, ifrate.TargetKind,
-		clientID, ifrate.TargetKind, ifrate.MetricInUtilization, ifrate.MetricOutUtilization)
+	`, clientID, ifrate.MetricInErrors, ifrate.TargetKind, clientID,
+		ifrate.TargetKind, clientID, ifrate.MetricInUtilization, ifrate.MetricOutUtilization)
 	if err != nil {
 		return nil, fmt.Errorf("query port utilization: %w", err)
 	}
@@ -163,46 +158,86 @@ func setRate(r *ifstats.Rates, metric string, v float64) {
 	}
 }
 
+// chartedRates are the points setRate files.
+func chartedRates() []string {
+	return []string{
+		ifrate.MetricInOctets, ifrate.MetricOutOctets, ifrate.MetricInUtilization, ifrate.MetricOutUtilization,
+		ifrate.MetricInErrors, ifrate.MetricOutErrors, ifrate.MetricInDiscards, ifrate.MetricOutDiscards,
+	}
+}
+
 // InterfaceRates reads the rated polls RecordInterfaceRates stored for one
-// interface of clientID in (from, to], oldest first.
+// interface of clientID in (from, to], oldest first. Hours whose polls are
+// gone but were rolled up come first, one entry an hour: the mean of octets
+// and utilization, the peak of errors and discards.
 func (r *MetricsRepository) InterfaceRates(
 	ctx context.Context, clientID, targetID string, ifIndex uint32, from, to time.Time,
 ) ([]ifstats.Rates, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT timestamp, metric_type, value FROM metrics
-		WHERE interface_name = ? AND client_id = ? AND target_kind = ?
-		  AND timestamp > ? AND timestamp <= ?
-		ORDER BY timestamp
-	`, rateKey(targetID, ifIndex), clientID, ifrate.TargetKind,
-		from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339))
+	key := rateKey(targetID, ifIndex)
+	polls, err := samplesByTime(ctx, r.db, clientID, ifrate.TargetKind, key, from, to,
+		func(at time.Time) ifstats.Rates { return ifstats.Rates{At: at} }, setRate)
 	if err != nil {
 		return nil, fmt.Errorf("query interface rates: %w", err)
 	}
+	var first time.Time
+	if len(polls) > 0 {
+		first = polls[0].At
+	}
+	hours, err := r.db.hoursBeforeSamples(ctx, clientID, metricHours{
+		kind: ifrate.TargetKind, target: key, metrics: chartedRates(), from: from, to: to,
+	}, first)
+	if err != nil {
+		return nil, fmt.Errorf("query interface rates: %w", err)
+	}
+	var rolledUp []ifstats.Rates
+	for _, h := range hours {
+		at := h.start.Add(hourMiddle)
+		if n := len(rolledUp); n == 0 || !rolledUp[n-1].At.Equal(at) {
+			rolledUp = append(rolledUp, ifstats.Rates{At: at})
+		}
+		value := h.mean
+		switch h.metric {
+		case ifrate.MetricInErrors, ifrate.MetricOutErrors, ifrate.MetricInDiscards, ifrate.MetricOutDiscards:
+			value = h.peak
+		}
+		setRate(&rolledUp[len(rolledUp)-1], h.metric, value)
+	}
+	return append(rolledUp, polls...), nil
+}
+
+// samplesByTime reads one target's samples in (from, to], oldest first, and
+// gathers the points taken at the same time into one T.
+func samplesByTime[T any](
+	ctx context.Context, db *DB, clientID, kind, targetID string, from, to time.Time,
+	start func(at time.Time) T, set func(entry *T, metric string, value float64),
+) ([]T, error) {
+	rows, err := db.Query(ctx, `
+		SELECT m.ts, s.metric_type, m.value
+		`+seriesSamples+`
+		WHERE s.target_id = ? AND s.client_id = ? AND s.target_kind = ? AND m.ts > ? AND m.ts <= ?
+		ORDER BY m.ts
+	`, targetID, clientID, kind, from.Unix(), to.Unix())
+	if err != nil {
+		return nil, err
+	}
 	defer func() { _ = rows.Close() }()
 
-	var out []ifstats.Rates
+	var out []T
+	var last int64
 	for rows.Next() {
-		var (
-			stamp, metric string
-			value         float64
-		)
-		if scanErr := rows.Scan(&stamp, &metric, &value); scanErr != nil {
-			return nil, fmt.Errorf("scan interface rate: %w", scanErr)
+		var ts int64
+		var metric string
+		var value float64
+		if err = rows.Scan(&ts, &metric, &value); err != nil {
+			return nil, err
 		}
-		at, parseErr := time.Parse(time.RFC3339, stamp)
-		if parseErr != nil {
-			return nil, fmt.Errorf("parse interface rate time %q: %w", stamp, parseErr)
+		if len(out) == 0 || ts != last {
+			out = append(out, start(time.Unix(ts, 0).UTC()))
+			last = ts
 		}
-		// Rows arrive grouped by poll, one per stored point.
-		if n := len(out); n == 0 || !out[n-1].At.Equal(at) {
-			out = append(out, ifstats.Rates{At: at})
-		}
-		setRate(&out[len(out)-1], metric, value)
+		set(&out[len(out)-1], metric, value)
 	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("interface rates rows: %w", rowsErr)
-	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // rateKey is the target_id RecordInterfaceRates keys an interface's points by.

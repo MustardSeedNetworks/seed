@@ -15,4 +15,5 @@ export {
   type StepUpPrompt,
   setSessionExpiredCallback,
   setStepUpPrompt,
+  withSession,
 } from './client';

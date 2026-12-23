@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/ifrate"
@@ -17,126 +16,102 @@ type MetricsRepository struct {
 	db *DB
 }
 
-// Record stores a new metric data point.
-func (r *MetricsRepository) Record(ctx context.Context, metric *Metric) error {
-	if metric.Timestamp.IsZero() {
-		metric.Timestamp = time.Now().UTC()
-	}
-
-	result, err := r.db.execMeasurement(ctx, `
-		INSERT INTO metrics (interface_name, metric_type, value, unit, timestamp, metadata_json)
-		VALUES (?, ?, ?, ?, ?, ?)
-	`, metric.InterfaceName, metric.MetricType, metric.Value, metric.Unit,
-		metric.Timestamp.Format(time.RFC3339), metric.Metadata)
-	if err != nil {
-		return fmt.Errorf("failed to record metric: %w", err)
-	}
-
-	id, err := result.LastInsertId()
-	if err == nil {
-		metric.ID = id
-	}
-
-	return nil
+// metricPoint is one sample of one series.
+type metricPoint struct {
+	clientID, kind, targetID, metric, unit string
+	at                                     time.Time
+	value                                  float64
 }
 
-// RecordBatch stores multiple metrics in a single transaction.
-func (r *MetricsRepository) RecordBatch(ctx context.Context, metrics []*Metric) error {
-	if len(metrics) == 0 {
+// record stores points in one transaction. A series is numbered by its first
+// sample. A second sample of a series within one second replaces the first.
+func (r *MetricsRepository) record(ctx context.Context, points []metricPoint) error {
+	if len(points) == 0 {
 		return nil
 	}
-
 	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
-		stmt, err := tx.PrepareContext(ctx, `
-			INSERT INTO metrics (interface_name, metric_type, value, unit, timestamp, metadata_json)
-			VALUES (?, ?, ?, ?, ?, ?)
+		sample, err := tx.PrepareContext(ctx, `
+			INSERT INTO metric_samples (series_id, ts, value)
+			SELECT id, ?, ? FROM metric_series
+			WHERE target_id = ? AND metric_type = ? AND target_kind = ? AND client_id = ?
+			ON CONFLICT (series_id, ts) DO UPDATE SET value = excluded.value
 		`)
 		if err != nil {
-			return fmt.Errorf("failed to prepare statement: %w", err)
+			return fmt.Errorf("prepare sample insert: %w", err)
 		}
-		defer func() { _ = stmt.Close() }()
-
-		now := time.Now().UTC()
-		for _, m := range metrics {
-			if m.Timestamp.IsZero() {
-				m.Timestamp = now
-			}
-			_, execErr := stmt.ExecContext(ctx, m.InterfaceName, m.MetricType, m.Value, m.Unit,
-				m.Timestamp.Format(time.RFC3339), m.Metadata)
+		defer func() { _ = sample.Close() }()
+		store := func(p metricPoint) (bool, error) {
+			res, execErr := sample.ExecContext(ctx, p.at.Unix(), p.value, p.targetID, p.metric, p.kind, p.clientID)
 			if execErr != nil {
-				return fmt.Errorf("failed to insert metric: %w", execErr)
+				return false, fmt.Errorf("insert %s sample: %w", p.metric, execErr)
+			}
+			n, execErr := res.RowsAffected()
+			return n > 0, execErr
+		}
+		for _, p := range points {
+			stored, storeErr := store(p)
+			if storeErr != nil {
+				return storeErr
+			}
+			if stored {
+				continue
+			}
+			if _, err = tx.ExecContext(ctx, `
+				INSERT INTO metric_series (client_id, target_kind, target_id, metric_type, unit)
+				VALUES (?, ?, ?, ?, ?)
+			`, p.clientID, p.kind, p.targetID, p.metric, p.unit); err != nil {
+				return fmt.Errorf("add series %s of %s: %w", p.metric, p.targetID, err)
+			}
+			if _, err = store(p); err != nil {
+				return err
 			}
 		}
 		return nil
 	})
 }
 
-// RecordInterfaceRates stores each rate's six points in one transaction,
-// keyed by client and by target_id "<polling target ID>/<ifIndex>".
-// interface_name repeats target_id: the hourly and daily rollups are unique
-// on interface_name, and an ifName is only unique within one device.
+// RecordInterfaceRates stores each rate's points, keyed by client and by
+// target_id "<polling target ID>/<ifIndex>": an ifName is only unique within
+// one device.
 func (r *MetricsRepository) RecordInterfaceRates(ctx context.Context, rates []ifrate.Rate) error {
-	if len(rates) == 0 {
-		return nil
+	var points []metricPoint
+	for _, rate := range rates {
+		for _, pt := range rate.Points() {
+			points = append(points, metricPoint{
+				clientID: rate.ClientID, kind: ifrate.TargetKind, targetID: rateKey(rate.TargetID, rate.IfIndex),
+				metric: pt.Type, unit: pt.Unit, at: rate.At, value: pt.Value,
+			})
+		}
 	}
-	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
-		stmt, err := tx.PrepareContext(ctx, `
-			INSERT INTO metrics
-			  (interface_name, metric_type, value, unit, timestamp,
-			   client_id, target_kind, target_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		`)
-		if err != nil {
-			return fmt.Errorf("prepare interface rate insert: %w", err)
-		}
-		defer func() { _ = stmt.Close() }()
-
-		for _, rate := range rates {
-			targetID := rateKey(rate.TargetID, rate.IfIndex)
-			at := rate.At.UTC().Format(time.RFC3339)
-			for _, pt := range rate.Points() {
-				if _, execErr := stmt.ExecContext(ctx, targetID, pt.Type, pt.Value, pt.Unit, at,
-					rate.ClientID, ifrate.TargetKind, targetID); execErr != nil {
-					return fmt.Errorf("insert interface rate: %w", execErr)
-				}
-			}
-		}
-		return nil
-	})
+	return r.record(ctx, points)
 }
 
-// RecordSLAResults stores each result's points in one transaction, keyed by
-// client and by target_id "<polling target ID>/<operation index>".
-// interface_name repeats target_id, as for interface rates, because the
-// rollups are unique on it.
+// RecordSLAResults stores each result's points, keyed by client and by
+// target_id "<polling target ID>/<operation index>".
 func (r *MetricsRepository) RecordSLAResults(ctx context.Context, results []sla.Result) error {
-	if len(results) == 0 {
-		return nil
+	var points []metricPoint
+	for _, result := range results {
+		for _, pt := range result.Points {
+			points = append(points, metricPoint{
+				clientID: result.ClientID, kind: sla.TargetKind, targetID: slaKey(result.TargetID, result.Index),
+				metric: pt.Type, unit: pt.Unit, at: result.At, value: pt.Value,
+			})
+		}
 	}
-	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
-		stmt, err := tx.PrepareContext(ctx, `
-			INSERT INTO metrics
-			  (interface_name, metric_type, value, unit, timestamp,
-			   client_id, target_kind, target_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		`)
-		if err != nil {
-			return fmt.Errorf("prepare ip-sla result insert: %w", err)
-		}
-		defer func() { _ = stmt.Close() }()
+	return r.record(ctx, points)
+}
 
-		for _, result := range results {
-			targetID := result.TargetID + "/" + strconv.Itoa(result.Index)
-			at := result.At.UTC().Format(time.RFC3339)
-			for _, pt := range result.Points {
-				if _, execErr := stmt.ExecContext(ctx, targetID, pt.Type, pt.Value, pt.Unit, at,
-					result.ClientID, sla.TargetKind, targetID); execErr != nil {
-					return fmt.Errorf("insert ip-sla result: %w", execErr)
-				}
-			}
+// RecordTelemetry stores one telemetry sample's points, keyed by
+// target_id = the interface name.
+func (r *MetricsRepository) RecordTelemetry(ctx context.Context, s telemetry.Sample) error {
+	points := make([]metricPoint, len(s.Points))
+	for i, pt := range s.Points {
+		points[i] = metricPoint{
+			clientID: DefaultClientID, kind: telemetry.TargetKind, targetID: s.Interface,
+			metric: pt.Type, unit: pt.Unit, at: s.At, value: pt.Value,
 		}
-		return nil
-	})
+	}
+	return r.record(ctx, points)
 }
 
 // InterfaceErrorPeaks reads the error and discard rates RecordInterfaceRates
@@ -145,16 +120,15 @@ func (r *MetricsRepository) InterfaceErrorPeaks(
 	ctx context.Context, clientID, targetID string, ifIndex uint32, from, to time.Time,
 ) (ifrate.ErrorPeaks, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT metric_type, MAX(value), COUNT(*)
-		FROM metrics
-		WHERE interface_name = ? AND metric_type IN (?, ?, ?, ?)
-		  AND timestamp > ? AND timestamp <= ?
-		  AND client_id = ? AND target_kind = ?
-		GROUP BY metric_type
+		SELECT s.metric_type, MAX(m.value), COUNT(*)
+		`+seriesSamples+`
+		WHERE s.target_id = ? AND s.metric_type IN (?, ?, ?, ?)
+		  AND m.ts > ? AND m.ts <= ?
+		  AND s.client_id = ? AND s.target_kind = ?
+		GROUP BY s.metric_type
 	`, rateKey(targetID, ifIndex),
 		ifrate.MetricInErrors, ifrate.MetricOutErrors, ifrate.MetricInDiscards, ifrate.MetricOutDiscards,
-		from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339),
-		clientID, ifrate.TargetKind)
+		from.Unix(), to.Unix(), clientID, ifrate.TargetKind)
 	if err != nil {
 		return ifrate.ErrorPeaks{}, fmt.Errorf("query interface error peaks: %w", err)
 	}
@@ -187,285 +161,70 @@ func (r *MetricsRepository) InterfaceErrorPeaks(
 	return peaks, nil
 }
 
-// RecordTelemetry stores one telemetry sample's points in one transaction,
-// keyed by target_id = the interface name.
-func (r *MetricsRepository) RecordTelemetry(ctx context.Context, s telemetry.Sample) error {
-	if len(s.Points) == 0 {
-		return nil
-	}
-	return r.db.withMeasurementTx(ctx, func(tx *sql.Tx) error {
-		stmt, err := tx.PrepareContext(ctx, `
-			INSERT INTO metrics
-			  (interface_name, metric_type, value, unit, timestamp, target_kind, target_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?)
-		`)
-		if err != nil {
-			return fmt.Errorf("prepare telemetry insert: %w", err)
-		}
-		defer func() { _ = stmt.Close() }()
-
-		at := s.At.UTC().Format(time.RFC3339)
-		for _, pt := range s.Points {
-			if _, execErr := stmt.ExecContext(ctx, s.Interface, pt.Type, pt.Value, pt.Unit, at,
-				telemetry.TargetKind, s.Interface); execErr != nil {
-				return fmt.Errorf("insert telemetry point: %w", execErr)
-			}
-		}
-		return nil
-	})
-}
-
-// Query retrieves metrics matching opts (interface, metric type, time
-// range, limit/offset), newest first.
-func (r *MetricsRepository) Query(ctx context.Context, opts MetricQueryOptions) ([]*Metric, error) {
-	query := `
-		SELECT id, interface_name, metric_type, value, unit, timestamp, metadata_json
-		FROM metrics
-		WHERE 1=1
-	`
-	var args []any
-
-	if opts.InterfaceName != "" {
-		query += " AND interface_name = ?"
-		args = append(args, opts.InterfaceName)
-	}
-
-	if opts.MetricType != "" {
-		query += " AND metric_type = ?"
-		args = append(args, opts.MetricType)
-	}
-
-	if !opts.TimeRange.Start.IsZero() {
-		query += " AND timestamp >= ?"
-		args = append(args, opts.TimeRange.Start.UTC().Format(time.RFC3339))
-	}
-
-	if !opts.TimeRange.End.IsZero() {
-		query += sqlAndTimestampLte
-		args = append(args, opts.TimeRange.End.UTC().Format(time.RFC3339))
-	}
-
-	query += " ORDER BY timestamp DESC"
-
-	if opts.Limit > 0 {
-		query += sqlLimit
-		args = append(args, opts.Limit)
-	}
-
-	if opts.Offset > 0 {
-		query += sqlOffset
-		args = append(args, opts.Offset)
-	}
-
-	rows, err := r.db.Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query metrics: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var metrics []*Metric
-	for rows.Next() {
-		m, scanErr := r.scanMetric(rows)
-		if scanErr != nil {
-			return nil, scanErr
-		}
-		metrics = append(metrics, m)
-	}
-
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("rows iteration: %w", rowsErr)
-	}
-	return metrics, nil
-}
-
-// MetricQueryOptions specifies criteria for querying metrics.
-type MetricQueryOptions struct {
-	InterfaceName string
-	MetricType    string
-	TimeRange     TimeRange
-	Limit         int
-	Offset        int
-}
-
-// GetLatest retrieves the most recent metric of the given type.
-func (r *MetricsRepository) GetLatest(
-	ctx context.Context,
-	interfaceName, metricType string,
-) (*Metric, error) {
-	row := r.db.QueryRow(ctx, `
-		SELECT id, interface_name, metric_type, value, unit, timestamp, metadata_json
-		FROM metrics
-		WHERE interface_name = ? AND metric_type = ?
-		ORDER BY timestamp DESC
-		LIMIT 1
-	`, interfaceName, metricType)
-
-	var m Metric
-	var timestamp string
-	var unit, metadata sql.NullString
-
-	err := row.Scan(&m.ID, &m.InterfaceName, &m.MetricType, &m.Value, &unit, &timestamp, &metadata)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil //nolint:nilnil // nil,nil is intentional for "not found"
-		}
-		return nil, fmt.Errorf("failed to get latest metric: %w", err)
-	}
-
-	if t, parseErr := time.Parse(time.RFC3339, timestamp); parseErr == nil {
-		m.Timestamp = t
-	}
-	m.Unit = unit.String
-	m.Metadata = metadata.String
-
-	return &m, nil
-}
-
-// GetAggregates computes count/avg/min/max/sum over metrics matching opts'
-// interface, metric type, and time range in a single SQL aggregate query.
-func (r *MetricsRepository) GetAggregates(
-	ctx context.Context,
-	opts MetricAggregateOptions,
-) (*MetricAggregate, error) {
-	query := `
-		SELECT
-			COUNT(*) as count,
-			AVG(value) as avg,
-			MIN(value) as min,
-			MAX(value) as max,
-			SUM(value) as sum
-		FROM metrics
-		WHERE interface_name = ? AND metric_type = ?
-	`
-	args := []any{opts.InterfaceName, opts.MetricType}
-
-	if !opts.TimeRange.Start.IsZero() {
-		query += " AND timestamp >= ?"
-		args = append(args, opts.TimeRange.Start.UTC().Format(time.RFC3339))
-	}
-
-	if !opts.TimeRange.End.IsZero() {
-		query += sqlAndTimestampLte
-		args = append(args, opts.TimeRange.End.UTC().Format(time.RFC3339))
-	}
-
-	var agg MetricAggregate
-	var avgVal, minVal, maxVal, sumVal sql.NullFloat64
-
-	row := r.db.QueryRow(ctx, query, args...)
-	err := row.Scan(&agg.Count, &avgVal, &minVal, &maxVal, &sumVal)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get aggregates: %w", err)
-	}
-
-	agg.Avg = avgVal.Float64
-	agg.Min = minVal.Float64
-	agg.Max = maxVal.Float64
-	agg.Sum = sumVal.Float64
-
-	return &agg, nil
-}
-
-// MetricAggregateOptions specifies criteria for aggregate queries.
-type MetricAggregateOptions struct {
-	InterfaceName string
-	MetricType    string
-	TimeRange     TimeRange
-}
-
-// MetricAggregate holds aggregated metric values.
-type MetricAggregate struct {
-	Count int64
-	Avg   float64
-	Min   float64
-	Max   float64
-	Sum   float64
-}
-
-// DeleteOlderThan removes metrics older than the given time.
+// DeleteOlderThan removes samples older than the given time, and the series
+// left with none.
 func (r *MetricsRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
-	return r.db.purgeOlderThan(ctx, "metrics",
+	deleted, err := r.db.purgeOlderThan(ctx, "metric_samples", `
+		DELETE FROM metric_samples WHERE (series_id, ts) IN (
+			SELECT m.series_id, m.ts `+seriesSamples+` AND m.ts < ? LIMIT ?
+		)`, cutoff.Unix())
+	if err != nil {
+		return deleted, err
+	}
+	if _, err = r.db.Exec(ctx, `
+		DELETE FROM metric_series
+		WHERE NOT EXISTS (SELECT 1 FROM metric_samples WHERE series_id = metric_series.id)
+	`); err != nil {
+		return deleted, fmt.Errorf("purge metric_series: %w", err)
+	}
+	return deleted, r.db.retireOldMetrics(ctx, cutoff)
+}
+
+// retireOldMetrics purges the table that metric_samples replaced in schema 53,
+// and drops it once it is empty. Nothing reads its rows, but dropping them all
+// at once would keep Seed from starting for minutes. While measurements are
+// paused for lack of room, all of them go.
+func (db *DB) retireOldMetrics(ctx context.Context, cutoff time.Time) error {
+	var exists bool
+	if err := db.QueryRow(ctx, oldMetricsExist).Scan(&exists); err != nil {
+		return fmt.Errorf("look for the old metrics table: %w", err)
+	}
+	if !exists {
+		return nil
+	}
+	if db.pause.Load() {
+		cutoff = time.Now().Add(time.Hour)
+	}
+	if _, err := db.purgeOlderThan(ctx, "metrics",
 		`DELETE FROM metrics WHERE id IN (SELECT id FROM metrics WHERE timestamp < ? LIMIT ?)`,
-		cutoff.UTC().Format(time.RFC3339))
+		cutoff.UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	return dropOldMetricsIfEmpty(ctx, db.writeConn)
 }
 
-// Count returns the total number of metrics.
-func (r *MetricsRepository) Count(ctx context.Context) (int64, error) {
-	var count int64
-	row := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM metrics`)
-	if err := row.Scan(&count); err != nil {
-		return 0, fmt.Errorf("failed to count metrics: %w", err)
+const oldMetricsExist = `SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'metrics')`
+
+// dropOldMetricsIfEmpty also runs after the migrations, so that a new database
+// starts without the table.
+func dropOldMetricsIfEmpty(ctx context.Context, conn *sql.DB) error {
+	var found bool
+	if err := conn.QueryRowContext(ctx, oldMetricsExist).Scan(&found); err != nil {
+		return fmt.Errorf("look for the old metrics table: %w", err)
 	}
-	return count, nil
-}
-
-// GetDistinctInterfaces returns all unique interface names with metrics.
-func (r *MetricsRepository) GetDistinctInterfaces(ctx context.Context) ([]string, error) {
-	rows, err := r.db.Query(
-		ctx,
-		`SELECT DISTINCT interface_name FROM metrics ORDER BY interface_name`,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get distinct interfaces: %w", err)
+	if !found {
+		return nil
 	}
-	defer func() { _ = rows.Close() }()
-
-	var interfaces []string
-	for rows.Next() {
-		var name string
-		if scanErr := rows.Scan(&name); scanErr != nil {
-			return nil, fmt.Errorf("scan interface name: %w", scanErr)
-		}
-		interfaces = append(interfaces, name)
+	if err := conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM metrics)`).Scan(&found); err != nil {
+		return fmt.Errorf("look for old metrics: %w", err)
 	}
-
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("rows iteration: %w", rowsErr)
+	if found {
+		return nil
 	}
-	return interfaces, nil
-}
-
-// GetDistinctTypes returns all unique metric types.
-func (r *MetricsRepository) GetDistinctTypes(ctx context.Context) ([]string, error) {
-	rows, err := r.db.Query(ctx, `SELECT DISTINCT metric_type FROM metrics ORDER BY metric_type`)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get distinct types: %w", err)
+	if _, err := conn.ExecContext(ctx, `DROP TABLE IF EXISTS metrics`); err != nil {
+		return fmt.Errorf("drop the old metrics table: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-
-	var types []string
-	for rows.Next() {
-		var t string
-		if scanErr := rows.Scan(&t); scanErr != nil {
-			return nil, fmt.Errorf("scan metric type: %w", scanErr)
-		}
-		types = append(types, t)
-	}
-
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("rows iteration: %w", rowsErr)
-	}
-	return types, nil
-}
-
-// scanMetric scans a metric from rows.
-func (r *MetricsRepository) scanMetric(rows *sql.Rows) (*Metric, error) {
-	var m Metric
-	var timestamp string
-	var unit, metadata sql.NullString
-
-	err := rows.Scan(&m.ID, &m.InterfaceName, &m.MetricType, &m.Value, &unit, &timestamp, &metadata)
-	if err != nil {
-		return nil, fmt.Errorf("failed to scan metric: %w", err)
-	}
-
-	if t, parseErr := time.Parse(time.RFC3339, timestamp); parseErr == nil {
-		m.Timestamp = t
-	}
-	m.Unit = unit.String
-	m.Metadata = metadata.String
-
-	return &m, nil
+	return nil
 }
 
 // RecordSpeedTest stores a speed test result.

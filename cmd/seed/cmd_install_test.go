@@ -208,19 +208,18 @@ func containsSubstringHelper(s, substr string) bool {
 }
 
 func TestUnsupportedServiceMessage(t *testing.T) {
-	const macHint = " from the release archive\n"
 	tests := []struct {
 		command, goos, want string
 	}{
 		{
 			command: "install",
 			goos:    "darwin",
-			want:    "Error: install command is only supported on Linux; on macOS run 'sudo ./install.sh'" + macHint,
+			want:    "Error: install command is only supported on Linux; on macOS run 'sudo ./install.sh' from the release archive\n",
 		},
 		{
 			command: "uninstall",
 			goos:    "darwin",
-			want:    "Error: uninstall command is only supported on Linux; on macOS run 'sudo ./uninstall.sh'" + macHint,
+			want:    "Error: uninstall command is only supported on Linux; on macOS run 'sudo /usr/local/seed/uninstall.sh'\n",
 		},
 		{
 			command: "install",

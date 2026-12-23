@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/audit-trail-response.schema.json",
+  "$ref": "#/$defs/AuditTrailResponse",
+  "$defs": {
+    "AuditEntryResponse": {
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "action": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        },
+        "resourceType": {
+          "type": "string"
+        },
+        "resourceId": {
+          "type": "string"
+        },
+        "before": true,
+        "after": true,
+        "ipAddress": {
+          "type": "string"
+        },
+        "userAgent": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "timestamp",
+        "action"
+      ]
+    },
+    "AuditTrailResponse": {
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/AuditEntryResponse"
+          },
+          "type": "array"
+        },
+        "nextBefore": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "entries"
+      ]
+    }
+  },
+  "title": "AuditTrailResponse",
+  "description": "AuditTrailResponse — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}

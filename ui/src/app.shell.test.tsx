@@ -15,7 +15,6 @@ import esHelp from '../../internal/i18n/locales/es/help.json';
 import App from './app';
 // The lazy chunks are compiled while the file is collected, outside any timeout.
 import './app/AppShell';
-import './app/LoginForm';
 import './components/help/HelpDrawer';
 import './components/settings/SettingsDrawer';
 import { ProfileProvider } from './contexts/profileContext';
@@ -44,11 +43,11 @@ function daemon(url: string): Promise<unknown> {
   if (url.includes('/api/v1/setup/status')) {
     return Promise.resolve({ ok: true, json: () => Promise.resolve({ needsSetup: false }) });
   }
-  if (url.includes('/api/v1/status')) {
+  if (url.includes('/api/v1/users/me')) {
     return Promise.resolve({
       ok: true,
       status: 200,
-      json: () => Promise.resolve({ authenticated: true }),
+      json: () => Promise.resolve({ username: 'admin', role: 'admin', isActive: true }),
     });
   }
   // Every other endpoint is absent: an empty 200 would hand each consumer a
@@ -280,7 +279,7 @@ describe('Spanish help from the header and the footer', () => {
 
   it.each([
     ['/network', esHelp.sections.network, esHelp.content.cardHelp.NeighbourCacheCard.description],
-    ['/security', esHelp.sections.security, esHelp.content.cardHelp.MfaCard.description],
+    ['/security', esHelp.sections.security, esHelp.content.cardHelp.AccountSettings.description],
     ['/performance', esHelp.sections.performance, esHelp.content.performanceTests.description],
   ])('agree on %s', async (route, title, body) => {
     await renderAt(route);

@@ -78,13 +78,29 @@ no plaintext listener. A plaintext request to that port, such as a browser
 given `<host>:8443` without a scheme, gets a `308` redirect to the same URL
 over `https://` and nothing else.
 
+`sudo apt remove seed` and `sudo dnf remove seed` keep the data in
+`/var/lib/seed`, the settings in `/etc/seed` and the logs in `/var/log/seed`,
+and a later install picks them up again. To delete them too:
+
+```bash
+# Debian / Ubuntu
+sudo apt purge seed
+
+# RHEL / Fedora: rpm has no purge, so after `sudo dnf remove seed`
+sudo rm -rf /etc/seed /etc/seed-policy /var/lib/seed /var/log/seed
+sudo userdel seed
+```
+
 On macOS (Apple silicon only), install the `.pkg`. It puts the daemon in
 `/usr/local/seed`, links it as `/usr/local/bin/seed` so `sudo seed …` works in
 a terminal, installs `/Library/LaunchDaemons/com.seed.plist` and bootstraps
 it. The daemon keeps its config in `/etc/seed`, and its database (`data/`) and
 generated certificates (`certs/`) under `/usr/local/seed`, its working
 directory. None of those are in the package payload, so an upgrade leaves them
-untouched; `uninstall.sh --purge` removes them.
+untouched.
+
+To remove Seed, run `sudo /usr/local/seed/uninstall.sh`, which the package puts
+there. It keeps your configuration and data; add `--purge` to delete them.
 
 The package is signed and notarized, so double-clicking it in Finder works; the
 command line install is equivalent:
@@ -144,7 +160,7 @@ that never reaches the internet works exactly like one that does — see
 [EDITIONS.md §3](EDITIONS.md#3-validation-is-local).
 
 A service install keeps its license in the service's config directory
-(`/etc/seed` on Linux). Releases before 0.304.0 kept it under the service
+(`/etc/seed` on Linux and macOS). Releases before 0.304.0 kept it under the service
 account's home. Seed does not take the old file over by itself: it runs as Free
 and names the file and the command in its log, in a banner on every page and in
 **Settings → Account → License**. On Linux:
@@ -152,6 +168,12 @@ and names the file and the command in its log, in a banner on every page and in
 ```bash
 sudo -u seed seed license move
 sudo systemctl restart seed
+```
+
+On macOS, run the command the banner shows, then restart Seed:
+
+```bash
+sudo launchctl kickstart -k system/com.seed
 ```
 
 A start on a lower edition than the last run is reported in the same places and

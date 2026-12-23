@@ -23,7 +23,7 @@ role). There is no Settings screen for them yet.
 | --- | --- |
 | `host` | Trap receiver host name or address, without scheme or port. Clearing it turns traps off and deletes the stored community. |
 | `port` | `0` for the snmptrap port, 162. |
-| `community` | The SNMPv2c community the receiver admits. Required. Stored encrypted and never served back: `GET /api/v1/settings` reports only `communitySet`. Omit it to keep the stored one. |
+| `community` | The SNMPv2c community the receiver admits. Required. Stored encrypted and never served back: `GET /api/v1/settings` reports only `communitySet`. Omit it to keep the stored one; a new `host` or `port` needs it again. |
 
 ```json
 {

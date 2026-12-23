@@ -14,7 +14,7 @@
  *   3. `npm run gen-types` (this script)
  *   4. consume the generated type in ui/src/
  *
- * CI gates 2/3 via scripts/check-schema-drift.sh and the shared
+ * CI gates 2/3 via shared-check.sh schema-drift and the shared
  * `types-drift` repo check (scripts/shared-check.sh types-drift).
  */
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';

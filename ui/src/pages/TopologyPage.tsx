@@ -20,6 +20,7 @@ import { CategoryChip } from '@mustardseednetworks/ui-shared/CategoryChip';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { StatusPill, type StatusTone } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { TFunction } from 'i18next';
 import { type JSX, useState } from 'react';
@@ -212,6 +213,7 @@ function vendorOf(node: TopologyNode): string {
 
 function NodeDetail({ id, onClear }: NodeDetailProps): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const { detail, loading, error } = useTopologyNode(id);
 
   if (!id) {
@@ -252,8 +254,8 @@ function NodeDetail({ id, onClear }: NodeDetailProps): JSX.Element {
           { label: t('topology.sysName'), value: node.sysName || na, prose: true },
           { label: t('topology.primaryMac'), value: node.primaryMac || na },
           { label: t('topology.primaryIp'), value: node.primaryIp || na },
-          { label: t('topology.firstSeen'), value: fmtTime(node.firstSeen, t) },
-          { label: t('topology.lastSeen'), value: fmtTime(node.lastSeen, t) },
+          { label: t('topology.firstSeen'), value: fmtTime(node.firstSeen, t, locale) },
+          { label: t('topology.lastSeen'), value: fmtTime(node.lastSeen, t, locale) },
         ]}
       />
       <InterfacesPanel interfaces={detail.interfaces} />
@@ -319,7 +321,7 @@ function InterfacesPanel({ interfaces }: { interfaces: TopologyInterface[] }): J
   ];
   return (
     <div className="space-y-2">
-      <h3 className="flex items-center gap-2 text-sm font-medium text-text-primary">
+      <h3 className="heading-4 flex items-center gap-2">
         <Activity className="h-4 w-4 text-text-muted" aria-hidden="true" />
         {t('topology.interfacesCount', { count: interfaces.length })}
       </h3>
@@ -344,6 +346,7 @@ function InterfacesPanel({ interfaces }: { interfaces: TopologyInterface[] }): J
 
 function LinksPanel({ links, nodeID }: { links: TopologyLink[]; nodeID: string }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const labels = useTableLabels<TopologyLink>({ loading: t('common:status.loading') });
   const columns: DataTableColumn<TopologyLink>[] = [
     {
@@ -365,12 +368,12 @@ function LinksPanel({ links, nodeID }: { links: TopologyLink[]; nodeID: string }
     {
       key: 'lastSeen',
       header: t('topology.colSeen'),
-      cell: (l) => fmtTime(l.lastSeen, t),
+      cell: (l) => fmtTime(l.lastSeen, t, locale),
     },
   ];
   return (
     <div className="space-y-2">
-      <h3 className="flex items-center gap-2 text-sm font-medium text-text-primary">
+      <h3 className="heading-4 flex items-center gap-2">
         <Cable className="h-4 w-4 text-text-muted" aria-hidden="true" />
         {t('topology.neighborLinksCount', { count: links.length })}
       </h3>
@@ -398,9 +401,9 @@ function LinksPanel({ links, nodeID }: { links: TopologyLink[]; nodeID: string }
  * the row bodies of two panels; passing it keeps the "never" word in the
  * locale files without turning the helper into a component.
  */
-function fmtTime(iso: string, t: TFunction<['pages', 'common']>): string {
+function fmtTime(iso: string, t: TFunction<['pages', 'common']>, locale: string): string {
   if (!iso) return t('common:status.never');
-  return new Date(iso).toLocaleString();
+  return new Date(iso).toLocaleString(locale);
 }
 
 function fmtSpeed(bps: number): string {

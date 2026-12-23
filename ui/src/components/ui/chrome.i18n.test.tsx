@@ -39,6 +39,7 @@ describe('shared chrome — Spanish, with no English left behind', () => {
         groups={[]}
         open={true}
         onOpenChange={() => {}}
+        onOpenApiTokens={() => {}}
         onToggleTheme={() => {}}
         isDark={false}
       />,
@@ -47,6 +48,7 @@ describe('shared chrome — Spanish, with no English left behind', () => {
     expect(screen.getByRole('button', { name: 'Cerrar paleta de comandos' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Buscar páginas y acciones…')).toBeInTheDocument();
     expect(screen.getByText('Acciones')).toBeInTheDocument();
+    expect(screen.getByText('Tokens de API')).toBeInTheDocument();
     expect(screen.getByText('Cambiar a modo oscuro')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Paleta de comandos' })).toBeInTheDocument();
     for (const english of ['Actions', 'Switch to dark mode']) {
@@ -90,7 +92,7 @@ describe('shared chrome — Spanish, with no English left behind', () => {
   it('names the phone drawer scrim', () => {
     render(
       <SidebarLayout
-        groups={[{ label: 'g', items: [{ path: '/', label: 'x', icon: Server }] }]}
+        groups={[{ id: 'g', label: 'g', items: [{ path: '/', label: 'x', icon: Server }] }]}
         footer={{
           help: { label: 'h', onClick: () => undefined },
           settings: { label: 's', onClick: () => undefined },

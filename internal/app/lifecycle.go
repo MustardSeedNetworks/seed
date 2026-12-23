@@ -116,6 +116,12 @@ func (f *LifecycleFeed) Update(u lifecycle.FeedUpdate) error {
 			ClientID:     u.ClientID,
 			ClientSecret: feed.ClientSecret,
 		}
+		// The secret goes to the token URL, and what it buys to the endpoint.
+		moved := !sameEndpoint(next.Endpoint, feed.Endpoint, lifecycle.DefaultEndpoint) ||
+			!sameEndpoint(next.TokenURL, feed.TokenURL, lifecycle.DefaultOAuthURL)
+		if moved && feed.ClientSecret != "" && u.ClientSecret == "" && !u.ClearClientSecret {
+			return fmt.Errorf("%w: clientSecret: %w", lifecycle.ErrInvalidFeed, config.ErrDestinationChanged)
+		}
 		switch {
 		case u.ClearClientSecret:
 			next.ClientSecret = ""
@@ -123,7 +129,7 @@ func (f *LifecycleFeed) Update(u lifecycle.FeedUpdate) error {
 			ciphertext, err := configKeyring{cfg: cfg}.EncryptValue(u.ClientSecret)
 			if err != nil {
 				// The message names the field, never the value.
-				return fmt.Errorf("encrypt clientSecret: %w", err)
+				return refusedSecret(lifecycle.ErrInvalidFeed, "clientSecret", err)
 			}
 			next.ClientSecret = ciphertext
 		}

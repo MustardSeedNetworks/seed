@@ -5,7 +5,7 @@
  * of the interface Seed uses, the SNMP community and the EoX feed question.
  *
  * Shown while setup is pending, before the sign-in gate; the app keeps it
- * mounted until onComplete, so the session the claim opens does not end it.
+ * mounted until onDone, so the session the claim opens does not end it.
  */
 
 import { takeSetupCode } from '@mustardseednetworks/auth-ui/firstrun';
@@ -15,20 +15,21 @@ import {
   type SetupTestIds,
   SetupWizard,
 } from '@mustardseednetworks/auth-ui/setup';
-import { Activity } from 'lucide-react';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { LoginOutcome } from '../../hooks/useAuth';
 import { cn, layout, spacing } from '../../styles/theme';
+import { SeedLogo } from '../app/SeedLogo';
 import { SetupEoxStep } from './SetupEoxStep';
 import { SetupSnmpStep } from './SetupSnmpStep';
-import { claimSetup, fetchSetupStatus } from './setupApi';
+import { claimSetup } from './setupApi';
 import {
   createPasskeyCapability,
   createTotpCapability,
   interfaceReadiness,
 } from './setupCapabilities';
+import { fetchSetupStatus } from './setupStatus';
 
 // Read once, when the setup chunk loads: it clears the code from the address
 // bar and history, so a second read finds nothing.
@@ -70,6 +71,7 @@ export const SETUP_TEST_IDS: SetupTestIds = {
 
 function useSetupCopy(): SetupCopy {
   const { t } = useTranslation('setup');
+  const locale = useLocale();
   return {
     progress: t('wizard.progress'),
     stepOf: (step, total) => t('wizard.stepOf', { step, total }),
@@ -91,7 +93,7 @@ function useSetupCopy(): SetupCopy {
       copy: t('account.copy'),
       copied: t('account.copied'),
       codeFromLink: t('account.codeFromLink'),
-      expires: (at) => t('account.expires', { time: at.toLocaleTimeString() }),
+      expires: (at) => t('account.expires', { time: at.toLocaleTimeString(locale) }),
       username: t('account.username'),
       password: t('account.password'),
       passwordHint: t('account.passwordHint'),
@@ -120,6 +122,7 @@ function useSetupCopy(): SetupCopy {
       passkeyRecovers: t('secure.passkeyRecovers'),
       passkeyUnsupported: t('secure.passkeyUnsupported'),
       passkeyCancelled: t('secure.passkeyCancelled'),
+      passkeyNeedsHostName: t('secure.passkeyNeedsHostName'),
     },
     readiness: {
       title: t('readiness.title'),
@@ -144,13 +147,11 @@ function useSetupCopy(): SetupCopy {
 }
 
 interface SetupPageProps {
-  /** Signs in with the account the claim created. */
-  onLogin: (username: string, password: string) => Promise<LoginOutcome>;
   /** Setup is over: finished, already done, or claimed without a session. */
   onDone: () => void;
 }
 
-export function SetupPage({ onLogin, onDone }: SetupPageProps): React.JSX.Element {
+export function SetupPage({ onDone }: SetupPageProps): React.JSX.Element {
   const { t } = useTranslation('setup');
   const copy = useSetupCopy();
   // The enrolment keeps the QR image begin returned, so it outlives renders.
@@ -158,7 +159,7 @@ export function SetupPage({ onLogin, onDone }: SetupPageProps): React.JSX.Elemen
 
   const adapter: SetupAdapter = {
     status: fetchSetupStatus,
-    complete: (request, signal) => claimSetup(request, signal, onLogin),
+    complete: claimSetup,
     totp,
     passkey: createPasskeyCapability(t('secure.passkeyDefaultName')),
     readiness: interfaceReadiness({
@@ -187,9 +188,7 @@ export function SetupPage({ onLogin, onDone }: SetupPageProps): React.JSX.Elemen
     <div className={cn('min-h-screen bg-surface-base', layout.flex.center, 'pad')}>
       <div className="w-full max-w-xl">
         <div className={cn('text-center', spacing.margin.bottom.sectionLg)}>
-          <div className="w-16 h-16 mx-auto flex-center rounded-2xl bg-brand-primary text-on-brand">
-            <Activity className="w-8 h-8" />
-          </div>
+          <SeedLogo className="mx-auto h-16 w-16" />
           <h1 className={cn('heading-2', spacing.margin.top.heading)}>{t('welcome.title')}</h1>
           <p className={cn('body-small', spacing.margin.top.inline)}>{t('welcome.subtitle')}</p>
         </div>

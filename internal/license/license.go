@@ -68,10 +68,10 @@ func newManager(systemDir string, system bool) (*Manager, error) {
 
 // NewManagerWithDir creates a license manager that persists state in configDir,
 // an absolute directory that must be private to this process's account or the
-// service account (see licenseTrust). Tests use it to isolate activation state
+// service account (see paths.ServiceTrust). Tests use it to isolate activation state
 // in a temp directory.
 func NewManagerWithDir(configDir string) (*Manager, error) {
-	return fnd.NewManagerWithDir(fnd.NewProductionVerifier(Policy()), Policy(), configDir, licenseTrust())
+	return fnd.NewManagerWithDir(fnd.NewProductionVerifier(Policy()), Policy(), configDir, paths.ServiceTrust())
 }
 
 // EffectiveTier is the tier m grants now. Anything short of a live grant is
@@ -84,6 +84,13 @@ func EffectiveTier(m *Manager) Tier {
 		return TierFree
 	}
 	return Tier(st.Tier)
+}
+
+// Known reports whether m read what this host holds, a license or none, so that
+// EffectiveTier is a fact and not a fallback. It is false for a file that could
+// not be read, decrypted or verified, and for no manager.
+func Known(m *Manager) bool {
+	return m != nil && m.LoadStatus().Usable()
 }
 
 // Why a licence state grants nothing, for the operator. A state that did not

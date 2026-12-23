@@ -114,8 +114,8 @@ func (s *Service) AnomalyCounts(ctx context.Context, from, to time.Time, raw boo
 	return s.store.AnomalyCountsByDayRollup(ctx, from, to)
 }
 
-// Telemetry reads one interface's hourly telemetry over [from, to) from the
-// raw metrics table, the bucket in progress included.
+// Telemetry reads one interface's hourly telemetry over [from, to), the bucket
+// in progress included.
 func (s *Service) Telemetry(ctx context.Context, iface string, from, to time.Time) ([]TelemetryHourPoint, error) {
 	return s.store.TelemetryHourly(ctx, iface, from, to)
 }

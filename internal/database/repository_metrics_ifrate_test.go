@@ -10,7 +10,7 @@ import (
 )
 
 // TestRecordInterfaceRates writes the same ifIndex on two targets and checks
-// both raw rows and the hourly rollup keep them apart: metrics_hourly is
+// both the samples and the hourly rollup keep them apart: metrics_hourly is
 // unique on interface_name, so a shared ifName or ifIndex there would make
 // one device's hour overwrite the other's.
 func TestRecordInterfaceRates(t *testing.T) {
@@ -28,20 +28,22 @@ func TestRecordInterfaceRates(t *testing.T) {
 	}
 
 	rows, err := db.Query(ctx, `
-		SELECT target_kind, target_id, interface_name, unit, value, timestamp
-		FROM metrics WHERE metric_type = ? ORDER BY target_id`, ifrate.MetricInOctets)
+		SELECT s.target_kind, s.target_id, s.unit, m.value, m.ts
+		FROM metric_series s JOIN metric_samples m ON m.series_id = s.id
+		WHERE s.metric_type = ? ORDER BY s.target_id`, ifrate.MetricInOctets)
 	if err != nil {
 		t.Fatalf("query: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
 	type row struct {
-		kind, id, name, unit, ts string
-		value                    float64
+		kind, id, unit string
+		value          float64
+		ts             int64
 	}
 	var got []row
 	for rows.Next() {
 		var r row
-		if scanErr := rows.Scan(&r.kind, &r.id, &r.name, &r.unit, &r.value, &r.ts); scanErr != nil {
+		if scanErr := rows.Scan(&r.kind, &r.id, &r.unit, &r.value, &r.ts); scanErr != nil {
 			t.Fatalf("scan: %v", scanErr)
 		}
 		got = append(got, r)
@@ -50,8 +52,8 @@ func TestRecordInterfaceRates(t *testing.T) {
 		t.Fatalf("rows: %v", rowsErr)
 	}
 	want := []row{
-		{ifrate.TargetKind, "sw-a/7", "sw-a/7", ifrate.UnitOctets, "2026-10-04T12:30:00Z", 100},
-		{ifrate.TargetKind, "sw-b/7", "sw-b/7", ifrate.UnitOctets, "2026-10-04T12:30:00Z", 300},
+		{ifrate.TargetKind, "sw-a/7", ifrate.UnitOctets, 100, at.Unix()},
+		{ifrate.TargetKind, "sw-b/7", ifrate.UnitOctets, 300, at.Unix()},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("in-octet rows = %+v, want %+v", got, want)
@@ -62,12 +64,12 @@ func TestRecordInterfaceRates(t *testing.T) {
 		}
 	}
 
-	count, err := db.Metrics().Count(ctx)
+	count, err := sampleCount(ctx, db)
 	if err != nil {
 		t.Fatalf("count: %v", err)
 	}
 	if count != 12 {
-		t.Errorf("metric rows = %d, want 12 (six points per rate)", count)
+		t.Errorf("samples = %d, want 12 (six points per rate)", count)
 	}
 
 	hour := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)

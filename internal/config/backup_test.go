@@ -292,7 +292,7 @@ func TestBackupManager_ExtractVersion(t *testing.T) {
 // directory on every call and serialized straight onto the API — so its tags
 // are wire tags and ADR-0010 makes them camelCase. `created_at` shipped
 // instead, and the Config Backups settings panel reads `backup.createdAt`, so
-// every backup's timestamp rendered from `undefined`. scripts/check-json-casing.sh
+// every backup's timestamp rendered from `undefined`. shared-check.sh json-casing
 // did not catch it: that gate scans internal/api and internal/discovery only.
 func TestBackupInfoWireKeysAreCamelCase(t *testing.T) {
 	t.Parallel()

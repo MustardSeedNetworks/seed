@@ -13,14 +13,6 @@ import (
 	"unicode/utf8"
 )
 
-// LinkConfig contains interface speed/duplex settings (profile-specific).
-type LinkConfig struct {
-	// Mode is the combined speed/duplex (e.g., "100/full", "1000/full") or "auto".
-	Mode string `json:"mode,omitempty"`
-	// AvailableModes lists the speed/duplex combinations supported by the interface.
-	AvailableModes []string `json:"available_modes,omitempty"`
-}
-
 // CableTestConfig contains TDR cable diagnostic settings (profile-specific).
 type CableTestConfig struct {
 	// Enabled controls whether the cable test card is shown.

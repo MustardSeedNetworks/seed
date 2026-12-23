@@ -28,7 +28,6 @@ export interface Config {
   identity: IdentityConfig;
   logging: LoggingConfig;
   database: DatabaseConfig;
-  link?: LinkConfig;
   cableTest?: CableTestConfig;
   lifecycle?: LifecycleConfig;
   integrations?: IntegrationsConfig;
@@ -475,10 +474,6 @@ export interface LoggingConfig {
 export interface DatabaseConfig {
   path: string;
   retention_days: number;
-}
-export interface LinkConfig {
-  mode?: string;
-  available_modes?: string[];
 }
 export interface CableTestConfig {
   enabled: boolean;

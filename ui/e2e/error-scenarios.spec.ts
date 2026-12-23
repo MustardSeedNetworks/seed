@@ -192,7 +192,7 @@ test.describe('API Error Scenarios', () => {
           body: JSON.stringify({ error: 'Unauthorized' }),
         });
       });
-      await page.route('**/api/v1/auth/refresh', async (route) => {
+      await page.route(/\/api\/v1\/(auth\/refresh|users\/me)$/, async (route) => {
         await route.fulfill({
           status: 401,
           contentType: 'application/json',
@@ -205,16 +205,13 @@ test.describe('API Error Scenarios', () => {
       await scanButton.click();
 
       // A session-expiry 401 is routed into the app's existing re-auth
-      // flow (api client -> onSessionExpired -> logout -> LoginForm),
-      // rather than the scan's own generic error banner: the operator
-      // needs to log back in, not retry the scan. Scoped to the login
-      // form's own alert -- an unscoped getByRole('alert') also matches
-      // AppShell's always-present CapabilityWarnings banner in a CI
-      // container, which is why this could not fail before (#2394).
+      // flow (api client -> expireSession -> the auth gate), rather than the
+      // scan's own generic error banner: the operator needs to sign in
+      // again, not retry the scan.
       await expect(page.getByTestId('login-title')).toBeVisible({
         timeout: 10000,
       });
-      await expect(page.getByTestId('login-action-error')).toBeVisible();
+      await expect(page.getByTestId('login-notice')).toContainText('Your session expired');
     });
   });
 });
@@ -223,12 +220,7 @@ test.describe('Validation Error Scenarios', () => {
   test.describe('Invalid Form Inputs', () => {
     test.use({ storageState: { cookies: [], origins: [] } });
     test('should validate empty login credentials', async ({ page }) => {
-      // Both fields are `required`, so the browser's own constraint
-      // validation refuses the submit and no request is ever issued. The
-      // previous assertion — "an alert is visible OR the button is disabled"
-      // — covered neither of those, and passed only on the session-expired
-      // banner this screen used to carry before it was ever signed in
-      // (#2643). Assert the mechanism that actually rejects the submit.
+      // Each empty field says so and no request is issued.
       const loginRequests: string[] = [];
       page.on('request', (request) => {
         if (/\/api(\/v1)?\/auth\/login$/.test(request.url())) {
@@ -242,7 +234,8 @@ test.describe('Validation Error Scenarios', () => {
       await loginButton.click();
 
       const username = page.getByLabel(/username/i);
-      await expect(username).toHaveJSProperty('validity.valid', false);
+      await expect(username).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.getByLabel(/password/i)).toHaveAttribute('aria-invalid', 'true');
       expect(loginRequests).toEqual([]);
       // And the operator is still on the form, able to fill it in.
       await expect(page.getByTestId('login-title')).toBeVisible();
@@ -379,9 +372,10 @@ test.describe('Error Recovery Mechanisms', () => {
       timeout: 5000,
     });
 
-    // Retry. The point of the test is that the second attempt actually reaches
+    // Retry. The form clears a refused password. The point of the test is that the second attempt actually reaches
     // the server and succeeds, so wait for the app shell rather than for the
     // click to return.
+    await page.getByLabel(/password/i).fill(TEST_CREDENTIALS.password);
     await page.getByTestId('login-submit').click();
 
     await expect(page.getByTestId('page-header-title')).toBeVisible({ timeout: 15000 });

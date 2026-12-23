@@ -28,6 +28,7 @@ import { LicenseNotice } from '../components/app/LicenseNotice';
 import { UpdateNotice } from '../components/app/UpdateNotice';
 import { useInterfaceApproval } from '../components/app/useInterfaceApproval';
 import { useInterfaceSlot } from '../components/app/useInterfaceSlot';
+import { PageErrorBoundary } from '../components/PageErrorBoundary';
 import { CommandPalette } from '../components/ui/CommandPalette';
 import { Fab } from '../components/ui/Fab';
 import { InterfaceNotice } from '../components/ui/InterfaceNotice';
@@ -100,11 +101,13 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
     recommendedEthernet,
     profilesOpen,
     settingsOpen,
+    settingsSection,
     helpOpen,
     helpSection,
     openProfiles,
     closeProfiles,
     openSettings,
+    openApiTokens,
     closeSettings,
     openHelp,
     closeHelp,
@@ -251,23 +254,25 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
             </div>
           ) : null}
 
-          <Suspense fallback={<PageLoader label={t('status.loading')} />}>
-            <Switch>
-              <Route path="/">
-                <Redirect to="/link" replace={true} />
-              </Route>
-              {pages.map((page) => (
-                <Route key={page.path} path={page.path}>
-                  <PageWithHeader page={page} onOpenHelp={openHelp}>
-                    <page.component />
-                  </PageWithHeader>
+          <PageErrorBoundary key={routePath}>
+            <Suspense fallback={<PageLoader label={t('status.loading')} />}>
+              <Switch>
+                <Route path="/">
+                  <Redirect to="/link" replace={true} />
                 </Route>
-              ))}
-              <Route>
-                <NotFoundPage />
-              </Route>
-            </Switch>
-          </Suspense>
+                {pages.map((page) => (
+                  <Route key={page.path} path={page.path}>
+                    <PageWithHeader page={page} onOpenHelp={openHelp}>
+                      <page.component />
+                    </PageWithHeader>
+                  </Route>
+                ))}
+                <Route>
+                  <NotFoundPage />
+                </Route>
+              </Switch>
+            </Suspense>
+          </PageErrorBoundary>
 
           <AppFooter />
         </div>
@@ -279,6 +284,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
         {settingsMounted ? (
           <SettingsDrawer
             isOpen={settingsOpen}
+            section={settingsSection}
             onClose={closeSettings}
             version={appVersion}
             isWifi={isWifi}
@@ -309,9 +315,11 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
           390px, because /link's status band occupies y 544-827 of an 844px
           viewport and a bottom-right FAB covers the figures at any offset
           (#2646). Rendered here only above the sm breakpoint, so exactly one
-          run control is ever in the tree. */}
+          run control is ever in the tree. z-30 is above page content and below
+          the menu's scrim (z-40), drawers and dialogs (z-50 up), so it cannot be
+          pressed through one. */}
       {isPhone ? null : (
-        <div className="fixed bottom-0 right-0 pointer-events-none z-50">
+        <div className="fixed bottom-0 right-0 pointer-events-none z-30">
           <Fab className="pointer-events-auto absolute bottom-20 right-6" />
         </div>
       )}
@@ -322,6 +330,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         onOpenSettings={openSettings}
+        onOpenApiTokens={openApiTokens}
         onOpenHelp={openPageHelp}
         onToggleTheme={toggleTheme}
         isDark={isDark}

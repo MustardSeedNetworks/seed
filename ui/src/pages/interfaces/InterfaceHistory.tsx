@@ -130,7 +130,7 @@ export function InterfaceHistory({ iface, onClose }: InterfaceHistoryProps): JSX
             id="interface-history-heading"
             ref={heading}
             tabIndex={-1}
-            className="break-all text-sm font-medium text-text-primary outline-none"
+            className="heading-4 break-all outline-none"
           >
             {iface.name || `#${iface.ifIndex}`}
           </h2>

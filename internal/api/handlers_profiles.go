@@ -13,6 +13,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/profiles/catalog"
 )
@@ -490,16 +491,17 @@ func (s *Server) handleSetActiveProfile(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// profileView returns how this request's user is shown a profile. One who may
-// not edit alerting gets no receiver secret, sealed or not, and only the host
-// of the webhook.
+// profileView returns how this request's user is shown a profile: no receiver
+// secret, sealed or not, and for one who may not edit alerting only the host of
+// the webhook.
 func (s *Server) profileView(r *http.Request) func(catalog.Profile) ProfileResponse {
+	show := config.ProfileForReader
 	if s.callerEditsAlerting(r) {
-		return profileToResponse
+		show = config.ProfileForOperator
 	}
 	logger := logging.FromContext(r.Context())
 	return func(p catalog.Profile) ProfileResponse {
-		shown, err := config.ProfileForReader(p.ConfigJSON)
+		shown, err := show(p.ConfigJSON)
 		if err != nil {
 			logger.WarnContext(r.Context(), "profile settings are unreadable, showing none",
 				"profile_id", p.ID, "error", err)
@@ -513,7 +515,7 @@ func (s *Server) profileView(r *http.Request) func(catalog.Profile) ProfileRespo
 // receivers, which PUT /settings allows from operator up.
 func (s *Server) callerEditsAlerting(r *http.Request) bool {
 	role, ok := s.callerRole(r)
-	return ok && roleRank(role) >= rankOperator
+	return ok && roles.Rank(role) >= roles.Rank(roles.Operator)
 }
 
 // profileToResponse converts a use-case profile to an API response.

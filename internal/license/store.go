@@ -14,6 +14,8 @@ import (
 
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 const (
@@ -40,7 +42,7 @@ func DefaultStore() (Store, error) {
 		}
 		return StoreAt(perUserDir(home)), nil
 	}
-	return Store{dir: dir, system: true, former: formerDirs(dir, home, serviceAccountHome())}, nil
+	return Store{dir: dir, system: true, former: formerDirs(dir, home, paths.ServiceAccountHome())}, nil
 }
 
 // StoreAt is a store in dir alone, with no earlier place.
@@ -225,7 +227,7 @@ func checkGrants(dir string) error {
 // copyState copies the license file between directories, resolved as the
 // manager resolves its own: securedir refuses a link such as macOS's /etc.
 func copyState(fromDir, toDir string) error {
-	trust := licenseTrust()
+	trust := paths.ServiceTrust()
 	fromDir, err := securedir.Canonical(fromDir, trust)
 	if err != nil {
 		return fmt.Errorf("open the license directory: %w", err)

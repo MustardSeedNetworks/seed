@@ -244,7 +244,7 @@ func (s *Server) handleSystemHealth(w http.ResponseWriter, r *http.Request) {
 
 	var dataDisk *app.DataDisk
 	if s.persistence() != nil {
-		if d, diskErr := app.CheckDataDisk(s.persistence()); diskErr != nil {
+		if d, diskErr := app.CheckDataDisk(r.Context(), s.persistence()); diskErr != nil {
 			logger.DebugContext(r.Context(), "Data disk check failed", "error", diskErr)
 		} else {
 			dataDisk = &d

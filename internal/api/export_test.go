@@ -395,11 +395,6 @@ func (s *Server) HandleSettingsDefaults(w http.ResponseWriter, r *http.Request) 
 	s.handleSettingsDefaults(w, r)
 }
 
-// HandleLinkSettings exports handleLinkSettings for testing.
-func (s *Server) HandleLinkSettings(w http.ResponseWriter, r *http.Request) {
-	s.handleLinkSettings(w, r)
-}
-
 // HandleCableTestSettings exports handleCableTestSettings for testing.
 func (s *Server) HandleCableTestSettings(w http.ResponseWriter, r *http.Request) {
 	s.handleCableTestSettings(w, r)
@@ -660,3 +655,6 @@ func CaptureLogs(t *testing.T, fn func()) []map[string]any {
 	t.Helper()
 	return captureLogs(t, fn)
 }
+
+// PasskeyUserHandle is the WebAuthn user handle of the account with rowID.
+func PasskeyUserHandle(rowID int64) []byte { return userHandleFromID(rowID) }

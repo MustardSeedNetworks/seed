@@ -112,6 +112,7 @@ export function BluetoothCard(): React.ReactElement {
               variant="secondary"
               size="xs"
               icon={<X className={iconTokens.size.xs} />}
+              disabled={scanStatus.jobId === ''}
               onClick={() => cancelInBackground()}
               data-testid="bluetooth-cancel-button"
               aria-label={t('bluetooth.cancel')}

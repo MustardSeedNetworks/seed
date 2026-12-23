@@ -91,3 +91,34 @@ describe('useReports mutations', () => {
     expect(result.current.error).toMatchObject({ message: 'M', hint: 'H', requestId: 'R' });
   });
 });
+
+describe('useReports while a report is being written', () => {
+  const report = { id: 'r', name: 'n', type: 'summary', format: 'json', createdAt: '' };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(['complete', 'failed'])('reads until it is %s, then stops', async (finished) => {
+    vi.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce({ reports: [{ ...report, status: 'generating' }] })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ reports: [{ ...report, status: finished }] });
+    const { result } = renderHook(() => useReports());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.reports[0]?.status).toBe('generating');
+
+    // A failed read keeps the row and is tried again.
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(result.current.reports[0]?.status).toBe('generating');
+    expect(result.current.error).toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(result.current.reports[0]?.status).toBe(finished);
+
+    const reads = mockGet.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(mockGet).toHaveBeenCalledTimes(reads);
+  });
+});

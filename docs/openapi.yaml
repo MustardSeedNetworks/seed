@@ -625,6 +625,45 @@ components:
                 - bytes
                 - packets
             type: object
+        AuditEntryResponse:
+            additionalProperties: false
+            properties:
+                action:
+                    type: string
+                after: true
+                before: true
+                id:
+                    type: integer
+                ipAddress:
+                    type: string
+                resourceId:
+                    type: string
+                resourceType:
+                    type: string
+                timestamp:
+                    format: date-time
+                    type: string
+                user:
+                    type: string
+                userAgent:
+                    type: string
+            required:
+                - id
+                - timestamp
+                - action
+            type: object
+        AuditTrailResponse:
+            additionalProperties: false
+            properties:
+                entries:
+                    items:
+                        $ref: '#/components/schemas/AuditEntryResponse'
+                    type: array
+                nextBefore:
+                    type: integer
+            required:
+                - entries
+            type: object
         AuthConfig:
             additionalProperties: false
             properties:
@@ -1492,8 +1531,6 @@ components:
                     $ref: '#/components/schemas/IperfConfig'
                 lifecycle:
                     $ref: '#/components/schemas/LifecycleConfig'
-                link:
-                    $ref: '#/components/schemas/LinkConfig'
                 logging:
                     $ref: '#/components/schemas/LoggingConfig'
                 networkDiscovery:
@@ -2135,8 +2172,6 @@ components:
                     $ref: '#/components/schemas/DisplayOptionsDefaults'
                 iperf:
                     $ref: '#/components/schemas/IperfDefaults'
-                link:
-                    $ref: '#/components/schemas/LinkDefaults'
                 networkDiscovery:
                     $ref: '#/components/schemas/NetworkDiscoveryDefaults'
                 snmp:
@@ -2155,7 +2190,6 @@ components:
                 - tests
                 - networkDiscovery
                 - snmp
-                - link
                 - cableTest
                 - vulnerability
             type: object
@@ -5909,6 +5943,11 @@ components:
                     type: array
                 fix:
                     $ref: '#/components/schemas/HostStep'
+                historyTier:
+                    type: string
+                historyUntil:
+                    format: date-time
+                    type: string
                 isTrialMode:
                     type: boolean
                 previousTier:
@@ -6074,29 +6113,6 @@ components:
                 - speed
                 - duplex
                 - autoNeg
-            type: object
-        LinkConfig:
-            additionalProperties: false
-            properties:
-                available_modes:
-                    items:
-                        type: string
-                    type: array
-                mode:
-                    type: string
-            type: object
-        LinkDefaults:
-            additionalProperties: false
-            properties:
-                availableModes:
-                    items:
-                        type: string
-                    type: array
-                mode:
-                    type: string
-            required:
-                - mode
-                - availableModes
             type: object
         LinkHistoryEvent:
             additionalProperties: false
@@ -6495,6 +6511,7 @@ components:
                 - token
                 - prefix
                 - createdAt
+                - scope
             type: object
         ModbusEndpoint:
             additionalProperties: false
@@ -13490,6 +13507,35 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
+    /api/v1/audit:
+        get:
+            operationId: getApiV1Audit
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AuditTrailResponse'
+                    description: |
+                        Up to 50 audit records, newest first. Pass `nextBefore` as `before` for the next older page. Admin only.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
     /api/v1/auth/csrf:
         get:
             operationId: getApiV1AuthCsrf
@@ -13934,7 +13980,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/TOTPSetupResponse'
-                    description: A new TOTP secret, its provisioning URI and QR code, staged for this browser session only; nothing is stored until /auth/totp/verify from the same session confirms a code within ten minutes. Needs a step-up token in X-Seed-Step-Up. An account that already has TOTP gets 409 and must remove it first.
+                    description: A new TOTP secret, its provisioning URI and QR code, staged for this browser session only; nothing is stored until /auth/totp/verify from the same session confirms a code within ten minutes. Needs a step-up token in X-Seed-Step-Up. An account that already has TOTP gets 409 and must remove it first, and an account single sign-on created gets 409, since its identity provider manages its sign-in.
                 "401":
                     content:
                         application/json:
@@ -14212,7 +14258,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/WebAuthnCreationOptionsResponse'
-                    description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Needs a step-up token in X-Seed-Step-Up. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser.
+                    description: Creation options for navigator.credentials.create(), asking for a discoverable, user-verifying passkey. Needs a step-up token in X-Seed-Step-Up. Sets the HttpOnly seed_passkey_register cookie that binds the ceremony to this browser. An account single sign-on created gets 409.
                 "401":
                     content:
                         application/json:
@@ -21353,83 +21399,6 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
-    /api/v1/settings/link:
-        get:
-            operationId: getApiV1SettingsLink
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/LinkConfig'
-                    description: The link settings.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-        put:
-            description: Requires an operator-scoped token.
-            operationId: putApiV1SettingsLink
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/LinkConfig'
-                required: true
-            responses:
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/StatusUpdatedResponse'
-                    description: The link settings were saved.
-                "401":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Missing or invalid bearer token.
-                "403":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Operator scope required, or CSRF token missing or invalid.
-                "405":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Method not allowed; the Allow header lists the accepted set.
-                "413":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Request body larger than 65536 bytes.
-                "500":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: Internal error.
-            security:
-                - BearerAuth: []
-                  CsrfToken: []
     /api/v1/setup/complete:
         post:
             operationId: postApiV1SetupComplete
