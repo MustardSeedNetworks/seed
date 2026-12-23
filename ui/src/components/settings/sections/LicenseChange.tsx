@@ -20,7 +20,7 @@ import { hasLicenseProblem } from '../../app/LicenseNotice';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { RestartSeedButton } from './RestartSeedButton';
 
-/** The server's question before a key replaces a license that still works. */
+/** The server's question before a key replaces a license that still works, or ends a trial. */
 function replaceQuestion(err: unknown): string | null {
   const { field, message } = toApiError(err);
   return field === 'replace' ? message : null;
@@ -102,7 +102,6 @@ export function LicenseChange({ status }: { status: LicenseStatus }): JSX.Elemen
               onChange={(event) => setKey(event.target.value)}
               autoComplete="off"
               spellCheck={false}
-              placeholder="MSN1."
               data-testid="license-key"
             />
           )}
@@ -131,11 +130,11 @@ export function LicenseChange({ status }: { status: LicenseStatus }): JSX.Elemen
               {tc('buttons.cancel')}
             </Button>
             <Button
-              variant="destructive"
+              variant="primary"
               onClick={() => void save('key', true)}
               data-testid="license-replace"
             >
-              {t('license.replace')}
+              {t('license.save')}
             </Button>
           </>
         }

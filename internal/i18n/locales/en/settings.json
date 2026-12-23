@@ -677,8 +677,7 @@
     "key": "License key",
     "keyHelp": "Paste the whole key as you received it. Seed checks it on this computer.",
     "save": "Save license",
-    "replaceTitle": "Replace the license?",
-    "replace": "Replace license",
+    "replaceTitle": "Save this license?",
     "restartFor": "Saved: {{edition}}. Restart Seed to use it."
   },
   "identity": {

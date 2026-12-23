@@ -677,8 +677,7 @@
     "key": "Clave de licencia",
     "keyHelp": "Pegue la clave completa tal como la recibió. Seed la comprueba en este equipo.",
     "save": "Guardar licencia",
-    "replaceTitle": "¿Reemplazar la licencia?",
-    "replace": "Reemplazar licencia",
+    "replaceTitle": "¿Guardar esta licencia?",
     "restartFor": "Guardado: {{edition}}. Reinicie Seed para usarla."
   },
   "identity": {

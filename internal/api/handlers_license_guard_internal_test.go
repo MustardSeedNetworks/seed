@@ -3,6 +3,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/license/licensetest"
 )
@@ -121,11 +123,16 @@ func TestLicenseKeyReplacesAWorkingLicenseOnlyWhenConfirmed(t *testing.T) {
 	if w := postLicense(t, ss.s.handleLicenseTrial, ""); w.Code != http.StatusOK {
 		t.Fatalf("trial: %d %s", w.Code, w.Body)
 	}
-	if w := send(starter, false, ""); w.Code != http.StatusOK {
-		t.Fatalf("the first key, over a trial: %d %s", w.Code, w.Body)
+	w := send(starter, false, "")
+	if w.Code != http.StatusConflict || decodeErr(t, w).Field != licenseReplaceField ||
+		!strings.Contains(w.Body.String(), "This ends your trial. New edition: Starter.") {
+		t.Errorf("a key over a trial, unconfirmed: %d %s", w.Code, w.Body)
+	}
+	if w = postLicense(t, ss.s.handleLicenseActivate, activateBody(t, starter, true)); w.Code != http.StatusOK {
+		t.Fatalf("a key over a trial, confirmed: %d %s", w.Code, w.Body)
 	}
 
-	w := send(pro, false, "")
+	w = send(pro, false, "")
 	if w.Code != http.StatusConflict || decodeErr(t, w).Field != licenseReplaceField ||
 		!strings.Contains(w.Body.String(), "Current edition: Starter. New edition: Pro.") {
 		t.Errorf("unconfirmed: %d %s", w.Code, w.Body)
@@ -153,42 +160,127 @@ func TestLicenseKeyReplacesAWorkingLicenseOnlyWhenConfirmed(t *testing.T) {
 	}
 }
 
-func TestLicenseTrialNeverReplacesALicense(t *testing.T) {
-	issuer := licensetest.NewIssuer(t)
-	paid := func(exp time.Time, device string) license.ActivationState {
-		return license.ActivationState{
-			LicenseKey: issuer.Key(t, license.TierPro, exp),
-			DeviceHash: device,
-			ExpiresAt:  exp,
+// unusableLicense is a license file that entitles nothing, what a refused
+// trial says about it, and the audit log's name for it.
+type unusableLicense struct {
+	write  func(dir string)
+	says   string
+	reason string
+}
+
+func unusableLicenses(t *testing.T, issuer licensetest.Issuer) map[string]unusableLicense {
+	t.Helper()
+	state := func(exp time.Time, device, suffix string) func(string) {
+		return func(dir string) {
+			licensetest.WriteState(t, dir, license.ActivationState{
+				LicenseKey: issuer.Key(t, license.TierPro, exp) + suffix, DeviceHash: device, ExpiresAt: exp,
+			})
 		}
 	}
-	tampered := paid(time.Time{}, thisDevice(t))
-	tampered.LicenseKey += "x"
-	for name, tc := range map[string]struct {
-		state  license.ActivationState
-		says   string
-		reason string
-	}{
-		"ended":          {paid(time.Now().Add(-time.Hour), thisDevice(t)), "expired", "expired"},
-		"another device": {paid(time.Time{}, "another-device"), "activated on another one", "otherDevice"},
-		"tampered":       {tampered, "cannot use", "unverified"},
-		"working":        {paid(time.Time{}, thisDevice(t)), "already has a license", "active"},
-	} {
+	return map[string]unusableLicense{
+		"ended":          {state(time.Now().Add(-time.Hour), thisDevice(t), ""), "has ended", "expired"},
+		"another device": {state(time.Time{}, "another-device", ""), "activated on another one", "otherDevice"},
+		"tampered":       {state(time.Time{}, thisDevice(t), "x"), "cannot use", "unverified"},
+		"damaged": {func(dir string) {
+			if err := os.WriteFile(licensetest.Path(dir), []byte("garbage"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, "cannot use", "malformed"},
+	}
+}
+
+// A license that entitles nothing is never replaced by a trial, and by a key
+// without a question.
+func TestLicenseChangesOverAnUnusableLicense(t *testing.T) {
+	issuer := licensetest.NewIssuer(t)
+	for name, tc := range unusableLicenses(t, issuer) {
 		t.Run(name, func(t *testing.T) {
 			db := newTestDB(t)
 			s := auditedServer(t, db, t.TempDir())
 			s.licenseVerifier = issuer.Verifier
-			licensetest.WriteState(t, s.licenseDir, tc.state)
+			tc.write(s.licenseDir)
 			refusedLicense(t, s, s.handleLicenseTrial, "", http.StatusConflict, tc.says)
 			if got := auditedRefusals(t, db); !strings.Contains(got, `"reason":"`+tc.reason+`"`) {
 				t.Errorf("audit: %s", got)
+			}
+			key := activateBody(t, issuer.Key(t, license.TierStarter, time.Time{}), false)
+			if w := postLicense(
+				t,
+				s.handleLicenseActivate,
+				key,
+			); w.Code != http.StatusOK ||
+				savedEdition(t, s) != "Starter" {
+				t.Errorf("a key: %d %s", w.Code, w.Body)
 			}
 		})
 	}
 }
 
+func TestLicenseTrialRefusedOverAWorkingLicense(t *testing.T) {
+	db, issuer := newTestDB(t), licensetest.NewIssuer(t)
+	s := auditedServer(t, db, t.TempDir())
+	s.licenseVerifier = issuer.Verifier
+	licensetest.WriteState(t, s.licenseDir, license.ActivationState{
+		LicenseKey: issuer.Key(t, license.TierPro, time.Time{}), DeviceHash: thisDevice(t),
+	})
+	refusedLicense(t, s, s.handleLicenseTrial, "", http.StatusConflict, "already has a license")
+	if got := auditedRefusals(t, db); !strings.Contains(got, `"reason":"active"`) {
+		t.Errorf("audit: %s", got)
+	}
+}
+
+// A key can pass the check and be refused when it is saved, as one that ended
+// in between is. That is about the key and not about the disk.
+func TestLicenseKeyRefusedWhenItIsSaved(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, activatePath, http.NoBody)
+	refused := keyNotSaved(r, &license.ActivationResult{
+		Reason: fnd.ReasonExpired, Message: "The license expired on 2026-12-23.", Hint: "Renew it.",
+	})
+	w := httptest.NewRecorder()
+	writeErr(w, r, refused.err)
+	if w.Code != http.StatusBadRequest || refused.reason != "expired" ||
+		!strings.Contains(w.Body.String(), "2026-12-23") {
+		t.Errorf("%d %s, reason %s", w.Code, w.Body, refused.reason)
+	}
+}
+
+// An API token has its scope and no password: enough for a first key and the
+// trial, not to replace a license that works.
+func TestLicenseChangesWithAnAPIToken(t *testing.T) {
+	ss, issuer := licenseServer(t)
+	send := func(token, path, body string) int {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		return serveRouted(ss.s, req).Code
+	}
+	starter := activateBody(t, issuer.Key(t, license.TierStarter, time.Time{}), true)
+	// API tokens need the REST API: Seed is running on a trial from another folder.
+	if res := ss.s.licenseManager().StartTrial(); !res.Success {
+		t.Fatal(res.Message)
+	}
+	operator, admin := mintFor(t, ss.s, "op1", "oper", roles.Operator), mintFor(t, ss.s, "ad1", "admin", roles.Admin)
+	for _, path := range []string{activatePath, trialPath} {
+		if got := send(operator, path, starter); got != http.StatusForbidden {
+			t.Errorf("operator, %s: %d", path, got)
+		}
+	}
+	for _, tc := range []struct {
+		name, path, body string
+		want             int
+	}{
+		{"the trial", trialPath, "{}", http.StatusOK},
+		{"a first key", activatePath, starter, http.StatusOK},
+		{"a key over a license", activatePath, starter, http.StatusForbidden},
+	} {
+		if got := send(admin, tc.path, tc.body); got != tc.want {
+			t.Errorf("admin, %s: %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
 // What a failed save tells the caller, the audit log and the file's mode.
-func TestLicenseKeyStaysOutOfErrorsAndTheAuditLog(t *testing.T) {
+func TestLicenseKeyStaysOutOfErrorsAndLogs(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("file modes mean nothing on Windows")
 	}
@@ -201,14 +293,20 @@ func TestLicenseKeyStaysOutOfErrorsAndTheAuditLog(t *testing.T) {
 	if err := os.Chmod(dir, 0o777); err != nil {
 		t.Fatal(err)
 	}
-	failed := postLicense(t, s.handleLicenseActivate, activateBody(t, key, false))
+	foreign := licensetest.NewIssuer(t).Key(t, license.TierPro, time.Time{})
+	var failed, forged *httptest.ResponseRecorder
+	logged := captureLogs(t, func() {
+		failed = postLicense(t, s.handleLicenseActivate, activateBody(t, key, false))
+		forged = postLicense(t, s.handleLicenseActivate, activateBody(t, foreign, false))
+	})
 	if failed.Code != http.StatusInternalServerError || strings.Contains(failed.Body.String(), dir) {
 		t.Errorf("not saved: %d %s", failed.Code, failed.Body)
 	}
-	foreign := licensetest.NewIssuer(t).Key(t, license.TierPro, time.Time{})
-	forged := postLicense(t, s.handleLicenseActivate, activateBody(t, foreign, false))
 	if forged.Code != http.StatusBadRequest {
 		t.Errorf("forged: %d %s", forged.Code, forged.Body)
+	}
+	if !logMentions(logged, dir) {
+		t.Errorf("the log does not say why: %v", logged)
 	}
 	audit := auditedRefusals(t, db)
 	for _, reason := range []string{"not_saved", string(fnd.ReasonBadSignature)} {
@@ -216,9 +314,10 @@ func TestLicenseKeyStaysOutOfErrorsAndTheAuditLog(t *testing.T) {
 			t.Errorf("no %s in the audit log: %s", reason, audit)
 		}
 	}
-	for _, said := range []string{failed.Body.String(), forged.Body.String(), audit} {
-		if strings.Contains(said, key[:20]) {
-			t.Errorf("the key is in %s", said)
+	for _, said := range []string{failed.Body.String(), forged.Body.String(), audit, fmt.Sprint(logged)} {
+		// Every key starts with the scheme; what follows is this one's.
+		if strings.Contains(said, key[5:30]) || strings.Contains(said, foreign[len(foreign)-30:]) {
+			t.Errorf("a key is in %s", said)
 		}
 	}
 
@@ -247,7 +346,7 @@ func atOnce(t *testing.T, first, second func() *httptest.ResponseRecorder) (int,
 
 func TestLicenseSavesAtTheSameTime(t *testing.T) {
 	issuer := licensetest.NewIssuer(t)
-	key := activateBody(t, issuer.Key(t, license.TierStarter, time.Time{}), false)
+	key := activateBody(t, issuer.Key(t, license.TierStarter, time.Time{}), true)
 	for range 20 {
 		s := &Server{licenseDir: t.TempDir(), licenseVerifier: issuer.Verifier}
 		trial := func() *httptest.ResponseRecorder { return postLicense(t, s.handleLicenseTrial, "") }
