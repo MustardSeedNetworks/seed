@@ -109,6 +109,9 @@ func logLineWithheld() string {
 // stopped, and looks at no row twice. Until a row's turn comes, reading it
 // withholds the same.
 func (db *DB) CleanStoredAddresses(ctx context.Context) error {
+	if err := db.waitForLogWriteBack(ctx); err != nil {
+		return err
+	}
 	_, err := db.Exec(ctx, `UPDATE alert_deliveries SET error = ? WHERE channel = 'webhook' AND `+
 		holdsWebhookAddress("error"), removedByUpgrade)
 	if err != nil {

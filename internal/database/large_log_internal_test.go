@@ -29,7 +29,8 @@ func TestRoomIsForWhatTheMigrationsWrite(t *testing.T) {
 			(SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 20000) INSERT INTO `+table+` `+values)
 		require.NoError(t, fillErr)
 	}
-	require.Zero(t, room(54), "nothing is pending")
+	sources := provider.ListSources()
+	require.Zero(t, room(sources[len(sources)-1].Version), "nothing is pending")
 	before47, before53 := room(46), room(52)
 	fill("metrics (interface_name, metric_type, value, timestamp)", `SELECT 'eth0', 'x', i, '2026-12-01' FROM c`)
 	require.Equal(t, before53, room(52), "migration 53 only reads metrics")
@@ -360,4 +361,42 @@ func TestAStalledReadNamesTheLog(t *testing.T) {
 	require.ErrorContains(t, err, path+walSuffix)
 	require.ErrorContains(t, err, "no progress for 1")
 	require.Contains(t, (&OpenError{Path: path, err: err}).Error(), "Do not delete or move the -wal file")
+}
+
+func TestOldAddressesWaitForTheLog(t *testing.T) {
+	t.Parallel()
+	db, err := Open(filepath.Join(t.TempDir(), "seed.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	require.NoError(t, db.CleanStoredAddresses(t.Context()), "there is no log to wait for")
+	_, err = db.Exec(t.Context(), `INSERT INTO logs (timestamp, level, layer, message)
+		VALUES ('', 'error', 'app', 'post alert https://example.com/secret: x')`)
+	require.NoError(t, err)
+	stored := func() string { return scalar[string](t, db.writeConn, "SELECT message FROM logs") }
+
+	db.writeBack = &logWriteBack{cancel: func() {}, done: make(chan struct{})}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	require.ErrorIs(t, db.CleanStoredAddresses(ctx), context.DeadlineExceeded)
+	require.Contains(t, stored(), "secret")
+
+	close(db.writeBack.done)
+	require.NoError(t, db.CleanStoredAddresses(t.Context()))
+	require.NotContains(t, stored(), "secret")
+}
+
+// SQLite would fill the disk first, and then nothing could be saved.
+func TestTheLogIsWrittenBackOnlyWithRoomForIt(t *testing.T) {
+	t.Parallel()
+	path := crashedWithLargeLog(t)
+	conn := openRaw(t, path)
+	db := &DB{path: path}
+	stored, err := fileSize(path)
+	require.NoError(t, err)
+	grows := scalar[int64](t, conn, "PRAGMA page_count")*scalar[int64](t, conn, "PRAGMA page_size") - stored
+	require.Greater(t, grows, int64(megabyte))
+	need := uint64(grows) + largeLog
+	require.NoError(t, db.roomToWriteBack(t.Context(), conn, need))
+	err = db.roomToWriteBack(t.Context(), conn, need-megabyte)
+	require.ErrorContains(t, err, "free at least")
 }

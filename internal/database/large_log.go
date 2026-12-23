@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -185,6 +186,26 @@ func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Durati
 	}
 }
 
+// roomToWriteBack refuses unless the database file has room to grow by what is
+// only in the log, with largeLog to spare. SQLite would fill the disk before it
+// failed, and then nothing could be saved.
+func (db *DB) roomToWriteBack(ctx context.Context, conn *sql.DB, free uint64) error {
+	stored, err := fileSize(db.path)
+	if err != nil {
+		return err
+	}
+	var size int64
+	if err = conn.QueryRowContext(ctx,
+		"SELECT page_count * page_size FROM pragma_page_count, pragma_page_size").Scan(&size); err != nil {
+		return fmt.Errorf("measure the database: %w", err)
+	}
+	if need := uint64(max(size-stored, 0)) + largeLog; free < need {
+		return fmt.Errorf("writing the log back needs %d MB free and %d MB is free: free at least %d MB more",
+			megabytesNeeded(need), free/megabyte, megabytesNeeded(need)-free/megabyte)
+	}
+	return nil
+}
+
 // writeBackOnce writes the log back without holding up readers or writers, and
 // has ordinary writes keep it small from then on. Then it empties the log, for
 // which nobody may be reading from it. It returns how many pages of the log are
@@ -197,6 +218,13 @@ func (db *DB) writeBackOnce(ctx context.Context, dsn string) (int, error) {
 	defer func() { _ = conn.Close() }()
 	if _, err = conn.ExecContext(ctx, waitBriefly); err != nil {
 		return 0, fmt.Errorf("write the log back: %w", err)
+	}
+	free, err := freeSpace(filepath.Dir(db.path))
+	if err != nil {
+		return 0, err
+	}
+	if err = db.roomToWriteBack(ctx, conn, free); err != nil {
+		return 0, err
 	}
 	var busy, pages, written int
 	if err = conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &pages, &written); err != nil {
@@ -215,6 +243,21 @@ func (db *DB) writeBackOnce(ctx context.Context, dsn string) (int, error) {
 		return written, errors.New("empty the log: it is being read")
 	}
 	return written, nil
+}
+
+// waitForLogWriteBack returns once the log is written back, at once if there was
+// nothing to write back. Work that writes a lot waits for it, because until then
+// the log keeps all of it.
+func (db *DB) waitForLogWriteBack(ctx context.Context) error {
+	if db.writeBack == nil {
+		return nil
+	}
+	select {
+	case <-db.writeBack.done:
+		return ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // stopWriteBack ends the work and reports whether it cut it off. SQLite stops
