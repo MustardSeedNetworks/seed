@@ -8,6 +8,9 @@
         "totpEnabled": {
           "type": "boolean"
         },
+        "totpNeedsSetup": {
+          "type": "boolean"
+        },
         "webauthnEnabled": {
           "type": "boolean"
         },

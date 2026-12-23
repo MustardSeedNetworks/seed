@@ -17,8 +17,8 @@ import (
 
 // handleUserFactorsReset removes another user's second factors, for someone
 // who lost their authenticator app or passkey: the authenticator app, every
-// passkey and every session go, and the password alone signs in until they
-// enrol again. The route takes an administrator and a step-up. An
+// passkey, every API token and every session go, and the password alone signs in
+// until they enrol again. The route takes an administrator and a step-up. An
 // administrator's own factors are refused: turning TOTP off takes a current
 // code, and this must not be a way around it.
 func (s *Server) handleUserFactorsReset(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +34,8 @@ func (s *Server) handleUserFactorsReset(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	before := s.mfaStatus(r.Context(), target)
-	removed, err := s.identityMFA.ResetFactors(r.Context(), target)
+	revoked := s.tokensInForce(r.Context(), target)
+	removed, err := s.identityMFA.ResetFactors(r.Context(), target, true)
 	switch {
 	case errors.Is(err, users.ErrUserNotFound):
 		writeErr(w, r, errUserNotFound(target))
@@ -53,6 +54,7 @@ func (s *Server) handleUserFactorsReset(w http.ResponseWriter, r *http.Request) 
 		target,
 	)
 	s.recordAudit(r, auditMFAUpdated, auditResourceUser, target, before, s.mfaStatus(r.Context(), target))
+	s.recordTokensRevoked(r, revoked)
 	w.WriteHeader(http.StatusNoContent)
 }
 

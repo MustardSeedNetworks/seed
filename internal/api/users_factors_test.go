@@ -27,6 +27,9 @@ func newFactorsFixture(t *testing.T) (*mfaTestFixture, int64) {
 	alice, err := f.db.CreateUser(t.Context(), "alice", hash, roles.Operator)
 	require.NoError(t, err)
 	require.NoError(t, f.server.MFAStore().EnrolTOTP(t.Context(), "alice", "JBSWY3DPEHPK3PXP"))
+	_, err = f.db.Exec(t.Context(), `INSERT INTO api_tokens (id, owner_username, name, token_hash, prefix, created_at)
+		VALUES ('tok-alice', 'alice', 'ci', 'hash-alice', 'p', '2026-12-22T00:00:00Z')`)
+	require.NoError(t, err)
 	for _, id := range []string{"key-a", "key-b"} {
 		_, err = f.db.AddWebAuthnCredential(t.Context(), alice.ID,
 			mfa.WebAuthnCredential{CredentialID: []byte(id), Name: id, Record: []byte("{}")})
@@ -42,6 +45,14 @@ func (f *mfaTestFixture) factorsOf(t *testing.T, username string, id int64) (boo
 	creds, err := f.db.ListWebAuthnCredentials(t.Context(), id)
 	require.NoError(t, err)
 	return enabled, len(creds)
+}
+
+func (f *mfaTestFixture) tokenInForce(t *testing.T, id string) bool {
+	t.Helper()
+	var inForce bool
+	require.NoError(t, f.db.QueryRow(t.Context(),
+		`SELECT revoked_at IS NULL FROM api_tokens WHERE id = ?`, id).Scan(&inForce))
+	return inForce
 }
 
 // TestAdminResetsAUsersFactors: a user who lost their second factor gets back
@@ -74,6 +85,10 @@ func TestAdminResetsAUsersFactors(t *testing.T) {
 		WHERE action = 'auth.mfa.updated' AND resource_type = 'user' AND resource_id = 'alice'`).
 		Scan(&actor, &removed))
 	assert.Equal(t, "admin", actor)
+	assert.False(t, f.tokenInForce(t, "tok-alice"), "her API token outlived the reset")
+	require.NoError(t, f.db.QueryRow(t.Context(), `SELECT user FROM audit_log
+		WHERE action = 'auth.token.revoked' AND resource_type = 'token' AND resource_id = 'tok-alice'`).Scan(&actor))
+	assert.Equal(t, "admin", actor)
 	assert.JSONEq(t, `{"totpEnabled":true,"webauthnEnabled":true,"webauthnCredentialCount":2}`, removed)
 }
 
@@ -98,4 +113,5 @@ func TestFactorsResetIsGuarded(t *testing.T) {
 	enabled, passkeys := f.factorsOf(t, "alice", aliceID)
 	assert.True(t, enabled)
 	assert.Equal(t, 2, passkeys)
+	assert.True(t, f.tokenInForce(t, "tok-alice"))
 }

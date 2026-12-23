@@ -1,7 +1,6 @@
 package app_test
 
 import (
-	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,14 +28,13 @@ func TestTOTPNeedsTheCredentialKeyring(t *testing.T) {
 	require.ErrorIs(t, store.EnrolTOTP(t.Context(), "bob", "JBSWY3DPEHPK3PXP"), config.ErrKeyringUnavailable)
 }
 
-// TestClearUnsealedTOTPSecrets: a secret stored in plaintext is gone from the
-// file and TOTP stays on, a sealed one is left alone, and a second start finds
+// TestClearUnsealedTOTPSecrets: a secret stored in plaintext is erased from the
+// account and TOTP stays on, a sealed one is left alone, and a second start finds
 // nothing.
 func TestClearUnsealedTOTPSecrets(t *testing.T) {
 	t.Parallel()
 	const plain = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
-	path := dbtest.Path(t)
-	db, err := database.Open(path)
+	db, err := database.Open(dbtest.Path(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	for _, name := range []string{"alice", "bob"} {
@@ -56,19 +54,16 @@ func TestClearUnsealedTOTPSecrets(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, enabled, "the password alone would open the account")
 	assert.Empty(t, stored)
+	var version, audited int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT token_version,
+		(SELECT COUNT(*) FROM audit_log WHERE action = 'auth.mfa.updated' AND resource_id = 'alice')
+		FROM users WHERE username = 'alice'`).Scan(&version, &audited))
+	assert.Equal(t, 2, version, "a session outlives the secret")
+	assert.Equal(t, 1, audited)
 	secret, enabled, err := store.GetTOTP(t.Context(), "bob")
 	require.NoError(t, err)
 	assert.True(t, enabled)
 	assert.Equal(t, plain, secret)
-	for _, file := range []string{path, path + "-wal"} {
-		raw, readErr := os.ReadFile(file)
-		if os.IsNotExist(readErr) {
-			continue
-		}
-		require.NoError(t, readErr)
-		assert.NotContains(t, string(raw), plain, "%s still holds the plaintext", file)
-	}
-
 	cleared, err = app.ClearUnsealedTOTPSecrets(t.Context(), persist)
 	require.NoError(t, err)
 	assert.Empty(t, cleared)

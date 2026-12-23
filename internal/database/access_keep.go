@@ -71,6 +71,9 @@ type AccessChanges struct {
 	TwoFactorUnreadable []string `json:"twoFactorUnreadable,omitempty"`
 	AdminsCarried       []string `json:"administratorsCarriedOver,omitempty"`
 
+	// TwoFactorNew names the accounts whose authenticator app the copy did not
+	// know. An older version may not be able to open its secret.
+	TwoFactorNew []string `json:"-"`
 	// Active is every account that can sign in now, by name.
 	Active []ActiveAccount `json:"-"`
 	// AdminErr is why a current administrator could not be carried over.
@@ -205,6 +208,9 @@ func (k *accessKeeper) keepAccount(ctx context.Context, older accessAccount, cur
 	if secretErr == nil && (older.totpEnabled != now.totpEnabled || (now.totpEnabled && older.totpSecret != secret)) {
 		next.totpEnabled, next.totpSecret = now.totpEnabled, secret
 		k.changes.TwoFactorKept = append(k.changes.TwoFactorKept, older.username)
+		if now.totpEnabled {
+			k.changes.TwoFactorNew = append(k.changes.TwoFactorNew, older.username)
+		}
 		changed = true
 	}
 	if older.issuer.Valid && older.link() != now.link() {

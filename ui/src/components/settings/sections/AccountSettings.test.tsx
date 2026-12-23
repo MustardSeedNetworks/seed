@@ -100,6 +100,12 @@ describe('a local account', () => {
     expect(sent('POST auth/totp/disable')).toEqual([{ body: { code: '654321' }, stepUp: 'grant' }]);
   });
 
+  it('offers setup again when the stored secret no longer works', async () => {
+    daemon['GET auth/mfa/status'] = () => json({ totpEnabled: true, totpNeedsSetup: true });
+    render(<AccountSettings />);
+    expect(await screen.findByTestId('mfa-setup-totp')).toBeInTheDocument();
+  });
+
   it('keeps a wrong password on its field and changes nothing', async () => {
     render(<AccountSettings />);
     const user = await open('mfa-setup-totp', 'wrong');

@@ -159,6 +159,17 @@ func (db *DB) setUserPassword(ctx context.Context, username, passwordHash string
 	return nil
 }
 
+// revokeAPITokens marks every API token username still has in force as revoked.
+func revokeAPITokens(ctx context.Context, tx *sql.Tx, username string, now time.Time) error {
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE api_tokens SET revoked_at = ?
+		WHERE owner_username = ? AND revoked_at IS NULL
+	`, now.Format(time.RFC3339Nano), username); err != nil {
+		return fmt.Errorf("revoke api tokens: %w", err)
+	}
+	return nil
+}
+
 // GetUserCount returns the number of users in the database.
 func (db *DB) GetUserCount(ctx context.Context) (int, error) {
 	db.mu.RLock()
@@ -403,11 +414,8 @@ func (db *DB) DeactivateUser(ctx context.Context, username string) error {
 	if rows, _ := res.RowsAffected(); rows == 0 {
 		return users.ErrUserNotFound
 	}
-	if _, err = tx.ExecContext(ctx, `
-		UPDATE api_tokens SET revoked_at = ?
-		WHERE owner_username = ? AND revoked_at IS NULL
-	`, now.Format(time.RFC3339Nano), username); err != nil {
-		return fmt.Errorf("deactivate user: revoke api tokens: %w", err)
+	if err = revokeAPITokens(ctx, tx, username, now); err != nil {
+		return fmt.Errorf("deactivate user: %w", err)
 	}
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("deactivate user: commit: %w", err)

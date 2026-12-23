@@ -521,7 +521,7 @@
     "linkSubject": "Subject",
     "resetFactors": "Reset sign-in factors",
     "confirmResetFactors": "Reset {{username}}'s sign-in factors?",
-    "confirmResetFactorsPrompt": "This removes {{username}}'s authenticator app and all passkeys and ends their sessions. They sign in with their password alone until they set a factor up again. Be sure who is asking first.",
+    "confirmResetFactorsPrompt": "This removes {{username}}'s authenticator app and all passkeys, revokes their API tokens and signs them out. They sign in with their password alone until they set a factor up again. Be sure who is asking first.",
     "factorsReset": "{{username}}'s sign-in factors were reset."
   },
   "apiTokens": {

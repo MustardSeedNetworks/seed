@@ -81,7 +81,7 @@ func (s *Server) removeFactors(r *http.Request, account *users.User) error {
 	if !totpEnabled && len(passkeys) == 0 {
 		return nil
 	}
-	removed, err := s.identityMFA.ResetFactors(ctx, account.Username)
+	removed, err := s.identityMFA.ResetFactors(ctx, account.Username, false)
 	if err != nil {
 		return err
 	}

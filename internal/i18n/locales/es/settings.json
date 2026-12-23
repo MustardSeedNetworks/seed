@@ -521,7 +521,7 @@
     "linkSubject": "Sujeto",
     "resetFactors": "Restablecer factores de inicio de sesión",
     "confirmResetFactors": "¿Restablecer los factores de inicio de sesión de {{username}}?",
-    "confirmResetFactorsPrompt": "Esto elimina la aplicación de autenticación y todas las claves de acceso de {{username}} y cierra sus sesiones. Iniciará sesión solo con su contraseña hasta que vuelva a configurar un factor. Asegúrese antes de quién lo solicita.",
+    "confirmResetFactorsPrompt": "Esto elimina la aplicación de autenticación y todas las llaves de acceso de {{username}}, revoca sus tokens de API y cierra sus sesiones. Iniciará sesión solo con su contraseña hasta que vuelva a configurar un factor. Asegúrese antes de quién lo solicita.",
     "factorsReset": "Se restablecieron los factores de inicio de sesión de {{username}}."
   },
   "apiTokens": {

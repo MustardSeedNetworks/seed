@@ -52,10 +52,35 @@ func (db *DB) EnrolTOTP(ctx context.Context, username, secret string) error {
 	}
 }
 
+// ReplaceTOTP is EnrolTOTP for an account whose stored secret, unusable, can no
+// longer be opened. It refuses, with mfa.ErrTOTPEnrolled, when another one has
+// been stored since.
+func (db *DB) ReplaceTOTP(ctx context.Context, username, unusable, secret string) error {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return errors.New("database is closed")
+	}
+	res, err := db.writeConn.ExecContext(ctx, `
+		UPDATE users SET totp_secret = ?, updated_at = ?
+		WHERE username = ? AND totp_enabled = 1 AND COALESCE(totp_secret, '') = ?
+	`, secret, time.Now().UTC().Format(time.RFC3339), username, unusable)
+	if err != nil {
+		return fmt.Errorf("replace totp: %w", err)
+	}
+	if rows, _ := res.RowsAffected(); rows == 0 {
+		return mfa.ErrTOTPEnrolled
+	}
+	return nil
+}
+
 // ClearTOTPSecrets erases every stored TOTP secret that keep does not accept,
 // in one transaction, and returns the accounts that had TOTP on. It stays on for
-// them, so their password alone still opens nothing. The old values are
-// overwritten in the file, not only unlinked.
+// them, so their password alone still opens nothing, their sessions end, and the
+// audit log records each.
+//
+// An erased secret no longer signs anyone in here, which is the point: backups,
+// copies from before an update and unused pages of this file may still hold it.
 func (db *DB) ClearTOTPSecrets(ctx context.Context, keep func(stored string) bool) ([]string, error) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -104,8 +129,18 @@ func (db *DB) clearTOTPSecretsTx(ctx context.Context, keep func(string) bool) ([
 	}, `SELECT id, username, totp_secret, totp_enabled FROM users WHERE totp_secret IS NOT NULL ORDER BY username`); err != nil {
 		return nil, false, fmt.Errorf("clear totp secrets: read: %w", err)
 	}
+	now := time.Now().UTC()
 	for _, id := range ids {
-		if _, err = tx.ExecContext(ctx, `UPDATE users SET totp_secret = NULL WHERE id = ?`, id); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE users SET totp_secret = NULL,
+			token_version = token_version + totp_enabled, updated_at = ? WHERE id = ?`, now.Format(time.RFC3339), id); err != nil {
+			return nil, false, fmt.Errorf("clear totp secrets: %w", err)
+		}
+	}
+	for _, name := range names {
+		if err = recordAuditLog(ctx, tx.ExecContext, &AuditLogEntry{
+			Action: "auth.mfa.updated", ResourceType: "user", ResourceID: name, Timestamp: now,
+			OldValueJSON: `{"totpEnabled":true}`, NewValueJSON: `{"totpEnabled":true,"totpNeedsSetup":true}`,
+		}); err != nil {
 			return nil, false, fmt.Errorf("clear totp secrets: %w", err)
 		}
 	}
@@ -355,7 +390,7 @@ func (db *DB) resetCredentials(ctx context.Context, username, passwordHash strin
 // ResetFactors removes username's TOTP secret and every passkey and bumps
 // token_version, so their sessions end, in one transaction. The password and
 // the lockout counters stay. It returns what it removed.
-func (db *DB) ResetFactors(ctx context.Context, username string) (mfa.Factors, error) {
+func (db *DB) ResetFactors(ctx context.Context, username string, revokeTokens bool) (mfa.Factors, error) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	if db.closed {
@@ -384,12 +419,18 @@ func (db *DB) ResetFactors(ctx context.Context, username string) (mfa.Factors, e
 	}
 	passkeys, _ := res.RowsAffected()
 	removed.Passkeys = int(passkeys)
+	now := time.Now().UTC()
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE users
 		SET totp_secret = NULL, totp_enabled = 0, token_version = token_version + 1, updated_at = ?
 		WHERE id = ?
-	`, time.Now().UTC().Format(time.RFC3339), userID); err != nil {
+	`, now.Format(time.RFC3339), userID); err != nil {
 		return mfa.Factors{}, fmt.Errorf("reset factors: update user: %w", err)
+	}
+	if revokeTokens {
+		if err = revokeAPITokens(ctx, tx, username, now); err != nil {
+			return mfa.Factors{}, fmt.Errorf("reset factors: %w", err)
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return mfa.Factors{}, fmt.Errorf("reset factors: commit: %w", err)

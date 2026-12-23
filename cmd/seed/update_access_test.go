@@ -273,3 +273,14 @@ func TestFailedUpdateGivesTheErasedSecretBack(t *testing.T) {
 	assert.True(t, enabled)
 	assert.Equal(t, "OLDSECRET", secret)
 }
+
+// TestRollbackNamesNewAuthenticatorApps: the version gone back to may not be able
+// to open a secret stored after the update.
+func TestRollbackNamesNewAuthenticatorApps(t *testing.T) {
+	in, u, current := rolledBack(
+		t,
+		`UPDATE users SET totp_enabled = 1, totp_secret = 'enc:v1:x' WHERE username = 'bob'`,
+	)
+	require.NoError(t, u.keepAccess(t.Context(), current, filepath.Dir(in.dbPath)))
+	assert.Equal(t, fmt.Sprintf(noticeTwoFactorNew, "bob"), u.notice)
+}

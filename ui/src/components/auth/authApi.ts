@@ -163,8 +163,10 @@ export async function changePassword(
   return body.signedIn;
 }
 
+/** Whether an authenticator app works. One that needs setting up again is offered setup. */
 export async function totpEnabled(signal: AbortSignal): Promise<boolean> {
-  return (await api.get<MFAStatusResponse>('/api/v1/auth/mfa/status', { signal })).totpEnabled;
+  const status = await api.get<MFAStatusResponse>('/api/v1/auth/mfa/status', { signal });
+  return status.totpEnabled && status.totpNeedsSetup !== true;
 }
 
 export async function totpBegin(password: string, signal: AbortSignal): Promise<TOTPSetupResponse> {

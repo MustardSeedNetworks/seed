@@ -6396,6 +6396,8 @@ components:
             properties:
                 totpEnabled:
                     type: boolean
+                totpNeedsSetup:
+                    type: boolean
                 webauthnCredentialCount:
                     type: integer
                 webauthnEnabled:

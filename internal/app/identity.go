@@ -245,10 +245,12 @@ func (a dbMFAAdapter) ClaimAdmin(ctx context.Context, username, hash string) err
 	return a.db().ClaimAdmin(ctx, username, hash)
 }
 
-func (a dbMFAAdapter) ResetFactors(ctx context.Context, username string) (mfa.Factors, error) {
-	return a.db().ResetFactors(ctx, username)
+func (a dbMFAAdapter) ResetFactors(ctx context.Context, username string, revokeTokens bool) (mfa.Factors, error) {
+	return a.db().ResetFactors(ctx, username, revokeTokens)
 }
 
+// EnrolTOTP also replaces a stored secret that cannot be opened: nobody can sign
+// in with that one.
 func (a dbMFAAdapter) EnrolTOTP(ctx context.Context, username, secret string) error {
 	keyring, err := a.cfg().CredentialKeyring()
 	if err != nil {
@@ -257,6 +259,15 @@ func (a dbMFAAdapter) EnrolTOTP(ctx context.Context, username, secret string) er
 	sealed, err := keyring.EncryptValue(secret)
 	if err != nil {
 		return fmt.Errorf("seal totp secret: %w", err)
+	}
+	stored, enabled, err := a.db().GetTOTP(ctx, username)
+	if err != nil {
+		return err
+	}
+	if enabled {
+		if _, openErr := keyring.DecryptValue(stored); openErr != nil {
+			return a.db().ReplaceTOTP(ctx, username, stored, sealed)
+		}
 	}
 	return a.db().EnrolTOTP(ctx, username, sealed)
 }
