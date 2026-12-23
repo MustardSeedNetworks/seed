@@ -33,7 +33,9 @@ func (db *DB) purgeOlderThan(ctx context.Context, table, stmt string, cutoff any
 	// Move what the WAL already holds into the database file while there is
 	// room for it: a batch that fills the disk would otherwise pin the WAL.
 	// Best effort, since the purge can still work without it.
-	_, _ = db.Exec(ctx, "PRAGMA wal_checkpoint(PASSIVE)")
+	if !db.writingBack() {
+		_, _ = db.Exec(ctx, "PRAGMA wal_checkpoint(PASSIVE)")
+	}
 
 	total, err := purgeInBatches(
 		func(limit int64) (int64, error) {
@@ -44,6 +46,9 @@ func (db *DB) purgeOlderThan(ctx context.Context, table, stmt string, cutoff any
 			return res.RowsAffected()
 		},
 		func() error {
+			if db.writingBack() {
+				return nil
+			}
 			_, err := db.Exec(ctx, "PRAGMA wal_checkpoint(RESTART)")
 			return err
 		},

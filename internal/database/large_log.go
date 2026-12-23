@@ -129,8 +129,8 @@ type logWriteBack struct {
 // writeBackLog has a large write-ahead log, as a migration or a crash leaves
 // it, written back into the database in the background. The write that found it
 // large would otherwise do so, for minutes, and Seed may not listen yet.
-// writeConn's one connection is replaced after ConnMaxLifetime; the new one
-// writes back as usual, so forgetting keepLog is safe.
+// writeConn keeps its one connection from here on: a new one would not know
+// keepLog, and its first write would write back all of the log.
 func (db *DB) writeBackLog(dsn string, retry time.Duration) error {
 	size, err := fileSize(db.path + walSuffix)
 	if err != nil {
@@ -140,6 +140,7 @@ func (db *DB) writeBackLog(dsn string, retry time.Duration) error {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	db.writeConn.SetConnMaxLifetime(0)
 	if _, err = db.writeConn.ExecContext(ctx, keepLog); err != nil {
 		cancel()
 		return fmt.Errorf("keep the write-ahead log: %w", err)
@@ -168,7 +169,7 @@ func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Durati
 			return
 		}
 		switch {
-		case failed < writeBackAttempts:
+		case failed < writeBackAttempts || errors.Is(err, errNoRoomToWriteBack):
 			log.WarnContext(ctx, "Could not write the database's log back, trying again", "in", retry, "error", err)
 		case copied:
 			_, resumeErr := db.writeConn.ExecContext(ctx, writeLogBack)
@@ -186,6 +187,8 @@ func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Durati
 	}
 }
 
+var errNoRoomToWriteBack = errors.New("no room on the disk to write the log back")
+
 // roomToWriteBack refuses unless the database file has room to grow by what is
 // only in the log, with largeLog to spare. SQLite would fill the disk before it
 // failed, and then nothing could be saved.
@@ -200,8 +203,8 @@ func (db *DB) roomToWriteBack(ctx context.Context, conn *sql.DB, free uint64) er
 		return fmt.Errorf("measure the database: %w", err)
 	}
 	if need := uint64(max(size-stored, 0)) + largeLog; free < need {
-		return fmt.Errorf("writing the log back needs %d MB free and %d MB is free: free at least %d MB more",
-			megabytesNeeded(need), free/megabyte, megabytesNeeded(need)-free/megabyte)
+		return fmt.Errorf("%w: it needs %d MB free and %d MB is free: free at least %d MB more",
+			errNoRoomToWriteBack, megabytesNeeded(need), free/megabyte, megabytesNeeded(need)-free/megabyte)
 	}
 	return nil
 }
@@ -243,6 +246,21 @@ func (db *DB) writeBackOnce(ctx context.Context, dsn string) (int, error) {
 		return written, errors.New("empty the log: it is being read")
 	}
 	return written, nil
+}
+
+// writingBack reports whether a large log is still to be written back. Only
+// writeBackLog may do that then: anyone else would hold up every write for it,
+// and fill the disk if there is no room.
+func (db *DB) writingBack() bool {
+	if db.writeBack == nil {
+		return false
+	}
+	select {
+	case <-db.writeBack.done:
+		return false
+	default:
+		return true
+	}
 }
 
 // waitForLogWriteBack returns once the log is written back, at once if there was

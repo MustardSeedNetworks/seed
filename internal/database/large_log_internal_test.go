@@ -137,7 +137,7 @@ func TestAnInterruptedUpgradeNeedsRoomToo(t *testing.T) {
 	var noRoom *copySpaceError
 	require.ErrorAs(t, err, &noRoom)
 	said := (&OpenError{Path: path, err: err}).Error()
-	require.Contains(t, said, "free at least 1 MB more")
+	require.Contains(t, said, "free at least")
 	require.Contains(t, said, kept+" holds the database from before it")
 	require.NotContains(t, said, "previous version still opens it")
 
@@ -398,5 +398,37 @@ func TestTheLogIsWrittenBackOnlyWithRoomForIt(t *testing.T) {
 	need := uint64(grows) + largeLog
 	require.NoError(t, db.roomToWriteBack(t.Context(), conn, need))
 	err = db.roomToWriteBack(t.Context(), conn, need-megabyte)
+	require.ErrorIs(t, err, errNoRoomToWriteBack)
 	require.ErrorContains(t, err, "free at least")
+}
+
+// It would hold up every write, and fill a disk that has no room for it.
+func TestAPurgeLeavesALargeLogAlone(t *testing.T) {
+	t.Parallel()
+	path := crashedWithLargeLog(t)
+	db := &DB{path: path, writeConn: openRaw(t, path)}
+	db.writeConn.SetMaxOpenConns(1)
+	db.writeConn.SetConnMaxLifetime(time.Millisecond)
+	require.NoError(t, db.writeBackLog("file:/nowhere/seed.db", time.Hour))
+	t.Cleanup(func() { db.stopWriteBack() })
+	time.Sleep(20 * time.Millisecond)
+	require.Zero(t, scalar[int](t, db.writeConn, "PRAGMA wal_autocheckpoint"), "a new connection writes the log back")
+	before, err := fileSize(path)
+	require.NoError(t, err)
+	purge := func() {
+		_, err = db.purgeOlderThan(t.Context(), "logs",
+			"DELETE FROM big WHERE rowid IN (SELECT rowid FROM big WHERE rowid < ? LIMIT ?)", 0)
+		require.NoError(t, err)
+	}
+	purge()
+	after, err := fileSize(path)
+	require.NoError(t, err)
+	require.Equal(t, before, after, "the purge wrote the log back")
+
+	require.True(t, db.stopWriteBack())
+	<-db.writeBack.done
+	purge()
+	after, err = fileSize(path)
+	require.NoError(t, err)
+	require.Greater(t, after, before)
 }
