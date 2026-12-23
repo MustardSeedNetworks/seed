@@ -4,11 +4,12 @@
  * report is scoped to explains why it cannot be deleted, and a member's state
  * comes from its own last poll.
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type CurrentUser, RoleProvider } from '../contexts/RoleContext';
 import { compareUtf16 } from '../lib/compareUtf16';
+import { renderSettled } from '../test/renderSettled';
 import type { DeviceGroupRequest } from '../types/generated/device-group-request';
 import type { DeviceGroupResponse } from '../types/generated/device-group-response';
 import type { DeviceGroupSummaryResponse } from '../types/generated/device-group-summary-response';
@@ -125,8 +126,8 @@ async function confirmDelete(user: ReturnType<typeof userEvent.setup>): Promise<
   await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 }
 
-function renderPage(): void {
-  render(
+async function renderPage(): Promise<void> {
+  await renderSettled(
     <RoleProvider isAuthenticated={true}>
       <DeviceGroupsPage />
     </RoleProvider>,
@@ -143,7 +144,7 @@ describe('DeviceGroupsPage', () => {
 
   it('creates a group with the ticked members and shows what the server stored', async () => {
     const user = userEvent.setup();
-    renderPage();
+    await renderPage();
     await waitFor(() =>
       expect(screen.getByTestId('group-add')).not.toHaveAttribute('aria-disabled'),
     );
@@ -170,7 +171,7 @@ describe('DeviceGroupsPage', () => {
   it('opens the edit form with the stored members ticked and PUTs the whole list', async () => {
     stored = [save('g-a', { name: 'Edge', members: ['t-core', 't-edge'] })];
     const user = userEvent.setup();
-    renderPage();
+    await renderPage();
     await user.click(await screen.findByTestId('group-edit'));
 
     expect(memberBox('core-01')).toBeChecked();
@@ -194,7 +195,7 @@ describe('DeviceGroupsPage', () => {
 
   it('refuses a blank name without calling the server', async () => {
     const user = userEvent.setup();
-    renderPage();
+    await renderPage();
     await waitFor(() =>
       expect(screen.getByTestId('group-add')).not.toHaveAttribute('aria-disabled'),
     );
@@ -208,7 +209,7 @@ describe('DeviceGroupsPage', () => {
 
   it('marks each member by its own last poll and counts the open alerts', async () => {
     stored = [save('g-a', { name: 'All', members: ['t-core', 't-edge', 't-new', 't-part'] })];
-    renderPage();
+    await renderPage();
 
     const row = (name: string): HTMLElement => screen.getByRole('row', { name: new RegExp(name) });
     await screen.findByTestId('group-summary-member-t-core');
@@ -230,7 +231,7 @@ describe('DeviceGroupsPage', () => {
     deleteRefusal =
       'API error: 409: An alert rule or scheduled report is scoped to this device group; change or delete it first';
     const user = userEvent.setup();
-    renderPage();
+    await renderPage();
     await user.click(await screen.findByTestId('group-delete'));
     await confirmDelete(user);
 
@@ -244,7 +245,7 @@ describe('DeviceGroupsPage', () => {
   it('deletes a group once confirmed', async () => {
     stored = [save('g-a', { name: 'Gone', members: [] })];
     const user = userEvent.setup();
-    renderPage();
+    await renderPage();
     await user.click(await screen.findByTestId('group-delete'));
     await confirmDelete(user);
 
@@ -255,7 +256,7 @@ describe('DeviceGroupsPage', () => {
   it('asks before deleting and sends nothing when cancelled', async () => {
     stored = [save('g-a', { name: 'Keep', members: [] })];
     const user = userEvent.setup();
-    renderPage();
+    await renderPage();
     await user.click(await screen.findByTestId('group-delete'));
 
     const dialog = await screen.findByTestId('confirm-dialog');
@@ -270,7 +271,7 @@ describe('DeviceGroupsPage', () => {
 
   it('lists the members as a table with a column per fact', async () => {
     stored = [save('g-a', { name: 'All', members: ['t-core'] })];
-    renderPage();
+    await renderPage();
 
     await screen.findByTestId('group-summary-member-t-core');
     for (const header of ['Name', 'Address', 'State', 'Last poll', 'Alerts']) {
@@ -281,7 +282,7 @@ describe('DeviceGroupsPage', () => {
   it('leaves a viewer able to read groups but not change them', async () => {
     role = 'viewer';
     stored = [save('g-a', { name: 'Read only', members: ['t-core'] })];
-    renderPage();
+    await renderPage();
 
     const row = await screen.findByTestId('group-row-g-a');
     expect(within(row).getByText('Read only')).toBeVisible();

@@ -4,11 +4,13 @@
  * Split from app.test.tsx, which is at its file-size baseline.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app';
 import './app/AppShell';
 import { ProfileProvider } from './contexts/profileContext';
+import './pages/LinkPage';
+import { renderSettled } from './test/renderSettled';
 
 class StubEventSource {
   onopen: (() => void) | null = null;
@@ -47,9 +49,9 @@ function respond(daemonUp: boolean) {
   };
 }
 
-function renderApp(): void {
+async function renderApp(): Promise<void> {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  await renderSettled(
     <QueryClientProvider client={client}>
       <ProfileProvider>
         <App />
@@ -70,19 +72,17 @@ afterEach(() => {
 describe('daemon banner in the shell', () => {
   it('shows the banner when /__version is unreachable', async () => {
     mockFetch.mockImplementation(respond(false));
-    renderApp();
-    expect(await screen.findByTestId('daemon-banner')).toHaveTextContent(
+    await renderApp();
+    expect(screen.getByTestId('daemon-banner')).toHaveTextContent(
       "Can't reach Seed daemon, retrying",
     );
   });
 
   it('shows no banner when /__version answers', async () => {
     mockFetch.mockImplementation(respond(true));
-    renderApp();
-    await waitFor(() => expect(screen.getAllByText('Seed').length).toBeGreaterThan(0));
-    await waitFor(() =>
-      expect(mockFetch.mock.calls.some(([u]) => String(u).includes('/__version'))).toBe(true),
-    );
+    await renderApp();
+    expect(screen.getAllByText('Seed').length).toBeGreaterThan(0);
+    expect(mockFetch.mock.calls.some(([u]) => String(u).includes('/__version'))).toBe(true);
     expect(screen.queryByTestId('daemon-banner')).toBeNull();
   });
 });

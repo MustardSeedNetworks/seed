@@ -4,7 +4,7 @@ import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { restartSeed } from '../../../api/restart';
+import { reloadPage, restartSeed } from '../../../api/restart';
 import { useRole } from '../../../contexts/RoleContext';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 
@@ -25,7 +25,7 @@ export function RestartSeedSection(): React.ReactElement {
     setRestarting(true);
     const result = await action.run(restartSeed);
     if (result.ok) {
-      window.location.reload();
+      reloadPage();
       return;
     }
     setRestarting(false);

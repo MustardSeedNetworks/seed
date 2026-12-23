@@ -10,6 +10,11 @@ import { ApiError, api, SessionExpiredError } from './client';
  * answers, and that reload lands on sign-in.
  */
 
+/** Reloads the page. A function of its own because a test cannot replace window.location. */
+export function reloadPage(): void {
+  window.location.reload();
+}
+
 /** How long a restart may take before the wait gives up. */
 const RESTART_TIMEOUT_MS = 90_000;
 

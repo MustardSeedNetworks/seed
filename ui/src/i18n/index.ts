@@ -145,7 +145,7 @@ export const i18nReady: Promise<unknown> = i18n
     },
 
     // Debug mode in development
-    debug: import.meta.env.DEV,
+    debug: import.meta.env.MODE === 'development',
 
     // Report keys that do not resolve. i18next renders the key itself when a
     // lookup fails, so `settings.mode.reflector` appears in the UI as though

@@ -3,9 +3,10 @@
  * run worded and stated, the detail charts the selected operation's trend
  * and re-reads on a new window, and empty or failed reads say so.
  */
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderSettled } from '../test/renderSettled';
 import type { IPSLAHistoryResponse } from '../types/generated/ip-sla-history-response';
 import type { IPSLAOperationResponse } from '../types/generated/ip-sla-operations-response';
 
@@ -107,9 +108,9 @@ describe('IpSlaPage', () => {
   });
 
   it('words each latest run and keeps the failing operation first', async () => {
-    render(<IpSlaPage />);
+    await renderSettled(<IpSlaPage />);
 
-    const failed = await screen.findByRole('row', { name: /to-dc2/ });
+    const failed = screen.getByRole('row', { name: /to-dc2/ });
     expect(failed).toHaveTextContent('edge-rtr → 10.9.0.1');
     expect(failed).toHaveTextContent('Timed out');
     expect(tone(failed)).toBe('error');
@@ -128,15 +129,13 @@ describe('IpSlaPage', () => {
   });
 
   it('opens the first operation and reads its trend for the last 24 hours', async () => {
-    render(<IpSlaPage />);
+    await renderSettled(<IpSlaPage />);
 
-    expect(await screen.findByTestId('ipsla-type')).toHaveTextContent('ICMP echo');
+    expect(screen.getByTestId('ipsla-type')).toHaveTextContent('ICMP echo');
     expect(screen.getByTestId('ipsla-threshold')).toHaveTextContent('100 ms');
     // An echo operation has no jitter facts.
     expect(screen.queryByTestId('ipsla-jitter')).not.toBeInTheDocument();
-    expect(await screen.findByTestId('ipsla-history-empty')).toHaveTextContent(
-      'No run in this window.',
-    );
+    expect(screen.getByTestId('ipsla-history-empty')).toHaveTextContent('No run in this window.');
     expect(reads).toContain('/api/v1/ip-sla/operations/history?target=t1&index=20&range=24h');
   });
 
@@ -160,15 +159,15 @@ describe('IpSlaPage', () => {
       },
     ]);
     const user = userEvent.setup();
-    render(<IpSlaPage />);
+    await renderSettled(<IpSlaPage />);
 
-    await user.click(await screen.findByRole('row', { name: /Operation 10/ }));
+    await user.click(screen.getByRole('row', { name: /Operation 10/ }));
     expect(screen.getByTestId('ipsla-type')).toHaveTextContent('UDP jitter');
     expect(screen.getByTestId('ipsla-jitter')).toHaveTextContent('4 ms');
     expect(screen.getByText('2 of 100')).toBeInTheDocument();
     expect(screen.getByText('4.21')).toBeInTheDocument();
 
-    expect(await screen.findByTestId('ipsla-history-timing-peaks')).toHaveTextContent(
+    expect(screen.getByTestId('ipsla-history-timing-peaks')).toHaveTextContent(
       'Peak RTT 72.4 ms · Peak Jitter 6 ms',
     );
     expect(screen.queryByTestId('ipsla-history-empty')).not.toBeInTheDocument();
@@ -185,9 +184,9 @@ describe('IpSlaPage', () => {
 
   it('names an unknown type by number and an operation that is not running', async () => {
     const user = userEvent.setup();
-    render(<IpSlaPage />);
+    await renderSettled(<IpSlaPage />);
 
-    await user.click(await screen.findByRole('row', { name: /Operation 5/ }));
+    await user.click(screen.getByRole('row', { name: /Operation 5/ }));
     expect(screen.getByTestId('ipsla-type')).toHaveTextContent('Type 99');
     expect(screen.getByText('Not running')).toBeInTheDocument();
     expect(screen.getByText('Every second')).toBeInTheDocument();
@@ -195,16 +194,16 @@ describe('IpSlaPage', () => {
 
   it('says so when no operation is polled yet', async () => {
     operations = [];
-    render(<IpSlaPage />);
+    await renderSettled(<IpSlaPage />);
 
-    expect(await screen.findByText('No IP SLA operation yet')).toBeInTheDocument();
+    expect(screen.getByText('No IP SLA operation yet')).toBeInTheDocument();
     expect(screen.getByTestId('ipsla-counts')).toHaveTextContent('0 operations');
     expect(reads.some((path) => path.includes('/history'))).toBe(false);
   });
 
   it('marks the open operation in the list', async () => {
-    render(<IpSlaPage />);
-    const first = await screen.findByRole('row', { name: /to-dc2/ });
+    await renderSettled(<IpSlaPage />);
+    const first = screen.getByRole('row', { name: /to-dc2/ });
     expect(first).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('row', { name: /Operation 10/ })).toHaveAttribute(
       'aria-selected',
@@ -214,9 +213,9 @@ describe('IpSlaPage', () => {
 
   it('shows a failed read as an alert', async () => {
     listError = new Error('store unavailable');
-    render(<IpSlaPage />);
+    await renderSettled(<IpSlaPage />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'Could not load IP SLA operations: store unavailable',
     );
   });

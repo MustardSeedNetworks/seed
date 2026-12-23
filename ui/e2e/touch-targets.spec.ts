@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { sidebarSettingsButton } from './helpers/auth';
+import { test as trialTest } from './helpers/own-daemon';
 
 /**
  * On a touch screen every button, select and tab answers a tap over 44px of
@@ -26,7 +27,19 @@ const DIALOGS = [
   ['logs', 'logs-card-maximize'],
 ] as const;
 
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+const SETTINGS_TABS = [
+  'General',
+  'Network & Discovery',
+  'Tests',
+  'Alert delivery',
+  'Account',
+  'About',
+];
+
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
+test.use(PHONE);
+trialTest.use(PHONE);
 
 function shortTargets(page: Page, controls: string): Promise<string[]> {
   return page.evaluate(
@@ -76,26 +89,39 @@ for (const [path, opener] of DIALOGS) {
   });
 }
 
-test('every control in settings is easy to tap', async ({ page }) => {
-  test.slow();
+async function openSettings(page: Page, tab: string): Promise<void> {
   await page.goto('/link');
   await page.getByTestId('mobile-menu-toggle').click();
   await sidebarSettingsButton(page).click();
-  const drawer = page.getByTestId('settings-drawer');
-  await expect(drawer).toBeVisible();
-  for (const tab of await drawer.getByRole('tab').all()) {
-    await tab.click();
-    const collapsed = drawer.locator('[aria-expanded="false"]');
+  await page.getByTestId('settings-drawer').getByRole('tab', { name: tab, exact: true }).click();
+}
+
+for (const tab of SETTINGS_TABS) {
+  test(`every control in settings, ${tab}, is easy to tap`, async ({ page }) => {
+    test.slow();
+    await openSettings(page, tab);
+    const collapsed = page.getByTestId('settings-drawer').locator('[aria-expanded="false"]');
     for (let opened = 0; opened < 100 && (await collapsed.count()) > 0; opened++) {
       await collapsed.first().click();
     }
     await expect(collapsed).toHaveCount(0);
     await expect.poll(() => shortTargets(page, DIALOG_CONTROLS)).toEqual([]);
-  }
+  });
+}
 
-  await drawer.getByRole('tab', { name: 'General' }).click();
+test('every control in the profile manager is easy to tap', async ({ page }) => {
+  await openSettings(page, 'General');
   await page.getByTestId('profiles-settings-section').getByRole('button').first().click();
   await page.getByTestId('settings-profile-manage').click();
   await expect(page.getByTestId('profile-modal')).toBeVisible();
+  await expect.poll(() => shortTargets(page, DIALOG_CONTROLS)).toEqual([]);
+});
+
+trialTest('every control on /device-configs and in its form is easy to tap', async ({ page }) => {
+  await page.goto('/device-configs');
+  await expect(page.getByTestId('config-target-add')).toBeVisible();
+  await expect.poll(() => shortTargets(page, PAGE_CONTROLS)).toEqual([]);
+  await page.getByTestId('config-target-add').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
   await expect.poll(() => shortTargets(page, DIALOG_CONTROLS)).toEqual([]);
 });

@@ -5,10 +5,12 @@
  * file-size baseline.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app';
+import './components/setup/SetupPage';
 import { ProfileProvider } from './contexts/profileContext';
+import { renderSettled } from './test/renderSettled';
 
 class StubEventSource {
   onopen: (() => void) | null = null;
@@ -49,7 +51,7 @@ describe('setup that cannot be offered', () => {
       return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    await renderSettled(
       <QueryClientProvider client={client}>
         <ProfileProvider>
           <App />
@@ -57,7 +59,7 @@ describe('setup that cannot be offered', () => {
       </QueryClientProvider>,
     );
 
-    const shown = await screen.findByTestId('setup-status-error');
+    const shown = screen.getByTestId('setup-status-error');
     expect(shown).toHaveTextContent('could not write the one-time setup code');
     expect(shown).toHaveTextContent('seed setup --generate-password');
     expect(screen.queryByTestId('login-submit')).not.toBeInTheDocument();

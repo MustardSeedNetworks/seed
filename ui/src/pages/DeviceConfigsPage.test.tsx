@@ -8,11 +8,12 @@
  * only after confirming.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { compareUtf16 } from '../lib/compareUtf16';
+import { renderSettled } from '../test/renderSettled';
 import type {
   DeviceConfigBackup,
   DeviceConfigDiff,
@@ -157,8 +158,8 @@ vi.mock('../api/client', async (importOriginal) => {
 
 const { DeviceConfigsPage } = await import('./DeviceConfigsPage');
 
-function renderPage(): void {
-  render(
+async function renderPage(): Promise<void> {
+  await renderSettled(
     <QueryClientProvider client={new QueryClient()}>
       <DeviceConfigsPage />
     </QueryClientProvider>,
@@ -187,9 +188,9 @@ describe('DeviceConfigsPage', () => {
   });
 
   it('opens the newest saved backup with added and removed lines highlighted', async () => {
-    renderPage();
+    await renderPage();
 
-    const view = await screen.findByTestId('config-diff');
+    const view = screen.getByTestId('config-diff');
     const removed = within(view).getByText('-ntp server 10.0.0.1');
     const added = within(view).getByText('+ntp server 10.0.0.2');
     expect(removed).toHaveAttribute('data-kind', 'removed');
@@ -207,8 +208,7 @@ describe('DeviceConfigsPage', () => {
 
   it('reads the full configuration only when asked, and closes it for another backup', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('config-diff');
+    await renderPage();
     expect(requested).not.toContain('/api/v1/device-configs/dcb-000000000002');
 
     await user.click(screen.getByTestId('config-full-toggle'));
@@ -223,8 +223,7 @@ describe('DeviceConfigsPage', () => {
 
   it('explains a failed attempt without asking for its diff', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('config-diff');
+    await renderPage();
 
     await user.click(screen.getByTestId('config-backup-dcb-000000000003'));
 
@@ -237,8 +236,7 @@ describe('DeviceConfigsPage', () => {
 
   it('says the first configuration has nothing to compare with', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('config-diff');
+    await renderPage();
 
     await user.click(screen.getByTestId('config-backup-dcb-000000000001'));
 
@@ -250,15 +248,15 @@ describe('DeviceConfigsPage', () => {
 
   it('tells a viewer the reads are operator-only and requests nothing', async () => {
     canWrite = false;
-    renderPage();
+    await renderPage();
 
-    expect(await screen.findByText(/Operator role required/)).toBeInTheDocument();
+    expect(screen.getByText(/Operator role required/)).toBeInTheDocument();
     await waitFor(() => expect(requested).toEqual([]));
   });
 
-  it('shows the sample, not the live reads, without the licence', () => {
+  it('shows the sample, not the live reads, without the licence', async () => {
     license.features = [];
-    renderPage();
+    await renderPage();
 
     expect(screen.getByTestId('gated-preview')).toHaveAttribute(
       'data-feature',
@@ -270,8 +268,7 @@ describe('DeviceConfigsPage', () => {
 
   it('backs up the selected device and re-reads its backups when the job ends', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('config-diff');
+    await renderPage();
 
     await user.click(screen.getByTestId('config-run-one'));
 
@@ -311,8 +308,7 @@ describe('DeviceConfigsPage', () => {
 
   it('backs up every device with no target list', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('config-diff');
+    await renderPage();
 
     await user.click(screen.getByTestId('config-run-all'));
 
@@ -322,9 +318,9 @@ describe('DeviceConfigsPage', () => {
   it('trusts a pending host key by the fingerprint it shows', async () => {
     const user = userEvent.setup();
     targets = [{ ...core, hostKeySha256: undefined, pendingHostKeySha256: 'SHA256:newkey' }];
-    renderPage();
+    await renderPage();
 
-    expect(await screen.findByTestId('config-host-key-pending')).toHaveTextContent('SHA256:newkey');
+    expect(screen.getByTestId('config-host-key-pending')).toHaveTextContent('SHA256:newkey');
     await user.click(screen.getByTestId('config-host-key-confirm'));
 
     expect(writes).toEqual([
@@ -338,9 +334,9 @@ describe('DeviceConfigsPage', () => {
 
   it('forgets a pinned host key, and says when there is none yet', async () => {
     const user = userEvent.setup();
-    renderPage();
+    await renderPage();
 
-    expect(await screen.findByTestId('config-host-key-pinned')).toHaveTextContent(
+    expect(screen.getByTestId('config-host-key-pinned')).toHaveTextContent(
       'SHA256:pinnedpinnedpinned',
     );
     targets = [{ ...core, hostKeySha256: undefined }];
@@ -357,8 +353,7 @@ describe('DeviceConfigsPage', () => {
   });
 
   it('lists the backups as a table, newest first', async () => {
-    renderPage();
-    await screen.findByTestId('config-diff');
+    await renderPage();
 
     const table = screen.getByRole('table', { name: 'Backups' });
     for (const header of ['Taken', 'Result']) {
@@ -372,8 +367,7 @@ describe('DeviceConfigsPage', () => {
 
   it('removes a device only after the operator confirms', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('config-diff');
+    await renderPage();
 
     await user.click(screen.getByTestId('config-target-remove'));
     expect(screen.getByText('Its saved configurations are deleted with it.')).toBeInTheDocument();
