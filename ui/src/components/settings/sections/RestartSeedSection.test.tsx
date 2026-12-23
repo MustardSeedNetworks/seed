@@ -11,9 +11,13 @@ import { ApiError } from '../../../api/client';
 import { RestartSeedSection } from './RestartSeedSection';
 
 const restartSeed = vi.fn<() => Promise<void>>();
+const reload = vi.fn<() => void>();
 let isAdmin = true;
 
-vi.mock('../../../api/restart', () => ({ restartSeed: () => restartSeed() }));
+vi.mock('../../../api/restart', () => ({
+  restartSeed: () => restartSeed(),
+  reloadPage: () => reload(),
+}));
 vi.mock('../../../contexts/RoleContext', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useRole: () => ({ isAdmin, canWrite: true, loading: false }),
@@ -25,17 +29,12 @@ async function openSection(): Promise<void> {
 }
 
 describe('RestartSeedSection', () => {
-  let reload: ReturnType<typeof vi.fn>;
-
   beforeEach(() => {
     isAdmin = true;
-    reload = vi.fn();
-    vi.stubGlobal('location', { ...window.location, reload });
   });
 
   afterEach(() => {
     restartSeed.mockReset();
-    vi.unstubAllGlobals();
   });
 
   it('restarts after the confirmation and reloads once Seed is back', async () => {

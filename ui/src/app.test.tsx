@@ -24,7 +24,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 import type { JSX, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,8 @@ import App from './app';
 import './app/AppShell';
 import './components/auth/SignedOut';
 import { ProfileProvider } from './contexts/profileContext';
+import './pages/LinkPage';
+import { renderSettled } from './test/renderSettled';
 
 const mockLocalStorage: Storage = (() => {
   let store: Record<string, string> = {};
@@ -181,8 +183,9 @@ function createWrapper(): React.ComponentType<{ children: ReactNode }> {
   };
 }
 
-function renderWithProviders(ui: React.ReactElement): ReturnType<typeof render> {
-  return render(ui, { wrapper: createWrapper() });
+async function renderWithProviders(ui: React.ReactElement): Promise<void> {
+  const Providers = createWrapper();
+  await renderSettled(<Providers>{ui}</Providers>);
 }
 
 describe('App', () => {
@@ -358,7 +361,7 @@ describe('App', () => {
 
   describe('unauthenticated state', () => {
     it('renders login form when not authenticated', async () => {
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       await waitFor(() => {
         expect(screen.getByText('Seed')).toBeInTheDocument();
@@ -373,7 +376,7 @@ describe('App', () => {
       // The mandatory first-run setup (Argon2id, zxcvbn, HIBP) makes
       // admin/seed impossible on any install, so printing it under the form
       // was advice that could only mislead (#2643).
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       await waitFor(() => {
         expect(screen.getByTestId('login-submit')).toBeInTheDocument();
@@ -402,7 +405,7 @@ describe('App', () => {
         });
       });
 
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       await waitFor(() => {
         expect(screen.getByTestId('login-submit')).toBeInTheDocument();
@@ -455,7 +458,7 @@ describe('App', () => {
         });
       });
 
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       await waitFor(() => {
         expect(screen.getByTestId('login-username')).toBeInTheDocument();
@@ -508,7 +511,7 @@ describe('App', () => {
         });
       });
 
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       await waitFor(() => {
         expect(screen.getByTestId('login-username')).toBeInTheDocument();
@@ -556,7 +559,7 @@ describe('App', () => {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
       });
 
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       await waitFor(() => {
         expect(screen.getByTestId('login-username')).toBeInTheDocument();
@@ -631,7 +634,7 @@ describe('App', () => {
     });
 
     it('renders main dashboard when authenticated', async () => {
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       await waitFor(() => {
         // Multiple "Seed" elements may exist (header + other places)
@@ -689,7 +692,7 @@ describe('App', () => {
         });
       });
 
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       await waitFor(() => {
         // The rail's one product control switches the interface (Ethernet or Wi-Fi).
@@ -699,7 +702,7 @@ describe('App', () => {
     });
 
     it('renders theme toggle button', async () => {
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       await waitFor(() => {
         const themeButton = screen.getByRole('button', {
@@ -710,7 +713,7 @@ describe('App', () => {
     });
 
     it('renders settings button', async () => {
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       // Phase A introduced a sidebar with Settings/Help entries in addition to
       // the header bar — there are now multiple buttons labelled "open settings".
@@ -724,7 +727,7 @@ describe('App', () => {
     });
 
     it('renders help button', async () => {
-      renderWithProviders(<App />);
+      await renderWithProviders(<App />);
 
       await waitFor(() => {
         const helpButtons = screen.getAllByRole('button', { name: /open help/i });
@@ -770,7 +773,7 @@ describe('sign-in form', () => {
   });
 
   it('username and password inputs are required', async () => {
-    renderWithProviders(<App />);
+    await renderWithProviders(<App />);
 
     await waitFor(() => {
       expect(screen.getByTestId('login-username')).toBeInTheDocument();
@@ -784,7 +787,7 @@ describe('sign-in form', () => {
   });
 
   it('password input has type password', async () => {
-    renderWithProviders(<App />);
+    await renderWithProviders(<App />);
 
     await waitFor(() => {
       expect(screen.getByTestId('login-password')).toBeInTheDocument();
@@ -795,7 +798,7 @@ describe('sign-in form', () => {
   });
 
   it('shows form labels', async () => {
-    renderWithProviders(<App />);
+    await renderWithProviders(<App />);
 
     await waitFor(() => {
       expect(screen.getByText('Username')).toBeInTheDocument();

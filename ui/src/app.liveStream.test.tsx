@@ -5,11 +5,13 @@
  * could never work (#4149). Without the stream the rail reports the daemon.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app';
 import './app/AppShell';
 import { ProfileProvider } from './contexts/profileContext';
+import './pages/LinkPage';
+import { renderSettled } from './test/renderSettled';
 
 const opened: string[] = [];
 
@@ -58,9 +60,9 @@ function respond(features: string[]) {
   };
 }
 
-function renderApp(): void {
+async function renderApp(): Promise<void> {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  await renderSettled(
     <QueryClientProvider client={client}>
       <ProfileProvider>
         <App />
@@ -85,22 +87,18 @@ afterEach(() => {
 describe('the live event stream', () => {
   it('stays closed on an install without live_telemetry, and the rail reports the daemon', async () => {
     mockFetch.mockImplementation(respond([]));
-    renderApp();
-    await waitFor(() => expect(licenceFetched()).toBe(true));
-    await waitFor(() =>
-      expect(screen.getByTestId('rail-status')).toHaveAttribute('data-state', 'connected'),
-    );
+    await renderApp();
+    expect(licenceFetched()).toBe(true);
+    expect(screen.getByTestId('rail-status')).toHaveAttribute('data-state', 'connected');
     expect(opened).toEqual([]);
     expect(screen.queryByTestId('connection-notice')).toBeNull();
   });
 
   it('opens once the licence includes live_telemetry', async () => {
     mockFetch.mockImplementation(respond(['live_telemetry']));
-    renderApp();
-    await waitFor(() =>
-      expect(opened.map((url) => new URL(url, 'https://seed.test').pathname)).toEqual([
-        '/api/v1/events',
-      ]),
-    );
+    await renderApp();
+    expect(opened.map((url) => new URL(url, 'https://seed.test').pathname)).toEqual([
+      '/api/v1/events',
+    ]);
   });
 });

@@ -69,6 +69,12 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    // One jsdom per worker instead of one per file. Loading jsdom and parsing
+    // its default stylesheet was most of the suite's CPU, and the stylesheet
+    // was parsed inside each file's first test: on a busy machine that alone
+    // used up the second a findBy query waits. Files stay isolated, each in a
+    // context of its own.
+    pool: 'vmThreads',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     coverage: {

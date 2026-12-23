@@ -18,7 +18,7 @@ describe('restartSeed', () => {
   let refreshAnswer: () => Promise<Response>;
 
   beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.useFakeTimers();
     clearCSRFToken();
     beginSession();
     versions = [];
@@ -57,7 +57,9 @@ describe('restartSeed', () => {
       () => Promise.resolve(version('t1')),
     ];
 
-    await expect(restartSeed()).resolves.toBeUndefined();
+    const restarted = restartSeed();
+    await vi.runAllTimersAsync();
+    await expect(restarted).resolves.toBeUndefined();
     expect(versions).toHaveLength(0);
   });
 
