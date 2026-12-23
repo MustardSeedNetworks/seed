@@ -15,6 +15,7 @@
 import type { DecoratorFunction, StoryContext } from '@storybook/csf';
 import type { Preview, ReactRenderer } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { RequestHandler } from 'msw';
 import { setupWorker } from 'msw/browser';
 import { type JSX, type ReactNode, Suspense, useEffect, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
@@ -108,7 +109,16 @@ function StoryProviders({ children, profile }: { children: ReactNode; profile: b
 const preview: Preview = {
   // Awaited before any story renders, so the first story is mocked like every
   // other one rather than racing the worker's registration.
-  loaders: [async (): Promise<void> => void (await workerReady)],
+  // A story that needs other answers lists its own handlers in `parameters.msw`.
+  loaders: [
+    async ({ parameters }): Promise<void> => {
+      await workerReady;
+      worker.resetHandlers(
+        ...((parameters.msw as RequestHandler[] | undefined) ?? []),
+        ...handlers,
+      );
+    },
+  ],
   parameters: {
     controls: {
       matchers: {

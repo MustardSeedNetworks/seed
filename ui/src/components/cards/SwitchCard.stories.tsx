@@ -26,7 +26,7 @@ const meta: Meta<typeof SwitchCard> = {
   tags: ['autodocs'],
   decorators: [
     (StoryComponent: React.ComponentType): JSX.Element => (
-      <div style={{ width: '380px' }}>
+      <div style={{ width: '380px', maxWidth: 'calc(100vw - 4rem)' }}>
         <StoryComponent />
       </div>
     ),

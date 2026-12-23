@@ -124,7 +124,7 @@ export function HealthCheckTimingBar({ result }: { result: TestResult }): React.
               type="button"
               data-testid="http-timing-segment"
               className={cn(
-                'inline-flex items-center',
+                'inline-flex min-h-6 items-center',
                 spacing.gap.tight,
                 getStatusTextColor(seg.status),
               )}
