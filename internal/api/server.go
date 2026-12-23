@@ -227,6 +227,8 @@ type Server struct {
 	licenseDir string
 	// licenseStart is what this start found wrong with the license.
 	licenseStart licenseStart
+	// licenseHistory decides by which edition's limits history is purged.
+	licenseHistory *app.LicenseHistory
 
 	// --- Rate limiting ---
 	loginLimiter    *ratelimit.Limiter
@@ -314,6 +316,7 @@ type Server struct {
 	captures     *packetcapture.Store                         // packet-capture job files, downloaded by ID
 	tftp         tftpService                                  // admin-started TFTP session (P-D4)
 	auditLog     func(context.Context, app.AuditRecord) error // configuration-change audit trail (seed#3115)
+	auditEntries func(ctx context.Context, beforeID int64, limit int) ([]app.AuditEntry, error)
 
 	// --- Database ---
 	persist             *app.Persistence

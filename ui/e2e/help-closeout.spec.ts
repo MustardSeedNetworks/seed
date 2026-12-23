@@ -53,7 +53,7 @@ test.beforeEach(async ({ page }) => {
 for (const width of [1440, 390]) {
   for (const [route, section, body] of [
     ['/network', 'network', esHelp.content.cardHelp.NeighbourCacheCard.description],
-    ['/security', 'security', esHelp.content.cardHelp.MfaCard.description],
+    ['/security', 'security', esHelp.content.cardHelp.AccountSettings.description],
     ['/performance', 'performance', esHelp.content.performanceTests.description],
   ] as const) {
     test(`${width}px Spanish header and footer help agree on ${route}`, async ({ page }) => {

@@ -1,0 +1,94 @@
+{
+  "rateLimited": {
+    "seconds_one": "Demasiados intentos. Vuelva a intentarlo en {{count}} segundo.",
+    "seconds_other": "Demasiados intentos. Vuelva a intentarlo en {{count}} segundos.",
+    "minutes_one": "Demasiados intentos. Vuelva a intentarlo en {{count}} minuto.",
+    "minutes_other": "Demasiados intentos. Vuelva a intentarlo en {{count}} minutos.",
+    "noWait": "Demasiados intentos. Espere un momento y vuelva a intentarlo."
+  },
+  "signIn": {
+    "title": "Iniciar sesión",
+    "username": "Usuario",
+    "password": "Contraseña",
+    "submit": "Iniciar sesión",
+    "required": "Complete este campo para continuar.",
+    "invalid": "El usuario o la contraseña son incorrectos. Los fallos repetidos bloquean el inicio de sesión por un tiempo.",
+    "forgotPassword": "¿Olvidó la contraseña?",
+    "passkey": "Iniciar sesión con una llave de acceso",
+    "passkeyUnknown": "Ninguna cuenta aquí tiene esa llave de acceso. Inicie sesión con su contraseña.",
+    "passkeyCancelled": "El aviso de la llave de acceso se cerró antes de elegir una. Inténtelo de nuevo o use su contraseña.",
+    "passkeyNeedsHostName": "Las llaves de acceso necesitan un nombre de host, y la dirección de esta página no es la que Seed usa para ellas (una dirección IP nunca sirve). Abra Seed con el nombre de host definido como server.public_origin en su configuración, o en https://localhost en el equipo de Seed.",
+    "totpTitle": "Verificación en dos pasos",
+    "totpIntro": "Introduzca el código de 6 dígitos de su aplicación de autenticación.",
+    "totpCode": "Código de verificación",
+    "totpSubmit": "Verificar",
+    "totpBack": "Usar otra cuenta",
+    "totpInvalid": "El código era incorrecto. Escriba su contraseña y un código nuevo.",
+    "totpExpired": "Esta verificación caducó. Inicie sesión de nuevo.",
+    "noAnswer": "El servidor no respondió. Compruebe la conexión y que Seed esté en ejecución, y vuelva a intentarlo.",
+    "sessionExpired": "Su sesión caducó. Inicie sesión de nuevo.",
+    "sso": "Iniciar sesión con {{provider}}"
+  },
+  "account": {
+    "title": "Seguridad de la cuenta",
+    "currentPassword": "Contraseña actual",
+    "required": "Complete este campo para continuar.",
+    "cancel": "Cancelar",
+    "passwordWrong": "La contraseña actual es incorrecta. Los fallos repetidos bloquean la cuenta por un tiempo.",
+    "password": {
+      "heading": "Contraseña",
+      "newPassword": "Contraseña nueva",
+      "hint": "Al menos 12 caracteres. Una frase de contraseña larga funciona mejor.",
+      "change": "Cambiar contraseña",
+      "save": "Guardar contraseña",
+      "saved": "Contraseña cambiada. Se cerraron todas las demás sesiones."
+    },
+    "passkeys": {
+      "heading": "Llaves de acceso",
+      "intro": "Una llave de acceso le permite iniciar sesión sin contraseña y restablecerla si la olvida.",
+      "none": "Aún no hay llaves de acceso.",
+      "add": "Añadir una llave de acceso",
+      "name": "Nombre de la llave de acceso",
+      "defaultName": "Mi llave de acceso",
+      "save": "Guardar",
+      "created": "Añadida: {{date}}",
+      "lastUsed": "Último uso: {{date}}",
+      "rename": "Renombrar",
+      "remove": "Quitar",
+      "removeConfirm": "¿Quitar \"{{name}}\"? Ya no podrá iniciar sesión con ella.",
+      "added": "Llave de acceso añadida.",
+      "renamed": "Llave de acceso renombrada.",
+      "removed": "Llave de acceso quitada.",
+      "cancelled": "El aviso de la llave de acceso se cerró antes de guardarla. Inténtelo de nuevo.",
+      "needsHostName": "Las llaves de acceso necesitan un nombre de host, y la dirección de esta página no es la que Seed usa para ellas (una dirección IP nunca sirve). Abra Seed con el nombre de host definido como server.public_origin en su configuración, o en https://localhost en el equipo de Seed.",
+      "unsupported": "Este navegador no puede usar llaves de acceso."
+    },
+    "totp": {
+      "heading": "Aplicación de autenticación",
+      "on": "Hay una aplicación de autenticación configurada. Seed pide un código cuando inicia sesión con su contraseña.",
+      "off": "No hay ninguna aplicación de autenticación configurada.",
+      "setUp": "Configurar la aplicación",
+      "qrAlt": "Código QR para su aplicación de autenticación",
+      "secret": "Escanee el código con su aplicación de autenticación, o escriba en ella esta clave:",
+      "code": "Código de verificación",
+      "verify": "Verificar y activar",
+      "remove": "Quitar la aplicación",
+      "enabled": "Aplicación de autenticación activada.",
+      "removed": "Aplicación de autenticación quitada.",
+      "codeWrong": "Código incorrecto o caducado. Pruebe con el siguiente."
+    },
+    "signOut": {
+      "heading": "Cerrar sesión",
+      "button": "Cerrar sesión",
+      "failed": "Seed no pudo confirmar el cierre de sesión, así que esta sesión puede seguir activa. Inténtelo de nuevo."
+    },
+    "signInAgain": "Su contraseña cambió. Inicie sesión con la contraseña nueva.",
+    "managed": "Inicia sesión mediante {{provider}}, que gestiona su contraseña y cualquier segundo paso.",
+    "managedUnnamed": "Inicia sesión mediante inicio de sesión único, que gestiona su contraseña y cualquier segundo paso."
+  },
+  "gate": {
+    "checking": "Cargando...",
+    "unreachable": "No se pudo conectar con Seed. Compruebe que el servicio esté en ejecución.",
+    "retry": "Reintentar"
+  }
+}

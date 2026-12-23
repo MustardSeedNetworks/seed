@@ -105,6 +105,9 @@ func (s *Server) handlePasskeyRecoveryFinish(w http.ResponseWriter, r *http.Requ
 			"errors.recovery.passkeyNoAccount", "errors.recovery.passkeyNoAccountHint"))
 		return
 	}
+	if s.refusePasskeyOfSSOAccount(w, r, username) {
+		return
+	}
 	record, err := passkey.MarshalCredential(*credential)
 	if err == nil {
 		err = s.identityMFA.UpdateWebAuthnCredential(r.Context(), credential.ID, record)
@@ -148,8 +151,10 @@ func (s *Server) handlePasskeyRecoveryComplete(w http.ResponseWriter, r *http.Re
 	}
 
 	var username string
+	var before *users.User
 	err := s.passkeyGrants.Redeem(r.Context(), req.Grant, browser, func(ctx context.Context, account string) error {
 		username = account
+		before, _ = s.identityUsers.Get(ctx, account)
 		return s.applyPasskeyRecovery(ctx, clientIP, account, req.Password)
 	})
 	var rej *passwordpolicy.Rejection
@@ -176,6 +181,7 @@ func (s *Server) handlePasskeyRecoveryComplete(w http.ResponseWriter, r *http.Re
 	setRecoveryGrantCookie(w, "", -1)
 	s.loginRateLimiter().Reset(clientIP)
 	authlog.Succeeded(r.Context(), logger.With("factor", "webauthn"), r, authlog.EventRecovery, clientIP, username)
+	s.recordAccountAudit(r, auditPasswordRecovered, username, before, true)
 	w.WriteHeader(http.StatusNoContent)
 }
 

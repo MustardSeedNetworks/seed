@@ -81,7 +81,7 @@ func TestSecondFactorLoginSurvivesTheMiddlewareChain(t *testing.T) {
 	t.Cleanup(server.Close)
 	handler := server.Handler()
 
-	// Enrol TOTP the way MfaCard does, then log in and complete the second
+	// Enrol TOTP the way the account page does, then log in and complete the second
 	// factor — the step that answered 401 for every user who enrolled.
 	const totpSecret = "JBSWY3DPEHPK3PXP"
 	if secretErr := db.EnrolTOTP(context.Background(), "admin", totpSecret); secretErr != nil {

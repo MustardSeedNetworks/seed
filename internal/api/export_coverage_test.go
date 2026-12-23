@@ -47,7 +47,6 @@ func excludedCards() map[string]string {
 		"GuestNetworkAudit": onDemand,
 		"InsecurePortScan":  onDemand,
 		"LogViewer":         notResult,
-		"Mfa":               notResult,
 		"MultiPath":         onDemand,
 		"MulticastListen":   onDemand,
 		"NeighbourCache":    liveRead,

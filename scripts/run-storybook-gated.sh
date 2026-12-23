@@ -18,8 +18,30 @@ cd "$repo_root/ui"
 
 # The runner's own failure takes precedence: a suite that fell over says more
 # than whatever it managed to log before doing so.
+rerun_list=$(mktemp -t storybook-rerun.XXXXXX)
+trap 'rm -f "$rerun_list"' EXIT
 status=0
-npm run test:storybook:run -- "$@" 2>&1 | tee "$log" || status=$?
+STORYBOOK_RERUN_LIST="$rerun_list" npm run test:storybook:run -- "$@" 2>&1 | tee "$log" || status=$?
+
+# WORKAROUND for vitest-dev/vitest#11243: Vitest can wait forever for a test
+# page to load. The stall watchdog (ui/src/test/stallWatchdog.ts) lists the
+# files whose page never ran any of our code, and only when nothing else failed
+# or was left half done. Those run once more, without a list, so a second stall
+# fails. Remove this block once Vitest bounds the wait (D-SEED-233).
+if [ "$status" -ne 0 ] && [ -s "$rerun_list" ]; then
+  files=()
+  while IFS= read -r file; do
+    files+=("${file#"$repo_root/ui/"}")
+  done <"$rerun_list"
+  note="Storybook stall: rerunning once, because the test page never loaded (vitest-dev/vitest#11243): ${files[*]}"
+  echo "::warning title=Storybook stall::$note"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    echo "$note" >>"$GITHUB_STEP_SUMMARY"
+  fi
+  status=0
+  npm run test:storybook:run -- "${files[@]}" 2>&1 | tee -a "$log" || status=$?
+fi
+
 if [ "$status" -ne 0 ]; then
   exit "$status"
 fi

@@ -271,8 +271,10 @@ func createDefaultConfig(configDir string) {
 func unsupportedServiceMessage(command, goos string) string {
 	msg := "Error: " + command + " command is only supported on Linux"
 	switch {
+	case goos == "darwin" && command == "install":
+		msg += "; on macOS run 'sudo ./install.sh' from the release archive"
 	case goos == "darwin":
-		msg += "; on macOS run 'sudo ./" + command + ".sh' from the release archive"
+		msg += "; on macOS run 'sudo /usr/local/seed/uninstall.sh'"
 	case goos == "windows" && command == "install":
 		msg += "; on Windows run seed-<version>-windows-amd64.msi from the release as an administrator"
 	case goos == "windows":

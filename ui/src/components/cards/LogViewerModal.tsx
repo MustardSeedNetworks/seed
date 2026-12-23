@@ -48,8 +48,9 @@ function FilterBadge({ label, active, onClick, color }: FilterBadgeProps): React
     // raw: filter chip whose selected state and colour are carried by its fill
     <button
       type="button"
+      aria-pressed={active}
       className={cn(
-        'px-3 py-compact-md',
+        'px-3 py-compact-md pointer-coarse:min-h-11',
         radius.md,
         'text-sm font-medium cursor-pointer transition-all',
         active

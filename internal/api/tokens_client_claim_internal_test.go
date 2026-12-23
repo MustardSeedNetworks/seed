@@ -21,15 +21,9 @@ import (
 func insertPAT(t *testing.T, db *database.DB, owner string) string {
 	t.Helper()
 
-	id, secret, err := mintTokenMaterial()
+	rec, plaintext, err := tokens.New(owner, "ci", "")
 	if err != nil {
-		t.Fatalf("mintTokenMaterial: %v", err)
-	}
-	plaintext := APITokenPrefix + secret
-	rec := tokens.Record{
-		ID: id, OwnerUsername: owner, Name: "ci",
-		TokenHash: hashAPIToken(plaintext),
-		Prefix:    plaintext[:apiTokenDisplayPrefix],
+		t.Fatalf("generate token: %v", err)
 	}
 	if insErr := database.NewAPITokenRepository(db).Insert(context.Background(), rec); insErr != nil {
 		t.Fatalf("insert token: %v", insErr)

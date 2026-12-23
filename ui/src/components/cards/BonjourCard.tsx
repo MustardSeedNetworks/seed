@@ -215,6 +215,7 @@ function ServiceTable({ result }: { result: BrowseResult }): JSX.Element {
         value={filter}
         onValueChange={setFilter}
         label={t('common:table.filterRows')}
+        placeholder={t('common:table.filterPlaceholder', { count: result.services.length })}
         clearLabel={t('common:table.clearFilter')}
       />
       <DataTable

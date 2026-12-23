@@ -234,6 +234,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "user created",
 		"actor", usernameFromContext(r), "target", user.Username, "role", user.Role,
 		"event", "auth.user.created")
+	s.recordAudit(r, "auth.user.created", auditResourceUser, user.Username, nil, toUserResponse(user))
 
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusCreated, toUserResponse(user))
 }
@@ -302,13 +303,12 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 	if !s.authorizeAccountChange(w, r, &req) {
 		return
 	}
-	if req.Password != "" && !s.applyPasswordUpdate(w, r, target, req.Password) {
-		return
+	applied, passwordChanged := s.applyUserUpdate(w, r, caller, target, &req)
+	// A refused role change can follow a password change that already landed.
+	if applied || passwordChanged {
+		s.recordAccountAudit(r, "auth.user.updated", target, existing, passwordChanged)
 	}
-	if req.Role != "" && !s.applyRoleUpdate(w, r, target, req.Role) {
-		return
-	}
-	if req.IsActive != nil && !s.applyActive(w, r, caller, target, *req.IsActive) {
+	if !applied {
 		return
 	}
 
@@ -324,6 +324,28 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "user updated",
 		"actor", caller, "target", target, "event", "auth.user.updated")
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, toUserResponse(updated))
+}
+
+// applyUserUpdate makes each change req asks for, in order, and answers the
+// first one refused. It reports whether all were made, and whether the password
+// was.
+func (s *Server) applyUserUpdate(
+	w http.ResponseWriter, r *http.Request, caller, target string, req *UpdateUserRequest,
+) (bool, bool) {
+	passwordChanged := false
+	if req.Password != "" {
+		if !s.applyPasswordUpdate(w, r, target, req.Password) {
+			return false, false
+		}
+		passwordChanged = true
+	}
+	if req.Role != "" && !s.applyRoleUpdate(w, r, target, req.Role) {
+		return false, passwordChanged
+	}
+	if req.IsActive != nil && !s.applyActive(w, r, caller, target, *req.IsActive) {
+		return false, passwordChanged
+	}
+	return true, passwordChanged
 }
 
 // checkUserUpdateAuthorization enforces "admin may change other accounts; no
@@ -442,6 +464,10 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target
 	if !s.redeemStepUp(w, r) {
 		return
 	}
+	var before any
+	if existing, err := s.identityUsers.Get(r.Context(), target); err == nil {
+		before = toUserResponse(existing)
+	}
 	if err := s.identityUsers.Delete(r.Context(), target); err != nil {
 		switch {
 		case errors.Is(err, users.ErrUnavailable):
@@ -465,6 +491,7 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "user deleted",
 		"actor", caller, "target", target, "event", "auth.user.deleted")
+	s.recordAudit(r, "auth.user.deleted", auditResourceUser, target, before, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -523,34 +550,11 @@ func (s *Server) callerRole(r *http.Request) (string, bool) {
 	// would lock the token out entirely, the wrong failure mode for a
 	// malformed value).
 	if scope := auth.TokenScopeFromContext(r.Context()); scope != "" && roles.IsValid(scope) {
-		if roleRank(scope) < roleRank(u.Role) {
+		if roles.Rank(scope) < roles.Rank(u.Role) {
 			return scope, true
 		}
 	}
 	return u.Role, true
-}
-
-// Role ranks order the three roles for >= comparisons. Unknown/unresolved
-// roles rank at rankNone so they never satisfy a minimum of viewer or above.
-const (
-	rankNone     = 0
-	rankViewer   = 1
-	rankOperator = 2
-	rankAdmin    = 3
-)
-
-// roleRank maps a role string to its comparable rank.
-func roleRank(role string) int {
-	switch role {
-	case roles.Admin:
-		return rankAdmin
-	case roles.Operator:
-		return rankOperator
-	case roles.Viewer:
-		return rankViewer
-	default:
-		return rankNone
-	}
 }
 
 // callerIsAdmin reports whether the request's user is an admin. Tolerates
@@ -577,7 +581,7 @@ func (s *Server) requireRole(w http.ResponseWriter, r *http.Request, minRole str
 		writeErr(w, r, errAuthRequired())
 		return false
 	}
-	if roleRank(role) < roleRank(minRole) {
+	if roles.Rank(role) < roles.Rank(minRole) {
 		// authlog fixes the fleet record (event=auth.forbidden, reason, client
 		// IP, path, method, username); the roles ride along as extra attributes.
 		authlog.Forbidden(r.Context(),

@@ -1,7 +1,6 @@
 import { BluetoothCard } from '../components/cards/BluetoothCard';
 import { GuestNetworkAuditCard } from '../components/cards/GuestNetworkAuditCard';
 import { InsecurePortScanCard } from '../components/cards/InsecurePortScanCard';
-import { MfaCard } from '../components/cards/MfaCard';
 import { NetworkDiscoveryCard } from '../components/cards/NetworkDiscoveryCard';
 import { useAppContext } from '../contexts/AppContext';
 import { layout } from '../styles/theme';
@@ -23,7 +22,6 @@ export function SecurityPage() {
         discoveryEnabled={cardSettings.networkDiscovery.enabled}
         onOpenSettings={openSettings}
       />
-      <MfaCard />
       <GuestNetworkAuditCard />
       <InsecurePortScanCard />
       <BluetoothCard />

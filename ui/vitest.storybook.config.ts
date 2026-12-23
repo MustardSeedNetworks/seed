@@ -4,7 +4,7 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 import type { Reporter } from 'vitest/node';
-import { createRunEndWatchdog, failStalledRun } from './src/test/runEndWatchdog';
+import { createStallWatchdog, failStalledRun } from './src/test/stallWatchdog';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 
@@ -19,25 +19,37 @@ const announceTestStart: Reporter = {
   },
 };
 
-// The last story file ends its run within seconds when nothing is stuck; the
-// job timeout is 25 minutes.
-const runEndStallMs = 60_000;
+// The longest silence in a working CI run is about 5 s; the job timeout is 25 minutes.
+const stallMs = 60_000;
 
 export default defineConfig({
-  /* Vite's first dependency scan misses auth-ui/firstrun (reached from the
-     login and setup stories). It found it mid-run, re-optimized and reloaded
-     the browser, and every story file still queued failed with "iframe did not
-     become ready". Pre-bundling it keeps the run to one optimization, as stem
-     and niac-go do for their story-only dependencies. */
+  /* Vite's first dependency scan misses the entry points the sign-in, setup
+     and account stories reach. It found one mid-run, re-optimized and
+     reloaded the browser, and every story file still queued failed with "iframe
+     did not become ready". Pre-bundling all of them keeps the run to one
+     optimization, as stem and niac-go do for their story-only dependencies. */
   optimizeDeps: {
-    include: ['@mustardseednetworks/auth-ui/firstrun'],
+    include: [
+      '@mustardseednetworks/auth-ui/account',
+      '@mustardseednetworks/auth-ui/errors',
+      '@mustardseednetworks/auth-ui/firstrun',
+      '@mustardseednetworks/auth-ui/recovery',
+      '@mustardseednetworks/auth-ui/refresh',
+      '@mustardseednetworks/auth-ui/setup',
+      '@mustardseednetworks/auth-ui/signin',
+      '@mustardseednetworks/auth-ui/stepup',
+      '@mustardseednetworks/ui-shared/PageLoader',
+    ],
   },
   test: {
     reporters: process.env.CI
       ? [
           'default',
           announceTestStart,
-          createRunEndWatchdog({ stallMs: runEndStallMs, onStall: failStalledRun(runEndStallMs) }),
+          createStallWatchdog({
+            stallMs,
+            onStall: failStalledRun(stallMs, process.env.STORYBOOK_RERUN_LIST),
+          }),
           'hanging-process',
         ]
       : ['default'],

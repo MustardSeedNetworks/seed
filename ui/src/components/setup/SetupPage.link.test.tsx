@@ -24,6 +24,9 @@ describe('SetupPage — first-run link', () => {
       if (url.endsWith('/api/v1/setup/status')) {
         return Response.json({ needsSetup: true, defaultUsername: 'admin' });
       }
+      if (url.endsWith('/api/v1/auth/login')) {
+        return Response.json({}, { status: 503 });
+      }
       completes.push(JSON.parse(String(init?.body)) as SetupCompleteRequest);
       return Response.json({ status: 'success' });
     });
@@ -33,12 +36,7 @@ describe('SetupPage — first-run link', () => {
 
     const onDone = vi.fn();
     const user = userEvent.setup();
-    render(
-      <SetupPage
-        onLogin={async () => ({ status: 'error', error: { message: 'x' }, reason: 'unavailable' })}
-        onDone={onDone}
-      />,
-    );
+    render(<SetupPage onDone={onDone} />);
 
     await user.type(await screen.findByTestId('setup-password'), 'Correct-Horse-Battery-9');
     expect(screen.queryByTestId('setup-token')).not.toBeInTheDocument();

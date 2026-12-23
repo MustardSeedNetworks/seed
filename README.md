@@ -144,8 +144,9 @@ yet, so SmartScreen warns before it runs.
 After install, Seed is in the app menu (deb/rpm), in `/Applications` on macOS
 and in the Start Menu on Windows. The entry runs `seed open`, which finds the
 port the service bound and opens it in your browser, or says how to start the
-service when it is stopped. On macOS, `sudo ./uninstall.sh` from the release
-archive removes `/Applications/Seed.app` with the rest; on Linux and Windows,
+service when it is stopped. On macOS,
+`sudo /usr/local/seed/uninstall.sh` removes Seed and `/Applications/Seed.app`,
+and keeps your data unless you add `--purge`; on Linux and Windows,
 removing the package removes the entry.
 
 ### First run

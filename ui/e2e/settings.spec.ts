@@ -36,6 +36,21 @@ test.describe('Settings', () => {
     });
   });
 
+  // The section opens on arrival and its header matches the ones below it.
+  test('should show the signed-in account first under Account', async ({ page }) => {
+    await page.getByRole('tab', { name: 'Account' }).click();
+    const section = page.getByTestId('account-settings-section');
+    await expect(section).toContainText('Account security');
+    await expect(section.locator('svg').first()).toBeVisible();
+    await expect(section.getByTestId('account-password-change')).toBeVisible();
+
+    const totp = section.getByTestId('mfa-setup-totp');
+    await expect(totp).toBeVisible();
+    // The controls line up on one left edge.
+    const password = await section.getByTestId('account-password-change').boundingBox();
+    expect((await totp.boundingBox())?.x).toBe(password?.x);
+  });
+
   test('should persist settings after drawer close and reopen', async ({ page }) => {
     await page.getByRole('tab', { name: 'General' }).click();
     // Expand Appearance section first; theme-toggle lives inside it.

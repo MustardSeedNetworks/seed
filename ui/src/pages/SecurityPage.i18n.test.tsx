@@ -1,7 +1,7 @@
 /**
  * SecurityPage.i18n.test.tsx — the security page renders real locale copy.
  *
- * S1-14b. The page owns no copy of its own: it is four cards in a grid, and
+ * S1-14b. The page owns no copy of its own: it is a grid of cards, and
  * the copy a user reads belongs to them. So this suite renders the real cards
  * through the page, which is the surface an operator actually sees, rather
  * than each card in isolation.
@@ -12,7 +12,7 @@
  * expects the options object carrying `count`.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppContext, type AppContextValue } from '../contexts/AppContext';
@@ -111,8 +111,8 @@ async function mount(language: string): Promise<void> {
 
 async function renderIn(language: string): Promise<void> {
   await mount(language);
-  // The MFA status line only appears once the status request resolves.
-  expect(await screen.findByText(i18n.t('cards:mfa.none'))).toBeVisible();
+  // The scan button waits for the role request.
+  expect(await screen.findByTestId('discovery-scan-button')).toBeVisible();
 }
 
 beforeEach(() => {
@@ -125,11 +125,7 @@ beforeEach(() => {
     if (path.includes('/subnets/pending')) {
       return Promise.resolve([]);
     }
-    return Promise.resolve({
-      totpEnabled: false,
-      webauthnEnabled: false,
-      webauthnCredentialCount: 0,
-    });
+    return Promise.resolve({});
   });
 });
 
@@ -139,33 +135,6 @@ afterEach(async () => {
 });
 
 describe('SecurityPage — real locale copy', () => {
-  it('waits for MFA status even when the other card controls have rendered', async () => {
-    let resolveStatus!: (value: unknown) => void;
-    const status = new Promise<unknown>((resolve) => {
-      resolveStatus = resolve;
-    });
-    mockGet.mockImplementation((path: string) =>
-      path.includes('/users/me')
-        ? Promise.resolve({ username: 'u', role: 'admin', isActive: true })
-        : status,
-    );
-    await mount('en');
-    try {
-      await waitFor(() => expect(screen.getAllByRole('button').length).toBeGreaterThan(2));
-      await act(async () => {
-        await Promise.resolve();
-      });
-      expect(screen.queryByText('No second factor enrolled')).toBeNull();
-    } finally {
-      await act(async () => {
-        resolveStatus({ totpEnabled: false, webauthnEnabled: false, webauthnCredentialCount: 0 });
-      });
-    }
-    // Waited for only from here: findByText's one-second clock must not start
-    // at render, or a slow host spends it before the status is even resolved.
-    expect(await screen.findByText('No second factor enrolled')).toBeVisible();
-  });
-
   /* #2674: the posture cards below assess discovered devices, but the page
      never showed the inventory they work from, nor why it could be empty. */
   it('leads with the discovered-device list and says it is still sweeping', async () => {
@@ -175,17 +144,13 @@ describe('SecurityPage — real locale copy', () => {
     expect(screen.getByTestId('discovery-empty-discovering')).toBeVisible();
   });
 
-  it('renders the four card titles and their controls in English', async () => {
+  it('renders the card titles and their controls in English', async () => {
     await renderIn('en');
 
-    expect(screen.getByText('Multi-factor authentication')).toBeVisible();
     expect(screen.getByText('Guest Network Audit')).toBeVisible();
     expect(screen.getByText('Insecure Port Scan')).toBeVisible();
     expect(screen.getByText('Bluetooth')).toBeVisible();
 
-    expect(screen.getByText('No second factor enrolled')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Set up TOTP' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Add passkey' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Scan for insecure ports' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Scan for devices' })).toBeVisible();
   });
@@ -211,37 +176,23 @@ describe('SecurityPage — real locale copy', () => {
   it('renders Spanish under es, with no English left behind', async () => {
     await renderIn('es');
 
-    for (const english of [
-      'Multi-factor authentication',
-      'No second factor enrolled',
-      'Guest Network Audit',
-      'Insecure Port Scan',
-    ]) {
+    for (const english of ['Guest Network Audit', 'Insecure Port Scan']) {
       expect(screen.queryByText(english)).toBeNull();
     }
-    for (const english of [
-      'Set up TOTP',
-      'Add passkey',
-      'Scan for insecure ports',
-      'Scan for devices',
-    ]) {
+    for (const english of ['Scan for insecure ports', 'Scan for devices']) {
       expect(screen.queryByRole('button', { name: english })).toBeNull();
     }
 
-    expect(screen.getByText('Autenticación de múltiples factores')).toBeVisible();
-    expect(screen.getByText('Sin segundo factor registrado')).toBeVisible();
     expect(screen.getByText('Auditoría de red de invitados')).toBeVisible();
     expect(screen.getByText('Escaneo de puertos inseguros')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Configurar TOTP' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ejecutar auditoría (1 objetivo)' })).toBeVisible();
     expect(screen.queryByText(/\{\{count\}\}/)).toBeNull();
   });
 
-  it('leaves the protocol names alone under es', async () => {
+  it('leaves the protocol name alone under es', async () => {
     await renderIn('es');
 
-    // Bluetooth and TOTP are the names of the things, not copy.
+    // Bluetooth is the name of the thing, not copy.
     expect(screen.getByText('Bluetooth')).toBeVisible();
-    expect(screen.getByRole('button', { name: /TOTP/ })).toBeVisible();
   });
 });

@@ -9,11 +9,16 @@
 
 import { useState } from 'react';
 
+/** A settings section the drawer can open on. */
+export type SettingsSection = 'apiTokens';
+
 interface UseAppDrawersReturn {
   /** Whether the profiles drawer is open */
   profilesOpen: boolean;
   /** Whether the settings drawer is open */
   settingsOpen: boolean;
+  /** The settings section the current open was requested on, if any. Cleared on close. */
+  settingsSection: SettingsSection | undefined;
   /** Whether the help modal is open */
   helpOpen: boolean;
   /**
@@ -28,6 +33,8 @@ interface UseAppDrawersReturn {
   closeProfiles: () => void;
   /** Open the settings drawer */
   openSettings: () => void;
+  /** Open the settings drawer with API Tokens unfolded */
+  openApiTokens: () => void;
   /** Close the settings drawer */
   closeSettings: () => void;
   /** Open the help modal, optionally on a specific section */
@@ -44,13 +51,21 @@ interface UseAppDrawersReturn {
 export function useAppDrawers(): UseAppDrawersReturn {
   const [profilesOpen, setProfilesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | undefined>(undefined);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpSection, setHelpSection] = useState<string | undefined>(undefined);
 
   const openProfiles = () => setProfilesOpen(true);
   const closeProfiles = () => setProfilesOpen(false);
   const openSettings = () => setSettingsOpen(true);
-  const closeSettings = () => setSettingsOpen(false);
+  const openApiTokens = () => {
+    setSettingsSection('apiTokens');
+    setSettingsOpen(true);
+  };
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    setSettingsSection(undefined);
+  };
   const openHelp = (section?: string) => {
     setHelpSection(section);
     setHelpOpen(true);
@@ -63,11 +78,13 @@ export function useAppDrawers(): UseAppDrawersReturn {
   return {
     profilesOpen,
     settingsOpen,
+    settingsSection,
     helpOpen,
     helpSection,
     openProfiles,
     closeProfiles,
     openSettings,
+    openApiTokens,
     closeSettings,
     openHelp,
     closeHelp,

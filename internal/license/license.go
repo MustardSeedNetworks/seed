@@ -86,6 +86,13 @@ func EffectiveTier(m *Manager) Tier {
 	return Tier(st.Tier)
 }
 
+// Known reports whether m read what this host holds, a license or none, so that
+// EffectiveTier is a fact and not a fallback. It is false for a file that could
+// not be read, decrypted or verified, and for no manager.
+func Known(m *Manager) bool {
+	return m != nil && m.LoadStatus().Usable()
+}
+
 // Why a licence state grants nothing, for the operator. A state that did not
 // load is named by its fnd.LoadStatus instead ("unreadable", "malformed",
 // "unverified").

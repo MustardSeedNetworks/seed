@@ -23,12 +23,12 @@ const sqliteDateFormat = "%Y-%m-%d"
 // 1b-v. The repo returns raw results (e.g. severity → count); the domain owns
 // the severity-bucket and category semantics.
 type ReportMetricsRepository struct {
-	db *DB
+	db reportReader
 }
 
 // NewReportMetricsRepository constructs a ReportMetricsRepository backed by db.
 func NewReportMetricsRepository(db *DB) *ReportMetricsRepository {
-	return &ReportMetricsRepository{db: db}
+	return &ReportMetricsRepository{db: reportReader{db}}
 }
 
 // Compile-time assertion that the adapter satisfies reporting's port.
@@ -88,7 +88,7 @@ func (r *ReportMetricsRepository) PerformanceMetrics(
 	var perf reporting.PerformanceMetrics
 
 	var latency, loss, reachable weightedMean
-	err := r.db.eachMetricHour(ctx, metricHours{
+	err := eachMetricHour(ctx, r.db, metricHours{
 		kind:    telemetry.TargetKind,
 		metrics: []string{telemetry.GatewayLatencyMs, telemetry.GatewayLossPct, telemetry.GatewayReachable},
 		from:    since, to: untilNow(),
@@ -249,7 +249,7 @@ func (r *ReportMetricsRepository) latencyTrend(
 		width = time.Hour
 	}
 	means := make(map[time.Time]*weightedMean)
-	err := r.db.eachMetricHour(ctx, metricHours{
+	err := eachMetricHour(ctx, r.db, metricHours{
 		kind: telemetry.TargetKind, metrics: []string{telemetry.GatewayLatencyMs}, from: since, to: untilNow(),
 	}, func(h metricHour) {
 		bucket := h.start.Truncate(width)

@@ -89,7 +89,7 @@ describe('ApiTokensSettings — real locale copy', () => {
     });
     expect(screen.getByText('Token name')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Create token' })).toBeVisible();
-    expect(screen.getByRole('columnheader', { name: 'Prefix' })).toBeVisible();
+    expect(screen.getByText('Last used')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Revoke' })).toBeVisible();
 
     // The Free-tier gate's second command is the one a reader retypes, so it
@@ -111,9 +111,9 @@ describe('ApiTokensSettings — real locale copy', () => {
       'API Tokens',
       'Token name',
       'Create token',
-      'Prefix',
+      'Access',
       'Revoke',
-      'active',
+      'Last used',
     ]) {
       expect(screen.queryByText(english)).toBeNull();
     }

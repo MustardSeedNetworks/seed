@@ -132,6 +132,16 @@ func (r *ReportRepository) UpdateReport(ctx context.Context, report *reporting.R
 	return affected > 0, nil
 }
 
+// FailUnfinished marks every report that is waiting or being generated as failed.
+func (r *ReportRepository) FailUnfinished(ctx context.Context, reason string) (int64, error) {
+	res, err := r.db.Exec(ctx, `UPDATE reports SET status = ?, error = ? WHERE status IN (?, ?)`,
+		reporting.StatusFailed, reason, reporting.StatusPending, reporting.StatusGenerating)
+	if err != nil {
+		return 0, fmt.Errorf("failing unfinished reports: %w", err)
+	}
+	return res.RowsAffected()
+}
+
 // DeleteReport removes the report row (the file is removed by the service).
 func (r *ReportRepository) DeleteReport(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, "DELETE FROM reports WHERE id = ?", id)

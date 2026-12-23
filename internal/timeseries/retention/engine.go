@@ -55,18 +55,18 @@ func tierHorizons(t license.Tier) TierHorizons {
 	}
 }
 
-// TierProvider is the narrowed surface the engine needs from the
-// license subsystem. Implementations of *license.Manager satisfy
-// this; tests inject a fake.
+// TierProvider says by which edition's limits history is purged. That is not
+// always the edition Seed runs on: a purge cannot be undone, so the limits
+// outlast a license that was lost or could not be read (seed#4497).
 type TierProvider interface {
-	GetTier() license.Tier
+	HistoryTier(ctx context.Context) license.Tier
 }
 
 // constTierProvider returns a fixed tier — used in fallback cases
 // where no license manager was wired.
 type constTierProvider struct{ tier license.Tier }
 
-func (c constTierProvider) GetTier() license.Tier { return c.tier }
+func (c constTierProvider) HistoryTier(context.Context) license.Tier { return c.tier }
 
 // Engine periodically rolls up and purges every registered
 // RollupSource. Tier-aware horizons are re-read on each pass.
@@ -85,11 +85,11 @@ type Engine struct {
 }
 
 // New returns an unstarted Engine. Pass a nil tier provider to
-// default to Free (the safest tier). Pass nil logger to use the
+// default to Pro, whose limits delete the least. Pass nil logger to use the
 // default slog logger.
 func New(tier TierProvider, logger *slog.Logger) *Engine {
 	if tier == nil {
-		tier = constTierProvider{tier: license.TierFree}
+		tier = constTierProvider{tier: license.TierPro}
 	}
 	if logger == nil {
 		logger = slog.Default()
@@ -186,11 +186,10 @@ func (e *Engine) RunOnce(ctx context.Context) {
 	e.mu.Lock()
 	sources := make([]RollupSource, len(e.sources))
 	copy(sources, e.sources)
-	tier := e.tier.GetTier()
 	now := e.now()
 	e.mu.Unlock()
 
-	horizons := tierHorizons(tier)
+	horizons := tierHorizons(e.tier.HistoryTier(ctx))
 	hourStart := now.Add(-hourlyPassInterval).Truncate(time.Hour)
 	dayStart := now.Add(-dailyPassInterval).Truncate(hoursPerDay * time.Hour)
 

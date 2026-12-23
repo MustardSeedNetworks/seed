@@ -37,9 +37,8 @@ type restorePlan struct {
 	// beforeUpgrade says the archive is the copy from before an update, which is
 	// restored to go back to the previous version.
 	beforeUpgrade bool
-	// plainSecrets says a two-factor secret was stored in plaintext, because
-	// the previous version may not know sealed ones.
-	plainSecrets bool
+	// auditErr is why the audit log since the backup is not carried over.
+	auditErr error
 	// providers names the single sign-on providers the backup's config turns on.
 	providers []string
 }
@@ -100,21 +99,14 @@ func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice re
 	if err != nil {
 		return err
 	}
-	convert := resealTOTPSecret(p.from.credentialKeyPath(), extracted.Files[support.EntryKeyring])
-	if p.beforeUpgrade {
-		older, readErr := database.ReadAccessState(ctx, dbPath)
-		if readErr != nil {
-			return fmt.Errorf("the backup's database cannot be used: %w; nothing was changed", readErr)
-		}
-		if !older.HasTOTPSecret(config.IsEncrypted) {
-			convert = p.unsealTOTPSecret(p.from.credentialKeyPath())
-		}
+	if state != nil {
+		_, p.auditErr = database.CarryAuditLog(ctx, dbPath, p.from.DBPath)
 	}
 	p.changes, err = database.KeepAccess(ctx, dbPath, state, database.KeepAccessOptions{
 		Actor:      "seed restore",
 		DropTokens: true,
 		NoCurrent:  p.current == noCurrentDatabase,
-		TOTPSecret: convert,
+		TOTPSecret: resealTOTPSecret(p.from.credentialKeyPath(), extracted.Files[support.EntryKeyring]),
 	})
 	if err != nil {
 		return fmt.Errorf("the backup's database cannot be used: %w; nothing was changed", err)
@@ -234,6 +226,11 @@ func (p *restorePlan) describe(out io.Writer) error {
 	case currentRead:
 		fmt.Fprintln(&b, "Accounts are the backup's, except where this machine is stricter now:")
 		p.describeKept(&b)
+		if p.auditErr != nil {
+			fmt.Fprintf(&b, "WARNING: the audit log since the backup cannot be carried over (%v).\n", p.auditErr)
+		} else {
+			fmt.Fprintln(&b, "The audit log since the backup is kept.")
+		}
 	}
 	fmt.Fprintln(&b, "\nAccounts that can sign in after the restore:")
 	for _, a := range p.changes.Active {
@@ -260,10 +257,6 @@ func (p *restorePlan) describe(out io.Writer) error {
 		for _, name := range p.providers {
 			fmt.Fprintf(&b, "  %s\n", name)
 		}
-	}
-	if p.plainSecrets {
-		fmt.Fprintln(&b, "Two-factor secrets are stored in plain text, as the previous version may need. "+
-			"Keep the database private.")
 	}
 	if p.beforeUpgrade {
 		fmt.Fprintln(&b, "This is the copy from before an update. Install the previous version before you start Seed: "+
@@ -333,20 +326,6 @@ func resealTOTPSecret(currentKey, restoredKey string) func(current, older string
 			return "", err
 		}
 		return keyring.EncryptValue(plain)
-	}
-}
-
-// unsealTOTPSecret returns the conversion for going back to a version that may
-// not know sealed secrets: it stores them in plaintext, as that version did. One
-// that does seal them does so at its next start.
-func (p *restorePlan) unsealTOTPSecret(currentKey string) func(current, older string) (string, error) {
-	return func(current, _ string) (string, error) {
-		if !config.IsEncrypted(current) {
-			return current, nil
-		}
-		plain, err := openSecret(currentKey, current)
-		p.plainSecrets = p.plainSecrets || err == nil
-		return plain, err
 	}
 }
 

@@ -16,7 +16,14 @@ export const PENDING_SETUP = {
 } satisfies SetupStatus;
 
 export async function servePendingSetup(page: Page, status: SetupStatus = PENDING_SETUP) {
-  await page.route(/\/api\/v1\/setup\/status$/, (route) => route.fulfill({ json: status }));
+  // The page reads the status again when the wizard ends.
+  let claimed = false;
+  page.on('response', (response) => {
+    claimed ||= response.url().endsWith('/api/v1/setup/complete') && response.ok();
+  });
+  await page.route(/\/api\/v1\/setup\/status$/, (route) =>
+    route.fulfill({ json: claimed ? ({ needsSetup: false } satisfies SetupStatus) : status }),
+  );
 }
 
 interface Claim {

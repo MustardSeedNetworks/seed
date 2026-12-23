@@ -63,6 +63,7 @@ export const Closed: Story = {
         onOpenChange={() => undefined}
         onOpenSettings={() => undefined}
         onOpenHelp={() => undefined}
+        onOpenApiTokens={() => undefined}
         onToggleTheme={() => undefined}
         isDark={true}
       />
@@ -78,6 +79,7 @@ export const Open: Story = {
       onOpenChange={() => undefined}
       onOpenSettings={() => undefined}
       onOpenHelp={() => undefined}
+      onOpenApiTokens={() => undefined}
       onToggleTheme={() => undefined}
       isDark={true}
     />
@@ -96,38 +98,11 @@ export const Interactive: Story = {
           onOpenChange={setOpen}
           onOpenSettings={() => undefined}
           onOpenHelp={() => undefined}
+          onOpenApiTokens={() => undefined}
           onToggleTheme={() => undefined}
           isDark={true}
         />
       </div>
     );
   },
-};
-
-export const WithExtraActions: Story = {
-  render: () => (
-    <CommandPalette
-      groups={navGroups}
-      open={true}
-      onOpenChange={() => undefined}
-      onOpenSettings={() => undefined}
-      onOpenHelp={() => undefined}
-      onToggleTheme={() => undefined}
-      isDark={false}
-      extraActions={[
-        {
-          id: 'run-rfc2544',
-          label: 'Run RFC 2544 benchmark',
-          hint: 'modules',
-          perform: () => undefined,
-        },
-        {
-          id: 'export-report',
-          label: 'Export report',
-          hint: 'reports',
-          perform: () => undefined,
-        },
-      ]}
-    />
-  ),
 };

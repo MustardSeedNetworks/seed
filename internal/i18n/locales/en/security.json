@@ -1,0 +1,94 @@
+{
+  "rateLimited": {
+    "seconds_one": "Too many attempts. Try again in {{count}} second.",
+    "seconds_other": "Too many attempts. Try again in {{count}} seconds.",
+    "minutes_one": "Too many attempts. Try again in {{count}} minute.",
+    "minutes_other": "Too many attempts. Try again in {{count}} minutes.",
+    "noWait": "Too many attempts. Wait a moment, then try again."
+  },
+  "signIn": {
+    "title": "Sign in",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign in",
+    "required": "Fill this in to continue.",
+    "invalid": "The username or password is wrong. Repeated failures lock sign-in for a while.",
+    "forgotPassword": "Forgot password?",
+    "passkey": "Sign in with a passkey",
+    "passkeyUnknown": "No account here has that passkey. Sign in with your password instead.",
+    "passkeyCancelled": "The passkey prompt closed before a passkey was chosen. Try again, or use your password.",
+    "passkeyNeedsHostName": "Passkeys need a host name, and the address of this page is not the one Seed uses for them (an IP address never works). Open Seed at the host name set as server.public_origin in its configuration, or at https://localhost on the Seed host.",
+    "totpTitle": "Two-step verification",
+    "totpIntro": "Enter the 6-digit code from your authenticator app.",
+    "totpCode": "Verification code",
+    "totpSubmit": "Verify",
+    "totpBack": "Use a different account",
+    "totpInvalid": "That code was wrong. Enter your password and a new code.",
+    "totpExpired": "This verification expired. Sign in again.",
+    "noAnswer": "The server did not respond. Check the connection and that Seed is running, then try again.",
+    "sessionExpired": "Your session expired. Sign in again.",
+    "sso": "Sign in with {{provider}}"
+  },
+  "account": {
+    "title": "Account security",
+    "currentPassword": "Current password",
+    "required": "Fill this in to continue.",
+    "cancel": "Cancel",
+    "passwordWrong": "The current password is wrong. Repeated failures lock the account for a while.",
+    "password": {
+      "heading": "Password",
+      "newPassword": "New password",
+      "hint": "At least 12 characters. A long passphrase works best.",
+      "change": "Change password",
+      "save": "Save password",
+      "saved": "Password changed. Every other session was signed out."
+    },
+    "passkeys": {
+      "heading": "Passkeys",
+      "intro": "A passkey signs you in without a password and can reset your password if you forget it.",
+      "none": "No passkeys yet.",
+      "add": "Add a passkey",
+      "name": "Passkey name",
+      "defaultName": "My passkey",
+      "save": "Save",
+      "created": "Added {{date}}",
+      "lastUsed": "Last used {{date}}",
+      "rename": "Rename",
+      "remove": "Remove",
+      "removeConfirm": "Remove \"{{name}}\"? You can no longer sign in with it.",
+      "added": "Passkey added.",
+      "renamed": "Passkey renamed.",
+      "removed": "Passkey removed.",
+      "cancelled": "The passkey prompt closed before a passkey was saved. Try again.",
+      "needsHostName": "Passkeys need a host name, and the address of this page is not the one Seed uses for them (an IP address never works). Open Seed at the host name set as server.public_origin in its configuration, or at https://localhost on the Seed host.",
+      "unsupported": "This browser cannot use passkeys."
+    },
+    "totp": {
+      "heading": "Authenticator app",
+      "on": "An authenticator app is set up. Seed asks for a code when you sign in with your password.",
+      "off": "No authenticator app is set up.",
+      "setUp": "Set up an authenticator app",
+      "qrAlt": "QR code for your authenticator app",
+      "secret": "Scan the code with your authenticator app, or type this key into it:",
+      "code": "Verification code",
+      "verify": "Verify and turn on",
+      "remove": "Remove authenticator app",
+      "enabled": "Authenticator app turned on.",
+      "removed": "Authenticator app removed.",
+      "codeWrong": "Wrong or expired code. Try the next one."
+    },
+    "signOut": {
+      "heading": "Sign out",
+      "button": "Sign out",
+      "failed": "Seed could not confirm the sign-out, so this session may still work. Try again."
+    },
+    "signInAgain": "Your password was changed. Sign in with the new password.",
+    "managed": "You sign in through {{provider}}, which manages your password and any second step.",
+    "managedUnnamed": "You sign in through single sign-on, which manages your password and any second step."
+  },
+  "gate": {
+    "checking": "Loading...",
+    "unreachable": "Seed could not be reached. Check that the service is running.",
+    "retry": "Try again"
+  }
+}

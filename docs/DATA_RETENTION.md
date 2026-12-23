@@ -19,6 +19,15 @@ fails does not stop the others.
 | Inactive devices | four times `retention_days` |
 | Resolved anomalies | 90 days, fixed |
 
+When Seed drops to a lower edition, because a license expired, was removed or
+is missing, it keeps the rollups by the higher edition's limits for 30 more
+days. The license notice and Settings > License name the date. With the license
+back before then, nothing is lost. A lower edition still shows only its own
+window. Seed deletes nothing on the first check after the 30 days: the clock
+must say the same a day later, so a clock that jumped ahead can be set right.
+While Seed cannot read or verify the license file, it keeps the rollups by the
+last known edition's limits, however long that lasts.
+
 Setting `retention_days` to 0 keeps the data it controls forever.
 
 SNMP observations have a fixed 2-day window because each poll stores a full
@@ -44,7 +53,7 @@ shrink on its own. To give the space back to the disk, stop Seed and run
 `seed compact-database`. It writes a smaller copy first and changes nothing if
 the disk has no room for it.
 
-Up to version 0.305 raw metrics took about 20 times the room. After the update
+Up to version 0.306 raw metrics took about 20 times the room. After the update
 Seed no longer reads those rows; it purges them over the next 7 days and reuses
 the space, so the file keeps its size. If the disk is too full to store new
 measurements, the next hourly purge removes all of them. To shrink the file, or

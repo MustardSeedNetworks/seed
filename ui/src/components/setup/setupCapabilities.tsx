@@ -17,9 +17,13 @@ import { useTranslation } from 'react-i18next';
 import { api, STEP_UP_HEADER } from '../../api';
 import { requestStepUp } from '../../api/stepUp';
 import { LogComponents, logger } from '../../lib/logger';
-import { beginPasskeyRegistration, finishPasskeyRegistration } from '../../lib/webauthn';
 import type { CategorizedInterfacesResponse } from '../../types/generated/categorized-interfaces-response';
-import type { TOTPSetupResponse } from '../../types/generated/totp-setup-response';
+import {
+  passkeyRegisterBegin,
+  passkeyRegisterFinish,
+  totpBegin,
+  totpConfirm,
+} from '../auth/authApi';
 
 const INTERFACES_PATH = '/api/v1/interfaces';
 /** The approval route the readiness item names; it takes the password step-up. */
@@ -49,18 +53,11 @@ export function createTotpCapability(): TotpCapability {
     // Enrolment needs a step-up: the wizard hands begin the password it just
     // claimed with, traded here for the grant.
     async begin(password, signal) {
-      const grant = await requestStepUp(password);
-      const setup = await api.post<TOTPSetupResponse>(
-        '/api/v1/auth/totp/setup',
-        {},
-        { signal, headers: { [STEP_UP_HEADER]: grant.token } },
-      );
+      const setup = await totpBegin(password, signal);
       qrByUri.set(setup.provisioningUri, setup.qrCodePngBase64);
       return { secret: setup.secret, uri: setup.provisioningUri };
     },
-    async confirm(code, signal) {
-      await api.post<unknown>('/api/v1/auth/totp/verify', { code }, { signal });
-    },
+    confirm: totpConfirm,
     renderQr(uri) {
       const png = qrByUri.get(uri);
       return png === undefined ? null : <TotpQr png={png} />;
@@ -71,11 +68,8 @@ export function createTotpCapability(): TotpCapability {
 /** Passkey enrolment; the wizard asks no name, so the passkey gets defaultName. */
 export function createPasskeyCapability(defaultName: string): PasskeyCapability {
   return {
-    async begin(password, signal) {
-      const grant = await requestStepUp(password);
-      return beginPasskeyRegistration(signal, { [STEP_UP_HEADER]: grant.token });
-    },
-    finish: (credential, signal) => finishPasskeyRegistration(credential, defaultName, signal),
+    begin: passkeyRegisterBegin,
+    finish: (credential, signal) => passkeyRegisterFinish(credential, defaultName, signal),
   };
 }
 

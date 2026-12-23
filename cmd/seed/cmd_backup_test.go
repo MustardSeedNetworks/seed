@@ -69,6 +69,22 @@ func (in *opsInstall) accounts() string {
 	return strings.Join(list, " ")
 }
 
+// auditActions lists what the install's audit log records, in order.
+func (in *opsInstall) auditActions() []string {
+	in.t.Helper()
+	db, err := database.Open(in.dbPath)
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	var list string
+	if err = db.QueryRow(in.t.Context(), `SELECT COALESCE(group_concat(action), '')
+		FROM (SELECT action FROM audit_log ORDER BY id)`).Scan(&list); err != nil {
+		in.t.Fatal(err)
+	}
+	return strings.Split(list, ",")
+}
+
 func (in *opsInstall) plant(f fixture) {
 	in.t.Helper()
 	for path, content := range f {

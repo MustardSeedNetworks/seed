@@ -11,9 +11,10 @@ owner could not already read.
 
 ## Scraping it
 
-Mint a token in Settings, which gives it your own role, or choose the scope with
-`POST /api/v1/tokens` (`{"name": "prometheus", "scope": "viewer"}`). Either way
-Seed asks for your password first: over the API, send it to
+Mint a token in Settings with Viewer access, on the host with
+`seed token create --name prometheus`, or with
+`POST /api/v1/tokens` (`{"name": "prometheus", "scope": "viewer"}`). Settings
+asks for your password first; over the API, send it to
 `POST /api/v1/auth/step-up` in the same signed-in session and pass the `token` it
 returns in the `X-Seed-Step-Up` header. An API token cannot mint another one.
 Give the new token to Prometheus as a bearer credential:

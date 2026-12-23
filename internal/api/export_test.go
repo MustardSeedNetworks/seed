@@ -655,3 +655,6 @@ func CaptureLogs(t *testing.T, fn func()) []map[string]any {
 	t.Helper()
 	return captureLogs(t, fn)
 }
+
+// PasskeyUserHandle is the WebAuthn user handle of the account with rowID.
+func PasskeyUserHandle(rowID int64) []byte { return userHandleFromID(rowID) }

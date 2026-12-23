@@ -127,6 +127,7 @@ func (s *Server) initDatabaseDependentServices() {
 	}
 	engines := app.NewEnginePersistence(db)
 	s.initLicense()
+	s.auditLicense(context.Background())
 	s.initAnomalyPlatform(engines.Anomalies)
 	s.initProbeEngine(engines.Probes)
 	s.initRetentionEngine(engines.Rollups)
@@ -454,13 +455,13 @@ func (s *Server) newDiscoverySNMPCredentials(cfg *config.Config) discovery.SNMPC
 
 // initRetentionEngine constructs the unified retention engine and
 // registers its rollup sources. The engine is
-// tier-aware — it reads license.Manager on each pass — so in-place
-// license upgrades take effect on the next tick.
+// tier-aware — it asks historyTier on each pass — so in-place license
+// upgrades take effect on the next tick.
 //
 // V1.0 NMS expansion — Stage A2.
 func (s *Server) initRetentionEngine(sources []retention.RollupSource) {
 	retentionEngine := retention.New(
-		licenseTierAdapter{lm: s.licenseMgr},
+		historyTierProvider{s: s},
 		logging.GetLogger(),
 	)
 	for _, src := range sources {
@@ -472,8 +473,7 @@ func (s *Server) initRetentionEngine(sources []retention.RollupSource) {
 	}
 }
 
-// licenseTierAdapter satisfies retention.TierProvider with the tier the
-// license manager grants now. nil-safe — falls back to TierFree when no
+// licenseTierAdapter reads the tier the license manager grants now. nil-safe — falls back to TierFree when no
 // license manager is wired.
 type licenseTierAdapter struct {
 	lm *license.Manager

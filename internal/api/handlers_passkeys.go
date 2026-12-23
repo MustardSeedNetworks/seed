@@ -148,6 +148,7 @@ func (s *Server) handlePasskeyRemove(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	before := s.mfaStatus(r.Context(), user.Username)
 	id, err := passkeyID(r)
 	if err == nil {
 		err = s.identityMFA.DeleteWebAuthnCredential(r.Context(), user.ID, id)
@@ -159,5 +160,6 @@ func (s *Server) handlePasskeyRemove(w http.ResponseWriter, r *http.Request) {
 	recordMFAAuditEvent(r, user.Username, "webauthn", mfaStatusDisabled)
 	authlog.FactorChanged(r.Context(), logging.FromContext(r.Context()), r, authlog.EventFactorRemoved,
 		authlog.FactorPasskey, s.proxies.ClientIP(r), user.Username)
+	s.recordAudit(r, auditMFAUpdated, auditResourceUser, user.Username, before, s.mfaStatus(r.Context(), user.Username))
 	w.WriteHeader(http.StatusNoContent)
 }

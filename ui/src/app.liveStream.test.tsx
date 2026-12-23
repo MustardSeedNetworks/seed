@@ -9,7 +9,6 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app';
 import './app/AppShell';
-import './app/LoginForm';
 import { ProfileProvider } from './contexts/profileContext';
 
 const opened: string[] = [];
@@ -43,11 +42,11 @@ function respond(features: string[]) {
         json: () => Promise.resolve({ needsSetup: false }),
       });
     }
-    if (url.includes('/api/v1/status')) {
+    if (url.includes('/api/v1/users/me')) {
       return Promise.resolve({
         ok: true,
         status: 200,
-        json: () => Promise.resolve({ authenticated: true }),
+        json: () => Promise.resolve({ username: 'admin', role: 'admin', isActive: true }),
       });
     }
     if (url.includes('/api/v1/license')) {

@@ -8,6 +8,8 @@ import esErrors from '@locales/es/errors.json';
 import esGlossary from '@locales/es/glossary.json';
 import esHelp from '@locales/es/help.json';
 import esPages from '@locales/es/pages.json';
+import esRecovery from '@locales/es/recovery.json';
+import esSecurity from '@locales/es/security.json';
 import esSettings from '@locales/es/settings.json';
 import esSetup from '@locales/es/setup.json';
 import type { ResourceLanguage } from 'i18next';
@@ -21,4 +23,6 @@ export const es: ResourceLanguage = {
   help: esHelp,
   pages: esPages,
   setup: esSetup,
+  security: esSecurity,
+  recovery: esRecovery,
 };

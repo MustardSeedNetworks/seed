@@ -15,13 +15,14 @@
  * and settings-defaults.json is `config.GetDefaultSettings()` marshalled by
  * the Go type itself, so it cannot drift into a shape the backend never sends.
  */
-import type { SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
+import type { RecoveryStatus, SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
 import { HttpResponse, http } from 'msw';
 import { SETTINGS_RESPONSE } from '../../src/test/settingsResponse';
 import type { CategorizedInterfacesResponse } from '../../src/types/generated/categorized-interfaces-response';
 import type { DeviceCredentialListResponse } from '../../src/types/generated/device-credential-list-response';
 import type { DiscoveryOptionsResponse } from '../../src/types/generated/discovery-options-response';
 import type { LifecycleFeedResponse } from '../../src/types/generated/lifecycle-feed-response';
+import type { PasskeyEntry } from '../../src/types/generated/passkey-entry';
 import type { TelemetryHistoryResponse } from '../../src/types/generated/telemetry-history-response';
 import type { VulnFindingsResponse } from '../../src/types/generated/vuln-findings-response';
 import type { VulnerabilitySettings } from '../../src/types/generated/vulnerability-settings';
@@ -177,9 +178,29 @@ export const handlers = [
     }),
   ),
 
-  // RecoveryForm reads the recovery steps on mount and logs a failure.
-  http.get('*/api/v1/recovery/instructions', () =>
-    HttpResponse.json({ triggerFile: '', tokenFile: '', expiryTime: '', steps: [] }),
+  // The recovery page polls this until a token is outstanding.
+  http.get('*/api/v1/recovery/status', () =>
+    HttpResponse.json<RecoveryStatus>({
+      active: false,
+      triggerStep: {
+        file: '/var/lib/seed/recovery/recover',
+        command: 'sudo -u seed touch /var/lib/seed/recovery/recover',
+        shell: 'posix',
+      },
+    }),
+  ),
+
+  // The account card: a local account with one passkey.
+  http.get('*/api/v1/auth/step-up/method', () => HttpResponse.json({ method: 'password' })),
+  http.get('*/api/v1/auth/webauthn/credentials', () =>
+    HttpResponse.json<PasskeyEntry[]>([
+      {
+        id: 'cGFzc2tleQ',
+        name: 'Work laptop',
+        createdAt: '2026-01-01T00:00:00Z',
+        lastUsedAt: '2026-01-02T00:00:00Z',
+      },
+    ]),
   ),
 
   // DeviceVulnerabilities — src/types/vulnerabilities.ts. An empty list is a

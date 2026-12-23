@@ -129,7 +129,7 @@ function SortableHeader({
       <button
         type="button"
         onClick={() => onSort(field)}
-        className="flex w-full items-center gap-tight px-3 py-row uppercase tracking-wider hover:bg-surface-hover transition-colors select-none"
+        className="flex w-full items-center gap-tight px-3 py-row pointer-coarse:min-h-11 uppercase tracking-wider hover:bg-surface-hover transition-colors select-none"
       >
         <span className="truncate">{label}</span>
         {getSortIcon(isActive, direction)}
@@ -405,9 +405,10 @@ export function DiscoveryModal({
             {/* raw: filter toggle whose selected state is carried by its fill */}
             <button
               type="button"
+              aria-pressed={showLocalOnly}
               onClick={(): void => setShowLocalOnly(!showLocalOnly)}
               className={cn(
-                'px-3 py-compact-md text-sm',
+                'px-3 py-compact-md text-sm pointer-coarse:min-h-11',
                 radius.md,
                 'transition-colors',
                 showLocalOnly

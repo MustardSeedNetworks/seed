@@ -73,7 +73,8 @@ func (m *Service) Aggregator() *AggregatorService {
 	return m.aggregator
 }
 
-// Load reads the report templates and the persisted schedules. It is separate
+// Load reads the report templates and the persisted schedules, and fails the
+// reports the last run left unfinished. It is separate
 // from Run and called synchronously at startup (#2748): a load failure is a
 // misconfigured install the operator must see immediately, and a Run that
 // returned it instead would be retried four times in microseconds and then
@@ -84,6 +85,9 @@ func (m *Service) Load(ctx context.Context) error {
 	defer m.mu.Unlock()
 
 	if err := m.templates.Load(); err != nil {
+		return err
+	}
+	if err := m.generator.Load(ctx); err != nil {
 		return err
 	}
 	return m.scheduler.Load(ctx)

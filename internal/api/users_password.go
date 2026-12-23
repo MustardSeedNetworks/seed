@@ -77,6 +77,11 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		!s.enforcePasswordOn(w, r, "newPassword", "user_change", username, req.NewPassword) {
 		return
 	}
+	account, err := s.identityUsers.Get(r.Context(), username)
+	if err != nil {
+		writeErr(w, r, errUserStoreUnavailable())
+		return
+	}
 	hash, err := s.hashPassword(r.Context(), clientIP, req.NewPassword)
 	if isHashBusy(err) {
 		writeHashBusy(w, r)
@@ -93,6 +98,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	s.passkeyGrants.Clear()
 	logger := logging.FromContext(r.Context())
 	authlog.Succeeded(r.Context(), logger, r, authlog.EventPasswordChanged, clientIP, username)
+	s.recordAccountAudit(r, "auth.user.updated", username, account, true)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, PasswordChangeResponse{SignedIn: s.reopenSession(w, r, username)})
 }
 

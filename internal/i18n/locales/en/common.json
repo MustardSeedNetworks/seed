@@ -6,7 +6,6 @@
   "buttons": {
     "save": "Save",
     "cancel": "Cancel",
-    "login": "Login",
     "logout": "Logout",
     "loggingIn": "Logging in...",
     "add": "Add",
@@ -23,15 +22,12 @@
     "close": "Close",
     "show": "Show",
     "hide": "Hide",
-    "showPassword": "Show password",
-    "hidePassword": "Hide password",
     "clear": "Clear",
     "reconnect": "Reconnect",
     "runAllTests": "Run All Tests",
     "copied": "Copied",
     "edit": "Edit",
-    "runAllTestsPartial": "Some checks did not finish — tap to run all tests again",
-    "signInWith": "Sign in with {{provider}}"
+    "runAllTestsPartial": "Some checks did not finish — tap to run all tests again"
   },
   "or": "or",
   "status": {
@@ -40,7 +36,6 @@
     "connecting": "Connecting...",
     "error": "Error",
     "loading": "Loading...",
-    "loggingIn": "Logging in...",
     "scanning": "Scanning...",
     "complete": "Complete",
     "pending": "Pending",
@@ -74,7 +69,6 @@
     "degraded": "Degraded"
   },
   "labels": {
-    "username": "Username",
     "password": "Password",
     "search": "Search",
     "filter": "Filter",
@@ -183,15 +177,6 @@
     "pausedHint": "Resume log streaming",
     "streamingHint": "Pause log streaming"
   },
-  "login": {
-    "secondFactor": {
-      "title": "Two-step verification",
-      "prompt": "Enter the 6-digit code from your authenticator app.",
-      "codeLabel": "Verification code",
-      "verify": "Verify",
-      "back": "Use a different account"
-    }
-  },
   "shell": {
     "apps": "Mustard Seed apps"
   },
@@ -224,6 +209,8 @@
     "nextPage": "Next page",
     "pageStatus": "Page {{page}} of {{pageCount}} ({{total}} rows)",
     "filterRows": "Filter rows",
+    "filterPlaceholder_one": "Filter {{count}} row",
+    "filterPlaceholder_other": "Filter {{count}} rows",
     "clearFilter": "Clear filter",
     "noMatches": "No rows match the filter",
     "loading": "Loading"
@@ -275,46 +262,6 @@
     "noProfiles": "No profiles",
     "select": "Select Profile",
     "switch": "Switch Profile"
-  },
-  "recovery": {
-    "backToLogin": "Back to login",
-    "confirmPasswordLabel": "Confirm password",
-    "forgotPassword": "Forgot password?",
-    "instructions": {
-      "title": "Reset your password"
-    },
-    "newPasswordLabel": "New password",
-    "passwordRequirement": "At least {{min}} characters; a long passphrase works best",
-    "reload": "Reload",
-    "requestSubtitle": "Seed resets a forgotten password from its host: run the command below there, then reload this page to enter the recovery token.",
-    "securityNote": "For security, you must use a one-time recovery code.",
-    "submit": "Reset password",
-    "submitting": "Resetting…",
-    "subtitle": "Enter the recovery token Seed wrote on its host and a new password. Two-factor sign-in and passkeys are removed and must be enrolled again.",
-    "timeRemaining": "Time remaining: {{value}}",
-    "title": "Account recovery",
-    "tokenLabel": "Recovery token",
-    "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX",
-    "tokenWhy": "Only someone who can act as an administrator on the Seed host can reset the password, so the recovery token never leaves that computer. Copy the token the command prints.",
-    "triggerWhy": "Only someone who can act as an administrator on the Seed host can reset the password, so recovery starts there. Create the trigger file, then reload this page.",
-    "tokenLocation": "Read it on the Seed host from",
-    "passkey": {
-      "title": "Reset your password",
-      "intro": "Sign in with a passkey you added to this account, then choose a new password. Your two-factor sign-in and passkeys stay as they are.",
-      "start": "Use passkey",
-      "password": "New password",
-      "submit": "Save password",
-      "required": "Enter a new password.",
-      "done": "Password saved. Every session this account had has ended; sign in with the new password.",
-      "signIn": "Sign in",
-      "noPasskey": "That passkey belongs to no account here. Ask an administrator to reset the password, or use the recovery file on the host.",
-      "cancelled": "The passkey prompt closed without a passkey. No passkey for this account? Ask an administrator, or use the recovery file on the host.",
-      "unsupported": "This browser cannot use passkeys. Ask an administrator to reset the password, or use the recovery file on the host.",
-      "grantExpired": "The passkey proof expired before the password was saved. Use the passkey again.",
-      "rateLimited": "Too many attempts. Wait {{seconds}} seconds, then try again.",
-      "rateLimitedNoWait": "Too many attempts. Wait a minute, then try again.",
-      "useRecoveryFile": "No passkey? Use the recovery file on the host"
-    }
   },
   "common": {
     "cancel": "Cancel",
@@ -388,6 +335,8 @@
     }
   },
   "commandPalette": {
+    "apiTokens": "API tokens",
+    "apiTokensHint": "Personal access tokens (PAT), in Settings",
     "label": "Command palette",
     "placeholder": "Search pages and actions…",
     "actions": "Actions",
@@ -419,6 +368,8 @@
   },
   "licenseNotice": {
     "previousTier": "Seed is running on the {{tier}} edition. It ran on {{previous}} before.",
+    "historyUntil": "Seed keeps the history of the {{edition}} edition until {{date}}, then deletes what {{tier}} does not include. With the license back before then, nothing is lost.",
+    "historyHeld": "Seed deletes no history of the {{edition}} edition while it cannot use the license file.",
     "file": "File: {{file}}",
     "run": "Run this command, then restart Seed.",
     "inspect": "This command prints the reason and what to fix. Restart Seed afterwards.",

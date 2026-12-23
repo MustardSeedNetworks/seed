@@ -10,10 +10,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../api/client';
-import { isTerminalJobState } from '../lib/jobsClient';
 import type {
   DeviceConfigBackup,
   DeviceConfigBackupList,
+  DeviceConfigBackupRead,
   DeviceConfigDiff,
   DeviceConfigRunResult,
   DeviceConfigTarget,
@@ -21,7 +21,7 @@ import type {
   DeviceConfigTargetList,
 } from '../types/deviceConfigs';
 import type { JobResponse } from '../types/generated/job-response';
-import { useJobEvents } from './useJobEvents';
+import { type JobRunState, useJobRun } from './useJobRun';
 
 const TARGETS = '/api/v1/device-config-targets';
 const BACKUPS = '/api/v1/device-configs';
@@ -102,11 +102,7 @@ export function useDeviceConfigTargets(): UseDeviceConfigTargetsResult {
 }
 
 /** A run's progress: idle, running as a job, or finished with its counts. */
-export type BackupRunState =
-  | { kind: 'idle' }
-  | { kind: 'running'; jobId: string }
-  | { kind: 'finished'; result: DeviceConfigRunResult }
-  | { kind: 'failed'; message: string };
+export type BackupRunState = JobRunState<DeviceConfigRunResult>;
 
 export interface UseBackupRunResult {
   run: BackupRunState;
@@ -125,31 +121,12 @@ function isRunResult(value: unknown): value is DeviceConfigRunResult {
 
 /** Starts backup runs and calls onFinished when the running one ends. */
 export function useBackupRun(onFinished: () => void): UseBackupRunResult {
-  const [run, setRun] = useState<BackupRunState>({ kind: 'idle' });
-  const runningId = run.kind === 'running' ? run.jobId : null;
-
-  useJobEvents((job: JobResponse) => {
-    if (job.id !== runningId || !isTerminalJobState(job.state)) {
-      return;
-    }
-    if (job.state === 'succeeded' && isRunResult(job.result)) {
-      setRun({ kind: 'finished', result: job.result });
-    } else {
-      setRun({ kind: 'failed', message: job.error || job.state });
-    }
-    onFinished();
-  });
-
-  const start = async (targetIds?: string[]): Promise<void> => {
-    try {
-      const job = await api.post<JobResponse>(`${BACKUPS}/run`, targetIds ? { targetIds } : {});
-      setRun({ kind: 'running', jobId: job.id });
-    } catch (err: unknown) {
-      setRun({ kind: 'failed', message: message(err) });
-    }
+  const { run, start } = useJobRun(isRunResult, onFinished);
+  return {
+    run,
+    start: (targetIds) =>
+      start(() => api.post<JobResponse>(`${BACKUPS}/run`, targetIds ? { targetIds } : {})),
   };
-
-  return { run, start };
 }
 
 export interface UseDeviceConfigBackupsResult {
@@ -235,4 +212,12 @@ export function useDeviceConfigDiff(backupId: string | null): DeviceConfigDiffSt
   }, [backupId]);
 
   return state;
+}
+
+/** One saved configuration in full. The daemon records each read of it. */
+export async function readDeviceConfig(backupId: string): Promise<string> {
+  const backup = await api.get<DeviceConfigBackupRead>(
+    `${BACKUPS}/${encodeURIComponent(backupId)}`,
+  );
+  return backup.config;
 }

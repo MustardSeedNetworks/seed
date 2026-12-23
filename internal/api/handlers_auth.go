@@ -11,6 +11,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
+	"github.com/MustardSeedNetworks/roots/pkg/session"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -254,38 +255,19 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	refreshToken, ok := s.sessions.RefreshToken(r)
-	if !ok {
-		// Deliberately NOT charged to the login limiter. Having no refresh
-		// cookie is the normal state of any unauthenticated page load, not a
-		// credential-guessing attempt, and refresh shares login's per-IP bucket
-		// (#1224). Charging it meant ordinary browsing spent the login budget:
-		// see #2178, where E2E workers all share 127.0.0.1 and roughly three
-		// tests' worth of absent-cookie refreshes locked the next login out
-		// with a 429.
-		logger.WarnContext(r.Context(), "Token refresh failed - token not found",
-			"client_ip", clientIP,
-			"event", "auth.refresh.failed",
-			"error", "token not found")
-		writeErr(
-			w,
-			r,
-			localErr(r, apierr.Unauthenticated, "errors.auth.refreshNotFound", "errors.auth.unauthorizedHint"),
-		)
-		return
-	}
-
-	// A refused refresh token is not charged to the login limiter either. It
-	// is 32 random bytes, so guessing one is hopeless, and the refusals that
-	// do happen are sessions that ended normally: aged out, signed out, or
-	// lost to a restart, which every open tab then reports at once (#2178).
-	tokens, err := s.sessions.Refresh(refreshToken)
+	// No refusal is charged to the login limiter. Having no refresh cookie is
+	// the normal state of any unauthenticated page load, and refresh shares
+	// login's per-IP bucket (#1224): charging it meant ordinary browsing spent
+	// the login budget (#2178). A refresh token is 32 random bytes, so guessing
+	// one is hopeless, and the refusals that do happen are sessions that ended
+	// normally, which every open tab then reports at once.
+	tokens, err := s.sessions.RefreshCookies(w, r)
 	if err != nil {
-		logger.WarnContext(r.Context(), "Token refresh failed - invalid or expired token",
+		logger.WarnContext(r.Context(), "Token refresh failed",
 			"client_ip", clientIP,
 			"event", "auth.refresh.failed",
 			"error", err.Error())
-		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.expiredToken", "errors.auth.unauthorizedHint"))
+		writeErr(w, r, refreshErr(r, err))
 		return
 	}
 
@@ -297,12 +279,23 @@ func (s *Server) handleRefreshToken(w http.ResponseWriter, r *http.Request) {
 		"client_ip", clientIP,
 		"event", "auth.refresh.success")
 
-	// Each refresh token works once, so both cookies rotate.
-	s.sessions.SetCookies(w, tokens)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, LoginResponse{
 		Token:   tokens.Access,
 		Expires: tokens.AccessExpires.Unix(),
 	})
+}
+
+// refreshErr answers a refused refresh. A token another tab redeemed moments
+// ago is a conflict, not a sign-out: the session goes on in the shared cookies.
+func refreshErr(r *http.Request, err error) *apierr.Error {
+	switch {
+	case errors.Is(err, session.ErrRotated):
+		return localErr(r, apierr.Conflict, "errors.auth.refreshedElsewhere", "errors.auth.refreshedElsewhereHint")
+	case errors.Is(err, session.ErrNoToken):
+		return localErr(r, apierr.Unauthenticated, "errors.auth.refreshNotFound", "errors.auth.unauthorizedHint")
+	default:
+		return localErr(r, apierr.Unauthenticated, "errors.auth.expiredToken", "errors.auth.unauthorizedHint")
+	}
 }
 
 // CSRFTokenResponse represents the CSRF token response.

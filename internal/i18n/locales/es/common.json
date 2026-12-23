@@ -6,7 +6,6 @@
   "buttons": {
     "save": "Guardar",
     "cancel": "Cancelar",
-    "login": "Iniciar sesión",
     "logout": "Cerrar sesión",
     "loggingIn": "Iniciando sesión...",
     "add": "Agregar",
@@ -23,15 +22,12 @@
     "close": "Cerrar",
     "show": "Mostrar",
     "hide": "Ocultar",
-    "showPassword": "Mostrar contraseña",
-    "hidePassword": "Ocultar contraseña",
     "clear": "Limpiar",
     "reconnect": "Reconectar",
     "runAllTests": "Ejecutar todas las pruebas",
     "copied": "Copiado",
     "edit": "Editar",
-    "runAllTestsPartial": "Algunas comprobaciones no terminaron: toque para volver a ejecutar todas las pruebas",
-    "signInWith": "Iniciar sesión con {{provider}}"
+    "runAllTestsPartial": "Algunas comprobaciones no terminaron: toque para volver a ejecutar todas las pruebas"
   },
   "or": "o",
   "status": {
@@ -40,7 +36,6 @@
     "connecting": "Conectando...",
     "error": "Error",
     "loading": "Cargando...",
-    "loggingIn": "Iniciando sesión...",
     "scanning": "Escaneando...",
     "complete": "Completado",
     "pending": "Pendiente",
@@ -74,7 +69,6 @@
     "degraded": "Degradado"
   },
   "labels": {
-    "username": "Usuario",
     "password": "Contraseña",
     "search": "Buscar",
     "filter": "Filtrar",
@@ -183,15 +177,6 @@
     "pausedHint": "Reanudar la transmisión de registros",
     "streamingHint": "Pausar la transmisión de registros"
   },
-  "login": {
-    "secondFactor": {
-      "title": "Verificación en dos pasos",
-      "prompt": "Introduce el código de 6 dígitos de tu aplicación de autenticación.",
-      "codeLabel": "Código de verificación",
-      "verify": "Verificar",
-      "back": "Usar otra cuenta"
-    }
-  },
   "shell": {
     "apps": "Aplicaciones de Mustard Seed"
   },
@@ -224,6 +209,8 @@
     "nextPage": "Página siguiente",
     "pageStatus": "Página {{page}} de {{pageCount}} ({{total}} filas)",
     "filterRows": "Filtrar filas",
+    "filterPlaceholder_one": "Filtrar {{count}} fila",
+    "filterPlaceholder_other": "Filtrar {{count}} filas",
     "clearFilter": "Borrar filtro",
     "noMatches": "Ninguna fila coincide con el filtro",
     "loading": "Cargando"
@@ -275,46 +262,6 @@
     "noProfiles": "Sin perfiles",
     "select": "Seleccionar perfil",
     "switch": "Cambiar perfil"
-  },
-  "recovery": {
-    "backToLogin": "Volver a iniciar sesión",
-    "confirmPasswordLabel": "Confirmar contraseña",
-    "forgotPassword": "¿Olvidó la contraseña?",
-    "instructions": {
-      "title": "Restablezca su contraseña"
-    },
-    "newPasswordLabel": "Nueva contraseña",
-    "passwordRequirement": "Al menos {{min}} caracteres; una frase de contraseña larga funciona mejor",
-    "reload": "Volver a cargar",
-    "requestSubtitle": "Seed restablece una contraseña olvidada desde su equipo: ejecute allí el comando de abajo y vuelva a cargar esta página para introducir el token de recuperación.",
-    "securityNote": "Por seguridad, debe usar un código de recuperación de un solo uso.",
-    "submit": "Restablecer contraseña",
-    "submitting": "Restableciendo…",
-    "subtitle": "Introduzca el token de recuperación que Seed escribió en su equipo y una contraseña nueva. Se eliminan el inicio de sesión en dos pasos y las llaves de acceso, que deberá volver a registrar.",
-    "timeRemaining": "Tiempo restante: {{value}}",
-    "title": "Recuperación de cuenta",
-    "tokenLabel": "Token de recuperación",
-    "tokenPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX",
-    "tokenWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que el token de recuperación nunca sale de ese equipo. Copie el token que imprime el comando.",
-    "triggerWhy": "Solo quien puede actuar como administrador en el equipo de Seed puede restablecer la contraseña, así que la recuperación empieza allí. Cree el archivo de activación y vuelva a cargar esta página.",
-    "tokenLocation": "Léalo en el equipo de Seed desde",
-    "passkey": {
-      "title": "Restablezca su contraseña",
-      "intro": "Inicie sesión con una llave de acceso que añadió a esta cuenta y elija una contraseña nueva. El inicio de sesión en dos pasos y las llaves de acceso no cambian.",
-      "start": "Usar llave de acceso",
-      "password": "Nueva contraseña",
-      "submit": "Guardar contraseña",
-      "required": "Introduzca una contraseña nueva.",
-      "done": "Contraseña guardada. Todas las sesiones de esta cuenta han terminado; inicie sesión con la contraseña nueva.",
-      "signIn": "Iniciar sesión",
-      "noPasskey": "Esa llave de acceso no pertenece a ninguna cuenta aquí. Pida a un administrador que restablezca la contraseña o use el archivo de recuperación en el equipo.",
-      "cancelled": "El aviso de la llave de acceso se cerró sin una llave. ¿No tiene llave de acceso para esta cuenta? Pida ayuda a un administrador o use el archivo de recuperación en el equipo.",
-      "unsupported": "Este navegador no puede usar llaves de acceso. Pida a un administrador que restablezca la contraseña o use el archivo de recuperación en el equipo.",
-      "grantExpired": "La prueba con la llave de acceso caducó antes de guardar la contraseña. Vuelva a usar la llave de acceso.",
-      "rateLimited": "Demasiados intentos. Espere {{seconds}} segundos y vuelva a intentarlo.",
-      "rateLimitedNoWait": "Demasiados intentos. Espere un minuto y vuelva a intentarlo.",
-      "useRecoveryFile": "¿No tiene llave de acceso? Use el archivo de recuperación en el equipo"
-    }
   },
   "common": {
     "cancel": "Cancelar",
@@ -388,6 +335,8 @@
     }
   },
   "commandPalette": {
+    "apiTokens": "Tokens de API",
+    "apiTokensHint": "Tokens de acceso personal (PAT), en Configuración",
     "label": "Paleta de comandos",
     "placeholder": "Buscar páginas y acciones…",
     "actions": "Acciones",
@@ -419,6 +368,8 @@
   },
   "licenseNotice": {
     "previousTier": "Seed funciona con la edición {{tier}}. Antes funcionaba con {{previous}}.",
+    "historyUntil": "Seed conserva el historial de la edición {{edition}} hasta el {{date}} y después elimina lo que {{tier}} no incluye. Si recupera la licencia antes, no se pierde nada.",
+    "historyHeld": "Seed no elimina el historial de la edición {{edition}} mientras no pueda usar el archivo de licencia.",
     "file": "Archivo: {{file}}",
     "run": "Ejecute este comando y después reinicie Seed.",
     "inspect": "Este comando muestra el motivo y qué corregir. Después, reinicie Seed.",

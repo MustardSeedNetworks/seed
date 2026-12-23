@@ -26,6 +26,25 @@ export function hasLicenseProblem(status: LicenseStatus): boolean {
   return Boolean(status.reason ?? status.previousTier);
 }
 
+/** Which history outlives a lost license, and until when (#4497). */
+export function KeptHistory({ status }: { status: LicenseStatus }): JSX.Element | null {
+  const { t, i18n } = useTranslation('common');
+  if (!status.historyTier) {
+    return null;
+  }
+  return (
+    <p data-testid="license-history">
+      {status.historyUntil
+        ? t('licenseNotice.historyUntil', {
+            edition: status.historyTier,
+            tier: status.tier,
+            date: new Date(status.historyUntil).toLocaleDateString(i18n.language),
+          })
+        : t('licenseNotice.historyHeld', { edition: status.historyTier })}
+    </p>
+  );
+}
+
 /** What is wrong with the license, the file, and the command that fixes it. */
 export function LicenseProblem({ status }: { status: LicenseStatus }): JSX.Element {
   const { t } = useTranslation('common');
@@ -75,6 +94,7 @@ export function LicenseNotice(): JSX.Element | null {
       )}
     >
       <LicenseProblem status={status} />
+      <KeptHistory status={status} />
     </div>
   );
 }

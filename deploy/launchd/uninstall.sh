@@ -114,8 +114,9 @@ fi
 # the binary and the certificate are still here. Nothing to do if it was
 # never trusted.
 if [ -x /usr/local/seed/seed ] && [ -f /usr/local/seed/certs/server.crt ]; then
-    /usr/local/seed/seed install-ca --uninstall >/dev/null 2>&1 &&
-        log_info "Removed Seed's certificate from the System keychain" || true
+    log_info "Removing Seed's certificate from the System keychain; if it is the last one this Mac trusts, macOS asks for an administrator's password in a window"
+    /usr/local/seed/seed install-ca --uninstall ||
+        log_warn "Seed's certificate is still trusted; remove it in Keychain Access (System keychain)."
 fi
 
 # Step 2: Remove launchd plist
@@ -171,6 +172,14 @@ if [[ "$(readlink "$COMMAND_LINK")" == "$INSTALL_DIR/$BINARY_NAME" ]]; then
     rm -f "$COMMAND_LINK"
     log_info "Removed $COMMAND_LINK"
 fi
+
+# Where install-ca records what it trusted; empty once that trust is gone.
+rmdir "/Library/Application Support/Seed" 2>/dev/null || true
+
+# Forget the package receipts, or macOS still lists Seed as installed.
+for id in com.seed.pkg com.seed.trust.pkg com.seed.autoupdate.pkg com.seed.open-setup.pkg; do
+    pkgutil --forget "$id" >/dev/null 2>&1 || true
+done
 
 if [[ "$PURGE" == true ]]; then
     log_warn "Purge mode: Removing ALL data including configs and surveys"

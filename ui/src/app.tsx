@@ -1,131 +1,72 @@
 /**
  * Main Application Component
  *
- * Root component for Seed by Mustard Seed Networks. After the B1 refactor
- * this file is intentionally small: it owns only the pre-dashboard GATING —
- * setup wizard, loading, and login — plus session-expiration handling. The
- * gating renders inside the licence and role providers (`AppBody`).
+ * Root component for Seed by Mustard Seed Networks. It owns only what stands in
+ * front of the dashboard: the auth gate (first-run setup, sign-in, recovery)
+ * and what happens when the session ends. The gate renders inside the licence
+ * and role providers (`AppBody`).
  *
  * All authenticated runtime wiring (theme, settings, interfaces, cards, SSE,
  * polling, run-all-tests orchestration) lives in `useAppOrchestration`, and the
  * authenticated UI is rendered by `<AppShell>`. The orchestration hook is called
- * unconditionally here (regardless of auth) so hook/effect timing and global
- * side effects (theme on the login screen, logger auth toggle) are unchanged —
- * the split is purely structural.
+ * unconditionally here, so the theme and the logger's auth toggle also work on
+ * the sign-in page.
  */
 
 import type { JSX } from 'react';
-import { lazy, Suspense, useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
+import { lazy, useEffect, useState } from 'react';
 import { setSessionExpiredCallback } from './api';
 import { useAppOrchestration } from './app/useAppOrchestration';
-import { StepUpDialog } from './components/auth/StepUpDialog';
+import { SignInGate } from './components/auth/SignInGate';
 import { LicenseProvider, useLicense } from './contexts/LicenseContext';
 import { RoleProvider } from './contexts/RoleContext';
-import { useAuth } from './hooks/useAuth';
-import { useSetupState } from './hooks/useSetupState';
+import { useAuthStore } from './stores/authStore';
 
-// Each gate outcome is its own chunk: a signed-in session never downloads the
-// setup wizard or the login form, and the login screen never waits for the
-// dashboard shell.
-const SetupPage = lazy(() =>
-  import('./components/setup/SetupPage').then((m) => ({ default: m.SetupPage })),
-);
-const LoginForm = lazy(() => import('./app/LoginForm').then((m) => ({ default: m.LoginForm })));
 const AppShell = lazy(() => import('./app/AppShell').then((m) => ({ default: m.AppShell })));
-
-interface AppBodyProps {
-  auth: ReturnType<typeof useAuth>;
-  setup: ReturnType<typeof useSetupState>;
-}
+const StepUpDialog = lazy(() =>
+  import('./components/auth/StepUpDialog').then((m) => ({ default: m.StepUpDialog })),
+);
 
 /** The gated content, rendered inside the providers so it can read the licence. */
-function AppBody({ auth, setup }: AppBodyProps): JSX.Element {
-  const { t } = useTranslation('common');
-  const { isAuthenticated, login, completeSecondFactor, logout, logoutFailed, isLoading, error } =
-    auth;
-  const { needsSetup, completeSetup } = setup;
+function AppBody({ isAuthenticated }: { isAuthenticated: boolean }): JSX.Element {
+  const logout = useAuthStore((s) => s.logout);
+  const [logoutFailed, setLogoutFailed] = useState(false);
 
-  // All authenticated runtime wiring. Called unconditionally (before any gating
-  // return) so hook order is stable and effect timing matches the pre-refactor
-  // god component. It runs under LicenseProvider so the event stream opens
-  // only when the licence includes it: the daemon refuses it otherwise (#4149).
+  // It runs under LicenseProvider so the event stream opens only when the
+  // licence includes it: the daemon refuses it otherwise (#4149).
   const { hasFeature } = useLicense();
   const orchestration = useAppOrchestration({
     isAuthenticated,
     liveStream: hasFeature('live_telemetry'),
   });
 
-  const loadingScreen = (
-    <div className="min-h-screen flex-center">
-      <div className="text-text-muted">{t('status.loading')}</div>
-    </div>
-  );
+  const signOut = async (): Promise<void> => {
+    setLogoutFailed(!(await logout()));
+  };
 
-  // Show setup wizard if needed (before auth check)
-  let content: JSX.Element;
-  if (needsSetup === true) {
-    // Before the sign-in gate: the setup page also explains a setup that
-    // cannot be offered yet, rather than a sign-in form for an account that
-    // does not exist.
-    content = <SetupPage onLogin={login} onDone={completeSetup} />;
-  } else if (needsSetup === null) {
-    // Show loading while checking setup status
-    content = loadingScreen;
-  } else if (!isAuthenticated) {
-    content = (
-      <LoginForm
-        onLogin={login}
-        onSecondFactor={completeSecondFactor}
-        isLoading={isLoading}
-        error={error}
+  return (
+    <SignInGate>
+      <AppShell
+        orchestration={orchestration}
+        logout={() => void signOut()}
+        logoutFailed={logoutFailed}
       />
-    );
-  } else {
-    content = (
-      <>
-        <AppShell
-          orchestration={orchestration}
-          logout={() => void logout()}
-          logoutFailed={logoutFailed}
-        />
-        <StepUpDialog />
-      </>
-    );
-  }
-
-  return <Suspense fallback={loadingScreen}>{content}</Suspense>;
+      <StepUpDialog />
+    </SignInGate>
+  );
 }
 
-/**
- * Main App Component — authentication/setup gating and mount.
- */
 function App(): JSX.Element {
-  const auth = useAuth();
-  const { isAuthenticated, expireSession } = auth;
-  // Setup wizard state (extracted to hook #889)
-  const setup = useSetupState();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
-  // Handle session expiration via API client callback.
-  //
-  // Calls expireSession() (clears state, sets the error banner), NOT logout():
-  // a 401 that survived a refresh attempt already means the server considers
-  // the session gone, so logout()'s POST /api/v1/auth/logout has nothing left
-  // to invalidate. Sending it anyway was actively harmful — background
-  // fetches issued before authentication settles (RoleProvider, LicenseProvider)
-  // 401 on the login screen and fire this callback, and logout()'s real
-  // network call could land *after* a concurrent re-login's response, its
-  // Set-Cookie clearing the session the fresh login had just established
-  // (seed#2407 CI flake in e2e/auth-complete.spec.ts "should allow re-login
-  // after session expiry"). expireSession() only ever touches client state.
+  // A 401 that survived a refresh means the server already considers the
+  // session gone, so this only clears the browser's side. A sign-out request
+  // here once landed after a concurrent sign-in and cleared the cookies it had
+  // just set (seed#2407).
   useEffect(() => {
-    setSessionExpiredCallback(() => {
-      expireSession();
-    });
-    return (): void => {
-      setSessionExpiredCallback(null);
-    };
-  }, [expireSession]);
+    setSessionExpiredCallback(() => useAuthStore.getState().expireSession());
+    return (): void => setSessionExpiredCallback(null);
+  }, []);
 
   // RoleProvider/LicenseProvider live here — not in main.tsx wrapping <App>
   // from the outside — because only App knows `isAuthenticated`. Gating
@@ -138,7 +79,7 @@ function App(): JSX.Element {
   return (
     <LicenseProvider isAuthenticated={isAuthenticated}>
       <RoleProvider isAuthenticated={isAuthenticated}>
-        <AppBody auth={auth} setup={setup} />
+        <AppBody isAuthenticated={isAuthenticated} />
       </RoleProvider>
     </LicenseProvider>
   );

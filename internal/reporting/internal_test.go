@@ -465,7 +465,7 @@ func TestAggregateVulnerabilities_Internal(t *testing.T) {
 	data := &reporting.AggregatedData{}
 	since := time.Now().AddDate(0, 0, -7)
 
-	as.ExportAggregateVulnerabilities(ctx, data, since)
+	require.NoError(t, as.ExportAggregateVulnerabilities(ctx, data, since))
 
 	// Verify aggregation happened (even if counts are 0 due to test data)
 	assert.GreaterOrEqual(t, data.VulnCount.Total, 0)
@@ -483,34 +483,9 @@ func TestAggregatePerformance_Internal(t *testing.T) {
 	cfg := testConfigHelper()
 	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
 
-	data := &reporting.AggregatedData{}
-	since := time.Now().AddDate(0, 0, -7)
-
-	as.ExportAggregatePerformance(ctx, data, since)
-
+	data, err := as.Aggregate(ctx, reporting.PeriodWeekly, "", "")
+	require.NoError(t, err)
 	assert.InDelta(t, 80.0, data.Performance.UptimePercent, 0.001)
-}
-
-func TestAggregateTopIssues_Internal(t *testing.T) {
-	db, cleanup := testDBHelper(t)
-	defer cleanup()
-
-	ctx := context.Background()
-
-	// Setup test issue data (may fail due to schema differences)
-	setupVulnerabilityData(t, ctx, db)
-
-	cfg := testConfigHelper()
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-
-	data := &reporting.AggregatedData{
-		TopIssues: make([]reporting.IssueSummary, 0), // Initialize to empty slice
-	}
-	as.ExportAggregateTopIssues(ctx, data)
-
-	// TopIssues should be initialized (may be empty if query fails due to schema mismatch)
-	// The important thing is that the function handles errors gracefully
-	assert.NotNil(t, data.TopIssues)
 }
 
 func TestCheckSchedules_Internal(t *testing.T) {
@@ -1287,43 +1262,10 @@ func TestAggregateVulnerabilities_WithData(t *testing.T) {
 			data := &reporting.AggregatedData{}
 			since := time.Now().Add(-duration)
 
-			as.ExportAggregateVulnerabilities(ctx, data, since)
+			require.NoError(t, as.ExportAggregateVulnerabilities(ctx, data, since))
 
 			// Function should handle gracefully even if no data matches
 			assert.GreaterOrEqual(t, data.VulnCount.Total, 0)
-		})
-	}
-}
-
-func TestAggregatePerformance_AllScenarios(t *testing.T) {
-	db, cleanup := testDBHelper(t)
-	defer cleanup()
-
-	ctx := context.Background()
-	setupPerformanceData(t, ctx, db)
-
-	cfg := testConfigHelper()
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-
-	tests := []struct {
-		name     string
-		duration time.Duration
-	}{
-		{name: "hourly", duration: time.Hour},
-		{name: "daily", duration: 24 * time.Hour},
-		{name: "weekly", duration: 7 * 24 * time.Hour},
-		{name: "monthly", duration: 30 * 24 * time.Hour},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			data := &reporting.AggregatedData{}
-			since := time.Now().Add(-tt.duration)
-
-			as.ExportAggregatePerformance(ctx, data, since)
-
-			// Verify performance struct is populated
-			assert.GreaterOrEqual(t, data.Performance.UptimePercent, 0.0)
 		})
 	}
 }

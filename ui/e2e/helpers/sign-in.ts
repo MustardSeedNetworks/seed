@@ -28,7 +28,7 @@ import { TEST_CREDENTIALS } from './auth.ts';
  *   1. complete first-run setup (via the context's own request client, so
  *      its cookies land in the same jar) if needed
  *   2. POST /api/v1/auth/login the same way
- *   3. navigate to "/" so the SPA mounts and the useAuth status check
+ *   3. navigate to "/" so the SPA mounts and the auth gate's session check
  *      sees the cookies
  *   4. plant the seed.authenticated localStorage flag the SPA expects
  * and the caller persists storageState ONCE at the end.
