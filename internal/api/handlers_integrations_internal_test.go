@@ -69,7 +69,7 @@ func TestHandleMerakiSettings(t *testing.T) {
 
 	w = serve(http.MethodPut, `{"choice":"on","apiKey":"hunter22hunter22"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	require.NotContains(t, w.Body.String(), "hunter22")
+	require.NotContains(t, w.Body.String(), "hunter22hunter22")
 	var resp IntegrationSettingsResponse
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, outbound.ChoiceOn, resp.Choice)
@@ -77,7 +77,7 @@ func TestHandleMerakiSettings(t *testing.T) {
 
 	saved, err := os.ReadFile(path)
 	require.NoError(t, err)
-	require.NotContains(t, string(saved), "hunter22", "the key is stored as keyring ciphertext")
+	require.NotContains(t, string(saved), "hunter22hunter22", "the key is stored as keyring ciphertext")
 	stored := cfg.Integrations.Meraki
 	require.True(t, config.IsEncrypted(stored.APIKey))
 	require.Empty(t, stored.Endpoint, "Meraki's endpoint is stored as the default, not copied")

@@ -175,9 +175,9 @@ func TestHandleLifecycleFeed(t *testing.T) {
 	require.Contains(t, w.Body.String(), "needs a client ID and secret")
 
 	w = serveLifecycleFeed(t, s, http.MethodPut,
-		`{"choice":"on","clientId":"seed-eox","clientSecret":"hunter22"}`)
+		`{"choice":"on","clientId":"seed-eox","clientSecret":"hunter22hunter22"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	require.NotContains(t, w.Body.String(), "hunter22")
+	require.NotContains(t, w.Body.String(), "hunter22hunter22")
 	var resp LifecycleFeedResponse
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	require.Equal(t, outbound.ChoiceOn, resp.Choice)
@@ -185,7 +185,7 @@ func TestHandleLifecycleFeed(t *testing.T) {
 
 	saved, err := os.ReadFile(path)
 	require.NoError(t, err)
-	require.NotContains(t, string(saved), "hunter22", "the secret is stored as keyring ciphertext")
+	require.NotContains(t, string(saved), "hunter22hunter22", "the secret is stored as keyring ciphertext")
 	feed := cfg.Lifecycle.EoXFeed
 	require.True(t, config.IsEncrypted(feed.ClientSecret))
 	require.Empty(t, feed.Endpoint, "Cisco's endpoint is stored as the default, not copied")
@@ -211,13 +211,13 @@ func TestLifecycleFeedCredentials(t *testing.T) {
 	require.False(t, on, "unanswered is off")
 
 	require.NoError(t, feed.Update(lifecycle.FeedUpdate{
-		Choice: outbound.ChoiceOn, ClientID: "seed-eox", ClientSecret: "hunter22",
+		Choice: outbound.ChoiceOn, ClientID: "seed-eox", ClientSecret: "hunter22hunter22",
 	}))
 	creds, on, err := feed.Credentials(context.Background())
 	require.NoError(t, err)
 	require.True(t, on)
 	require.Equal(t, lifecycle.Credentials{
 		Endpoint: lifecycle.DefaultEndpoint, TokenURL: lifecycle.DefaultOAuthURL,
-		ClientID: "seed-eox", ClientSecret: "hunter22",
+		ClientID: "seed-eox", ClientSecret: "hunter22hunter22",
 	}, creds)
 }

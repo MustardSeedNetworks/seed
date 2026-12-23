@@ -5,6 +5,7 @@ package api
 // nowhere else.
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -90,23 +91,27 @@ func (s signInServer) sent() string {
 func TestFHIRCredentialsAreKeptReplacedAndCleared(t *testing.T) {
 	s := newSignInServer(t)
 	const at = `"baseUrl":"https://ehr.example/r4","authType":"basic"`
+	basic := func(password string) string {
+		return "Basic " + base64.StdEncoding.EncodeToString([]byte("fhir-reader-name:"+password))
+	}
 
 	s.save(at)
 	require.False(t, s.isSet())
 	require.Empty(t, s.sent())
 
-	s.save(at + `,"credentials":{"username":"reader","password":"p1"}`)
+	s.save(at + `,"credentials":{"username":"fhir-reader-name","password":"fhir-first-password"}`)
 	require.True(t, s.isSet())
-	require.Equal(t, "Basic cmVhZGVyOnAx", s.sent())
-	for _, plain := range []string{"reader", "p1"} {
+	require.Equal(t, basic("fhir-first-password"), s.sent())
+	// Ciphertext is random text, so a short value can turn up in it by chance.
+	for _, plain := range []string{"fhir-reader-name", "fhir-first-password"} {
 		require.NotContains(t, s.stored().ParamsJSON, plain, "sealed in the database")
 	}
 
 	s.save(`"baseUrl":"HTTPS://EHR.example:443/r4/","authType":"basic","credentialsSet":true`)
-	require.Equal(t, "Basic cmVhZGVyOnAx", s.sent(), "another spelling of the address keeps them")
+	require.Equal(t, basic("fhir-first-password"), s.sent(), "another spelling of the address keeps them")
 
-	s.save(at + `,"credentials":{"username":"reader","password":"p2"}`)
-	require.Equal(t, "Basic cmVhZGVyOnAy", s.sent())
+	s.save(at + `,"credentials":{"username":"fhir-reader-name","password":"fhir-second-password"}`)
+	require.Equal(t, basic("fhir-second-password"), s.sent())
 
 	s.save(at + `,"clearCredentials":true`)
 	require.False(t, s.isSet())
@@ -117,7 +122,7 @@ func TestFHIRCredentialsAreKeptReplacedAndCleared(t *testing.T) {
 		"another path":           `"baseUrl":"https://ehr.example/r5","authType":"basic"`,
 		"another authentication": `"baseUrl":"https://ehr.example/r4","authType":"bearer"`,
 	} {
-		s.save(at + `,"credentials":{"username":"reader","password":"p1"}`)
+		s.save(at + `,"credentials":{"username":"fhir-reader-name","password":"fhir-first-password"}`)
 		s.save(moved)
 		require.False(t, s.isSet(), name)
 	}
@@ -175,10 +180,15 @@ func TestAnUnreadableCheckCredentialIsNotSent(t *testing.T) {
 	require.Empty(t, s.sent())
 }
 
-const addressPassword = "uri-secret"
+const (
+	addressUser     = "address-reader"
+	addressPassword = "address-password"
+)
 
 // dirtyAddress is an address as 0.304.0 let it be saved.
-func dirtyAddress(rest string) string { return "://reader:" + addressPassword + "@" + rest }
+func dirtyAddress(rest string) string {
+	return "://" + addressUser + ":" + addressPassword + "@" + rest
+}
 
 func TestAddressesWithAPasswordAreRefused(t *testing.T) {
 	s := newSignInServer(t)
@@ -237,7 +247,9 @@ func TestReadableCheckSecretsAreDropped(t *testing.T) {
 	}
 	var checks []config.HTTPEndpoint
 	for _, address := range []string{
-		"https" + dirtyAddress("h/web"), "https://reader:" + addressPassword + "/x@h/web", "reader:" + addressPassword + "@h/web",
+		"https" + dirtyAddress("h/web"),
+		"https://" + addressUser + ":" + addressPassword + "/x@h/web",
+		addressUser + ":" + addressPassword + "@h/web",
 	} {
 		params, err := json.Marshal(map[string]string{"name": address, "url": address})
 		require.NoError(t, err)
@@ -275,7 +287,7 @@ func TestReadableCheckSecretsAreDropped(t *testing.T) {
 	for place, text := range places {
 		require.Contains(t, text, "https://h/web", place)
 		require.NotContains(t, text, addressPassword, place)
-		require.NotContains(t, text, "reader", place)
+		require.NotContains(t, text, addressUser, place)
 	}
 
 	// The page still opens, and saving what it shows replaces the broken row.

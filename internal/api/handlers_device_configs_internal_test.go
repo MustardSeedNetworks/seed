@@ -268,7 +268,7 @@ func TestDeviceConfigRunStoresConfigAndReportsCredentialFailure(t *testing.T) {
 		WHERE id = ?`, statuses[good.ID].BackupID).Scan(&raw); err != nil {
 		t.Fatalf("read stored configuration: %v", err)
 	}
-	if !strings.HasPrefix(raw, "enc:v1:") || strings.Contains(raw, "n0t-public") || strings.Contains(raw, "hostname") {
+	if !strings.HasPrefix(raw, "enc:v1:") || strings.Contains(raw, "n0t-public") || strings.Contains(raw, "hostname ") {
 		t.Errorf("configuration is not stored as ciphertext: %q", raw)
 	}
 
