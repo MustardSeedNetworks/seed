@@ -10,7 +10,8 @@
 //   - Asynchronous: Publish enqueues and returns; handlers run on the bus's own
 //     per-subscriber goroutines.
 //   - Ordered per subscriber: a subscriber sees events in the order they were
-//     enqueued for it.
+//     enqueued for it. Two subscriptions share no order, so a handler that
+//     needs one across topics takes them in one SubscribeAll.
 //   - At-least-once for the process lifetime: every event accepted by Publish
 //     before Close is delivered, even if it was still queued when Close ran.
 //     Durability across restarts (the transactional outbox) is layered on
@@ -26,6 +27,7 @@ package events
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 )
 
@@ -58,7 +60,6 @@ type Bus struct {
 // never drops a fact; a persistently slow subscriber is a backpressure concern
 // to bound in a later iteration, not a correctness one here.
 type subscription struct {
-	topic   string
 	handler Handler
 
 	mu      sync.Mutex
@@ -79,7 +80,13 @@ func New(logger *slog.Logger) *Bus {
 // cancel function that stops further delivery to it. Calling cancel more than
 // once is safe. Subscribing on a closed bus is a no-op.
 func (b *Bus) Subscribe(topic string, handler Handler) func() {
-	sub := &subscription{topic: topic, handler: handler}
+	return b.SubscribeAll([]string{topic}, handler)
+}
+
+// SubscribeAll is Subscribe for several topics at once: handler sees their
+// events in the order they were published.
+func (b *Bus) SubscribeAll(topics []string, handler Handler) func() {
+	sub := &subscription{handler: handler}
 	sub.cond = sync.NewCond(&sub.mu)
 
 	b.mu.Lock()
@@ -87,14 +94,16 @@ func (b *Bus) Subscribe(topic string, handler Handler) func() {
 		b.mu.Unlock()
 		return func() {}
 	}
-	b.subs[topic] = append(b.subs[topic], sub)
+	for _, topic := range topics {
+		b.subs[topic] = append(b.subs[topic], sub)
+	}
 	b.wg.Add(1)
 	b.mu.Unlock()
 
 	go b.run(sub)
 
 	var once sync.Once
-	return func() { once.Do(func() { b.unsubscribe(topic, sub) }) }
+	return func() { once.Do(func() { b.unsubscribe(topics, sub) }) }
 }
 
 // Publish enqueues ev for every current subscriber of its topic and returns
@@ -180,21 +189,17 @@ func (b *Bus) deliver(sub *subscription, ev Event) {
 	defer func() {
 		if r := recover(); r != nil {
 			b.logger.Error("event subscriber panicked",
-				"topic", sub.topic, "panic", r)
+				"topic", ev.Topic(), "panic", r)
 		}
 	}()
 	sub.handler(context.Background(), ev)
 }
 
-// unsubscribe removes target from its topic's fan-out set and stops its worker.
-func (b *Bus) unsubscribe(topic string, target *subscription) {
+// unsubscribe removes target from its topics' fan-out sets and stops its worker.
+func (b *Bus) unsubscribe(topics []string, target *subscription) {
 	b.mu.Lock()
-	subs := b.subs[topic]
-	for i, sub := range subs {
-		if sub == target {
-			b.subs[topic] = append(subs[:i], subs[i+1:]...)
-			break
-		}
+	for _, topic := range topics {
+		b.subs[topic] = slices.DeleteFunc(b.subs[topic], func(sub *subscription) bool { return sub == target })
 	}
 	b.mu.Unlock()
 
