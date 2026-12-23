@@ -49,10 +49,6 @@ const (
 	// jobsRetention is how long terminal jobs are kept for inspection before a
 	// retention sweep may remove them.
 	jobsRetention = time.Hour
-
-	// jobsShutdownTimeout bounds the graceful drain of the runner and event bus
-	// on Server.Shutdown (see drainJobSubstrate).
-	jobsShutdownTimeout = 5 * time.Second
 )
 
 // jobKindFeature names the licence feature a paid job kind is sold under.

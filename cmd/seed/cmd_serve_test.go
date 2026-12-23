@@ -54,12 +54,6 @@ func TestSignalChannelBufferSize(t *testing.T) {
 	}
 }
 
-func TestShutdownTimeoutSeconds(t *testing.T) {
-	if shutdownTimeoutSeconds != 30 {
-		t.Errorf("shutdownTimeoutSeconds should be 30, got %d", shutdownTimeoutSeconds)
-	}
-}
-
 func TestPrintSetupBannerIsHTTPSOnly(t *testing.T) {
 	var output bytes.Buffer
 	printSetupBanner(&output, 8443)
@@ -74,8 +68,9 @@ func TestServeConstantsRelationships(t *testing.T) {
 		t.Error("logBroadcasterBufferSize should be larger than signalChannelBufferSize")
 	}
 
-	// Shutdown timeout should be reasonable
-	if shutdownTimeoutSeconds > 120 {
-		t.Error("shutdownTimeoutSeconds should not exceed 120 seconds")
+	// launchd kills a daemon after 20 seconds, and what follows the deadline
+	// (the maintenance loop, the database) takes a few more.
+	if shutdownTimeoutSeconds >= 10 {
+		t.Error("shutdownTimeoutSeconds should be well under 10 seconds")
 	}
 }

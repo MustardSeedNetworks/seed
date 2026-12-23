@@ -41,6 +41,7 @@ type MDNSResolver struct {
 	names         map[string]string // IP -> mDNS name
 	ipByName      map[string]string // name -> IP (for reverse lookup)
 	timeout       time.Duration
+	port          int
 	interfaceName string
 }
 
@@ -57,6 +58,7 @@ func NewMDNSResolver(interfaceName string) *MDNSResolver {
 		names:         make(map[string]string),
 		ipByName:      make(map[string]string),
 		timeout:       mdnsTimeout,
+		port:          mdnsPort,
 		interfaceName: interfaceName,
 	}
 }
@@ -166,7 +168,7 @@ func (r *MDNSResolver) sendMDNSQuery(
 	}
 
 	// Use unicast query directly to the target IP for more reliable results
-	addr := &net.UDPAddr{IP: targetIP, Port: mdnsPort}
+	addr := &net.UDPAddr{IP: targetIP, Port: r.port}
 	conn, err := net.DialUDP("udp4", nil, addr)
 	if err != nil {
 		return "", fmt.Errorf("dial mDNS: %w", err)
@@ -174,6 +176,7 @@ func (r *MDNSResolver) sendMDNSQuery(
 	defer func() { _ = conn.Close() }()
 
 	_ = conn.SetDeadline(time.Now().Add(timeout))
+	defer endWith(ctx, conn)()
 
 	// Send query
 	if _, writeErr := conn.Write(query); writeErr != nil {
@@ -212,6 +215,7 @@ func (r *MDNSResolver) sendMDNSQueryForIP(ctx context.Context, query []byte) (st
 	defer func() { _ = conn.Close() }()
 
 	_ = conn.SetDeadline(time.Now().Add(timeout))
+	defer endWith(ctx, conn)()
 
 	// Send query to multicast address
 	if _, writeErr := conn.WriteToUDP(query, multicastAddr); writeErr != nil {

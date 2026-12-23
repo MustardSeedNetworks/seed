@@ -182,7 +182,7 @@ func (r *Registry) stopAll(ctx context.Context, engines []Engine) error {
 	var firstErr error
 	for _, e := range slices.Backward(engines) {
 		r.logger.InfoContext(ctx, "engine stopping", "engine", e.Name())
-		if err := e.Stop(ctx); err != nil {
+		if err := StopWithin(ctx, e.Stop); err != nil {
 			r.logger.ErrorContext(ctx, "engine stop failed",
 				"engine", e.Name(), "error", err)
 			if firstErr == nil {

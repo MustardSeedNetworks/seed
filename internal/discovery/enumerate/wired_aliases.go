@@ -119,7 +119,6 @@ var ErrScanInProgress = discovery.ErrScanInProgress
 // devices.go / devices_scan.go, never by kernel-staying code).
 const (
 	ouiUpdateTimeoutMinutes = 2  // Timeout for OUI database updates
-	nameResGoroutineCount   = 2  // Number of name resolution goroutines
 	dbPersistTimeoutSeconds = 30 // Timeout for database persistence operations
 	deviceTTLHours          = 24 // Default device TTL in hours before expiration
 

@@ -38,8 +38,10 @@ const (
 	// signalChannelBufferSize is the buffer size for the OS signal channel to handle SIGINT/SIGTERM.
 	signalChannelBufferSize = 2
 
-	// shutdownTimeoutSeconds is the maximum time to wait for graceful server shutdown.
-	shutdownTimeoutSeconds = 30
+	// shutdownTimeoutSeconds is how long a stop may take before Seed exits
+	// anyway. launchd kills a daemon after 20 seconds, and an uninstall or an
+	// update waits for the stop.
+	shutdownTimeoutSeconds = 6
 )
 
 func initServeCmd(state *cliState) {
@@ -563,7 +565,7 @@ type gracefulServer interface {
 // the outbox relay away from requests that are still in flight when SIGTERM
 // arrives. A failed drain is reported and the components are stopped anyway:
 // leaving them running would leak the goroutines the drain was protecting.
-func stopServing(ctx context.Context, server gracefulServer, stopComponents func() error) {
+func stopServing(ctx context.Context, server gracefulServer, stopComponents func(context.Context) error) {
 	if err := server.Shutdown(ctx); err != nil {
 		logging.GetLogger().ErrorContext(ctx, "Error during shutdown", "error", err)
 	}
@@ -572,7 +574,7 @@ func stopServing(ctx context.Context, server gracefulServer, stopComponents func
 		return
 	}
 	logging.GetLogger().InfoContext(ctx, "Stopping components...")
-	if err := stopComponents(); err != nil {
+	if err := stopComponents(ctx); err != nil {
 		logging.GetLogger().ErrorContext(ctx, "Error stopping components", "error", err)
 	}
 }
@@ -637,7 +639,7 @@ wait:
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeoutSeconds*time.Second)
 	defer cancel()
-	var stopComponents func() error
+	var stopComponents func(context.Context) error
 	if components != nil {
 		stopComponents = components.Stop
 	}

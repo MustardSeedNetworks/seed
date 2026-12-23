@@ -165,7 +165,6 @@ func TestSystemdTemplateHasCapabilities(t *testing.T) {
 func TestTimeoutConstantsRelationships(t *testing.T) {
 	userCheck := GetUserCheckTimeoutSeconds()
 	command := GetCommandTimeoutSeconds()
-	shutdown := GetShutdownTimeoutSeconds()
 
 	// User check should be faster than command timeout
 	if userCheck >= command {
@@ -174,11 +173,6 @@ func TestTimeoutConstantsRelationships(t *testing.T) {
 			userCheck,
 			command,
 		)
-	}
-
-	// Shutdown should allow for graceful cleanup
-	if shutdown < 10 {
-		t.Errorf("shutdownTimeoutSeconds (%d) should be at least 10 seconds", shutdown)
 	}
 }
 
