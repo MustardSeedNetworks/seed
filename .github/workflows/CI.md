@@ -56,7 +56,7 @@ while it is open. The next pass closes it.
 | `changes` | Path filtering | Shared `ci-changes`: decides which downstream jobs run |
 | `build-ui` | Shared frontend build | Builds `internal/api/ui/` once and uploads it as an artifact |
 | `backend` | Go checks | Shared `ci-backend`: lint, darwin and Windows lint, vet, fmt, tests, macOS, Windows, coverage floor (55%) |
-| `race` | Go race detector | Shared `ci-race`: `go test -race` in four shards (database, api, cmd/seed, the rest), split from `backend` so it fails distinctly |
+| `race` | Go race detector | Shared `ci-race`: `go test -race` in four shards (database, api, cmd/seed, the rest), split from `backend` so it fails distinctly. Only the nightly run checks SQLite's engine as well; `scripts/check-race-detector.sh` proves our own code around it stays checked |
 | `frontend` | React/TS checks | Shared `ci-frontend`: tsc typecheck, Biome, Vitest, lockfile integrity |
 | `storybook` | Component tests | Shared `ci-storybook`: interactions and axe accessibility |
 | `security` | Security scans | Shared `ci-security`: govulncheck, npm audit and Trivy all gate; gosec reports to code scanning (the gosec that gates runs inside golangci-lint) |

@@ -112,3 +112,23 @@ func TestRaceInARowHook(t *testing.T) {
 	_ = conn.Close()
 	t.Log(rows)
 }
+
+// The driver copies an argument while the other goroutine still changes it.
+func TestRaceOnAnArgument(t *testing.T) {
+	db := open(t)
+	ctx := context.Background()
+	if _, err := db.Exec(ctx, "CREATE TABLE race_blobs (v BLOB)"); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 64)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := range buf {
+			buf[i]++
+		}
+	})
+	if _, err := db.Exec(ctx, "INSERT INTO race_blobs VALUES (?)", buf); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+}
