@@ -50,9 +50,12 @@ func TestRollbackKeepsTheStricterAccess(t *testing.T) {
 	assert.Empty(t, u.notice)
 	assert.Equal(t, []string{"user.deactivated", "access.current_kept"}, in.auditActions())
 
-	// A rollback cut short runs the step again.
+	// A rollback cut short runs the step again, and removes what it left.
+	left := filepath.Join(filepath.Dir(filepath.Dir(in.dbPath)), ".seed-read-1")
+	in.writeFile(filepath.Join(left, "seed.db"), "everything")
 	require.NoError(t, u.keepAccess(t.Context(), current, filepath.Dir(in.dbPath)))
 	assert.Equal(t, "ann:hash-new:true bob:hash-bob:false", in.accounts())
+	assert.NoDirExists(t, left)
 }
 
 func TestRollbackWithoutAReadableCurrentState(t *testing.T) {
@@ -436,4 +439,22 @@ func finishRollback(t *testing.T, in *opsInstall, install *fakeInstall, reinstal
 	}
 	assert.False(t, update.Unfinished(api.UpdateProduct(), dataDir, securedir.Options{}))
 	assert.True(t, startFindsCurrentAccess(t, in))
+}
+
+// TestRollbackLeavesALinkedDatabaseAlone: the updater copies a link as a link,
+// so the database behind it was never replaced.
+func TestRollbackLeavesALinkedDatabaseAlone(t *testing.T) {
+	in, u, current := rolledBack(t, `UPDATE users SET is_active = 0 WHERE username = 'bob'`)
+	target := filepath.Join(t.TempDir(), "elsewhere.db")
+	require.NoError(t, os.Rename(in.dbPath, target))
+	if err := os.Symlink(target, in.dbPath); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	before, _ := in.read(target)
+	dataDir := filepath.Dir(in.dbPath)
+	require.NoError(t, u.keepAccess(t.Context(), current, dataDir))
+	require.NoError(t, u.forwardAccess(t.Context(), current, current, dataDir))
+	after, _ := in.read(target)
+	assert.Equal(t, before, after)
+	assert.Empty(t, u.notice)
 }

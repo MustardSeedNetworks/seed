@@ -67,7 +67,7 @@ func one(t *testing.T, path, query string) string {
 
 func (p accessPair) keep(t *testing.T, opts database.KeepAccessOptions) database.AccessChanges {
 	t.Helper()
-	state, err := database.ReadAccessState(t.Context(), p.current)
+	state, err := database.ReadAccessState(t.Context(), p.current, t.TempDir())
 	require.NoError(t, err)
 	opts.Actor = "test"
 	changes, err := database.KeepAccess(t.Context(), p.older, state, opts)
@@ -255,7 +255,7 @@ func TestKeepAccessOnAnOlderSchema(t *testing.T) {
 			VALUES (7, 'carol', 'hash-carol', 'admin', 't1', 't1');
 		INSERT INTO webauthn_credentials (user_id, credential_id, name, record, created_at)
 			VALUES (7, x'07', 'Desk key', x'bb', 't1')`)
-	state, err := database.ReadAccessState(t.Context(), pair.current)
+	state, err := database.ReadAccessState(t.Context(), pair.current, t.TempDir())
 	require.NoError(t, err)
 	raw, err := sql.Open("sqlite", pair.older)
 	require.NoError(t, err)
@@ -387,7 +387,7 @@ func TestReadAccessStateWritesNothing(t *testing.T) {
 	require.NoError(t, db.Close())
 	before := listing(t, filepath.Dir(left))
 
-	state, err := database.ReadAccessState(t.Context(), left)
+	state, err := database.ReadAccessState(t.Context(), left, t.TempDir())
 	require.NoError(t, err)
 	assert.Equal(t, before, listing(t, filepath.Dir(left)))
 	siblings, err := os.ReadDir(filepath.Dir(filepath.Dir(left)))
@@ -420,7 +420,7 @@ func TestAccessStateOfAnUnusableDatabase(t *testing.T) {
 	garbage := filepath.Join(dir, "seed.db")
 	require.NoError(t, os.WriteFile(garbage, []byte(strings.Repeat("not a database ", 100)), 0o600))
 	for _, path := range []string{garbage, filepath.Join(dir, "missing.db")} {
-		_, err := database.ReadAccessState(context.Background(), path)
+		_, err := database.ReadAccessState(context.Background(), path, t.TempDir())
 		require.Error(t, err, path)
 		_, err = database.KeepAccess(context.Background(), path, nil, database.KeepAccessOptions{})
 		require.Error(t, err, path)
@@ -440,4 +440,41 @@ func TestKeepAccessAfterASecretWasErased(t *testing.T) {
 	const factor = `SELECT totp_enabled || ':' || COALESCE(totp_secret, '') FROM users WHERE username = `
 	assert.Equal(t, "1:SECRETBOB", one(t, pair.older, factor+`'bob'`))
 	assert.Equal(t, "1:", one(t, pair.older, factor+`'alice'`))
+}
+
+// TestAccessFollowsNoLink: the service account could put a link where root then
+// works, on the database or on a file SQLite keeps beside it.
+func TestAccessFollowsNoLink(t *testing.T) {
+	t.Parallel()
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		t.Run("database"+suffix, func(t *testing.T) {
+			t.Parallel()
+			pair := newAccessPair(t)
+			target := filepath.Join(t.TempDir(), "elsewhere")
+			linked := pair.older + suffix
+			if suffix == "" {
+				require.NoError(t, os.Rename(pair.older, target))
+			} else {
+				_ = os.Remove(linked)
+				require.NoError(t, os.WriteFile(target, []byte("not Seed's"), 0o600))
+			}
+			if err := os.Symlink(target, linked); err != nil {
+				t.Skipf("no links here: %v", err)
+			}
+			before, err := os.ReadFile(target)
+			require.NoError(t, err)
+
+			_, err = database.KeepAccess(t.Context(), pair.older, nil, database.KeepAccessOptions{})
+			require.ErrorIs(t, err, database.ErrLinkedDatabase)
+			_, err = database.CarryAuditLog(t.Context(), pair.older, pair.current, t.TempDir())
+			require.ErrorIs(t, err, database.ErrLinkedDatabase)
+			_, err = database.CarryAuditLog(t.Context(), pair.current, pair.older, t.TempDir())
+			require.ErrorIs(t, err, database.ErrLinkedDatabase)
+			_, err = database.ReadAccessState(t.Context(), pair.older, t.TempDir())
+			require.ErrorIs(t, err, database.ErrLinkedDatabase)
+			after, err := os.ReadFile(target)
+			require.NoError(t, err)
+			assert.Equal(t, before, after)
+		})
+	}
 }

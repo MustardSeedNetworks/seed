@@ -112,6 +112,7 @@ func TestForwardAccess(t *testing.T) {
 			forward := func() database.ForwardChanges {
 				changes, forwardErr := database.ForwardAccess(t.Context(), pair.current, database.ForwardAccessOptions{
 					Older: pair.older, Restored: restored, Keep: database.KeepAccessOptions{Actor: "test"},
+					WorkDir: t.TempDir(),
 				})
 				require.NoError(t, forwardErr)
 				return changes

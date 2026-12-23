@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -19,13 +20,14 @@ func journalSuffixes() []string { return []string{"-wal", "-journal"} }
 // readableDatabase returns a DSN that reads the database at path, which no
 // process may have open, without writing anything beside it, and what to do
 // when finished. Where SQLite would have to write, because a journal is left
-// to replay, it reads a private copy instead.
-func readableDatabase(path string) (string, func(), error) {
+// to replay, it reads a private copy instead, made in workDir: a directory only
+// the caller can write, on a disk with room for it.
+func readableDatabase(path, workDir string) (string, func(), error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return "", nil, err
 	}
-	if _, err = os.Stat(path); err != nil {
+	if err = refuseLinks(path); err != nil {
 		return "", nil, err
 	}
 	unfinished := false
@@ -40,9 +42,7 @@ func readableDatabase(path string) (string, func(), error) {
 		return fileDSN(path, "mode=ro&immutable=1"), func() {}, nil
 	}
 
-	// Beside the data directory rather than in the temporary one, which a
-	// large database may not fit.
-	dir, err := os.MkdirTemp(filepath.Dir(filepath.Dir(path)), ".seed-read-")
+	dir, err := os.MkdirTemp(workDir, workingCopyPrefix)
 	if err != nil {
 		return "", nil, err
 	}
@@ -61,6 +61,46 @@ func readableDatabase(path string) (string, func(), error) {
 		return "", nil, err
 	}
 	return fileDSN(copied, "mode=rw"), cleanup, nil
+}
+
+const workingCopyPrefix = ".seed-read-"
+
+// RemoveWorkingCopies removes the working copies that a killed run left in
+// workDir. They hold everything the database did. Call it while nothing else
+// works there.
+func RemoveWorkingCopies(workDir string) error {
+	left, err := filepath.Glob(filepath.Join(workDir, workingCopyPrefix+"*"))
+	if err != nil {
+		return err
+	}
+	var problems []error
+	for _, dir := range left {
+		problems = append(problems, os.RemoveAll(dir))
+	}
+	return errors.Join(problems...)
+}
+
+// ErrLinkedDatabase refuses a database, or a journal beside it, that is a link
+// or no regular file. Root works on files here that the service account could
+// have replaced, and must not read or change another file through them.
+var ErrLinkedDatabase = errors.New("a link or not a regular file")
+
+// refuseLinks reports a missing database as [fs.ErrNotExist], and one that must
+// not be opened as [ErrLinkedDatabase].
+func refuseLinks(path string) error {
+	for _, suffix := range append([]string{"", "-shm"}, journalSuffixes()...) {
+		info, err := os.Lstat(path + suffix)
+		if suffix != "" && errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s: %w", path+suffix, ErrLinkedDatabase)
+		}
+	}
+	return nil
 }
 
 func copyPrivate(src, dst string) error {
