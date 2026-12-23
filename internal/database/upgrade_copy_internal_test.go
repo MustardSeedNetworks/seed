@@ -48,7 +48,7 @@ func previousDatabase(t *testing.T) string {
 
 func openRaw(t *testing.T, path string) *sql.DB {
 	t.Helper()
-	conn, err := openHandle("file:"+sqliteURIPath(path)+"?_pragma=foreign_keys(0)", 1, 1, 0)
+	conn, err := openHandle("file:" + sqliteURIPath(path) + "?_pragma=foreign_keys(0)")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 	return conn

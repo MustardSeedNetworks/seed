@@ -188,8 +188,8 @@ func (c upgradeCopier) copyRows(ctx context.Context) error {
 		return fmt.Errorf("create the database copy: %w", err)
 	}
 	// The file is thrown away unless it is finished, so it needs no journal.
-	conn, err := openHandle("file:"+sqliteURIPath(part)+
-		"?_pragma=journal_mode(OFF)&_pragma=synchronous(OFF)&_pragma=foreign_keys(0)", 1, 1, 0)
+	conn, err := openHandle("file:" + sqliteURIPath(part) +
+		"?_pragma=journal_mode(OFF)&_pragma=synchronous(OFF)&_pragma=foreign_keys(0)")
 	if err != nil {
 		return err
 	}

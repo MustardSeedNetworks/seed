@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -32,8 +31,6 @@ const (
 	// shutdownTimeoutSeconds before that, and launchd allows 20 seconds.
 	writeBackStop = 3 * time.Second
 
-	keepLog      = "PRAGMA wal_autocheckpoint(0)"
-	writeLogBack = "PRAGMA wal_autocheckpoint(1000)" // SQLite's default
 	// waitBriefly is for emptying the log, which holds up writers while it waits
 	// for readers: much less than a writer waits, or that would lose its row.
 	waitBriefly = "PRAGMA busy_timeout(1000)"
@@ -128,23 +125,24 @@ type logWriteBack struct {
 
 // writeBackLog has a large write-ahead log, as a migration or a crash leaves
 // it, written back into the database in the background. The write that found it
-// large would otherwise do so, for minutes, and Seed may not listen yet.
-// writeConn keeps its one connection from here on: a new one would not know
-// keepLog, and its first write would write back all of the log.
+// large would otherwise do so, for minutes, and Seed may not listen yet. Until
+// then the log is kept, see logRule.
 func (db *DB) writeBackLog(dsn string, retry time.Duration) error {
 	size, err := fileSize(db.path + walSuffix)
 	if err != nil {
 		return fmt.Errorf("measure the write-ahead log: %w", err)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	if err = db.keepLog(ctx, size >= largeLog); err != nil {
+		cancel()
+		return fmt.Errorf("set up the write-ahead log: %w", err)
+	}
 	if size < largeLog {
+		cancel()
 		return nil
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	// Closing the last connection would write the log back as well.
 	db.writeConn.SetConnMaxLifetime(0)
-	if _, err = db.writeConn.ExecContext(ctx, keepLog); err != nil {
-		cancel()
-		return fmt.Errorf("keep the write-ahead log: %w", err)
-	}
 	logging.GetLogger().InfoContext(ctx, "Writing the database's log back in the background",
 		"megabytes", size/megabyte)
 	db.writeBack = &logWriteBack{cancel: cancel, done: make(chan struct{})}
@@ -158,8 +156,23 @@ func (db *DB) writeBackLog(dsn string, retry time.Duration) error {
 func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Duration) {
 	log := logging.GetLogger()
 	copied := false
+	// It stays open between the attempts: writeConn's can be gone for a moment,
+	// and closing the last connection would write the log back.
+	var conn *sql.DB
+	defer func() {
+		if conn != nil {
+			_ = conn.Close()
+		}
+	}()
 	for failed := 1; ; failed++ {
-		pages, err := db.writeBackOnce(ctx, dsn)
+		var pages int
+		var err error
+		if conn == nil {
+			conn, err = openHandle(dsn)
+		}
+		if err == nil {
+			pages, err = db.writeBackOnce(ctx, conn)
+		}
 		copied = copied || pages > 0
 		if err == nil {
 			log.InfoContext(ctx, "The database's log is written back")
@@ -169,10 +182,14 @@ func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Durati
 			return
 		}
 		switch {
-		case failed < writeBackAttempts || errors.Is(err, errNoRoomToWriteBack):
+		case errors.Is(err, errNoRoomToWriteBack):
+			keepErr := db.keepLog(ctx, true)
+			log.WarnContext(ctx, "Could not write the database's log back, trying again",
+				"in", retry, "error", errors.Join(err, keepErr))
+		case failed < writeBackAttempts:
 			log.WarnContext(ctx, "Could not write the database's log back, trying again", "in", retry, "error", err)
 		case copied:
-			_, resumeErr := db.writeConn.ExecContext(ctx, writeLogBack)
+			resumeErr := db.keepLog(ctx, false)
 			log.WarnContext(ctx, "Could not write all of the database's log back; ordinary writes do it as well now, "+
 				"and may take long", "failed", failed, "again_in", retry, "error", errors.Join(err, resumeErr))
 		default:
@@ -187,80 +204,34 @@ func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Durati
 	}
 }
 
-var errNoRoomToWriteBack = errors.New("no room on the disk to write the log back")
-
-// roomToWriteBack refuses unless the database file has room to grow by what is
-// only in the log, with largeLog to spare. SQLite would fill the disk before it
-// failed, and then nothing could be saved.
-func (db *DB) roomToWriteBack(ctx context.Context, conn *sql.DB, free uint64) error {
-	stored, err := fileSize(db.path)
-	if err != nil {
-		return err
-	}
-	var size int64
-	if err = conn.QueryRowContext(ctx,
-		"SELECT page_count * page_size FROM pragma_page_count, pragma_page_size").Scan(&size); err != nil {
-		return fmt.Errorf("measure the database: %w", err)
-	}
-	if need := uint64(max(size-stored, 0)) + largeLog; free < need {
-		return fmt.Errorf("%w: it needs %d MB free and %d MB is free: free at least %d MB more",
-			errNoRoomToWriteBack, megabytesNeeded(need), free/megabyte, megabytesNeeded(need)-free/megabyte)
-	}
-	return nil
-}
-
 // writeBackOnce writes the log back without holding up readers or writers, and
 // has ordinary writes keep it small from then on. Then it empties the log, for
 // which nobody may be reading from it. It returns how many pages of the log are
 // in the database now.
-func (db *DB) writeBackOnce(ctx context.Context, dsn string) (int, error) {
-	conn, err := openHandle(dsn, 1, 1, 0)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = conn.Close() }()
-	if _, err = conn.ExecContext(ctx, waitBriefly); err != nil {
+func (db *DB) writeBackOnce(ctx context.Context, conn *sql.DB) (int, error) {
+	if _, err := conn.ExecContext(ctx, waitBriefly); err != nil {
 		return 0, fmt.Errorf("write the log back: %w", err)
 	}
-	free, err := freeSpace(filepath.Dir(db.path))
-	if err != nil {
-		return 0, err
-	}
-	if err = db.roomToWriteBack(ctx, conn, free); err != nil {
+	if err := roomForLog(ctx, conn, db.path, freeSpace); err != nil {
 		return 0, err
 	}
 	var busy, pages, written int
-	if err = conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &pages, &written); err != nil {
+	if err := conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &pages, &written); err != nil {
 		return 0, fmt.Errorf("write the log back: %w", err)
 	}
 	if busy != 0 || written < pages {
 		return written, fmt.Errorf("write the log back: %d of %d pages, the rest is in use", written, pages)
 	}
-	if _, err = db.writeConn.ExecContext(ctx, writeLogBack); err != nil {
+	if err := db.keepLog(ctx, false); err != nil {
 		return written, fmt.Errorf("keep the log small again: %w", err)
 	}
-	if err = conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &pages, new(int)); err != nil {
+	if err := conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &pages, new(int)); err != nil {
 		return written, fmt.Errorf("empty the log: %w", err)
 	}
 	if busy != 0 {
 		return written, errors.New("empty the log: it is being read")
 	}
 	return written, nil
-}
-
-// writingBack reports whether a large log is still to be written back. Only
-// writeBackLog may do that then: anyone else would hold up every write for it,
-// and fill the disk if there is no room.
-func (db *DB) writingBack() bool {
-	if db.writeBack == nil {
-		return false
-	}
-	select {
-	case <-db.writeBack.done:
-		return false
-	default:
-		return true
-	}
 }
 
 // waitForLogWriteBack returns once the log is written back, at once if there was

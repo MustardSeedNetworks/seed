@@ -103,7 +103,8 @@ func (db *DB) ClearTOTPSecrets(ctx context.Context, keep func(stored string) boo
 	if err != nil || !cleared {
 		return nil, err
 	}
-	if _, err = conn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	// A large log still holds the erased secrets until writeBackLog empties it.
+	if err = db.checkpoint(ctx, conn, "TRUNCATE"); err != nil {
 		return nil, fmt.Errorf("clear totp secrets: checkpoint: %w", err)
 	}
 	return names, nil

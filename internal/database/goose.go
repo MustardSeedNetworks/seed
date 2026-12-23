@@ -56,7 +56,7 @@ func migrateDSN(base string) string {
 //
 // An existing database is copied before the first pending migration.
 func migrate(dsn string, copier upgradeCopier) error {
-	conn, err := openHandle(dsn, 1, 1, 0)
+	conn, err := openHandle(dsn)
 	if err != nil {
 		return err
 	}

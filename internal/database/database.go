@@ -74,7 +74,8 @@ type DB struct {
 	reportConn *sql.DB
 	path       string
 	mu         sync.RWMutex
-	pause      atomic.Bool   // measurements are not stored; see LimitGrowth
+	pause      atomic.Bool // measurements are not stored; see LimitGrowth
+	rule       *logRule
 	writeBack  *logWriteBack // nil when the log was small
 	closed     bool
 
@@ -181,17 +182,17 @@ func restrictDBFileMode(path string) error {
 	return nil
 }
 
-// openHandle opens one *[sql.DB] over dsn and sizes its pool. The pragmas are
+// openHandle opens one *[sql.DB] of one connection over dsn. The pragmas are
 // in the DSN, so the driver applies them to every connection it opens.
-func openHandle(
-	dsn string,
-	maxOpen, maxIdle int,
-	maxLifetime time.Duration,
-) (*sql.DB, error) {
+func openHandle(dsn string) (*sql.DB, error) {
 	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
+	return sizeHandle(conn, 1, 1, 0)
+}
+
+func sizeHandle(conn *sql.DB, maxOpen, maxIdle int, maxLifetime time.Duration) (*sql.DB, error) {
 	conn.SetMaxOpenConns(maxOpen)
 	conn.SetMaxIdleConns(maxIdle)
 	conn.SetConnMaxLifetime(maxLifetime)
@@ -285,11 +286,13 @@ func open(cfg Config) (*DB, error) {
 	// writer waits in Go's connection queue (bounded by its own context) instead
 	// of racing at the SQLite level. Reads keep the multi-connection pool: WAL
 	// readers never block the writer.
-	readConn, err := openHandle(dsn, cfg.MaxOpenConns, cfg.MaxIdleConns, cfg.ConnMaxLifetime)
+	rule := &logRule{}
+	rule.keep.Store(true) // until writeBackLog has seen the log
+	readConn, err := rule.openHandle(dsn, cfg.MaxOpenConns, cfg.MaxIdleConns, cfg.ConnMaxLifetime)
 	if err != nil {
 		return nil, err
 	}
-	writeConn, err := openHandle(dsn, 1, 1, cfg.ConnMaxLifetime)
+	writeConn, err := rule.openHandle(dsn, 1, 1, cfg.ConnMaxLifetime)
 	if err != nil {
 		_ = readConn.Close()
 		return nil, err
@@ -305,7 +308,7 @@ func open(cfg Config) (*DB, error) {
 		return nil, fmt.Errorf("failed to secure database file: %w", chmodErr)
 	}
 
-	reportConn, err := openHandle(dsn+"&_pragma=query_only(1)", 1, 1, cfg.ConnMaxLifetime)
+	reportConn, err := rule.openHandle(dsn+"&_pragma=query_only(1)", 1, 1, cfg.ConnMaxLifetime)
 	if err != nil {
 		_ = writeConn.Close()
 		_ = readConn.Close()
@@ -316,6 +319,7 @@ func open(cfg Config) (*DB, error) {
 		readConn:   readConn,
 		writeConn:  writeConn,
 		reportConn: reportConn,
+		rule:       rule,
 		path:       cfg.Path,
 		unsaved:    make(map[string]unsavedFailures),
 	}
@@ -358,7 +362,7 @@ func (db *DB) Close() error {
 	// Checkpoint WAL before closing for clean shutdown
 	ctx, cancel := context.WithTimeout(context.Background(), dbPingTimeoutSeconds*time.Second)
 	defer cancel()
-	if _, err := db.writeConn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	if err := db.checkpoint(ctx, db.writeConn, "TRUNCATE"); err != nil {
 		// Log but don't fail - this is a cleanup operation
 		fmt.Fprintf(os.Stderr, "warning: failed to checkpoint WAL: %v\n", err)
 	}

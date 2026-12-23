@@ -30,12 +30,16 @@ const (
 // purgeOlderThan runs stmt, a DELETE taking (cutoff, row limit), until no row
 // before cutoff is left, and returns the number of rows deleted.
 func (db *DB) purgeOlderThan(ctx context.Context, table, stmt string, cutoff any) (int64, error) {
+	// Until a large log is written back it holds every page that a purge
+	// touches, so a purge would take space instead of making some. The next one
+	// catches up.
+	if db.rule.keep.Load() {
+		return 0, nil
+	}
 	// Move what the WAL already holds into the database file while there is
 	// room for it: a batch that fills the disk would otherwise pin the WAL.
 	// Best effort, since the purge can still work without it.
-	if !db.writingBack() {
-		_, _ = db.Exec(ctx, "PRAGMA wal_checkpoint(PASSIVE)")
-	}
+	_ = db.checkpoint(ctx, db.writeConn, "PASSIVE")
 
 	total, err := purgeInBatches(
 		func(limit int64) (int64, error) {
@@ -45,13 +49,7 @@ func (db *DB) purgeOlderThan(ctx context.Context, table, stmt string, cutoff any
 			}
 			return res.RowsAffected()
 		},
-		func() error {
-			if db.writingBack() {
-				return nil
-			}
-			_, err := db.Exec(ctx, "PRAGMA wal_checkpoint(RESTART)")
-			return err
-		},
+		func() error { return db.checkpoint(ctx, db.writeConn, "RESTART") },
 	)
 	if err != nil {
 		return total, fmt.Errorf("purge %s: %w", table, err)

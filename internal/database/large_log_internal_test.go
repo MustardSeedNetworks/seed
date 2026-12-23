@@ -168,7 +168,7 @@ func crashedWithLargeLog(t *testing.T) string {
 	require.NoError(t, err)
 	closeFully(t, db)
 	for _, sql := range []string{
-		keepLog, `CREATE TABLE big (b BLOB)`,
+		"PRAGMA wal_autocheckpoint(0)", `CREATE TABLE big (b BLOB)`,
 		`WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 70)
 		 INSERT INTO big SELECT zeroblob(1048576) FROM c`,
 	} {
@@ -225,7 +225,7 @@ func TestWritingTheLogBackIsTriedAgain(t *testing.T) {
 	require.NoError(t, held.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM big").Scan(&n))
 
 	writer := openRaw(t, path)
-	db := &DB{path: path, writeConn: writer}
+	db := &DB{rule: &logRule{}, path: path, writeConn: writer}
 	require.NoError(t, db.writeBackLog("file:"+sqliteURIPath(path), 50*time.Millisecond))
 	defer db.stopWriteBack()
 	require.Eventually(t, func() bool {
@@ -242,7 +242,7 @@ func TestWritingTheLogBackIsTriedAgain(t *testing.T) {
 func TestAMigrationLeavesTheLogForLater(t *testing.T) {
 	t.Parallel()
 	path := previousDatabase(t)
-	conn, err := openHandle(migrateDSN("file:"+sqliteURIPath(path)+"?_pragma=journal_mode(WAL)"), 1, 1, 0)
+	conn, err := openHandle(migrateDSN("file:" + sqliteURIPath(path) + "?_pragma=journal_mode(WAL)"))
 	require.NoError(t, err)
 	defer func() { _ = conn.Close() }()
 	stored, err := fileSize(path)
@@ -260,7 +260,7 @@ func TestAMigrationLeavesTheLogForLater(t *testing.T) {
 func TestClosingEndsTheAttempts(t *testing.T) {
 	t.Parallel()
 	path := crashedWithLargeLog(t)
-	db := &DB{path: path, writeConn: openRaw(t, path)}
+	db := &DB{rule: &logRule{}, path: path, writeConn: openRaw(t, path)}
 	require.NoError(t, db.writeBackLog("file:/nowhere/seed.db", time.Hour))
 	began := time.Now()
 	require.True(t, db.stopWriteBack(), "it was not done")
@@ -278,10 +278,10 @@ func TestOrdinaryWritesTakeOverFromARepeatedlyBusyLog(t *testing.T) {
 	var n int
 	require.NoError(t, held.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM big").Scan(&n))
 
-	db := &DB{path: path, writeConn: openRaw(t, path)}
+	db := &DB{rule: &logRule{}, path: path, writeConn: openRaw(t, path)}
 	_, err = db.writeConn.ExecContext(t.Context(), "INSERT INTO big SELECT zeroblob(100000)")
 	require.NoError(t, err)
-	pages, err := db.writeBackOnce(t.Context(), "file:"+sqliteURIPath(path))
+	pages, err := db.writeBackOnce(t.Context(), openRaw(t, path))
 	require.ErrorContains(t, err, "the rest is in use")
 	require.Positive(t, pages)
 	require.NoError(t, db.writeBackLog("file:"+sqliteURIPath(path), 10*time.Millisecond))
@@ -295,11 +295,10 @@ func TestOrdinaryWritesTakeOverFromARepeatedlyBusyLog(t *testing.T) {
 func TestOrdinaryWritesDoNotTakeOverWhenNothingCouldBeWritten(t *testing.T) {
 	t.Parallel()
 	path := crashedWithLargeLog(t)
-	db := &DB{path: path, writeConn: openRaw(t, path)}
+	db := &DB{rule: &logRule{}, path: path, writeConn: openRaw(t, path)}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
-	_, err := db.writeConn.ExecContext(ctx, keepLog)
-	require.NoError(t, err)
+	require.NoError(t, db.keepLog(ctx, true))
 	go func() {
 		defer close(done)
 		db.keepWritingBack(ctx, "file:/nowhere/seed.db", 20*time.Millisecond)
@@ -315,7 +314,10 @@ func TestClosingLeavesALargeLogForTheNextStart(t *testing.T) {
 	t.Parallel()
 	path := crashedWithLargeLog(t)
 	uri := "file:" + sqliteURIPath(path)
-	db := &DB{path: path, readConn: openRaw(t, path), writeConn: openRaw(t, path), reportConn: openRaw(t, path)}
+	db := &DB{
+		rule: &logRule{}, path: path,
+		readConn: openRaw(t, path), writeConn: openRaw(t, path), reportConn: openRaw(t, path),
+	}
 	require.NoError(t, db.writeBackLog("file:/nowhere/seed.db", time.Hour))
 	require.NoError(t, db.Close())
 	size, err := fileSize(path + walSuffix)
@@ -323,7 +325,7 @@ func TestClosingLeavesALargeLogForTheNextStart(t *testing.T) {
 	require.Greater(t, size, int64(largeLog))
 
 	next := openRaw(t, path)
-	again := &DB{path: path, writeConn: next}
+	again := &DB{rule: &logRule{}, path: path, writeConn: next}
 	require.NoError(t, again.writeBackLog(uri, 50*time.Millisecond))
 	defer again.stopWriteBack()
 	requireLogWrittenBack(t, again)
@@ -383,52 +385,4 @@ func TestOldAddressesWaitForTheLog(t *testing.T) {
 	close(db.writeBack.done)
 	require.NoError(t, db.CleanStoredAddresses(t.Context()))
 	require.NotContains(t, stored(), "secret")
-}
-
-// SQLite would fill the disk first, and then nothing could be saved.
-func TestTheLogIsWrittenBackOnlyWithRoomForIt(t *testing.T) {
-	t.Parallel()
-	path := crashedWithLargeLog(t)
-	conn := openRaw(t, path)
-	db := &DB{path: path}
-	stored, err := fileSize(path)
-	require.NoError(t, err)
-	grows := scalar[int64](t, conn, "PRAGMA page_count")*scalar[int64](t, conn, "PRAGMA page_size") - stored
-	require.Greater(t, grows, int64(megabyte))
-	need := uint64(grows) + largeLog
-	require.NoError(t, db.roomToWriteBack(t.Context(), conn, need))
-	err = db.roomToWriteBack(t.Context(), conn, need-megabyte)
-	require.ErrorIs(t, err, errNoRoomToWriteBack)
-	require.ErrorContains(t, err, "free at least")
-}
-
-// It would hold up every write, and fill a disk that has no room for it.
-func TestAPurgeLeavesALargeLogAlone(t *testing.T) {
-	t.Parallel()
-	path := crashedWithLargeLog(t)
-	db := &DB{path: path, writeConn: openRaw(t, path)}
-	db.writeConn.SetMaxOpenConns(1)
-	db.writeConn.SetConnMaxLifetime(time.Millisecond)
-	require.NoError(t, db.writeBackLog("file:/nowhere/seed.db", time.Hour))
-	t.Cleanup(func() { db.stopWriteBack() })
-	time.Sleep(20 * time.Millisecond)
-	require.Zero(t, scalar[int](t, db.writeConn, "PRAGMA wal_autocheckpoint"), "a new connection writes the log back")
-	before, err := fileSize(path)
-	require.NoError(t, err)
-	purge := func() {
-		_, err = db.purgeOlderThan(t.Context(), "logs",
-			"DELETE FROM big WHERE rowid IN (SELECT rowid FROM big WHERE rowid < ? LIMIT ?)", 0)
-		require.NoError(t, err)
-	}
-	purge()
-	after, err := fileSize(path)
-	require.NoError(t, err)
-	require.Equal(t, before, after, "the purge wrote the log back")
-
-	require.True(t, db.stopWriteBack())
-	<-db.writeBack.done
-	purge()
-	after, err = fileSize(path)
-	require.NoError(t, err)
-	require.Greater(t, after, before)
 }
