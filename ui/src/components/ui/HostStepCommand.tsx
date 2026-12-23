@@ -1,8 +1,9 @@
 import type { HostStep } from '@mustardseednetworks/auth-ui/hoststep';
+import { CopyButton } from '@mustardseednetworks/ui-shared/CopyButton';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
+import { useCopyButton } from '../../hooks/useCopyButton';
 import { cn, radius } from '../../styles/theme';
-import { CopyButton } from './CopyButton';
 
 interface HostStepCommandProps {
   /** From the daemon: the exact command for its platform and account. */
@@ -24,6 +25,7 @@ export function HostStepCommand({
   testId,
 }: HostStepCommandProps): React.ReactElement {
   const { t } = useTranslation('common');
+  const copyButton = useCopyButton();
 
   return (
     <div data-testid={testId} className="stack-sm">
@@ -45,7 +47,7 @@ export function HostStepCommand({
         >
           {step.command}
         </code>
-        <CopyButton text={step.command} testId={`${testId}-copy`} />
+        <CopyButton {...copyButton} text={step.command} data-testid={`${testId}-copy`} />
       </div>
     </div>
   );
