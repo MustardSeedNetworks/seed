@@ -877,9 +877,9 @@ jobs:
         run: |
           set -euo pipefail
           cp "${{ steps.attest.outputs.bundle-path }}" \
-             seed-slsa-provenance.intoto.jsonl
+             seed-provenance.intoto.jsonl
           gh release upload "$TARGET_TAG" \
-             seed-slsa-provenance.intoto.jsonl --clobber --repo "${GITHUB_REPOSITORY}"
+             seed-provenance.intoto.jsonl --clobber --repo "${GITHUB_REPOSITORY}"
 
   publish-release:
     name: Publish verified release
