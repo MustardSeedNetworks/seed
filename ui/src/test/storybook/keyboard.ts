@@ -1,5 +1,6 @@
+/// <reference types="@vitest/browser-playwright" />
 import { expect, waitFor } from 'storybook/test';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 
 /**
  * Real key presses, not synthesized events: a focus trap and native scrolling
@@ -14,6 +15,19 @@ export async function press(key: string): Promise<void> {
 export async function setViewport(width: number, height: number): Promise<void> {
   await page.viewport(width, height);
   await waitFor(() => expect(window.innerWidth).toBe(width));
+}
+
+/** Runs `check` with the page seeing a touch screen, whose controls are larger. */
+export async function onTouchScreen(check: () => Promise<void>): Promise<void> {
+  const setTouch = (enabled: boolean) =>
+    cdp().send('Emulation.setTouchEmulationEnabled', { enabled });
+  await setTouch(true);
+  try {
+    await waitFor(() => expect(matchMedia('(pointer: coarse)').matches).toBe(true));
+    await check();
+  } finally {
+    await setTouch(false);
+  }
 }
 
 const TABBABLE =

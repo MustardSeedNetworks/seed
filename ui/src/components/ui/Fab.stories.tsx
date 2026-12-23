@@ -2,6 +2,7 @@ import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { useTestRunSignal, useTestRunStore } from '../../stores/testRunStore';
 import { cn, spacing } from '../../styles/theme';
+import { onTouchScreen } from '../../test/storybook/keyboard';
 import { atViewport } from '../../test/storybook/layout';
 import { Fab } from './Fab';
 
@@ -87,5 +88,9 @@ export const InlineAtPhoneWidth: Story = {
       run.getBoundingClientRect().right,
       'the control reaches past the screen',
     ).toBeLessThanOrEqual(window.innerWidth);
+    await onTouchScreen(async () => {
+      const { width, height } = run.getBoundingClientRect();
+      expect(Math.min(width, height), 'the touch target is too small').toBeGreaterThanOrEqual(44);
+    });
   },
 };
