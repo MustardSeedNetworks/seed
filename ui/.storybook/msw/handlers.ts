@@ -17,6 +17,9 @@
  */
 import type { RecoveryStatus, SetupStatus } from '@mustardseednetworks/auth-ui/firstrun';
 import { HttpResponse, http } from 'msw';
+import { BONJOUR, NEIGHBOURS } from '../../src/test/cardTableFixtures';
+import { HEALTH_CHECK_RESULTS } from '../../src/test/healthCheckResults';
+import { historyRange, INTERFACES, interfaceHistory } from '../../src/test/interfaceFixtures';
 import { SETTINGS_RESPONSE } from '../../src/test/settingsResponse';
 import type { CategorizedInterfacesResponse } from '../../src/types/generated/categorized-interfaces-response';
 import type { DeviceCredentialListResponse } from '../../src/types/generated/device-credential-list-response';
@@ -237,12 +240,38 @@ export const handlers = [
     }),
   ),
 
+  // The widest-row fixtures the layout stories measure: NeighbourCacheResponse
+  // and BrowseResult, internal/api/handlers_neighbours.go and handlers_mdns.go.
+  http.get('*/api/v1/network/neighbours', () => HttpResponse.json(NEIGHBOURS)),
+  http.get('*/api/v1/discovery/bonjour', () => HttpResponse.json(BONJOUR)),
+
+  // HealthCheckRunResponse, run only when a story clicks Run: the card does not
+  // probe on mount.
+  http.get('*/api/v1/telemetry/probes/run', () => HttpResponse.json(HEALTH_CHECK_RESULTS)),
+
+  // InterfaceStatsListResponse and InterfaceHistoryResponse, the polled
+  // interface list and one interface's rates over a window.
+  http.get('*/api/v1/topology/interfaces', () =>
+    HttpResponse.json({ interfaces: INTERFACES, count: INTERFACES.length }),
+  ),
+  http.get('*/api/v1/topology/interfaces/history', ({ request }) =>
+    HttpResponse.json(
+      interfaceHistory(historyRange(new URL(request.url).searchParams.get('range'))),
+    ),
+  ),
+
   // DiscoveryResponse: { devices, status } — src/hooks/useDiscoveredDevices.ts.
   http.get('*/api/v1/security/devices', () =>
     HttpResponse.json({
       devices: [],
       status: { scanning: false, deviceCount: 0, lastScan: '2026-01-01T00:00:00Z' },
     }),
+  ),
+
+  // DeviceAuthorizationsResponse — src/hooks/useDeviceAuthorizations.ts. A
+  // device nobody has classed is absent, and reads as unknown.
+  http.get('*/api/v1/security/devices/authorizations', () =>
+    HttpResponse.json({ authorizations: [] }),
   ),
 
   // DiscoveryServiceStatus — src/types/settings.ts. rescanInterval is a Go

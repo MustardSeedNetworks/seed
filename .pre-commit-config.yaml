@@ -10,6 +10,11 @@
 #
 # =============================================================================
 
+# The Node in .nvmrc. Unset, pre-commit installs the newest one published for
+# markdownlint-cli2, prereleases included, and nodeenv cannot install those.
+default_language_version:
+  node: "26.15.0"
+
 repos:
   # ===========================================================================
   # General Checks

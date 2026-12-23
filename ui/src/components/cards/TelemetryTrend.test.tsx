@@ -1,8 +1,15 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
-import type { TelemetryHourPoint } from '../../types/generated/telemetry-history-response';
-import { TelemetryTrendView } from './TelemetryTrend';
+import type {
+  TelemetryHistoryResponse,
+  TelemetryHourPoint,
+} from '../../types/generated/telemetry-history-response';
+import { TelemetryTrend, TelemetryTrendView } from './TelemetryTrend';
+
+const api = vi.hoisted(() => ({ get: vi.fn<(url: string) => Promise<unknown>>() }));
+vi.mock('../../api', () => ({ api }));
 
 function hour(i: number, p: Partial<TelemetryHourPoint> = {}): TelemetryHourPoint {
   return {
@@ -85,5 +92,61 @@ describe('TelemetryTrendView', () => {
   it('says it is collecting when no link sample exists yet', () => {
     render(<TelemetryTrendView kind="link" points={[]} />);
     expect(screen.getByTestId('link-trend-collecting')).toBeInTheDocument();
+  });
+});
+
+describe('TelemetryTrend', () => {
+  const FLAP_HOUR = 17;
+
+  /** A day in which the gateway lost packets and the link dropped in one hour. */
+  function flappingDay(): TelemetryHistoryResponse {
+    const points = Array.from({ length: 24 }, (_, i) =>
+      hour(i, {
+        gatewayLatencyMs: i === FLAP_HOUR ? 40 : 2,
+        gatewayLossPct: i === FLAP_HOUR ? 25 : 0,
+        dnsQueryMs: 20,
+        linkDownSamples: i === FLAP_HOUR ? 3 : 0,
+      }),
+    );
+    return { interface: 'eth0', from: points[0]?.bucket ?? '', to: '2026-12-09T00:00:00Z', points };
+  }
+
+  function renderTrend(kind: 'gateway' | 'link'): void {
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <TelemetryTrend kind={kind} />
+      </QueryClientProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    api.get.mockReset();
+  });
+
+  it('reads the shared telemetry history and names the worst hour of the gateway', async () => {
+    api.get.mockResolvedValue(flappingDay());
+    renderTrend('gateway');
+
+    expect(await screen.findByTestId('gateway-trend-summary')).toHaveTextContent('worst hour 40ms');
+    expect(screen.getByTestId('gateway-trend-loss')).toHaveTextContent('25%');
+    expect(api.get).toHaveBeenCalledWith('/api/v1/history/telemetry');
+  });
+
+  it('marks the one hour of 24 the link went down', async () => {
+    api.get.mockResolvedValue(flappingDay());
+    renderTrend('link');
+
+    expect(await screen.findByTestId('link-trend-summary')).toHaveTextContent('1 of 24');
+    expect(screen.getAllByTestId('link-trend-down-hour')).toHaveLength(1);
+    expect(screen.getAllByTestId('link-trend-up-hour')).toHaveLength(23);
+  });
+
+  it('says a fresh install is collecting rather than drawing nothing', async () => {
+    api.get.mockResolvedValue({ ...flappingDay(), points: [] });
+    renderTrend('link');
+
+    expect(await screen.findByTestId('link-trend-collecting')).toBeInTheDocument();
   });
 });

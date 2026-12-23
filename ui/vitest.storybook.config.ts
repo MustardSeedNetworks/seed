@@ -23,8 +23,8 @@ const announceTestStart: Reporter = {
 const stallMs = 60_000;
 
 export default defineConfig({
-  /* Vite's first dependency scan misses the entry points the sign-in, setup
-     and account stories reach. It found one mid-run, re-optimized and
+  /* Vite's first dependency scan misses the entry points the sign-in, setup,
+     account, card table and sidebar stories reach. It found one mid-run, re-optimized and
      reloaded the browser, and every story file still queued failed with "iframe
      did not become ready". Pre-bundling all of them keeps the run to one
      optimization, as stem and niac-go do for their story-only dependencies. */
@@ -38,6 +38,8 @@ export default defineConfig({
       '@mustardseednetworks/auth-ui/setup',
       '@mustardseednetworks/auth-ui/signin',
       '@mustardseednetworks/auth-ui/stepup',
+      '@mustardseednetworks/ui-shared/AppSwitcher',
+      '@mustardseednetworks/ui-shared/EmptyState',
       '@mustardseednetworks/ui-shared/PageLoader',
     ],
   },

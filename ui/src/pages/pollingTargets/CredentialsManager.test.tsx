@@ -61,6 +61,18 @@ describe('CredentialsManager', () => {
     expect(screen.queryByTestId(`credential-row-${backupLogin.id}`)).not.toBeInTheDocument();
   });
 
+  it('masks the community string and both v3 passphrases', async () => {
+    open();
+    await userEvent.click(screen.getByTestId('credential-add'));
+    expect(screen.getByTestId('credential-community')).toHaveAttribute('type', 'password');
+
+    await userEvent.selectOptions(screen.getByTestId('credential-kind'), 'v3');
+    await userEvent.selectOptions(screen.getByTestId('credential-auth-proto'), 'SHA');
+    await userEvent.selectOptions(screen.getByTestId('credential-priv-proto'), 'AES');
+    expect(screen.getByTestId('credential-auth-secret')).toHaveAttribute('type', 'password');
+    expect(screen.getByTestId('credential-priv-secret')).toHaveAttribute('type', 'password');
+  });
+
   it('marks a credential Seed can no longer read', () => {
     vault.current.credentials = [{ ...community, needsReentry: true }];
     open();

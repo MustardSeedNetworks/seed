@@ -22,20 +22,25 @@ import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
+import { useExpiringState } from '../../../hooks/useExpiringState';
 import { LogComponents, logger } from '../../../lib/logger';
 import { cn, layout, status as statusColor } from '../../../styles/theme';
 import type { SetMTURequest } from '../../../types/generated/set-mtu';
 import type { SetMTUResponse } from '../../../types/generated/set-mtu-response';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 
+interface Notice {
+  text: string;
+  isError: boolean;
+}
+
+const isSuccess = (notice: Notice | null): boolean => notice?.isError === false;
+
 export function MtuControl(): React.ReactElement {
   const { t } = useTranslation('settings');
   const [mtu, setMtu] = useState('1500');
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<{
-    text: string;
-    isError: boolean;
-  } | null>(null);
+  const [message, setMessage] = useExpiringState<Notice | null>(null, 3000, isSuccess);
   const action = useApiActionError([mtu]);
 
   const handleApply = async (): Promise<void> => {
@@ -52,7 +57,6 @@ export function MtuControl(): React.ReactElement {
     setLoading(false);
     if (result.ok) {
       setMessage({ text: t('network.mtuControl.setSuccess', { value: mtuVal }), isError: false });
-      setTimeout((): void => setMessage(null), 3000);
     }
   };
 

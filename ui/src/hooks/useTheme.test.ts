@@ -23,6 +23,33 @@ describe('seed theme store', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
 
+  it.each(['dark', 'light'] as const)(
+    'applies a saved %s preference over the opposite system scheme and leaves it stored',
+    (saved) => {
+      setSystemColorScheme(saved === 'dark' ? 'light' : 'dark');
+      localStorage.setItem('seed-theme', saved);
+
+      themeStore.applyStoredTheme();
+
+      expect(document.documentElement.classList.contains('dark')).toBe(saved === 'dark');
+      expect(localStorage.getItem('seed-theme')).toBe(saved);
+    },
+  );
+
+  it('follows the system scheme live, in both directions, while the theme is system', () => {
+    setSystemColorScheme('dark');
+    const { result } = renderHook(() => useTheme());
+    expect(result.current.isDark).toBe(true);
+
+    act(() => setSystemColorScheme('light'));
+    expect(result.current.isDark).toBe(false);
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+    act(() => setSystemColorScheme('dark'));
+    expect(result.current.isDark).toBe(true);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+
   it('persists a choice under seed-theme and shares it between readers', () => {
     const rail = renderHook(() => useTheme());
     const settings = renderHook(() => useTheme());

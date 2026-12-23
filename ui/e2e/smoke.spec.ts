@@ -39,11 +39,9 @@ test.describe('smoke @ authenticated', { tag: '@smoke' }, () => {
   //
   //   settings drawer open/close -> settings.spec.ts opens it in beforeEach
   //                                 and closes it in its own test
-  //   help drawer open/close     -> theme-and-help.spec.ts, whose describe is
-  //                                 itself tagged @smoke, so its 14 theme and
-  //                                 help tests already run in this job — and
-  //                                 assert role, aria-modal, the TOC and ESC,
-  //                                 which the copy here did not
+  //   help drawer open/close     -> HelpDrawer.test.tsx and app.shell.test.tsx
+  //                                 (Vitest): role, aria-modal, the contents
+  //                                 selector, Escape and the scrim
   //   profile -> logout          -> auth-complete.spec.ts drives the same
   //                                 rail sign-out button
   //

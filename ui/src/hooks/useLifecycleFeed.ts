@@ -16,6 +16,7 @@ import { useApiActionError } from '../components/ui/ApiActionError';
 import type { LifecycleFeedResponse } from '../types/generated/lifecycle-feed-response';
 import type { LifecycleFeedUpdate } from '../types/generated/lifecycle-feed-update';
 import type { SaveStatus } from '../types/settings';
+import { useSaveStatus } from './useExpiringState';
 
 const FEED = '/api/v1/lifecycle/feed';
 
@@ -67,7 +68,7 @@ function draftOf(stored: LifecycleFeedResponse): FeedDraft {
 export function useLifecycleFeed(): UseLifecycleFeedResult {
   const [stored, setStored] = useState<LifecycleFeedResponse | null>(null);
   const [draft, setDraft] = useState<FeedDraft>(EMPTY_DRAFT);
-  const [status, setStatus] = useState<SaveStatus>('idle');
+  const [status, setStatus] = useSaveStatus();
   const [error, setError] = useState('');
   const action = useApiActionError([draft]);
 
@@ -105,7 +106,6 @@ export function useLifecycleFeed(): UseLifecycleFeedResult {
     }
     accept(result.value);
     setStatus('saved');
-    setTimeout(() => setStatus('idle'), 2000);
     return true;
   };
 

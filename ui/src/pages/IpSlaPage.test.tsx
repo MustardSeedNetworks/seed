@@ -171,6 +171,7 @@ describe('IpSlaPage', () => {
     expect(await screen.findByTestId('ipsla-history-timing-peaks')).toHaveTextContent(
       'Peak RTT 72.4 ms · Peak Jitter 6 ms',
     );
+    expect(screen.queryByTestId('ipsla-history-empty')).not.toBeInTheDocument();
     expect(screen.getByTestId('ipsla-history-outcome-peaks')).toHaveTextContent(
       'Peak Completed 100% · Peak Loss 2%',
     );
