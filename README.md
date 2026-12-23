@@ -137,7 +137,9 @@ SYSTEM and Administrators. It adds a firewall rule for port 8443 on the Domain
 and Private profiles only (`FIREWALL=0` skips it), trusts Seed's certificate
 (`TRUSTCERT=0` skips it), and when Npcap is missing offers the official Npcap
 installer, which packet capture needs. Uninstalling keeps
-`C:\ProgramData\Seed` unless you pass `PURGE=1`. For an unattended install:
+`C:\ProgramData\Seed` unless you pass `PURGE=1`. While an update is unfinished,
+uninstalling fails: run `seed update` as administrator first, or uninstall with
+`msiexec /x <msi> PURGE=1` to delete everything without finishing it. For an unattended install:
 `msiexec /i seed-<version>-windows-amd64.msi /qn`. The MSI is not code-signed
 yet, so SmartScreen warns before it runs.
 
