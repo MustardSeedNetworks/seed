@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { useState } from 'react';
+import { expect, userEvent, within } from 'storybook/test';
 import type { TopologyLink, TopologyNode } from '../types/generated/topology-node-detail-response';
 import { TopologyGraph } from './TopologyGraph';
 
@@ -122,17 +123,20 @@ function hospital(): { nodes: TopologyNode[]; links: TopologyLink[] } {
 }
 
 /**
- * The map scales to its container through the viewBox. A layout of 250 nodes is
- * wider than a phone, so it must shrink rather than make the page scroll
- * sideways.
+ * On a phone 250 nodes are laid out in the width there is and scroll down in the
+ * map's own frame. Labels stay readable, nodes stay big enough to tap, and the
+ * page never scrolls sideways.
  */
 export const HospitalOnAPhone: Story = {
   args: { ...hospital(), linksError: null, selectedId: '', onSelect: () => {} },
-  render: (args) => (
-    <div data-testid="phone" style={{ width: PHONE_WIDTH, overflowX: 'auto' }}>
-      <TopologyGraph {...args} />
-    </div>
-  ),
+  render: (args) => {
+    const [selectedId, setSelectedId] = useState('');
+    return (
+      <div data-testid="phone" style={{ width: PHONE_WIDTH, overflowX: 'auto' }}>
+        <TopologyGraph {...args} selectedId={selectedId} onSelect={setSelectedId} />
+      </div>
+    );
+  },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const phone = canvas.getByTestId('phone');
@@ -142,5 +146,16 @@ export const HospitalOnAPhone: Story = {
     expect(canvasElement.querySelectorAll('[data-testid^="topology-graph-node-"]')).toHaveLength(
       args.nodes.length,
     );
+
+    const target = canvas.getByTestId('topology-graph-node-acc-00');
+    const label = within(target).getByText('acc-00');
+    const scale = label.getBoundingClientRect().width / label.offsetWidth;
+    const fontSize = Number.parseFloat(getComputedStyle(label).fontSize);
+    expect(scale * fontSize, 'the 12px label is drawn smaller').toBeGreaterThanOrEqual(11.9);
+    const { width, height } = target.getBoundingClientRect();
+    expect(Math.min(width, height), 'the node is too small to tap').toBeGreaterThanOrEqual(43.5);
+
+    await userEvent.click(target);
+    expect(canvas.getByTestId('topology-graph-selected')).toHaveTextContent('acc-00');
   },
 };

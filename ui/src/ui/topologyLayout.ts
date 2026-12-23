@@ -7,8 +7,10 @@
  * showing, so the layout reads the role the sysinfo reconciler assigned
  * (internal/topology/device_role.go) and stacks core to edge.
  *
- * A tier wider than ROW_MAX wraps rather than stretching: 160 endpoints on one
- * line is 8000 units of drawing nobody can read once it is scaled to fit.
+ * A tier wider than the row wraps rather than stretching: 160 endpoints on one
+ * line is 8000 units of drawing nobody can read once it is scaled to fit. The
+ * page passes the columns its width holds, so a phone gets more rows, not a
+ * smaller drawing.
  *
  * Coordinates are SVG user units, not pixels — the page scales the viewBox.
  */
@@ -48,12 +50,18 @@ export interface TopologyLayout {
   height: number;
 }
 
-/** Spacing chosen so a node's 28-unit hit area clears the WCAG 2.2 minimum
- * once the widest drawing (ROW_MAX columns) renders inside a desktop pane. */
-const STEP_X = 48;
+/** Spacing that holds a two-line, 12-unit label under each dot and still fits
+ * five columns across a 390px phone at full size. */
+const STEP_X = 64;
 const STEP_Y = 76;
-const MARGIN = 36;
-const ROW_MAX = 20;
+const MARGIN = 32;
+const ROW_MAX = 18;
+
+/** columnsFor answers how many nodes fit side by side in `width` pixels. */
+export function columnsFor(width: number): number {
+  const fits = Math.floor((width - MARGIN * 2) / STEP_X) + 1;
+  return Math.min(ROW_MAX, Math.max(1, fits));
+}
 
 /** TIERS stacks the roles core-to-edge. Anything the reconciler could not
  * classify — and a role added later — falls to the edge tier rather than
@@ -105,6 +113,7 @@ function orderWithin(
 export function layoutTopology(
   nodes: readonly GraphNodeInput[],
   links: readonly GraphLinkInput[],
+  columns: number = ROW_MAX,
 ): TopologyLayout {
   const known = new Set(nodes.map((n) => n.id));
   const drawable = links.filter((l) => known.has(l.source) && known.has(l.target));
@@ -130,7 +139,7 @@ export function layoutTopology(
     if (!members || members.length === 0) continue;
 
     const ordered = orderWithin(members, neighbours, placed);
-    const perRow = Math.min(ordered.length, ROW_MAX);
+    const perRow = Math.min(ordered.length, columns);
     widestRow = Math.max(widestRow, perRow);
 
     ordered.forEach((node, index) => {

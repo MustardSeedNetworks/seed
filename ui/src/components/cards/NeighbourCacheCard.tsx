@@ -124,6 +124,7 @@ export function NeighbourCacheCard(): JSX.Element {
               value={filter}
               onValueChange={setFilter}
               label={t('common:table.filterRows')}
+              placeholder={t('common:table.filterPlaceholder', { count: entries.length })}
               clearLabel={t('common:table.clearFilter')}
             />
             <DataTable
