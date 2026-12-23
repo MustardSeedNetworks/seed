@@ -1,7 +1,7 @@
-import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { loginAndAwaitDashboard, openAccountSettings } from './helpers/auth';
-import { confirmedHeaders, test } from './helpers/own-daemon';
+import { confirmedHeaders, test as ownDaemonTest } from './helpers/own-daemon';
 import { totpCode, wrongTotpCode } from './helpers/totp';
 
 /**
@@ -29,14 +29,21 @@ async function createAccount(admin: APIRequestContext, purpose: string): Promise
   return account;
 }
 
-/** Another browser, signed out; the test closes it with the browser. */
-async function openSignIn(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const page = await context.newPage();
-  await page.goto('/');
-  await expect(page.getByTestId('login-title')).toBeVisible();
-  return page;
-}
+/**
+ * `visitor` is another browser, signed out. It is closed after the test: the
+ * worker's browser outlives it, and a dashboard left open keeps polling and
+ * slows every later test in that worker (#4517).
+ */
+const test = ownDaemonTest.extend<{ visitor: Page }>({
+  visitor: async ({ browser }, use) => {
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page.getByTestId('login-title')).toBeVisible();
+    await use(page);
+    await context.close();
+  },
+});
 
 async function submitPassword(page: Page, { username, password }: Account): Promise<void> {
   await page.getByTestId('login-username').fill(username);
@@ -46,12 +53,11 @@ async function submitPassword(page: Page, { username, password }: Account): Prom
 
 test('a changed password keeps this browser signed in, ends the others and replaces the old one', async ({
   context,
-  browser,
+  visitor: here,
   playwright,
   trial,
 }) => {
   const account = await createAccount(context.request, 'password');
-  const here = await openSignIn(browser);
   await loginAndAwaitDashboard(here, account);
   const elsewhere = await playwright.request.newContext({
     baseURL: trial.daemon.url,
@@ -86,10 +92,9 @@ test('a changed password keeps this browser signed in, ends the others and repla
 
 test('an authenticator app turned on in Settings is asked for at the next sign-in', async ({
   context,
-  browser,
+  visitor: page,
 }) => {
   const account = await createAccount(context.request, 'totp');
-  const page = await openSignIn(browser);
   await loginAndAwaitDashboard(page, account);
 
   await openAccountSettings(page);

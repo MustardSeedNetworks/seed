@@ -180,21 +180,22 @@ func (s *Server) initProbeEngine(storage *app.ProbeStorage) {
 
 	// Register V1.0 baseline checkers plus the health-check vertical
 	// checkers absorbed onto the probe engine (ADR-0027 P1).
+	open := app.NewCheckSecretOpener(s.config)
 	probeEngine.RegisterChecker(checkers.NewDNSChecker())
 	probeEngine.RegisterChecker(checkers.NewTLSChecker())
 	probeEngine.RegisterChecker(checkers.NewPingChecker())
 	probeEngine.RegisterChecker(checkers.NewTCPChecker())
 	probeEngine.RegisterChecker(checkers.NewUDPChecker())
-	probeEngine.RegisterChecker(checkers.NewHTTPChecker())
-	probeEngine.RegisterChecker(checkers.NewHTTPSChecker())
+	probeEngine.RegisterChecker(checkers.NewHTTPChecker(open))
+	probeEngine.RegisterChecker(checkers.NewHTTPSChecker(open))
 	probeEngine.RegisterChecker(checkers.NewRTSPChecker())
 	probeEngine.RegisterChecker(checkers.NewDICOMChecker())
 	probeEngine.RegisterChecker(checkers.NewHL7Checker())
-	probeEngine.RegisterChecker(checkers.NewFHIRChecker())
+	probeEngine.RegisterChecker(checkers.NewFHIRChecker(open))
 	probeEngine.RegisterChecker(checkers.NewSQLChecker())
 	probeEngine.RegisterChecker(checkers.NewFileShareChecker())
 	probeEngine.RegisterChecker(checkers.NewLDAPChecker())
-	probeEngine.RegisterChecker(checkers.NewLTIChecker())
+	probeEngine.RegisterChecker(checkers.NewLTIChecker(open))
 	probeEngine.RegisterChecker(checkers.NewOPCUAChecker())
 	probeEngine.RegisterChecker(checkers.NewModbusChecker())
 
@@ -323,7 +324,7 @@ func (s *Server) initIdentityUseCases() {
 	s.identityUsers = app.NewIdentityUsers(s.persistence)
 	s.identityTokens = app.NewIdentityTokens(s.persistence, s.licenseManager)
 	s.identitySSO = app.NewIdentitySSO(s.persistence)
-	s.identityMFA = app.NewMFAStore(s.persistence)
+	s.identityMFA = app.NewMFAStore(s.persistence, func() *config.Config { return s.config })
 }
 
 // initUseCases wires the ADR-0020 application use-cases that depend on the

@@ -40,8 +40,8 @@ func TestProfilesAndSettingsByRole(t *testing.T) {
 	seedRoledUser(t, db, "operator1", roles.Operator)
 	s.settingsManagement = app.NewSettingsManagement(s.config, s.configPath, nil)
 
-	s.config.HealthChecks.LDAPEndpoints = []config.LDAPEndpoint{
-		{Name: "dc", Host: "dc.example", BindPassword: "check-secret"},
+	s.config.HealthChecks.FHIREndpoints = []config.FHIREndpoint{
+		{Name: "ehr", BaseURL: "https://e", Password: "check-secret"},
 	}
 	s.config.Alerts = config.AlertsConfig{
 		Webhook: config.AlertWebhookConfig{URL: "https://hooks.example/T0/url-secret", Secret: "enc:v1:sealed"},

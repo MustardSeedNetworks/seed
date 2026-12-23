@@ -4,32 +4,64 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
-// hiddenParams lists the params the settings surface does not show, so a save
-// cannot carry them.
-func hiddenParams() []string {
-	return []string{
-		"username", "password", "bearer_token", "client_id", "client_secret", "token_url",
-		"test_query", "domain", "bind_dn", "bind_password", "consumer_key", "consumer_secret",
-		"deployment_id", "platform_url", "cert_path", "key_path",
+// credentialParams lists the params that hold a check's credentials. The
+// settings surface does not show them, so a save says only what changes.
+func credentialParams() []string { return []string{"username", "password", "bearer_token"} }
+
+// SetCredentials reports whether a stored check has credentials.
+func SetCredentials(s config.CheckSignIn) bool {
+	return s.Username+s.Password+s.BearerToken != ""
+}
+
+// MapCredentials replaces each credential of p with what change makes of it. A
+// probe that signs in nowhere is left alone.
+func MapCredentials(p *probe.Probe, change func(string) (string, error)) error {
+	if !signsIn(p.Kind) {
+		return nil
 	}
+	params, err := decodeParams(*p)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for _, key := range credentialParams() {
+		var value string
+		if json.Unmarshal(params[key], &value) != nil || value == "" {
+			continue
+		}
+		next, changeErr := change(value)
+		if changeErr != nil {
+			return changeErr
+		}
+		if params[key], err = json.Marshal(next); err != nil {
+			return fmt.Errorf("marshal %s probe params: %w", p.Kind, err)
+		}
+		changed = changed || next != value
+	}
+	if !changed {
+		return nil
+	}
+	return encodeParams(p, params)
 }
 
 // KeepStored gives each saved probe the identity, schedule, thresholds and
-// hidden params of the stored probe it came from, so a save does not start its
+// credentials of the stored probe it came from, so a save does not start its
 // history over or clear its credentials. A probe that now has another target is
 // a new one: stored credentials are never sent to a host they were not set for.
+// Nor are they kept when the save brings its own, clears them, or changes how
+// the check signs in. A stored probe that cannot be read is replaced.
 func KeepStored(stored, saved []probe.Probe) error {
-	rows := make([]row, len(stored))
-	for i, p := range stored {
-		params, err := decodeParams(p)
-		if err != nil {
-			return err
+	rows := make([]row, 0, len(stored))
+	for _, p := range stored {
+		if params, err := decodeParams(p); err == nil {
+			rows = append(rows, row{Probe: p, params: params})
 		}
-		rows[i] = row{Probe: p, params: params}
 	}
 	matched := make([]bool, len(saved))
 	// The closest matches first, so that of two checks on one host the unchanged
@@ -65,11 +97,20 @@ type row struct {
 
 func findRow(rows []row, want row, closeEnough func(row, row) bool) int {
 	for i, r := range rows {
-		if !r.taken && r.Kind == want.Kind && r.Target == want.Target && closeEnough(r, want) {
+		if !r.taken && r.Kind == want.Kind && sameTarget(r.Probe, want.Probe) && closeEnough(r, want) {
 			return i
 		}
 	}
 	return -1
+}
+
+// sameTarget compares addresses as addresses, so another spelling of the one a
+// check signs in to does not cost it its credentials.
+func sameTarget(a, b probe.Probe) bool {
+	if signsIn(a.Kind) {
+		return config.SameURL(a.Target, b.Target)
+	}
+	return a.Target == b.Target
 }
 
 func sameHost(_, _ row) bool { return true }
@@ -85,24 +126,42 @@ func shownParams(params map[string]json.RawMessage) map[string]string {
 	for key, value := range params {
 		shown[key] = string(value)
 	}
-	for _, key := range hiddenParams() {
+	for _, key := range credentialParams() {
 		delete(shown, key)
 	}
 	return shown
 }
 
 func (r row) giveTo(p *probe.Probe, params map[string]json.RawMessage) error {
-	for _, key := range hiddenParams() {
-		if value, ok := r.params[key]; ok {
-			params[key] = value
+	if !setsCredentials(params) && string(params["auth_type"]) == string(r.params["auth_type"]) {
+		for _, key := range credentialParams() {
+			if value, ok := r.params[key]; ok {
+				params[key] = value
+			}
+		}
+		if err := encodeParams(p, params); err != nil {
+			return err
 		}
 	}
+	p.ID, p.CreatedAt = r.ID, r.CreatedAt
+	p.IntervalSeconds, p.Warning, p.Critical = r.IntervalSeconds, r.Warning, r.Critical
+	return nil
+}
+
+// setsCredentials reports whether a save names a credential, empty or not.
+func setsCredentials(params map[string]json.RawMessage) bool {
+	return slices.ContainsFunc(credentialParams(), func(key string) bool {
+		_, given := params[key]
+		return given
+	})
+}
+
+func encodeParams(p *probe.Probe, params map[string]json.RawMessage) error {
 	data, err := json.Marshal(params)
 	if err != nil {
 		return fmt.Errorf("marshal %s probe params: %w", p.Kind, err)
 	}
-	p.ID, p.CreatedAt, p.Params = r.ID, r.CreatedAt, data
-	p.IntervalSeconds, p.Warning, p.Critical = r.IntervalSeconds, r.Warning, r.Critical
+	p.Params = data
 	return nil
 }
 

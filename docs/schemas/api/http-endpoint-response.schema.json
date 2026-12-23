@@ -3,8 +3,40 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/http-endpoint-response.schema.json",
   "$ref": "#/$defs/HTTPEndpointResponse",
   "$defs": {
+    "CheckCredentials": {
+      "properties": {
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "bearerToken": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "HTTPEndpointResponse": {
       "properties": {
+        "authType": {
+          "type": "string",
+          "enum": [
+            "none",
+            "basic",
+            "bearer"
+          ]
+        },
+        "credentials": {
+          "$ref": "#/$defs/CheckCredentials"
+        },
+        "clearCredentials": {
+          "type": "boolean"
+        },
+        "credentialsSet": {
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -36,6 +68,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "authType",
         "name",
         "url",
         "expectedStatus",

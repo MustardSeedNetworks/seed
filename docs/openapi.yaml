@@ -1401,6 +1401,16 @@ components:
                 - clientCount
                 - recordedAt
             type: object
+        CheckCredentials:
+            additionalProperties: false
+            properties:
+                bearerToken:
+                    type: string
+                password:
+                    type: string
+                username:
+                    type: string
+            type: object
         ClassResult:
             additionalProperties: false
             properties:
@@ -3367,41 +3377,44 @@ components:
                     type: string
                 bearer_token:
                     type: string
-                client_id:
-                    type: string
-                client_secret:
-                    type: string
                 enabled:
                     type: boolean
                 name:
                     type: string
                 password:
                     type: string
-                token_url:
-                    type: string
                 username:
                     type: string
             required:
                 - name
                 - base_url
-                - auth_type
                 - enabled
             type: object
         FHIREndpointResponse:
             additionalProperties: false
             properties:
                 authType:
+                    enum:
+                        - none
+                        - basic
+                        - bearer
                     type: string
                 baseUrl:
                     type: string
+                clearCredentials:
+                    type: boolean
+                credentials:
+                    $ref: '#/components/schemas/CheckCredentials'
+                credentialsSet:
+                    type: boolean
                 enabled:
                     type: boolean
                 name:
                     type: string
             required:
+                - authType
                 - name
                 - baseUrl
-                - authType
                 - enabled
             type: object
         FHIRTestResult:
@@ -3432,35 +3445,18 @@ components:
         FileShareEndpoint:
             additionalProperties: false
             properties:
-                domain:
-                    type: string
                 enabled:
                     type: boolean
                 host:
                     type: string
                 name:
                     type: string
-                password:
-                    type: string
-                path:
-                    type: string
                 protocol:
-                    type: string
-                share:
-                    type: string
-                test_file_size_mb:
-                    type: integer
-                test_read_performance:
-                    type: boolean
-                test_write_performance:
-                    type: boolean
-                username:
                     type: string
             required:
                 - name
                 - protocol
                 - host
-                - share
                 - enabled
             type: object
         FileShareEndpointResponse:
@@ -3472,23 +3468,12 @@ components:
                     type: string
                 name:
                     type: string
-                path:
-                    type: string
                 protocol:
                     type: string
-                share:
-                    type: string
-                testFileSizeMb:
-                    type: integer
-                testReadPerformance:
-                    type: boolean
-                testWritePerformance:
-                    type: boolean
             required:
                 - name
                 - protocol
                 - host
-                - share
                 - enabled
             type: object
         FileShareTestResult:
@@ -3504,20 +3489,13 @@ components:
                     type: string
                 protocol:
                     type: string
-                readSpeedMbps:
-                    type: number
-                share:
-                    type: string
                 success:
                     type: boolean
-                writeSpeedMbps:
-                    type: number
             required:
                 - name
                 - success
                 - protocol
                 - host
-                - share
                 - connectTimeMs
             type: object
         FingerprintRequest:
@@ -4023,6 +4001,10 @@ components:
         HTTPEndpoint:
             additionalProperties: false
             properties:
+                auth_type:
+                    type: string
+                bearer_token:
+                    type: string
                 body_match:
                     type: string
                 body_match_is_regex:
@@ -4039,7 +4021,11 @@ components:
                     type: integer
                 name:
                     type: string
+                password:
+                    type: string
                 url:
+                    type: string
+                username:
                     type: string
             required:
                 - name
@@ -4050,11 +4036,23 @@ components:
         HTTPEndpointResponse:
             additionalProperties: false
             properties:
+                authType:
+                    enum:
+                        - none
+                        - basic
+                        - bearer
+                    type: string
                 bodyMatch:
                     type: string
                 bodyMatchIsRegex:
                     type: boolean
                 checkSecurityHeaders:
+                    type: boolean
+                clearCredentials:
+                    type: boolean
+                credentials:
+                    $ref: '#/components/schemas/CheckCredentials'
+                credentialsSet:
                     type: boolean
                 enabled:
                     type: boolean
@@ -4069,6 +4067,7 @@ components:
                 url:
                     type: string
             required:
+                - authType
                 - name
                 - url
                 - expectedStatus
@@ -5726,12 +5725,6 @@ components:
         LDAPEndpoint:
             additionalProperties: false
             properties:
-                base_dn:
-                    type: string
-                bind_dn:
-                    type: string
-                bind_password:
-                    type: string
                 enabled:
                     type: boolean
                 host:
@@ -5740,10 +5733,6 @@ components:
                     type: string
                 port:
                     type: integer
-                search_filter:
-                    type: string
-                start_tls:
-                    type: boolean
                 use_tls:
                     type: boolean
             required:
@@ -5751,15 +5740,11 @@ components:
                 - host
                 - port
                 - use_tls
-                - start_tls
-                - base_dn
                 - enabled
             type: object
         LDAPEndpointResponse:
             additionalProperties: false
             properties:
-                baseDn:
-                    type: string
                 enabled:
                     type: boolean
                 host:
@@ -5768,10 +5753,6 @@ components:
                     type: string
                 port:
                     type: integer
-                searchFilter:
-                    type: string
-                startTls:
-                    type: boolean
                 useTls:
                     type: boolean
             required:
@@ -5779,15 +5760,11 @@ components:
                 - host
                 - port
                 - useTls
-                - startTls
-                - baseDn
                 - enabled
             type: object
         LDAPTestResult:
             additionalProperties: false
             properties:
-                bindTimeMs:
-                    type: number
                 connectTimeMs:
                     type: number
                 error:
@@ -5798,8 +5775,6 @@ components:
                     type: string
                 port:
                     type: integer
-                serverInfo:
-                    type: string
                 success:
                     type: boolean
                 totalTimeMs:
@@ -5840,23 +5815,19 @@ components:
         LTIEndpoint:
             additionalProperties: false
             properties:
-                client_id:
+                auth_type:
                     type: string
-                consumer_key:
-                    type: string
-                consumer_secret:
-                    type: string
-                deployment_id:
+                bearer_token:
                     type: string
                 enabled:
                     type: boolean
                 launch_url:
                     type: string
-                lti_version:
-                    type: string
                 name:
                     type: string
-                platform_url:
+                password:
+                    type: string
+                username:
                     type: string
             required:
                 - name
@@ -5866,15 +5837,26 @@ components:
         LTIEndpointResponse:
             additionalProperties: false
             properties:
+                authType:
+                    enum:
+                        - none
+                        - basic
+                        - bearer
+                    type: string
+                clearCredentials:
+                    type: boolean
+                credentials:
+                    $ref: '#/components/schemas/CheckCredentials'
+                credentialsSet:
+                    type: boolean
                 enabled:
                     type: boolean
                 launchUrl:
                     type: string
-                ltiVersion:
-                    type: string
                 name:
                     type: string
             required:
+                - authType
                 - name
                 - launchUrl
                 - enabled
@@ -5885,8 +5867,6 @@ components:
                 error:
                     type: string
                 launchUrl:
-                    type: string
-                ltiVersion:
                     type: string
                 name:
                     type: string
@@ -6395,6 +6375,8 @@ components:
             additionalProperties: false
             properties:
                 totpEnabled:
+                    type: boolean
+                totpNeedsSetup:
                     type: boolean
                 webauthnCredentialCount:
                     type: integer
@@ -6963,23 +6945,11 @@ components:
         OPCUAEndpoint:
             additionalProperties: false
             properties:
-                cert_path:
-                    type: string
                 enabled:
                     type: boolean
                 endpoint_url:
                     type: string
-                key_path:
-                    type: string
                 name:
-                    type: string
-                password:
-                    type: string
-                security_mode:
-                    type: string
-                security_policy:
-                    type: string
-                username:
                     type: string
             required:
                 - name
@@ -6995,10 +6965,6 @@ components:
                     type: string
                 name:
                     type: string
-                securityMode:
-                    type: string
-                securityPolicy:
-                    type: string
             required:
                 - name
                 - endpointUrl
@@ -7012,12 +6978,6 @@ components:
                 error:
                     type: string
                 name:
-                    type: string
-                productName:
-                    type: string
-                securityMode:
-                    type: string
-                serverState:
                     type: string
                 success:
                     type: boolean
@@ -9235,22 +9195,13 @@ components:
                     type: string
                 name:
                     type: string
-                password:
-                    type: string
                 port:
                     type: integer
-                ssl_mode:
-                    type: string
-                test_query:
-                    type: string
-                username:
-                    type: string
             required:
                 - name
                 - driver
                 - host
                 - port
-                - database
                 - enabled
             type: object
         SQLEndpointResponse:
@@ -9268,14 +9219,11 @@ components:
                     type: string
                 port:
                     type: integer
-                sslMode:
-                    type: string
             required:
                 - name
                 - driver
                 - host
                 - port
-                - database
                 - enabled
             type: object
         SQLTestResult:
@@ -9293,10 +9241,6 @@ components:
                     type: string
                 port:
                     type: integer
-                queryTimeMs:
-                    type: number
-                serverVersion:
-                    type: string
                 success:
                     type: boolean
                 totalTimeMs:
@@ -22343,7 +22287,8 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/StatusMessageResponse'
-                    description: The probe settings were saved. Each endpoint list replaces the stored list, so a list sent empty is cleared.
+                    description: |
+                        The probe settings were saved. Each endpoint list replaces the stored list, so a list sent empty is cleared. Only FHIR checks sign in. Their credentials are write-only: left out, the stored ones are kept unless the address or the authentication changed.
                 "401":
                     content:
                         application/json:
@@ -23593,6 +23538,54 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
+    /api/v1/users/{username}/factors:
+        delete:
+            description: Requires an admin-scoped token.
+            operationId: deleteApiV1UsersUsernameFactors
+            responses:
+                "204":
+                    description: The user's authenticator app and every passkey are removed and their sessions ended; the password is kept. Resetting your own is a 409.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: |
+                        The caller's role is too low, the CSRF token is missing or invalid, or the change was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+        parameters:
+            - description: Path parameter.
+              in: path
+              name: username
+              required: true
+              schema:
+                type: string
     /api/v1/users/{username}/sso-identity:
         delete:
             description: Requires an admin-scoped token.

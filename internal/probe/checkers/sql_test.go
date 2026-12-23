@@ -177,9 +177,6 @@ func TestSQLChecker_Run_SQLite_FileExists(t *testing.T) {
 	if err := json.Unmarshal(r.Metadata, &meta); err != nil {
 		t.Fatalf("Metadata not valid JSON: %v", err)
 	}
-	if meta["server_version"] != "SQLite" {
-		t.Errorf("metadata.server_version = %v; want %q", meta["server_version"], "SQLite")
-	}
 	if meta["path"] != dbFile {
 		t.Errorf("metadata.path = %v; want %q", meta["path"], dbFile)
 	}

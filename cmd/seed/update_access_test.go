@@ -246,3 +246,41 @@ func TestFailedUpdateKeepsAccess(t *testing.T) {
 	assert.Equal(t, accessKept, in.accounts())
 	assert.Zero(t, in.validTokens())
 }
+
+// TestFailedUpdateGivesTheErasedSecretBack: the new version erased a secret at
+// its start and then did not come up. The older one still asks for its code.
+func TestFailedUpdateGivesTheErasedSecretBack(t *testing.T) {
+	in, _ := backedUp(t, nil)
+	in.exec(`UPDATE users SET totp_enabled = 1, totp_secret = 'OLDSECRET' WHERE username = 'ann'`)
+	install, u := &fakeInstall{}, testUpdateAccess(in)
+	updater := updaterFor(in, u, install, "1.0.0")
+	updater.HealthTimeout = time.Second
+	updater.Health = func(_ context.Context, version string) error {
+		if version == "1.0.0" {
+			return nil
+		}
+		in.exec(`UPDATE users SET totp_secret = NULL WHERE username = 'ann'`)
+		return errors.New("not up")
+	}
+	_, err := updater.Run(t.Context())
+	require.ErrorIs(t, err, update.ErrRolledBack)
+
+	db, err := database.Open(in.dbPath)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	secret, enabled, err := db.GetTOTP(t.Context(), "ann")
+	require.NoError(t, err)
+	assert.True(t, enabled)
+	assert.Equal(t, "OLDSECRET", secret)
+}
+
+// TestRollbackNamesNewAuthenticatorApps: the version gone back to may not be able
+// to open a secret stored after the update.
+func TestRollbackNamesNewAuthenticatorApps(t *testing.T) {
+	in, u, current := rolledBack(
+		t,
+		`UPDATE users SET totp_enabled = 1, totp_secret = 'enc:v1:x' WHERE username = 'bob'`,
+	)
+	require.NoError(t, u.keepAccess(t.Context(), current, filepath.Dir(in.dbPath)))
+	assert.Equal(t, fmt.Sprintf(noticeTwoFactorNew, "bob"), u.notice)
+}

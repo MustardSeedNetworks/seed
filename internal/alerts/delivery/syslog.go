@@ -114,8 +114,8 @@ func ValidateSyslog(cfg SyslogConfig) error {
 		return fmt.Errorf("%w: syslog collector host is required", ErrInvalidConfig)
 	}
 	if strings.ContainsAny(cfg.Host, " /@") || (strings.Contains(cfg.Host, ":") && net.ParseIP(cfg.Host) == nil) {
-		return fmt.Errorf("%w: syslog collector host %q must be a bare host name or address, without scheme or port",
-			ErrInvalidConfig, cfg.Host)
+		return fmt.Errorf("%w: the syslog collector host must be a bare host name or address, without scheme or port",
+			ErrInvalidConfig)
 	}
 	if cfg.Port < 0 || cfg.Port > 65535 {
 		return fmt.Errorf("%w: syslog collector port %d is out of range", ErrInvalidConfig, cfg.Port)

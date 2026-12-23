@@ -61,6 +61,8 @@ type UDPPortResponse struct {
 
 // HTTPEndpointResponse contains an HTTP endpoint test configuration.
 type HTTPEndpointResponse struct {
+	CheckSignIn
+
 	Name                 string `json:"name"`
 	URL                  string `json:"url"`
 	ExpectedStatus       int    `json:"expectedStatus"`
@@ -101,65 +103,70 @@ type HL7EndpointResponse struct {
 	Enabled      bool   `json:"enabled"`
 }
 
-// FHIREndpointResponse contains a FHIR R4 endpoint configuration (Health Checks 100x).
+// CheckSignIn is how a check signs in to the server it tests.
+type CheckSignIn struct {
+	AuthType string `json:"authType" jsonschema:"enum=none,enum=basic,enum=bearer"`
+	// Credentials is write-only. Left out, the stored ones are kept, unless the
+	// address or the authentication changed.
+	Credentials *CheckCredentials `json:"credentials,omitempty"`
+	// ClearCredentials is write-only and removes the stored credentials.
+	ClearCredentials bool `json:"clearCredentials,omitempty"`
+	// CredentialsSet is read-only: whether credentials are stored.
+	CredentialsSet bool `json:"credentialsSet,omitempty"`
+}
+
+// FHIREndpointResponse is a check of a FHIR R4 server, which may sign in.
 type FHIREndpointResponse struct {
-	Name     string `json:"name"`
-	BaseURL  string `json:"baseUrl"`
-	AuthType string `json:"authType"`
-	Enabled  bool   `json:"enabled"`
+	CheckSignIn
+
+	Name    string `json:"name"`
+	BaseURL string `json:"baseUrl"`
+	Enabled bool   `json:"enabled"`
 }
 
-// SQLEndpointResponse contains a SQL database endpoint configuration (Health Checks 100x).
+// SQLEndpointResponse is a check that a database server accepts connections.
 type SQLEndpointResponse struct {
-	Name     string `json:"name"`
-	Driver   string `json:"driver"`
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	Database string `json:"database"`
-	SSLMode  string `json:"sslMode,omitempty"`
+	Name   string `json:"name"`
+	Driver string `json:"driver"`
+	Host   string `json:"host"`
+	Port   int    `json:"port"`
+	// Database is the file to look for, for the sqlite driver only.
+	Database string `json:"database,omitempty"`
 	Enabled  bool   `json:"enabled"`
 }
 
-// FileShareEndpointResponse contains a file share endpoint configuration (Health Checks 100x).
+// FileShareEndpointResponse is a check that a file server accepts connections on
+// its SMB or NFS port.
 type FileShareEndpointResponse struct {
-	Name                 string `json:"name"`
-	Protocol             string `json:"protocol"`
-	Host                 string `json:"host"`
-	Share                string `json:"share"`
-	Path                 string `json:"path,omitempty"`
-	TestReadPerformance  bool   `json:"testReadPerformance,omitempty"`
-	TestWritePerformance bool   `json:"testWritePerformance,omitempty"`
-	TestFileSizeMB       int    `json:"testFileSizeMb,omitempty"`
-	Enabled              bool   `json:"enabled"`
+	Name     string `json:"name"`
+	Protocol string `json:"protocol"`
+	Host     string `json:"host"`
+	Enabled  bool   `json:"enabled"`
 }
 
-// LDAPEndpointResponse contains an LDAP/AD endpoint configuration (Health Checks 100x).
+// LDAPEndpointResponse is a check that a directory server accepts connections.
 type LDAPEndpointResponse struct {
-	Name         string `json:"name"`
-	Host         string `json:"host"`
-	Port         int    `json:"port"`
-	UseTLS       bool   `json:"useTls"`
-	StartTLS     bool   `json:"startTls"`
-	BaseDN       string `json:"baseDn"`
-	SearchFilter string `json:"searchFilter,omitempty"`
-	Enabled      bool   `json:"enabled"`
+	Name    string `json:"name"`
+	Host    string `json:"host"`
+	Port    int    `json:"port"`
+	UseTLS  bool   `json:"useTls"`
+	Enabled bool   `json:"enabled"`
 }
 
-// LTIEndpointResponse contains an LTI/LMS endpoint configuration (Health Checks 100x - Education).
+// LTIEndpointResponse is a check that an LTI launch page answers.
 type LTIEndpointResponse struct {
-	Name       string `json:"name"`
-	LaunchURL  string `json:"launchUrl"`
-	LTIVersion string `json:"ltiVersion,omitempty"`
-	Enabled    bool   `json:"enabled"`
+	CheckSignIn
+
+	Name      string `json:"name"`
+	LaunchURL string `json:"launchUrl"`
+	Enabled   bool   `json:"enabled"`
 }
 
-// OPCUAEndpointResponse contains an OPC-UA endpoint configuration (Health Checks 100x - Manufacturing).
+// OPCUAEndpointResponse is a check that an OPC UA server accepts connections.
 type OPCUAEndpointResponse struct {
-	Name           string `json:"name"`
-	EndpointURL    string `json:"endpointUrl"`
-	SecurityMode   string `json:"securityMode,omitempty"`
-	SecurityPolicy string `json:"securityPolicy,omitempty"`
-	Enabled        bool   `json:"enabled"`
+	Name        string `json:"name"`
+	EndpointURL string `json:"endpointUrl"`
+	Enabled     bool   `json:"enabled"`
 }
 
 // ModbusEndpointResponse contains a Modbus TCP endpoint configuration (Health Checks 100x - Manufacturing).

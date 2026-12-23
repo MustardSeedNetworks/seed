@@ -28,7 +28,7 @@ func (f *mfaTestFixture) stageTOTP(t *testing.T, token string) string {
 
 func (f *mfaTestFixture) storedTOTP(t *testing.T) (string, bool) {
 	t.Helper()
-	secret, enabled, err := f.db.GetTOTP(context.Background(), "admin")
+	secret, enabled, err := f.server.MFAStore().GetTOTP(context.Background(), "admin")
 	require.NoError(t, err)
 	return secret, enabled
 }
@@ -141,7 +141,7 @@ func TestTOTPEnrolmentEndsWithTheSession(t *testing.T) {
 func TestSecondSessionCannotReplaceAnEnrolmentMadeMeanwhile(t *testing.T) {
 	f := newMFAFixture(t)
 	secret := f.stageTOTP(t, f.token)
-	require.NoError(t, f.db.EnrolTOTP(t.Context(), "admin", "JBSWY3DPEHPK3PXP"))
+	require.NoError(t, f.server.MFAStore().EnrolTOTP(t.Context(), "admin", "JBSWY3DPEHPK3PXP"))
 
 	w := f.post(t, "/api/v1/auth/totp/verify", map[string]string{"code": f.nextCode(t, secret)}, f.token)
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())

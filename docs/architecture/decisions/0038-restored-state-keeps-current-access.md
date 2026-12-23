@@ -60,7 +60,9 @@ A secret sealed with the credential key stays sealed. A restore opens it with
 the current key and seals it again with the one the backup brings; a rollback
 does not replace the key. A version that cannot open a stored secret refuses the
 sign-in rather than skip the second factor. Recovery is then another
-administrator, or file recovery on the machine.
+administrator, or file recovery on the machine. When a start has erased a secret
+that was not sealed, the older copy keeps its own, so that undoing a failed
+update locks nobody out.
 
 ## Consequences
 

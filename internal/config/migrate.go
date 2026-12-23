@@ -290,6 +290,11 @@ func migrateJSON(data []byte) ([]byte, []removedKey, bool, error) {
 		}
 	}
 
+	if removed := migrateChecks(document); len(removed) > 0 {
+		stripped = append(stripped, removed...)
+		changed = true
+	}
+
 	if !changed {
 		return data, nil, false, nil
 	}

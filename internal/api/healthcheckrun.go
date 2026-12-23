@@ -118,24 +118,19 @@ type SQLTestResult struct {
 	Driver        string  `json:"driver"`
 	Host          string  `json:"host"`
 	Port          int     `json:"port"`
-	ServerVersion string  `json:"serverVersion,omitempty"`
 	Error         string  `json:"error,omitempty"`
 	TotalTimeMs   float64 `json:"totalTimeMs"`
 	ConnectTimeMs float64 `json:"connectTimeMs,omitempty"`
-	QueryTimeMs   float64 `json:"queryTimeMs,omitempty"`
 }
 
 // FileShareTestResult is one file-share check's result.
 type FileShareTestResult struct {
-	Name           string  `json:"name"`
-	Success        bool    `json:"success"`
-	Protocol       string  `json:"protocol"`
-	Host           string  `json:"host"`
-	Share          string  `json:"share"`
-	Error          string  `json:"error,omitempty"`
-	ConnectTimeMs  float64 `json:"connectTimeMs"`
-	ReadSpeedMbps  float64 `json:"readSpeedMbps,omitempty"`
-	WriteSpeedMbps float64 `json:"writeSpeedMbps,omitempty"`
+	Name          string  `json:"name"`
+	Success       bool    `json:"success"`
+	Protocol      string  `json:"protocol"`
+	Host          string  `json:"host"`
+	Error         string  `json:"error,omitempty"`
+	ConnectTimeMs float64 `json:"connectTimeMs"`
 }
 
 // LDAPTestResult is one LDAP check's result.
@@ -145,11 +140,9 @@ type LDAPTestResult struct {
 	UseTLS        bool    `json:"useTls"`
 	Host          string  `json:"host"`
 	Port          int     `json:"port"`
-	ServerInfo    string  `json:"serverInfo,omitempty"`
 	Error         string  `json:"error,omitempty"`
 	TotalTimeMs   float64 `json:"totalTimeMs"`
 	ConnectTimeMs float64 `json:"connectTimeMs,omitempty"`
-	BindTimeMs    float64 `json:"bindTimeMs,omitempty"`
 }
 
 // RTSPTestResult is one RTSP check's result.
@@ -206,21 +199,17 @@ type LTITestResult struct {
 	Name        string  `json:"name"`
 	Success     bool    `json:"success"`
 	LaunchURL   string  `json:"launchUrl"`
-	LTIVersion  string  `json:"ltiVersion,omitempty"`
 	Error       string  `json:"error,omitempty"`
 	TotalTimeMs float64 `json:"totalTimeMs"`
 }
 
 // OPCUATestResult is one OPC UA check's result.
 type OPCUATestResult struct {
-	Name         string  `json:"name"`
-	Success      bool    `json:"success"`
-	EndpointURL  string  `json:"endpointUrl"`
-	SecurityMode string  `json:"securityMode,omitempty"`
-	ProductName  string  `json:"productName,omitempty"`
-	ServerState  string  `json:"serverState,omitempty"`
-	Error        string  `json:"error,omitempty"`
-	TotalTimeMs  float64 `json:"totalTimeMs"`
+	Name        string  `json:"name"`
+	Success     bool    `json:"success"`
+	EndpointURL string  `json:"endpointUrl"`
+	Error       string  `json:"error,omitempty"`
+	TotalTimeMs float64 `json:"totalTimeMs"`
 }
 
 // ModbusTestResult is one Modbus check's result.

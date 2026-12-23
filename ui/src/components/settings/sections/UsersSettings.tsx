@@ -102,6 +102,8 @@ export function UsersSettings(): React.ReactElement {
   const [creating, setCreating] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null);
+  const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
+  const [resetDone, setResetDone] = useState<string | null>(null);
 
   // Linking an identity to a local account.
   const [issuers, setIssuers] = useState<{ value: string; label: string }[]>([]);
@@ -289,6 +291,18 @@ export function UsersSettings(): React.ReactElement {
     }
   };
 
+  const handleResetFactors = async (target: UserRow): Promise<void> => {
+    setResetTarget(null);
+    setResetDone(null);
+    setError(null);
+    try {
+      await api.delete(`/api/v1/users/${encodeURIComponent(target.username)}/factors`);
+      setResetDone(target.username);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('errors:users.resetFactorsFailed'));
+    }
+  };
+
   const tierLabel = licenseStatus?.tier ?? 'Free';
 
   return (
@@ -317,6 +331,16 @@ export function UsersSettings(): React.ReactElement {
           >
             {error}
           </div>
+        ) : null}
+
+        {resetDone ? (
+          <p
+            role="status"
+            className="text-sm text-text-secondary"
+            data-testid="users-factors-reset"
+          >
+            {t('settings:users.factorsReset', { username: resetDone })}
+          </p>
         ) : null}
 
         {isAdmin && (
@@ -436,6 +460,16 @@ export function UsersSettings(): React.ReactElement {
                 ) : null}
                 {isAdmin && me?.username !== u.username ? (
                   <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setResetTarget(u)}
+                    data-testid={`reset-factors-${u.username}`}
+                  >
+                    {t('settings:users.resetFactors')}
+                  </Button>
+                ) : null}
+                {isAdmin && me?.username !== u.username ? (
+                  <Button
                     variant="destructive"
                     size="sm"
                     icon={<Trash2 className="w-3 h-3" />}
@@ -514,6 +548,20 @@ export function UsersSettings(): React.ReactElement {
           if (deleteTarget) void handleDelete(deleteTarget);
         }}
         onCancel={() => setDeleteTarget(null)}
+      />
+      <ConfirmDialog
+        open={resetTarget !== null}
+        title={t('settings:users.confirmResetFactors', { username: resetTarget?.username ?? '' })}
+        message={t('settings:users.confirmResetFactorsPrompt', {
+          username: resetTarget?.username ?? '',
+        })}
+        confirmLabel={t('settings:users.resetFactors')}
+        cancelLabel={t('common:buttons.cancel')}
+        closeLabel={t('common:buttons.close')}
+        onConfirm={() => {
+          if (resetTarget) void handleResetFactors(resetTarget);
+        }}
+        onCancel={() => setResetTarget(null)}
       />
     </CollapsibleSection>
   );

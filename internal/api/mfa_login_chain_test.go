@@ -71,6 +71,9 @@ func TestSecondFactorLoginSurvivesTheMiddlewareChain(t *testing.T) {
 	}
 
 	cfg := testutil.NewConfigBuilder().WithPort(8080).Build()
+	if keyErr := cfg.InitCredentialKeyring(dir); keyErr != nil {
+		t.Fatalf("create the credential keyring: %v", keyErr)
+	}
 	netMgr := netif.NewMockManager(netif.DefaultMockConfig())
 	server := api.MustNewServer(t, api.Deps{
 		Config:      cfg,
@@ -84,7 +87,7 @@ func TestSecondFactorLoginSurvivesTheMiddlewareChain(t *testing.T) {
 	// Enrol TOTP the way the account page does, then log in and complete the second
 	// factor — the step that answered 401 for every user who enrolled.
 	const totpSecret = "JBSWY3DPEHPK3PXP"
-	if secretErr := db.EnrolTOTP(context.Background(), "admin", totpSecret); secretErr != nil {
+	if secretErr := server.MFAStore().EnrolTOTP(context.Background(), "admin", totpSecret); secretErr != nil {
 		t.Fatalf("enrol TOTP: %v", secretErr)
 	}
 

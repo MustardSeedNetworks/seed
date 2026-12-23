@@ -56,7 +56,10 @@
     "managedByProvider": "Su proveedor de identidad gestiona cómo inicia sesión esta cuenta.",
     "managedByProviderHint": "Configure las llaves de acceso o el inicio de sesión en dos pasos en su proveedor de identidad. Solo una cuenta con su propia contraseña de Seed puede añadirlos aquí.",
     "useSignOn": "Esta cuenta inicia sesión mediante inicio de sesión único, así que Seed ya no acepta su llave de acceso.",
-    "useSignOnHint": "Use el botón de inicio de sesión único en la página de inicio de sesión."
+    "useSignOnHint": "Use el botón de inicio de sesión único en la página de inicio de sesión.",
+    "readFailed": "No se pudo leer la configuración de verificación en dos pasos.",
+    "setUpAgain": "Hay que volver a configurar el inicio de sesión en dos pasos de esta cuenta. Inicie sesión con una llave de acceso o pida a un administrador que restablezca sus factores de inicio de sesión. Si es el único administrador, use \"¿Olvidó la contraseña?\".",
+    "setUpAgainHint": "Después, vuelva a configurar la aplicación de autenticación en la página Seguridad de la cuenta."
   },
   "network": {
     "connectionFailed": "Conexión fallida",
@@ -183,7 +186,7 @@
     "invalidTarget": "Dirección IP de objetivo inválida",
     "invalidPort": "El puerto debe estar entre 1 y 65535",
     "runFailed": "No se pudo ejecutar la auditoría de la red de invitados.",
-    "invalidTargetHint": "\"{{value}}\" no es una dirección IP; introduzca la dirección IPv4 o IPv6 de un host de la red de invitados.",
+    "invalidTargetHint": "El objetivo número {{number}} no es una dirección IP; introduzca la dirección IPv4 o IPv6 de un host de la red de invitados.",
     "notEnabledHint": "Actívela en Ajustes > Seguridad, añada al menos un destino interno y vuelva a ejecutarla."
   },
   "vlan": {
@@ -282,7 +285,31 @@
     "updateRoleFailed": "Error al actualizar el rol",
     "deleteFailed": "Error al eliminar el usuario",
     "updateActiveFailed": "Error al cambiar si la cuenta está activa",
-    "linkFailed": "Error al actualizar la identidad de inicio de sesión"
+    "linkFailed": "Error al actualizar la identidad de inicio de sesión",
+    "resetFactorsFailed": "No se pudieron restablecer los factores de inicio de sesión del usuario"
+  },
+  "healthChecks": {
+    "addressUnclear": "No se pudo distinguir la dirección de la comprobación {{check}} número {{number}} de una con contraseña.",
+    "addressUnclearHint": "Si lleva un usuario o una contraseña, quítelo. Si no, escriba cada @ como %40.",
+    "addressInvalid": "No se puede leer la dirección de la comprobación {{check}} número {{number}}.",
+    "addressInvalidHint": "Escríbala como https://host/ruta. En la ruta, escriba los caracteres especiales en su forma con %.",
+    "addressUser": "La dirección de la comprobación {{check}} número {{number}} lleva un usuario o una contraseña.",
+    "addressUserHint": "Quítelo: cualquiera que inicie sesión en Seed ve la dirección.",
+    "addressUserSignInHint": "Quítelo, elija autenticación básica para la comprobación y escriba ahí el usuario y la contraseña. Cualquiera que inicie sesión en Seed ve la dirección.",
+    "unusedSetting": "La comprobación {{check}} solo prueba si el servidor responde, así que no usa {{setting}}.",
+    "unusedSettingHint": "Quite ese ajuste y guarde de nuevo. Solo las comprobaciones HTTP, FHIR y LTI pueden iniciar sesión.",
+    "signInAuthType": "La comprobación {{check}} número {{number}} pide un tipo de autenticación que Seed no tiene.",
+    "signInAuthTypeHint": "Use none, basic o bearer. Si el servidor usa OAuth2, escriba un token como token de portador y renuévelo usted.",
+    "signInSetAndClear": "La comprobación {{check}} número {{number}} define y borra sus credenciales a la vez.",
+    "signInSetAndClearHint": "Envíe solo una de las dos cosas.",
+    "signInBasic": "La comprobación {{check}} número {{number}} necesita un usuario y una contraseña.",
+    "signInBasicHint": "Envíe ambos, sin token de portador.",
+    "signInBearer": "La comprobación {{check}} número {{number}} necesita un token de portador.",
+    "signInBearerHint": "Envíe el token, sin usuario ni contraseña.",
+    "signInNoSignIn": "La comprobación {{check}} número {{number}} no inicia sesión, así que no usa credenciales.",
+    "signInNoSignInHint": "Elija antes la autenticación básica o por token.",
+    "signInCharacters": "Las credenciales de la comprobación {{check}} número {{number}} contienen un carácter que no se puede enviar.",
+    "signInCharactersHint": "El usuario no puede llevar dos puntos, y ninguna credencial un salto de línea u otro carácter de control."
   },
   "settings": {
     "conflict": "Otro usuario cambió esta configuración después de que usted la cargara.",

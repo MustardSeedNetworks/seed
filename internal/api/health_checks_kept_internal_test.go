@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 )
@@ -30,10 +31,13 @@ func everyHealthCheck() config.HealthChecksConfig {
 				*value = 7
 			case *bool:
 				*value = true
+			case *config.CheckSignIn:
+				*value = config.CheckSignIn{AuthType: "basic", Username: "u", Password: "p", BearerToken: "t"}
 			}
 		}
 		list.Set(reflect.Append(list, endpoint))
 	}
+	hc.SQLEndpoints[0].Driver = "sqlite"
 	return hc
 }
 
@@ -57,6 +61,7 @@ func TestSavingTestsKeepsWhatTheyDoNotShow(t *testing.T) {
 	s.handleHealthChecksSettings(shown, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
 	require.Equal(t, http.StatusOK, shown.Code)
 	require.NotContains(t, shown.Body.String(), "assword")
+	require.NotContains(t, shown.Body.String(), "enc:")
 	saved := httptest.NewRecorder()
 	s.handleHealthChecksSettings(saved, httptest.NewRequest(http.MethodPut, "/", shown.Body))
 	require.Equal(t, http.StatusOK, saved.Code, saved.Body.String())
@@ -68,6 +73,18 @@ func TestSavingTestsKeepsWhatTheyDoNotShow(t *testing.T) {
 	}
 	st, err := s.healthSettings.Get(ctx)
 	require.NoError(t, err)
+	open := app.NewCheckSecretOpener(s.config)
+	for _, signIn := range []*config.CheckSignIn{
+		&st.Endpoints.HTTPEndpoints[0].CheckSignIn,
+		&st.Endpoints.FHIREndpoints[0].CheckSignIn,
+		&st.Endpoints.LTIEndpoints[0].CheckSignIn,
+	} {
+		for _, sealed := range []*string{&signIn.Username, &signIn.Password, &signIn.BearerToken} {
+			require.True(t, config.IsEncrypted(*sealed))
+			*sealed, err = open(*sealed)
+			require.NoError(t, err)
+		}
+	}
 	got, expected := reflect.ValueOf(st.Endpoints), reflect.ValueOf(want)
 	for at, list := range expected.Fields() {
 		if list.Kind() == reflect.Slice {

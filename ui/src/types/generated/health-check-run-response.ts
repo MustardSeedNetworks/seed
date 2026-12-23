@@ -52,22 +52,17 @@ export interface SQLTestResult {
   driver: string;
   host: string;
   port: number;
-  serverVersion?: string;
   error?: string;
   totalTimeMs: number;
   connectTimeMs?: number;
-  queryTimeMs?: number;
 }
 export interface FileShareTestResult {
   name: string;
   success: boolean;
   protocol: string;
   host: string;
-  share: string;
   error?: string;
   connectTimeMs: number;
-  readSpeedMbps?: number;
-  writeSpeedMbps?: number;
 }
 export interface LDAPTestResult {
   name: string;
@@ -75,11 +70,9 @@ export interface LDAPTestResult {
   useTls: boolean;
   host: string;
   port: number;
-  serverInfo?: string;
   error?: string;
   totalTimeMs: number;
   connectTimeMs?: number;
-  bindTimeMs?: number;
 }
 export interface VideoResults {
   rtspResults?: RTSPTestResult[];
@@ -137,7 +130,6 @@ export interface LTITestResult {
   name: string;
   success: boolean;
   launchUrl: string;
-  ltiVersion?: string;
   error?: string;
   totalTimeMs: number;
 }
@@ -149,9 +141,6 @@ export interface OPCUATestResult {
   name: string;
   success: boolean;
   endpointUrl: string;
-  securityMode?: string;
-  productName?: string;
-  serverState?: string;
   error?: string;
   totalTimeMs: number;
 }

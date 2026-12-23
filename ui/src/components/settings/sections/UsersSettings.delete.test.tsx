@@ -81,6 +81,19 @@ async function openPanel(): Promise<void> {
 }
 
 describe('UsersSettings', () => {
+  it("resets another user's sign-in factors only after the dialog is confirmed", async () => {
+    await openPanel();
+    expect(screen.queryByTestId('reset-factors-root')).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByTestId('reset-factors-bob'));
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog', { name: "Reset bob's sign-in factors?" });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset sign-in factors' }));
+
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith('/api/v1/users/bob/factors'));
+    expect(await screen.findByTestId('users-factors-reset')).toHaveTextContent('bob');
+  });
+
   it('deletes a user only after the dialog is confirmed', async () => {
     await openPanel();
     await userEvent.click(await screen.findByTestId('delete-user-bob'));

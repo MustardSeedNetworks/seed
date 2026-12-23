@@ -70,6 +70,7 @@ func newMFAFixture(t *testing.T) *mfaTestFixture {
 
 	server := api.NewTestServer()
 	t.Cleanup(server.Close)
+	server.UseTestKeyring(t)
 
 	// Wire the DB and a UserStore so VerifyPasswordOnly and the MFA
 	// helpers find the user we just created.
@@ -235,7 +236,7 @@ func TestTOTPEnrollmentFlow(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, "verify body: %s", w.Body.String())
 
 	// 3. confirm totp_enabled is set in the database
-	secret, enabled, err := f.db.GetTOTP(context.Background(), "admin")
+	secret, enabled, err := f.server.MFAStore().GetTOTP(context.Background(), "admin")
 	require.NoError(t, err)
 	assert.True(t, enabled)
 	assert.Equal(t, setupResp.Secret, secret)
@@ -275,7 +276,7 @@ func TestTOTPVerify_WrongCode(t *testing.T) {
 		map[string]string{"code": "000000"}, f.token)
 	assertReauthRejected(t, w, "code")
 
-	_, enabled, err := f.db.GetTOTP(context.Background(), "admin")
+	_, enabled, err := f.server.MFAStore().GetTOTP(context.Background(), "admin")
 	require.NoError(t, err)
 	assert.False(t, enabled, "wrong code must not enable TOTP")
 }

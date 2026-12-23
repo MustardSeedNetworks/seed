@@ -56,7 +56,10 @@
     "managedByProvider": "Your identity provider manages how this account signs in.",
     "managedByProviderHint": "Set up passkeys or two-factor sign-in at your identity provider. Only an account with its own Seed password can add them here.",
     "useSignOn": "This account signs in through single sign-on, so Seed no longer accepts its passkey.",
-    "useSignOnHint": "Use the single sign-on button on the sign-in page."
+    "useSignOnHint": "Use the single sign-on button on the sign-in page.",
+    "readFailed": "Your two-factor settings could not be read.",
+    "setUpAgain": "Two-factor sign-in has to be set up again for this account. Sign in with a passkey, or ask an administrator to reset your sign-in factors. If you are the only administrator, use \"Forgot password?\".",
+    "setUpAgainHint": "Then set up the authenticator app again on the Account security page."
   },
   "network": {
     "connectionFailed": "Connection failed",
@@ -183,7 +186,7 @@
     "invalidTarget": "Invalid target IP address",
     "invalidPort": "Port must be between 1 and 65535",
     "runFailed": "The guest network audit could not run.",
-    "invalidTargetHint": "\"{{value}}\" is not an IP address; enter the IPv4 or IPv6 address of a host on the guest network.",
+    "invalidTargetHint": "Target number {{number}} is not an IP address; enter the IPv4 or IPv6 address of a host on the guest network.",
     "notEnabledHint": "Turn it on under Settings > Security, add at least one internal target, then run it again."
   },
   "vlan": {
@@ -282,7 +285,31 @@
     "updateRoleFailed": "Failed to update role",
     "deleteFailed": "Failed to delete user",
     "updateActiveFailed": "Failed to change whether the account is active",
-    "linkFailed": "Failed to update the sign-on identity"
+    "linkFailed": "Failed to update the sign-on identity",
+    "resetFactorsFailed": "Failed to reset the user's sign-in factors"
+  },
+  "healthChecks": {
+    "addressUnclear": "The address of {{check}} check number {{number}} could not be told apart from one with a password.",
+    "addressUnclearHint": "If it holds a user name or password, take it out. If not, write each @ in it as %40.",
+    "addressInvalid": "The address of {{check}} check number {{number}} cannot be read.",
+    "addressInvalidHint": "Enter it like https://host/path. Write special characters in the path in their % form.",
+    "addressUser": "The address of {{check}} check number {{number}} holds a user name or password.",
+    "addressUserHint": "Take it out: everyone who can sign in to Seed sees the address.",
+    "addressUserSignInHint": "Take it out, choose basic authentication for the check, and enter the user name and password there. Everyone who can sign in to Seed sees the address.",
+    "unusedSetting": "The {{check}} check only tests whether the server answers, so it takes no {{setting}}.",
+    "unusedSettingHint": "Remove that setting and save again. Only HTTP, FHIR and LTI checks can sign in.",
+    "signInAuthType": "{{check}} check number {{number}} asks for a kind of authentication Seed does not have.",
+    "signInAuthTypeHint": "Use none, basic or bearer. For a server that uses OAuth2, enter a token as the bearer token and renew it yourself.",
+    "signInSetAndClear": "{{check}} check number {{number}} both sets and clears its credentials.",
+    "signInSetAndClearHint": "Send one or the other.",
+    "signInBasic": "{{check}} check number {{number}} needs a user name and a password.",
+    "signInBasicHint": "Send both, and no bearer token.",
+    "signInBearer": "{{check}} check number {{number}} needs a bearer token.",
+    "signInBearerHint": "Send the token, and no user name or password.",
+    "signInNoSignIn": "{{check}} check number {{number}} does not sign in, so it takes no credentials.",
+    "signInNoSignInHint": "Choose basic or bearer authentication first.",
+    "signInCharacters": "The credentials of {{check}} check number {{number}} hold a character that cannot be sent.",
+    "signInCharactersHint": "A user name cannot hold a colon, and none of them a line break or another control character."
   },
   "settings": {
     "conflict": "Another user changed these settings after you loaded them.",

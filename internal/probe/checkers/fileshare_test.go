@@ -21,7 +21,6 @@ func TestFileShareChecker_Run_SMBSuccess(t *testing.T) {
 	t.Parallel()
 	params, _ := json.Marshal(checkers.FileShareParams{
 		Protocol: "smb",
-		Share:    "//nas.example.com/backup",
 	})
 	// modbusDialer + modbusFakeConn already exist in this package (modbus_test.go);
 	// reuse them as the PingDialer seam — a successful connect needs only Close().

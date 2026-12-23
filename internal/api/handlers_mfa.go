@@ -208,11 +208,12 @@ func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 	username := claims.Username
 
 	_, enabled, getErr := s.identityMFA.GetTOTP(r.Context(), username)
-	if getErr != nil {
+	if getErr != nil && !enabled {
 		writeErr(w, r, internalErr(r, getErr, "errors.mfa.setupFailed"))
 		return
 	}
-	if enabled {
+	// On with a secret that cannot be opened, it is set up again.
+	if enabled && getErr == nil {
 		writeErr(w, r, localErr(r, apierr.Conflict, "errors.mfa.alreadyEnrolled", "errors.mfa.alreadyEnrolledHint"))
 		return
 	}
@@ -364,16 +365,24 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	}
 
 	secret, enabled, getErr := s.identityMFA.GetTOTP(r.Context(), username)
-	if getErr != nil || !enabled || secret == "" {
+	if getErr != nil && !enabled {
+		writeErr(w, r, internalErr(r, getErr, "errors.mfa.readFailed"))
+		return
+	}
+	if !enabled {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "not_enrolled")
 		writeErr(w, r, localErr(r, apierr.Precondition, "errors.mfa.notEnrolled", "errors.mfa.notEnrolledHint"))
 		return
 	}
-	if err := s.totpCodes.Verify(secret, req.Code); err != nil {
-		mfaAttempts.RecordFailure(username)
-		recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_code")
-		writeErr(w, r, errWrongTOTPCode(r))
-		return
+	// No code can prove a secret that cannot be opened. The step-up the route
+	// takes has confirmed the password.
+	if getErr == nil {
+		if err := s.totpCodes.Verify(secret, req.Code); err != nil {
+			mfaAttempts.RecordFailure(username)
+			recordMFAAuditEvent(r, username, mfaFactorTOTP, "bad_code")
+			writeErr(w, r, errWrongTOTPCode(r))
+			return
+		}
 	}
 
 	before := s.mfaStatus(r.Context(), username)
@@ -454,7 +463,11 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	secret, enabled, getErr := s.identityMFA.GetTOTP(r.Context(), username)
-	if getErr != nil || !enabled || secret == "" {
+	if getErr != nil {
+		s.refuseUnreadableFactor(w, r, getErr, enabled, s.proxies.ClientIP(r), username)
+		return
+	}
+	if !enabled {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "not_enrolled")
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.mfa.notEnrolled", "errors.mfa.signInAgainHint"))
 		return
@@ -503,7 +516,10 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 
 // MFAStatusResponse is returned by GET /api/v1/auth/mfa/status.
 type MFAStatusResponse struct {
-	TOTPEnabled       bool `json:"totpEnabled"`
+	TOTPEnabled bool `json:"totpEnabled"`
+	// TOTPNeedsSetup is TOTP on with a secret that cannot be opened: the
+	// account sets it up again, or turns it off, without a code.
+	TOTPNeedsSetup    bool `json:"totpNeedsSetup,omitempty"`
 	WebAuthnEnabled   bool `json:"webauthnEnabled"`
 	WebAuthnCredCount int  `json:"webauthnCredentialCount"`
 }
@@ -524,7 +540,7 @@ func (s *Server) handleMFAStatus(w http.ResponseWriter, r *http.Request) {
 const auditMFAUpdated = "auth.mfa.updated"
 
 func (s *Server) mfaStatus(ctx context.Context, username string) MFAStatusResponse {
-	_, totpEnabled, _ := s.identityMFA.GetTOTP(ctx, username)
+	_, totpEnabled, totpErr := s.identityMFA.GetTOTP(ctx, username)
 	var credCount int
 	if user, err := s.identityUsers.Get(ctx, username); err == nil {
 		if creds, listErr := s.identityMFA.ListWebAuthnCredentials(ctx, user.ID); listErr == nil {
@@ -533,6 +549,7 @@ func (s *Server) mfaStatus(ctx context.Context, username string) MFAStatusRespon
 	}
 	return MFAStatusResponse{
 		TOTPEnabled:       totpEnabled,
+		TOTPNeedsSetup:    totpEnabled && totpErr != nil,
 		WebAuthnEnabled:   credCount > 0,
 		WebAuthnCredCount: credCount,
 	}

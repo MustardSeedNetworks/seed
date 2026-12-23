@@ -145,6 +145,23 @@ func (s *Server) refuseUnreadableSignIn(
 	writeErr(w, r, internalErr(r, cause, "errors.auth.signInUnreadable"))
 }
 
+// refuseUnreadableFactor answers a sign-in whose password was right but whose
+// second factor could not be read. With TOTP on, its secret cannot be opened: it
+// was erased for not being sealed, or the credential key is another one.
+// Retrying cannot help then, so the answer says what does.
+func (s *Server) refuseUnreadableFactor(
+	w http.ResponseWriter, r *http.Request, cause error, totpOn bool, clientIP, account string,
+) {
+	if !totpOn {
+		s.refuseUnreadableSignIn(w, r, cause, clientIP, account)
+		return
+	}
+	authlog.Forbidden(r.Context(),
+		logging.FromContext(r.Context()).With("cause", "two-factor secret cannot be opened", "error", cause),
+		r, authlog.ReasonCredentials, clientIP, account)
+	writeErr(w, r, localErr(r, apierr.Precondition, "errors.mfa.setUpAgain", "errors.mfa.setUpAgainHint"))
+}
+
 // handleLogin handles user login (fixes #544 - split from handlers.go).
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
@@ -187,7 +204,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if s.identityMFA.Available() {
 		_, totpEnabled, totpErr := s.identityMFA.GetTOTP(r.Context(), req.Username)
 		if totpErr != nil {
-			s.refuseUnreadableSignIn(w, r, totpErr, clientIP, req.Username)
+			s.refuseUnreadableFactor(w, r, totpErr, totpEnabled, clientIP, req.Username)
 			return
 		}
 		if totpEnabled {

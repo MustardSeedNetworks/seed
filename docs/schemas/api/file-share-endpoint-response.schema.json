@@ -14,21 +14,6 @@
         "host": {
           "type": "string"
         },
-        "share": {
-          "type": "string"
-        },
-        "path": {
-          "type": "string"
-        },
-        "testReadPerformance": {
-          "type": "boolean"
-        },
-        "testWritePerformance": {
-          "type": "boolean"
-        },
-        "testFileSizeMb": {
-          "type": "integer"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -39,7 +24,6 @@
         "name",
         "protocol",
         "host",
-        "share",
         "enabled"
       ]
     }

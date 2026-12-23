@@ -7,6 +7,7 @@
  */
 export interface MFAStatusResponse {
   totpEnabled: boolean;
+  totpNeedsSetup?: boolean;
   webauthnEnabled: boolean;
   webauthnCredentialCount: number;
 }

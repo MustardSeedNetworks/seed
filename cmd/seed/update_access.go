@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -23,6 +24,8 @@ const (
 		"check each one under Settings > Users, and create new API tokens."
 	noticeNoAdmin = "No active administrator is left. Use \"Forgot password?\" on the sign-in page to recover " +
 		"the administrator account from this machine."
+	noticeTwoFactorNew = "These accounts set up an authenticator app after the update, and this version may refuse " +
+		"their codes: %s. Such an account needs its two-factor sign-in reset."
 )
 
 // updateAccess is what Seed adds to an update that puts an older state back.
@@ -95,6 +98,9 @@ func (a *updateAccess) keepAccess(ctx context.Context, current, dataDir string) 
 	if changes.CurrentUnreadable {
 		a.addNotice(noticeAccessUnreadable)
 		a.log.WarnContext(ctx, noticeAccessUnreadable, "event", "update.access_check_needed")
+	}
+	if len(changes.TwoFactorNew) > 0 {
+		a.addNotice(fmt.Sprintf(noticeTwoFactorNew, strings.Join(changes.TwoFactorNew, ", ")))
 	}
 	if changes.NoActiveAdmin() {
 		a.addNotice(noticeNoAdmin)

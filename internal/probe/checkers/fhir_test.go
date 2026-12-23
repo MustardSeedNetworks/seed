@@ -47,10 +47,12 @@ func validCapabilityStatement() string {
 	}`
 }
 
+func inTheClear(stored string) (string, error) { return stored, nil }
+
 func TestFHIRChecker_Kind(t *testing.T) {
 	t.Parallel()
-	if checkers.NewFHIRChecker().Kind() != "fhir" {
-		t.Errorf("FHIRChecker.Kind() = %q, want \"fhir\"", checkers.NewFHIRChecker().Kind())
+	if checkers.NewFHIRChecker(inTheClear).Kind() != "fhir" {
+		t.Errorf("FHIRChecker.Kind() = %q, want \"fhir\"", checkers.NewFHIRChecker(inTheClear).Kind())
 	}
 }
 
@@ -58,7 +60,7 @@ func TestFHIRChecker_Run_Success(t *testing.T) {
 	t.Parallel()
 
 	doer := &fhirDoer{resp: fhirMockResponse(200, validCapabilityStatement())}
-	c := checkers.NewFHIRChecker().WithFHIRDoer(doer)
+	c := checkers.NewFHIRChecker(inTheClear).WithFHIRDoer(doer)
 
 	r := c.Run(context.Background(), probe.Probe{
 		ID:     "p1",
@@ -101,7 +103,7 @@ func TestFHIRChecker_Run_NonOKStatus(t *testing.T) {
 	t.Parallel()
 
 	doer := &fhirDoer{resp: fhirMockResponse(404, "not found")}
-	c := checkers.NewFHIRChecker().WithFHIRDoer(doer)
+	c := checkers.NewFHIRChecker(inTheClear).WithFHIRDoer(doer)
 
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "fhir",
@@ -120,7 +122,7 @@ func TestFHIRChecker_Run_TransportError(t *testing.T) {
 	t.Parallel()
 
 	doer := &fhirDoer{err: errors.New("connection refused")}
-	c := checkers.NewFHIRChecker().WithFHIRDoer(doer)
+	c := checkers.NewFHIRChecker(inTheClear).WithFHIRDoer(doer)
 
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "fhir",
@@ -139,7 +141,7 @@ func TestFHIRChecker_Run_InvalidJSON(t *testing.T) {
 	t.Parallel()
 
 	doer := &fhirDoer{resp: fhirMockResponse(200, "not json at all")}
-	c := checkers.NewFHIRChecker().WithFHIRDoer(doer)
+	c := checkers.NewFHIRChecker(inTheClear).WithFHIRDoer(doer)
 
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "fhir",
@@ -155,7 +157,7 @@ func TestFHIRChecker_Run_BasicAuth(t *testing.T) {
 	t.Parallel()
 
 	doer := &fhirDoer{resp: fhirMockResponse(200, validCapabilityStatement())}
-	c := checkers.NewFHIRChecker().WithFHIRDoer(doer)
+	c := checkers.NewFHIRChecker(inTheClear).WithFHIRDoer(doer)
 
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "fhir",
@@ -179,7 +181,7 @@ func TestFHIRChecker_Run_BasicAuthMissingUsername(t *testing.T) {
 	t.Parallel()
 
 	doer := &fhirDoer{resp: fhirMockResponse(200, validCapabilityStatement())}
-	c := checkers.NewFHIRChecker().WithFHIRDoer(doer)
+	c := checkers.NewFHIRChecker(inTheClear).WithFHIRDoer(doer)
 
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "fhir",
@@ -196,7 +198,7 @@ func TestFHIRChecker_Run_BearerAuth(t *testing.T) {
 	t.Parallel()
 
 	doer := &fhirDoer{resp: fhirMockResponse(200, validCapabilityStatement())}
-	c := checkers.NewFHIRChecker().WithFHIRDoer(doer)
+	c := checkers.NewFHIRChecker(inTheClear).WithFHIRDoer(doer)
 
 	r := c.Run(context.Background(), probe.Probe{
 		Kind:   "fhir",
@@ -217,7 +219,7 @@ func TestFHIRChecker_Run_MetadataURLSuffix(t *testing.T) {
 
 	// Target with a trailing slash should still produce exactly one /metadata suffix.
 	doer := &fhirDoer{resp: fhirMockResponse(200, validCapabilityStatement())}
-	c := checkers.NewFHIRChecker().WithFHIRDoer(doer)
+	c := checkers.NewFHIRChecker(inTheClear).WithFHIRDoer(doer)
 
 	_ = c.Run(context.Background(), probe.Probe{
 		Kind:   "fhir",

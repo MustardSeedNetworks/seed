@@ -21,7 +21,7 @@ import type { SqlEndpoint, TestsSettings } from '../../../types/settings';
 const SQL_DRIVERS: ReadonlyArray<{ value: SqlEndpoint['driver']; label: string }> = [
   { value: 'postgres', label: 'PostgreSQL' },
   { value: 'mysql', label: 'MySQL' },
-  { value: 'mssql', label: 'SQL Server' },
+  { value: 'sqlserver', label: 'SQL Server' },
   { value: 'oracle', label: 'Oracle' },
 ];
 
@@ -45,7 +45,6 @@ export function HealthChecksSettingsEnterprise({
     driver: 'postgres' as const,
     host: '',
     port: 5432,
-    database: '',
     enabled: true,
   }));
 
@@ -57,7 +56,6 @@ export function HealthChecksSettingsEnterprise({
     name: '',
     protocol: 'smb' as const,
     host: '',
-    share: '',
     enabled: true,
   }));
 
@@ -70,8 +68,6 @@ export function HealthChecksSettingsEnterprise({
     host: '',
     port: 389,
     useTls: false,
-    startTls: false,
-    baseDn: '',
     enabled: true,
   }));
 
@@ -157,19 +153,6 @@ export function HealthChecksSettingsEnterprise({
                 />
               </div>
             </div>
-            <div className={cn('flex', spacing.gap.compact)}>
-              <div className="min-w-0 flex-1">
-                <Input
-                  type="text"
-                  aria-label={t('health.database')}
-                  value={endpoint.database}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
-                    updateSqlEndpoint(endpoint.id ?? '', 'database', e.target.value)
-                  }
-                  placeholder={t('health.database')}
-                />
-              </div>
-            </div>
           </div>
         ))}
       </div>
@@ -224,17 +207,6 @@ export function HealthChecksSettingsEnterprise({
                   updateFileShareEndpoint(endpoint.id ?? '', 'host', e.target.value)
                 }
                 placeholder={t('common.host')}
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <Input
-                type="text"
-                aria-label={t('health.sharePath')}
-                value={endpoint.share}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
-                  updateFileShareEndpoint(endpoint.id ?? '', 'share', e.target.value)
-                }
-                placeholder={t('health.sharePath')}
               />
             </div>
             <Button
@@ -316,17 +288,6 @@ export function HealthChecksSettingsEnterprise({
               </Button>
             </div>
             <div className={cn('flex items-center', spacing.gap.compact)}>
-              <div className="min-w-0 flex-1">
-                <Input
-                  type="text"
-                  aria-label={t('health.baseDn')}
-                  value={endpoint.baseDn}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
-                    updateLdapEndpoint(endpoint.id ?? '', 'baseDn', e.target.value)
-                  }
-                  placeholder={t('health.baseDn')}
-                />
-              </div>
               <Checkbox
                 label={<>TLS</>}
                 checked={endpoint.useTls}

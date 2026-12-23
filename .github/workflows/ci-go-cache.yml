@@ -28,7 +28,7 @@ jobs:
       contents: read
       checks: read # main's CI Complete
       actions: write # delete the caches this one replaces
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-go-cache.yml@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-go-cache.yml@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
     with:
       # The same flags ci.yml's jobs build with, or the cache would not match.
       race-command: go test -race -run '^$' -exec /bin/true ./...

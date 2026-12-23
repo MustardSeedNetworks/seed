@@ -163,6 +163,10 @@ export interface UDPPortTest {
   enabled: boolean;
 }
 export interface HTTPEndpoint {
+  auth_type?: string;
+  username?: string;
+  password?: string;
+  bearer_token?: string;
   name: string;
   url: string;
   expected_status: number;
@@ -197,15 +201,12 @@ export interface HL7Endpoint {
   enabled: boolean;
 }
 export interface FHIREndpoint {
-  name: string;
-  base_url: string;
-  auth_type: string;
+  auth_type?: string;
   username?: string;
   password?: string;
   bearer_token?: string;
-  client_id?: string;
-  client_secret?: string;
-  token_url?: string;
+  name: string;
+  base_url: string;
   enabled: boolean;
 }
 export interface SQLEndpoint {
@@ -213,25 +214,13 @@ export interface SQLEndpoint {
   driver: string;
   host: string;
   port: number;
-  database: string;
-  username?: string;
-  password?: string;
-  ssl_mode?: string;
-  test_query?: string;
+  database?: string;
   enabled: boolean;
 }
 export interface FileShareEndpoint {
   name: string;
   protocol: string;
   host: string;
-  share: string;
-  path?: string;
-  username?: string;
-  password?: string;
-  domain?: string;
-  test_read_performance?: boolean;
-  test_write_performance?: boolean;
-  test_file_size_mb?: number;
   enabled: boolean;
 }
 export interface LDAPEndpoint {
@@ -239,33 +228,20 @@ export interface LDAPEndpoint {
   host: string;
   port: number;
   use_tls: boolean;
-  start_tls: boolean;
-  base_dn: string;
-  bind_dn?: string;
-  bind_password?: string;
-  search_filter?: string;
   enabled: boolean;
 }
 export interface LTIEndpoint {
+  auth_type?: string;
+  username?: string;
+  password?: string;
+  bearer_token?: string;
   name: string;
   launch_url: string;
-  consumer_key?: string;
-  consumer_secret?: string;
-  lti_version?: string;
-  client_id?: string;
-  deployment_id?: string;
-  platform_url?: string;
   enabled: boolean;
 }
 export interface OPCUAEndpoint {
   name: string;
   endpoint_url: string;
-  security_mode?: string;
-  security_policy?: string;
-  username?: string;
-  password?: string;
-  cert_path?: string;
-  key_path?: string;
   enabled: boolean;
 }
 export interface ModbusEndpoint {

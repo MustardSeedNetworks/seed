@@ -2677,7 +2677,11 @@ operations:
             $ref: '#/components/schemas/TestsSettingsResponse'
     responses:
       "200":
-        description: The probe settings were saved. Each endpoint list replaces the stored list, so a list sent empty is cleared.
+        description: >
+          The probe settings were saved. Each endpoint list replaces the stored
+          list, so a list sent empty is cleared. Only FHIR checks sign in. Their
+          credentials are write-only: left out, the stored ones are kept unless
+          the address or the authentication changed.
         content:
           application/json:
             schema:
@@ -2932,6 +2936,20 @@ operations:
     responses:
       "204":
         description: The user was deleted.
+      "403":
+        description: >
+          The caller's role is too low, the CSRF token is missing or invalid, or
+          the change was not confirmed. It needs a step-up token from `POST
+          /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one,
+          `field` is `X-Seed-Step-Up`. An API token cannot make this change.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  DELETE /api/v1/users/{username}/factors:
+    responses:
+      "204":
+        description: The user's authenticator app and every passkey are removed and their sessions ended; the password is kept. Resetting your own is a 409.
       "403":
         description: >
           The caller's role is too low, the CSRF token is missing or invalid, or

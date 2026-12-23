@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -62,7 +64,14 @@ func (c *RTSPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	dialCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	addr, path := parseRTSPTarget(p.Target)
+	addr, path, ok := parseRTSPTarget(p.Target)
+	if !ok {
+		return probe.Result{
+			ProbeID: p.ID, ClientID: p.ClientID, Kind: p.Kind,
+			Timestamp: time.Now().UTC(), Success: false,
+			Error: errAddress.Error(),
+		}
+	}
 
 	start := time.Now()
 	conn, err := c.dialer.Dial(dialCtx, "tcp", addr)
@@ -113,19 +122,26 @@ func (c *RTSPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	statusLine = strings.TrimSpace(statusLine)
 	const statusLineFields = 3
 	parts := strings.SplitN(statusLine, " ", statusLineFields)
-	statusOK := len(parts) >= 2 && parts[0] == "RTSP/1.0" && strings.HasPrefix(parts[1], "2")
+	status := 0
+	if len(parts) >= 2 && parts[0] == "RTSP/1.0" {
+		status, _ = strconv.Atoi(parts[1])
+	}
 
 	meta, _ := json.Marshal(map[string]any{
-		"status_line": statusLine,
+		"status_code": status,
 		metaKeyAddr:   addr,
 	})
 
-	if !statusOK {
+	if status < http.StatusOK || status >= http.StatusMultipleChoices {
+		answer := "the server did not answer in RTSP"
+		if status != 0 {
+			answer = fmt.Sprintf("unexpected RTSP status: %d", status)
+		}
 		return probe.Result{
 			ProbeID: p.ID, ClientID: p.ClientID, Kind: p.Kind,
 			Timestamp: time.Now().UTC(), Success: false,
 			LatencyMs: latencyMs,
-			Error:     "unexpected RTSP status: " + statusLine,
+			Error:     answer,
 			Metadata:  meta,
 		}
 	}
@@ -142,25 +158,24 @@ func (c *RTSPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 }
 
 // parseRTSPTarget returns (host:port, path) for the OPTIONS request.
-// Accepts "host", "host:port", or a full rtsp:// URL.
-func parseRTSPTarget(target string) (string, string) {
-	if strings.HasPrefix(target, "rtsp://") {
-		if host, path, ok := parseRTSPURL(target); ok {
-			return host, path
-		}
+// Accepts "host", "host:port", or a full rtsp:// URL. ok is false for a URL that
+// cannot be read.
+func parseRTSPTarget(target string) (string, string, bool) {
+	if strings.Contains(target, "://") {
+		return parseRTSPURL(target)
 	}
 	host := target
 	if !strings.Contains(host, ":") {
 		host += ":" + defaultRTSPPort
 	}
-	return host, "*"
+	return host, "*", true
 }
 
 // parseRTSPURL decomposes a full rtsp:// URL. Returns ok=false on
 // parse failure.
 func parseRTSPURL(target string) (string, string, bool) {
 	u, err := url.Parse(target)
-	if err != nil {
+	if err != nil || u.Scheme != "rtsp" || u.Hostname() == "" {
 		return "", "", false
 	}
 	host := u.Host

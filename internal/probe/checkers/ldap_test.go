@@ -49,7 +49,7 @@ func TestLDAPChecker_Run_PlainSuccess(t *testing.T) {
 		t.Errorf("dialed addr = %q, want ldap.example.com:389", d.gotAddrs)
 	}
 
-	// Metadata must carry addr, tls:false, bind_dn_configured:false.
+	// Metadata must carry addr and tls:false.
 	var meta map[string]any
 	if err := json.Unmarshal(r.Metadata, &meta); err != nil {
 		t.Fatalf("metadata is not valid JSON: %v", err)
@@ -59,33 +59,6 @@ func TestLDAPChecker_Run_PlainSuccess(t *testing.T) {
 	}
 	if meta["tls"] != false {
 		t.Errorf("metadata[tls] = %v, want false", meta["tls"])
-	}
-	if meta["bind_dn_configured"] != false {
-		t.Errorf("metadata[bind_dn_configured] = %v, want false", meta["bind_dn_configured"])
-	}
-}
-
-func TestLDAPChecker_Run_BindDNConfigured(t *testing.T) {
-	t.Parallel()
-	d := ldapDialer(nil)
-	c := checkers.NewLDAPChecker().WithLDAPDialer(d)
-
-	params, _ := json.Marshal(checkers.LDAPParams{BindDN: "cn=admin,dc=example,dc=com"})
-	r := c.Run(context.Background(), probe.Probe{
-		Kind:   "ldap",
-		Target: "ldap.example.com",
-		Params: params,
-	})
-
-	if !r.Success {
-		t.Fatalf("Success = false; err=%q", r.Error)
-	}
-
-	var meta map[string]any
-	_ = json.Unmarshal(r.Metadata, &meta)
-	// BindDN present in params — must be reflected in metadata.
-	if meta["bind_dn_configured"] != true {
-		t.Errorf("metadata[bind_dn_configured] = %v, want true", meta["bind_dn_configured"])
 	}
 }
 

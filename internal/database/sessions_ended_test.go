@@ -54,7 +54,7 @@ func TestOnSessionsEndedNamesEveryAccountAWriteEnds(t *testing.T) {
 			return db.ResetCredentials(ctx, "nobody", hash)
 		}, true, nil},
 		{"factor reset", func(ctx context.Context, db *database.DB) error {
-			_, err := db.ResetFactors(ctx, "alice")
+			_, err := db.ResetFactors(ctx, "alice", false)
 			return err
 		}, false, []string{"alice"}},
 		{"token version bump", func(ctx context.Context, db *database.DB) error {

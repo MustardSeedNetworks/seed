@@ -83,10 +83,14 @@ func ownFactorCases(t *testing.T) []grantCase {
 				}
 				return jsonBody(t, TOTPDisableRequest{Code: code})
 			},
-			prepare: func(t *testing.T, _ *Server, db *database.DB, n string) {
+			prepare: func(t *testing.T, s *Server, _ *database.DB, n string) {
 				t.Helper()
-				if n == "0" {
-					enrolTOTP(t, db, "admin")
+				if n != "0" {
+					return
+				}
+				s.UseTestKeyring(t)
+				if err := s.identityMFA.EnrolTOTP(t.Context(), "admin", secret); err != nil {
+					t.Fatalf("enrol: %v", err)
 				}
 			},
 			wantStatus: http.StatusOK,
@@ -157,6 +161,11 @@ func grantCases(t *testing.T) []grantCase {
 		{
 			name: "delete a user", route: "DELETE /api/v1/users/{username}",
 			path: userTarget, body: fixed(""), wantStatus: http.StatusNoContent,
+		},
+		{
+			name: "reset a user's sign-in factors", route: "DELETE /api/v1/users/{username}/factors",
+			path: func(n string) string { return userTarget(n) + "/factors" }, body: fixed(""),
+			wantStatus: http.StatusNoContent,
 		},
 		{
 			name: "link a single sign-on identity", route: "PUT /api/v1/users/{username}/sso-identity",

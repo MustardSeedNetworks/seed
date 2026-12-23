@@ -1,13 +1,21 @@
 package database
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
+
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
+	"github.com/MustardSeedNetworks/seed/internal/support"
 )
 
 // Data retention period defaults (in days).
@@ -392,6 +400,58 @@ func recordAuditLog(
 	return nil
 }
 
+// NewestRecord is the date of the newest metric sample or audit entry, whichever
+// is later: the zero time when there is neither.
+func (db *DB) NewestRecord(ctx context.Context) (time.Time, error) {
+	var sample sql.NullInt64
+	var entry sql.NullString
+	if err := db.QueryRow(ctx, `
+		SELECT (SELECT MAX((SELECT MAX(ts) FROM metric_samples WHERE series_id = s.id)) FROM metric_series s),
+		       (SELECT MAX(timestamp) FROM audit_log)`).Scan(&sample, &entry); err != nil {
+		return time.Time{}, fmt.Errorf("read the newest record: %w", err)
+	}
+	var newest time.Time
+	if entry.Valid {
+		var err error
+		if newest, err = time.Parse(time.RFC3339, entry.String); err != nil {
+			return time.Time{}, fmt.Errorf("read the newest audit entry: %w", err)
+		}
+	}
+	if at := time.Unix(sample.Int64, 0); sample.Valid && at.After(newest) {
+		newest = at
+	}
+	return newest, nil
+}
+
+// maskAuditValue hides the credentials in a recorded value, which stays JSON.
+// The row itself is kept as it was written.
+func maskAuditValue(value string) string {
+	if value == "" {
+		return ""
+	}
+	decoder := json.NewDecoder(strings.NewReader(value))
+	decoder.UseNumber()
+	var recorded any
+	if err := decoder.Decode(&recorded); err != nil {
+		return strconv.Quote(redact.Placeholder)
+	}
+	document := []any{recorded}
+	config.MaskAddresses(document, redact.Placeholder)
+	prepared, err := json.Marshal(document[0])
+	if err != nil {
+		return strconv.Quote(redact.Placeholder)
+	}
+	masked, _, err := support.RedactJSON(prepared)
+	if err != nil {
+		return strconv.Quote(redact.Placeholder)
+	}
+	var out bytes.Buffer
+	if err = json.Compact(&out, masked); err != nil {
+		return strconv.Quote(redact.Placeholder)
+	}
+	return out.String()
+}
+
 // GetAuditLogs retrieves audit log entries matching opts, newest first. The
 // order is by ID, since entries written in the same second share a timestamp.
 func (db *DB) GetAuditLogs(ctx context.Context, opts AuditLogOptions) ([]*AuditLogEntry, error) {
@@ -461,8 +521,8 @@ func (db *DB) GetAuditLogs(ctx context.Context, opts AuditLogOptions) ([]*AuditL
 		e.User = user
 		e.ResourceType = resType
 		e.ResourceID = resID
-		e.OldValueJSON = oldVal
-		e.NewValueJSON = newVal
+		e.OldValueJSON = maskAuditValue(oldVal)
+		e.NewValueJSON = maskAuditValue(newVal)
 		e.IPAddress = ip
 		e.UserAgent = ua
 		if t, parseErr := time.Parse(time.RFC3339, timestamp); parseErr == nil {

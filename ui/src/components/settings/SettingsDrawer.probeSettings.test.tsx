@@ -31,6 +31,7 @@ const STORED: TestsSettingsResponse = {
     {
       name: 'Portal',
       url: 'https://portal.example',
+      authType: 'none',
       expectedStatus: 200,
       enabled: true,
       bodyMatch: 'Welcome',
@@ -49,11 +50,17 @@ const STORED: TestsSettingsResponse = {
     },
   ],
   hl7Endpoints: [],
-  fhirEndpoints: [],
-  sqlEndpoints: [],
-  fileShareEndpoints: [
-    { name: 'Scans', protocol: 'smb', host: 'files.example', share: 'scans', enabled: true },
+  fhirEndpoints: [
+    {
+      name: 'EHR',
+      baseUrl: 'https://ehr.example/r4',
+      authType: 'basic',
+      enabled: true,
+      credentialsSet: true,
+    },
   ],
+  sqlEndpoints: [],
+  fileShareEndpoints: [{ name: 'Scans', protocol: 'smb', host: 'files.example', enabled: true }],
   ldapEndpoints: [],
   ltiEndpoints: [],
   opcuaEndpoints: [],
@@ -121,24 +128,44 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function openDrawer(): void {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const node: ReactElement = (
+    <QueryClientProvider client={queryClient}>
+      <ProfileProvider>
+        <RoleProvider isAuthenticated={true}>
+          <SettingsDrawer
+            onManageProfiles={() => undefined}
+            isOpen={true}
+            onClose={(): void => undefined}
+            version="1.0.0"
+          />
+        </RoleProvider>
+      </ProfileProvider>
+    </QueryClientProvider>
+  );
+  render(node);
+}
+
+/** The FHIR check each save sent, oldest first. */
+function sentChecks(): unknown[] {
+  return mockPut.mock.calls
+    .filter(([path]) => path === PROBES_PATH)
+    .map(([, body]) => (body as TestsSettingsResponse).fhirEndpoints[0]);
+}
+
+async function openFhirRow(): Promise<void> {
+  openDrawer();
+  await tick(0);
+  fireEvent.click(screen.getByRole('tab', { name: 'Tests' }));
+  const section = within(screen.getByTestId('health-checks-settings-section'));
+  fireEvent.click(section.getAllByRole('button', { expanded: false })[0] as HTMLElement);
+  await tick(0);
+}
+
 describe('SettingsDrawer probe settings', () => {
   it('saves every stored endpoint list back when the DNS hostname changes', async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const node: ReactElement = (
-      <QueryClientProvider client={queryClient}>
-        <ProfileProvider>
-          <RoleProvider isAuthenticated={true}>
-            <SettingsDrawer
-              onManageProfiles={() => undefined}
-              isOpen={true}
-              onClose={(): void => undefined}
-              version="1.0.0"
-            />
-          </RoleProvider>
-        </ProfileProvider>
-      </QueryClientProvider>
-    );
-    render(node);
+    openDrawer();
     await tick(0);
     fireEvent.click(screen.getByRole('tab', { name: 'Tests' }));
     const section = within(screen.getByTestId('dns-settings-section'));
@@ -152,5 +179,100 @@ describe('SettingsDrawer probe settings', () => {
 
     const saves = mockPut.mock.calls.filter(([path]) => path === PROBES_PATH);
     expect(saves.map(([, body]) => body)).toEqual([{ ...STORED, dnsHostname: 'example.org' }]);
+  });
+
+  it('sends credentials once, when saved, and then shows them as set', async () => {
+    await openFhirRow();
+    const row = {
+      name: 'EHR',
+      baseUrl: 'https://ehr.example/r4',
+      authType: 'basic',
+      enabled: true,
+    };
+    expect(screen.getByTestId('fhir-credentials')).toHaveTextContent('Credentials set');
+
+    fireEvent.click(screen.getByTestId('fhir-replace'));
+    fireEvent.change(screen.getByTestId('fhir-username'), { target: { value: 'reader' } });
+    expect(screen.getByTestId('fhir-save')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('fhir-password'), { target: { value: 'p' } });
+    await tick(2000);
+    expect(sentChecks()).toEqual([]);
+
+    fireEvent.click(screen.getByTestId('fhir-save'));
+    await tick(800);
+    expect(sentChecks()).toEqual([
+      { ...row, credentialsSet: true, credentials: { username: 'reader', password: 'p' } },
+    ]);
+    expect(screen.getByTestId('fhir-credentials')).toHaveTextContent('Credentials set');
+
+    // The next save of anything else must not send them again.
+    fireEvent.change(screen.getByDisplayValue('EHR'), { target: { value: 'EHR 2' } });
+    await tick(800);
+    expect(sentChecks()[1]).toEqual({ ...row, name: 'EHR 2', credentialsSet: true });
+  });
+
+  it('clears credentials when the address changes, and says so', async () => {
+    await openFhirRow();
+    const url = screen.getByTestId('fhir-address');
+
+    fireEvent.change(url, { target: { value: 'https://EHR.example/r4/' } });
+    expect(screen.queryByTestId('fhir-removed')).not.toBeInTheDocument();
+    fireEvent.change(url, { target: { value: 'https://other.example/r4' } });
+    expect(screen.getByTestId('fhir-removed')).toBeInTheDocument();
+    expect(screen.getByTestId('fhir-credentials')).toHaveTextContent('Credentials not set');
+    // Going back before the save must not bring them back either.
+    fireEvent.change(url, { target: { value: 'https://ehr.example/r4' } });
+    await tick(800);
+    expect(sentChecks()).toEqual([expect.objectContaining({ clearCredentials: true })]);
+    expect(screen.getByTestId('fhir-credentials')).toHaveTextContent('Credentials not set');
+  });
+
+  it.each([
+    { kind: 'http', list: 'httpEndpoints', heading: 'HTTP Endpoints' },
+    { kind: 'lti', list: 'ltiEndpoints', heading: 'LTI/LMS Education Endpoints' },
+  ] as const)('signs a $kind check in the same way', async ({ kind, list, heading }) => {
+    await openFhirRow();
+    const add = screen.getByText(heading).parentElement as HTMLElement;
+    fireEvent.click(within(add).getByRole('button'));
+    const row = within(screen.getAllByTestId(`${kind}-endpoint`).at(-1) as HTMLElement);
+    const address = 'https://new.example/x';
+    fireEvent.change(row.getByTestId(`${kind}-address`), { target: { value: address } });
+    fireEvent.change(row.getByTestId(`${kind}-auth-type`), { target: { value: 'bearer' } });
+    fireEvent.change(row.getByTestId(`${kind}-bearerToken`), { target: { value: 't' } });
+    fireEvent.click(row.getByTestId(`${kind}-save`));
+    await tick(800);
+    fireEvent.change(row.getByTestId(`${kind}-address`), { target: { value: `${address}/` } });
+    await tick(800);
+
+    const sent = mockPut.mock.calls
+      .filter(([path]) => path === PROBES_PATH)
+      .map(([, body]) => (body as TestsSettingsResponse)[list].at(-1));
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toEqual(
+      expect.objectContaining({ authType: 'bearer', credentials: { bearerToken: 't' } }),
+    );
+    expect(sent[1]).not.toHaveProperty('credentials', expect.anything());
+    expect(row.getByTestId(`${kind}-credentials`)).toHaveTextContent('Credentials set');
+  });
+
+  it('warns when credentials would travel unencrypted', async () => {
+    await openFhirRow();
+    expect(screen.queryByTestId('fhir-unencrypted')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('fhir-address'), {
+      target: { value: 'HTTP://ehr.example/r4' },
+    });
+    expect(screen.getByTestId('fhir-unencrypted')).toHaveTextContent('unencrypted');
+    fireEvent.change(screen.getByTestId('fhir-auth-type'), { target: { value: 'none' } });
+    expect(screen.queryByTestId('fhir-unencrypted')).not.toBeInTheDocument();
+  });
+
+  it('keeps what was typed for the next save when one is refused', async () => {
+    await openFhirRow();
+    mockPut.mockRejectedValueOnce(new Error('refused'));
+    fireEvent.click(screen.getByTestId('fhir-clear'));
+    await tick(800);
+    fireEvent.change(screen.getByDisplayValue('EHR'), { target: { value: 'EHR 2' } });
+    await tick(800);
+    expect(sentChecks()[1]).toEqual(expect.objectContaining({ clearCredentials: true }));
   });
 });
