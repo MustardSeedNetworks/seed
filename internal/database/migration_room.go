@@ -26,10 +26,17 @@ var (
 	onlyReads = regexp.MustCompile(`(?m)^-- reads: (.+)$`)
 )
 
+// upHalf is what a migration runs to go up.
+func upHalf(migration string) string {
+	_, up, _ := strings.Cut(migration, "-- +goose Up\n")
+	up, _, _ = strings.Cut(up, "-- +goose Down")
+	return up
+}
+
 // namesWritten are the words of a migration's Up half, the tables and indexes
 // that it writes to among them.
 func namesWritten(migration string) map[string]bool {
-	up, _, _ := strings.Cut(migration, "-- +goose Down")
+	up := upHalf(migration)
 	names := map[string]bool{}
 	for _, word := range sqlWord.FindAllString(sqlComment.ReplaceAllString(up, ""), -1) {
 		names[word] = true

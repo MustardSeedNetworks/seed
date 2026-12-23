@@ -209,7 +209,8 @@ func openHandle(
 // closeHandles closes the handles, returning the first error. With a large log
 // it leaves them to the end of the process: the last connection to close writes
 // the whole log back, which can take longer than a stop may. Nothing committed is
-// lost, and the next start carries on.
+// lost, but the next start has to read the whole log. So whoever replaces the
+// database file does that in a process that never opened it with [Open].
 func (db *DB) closeHandles() error {
 	if size, err := fileSize(db.path + walSuffix); err == nil && size >= largeLog {
 		logging.GetLogger().Info("The next start writes the database's log back", "megabytes", size/megabyte)
@@ -247,7 +248,7 @@ func open(cfg Config) (*DB, error) {
 
 	uriPath := sqliteURIPath(cfg.Path)
 
-	logRead, err := readLargeLog(cfg.Path, uriPath, readLogLimit)
+	logRead, err := readLargeLog(cfg.Path, uriPath, readLogStall)
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +340,8 @@ func open(cfg Config) (*DB, error) {
 	return db, nil
 }
 
-// Close closes the database connection.
+// Close empties the write-ahead log and closes the database, unless the log is
+// still large: see closeHandles.
 func (db *DB) Close() error {
 	db.mu.Lock()
 	defer db.mu.Unlock()

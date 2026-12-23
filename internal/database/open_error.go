@@ -67,8 +67,9 @@ func (e *OpenError) nextStep() string {
 		return "Free that much space on its disk, then start Seed again. Your data is untouched, " +
 			"and the previous version still opens it."
 	}
-	if errors.Is(e.err, errSlowLog) {
-		return "Your data is untouched. Check that its disk is healthy, then start Seed again."
+	if errors.Is(e.err, errStalledLog) {
+		return "Check that its disk is healthy, then start Seed again. Your data is untouched. " +
+			"Do not delete or move the -wal file: it holds data that is not in the database yet."
 	}
 	switch resultCode(e.err) {
 	case sqlite3.SQLITE_FULL:

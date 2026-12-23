@@ -1,12 +1,13 @@
 package database
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -38,6 +39,7 @@ func TestRoomIsForWhatTheMigrationsWrite(t *testing.T) {
 func TestNamesWritten(t *testing.T) {
 	t.Parallel()
 	names := namesWritten(`-- a comment names users
+-- reads: probes
 -- +goose Up
 -- reads: metrics, logs
 INSERT INTO metrics_hourly SELECT id FROM metrics; -- and jobs
@@ -59,16 +61,22 @@ func TestMigrationsStateWhatTheyDoWithLargeTables(t *testing.T) {
 	large := append(tablesWithoutRowsInUpgradeCopy(),
 		"audit_log", "flow_applications_hourly", "flow_conversations_hourly", "logs", "metrics_daily",
 		"metrics_hourly", "probe_rollups_hourly")
-	states := regexp.MustCompile(`(?m)^-- (?:reads|writes): (.+)$`)
+	writes := regexp.MustCompile(`(?m)^-- writes: (.+)$`)
 	files, err := filepath.Glob("migrations/*.sql")
 	require.NoError(t, err)
 	require.NotEmpty(t, files)
 	for _, file := range files {
 		data, readErr := os.ReadFile(file)
 		require.NoError(t, readErr)
-		up, _, _ := strings.Cut(string(data), "-- +goose Down")
+		up := upHalf(string(data))
 		var stated []string
-		for _, line := range states.FindAllStringSubmatch(up, -1) {
+		for _, line := range onlyReads.FindAllStringSubmatch(up, -1) {
+			for _, table := range sqlWord.FindAllString(line[1], -1) {
+				require.False(t, changes(up, table), "%s changes %s and states that it only reads it", file, table)
+				stated = append(stated, table)
+			}
+		}
+		for _, line := range writes.FindAllStringSubmatch(up, -1) {
 			stated = append(stated, sqlWord.FindAllString(line[1], -1)...)
 		}
 		words := sqlWord.FindAllString(sqlComment.ReplaceAllString(up, ""), -1)
@@ -81,6 +89,37 @@ func TestMigrationsStateWhatTheyDoWithLargeTables(t *testing.T) {
 			require.Contains(t, stated, table, "%s: add a line '-- reads: %s' if it writes nothing to it, "+
 				"or '-- writes: %s', below '-- +goose Up'", file, table, table)
 		}
+	}
+}
+
+// changes reports whether sql writes to table, alters, indexes or drops it, or
+// drops an index named after it.
+func changes(sql, table string) bool {
+	return regexp.MustCompile(`(?is)\b(?:(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO|UPDATE(?:\s+OR\s+\w+)?|` +
+		`DELETE\s+FROM|(?:ALTER|DROP)\s+TABLE(?:\s+IF\s+EXISTS)?|(?:INDEX|TRIGGER)\s[^;]*?\sON|RENAME\s+TO)` +
+		`\s+["\x60[]?` + table + `\b|\bDROP\s+INDEX\s[^;]*\bidx_` + table + `(?:_|\b)`).
+		MatchString(sqlComment.ReplaceAllString(sql, ""))
+}
+
+func TestChanges(t *testing.T) {
+	t.Parallel()
+	for sql, want := range map[string]bool{
+		"INSERT INTO logs (a) VALUES (1)":                     true,
+		"insert or ignore\ninto logs SELECT 1":                true,
+		"UPDATE logs SET a = 1":                               true,
+		"DELETE FROM \"logs\"":                                true,
+		"ALTER TABLE logs ADD COLUMN a":                       true,
+		"DROP TABLE IF EXISTS logs":                           true,
+		"CREATE UNIQUE INDEX i ON logs(a)":                    true,
+		"DROP INDEX idx_logs_time":                            true,
+		"CREATE TRIGGER t AFTER INSERT ON logs BEGIN":         true,
+		"INSERT INTO logs_hourly SELECT a FROM logs":          false,
+		"UPDATE kept SET a = (SELECT max(a) FROM logs)":       false,
+		"-- DROP TABLE logs\nSELECT 1":                        false,
+		"DELETE FROM kept WHERE a IN (SELECT a FROM logs)":    false,
+		"INSERT INTO kept SELECT 1 FROM a JOIN logs ON 1 = 1": false,
+	} {
+		require.Equal(t, want, changes(sql, "logs"), sql)
 	}
 }
 
@@ -108,13 +147,25 @@ func TestAnInterruptedUpgradeNeedsRoomToo(t *testing.T) {
 	require.Equal(t, kept, name)
 }
 
+// closeFully closes the handles that Close may leave to the end of the process.
+func closeFully(t *testing.T, db *DB) {
+	t.Helper()
+	t.Cleanup(func() {
+		_ = db.Close()
+		if db.writeBack != nil {
+			<-db.writeBack.done
+		}
+		_, _, _ = db.writeConn.Close(), db.readConn.Close(), db.reportConn.Close()
+	})
+}
+
 // crashedWithLargeLog is a database whose write-ahead log was not written back.
 func crashedWithLargeLog(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "seed.db")
 	db, err := Open(path)
 	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
+	closeFully(t, db)
 	for _, sql := range []string{
 		keepLog, `CREATE TABLE big (b BLOB)`,
 		`WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 70)
@@ -145,7 +196,7 @@ func TestALargeLogIsWrittenBackBesideTheService(t *testing.T) {
 	t.Parallel()
 	db, err := Open(crashedWithLargeLog(t))
 	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
+	closeFully(t, db)
 	require.NotNil(t, db.writeBack)
 	_, err = db.Exec(t.Context(), `INSERT INTO settings (key, value, updated_at) VALUES ('a', 'b', '')`)
 	require.NoError(t, err, "writes go on meanwhile")
@@ -216,16 +267,46 @@ func TestClosingEndsTheAttempts(t *testing.T) {
 	<-db.writeBack.done
 }
 
-// Ordinary writes take over when the work keeps failing.
-func TestOrdinaryWritesTakeOverAfterRepeatedFailures(t *testing.T) {
+// Ordinary writes take over when only a part can be written back.
+func TestOrdinaryWritesTakeOverFromARepeatedlyBusyLog(t *testing.T) {
 	t.Parallel()
 	path := crashedWithLargeLog(t)
+	held, err := openRaw(t, path).BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = held.Rollback() })
+	var n int
+	require.NoError(t, held.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM big").Scan(&n))
+
 	db := &DB{path: path, writeConn: openRaw(t, path)}
-	require.NoError(t, db.writeBackLog("file:/nowhere/seed.db", 10*time.Millisecond))
-	defer db.stopWriteBack()
+	_, err = db.writeConn.ExecContext(t.Context(), "INSERT INTO big SELECT zeroblob(100000)")
+	require.NoError(t, err)
+	pages, err := db.writeBackOnce(t.Context(), "file:"+sqliteURIPath(path))
+	require.ErrorContains(t, err, "the rest is in use")
+	require.Positive(t, pages)
+	require.NoError(t, db.writeBackLog("file:"+sqliteURIPath(path), 10*time.Millisecond))
+	t.Cleanup(func() { db.stopWriteBack(); <-db.writeBack.done })
 	require.Eventually(t, func() bool {
 		return scalar[int](t, db.writeConn, "PRAGMA wal_autocheckpoint") == 1000
 	}, time.Minute, 10*time.Millisecond)
+}
+
+// Without a page written back, each ordinary write would try all of it.
+func TestOrdinaryWritesDoNotTakeOverWhenNothingCouldBeWritten(t *testing.T) {
+	t.Parallel()
+	path := crashedWithLargeLog(t)
+	db := &DB{path: path, writeConn: openRaw(t, path)}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	_, err := db.writeConn.ExecContext(ctx, keepLog)
+	require.NoError(t, err)
+	go func() {
+		defer close(done)
+		db.keepWritingBack(ctx, "file:/nowhere/seed.db", 20*time.Millisecond)
+	}()
+	time.Sleep(time.Second)
+	cancel()
+	<-done
+	require.Zero(t, scalar[int](t, db.writeConn, "PRAGMA wal_autocheckpoint"))
 }
 
 // Closing does not write a large log back, which can outlast a stop.
@@ -247,16 +328,36 @@ func TestClosingLeavesALargeLogForTheNextStart(t *testing.T) {
 	requireLogWrittenBack(t, again)
 }
 
-func TestReadingALogHasALimit(t *testing.T) {
+func TestReadingALogGoesOnWhileItGetsOn(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, dbConnTimeoutSeconds*time.Second+100*time.Second, readLogLimit(1000*megabyte))
-	require.Equal(t, maxReadLog, readLogLimit(1<<40))
+	index := filepath.Join(t.TempDir(), "seed.db-shm")
+	synctest.Test(t, func(t *testing.T) {
+		read := make(chan error, 1)
+		result := make(chan error, 1)
+		go func() { result <- followLogRead(read, index, 1<<30, readLogStall) }()
+		for part := 1; part <= 10; part++ {
+			require.NoError(t, os.WriteFile(index, make([]byte, part*32768), 0o600))
+			time.Sleep(readLogStall - time.Minute)
+			require.Empty(t, result, "a slow read is not given up")
+		}
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		require.Len(t, result, 1, "it stands still")
+		require.ErrorIs(t, <-result, errStalledLog)
 
+		go func() { result <- followLogRead(read, index, 1<<30, readLogStall) }()
+		read <- nil
+		require.NoError(t, <-result)
+	})
+}
+
+func TestAStalledReadNamesTheLog(t *testing.T) {
+	t.Parallel()
 	path := crashedWithLargeLog(t)
-	began := time.Now()
-	_, err := readLargeLog(path, sqliteURIPath(path), func(int64) time.Duration { return time.Millisecond })
-	require.ErrorIs(t, err, errSlowLog)
+	end, err := readLargeLog(path, sqliteURIPath(path), time.Microsecond)
+	t.Cleanup(end)
+	require.ErrorIs(t, err, errStalledLog)
 	require.ErrorContains(t, err, path+walSuffix)
-	require.ErrorContains(t, err, "within 1ms")
-	require.Less(t, time.Since(began), time.Second, "the limit does not wait for SQLite")
+	require.ErrorContains(t, err, "no progress for 1")
+	require.Contains(t, (&OpenError{Path: path, err: err}).Error(), "Do not delete or move the -wal file")
 }

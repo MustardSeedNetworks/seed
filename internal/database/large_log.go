@@ -15,10 +15,14 @@ const (
 	// beside the running service. Below it that takes a moment, and whichever
 	// write comes first does it.
 	largeLog = 64 * megabyte
-	// readLogPerMegabyte and maxReadLog are how long reading a log may take. A
-	// busy eight-core host read one of 5.4 GB in 23 to 44 seconds.
-	readLogPerMegabyte = 100 * time.Millisecond
-	maxReadLog         = 15 * time.Minute
+	// readLogStall is how long reading a log may stand still.
+	readLogStall = 15 * time.Minute
+	readLogTell  = 30 * time.Second
+	// The log's index has 8 bytes for every page of the log, which take 4120
+	// bytes there: 4096 for the page, 24 before it.
+	indexPerPage = 8
+	loggedPage   = 4096 + 24
+	percent      = 100
 	// writeBackRetry is the pause before a failed attempt is made again, and
 	// writeBackAttempts how many may fail before ordinary writes do it again.
 	writeBackRetry    = time.Minute
@@ -34,22 +38,19 @@ const (
 	waitBriefly = "PRAGMA busy_timeout(1000)"
 )
 
-// errSlowLog is a log that could not be read in the time it had.
-var errSlowLog = errors.New("the disk is too slow, or does not answer")
-
-func readLogLimit(size int64) time.Duration {
-	return min(dbConnTimeoutSeconds*time.Second+readLogPerMegabyte*time.Duration(size/megabyte), maxReadLog)
-}
+// errStalledLog is a log whose reading stood still.
+var errStalledLog = errors.New("the disk does not answer")
 
 // readLargeLog has SQLite read a large write-ahead log that a crash left, which
 // the first connection has to do before it can answer. The function it returns
 // ends that connection: until another one is open, the next would read the log
 // again.
 //
-// SQLite cannot be interrupted while it reads the log. When the limit is over
-// the read is left behind, and nothing may open the database after it: Seed
-// ends. Any other failure is for the caller's own connection to report.
-func readLargeLog(path, uriPath string, limit func(size int64) time.Duration) (func(), error) {
+// SQLite cannot be interrupted while it reads the log. When it gets nowhere for
+// as long as stall, the read is left behind, and nothing may open the database
+// after it: Seed ends, without the function. Any other failure is for the caller's own connection to
+// report.
+func readLargeLog(path, uriPath string, stall time.Duration) (func(), error) {
 	nothing := func() {}
 	size, err := fileSize(path + walSuffix)
 	if err != nil || size < largeLog {
@@ -63,25 +64,59 @@ func readLargeLog(path, uriPath string, limit func(size int64) time.Duration) (f
 	if err != nil {
 		return nothing, fmt.Errorf("read the database's log: %w", err)
 	}
-	allowed := limit(size)
 	log := logging.GetLogger()
 	log.Info("Reading the database's log after an unclean stop",
-		"file", path+walSuffix, "megabytes", size/megabyte, "limit", allowed)
+		"file", path+walSuffix, "megabytes", size/megabyte)
 	read := make(chan error, 1)
 	go func() {
 		var tables int
 		read <- conn.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM sqlite_schema").Scan(&tables)
 	}()
-	select {
-	case err = <-read:
-	case <-time.After(allowed):
-		return nothing, fmt.Errorf("read the log %s (%d MB) within %s: %w",
-			path+walSuffix, size/megabyte, allowed, errSlowLog)
+	err = followLogRead(read, path+shmSuffix, size, stall)
+	if errors.Is(err, errStalledLog) {
+		closeLater := func() {
+			if readErr := <-read; readErr != nil {
+				log.Warn("Could not read the database's log", "error", readErr)
+			}
+			_ = conn.Close()
+		}
+		return closeLater, fmt.Errorf("read the log %s (%d MB): no progress for %s: %w",
+			path+walSuffix, size/megabyte, stall, err)
 	}
 	if err != nil {
 		log.Warn("Could not read the database's log", "error", err)
 	}
 	return func() { _ = conn.Close() }, nil
+}
+
+// followLogRead waits for read, however long it takes, as long as it gets on.
+// SQLite extends the log's index for every 4096 pages that it has read, and
+// reports nothing else until it has read all of them. A limit on the whole
+// would fail every start alike, since each reads the log from its beginning.
+func followLogRead(read <-chan error, index string, logged int64, stall time.Duration) error {
+	look := time.NewTicker(min(stall, time.Second))
+	defer look.Stop()
+	var known int64
+	grown, told := time.Now(), time.Now()
+	for {
+		select {
+		case err := <-read:
+			return err
+		case <-look.C:
+		}
+		if size, err := fileSize(index); err == nil && size != known {
+			known, grown = size, time.Now()
+		}
+		if time.Since(grown) >= stall {
+			return errStalledLog
+		}
+		if time.Since(told) >= readLogTell {
+			told = time.Now()
+			// The last part of the index is not full, so this can come out higher.
+			read := min(logged, known/indexPerPage*loggedPage)
+			logging.GetLogger().Info("Still reading the database's log", "percent", percent*read/logged)
+		}
+	}
 }
 
 // logWriteBack is the background work of writeBackLog.
@@ -120,8 +155,10 @@ func (db *DB) writeBackLog(dsn string, retry time.Duration) error {
 
 func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Duration) {
 	log := logging.GetLogger()
+	copied := false
 	for failed := 1; ; failed++ {
-		err := db.writeBackOnce(ctx, dsn)
+		pages, err := db.writeBackOnce(ctx, dsn)
+		copied = copied || pages > 0
 		if err == nil {
 			log.InfoContext(ctx, "The database's log is written back")
 			return
@@ -129,11 +166,16 @@ func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Durati
 		if ctx.Err() != nil {
 			return
 		}
-		log.WarnContext(ctx, "Could not write the database's log back, trying again", "in", retry, "error", err)
-		if failed == writeBackAttempts {
-			_, err = db.writeConn.ExecContext(ctx, writeLogBack)
-			log.WarnContext(ctx, "Ordinary writes write the database's log back again and may take long",
-				"failed", failed, "error", err)
+		switch {
+		case failed < writeBackAttempts:
+			log.WarnContext(ctx, "Could not write the database's log back, trying again", "in", retry, "error", err)
+		case copied:
+			_, resumeErr := db.writeConn.ExecContext(ctx, writeLogBack)
+			log.WarnContext(ctx, "Could not write all of the database's log back; ordinary writes do it as well now, "+
+				"and may take long", "failed", failed, "again_in", retry, "error", errors.Join(err, resumeErr))
+		default:
+			log.ErrorContext(ctx, "None of the database's log could be written back, and it keeps growing",
+				"failed", failed, "again_in", retry, "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -145,33 +187,34 @@ func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Durati
 
 // writeBackOnce writes the log back without holding up readers or writers, and
 // has ordinary writes keep it small from then on. Then it empties the log, for
-// which nobody may be reading from it.
-func (db *DB) writeBackOnce(ctx context.Context, dsn string) error {
+// which nobody may be reading from it. It returns how many pages of the log are
+// in the database now.
+func (db *DB) writeBackOnce(ctx context.Context, dsn string) (int, error) {
 	conn, err := openHandle(dsn, 1, 1, 0)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer func() { _ = conn.Close() }()
 	if _, err = conn.ExecContext(ctx, waitBriefly); err != nil {
-		return fmt.Errorf("write the log back: %w", err)
+		return 0, fmt.Errorf("write the log back: %w", err)
 	}
 	var busy, pages, written int
 	if err = conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &pages, &written); err != nil {
-		return fmt.Errorf("write the log back: %w", err)
+		return 0, fmt.Errorf("write the log back: %w", err)
 	}
 	if busy != 0 || written < pages {
-		return fmt.Errorf("write the log back: %d of %d pages, the rest is in use", written, pages)
+		return written, fmt.Errorf("write the log back: %d of %d pages, the rest is in use", written, pages)
 	}
 	if _, err = db.writeConn.ExecContext(ctx, writeLogBack); err != nil {
-		return fmt.Errorf("keep the log small again: %w", err)
+		return written, fmt.Errorf("keep the log small again: %w", err)
 	}
-	if err = conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &pages, &written); err != nil {
-		return fmt.Errorf("empty the log: %w", err)
+	if err = conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &pages, new(int)); err != nil {
+		return written, fmt.Errorf("empty the log: %w", err)
 	}
 	if busy != 0 {
-		return errors.New("empty the log: it is being read")
+		return written, errors.New("empty the log: it is being read")
 	}
-	return nil
+	return written, nil
 }
 
 // stopWriteBack ends the work and reports whether it cut it off. SQLite stops
