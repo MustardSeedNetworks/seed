@@ -111,13 +111,9 @@ let sessionGeneration = 0;
 let csrfToken: string | null = null;
 
 /**
- * In-flight CSRF fetch, so concurrent callers share one mint.
- *
- * `GET /auth/csrf` calls roots' `Manager.Generate`, which *replaces* the
- * session's stored token, so two concurrent fetches leave the first caller
- * holding a token the server has already discarded. Two mutations that both
- * 401 wake from the same refresh and both need a token, which is exactly that
- * race — so they queue behind one fetch.
+ * In-flight CSRF fetch, so mutations that wake from the same refresh share one
+ * request. Two tabs asking at once are safe too: `GET /auth/csrf` hands every
+ * caller the session's live token (roots `Manager.GetOrCreate`).
  */
 let csrfFetchPromise: Promise<string | null> | null = null;
 

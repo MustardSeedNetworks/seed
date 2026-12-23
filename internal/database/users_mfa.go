@@ -397,63 +397,6 @@ func (db *DB) resetCredentials(ctx context.Context, username, passwordHash strin
 	return nil
 }
 
-// ResetSignIn makes the parts of reset it is asked for in one transaction and
-// ends username's sessions. A new password leaves the lockout counters, as
-// [DB.UpdateUserPassword] does. It never opens the stored TOTP secret, so it
-// also helps an account whose secret cannot be opened. It returns the factors it
-// removed.
-func (db *DB) ResetSignIn(ctx context.Context, username string, reset mfa.SignInReset) (mfa.Factors, error) {
-	db.mu.Lock()
-	defer db.mu.Unlock()
-	if db.closed {
-		return mfa.Factors{}, errors.New("database is closed")
-	}
-
-	tx, err := db.writeConn.BeginTx(ctx, nil)
-	if err != nil {
-		return mfa.Factors{}, fmt.Errorf("reset sign-in: begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	now := time.Now().UTC()
-	var userID int64
-	var totpEnabled bool
-	err = tx.QueryRowContext(ctx, `
-		UPDATE users SET token_version = token_version + 1, updated_at = ?
-		WHERE username = ?
-		RETURNING id, totp_enabled = 1
-	`, now.Format(time.RFC3339), username).Scan(&userID, &totpEnabled)
-	if errors.Is(err, sql.ErrNoRows) {
-		return mfa.Factors{}, users.ErrUserNotFound
-	}
-	if err != nil {
-		return mfa.Factors{}, fmt.Errorf("reset sign-in: end sessions: %w", err)
-	}
-	if reset.PasswordHash != "" {
-		if _, err = tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`,
-			reset.PasswordHash, userID); err != nil {
-			return mfa.Factors{}, fmt.Errorf("reset sign-in: update password: %w", err)
-		}
-	}
-	if reset.Tokens {
-		if err = revokeAPITokens(ctx, tx, username, now); err != nil {
-			return mfa.Factors{}, fmt.Errorf("reset sign-in: %w", err)
-		}
-	}
-	var removed mfa.Factors
-	if reset.Factors {
-		removed.TOTP = totpEnabled
-		if removed.Passkeys, err = removeFactors(ctx, tx, userID); err != nil {
-			return mfa.Factors{}, fmt.Errorf("reset sign-in: %w", err)
-		}
-	}
-	if err = tx.Commit(); err != nil {
-		return mfa.Factors{}, fmt.Errorf("reset sign-in: commit: %w", err)
-	}
-	db.endSessions(username)
-	return removed, nil
-}
-
 // removeFactors deletes userID's TOTP secret and passkeys, and returns how many
 // passkeys there were.
 func removeFactors(ctx context.Context, tx *sql.Tx, userID int64) (int, error) {

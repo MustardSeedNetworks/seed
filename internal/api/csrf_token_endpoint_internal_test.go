@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -158,5 +159,43 @@ func TestStaleCSRFTokenIsNamed(t *testing.T) {
 		if got := decodeErr(t, w).Field; got != "X-Csrf-Token" {
 			t.Errorf("token %q: field = %q, want X-Csrf-Token", token, got)
 		}
+	}
+}
+
+// TestCSRFTokenEndpointGivesConcurrentTabsOneToken: tabs that ask at the same
+// moment, as after a renewal, all get the token that then stays valid.
+func TestCSRFTokenEndpointGivesConcurrentTabsOneToken(t *testing.T) {
+	s := csrfEndpointServer(t)
+	bearer := s.TestAccessToken(t, "admin")
+	handler := s.Handler()
+
+	const tabs = 16
+	bodies := make([]string, tabs)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range tabs {
+		wg.Go(func() {
+			req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/auth/csrf", http.NoBody)
+			req.Header.Set("Authorization", "Bearer "+bearer)
+			w := httptest.NewRecorder()
+			<-start
+			handler.ServeHTTP(w, req)
+			bodies[i] = w.Body.String()
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	var got CSRFTokenResponse
+	if err := json.Unmarshal([]byte(bodies[0]), &got); err != nil {
+		t.Fatalf("decode %q: %v", bodies[0], err)
+	}
+	for i, body := range bodies {
+		if body != bodies[0] {
+			t.Errorf("tab %d got %s, tab 0 got %s", i, body, bodies[0])
+		}
+	}
+	if err := s.csrf.Validate(csrf.SessionKey(bearer), got.Token); err != nil {
+		t.Errorf("the token the tabs hold is not the session's: %v", err)
 	}
 }

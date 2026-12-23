@@ -18,7 +18,7 @@ import (
 // check ignored is_active and the login answered 200 with a session.
 func TestDeactivatedUserCannotSignIn(t *testing.T) {
 	s, db := stepUpServer(t)
-	if err := db.DeactivateUser(t.Context(), "oper"); err != nil {
+	if _, err := db.ChangeUser(t.Context(), "oper", users.Change{Active: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 

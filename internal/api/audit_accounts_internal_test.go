@@ -113,18 +113,24 @@ func TestAccountChangesAreAudited(t *testing.T) {
 	}
 }
 
-// A role the store refuses can follow a password change that already landed.
-func TestAPartlyAppliedAccountUpdateIsAudited(t *testing.T) {
+// A password and a role in one request are one change: refused, it leaves no
+// audit record; accepted, it leaves one that names both.
+func TestAnAccountUpdateIsAuditedAsOneChange(t *testing.T) {
 	s, db := ssoGateServerWithDB(t)
-	serveStepUp(t, s, http.MethodPatch, "/api/v1/users/viewer",
-		`{"password":"`+auditSecret+`","role":"owner"}`, http.StatusBadRequest)
-	row := lastAudit(t, db, "auth.user.updated", "user", "viewer")
-	wantContains(t, "after", row.after, `"role":"viewer"`, `"passwordChanged":true`)
+	for _, refused := range []string{`{"password":"` + auditSecret + `","role":"owner"}`, `{"role":"owner"}`} {
+		serveStepUp(t, s, http.MethodPatch, "/api/v1/users/viewer", refused, http.StatusBadRequest)
+		if got := len(auditRows(t, db)); got != 0 {
+			t.Errorf("the refused update wrote %d audit rows, want none", got)
+		}
+	}
 
-	before := len(auditRows(t, db))
-	serveStepUp(t, s, http.MethodPatch, "/api/v1/users/viewer", `{"role":"owner"}`, http.StatusBadRequest)
-	if got := len(auditRows(t, db)); got != before {
-		t.Errorf("a refused update wrote %d audit rows, want none", got-before)
+	serveStepUp(t, s, http.MethodPatch, "/api/v1/users/viewer",
+		`{"password":"`+auditSecret+`","role":"operator"}`, http.StatusOK)
+	row := lastAudit(t, db, "auth.user.updated", "user", "viewer")
+	wantContains(t, "before", row.before, `"role":"viewer"`)
+	wantContains(t, "after", row.after, `"role":"operator"`, `"passwordChanged":true`)
+	if got := len(auditRows(t, db)); got != 1 {
+		t.Errorf("the update wrote %d audit rows, want 1", got)
 	}
 }
 

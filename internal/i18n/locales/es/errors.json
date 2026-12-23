@@ -279,6 +279,8 @@
     "saveFailed": "Error al guardar la configuración de inicio de sesión único"
   },
   "users": {
+    "lastAdmin": "Este es el último administrador activo. Sin él, nadie podría administrar Seed.",
+    "lastAdminHint": "Convierta primero otra cuenta en administrador activo y vuelva a intentarlo.",
     "featureRequired": "Agregar usuarios adicionales requiere una licencia Pro.",
     "loadFailed": "Error al cargar los usuarios",
     "createFailed": "Error al crear el usuario",

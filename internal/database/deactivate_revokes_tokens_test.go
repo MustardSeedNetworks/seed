@@ -12,6 +12,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
 
 // Deactivating an account revokes every API token it owns, and reactivating
@@ -37,10 +38,10 @@ func TestDeactivationRevokesAPITokens(t *testing.T) {
 			if !tc.mintAfter {
 				mintToken(t, repo, tc.owner)
 			}
-			if err := db.DeactivateUser(ctx, "oper"); err != nil {
+			if _, err := db.ChangeUser(ctx, "oper", users.Change{Active: new(false)}); err != nil {
 				t.Fatal(err)
 			}
-			if err := db.ReactivateUser(ctx, "oper"); err != nil {
+			if _, err := db.ChangeUser(ctx, "oper", users.Change{Active: new(true)}); err != nil {
 				t.Fatal(err)
 			}
 			if tc.mintAfter {

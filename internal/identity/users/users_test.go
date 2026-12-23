@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
@@ -41,9 +42,10 @@ func (f *fakeRepo) Get(_ context.Context, _ string) (*users.User, error) {
 
 func (f *fakeRepo) UpdatePassword(_ context.Context, _, _ string, _ bool) error { return f.err }
 func (f *fakeRepo) RecoverPassword(_ context.Context, _, _ string) error        { return f.err }
-func (f *fakeRepo) UpdateRole(_ context.Context, _, _ string) error             { return f.err }
-func (f *fakeRepo) SetActive(_ context.Context, _ string, _ bool) error         { return f.err }
-func (f *fakeRepo) Delete(_ context.Context, _ string) error                    { return f.err }
+func (f *fakeRepo) Change(context.Context, string, users.Change) (mfa.Factors, error) {
+	return mfa.Factors{}, f.err
+}
+func (f *fakeRepo) Delete(_ context.Context, _ string) error { return f.err }
 
 func (f *fakeRepo) GetDashboard(_ context.Context, _ string) ([]string, bool, error) {
 	return f.stored, f.stored != nil, f.err
@@ -77,11 +79,8 @@ func TestService_UnavailableReturnsErrUnavailable(t *testing.T) {
 	if err := svc.RecoverPassword(ctx, "x", "h"); !errors.Is(err, users.ErrUnavailable) {
 		t.Errorf("RecoverPassword: got %v, want ErrUnavailable", err)
 	}
-	if err := svc.UpdateRole(ctx, "x", roles.Viewer); !errors.Is(err, users.ErrUnavailable) {
-		t.Errorf("UpdateRole: got %v, want ErrUnavailable", err)
-	}
-	if err := svc.SetActive(ctx, "x", false); !errors.Is(err, users.ErrUnavailable) {
-		t.Errorf("SetActive: got %v, want ErrUnavailable", err)
+	if _, err := svc.Change(ctx, "x", users.Change{Role: roles.Viewer}); !errors.Is(err, users.ErrUnavailable) {
+		t.Errorf("Change: got %v, want ErrUnavailable", err)
 	}
 	if err := svc.Delete(ctx, "x"); !errors.Is(err, users.ErrUnavailable) {
 		t.Errorf("Delete: got %v, want ErrUnavailable", err)
@@ -143,9 +142,10 @@ func TestService_HappyPaths(t *testing.T) {
 	}{
 		{"UpdatePassword", func(s *users.Service) error { return s.UpdatePassword(ctx, "admin", "newhash", false) }},
 		{"RecoverPassword", func(s *users.Service) error { return s.RecoverPassword(ctx, "admin", "newhash") }},
-		{"UpdateRole", func(s *users.Service) error { return s.UpdateRole(ctx, "admin", roles.Viewer) }},
-		{"Deactivate", func(s *users.Service) error { return s.SetActive(ctx, "admin", false) }},
-		{"Reactivate", func(s *users.Service) error { return s.SetActive(ctx, "admin", true) }},
+		{"Change", func(s *users.Service) error {
+			_, err := s.Change(ctx, "admin", users.Change{Role: roles.Viewer})
+			return err
+		}},
 		{"Delete", func(s *users.Service) error { return s.Delete(ctx, "admin") }},
 	}
 	for _, m := range mutators {
@@ -180,9 +180,9 @@ func TestService_DomainSentinelsPassThrough(t *testing.T) {
 			if _, err := svc.Create(ctx, "x", "h", roles.Viewer); !errors.Is(err, tc.wantErr) {
 				t.Errorf("Create: got %v, want %v", err, tc.wantErr)
 			}
-			// UpdateRole passes the error through.
-			if err := svc.UpdateRole(ctx, "x", roles.Viewer); !errors.Is(err, tc.wantErr) {
-				t.Errorf("UpdateRole: got %v, want %v", err, tc.wantErr)
+			// Change passes the error through.
+			if _, err := svc.Change(ctx, "x", users.Change{Role: roles.Viewer}); !errors.Is(err, tc.wantErr) {
+				t.Errorf("Change: got %v, want %v", err, tc.wantErr)
 			}
 			// Delete passes the error through.
 			if err := svc.Delete(ctx, "x"); !errors.Is(err, tc.wantErr) {

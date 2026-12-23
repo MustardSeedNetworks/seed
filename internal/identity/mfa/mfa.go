@@ -33,26 +33,12 @@ type PasskeyStore interface {
 	DeleteWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte) error
 }
 
-// Resetter holds the writes that replace how an account signs in and end its
-// sessions, each in one durable write. Both
-// return users.ErrUserNotFound for an unknown name.
+// Resetter is the write behind recovery and first-run setup over a kept
+// database: whoever proved control of the host sets the password, every second
+// factor and session goes, and the account becomes an active, unlocked admin
+// whatever it was before. It returns users.ErrUserNotFound for an unknown name.
 type Resetter interface {
-	// ClaimAdmin is behind recovery and first-run setup over a kept database:
-	// whoever proved control of the host sets the password, and the account
-	// becomes an active, unlocked admin whatever it was before.
 	ClaimAdmin(ctx context.Context, username, hash string) error
-	// ResetSignIn makes the parts of reset it is asked for and returns the
-	// factors it removed.
-	ResetSignIn(ctx context.Context, username string, reset SignInReset) (Factors, error)
-}
-
-// SignInReset is what to reset of how an account signs in.
-type SignInReset struct {
-	PasswordHash string // empty keeps the password
-	Factors      bool   // remove the authenticator app and every passkey
-	// Tokens revokes the API tokens. An administrator's reset sets it, since it
-	// may be taking the account back from the person who made them.
-	Tokens bool
 }
 
 // Factors counts the second factors an account has.

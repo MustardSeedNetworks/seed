@@ -10,6 +10,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 )
 
@@ -28,7 +29,7 @@ func tokenInstall(t *testing.T) *opsInstall {
 			t.Fatal(err)
 		}
 	}
-	if err := db.DeactivateUser(t.Context(), "gone"); err != nil {
+	if _, err := db.ChangeUser(t.Context(), "gone", users.Change{Active: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {

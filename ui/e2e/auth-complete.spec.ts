@@ -457,6 +457,35 @@ test.describe('Complete Authentication Lifecycle', () => {
       }
     });
 
+    test('two tabs that save at the same moment after the session lapsed both do', async ({
+      page,
+      context,
+    }) => {
+      await page.goto('/');
+      await loginAndAwaitDashboard(page);
+      const tabs = [page, await context.newPage()];
+      for (const tab of tabs) {
+        await tab.goto('/dashboard');
+        await saveDashboard(tab);
+      }
+
+      // Neither save leaves until both tabs have sent one, so both find the
+      // session lapsed, and both then need the new session's CSRF token.
+      const held: (() => void)[] = [];
+      await context.route('**/users/me/dashboard', async (route) => {
+        if (route.request().method() === 'PUT' && held.length < tabs.length) {
+          await new Promise<void>((go) => {
+            held.push(go);
+            if (held.length === tabs.length) for (const release of held) release();
+          });
+        }
+        await route.continue();
+      });
+      await context.clearCookies({ name: 'seed_access' });
+      await Promise.all(tabs.map(saveDashboard));
+      for (const tab of tabs) await expect(tab.getByTestId('login-title')).toHaveCount(0);
+    });
+
     test('a reload with neither cookie asks for a sign-in, without calling it an expiry', async ({
       page,
       context,

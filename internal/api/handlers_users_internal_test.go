@@ -16,8 +16,10 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 )
 
@@ -158,7 +160,7 @@ func TestUserDelete_RefusesLastAdmin(t *testing.T) {
 		t.Fatalf("seed admin3: %v", err)
 	}
 	// Now demote admin3 and try to delete admin (the only admin left).
-	if upErr := db.UpdateUserRole(t.Context(), "admin3", roles.Operator); upErr != nil {
+	if _, upErr := db.ChangeUser(t.Context(), "admin3", users.Change{Role: roles.Operator}); upErr != nil {
 		t.Fatalf("demote admin3: %v", upErr)
 	}
 
@@ -367,6 +369,37 @@ func TestUserHandlers_DomainErrorStatus(t *testing.T) {
 			}
 			assertUserRefusal(t, w, tc.wantCode, tc.wantErr)
 		})
+	}
+}
+
+// TestLastAdminRefusalFitsTheChange: of two administrators who remove each other
+// at once, the second passed every check before the store refused it. The answer
+// names the part at fault and fits a deactivation too, in the caller's language.
+func TestLastAdminRefusalFitsTheChange(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		lang, field, want string
+		change            users.Change
+	}{
+		{"en", "isActive", "This is the last active administrator.", users.Change{Active: new(false)}},
+		{"es", "isActive", "Este es el último administrador activo.", users.Change{Active: new(false)}},
+		{"en", "role", "This is the last active administrator.", users.Change{Role: roles.Viewer}},
+	}
+	for _, tc := range tests {
+		req := httptest.NewRequest(http.MethodPatch, APIVersionPrefix+"/users/admin", http.NoBody)
+		req.Header.Set("Accept-Language", tc.lang)
+		w := httptest.NewRecorder()
+		i18n.Middleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeUserChangeError(w, r, "admin", tc.change, users.ErrLastAdmin)
+		})).ServeHTTP(w, req)
+		var got apierr.Body
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != http.StatusConflict || got.Field != tc.field ||
+			!strings.HasPrefix(got.Message, tc.want) || got.Hint == "" {
+			t.Errorf("%s: %d %+v, want 409 on %s starting %q", tc.lang, w.Code, got, tc.field, tc.want)
+		}
 	}
 }
 

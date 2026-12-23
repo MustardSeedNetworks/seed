@@ -21,6 +21,9 @@ import (
 	"fmt"
 	"regexp"
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 )
 
 // User is a local or SSO account as the user store holds it.
@@ -59,7 +62,7 @@ var (
 	// check and no session epoch, so it signs in by no path.
 	ErrUserInactive = errors.New("user is deactivated")
 	ErrInvalidRole  = errors.New("invalid role")
-	ErrLastAdmin    = errors.New("cannot demote or delete the last admin")
+	ErrLastAdmin    = errors.New("cannot demote, deactivate or delete the last active admin")
 	// ErrInvalidDashboard wraps the reason a dashboard layout was refused.
 	ErrInvalidDashboard = errors.New("invalid dashboard layout")
 )
@@ -93,6 +96,34 @@ func ValidateDashboard(widgets []string) error {
 	return nil
 }
 
+// Change is what an administrator changes about an account. The zero value of
+// each field leaves that part as it is.
+type Change struct {
+	PasswordHash string
+	// RemoveFactors removes the authenticator app and every passkey.
+	RemoveFactors bool
+	// RevokeTokens revokes the API tokens. An administrator's reset sets it,
+	// since it may be taking the account back from the person who made them.
+	// Deactivating revokes them whatever it says.
+	RevokeTokens bool
+	Role         string
+	Active       *bool
+}
+
+// EndsSessions reports whether the change signs the user out everywhere.
+func (c Change) EndsSessions() bool {
+	return c.PasswordHash != "" || c.RemoveFactors || c.Deactivates()
+}
+
+// Deactivates reports whether the change deactivates the account.
+func (c Change) Deactivates() bool { return c.Active != nil && !*c.Active }
+
+// EndsAdministration reports whether an active administrator is no longer one
+// after the change.
+func (c Change) EndsAdministration() bool {
+	return c.Deactivates() || (c.Role != "" && c.Role != roles.Admin)
+}
+
 // PasswordWriter sets a user's password hash; both writes end the user's
 // sessions.
 type PasswordWriter interface {
@@ -115,9 +146,10 @@ type Repository interface {
 	Create(ctx context.Context, username, hash, role string) (*User, error)
 	Get(ctx context.Context, username string) (*User, error)
 	PasswordWriter
-	UpdateRole(ctx context.Context, username, role string) error
-	// SetActive deactivates (false) or reactivates (true) the user.
-	SetActive(ctx context.Context, username string, active bool) error
+	// Change makes every part of change or none, and returns the factors it
+	// removed. It refuses with ErrLastAdmin to demote or deactivate the last
+	// active administrator.
+	Change(ctx context.Context, username string, change Change) (mfa.Factors, error)
 	Delete(ctx context.Context, username string) error
 	// GetDashboard returns the user's saved widget ids and whether they have
 	// ever saved a layout.
@@ -181,24 +213,14 @@ func (s *Service) RecoverPassword(ctx context.Context, username, hash string) er
 	return s.repo.RecoverPassword(ctx, username, hash)
 }
 
-// UpdateRole sets the user's role. Returns ErrUnavailable when the store is not
-// wired; ErrUserNotFound and ErrLastAdmin pass through.
-func (s *Service) UpdateRole(ctx context.Context, username, role string) error {
+// Change makes every part of change or none, and returns the factors it
+// removed. Returns ErrUnavailable when the store is not wired; ErrUserNotFound,
+// ErrInvalidRole and ErrLastAdmin pass through.
+func (s *Service) Change(ctx context.Context, username string, change Change) (mfa.Factors, error) {
 	if !s.repo.Available() {
-		return ErrUnavailable
+		return mfa.Factors{}, ErrUnavailable
 	}
-	return s.repo.UpdateRole(ctx, username, role)
-}
-
-// SetActive deactivates the user (false), ending their sessions, or
-// reactivates them (true); a user already in that state is left as it is.
-// Returns ErrUnavailable when the store is not wired; ErrUserNotFound passes
-// through verbatim.
-func (s *Service) SetActive(ctx context.Context, username string, active bool) error {
-	if !s.repo.Available() {
-		return ErrUnavailable
-	}
-	return s.repo.SetActive(ctx, username, active)
+	return s.repo.Change(ctx, username, change)
 }
 
 // Delete removes the user. Returns ErrUnavailable when the store is not wired;

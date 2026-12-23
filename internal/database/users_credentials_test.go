@@ -115,7 +115,7 @@ func TestClaimAdmin(t *testing.T) {
 	if err = db.EnrolTOTP(ctx, "kris", "JBSWY3DPEHPK3PXP"); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.DeactivateUser(ctx, "kris"); err != nil {
+	if _, err = db.ChangeUser(ctx, "kris", users.Change{Active: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 
