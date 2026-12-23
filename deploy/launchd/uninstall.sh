@@ -7,6 +7,9 @@ set -e
 
 # Configuration
 INSTALL_DIR="/usr/local/seed"
+SELF=$(printf %q "$0")
+# sudo can keep the caller's PATH, where these tools may be other versions.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 BINARY_NAME="seed"
 PLIST_NAME="com.seed.plist"
 PLIST_PATH="/Library/LaunchDaemons/$PLIST_NAME"
@@ -39,15 +42,15 @@ log_step() {
 
 # Print usage
 usage() {
-    echo "Usage: $0 [OPTIONS]"
+    echo "Usage: $SELF [OPTIONS]"
     echo ""
     echo "Options:"
     echo "  --purge     Remove all data including configs, logs, and surveys"
     echo "  --help      Show this help message"
     echo ""
     echo "Examples:"
-    echo "  sudo $0           # Uninstall, keep data"
-    echo "  sudo $0 --purge   # Uninstall and remove all data"
+    echo "  sudo $SELF           # Uninstall, keep data"
+    echo "  sudo $SELF --purge   # Uninstall and remove all data"
 }
 
 # Check if running as root
@@ -87,6 +90,8 @@ log_info "Uninstalling Seed from macOS..."
 echo ""
 
 stopped=""
+held=""
+service_ran=false
 stop_update_jobs() {
     local name
     for name in com.seed.update com.seed.update-boot; do
@@ -97,34 +102,80 @@ stop_update_jobs() {
     done
 }
 
-# Until the removal goes ahead, every way out starts again what was stopped.
+# The updaters that end_update holds; empty when it holds none.
+signal_held() {
+    local pid
+    for pid in $held; do kill "-$1" "$pid" 2>/dev/null || true; done
+}
+
+# Until the removal goes ahead, every way out starts again what was stopped, and
+# nothing else: a service that was not running stays that way.
 start_again() {
     local name
+    signal_held CONT
     for name in $stopped; do
         launchctl print "system/$name" >/dev/null 2>&1 ||
             launchctl bootstrap system "/Library/LaunchDaemons/$name.plist" ||
             log_warn "could not start $name again; run: sudo launchctl bootstrap system /Library/LaunchDaemons/$name.plist"
     done
-    if launchctl print system/com.seed >/dev/null 2>&1; then
+    if [[ "$service_ran" == true ]]; then
         launchctl kickstart system/com.seed ||
             log_warn "could not start the service again; run: sudo launchctl kickstart system/com.seed"
     fi
 }
 
-# An update is running while its updater is, or the installer it started, or the
-# package's own scripts, which outlive both.
-updating() {
-    pgrep -f '(^|/)seed update( |$)|/\.seed-(update-|rollback/)|/com\.seed[^ ]*/(pre|post)install( |$)' >/dev/null
+# The updates that run: root's processes of the installed program, or of one an
+# update has since replaced, with "update" as their first argument. Others can have
+# the same words somewhere in their arguments.
+updaters() {
+    local pid first program
+    for pid in $(pgrep -U 0 -f '(^|/)seed update( |$)'); do
+        [[ "$(ps -o ucomm= -p "$pid" | tr -d ' ')" == seed ]] || continue
+        read -r _ first _ < <(ps -ww -o args= -p "$pid") || continue
+        program=$(lsof -a -p "$pid" -d txt -Fn 2>/dev/null | sed -n '/^n/{s///p;q;}') || true
+        [[ "$first" == update ]] || continue
+        [[ "$program" == "$INSTALL_DIR/seed" || ! -e "$program" ]] && echo "$pid"
+    done
+    return 0
 }
 
-# --purge deletes everything, so an update that runs is ended, not finished. The
-# installer cannot be stopped halfway, so this waits for it: it would put files back.
-# Its scripts load the jobs again.
+# An installer with one of the updater's packages, or a downloaded one, or that
+# package's own scripts, which outlive the installer.
+installing() {
+    pgrep -U 0 -f '^([^ ]*/)?installer .*(/\.seed-(update-|rollback/)|[/ ]seed-[0-9][^/ ]*\.pkg( |$))|^/bin/[a-z]*sh ([^ ]+ )*[^ ]*/com\.seed[^/ ]*/(pre|post)install( |$)' >/dev/null
+}
+
+updating() {
+    installing || [[ -n "$(updaters)" ]]
+}
+
+# --purge deletes everything, so an update that runs is ended, not finished. An
+# installer cannot be stopped halfway and would put files back, so this waits for
+# it. Its scripts load the jobs again, so it is over only when nothing has run for
+# five seconds.
 end_update() {
+    local calm=0
     for _ in $(seq 300); do
-        stop_update_jobs
-        pkill -KILL -f '(^|/)seed update( |$)' || true
-        updating || return 0
+        held=$(updaters)
+        # Held while this looks, an updater cannot start an installer.
+        signal_held STOP
+        if installing; then
+            signal_held CONT
+            held=""
+            calm=0
+        elif [[ -n "$held" ]]; then
+            signal_held TERM
+            signal_held CONT
+            sleep 3
+            held=$(updaters)
+            installing || signal_held KILL
+            held=""
+            calm=0
+        else
+            stop_update_jobs
+            calm=$((calm + 1))
+            [[ "$calm" -le 5 ]] || return 0
+        fi
         sleep 1
     done
     log_error "the update of Seed that is running does not end. Nothing was removed; try again when it is done."
@@ -152,6 +203,13 @@ finish_update() {
 
 settle_update() {
     stop_update_jobs
+    if updating; then # started since the first look
+        log_error "an update of Seed is running. Nothing was removed; try again when it is done."
+        exit 1
+    fi
+    if launchctl print system/com.seed 2>/dev/null | grep -E '^[[:space:]]*pid = ' >/dev/null; then
+        service_ran=true
+    fi
     # A running service can hold the update up. It stays loaded, because
     # finishing the update starts it again.
     launchctl kill SIGTERM system/com.seed 2>/dev/null || true
@@ -170,7 +228,7 @@ settle_update() {
     0) ;;
     3 | 4)
         log_error "Nothing was removed: an update that was cut off is not finished, or that cannot be told (shown above)."
-        log_error "Do what it says, then uninstall again. To delete Seed and all its data instead, run: sudo $0 --purge"
+        log_error "Do what it says, then uninstall again. To delete Seed and all its data instead, run: sudo $SELF --purge"
         exit 1
         ;;
     *)
@@ -199,9 +257,9 @@ for label in com.seed.update com.seed.update-boot; do
 done
 
 # Force kill if still running
-if pgrep -f "/usr/local/seed/seed" > /dev/null 2>&1; then
+if pgrep -f "^/usr/local/seed/seed( |\$)" > /dev/null 2>&1; then
     log_warn "Force stopping process..."
-    pkill -f "/usr/local/seed/seed" || true
+    pkill -f "^/usr/local/seed/seed( |\$)" || true
     sleep 1
 fi
 
@@ -277,6 +335,12 @@ for id in com.seed.pkg com.seed.trust.pkg com.seed.autoupdate.pkg com.seed.open-
 done
 
 if [[ "$PURGE" == true ]]; then
+    # An installer that began after the last look has put files back.
+    stop_update_jobs
+    if updating || [[ -e /Library/LaunchDaemons/com.seed.plist ]]; then
+        log_error "an installer of Seed ran meanwhile, and its data is still here. Run this again: sudo $SELF --purge"
+        exit 1
+    fi
     log_warn "Purge mode: Removing ALL data including configs and surveys"
     for dir in "$INSTALL_DIR" "${DAEMON_DIRS[@]}"; do
         if [[ -d "$dir" ]]; then
@@ -288,12 +352,14 @@ if [[ "$PURGE" == true ]]; then
     # names, only root's own and no links, in a folder only root can change, and
     # nothing on another file system.
     for dir in /usr/local /var/db; do
-        [[ -n "$(find "$dir" -maxdepth 0 -user 0 ! -perm +022 2>/dev/null)" ]] || continue
+        read -r owner mode < <(stat -f '%u %Lp' "$dir")
         LC_ALL=C find -E "$dir" -mindepth 1 -maxdepth 1 -user 0 \
-            \( -type d -regex '.*/\.seed-(rollback|moving|updating|update-([A-Z2-7]{26}|[0-9]{1,10})|taken-[0-9a-f]{16}-old)' \
-            -o -type f -regex '.*/\.seed-taken-[0-9a-f]{16}' \) -print |
+            \( -type d -regex '.*/\.seed-(rollback|moving|updating|update-([A-Z2-7]{26}|[0-9]{1,10}|replaced-data(\.new)?)|taken-[0-9a-f]{16}-old)' \
+            -o -type f -regex '.*/\.(seed-taken-[0-9a-f]{16}|\.seed-taken-[0-9a-f]{16}\.tmp-[A-Z2-7]{26})' \) -print |
             while IFS= read -r path; do
-                if [[ "$(stat -f %d "$path")" != "$(stat -f %d "$dir")" ]] || ! rm -rfx "$path"; then
+                if [[ "$owner" != 0 ]] || ((8#$mode & 8#022)); then
+                    log_warn "did not delete $path, because not only root can change $dir; look at it and delete it yourself"
+                elif [[ "$(stat -f %d "$path")" != "$(stat -f %d "$dir")" ]] || ! rm -rfx "$path"; then
                     log_warn "could not delete $path"
                 fi
             done
@@ -312,7 +378,7 @@ else
         log_warn "  - Data:   $INSTALL_DIR/data/"
         log_warn "  - Logs:   $INSTALL_DIR/logs/"
         echo ""
-        log_info "To remove all data, run: sudo $0 --purge"
+        log_info "To remove all data, run: sudo $SELF --purge"
     fi
 fi
 
@@ -322,5 +388,5 @@ log_info "Uninstall complete!"
 if [[ "$PURGE" != true && -d "$INSTALL_DIR" ]]; then
     echo ""
     echo "Note: Configuration and data were preserved."
-    echo "Run 'sudo $0 --purge' to remove everything."
+    echo "Run 'sudo $SELF --purge' to remove everything."
 fi
