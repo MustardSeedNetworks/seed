@@ -92,3 +92,19 @@ copied first.
 - **One copy is kept, the newest**, except that an upgrade that stopped part way
   keeps the copy from before it began. A later one would hold a schema no
   release has.
+
+## Amendment: the log of a large migration (2026-12-23)
+
+- **The write-ahead log is written back after the start.** SQLite did it at the
+  commit, which took up to 10 seconds per 235 MB on a busy host, with Seed down.
+  The migrating connection leaves the log, and a log above 64 MB is written back
+  in the background once the database is open, then emptied (`writeBackLog`).
+  Ordinary writes keep it small again after that.
+- **So the log needs room.** Besides the copy, Seed asks for three times the size
+  of the tables and indexes that the pending migrations name
+  (`roomForMigrations`): the new rows and the overwritten old ones in the log, and
+  the new rows in the database. A large table that a migration only reads is
+  listed in `onlyReadBy`.
+- **A crash leaves the log to be read again** by the next start. One of 5.4 GB
+  took 23 to 44 seconds, and Seed gave up opening the database after 30. The first
+  read now gets time in proportion to the log (`readLargeLog`).

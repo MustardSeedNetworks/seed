@@ -72,8 +72,10 @@ type DB struct {
 	reportConn *sql.DB
 	path       string
 	mu         sync.RWMutex
-	pause      atomic.Bool // measurements are not stored; see LimitGrowth
-	closed     bool
+	// stopWriteBack ends writeBackLog's work, nil when there was none.
+	stopWriteBack func()
+	pause         atomic.Bool // measurements are not stored; see LimitGrowth
+	closed        bool
 
 	// sessionsEnded is told every account whose token version a write moved
 	// or that a write removed; see OnSessionsEnded.
@@ -237,6 +239,8 @@ func open(cfg Config) (*DB, error) {
 
 	uriPath := sqliteURIPath(cfg.Path)
 
+	logRead := readLargeLog(cfg.Path, uriPath)
+	defer logRead()
 	if err := refuseCorrupt(cfg.Path, uriPath); err != nil {
 		return nil, err
 	}
@@ -305,17 +309,19 @@ func open(cfg Config) (*DB, error) {
 	}
 
 	// Run migrations
-	// secure_delete: a value a migration removes must not survive in the
-	// file's freed space.
-	migrateDSN := base + "&_pragma=foreign_keys(0)&_pragma=secure_delete(1)"
-	if migrateErr := migrate(migrateDSN, newUpgradeCopier(cfg.Path)); migrateErr != nil {
+	if migrateErr := migrate(migrateDSN(base), newUpgradeCopier(cfg.Path)); migrateErr != nil {
 		_ = db.closeHandles()
 		return nil, fmt.Errorf("failed to run migrations: %w", migrateErr)
 	}
 
+	if logErr := db.writeBackLog(base, writeBackRetry); logErr != nil {
+		_ = db.closeHandles()
+		return nil, logErr
+	}
+
 	// Seed default profile if database is empty
 	if seedErr := db.seedDefaultProfile(); seedErr != nil {
-		_ = db.closeHandles()
+		_ = db.Close()
 		return nil, fmt.Errorf("failed to seed default profile: %w", seedErr)
 	}
 
@@ -332,6 +338,9 @@ func (db *DB) Close() error {
 	}
 
 	db.closed = true
+	if db.stopWriteBack != nil {
+		db.stopWriteBack()
+	}
 
 	// Checkpoint WAL before closing for clean shutdown
 	ctx, cancel := context.WithTimeout(context.Background(), dbPingTimeoutSeconds*time.Second)
