@@ -113,7 +113,7 @@ test.describe('In-place update', () => {
     await dialog.getByRole('button', { name: 'Roll back' }).click();
     // The button disables while the request is in flight, so wait for the
     // request itself rather than reading the count after the disable.
-    await rollbackRequest;
+    expect((await rollbackRequest).postDataJSON()).toEqual({ version: '0.299.0' });
     await expect(page.getByTestId('update-rollback-open')).toBeDisabled();
     expect(rollbacks).toBe(1);
   });

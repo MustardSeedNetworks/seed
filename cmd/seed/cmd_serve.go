@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -181,11 +182,11 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 		Background:     components,
 		Interfaces:     state.interfaceStore(),
 	})
-	// Publish the port the listener settled on, so `seed license` and friends
+	// Publish the address the listener settled on, so `seed license` and friends
 	// can name it when they refuse.
-	server.SetBoundPortObserver(func(port int) {
-		if portErr := lock.SetPort(port); portErr != nil {
-			logging.GetLogger().Warn("Could not record the listening port on the instance lock", "error", portErr)
+	server.SetBoundAddrObserver(func(addr netip.AddrPort) {
+		if addrErr := lock.SetAddr(addr); addrErr != nil {
+			logging.GetLogger().Warn("Could not record the listening address on the instance lock", "error", addrErr)
 		}
 	})
 	return runServerWithShutdown(server, cfg, components, reload)

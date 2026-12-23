@@ -16,7 +16,7 @@ let role: CurrentUser['role'] = 'admin';
 let state: UpdateResponse;
 let changelog: UpdateChangelogResponse;
 const puts: unknown[] = [];
-const posts: string[] = [];
+const posts: unknown[] = [];
 const gets: string[] = [];
 
 function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
@@ -68,8 +68,8 @@ vi.mock('../../../api/client', async (importOriginal) => {
         state = { ...state, settings: { ...state.settings, mode: body.mode } };
         return state;
       },
-      post: async (path: string): Promise<unknown> => {
-        posts.push(path);
+      post: async (path: string, body?: unknown): Promise<unknown> => {
+        posts.push(body === undefined ? path : { path, body });
         state = { ...state, requestPending: true };
         return state;
       },
@@ -197,7 +197,11 @@ describe('UpdateSettings', () => {
     expect(posts).toEqual([]);
 
     await user.click(within(dialog).getByRole('button', { name: 'Roll back' }));
-    await waitFor(() => expect(posts).toEqual(['/api/v1/update/rollback']));
+    await waitFor(() =>
+      expect(posts).toEqual([
+        { path: '/api/v1/update/rollback', body: { version: rollbackPoint?.version } },
+      ]),
+    );
     await waitFor(() => expect(screen.getByTestId('update-rollback-open')).toBeDisabled());
   });
 

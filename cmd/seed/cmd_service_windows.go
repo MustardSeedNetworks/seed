@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -195,9 +196,9 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("build the server: %w", err)
 	}
 	p.server = server
-	server.SetBoundPortObserver(func(port int) {
-		if setErr := p.lock.SetPort(port); setErr != nil {
-			logging.GetLogger().WarnContext(ctx, "Could not publish the bound port", "error", setErr)
+	server.SetBoundAddrObserver(func(addr netip.AddrPort) {
+		if setErr := p.lock.SetAddr(addr); setErr != nil {
+			logging.GetLogger().WarnContext(ctx, "Could not publish the bound address", "error", setErr)
 		}
 	})
 

@@ -23,7 +23,7 @@ import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 
 interface UpdateRollbackProps {
   point: RollbackPoint;
-  /** A request or run is in flight, so another request would wait behind it. */
+  /** A request or run is in flight, and a rollback never waits for it. */
   busy: boolean;
 }
 
@@ -39,7 +39,7 @@ export function UpdateRollback({ point, busy }: UpdateRollbackProps): JSX.Elemen
   const confirm = async (): Promise<void> => {
     setConfirming(false);
     setRequesting(true);
-    await action.run((): Promise<UpdateResponse> => rollback());
+    await action.run((): Promise<UpdateResponse> => rollback(point.version));
     setRequesting(false);
   };
 

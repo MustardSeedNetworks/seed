@@ -394,8 +394,8 @@ func TestUpdateInstallStartsTheWindowsTask(t *testing.T) {
 	}
 }
 
-// raiseFixture is an updater with a rollback request waiting, asked for at
-// asked, and two runs holding the lock.
+// raiseFixture is an updater with an install waiting and two runs holding the
+// lock.
 type raiseFixture struct {
 	*updater
 
@@ -407,7 +407,7 @@ type raiseFixture struct {
 func newRaiseFixture(t *testing.T) *raiseFixture {
 	t.Helper()
 	f := &raiseFixture{waiting: update.Request{
-		Action: update.ActionRollback, Trigger: update.TriggerRequest,
+		Action: update.ActionInstall, Trigger: update.TriggerRequest,
 		RequestedAt: time.Date(2026, time.December, 1, 3, 0, 0, 0, time.UTC), By: "admin",
 	}}
 	f.updater = &updater{dir: t.TempDir(), startTask: func(context.Context, string) error {
@@ -455,6 +455,29 @@ func TestLastRunEndRaisesTheWaitingRequest(t *testing.T) {
 	}
 	if raised.RequestedAt = f.waiting.RequestedAt; raised != f.waiting {
 		t.Fatalf("request raised as %+v, want %+v", raised, f.waiting)
+	}
+}
+
+// A run that starts first refuses a rollback for good: raised later it would
+// discard what the run saved. Settings shows that it did not run.
+func TestLastRunEndDropsAWaitingRollback(t *testing.T) {
+	t.Parallel()
+
+	f := newRaiseFixture(t)
+	if err := update.SaveRequest(f.dir, update.Request{
+		Action: update.ActionRollback, Trigger: update.TriggerRequest,
+		RequestedAt: time.Now(), By: "admin", Version: "0.299.0",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.ends[0]()
+	f.ends[1]()
+	if _, pending, err := update.PendingRequest(f.dir); f.started != 0 || pending || err != nil {
+		t.Fatalf("task started %d times, request pending %v, %v", f.started, pending, err)
+	}
+	st, found, err := update.LoadStatus(f.dir)
+	if err != nil || !found || st.Outcome != update.OutcomeRollbackRefused || st.Error == "" {
+		t.Fatalf("last attempt = %+v found=%v (%v), want the refusal and its reason", st, found, err)
 	}
 }
 
@@ -703,6 +726,9 @@ func keepRollbackPoint(t *testing.T, dir string) {
 	}
 }
 
+// rollbackBody asks for the version keepRollbackPoint keeps.
+const rollbackBody = `{"version":"0.299.0"}`
+
 func allUpdateModes() []update.Mode {
 	return []update.Mode{update.ModeOff, update.ModeCheck, update.ModeAutomatic}
 }
@@ -720,7 +746,8 @@ func TestUpdateRollbackWithoutAPoint(t *testing.T) {
 			if _, resp := updateCall(t, s, http.MethodGet, "", "viewer1", ""); resp.Rollback != nil {
 				t.Fatalf("rollback offered with no point: %+v", resp.Rollback)
 			}
-			if rec, _ := updateCall(t, s, http.MethodPost, "/rollback", "admin", ""); rec.Code != http.StatusConflict {
+			rec, _ := updateCall(t, s, http.MethodPost, "/rollback", "admin", rollbackBody)
+			if rec.Code != http.StatusConflict {
 				t.Fatalf("rollback: %d, want 409 (%s)", rec.Code, rec.Body.String())
 			}
 			if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
@@ -746,18 +773,94 @@ func TestUpdateRollbackRequest(t *testing.T) {
 				before.Rollback.Version != "0.299.0" || before.Rollback.ReplacedBy != "0.300.0" {
 				t.Fatalf("rollback before the request = %+v", before.Rollback)
 			}
-			rec, resp := updateCall(t, s, http.MethodPost, "/rollback", "admin", "")
+			rec, resp := updateCall(t, s, http.MethodPost, "/rollback", "admin", rollbackBody)
 			if rec.Code != http.StatusAccepted || !resp.RequestPending || resp.Rollback == nil {
 				t.Fatalf("rollback: %d %+v (%s), want 202 pending with the point", rec.Code, resp, rec.Body.String())
 			}
 			req, pending, err := update.PendingRequest(s.updates.dir)
-			if err != nil || !pending || req.Action != update.ActionRollback || req.By != "admin" {
-				t.Fatalf("request = %+v found=%v (%v), want a rollback by admin", req, pending, err)
+			if err != nil || !pending || req.Action != update.ActionRollback || req.By != "admin" ||
+				req.Version != "0.299.0" {
+				t.Fatalf("request = %+v found=%v (%v), want a rollback by admin to 0.299.0", req, pending, err)
 			}
 			if n := mirror.requests.Load(); n != 0 {
 				t.Fatalf("a rollback request made %d release request(s)", n)
 			}
 		})
+	}
+}
+
+// The administrator approved going back to the version the dialog showed, and
+// what a run saves meanwhile must not be discarded.
+func TestUpdateRollbackIsRefused(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, body string
+		run        bool
+		wantCode   int
+	}{
+		{name: "another version kept by now", body: `{"version":"0.298.0"}`, wantCode: http.StatusConflict},
+		{name: "during a run", body: rollbackBody, run: true, wantCode: http.StatusConflict},
+		{name: "no version", body: `{}`, wantCode: http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeCheck})
+			keepRollbackPoint(t, s.updates.dir)
+			if tc.run {
+				end, err := s.updates.runs.hold(iperfJobKind)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer end()
+			}
+			rec, _ := updateCall(t, s, http.MethodPost, "/rollback", "admin", tc.body)
+			if rec.Code != tc.wantCode {
+				t.Fatalf("rollback: %d, want %d (%s)", rec.Code, tc.wantCode, rec.Body.String())
+			}
+			if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
+				t.Fatalf("a refused rollback left a request (%v)", err)
+			}
+		})
+	}
+}
+
+// Install and Roll back share one request file, so the second of the two would
+// replace the first without a word.
+func TestUpdateRequestIsNotReplaced(t *testing.T) {
+	t.Parallel()
+
+	bodies := map[string]string{"/install": "", "/rollback": rollbackBody}
+	for first, body := range bodies {
+		for second, secondBody := range bodies {
+			t.Run(first+" then "+second, func(t *testing.T) {
+				t.Parallel()
+
+				s := newUpdateTestServer(
+					t,
+					newReleaseMirror(t, "v0.301.0", false),
+					update.Settings{Mode: update.ModeCheck},
+				)
+				keepRollbackPoint(t, s.updates.dir)
+				updateCall(t, s, http.MethodPost, "/check", "admin", "")
+				if rec, _ := updateCall(t, s, http.MethodPost, first, "admin", body); rec.Code != http.StatusAccepted {
+					t.Fatalf("%s: %d (%s)", first, rec.Code, rec.Body.String())
+				}
+				waiting, _, err := update.PendingRequest(s.updates.dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rec, _ := updateCall(t, s, http.MethodPost, second, "admin", secondBody)
+				if rec.Code != http.StatusConflict {
+					t.Fatalf("%s: %d, want 409 (%s)", second, rec.Code, rec.Body.String())
+				}
+				now, pending, err := update.PendingRequest(s.updates.dir)
+				if err != nil || !pending || now != waiting {
+					t.Fatalf("waiting = %+v pending=%v (%v), want %+v", now, pending, err, waiting)
+				}
+			})
+		}
 	}
 }
 

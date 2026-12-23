@@ -727,6 +727,7 @@
       "failed": "falló",
       "run_active": "esperó porque había una prueba, captura o escaneo en curso",
       "reverted": "se volvió a {{to}} a petición de un administrador",
+      "rollback_refused": "la vuelta a la versión anterior no se realizó",
       "held": "se omitió la versión que un administrador revirtió",
       "unsettled": "el cambio a {{to}} sigue en curso",
       "cutShort": "el cambio a {{to}} se interrumpió antes de terminar. Para completarlo, ejecute sudo seed update en el equipo de Seed, o seed update como administrador en Windows"

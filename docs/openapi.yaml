@@ -11551,6 +11551,7 @@ components:
                         - failed
                         - run_active
                         - reverted
+                        - rollback_refused
                         - held
                         - unsettled
                     type: string
@@ -11657,6 +11658,14 @@ components:
                 - version
                 - replacedBy
                 - at
+            type: object
+        UpdateRollbackRequest:
+            additionalProperties: false
+            properties:
+                version:
+                    type: string
+            required:
+                - version
             type: object
         UpdateSettings:
             additionalProperties: false
@@ -23366,6 +23375,12 @@ paths:
         post:
             description: Requires an admin-scoped token.
             operationId: postApiV1UpdateRollback
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateRollbackRequest'
+                required: true
             responses:
                 "202":
                     content:
@@ -23373,7 +23388,7 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/UpdateResponse'
                     description: |
-                        The rollback is requested; the updater takes it on its next run. Everything saved since the rollback point was taken is discarded. Answers 409 when there is no rollback point.
+                        The rollback is requested; the updater takes it now. Everything saved since the rollback point was taken is discarded. `version` is the release the administrator was shown. Answers 409 when that is not the one kept, when none is kept, during a test, capture or scan, and while another request waits.
                 "401":
                     content:
                         application/json:

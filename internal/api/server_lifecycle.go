@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -221,14 +222,14 @@ func (s *Server) startInitialScan() {
 	group.Start(context.Background())
 }
 
-// SetBoundPortObserver registers the callback that receives the port the
-// listener actually bound, once the +1..+9 fallback has settled. It is how
-// cmd/seed publishes the running port on the single-instance lock.
+// SetBoundAddrObserver registers the callback that receives where the
+// listener actually is, once the +1..+9 fallback has settled. It is how
+// cmd/seed publishes the running address on the single-instance lock.
 //
 // Registered before Start; there is no lock because nothing reads or writes it
 // afterwards.
-func (s *Server) SetBoundPortObserver(observe func(int)) {
-	s.boundPort = observe
+func (s *Server) SetBoundAddrObserver(observe func(netip.AddrPort)) {
+	s.boundAddr = observe
 }
 
 // selfSignedCertDir is where roots' httpserver writes the generated pair
@@ -277,8 +278,8 @@ func (s *Server) startHTTPS(srv *http.Server) error {
 	actualPort := tcpAddr.Port
 	srv.Addr = ln.Addr().String()
 	s.initPasskeys(actualPort)
-	if s.boundPort != nil {
-		s.boundPort(actualPort)
+	if s.boundAddr != nil {
+		s.boundAddr(tcpAddr.AddrPort())
 	}
 
 	logging.GetLogger().
