@@ -231,6 +231,20 @@ test.describe('Topology Page — the map', () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+
+    // Drawn at full size: the 12px label is 12px on the screen, and the node is
+    // big enough to tap.
+    const label = page.getByTestId('topology-graph-node-med-acc-00').getByText('med-acc-00');
+    const { scale, fontSize } = await label.evaluate((el) => ({
+      scale: el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth,
+      fontSize: Number.parseFloat(getComputedStyle(el).fontSize),
+    }));
+    expect(scale * fontSize).toBeGreaterThanOrEqual(11.9);
+    const target = await page.getByTestId('topology-graph-node-med-acc-00').boundingBox();
+    expect(Math.min(target?.width ?? 0, target?.height ?? 0)).toBeGreaterThanOrEqual(43.5);
+
+    await page.getByTestId('topology-graph-node-med-acc-00').click();
+    await expect(page.getByTestId('topology-graph-selected')).toHaveText('med-acc-00');
   });
 
   // seed#2525: a node an hour past its last poll on a ten-minute cadence has

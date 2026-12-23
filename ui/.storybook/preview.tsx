@@ -21,6 +21,7 @@ import { I18nextProvider } from 'react-i18next';
 import { LicenseProvider } from '../src/contexts/LicenseContext';
 import { ProfileProvider } from '../src/contexts/profileContext';
 import { RoleProvider } from '../src/contexts/RoleContext';
+import '../src/fonts';
 import i18n from '../src/i18n';
 import { handlers } from './msw/handlers';
 import '../src/index.css';

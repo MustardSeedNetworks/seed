@@ -159,6 +159,7 @@ function NodeList({
         search={{
           label: t('topology.searchNodes'),
           clearLabel: t('topology.clearSearch'),
+          placeholder: t('topology.searchPlaceholder', { count: nodes.length }),
           text: (n) => [n.displayName, n.sysName, n.id, n.primaryIp].filter(Boolean).join(' '),
           noResults: <EmptyState title={t('topology.noMatchTitle')} />,
         }}

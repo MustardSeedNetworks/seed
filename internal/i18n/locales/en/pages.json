@@ -992,6 +992,8 @@
     "linksCaption": "Neighbor links of the selected node",
     "colSeen": "Seen",
     "searchNodes": "Search devices",
+    "searchPlaceholder_one": "Search {{count}} device",
+    "searchPlaceholder_other": "Search {{count}} devices",
     "clearSearch": "Clear search",
     "noMatchTitle": "No device matches"
   },

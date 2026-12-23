@@ -209,6 +209,8 @@
     "nextPage": "Página siguiente",
     "pageStatus": "Página {{page}} de {{pageCount}} ({{total}} filas)",
     "filterRows": "Filtrar filas",
+    "filterPlaceholder_one": "Filtrar {{count}} fila",
+    "filterPlaceholder_other": "Filtrar {{count}} filas",
     "clearFilter": "Borrar filtro",
     "noMatches": "Ninguna fila coincide con el filtro",
     "loading": "Cargando"
