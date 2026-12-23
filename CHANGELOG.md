@@ -5,6 +5,67 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.307.0](https://github.com/MustardSeedNetworks/seed/compare/v0.306.0...v0.307.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **health:** PUT /api/v1/telemetry/probes/settings refuses the removed settings, the oauth2 authentication type and addresses with a user name in them, and check results no longer have the fields that were never filled. Upgrading clears the credentials FHIR checks already have, so they need to be entered again.
+* **reports:** raw interface, IP SLA and link metrics recorded before this update (up to 7 days) are no longer shown; charts use the hourly rollups for that time, and the Free edition, which keeps none, starts empty. The old rows are purged within 7 days and their space is reused. To give it back to the disk at once, stop Seed and run `seed compact-database`.
+* **database:** raw interface, IP SLA and link metrics recorded before this update (up to 7 days) are no longer shown. Charts use the hourly rollups for that time; the Free edition keeps none and starts empty. The old rows are purged over 7 days and their space is reused, so the database file keeps its size. To shrink it, stop Seed and run `seed compact-database`.
+
+### Features
+
+* **auth:** revoke API tokens with a password change, recovery or an administrator's reset ([#4521](https://github.com/MustardSeedNetworks/seed/issues/4521)) ([8b9e316](https://github.com/MustardSeedNetworks/seed/commit/8b9e31639c3661c0d5f8e1f5ef5746e583522361))
+* **database:** store raw metrics in a tenth of the space ([#4484](https://github.com/MustardSeedNetworks/seed/issues/4484)) ([89b60e7](https://github.com/MustardSeedNetworks/seed/commit/89b60e79fd0cdbb73145b60ac52e34969e11da39))
+* **health:** sign health checks in, and drop settings no check used ([#4505](https://github.com/MustardSeedNetworks/seed/issues/4505)) ([98c136e](https://github.com/MustardSeedNetworks/seed/commit/98c136e73aff7bdc6f2272220a4fe27ae23e1304))
+* **settings:** audit log, API tokens from the command line, and run button layer ([#4462](https://github.com/MustardSeedNetworks/seed/issues/4462)) ([b2d1688](https://github.com/MustardSeedNetworks/seed/commit/b2d168836609b7931e0d9c2adad2b5a1f950fc7d))
+* **ui:** read and push device configurations, and install software images ([#4399](https://github.com/MustardSeedNetworks/seed/issues/4399)) ([d49b62a](https://github.com/MustardSeedNetworks/seed/commit/d49b62a779a9bb3393f432b5ae8140bc9bf37961))
+* **ui:** read Windows inventories, and connect Meraki and Palo Alto ([#4508](https://github.com/MustardSeedNetworks/seed/issues/4508)) ([24306d3](https://github.com/MustardSeedNetworks/seed/commit/24306d3db620a71b1e10b72682f36f5c12eb671f))
+* **ui:** say when a copy fails, and keep read-only notes off section titles ([#4506](https://github.com/MustardSeedNetworks/seed/issues/4506)) ([dba2985](https://github.com/MustardSeedNetworks/seed/commit/dba29851d3a495235a1d484e45f786345c46f7bd))
+* **ui:** sign in, recover and manage the account on the shared screens ([#4493](https://github.com/MustardSeedNetworks/seed/issues/4493)) ([27bc4ef](https://github.com/MustardSeedNetworks/seed/commit/27bc4efa6566bc14ddaff6857b3ab758d5bf0cd7))
+* **ui:** take ui-shared 0.11.0, one Seed icon, dates in the chosen language and a smaller first load ([#4492](https://github.com/MustardSeedNetworks/seed/issues/4492)) ([f55d836](https://github.com/MustardSeedNetworks/seed/commit/f55d836784c18e61ae6181c8501663a4401b4a91))
+
+
+### Bug Fixes
+
+* **auth:** seal two-factor secrets, and let an administrator reset another user's sign-in factors ([#4511](https://github.com/MustardSeedNetworks/seed/issues/4511)) ([b99e669](https://github.com/MustardSeedNetworks/seed/commit/b99e669c545ad9fae9c4bc3274a3d6f3c632aab0))
+* **cli:** carry the TLS certificate and key in a Windows backup ([#4464](https://github.com/MustardSeedNetworks/seed/issues/4464)) ([f0e548f](https://github.com/MustardSeedNetworks/seed/commit/f0e548f1e289947049bd0a137cda80b007e7296a))
+* **database:** keep overwriting replaced values after the two-factor cleanup ([#4524](https://github.com/MustardSeedNetworks/seed/issues/4524)) ([da986f4](https://github.com/MustardSeedNetworks/seed/commit/da986f417c9fdd259e22f76aee37246b2bee2875))
+* **install:** keep data on removal, uninstall on macOS, trust the service's own certificate ([#4490](https://github.com/MustardSeedNetworks/seed/issues/4490)) ([0de7a94](https://github.com/MustardSeedNetworks/seed/commit/0de7a949b4546a76227c33581953983a3508a0eb))
+* **jobs:** keep a job's events in order on the stream ([#4526](https://github.com/MustardSeedNetworks/seed/issues/4526)) ([4e41183](https://github.com/MustardSeedNetworks/seed/commit/4e41183742121921785790c7ea97287eba1cf932)), closes [#4525](https://github.com/MustardSeedNetworks/seed/issues/4525)
+* **license:** hold history when no edition is stored ([#4513](https://github.com/MustardSeedNetworks/seed/issues/4513)) ([e370c09](https://github.com/MustardSeedNetworks/seed/commit/e370c0978e4337cf763c5970473069ef690983c4))
+* **reports:** generate one report at a time, with a time limit (D-SEED-211) ([#4496](https://github.com/MustardSeedNetworks/seed/issues/4496)) ([acd4bb9](https://github.com/MustardSeedNetworks/seed/commit/acd4bb9ce4519367314f60d9a9a7fe73346b556b))
+* **retention:** keep history for 30 days after a license is lost (D-SEED-234) ([#4499](https://github.com/MustardSeedNetworks/seed/issues/4499)) ([3d5519b](https://github.com/MustardSeedNetworks/seed/commit/3d5519b0413675f30df770185225a6b6c4dd233a))
+* **settings:** remove the link speed setting, which nothing applied ([#4476](https://github.com/MustardSeedNetworks/seed/issues/4476)) ([3f24558](https://github.com/MustardSeedNetworks/seed/commit/3f24558938f2bab7b27805ea669e32b4ab1b66ca))
+* **test:** end a stalled Storybook run and name the file it is stuck on ([#4494](https://github.com/MustardSeedNetworks/seed/issues/4494)) ([5dcb4ef](https://github.com/MustardSeedNetworks/seed/commit/5dcb4ef8074f1f7554a30afe810958d2cdc9bbc3))
+* **tls:** make the certificate firefox accepts, and finish cut-off updates ([#4507](https://github.com/MustardSeedNetworks/seed/issues/4507)) ([cd5f231](https://github.com/MustardSeedNetworks/seed/commit/cd5f23196dad0b51c39f124d0579d59069845d55))
+* **ui:** make every Settings action and the speed test answer the user ([#4500](https://github.com/MustardSeedNetworks/seed/issues/4500)) ([01da80a](https://github.com/MustardSeedNetworks/seed/commit/01da80ac643ded5d2fa03cc57d560cca78dbd756))
+* **ui:** make the topology map readable on phones and tidy labels, search boxes, fonts and touch sizes ([#4504](https://github.com/MustardSeedNetworks/seed/issues/4504)) ([75f6a86](https://github.com/MustardSeedNetworks/seed/commit/75f6a86954ca2dfb18a57d124986f8abe8bde077))
+* **update:** keep the current access settings and the audit log when an older state is put back ([#4488](https://github.com/MustardSeedNetworks/seed/issues/4488)) ([025591c](https://github.com/MustardSeedNetworks/seed/commit/025591ce004f805681cb0a593eadc7330018b6b9))
+
+
+### Code Refactoring
+
+* **support:** redact the support bundle config with the shared redactor (F-54) ([#4483](https://github.com/MustardSeedNetworks/seed/issues/4483)) ([9711da7](https://github.com/MustardSeedNetworks/seed/commit/9711da77c7805235a4a779936efaea885b2f3f54))
+* **update:** use the shared update command and browser launcher (F-42, F-85) ([#4485](https://github.com/MustardSeedNetworks/seed/issues/4485)) ([1644de8](https://github.com/MustardSeedNetworks/seed/commit/1644de8599a8f32b33f1280eaa2c57bdfc2e4462))
+
+
+### Tests
+
+* **e2e:** close the sessions that slow the WebKit settings tests ([#4518](https://github.com/MustardSeedNetworks/seed/issues/4518)) ([d2e5458](https://github.com/MustardSeedNetworks/seed/commit/d2e5458028e1fcb7365adfd534acfa3327b618c1))
+* **ui:** move render, layout and stubbed-page checks out of the browser suite ([#4383](https://github.com/MustardSeedNetworks/seed/issues/4383)) ([3378f3a](https://github.com/MustardSeedNetworks/seed/commit/3378f3aa9b746bcb0336aa1b90a0031f12b68377))
+* **ui:** press every action on every Pro page, and fix what it found ([#4440](https://github.com/MustardSeedNetworks/seed/issues/4440)) ([b329a1e](https://github.com/MustardSeedNetworks/seed/commit/b329a1ed3e67707ca85b7d9fe84a56b1b5a3f631))
+
+
+### Continuous Integration
+
+* call the shared workflows and test the Windows upgrade ([#4491](https://github.com/MustardSeedNetworks/seed/issues/4491)) ([b8d8f4b](https://github.com/MustardSeedNetworks/seed/commit/b8d8f4b3fb3e6bc8de96314c493eb8fa9c332995))
+* check breaking changes on the release PR ([#4503](https://github.com/MustardSeedNetworks/seed/issues/4503)) ([7291a0a](https://github.com/MustardSeedNetworks/seed/commit/7291a0af21d7a00dcba1e001f8980456d4a84a04))
+* restore a Go build cache and leave the full suite to the queue ([#4510](https://github.com/MustardSeedNetworks/seed/issues/4510)) ([0c671f5](https://github.com/MustardSeedNetworks/seed/commit/0c671f5a5c1bc85e4da884dd416890906d933b32))
+* run the full suite nightly and release only from a passing commit ([#4516](https://github.com/MustardSeedNetworks/seed/issues/4516)) ([edce27a](https://github.com/MustardSeedNetworks/seed/commit/edce27ab7bf9a6e5f79204ab218f76b2c65cad9b))
+* **ui:** gate Seed's screens on the shared sizes and screenshots ([#4522](https://github.com/MustardSeedNetworks/seed/issues/4522)) ([9584c3a](https://github.com/MustardSeedNetworks/seed/commit/9584c3aaa392cd7f0ac77c6aeb8a7b80ca2c5e75))
+
 ## [0.306.0](https://github.com/MustardSeedNetworks/seed/compare/v0.305.0...v0.306.0) (2026-12-22)
 
 
