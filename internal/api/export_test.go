@@ -25,6 +25,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/discovery/promote"
 	"github.com/MustardSeedNetworks/seed/internal/engine"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
@@ -274,6 +275,21 @@ func (s *Server) StagedTOTPSecret(t testing.TB, access string) func() string {
 		secret, _ := s.totpEnrolments.secretFor(claims.Username, claims.SessionID)
 		return secret
 	}
+}
+
+// UseTestKeyring gives the server a credential keyring in a directory of the
+// test's own, which storing a TOTP secret needs.
+func (s *Server) UseTestKeyring(t testing.TB) {
+	t.Helper()
+	if err := s.config.InitCredentialKeyring(t.TempDir()); err != nil {
+		t.Fatalf("create a credential keyring: %v", err)
+	}
+}
+
+// MFAStore is the store the MFA handlers use: secrets go in and come out
+// unsealed.
+func (s *Server) MFAStore() mfa.Store {
+	return s.identityMFA
 }
 
 // Mux returns every route as a signed-in browser session reaches it, for tests

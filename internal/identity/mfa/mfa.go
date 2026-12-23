@@ -41,8 +41,9 @@ type Resetter interface {
 	// whoever proved control of the host sets the password, and the account
 	// becomes an active, unlocked admin whatever it was before.
 	ClaimAdmin(ctx context.Context, username, hash string) error
-	// ResetFactors keeps the password and returns what it removed.
-	ResetFactors(ctx context.Context, username string) (Factors, error)
+	// ResetFactors keeps the password and returns what it removed. It keeps the
+	// API tokens unless revokeTokens is set.
+	ResetFactors(ctx context.Context, username string, revokeTokens bool) (Factors, error)
 }
 
 // Factors counts the second factors an account has.

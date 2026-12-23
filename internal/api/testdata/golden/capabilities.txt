@@ -707,6 +707,17 @@ body:
   {
     "auth": true,
     "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "DELETE"
+    ],
+    "path": "/api/v1/users/{username}/factors",
+    "rateLimited": false,
+    "scope": "admin"
+  },
+  {
+    "auth": true,
+    "csrf": true,
     "feature": "sso",
     "maxBodyBytes": 262144,
     "methods": [

@@ -144,6 +144,7 @@ func TestSSOAccountTurnsTOTPOff(t *testing.T) {
 	ResetMFAAttempts()
 	t.Cleanup(ResetMFAAttempts)
 	s, idp, gina := ssoStepUpServer(t)
+	s.UseTestKeyring(t)
 	const secret = "JBSWY3DPEHPK3PXP"
 	require.NoError(t, s.identityMFA.EnrolTOTP(t.Context(), gina.username, secret))
 	code, err := totp.GenerateCode(secret, time.Now())

@@ -179,8 +179,8 @@ func mustNewServer(deps api.Deps) *api.Server {
 	return server
 }
 
-// initializeDatabase opens the database and retires old default passwords in
-// it, or fails the start. Seed does not run
+// initializeDatabase opens the database, retires old default passwords in it
+// and erases TOTP secrets that are not sealed, or fails the start. Seed does not run
 // without it: signing in would fall back to the admin in the config file, whose
 // password the database may have replaced and whose second factor only the
 // database holds.
@@ -206,6 +206,14 @@ func initializeDatabase(cfg *config.Config) (*app.Persistence, error) {
 			"Check that its disk is mounted, writable and not full, then start Seed again", dbPath, err))
 	}
 
+	if err = clearUnsealedTOTPSecrets(context.Background(), persist); err != nil {
+		_ = persist.Close()
+		logging.GetLogger().Error("Refusing to start: the stored two-factor secrets could not be checked",
+			"event", "auth.totp.check_failed", "path", dbPath, "error", err)
+		return nil, databaseStartError(fmt.Errorf("cannot check the two-factor secrets stored in %s: %w. "+
+			"Check that its disk is mounted, writable and not full, then start Seed again", dbPath, err))
+	}
+
 	logging.GetLogger().Info("Database initialized", "path", dbPath)
 	return persist, nil
 }
@@ -224,6 +232,18 @@ func retireStoredLegacyDefaults(ctx context.Context, persist *app.Persistence) e
 			"users", retired, "event", "auth.password.legacy_default_retired")
 	}
 	return nil
+}
+
+// clearUnsealedTOTPSecrets makes sure no TOTP secret that was stored in
+// plaintext works or stays readable. Whoever copied the database has it.
+func clearUnsealedTOTPSecrets(ctx context.Context, persist *app.Persistence) error {
+	cleared, err := app.ClearUnsealedTOTPSecrets(ctx, persist)
+	for _, username := range cleared {
+		logging.GetLogger().WarnContext(ctx, "The stored two-factor secret was not encrypted and is erased. "+
+			"Signing in needs a passkey, a factor reset by an administrator, or recovery on this machine",
+			"username", username, "event", "auth.totp.secret_cleared")
+	}
+	return err
 }
 
 // databaseStartError gives a database Seed cannot use the exit status the

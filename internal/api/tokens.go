@@ -349,6 +349,32 @@ func (s *Server) tokenAudit(ctx context.Context, owner, id string) any {
 	return NewTokenListItem(rows[i])
 }
 
+// tokensInForce is owner's active tokens as the token list serves them, read
+// before a write that revokes them, for the audit log.
+func (s *Server) tokensInForce(ctx context.Context, owner string) []TokenListItem {
+	rows, err := s.identityTokens.List(ctx, owner)
+	if err != nil {
+		logging.FromContext(ctx).WarnContext(ctx, "API tokens could not be read for the audit log",
+			"username", owner, "error", err)
+		return nil
+	}
+	items := make([]TokenListItem, 0, len(rows))
+	for _, row := range rows {
+		if row.RevokedAt.IsZero() {
+			items = append(items, NewTokenListItem(row))
+		}
+	}
+	return items
+}
+
+// recordTokensRevoked audits the tokens such a write revoked, one record each,
+// as revoking them one by one does.
+func (s *Server) recordTokensRevoked(r *http.Request, revoked []TokenListItem) {
+	for _, token := range revoked {
+		s.recordAudit(r, AuditPATRevoked, AuditResourceToken, token.ID, token, nil)
+	}
+}
+
 func (s *Server) handleAPITokenRevoke(w http.ResponseWriter, r *http.Request) {
 	username := usernameFromContext(r)
 	if username == "" {

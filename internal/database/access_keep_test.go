@@ -426,3 +426,17 @@ func TestAccessStateOfAnUnusableDatabase(t *testing.T) {
 	}
 	assert.NoFileExists(t, filepath.Join(dir, "missing.db"))
 }
+
+// TestKeepAccessAfterASecretWasErased: undoing an update that erased a secret
+// gives the older version its own back, and never turns the factor off.
+func TestKeepAccessAfterASecretWasErased(t *testing.T) {
+	t.Parallel()
+	pair := newAccessPair(t)
+	run(t, pair.current, `UPDATE users SET totp_secret = NULL WHERE username = 'bob';
+		UPDATE users SET totp_enabled = 1 WHERE username = 'alice'`)
+	changes := pair.keep(t, database.KeepAccessOptions{})
+	assert.Equal(t, []string{"alice"}, changes.TwoFactorKept)
+	const factor = `SELECT totp_enabled || ':' || COALESCE(totp_secret, '') FROM users WHERE username = `
+	assert.Equal(t, "1:SECRETBOB", one(t, pair.older, factor+`'bob'`))
+	assert.Equal(t, "1:", one(t, pair.older, factor+`'alice'`))
+}
