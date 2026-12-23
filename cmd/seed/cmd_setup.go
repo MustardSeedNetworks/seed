@@ -169,7 +169,7 @@ func setupHeadless(
 	if err := updates.Validate(); err != nil {
 		return setupCredentials{}, fmt.Errorf("--updates: %w", err)
 	}
-	if err := checkState(dbPath); err != nil {
+	if err := checkSettled(dbPath); err != nil {
 		return setupCredentials{}, err
 	}
 	if err := ensureOwnedDir(lockDir(configPath)); err != nil {
@@ -187,7 +187,7 @@ func setupHeadless(
 		return setupCredentials{}, err
 	}
 	// An update can have begun to replace the data before the lock was taken.
-	if err = checkState(dbPath); err != nil {
+	if err = checkSettled(dbPath); err != nil {
 		return setupCredentials{}, err
 	}
 

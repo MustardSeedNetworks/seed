@@ -138,6 +138,9 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 	icmpAvailable := checkICMPCapabilities()
 	cfg := loadAndConfigureConfig(configPath)
 	logPath := setupLogging(cfg)
+	if err := refuseMixedStart(cfg); err != nil {
+		return err
+	}
 	if err := openCredentialKeyring(cfg, configPath); err != nil {
 		return err
 	}
@@ -190,23 +193,30 @@ func mustNewServer(deps api.Deps) *api.Server {
 	return server
 }
 
+func databasePath(cfg *config.Config) string {
+	return firstSet(cfg.Database.Path, filepath.FromSlash(paths.DefaultDatabaseFile))
+}
+
+// refuseMixedStart is [checkState] for the service. It comes before anything is
+// opened or created: the credential key may lie in the data directory too, and a
+// missing one would be made anew.
+func refuseMixedStart(cfg *config.Config) error {
+	dbPath := databasePath(cfg)
+	if err := checkState(dbPath); err != nil {
+		logging.GetLogger().Error("Refusing to start: an update has to be finished first",
+			"event", "update.unfinished", "path", dbPath, "error", err)
+		return withExitCode(exitNeedsOperator, err)
+	}
+	return nil
+}
+
 // initializeDatabase opens the database and retires old default passwords in
 // it, or fails the start. Seed does not run
 // without it: signing in would fall back to the admin in the config file, whose
 // password the database may have replaced and whose second factor only the
 // database holds.
 func initializeDatabase(cfg *config.Config) (*app.Persistence, error) {
-	dbPath := cfg.Database.Path
-	if dbPath == "" {
-		dbPath = filepath.FromSlash(paths.DefaultDatabaseFile)
-	}
-
-	if err := checkState(dbPath); err != nil {
-		logging.GetLogger().Error("Refusing to start: an update has to be finished first",
-			"event", "update.unfinished", "path", dbPath, "error", err)
-		return nil, withExitCode(exitNeedsOperator, err)
-	}
-
+	dbPath := databasePath(cfg)
 	db, err := database.Open(dbPath)
 	if err != nil {
 		logging.GetLogger().Error("Refusing to start: the database could not be opened",

@@ -61,10 +61,12 @@ func runResetDatabase(cmd *cobra.Command, state *cliState) error {
 	if err != nil {
 		return err
 	}
-	if err = l.refuseWhileRunning(insteadOfResetDatabase); err != nil {
+	release, err := l.hold(insteadOfResetDatabase)
+	if err != nil {
 		return err
 	}
-	if err = l.refuseMixedState(); err != nil {
+	defer release()
+	if err = checkSettled(l.DBPath); err != nil {
 		return err
 	}
 	out := cmd.OutOrStdout()
@@ -77,6 +79,10 @@ func runResetDatabase(cmd *cobra.Command, state *cliState) error {
 			_, err = fmt.Fprintln(out, "Aborted. Nothing was changed.")
 			return err
 		}
+	}
+	// An update may have started while the question waited.
+	if err = checkSettled(l.DBPath); err != nil {
+		return err
 	}
 	aside, err := database.SetAside(l.DBPath, time.Now())
 	if err != nil {

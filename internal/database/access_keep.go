@@ -97,8 +97,8 @@ func (c AccessChanges) any() bool {
 // administrator, the current ones are carried over.
 //
 // A nil current, for a current database that cannot be read, revokes every API
-// token and leaves the accounts as the copy has them. Repeating a call changes
-// nothing more.
+// token, ends every session and otherwise leaves the accounts as the copy has
+// them. Repeating a call changes nothing more in who may sign in.
 //
 // An account that no longer exists is deactivated, not deleted: with no
 // administrator row left, Seed would recreate the config's first one at start.
@@ -157,6 +157,12 @@ func (k *accessKeeper) run(ctx context.Context, current *AccessState) error {
 			if err = k.keepAccount(ctx, account, current); err != nil {
 				return fmt.Errorf("account %s: %w", account.username, err)
 			}
+		}
+	}
+	if current == nil {
+		if err := k.exec(ctx, `UPDATE users SET token_version = token_version + 1, updated_at = ?
+			WHERE is_active = 1`, k.now); err != nil {
+			return fmt.Errorf("end the sessions: %w", err)
 		}
 	}
 	if err := k.endTokens(ctx, current); err != nil {
