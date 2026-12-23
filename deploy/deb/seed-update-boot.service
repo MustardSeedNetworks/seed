@@ -1,0 +1,13 @@
+[Unit]
+Description=Seed - finish an update that a power failure cut off
+Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/DISTRIBUTION.md#5-updating
+
+# Runs as root, as seed-update.service does. It needs no network, installs no
+# release that was not under way, and exits at once when there is nothing to
+# finish.
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/seed update --settle
+# dpkg must not stop to ask about a changed conffile.
+Environment=DEBIAN_FRONTEND=noninteractive
+TimeoutStartSec=30min

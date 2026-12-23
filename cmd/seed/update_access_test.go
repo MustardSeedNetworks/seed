@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/release"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -49,9 +50,12 @@ func TestRollbackKeepsTheStricterAccess(t *testing.T) {
 	assert.Empty(t, u.notice)
 	assert.Equal(t, []string{"user.deactivated", "access.current_kept"}, in.auditActions())
 
-	// A rollback cut short runs the step again.
+	// A rollback cut short runs the step again, and removes what it left.
+	left := filepath.Join(filepath.Dir(filepath.Dir(in.dbPath)), ".seed-read-1")
+	in.writeFile(filepath.Join(left, "seed.db"), "everything")
 	require.NoError(t, u.keepAccess(t.Context(), current, filepath.Dir(in.dbPath)))
 	assert.Equal(t, "ann:hash-new:true bob:hash-bob:false", in.accounts())
+	assert.NoDirExists(t, left)
 }
 
 func TestRollbackWithoutAReadableCurrentState(t *testing.T) {
@@ -92,6 +96,30 @@ func TestRollbackStepTwiceWithALaterState(t *testing.T) {
 	require.NoError(t, u.keepAccess(t.Context(), later, dataDir))
 	assert.Equal(t, "ann:hash-later:true bob:hash-bob:false", in.accounts())
 	assert.Equal(t, noticeAccessUnreadable, u.notice, "the first run's warning was lost, or repeated")
+}
+
+// TestRollbackStepTwiceKeepsWhatTheFirstTightened: after a rollback that was cut
+// short, the second run is given the live data directory. One that still allows
+// what the first run took away does not bring it back, and is left as it was.
+func TestRollbackStepTwiceKeepsWhatTheFirstTightened(t *testing.T) {
+	in, u, current := rolledBack(t, `UPDATE users SET is_active = 0 WHERE username = 'bob';
+		UPDATE api_tokens SET revoked_at = 't1'`)
+	live := filepath.Join(t.TempDir(), "live")
+	liveDB := filepath.Join(live, filepath.Base(in.dbPath))
+	looser, _ := in.read(in.dbPath)
+	in.writeFile(liveDB, looser)
+
+	prepared := filepath.Dir(in.dbPath)
+	require.NoError(t, u.keepAccess(t.Context(), current, prepared))
+	require.NoError(t, u.keepAccess(t.Context(), live, prepared))
+	assert.Equal(t, "ann:hash-ann:true bob:hash-bob:false", in.accounts())
+	assert.Zero(t, in.validTokens())
+
+	after, _ := in.read(liveDB)
+	assert.Equal(t, looser, after, "the live database was changed")
+	files, err := os.ReadDir(live)
+	require.NoError(t, err)
+	assert.Len(t, files, 1, "something was left in the live data directory")
 }
 
 // TestRollbackRefusesWhenTheCopyCannotBeChanged: the older release must not
@@ -156,7 +184,7 @@ func testUpdateAccess(in *opsInstall) *updateAccess {
 
 const accessSinceUpdate = `UPDATE users SET is_active = 0 WHERE username = 'bob';
 	UPDATE users SET password_hash = 'hash-new' WHERE username = 'ann';
-	UPDATE api_tokens SET revoked_at = 't1' WHERE id = 't1'`
+	UPDATE api_tokens SET revoked_at = 't1'`
 
 const accessKept = "ann:hash-new:true bob:hash-bob:false"
 
@@ -283,4 +311,150 @@ func TestRollbackNamesNewAuthenticatorApps(t *testing.T) {
 	)
 	require.NoError(t, u.keepAccess(t.Context(), current, filepath.Dir(in.dbPath)))
 	assert.Equal(t, fmt.Sprintf(noticeTwoFactorNew, "bob"), u.notice)
+}
+
+// TestFailedRollbackKeepsAccessChanges: the older version does not come up, and
+// what an administrator did meanwhile is there when the newer one is back.
+func TestFailedRollbackKeepsAccessChanges(t *testing.T) {
+	in, _ := backedUp(t, nil)
+	install := &fakeInstall{}
+	_, err := updaterFor(in, testUpdateAccess(in), install, "1.0.0").Run(t.Context())
+	require.NoError(t, err)
+	in.exec(`INSERT INTO users (username, password_hash, role, created_at, updated_at)
+		VALUES ('dan', 'hash-dan', 'admin', 't1', 't1')`)
+	requestRollback(t, in)
+
+	updater := updaterFor(in, testUpdateAccess(in), install, "1.1.0")
+	updater.HealthTimeout = time.Second
+	changed := false
+	updater.Health = func(_ context.Context, version string) error {
+		if version == "1.1.0" {
+			return nil
+		}
+		if !changed {
+			changed = true
+			in.exec(
+				accessSinceUpdate + `; INSERT INTO audit_log (action, user, timestamp) VALUES ('user.deactivated', 'ann', 't2')`,
+			)
+		}
+		return errors.New("not up")
+	}
+	_, err = updater.Run(t.Context())
+	require.ErrorContains(t, err, "1.1.0 was restored")
+	assert.Equal(t, accessKept+" dan:hash-dan:true", in.accounts())
+	assert.Zero(t, in.validTokens())
+	assert.Contains(t, in.auditActions(), "user.deactivated")
+	assert.Contains(t, in.auditActions(), "access.changes_kept")
+}
+
+// TestRollbackCutAtEveryStep stops a rollback after each change it makes, lets
+// the host start Seed on what is there, and then runs the updater again. Seed
+// either finds access as strict as it is now or does not start, and the second
+// run always finishes.
+func TestRollbackCutAtEveryStep(t *testing.T) {
+	t.Run("in one step", func(t *testing.T) { cutRollbackAtEveryStep(t, func(*testing.T, string) {}) })
+	t.Run("entry by entry", func(t *testing.T) { cutRollbackAtEveryStep(t, ownAttribute) })
+}
+
+func cutRollbackAtEveryStep(t *testing.T, prepare func(t *testing.T, dataDir string)) {
+	t.Helper()
+	refused := 0
+	for step, finished := 1, false; !finished; step++ {
+		require.Less(t, step, 500, "the rollback never ends")
+		t.Run(fmt.Sprintf("step %d", step), func(t *testing.T) {
+			in, _ := backedUp(t, nil)
+			install := &fakeInstall{}
+			_, err := updaterFor(in, testUpdateAccess(in), install, "1.0.0").Run(t.Context())
+			require.NoError(t, err)
+			in.exec(accessSinceUpdate)
+			requestRollback(t, in)
+			prepare(t, filepath.Dir(in.dbPath))
+
+			reinstalled := false
+			install.onReapply = func() { reinstalled = true }
+			finished = rollbackCutAt(t, in, install, step)
+			if !startFindsCurrentAccess(t, in) {
+				refused++
+			}
+			if !finished {
+				finishRollback(t, in, install, reinstalled)
+			}
+		})
+	}
+	t.Logf("%d starts refused", refused)
+}
+
+// rollbackCutAt runs the rollback up to its step-th change, and reports whether
+// it ended before that.
+func rollbackCutAt(t *testing.T, in *opsInstall, install *fakeInstall, step int) bool {
+	t.Helper()
+	type cut struct{}
+	updater, taken := updaterFor(in, testUpdateAccess(in), install, "1.1.0"), 0
+	updater.AfterStep = func() {
+		if taken++; taken == step {
+			panic(cut{})
+		}
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			require.IsType(t, cut{}, r)
+		}
+	}()
+	_, err := updater.Run(t.Context())
+	require.NoError(t, err)
+	return true
+}
+
+// startFindsCurrentAccess checks what Seed would start on now, and reports
+// whether it starts at all.
+func startFindsCurrentAccess(t *testing.T, in *opsInstall) bool {
+	t.Helper()
+	if err := update.CheckState(api.UpdateProduct(), filepath.Dir(in.dbPath)); err != nil {
+		require.ErrorContains(t, err, "sudo seed update")
+		return false
+	}
+	require.FileExists(t, in.dbPath, "Seed would start as a new install")
+	assert.Equal(t, accessKept, in.accounts())
+	assert.Zero(t, in.validTokens())
+	return true
+}
+
+// finishRollback is the next run, on the release the cut left installed.
+func finishRollback(t *testing.T, in *opsInstall, install *fakeInstall, reinstalled bool) {
+	t.Helper()
+	dataDir, running := filepath.Dir(in.dbPath), "1.1.0"
+	if reinstalled {
+		running = "1.0.0"
+	}
+	unfinished := update.Unfinished(api.UpdateProduct(), dataDir, securedir.Options{})
+	installed, err := updaterFor(in, testUpdateAccess(in), install, running).Run(t.Context())
+	switch {
+	case unfinished:
+		require.NoError(t, err)
+		assert.Equal(t, "1.0.0", installed)
+	case reinstalled: // only the tidying was cut
+		require.ErrorIs(t, err, update.ErrHeld)
+	default: // nothing was replaced yet
+		require.ErrorIs(t, err, update.ErrNotNewer)
+	}
+	assert.False(t, update.Unfinished(api.UpdateProduct(), dataDir, securedir.Options{}))
+	assert.True(t, startFindsCurrentAccess(t, in))
+}
+
+// TestRollbackLeavesALinkedDatabaseAlone: the updater copies a link as a link,
+// so the database behind it was never replaced.
+func TestRollbackLeavesALinkedDatabaseAlone(t *testing.T) {
+	in, u, current := rolledBack(t, `UPDATE users SET is_active = 0 WHERE username = 'bob'`)
+	target := filepath.Join(t.TempDir(), "elsewhere.db")
+	require.NoError(t, os.Rename(in.dbPath, target))
+	if err := os.Symlink(target, in.dbPath); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	before, _ := in.read(target)
+	dataDir := filepath.Dir(in.dbPath)
+	require.NoError(t, u.keepAccess(t.Context(), current, dataDir))
+	require.NoError(t, u.forwardAccess(t.Context(), current, current, dataDir))
+	after, _ := in.read(target)
+	assert.Equal(t, before, after)
+	assert.Empty(t, u.notice)
 }

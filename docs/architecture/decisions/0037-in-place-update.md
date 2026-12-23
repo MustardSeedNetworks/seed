@@ -94,6 +94,17 @@ verifies. The trigger depends on the platform:
 | launchd | `com.seed.update`, with `WatchPaths` on the request file plus `StartCalendarInterval` 03:00. |
 | Windows | Scheduled task `Seed Update`, run as SYSTEM daily at 03:00. It has no file trigger, so an Install waits for the next run (#4173). |
 
+A second job finishes an update or rollback that a power failure cut off. It runs
+`seed update --settle` after a boot: `seed-update-boot.timer` two minutes after
+the start, `com.seed.update-boot` at load, and a startup task on Windows. It
+needs no network and runs whatever the mode is. Package scripts enable it but
+never start it, because it would then run in the middle of the installation.
+
+Until it is finished, `setup`, `restore`, `reset-database` and `compact-database`
+refuse, because finishing may put another copy of the data in place and undo
+them. The service refuses only while the data directory is being replaced: the
+update itself starts it to see whether it comes up.
+
 `PathChanged=` rather than `PathExists=`: roots' `Updater.Run` takes
 the request only once it holds the run lock, so a request made while a run
 holds it stays in place. When the last run ends the daemon writes the request

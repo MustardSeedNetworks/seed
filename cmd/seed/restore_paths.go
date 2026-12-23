@@ -5,14 +5,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
-
-	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 )
@@ -128,41 +123,5 @@ func (p *restorePlan) keepMachinePaths(path string) error {
 		return err
 	}
 	p.configFrom = edited
-	return nil
-}
-
-// makeDatabaseDir creates a missing directory for the database, owned like the
-// config's, so the service can open what a restore run as root puts there.
-func (p *restorePlan) makeDatabaseDir() error {
-	if !p.hasDatabase {
-		return nil
-	}
-	dir := filepath.Dir(p.to.DBPath)
-	var missing []string
-	for d := dir; ; d = filepath.Dir(d) {
-		_, err := os.Stat(d)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		missing = append(missing, d)
-	}
-	if len(missing) == 0 {
-		return nil
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	owner := filepath.Dir(p.to.ConfigPath)
-	if known, err := fileExists(owner); err != nil || !known {
-		return err
-	}
-	for _, d := range missing {
-		if err := update.ShareWithDataDir(d, owner); err != nil {
-			return err
-		}
-	}
 	return nil
 }

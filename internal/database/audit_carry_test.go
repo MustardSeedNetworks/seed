@@ -59,12 +59,12 @@ func TestCarryAuditLog(t *testing.T) {
 			before, err := os.ReadFile(pair.current)
 			require.NoError(t, err)
 
-			added, err := database.CarryAuditLog(t.Context(), pair.older, pair.current)
+			added, err := database.CarryAuditLog(t.Context(), pair.older, pair.current, t.TempDir())
 			require.NoError(t, err)
 			assert.Equal(t, tt.added, added)
 			assert.Equal(t, tt.want, one(t, pair.older, auditText))
 
-			again, err := database.CarryAuditLog(t.Context(), pair.older, pair.current)
+			again, err := database.CarryAuditLog(t.Context(), pair.older, pair.current, t.TempDir())
 			require.NoError(t, err)
 			assert.Zero(t, again, "a second call added entries")
 			after, err := os.ReadFile(pair.current)
@@ -89,7 +89,7 @@ func TestCarryAuditLogKnowsEveryColumn(t *testing.T) {
 func TestCarryAuditLogFromAnUnreadableDatabase(t *testing.T) {
 	t.Parallel()
 	pair := newAccessPair(t)
-	_, err := database.CarryAuditLog(t.Context(), pair.older, filepath.Join(t.TempDir(), "missing.db"))
+	_, err := database.CarryAuditLog(t.Context(), pair.older, filepath.Join(t.TempDir(), "missing.db"), t.TempDir())
 	require.Error(t, err)
 }
 
@@ -108,7 +108,7 @@ func TestCarryLargeAuditLog(t *testing.T) {
 	other := dbtest.Path(t)
 	run(t, other, `DELETE FROM audit_log`)
 	for path, want := range map[string]int64{pair.older: 1001, other: 41_000} {
-		added, err := database.CarryAuditLog(t.Context(), path, pair.current)
+		added, err := database.CarryAuditLog(t.Context(), path, pair.current, t.TempDir())
 		require.NoError(t, err)
 		assert.Equal(t, want, added)
 	}

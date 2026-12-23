@@ -327,12 +327,15 @@ func TestDaemonCertDirUnreadableInstall(t *testing.T) {
 func TestInstallCATrustsOnlySeedsGeneratedCertificate(t *testing.T) {
 	dir := t.TempDir()
 	certPath := filepath.Join(dir, httpserver.DefaultCertFileName)
-	generated, err := httpserver.EnsureCertificate(nil, certPath,
+	_, err := httpserver.EnsureCertificate(nil, certPath,
 		filepath.Join(dir, httpserver.DefaultKeyFileName), api.SelfSignedCertOptions())
 	if err != nil {
 		t.Fatalf("EnsureCertificate: %v", err)
 	}
-	own := mustParseCert(t, generated.Certificate[0])
+	own, err := truststore.ValidateCertFile(certPath)
+	if err != nil {
+		t.Fatalf("ValidateCertFile: %v", err)
+	}
 	if err = httpserver.CheckTrustAnchor(own, caOptions("").Cert); err != nil {
 		t.Errorf("seed's own certificate is refused: %v", err)
 	}

@@ -169,6 +169,9 @@ func setupHeadless(
 	if err := updates.Validate(); err != nil {
 		return setupCredentials{}, fmt.Errorf("--updates: %w", err)
 	}
+	if err := checkSettled(dbPath); err != nil {
+		return setupCredentials{}, err
+	}
 	if err := ensureOwnedDir(lockDir(configPath)); err != nil {
 		return setupCredentials{}, fmt.Errorf("creating the config directory: %w", err)
 	}
@@ -181,6 +184,10 @@ func setupHeadless(
 	}
 	defer func() { _ = lock.Release() }()
 	if err = giveDirOwner(filepath.Join(lockDir(configPath), instance.LockFileName)); err != nil {
+		return setupCredentials{}, err
+	}
+	// An update can have begun to replace the data before the lock was taken.
+	if err = checkSettled(dbPath); err != nil {
 		return setupCredentials{}, err
 	}
 

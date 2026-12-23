@@ -78,8 +78,25 @@ plain-HTTP listener, so clients must use the https:// scheme.`,
 func serve(cmd *cobra.Command, args []string, state *cliState) {
 	if err := reexec.Run(os.Args[1:], func() error { return runServe(cmd, args, state) }); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(exitCodeFor(err))
+		os.Exit(serveStatus(exitCodeFor(err), os.Getenv("XPC_SERVICE_NAME")))
 	}
+}
+
+// serveStatus is the status `serve` ends with. launchd cannot be told to leave
+// a service down after exitNeedsOperator: it starts it again after every status
+// but 0. So the job in com.seed.plist, whose label launchd puts in
+// XPC_SERVICE_NAME, ends with 0. The error is in its log either way.
+func serveStatus(code int, launchdJob string) int {
+	if code == exitNeedsOperator && launchdJob == "com.seed" {
+		return 0
+	}
+	return code
+}
+
+// exitForOperator ends a start that a setting makes fail, for the service
+// manager not to repeat it.
+func exitForOperator() {
+	os.Exit(serveStatus(exitNeedsOperator, os.Getenv("XPC_SERVICE_NAME")))
 }
 
 // runServe runs Seed until it stops. It returns reexec.ErrRestart, with the
@@ -106,7 +123,7 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 	proxies, proxyErr := ratelimit.ParseTrustedProxies(state.trustedProxies)
 	if proxyErr != nil {
 		fmt.Fprintf(os.Stderr, "Error: --trusted-proxies: %v\n", proxyErr)
-		os.Exit(1)
+		exitForOperator()
 	}
 
 	// Take the single-instance lock before anything is opened. A second daemon
@@ -127,6 +144,9 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 	icmpAvailable := checkICMPCapabilities()
 	cfg := loadAndConfigureConfig(configPath)
 	logPath := setupLogging(cfg)
+	if err := refuseMixedStart(cfg); err != nil {
+		return err
+	}
 	if err := openCredentialKeyring(cfg, configPath); err != nil {
 		return err
 	}
@@ -179,17 +199,30 @@ func mustNewServer(deps api.Deps) *api.Server {
 	return server
 }
 
+func databasePath(cfg *config.Config) string {
+	return firstSet(cfg.Database.Path, filepath.FromSlash(paths.DefaultDatabaseFile))
+}
+
+// refuseMixedStart is [checkState] for the service. It comes before anything is
+// opened or created: the credential key may lie in the data directory too, and a
+// missing one would be made anew.
+func refuseMixedStart(cfg *config.Config) error {
+	dbPath := databasePath(cfg)
+	if err := checkState(dbPath); err != nil {
+		logging.GetLogger().Error("Refusing to start: an update has to be finished first",
+			"event", "update.unfinished", "path", dbPath, "error", err)
+		return withExitCode(exitNeedsOperator, err)
+	}
+	return nil
+}
+
 // initializeDatabase opens the database, retires old default passwords in it
 // and erases TOTP secrets that are not sealed, or fails the start. Seed does not run
 // without it: signing in would fall back to the admin in the config file, whose
 // password the database may have replaced and whose second factor only the
 // database holds.
 func initializeDatabase(cfg *config.Config) (*app.Persistence, error) {
-	dbPath := cfg.Database.Path
-	if dbPath == "" {
-		dbPath = filepath.FromSlash(paths.DefaultDatabaseFile)
-	}
-
+	dbPath := databasePath(cfg)
 	db, err := database.Open(dbPath)
 	if err != nil {
 		logging.GetLogger().Error("Refusing to start: the database could not be opened",
@@ -367,7 +400,7 @@ func loadAndConfigureConfig(configPath string) *config.Config {
 	cfg, _, err := config.EnsureConfig(configPath, auth.IsDefaultPasswordHash)
 	if err != nil && !errors.Is(err, config.ErrInsecureCredentials) {
 		fmt.Fprintf(os.Stderr, "Fatal: Failed to load configuration: %v\n", err)
-		os.Exit(1)
+		exitForOperator()
 	}
 
 	retired, retireErr := retireLegacyDefault(cfg, func() error { return cfg.Save(configPath) })
@@ -392,7 +425,7 @@ func loadAndConfigureConfig(configPath string) *config.Config {
 
 	if validateErr := cfg.Validate(); validateErr != nil {
 		fmt.Fprintf(os.Stderr, "Fatal: Invalid configuration: %v\n", validateErr)
-		os.Exit(1)
+		exitForOperator()
 	}
 
 	return cfg

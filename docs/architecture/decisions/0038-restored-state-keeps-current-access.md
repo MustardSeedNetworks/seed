@@ -26,7 +26,8 @@ stands.** Before Seed starts on the copy, in one transaction:
 | API token, `seed restore` | none are restored |
 | API token, rollback or undone update | valid only if it is valid in both, so scripts keep working |
 
-Sessions end as well, because each start makes a new signing key.
+A restore signs everyone out. A rollback signs out the accounts whose settings it
+changed, and everyone when the current database cannot be read.
 
 Further rules:
 
@@ -40,8 +41,15 @@ Further rules:
   asks an administrator to check them.
 - **A rollback runs the step in the newer release,** through roots'
   `Updater.AfterRestore`, so it covers going back to a release that knows nothing
-  of it. The older release is not started when its database cannot be changed. A
-  rollback that was cut short runs the step again.
+  of it. The older release is not started when its database cannot be changed.
+- **A rollback that was cut short is finished first.** Seed does not start on a
+  data directory that was being replaced, and the next `seed update`, scheduled
+  or by hand, completes the rollback.
+- **A rollback that fails keeps what was changed meanwhile.** When the older
+  release does not come up, the newer database goes back with the access changes
+  made while the older one was live, through `Updater.BeforeForward`. Accounts
+  and API tokens created since the update are left as they are; ones created on
+  the older release in that time are lost.
 - **Nothing is migrated.** The step edits rows with plain SQL, because the copy
   may be on its way to an older release, which must find its own schema.
 - **It says what it did.** What was kept goes into the restored database's audit

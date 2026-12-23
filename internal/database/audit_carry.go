@@ -4,6 +4,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -38,22 +39,30 @@ FROM cur.audit_log WHERE id NOT IN (SELECT id FROM known) ORDER BY id`
 // CarryAuditLog adds the audit entries that the database at current has and
 // the older one at path lacks, in their order, and returns how many. Neither
 // may be open in another process; current is only read. Repeating a call adds
-// nothing.
-func CarryAuditLog(ctx context.Context, path, current string) (int64, error) {
+// nothing. workDir is as for [ReadAccessState].
+func CarryAuditLog(ctx context.Context, path, current, workDir string) (int64, error) {
 	fail := func(err error) (int64, error) {
 		return 0, fmt.Errorf("carry the audit log over to %s: %w", path, err)
 	}
-	source, cleanup, err := readableDatabase(current)
+	source, err := readableDatabase(current, workDir)
 	if err != nil {
 		return fail(err)
 	}
-	defer cleanup()
+	defer source.close()
+	held, err := holdDatabase(path)
+	if err != nil {
+		return fail(err)
+	}
+	defer held.close()
 	conn, err := openFile(fileDSN(path, "mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate"))
 	if err != nil {
 		return fail(err)
 	}
 	defer func() { _ = conn.Close() }()
-	if _, err = conn.ExecContext(ctx, `ATTACH DATABASE ? AS cur`, source); err != nil {
+	if _, err = conn.ExecContext(ctx, `ATTACH DATABASE ? AS cur`, source.dsn); err != nil {
+		return fail(err)
+	}
+	if err = errors.Join(source.recheck(), held.recheck()); err != nil {
 		return fail(err)
 	}
 	result, err := conn.ExecContext(ctx, carryAuditLog)
