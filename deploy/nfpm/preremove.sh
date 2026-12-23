@@ -20,26 +20,43 @@ esac
 # Only the installed program can finish an update that was cut off, and without
 # that the data may be no use to a later install. So this comes first, while
 # everything still runs. The program says how to finish it, and how to remove
-# Seed all the same. It exits 3 only for that: one that cannot answer could not
-# finish the update either, so the removal goes ahead.
+# Seed all the same. It exits 3 when an update or a rollback is unfinished and 4
+# when it cannot tell. With any other status it does not work, and could not
+# finish an update either, so the removal goes ahead.
 if [ -x /usr/bin/seed ]; then
-    # No update may start between the answer and the removal.
-    waiting=
+    # The checks stop here so that no update starts between the answer and the
+    # removal. Until that goes ahead, every way out of here starts them again.
+    stopped=
+    start_again() {
+        for unit in $stopped; do
+            systemctl start "$unit" ||
+                echo "warning: could not start $unit again; run: sudo systemctl start $unit" >&2
+        done
+    }
+    trap start_again EXIT
+    trap 'exit 1' HUP INT TERM
     for unit in seed-update.timer seed-update.path seed-update-boot.timer; do
         if systemctl is-active --quiet "$unit" 2>/dev/null; then
-            waiting="$waiting $unit"
+            stopped="$stopped $unit"
             systemctl stop "$unit" || true
         fi
     done
     unfinished=0
-    /usr/bin/seed update --unfinished --workdir /var/lib/seed || unfinished=$?
-    if [ "$unfinished" -eq 3 ]; then
-        for unit in $waiting; do
-            systemctl start "$unit" || true
-        done
+    HOME=/var/lib/seed /usr/bin/seed update --unfinished --workdir /var/lib/seed || unfinished=$?
+    case $unfinished in
+    0) ;;
+    3 | 4)
         echo "Seed was not removed." >&2
+        if [ "$unfinished" -eq 4 ]; then
+            echo "If what it says above does not help, this removes Seed without asking: sudo chmod a-x /usr/bin/seed, then remove it again." >&2
+        fi
         exit 1
-    fi
+        ;;
+    *)
+        echo "warning: Seed could not be asked about an unfinished update (status $unfinished), so it could not finish one either. Removing it all the same." >&2
+        ;;
+    esac
+    trap - EXIT HUP INT TERM
 fi
 
 # Remove the trust `sudo seed install-ca` may have added, while the binary and

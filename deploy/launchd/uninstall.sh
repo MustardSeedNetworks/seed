@@ -86,18 +86,72 @@ done
 log_info "Uninstalling Seed from macOS..."
 echo ""
 
+stopped=""
+stop_update_jobs() {
+    local name
+    for name in com.seed.update com.seed.update-boot; do
+        if launchctl print "system/$name" >/dev/null 2>&1; then
+            [[ " $stopped " == *" $name "* ]] || stopped="$stopped $name"
+            launchctl bootout "system/$name" 2>/dev/null || true
+        fi
+    done
+}
+
+# Until the removal goes ahead, every way out starts again what was stopped.
+start_again() {
+    local name
+    for name in $stopped; do
+        launchctl print "system/$name" >/dev/null 2>&1 ||
+            launchctl bootstrap system "/Library/LaunchDaemons/$name.plist" ||
+            log_warn "could not start $name again; run: sudo launchctl bootstrap system /Library/LaunchDaemons/$name.plist"
+    done
+    if launchctl print system/com.seed >/dev/null 2>&1; then
+        launchctl kickstart system/com.seed ||
+            log_warn "could not start the service again; run: sudo launchctl kickstart system/com.seed"
+    fi
+}
+
+# An update is running while its updater is, or the installer it started, or the
+# package's own scripts, which outlive both.
+updating() {
+    pgrep -f '(^|/)seed update( |$)|/\.seed-(update-|rollback/)|/com\.seed[^ ]*/(pre|post)install( |$)' >/dev/null
+}
+
+# --purge deletes everything, so an update that runs is ended, not finished. The
+# installer cannot be stopped halfway, so this waits for it: it would put files back.
+# Its scripts load the jobs again.
+end_update() {
+    for _ in $(seq 300); do
+        stop_update_jobs
+        pkill -KILL -f '(^|/)seed update( |$)' || true
+        updating || return 0
+        sleep 1
+    done
+    log_error "the update of Seed that is running does not end. Nothing was removed; try again when it is done."
+    exit 1
+}
+
 # An update that was cut off, by a power failure say, can leave the data of two
 # versions, and only the installed seed can put that right. So it does that
 # first, while the update's files and the service are still here. If it cannot,
 # nothing is removed: the data would be no use to a later install.
 finish_update() {
-    [[ -x "$INSTALL_DIR/seed" ]] || return 0
-    if pgrep -f "(^|/)seed update( |$)" >/dev/null; then
+    if [[ "$PURGE" != true ]] && updating; then
         log_error "an update of Seed is running. Nothing was removed; try again when it is done."
         exit 1
     fi
-    launchctl bootout system/com.seed.update 2>/dev/null || true
-    launchctl bootout system/com.seed.update-boot 2>/dev/null || true
+    trap start_again EXIT
+    trap 'exit 1' HUP INT TERM
+    if [[ "$PURGE" == true ]]; then
+        end_update
+    elif [[ -x "$INSTALL_DIR/seed" ]]; then
+        settle_update
+    fi
+    trap - EXIT HUP INT TERM
+}
+
+settle_update() {
+    stop_update_jobs
     # A running service can hold the update up. It stays loaded, because
     # finishing the update starts it again.
     launchctl kill SIGTERM system/com.seed 2>/dev/null || true
@@ -105,25 +159,24 @@ finish_update() {
         pgrep -f "^$INSTALL_DIR/seed( |$)" >/dev/null || break
         sleep 1
     done
-    if HOME="$INSTALL_DIR" "$INSTALL_DIR/seed" update --settle --workdir "$INSTALL_DIR"; then
-        return 0
-    fi
-    # Only an update that still waits holds the removal back, not a program that
-    # cannot run: that one could not finish it either.
     local unfinished=0
+    HOME="$INSTALL_DIR" "$INSTALL_DIR/seed" update --settle --workdir "$INSTALL_DIR" || true
+    # It passes over what it cannot read, so ask all the same.
     HOME="$INSTALL_DIR" "$INSTALL_DIR/seed" update --unfinished --workdir "$INSTALL_DIR" || unfinished=$?
-    [[ $unfinished -eq 3 ]] || return 0
-    if [[ "$PURGE" == true ]]; then
-        log_warn "an update that was cut off could not be finished; removing everything all the same."
-        return 0
-    fi
-    for name in com.seed.update com.seed.update-boot; do
-        launchctl bootstrap system "/Library/LaunchDaemons/$name.plist" 2>/dev/null || true
-    done
-    launchctl kickstart system/com.seed 2>/dev/null || true
-    log_error "an update that was cut off could not be finished (shown above). Nothing was removed."
-    log_error "Run 'sudo seed update', then uninstall again. To delete Seed and all its data instead, run: sudo $0 --purge"
-    exit 1
+    # 3 is an update or a rollback that is unfinished, and 4 that it cannot tell.
+    # With any other status the program does not work, and could not finish an
+    # update either.
+    case $unfinished in
+    0) ;;
+    3 | 4)
+        log_error "Nothing was removed: an update that was cut off is not finished, or that cannot be told (shown above)."
+        log_error "Do what it says, then uninstall again. To delete Seed and all its data instead, run: sudo $0 --purge"
+        exit 1
+        ;;
+    *)
+        log_warn "Seed could not be asked about an unfinished update (status $unfinished); removing it all the same."
+        ;;
+    esac
 }
 finish_update
 
@@ -231,9 +284,19 @@ if [[ "$PURGE" == true ]]; then
             log_info "Removed $dir and all contents"
         fi
     done
-    # What the updater keeps beside the data, copies of it included.
+    # What the updater keeps beside the data, copies of it included: only its exact
+    # names, only root's own and no links, in a folder only root can change, and
+    # nothing on another file system.
     for dir in /usr/local /var/db; do
-        rm -rf "$dir/.seed-rollback" "$dir/.seed-moving" "$dir/.seed-updating" "$dir"/.seed-update-* "$dir"/.seed-taken-*
+        [[ -n "$(find "$dir" -maxdepth 0 -user 0 ! -perm +022 2>/dev/null)" ]] || continue
+        LC_ALL=C find -E "$dir" -mindepth 1 -maxdepth 1 -user 0 \
+            \( -type d -regex '.*/\.seed-(rollback|moving|updating|update-([A-Z2-7]{26}|[0-9]{1,10})|taken-[0-9a-f]{16}-old)' \
+            -o -type f -regex '.*/\.seed-taken-[0-9a-f]{16}' \) -print |
+            while IFS= read -r path; do
+                if [[ "$(stat -f %d "$path")" != "$(stat -f %d "$dir")" ]] || ! rm -rfx "$path"; then
+                    log_warn "could not delete $path"
+                fi
+            done
     done
 else
     # Keep configs, logs, data - just remove binary

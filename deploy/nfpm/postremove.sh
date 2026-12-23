@@ -30,8 +30,13 @@ if [ "$is_purge" -eq 1 ]; then
     fi
 
     rm -rf /etc/seed /etc/seed-policy /var/lib/seed /var/log/seed
-    # What the updater keeps beside the data, copies of it included.
-    rm -rf /var/lib/.seed-rollback /var/lib/.seed-update-* /var/lib/.seed-taken-* /var/lib/.seed-moving /var/lib/.seed-updating
+    # What the updater keeps beside the data, copies of it included: only its exact
+    # names, only root's own and no links, and nothing on another file system.
+    LC_ALL=C find /var/lib -regextype posix-extended -mindepth 1 -maxdepth 1 -user 0 \
+        \( -type d -regex '.*/\.seed-(rollback|moving|updating|update-([A-Z2-7]{26}|[0-9]{1,10})|taken-[0-9a-f]{16}-old)' \
+        -o -type f -regex '.*/\.seed-taken-[0-9a-f]{16}' \) \
+        -exec rm -rf --one-file-system --preserve-root=all {} + ||
+        echo "warning: could not delete everything the updater kept in /var/lib (shown above)" >&2
 elif [ "$is_final_remove" -eq 1 ]; then
     echo "Seed removed. Its data is kept in /var/lib/seed, its settings in /etc/seed and its logs in /var/log/seed."
 fi

@@ -91,8 +91,11 @@ Run it as root (an elevated Administrator prompt on Windows).`,
 		"run as the update timer does: act only when an Install or Roll back request, or an automatic install, is due")
 	flags.Bool(updateSettleFlag, false,
 		"finish an update or rollback that was cut off, and do nothing else; it needs no network")
-	flags.Bool(updateUnfinishedFlag, false,
-		"only say whether an update or a rollback was cut off: exit 3 when one has to be finished, 0 when none has")
+	flags.Bool(
+		updateUnfinishedFlag,
+		false,
+		"only say whether an update or a rollback was cut off: exit 3 when one has to be finished, 4 when that cannot be told, 0 when none has",
+	)
 	addWorkDirFlag(updateCmd)
 	state.rootCmd.AddCommand(updateCmd)
 }
@@ -125,7 +128,11 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 	var l layout
 	if update.Privileged() {
 		if l, err = resolveLayout(state, cmd); err != nil {
-			return err
+			if args.Unfinished { // without the config it is not known where to look
+				err = fmt.Errorf("%w: %w; repair that file or restore it from a backup, then try again",
+					update.ErrCannotTell, err)
+			}
+			return updateStatus(err)
 		}
 	}
 	cli := updateCLI(l, cmd.OutOrStdout(), cmd.ErrOrStderr())
@@ -135,13 +142,16 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 }
 
 // updateStatus gives the errors scripts tell apart their exit status. The
-// package scripts refuse a removal on an unfinished update.
+// package scripts refuse a removal on an unfinished update, and when that cannot be
+// told.
 func updateStatus(err error) error {
 	switch {
 	case errors.Is(err, update.ErrNotPrivileged):
 		return withExitCode(exitRefused, err)
 	case errors.Is(err, update.ErrUnfinished):
 		return withExitCode(update.ExitUnfinished, err)
+	case errors.Is(err, update.ErrCannotTell):
+		return withExitCode(update.ExitCannotTell, err)
 	default:
 		return err
 	}
