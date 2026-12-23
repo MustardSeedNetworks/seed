@@ -371,6 +371,8 @@ jobs:
           npcap: 'true'
           update-task-name: Seed Update
           update-task-args: update --scheduled
+          boot-task-name: Seed Update after start
+          boot-task-args: update --settle
           shortcut-args: open
           icon: deploy/windows/seed.ico
           output: dist/seed-windows-amd64.msi
@@ -392,6 +394,8 @@ jobs:
           npcap: 'true'
           update-task-name: Seed Update
           update-task-args: update --scheduled
+          boot-task-name: Seed Update after start
+          boot-task-args: update --settle
           shortcut-args: open
           icon: deploy/windows/seed.ico
           output: dist/seed-newer.msi
@@ -408,6 +412,7 @@ jobs:
           service-name: SeedNetworkDiagnostics
           port: '8443'
           update-task-name: Seed Update
+          boot-task-name: Seed Update after start
           shortcut-args: open
           icon: 'true'
 
@@ -443,6 +448,8 @@ jobs:
           npcap: 'true'
           update-task-name: Seed Update
           update-task-args: update --scheduled
+          boot-task-name: Seed Update after start
+          boot-task-args: update --settle
           output: dist/seed-0.0.1.msi
 
       - name: Build the newer MSI
@@ -462,6 +469,8 @@ jobs:
           npcap: 'true'
           update-task-name: Seed Update
           update-task-args: update --scheduled
+          boot-task-name: Seed Update after start
+          boot-task-args: update --settle
           output: dist/seed-0.0.2.msi
 
       - name: Update and roll back an installed MSI

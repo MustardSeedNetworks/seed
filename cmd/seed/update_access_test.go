@@ -95,6 +95,30 @@ func TestRollbackStepTwiceWithALaterState(t *testing.T) {
 	assert.Equal(t, noticeAccessUnreadable, u.notice, "the first run's warning was lost, or repeated")
 }
 
+// TestRollbackStepTwiceKeepsWhatTheFirstTightened: after a rollback that was cut
+// short, the second run is given the live data directory. One that still allows
+// what the first run took away does not bring it back, and is left as it was.
+func TestRollbackStepTwiceKeepsWhatTheFirstTightened(t *testing.T) {
+	in, u, current := rolledBack(t, `UPDATE users SET is_active = 0 WHERE username = 'bob';
+		UPDATE api_tokens SET revoked_at = 't1'`)
+	live := filepath.Join(t.TempDir(), "live")
+	liveDB := filepath.Join(live, filepath.Base(in.dbPath))
+	looser, _ := in.read(in.dbPath)
+	in.writeFile(liveDB, looser)
+
+	prepared := filepath.Dir(in.dbPath)
+	require.NoError(t, u.keepAccess(t.Context(), current, prepared))
+	require.NoError(t, u.keepAccess(t.Context(), live, prepared))
+	assert.Equal(t, "ann:hash-ann:true bob:hash-bob:false", in.accounts())
+	assert.Zero(t, in.validTokens())
+
+	after, _ := in.read(liveDB)
+	assert.Equal(t, looser, after, "the live database was changed")
+	files, err := os.ReadDir(live)
+	require.NoError(t, err)
+	assert.Len(t, files, 1, "something was left in the live data directory")
+}
+
 // TestRollbackRefusesWhenTheCopyCannotBeChanged: the older release must not
 // start with revoked access working again.
 func TestRollbackRefusesWhenTheCopyCannotBeChanged(t *testing.T) {
