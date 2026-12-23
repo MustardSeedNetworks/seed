@@ -88,6 +88,7 @@ export function CapabilityWarnings({
               onClick={(): void => setExpanded(!expanded)}
               aria-expanded={expanded}
               aria-controls="capability-details"
+              data-control-scale-exempt=""
             >
               <span>
                 {t('capabilities.warning.title')}{' '}

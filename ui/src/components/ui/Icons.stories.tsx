@@ -1,14 +1,7 @@
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type React from 'react';
-import {
-  button,
-  cn,
-  icon as iconTheme,
-  layout,
-  section,
-  spacing,
-  status as statusColor,
-} from '../../styles/theme';
+import { cn, icon as iconTheme, section, spacing, status as statusColor } from '../../styles/theme';
 import {
   // Card header icons
   Activity,
@@ -415,50 +408,14 @@ export const ButtonIcons: Story = {
         Button Icons
       </h3>
       <div className={cn('flex flex-wrap', spacing.gap.default)}>
-        <button
-          type="button"
-          className={cn(
-            layout.inline.default,
-            button.size.md,
-            'bg-brand-primary text-text-inverse rounded-lg hover:bg-brand-primary/90',
-          )}
-        >
-          <Play className={iconTheme.size.sm} />
+        <Button variant="primary" icon={<Play className={iconTheme.size.sm} />}>
           Run Test
-        </button>
-        <button
-          type="button"
-          className={cn(
-            layout.inline.default,
-            button.size.md,
-            'bg-surface-raised border border-surface-border rounded-lg hover:bg-surface-hover',
-          )}
-        >
-          <RefreshCw className={iconTheme.size.sm} />
-          Refresh
-        </button>
-        <button
-          type="button"
-          className={cn(
-            layout.inline.default,
-            button.size.md,
-            'bg-status-success/10 text-status-success-strong border border-status-success/20 rounded-lg hover:bg-status-success/20',
-          )}
-        >
-          <Download className={iconTheme.size.sm} />
-          Export
-        </button>
-        <button
-          type="button"
-          className={cn(
-            layout.inline.default,
-            button.size.md,
-            'bg-status-error/10 text-status-error-strong border border-status-error/20 rounded-lg hover:bg-status-error/20',
-          )}
-        >
-          <Trash2 className={iconTheme.size.sm} />
+        </Button>
+        <Button icon={<RefreshCw className={iconTheme.size.sm} />}>Refresh</Button>
+        <Button icon={<Download className={iconTheme.size.sm} />}>Export</Button>
+        <Button variant="destructive" icon={<Trash2 className={iconTheme.size.sm} />}>
           Delete
-        </button>
+        </Button>
       </div>
     </div>
   ),

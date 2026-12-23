@@ -39,7 +39,7 @@ reality and are intentionally outside the brand palette.
 ## Quick Start
 
 ````tsx
-import { Button } from '../components/ui/Button';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 
 // ❌ Bad - scattered utilities, hard to maintain, raw palette
 <button className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
@@ -143,25 +143,22 @@ import { typography } from '../styles/theme';
 
 > The `<Button>`, `<Card>`, `<Input>`, `<Modal>`, and `<StatusBadge>` components in
 > `components/ui/*` are the source of truth for component styling. Prefer them.
-> The `button` / `card` / `input` / `badge` / `modal` token objects in
+> The `card` / `input` / `badge` / `modal` token objects in
 > `styles/theme` remain for ad-hoc composition with `cn()` when a component
 > can't apply (e.g. styling a `<form>` like a card).
 
 ### Buttons
 
 ```tsx
-import { Button } from '../components/ui/Button';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 
-<Button>Save Changes</Button>                          // solid / violet (brand)
-<Button variant="secondary">Cancel</Button>
-<Button variant="ghost" size="sm">View Details</Button>
-<Button tone="red">Delete</Button>
-<Button className="w-full">Full Width Button</Button>
-```python
+<Button variant="primary">Save changes</Button>
+<Button>Cancel</Button>
+<Button variant="ghost" size="sm">View details</Button>
+<Button variant="destructive">Delete</Button>
+```
 
-**variant**: `solid` | `outline` | `ghost` | `secondary` · **tone**: `violet` | `red` | `green` | `blue` | `gray` · **size**: `xs` | `sm` | `md` | `lg`
-
-Ad-hoc (non-`<button>` element): `cn(button.base, button.variant.primary, button.size.md)`.
+**variant**: `primary` | `secondary` (default) | `ghost` | `destructive` | `link` · **size**: `xs` 24px | `sm` 32px | `md` 40px (default)
 
 ### Inputs
 
@@ -277,7 +274,7 @@ import { cn } from '../styles/theme';
 ### After (design system)
 
 ```tsx
-import { Button } from '../components/ui/Button';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Card } from '../components/ui/Card';
 
 <Button>Save</Button>

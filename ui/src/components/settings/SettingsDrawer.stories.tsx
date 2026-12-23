@@ -14,10 +14,11 @@
  * in .storybook/preview.tsx. For individual section testing, see section-specific stories.
  */
 
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
-import { button, cn, radius, spacing } from '../../styles/theme';
+import { cn, radius, spacing } from '../../styles/theme';
 import { expectTabStaysWithin, press } from '../../test/storybook/keyboard';
 import { SettingsDrawer } from './SettingsDrawer';
 
@@ -117,18 +118,9 @@ export const Interactive: Story = {
 
     return (
       <div className={cn('h-screen bg-surface-base', spacing.pad.default)}>
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
-          className={cn(
-            button.size.md,
-            'bg-brand-primary text-text-inverse',
-            radius.lg,
-            'hover:bg-brand-accent',
-          )}
-        >
+        <Button variant="primary" onClick={() => setIsOpen(true)}>
           Open Settings
-        </button>
+        </Button>
         <SettingsDrawer
           onManageProfiles={() => undefined}
           isOpen={isOpen}
@@ -147,9 +139,7 @@ export const KeepsTabInsideAndHandsFocusBackOnEscape: Story = {
 
     return (
       <div className={cn('h-screen bg-surface-base', spacing.pad.default)}>
-        <button type="button" onClick={() => setIsOpen(true)}>
-          Open Settings
-        </button>
+        <Button onClick={() => setIsOpen(true)}>Open Settings</Button>
         <SettingsDrawer
           onManageProfiles={() => undefined}
           isOpen={isOpen}
@@ -310,19 +300,13 @@ export const WithContent: Story = {
               <p className="body-small text-text-muted">12 found</p>
             </div>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => setIsOpen(true)}
-            className={cn(
-              spacing.margin.top.content,
-              button.size.md,
-              'bg-brand-primary text-text-inverse',
-              radius.lg,
-              'hover:bg-brand-accent',
-            )}
+            className={spacing.margin.top.content}
           >
             Open Settings
-          </button>
+          </Button>
         </div>
         <SettingsDrawer
           onManageProfiles={() => undefined}

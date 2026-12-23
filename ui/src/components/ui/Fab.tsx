@@ -152,6 +152,7 @@ export function Fab({ className = '', variant = 'floating' }: FabProps): React.J
         <button
           type="button"
           {...runProps}
+          data-control-scale-exempt=""
           className={cn(
             'bg-brand-primary text-on-brand shadow-lg hover:bg-brand-accent active:scale-95 transition-all touch-manipulation focus:outline-none focus:ring-4 focus:ring-brand-primary/50 focus:ring-offset-2 focus:ring-offset-surface-base w-14 h-14',
             layout.flex.center,

@@ -3,8 +3,6 @@
  * pages match their screenshots, in both languages at desktop and phone width.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import {
   findOffScaleControls,
   findOffScaleTitles,
@@ -95,26 +93,7 @@ for (const { lang, name, width, height, scale } of VARIANTS) {
           }
         });
       }
-      offScale.sort((a, b) => a.localeCompare(b));
-      // The ceiling: the off-scale controls seed still owes, one line each. A
-      // new one fails, and so does one that is fixed until it is dropped from
-      // the file, so the list only shrinks. --update-snapshots rewrites it.
-      const ceilingPath = resolve(
-        import.meta.dirname,
-        `__screenshots__/off-scale-${lang}-${name}.json`,
-      );
-      if (
-        test.info().config.updateSnapshots === 'all' ||
-        test.info().config.updateSnapshots === 'changed'
-      ) {
-        // The first run comes before any screenshot has created the folder.
-        mkdirSync(dirname(ceilingPath), { recursive: true });
-        writeFileSync(ceilingPath, `${JSON.stringify(offScale, null, 2)}\n`);
-      }
-      const ceiling: string[] = existsSync(ceilingPath)
-        ? JSON.parse(readFileSync(ceilingPath, 'utf8'))
-        : [];
-      expect(offScale).toEqual(ceiling);
+      expect(offScale).toEqual([]);
     });
 
     test('key pages match their screenshots', async ({ page }) => {

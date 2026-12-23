@@ -11,7 +11,6 @@
   "src/components/ui/Fab.tsx": { "raw-control": 1 },
   "src/i18n/index.ts": { "raw-control": 1 },
   "src/i18n/types.ts": { "raw-control": 1 },
-  "src/styles/theme.ts": { "raw-control": 1 },
   "src/ui/ListDetail.tsx": { "raw-control": 1 },
   "src/ui/Sidebar.tsx": { "raw-control": 2 },
   "src/ui/TopologyGraph.tsx": { "raw-control": 2 }

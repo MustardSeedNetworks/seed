@@ -14,7 +14,7 @@
     "required": "Complete este campo para continuar.",
     "invalid": "El usuario o la contraseña son incorrectos. Los fallos repetidos bloquean el inicio de sesión por un tiempo.",
     "forgotPassword": "¿Olvidó la contraseña?",
-    "passkey": "Iniciar sesión con una llave de acceso",
+    "passkey": "Usar una llave de acceso",
     "passkeyUnknown": "Ninguna cuenta aquí tiene esa llave de acceso. Inicie sesión con su contraseña.",
     "passkeyCancelled": "El aviso de la llave de acceso se cerró antes de elegir una. Inténtelo de nuevo o use su contraseña.",
     "passkeyNeedsHostName": "Las llaves de acceso necesitan un nombre de host, y la dirección de esta página no es la que Seed usa para ellas (una dirección IP nunca sirve). Abra Seed con el nombre de host definido como server.public_origin en su configuración, o en https://localhost en el equipo de Seed.",

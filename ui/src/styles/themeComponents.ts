@@ -1,36 +1,8 @@
 /**
  * theme_components.ts — variant tokens for the core interactive components:
- * button, input, card, badge, alert, modal, and section. Re-exported
+ * input, card, badge, alert, modal, and section. Re-exported
  * through theme.ts.
  */
-
-/**
- * Button variants - consistent button styling across the app
- */
-export const button = {
-  base: 'inline-flex items-center justify-center gap-2 rounded font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:control-disabled disabled:cursor-not-allowed',
-
-  variant: {
-    // Seed anchor is seed-500 (#4caf50) — needs DARK text (white fails AA).
-    // text-on-brand is the AA-safe, mode-constant foreground for filled brand
-    // surfaces (text-text-inverse flips and would fail one mode). Opacity hover
-    // avoids the lighten-to-accent trap. Per Phase 7 of the 2026-05-22 audit.
-    primary: 'bg-brand-primary text-on-brand hover:bg-brand-primary/90',
-    secondary: 'border border-surface-border bg-surface-raised hover:bg-surface-hover',
-    ghost: 'hover:bg-surface-hover',
-    // Status danger/success buttons also fail AA with text-inverse in some
-    // mode; use the on-* tokens (constant across modes).
-    danger: 'bg-status-error text-on-danger hover:bg-status-error/90',
-    success: 'bg-status-success text-on-brand hover:bg-status-success/90',
-  },
-
-  size: {
-    xs: 'px-2 py-1 text-xs', // Tiny buttons, badges
-    sm: 'px-3 py-1.5 text-sm', // Small buttons
-    md: 'px-4 py-2 text-base', // Default buttons
-    lg: 'px-6 py-3 text-lg', // Large CTAs
-  },
-} as const;
 
 /**
  * Input variants - consistent form input styling
