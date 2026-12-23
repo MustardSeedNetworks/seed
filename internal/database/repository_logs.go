@@ -100,10 +100,14 @@ type LogListOptions struct {
 // List retrieves log entries matching opts (level, layer, component,
 // request ID, time range, message search, limit/offset), newest first.
 func (r *LogRepository) List(ctx context.Context, opts LogListOptions) ([]*LogEntry, error) {
+	// Which lines are withheld is worked out for those of the page only.
+	const columns = `id, timestamp, level, layer, component, request_id, session_id, duration_ms, message,
+		metadata_json, stack`
 	query := `
-		SELECT id, timestamp, level, layer, message, component, request_id, session_id, duration_ms, metadata_json, stack
-		FROM logs
-		WHERE 1=1
+		SELECT id, timestamp, level, layer, iif(held, '` + removedByUpgrade + `', message), component, request_id,
+			session_id, duration_ms, iif(held, NULL, metadata_json), iif(held, NULL, stack)
+		FROM (SELECT ` + columns + `, ` + logLineWithheld() + ` AS held
+			FROM (SELECT ` + columns + ` FROM logs WHERE 1=1
 	`
 	var args []any
 
@@ -138,8 +142,9 @@ func (r *LogRepository) List(ctx context.Context, opts LogListOptions) ([]*LogEn
 	}
 
 	if opts.Search != "" {
-		query += " AND message LIKE ?"
-		args = append(args, "%"+opts.Search+"%")
+		// What is stored is quick to look through, and rules most lines out.
+		query += " AND message LIKE ? AND iif(" + logLineWithheld() + ", '" + removedByUpgrade + "', message) LIKE ?"
+		args = append(args, "%"+opts.Search+"%", "%"+opts.Search+"%")
 	}
 
 	query += " ORDER BY timestamp DESC"
@@ -155,6 +160,7 @@ func (r *LogRepository) List(ctx context.Context, opts LogListOptions) ([]*LogEn
 		query += sqlOffset
 		args = append(args, opts.Offset)
 	}
+	query += ")) ORDER BY timestamp DESC"
 
 	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {

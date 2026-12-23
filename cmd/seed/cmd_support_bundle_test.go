@@ -22,6 +22,7 @@ const (
 	secretDB        = "database-SENTINEL-row"
 	secretEnvKey    = "env-keyring-SENTINEL-4455"
 	secretBearer    = "bearerSENTINELtokenvalue123"
+	secretWebhook   = "T0SENTINEL/B1SENTINEL/webhook"
 )
 
 func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
@@ -45,6 +46,9 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 		"time=2026-11-21 level=DEBUG msg=\"request\" Authorization: Bearer " + secretBearer,
 		"time=2026-11-21 level=ERROR msg=\"keyring\" value=" + secretEnvKey,
 		"-----BEGIN PRIVATE KEY-----", secretTLSKey, "-----END PRIVATE KEY-----",
+		`time=2026-11-21 level=ERROR msg="alert delivery failed" error="post alert 7: Post \"https://h.example/` +
+			secretWebhook + `\": failed to parse Location header \"https://h:x/` + secretWebhook + `\""`,
+		`{"level":"ERROR","error":"post alert 8: Post \"https://h.example/` + secretWebhook + `\": EOF"}`,
 		"time=2026-11-21 level=INFO msg=\"done\"",
 	}, "\n")+"\n")
 
@@ -65,7 +69,7 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 		"jwt secret": secretJWT, "password hash": secretHash, "sso client secret": secretClient,
 		"nvd api key": secretNVD, "trap community": secretCommunity, "keyring file": secretKeyring,
 		"tls private key": secretTLSKey, "database": secretDB, "keyring env override": secretEnvKey,
-		"bearer token": secretBearer,
+		"bearer token": secretBearer, "webhook address": secretWebhook,
 	} {
 		if strings.Contains(everything, secret) {
 			t.Errorf("the bundle carries the %s (%q)", name, secret)
@@ -78,6 +82,7 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 		t.Error("redaction removed the non-secret SSO provider name")
 	}
 	if !strings.Contains(files["logs/seed.log"], "Seed starting") ||
+		!strings.Contains(files["logs/seed.log"], "post alert 7: ") ||
 		!strings.Contains(files["logs/seed.log"], "10.1.1.1") {
 		t.Errorf("scrubbing removed the log's ordinary content:\n%s", files["logs/seed.log"])
 	}

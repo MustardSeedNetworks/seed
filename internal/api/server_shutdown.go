@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -283,9 +284,12 @@ func (s *Server) startMaintenance(retentionDays int) {
 	ctx, stop := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
 	s.stopMaintenanceLoop, s.maintenanceStopped = stop, stopped
+	var running sync.WaitGroup
+	running.Go(func() { s.runMaintenance(ctx, retentionDays) })
+	running.Go(func() { s.cleanStoredAddresses(ctx) })
 	go func() {
 		defer close(stopped)
-		s.runMaintenance(ctx, retentionDays)
+		running.Wait()
 	}()
 }
 
@@ -311,6 +315,42 @@ func (s *Server) limitDatabaseGrowth(ctx context.Context) {
 	}
 	if err := app.LimitDatabaseGrowth(ctx, s.persistence()); err != nil && ctx.Err() == nil {
 		logging.GetLogger().WarnContext(ctx, "Database size cap not updated", "error", err)
+	}
+}
+
+// cleanStoredAddresses removes webhook addresses from the stored records at the
+// start, beside the maintenance loop, since it can take minutes, and tries again
+// every hour if that failed. Then it only notes which rows this release wrote:
+// an older one, after an undone update, may write addresses again.
+func (s *Server) cleanStoredAddresses(ctx context.Context) {
+	if s.persistence() == nil {
+		return
+	}
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	step := app.CleanStoredAddresses
+	run := func(ctx context.Context) bool {
+		if err := step(ctx, s.persistence()); err != nil {
+			if ctx.Err() == nil {
+				logging.GetLogger().
+					WarnContext(ctx, "Old webhook addresses not removed from the stored records", "error", err)
+			}
+			return false
+		}
+		step = app.MarkAddressesClean
+		return true
+	}
+	cleaned := run(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			if cleaned {
+				run(context.WithoutCancel(ctx))
+			}
+			return
+		case <-ticker.C:
+			cleaned = run(ctx) || cleaned
+		}
 	}
 }
 

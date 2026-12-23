@@ -40,6 +40,14 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 // named for the API.
 type SettingsResponse management.Settings
 
+// settingsAudit is the general settings after a change in the audit log. The
+// webhook's host alone does not show that the rest of its address changed.
+type settingsAudit struct {
+	management.Settings
+
+	WebhookAddressChanged bool `json:"webhookAddressChanged,omitempty"`
+}
+
 // getSettings serves the mutable application settings. Thin transport (ADR-0020):
 // the read model + ETag are assembled by the settings-management service.
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +101,12 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	after, etag := s.settingsManagement.Get()
-	s.recordSettingsAudit(r, "config.settings.updated", "general", before, after)
+	// The rest of the webhook's address is a secret, as for a viewer.
+	recorded := settingsAudit{WebhookAddressChanged: before.Alerts.Webhook.URL != after.Alerts.Webhook.URL}
+	before.Alerts.Webhook.URL = config.WebhookHost(before.Alerts.Webhook.URL)
+	after.Alerts.Webhook.URL = config.WebhookHost(after.Alerts.Webhook.URL)
+	recorded.Settings = after
+	s.recordSettingsAudit(r, "config.settings.updated", "general", before, recorded)
 
 	// Emit the fresh token so the client can chain a subsequent conditional write.
 	w.Header().Set("ETag", etag)

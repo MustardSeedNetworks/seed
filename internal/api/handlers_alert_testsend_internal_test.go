@@ -79,6 +79,14 @@ func TestAlertTestSendAnswersWithTheReceiversReason(t *testing.T) {
 		t.Errorf("refusing receiver: %d %+v, want 502 carrying the receiver's answer", code, body)
 	}
 
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	manager.ApplyWebhook(alertdelivery.WebhookConfig{URL: closed.URL + "/services/T0/pathSENTINEL", Secret: "s3cret"})
+	if code, body := send(s, `{"channel":"webhook"}`); code != http.StatusBadGateway ||
+		strings.Contains(body.Message+body.Hint, "services") || !strings.Contains(body.Hint, closed.URL+":") {
+		t.Errorf("receiver out of reach: %d %+v, want 502 naming the host alone", code, body)
+	}
+
 	for _, bad := range []string{`{"channel":"pager"}`, `not json`} {
 		if code, body := send(
 			s,

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -107,6 +108,10 @@ type bundleManifest struct {
 	LogFound    bool              `json:"logFound"`
 }
 
+// webhookError starts an error in which an older release quoted a webhook's
+// address, whose path is a credential that nothing in the text names.
+var webhookError = regexp.MustCompile(`(post alert \d+: |build request: parse |url is unparseable: ).*`)
+
 // collectBundle gathers the bundle's files and the credential values found
 // while redacting the config, which the bundle writer removes from every file.
 func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File, []string, error) {
@@ -155,7 +160,10 @@ func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File,
 	}
 	manifest.LogFound = logFound
 	if logFound {
-		files = append(files, support.File{Name: "logs/seed.log", Text: string(logTail)})
+		files = append(files, support.File{
+			Name: "logs/seed.log",
+			Text: webhookError.ReplaceAllString(string(logTail), "${1}[REDACTED]"),
+		})
 	}
 
 	manifestDoc, err := json.MarshalIndent(manifest, "", "  ")
