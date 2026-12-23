@@ -10,7 +10,6 @@ export interface SQLEndpointResponse {
   driver: string;
   host: string;
   port: number;
-  database: string;
-  sslMode?: string;
+  database?: string;
   enabled: boolean;
 }

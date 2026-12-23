@@ -940,6 +940,24 @@
           "maximum": 599,
           "default": 200
         },
+        "auth_type": {
+          "type": "string",
+          "description": "Authentication type",
+          "enum": ["none", "basic", "bearer"],
+          "default": "none"
+        },
+        "username": {
+          "type": "string",
+          "description": "Username for basic auth"
+        },
+        "password": {
+          "type": "string",
+          "description": "Password for basic auth"
+        },
+        "bearer_token": {
+          "type": "string",
+          "description": "Bearer token"
+        },
         "enabled": {
           "type": "boolean",
           "description": "Enable this test",
@@ -1062,7 +1080,7 @@
         "auth_type": {
           "type": "string",
           "description": "Authentication type",
-          "enum": ["none", "basic", "bearer", "oauth2"],
+          "enum": ["none", "basic", "bearer"],
           "default": "none"
         },
         "username": {
@@ -1077,19 +1095,6 @@
           "type": "string",
           "description": "Bearer token"
         },
-        "client_id": {
-          "type": "string",
-          "description": "OAuth2 client ID"
-        },
-        "client_secret": {
-          "type": "string",
-          "description": "OAuth2 client secret"
-        },
-        "token_url": {
-          "type": "string",
-          "description": "OAuth2 token endpoint",
-          "format": "uri"
-        },
         "enabled": {
           "type": "boolean",
           "description": "Enable this test",
@@ -1099,8 +1104,8 @@
     },
     "SQLEndpoint": {
       "type": "object",
-      "description": "SQL database test (Health Checks 100x - Enterprise)",
-      "required": ["name", "driver", "host", "port", "database", "enabled"],
+      "description": "Checks that a database server accepts connections",
+      "required": ["name", "driver", "host", "port", "enabled"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -1122,24 +1127,7 @@
         },
         "database": {
           "type": "string",
-          "description": "Database name"
-        },
-        "username": {
-          "type": "string",
-          "description": "Username"
-        },
-        "password": {
-          "type": "string",
-          "description": "Password"
-        },
-        "ssl_mode": {
-          "type": "string",
-          "description": "SSL mode",
-          "enum": ["disable", "require", "verify-ca", "verify-full"]
-        },
-        "test_query": {
-          "type": "string",
-          "description": "Custom query to execute (default: SELECT 1)"
+          "description": "Database file, for the sqlite driver only"
         },
         "enabled": {
           "type": "boolean",
@@ -1150,8 +1138,8 @@
     },
     "FileShareEndpoint": {
       "type": "object",
-      "description": "File share test (SMB/CIFS or NFS)",
-      "required": ["name", "protocol", "host", "share", "enabled"],
+      "description": "Checks that a file server accepts connections on its SMB or NFS port",
+      "required": ["name", "protocol", "host", "enabled"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -1167,39 +1155,6 @@
           "type": "string",
           "description": "Hostname or IP address"
         },
-        "share": {
-          "type": "string",
-          "description": "Share name (SMB) or export path (NFS)"
-        },
-        "path": {
-          "type": "string",
-          "description": "Optional subdirectory path"
-        },
-        "username": {
-          "type": "string",
-          "description": "SMB authentication username"
-        },
-        "password": {
-          "type": "string",
-          "description": "SMB authentication password"
-        },
-        "domain": {
-          "type": "string",
-          "description": "SMB domain"
-        },
-        "test_read_performance": {
-          "type": "boolean",
-          "description": "Read test file to measure speed"
-        },
-        "test_write_performance": {
-          "type": "boolean",
-          "description": "Write test file to measure speed"
-        },
-        "test_file_size_mb": {
-          "type": "integer",
-          "description": "Size of test file in MB (default: 10)",
-          "minimum": 1
-        },
         "enabled": {
           "type": "boolean",
           "description": "Enable this test",
@@ -1209,8 +1164,8 @@
     },
     "LDAPEndpoint": {
       "type": "object",
-      "description": "LDAP endpoint test (Health Checks 100x - Enterprise)",
-      "required": ["name", "host", "port", "base_dn", "enabled"],
+      "description": "Checks that a directory server accepts connections",
+      "required": ["name", "host", "port", "enabled"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -1229,26 +1184,6 @@
           "type": "boolean",
           "description": "Use LDAPS"
         },
-        "start_tls": {
-          "type": "boolean",
-          "description": "Use StartTLS"
-        },
-        "base_dn": {
-          "type": "string",
-          "description": "Base DN (e.g., dc=example,dc=com)"
-        },
-        "bind_dn": {
-          "type": "string",
-          "description": "Bind user DN"
-        },
-        "bind_password": {
-          "type": "string",
-          "description": "Bind password"
-        },
-        "search_filter": {
-          "type": "string",
-          "description": "Test search filter"
-        },
         "enabled": {
           "type": "boolean",
           "description": "Enable this test",
@@ -1258,7 +1193,7 @@
     },
     "LTIEndpoint": {
       "type": "object",
-      "description": "LTI/LMS endpoint test (Health Checks 100x - Education)",
+      "description": "Checks that an LTI launch page answers",
       "required": ["name", "launch_url", "enabled"],
       "additionalProperties": false,
       "properties": {
@@ -1271,31 +1206,23 @@
           "description": "LTI tool launch URL",
           "format": "uri"
         },
-        "consumer_key": {
+        "auth_type": {
           "type": "string",
-          "description": "OAuth consumer key"
+          "description": "Authentication type",
+          "enum": ["none", "basic", "bearer"],
+          "default": "none"
         },
-        "consumer_secret": {
+        "username": {
           "type": "string",
-          "description": "OAuth consumer secret (for LTI 1.x)"
+          "description": "Username for basic auth"
         },
-        "lti_version": {
+        "password": {
           "type": "string",
-          "description": "LTI version",
-          "enum": ["1.1", "1.3", "advantage"]
+          "description": "Password for basic auth"
         },
-        "client_id": {
+        "bearer_token": {
           "type": "string",
-          "description": "LTI 1.3 client ID"
-        },
-        "deployment_id": {
-          "type": "string",
-          "description": "LTI 1.3 deployment ID"
-        },
-        "platform_url": {
-          "type": "string",
-          "description": "LTI 1.3 platform issuer URL",
-          "format": "uri"
+          "description": "Bearer token"
         },
         "enabled": {
           "type": "boolean",
@@ -1306,7 +1233,7 @@
     },
     "OPCUAEndpoint": {
       "type": "object",
-      "description": "OPC-UA endpoint test (Health Checks 100x - Manufacturing)",
+      "description": "Checks that an OPC UA server accepts connections",
       "required": ["name", "endpoint_url", "enabled"],
       "additionalProperties": false,
       "properties": {
@@ -1317,32 +1244,6 @@
         "endpoint_url": {
           "type": "string",
           "description": "OPC-UA endpoint URL (opc.tcp://host:4840/path)"
-        },
-        "security_mode": {
-          "type": "string",
-          "description": "Security mode",
-          "enum": ["None", "Sign", "SignAndEncrypt"]
-        },
-        "security_policy": {
-          "type": "string",
-          "description": "Security policy",
-          "enum": ["None", "Basic128Rsa15", "Basic256", "Basic256Sha256"]
-        },
-        "username": {
-          "type": "string",
-          "description": "Username"
-        },
-        "password": {
-          "type": "string",
-          "description": "Password"
-        },
-        "cert_path": {
-          "type": "string",
-          "description": "Client certificate path"
-        },
-        "key_path": {
-          "type": "string",
-          "description": "Client private key path"
         },
         "enabled": {
           "type": "boolean",

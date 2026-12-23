@@ -19,7 +19,7 @@ func TestRedactSecrets(t *testing.T) {
 	cfg.Interface.Default = "eth0"
 	cfg.Auth.DefaultUsername = "admin"
 	cfg.Auth.DefaultPasswordHash = secret
-	cfg.Auth.SSO.Providers = []config.SSOProviderConfig{{ID: "idp", ClientSecret: secret}}
+	cfg.Auth.SSO.Providers = []config.SSOProviderConfig{{ID: "idp"}}
 	cfg.Security.VulnerabilityScanning.NVDAPIKey = secret
 	cfg.Lifecycle.EoXFeed.ClientSecret = secret
 	cfg.Integrations.Meraki.APIKey = secret
@@ -29,13 +29,8 @@ func TestRedactSecrets(t *testing.T) {
 	cfg.Alerts.Trap.Community = secret
 	cfg.HealthChecks = config.HealthChecksConfig{
 		FHIREndpoints: []config.FHIREndpoint{
-			{Name: "ehr", BaseURL: "https://ehr.example", Password: secret, BearerToken: secret, ClientSecret: secret},
+			{Name: "ehr", BaseURL: "https://ehr.example", Password: secret, BearerToken: secret},
 		},
-		SQLEndpoints:       []config.SQLEndpoint{{Password: secret}},
-		FileShareEndpoints: []config.FileShareEndpoint{{Password: secret}},
-		LDAPEndpoints:      []config.LDAPEndpoint{{BindPassword: secret}},
-		LTIEndpoints:       []config.LTIEndpoint{{ConsumerKey: secret, ConsumerSecret: secret}},
-		OPCUAEndpoints:     []config.OPCUAEndpoint{{Password: secret}},
 	}
 	document, err := cfg.Marshal()
 	require.NoError(t, err)

@@ -343,6 +343,7 @@ export function SettingsDrawer({
     thresholds,
     setThresholdsStatus,
     testsSettings,
+    setTestsSettings,
     setTestsStatus,
     testsSettingsChangedRef,
     wifiSettings,

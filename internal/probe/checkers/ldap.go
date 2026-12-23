@@ -37,11 +37,6 @@ type LDAPParams struct {
 	// plain TCP. Validates server certificates; MinVersion TLS 1.2.
 	UseTLS bool `json:"use_tls,omitempty"`
 
-	// BindDN is recorded in metadata to indicate that bind credentials
-	// are configured. No bind is attempted in V1.0 — an LDAP library is
-	// required for that.
-	BindDN string `json:"bind_dn,omitempty"`
-
 	// TimeoutMs overrides the per-attempt dial timeout. Default 10000.
 	TimeoutMs int `json:"timeout_ms,omitempty"`
 }
@@ -51,9 +46,7 @@ type LDAPParams struct {
 // a TLS 1.2+ handshake to validate the server certificate.
 //
 // V1.0 scope — reachability only: TCP connectivity succeeds on connect
-// (plain) or TLS handshake (UseTLS). Authenticated bind and directory
-// search are not performed; an LDAP library is required for those
-// operations (V1.1+). BindDN presence is surfaced in metadata only.
+// (plain) or TLS handshake (UseTLS). It does not bind or search.
 //
 // The plain-TCP path is injectable via PingDialer for unit testing.
 // The TLS path constructs a [tls.Dialer] directly (mirrors tls.go).
@@ -82,8 +75,7 @@ func (c *LDAPChecker) RequiredCapabilities() []string { return nil }
 // Run dials Target:Port (plain TCP or TLS-from-the-start) and returns a
 // Result. Success indicates the TCP connection was established and, when
 // UseTLS=true, that the TLS handshake completed against a valid cert.
-// The Metadata JSON carries the dialed addr, tls (bool), and
-// bind_dn_configured (bool).
+// The Metadata JSON carries the dialed addr and tls (bool).
 func (c *LDAPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	params := ldapParseParams(p.Params)
 
@@ -121,9 +113,8 @@ func (c *LDAPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	}
 
 	meta, _ := json.Marshal(map[string]any{
-		metaKeyAddr:          addr,
-		"tls":                params.UseTLS,
-		"bind_dn_configured": params.BindDN != "",
+		metaKeyAddr: addr,
+		"tls":       params.UseTLS,
 	})
 
 	return probe.Result{

@@ -45,32 +45,6 @@ func TestHL7EndpointRoundTrip(t *testing.T) {
 	}
 }
 
-// TestFHIREndpointPreservesSettingsOnlyFields verifies that fields the
-// checker never reads (ClientSecret, TokenURL) still round-trip, since
-// Params stores the whole endpoint.
-func TestFHIREndpointPreservesSettingsOnlyFields(t *testing.T) {
-	t.Parallel()
-	in := config.FHIREndpoint{
-		Name: "EHR", BaseURL: "https://fhir.example.com/r4", AuthType: "oauth2",
-		BearerToken: "tok", ClientID: "cid", ClientSecret: "secret",
-		TokenURL: "https://auth.example.com/token", Enabled: true,
-	}
-	p, err := fhirEndpointToProbe(in)
-	if err != nil {
-		t.Fatalf("fhirEndpointToProbe: %v", err)
-	}
-	if p.Target != in.BaseURL {
-		t.Errorf("target should be base URL; got %s", p.Target)
-	}
-	out, err := probeToFHIREndpoint(p)
-	if err != nil {
-		t.Fatalf("probeToFHIREndpoint: %v", err)
-	}
-	if out != in {
-		t.Errorf("settings-only fields lost:\n in=%+v\nout=%+v", in, out)
-	}
-}
-
 // TestHealthCheckProbesFromConfigAndBack verifies the bulk flatten +
 // per-kind reassembly preserves a multi-kind set.
 func TestHealthCheckProbesFromConfigAndBack(t *testing.T) {

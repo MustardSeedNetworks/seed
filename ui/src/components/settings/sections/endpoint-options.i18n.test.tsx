@@ -1,8 +1,8 @@
 /**
- * endpoint-options.i18n.test.tsx — the FHIR auth and OPC UA security choices,
- * and the discovery interface fallback, speak the operator's language.
+ * endpoint-options.i18n.test.tsx — the FHIR authentication choices and the
+ * discovery interface fallback speak the operator's language.
  *
- * .github#100: "None", "Sign" and `'auto'` are single words, which the shared
+ * .github#100: "None" and `'auto'` are single words, which the shared
  * copy gates skipped, so a Spanish operator picked "None" from an otherwise
  * Spanish form. Each case asserts the Spanish option and that the English is
  * gone.
@@ -16,7 +16,6 @@ import type { TestsSettings } from '../../../types/settings';
 import { EMPTY_PROTOCOL_ENDPOINTS } from '../../../types/settings';
 import { DiscoveryServiceStatus } from './discovery/DiscoveryServiceStatus';
 import { ClinicalEndpoints } from './specialty/ClinicalEndpoints';
-import { IndustrialEndpoints } from './specialty/IndustrialEndpoints';
 
 const settings: TestsSettings = {
   dnsHostname: '',
@@ -28,15 +27,6 @@ const settings: TestsSettings = {
   ...EMPTY_PROTOCOL_ENDPOINTS,
   fhirEndpoints: [
     { id: 'f1', name: 'ehr', baseUrl: 'https://ehr.example', authType: 'none', enabled: true },
-  ],
-  opcuaEndpoints: [
-    {
-      id: 'o1',
-      name: 'plc',
-      endpointUrl: 'opc.tcp://plc.example:4840',
-      securityMode: 'None',
-      enabled: true,
-    },
   ],
   runPerformance: false,
   runSpeedtest: false,
@@ -62,14 +52,10 @@ describe('endpoint options — Spanish, with no English left behind', () => {
   it('names the FHIR auth types', () => {
     render(<ClinicalEndpoints testsSettings={settings} setTestsSettings={() => {}} />);
 
-    expect(optionLabels()).toEqual(expect.arrayContaining(['Ninguna', 'Basic', 'OAuth2']));
+    expect(optionLabels()).toEqual(
+      expect.arrayContaining(['Ninguna', 'Básica', 'Token de portador']),
+    );
     expect(optionLabels()).not.toContain('None');
-  });
-
-  it('names the OPC UA security modes', () => {
-    render(<IndustrialEndpoints testsSettings={settings} setTestsSettings={() => {}} />);
-
-    expect(optionLabels()).toEqual(['Ninguna', 'Firmar', 'Firmar+Cifrar']);
   });
 
   it('says the discovery interface is chosen automatically', () => {

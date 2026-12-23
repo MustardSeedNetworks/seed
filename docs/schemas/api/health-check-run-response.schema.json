@@ -130,19 +130,10 @@
         "host": {
           "type": "string"
         },
-        "share": {
-          "type": "string"
-        },
         "error": {
           "type": "string"
         },
         "connectTimeMs": {
-          "type": "number"
-        },
-        "readSpeedMbps": {
-          "type": "number"
-        },
-        "writeSpeedMbps": {
           "type": "number"
         }
       },
@@ -153,7 +144,6 @@
         "success",
         "protocol",
         "host",
-        "share",
         "connectTimeMs"
       ]
     },
@@ -287,9 +277,6 @@
         "port": {
           "type": "integer"
         },
-        "serverInfo": {
-          "type": "string"
-        },
         "error": {
           "type": "string"
         },
@@ -297,9 +284,6 @@
           "type": "number"
         },
         "connectTimeMs": {
-          "type": "number"
-        },
-        "bindTimeMs": {
           "type": "number"
         }
       },
@@ -323,9 +307,6 @@
           "type": "boolean"
         },
         "launchUrl": {
-          "type": "string"
-        },
-        "ltiVersion": {
           "type": "string"
         },
         "error": {
@@ -417,15 +398,6 @@
         "endpointUrl": {
           "type": "string"
         },
-        "securityMode": {
-          "type": "string"
-        },
-        "productName": {
-          "type": "string"
-        },
-        "serverState": {
-          "type": "string"
-        },
         "error": {
           "type": "string"
         },
@@ -492,9 +464,6 @@
         "port": {
           "type": "integer"
         },
-        "serverVersion": {
-          "type": "string"
-        },
         "error": {
           "type": "string"
         },
@@ -502,9 +471,6 @@
           "type": "number"
         },
         "connectTimeMs": {
-          "type": "number"
-        },
-        "queryTimeMs": {
           "type": "number"
         }
       },

@@ -51,6 +51,10 @@ export interface UDPPortResponse {
   enabled: boolean;
 }
 export interface HTTPEndpointResponse {
+  authType: 'none' | 'basic' | 'bearer';
+  credentials?: CheckCredentials;
+  clearCredentials?: boolean;
+  credentialsSet?: boolean;
   name: string;
   url: string;
   expectedStatus: number;
@@ -60,6 +64,11 @@ export interface HTTPEndpointResponse {
   checkSecurityHeaders?: boolean;
   followRedirects?: boolean;
   maxRedirects?: number;
+}
+export interface CheckCredentials {
+  username?: string;
+  password?: string;
+  bearerToken?: string;
 }
 export interface RTSPEndpointResponse {
   name: string;
@@ -85,9 +94,12 @@ export interface HL7EndpointResponse {
   enabled: boolean;
 }
 export interface FHIREndpointResponse {
+  authType: 'none' | 'basic' | 'bearer';
+  credentials?: CheckCredentials;
+  clearCredentials?: boolean;
+  credentialsSet?: boolean;
   name: string;
   baseUrl: string;
-  authType: string;
   enabled: boolean;
 }
 export interface SQLEndpointResponse {
@@ -95,19 +107,13 @@ export interface SQLEndpointResponse {
   driver: string;
   host: string;
   port: number;
-  database: string;
-  sslMode?: string;
+  database?: string;
   enabled: boolean;
 }
 export interface FileShareEndpointResponse {
   name: string;
   protocol: string;
   host: string;
-  share: string;
-  path?: string;
-  testReadPerformance?: boolean;
-  testWritePerformance?: boolean;
-  testFileSizeMb?: number;
   enabled: boolean;
 }
 export interface LDAPEndpointResponse {
@@ -115,22 +121,20 @@ export interface LDAPEndpointResponse {
   host: string;
   port: number;
   useTls: boolean;
-  startTls: boolean;
-  baseDn: string;
-  searchFilter?: string;
   enabled: boolean;
 }
 export interface LTIEndpointResponse {
+  authType: 'none' | 'basic' | 'bearer';
+  credentials?: CheckCredentials;
+  clearCredentials?: boolean;
+  credentialsSet?: boolean;
   name: string;
   launchUrl: string;
-  ltiVersion?: string;
   enabled: boolean;
 }
 export interface OPCUAEndpointResponse {
   name: string;
   endpointUrl: string;
-  securityMode?: string;
-  securityPolicy?: string;
   enabled: boolean;
 }
 export interface ModbusEndpointResponse {

@@ -549,6 +549,9 @@ func NewServer(d Deps) (*Server, error) {
 	if persist != nil {
 		if err := s.seedDefaultHealthCheckProbes(context.Background(), cfg.HealthChecks); err != nil {
 			logging.GetLogger().Error("Failed to seed default health-check probes", "error", err)
+		} else if err = app.DropCheckSecrets(context.Background(), persist, cfg, s.configPath); err != nil {
+			logging.GetLogger().Error("Some health check passwords are still stored where they can be read; "+
+				"Seed tries again at its next start", "error", err, "event", "checks.credentials.unsealed")
 		}
 	}
 

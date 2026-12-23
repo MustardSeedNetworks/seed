@@ -3,6 +3,21 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/tests-settings-response.schema.json",
   "$ref": "#/$defs/TestsSettingsResponse",
   "$defs": {
+    "CheckCredentials": {
+      "properties": {
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "bearerToken": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "DICOMEndpointResponse": {
       "properties": {
         "name": {
@@ -53,13 +68,27 @@
     },
     "FHIREndpointResponse": {
       "properties": {
+        "authType": {
+          "type": "string",
+          "enum": [
+            "none",
+            "basic",
+            "bearer"
+          ]
+        },
+        "credentials": {
+          "$ref": "#/$defs/CheckCredentials"
+        },
+        "clearCredentials": {
+          "type": "boolean"
+        },
+        "credentialsSet": {
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
         "baseUrl": {
-          "type": "string"
-        },
-        "authType": {
           "type": "string"
         },
         "enabled": {
@@ -69,9 +98,9 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "authType",
         "name",
         "baseUrl",
-        "authType",
         "enabled"
       ]
     },
@@ -86,21 +115,6 @@
         "host": {
           "type": "string"
         },
-        "share": {
-          "type": "string"
-        },
-        "path": {
-          "type": "string"
-        },
-        "testReadPerformance": {
-          "type": "boolean"
-        },
-        "testWritePerformance": {
-          "type": "boolean"
-        },
-        "testFileSizeMb": {
-          "type": "integer"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -111,7 +125,6 @@
         "name",
         "protocol",
         "host",
-        "share",
         "enabled"
       ]
     },
@@ -157,6 +170,23 @@
     },
     "HTTPEndpointResponse": {
       "properties": {
+        "authType": {
+          "type": "string",
+          "enum": [
+            "none",
+            "basic",
+            "bearer"
+          ]
+        },
+        "credentials": {
+          "$ref": "#/$defs/CheckCredentials"
+        },
+        "clearCredentials": {
+          "type": "boolean"
+        },
+        "credentialsSet": {
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -188,6 +218,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "authType",
         "name",
         "url",
         "expectedStatus",
@@ -220,15 +251,6 @@
         "useTls": {
           "type": "boolean"
         },
-        "startTls": {
-          "type": "boolean"
-        },
-        "baseDn": {
-          "type": "string"
-        },
-        "searchFilter": {
-          "type": "string"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -240,20 +262,32 @@
         "host",
         "port",
         "useTls",
-        "startTls",
-        "baseDn",
         "enabled"
       ]
     },
     "LTIEndpointResponse": {
       "properties": {
+        "authType": {
+          "type": "string",
+          "enum": [
+            "none",
+            "basic",
+            "bearer"
+          ]
+        },
+        "credentials": {
+          "$ref": "#/$defs/CheckCredentials"
+        },
+        "clearCredentials": {
+          "type": "boolean"
+        },
+        "credentialsSet": {
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
         "launchUrl": {
-          "type": "string"
-        },
-        "ltiVersion": {
           "type": "string"
         },
         "enabled": {
@@ -263,6 +297,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "authType",
         "name",
         "launchUrl",
         "enabled"
@@ -309,12 +344,6 @@
           "type": "string"
         },
         "endpointUrl": {
-          "type": "string"
-        },
-        "securityMode": {
-          "type": "string"
-        },
-        "securityPolicy": {
           "type": "string"
         },
         "enabled": {
@@ -386,9 +415,6 @@
         "database": {
           "type": "string"
         },
-        "sslMode": {
-          "type": "string"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -400,7 +426,6 @@
         "driver",
         "host",
         "port",
-        "database",
         "enabled"
       ]
     },

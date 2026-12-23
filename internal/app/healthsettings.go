@@ -20,6 +20,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/speedtest"
 	"github.com/MustardSeedNetworks/seed/internal/health/probemap"
 	healthsettings "github.com/MustardSeedNetworks/seed/internal/health/settings"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -37,7 +38,7 @@ func NewHealthSettings(
 ) *healthsettings.Service {
 	db := lazyHandle(persist)
 	return healthsettings.NewService(
-		healthProbeStore{probes: lazyRepo(db, (*database.DB).Probes), reschedule: reschedule},
+		healthProbeStore{probes: lazyRepo(db, (*database.DB).Probes), reschedule: reschedule, cfg: cfg},
 		healthConfigStore{cfg: cfg, path: path},
 		healthAppliers{dnsTester: dnsTester, speedTester: speedTester},
 		healthSeedMarker{settings: lazyRepo(db, (*database.DB).Settings)},
@@ -49,6 +50,7 @@ func NewHealthSettings(
 type healthProbeStore struct {
 	probes     func() *database.ProbeRepository
 	reschedule func(context.Context) error
+	cfg        *config.Config
 }
 
 func (a healthProbeStore) Endpoints(ctx context.Context) (config.HealthChecksConfig, error) {
@@ -56,7 +58,11 @@ func (a healthProbeStore) Endpoints(ctx context.Context) (config.HealthChecksCon
 	if err != nil {
 		return config.HealthChecksConfig{}, err
 	}
-	return probemap.EndpointsFromProbes(probes)
+	return probemap.EndpointsFromProbes(probes, func(p probe.Probe, unreadable error) {
+		logging.GetLogger().
+			WarnContext(ctx, "A health check cannot be read and is not shown; saving the checks removes it",
+				"check_id", p.ID, "kind", p.Kind, "error", unreadable)
+	}), nil
 }
 
 // list loads the health-check probes and translates rows to domain probes.
@@ -92,6 +98,9 @@ func (a healthProbeStore) Count(ctx context.Context) (int, error) {
 func (a healthProbeStore) SaveEndpoints(ctx context.Context, hc config.HealthChecksConfig) error {
 	domain, err := probemap.ProbesFromConfig(&hc)
 	if err != nil {
+		return err
+	}
+	if err = sealProbes(ctx, domain, a.cfg); err != nil {
 		return err
 	}
 	stored, err := a.list(ctx)

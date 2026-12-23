@@ -252,7 +252,8 @@ func open(cfg Config) (*DB, error) {
 			"&_pragma=journal_mode(WAL)"+
 			"&_pragma=synchronous(NORMAL)"+
 			"&_pragma=cache_size(-64000)"+ // 64MB cache
-			"&_pragma=temp_store(MEMORY)",
+			"&_pragma=temp_store(MEMORY)"+
+			"&_pragma=secure_delete(fast)", // a replaced value must not linger on its page
 		uriPath,
 	)
 	if cfg.BusyTimeout > 0 {

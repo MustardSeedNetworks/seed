@@ -112,8 +112,8 @@ func parseEmail(cfg EmailConfig) (*mail.Address, []*mail.Address, error) {
 		return nil, nil, fmt.Errorf("%w: mail server host is required", ErrInvalidConfig)
 	}
 	if strings.ContainsAny(cfg.Host, " /:@") {
-		return nil, nil, fmt.Errorf("%w: mail server host %q must be a bare host name, without scheme, port or user",
-			ErrInvalidConfig, cfg.Host)
+		return nil, nil, fmt.Errorf("%w: the mail server host must be a bare host name, without scheme, port or user",
+			ErrInvalidConfig)
 	}
 	if cfg.Port < 0 || cfg.Port > 65535 {
 		return nil, nil, fmt.Errorf("%w: mail server port %d is out of range", ErrInvalidConfig, cfg.Port)

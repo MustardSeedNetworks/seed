@@ -44,22 +44,7 @@ type FHIRRunMetadata struct {
 	ResourceCount int    `json:"resource_count"`
 }
 
-// LTIRunMetadata is the LTI checker metadata the card renders.
-type LTIRunMetadata struct {
-	LTIVersion string `json:"lti_version"`
-}
-
-// OPCUARunMetadata is the OPC-UA checker metadata the card renders.
-type OPCUARunMetadata struct {
-	SecurityMode string `json:"security_mode"`
-}
-
 // ModbusRunMetadata is the Modbus checker metadata the card renders.
 type ModbusRunMetadata struct {
 	RegisterValue int `json:"register_value"`
-}
-
-// SQLRunMetadata is the SQL checker metadata the card renders.
-type SQLRunMetadata struct {
-	ServerVersion string `json:"server_version"`
 }

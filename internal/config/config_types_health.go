@@ -55,6 +55,8 @@ type UDPPortTest struct {
 
 // HTTPEndpoint represents a custom HTTP endpoint test.
 type HTTPEndpoint struct {
+	CheckSignIn
+
 	Name           string `json:"name"`
 	URL            string `json:"url"`
 	ExpectedStatus int    `json:"expected_status"`
@@ -96,89 +98,74 @@ type HL7Endpoint struct {
 	Enabled      bool   `json:"enabled"`
 }
 
-// FHIREndpoint represents a custom FHIR R4 endpoint test (Health Checks 100x).
+// CheckSignIn is how a health check signs in. The credentials are read from the
+// configuration file on Seed's first start and then live sealed in the probes
+// table.
+type CheckSignIn struct {
+	AuthType    string `json:"auth_type,omitempty"` // "none", "basic" or "bearer"
+	Username    string `json:"username,omitempty"`
+	Password    string `json:"password,omitempty"`
+	BearerToken string `json:"bearer_token,omitempty"`
+	// ClearCredentials asks a save to remove the stored credentials, where empty
+	// ones ask it to keep them.
+	ClearCredentials bool `json:"-"`
+}
+
+// FHIREndpoint is a check of a FHIR R4 server's capability statement.
 type FHIREndpoint struct {
-	Name         string `json:"name"`
-	BaseURL      string `json:"base_url"`  // FHIR server base URL
-	AuthType     string `json:"auth_type"` // "none", "basic", "bearer", "oauth2"
-	Username     string `json:"username,omitempty"`
-	Password     string `json:"password,omitempty"`
-	BearerToken  string `json:"bearer_token,omitempty"`
-	ClientID     string `json:"client_id,omitempty"`
-	ClientSecret string `json:"client_secret,omitempty"`
-	TokenURL     string `json:"token_url,omitempty"` // OAuth2 token endpoint
-	Enabled      bool   `json:"enabled"`
+	CheckSignIn
+
+	Name    string `json:"name"`
+	BaseURL string `json:"base_url"` // FHIR server base URL
+	Enabled bool   `json:"enabled"`
 }
 
-// SQLEndpoint represents a custom SQL database test (Health Checks 100x).
+// SQLEndpoint is a check that a database server accepts connections. It does not
+// sign in or run a query.
 type SQLEndpoint struct {
-	Name      string `json:"name"`
-	Driver    string `json:"driver"` // "mysql", "postgres", "sqlserver", "oracle", "sqlite"
-	Host      string `json:"host"`
-	Port      int    `json:"port"` // Default varies by driver
-	Database  string `json:"database"`
-	Username  string `json:"username,omitempty"`
-	Password  string `json:"password,omitempty"`
-	SSLMode   string `json:"ssl_mode,omitempty"`   // "disable", "require", "verify-ca", "verify-full"
-	TestQuery string `json:"test_query,omitempty"` // Custom query to execute (default: SELECT 1)
-	Enabled   bool   `json:"enabled"`
+	Name     string `json:"name"`
+	Driver   string `json:"driver"` // "mysql", "postgres", "sqlserver", "oracle", "sqlite"
+	Host     string `json:"host"`
+	Port     int    `json:"port"`               // Default varies by driver
+	Database string `json:"database,omitempty"` // The file to look for; "sqlite" only
+	Enabled  bool   `json:"enabled"`
 }
 
-// FileShareEndpoint represents a file share test (SMB/CIFS or NFS) with performance testing.
+// FileShareEndpoint is a check that a file server accepts connections on its SMB
+// or NFS port. It does not open a share.
 type FileShareEndpoint struct {
 	Name     string `json:"name"`
 	Protocol string `json:"protocol"` // "smb", "nfs"
 	Host     string `json:"host"`
-	Share    string `json:"share"`              // Share name (SMB) or export path (NFS)
-	Path     string `json:"path,omitempty"`     // Optional subdirectory path
-	Username string `json:"username,omitempty"` // SMB authentication
-	Password string `json:"password,omitempty"`
-	Domain   string `json:"domain,omitempty"` // SMB domain
-	// Performance testing options
-	TestReadPerformance  bool `json:"test_read_performance,omitempty"`  // Read test file to measure speed
-	TestWritePerformance bool `json:"test_write_performance,omitempty"` // Write test file to measure speed
-	TestFileSizeMB       int  `json:"test_file_size_mb,omitempty"`      // Size of test file in MB (default: 10)
-	Enabled              bool `json:"enabled"`
+	Enabled  bool   `json:"enabled"`
 }
 
-// LDAPEndpoint represents an LDAP/Active Directory test (Health Checks 100x).
+// LDAPEndpoint is a check that a directory server accepts connections, over TLS
+// when UseTLS is set. It does not bind or search.
 type LDAPEndpoint struct {
-	Name         string `json:"name"`
-	Host         string `json:"host"`
-	Port         int    `json:"port"`              // Default: 389 (LDAP), 636 (LDAPS)
-	UseTLS       bool   `json:"use_tls"`           // Use LDAPS
-	StartTLS     bool   `json:"start_tls"`         // Use StartTLS
-	BaseDN       string `json:"base_dn"`           // e.g., "dc=example,dc=com"
-	BindDN       string `json:"bind_dn,omitempty"` // Bind user DN
-	BindPassword string `json:"bind_password,omitempty"`
-	SearchFilter string `json:"search_filter,omitempty"` // Test search filter
-	Enabled      bool   `json:"enabled"`
+	Name    string `json:"name"`
+	Host    string `json:"host"`
+	Port    int    `json:"port"`    // Default: 389 (LDAP), 636 (LDAPS)
+	UseTLS  bool   `json:"use_tls"` // Use LDAPS
+	Enabled bool   `json:"enabled"`
 }
 
-// LTIEndpoint represents an LTI/LMS endpoint test (Health Checks 100x - Education).
+// LTIEndpoint is a check that an LTI tool's launch page answers. It does not
+// launch the tool.
 type LTIEndpoint struct {
-	Name           string `json:"name"`
-	LaunchURL      string `json:"launch_url"`                // LTI tool launch URL
-	ConsumerKey    string `json:"consumer_key,omitempty"`    // OAuth consumer key
-	ConsumerSecret string `json:"consumer_secret,omitempty"` // OAuth consumer secret (for LTI 1.x)
-	LTIVersion     string `json:"lti_version,omitempty"`     // "1.1", "1.3", or "advantage"
-	ClientID       string `json:"client_id,omitempty"`       // LTI 1.3 client ID
-	DeploymentID   string `json:"deployment_id,omitempty"`   // LTI 1.3 deployment ID
-	PlatformURL    string `json:"platform_url,omitempty"`    // LTI 1.3 platform issuer URL
-	Enabled        bool   `json:"enabled"`
+	CheckSignIn
+
+	Name      string `json:"name"`
+	LaunchURL string `json:"launch_url"` // LTI tool launch URL
+	Enabled   bool   `json:"enabled"`
 }
 
-// OPCUAEndpoint represents an OPC-UA endpoint test (Health Checks 100x - Manufacturing).
+// OPCUAEndpoint is a check that an OPC UA server accepts connections. It opens no
+// session.
 type OPCUAEndpoint struct {
-	Name           string `json:"name"`
-	EndpointURL    string `json:"endpoint_url"`              // opc.tcp://host:4840/path
-	SecurityMode   string `json:"security_mode,omitempty"`   // "None", "Sign", "SignAndEncrypt"
-	SecurityPolicy string `json:"security_policy,omitempty"` // "None", "Basic128Rsa15", "Basic256", "Basic256Sha256"
-	Username       string `json:"username,omitempty"`
-	Password       string `json:"password,omitempty"`
-	CertPath       string `json:"cert_path,omitempty"` // Client certificate path
-	KeyPath        string `json:"key_path,omitempty"`  // Client private key path
-	Enabled        bool   `json:"enabled"`
+	Name        string `json:"name"`
+	EndpointURL string `json:"endpoint_url"` // opc.tcp://host:4840/path
+	Enabled     bool   `json:"enabled"`
 }
 
 // ModbusEndpoint represents a Modbus TCP endpoint test (Health Checks 100x - Manufacturing).

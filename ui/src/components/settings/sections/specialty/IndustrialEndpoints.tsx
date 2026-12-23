@@ -10,7 +10,6 @@ import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
  */
 
 import { Input } from '@mustardseednetworks/ui-shared/Input';
-import { Select } from '@mustardseednetworks/ui-shared/Select';
 import type React from 'react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -36,7 +35,6 @@ export function IndustrialEndpoints({
   } = useArrayItem(setTestsSettings, 'opcuaEndpoints', () => ({
     name: '',
     endpointUrl: 'opc.tcp://',
-    securityMode: 'None' as const,
     enabled: true,
   }));
 
@@ -91,24 +89,6 @@ export function IndustrialEndpoints({
                   updateOpcuaEndpoint(endpoint.id ?? '', 'endpointUrl', e.target.value)
                 }
                 placeholder="opc.tcp://host:4840"
-              />
-            </div>
-            <div className="w-36 shrink-0">
-              <Select
-                aria-label={t('health.opcuaSecurityMode')}
-                value={endpoint.securityMode}
-                onValueChange={(value): void =>
-                  updateOpcuaEndpoint(
-                    endpoint.id ?? '',
-                    'securityMode',
-                    value as 'None' | 'Sign' | 'SignAndEncrypt',
-                  )
-                }
-                options={[
-                  { value: 'None', label: t('health.opcuaSecurityNone') },
-                  { value: 'Sign', label: t('health.opcuaSecuritySign') },
-                  { value: 'SignAndEncrypt', label: t('health.opcuaSecuritySignAndEncrypt') },
-                ]}
               />
             </div>
             <Button

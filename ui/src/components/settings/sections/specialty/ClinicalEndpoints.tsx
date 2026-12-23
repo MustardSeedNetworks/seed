@@ -8,13 +8,13 @@
 
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
-import { Select } from '@mustardseednetworks/ui-shared/Select';
 import type React from 'react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useArrayItem } from '../../../../hooks/useArrayItem';
 import { cn, layout, radius, spacing } from '../../../../styles/theme';
 import type { TestsSettings } from '../../../../types/settings';
+import { SignInCheckRow } from '../SignInCheckRow';
 
 interface ClinicalEndpointsProps {
   testsSettings: TestsSettings;
@@ -55,16 +55,16 @@ export function ClinicalEndpoints({
     enabled: true,
   }));
 
-  const {
-    add: addFhirEndpoint,
-    remove: removeFhirEndpoint,
-    update: updateFhirEndpoint,
-  } = useArrayItem(setTestsSettings, 'fhirEndpoints', () => ({
-    name: '',
-    baseUrl: 'https://',
-    authType: 'none',
-    enabled: true,
-  }));
+  const { add: addFhirEndpoint, remove: removeFhirEndpoint } = useArrayItem(
+    setTestsSettings,
+    'fhirEndpoints',
+    () => ({
+      name: '',
+      baseUrl: 'https://',
+      authType: 'none' as const,
+      enabled: true,
+    }),
+  );
 
   return (
     <>
@@ -273,58 +273,22 @@ export function ClinicalEndpoints({
           {t('health.fhirDescription')}
         </p>
         {(testsSettings.fhirEndpoints ?? []).map((endpoint) => (
-          <div
+          <SignInCheckRow
             key={endpoint.id}
-            className={cn('flex', spacing.gap.compact, spacing.margin.bottom.inline)}
-          >
-            <div className="w-24 shrink-0">
-              <Input
-                type="text"
-                aria-label={t('common.name')}
-                value={endpoint.name}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
-                  updateFhirEndpoint(endpoint.id ?? '', 'name', e.target.value)
-                }
-                placeholder={t('common.name')}
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <Input
-                type="text"
-                aria-label={t('health.fhirBaseUrl')}
-                value={endpoint.baseUrl}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
-                  updateFhirEndpoint(endpoint.id ?? '', 'baseUrl', e.target.value)
-                }
-                placeholder="https://fhir.example.com/r4"
-              />
-            </div>
-            <div className="w-28 shrink-0">
-              <Select
-                aria-label={t('health.fhirAuthType')}
-                value={endpoint.authType}
-                onValueChange={(value): void =>
-                  updateFhirEndpoint(
-                    endpoint.id ?? '',
-                    'authType',
-                    value as 'none' | 'basic' | 'oauth2',
-                  )
-                }
-                options={[
-                  { value: 'none', label: t('health.fhirAuthNone') },
-                  { value: 'basic', label: t('health.fhirAuthBasic') },
-                  { value: 'oauth2', label: t('health.fhirAuthOauth2') },
-                ]}
-              />
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(): void => removeFhirEndpoint(endpoint.id ?? '')}
-            >
-              {t('common.remove')}
-            </Button>
-          </div>
+            kind="fhir"
+            check={{ ...endpoint, address: endpoint.baseUrl }}
+            addressLabel={t('health.fhirBaseUrl')}
+            addressPlaceholder="https://fhir.example.com/r4"
+            onChange={({ address: baseUrl = endpoint.baseUrl, ...patch }): void =>
+              setTestsSettings((prev) => ({
+                ...prev,
+                fhirEndpoints: prev.fhirEndpoints.map((row) =>
+                  row.id === endpoint.id ? { ...row, ...patch, baseUrl } : row,
+                ),
+              }))
+            }
+            onRemove={(): void => removeFhirEndpoint(endpoint.id ?? '')}
+          />
         ))}
       </div>
     </>

@@ -2677,7 +2677,11 @@ operations:
             $ref: '#/components/schemas/TestsSettingsResponse'
     responses:
       "200":
-        description: The probe settings were saved. Each endpoint list replaces the stored list, so a list sent empty is cleared.
+        description: >
+          The probe settings were saved. Each endpoint list replaces the stored
+          list, so a list sent empty is cleared. Only FHIR checks sign in. Their
+          credentials are write-only: left out, the stored ones are kept unless
+          the address or the authentication changed.
         content:
           application/json:
             schema:

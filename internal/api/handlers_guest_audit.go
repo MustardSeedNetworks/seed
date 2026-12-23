@@ -30,7 +30,7 @@ type GuestAuditReport guestaudit.Report
 
 // writeGuestAuditError maps a guest-audit settings error to its HTTP response: a
 // GuestAuditValidationError becomes a 400 with the field-specific i18n message and
-// the offending value as detail; anything else is a 500 save failure.
+// its place in the list as detail; anything else is a 500 save failure.
 func (s *Server) writeGuestAuditError(w http.ResponseWriter, r *http.Request, err error) {
 	localizer := i18n.FromRequest(r)
 
@@ -44,7 +44,7 @@ func (s *Server) writeGuestAuditError(w http.ResponseWriter, r *http.Request, er
 			localizer.T("errors.guestAudit.invalidTarget"),
 			localizer.TWithData(
 				"errors.guestAudit.invalidTargetHint",
-				map[string]any{"value": vErr.Value},
+				map[string]any{"number": vErr.Number},
 			),
 		).WithCause(err))
 		return

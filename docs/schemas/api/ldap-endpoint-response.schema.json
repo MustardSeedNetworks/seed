@@ -17,15 +17,6 @@
         "useTls": {
           "type": "boolean"
         },
-        "startTls": {
-          "type": "boolean"
-        },
-        "baseDn": {
-          "type": "string"
-        },
-        "searchFilter": {
-          "type": "string"
-        },
         "enabled": {
           "type": "boolean"
         }
@@ -37,8 +28,6 @@
         "host",
         "port",
         "useTls",
-        "startTls",
-        "baseDn",
         "enabled"
       ]
     }

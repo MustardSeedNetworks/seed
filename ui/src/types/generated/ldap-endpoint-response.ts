@@ -10,8 +10,5 @@ export interface LDAPEndpointResponse {
   host: string;
   port: number;
   useTls: boolean;
-  startTls: boolean;
-  baseDn: string;
-  searchFilter?: string;
   enabled: boolean;
 }

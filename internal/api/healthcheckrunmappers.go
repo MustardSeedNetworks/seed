@@ -16,15 +16,11 @@ import (
 )
 
 // mapSQLResult maps a KindSQL probe result. Driver/host/port come from
-// Params; server_version comes from Result.Metadata.
+// Params.
 func mapSQLResult(p probe.Probe, r probe.Result) SQLTestResult {
 	var ep config.SQLEndpoint
 	if len(p.Params) > 0 {
 		_ = json.Unmarshal(p.Params, &ep)
-	}
-	var md checkers.SQLRunMetadata
-	if len(r.Metadata) > 0 {
-		_ = json.Unmarshal(r.Metadata, &md)
 	}
 	return SQLTestResult{
 		Name:          p.DisplayName,
@@ -32,15 +28,14 @@ func mapSQLResult(p probe.Probe, r probe.Result) SQLTestResult {
 		Driver:        ep.Driver,
 		Host:          ep.Host,
 		Port:          ep.Port,
-		ServerVersion: md.ServerVersion,
 		Error:         r.Error,
 		TotalTimeMs:   r.LatencyMs,
 		ConnectTimeMs: r.LatencyMs,
 	}
 }
 
-// mapFileShareResult maps a KindFileShare probe result. Protocol/host/share
-// come from Params; speed fields have no metadata source and stay zero.
+// mapFileShareResult maps a KindFileShare probe result. Protocol/host come
+// from Params.
 func mapFileShareResult(p probe.Probe, r probe.Result) FileShareTestResult {
 	var ep config.FileShareEndpoint
 	if len(p.Params) > 0 {
@@ -51,14 +46,13 @@ func mapFileShareResult(p probe.Probe, r probe.Result) FileShareTestResult {
 		Success:       r.Success,
 		Protocol:      ep.Protocol,
 		Host:          ep.Host,
-		Share:         ep.Share,
 		Error:         r.Error,
 		ConnectTimeMs: r.LatencyMs,
 	}
 }
 
 // mapLDAPResult maps a KindLDAP probe result. UseTLS/host/port come from
-// Params; ServerInfo has no reliable metadata source and stays empty.
+// Params.
 func mapLDAPResult(p probe.Probe, r probe.Result) LDAPTestResult {
 	var ep config.LDAPEndpoint
 	if len(p.Params) > 0 {
@@ -157,46 +151,34 @@ func mapFHIRResult(p probe.Probe, r probe.Result) FHIRTestResult {
 	}
 }
 
-// mapLTIResult maps a KindLTI probe result. LaunchURL comes from Params;
-// lti_version comes from Result.Metadata.
+// mapLTIResult maps a KindLTI probe result. LaunchURL comes from Params.
 func mapLTIResult(p probe.Probe, r probe.Result) LTITestResult {
 	var ep config.LTIEndpoint
 	if len(p.Params) > 0 {
 		_ = json.Unmarshal(p.Params, &ep)
 	}
-	var md checkers.LTIRunMetadata
-	if len(r.Metadata) > 0 {
-		_ = json.Unmarshal(r.Metadata, &md)
-	}
 	return LTITestResult{
 		Name:        p.DisplayName,
 		Success:     r.Success,
 		LaunchURL:   ep.LaunchURL,
-		LTIVersion:  md.LTIVersion,
 		Error:       r.Error,
 		TotalTimeMs: r.LatencyMs,
 	}
 }
 
 // mapOPCUAResult maps a KindOPCUA probe result. EndpointURL comes from
-// Params; security_mode comes from Result.Metadata. ProductName and
-// ServerState have no metadata source and stay empty.
+// Params.
 func mapOPCUAResult(p probe.Probe, r probe.Result) OPCUATestResult {
 	var ep config.OPCUAEndpoint
 	if len(p.Params) > 0 {
 		_ = json.Unmarshal(p.Params, &ep)
 	}
-	var md checkers.OPCUARunMetadata
-	if len(r.Metadata) > 0 {
-		_ = json.Unmarshal(r.Metadata, &md)
-	}
 	return OPCUATestResult{
-		Name:         p.DisplayName,
-		Success:      r.Success,
-		EndpointURL:  ep.EndpointURL,
-		SecurityMode: md.SecurityMode,
-		Error:        r.Error,
-		TotalTimeMs:  r.LatencyMs,
+		Name:        p.DisplayName,
+		Success:     r.Success,
+		EndpointURL: ep.EndpointURL,
+		Error:       r.Error,
+		TotalTimeMs: r.LatencyMs,
 	}
 }
 
