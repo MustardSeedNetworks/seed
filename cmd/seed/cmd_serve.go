@@ -93,6 +93,12 @@ func serveStatus(code int, launchdJob string) int {
 	return code
 }
 
+// exitForOperator ends a start that a setting makes fail, for the service
+// manager not to repeat it.
+func exitForOperator() {
+	os.Exit(serveStatus(exitNeedsOperator, os.Getenv("XPC_SERVICE_NAME")))
+}
+
 // runServe runs Seed until it stops. It returns reexec.ErrRestart, with the
 // lock, listener and database released, when an administrator asked for a
 // restart.
@@ -117,7 +123,7 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 	proxies, proxyErr := ratelimit.ParseTrustedProxies(state.trustedProxies)
 	if proxyErr != nil {
 		fmt.Fprintf(os.Stderr, "Error: --trusted-proxies: %v\n", proxyErr)
-		os.Exit(1)
+		exitForOperator()
 	}
 
 	// Take the single-instance lock before anything is opened. A second daemon
@@ -394,7 +400,7 @@ func loadAndConfigureConfig(configPath string) *config.Config {
 	cfg, _, err := config.EnsureConfig(configPath, auth.IsDefaultPasswordHash)
 	if err != nil && !errors.Is(err, config.ErrInsecureCredentials) {
 		fmt.Fprintf(os.Stderr, "Fatal: Failed to load configuration: %v\n", err)
-		os.Exit(1)
+		exitForOperator()
 	}
 
 	retired, retireErr := retireLegacyDefault(cfg, func() error { return cfg.Save(configPath) })
@@ -419,7 +425,7 @@ func loadAndConfigureConfig(configPath string) *config.Config {
 
 	if validateErr := cfg.Validate(); validateErr != nil {
 		fmt.Fprintf(os.Stderr, "Fatal: Invalid configuration: %v\n", validateErr)
-		os.Exit(1)
+		exitForOperator()
 	}
 
 	return cfg
