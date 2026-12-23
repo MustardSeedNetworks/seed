@@ -581,6 +581,12 @@ jobs:
   # (9.9 min, G-70). Each slow package gets a shard; the last takes every
   # package not named, so one added later runs exactly once without an edit.
   # A package moved or renamed out of the named list lands in that last shard.
+  #
+  # The merge queue and pull requests build SQLite's engine without race
+  # checking: it is C translated to Go, and most of the cost here. Our own code
+  # and the driver stay checked, functions and hooks SQLite calls included, and
+  # the database shard proves that on races made on purpose. The nightly run
+  # checks the engine too. ci-go-cache.yml compiles with the same flag.
   race:
     name: race (${{ matrix.shard }})
     needs: [changes, build-ui]
@@ -590,6 +596,7 @@ jobs:
         include:
           - shard: database
             packages: ./internal/database
+            proof: ./scripts/check-race-detector.sh "$sqlite"
           - shard: api
             packages: ./internal/api
           - shard: cmd-seed
@@ -610,7 +617,10 @@ jobs:
     with:
       ui-artifact: frontend-dist
       go-cache: true
-      test-command: go test -race ${{ matrix.packages }}
+      test-command: |
+        sqlite='-gcflags=${{ (github.event_name == 'merge_group' || github.event_name == 'pull_request') && 'modernc.org/sqlite/lib=-race=false' || '' }}'
+        ${{ matrix.proof }}
+        go test -race "$sqlite" ${{ matrix.packages }}
       skip-network-tests: true
       timeout-minutes: 20
 
