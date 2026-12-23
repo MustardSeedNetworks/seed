@@ -37,7 +37,7 @@ func TestDeactivatedUserCannotSignIn(t *testing.T) {
 	}
 	store := database.NewUserStoreAdapter(db)
 
-	if err = db.DeactivateUser(ctx, "oper"); err != nil {
+	if _, err = db.ChangeUser(ctx, "oper", users.Change{Active: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = store.GetPasswordHash(ctx, "oper"); !errors.Is(err, users.ErrUserInactive) {

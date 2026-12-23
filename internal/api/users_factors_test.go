@@ -40,9 +40,9 @@ func newFactorsFixture(t *testing.T) (*mfaTestFixture, int64) {
 	return f, alice.ID
 }
 
-func (f *mfaTestFixture) factorsOf(t *testing.T, username string, id int64) (bool, int) {
+func (f *mfaTestFixture) aliceFactors(t *testing.T, id int64) (bool, int) {
 	t.Helper()
-	_, enabled, err := f.server.MFAStore().GetTOTP(t.Context(), username)
+	_, enabled, err := f.server.MFAStore().GetTOTP(t.Context(), "alice")
 	require.NoError(t, err)
 	creds, err := f.db.ListWebAuthnCredentials(t.Context(), id)
 	require.NoError(t, err)
@@ -70,7 +70,7 @@ func TestAdminResetsAUsersFactors(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, []string{"totp", "passkey"}, factorEvents(records, "auth.factor.removed"))
 
-	enabled, passkeys := f.factorsOf(t, "alice", aliceID)
+	enabled, passkeys := f.aliceFactors(t, aliceID)
 	assert.False(t, enabled)
 	assert.Zero(t, passkeys)
 	_, err := f.server.AuthenticateSession(before)
@@ -117,7 +117,7 @@ func TestAdminResetEndsSessionsAndTokens(t *testing.T) {
 			require.Error(t, err, "alice's session outlived the reset")
 			assert.False(t, f.tokenInForce(t, "tok-alice"), "alice's API token outlived the reset")
 			assert.True(t, f.tokenInForce(t, own.ID), "the administrator's own token was revoked")
-			enabled, passkeys := f.factorsOf(t, "alice", aliceID)
+			enabled, passkeys := f.aliceFactors(t, aliceID)
 			assert.Equal(t, !reset.ResetFactors, enabled)
 			assert.Equal(t, reset.ResetFactors, passkeys == 0)
 
@@ -143,9 +143,6 @@ func TestFactorsResetIsGuarded(t *testing.T) {
 	assert.Equal(t, "X-Seed-Step-Up", errorBody(t, w).Field)
 	w = f.sendSteppedUp(t, http.MethodPatch, alicePath, reset, f.server.TestAccessToken(t, "oper"))
 	assert.Equal(t, http.StatusForbidden, w.Code, "an operator: %s", w.Body.String())
-	own := api.UpdateUserRequest{ResetFactors: true, Role: roles.Admin}
-	w = f.sendSteppedUp(t, http.MethodPatch, "/api/v1/users/admin", own, f.token)
-	assert.Equal(t, http.StatusConflict, w.Code, "their own: %s", w.Body.String())
 	w = f.sendSteppedUp(t, http.MethodPatch, "/api/v1/users/ghost", reset, f.token)
 	assert.Equal(t, http.StatusNotFound, w.Code, "an unknown user: %s", w.Body.String())
 	weak := api.UpdateUserRequest{ResetFactors: true, Password: "short"}
@@ -153,7 +150,7 @@ func TestFactorsResetIsGuarded(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code, "a refused password: %s", w.Body.String())
 
 	assertAliceUnchanged := func() {
-		enabled, passkeys := f.factorsOf(t, "alice", aliceID)
+		enabled, passkeys := f.aliceFactors(t, aliceID)
 		assert.True(t, enabled)
 		assert.Equal(t, 2, passkeys)
 		assert.True(t, f.tokenInForce(t, "tok-alice"))
@@ -174,6 +171,65 @@ func TestFactorsResetIsGuarded(t *testing.T) {
 	})
 	assert.Equal(t, http.StatusForbidden, w.Code, "an API token: %s", w.Body.String())
 	assertAliceUnchanged()
+}
+
+// TestRefusedAccountChangeChangesNothing: a change with a part no store could
+// accept is refused before anything is written and before the confirmation is
+// spent, so the administrator can correct it and go on.
+func TestRefusedAccountChangeChangesNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name, path string
+		change     api.UpdateUserRequest
+		wantStatus int
+	}{
+		{
+			"a new password with an unknown role", alicePath,
+			api.UpdateUserRequest{Password: recoveredPassword, ResetFactors: true, Role: "superuser"},
+			http.StatusBadRequest,
+		},
+		{
+			"a password the policy refuses", alicePath,
+			api.UpdateUserRequest{Password: "short", ResetFactors: true, Role: roles.Viewer},
+			http.StatusBadRequest,
+		},
+		{
+			"their own factors", "/api/v1/users/admin",
+			api.UpdateUserRequest{ResetFactors: true, Role: roles.Admin},
+			http.StatusConflict,
+		},
+		{
+			"their own account deactivated", "/api/v1/users/admin",
+			api.UpdateUserRequest{Role: roles.Viewer, IsActive: new(false)},
+			http.StatusConflict,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, aliceID := newFactorsFixture(t)
+			before, err := f.db.GetUser(t.Context(), "alice")
+			require.NoError(t, err)
+			w := f.post(t, "/api/v1/auth/step-up", map[string]string{"password": testUserPassword}, f.token)
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			var grant api.StepUpResponse
+			decodeStrict(t, w, &grant)
+			confirmed := http.Header{"X-Seed-Step-Up": {grant.Token}}
+
+			w = f.send(t, http.MethodPatch, tc.path, tc.change, f.token, confirmed)
+			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
+			after, err := f.db.GetUser(t.Context(), "alice")
+			require.NoError(t, err)
+			assert.Equal(t, before, after)
+			enabled, passkeys := f.aliceFactors(t, aliceID)
+			assert.True(t, enabled)
+			assert.Equal(t, 2, passkeys)
+			assert.True(t, f.tokenInForce(t, "tok-alice"))
+			admin, err := f.db.GetUser(t.Context(), "admin")
+			require.NoError(t, err)
+			assert.Equal(t, roles.Admin, admin.Role)
+
+			w = f.send(t, http.MethodPatch, alicePath, api.UpdateUserRequest{ResetFactors: true}, f.token, confirmed)
+			assert.Equal(t, http.StatusOK, w.Code, "the refusal spent the confirmation: %s", w.Body.String())
+		})
+	}
 }
 
 // TestAdminResetOfASSOAccount: an account that signs in only through single

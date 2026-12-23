@@ -21,6 +21,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
 
 const grantIssuer = "https://idp.example.test/"
@@ -141,7 +142,7 @@ func grantCases(t *testing.T) []grantCase {
 	deactivated := patchUserCase(t, "reactivate a user", UpdateUserRequest{IsActive: &yes})
 	deactivated.prepare = func(t *testing.T, _ *Server, db *database.DB, n string) {
 		t.Helper()
-		if err := db.DeactivateUser(t.Context(), "u"+n); err != nil {
+		if _, err := db.ChangeUser(t.Context(), "u"+n, users.Change{Active: new(false)}); err != nil {
 			t.Fatalf("deactivate u%s: %v", n, err)
 		}
 	}

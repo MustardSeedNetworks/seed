@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
@@ -275,77 +276,31 @@ func (db *DB) ListUsers(ctx context.Context) ([]*users.User, error) {
 	return out, nil
 }
 
-// UpdateUserRole sets a user's role. Refuses to demote the last admin
-// (returns users.ErrLastAdmin). The CHECK constraint on the role column would
-// reject an invalid role at the DB layer too, but we surface a clean
-// Go-level error.
-func (db *DB) UpdateUserRole(ctx context.Context, username, role string) error {
-	if !roles.IsValid(role) {
-		return users.ErrInvalidRole
+// requireOtherAdmin returns users.ErrLastAdmin unless an active administrator
+// other than username exists. Every write that takes username's administration
+// away asks it in the same transaction, so two administrators who remove each
+// other at once cannot both succeed.
+func requireOtherAdmin(ctx context.Context, tx *sql.Tx, username string) error {
+	var others int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM users WHERE role = ? AND is_active = 1 AND username <> ?`,
+		roles.Admin, username).Scan(&others); err != nil {
+		return fmt.Errorf("count administrators: %w", err)
 	}
-
-	db.mu.Lock()
-	defer db.mu.Unlock()
-
-	if db.closed {
-		return errors.New("database is closed")
-	}
-
-	tx, err := db.writeConn.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("failed to begin tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	// Fetch current role to detect a demote-from-admin path.
-	var currentRole string
-	scanErr := tx.QueryRowContext(ctx,
-		`SELECT role FROM users WHERE username = ?`, username).Scan(&currentRole)
-	if scanErr != nil {
-		if errors.Is(scanErr, sql.ErrNoRows) {
-			return users.ErrUserNotFound
-		}
-		return fmt.Errorf("failed to read current role: %w", scanErr)
-	}
-
-	if currentRole == roles.Admin && role != roles.Admin {
-		var adminCount int
-		cntErr := tx.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1`).Scan(&adminCount)
-		if cntErr != nil {
-			return fmt.Errorf("failed to count admins: %w", cntErr)
-		}
-		if adminCount <= 1 {
-			return users.ErrLastAdmin
-		}
-	}
-
-	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := tx.ExecContext(ctx, `
-		UPDATE users SET role = ?, updated_at = ? WHERE username = ?
-	`, role, now, username)
-	if err != nil {
-		return fmt.Errorf("failed to update role: %w", err)
-	}
-	rows, _ := res.RowsAffected()
-	if rows == 0 {
-		return users.ErrUserNotFound
-	}
-
-	if commitErr := tx.Commit(); commitErr != nil {
-		return fmt.Errorf("failed to commit role change: %w", commitErr)
+	if others == 0 {
+		return users.ErrLastAdmin
 	}
 	return nil
 }
 
-// DeleteUser hard-deletes a user. Refuses to delete the last admin
+// DeleteUser hard-deletes a user. Refuses to delete the last active admin
 // (returns users.ErrLastAdmin). The FK cascade on api_tokens automatically
 // purges the user's tokens; the user's authenticated sessions are
 // already revoked because the FK delete also removes the token_version
 // row they verify against (incrementing TokenVersion is unnecessary
 // once the row is gone).
 //
-// Soft-delete via is_active=0 is also supported (use DeactivateUser);
+// Soft-delete via is_active=0 is also supported (use ChangeUser);
 // hard-delete is reserved for "remove this person entirely" actions.
 func (db *DB) DeleteUser(ctx context.Context, username string) error {
 	db.mu.Lock()
@@ -361,25 +316,19 @@ func (db *DB) DeleteUser(ctx context.Context, username string) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var role string
-	scanErr := tx.QueryRowContext(ctx,
-		`SELECT role FROM users WHERE username = ?`, username).Scan(&role)
-	if scanErr != nil {
-		if errors.Is(scanErr, sql.ErrNoRows) {
-			return users.ErrUserNotFound
-		}
-		return fmt.Errorf("failed to read role: %w", scanErr)
+	var activeAdmin bool
+	err = tx.QueryRowContext(ctx,
+		`SELECT role = ? AND is_active = 1 FROM users WHERE username = ?`, roles.Admin, username).
+		Scan(&activeAdmin)
+	if errors.Is(err, sql.ErrNoRows) {
+		return users.ErrUserNotFound
 	}
-
-	if role == roles.Admin {
-		var adminCount int
-		cntErr := tx.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1`).Scan(&adminCount)
-		if cntErr != nil {
-			return fmt.Errorf("failed to count admins: %w", cntErr)
-		}
-		if adminCount <= 1 {
-			return users.ErrLastAdmin
+	if err != nil {
+		return fmt.Errorf("failed to read user: %w", err)
+	}
+	if activeAdmin {
+		if err = requireOtherAdmin(ctx, tx, username); err != nil {
+			return err
 		}
 	}
 
@@ -399,79 +348,97 @@ func (db *DB) DeleteUser(ctx context.Context, username string) error {
 	return nil
 }
 
-// DeactivateUser sets is_active = 0, increments token_version and revokes
-// every API token the user owns, in one transaction, so outstanding sessions
-// and tokens stop at once and none come back if the account is reactivated.
-// Use this instead of DeleteUser when the user record needs to remain for
-// audit trails or reactivation.
-func (db *DB) DeactivateUser(ctx context.Context, username string) error {
+// ChangeUser makes every part of change to username in one transaction, or none
+// when a part is refused, and returns the second factors it removed.
+//
+//   - Demoting or deactivating the last active administrator is refused.
+//   - A new password leaves a failed-login lock in place, as
+//     [DB.UpdateUserPassword] does.
+//   - Removing the factors never opens the stored TOTP secret, so it also helps
+//     an account whose secret cannot be opened.
+//   - Deactivating keeps the record, for its audit trail, but ends the sessions
+//     and revokes every API token. Neither comes back when the account is
+//     reactivated, which also clears a lockout built up meanwhile.
+func (db *DB) ChangeUser(ctx context.Context, username string, change users.Change) (mfa.Factors, error) {
+	if change.Role != "" && !roles.IsValid(change.Role) {
+		return mfa.Factors{}, users.ErrInvalidRole
+	}
 	db.mu.Lock()
 	defer db.mu.Unlock()
-
 	if db.closed {
-		return errors.New("database is closed")
+		return mfa.Factors{}, errors.New("database is closed")
 	}
 
 	tx, err := db.writeConn.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("deactivate user: begin: %w", err)
+		return mfa.Factors{}, fmt.Errorf("change user: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	now := time.Now().UTC()
-	res, err := tx.ExecContext(ctx, `
-		UPDATE users
-		SET is_active = 0, token_version = token_version + 1, updated_at = ?
-		WHERE username = ?
-	`, now.Format(time.RFC3339), username)
+	var userID int64
+	var role string
+	var active, totpEnabled bool
+	err = tx.QueryRowContext(ctx,
+		`SELECT id, role, is_active = 1, totp_enabled = 1 FROM users WHERE username = ?`, username).
+		Scan(&userID, &role, &active, &totpEnabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return mfa.Factors{}, users.ErrUserNotFound
+	}
 	if err != nil {
-		return fmt.Errorf("failed to deactivate user: %w", err)
+		return mfa.Factors{}, fmt.Errorf("change user: look up: %w", err)
 	}
-	if rows, _ := res.RowsAffected(); rows == 0 {
-		return users.ErrUserNotFound
+
+	if role == roles.Admin && active && change.EndsAdministration() {
+		if err = requireOtherAdmin(ctx, tx, username); err != nil {
+			return mfa.Factors{}, err
+		}
 	}
-	if err = revokeAPITokens(ctx, tx, username, now); err != nil {
-		return fmt.Errorf("deactivate user: %w", err)
+	reactivates := change.Active != nil && *change.Active && !active
+	if err = writeUserChange(ctx, tx, userID, username, change, reactivates); err != nil {
+		return mfa.Factors{}, fmt.Errorf("change user: %w", err)
+	}
+	var removed mfa.Factors
+	if change.RemoveFactors {
+		removed.TOTP = totpEnabled
+		if removed.Passkeys, err = removeFactors(ctx, tx, userID); err != nil {
+			return mfa.Factors{}, fmt.Errorf("change user: %w", err)
+		}
 	}
 	if err = tx.Commit(); err != nil {
-		return fmt.Errorf("deactivate user: commit: %w", err)
+		return mfa.Factors{}, fmt.Errorf("change user: commit: %w", err)
 	}
-	db.endSessions(username)
-	return nil
+	if reactivates {
+		delete(db.unsaved, username)
+	}
+	if change.EndsSessions() {
+		db.endSessions(username)
+	}
+	return removed, nil
 }
 
-// ReactivateUser sets is_active = 1 and clears the lockout the account may
-// have built up while inactive. token_version is left alone: sessions that
-// deactivation ended stay ended, and the user signs in again. Deactivation
-// revoked every API token, and none is restored: the user mints new ones.
-func (db *DB) ReactivateUser(ctx context.Context, username string) error {
-	db.mu.Lock()
-	defer db.mu.Unlock()
-
-	if db.closed {
-		return errors.New("database is closed")
-	}
-
-	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := db.writeConn.ExecContext(ctx, `
+// writeUserChange stores the parts of change that the users row holds, bumps
+// token_version when they end the sessions, and revokes the API tokens they end.
+func writeUserChange(
+	ctx context.Context, tx *sql.Tx, userID int64, username string, change users.Change, reactivates bool,
+) error {
+	now := time.Now().UTC()
+	if _, err := tx.ExecContext(ctx, `
 		UPDATE users
-		SET is_active = 1, failed_attempts = 0, locked_until = NULL, updated_at = ?
-		WHERE username = ? AND is_active = 0
-	`, now, username)
-	if err != nil {
-		return fmt.Errorf("failed to reactivate user: %w", err)
+		SET password_hash = CASE WHEN ? <> '' THEN ? ELSE password_hash END,
+		    role = CASE WHEN ? <> '' THEN ? ELSE role END,
+		    is_active = CASE WHEN ? THEN 0 WHEN ? THEN 1 ELSE is_active END,
+		    failed_attempts = CASE WHEN ? THEN 0 ELSE failed_attempts END,
+		    locked_until = CASE WHEN ? THEN NULL ELSE locked_until END,
+		    token_version = token_version + CASE WHEN ? THEN 1 ELSE 0 END,
+		    updated_at = ?
+		WHERE id = ?
+	`, change.PasswordHash, change.PasswordHash, change.Role, change.Role,
+		change.Deactivates(), reactivates, reactivates, reactivates, change.EndsSessions(),
+		now.Format(time.RFC3339), userID); err != nil {
+		return fmt.Errorf("update: %w", err)
 	}
-	if rows, _ := res.RowsAffected(); rows > 0 {
-		delete(db.unsaved, username)
-		return nil
-	}
-	var exists int
-	err = db.writeConn.QueryRowContext(ctx, `SELECT 1 FROM users WHERE username = ?`, username).Scan(&exists)
-	if errors.Is(err, sql.ErrNoRows) {
-		return users.ErrUserNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("failed to read user: %w", err)
+	if change.RevokeTokens || change.Deactivates() {
+		return revokeAPITokens(ctx, tx, username, now)
 	}
 	return nil
 }

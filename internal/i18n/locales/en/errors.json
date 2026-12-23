@@ -279,6 +279,8 @@
     "saveFailed": "Failed to save single sign-on settings"
   },
   "users": {
+    "lastAdmin": "This is the last active administrator. Without one, nobody could manage Seed.",
+    "lastAdminHint": "Make another account an active administrator first, then try again.",
     "featureRequired": "Adding additional users requires a Pro license.",
     "loadFailed": "Failed to load users",
     "createFailed": "Failed to create user",

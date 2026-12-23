@@ -293,7 +293,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 			writeErr(w, r, errUserStoreUnavailable())
 			return
 		}
-		// ErrUserNotFound and other errors propagate from the mutation helpers below.
+		// ErrUserNotFound and other errors propagate from the write below.
 	}
 	// An account single sign-on created is admitted by its provider's groups
 	// at every sign-in (msn-owner-decisions §33). A password would let it in
@@ -305,16 +305,14 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 		return
 	}
 
+	// Checked before the step-up is spent, so a refused password does not cost it.
+	if req.Password != "" && !s.enforcePassword(w, r, "admin_reset", target, req.Password) {
+		return
+	}
 	if !s.authorizeAccountChange(w, r, &req) {
 		return
 	}
-	applied, passwordChanged := s.applyUserUpdate(w, r, caller, target, &req)
-	// A refused role change can follow a password change that already landed. A
-	// factor reset has an audit record of its own.
-	if passwordChanged || applied && (req.Role != "" || req.IsActive != nil) {
-		s.recordAccountAudit(r, "auth.user.updated", target, existing, passwordChanged)
-	}
-	if !applied {
+	if !s.applyUserUpdate(w, r, target, existing, &req) {
 		return
 	}
 
@@ -332,27 +330,82 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, toUserResponse(updated))
 }
 
-// applyUserUpdate makes each change req asks for, in order, and answers the
-// first one refused. It reports whether all were made, and whether the password
-// was.
+// applyUserUpdate makes every change req asks for in one write, or none. A new
+// password or a factor reset also ends target's sessions and revokes their API
+// tokens. Returns false (and writes the error response) when nothing was
+// changed.
 func (s *Server) applyUserUpdate(
-	w http.ResponseWriter, r *http.Request, caller, target string, req *UpdateUserRequest,
-) (bool, bool) {
-	if (req.Password != "" || req.ResetFactors) && !s.resetSignIn(w, r, target, req) {
-		return false, false
+	w http.ResponseWriter, r *http.Request, target string, existing *users.User, req *UpdateUserRequest,
+) bool {
+	resets := req.Password != "" || req.ResetFactors
+	change := users.Change{
+		RemoveFactors: req.ResetFactors, RevokeTokens: resets, Role: req.Role, Active: req.IsActive,
 	}
-	passwordChanged := req.Password != ""
-	if req.Role != "" && !s.applyRoleUpdate(w, r, target, req.Role) {
-		return false, passwordChanged
+	if req.Password != "" {
+		hash, err := s.hashPassword(r.Context(), s.proxies.ClientIP(r), req.Password)
+		if isHashBusy(err) {
+			writeHashBusy(w, r)
+			return false
+		}
+		if err != nil {
+			writeErr(w, r, internalErrMsg(r, err, "The password could not be hashed, so the account was not changed."))
+			return false
+		}
+		change.PasswordHash = hash
 	}
-	if req.IsActive != nil && !s.applyActive(w, r, caller, target, *req.IsActive) {
-		return false, passwordChanged
+	var revoked []TokenListItem
+	if resets || change.Deactivates() {
+		revoked = s.tokensInForce(r.Context(), target)
 	}
-	return true, passwordChanged
+	factors := s.mfaStatus(r.Context(), target)
+	removed, err := s.identityUsers.Change(r.Context(), target, change)
+	if err != nil {
+		writeUserChangeError(w, r, target, change, err)
+		return false
+	}
+	if resets {
+		// A recovery grant earned before this, perhaps with a passkey it
+		// removed, must not outlive it.
+		s.passkeyGrants.Clear()
+	}
+
+	if req.Password != "" || req.Role != "" || req.IsActive != nil {
+		s.recordAccountAudit(r, "auth.user.updated", target, existing, req.Password != "")
+	}
+	s.recordTokensRevoked(r, revoked)
+	if req.ResetFactors {
+		logger := logging.FromContext(r.Context()).With("source", "admin_reset", "actor", usernameFromContext(r))
+		s.logFactorsRemoved(r, logger, removed, target)
+		s.recordAudit(r, auditMFAUpdated, auditResourceUser, target, factors, s.mfaStatus(r.Context(), target))
+	}
+	return true
+}
+
+// writeUserChangeError answers a change to target the user store refused.
+func writeUserChangeError(w http.ResponseWriter, r *http.Request, target string, change users.Change, err error) {
+	switch {
+	case errors.Is(err, users.ErrUserNotFound):
+		writeErr(w, r, errUserNotFound(target))
+	case errors.Is(err, users.ErrLastAdmin):
+		field := "role"
+		if change.Deactivates() {
+			field = "isActive"
+		}
+		writeErr(w, r, errLastAdmin(r).WithField(field))
+	default:
+		writeErr(w, r, internalErrMsg(r, err, "The account could not be saved to the user store, so nothing changed."))
+	}
+}
+
+// errLastAdmin refuses to demote, deactivate or delete the last active
+// administrator.
+func errLastAdmin(r *http.Request) *apierr.Error {
+	return localErr(r, apierr.Conflict, "errors.users.lastAdmin", "errors.users.lastAdminHint")
 }
 
 // checkUserUpdateAuthorization enforces "admin may change other accounts; no
-// one sets their own password here." Returns false (and writes the error
+// one sets their own password here", and refuses what no store could accept,
+// before the caller's step-up is spent. Returns false (and writes the error
 // response) when the caller may not proceed.
 func (s *Server) checkUserUpdateAuthorization(
 	w http.ResponseWriter, r *http.Request, caller, target string, req *UpdateUserRequest,
@@ -374,58 +427,17 @@ func (s *Server) checkUserUpdateAuthorization(
 			"Only an administrator can change a role or deactivate or reactivate an account."))
 		return false
 	}
-	return true
-}
-
-func (s *Server) applyRoleUpdate(
-	w http.ResponseWriter, r *http.Request, target, role string,
-) bool {
-	if !roles.IsValid(role) {
+	if req.Role != "" && !roles.IsValid(req.Role) {
 		writeErr(w, r, errInvalidRole())
 		return false
 	}
-	err := s.identityUsers.UpdateRole(r.Context(), target, role)
-	if err == nil {
-		return true
-	}
-	switch {
-	case errors.Is(err, users.ErrUserNotFound):
-		writeErr(w, r, errUserNotFound(target))
-	case errors.Is(err, users.ErrLastAdmin):
-		writeErr(
-			w,
-			r,
-			apierr.New(apierr.Conflict, "The last administrator cannot be demoted, or seed would have no one able to manage it.",
-				"Promote another user to `admin` first, then change this role.").
-				WithField("role"),
-		)
-	default:
-		writeErr(w, r, internalErrMsg(r, err, "The new role could not be saved to the user store."))
-	}
-	return false
-}
-
-// applyActive deactivates or reactivates target. The caller is already known
-// to be an admin (checkUserUpdateAuthorization). Deactivating your own
-// account is refused, so an admin cannot lock themselves out mid-session.
-func (s *Server) applyActive(
-	w http.ResponseWriter, r *http.Request, caller, target string, active bool,
-) bool {
-	if !active && caller == target {
+	// An administrator must not lock themselves out mid-session.
+	if caller == target && req.IsActive != nil && !*req.IsActive {
 		writeErr(w, r, apierr.New(apierr.Conflict, "You cannot deactivate the account you are signed in with.",
 			"Ask another administrator to deactivate it.").WithField("isActive"))
 		return false
 	}
-	err := s.identityUsers.SetActive(r.Context(), target, active)
-	if err == nil {
-		return true
-	}
-	if errors.Is(err, users.ErrUserNotFound) {
-		writeErr(w, r, errUserNotFound(target))
-		return false
-	}
-	writeErr(w, r, internalErrMsg(r, err, "The account's active state could not be saved to the user store."))
-	return false
+	return true
 }
 
 func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target string) {
@@ -452,15 +464,7 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target
 		case errors.Is(err, users.ErrUserNotFound):
 			writeErr(w, r, errUserNotFound(target))
 		case errors.Is(err, users.ErrLastAdmin):
-			writeErr(
-				w,
-				r,
-				apierr.New(
-					apierr.Conflict,
-					"The last administrator cannot be deleted, or seed would have no one able to manage it.",
-					"Promote another user to `admin` first, then delete this account.",
-				),
-			)
+			writeErr(w, r, errLastAdmin(r))
 		default:
 			writeErr(w, r, internalErrMsg(r, err, "The account could not be deleted from the user store."))
 		}

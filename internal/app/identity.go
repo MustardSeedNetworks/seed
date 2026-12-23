@@ -116,15 +116,8 @@ func (a dbUsersAdapter) RecoverPassword(ctx context.Context, username, hash stri
 	return a.db().RecoverUserPassword(ctx, username, hash)
 }
 
-func (a dbUsersAdapter) UpdateRole(ctx context.Context, username, role string) error {
-	return a.db().UpdateUserRole(ctx, username, role)
-}
-
-func (a dbUsersAdapter) SetActive(ctx context.Context, username string, active bool) error {
-	if active {
-		return a.db().ReactivateUser(ctx, username)
-	}
-	return a.db().DeactivateUser(ctx, username)
+func (a dbUsersAdapter) Change(ctx context.Context, username string, change users.Change) (mfa.Factors, error) {
+	return a.db().ChangeUser(ctx, username, change)
 }
 
 func (a dbUsersAdapter) Delete(ctx context.Context, username string) error {
@@ -211,7 +204,8 @@ func (a dbSSOAdapter) RefreshProfile(ctx context.Context, username, email, displ
 }
 
 func (a dbSSOAdapter) UpdateUserRole(ctx context.Context, username, role string) error {
-	return a.db().UpdateUserRole(ctx, username, role)
+	_, err := a.db().ChangeUser(ctx, username, users.Change{Role: role})
+	return err
 }
 
 func (a dbSSOAdapter) IncrementTokenVersion(ctx context.Context, username string) error {
@@ -243,12 +237,6 @@ func (a dbMFAAdapter) Available() bool { return a.db() != nil }
 
 func (a dbMFAAdapter) ClaimAdmin(ctx context.Context, username, hash string) error {
 	return a.db().ClaimAdmin(ctx, username, hash)
-}
-
-func (a dbMFAAdapter) ResetSignIn(
-	ctx context.Context, username string, reset mfa.SignInReset,
-) (mfa.Factors, error) {
-	return a.db().ResetSignIn(ctx, username, reset)
 }
 
 // EnrolTOTP also replaces a stored secret that cannot be opened: nobody can sign

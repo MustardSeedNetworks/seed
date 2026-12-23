@@ -95,7 +95,7 @@ func reactivationServer(t *testing.T, target string, deactivate bool) (*Server, 
 	if _, err := db.RecordLoginFailure(ctx, target, 1, time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.DeactivateUser(ctx, target); err != nil {
+	if _, err := db.ChangeUser(ctx, target, users.Change{Active: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 	return s, db
@@ -123,10 +123,10 @@ func assertReactivated(t *testing.T, w *httptest.ResponseRecorder, before, after
 // A reactivated account signs in again with its own password.
 func TestReactivatedUserCanSignIn(t *testing.T) {
 	s, db := stepUpServer(t)
-	if err := db.DeactivateUser(t.Context(), "oper"); err != nil {
+	if _, err := db.ChangeUser(t.Context(), "oper", users.Change{Active: new(false)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.identityUsers.SetActive(t.Context(), "oper", true); err != nil {
+	if _, err := s.identityUsers.Change(t.Context(), "oper", users.Change{Active: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 
