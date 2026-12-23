@@ -15,6 +15,7 @@ import { api } from '../api';
 import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
 import type { SaveStatus, SubnetConfig } from '../types/settings';
+import { useSaveStatus } from './useExpiringState';
 
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
 
@@ -41,7 +42,7 @@ export function useSubnetSettings(): UseSubnetSettingsResult {
   const [newSubnetCidr, setNewSubnetCidr] = useState('');
   const [newSubnetName, setNewSubnetName] = useState('');
   const [subnetError, setSubnetError] = useState<string | null>(null);
-  const [subnetsStatus, setSubnetsStatus] = useState<SaveStatus>('idle');
+  const [subnetsStatus, setSubnetsStatus] = useSaveStatus();
   const action = useApiActionError([newSubnetCidr, newSubnetName, subnets]);
 
   const fetchSubnets = async (): Promise<void> => {
@@ -81,7 +82,6 @@ export function useSubnetSettings(): UseSubnetSettingsResult {
     setNewSubnetCidr('');
     setNewSubnetName('');
     setSubnetsStatus('saved');
-    setTimeout(() => setSubnetsStatus('idle'), 2000);
     await fetchSubnets();
   };
 
@@ -95,7 +95,6 @@ export function useSubnetSettings(): UseSubnetSettingsResult {
       return;
     }
     setSubnetsStatus('saved');
-    setTimeout(() => setSubnetsStatus('idle'), 2000);
     await fetchSubnets();
   };
 
@@ -110,7 +109,6 @@ export function useSubnetSettings(): UseSubnetSettingsResult {
       return;
     }
     setSubnetsStatus('saved');
-    setTimeout(() => setSubnetsStatus('idle'), 2000);
     await fetchSubnets();
   };
 

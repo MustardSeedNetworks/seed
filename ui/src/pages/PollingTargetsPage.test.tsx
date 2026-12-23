@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type CurrentUser, RoleProvider } from '../contexts/RoleContext';
 import type { PollingTargetResponse } from '../types/generated/polling-target-response';
+import type { SNMPWalkResponse } from '../types/generated/snmp-walk-response';
 
 const targets: PollingTargetResponse[] = [
   {
@@ -63,6 +64,7 @@ const targets: PollingTargetResponse[] = [
 
 const mockPoll = vi.fn<(id: string) => Promise<PollingTargetResponse>>();
 const mockRemove = vi.fn<(id: string) => Promise<void>>();
+const mockWalk = vi.fn<(id: string, oid: string) => Promise<SNMPWalkResponse>>();
 vi.mock('../hooks/usePollingTargets', () => ({
   usePollingTargets: () => ({
     targets,
@@ -72,6 +74,7 @@ vi.mock('../hooks/usePollingTargets', () => ({
     update: vi.fn(),
     remove: mockRemove,
     poll: mockPoll,
+    walk: mockWalk,
   }),
 }));
 
@@ -101,6 +104,7 @@ describe('PollingTargetsPage — list + detail', () => {
     mockGet.mockReset();
     mockPoll.mockReset();
     mockRemove.mockReset();
+    mockWalk.mockReset();
     renderAs('operator');
   });
 
@@ -126,6 +130,39 @@ describe('PollingTargetsPage — list + detail', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /^Failing/ }));
     expect(screen.queryByTestId('target-row-partial')).toBeNull();
+  });
+
+  it('opens the add dialog from the keyboard and returns focus to its button on Escape', async () => {
+    // The button remounts once the role arrives and the tooltip wrapper drops
+    // away, so it is looked up again rather than held.
+    await waitFor(() =>
+      expect(screen.getByTestId('target-add')).not.toHaveAttribute('aria-disabled', 'true'),
+    );
+    screen.getByTestId('target-add').focus();
+    await userEvent.keyboard('{Enter}');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Add device' });
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.getByTestId('target-add')).toHaveFocus();
+  });
+
+  it('walks the MIB of the selected target, not of another row', async () => {
+    mockWalk.mockResolvedValue({
+      targetId: 'healthy',
+      oid: '1.3.6.1.2.1.2.2.1.2',
+      truncated: false,
+      rows: [{ oid: '1.3.6.1.2.1.2.2.1.2.1', name: 'ifDescr', instance: '1', value: 'Gi0/1' }],
+    });
+    await userEvent.click(screen.getByTestId('target-row-healthy'));
+
+    await userEvent.type(screen.getByTestId('mib-oid'), 'ifDescr{Enter}');
+
+    expect(mockWalk).toHaveBeenCalledExactlyOnceWith('healthy', 'ifDescr');
+    expect(await screen.findByTestId('mib-summary')).toHaveTextContent(
+      '1 object under 1.3.6.1.2.1.2.2.1.2',
+    );
   });
 
   it('shows the selected target detail, including its collector chain', async () => {

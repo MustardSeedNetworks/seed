@@ -16,7 +16,9 @@
 
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import { expect, waitFor, within } from 'storybook/test';
 import { button, cn, radius, spacing } from '../../styles/theme';
+import { expectTabStaysWithin, press } from '../../test/storybook/keyboard';
 import { SettingsDrawer } from './SettingsDrawer';
 
 const meta: Meta<typeof SettingsDrawer> = {
@@ -135,6 +137,39 @@ export const Interactive: Story = {
         />
       </div>
     );
+  },
+};
+
+/** Tab never leaves the open drawer; Escape closes it and returns focus to the control that opened it. */
+export const KeepsTabInsideAndHandsFocusBackOnEscape: Story = {
+  render: function keyboardStory() {
+    const [isOpen, setIsOpen] = useState(false);
+
+    return (
+      <div className={cn('h-screen bg-surface-base', spacing.pad.default)}>
+        <button type="button" onClick={() => setIsOpen(true)}>
+          Open Settings
+        </button>
+        <SettingsDrawer
+          onManageProfiles={() => undefined}
+          isOpen={isOpen}
+          onClose={() => setIsOpen(false)}
+          version="1.0.0"
+        />
+      </div>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const trigger = within(canvasElement).getByRole('button', { name: 'Open Settings' });
+    trigger.focus();
+    await press('{Enter}');
+    const drawer = await within(document.body).findByTestId('settings-drawer');
+
+    await expectTabStaysWithin(drawer);
+
+    await press('{Escape}');
+    await waitFor(() => expect(within(document.body).queryByTestId('settings-drawer')).toBeNull());
+    await expect(trigger).toHaveFocus();
   },
 };
 

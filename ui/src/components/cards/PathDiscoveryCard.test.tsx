@@ -118,4 +118,45 @@ describe('PathDiscoveryCard', () => {
 
     expect(await screen.findByTestId('path-action-error')).toHaveTextContent('R-raw');
   });
+
+  it('shows the route a traced router hop holds toward the target', async () => {
+    const user = userEvent.setup();
+    api.post.mockResolvedValue({
+      l3Path: {
+        target: '10.51.0.9',
+        targetIp: '10.51.0.9',
+        protocol: 'icmp',
+        completed: true,
+        hops: [
+          { ttl: 1, ip: '10.0.0.1', rtt: 1_000_000, state: 'reply' },
+          {
+            ttl: 2,
+            ip: '10.255.0.1',
+            rtt: 2_000_000,
+            state: 'reply',
+            route: {
+              device: '10.255.0.1',
+              destination: '10.51.0.0',
+              prefix: 16,
+              nextHop: '203.0.113.2',
+              interface: 'Gi0/2',
+              type: 'remote',
+              protocol: 'ospf',
+            },
+          },
+        ],
+      },
+    });
+    render(<PathDiscoveryCard />);
+    await user.type(
+      screen.getByPlaceholderText(i18n.t('cards:pathDiscovery.enterTarget')),
+      '10.51.0.9',
+    );
+    await user.click(screen.getByRole('button', { name: i18n.t('cards:pathDiscovery.trace') }));
+
+    const route = await screen.findByTestId('l3-hop-route');
+    expect(route).toHaveTextContent('Route to 10.51.0.0/16 via 203.0.113.2');
+    expect(route).toHaveTextContent('out Gi0/2');
+    expect(screen.getAllByTestId('l3-hop-route')).toHaveLength(1);
+  });
 });

@@ -333,6 +333,13 @@ describe('TopologyPage — archetype rules', () => {
     expect(statusOf('gone')).toBe('Not measured');
     expect(statusOf('unpolled')).toBe('Not measured');
     expect(statusOf('unseen')).toBe('Not measured');
+
+    // A node that missed polls must not wear the green a node on schedule gets.
+    const toneOf = (name: string): string | null =>
+      nodeRow(name).querySelectorAll('[data-tone]').item(0)?.getAttribute('data-tone') ?? null;
+    expect(toneOf('fresh')).toBe('success');
+    expect(toneOf('late')).toBe('warning');
+    expect(toneOf('gone')).toBe('unknown');
   });
 
   it('sorts the list by a column header', async () => {
