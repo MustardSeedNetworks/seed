@@ -218,12 +218,18 @@ func untilDone(ctx context.Context, phase func() error) error {
 	}
 }
 
-// findTestServer returns the configured server, or the one that answers fastest.
-func (t *Tester) findTestServer(ctx context.Context, via *measureTransport) (*speedtest.Server, error) {
+// newClient returns a library client whose requests go through via.
+func (t *Tester) newClient(via *measureTransport) *speedtest.Speedtest {
 	client := speedtest.New(speedtest.WithDoer(&http.Client{Transport: via}))
 	if t.capture > 0 {
 		client.SetCaptureTime(t.capture)
 	}
+	return client
+}
+
+// findTestServer returns the configured server, or the one that answers fastest.
+func (t *Tester) findTestServer(ctx context.Context, via *measureTransport) (*speedtest.Server, error) {
+	client := t.newClient(via)
 
 	t.mu.RLock()
 	serverID := t.serverID
@@ -291,7 +297,9 @@ func (t *Tester) runUploadTest(ctx context.Context, server *speedtest.Server, vi
 		return err
 	}
 	if server.ULSpeed <= 0 && !via.refused.Load() {
-		server.Context.Reset()
+		// A new client: the first one's upload tuner can outlive its upload by a
+		// second, and would go on tuning this one.
+		server.Context = t.newClient(via)
 		server.Context.SetNThread(1)
 		if err := upload(); err != nil {
 			return err
