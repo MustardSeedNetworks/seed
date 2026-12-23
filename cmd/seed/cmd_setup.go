@@ -169,6 +169,9 @@ func setupHeadless(
 	if err := updates.Validate(); err != nil {
 		return setupCredentials{}, fmt.Errorf("--updates: %w", err)
 	}
+	if err := checkState(dbPath); err != nil {
+		return setupCredentials{}, err
+	}
 	if err := ensureOwnedDir(lockDir(configPath)); err != nil {
 		return setupCredentials{}, fmt.Errorf("creating the config directory: %w", err)
 	}
