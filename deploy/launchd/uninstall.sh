@@ -108,6 +108,11 @@ finish_update() {
     if HOME="$INSTALL_DIR" "$INSTALL_DIR/seed" update --settle --workdir "$INSTALL_DIR"; then
         return 0
     fi
+    # Only an update that still waits holds the removal back, not a program that
+    # cannot run: that one could not finish it either.
+    local unfinished=0
+    HOME="$INSTALL_DIR" "$INSTALL_DIR/seed" update --unfinished --workdir "$INSTALL_DIR" || unfinished=$?
+    [[ $unfinished -eq 3 ]] || return 0
     if [[ "$PURGE" == true ]]; then
         log_warn "an update that was cut off could not be finished; removing everything all the same."
         return 0

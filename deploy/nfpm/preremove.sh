@@ -25,7 +25,7 @@ esac
 if [ -x /usr/bin/seed ]; then
     # No update may start between the answer and the removal.
     waiting=
-    for unit in seed-update.timer seed-update.path; do
+    for unit in seed-update.timer seed-update.path seed-update-boot.timer; do
         if systemctl is-active --quiet "$unit" 2>/dev/null; then
             waiting="$waiting $unit"
             systemctl stop "$unit" || true
