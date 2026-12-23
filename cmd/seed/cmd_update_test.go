@@ -4,6 +4,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -126,5 +128,22 @@ func TestCheckDaemonBuild(t *testing.T) {
 				t.Fatalf("checkDaemonBuild = %v, want %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// The package scripts refuse a removal on this status alone, so nothing else
+// may end with it.
+func TestUpdateStatusTellsAnUnfinishedUpdate(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{
+		{fmt.Errorf("%w: finish it", update.ErrUnfinished), 3},
+		{update.ErrNotPrivileged, exitRefused},
+		{errors.New("no space left"), 0},
+	} {
+		if got := func() int { code, _ := codeOf(updateStatus(tc.err)); return code }(); got != tc.want {
+			t.Errorf("%v ends with status %d, want %d", tc.err, got, tc.want)
+		}
 	}
 }

@@ -20,10 +20,11 @@ import (
 )
 
 const (
-	updateModeFlag      = "mode"
-	updateSourceFlag    = "source"
-	updateScheduledFlag = "scheduled"
-	updateSettleFlag    = "settle"
+	updateModeFlag       = "mode"
+	updateSourceFlag     = "source"
+	updateScheduledFlag  = "scheduled"
+	updateSettleFlag     = "settle"
+	updateUnfinishedFlag = "unfinished"
 )
 
 func initUpdateCmd(state *cliState) {
@@ -90,6 +91,8 @@ Run it as root (an elevated Administrator prompt on Windows).`,
 		"run as the update timer does: act only when an Install or Roll back request, or an automatic install, is due")
 	flags.Bool(updateSettleFlag, false,
 		"finish an update or rollback that was cut off, and do nothing else; it needs no network")
+	flags.Bool(updateUnfinishedFlag, false,
+		"only say whether an update or a rollback was cut off: exit 3 when one has to be finished, 0 when none has")
 	addWorkDirFlag(updateCmd)
 	state.rootCmd.AddCommand(updateCmd)
 }
@@ -100,14 +103,16 @@ func updateArgs(cmd *cobra.Command) (update.Args, error) {
 	source, sourceErr := flags.GetString(updateSourceFlag)
 	scheduled, scheduledErr := flags.GetBool(updateScheduledFlag)
 	settle, settleErr := flags.GetBool(updateSettleFlag)
+	unfinished, unfinishedErr := flags.GetBool(updateUnfinishedFlag)
 	return update.Args{
-		Mode:      update.Mode(mode),
-		ModeSet:   flags.Changed(updateModeFlag),
-		Source:    source,
-		SourceSet: flags.Changed(updateSourceFlag),
-		Scheduled: scheduled,
-		Settle:    settle,
-	}, errors.Join(modeErr, sourceErr, scheduledErr, settleErr)
+		Mode:       update.Mode(mode),
+		ModeSet:    flags.Changed(updateModeFlag),
+		Source:     source,
+		SourceSet:  flags.Changed(updateSourceFlag),
+		Scheduled:  scheduled,
+		Settle:     settle,
+		Unfinished: unfinished,
+	}, errors.Join(modeErr, sourceErr, scheduledErr, settleErr, unfinishedErr)
 }
 
 func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
@@ -126,10 +131,20 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 	cli := updateCLI(l, cmd.OutOrStdout(), cmd.ErrOrStderr())
 	cli.Extend = (&updateAccess{layout: l, log: cli.Log}).extend
 	err = cli.Run(cmd.Context(), args)
-	if errors.Is(err, update.ErrNotPrivileged) {
+	return updateStatus(err)
+}
+
+// updateStatus gives the errors scripts tell apart their exit status. The
+// package scripts refuse a removal on an unfinished update.
+func updateStatus(err error) error {
+	switch {
+	case errors.Is(err, update.ErrNotPrivileged):
 		return withExitCode(exitRefused, err)
+	case errors.Is(err, update.ErrUnfinished):
+		return withExitCode(update.ExitUnfinished, err)
+	default:
+		return err
 	}
-	return err
 }
 
 // updateCLI is Seed's update verb over the install at l: roots runs it, Seed
