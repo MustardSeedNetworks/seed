@@ -9,9 +9,9 @@ import { test } from './helpers/own-daemon';
  */
 
 const SHOW = 'Show card';
-const RUN = /^Run on/;
+const RUN = 'Include in Run All Tests';
 
-const SWITCHES: { tab: string; section: string; label: string | RegExp }[] = [
+const SWITCHES: { tab: string; section: string; label: string }[] = [
   { tab: 'Network & Discovery', section: 'Link', label: SHOW },
   { tab: 'Network & Discovery', section: 'Link', label: RUN },
   { tab: 'Network & Discovery', section: 'Discovery', label: SHOW },

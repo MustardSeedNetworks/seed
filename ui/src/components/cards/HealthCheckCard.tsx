@@ -37,7 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { useSettings } from '../../contexts/useSettings';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
-import { useTestRunSignal, useTestRunStore } from '../../stores/testRunStore';
+import { useCardTestRun, useTestRunStore } from '../../stores/testRunStore';
 import { cn, icon as iconTokens, layout, spacing, status as statusColor } from '../../styles/theme';
 import type {
   HealthCheckRunResponse,
@@ -88,25 +88,15 @@ export function HealthCheckCard({ loading }: HealthCheckCardProps): React.JSX.El
     };
   }, [fetchTests]);
 
-  // React to a run start via the testRunStore (was the `window` runAllTests
-  // event). Reports completion to the run orchestrator when the fetch settles.
-  useTestRunSignal((): void => {
-    const handleRunAllTests = async (): Promise<void> => {
-      // Check per-card autoRunOnLink setting - skip if health checks disabled.
-      // (The orchestrator only awaits 'healthchecks' under the same setting, so
-      // an early return here keeps the run accounting consistent.)
-      if (!cardSettings.healthChecks.autoRunOnLink) {
-        return;
-      }
-
-      if (!isRunning) {
-        await fetchTests();
-        // Signal the run orchestrator that healthchecks are complete.
-        useTestRunStore.getState().reportComplete('healthchecks');
-      }
-    };
-    handleRunAllTests().catch((): void => {
-      /* Error handled in fetchTests */
+  // The orchestrator awaits 'healthchecks' under the same setting, so skipping
+  // here keeps the run accounting consistent.
+  useCardTestRun('healthchecks', !isRunning, (): void => {
+    if (!cardSettings.healthChecks.autoRunOnLink) {
+      return;
+    }
+    // A failed fetch lands in the query's error, so this always settles.
+    void fetchTests().then(() => {
+      useTestRunStore.getState().reportComplete('healthchecks');
     });
   });
 

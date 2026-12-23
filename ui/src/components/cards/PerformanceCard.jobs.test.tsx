@@ -171,6 +171,18 @@ describe('PerformanceCard jobs', () => {
     expect(useTestRunStore.getState().status).toBe('idle');
   });
 
+  it('joins a run that began before the card appeared, once', async () => {
+    await runAll(['speedtest', 'iperf']);
+    const { unmount } = render(<PerformanceCard />);
+    await vi.waitFor(() => expect(jobs.submitJob).toHaveBeenCalledTimes(2));
+    expect(jobs.submitJob.mock.calls.map(([r]) => r.kind).sort()).toEqual(['iperf', 'speedtest']);
+
+    unmount();
+    render(<PerformanceCard />);
+    await screen.findByText('3.17');
+    expect(jobs.submitJob).toHaveBeenCalledTimes(2);
+  });
+
   it('shows the live rate and phase while the speed test runs', async () => {
     render(<PerformanceCard />);
     await screen.findByText('3.17');

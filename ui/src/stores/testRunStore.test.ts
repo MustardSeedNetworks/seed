@@ -34,6 +34,18 @@ describe('testRunStore', () => {
     expect(store().runId).toBe(beforeRun + 1);
   });
 
+  it('claim() gives each test to one card, once in each run', () => {
+    expect(store().claim('speedtest')).toBe(false);
+
+    store().start();
+    expect(store().claim('speedtest')).toBe(true);
+    expect(store().claim('speedtest')).toBe(false);
+    expect(store().claim('iperf')).toBe(true);
+
+    store().start();
+    expect(store().claim('speedtest')).toBe(true);
+  });
+
   it('awaitTests([]) settles a card-free run straight to idle', () => {
     store().start();
     store().awaitTests([]);

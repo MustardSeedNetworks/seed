@@ -21,8 +21,8 @@
  *      every report is surfaced as `partial`, never as a silent `idle` (the C2
  *      correctness invariant).
  *
- * Subscribe to the start signal with {@link useTestRunSignal}; read `status`
- * for UI (e.g. the FAB) via the hook directly.
+ * The app shell subscribes with {@link useTestRunSignal}, a card runs its test
+ * with {@link useCardTestRun}; read `status` for UI (e.g. the FAB) directly.
  *
  * Related: seed#1568 (C2), SEED_UI_ARCH_PLAN.md A2/H2.
  */
@@ -48,6 +48,8 @@ interface TestRunState {
   awaiting: boolean;
   /** Tests that reported before `awaitTests` declared the set. */
   reported: string[];
+  /** Tests a card has taken on in this run, so each starts once. */
+  claimed: string[];
 }
 
 interface TestRunActions {
@@ -55,6 +57,8 @@ interface TestRunActions {
   start: () => number;
   /** Declare the card-managed tests to await; an empty set completes at once. */
   awaitTests: (tests: string[]) => void;
+  /** Take on a test for the active run. False when there is none, or it is taken. */
+  claim: (test: string) => boolean;
   /** Record a card-managed test as finished; the last one settles the run. */
   reportComplete: (test: string) => void;
   /** Backstop: mark the still-running run (matched by id) as partial. */
@@ -71,6 +75,7 @@ const initialState: TestRunState = {
   expected: [],
   awaiting: false,
   reported: [],
+  claimed: [],
 };
 
 // NB: the store type is inferred (not annotated) so the `subscribeWithSelector`
@@ -92,6 +97,7 @@ export const useTestRunStore = create<TestRunState & TestRunActions>()(
             expected: [],
             awaiting: false,
             reported: [],
+            claimed: [],
           }),
           false,
           'testRun/start',
@@ -115,6 +121,15 @@ export const useTestRunStore = create<TestRunState & TestRunActions>()(
           false,
           'testRun/awaitTests',
         ),
+
+      claim: (test: string): boolean => {
+        const { status, claimed } = get();
+        if (status !== 'running' || claimed.includes(test)) {
+          return false;
+        }
+        set({ claimed: [...claimed, test] }, false, 'testRun/claim');
+        return true;
+      },
 
       reportComplete: (test: string) =>
         set(
@@ -179,4 +194,21 @@ export function useTestRunSignal(handler: (runId: number) => void): void {
       ),
     [],
   );
+}
+
+/**
+ * Run a card's test once in each run. Pages load on demand, so a card can
+ * appear while a run is under way: it joins that run. `ready` holds the test
+ * back until the card knows whether it can run it.
+ */
+export function useCardTestRun(test: string, ready: boolean, run: () => void): void {
+  const activeRun = useTestRunStore((s) => (s.status === 'running' ? s.runId : null));
+  const runRef = useRef(run);
+  runRef.current = run;
+
+  useEffect(() => {
+    if (activeRun !== null && ready && useTestRunStore.getState().claim(test)) {
+      runRef.current();
+    }
+  }, [activeRun, ready, test]);
 }

@@ -24,7 +24,7 @@ import { type BoundedJobState, useBoundedJob } from '../../hooks/useBoundedJob';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useIperfServerSync } from '../../hooks/useIperfServerSync';
 import { LogComponents, logger } from '../../lib/logger';
-import { useTestRunSignal, useTestRunStore } from '../../stores/testRunStore';
+import { useCardTestRun, useTestRunStore } from '../../stores/testRunStore';
 import {
   cn,
   icon as iconTokens,
@@ -322,7 +322,7 @@ export function PerformanceCard({
 }: PerformanceCardProps): React.ReactElement {
   const { t } = useTranslation('cards');
   const statusLabel = useCardStatusLabel();
-  const { canWrite } = useRole();
+  const { canWrite, loading: roleLoading } = useRole();
   const { iperfSettings } = useSettings();
   const { server, port, protocol, direction, duration } = iperfSettings;
 
@@ -347,6 +347,7 @@ export function PerformanceCard({
     iperf.state.phase === 'failed' ? iperf.state.error : null;
 
   const [iperfInfo, setIperfInfo] = useState<IperfInfoResponse | null>(null);
+  const [iperfInfoRead, setIperfInfoRead] = useState(false);
   const [iperfServerStatus, setIperfServerStatus] = useState<ServerStatus | null>(null);
 
   useEffect(() => {
@@ -365,7 +366,8 @@ export function PerformanceCard({
       .then(setIperfInfo)
       .catch((err: unknown) => {
         logger.error(LogComponents.IPERF, 'Failed to read iperf3 info', err);
-      });
+      })
+      .finally(() => setIperfInfoRead(true));
     api
       .get<ServerStatus>('/api/v1/iperf/server/status')
       .then(setIperfServerStatus)
@@ -400,17 +402,18 @@ export function PerformanceCard({
   // A run-all starts each test this card can run. One it cannot (jobs are an
   // operator action, and iperf3 needs the binary and a server) is reported over
   // so the run settles instead of waiting out its backstop.
-  useTestRunSignal((): void => {
-    const { reportComplete } = useTestRunStore.getState();
+  useCardTestRun('speedtest', !roleLoading, (): void => {
     if (canWrite && runSpeedtestEnabled && !speedtestRunning) {
       runSpeedtest();
     } else if (!speedtestRunning) {
-      reportComplete('speedtest');
+      useTestRunStore.getState().reportComplete('speedtest');
     }
+  });
+  useCardTestRun('iperf', !roleLoading && iperfInfoRead, (): void => {
     if (canWrite && runIperfEnabled && !iperfClientRunning && server && iperfInfo?.installed) {
       runIperfClient();
     } else if (!iperfClientRunning) {
-      reportComplete('iperf');
+      useTestRunStore.getState().reportComplete('iperf');
     }
   });
 

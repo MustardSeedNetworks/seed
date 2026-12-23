@@ -21,7 +21,11 @@ const PRESSED_ELSEWHERE = [
 ];
 
 /** Asks for the password again: the refusal is what opens the dialog. */
-const STEP_UP = ['response: 403 POST /api/v1/network/mtu'];
+const STEP_UP = [
+  /^response: 403 POST \/api\/v1\/network\/mtu$/,
+  // Another spec on this daemon can have left users in the list.
+  /^response: 403 PATCH \/api\/v1\/users\/[^/]+$/,
+];
 
 const CONTROLS =
   'button:visible, [role="switch"]:visible, input[type="checkbox"], input[type="radio"], select:visible, a[href]:visible, summary:visible';
@@ -139,6 +143,8 @@ for (const tab of TABS) {
       ),
     });
     expect.soft(silent, 'actions that show nothing').toEqual([]);
-    expect(problems.filter((problem) => !STEP_UP.includes(problem))).toEqual([]);
+    expect(problems.filter((problem) => !STEP_UP.some((refusal) => refusal.test(problem)))).toEqual(
+      [],
+    );
   });
 }
