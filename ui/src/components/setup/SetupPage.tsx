@@ -195,7 +195,7 @@ export function SetupPage({ onDone }: SetupPageProps): React.JSX.Element {
       <div className="w-full max-w-xl">
         <div className={cn('text-center', spacing.margin.bottom.sectionLg)}>
           <SeedLogo className="mx-auto h-16 w-16" />
-          <h1 className={cn('heading-2', spacing.margin.top.heading)}>{t('welcome.title')}</h1>
+          <h1 className={cn('heading-1', spacing.margin.top.heading)}>{t('welcome.title')}</h1>
           <p className={cn('body-small', spacing.margin.top.inline)}>{t('welcome.subtitle')}</p>
         </div>
         <SetupWizard adapter={adapter} code={linkCode} />

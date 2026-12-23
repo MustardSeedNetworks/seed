@@ -11,14 +11,14 @@ import { twMerge } from 'tailwind-merge';
  * 1. CSS Variables (index.css) - Core color tokens for light/dark modes
  * 2. This file (theme.ts) - Barrel that re-exports the per-domain token
  *    modules + the cn() class-name helper. For component STYLING use the
- *    components in components/ui/* (<Button>, <Card>, <Input>); for ad-hoc
- *    composition use the token objects directly (cn(button.base, ...)).
+ *    shared components (<Button>, <Card>, <Input>); for ad-hoc
+ *    composition use the token objects directly (cn(card.base, ...)).
  * 3. Tailwind Classes - CSS-first configuration using @theme directive
  *
  * Token modules:
  *  - theme_spacing.ts    — margin / padding / gap / stack tokens
  *  - theme_typography.ts — heading / body / size / weight / family / leading
- *  - theme_components.ts — button, input, card, badge, alert, modal, section
+ *  - theme_components.ts — input, card, badge, alert, modal, section
  *  - theme_colors.ts     — status, severity, timing, category, moduleColor, brand, gauge
  *  - theme_layout.ts     — sizing, icon, radius, border, layout
  *
@@ -28,8 +28,8 @@ import { twMerge } from 'tailwind-merge';
  * - Gold: Mustard Gold (#d4a017 / #fbbf24 dark) - Special licensed highlights
  *
  * USAGE:
- * import { spacing, button, cn, moduleColor } from '../styles/theme';
- * <button className={cn(button.base, button.variant.primary)}>Action</button>
+ * import { spacing, card, cn, moduleColor } from '../styles/theme';
+ * <div className={cn(card.base, card.padding.md)}>…</div>
  *
  * =============================================================================
  */
@@ -46,7 +46,7 @@ export {
   status,
   timing,
 } from './themeColors';
-export { alert, badge, button, card, input, modal, section } from './themeComponents';
+export { alert, badge, card, input, modal, section } from './themeComponents';
 export { border, icon, layout, radius, sizing } from './themeLayout';
 // Re-export domain token modules so existing call sites keep working.
 export { spacing } from './themeSpacing';
