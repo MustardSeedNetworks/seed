@@ -22,6 +22,7 @@ type fakeMgmt struct {
 	queue     []mgmtEvent
 	statuses  map[uint16]byte // a non-success reply per opcode
 	onStart   []mgmtEvent     // events delivered once, after Start Discovery succeeds
+	preReply  []mgmtEvent     // events delivered once, before the reply to Start Discovery
 	interrupt int             // recv calls that return nothing, as a signal-interrupted poll does
 }
 
@@ -32,6 +33,10 @@ func (f *fakeMgmt) send(op, index uint16, params []byte) error {
 	reply = append(reply, status)
 	if status == mgmtStatusSuccess {
 		reply = append(reply, f.replyData(op, params)...)
+	}
+	if op == mgmtOpStartDiscovery {
+		f.queue = append(f.queue, f.preReply...)
+		f.preReply = nil
 	}
 	f.queue = append(f.queue, mgmtEvent{code: mgmtEvCmdComplete, index: index, payload: reply})
 	if op == mgmtOpStartDiscovery && status == mgmtStatusSuccess {
@@ -237,6 +242,38 @@ func TestMgmtScanRestartsEndedDiscovery(t *testing.T) {
 	}
 	if starts != 2 {
 		t.Errorf("discovery started %d times, want 2", starts)
+	}
+}
+
+// TestMgmtScanRestartsDiscoveryEndedBeforeReply: another client can end a
+// discovery before the kernel's reply to our start is read. The scan must start
+// another, not wait out its time hearing nothing.
+func TestMgmtScanRestartsDiscoveryEndedBeforeReply(t *testing.T) {
+	for name, status := range map[string]byte{"ours": mgmtStatusSuccess, "another client's": mgmtStatusBusy} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeMgmt{
+				settings: mgmtSettingPowered | mgmtSettingLE,
+				statuses: map[uint16]byte{mgmtOpStartDiscovery: status},
+				preReply: []mgmtEvent{
+					{code: mgmtEvDiscovering, payload: []byte{mgmtScanLE, 1}},
+					{code: mgmtEvDiscovering, payload: []byte{mgmtScanLE, 0}},
+				},
+			}
+			// The restart follows the first wait for an event.
+			d := mgmtPollInterval + 100*time.Millisecond
+			if err := newTestSession(f).scan(context.Background(), mgmtScanLE, d); err != nil {
+				t.Fatal(err)
+			}
+			starts := 0
+			for _, op := range f.sent {
+				if op == mgmtOpStartDiscovery {
+					starts++
+				}
+			}
+			if starts != 2 {
+				t.Errorf("discovery started %d times, want 2", starts)
+			}
+		})
 	}
 }
 
