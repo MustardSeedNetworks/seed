@@ -249,8 +249,10 @@ func (s *mgmtSession) discover(ctx context.Context, scanTypes byte, d time.Durat
 // Busy means another client (bluetoothd) is already discovering; its results
 // reach every control socket, so the scan listens to them instead.
 func (s *mgmtSession) startDiscovery(scanTypes byte) (bool, error) {
-	_, err := s.command(mgmtOpStartDiscovery, s.index, []byte{scanTypes})
+	// Set before the command: a discovery that ends while the reply is awaited
+	// clears it, and discover then starts another.
 	s.discovering = true
+	_, err := s.command(mgmtOpStartDiscovery, s.index, []byte{scanTypes})
 	if statusErr, ok := errors.AsType[*mgmtStatusError](err); ok && statusErr.status == mgmtStatusBusy {
 		return false, nil
 	}
