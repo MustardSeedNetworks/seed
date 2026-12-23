@@ -71,7 +71,7 @@ case "${args}" in
     fi
     printf '%s\n' "${GH_RELEASE_AGE:-90000}"
     ;;
-  *'issue list'*'Nightly full suite failed on main'*)
+  *'issue list'*"--author app/github-actions"*'Nightly full suite failed on main'*)
     [ "${GH_TOKEN:-}" = issues-token ] || { echo 'issue list needs the job token' >&2; exit 98; }
     printf '%s' "${GH_NIGHTLY_ISSUE:-}"
     ;;

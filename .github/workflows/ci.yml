@@ -1424,9 +1424,10 @@ jobs:
           fi
           echo "All required CI jobs passed (or were intentionally skipped)."
 
-      # release.yml ships only a commit that carries this as a success.
+      # release.yml ships only a commit that carries this as a success. A nightly
+      # run counts even when the changes job failed and reported nothing.
       - name: Mark the full suite's result
-        if: ${{ !cancelled() && needs.changes.outputs.full == 'true' }}
+        if: ${{ !cancelled() && (needs.changes.outputs.full == 'true' || github.event_name == 'schedule') }}
         uses: MustardSeedNetworks/.github/.github/actions/full-suite@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
         with:
           result: ${{ job.status }}
