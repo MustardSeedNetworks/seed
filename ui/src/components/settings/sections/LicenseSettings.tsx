@@ -1,6 +1,6 @@
 /**
  * The edition this Seed runs on, and what is wrong with its license when it
- * grants nothing (#4408). A key is entered on the host with `seed license`.
+ * grants nothing (#4408), and the way to change it.
  */
 
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
@@ -8,6 +8,7 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type LicenseStatus, useLicense } from '../../../contexts/LicenseContext';
 import { hasLicenseProblem, KeptHistory, LicenseProblem } from '../../app/LicenseNotice';
+import { LicenseChange } from './LicenseChange';
 
 export function LicenseSettings(): JSX.Element | null {
   const { t } = useTranslation('settings');
@@ -20,7 +21,7 @@ export function LicenseSettings(): JSX.Element | null {
     <CollapsibleSection
       data-testid="license-settings-section"
       title={t('sections.license')}
-      defaultOpen={problem}
+      defaultOpen={problem || Boolean(status.restartFor)}
     >
       <div className="stack body-small">
         <LicenseTerms status={status} />
@@ -29,6 +30,7 @@ export function LicenseSettings(): JSX.Element | null {
         {status.activated || problem ? null : (
           <p className="text-text-muted">{t('license.none')}</p>
         )}
+        <LicenseChange status={status} />
       </div>
     </CollapsibleSection>
   );

@@ -19,6 +19,7 @@ export interface LicenseStatusResponse {
   previousTier?: string;
   historyTier?: string;
   historyUntil?: string;
+  restartFor?: string;
 }
 export interface HostStep {
   file: string;

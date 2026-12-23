@@ -670,7 +670,14 @@
     "never": "Never",
     "trialDaysLeft_one": "{{count}} trial day left",
     "trialDaysLeft_other": "{{count}} trial days left",
-    "none": "No license is active. Start a 14-day trial with `seed license trial`, or activate a key with `seed license activate -k <KEY>`, then restart Seed."
+    "none": "No license is active, so Seed runs as the Free edition.",
+    "adminOnly": "Only an administrator can start a trial or enter a license key.",
+    "trialWhat": "Try every Pro feature for 14 days, without a key. One trial per computer.",
+    "startTrial": "Start the trial",
+    "key": "License key",
+    "keyHelp": "Paste the whole key as you received it. Seed checks it on this computer.",
+    "save": "Save license",
+    "restartFor": "Saved: {{edition}}. Restart Seed to use it."
   },
   "identity": {
     "description": "Name this Seed and record where it is installed, so it can be told apart from the others in the header and in a browser tab.",

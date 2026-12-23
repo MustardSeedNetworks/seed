@@ -214,6 +214,9 @@ type Server struct {
 	// from the session that began them; in memory only.
 	totpEnrolments *totpEnrolments
 	licenseMgr     *license.Manager // offline license manager (Phase D-2); nil in tests
+	// licenseSaved is what Settings saved since this start, which runs on the
+	// license it found (handlers_license.go).
+	licenseSaved savedLicense
 
 	// renewSupportedFn/renewLeaseFn are the DHCP-renewal seam; vlanSeam is the
 	// analogous VLAN seam (handlers_vlan.go). Nil/zero in production; a test

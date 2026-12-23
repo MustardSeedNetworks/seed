@@ -13,6 +13,8 @@ vi.mock('../../contexts/LicenseContext', () => ({
   useLicense: () => ({ status, loading: false }),
 }));
 
+vi.mock('../../contexts/RoleContext', () => ({ useRole: () => ({ isAdmin: true }) }));
+
 const { LicenseNotice } = await import('./LicenseNotice');
 const { LicenseSettings } = await import('../settings/sections/LicenseSettings');
 

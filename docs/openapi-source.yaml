@@ -829,6 +829,32 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/LicenseStatusResponse'
+  POST /api/v1/license/activate:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LicenseActivateRequest'
+    responses:
+      "200":
+        description: >
+          The key was accepted and saved. Seed runs on its edition after a
+          restart (POST /api/v1/service/restart).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LicenseSavedResponse'
+  POST /api/v1/license/trial:
+    responses:
+      "200":
+        description: >
+          The 14-day Pro trial was started and saved. Seed runs on it after a
+          restart. A computer that has a license, or had a trial, is refused.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LicenseSavedResponse'
   GET /api/v1/lifecycle/feed:
     responses:
       "200":

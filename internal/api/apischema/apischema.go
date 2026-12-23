@@ -113,6 +113,8 @@ func Targets() []Target {
 		{&api.CSRFTokenResponse{}, "csrf-token-response.schema.json"},
 		{&setupcode.Status{}, "setup-status-response.schema.json"},
 		{&api.LicenseStatusResponse{}, "license-status-response.schema.json"},
+		{&api.LicenseActivateRequest{}, "license-activate-request.schema.json"},
+		{&api.LicenseSavedResponse{}, "license-saved-response.schema.json"},
 		{&apierr.Body{}, "error-response.schema.json"},
 		{&recovery.Status{}, "recovery-status-response.schema.json"},
 		{&recovery.PasskeyGrant{}, "recovery-passkey-grant-response.schema.json"},
