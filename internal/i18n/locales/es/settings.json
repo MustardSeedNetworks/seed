@@ -670,7 +670,15 @@
     "never": "Nunca",
     "trialDaysLeft_one": "Queda {{count}} día de prueba",
     "trialDaysLeft_other": "Quedan {{count}} días de prueba",
-    "none": "No hay ninguna licencia activa. Inicie una prueba de 14 días con `seed license trial` o active una clave con `seed license activate -k <KEY>`, y después reinicie Seed."
+    "none": "No hay ninguna licencia activa, así que Seed funciona con la edición Free.",
+    "adminOnly": "Solo un administrador puede iniciar una prueba o introducir una clave de licencia.",
+    "trialWhat": "Pruebe todas las funciones de Pro durante 14 días, sin clave. Una prueba por equipo.",
+    "startTrial": "Iniciar la prueba",
+    "key": "Clave de licencia",
+    "keyHelp": "Pegue la clave completa tal como la recibió. Seed la comprueba en este equipo.",
+    "save": "Guardar licencia",
+    "replaceTitle": "¿Guardar esta licencia?",
+    "restartFor": "Guardado: {{edition}}. Reinicie Seed para usarla."
   },
   "identity": {
     "description": "Asigne un nombre a este Seed e indique dónde está instalado, para distinguirlo de los demás en el encabezado y en la pestaña del navegador.",

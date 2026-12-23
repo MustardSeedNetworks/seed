@@ -68,6 +68,9 @@
         "historyUntil": {
           "type": "string",
           "format": "date-time"
+        },
+        "restartFor": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

@@ -203,20 +203,20 @@ func grantCases(t *testing.T) []grantCase {
 			path: func(n string) string { return "/api/v1/tokens/tok" + n }, body: fixed(""),
 			prepare: func(t *testing.T, s *Server, _ *database.DB, n string) {
 				t.Helper()
-				mintFor(t, s, "tok"+n, "admin")
+				mintFor(t, s, "tok"+n, "admin", roles.Admin)
 			},
 			wantStatus: http.StatusNoContent, lowRole: "u0",
 		},
 	}
 }
 
-// mintFor stores an admin-scope API token and returns its plaintext.
-func mintFor(t *testing.T, s *Server, id, owner string) string {
+// mintFor stores an API token and returns its plaintext.
+func mintFor(t *testing.T, s *Server, id, owner, scope string) string {
 	t.Helper()
 	plaintext := tokens.Prefix + strings.Repeat("0", 32) + id
 	if err := s.identityTokens.Mint(t.Context(), tokens.Record{
 		ID: id, OwnerUsername: owner, Name: id, TokenHash: tokens.Hash(plaintext),
-		Prefix: plaintext[:12], CreatedAt: time.Now().UTC(), Scope: roles.Admin,
+		Prefix: plaintext[:12], CreatedAt: time.Now().UTC(), Scope: scope,
 	}); err != nil {
 		t.Fatalf("mint %s: %v", id, err)
 	}
@@ -287,7 +287,7 @@ func runGrantCase(t *testing.T, tc grantCase) {
 	}
 	pat := httptest.NewRequest(method, tc.path("0"), strings.NewReader(tc.body("0")))
 	pat.Header.Set("Content-Type", "application/json")
-	pat.Header.Set("Authorization", "Bearer "+mintFor(t, s, "caller", "admin"))
+	pat.Header.Set("Authorization", "Bearer "+mintFor(t, s, "caller", "admin", roles.Admin))
 	wantForbidden("API token", serveRouted(s, pat))
 
 	// The same change to the same target: had a refusal let it through, a
@@ -308,7 +308,7 @@ func TestAPITokenCannotFinishAnEnrolment(t *testing.T) {
 	if res := s.licenseManager().StartTrial(); !res.Success {
 		t.Fatalf("StartTrial: %s", res.Message)
 	}
-	token := mintFor(t, s, "caller", "admin")
+	token := mintFor(t, s, "caller", "admin", roles.Admin)
 	for _, path := range []string{"/api/v1/auth/totp/verify", "/api/v1/auth/webauthn/register/finish"} {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}"))
 		req.Header.Set("Content-Type", "application/json")

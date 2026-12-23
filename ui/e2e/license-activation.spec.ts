@@ -1,5 +1,7 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { confirmedHeaders, OwnDaemon } from './helpers/own-daemon';
+import { loginViaApi } from '@mustardseednetworks/ui-shared/e2e/auth';
+import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
+import { loginAndAwaitDashboard, openAccountSettings } from './helpers/auth';
+import { confirmedHeaders, confirmInDialog, csrfHeader, OwnDaemon } from './helpers/own-daemon';
 import { signIn } from './helpers/sign-in';
 
 /**
@@ -64,6 +66,80 @@ test('a refused key leaves Seed on Free, and the trial unlocks Pro', async ({
     await expect(page.getByTestId('reports-generate')).toBeVisible();
     await expect(page.getByTestId('gated-preview')).toHaveCount(0);
     expect(await mintStatus(page), 'minting a token on the trial').toBeLessThan(300);
+  } finally {
+    await context?.close();
+    await daemon.remove();
+  }
+});
+
+const PASSWORD = 'Seed-E2E-License-Passphrase-2026!'; // gitleaks:allow — test fixture, for the accounts this spec creates
+
+async function openLicense(page: Page): Promise<Locator> {
+  await openAccountSettings(page);
+  const section = page.getByTestId('license-settings-section');
+  const closed = section.getByRole('button', { name: 'License', expanded: false });
+  if (await closed.isVisible()) await closed.click();
+  return section;
+}
+
+/** D-SEED-240: the same from Settings, with the restart offered on the page. */
+test('an administrator starts the trial in Settings, and nobody else can', async ({
+  browser,
+  playwright,
+}) => {
+  test.slow();
+  const daemon = await OwnDaemon.create();
+  let context: BrowserContext | undefined;
+  try {
+    await daemon.start(playwright.request);
+    context = await browser.newContext({ baseURL: daemon.url, ignoreHTTPSErrors: true });
+    await signIn(context);
+    const page = await context.newPage();
+    await page.goto('/');
+
+    const section = await openLicense(page);
+    await section.getByTestId('license-key').fill('MSN1.half-a-key');
+    await section.getByTestId('license-save').click();
+    await expect(section.getByTestId('license-error')).toContainText('not a complete license key');
+
+    await section.getByTestId('license-trial').click();
+    await expect(section.getByTestId('license-restart')).toContainText('Saved: Trial');
+    await expect(section.getByTestId('license-trial')).toHaveCount(0);
+    expect(await licence(page), 'before the restart').toEqual({ tier: 'Free', activated: false });
+
+    await section.getByTestId('restart-seed-open').click();
+    const reloaded = page.waitForEvent('load', { timeout: 60_000 });
+    await page.getByTestId('restart-seed-confirm').click();
+    await confirmInDialog(page);
+    await reloaded;
+    await expect(page.getByTestId('login-title')).toBeVisible();
+    await loginAndAwaitDashboard(page);
+
+    expect(await licence(page)).toEqual({ tier: 'Trial', activated: true });
+    await expect((await openLicense(page)).getByTestId('license-edition')).toHaveText('Trial');
+    expect(await mintStatus(page), 'minting a token on the trial').toBeLessThan(300);
+
+    for (const role of ['operator', 'viewer']) {
+      const created = await page.request.post('/api/v1/users', {
+        headers: await confirmedHeaders(page.request),
+        data: { username: `e2e-${role}`, password: PASSWORD, role },
+      });
+      expect(created.ok(), await created.text()).toBe(true);
+      const other = await playwright.request.newContext({
+        baseURL: daemon.url,
+        ignoreHTTPSErrors: true,
+      });
+      await loginViaApi(other, { username: `e2e-${role}`, password: PASSWORD });
+      const headers = await csrfHeader(other);
+      for (const [path, data] of [
+        ['trial', {}],
+        ['activate', { licenseKey: 'MSN1.half-a-key' }],
+      ] as const) {
+        const refused = await other.post(`/api/v1/license/${path}`, { headers, data });
+        expect(refused.status(), `${role}, ${path}`).toBe(403);
+      }
+      await other.dispose();
+    }
   } finally {
     await context?.close();
     await daemon.remove();

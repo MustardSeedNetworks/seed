@@ -157,7 +157,8 @@ built by the release pipeline.
 ## 4. Licensing at install time
 
 Nothing to do. An unlicensed install runs as Free, and a key is applied
-afterwards with `seed license`, then a restart. Validation is local, so a Seed
+afterwards in **Settings → Account → License** or with `seed license`, then a
+restart. The 14-day trial starts in the same places. Validation is local, so a Seed
 that never reaches the internet works exactly like one that does — see
 [EDITIONS.md §3](EDITIONS.md#3-validation-is-local).
 

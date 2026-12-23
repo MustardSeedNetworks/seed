@@ -110,6 +110,9 @@ type LicenseStatusResponse struct {
 	// HistoryUntil is when that history is deleted. Absent while the license
 	// cannot be read, which keeps it for as long as that lasts.
 	HistoryUntil time.Time `json:"historyUntil,omitzero"`
+	// RestartFor is the edition saved in Settings since Seed started, which it
+	// runs on after a restart.
+	RestartFor string `json:"restartFor,omitempty"`
 }
 
 // handleLicenseStatus exposes the local license state to the UI. The
@@ -123,7 +126,8 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 		CanMintTokens: false,
 		// Never nil: the UI reads this as string[], and a JSON null would
 		// have to be special-cased at every gate.
-		Features: []string{},
+		Features:   []string{},
+		RestartFor: s.licenseSaved.edition(),
 	}
 
 	mgr := s.licenseManager()
@@ -168,7 +172,7 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 	// (tokens.LicenseGate) uses.
 	resp.CanMintTokens = mgr.HasFeature("rest_api")
 	if st.IsTrialMode {
-		resp.Tier = "Trial"
+		resp.Tier = trialEdition
 		resp.TrialDaysLeft = mgr.TrialDaysRemaining()
 	} else {
 		resp.Tier = license.Tier(st.Tier).String()
