@@ -88,7 +88,9 @@ func newAuthedRequest(method, path string, body []byte, username string) *http.R
 func newSteppedUpRequest(t *testing.T, s *Server, method, path string, body []byte, username string) *http.Request {
 	t.Helper()
 	req := newAuthedRequest(method, path, body, username)
-	claims := session.Claims{Username: username, SessionID: "test-session-" + username, Kind: session.KindBrowser}
+	claims := session.Claims{
+		Username: username, SessionID: "test-session-" + username, Kind: session.KindBrowser, Epoch: 1,
+	}
 	token, _, err := s.stepUps.GrantVerified(req.Context(), claims, func(context.Context) error { return nil })
 	if err != nil {
 		t.Fatalf("grant a step-up: %v", err)
@@ -184,6 +186,29 @@ func TestMintRequiresAuthentication(t *testing.T) {
 	s.handleAPITokens(w, req)
 	if w.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401; body=%s", w.Code, w.Body.String())
+	}
+}
+
+// TestMintNeedsTheCurrentSession: a session older than the account's current
+// credentials cannot mint a token.
+func TestMintNeedsTheCurrentSession(t *testing.T) {
+	t.Parallel()
+	s, mgr, db := apiTokenTestSetup(t)
+	mgr.StartTrial()
+	body, _ := json.Marshal(MintTokenRequest{Name: "ci"})
+	req := newSteppedUpRequest(t, s, http.MethodPost, APIVersionPrefix+"/tokens", body, "alice")
+	if err := db.IncrementTokenVersion(t.Context(), "alice"); err != nil {
+		t.Fatalf("move the epoch: %v", err)
+	}
+
+	w := httptest.NewRecorder()
+	s.handleAPITokens(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", w.Code)
+	}
+	if hasToken(t, db, "alice") {
+		t.Error("a token was stored")
 	}
 }
 

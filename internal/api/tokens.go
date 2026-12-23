@@ -266,8 +266,15 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if insertErr := s.identityTokens.Mint(r.Context(), rec); insertErr != nil {
+	// redeemStepUp let only a browser session through.
+	claims, _ := auth.SessionFromContext(r.Context())
+	if insertErr := s.identityTokens.MintForSession(r.Context(), rec, claims.Epoch); insertErr != nil {
 		switch {
+		case errors.Is(insertErr, tokens.ErrSessionEnded):
+			authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
+				authlog.ReasonCredentials, s.proxies.ClientIP(r), username)
+			writeErr(w, r, localErr(r, apierr.Unauthenticated,
+				"errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		case errors.Is(insertErr, tokens.ErrMintingNotAllowed):
 			writeErr(w, r, errMintingNeedsPro(r))
 		case errors.Is(insertErr, tokens.ErrUnavailable):

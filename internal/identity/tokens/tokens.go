@@ -57,6 +57,10 @@ var (
 	// ErrMintingNotAllowed signals the active license does not permit PAT
 	// minting (handlers map it to a 422 licence refusal).
 	ErrMintingNotAllowed = errors.New("API token minting requires the Pro tier")
+
+	// ErrSessionEnded signals the session that asked for the token is no
+	// longer in force (handlers map it to 401).
+	ErrSessionEnded = errors.New("the session that asked for the API token has ended")
 )
 
 // Store is the token-storage surface the use-case drives, defined at the
@@ -65,6 +69,9 @@ var (
 type Store interface {
 	Available() bool
 	Insert(ctx context.Context, t Record) error
+	// InsertForSession stores t only while its owner's session epoch is still
+	// epoch, and otherwise returns ErrSessionEnded.
+	InsertForSession(ctx context.Context, t Record, epoch uint64) error
 	ListByOwner(ctx context.Context, owner string) ([]Record, error)
 	Revoke(ctx context.Context, id, owner string) error
 	FindActiveByHash(ctx context.Context, hash string) (Record, error)
@@ -93,19 +100,37 @@ func NewService(store Store, gate LicenseGate) *Service {
 // caller can refuse before spending anything on a mint that would fail.
 func (s *Service) MintingAllowed() bool { return s.gate.AllowsMinting() }
 
-// Mint persists a pre-built token record. The handler is responsible for
+// Mint persists a pre-built token record for an operator on the host, where no
+// session is involved. The caller is responsible for
 // token-material generation (id/secret/hash/prefix) and scope/authorization
 // checks before calling Mint. Mint enforces the license gate and the store
 // seam only. Returns ErrMintingNotAllowed when the license does not permit
 // minting; ErrUnavailable when the store is not wired.
 func (s *Service) Mint(ctx context.Context, rec Record) error {
+	if err := s.mintable(); err != nil {
+		return err
+	}
+	return s.store.Insert(ctx, rec)
+}
+
+// MintForSession is Mint for a request from a browser session. epoch is that
+// session's; when the owner's has moved on, nothing is stored and it returns
+// ErrSessionEnded.
+func (s *Service) MintForSession(ctx context.Context, rec Record, epoch uint64) error {
+	if err := s.mintable(); err != nil {
+		return err
+	}
+	return s.store.InsertForSession(ctx, rec, epoch)
+}
+
+func (s *Service) mintable() error {
 	if !s.gate.AllowsMinting() {
 		return ErrMintingNotAllowed
 	}
 	if !s.store.Available() {
 		return ErrUnavailable
 	}
-	return s.store.Insert(ctx, rec)
+	return nil
 }
 
 // List returns the active tokens owned by the given user. Returns an empty
