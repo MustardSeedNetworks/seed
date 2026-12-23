@@ -45,7 +45,7 @@ interface FilterBadgeProps {
 
 function FilterBadge({ label, active, onClick, color }: FilterBadgeProps): React.JSX.Element {
   return (
-    // raw: filter chip whose selected state and colour are carried by its fill
+    // raw-control: filter chip whose selected state and colour are carried by its fill
     <button
       type="button"
       aria-pressed={active}
@@ -78,7 +78,7 @@ function LogEntryRow({ entry, expanded, onToggle, onClose }: LogEntryRowProps): 
   const colors = LOG_LEVEL_COLORS[entry.level];
 
   return (
-    // raw: whole-row click target with multi-column content
+    // raw-control: whole-row click target with multi-column content
     <button
       type="button"
       className={cn(

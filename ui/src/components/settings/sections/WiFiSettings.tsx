@@ -367,7 +367,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                   )}
                 >
                   {networks.map((network) => (
-                    // raw: the whole network row is the click target (full-width, left-aligned multi-column content), not a labelled action
+                    // raw-control: the whole network row is the click target (full-width, left-aligned multi-column content), not a labelled action
                     <button
                       type="button"
                       key={network.bssid}

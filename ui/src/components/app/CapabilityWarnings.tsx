@@ -81,7 +81,7 @@ export function CapabilityWarnings({
         <div className="flex-1 min-w-0">
           {/* Header with expand/collapse toggle */}
           <h3 className="body font-medium">
-            {/* raw: the notice's whole heading row toggles its details */}
+            {/* raw-control: the notice's whole heading row toggles its details */}
             <button
               type="button"
               className="flex w-full items-center gap-compact text-left group"

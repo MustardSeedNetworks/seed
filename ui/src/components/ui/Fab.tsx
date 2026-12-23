@@ -148,7 +148,7 @@ export function Fab({ className = '', variant = 'floating' }: FabProps): React.J
           {t('buttons.runAllTests')}
         </Button>
       ) : (
-        // raw: 56px circular floating action, a size and shape Button does not have
+        // raw-control: 56px circular floating action, a size and shape Button does not have
         <button
           type="button"
           {...runProps}

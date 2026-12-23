@@ -125,7 +125,7 @@ function SortableHeader({
       aria-sort={ariaSort}
       className={cn('text-left text-xs font-semibold uppercase tracking-wider', className)}
     >
-      {/* raw: sortable column header, a whole-cell click target */}
+      {/* raw-control: sortable column header, a whole-cell click target */}
       <button
         type="button"
         onClick={() => onSort(field)}
@@ -427,6 +427,7 @@ export function DiscoveryModal({
           ref={scrollRef}
           className="@container max-h-[50vh] overflow-auto scroll-pt-12 [overflow-anchor:none]"
         >
+          {/* raw-control: virtualised rows of different heights that expand in place; DataTable virtualises one height only */}
           <table className="w-full table-fixed" onKeyDown={onKeyDown} data-testid="discovery-table">
             <thead className="bg-surface-base sticky top-0 z-10">
               <tr className="border-b border-surface-border">
