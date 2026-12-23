@@ -1,5 +1,5 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { useTestRunSignal, useTestRunStore } from '../../stores/testRunStore';
 import { cn, spacing } from '../../styles/theme';
 import { onTouchScreen } from '../../test/storybook/keyboard';
@@ -36,24 +36,17 @@ type Story = StoryObj<typeof Fab>;
 
 export const Default: Story = {};
 
-export const WithSimulatedTest: Story = {
-  render: () => {
-    // Simulate a card-managed run that completes after 3 seconds via the store.
-    useTestRunSignal((): void => {
-      useTestRunStore.getState().awaitTests(['speedtest']);
-      setTimeout(() => {
-        useTestRunStore.getState().reportComplete('speedtest');
-      }, 3000);
-    });
-
+/** A run is under way until its last test reports. */
+export const Running: Story = {
+  beforeEach: () => () => useTestRunStore.getState().reportComplete('speedtest'),
+  render: function RunningFab() {
+    useTestRunSignal((): void => useTestRunStore.getState().awaitTests(['speedtest']));
     return <Fab />;
   },
-  parameters: {
-    docs: {
-      description: {
-        story: 'Click the FAB to see it enter loading state. Tests complete after 3 seconds.',
-      },
-    },
+  play: async ({ canvasElement }) => {
+    const run = within(canvasElement).getByTestId('fab-run-all-tests');
+    await userEvent.click(run);
+    await waitFor(() => expect(run).toHaveAttribute('data-running', 'true'));
   },
 };
 

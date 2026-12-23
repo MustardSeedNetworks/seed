@@ -164,20 +164,6 @@ export const SingleServer: Story = {
 };
 
 /**
- * Empty DNS server list - ready to add servers
- */
-export const EmptyServerList: Story = {
-  args: {
-    testsSettings: {
-      ...baseSettings,
-      dnsHostname: 'google.com',
-      dnsServers: [],
-    },
-    testsStatus: 'idle',
-  },
-};
-
-/**
  * Saving state
  */
 export const Saving: Story = {

@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { HttpResponse, http } from 'msw';
 import type { JSX } from 'react';
+import type { IperfResultResponse } from '../../types/generated/iperf-result-response';
+import type { ServerStatus } from '../../types/generated/iperf-server-status';
 import type { LatestJobResponse } from '../../types/generated/latest-job-response';
 import type { SpeedtestResponse } from '../../types/generated/speedtest-response';
 import { PerformanceCard } from './PerformanceCard';
@@ -26,6 +28,7 @@ const meta: Meta<typeof PerformanceCard> = {
     layout: 'centered',
   },
   tags: ['autodocs'],
+  args: { loading: false, runSpeedtestEnabled: true, runIperfEnabled: true },
   decorators: [
     (StoryComponent: React.ComponentType): JSX.Element => (
       <div style={{ width: '400px', maxWidth: 'calc(100vw - 4rem)' }}>
@@ -38,193 +41,105 @@ const meta: Meta<typeof PerformanceCard> = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/**
- * Initial state before any tests have been run.
- * Shows "No results yet" for both speedtest and iperf.
- */
-export const NoResults: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
+/** The last run of each kind, which the card shows until it runs again. */
+function lastRuns(runs: { speedtest?: SpeedtestResponse; iperf?: IperfResultResponse }) {
+  return http.get('*/api/v1/jobs/latest', ({ request }) => {
+    const kind = new URL(request.url).searchParams.get('kind');
+    const result = kind === 'speedtest' ? runs.speedtest : runs.iperf;
+    if (!result) return HttpResponse.json({ job: null });
+    return HttpResponse.json<LatestJobResponse>({
+      job: { id: 'job-1', kind: kind ?? '', state: 'succeeded', progress: 100, result },
+    });
+  });
+}
+
+const iperfInstalled = http.get('*/api/v1/iperf/info', () =>
+  HttpResponse.json({ installed: true, version: '3.17' }),
+);
+
+const speedtest: SpeedtestResponse = {
+  download: 942.3,
+  upload: 887.6,
+  latency: 8,
+  server: 'Example ISP',
+  location: 'Denver, CO',
+  host: 'speedtest.example.net:8080',
+  distance: 12.4,
+  timestamp: '2026-09-07T10:00:00Z',
+  testDuration: 21,
 };
 
-/**
- * Speedtest in progress showing testing phase and progress.
- * Displays animated progress ring and current phase (e.g., "Testing download...").
- */
-export const SpeedtestRunning: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
+const iperfTcp: IperfResultResponse = {
+  bandwidth: 943.7,
+  transfer: 1_179_648_000,
+  retransmits: 12,
+  jitter: 0,
+  lostPackets: 0,
+  lostPercent: 0,
+  protocol: 'tcp',
+  direction: 'download',
+  duration: 10,
+  server: '192.0.2.20',
+  port: 5201,
+  timestamp: '2026-09-07T10:00:00Z',
 };
 
-/**
- * Successful speedtest results with excellent speeds.
- * Shows download/upload speeds with visual gauges, latency, and server location.
- */
+/** Nothing has run, and iperf3 is not installed. */
+export const NoResults: Story = {};
+
 export const SpeedtestSuccess: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
+  parameters: { msw: [lastRuns({ speedtest })] },
+};
+
+export const IperfTcp: Story = {
+  parameters: { msw: [iperfInstalled, lastRuns({ iperf: iperfTcp })] },
+};
+
+/** UDP reports jitter and loss in place of retransmits. */
+export const IperfUdp: Story = {
   parameters: {
     msw: [
-      http.get('*/api/v1/jobs/latest', ({ request }) => {
-        if (new URL(request.url).searchParams.get('kind') !== 'speedtest') {
-          return HttpResponse.json({ job: null });
-        }
-        const result: SpeedtestResponse = {
-          download: 942.3,
-          upload: 887.6,
-          latency: 8,
-          server: 'Example ISP',
-          location: 'Denver, CO',
-          host: 'speedtest.example.net:8080',
-          distance: 12.4,
-          timestamp: '2026-09-07T10:00:00Z',
-          testDuration: 21,
-        };
-        return HttpResponse.json<LatestJobResponse>({
-          job: { id: 'job-1', kind: 'speedtest', state: 'succeeded', progress: 100, result },
-        });
+      iperfInstalled,
+      lastRuns({
+        iperf: {
+          ...iperfTcp,
+          bandwidth: 94.8,
+          protocol: 'udp',
+          retransmits: 0,
+          jitter: 0.42,
+          lostPackets: 37,
+          lostPercent: 0.45,
+        },
       }),
     ],
   },
 };
 
-/**
- * Speedtest results showing slower connection speeds.
- * Demonstrates how the card displays lower-tier broadband speeds.
- */
-export const SpeedtestModerateSpeed: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
+export const IperfBothWays: Story = {
+  parameters: {
+    msw: [
+      iperfInstalled,
+      lastRuns({
+        iperf: {
+          ...iperfTcp,
+          direction: 'bidirectional',
+          downloadBandwidth: 941.2,
+          uploadBandwidth: 612.5,
+          downloadTransfer: 1_176_502_272,
+          uploadTransfer: 765_460_480,
+        },
+      }),
+    ],
   },
 };
 
-/**
- * Speedtest error state when test fails.
- * Shows error message explaining why the test failed.
- */
-export const SpeedtestError: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
-};
-
-/**
- * iPerf3 test in progress.
- * Shows progress indicator and current test phase.
- */
-export const IperfRunning: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
-};
-
-/**
- * Successful iperf3 TCP test results showing LAN speeds.
- * Displays bandwidth, transfer amount, and retransmit count.
- */
-export const IperfTcpSuccess: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
-};
-
-/**
- * Successful iperf3 UDP test results.
- * Shows bandwidth, jitter, and packet loss metrics.
- */
-export const IperfUdpSuccess: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
-};
-
-/**
- * iPerf3 bidirectional test results.
- * Displays separate download and upload bandwidth measurements.
- */
-export const IperfBidirectional: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
-};
-
-/**
- * iPerf3 not installed on the system.
- * Shows warning message prompting user to install iperf3.
- */
-export const IperfNotInstalled: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
-};
-
-/**
- * iPerf3 server mode active and listening.
- * Shows server status with listening port number.
- */
 export const IperfServerRunning: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
-};
-
-/**
- * Both speedtest and iperf results available.
- * Demonstrates card with complete test data from both testing methods.
- */
-export const AllResultsAvailable: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
-  },
-};
-
-/**
- * Performance tests disabled in settings.
- * Shows appropriate message when tests are turned off.
- */
-export const TestsDisabled: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: false,
-    runIperfEnabled: false,
-  },
-};
-
-/**
- * iPerf3 server not configured.
- * Shows message prompting user to configure server in settings.
- */
-export const IperfNotConfigured: Story = {
-  args: {
-    loading: false,
-    runSpeedtestEnabled: true,
-    runIperfEnabled: true,
+  parameters: {
+    msw: [
+      iperfInstalled,
+      http.get('*/api/v1/iperf/server/status', () =>
+        HttpResponse.json<ServerStatus>({ running: true, port: 5201, pid: 4242 }),
+      ),
+    ],
   },
 };

@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
 import { cn, radius, spacing } from '../../styles/theme';
 import { expectTabStaysWithin, press } from '../../test/storybook/keyboard';
+import { atViewport } from '../../test/storybook/layout';
 import { SettingsDrawer } from './SettingsDrawer';
 
 const meta: Meta<typeof SettingsDrawer> = {
@@ -58,19 +59,6 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * Drawer closed - hidden state
- */
-export const Closed: Story = {
-  args: {
-    isOpen: false,
-    onClose: () => {
-      // intentionally empty - story placeholder callback
-    },
-    version: '1.0.0',
-  },
-};
-
-/**
  * Drawer open - all sections visible
  */
 export const Open: Story = {
@@ -80,55 +68,6 @@ export const Open: Story = {
       // intentionally empty - story placeholder callback
     },
     version: '1.0.0',
-  },
-};
-
-/**
- * Development version
- */
-export const DevVersion: Story = {
-  args: {
-    isOpen: true,
-    onClose: () => {
-      // intentionally empty - story placeholder callback
-    },
-    version: 'dev',
-  },
-};
-
-/**
- * Production version
- */
-export const ProductionVersion: Story = {
-  args: {
-    isOpen: true,
-    onClose: () => {
-      // intentionally empty - story placeholder callback
-    },
-    version: '1.2.3',
-  },
-};
-
-/**
- * Interactive drawer - can be opened and closed
- */
-export const Interactive: Story = {
-  render: function interactiveStory() {
-    const [isOpen, setIsOpen] = useState(false);
-
-    return (
-      <div className={cn('h-screen bg-surface-base', spacing.pad.default)}>
-        <Button variant="primary" onClick={() => setIsOpen(true)}>
-          Open Settings
-        </Button>
-        <SettingsDrawer
-          onManageProfiles={() => undefined}
-          isOpen={isOpen}
-          onClose={() => setIsOpen(false)}
-          version="1.0.0"
-        />
-      </div>
-    );
   },
 };
 
@@ -163,115 +102,10 @@ export const KeepsTabInsideAndHandsFocusBackOnEscape: Story = {
   },
 };
 
-/**
- * Mobile viewport - full-screen drawer
- */
-export const MobileViewport: Story = {
-  args: {
-    isOpen: true,
-    onClose: () => {
-      // intentionally empty - story placeholder callback
-    },
-    version: '1.0.0',
-  },
-  parameters: {
-    viewport: {
-      defaultViewport: 'mobile1',
-    },
-  },
-};
-
-/**
- * Tablet viewport - side drawer
- */
-export const TabletViewport: Story = {
-  args: {
-    isOpen: true,
-    onClose: () => {
-      // intentionally empty - story placeholder callback
-    },
-    version: '1.0.0',
-  },
-  parameters: {
-    viewport: {
-      defaultViewport: 'tablet',
-    },
-  },
-};
-
-/**
- * Desktop viewport - side drawer
- */
-export const DesktopViewport: Story = {
-  args: {
-    isOpen: true,
-    onClose: () => {
-      // intentionally empty - story placeholder callback
-    },
-    version: '1.0.0',
-  },
-  parameters: {
-    viewport: {
-      defaultViewport: 'desktop',
-    },
-  },
-};
-
-/**
- * With backdrop click - demonstrates close behavior
- */
-export const WithBackdrop: Story = {
-  render: function backdropStory() {
-    const [isOpen, setIsOpen] = useState(true);
-    const [clickCount, setClickCount] = useState(0);
-
-    const handleClose = () => {
-      setIsOpen(false);
-      setClickCount((c) => c + 1);
-      // Reopen after a brief delay to show the interaction
-      setTimeout(() => setIsOpen(true), 500);
-    };
-
-    return (
-      <div className={cn('h-screen bg-surface-base', spacing.pad.default)}>
-        <div
-          className={cn(
-            spacing.margin.bottom.content,
-            spacing.pad.default,
-            'bg-surface-raised',
-            radius.lg,
-          )}
-        >
-          <p className="body-small text-text-primary">
-            Click the dark backdrop to close the drawer.
-          </p>
-          <p className={cn('caption text-text-muted', spacing.margin.top.inline)}>
-            Backdrop clicks: {clickCount}
-          </p>
-        </div>
-        <SettingsDrawer
-          onManageProfiles={() => undefined}
-          isOpen={isOpen}
-          onClose={handleClose}
-          version="1.0.0"
-        />
-      </div>
-    );
-  },
-};
-
-/**
- * Dark theme - shows drawer in dark mode
- * Note: Dark theme is the default via global decorators
- */
-export const DarkTheme: Story = {
-  args: {
-    isOpen: true,
-    onClose: () => {
-      // intentionally empty - story placeholder callback
-    },
-    version: '1.0.0',
-  },
+/** The drawer takes the whole screen on a phone. */
+export const AtPhoneWidth: Story = {
+  ...Open,
+  ...atViewport(390, 844),
 };
 
 /**
@@ -316,26 +150,5 @@ export const WithContent: Story = {
         />
       </div>
     );
-  },
-};
-
-/**
- * Scrollable content - shows drawer with many sections
- */
-export const ScrollableContent: Story = {
-  args: {
-    isOpen: true,
-    onClose: () => {
-      // intentionally empty - story placeholder callback
-    },
-    version: '1.0.0',
-  },
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'Demonstrates drawer scrolling behavior when content exceeds viewport height. All sections are expanded to show scroll functionality.',
-      },
-    },
   },
 };
