@@ -4,6 +4,7 @@ package database
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -11,110 +12,295 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // journalSuffixes name the files SQLite keeps beside a database while it is
 // open, and leaves there when its process is killed.
 func journalSuffixes() []string { return []string{"-wal", "-journal"} }
 
-// readableDatabase returns a DSN that reads the database at path, which no
-// process may have open, without writing anything beside it, and what to do
-// when finished. Where SQLite would have to write, because a journal is left
-// to replay, it reads a private copy instead, made in workDir: a directory only
-// the caller can write, on a disk with room for it.
-func readableDatabase(path, workDir string) (string, func(), error) {
-	path, err := filepath.Abs(path)
-	if err != nil {
-		return "", nil, err
-	}
-	if err = refuseLinks(path); err != nil {
-		return "", nil, err
-	}
-	unfinished := false
-	for _, suffix := range journalSuffixes() {
-		info, statErr := os.Stat(path + suffix)
-		if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
-			return "", nil, statErr
-		}
-		unfinished = unfinished || (statErr == nil && info.Size() > 0)
-	}
-	if !unfinished {
-		return fileDSN(path, "mode=ro&immutable=1"), func() {}, nil
-	}
-
-	dir, err := os.MkdirTemp(workDir, workingCopyPrefix)
-	if err != nil {
-		return "", nil, err
-	}
-	cleanup := func() { _ = os.RemoveAll(dir) }
-	copied := filepath.Join(dir, filepath.Base(path))
-	err = copyPrivate(path, copied)
-	for _, suffix := range journalSuffixes() {
-		if err == nil {
-			if err = copyPrivate(path+suffix, copied+suffix); errors.Is(err, fs.ErrNotExist) {
-				err = nil
-			}
-		}
-	}
-	if err != nil {
-		cleanup()
-		return "", nil, err
-	}
-	return fileDSN(copied, "mode=rw"), cleanup, nil
-}
-
-const workingCopyPrefix = ".seed-read-"
-
-// RemoveWorkingCopies removes the working copies that a killed run left in
-// workDir. They hold everything the database did. Call it while nothing else
-// works there.
-func RemoveWorkingCopies(workDir string) error {
-	left, err := filepath.Glob(filepath.Join(workDir, workingCopyPrefix+"*"))
-	if err != nil {
-		return err
-	}
-	var problems []error
-	for _, dir := range left {
-		problems = append(problems, os.RemoveAll(dir))
-	}
-	return errors.Join(problems...)
-}
-
-// ErrLinkedDatabase refuses a database, or a journal beside it, that is a link
-// or no regular file. Root works on files here that the service account could
-// have replaced, and must not read or change another file through them.
+// ErrLinkedDatabase refuses a database, or a journal beside it, that is a link,
+// has a second name or is no regular file. Root works on files here that the
+// service account could have replaced, and must not read or change another file
+// through them.
 var ErrLinkedDatabase = errors.New("a link or not a regular file")
 
-// refuseLinks reports a missing database as [fs.ErrNotExist], and one that must
+// heldDatabase is a database file and its journals, judged and kept open through
+// handles, so that what was judged is what is read. SQLite opens the file by
+// name, and [heldDatabase.recheck] says whether it got the same one.
+//
+// Close the SQLite connection first: closing another handle on a file drops the
+// locks this process has on it.
+type heldDatabase struct {
+	path  string
+	files map[string]*os.File // by suffix; the database itself is ""
+}
+
+// sideFiles are the names SQLite may add to a database's.
+func sideFiles() []string { return append([]string{"-shm"}, journalSuffixes()...) }
+
+// holdDatabase reports a missing database as [fs.ErrNotExist], and one that must
 // not be opened as [ErrLinkedDatabase].
-func refuseLinks(path string) error {
-	for _, suffix := range append([]string{"", "-shm"}, journalSuffixes()...) {
-		info, err := os.Lstat(path + suffix)
+func holdDatabase(path string) (*heldDatabase, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return holdIn(root, path)
+}
+
+// holdIn is holdDatabase for a file whose directory is open as root.
+func holdIn(root *os.Root, path string) (*heldDatabase, error) {
+	held := &heldDatabase{path: path, files: map[string]*os.File{}}
+	for _, suffix := range append([]string{""}, sideFiles()...) {
+		file, err := openRegular(root, filepath.Base(path)+suffix)
 		if suffix != "" && errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return err
+			held.close()
+			return nil, fmt.Errorf("%s: %w", path+suffix, err)
 		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("%s: %w", path+suffix, ErrLinkedDatabase)
+		held.files[suffix] = file
+	}
+	return held, nil
+}
+
+// openRegular opens name for reading if it is a regular file with one name, and
+// judges the opened file. It neither follows a link nor waits for a pipe.
+func openRegular(root *os.Root, name string) (*os.File, error) {
+	if info, err := root.Lstat(name); err != nil {
+		return nil, err
+	} else if !info.Mode().IsRegular() {
+		return nil, ErrLinkedDatabase
+	}
+	file, err := root.OpenFile(name, os.O_RDONLY|openNoLink, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err == nil && (!info.Mode().IsRegular() || !hasOneName(info)) {
+		err = ErrLinkedDatabase
+	}
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return file, nil
+}
+
+// recheck is for the moment SQLite has opened the database and has written
+// nothing: the name must still lead to the file that was judged, and no link may
+// lie where SQLite puts a journal.
+func (h *heldDatabase) recheck() error {
+	judged, err := h.files[""].Stat()
+	if err != nil {
+		return err
+	}
+	now, err := os.Lstat(h.path)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(judged, now) {
+		return fmt.Errorf("%s was replaced: %w", h.path, ErrLinkedDatabase)
+	}
+	for _, suffix := range sideFiles() {
+		info, statErr := os.Lstat(h.path + suffix)
+		if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+			return statErr
+		}
+		if statErr == nil && !info.Mode().IsRegular() {
+			return fmt.Errorf("%s: %w", h.path+suffix, ErrLinkedDatabase)
 		}
 	}
 	return nil
 }
 
-func copyPrivate(src, dst string) error {
-	in, err := os.Open(src)
+func (h *heldDatabase) close() {
+	for _, file := range h.files {
+		_ = file.Close()
+	}
+}
+
+// changeHeld runs change on the database at path in one transaction. No process
+// may have it open.
+func changeHeld(ctx context.Context, path string, change func(tx *sql.Tx) error) error {
+	held, err := holdDatabase(path)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	defer held.close()
+	conn, err := openFile(fileDSN(path, "mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate"))
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, in)
-	return errors.Join(err, out.Close())
+	defer func() { _ = conn.Close() }()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err = held.recheck(); err != nil {
+		return err
+	}
+	if err = change(tx); err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	// The change must be in the main file, since a caller may move that alone.
+	if _, err = conn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		return fmt.Errorf("checkpoint: %w", err)
+	}
+	return conn.Close()
+}
+
+// readable is a database that can be read without writing anything beside it.
+type readable struct {
+	*heldDatabase
+
+	dsn     string
+	cleanup func()
+}
+
+// close follows the SQLite connection's.
+func (r *readable) close() {
+	r.heldDatabase.close()
+	r.cleanup()
+}
+
+// readableDatabase opens the database at path, which no process may have open,
+// for reading. Where SQLite would have to write, because a journal is left to
+// replay, it reads a private copy instead, made in workDir: a directory only the
+// caller can write, on a disk with room for it.
+func readableDatabase(path, workDir string) (*readable, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	held, err := holdDatabase(path)
+	if err != nil {
+		return nil, err
+	}
+	unfinished := false
+	for _, suffix := range journalSuffixes() {
+		if file, ok := held.files[suffix]; ok {
+			info, statErr := file.Stat()
+			if statErr != nil {
+				held.close()
+				return nil, statErr
+			}
+			unfinished = unfinished || info.Size() > 0
+		}
+	}
+	if !unfinished {
+		return &readable{heldDatabase: held, dsn: fileDSN(path, "mode=ro&immutable=1"), cleanup: func() {}}, nil
+	}
+	defer held.close()
+
+	work, err := newWorkingDir(workDir)
+	if err != nil {
+		return nil, err
+	}
+	copied, err := held.copyTo(work, filepath.Base(path))
+	if err != nil {
+		work.remove()
+		return nil, err
+	}
+	return &readable{heldDatabase: copied, dsn: fileDSN(copied.path, "mode=rw"), cleanup: work.remove}, nil
+}
+
+// copyTo copies the database and its journals into work, from the open files.
+func (h *heldDatabase) copyTo(work *workingDir, name string) (*heldDatabase, error) {
+	for _, suffix := range append([]string{""}, journalSuffixes()...) {
+		in, ok := h.files[suffix]
+		if !ok {
+			continue
+		}
+		out, err := work.root.OpenFile(name+suffix, os.O_WRONLY|os.O_CREATE|os.O_EXCL, dbFileMode)
+		if err != nil {
+			return nil, err
+		}
+		_, err = io.Copy(out, in)
+		if err = errors.Join(err, out.Close()); err != nil {
+			return nil, err
+		}
+	}
+	return holdIn(work.root, filepath.Join(work.path, name))
+}
+
+const (
+	workingCopyPrefix = ".seed-read-"
+	workingDirMode    = 0o700
+)
+
+// workingDir is a new directory of the caller's own, held open.
+type workingDir struct {
+	path   string
+	root   *os.Root
+	remove func()
+}
+
+// openWorkDir opens workDir if only the caller can write it.
+func openWorkDir(workDir string) (*os.Root, error) {
+	root, err := os.OpenRoot(workDir)
+	if err != nil {
+		return nil, err
+	}
+	info, err := root.Stat(".")
+	if err == nil && !onlyCallerWrites(info) {
+		err = fmt.Errorf("%s can be written by another account", workDir)
+	}
+	if err != nil {
+		_ = root.Close()
+		return nil, err
+	}
+	return root, nil
+}
+
+func newWorkingDir(workDir string) (*workingDir, error) {
+	parent, err := openWorkDir(workDir)
+	if err != nil {
+		return nil, err
+	}
+	name := workingCopyPrefix + rand.Text()
+	if err = parent.Mkdir(name, workingDirMode); err != nil {
+		_ = parent.Close()
+		return nil, err
+	}
+	root, err := parent.OpenRoot(name)
+	if err != nil {
+		return nil, errors.Join(err, parent.RemoveAll(name), parent.Close())
+	}
+	return &workingDir{path: filepath.Join(workDir, name), root: root, remove: func() {
+		_ = root.Close()
+		_ = parent.RemoveAll(name)
+		_ = parent.Close()
+	}}, nil
+}
+
+// RemoveWorkingCopies removes the working copies that a killed run left in
+// workDir. They hold everything the database did. Call it while nothing else
+// works there.
+func RemoveWorkingCopies(workDir string) error {
+	root, err := openWorkDir(workDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return err
+	}
+	var problems []error
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), workingCopyPrefix) {
+			problems = append(problems, root.RemoveAll(entry.Name()))
+		}
+	}
+	return errors.Join(problems...)
 }
 
 func openFile(dsn string) (*sql.DB, error) {

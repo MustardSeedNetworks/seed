@@ -4,6 +4,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -43,20 +44,25 @@ func CarryAuditLog(ctx context.Context, path, current, workDir string) (int64, e
 	fail := func(err error) (int64, error) {
 		return 0, fmt.Errorf("carry the audit log over to %s: %w", path, err)
 	}
-	source, cleanup, err := readableDatabase(current, workDir)
+	source, err := readableDatabase(current, workDir)
 	if err != nil {
 		return fail(err)
 	}
-	defer cleanup()
-	if err = refuseLinks(path); err != nil {
+	defer source.close()
+	held, err := holdDatabase(path)
+	if err != nil {
 		return fail(err)
 	}
+	defer held.close()
 	conn, err := openFile(fileDSN(path, "mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate"))
 	if err != nil {
 		return fail(err)
 	}
 	defer func() { _ = conn.Close() }()
-	if _, err = conn.ExecContext(ctx, `ATTACH DATABASE ? AS cur`, source); err != nil {
+	if _, err = conn.ExecContext(ctx, `ATTACH DATABASE ? AS cur`, source.dsn); err != nil {
+		return fail(err)
+	}
+	if err = errors.Join(source.recheck(), held.recheck()); err != nil {
 		return fail(err)
 	}
 	result, err := conn.ExecContext(ctx, carryAuditLog)
