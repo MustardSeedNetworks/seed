@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/support"
@@ -76,7 +77,9 @@ func restoreCopy(t *testing.T, archive string) string {
 	require.NoError(t, err)
 	defer func() { _ = file.Close() }()
 	path := filepath.Join(t.TempDir(), "seed.db")
-	restored, err := support.Restore(file, []support.Target{{Entry: support.EntryDatabase, Path: path}}, nil)
+	restored, err := support.Restore(
+		file, []support.Target{{Entry: support.EntryDatabase, Path: path}}, securedir.Options{}, nil,
+	)
 	require.NoError(t, err)
 	require.Equal(t, []string{support.EntryDatabase}, restored)
 	return path

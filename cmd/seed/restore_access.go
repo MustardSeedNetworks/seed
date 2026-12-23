@@ -163,14 +163,23 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
 	if err := p.makeDatabaseDir(); err != nil {
 		return err
 	}
+	keyTrust, err := p.to.keyTrust()
+	if err != nil {
+		return err
+	}
 	saved := ""
-	restored, err := support.Restore(file, p.targets, func() error {
+	restored, err := support.Restore(file, p.targets, keyTrust, func() error {
 		var saveErr error
 		saved, saveErr = saveCurrentState(p.from, archive)
 		return saveErr
 	})
 	if err != nil {
-		return nothingChanged(err)
+		err = nothingChanged(err)
+		if saved != "" {
+			err = fmt.Errorf("%w\nThe state before the restore was saved in %s. It holds this install's secrets, "+
+				"such as the TLS private key: keep it safe, or delete it", err, saved)
+		}
+		return err
 	}
 	if saved != "" {
 		if _, err = fmt.Fprintf(out, "Kept the previous state in %s\n", saved); err != nil {

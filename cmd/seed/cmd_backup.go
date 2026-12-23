@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
@@ -45,10 +47,8 @@ itself; only you and the system's administrators can open it.
 The license activation is not included: it is bound to this device and lives
 in your home directory, so re-activate it on a rebuilt host.
 
-On Windows the TLS certificate and key are not included: only the service's
-SYSTEM account can read the key. A rebuilt host makes a new pair when Seed first
-starts, so its certificate fingerprint changes. Keep your own copy of a
-certificate you supplied yourself.
+On Windows, run it from an administrator's console: only the service itself can
+read its TLS private key otherwise.
 
 backup refuses to run while seed serve is running, because a database file
 copied under a writing daemon is not a valid backup.`,
@@ -84,28 +84,58 @@ func runBackup(cmd *cobra.Command, state *cliState) error {
 	if output == "" {
 		output = "seed-backup-" + now.Format("20060102T150405Z") + archiveSuffix
 	}
-	count, err := writeBackup(l, output, now)
+	members, err := writeBackup(l, output, now)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Backed up %d files to %s\n", count, output)
+	missing, err := l.missingHalf()
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if _, err = fmt.Fprintf(out, "Backed up %d files to %s\n", len(members), output); err != nil {
+		return err
+	}
+	if missing != "" {
+		_, err = fmt.Fprintf(out, "The TLS certificate and key are not in it, because %s is missing.\n", missing)
+		if err != nil {
+			return err
+		}
+	}
+	if secrets := secretsIn(members); secrets != "" {
+		_, err = fmt.Fprintf(out, "The archive holds %s, so keep it safe.\n", secrets)
+	}
 	return err
 }
 
-// writeBackup archives the install's existing files to output.
-func writeBackup(l layout, output string, now time.Time) (int, error) {
+// secretsIn names the keys a backup of members holds, or is empty for none.
+func secretsIn(members []support.Member) string {
+	var held []string
+	for _, secret := range []struct{ entry, name string }{
+		{support.EntryKey, "the TLS private key"},
+		{support.EntryKeyring, "the credential keyring"},
+	} {
+		if slices.ContainsFunc(members, func(m support.Member) bool { return m.Entry == secret.entry }) {
+			held = append(held, secret.name)
+		}
+	}
+	return strings.Join(held, " and ")
+}
+
+// writeBackup archives the install's existing files to output and returns them.
+func writeBackup(l layout, output string, now time.Time) ([]support.Member, error) {
 	members, err := l.stateMembers()
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	if len(members) == 0 {
-		return 0, fmt.Errorf("%w: no config, database or certificate under %s or %s",
+		return nil, fmt.Errorf("%w: no config, database or certificate under %s or %s",
 			errNothingToBackUp, filepath.Dir(l.ConfigPath), l.WorkDir)
 	}
 	writeErr := writeArchive(output, func(w io.Writer) error {
 		return support.Backup(w, members, support.Origin{SeedVersion: version.GetVersion()}, now)
 	})
-	return len(members), writeErr
+	return members, writeErr
 }
 
 func initRestoreCmd(state *cliState) {
@@ -142,8 +172,9 @@ owner of the directory they land in, so a restore run with sudo on a system
 install leaves files the daemon can read. A file or directory there that
 belongs to another account is refused.
 
-On Windows the host's own TLS certificate and key stay in place, whatever the
-archive carries.`,
+The TLS certificate and key come from the archive too, so a rebuilt host keeps
+the certificate browsers already trust. On Windows, run restore from an
+administrator's console; the restored key opens for the service alone.`,
 		Example: `  # Restore, with the daemon stopped
   seed restore seed-backup-20261121T120000Z.tar.gz
 

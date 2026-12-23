@@ -15,12 +15,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/credstore"
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
@@ -53,10 +54,6 @@ type layout struct {
 	CertFile   string
 	KeyFile    string
 	Port       int
-	// TLSPairStays keeps the certificate and key out of backups and restores.
-	// On Windows only SYSTEM can read the generated key, so an administrator's
-	// console can neither copy it nor put one back with that protection.
-	TLSPairStays bool
 }
 
 // addWorkDirFlag registers --workdir on an operations command.
@@ -96,7 +93,6 @@ func resolveLayout(state *cliState, cmd *cobra.Command) (layout, error) {
 func layoutFor(cfg *config.Config, configPath, workDir string) layout {
 	l := layout{
 		ConfigPath: configPath, WorkDir: workDir, Port: cfg.Server.Port,
-		TLSPairStays: runtime.GOOS == "windows",
 	}
 	l.LogFile = l.resolve(firstSet(cfg.Logging.File, filepath.FromSlash(paths.DefaultLogFile)))
 	l.DBPath = l.resolve(firstSet(cfg.Database.Path, filepath.FromSlash(paths.DefaultDatabaseFile)))
@@ -152,8 +148,43 @@ func (l layout) refuseWhileRunning(instead string) error {
 	return nil
 }
 
-// stateMembers lists the install's files that exist, as backup entries.
+// keyTrust is the trust the daemon checks its TLS key with. The Windows service
+// accepts SYSTEM and Administrators alone, so an administrator restoring the
+// installed tree must not add their own account, as [paths.ServiceTrust] does;
+// any other install is the account's that runs it.
+func (l layout) keyTrust() (securedir.Options, error) {
+	system := paths.Resolve(paths.ModeSystem)
+	if system.Root != "" && sameConfigPath(l.ConfigPath, system.ConfigFile) {
+		return securedir.Options{}, nil
+	}
+	return credstore.ProcessTrust()
+}
+
+// missingHalf names the file that is missing when the install has only one of
+// its TLS certificate and key, and is empty otherwise.
+func (l layout) missingHalf() (string, error) {
+	cert, certErr := fileExists(l.CertFile)
+	key, keyErr := fileExists(l.KeyFile)
+	switch {
+	case certErr != nil || keyErr != nil:
+		return "", errors.Join(certErr, keyErr)
+	case cert && !key:
+		return l.KeyFile, nil
+	case key && !cert:
+		return l.CertFile, nil
+	default:
+		return "", nil
+	}
+}
+
+// stateMembers lists the install's files that exist, as backup entries. Half a
+// TLS pair is left out: a restore refuses it, and the daemon cannot use it.
 func (l layout) stateMembers() ([]support.Member, error) {
+	// On Windows even looking at the service's TLS key takes the backup
+	// privilege.
+	if err := securedir.EnableBackupPrivileges(); err != nil {
+		return nil, err
+	}
 	candidates := []support.Member{
 		{Entry: support.EntryConfig, Path: l.ConfigPath},
 		{Entry: support.EntryKeyring, Path: l.credentialKeyPath()},
@@ -161,16 +192,20 @@ func (l layout) stateMembers() ([]support.Member, error) {
 		{Entry: support.EntryDatabaseWAL, Path: l.DBPath + "-wal"},
 		{Entry: support.EntryDatabaseSHM, Path: l.DBPath + "-shm"},
 	}
-	if !l.TLSPairStays {
+	missing, err := l.missingHalf()
+	if err != nil {
+		return nil, err
+	}
+	if missing == "" {
 		candidates = append(candidates,
 			support.Member{Entry: support.EntryCertificate, Path: l.CertFile},
 			support.Member{Entry: support.EntryKey, Path: l.KeyFile})
 	}
 	var members []support.Member
 	for _, candidate := range candidates {
-		exists, err := fileExists(candidate.Path)
-		if err != nil {
-			return nil, err
+		exists, existsErr := fileExists(candidate.Path)
+		if existsErr != nil {
+			return nil, existsErr
 		}
 		if exists {
 			members = append(members, candidate)
@@ -187,8 +222,8 @@ func (l layout) restoreTargets() []support.Target {
 		{Entry: support.EntryDatabase, Path: l.DBPath},
 		{Entry: support.EntryDatabaseWAL, Path: l.DBPath + "-wal", RemoveIfAbsent: true},
 		{Entry: support.EntryDatabaseSHM, Path: l.DBPath + "-shm", RemoveIfAbsent: true},
-		{Entry: support.EntryCertificate, Path: l.CertFile, Skip: l.TLSPairStays},
-		{Entry: support.EntryKey, Path: l.KeyFile, Skip: l.TLSPairStays},
+		{Entry: support.EntryCertificate, Path: l.CertFile},
+		{Entry: support.EntryKey, Path: l.KeyFile},
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 
 	"github.com/MustardSeedNetworks/seed/internal/support"
@@ -121,14 +122,15 @@ func backupBytes(t *testing.T, members []support.Member) []byte {
 func TestRestoreSkipsATargetTheInstallKeeps(t *testing.T) {
 	src, dst := newInstall(t), newInstall(t)
 	src.write(t, support.EntryConfig, "{}")
+	src.write(t, support.EntryCertificate, "archived-cert")
 	src.write(t, support.EntryKey, "archived-key")
 	dst.write(t, support.EntryKey, "own-key")
 	targets := slices.Clone(dst.targets)
 	for i := range targets {
-		targets[i].Skip = targets[i].Entry == support.EntryKey
+		targets[i].Skip = targets[i].Entry == support.EntryCertificate || targets[i].Entry == support.EntryKey
 	}
 
-	restored, err := support.Restore(bytes.NewReader(backupBytes(t, src.members(t))), targets, nil)
+	restored, err := support.Restore(bytes.NewReader(backupBytes(t, src.members(t))), targets, securedir.Options{}, nil)
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
@@ -156,7 +158,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	archive := backupBytes(t, src.members(t))
 
 	dst := newInstall(t)
-	restored, err := support.Restore(bytes.NewReader(archive), dst.targets, nil)
+	restored, err := support.Restore(bytes.NewReader(archive), dst.targets, securedir.Options{}, nil)
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
@@ -197,7 +199,7 @@ func TestRestoreReplacesAndRemovesStaleDatabaseSidecars(t *testing.T) {
 	archive := backupBytes(t, src.members(t))
 
 	hookCalls := 0
-	if _, err := support.Restore(bytes.NewReader(archive), dst.targets, func() error {
+	if _, err := support.Restore(bytes.NewReader(archive), dst.targets, securedir.Options{}, func() error {
 		hookCalls++
 		if got, _ := dst.read(t, support.EntryConfig); got != "old-config" {
 			t.Errorf("config was already replaced when the pre-restore hook ran: %q", got)
@@ -226,7 +228,12 @@ func TestRestoreHookFailureLeavesInstallUntouched(t *testing.T) {
 	src.write(t, support.EntryConfig, "new-config")
 	archive := backupBytes(t, src.members(t))
 
-	_, err := support.Restore(bytes.NewReader(archive), dst.targets, func() error { return errors.New("disk full") })
+	_, err := support.Restore(
+		bytes.NewReader(archive),
+		dst.targets,
+		securedir.Options{},
+		func() error { return errors.New("disk full") },
+	)
 	if err == nil || !strings.Contains(err.Error(), "disk full") {
 		t.Fatalf("Restore error = %v, want the hook's failure", err)
 	}
@@ -352,7 +359,7 @@ func TestRestoreRefusesHostileArchives(t *testing.T) {
 			dst.write(t, support.EntryDatabase, "precious-db")
 
 			hookCalls := 0
-			_, err := support.Restore(bytes.NewReader(tc.archive(t)), dst.targets, func() error {
+			_, err := support.Restore(bytes.NewReader(tc.archive(t)), dst.targets, securedir.Options{}, func() error {
 				hookCalls++
 				return nil
 			})
@@ -518,7 +525,7 @@ func runLinkCase(t *testing.T, plant func(t *testing.T, dst install, outside str
 	var hook func() error
 	plant(t, dst, outside, &hook)
 
-	_, err := support.Restore(bytes.NewReader(goodArchive(t)), dst.targets, hook)
+	_, err := support.Restore(bytes.NewReader(goodArchive(t)), dst.targets, securedir.Options{}, hook)
 	if !errors.Is(err, supportbundle.ErrUnsafeTarget) {
 		t.Fatalf("Restore error = %v, want ErrUnsafeTarget", err)
 	}
@@ -546,11 +553,61 @@ func TestRestoreRefusesFilesOwnedByAnotherUser(t *testing.T) {
 	if err := os.Chown(dst.path(support.EntryConfig), 12345, 12345); err != nil {
 		t.Fatal(err)
 	}
-	_, err := support.Restore(bytes.NewReader(goodArchive(t)), dst.targets, nil)
+	_, err := support.Restore(bytes.NewReader(goodArchive(t)), dst.targets, securedir.Options{}, nil)
 	if !errors.Is(err, supportbundle.ErrUnsafeTarget) || !strings.Contains(err.Error(), "uid 12345") {
 		t.Fatalf("Restore error = %v, want an ownership refusal naming uid 12345", err)
 	}
 	if got, _ := dst.read(t, support.EntryConfig); got != "owned-by-someone-else" {
 		t.Errorf("config changed to %q", got)
 	}
+}
+
+// restoreOver restores an archive of the config and entries over an install
+// that has a config and a TLS pair of its own.
+func restoreOver(t *testing.T, entries ...string) (install, error) {
+	t.Helper()
+	src, dst := newInstall(t), newInstall(t)
+	for _, entry := range append([]string{support.EntryConfig}, entries...) {
+		src.write(t, entry, "archived")
+	}
+	for _, entry := range []string{support.EntryConfig, support.EntryCertificate, support.EntryKey} {
+		dst.write(t, entry, "own")
+	}
+	_, err := support.Restore(bytes.NewReader(backupBytes(t, src.members(t))), dst.targets, securedir.Options{}, nil)
+	return dst, err
+}
+
+func (i install) assert(t *testing.T, want map[string]string) {
+	t.Helper()
+	for entry, content := range want {
+		if got, _ := i.read(t, entry); got != content {
+			t.Errorf("%s = %q, want %q", entry, got, content)
+		}
+	}
+}
+
+// Half a TLS pair would land beside the install's own other half, and the two
+// do not match.
+func TestRestoreRefusesHalfATLSPair(t *testing.T) {
+	for _, half := range []string{support.EntryCertificate, support.EntryKey} {
+		dst, err := restoreOver(t, half)
+		if !errors.Is(err, supportbundle.ErrArchive) || !strings.Contains(err.Error(), "both or neither") {
+			t.Errorf("%s alone: Restore = %v, want a refusal that names the pair", half, err)
+		}
+		dst.assert(t, map[string]string{
+			support.EntryConfig: "own", support.EntryCertificate: "own", support.EntryKey: "own",
+		})
+	}
+}
+
+// Windows backups once left the pair out. They still restore, and the
+// install keeps its own.
+func TestRestoreWithoutATLSPairKeepsTheInstalls(t *testing.T) {
+	dst, err := restoreOver(t)
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	dst.assert(t, map[string]string{
+		support.EntryConfig: "archived", support.EntryCertificate: "own", support.EntryKey: "own",
+	})
 }
