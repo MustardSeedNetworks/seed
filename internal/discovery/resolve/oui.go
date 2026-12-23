@@ -37,6 +37,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/outbound"
 )
 
 // embeddedOUI is the IEEE OUI registry (standards-oui.ieee.org/oui/oui.txt)
@@ -235,7 +236,7 @@ func (db *OUIDatabase) DownloadOUIDatabase(ctx context.Context, destPath string)
 	// Execute request
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("failed to download OUI database: %w", err)
+		return fmt.Errorf("failed to download OUI database: %s", outbound.RequestError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 

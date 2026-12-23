@@ -2,6 +2,7 @@ package lifecycle_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -308,4 +309,23 @@ func TestRefresherRecordsFailure(t *testing.T) {
 	status := refresher.Status()
 	assert.Contains(t, status.LastError, "HTTP 401")
 	assert.True(t, status.LastSuccess.IsZero())
+}
+
+type brokenProxy struct{}
+
+func (brokenProxy) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New(`invalid proxy address "http://user:SENTINEL@proxy"`)
+}
+
+// The client's error quotes a proxy's address with its password.
+func TestFetcherErrorOmitsAddresses(t *testing.T) {
+	t.Parallel()
+	_, err := lifecycle.NewFetcher(&http.Client{Transport: brokenProxy{}}).Fetch(t.Context(),
+		lifecycle.Credentials{
+			Endpoint: "https://api.example.com",
+			TokenURL: "https://id.example.com",
+			ClientID: "id",
+		}, []string{"WS-C1"})
+	require.ErrorContains(t, err, "could not be read")
+	assert.NotContains(t, err.Error(), "SENTINEL")
 }

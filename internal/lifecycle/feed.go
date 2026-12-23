@@ -171,7 +171,7 @@ func (f *Fetcher) token(ctx context.Context, creds Credentials) (string, error) 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, creds.TokenURL,
 		strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", fmt.Errorf("build token request: %w", err)
+		return "", errors.New("build token request: not a valid address")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	var body struct {
@@ -190,7 +190,7 @@ func (f *Fetcher) page(ctx context.Context, endpoint, token string, index int, i
 	target := strings.TrimRight(endpoint, "/") + "/EOXByProductID/" + strconv.Itoa(index) + "/" + ids
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return ciscoResponse{}, fmt.Errorf("build EoX request: %w", err)
+		return ciscoResponse{}, errors.New("build EoX request: not a valid address")
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -211,7 +211,7 @@ func (f *Fetcher) do(req *http.Request, out any) error {
 	req.Header.Set("Accept", "application/json")
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return err
+		return errors.New(outbound.RequestError(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

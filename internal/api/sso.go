@@ -249,7 +249,7 @@ func (p *ssoProvider) checkAuthURL(authURL string) error {
 	}
 	u, err := url.Parse(authURL)
 	if err != nil {
-		return fmt.Errorf("parse the authorization endpoint: %w", err)
+		return errors.New("the authorization endpoint is not a valid address")
 	}
 	if u.Scheme != "https" || !strings.EqualFold(u.Host, issuer.Host) {
 		return errAuthURLOffIssuer

@@ -98,7 +98,7 @@ type availability struct {
 func (c *Client) Devices(ctx context.Context, creds outbound.Credentials) ([]Device, error) {
 	base, err := url.Parse(strings.TrimRight(creds.Endpoint, "/"))
 	if err != nil {
-		return nil, fmt.Errorf("endpoint: %w", err)
+		return nil, errors.New("endpoint: not a valid address")
 	}
 	orgs, err := list[organization](ctx, c, creds.APIKey, base, base.JoinPath("organizations"))
 	if err != nil {
@@ -182,13 +182,13 @@ func list[T any](ctx context.Context, c *Client, key string, base, target *url.U
 func (c *Client) page(ctx context.Context, key, target string, out any) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return "", fmt.Errorf("build request: %w", err)
+		return "", errors.New("build request: not a valid address")
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", err
+		return "", errors.New(outbound.RequestError(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

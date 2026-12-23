@@ -3,6 +3,7 @@ package meraki_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -204,4 +205,19 @@ func TestRefresherRecordsFailure(t *testing.T) {
 	status := refresher.Status()
 	assert.Contains(t, status.LastError, "HTTP 404")
 	assert.True(t, status.LastSuccess.IsZero())
+}
+
+type brokenProxy struct{}
+
+func (brokenProxy) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New(`invalid proxy address "http://user:SENTINEL@proxy"`)
+}
+
+// The client's error quotes a proxy's address with its password.
+func TestClientErrorOmitsAddresses(t *testing.T) {
+	t.Parallel()
+	_, err := meraki.NewClient(&http.Client{Transport: brokenProxy{}}).Devices(t.Context(),
+		outbound.Credentials{Endpoint: "https://api.example.com", APIKey: testKey})
+	require.ErrorContains(t, err, "could not be read")
+	assert.NotContains(t, err.Error(), "SENTINEL")
 }

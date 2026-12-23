@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/outbound"
 )
 
 const (
@@ -150,7 +151,7 @@ func (kev *KEVProvider) UpdateDatabase(ctx context.Context) error {
 
 	resp, err := kev.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("failed to download KEV catalog: %w", err)
+		return fmt.Errorf("failed to download KEV catalog: %s", outbound.RequestError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
