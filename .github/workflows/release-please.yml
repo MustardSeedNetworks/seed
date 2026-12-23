@@ -423,7 +423,7 @@ jobs:
           persist-credentials: false
 
       - name: Compare the changelog against the commits the tag contains
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@7dcf1e8826e438886da45370b6d37f58eb53d6f0 # v1.34.3
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@4af57c70caa112c7316cd18b3e0966481b11b814 # v1.35.0
         with:
           checks: release-notes
           args: ${{ needs.release-please.outputs.tag_name }}
