@@ -158,10 +158,17 @@ func (s *Server) initLicense() {
 // the real user config directory when it is unset.
 func (s *Server) newLicenseManager() (*license.Manager, error) {
 	if s.licenseDir != "" {
-		return license.NewManagerWithDir(s.licenseDir)
+		return license.NewManagerWith(s.keyVerifier(), s.licenseDir)
 	}
 
 	return license.NewManager()
+}
+
+func (s *Server) keyVerifier() *license.Verifier {
+	if s.licenseVerifier != nil {
+		return s.licenseVerifier
+	}
+	return license.NewVerifier()
 }
 
 // initProbeEngine constructs the unified probe.Engine, wires it to

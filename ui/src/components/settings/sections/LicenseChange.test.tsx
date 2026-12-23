@@ -47,6 +47,29 @@ describe('LicenseChange', () => {
     expect(screen.getByLabelText('License key')).toHaveValue('');
   });
 
+  it('asks before a key replaces a license that still works', async () => {
+    const question =
+      'This replaces your current license. Current edition: Pro. New edition: Starter.';
+    post.mockRejectedValueOnce(
+      new ApiError(409, { code: 'conflict', message: question, field: 'replace' }, null),
+    );
+    render(<LicenseChange status={{ ...free, tier: 'Pro', activated: true }} />);
+    await userEvent.type(screen.getByLabelText('License key'), 'MSN1.a.b');
+    await userEvent.click(screen.getByTestId('license-save'));
+    expect(await screen.findByTestId('license-replace-dialog')).toHaveTextContent(question);
+    expect(screen.queryByTestId('license-error')).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('License key')).toHaveValue('MSN1.a.b');
+
+    post.mockResolvedValue({ edition: 'Starter' });
+    await userEvent.click(screen.getByTestId('license-replace'));
+    expect(post).toHaveBeenLastCalledWith('/api/v1/license/activate', {
+      licenseKey: 'MSN1.a.b',
+      replace: true,
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it('keeps a refused key and shows why', async () => {
     post.mockRejectedValue(
       new ApiError(

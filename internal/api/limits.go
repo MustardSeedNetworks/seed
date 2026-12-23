@@ -7,6 +7,10 @@ const (
 	// Small limit since auth payloads only contain username/password.
 	MaxBodySizeAuth int64 = 1 * 1024
 
+	// MaxBodySizeLicense is for a license key (8 KB). A signed key is well under
+	// 1 KB today.
+	MaxBodySizeLicense int64 = 8 * 1024
+
 	// MaxBodySizePasskey is for a passkey ceremony's finish request (16 KB).
 	// The browser's own credential JSON carries the attestation, authenticator
 	// data and public key alongside the signed client data, so a registration

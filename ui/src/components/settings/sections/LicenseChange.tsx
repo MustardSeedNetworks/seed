@@ -4,9 +4,11 @@
  * what is saved here waits for a restart, which is offered next to it.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api/client';
@@ -18,28 +20,45 @@ import { hasLicenseProblem } from '../../app/LicenseNotice';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { RestartSeedButton } from './RestartSeedButton';
 
+/** The server's question before a key replaces a license that still works. */
+function replaceQuestion(err: unknown): string | null {
+  const { field, message } = toApiError(err);
+  return field === 'replace' ? message : null;
+}
+
 export function LicenseChange({ status }: { status: LicenseStatus }): JSX.Element {
   const { t } = useTranslation('settings');
+  const { t: tc } = useTranslation('common');
   const { isAdmin } = useRole();
   const { refresh } = useLicense();
   const [key, setKey] = useState('');
   const [saving, setSaving] = useState<'trial' | 'key' | null>(null);
+  const [question, setQuestion] = useState<string | null>(null);
   const action = useApiActionError([key]);
 
   if (!isAdmin) {
     return <p className="text-text-muted">{t('license.adminOnly')}</p>;
   }
 
-  const save = async (what: 'trial' | 'key'): Promise<void> => {
+  const save = async (what: 'trial' | 'key', replace?: true): Promise<void> => {
     setSaving(what);
-    const result = await action.run(() =>
-      what === 'trial'
-        ? api.post<LicenseSavedResponse>('/api/v1/license/trial', {})
-        : api.post<LicenseSavedResponse>('/api/v1/license/activate', {
-            licenseKey: key.trim(),
-          } satisfies LicenseActivateRequest),
-    );
-    if (result.ok) {
+    setQuestion(null);
+    const result = await action.run(async () => {
+      if (what === 'trial') return api.post<LicenseSavedResponse>('/api/v1/license/trial', {});
+      const body: LicenseActivateRequest = {
+        licenseKey: key.trim(),
+        ...(replace ? { replace } : {}),
+      };
+      try {
+        return await api.post<LicenseSavedResponse>('/api/v1/license/activate', body);
+      } catch (err) {
+        const asked = replaceQuestion(err);
+        if (asked === null) throw err;
+        setQuestion(asked);
+        return null;
+      }
+    });
+    if (result.ok && result.value) {
       setKey('');
       await refresh();
     }
@@ -99,6 +118,30 @@ export function LicenseChange({ status }: { status: LicenseStatus }): JSX.Elemen
         </Button>
       </form>
       <ApiActionError error={action.error} data-testid="license-error" />
+      <Modal
+        open={question !== null}
+        onClose={() => setQuestion(null)}
+        title={t('license.replaceTitle')}
+        closeLabel={tc('buttons.close')}
+        size="sm"
+        data-testid="license-replace-dialog"
+        footer={
+          <>
+            <Button onClick={() => setQuestion(null)} data-autofocus="">
+              {tc('buttons.cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void save('key', true)}
+              data-testid="license-replace"
+            >
+              {t('license.replace')}
+            </Button>
+          </>
+        }
+      >
+        <p>{question}</p>
+      </Modal>
     </div>
   );
 }

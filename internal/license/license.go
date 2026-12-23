@@ -22,6 +22,8 @@ type (
 	ActivationState = fnd.ActivationState
 	// ActivationResult is returned by Activate/StartTrial/CheckIn.
 	ActivationResult = fnd.ActivationResult
+	// Verifier checks a license key's signature, product and term.
+	Verifier = fnd.Verifier
 	// Info is a parsed, validated license token.
 	Info = fnd.Info
 	// DeviceFingerprint identifies the host a license is bound to.
@@ -63,7 +65,7 @@ func newManager(systemDir string, system bool) (*Manager, error) {
 	if system {
 		return NewManagerWithDir(systemDir)
 	}
-	return fnd.NewManager(fnd.NewProductionVerifier(Policy()), Policy())
+	return fnd.NewManager(NewVerifier(), Policy())
 }
 
 // NewManagerWithDir creates a license manager that persists state in configDir,
@@ -71,8 +73,16 @@ func newManager(systemDir string, system bool) (*Manager, error) {
 // service account (see paths.ServiceTrust). Tests use it to isolate activation state
 // in a temp directory.
 func NewManagerWithDir(configDir string) (*Manager, error) {
-	return fnd.NewManagerWithDir(fnd.NewProductionVerifier(Policy()), Policy(), configDir, paths.ServiceTrust())
+	return NewManagerWith(NewVerifier(), configDir)
 }
+
+// NewManagerWith is NewManagerWithDir with the verifier passed in.
+func NewManagerWith(verifier *Verifier, configDir string) (*Manager, error) {
+	return fnd.NewManagerWithDir(verifier, Policy(), configDir, paths.ServiceTrust())
+}
+
+// NewVerifier checks license keys against the embedded production key.
+func NewVerifier() *Verifier { return fnd.NewProductionVerifier(Policy()) }
 
 // EffectiveTier is the tier m grants now. Anything short of a live grant is
 // Free: no state, an expired licence or trial, another device's state, or state

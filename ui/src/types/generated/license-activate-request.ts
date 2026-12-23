@@ -7,4 +7,5 @@
  */
 export interface LicenseActivateRequest {
   licenseKey: string;
+  replace?: boolean;
 }

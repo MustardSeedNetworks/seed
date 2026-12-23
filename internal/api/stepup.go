@@ -135,28 +135,39 @@ func (s *Server) requireStepUp(next http.HandlerFunc) http.HandlerFunc {
 // requests. It spends the request's token, or writes the refusal and returns
 // false.
 func (s *Server) redeemStepUp(w http.ResponseWriter, r *http.Request) bool {
-	claims, err := stepUpClaims(r)
-	if err != nil {
-		s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
-		return false
-	}
-	if err = s.stepUps.Redeem(claims, r.Header.Get(stepUpHeader)); err != nil {
-		s.refuseStepUp(w, r, err)
+	if err := s.checkStepUp(r); err != nil {
+		writeErr(w, r, err)
 		return false
 	}
 	return true
+}
+
+// checkStepUp is redeemStepUp for a caller that writes the refusal itself.
+func (s *Server) checkStepUp(r *http.Request) error {
+	claims, err := stepUpClaims(r)
+	if err != nil {
+		return s.stepUpRefusal(r, stepup.ErrBrowserOnly)
+	}
+	if err = s.stepUps.Redeem(claims, r.Header.Get(stepUpHeader)); err != nil {
+		return s.stepUpRefusal(r, err)
+	}
+	return nil
 }
 
 // refuseStepUp answers a guarded request the step-up turned away. A missing
 // or spent token names the header, which tells the UI to ask for the
 // password and retry; an API token is told it cannot do this at all.
 func (s *Server) refuseStepUp(w http.ResponseWriter, r *http.Request, err error) {
+	writeErr(w, r, s.stepUpRefusal(r, err))
+}
+
+// stepUpRefusal logs the refusal and returns what the caller is told.
+func (s *Server) stepUpRefusal(r *http.Request, err error) error {
 	authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
 		authlog.ReasonCredentials, s.proxies.ClientIP(r), usernameFromContext(r))
 	if errors.Is(err, stepup.ErrRequired) {
-		writeErr(w, r, localErr(r, apierr.PermissionDenied,
-			"errors.stepUp.required", "errors.stepUp.requiredHint").WithField(stepUpHeader))
-		return
+		return localErr(r, apierr.PermissionDenied,
+			"errors.stepUp.required", "errors.stepUp.requiredHint").WithField(stepUpHeader)
 	}
-	writeErr(w, r, localErr(r, apierr.PermissionDenied, "errors.stepUp.browserOnly", "errors.stepUp.browserOnlyHint"))
+	return localErr(r, apierr.PermissionDenied, "errors.stepUp.browserOnly", "errors.stepUp.browserOnlyHint")
 }

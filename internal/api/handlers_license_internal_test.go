@@ -14,6 +14,7 @@ import (
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
+	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/license/licensetest"
 )
@@ -27,16 +28,35 @@ func postLicense(t *testing.T, handler http.HandlerFunc, body string) *httptest.
 	return rec
 }
 
-// A trial started in Settings is on disk and named by the status, and the
-// running Seed keeps its edition until the restart.
-func TestLicenseTrialFromSettings(t *testing.T) {
-	db, dir := newTestDB(t), t.TempDir()
+func auditedServer(t *testing.T, db *database.DB, dir string) *Server {
+	t.Helper()
 	persistence := app.NewPersistence(db)
-	s := &Server{
+	return &Server{
 		licenseDir: dir,
 		persist:    persistence,
 		auditLog:   app.NewAuditLog(func() *app.Persistence { return persistence }),
 	}
+}
+
+// auditedRefusals is what the audit log says about the refused changes.
+func auditedRefusals(t *testing.T, db *database.DB) string {
+	t.Helper()
+	var after string
+	if err := db.QueryRow(
+		t.Context(),
+		`SELECT COALESCE(GROUP_CONCAT(new_value_json), '') FROM audit_log WHERE action = ?`,
+		auditLicenseRefused,
+	).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	return after
+}
+
+// A trial started in Settings is on disk and named by the status, and the
+// running Seed keeps its edition until the restart.
+func TestLicenseTrialFromSettings(t *testing.T) {
+	db, dir := newTestDB(t), t.TempDir()
+	s := auditedServer(t, db, dir)
 	s.initLicense()
 
 	rec := postLicense(t, s.handleLicenseTrial, "")
@@ -50,8 +70,10 @@ func TestLicenseTrialFromSettings(t *testing.T) {
 		t.Errorf("after the restart: %+v", got)
 	}
 	var audits int
-	if err := db.QueryRow(t.Context(),
-		`SELECT COUNT(*) FROM audit_log WHERE action = 'license.trial_started'`).Scan(&audits); err != nil || audits != 1 {
+	if err := db.QueryRow(
+		t.Context(),
+		`SELECT COUNT(*) FROM audit_log WHERE action = 'license.trial_started'`,
+	).Scan(&audits); err != nil || audits != 1 {
 		t.Errorf("audits = %d, %v", audits, err)
 	}
 
@@ -104,6 +126,14 @@ func TestLicenseTrialRefusedFromSettings(t *testing.T) {
 			TrialStartedAt: time.Now().AddDate(0, 0, -license.TrialDays-1),
 		})
 		refusedLicense(t, s, s.handleLicenseTrial, "", http.StatusConflict, "already been used")
+	})
+	t.Run("a file that cannot be read", func(t *testing.T) {
+		t.Parallel()
+		s := &Server{licenseDir: t.TempDir()}
+		if err := os.Mkdir(licensetest.Path(s.licenseDir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		refusedLicense(t, s, s.handleLicenseTrial, "", http.StatusConflict, "does not replace it")
 	})
 	t.Run("a file that cannot be used", func(t *testing.T) {
 		t.Parallel()

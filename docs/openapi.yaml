@@ -5904,6 +5904,8 @@ components:
             properties:
                 licenseKey:
                     type: string
+                replace:
+                    type: boolean
             required:
                 - licenseKey
             type: object
@@ -17658,7 +17660,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Request body larger than 262144 bytes.
+                    description: Request body larger than 8192 bytes.
                 "429":
                     content:
                         application/json:
@@ -17709,7 +17711,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Request body larger than 262144 bytes.
+                    description: Request body larger than 8192 bytes.
                 "429":
                     content:
                         application/json:

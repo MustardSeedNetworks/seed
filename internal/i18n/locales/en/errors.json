@@ -130,7 +130,9 @@
     },
     "dnsServerLimit": "This install's license tests {{limit}} added DNS servers at most, and {{enabled}} are listed.",
     "dnsServerLimitHint": "Remove servers until {{limit}} remain. Starter tests 5 and Pro any number: start a 14-day Pro trial with `seed license trial`, or activate a key with `seed license activate -k <KEY>`.",
-    "featureNotLicensed": "The `{{feature}}` feature is not included in this install's {{tier}} licence."
+    "featureNotLicensed": "The `{{feature}}` feature is not included in this install's {{tier}} licence.",
+    "replaces": "This replaces your current license. Current edition: {{current}}. New edition: {{next}}.",
+    "replacesHint": "Confirm that you want to replace it, then enter your password."
   },
   "validation": {
     "failed": "Validation failed",

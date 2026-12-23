@@ -130,7 +130,9 @@
     },
     "dnsServerLimit": "La licencia de esta instalación prueba como máximo {{limit}} servidores DNS añadidos, y hay {{enabled}} en la lista.",
     "dnsServerLimitHint": "Quita servidores hasta dejar {{limit}}. Starter prueba 5 y Pro los que quieras: inicia una prueba de Pro de 14 días con `seed license trial`, o activa una clave con `seed license activate -k <KEY>`.",
-    "featureNotLicensed": "La función `{{feature}}` no está incluida en la licencia {{tier}} de esta instalación."
+    "featureNotLicensed": "La función `{{feature}}` no está incluida en la licencia {{tier}} de esta instalación.",
+    "replaces": "Esto reemplaza su licencia actual. Edición actual: {{current}}. Edición nueva: {{next}}.",
+    "replacesHint": "Confirme que quiere reemplazarla y escriba su contraseña."
   },
   "validation": {
     "failed": "Validación fallida",

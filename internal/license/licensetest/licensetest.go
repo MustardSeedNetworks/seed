@@ -64,17 +64,29 @@ func WriteState(t testing.TB, dir string, st license.ActivationState) {
 	}
 }
 
-// PaidManager loads a manager over a paid licence for tier, sealed in a fresh
-// directory and signed with an ephemeral key the manager is told to trust. The
-// production key cannot sign in a test, and only a signed licence reaches the
-// expiry and device checks; exp zero is perpetual.
-func PaidManager(t testing.TB, tier license.Tier, exp time.Time, deviceHash string) *license.Manager {
-	t.Helper()
+// Issuer signs licence keys with an ephemeral key. The production key cannot
+// sign in a test, and only a signed licence reaches the expiry and device
+// checks.
+type Issuer struct {
+	// Verifier trusts this issuer and nobody else.
+	Verifier *license.Verifier
 
-	pub, priv, keyErr := ed25519.GenerateKey(rand.Reader)
-	if keyErr != nil {
-		t.Fatalf("generate key: %v", keyErr)
+	key ed25519.PrivateKey
+}
+
+// NewIssuer returns an issuer with a key of its own.
+func NewIssuer(t testing.TB) Issuer {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
 	}
+	return Issuer{Verifier: fnd.NewVerifier(pub, license.Policy()), key: priv}
+}
+
+// Key issues a licence key for tier; exp zero is perpetual.
+func (i Issuer) Key(t testing.TB, tier license.Tier, exp time.Time) string {
+	t.Helper()
 	_, code, ok := license.Policy().FeaturesForTier(int(tier))
 	if !ok {
 		t.Fatalf("tier %s has no product code", tier)
@@ -90,22 +102,27 @@ func PaidManager(t testing.TB, tier license.Tier, exp time.Time, deviceHash stri
 	if !exp.IsZero() {
 		payload.ExpiresAt = exp.Unix()
 	}
-	raw, marshalErr := json.Marshal(payload)
-	if marshalErr != nil {
-		t.Fatalf("marshal payload: %v", marshalErr)
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
 	}
-	token := "MSN1." + base64.RawURLEncoding.EncodeToString(raw) + "." +
-		base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, raw))
+	return "MSN1." + base64.RawURLEncoding.EncodeToString(raw) + "." +
+		base64.RawURLEncoding.EncodeToString(ed25519.Sign(i.key, raw))
+}
 
-	dir := t.TempDir()
+// PaidManager loads a manager over a paid licence for tier, sealed in a fresh
+// directory and signed by an [Issuer] the manager trusts; exp zero is
+// perpetual.
+func PaidManager(t testing.TB, tier license.Tier, exp time.Time, deviceHash string) *license.Manager {
+	t.Helper()
+
+	issuer, dir := NewIssuer(t), t.TempDir()
 	WriteState(t, dir, license.ActivationState{
-		LicenseKey:  token,
+		LicenseKey:  issuer.Key(t, tier, exp),
 		DeviceHash:  deviceHash,
 		ActivatedAt: time.Now().Add(-time.Hour),
 	})
-	mgr, mgrErr := fnd.NewManagerWithDir(
-		fnd.NewVerifier(pub, license.Policy()), license.Policy(), dir, securedir.Options{},
-	)
+	mgr, mgrErr := fnd.NewManagerWithDir(issuer.Verifier, license.Policy(), dir, securedir.Options{})
 	if mgrErr != nil {
 		t.Fatalf("license manager: %v", mgrErr)
 	}
