@@ -107,6 +107,8 @@ test('every card switch saves, and is still set after a reload', async ({ page }
 });
 
 test('two tabs that save different sections both keep theirs', async ({ page, context }) => {
+  // Two tabs, each reloaded: about 45 s in WebKit on a CI runner.
+  test.setTimeout(120_000);
   const other = await context.newPage();
   for (const tab of [page, other]) {
     await tab.goto('/');
