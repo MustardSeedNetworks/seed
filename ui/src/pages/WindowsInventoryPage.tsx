@@ -64,7 +64,7 @@ function WindowsInventoryBody(): JSX.Element {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ host?: WMITargetResponse } | null>(null);
   const [removing, setRemoving] = useState<WMITargetResponse | null>(null);
-  const action = useApiActionError([]);
+  const action = useApiActionError([selectedId, editing]);
 
   const hosts = data?.targets ?? [];
   const needle = query.trim().toLowerCase();

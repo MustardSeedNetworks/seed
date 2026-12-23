@@ -50,6 +50,7 @@ test('the rail lists the approved groups and routes in order', async ({ page }) 
     'Security',
     'Devices',
     'Device configs',
+    'Windows inventory',
     'Hardware lifecycle',
     'Topology',
     'Interfaces',

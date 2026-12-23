@@ -26,6 +26,8 @@ interface LoginDraft {
   password: string;
 }
 
+const EMPTY_DRAFT: LoginDraft = { name: '', user: '', password: '' };
+
 export interface VaultLogin {
   kind: LoginKind;
   /** The chosen credential's id, NEW_LOGIN, or empty while none is chosen. */
@@ -52,7 +54,7 @@ export function useVaultLogin({
 }): VaultLogin {
   const vault = useDeviceCredentials();
   const [picked, setPicked] = useState(current);
-  const [draft, setDraft] = useState<LoginDraft>({ name: '', user: '', password: '' });
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   // A login stored by this form, which the vault list read on open lacks.
   const [added, setAdded] = useState<Credentials | null>(null);
 
@@ -78,6 +80,7 @@ export function useVaultLogin({
     // A retry after the device is refused must not store the login twice.
     setAdded(saved);
     setPicked(saved.id);
+    setDraft(EMPTY_DRAFT);
     return saved.id;
   }
 
