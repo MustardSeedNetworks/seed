@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, type Request } from '@playwright/test'
 import { sidebarSettingsButton } from './helpers/auth';
 import { controlKind, guard } from './helpers/crawl';
 import { recordFeedback } from './helpers/feedback';
-import { test } from './helpers/own-daemon';
+import { confirmedHeaders, test } from './helpers/own-daemon';
 
 /**
  * Press every action in the Settings drawer once, on a Pro trial, and check
@@ -12,6 +12,8 @@ import { test } from './helpers/own-daemon';
  */
 
 const TABS = ['General', 'Network & Discovery', 'Tests', 'Alert delivery', 'Account', 'About'];
+
+const PASSWORD = 'Seed-E2E-Sweep-Passphrase-2026!'; // gitleaks:allow — test fixture, for the account this spec creates
 
 /** Pressed by the spec named, against the answer it needs. */
 const PRESSED_ELSEWHERE = [
@@ -25,7 +27,7 @@ const PRESSED_ELSEWHERE = [
 /** Asks for the password again: the refusal is what opens the dialog. */
 const STEP_UP = [
   /^response: 403 POST \/api\/v1\/network\/mtu$/,
-  // Another spec on this daemon can have left users in the list.
+  // The user this spec adds, and those other specs on this daemon left.
   /^response: 403 PATCH \/api\/v1\/users\/[^/]+$/,
 ];
 
@@ -39,25 +41,58 @@ async function openTab(page: Page, tab: string): Promise<Locator> {
   return drawer.getByRole('tabpanel');
 }
 
-/** Edits are saved a moment after the last one: wait until no save is due or running. */
-function trackSaves(page: Page): () => Promise<void> {
+/**
+ * What the presses asked the daemon. `answered` waits for the end of a press:
+ * its requests are answered, one that follows another included, and a refusal
+ * has opened its password prompt. `saved` waits for the edits, which are sent
+ * a moment after the last one.
+ */
+function trackRequests(page: Page) {
   const running = new Set<Request>();
-  let last = Date.now();
+  let lastWrite = Date.now();
+  let refused = false;
   page.on('request', (request) => {
-    if (request.method() === 'GET') return;
+    if (!['fetch', 'xhr'].includes(request.resourceType())) return;
     running.add(request);
-    last = Date.now();
+    if (request.method() !== 'GET') lastWrite = Date.now();
+  });
+  page.on('response', (response) => {
+    if (response.status() === 403) refused = true;
   });
   const done = (request: Request) => running.delete(request);
   page.on('requestfinished', done);
   page.on('requestfailed', done);
-  return () =>
-    expect
-      .poll(() => running.size === 0 && Date.now() - last > 1500, {
-        message: 'the last edit is saved',
-        timeout: 15_000,
-      })
-      .toBe(true);
+  // Two frames: the page has drawn the answer and sent what follows from it.
+  const drawn = () =>
+    page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+  return {
+    async answered(kind: string) {
+      await expect
+        .poll(
+          async () => {
+            await drawn();
+            return [...running].map((request) => `${request.method()} ${request.url()}`);
+          },
+          { message: `what "${kind}" asked is answered`, timeout: 30_000 },
+        )
+        .toEqual([]);
+      if (!refused) return;
+      refused = false;
+      await expect(
+        page.getByTestId('step-up-dialog'),
+        `"${kind}" was refused and asks for the password`,
+      ).toBeVisible();
+    },
+    saved: () =>
+      expect
+        .poll(() => running.size === 0 && Date.now() - lastWrite > 1500, {
+          message: 'the last edit is saved',
+          timeout: 15_000,
+        })
+        .toBe(true),
+  };
 }
 
 /** Close what a press opened over the drawer. */
@@ -102,8 +137,16 @@ for (const tab of TABS) {
     if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-write']);
     const problems = guard(page);
     const { around, silent } = recordFeedback(page, () => trial.daemon.nextClientAddress());
-    const saved = trackSaves(page);
+    const { answered, saved } = trackRequests(page);
     await page.goto('/');
+    if (tab === 'Account') {
+      // A user besides the administrator, for the actions on one.
+      const created = await page.request.post('/api/v1/users', {
+        headers: await confirmedHeaders(page.request),
+        data: { username: `e2e-sweep-${Date.now()}`, password: PASSWORD, role: 'viewer' },
+      });
+      expect(created.ok(), await created.text()).toBe(true);
+    }
     const panel = await openTab(page, tab);
     const controls = panel.locator(CONTROLS);
     await expect(controls.first()).toBeVisible();
@@ -124,6 +167,7 @@ for (const tab of TABS) {
       const label = input.locator('xpath=self::input/ancestor::label');
       const control = (await label.count()) > 0 ? label : input;
       await test.step(`press ${kind}`, () => around(control, kind, () => press(control)));
+      await answered(kind);
       await expect(page.getByTestId('error-boundary-fallback'), `after "${kind}"`).toHaveCount(0);
       await closeAbove(page, kind);
       // Leave a section open, so what is in it is pressed next.
