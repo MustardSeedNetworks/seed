@@ -20,7 +20,6 @@ describe('AppearanceSettings — language failure', () => {
       <AppearanceSettings
         theme="system"
         setTheme={vi.fn()}
-        isDark={false}
         unitSystem="sae"
         setUnitSystem={vi.fn()}
       />,

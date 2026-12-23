@@ -203,7 +203,7 @@ function InterfaceGroup({
   return (
     <div className="stack-xs" data-testid={`interface-group-${kind}`}>
       <div className="flex-between">
-        <h4 className="text-sm font-medium">{label}</h4>
+        <h4 className="label">{label}</h4>
         <span className="text-xs text-text-muted">{interfaces.length}</span>
       </div>
 

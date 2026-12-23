@@ -53,15 +53,11 @@ test.describe('Settings', () => {
 
   test('should persist settings after drawer close and reopen', async ({ page }) => {
     await page.getByRole('tab', { name: 'General' }).click();
-    // Expand Appearance section first; theme-toggle lives inside it.
     await page.getByTestId('appearance-settings-section').click();
-    const themeToggle = page.getByTestId('theme-toggle');
-    await expect(themeToggle).toBeVisible();
-
     const html = page.locator('html');
     const isDark = async () => /\bdark\b/.test((await html.getAttribute('class')) ?? '');
     const wasDark = await isDark();
-    await themeToggle.click();
+    await page.getByTestId(wasDark ? 'theme-light' : 'theme-dark').click();
     await expect.poll(isDark).toBe(!wasDark);
     const themeAfterToggle = await html.getAttribute('class');
 

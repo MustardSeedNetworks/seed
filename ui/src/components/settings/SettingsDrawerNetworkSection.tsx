@@ -11,12 +11,13 @@ import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
+import { SegmentedControl } from '@mustardseednetworks/ui-shared/SegmentedControl';
 import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
 import type React from 'react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
-import { cn, icon as iconTokens, radius, spacing, status as statusColor } from '../../styles/theme';
+import { cn, icon as iconTokens, spacing, status as statusColor } from '../../styles/theme';
 import type { DisplayOptions, IpSettings, SaveStatus } from '../../types/settings';
 import { Network } from '../ui/Icons';
 import { AutoSaveIndicator } from './sections/AutoSaveIndicator';
@@ -69,40 +70,17 @@ export function SettingsDrawerNetworkSection({
       <div className="stack">
         <p className="section-title">{t('network.title')}</p>
         {/* Mode Toggle */}
-        <div className={cn('grid grid-cols-2', spacing.gap.compact)}>
-          {/* raw: DHCP/Static is a segmented two-option choice, not an action button */}
-          <button
-            type="button"
-            aria-pressed={ipSettings.mode === 'dhcp'}
-            onClick={(): void => setIpSettings((prev) => ({ ...prev, mode: 'dhcp' }))}
-            className={cn(
-              spacing.tab,
-              radius.md,
-              'body-small font-medium transition-colors',
-              ipSettings.mode === 'dhcp'
-                ? 'bg-brand-primary text-on-brand'
-                : 'bg-surface-base border border-surface-border text-text-primary hover:bg-surface-hover',
-            )}
-          >
-            {t('network.dhcp')}
-          </button>
-          {/* raw: second half of the DHCP/Static segmented choice */}
-          <button
-            type="button"
-            aria-pressed={ipSettings.mode === 'static'}
-            onClick={(): void => setIpSettings((prev) => ({ ...prev, mode: 'static' }))}
-            className={cn(
-              spacing.tab,
-              radius.md,
-              'body-small font-medium transition-colors',
-              ipSettings.mode === 'static'
-                ? 'bg-brand-primary text-on-brand'
-                : 'bg-surface-base border border-surface-border text-text-primary hover:bg-surface-hover',
-            )}
-          >
-            {t('network.static')}
-          </button>
-        </div>
+        <SegmentedControl
+          label={t('network.title')}
+          value={ipSettings.mode}
+          onChange={(mode): void =>
+            setIpSettings((prev) => ({ ...prev, mode: mode === 'static' ? 'static' : 'dhcp' }))
+          }
+          options={[
+            { value: 'dhcp', label: t('network.dhcp') },
+            { value: 'static', label: t('network.static') },
+          ]}
+        />
 
         {/* Static IP Fields */}
         {ipSettings.mode === 'static' && (

@@ -7,6 +7,7 @@
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type React from 'react';
 import { useState } from 'react';
@@ -91,6 +92,7 @@ export function AuditLogSettings(): React.ReactElement {
 
 function AuditEntry({ entry }: { entry: AuditEntryResponse }): React.ReactElement {
   const { t } = useTranslation('settings');
+  const locale = useLocale();
   const resource = [entry.resourceType, entry.resourceId].filter(Boolean).join(' / ');
   return (
     <details className="py-2" data-testid="audit-log-entry">
@@ -99,7 +101,7 @@ function AuditEntry({ entry }: { entry: AuditEntryResponse }): React.ReactElemen
         <span className="block text-xs text-text-muted">
           {t('auditLog.byAt', {
             user: entry.user || t('auditLog.noUser'),
-            time: new Date(entry.timestamp).toLocaleString(),
+            time: new Date(entry.timestamp).toLocaleString(locale),
           })}
         </span>
       </summary>

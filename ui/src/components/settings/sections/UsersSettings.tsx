@@ -482,7 +482,7 @@ export function UsersSettings(): React.ReactElement {
             className="rounded-lg border border-surface-border bg-surface-raised pad-sm stack-xs"
             data-testid="link-sso-form"
           >
-            <h4 className="text-sm font-medium">
+            <h4 className="label">
               {t('settings:users.linkTitle', { username: linkTarget.username })}
             </h4>
             <p className="text-sm text-text-secondary">{t('settings:users.linkHint')}</p>

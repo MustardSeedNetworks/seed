@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import '../../../i18n';
+import i18n from '../../../i18n';
 import { AuditLogSettings } from './AuditLogSettings';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn<(path: string) => Promise<unknown>>() }));
@@ -65,6 +65,19 @@ describe('AuditLogSettings', () => {
     const details = within(screen.getByTestId('audit-log-entry'));
     for (const text of ['user / dana', '192.0.2.7', /"viewer"/, /"operator"/]) {
       expect(details.getByText(text)).toBeVisible();
+    }
+  });
+
+  it("writes the time in the language picked in Seed, not the browser's", async () => {
+    await i18n.changeLanguage('es');
+    try {
+      get.mockResolvedValue({ entries: [roleChange] });
+      show();
+      await userEvent.click(screen.getByRole('button', { name: /registro de auditoría/i }));
+      const time = new Date(roleChange.timestamp).toLocaleString('es');
+      expect(await screen.findByTestId('audit-log-entry')).toHaveTextContent(time);
+    } finally {
+      await i18n.changeLanguage('en');
     }
   });
 

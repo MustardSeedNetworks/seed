@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { StatusPill, type StatusPillProps } from '@mustardseednetworks/ui-shared/StatusPill';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type JSX, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -296,6 +297,7 @@ function PlanList({
   onPick: (id: string) => void;
 }): JSX.Element {
   const { t } = useTranslation(['pages']);
+  const locale = useLocale();
   const labels = useTableLabels<PushPlan>({ loading: t('deviceConfigs.push.loadingPlans') });
   const columns: DataTableColumn<PushPlan>[] = [
     {
@@ -303,7 +305,7 @@ function PlanList({
       header: t('deviceConfigs.push.columnPlanned'),
       cell: (plan) => (
         <span data-testid={`config-push-plan-${plan.id}`} className="figure text-text-primary">
-          {new Date(plan.createdAt).toLocaleString()}
+          {new Date(plan.createdAt).toLocaleString(locale)}
         </span>
       ),
       sortValue: (plan) => plan.createdAt,
@@ -366,6 +368,7 @@ function PlanDetail({
   onApply: (plan: PushPlan) => void;
 }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const { data, error } = usePushPlan(plan);
   const unexpired = useUnexpired(plan.expiresAt);
   const [confirming, setConfirming] = useState(false);
@@ -391,7 +394,7 @@ function PlanDetail({
           {
             label: t('deviceConfigs.push.labelExpires'),
             testId: 'config-push-expires',
-            value: new Date(plan.expiresAt).toLocaleTimeString(),
+            value: new Date(plan.expiresAt).toLocaleTimeString(locale),
           },
           {
             label: t('deviceConfigs.push.labelSource'),

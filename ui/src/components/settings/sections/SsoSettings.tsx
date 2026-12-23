@@ -229,7 +229,7 @@ function ProviderCard({
       data-testid={`sso-provider-${p.id}`}
     >
       <div className="flex-between">
-        <h4 className="text-sm font-medium">{p.displayName || p.id}</h4>
+        <h4 className="label">{p.displayName || p.id}</h4>
         <div className="flex items-center gap-compact">
           <Toggle
             label={t('settings:sso.fields.enabled')}
