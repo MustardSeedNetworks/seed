@@ -768,48 +768,6 @@ func TestProgressConstantsRange(t *testing.T) {
 	}
 }
 
-// TestBytesToMbpsConversion tests the bytes to Mbps conversion factor.
-func TestBytesToMbpsConversion(t *testing.T) {
-	tests := []struct {
-		name         string
-		bytesPerSec  float64
-		expectedMbps float64
-	}{
-		{"1 Mbps", 125000, 1.0},
-		{"10 Mbps", 1250000, 10.0},
-		{"100 Mbps", 12500000, 100.0},
-		{"1 Gbps", 125000000, 1000.0},
-		{"500 Kbps", 62500, 0.5},
-		{"zero", 0, 0},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			mbps := tt.bytesPerSec / speedtest.BytesToMbps
-			if mbps != tt.expectedMbps {
-				t.Errorf("got %v Mbps, want %v Mbps", mbps, tt.expectedMbps)
-			}
-		})
-	}
-}
-
-// TestSpeedPollIntervalValue tests the speed poll interval constant.
-func TestSpeedPollIntervalValue(t *testing.T) {
-	// Should be 100ms as per the code
-	expected := 100 * time.Millisecond
-	if speedtest.SpeedPollInterval != expected {
-		t.Errorf("SpeedPollInterval: got %v, want %v", speedtest.SpeedPollInterval, expected)
-	}
-
-	// Should be reasonable for UI updates (between 50ms and 500ms)
-	if speedtest.SpeedPollInterval < 50*time.Millisecond {
-		t.Error("SpeedPollInterval too short for practical use")
-	}
-	if speedtest.SpeedPollInterval > 500*time.Millisecond {
-		t.Error("SpeedPollInterval too long for smooth UI updates")
-	}
-}
-
 // TestIdleResetDelayValue tests the idle reset delay constant.
 func TestIdleResetDelayValue(t *testing.T) {
 	// Should be 2 seconds as per the code

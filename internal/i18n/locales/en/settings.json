@@ -35,8 +35,8 @@
     "needKey": "Requires an API key",
     "readOnly": "Read-only — operator role required to change these settings.",
     "refresh": "Refresh",
-    "runOnFab": "Run on fabric",
-    "runOnFabDesc": "Run this card against every host on the fabric, not just the gateway.",
+    "runOnFab": "Include in Run All Tests",
+    "runOnFabDesc": "Run this check whenever all tests run: from the Run All Tests button, or when the link comes up.",
     "seconds": "seconds",
     "showCard": "Show card",
     "showCardDesc": "Display this card on the dashboard."

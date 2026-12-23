@@ -4,8 +4,9 @@
  *
  * POST /jobs starts the job, the job event stream reports its end (GET
  * /jobs/{id} fills what the stream missed), and DELETE /jobs/{id} stops it
- * early. The kinds this serves keep what they recorded when stopped, so a stop
- * ends in `succeeded` with a partial result, not in `cancelled`.
+ * early. Most kinds this serves keep what they recorded when stopped, so a stop
+ * ends in `succeeded` with a partial result. One with nothing to keep ends in
+ * `cancelled`, which is idle again after a stop asked for here.
  */
 
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
@@ -41,6 +42,8 @@ export function useBoundedJob<Request, Result>(
 ): UseBoundedJobReturn<Request, Result> {
   const [state, setState] = useState<BoundedJobState<Result>>({ phase: 'idle' });
   const jobIdRef = useRef('');
+  // Counts the stream's reports on this job, so a re-read knows it is outdated.
+  const heardRef = useRef(0);
 
   const apply = (job: JobResponse): void => {
     if (job.id !== jobIdRef.current) {
@@ -56,9 +59,16 @@ export function useBoundedJob<Request, Result>(
         );
         return;
       case 'failed':
-      case 'cancelled':
         jobIdRef.current = '';
         setState({ phase: 'failed', error: jobFailure(job) });
+        return;
+      case 'cancelled':
+        jobIdRef.current = '';
+        setState((prev) =>
+          prev.phase === 'stopping'
+            ? { phase: 'idle' }
+            : { phase: 'failed', error: jobFailure(job) },
+        );
         return;
       default:
         // `detail` is the kind's structured progress (phase, live value); the
@@ -79,8 +89,13 @@ export function useBoundedJob<Request, Result>(
     if (!jobId) {
       return;
     }
+    const heard = heardRef.current;
     try {
-      apply(await getJob(jobId));
+      const job = await getJob(jobId);
+      // What the stream said meanwhile is newer, and it does not say it again.
+      if (heardRef.current === heard) {
+        apply(job);
+      }
     } catch (err) {
       // Not an action the operator took; the next stream event or re-sync will
       // bring the job's state.
@@ -88,7 +103,12 @@ export function useBoundedJob<Request, Result>(
     }
   };
 
-  const { status: streamStatus } = useJobEvents(apply);
+  const { status: streamStatus } = useJobEvents((job) => {
+    if (job.id === jobIdRef.current) {
+      heardRef.current += 1;
+    }
+    apply(job);
+  });
 
   useEffect(() => {
     if (streamStatus === 'open') {

@@ -35,8 +35,8 @@
     "needKey": "Requiere una clave API",
     "readOnly": "Solo lectura: se requiere el rol de operador para cambiar esta configuración.",
     "refresh": "Actualizar",
-    "runOnFab": "Ejecutar en la fábrica",
-    "runOnFabDesc": "Ejecutar esta tarjeta en cada host de la fábrica, no solo en la puerta de enlace.",
+    "runOnFab": "Incluir en Ejecutar todas las pruebas",
+    "runOnFabDesc": "Ejecutar esta comprobación siempre que se ejecuten todas las pruebas: con el botón Ejecutar todas las pruebas o cuando se activa el enlace.",
     "seconds": "segundos",
     "showCard": "Mostrar tarjeta",
     "showCardDesc": "Mostrar esta tarjeta en el panel."

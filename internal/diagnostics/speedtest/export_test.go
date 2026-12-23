@@ -1,7 +1,9 @@
 package speedtest
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/showwin/speedtest-go/speedtest"
@@ -43,8 +45,6 @@ const (
 	ProgressTestingDownload = progressTestingDownload
 	ProgressTestingUpload   = progressTestingUpload
 	ProgressComplete        = progressComplete
-	BytesToMbps             = bytesToMbps
-	SpeedPollInterval       = speedPollInterval
 	IdleResetDelay          = idleResetDelay
 )
 
@@ -77,15 +77,14 @@ func (t *Tester) BuildTestResult(server *speedtest.Server, startTime time.Time) 
 
 // FindTestServer is exported for integration testing.
 func (t *Tester) FindTestServer() (*speedtest.Server, error) {
-	return t.findTestServer()
+	return t.findTestServer(context.Background(), &measureTransport{next: t.transport})
 }
 
-// RunDownloadTest is exported for testing with a real server.
-func (t *Tester) RunDownloadTest(server *speedtest.Server) error {
-	return t.runDownloadTest(server)
-}
-
-// RunUploadTest is exported for testing with a real server.
-func (t *Tester) RunUploadTest(server *speedtest.Server, finalDownload float64) error {
-	return t.runUploadTest(server, finalDownload)
+// NewTesterVia returns a Tester whose requests go through transport and which
+// measures each direction for capture.
+func NewTesterVia(serverID string, transport http.RoundTripper, capture time.Duration) *Tester {
+	t := NewTesterWithConfig(serverID)
+	t.transport = transport
+	t.capture = capture
+	return t
 }

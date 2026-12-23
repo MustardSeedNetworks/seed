@@ -127,6 +127,22 @@ describe('GuestNetworkAuditSettings', () => {
     expect(screen.getByRole('button', { name: 'Remove target 192.0.2.11' })).toBeInTheDocument();
   });
 
+  it('offers to restore the default ports only when they were changed', async () => {
+    asUser('operator');
+    await renderOpened();
+    const ports = screen.getByLabelText('Ports to probe');
+    const defaults = (ports as HTMLInputElement).value;
+    const restore = screen.getByRole('button', { name: 'Restore the default ports' });
+    expect(restore).toBeDisabled();
+
+    await userEvent.clear(ports);
+    await userEvent.type(ports, '80');
+    await userEvent.click(restore);
+
+    expect(ports).toHaveValue(defaults);
+    expect(restore).toBeDisabled();
+  });
+
   it('disables every control for a viewer', async () => {
     asUser('viewer', [{ ip: '192.0.2.10' }]);
     await renderOpened();

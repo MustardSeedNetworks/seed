@@ -110,7 +110,7 @@ export class OwnDaemon {
     });
   }
 
-  async start(requests: APIRequest): Promise<void> {
+  async start(requests: APIRequest, env: Record<string, string> = {}): Promise<void> {
     const log = createWriteStream(join(this.#dir, 'daemon.out'), { flags: 'a' });
     await once(log, 'open');
     // Its own process group: seed forks system helpers, and stop() must reach
@@ -125,6 +125,7 @@ export class OwnDaemon {
         SEED_E2E_SNMP_PORT: String(this.#snmpPort),
         // The product's own limit: every test here is a client of its own.
         SEED_LOGIN_MAX_ATTEMPTS: '5',
+        ...env,
       },
     });
     this.#process = child;

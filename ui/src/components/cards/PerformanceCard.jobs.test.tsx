@@ -7,6 +7,7 @@
  */
 
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTestRunStore } from '../../stores/testRunStore';
 import type { JobResponse } from '../../types/generated/job-response';
@@ -148,6 +149,19 @@ describe('PerformanceCard jobs', () => {
     expect(useTestRunStore.getState().status).toBe('idle');
   });
 
+  it('stops a running speed test and is ready for another, with no error', async () => {
+    render(<PerformanceCard />);
+    await screen.findByText('3.17');
+    await runAll(['speedtest', 'iperf']);
+    const stop = await screen.findByTestId('speedtest-stop');
+    await vi.waitFor(() => expect(stop).toBeEnabled());
+    await userEvent.click(stop);
+    expect(screen.queryByTestId('speedtest-running')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('speedtest-action-error')).not.toBeInTheDocument();
+    expect(screen.getByTestId('iperf-running')).toBeInTheDocument();
+    expect(useTestRunStore.getState().pending).toEqual(['iperf']);
+  });
+
   it('starts nothing for a viewer and settles the run', async () => {
     role.canWrite = false;
     render(<PerformanceCard />);
@@ -155,6 +169,18 @@ describe('PerformanceCard jobs', () => {
     await runAll(['speedtest', 'iperf']);
     expect(jobs.submitJob).not.toHaveBeenCalled();
     expect(useTestRunStore.getState().status).toBe('idle');
+  });
+
+  it('joins a run that began before the card appeared, once', async () => {
+    await runAll(['speedtest', 'iperf']);
+    const { unmount } = render(<PerformanceCard />);
+    await vi.waitFor(() => expect(jobs.submitJob).toHaveBeenCalledTimes(2));
+    expect(jobs.submitJob.mock.calls.map(([r]) => r.kind).sort()).toEqual(['iperf', 'speedtest']);
+
+    unmount();
+    render(<PerformanceCard />);
+    await screen.findByText('3.17');
+    expect(jobs.submitJob).toHaveBeenCalledTimes(2);
   });
 
   it('shows the live rate and phase while the speed test runs', async () => {

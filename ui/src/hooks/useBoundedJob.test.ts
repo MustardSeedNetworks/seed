@@ -18,7 +18,7 @@ vi.mock('./useJobEvents', () => ({
   },
 }));
 
-import { getJob, submitJob } from '../lib/jobsClient';
+import { cancelJob, getJob, submitJob } from '../lib/jobsClient';
 import { must } from '../test/must';
 
 const queued: JobResponse = { id: 'j-1', kind: 'packet-capture', state: 'queued', progress: 0 };
@@ -53,6 +53,43 @@ describe('useBoundedJob failures', () => {
         code: 'interface_not_found',
       },
     });
+  });
+
+  it('is idle again after a stop that leaves nothing, and failed when cancelled elsewhere', async () => {
+    const cancelled: JobResponse = { ...queued, state: 'cancelled' };
+    vi.mocked(cancelJob).mockResolvedValue({ ...queued, state: 'running' });
+    const { result } = renderHook(() => useBoundedJob('speedtest', isResult));
+    await act(() => result.current.start({}));
+    await act(() => result.current.stop());
+    act(() => must(jobEventCb)(cancelled));
+    expect(result.current.state).toEqual({ phase: 'idle' });
+
+    await act(() => result.current.start({}));
+    act(() => must(jobEventCb)(cancelled));
+    expect(result.current.state.phase).toBe('failed');
+  });
+
+  it('keeps what the stream said while an older reading was on its way', async () => {
+    let answer: (job: JobResponse) => void = () => undefined;
+    vi.mocked(getJob).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { result } = renderHook(() => useBoundedJob('multicast-listen', isResult));
+    let started: Promise<void> = Promise.resolve();
+    await act(async () => {
+      started = result.current.start({});
+      await vi.waitFor(() => expect(getJob).toHaveBeenCalled());
+    });
+    const joined = { joined: true };
+    act(() => must(jobEventCb)({ ...queued, state: 'running', detail: joined }));
+    await act(async () => {
+      answer({ ...queued, state: 'running' });
+      await started;
+    });
+
+    expect(result.current.state).toEqual({ phase: 'running', jobId: 'j-1', detail: joined });
   });
 
   it('carries the API error when the start is refused', async () => {
