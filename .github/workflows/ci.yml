@@ -47,6 +47,10 @@ on:
         description: Run every job, as the nightly run does, instead of what the last commit changed.
         type: boolean
         default: false
+      update-snapshots:
+        description: Rewrite the ui-visual screenshot baselines and upload them as an artifact.
+        type: boolean
+        default: false
 
 concurrency:
   # PRs share one group per ref, so a newer push cancels the stale run.
@@ -738,6 +742,19 @@ jobs:
     with:
       playwright-image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 
+  # Merge-queue UI gate (UI-C-GATE-FLEET): Storybook controls and titles on the
+  # shared scale, and screenshots of the key stories, in English and Spanish at
+  # 1280px and 390px. Skipped on pull_request by the reusable workflow.
+  ui-visual:
+    permissions:
+      contents: read
+    uses: MustardSeedNetworks/.github/.github/workflows/ui-visual.yml@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+    with:
+      playwright-image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+      snapshot-dir: e2e-visual/__screenshots__
+      timeout-minutes: 20
+      update-snapshots: ${{ github.event_name == 'workflow_dispatch' && inputs.update-snapshots }}
+
   # ===========================================================================
   # Security Scanning
   # ===========================================================================
@@ -1382,6 +1399,7 @@ jobs:
       - bench
       - frontend
       - storybook
+      - ui-visual
       - security
       - dependency-review
       - short-checks

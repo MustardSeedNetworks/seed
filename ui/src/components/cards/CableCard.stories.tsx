@@ -24,7 +24,7 @@ const meta: Meta<typeof CableCard> = {
   tags: ['autodocs'],
   decorators: [
     (StoryComponent: React.ComponentType): JSX.Element => (
-      <div style={{ width: '380px' }}>
+      <div style={{ width: '380px', maxWidth: 'calc(100vw - 2rem)' }}>
         <StoryComponent />
       </div>
     ),
