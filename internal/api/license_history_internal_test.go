@@ -176,6 +176,9 @@ func TestUnreadableLicenseKeepsTheHistory(t *testing.T) {
 // says the edition was lower than the last run's, so no page warns of it.
 func TestNoStoredEditionKeepsTheHistory(t *testing.T) {
 	db, dir := newTestDB(t), t.TempDir()
+	if err := db.Settings().Delete(t.Context(), database.SettingKeyNewDatabase); err != nil {
+		t.Fatal(err)
+	}
 	addRollups(t, db)
 	for range 2 {
 		s := startAndPurge(t, db, dir)
@@ -185,5 +188,52 @@ func TestNoStoredEditionKeepsTheHistory(t *testing.T) {
 		if resp.HistoryTier != "Pro" || resp.HistoryUntil.IsZero() || resp.PreviousTier != "" || resp.Reason != "" {
 			t.Fatalf("reports %+v", resp)
 		}
+	}
+}
+
+// TestNewInstallNamesNoOtherEdition: a Free install that never had a license has
+// no Pro history to keep, and says nothing about any (seed#4542). A trial that
+// ends does leave some.
+func TestNewInstallNamesNoOtherEdition(t *testing.T) {
+	db := newTestDB(t)
+	for range 2 {
+		if resp := historyStatus(t, startAndPurge(t, db, t.TempDir())); resp.HistoryTier != "" ||
+			!resp.HistoryUntil.IsZero() || resp.PreviousTier != "" || resp.Reason != "" {
+			t.Fatalf("a new Free install reports %+v", resp)
+		}
+	}
+
+	startAndPurge(t, db, licensed(t))
+	addRollups(t, db)
+	resp := historyStatus(t, startAndPurge(t, db, t.TempDir()))
+	if resp.HistoryTier != "Pro" || resp.HistoryUntil.IsZero() {
+		t.Fatalf("after a trial it reports %+v", resp)
+	}
+	wantRollups(t, db, "after a trial", 1)
+}
+
+// TestEveryStartChecksTheLicenseFirst: the start itself checks, before anything is
+// recorded or purged, also when licensing does not come up. A database that was
+// left counting as new would take its history for a Free install's.
+func TestEveryStartChecksTheLicenseFirst(t *testing.T) {
+	for name, dir := range map[string]string{
+		"no license":          t.TempDir(),
+		"no licensing at all": "not/absolute",
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := newTestDB(t)
+			s := &Server{licenseDir: dir, persist: app.NewPersistence(db)}
+			s.initLicense()
+			mark, err := db.Settings().GetValue(t.Context(), database.SettingKeyNewDatabase)
+			if err != nil || mark != "" {
+				t.Fatalf("after the start the database is marked new: %q, %v", mark, err)
+			}
+			if s.licenseMgr != nil {
+				return
+			}
+			addRollups(t, db)
+			startAndPurge(t, db, t.TempDir())
+			wantRollups(t, db, "recorded without licensing", 1)
+		})
 	}
 }

@@ -30,9 +30,10 @@ days start once it is right. While Seed cannot read or verify the license file,
 it keeps the rollups by the last known edition's limits, or by Pro's if it knows
 of none, however long that lasts.
 
-The same 30 days apply when Seed cannot tell which edition it last ran on: on a
-new install, after an update from 0.304.0 or earlier, and after restoring a
-backup made by one of those. Until then it keeps the rollups by Pro's limits.
+The same 30 days apply when Seed cannot tell which edition it last ran on: after
+an update from 0.304.0 or earlier, and after restoring a backup made by one of
+those. Until then it keeps the rollups by Pro's limits. A new install has no
+earlier history, so its own edition's limits apply from the start.
 
 Setting `retention_days` to 0 keeps the data it controls forever.
 

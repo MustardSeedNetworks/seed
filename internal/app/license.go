@@ -28,6 +28,8 @@ const (
 	// holdConfirmation is how long the clock must agree that the hold is over
 	// before anything is deleted, so a clock that jumps ahead can be set right.
 	holdConfirmation = 24 * time.Hour
+	// newDatabaseAge is how long a database can count as new.
+	newDatabaseAge = 24 * time.Hour
 )
 
 // HistoryHold is the edition whose limits history is kept by.
@@ -56,7 +58,7 @@ type licenseDrop struct {
 // wait for [HistoryHoldPeriod], and a license that could not be read never
 // shortens them (seed#4497). With no edition stored, as after an update from a
 // release that stored none or the restore of an old backup, the history may be
-// Pro's, whatever the license says.
+// Pro's, whatever the license says. Only a new database has none.
 type LicenseHistory struct {
 	db  func() *database.DB
 	now func() time.Time
@@ -114,12 +116,9 @@ func (h *LicenseHistory) check(
 func (h *LicenseHistory) resolve(
 	ctx context.Context, granted license.Tier, known, starting bool,
 ) (HistoryHold, bool, error) {
-	kept, stored, err := h.keptEdition(ctx)
+	kept, stored, err := h.keptEdition(ctx, granted, known)
 	if err != nil {
 		return HistoryHold{}, false, err
-	}
-	if !stored {
-		kept = license.TierPro
 	}
 	if !known {
 		return HistoryHold{Edition: kept}, stored && kept > granted, nil
@@ -153,6 +152,45 @@ func (h *LicenseHistory) resolve(
 		}
 	}
 	return HistoryHold{Edition: kept, Until: until}, report, nil
+}
+
+// keptEdition is the edition whose history Seed has kept so far, and whether that
+// is known rather than assumed. A new database has none, so it takes the edition
+// its license grants, if that can be read.
+func (h *LicenseHistory) keptEdition(
+	ctx context.Context, granted license.Tier, known bool,
+) (license.Tier, bool, error) {
+	kept, stored, err := h.lastEdition(ctx)
+	if err != nil || stored {
+		return kept, stored, err
+	}
+	isNew, err := h.takeNewMark(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	if isNew && known {
+		return granted, true, nil
+	}
+	return license.TierPro, false, nil
+}
+
+// takeNewMark reports whether the database is new, once: what Seed records from
+// here on may be Pro's. Stopping before the edition is stored then leaves a
+// database that counts as Pro's. So does a mark that is not from the last day: a
+// release that does not know it may have recorded history since.
+func (h *LicenseHistory) takeNewMark(ctx context.Context) (bool, error) {
+	mark, err := h.settings().Get(ctx, database.SettingKeyNewDatabase)
+	if errors.Is(err, database.ErrSettingNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read whether the database is new: %w", err)
+	}
+	if err = h.settings().Delete(ctx, database.SettingKeyNewDatabase); err != nil {
+		return false, fmt.Errorf("record that the database is in use: %w", err)
+	}
+	age := h.now().Sub(mark.UpdatedAt)
+	return age >= 0 && age <= newDatabaseAge, nil
 }
 
 // opens reports whether a drop to granted starts a hold of its own.
@@ -208,7 +246,7 @@ func (h *LicenseHistory) newestDate(ctx context.Context, earlier time.Time) (tim
 
 func (h *LicenseHistory) settings() *database.SettingsRepository { return h.db().Settings() }
 
-func (h *LicenseHistory) keptEdition(ctx context.Context) (license.Tier, bool, error) {
+func (h *LicenseHistory) lastEdition(ctx context.Context) (license.Tier, bool, error) {
 	stored, err := h.settings().GetValue(ctx, settingKeyLicenseLastTier)
 	if err != nil {
 		return 0, false, fmt.Errorf("read the last edition: %w", err)
