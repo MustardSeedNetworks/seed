@@ -10,4 +10,5 @@ Type=oneshot
 ExecStart=/usr/bin/seed update --settle
 # dpkg must not stop to ask about a changed conffile.
 Environment=DEBIAN_FRONTEND=noninteractive
-TimeoutStartSec=65min
+# No time limit, for the reason that seed-update.service gives.
+TimeoutStartSec=infinity

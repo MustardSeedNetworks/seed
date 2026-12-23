@@ -14,6 +14,7 @@ Type=oneshot
 ExecStart=/usr/bin/seed update --scheduled
 # dpkg must not stop to ask about a changed conffile under a timer.
 Environment=DEBIAN_FRONTEND=noninteractive
-# Two release downloads, their verification, and up to 30 minutes each for the
-# new release to start and, if it does not, for the previous one.
-TimeoutStartSec=65min
+# No time limit: at the limit systemd would end the updater, perhaps with Seed
+# stopped, and copying a large database takes as long as it needs. The updater has
+# a limit of its own for how long a release may take to start.
+TimeoutStartSec=infinity
