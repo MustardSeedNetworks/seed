@@ -138,6 +138,28 @@ func TestServiceUnitsStopOnNeedsOperator(t *testing.T) {
 	}
 }
 
+func TestServeStatusLeavesALaunchdJobStopped(t *testing.T) {
+	plist := readRepositoryFile(t, "deploy", "launchd", "com.seed.plist")
+	if !strings.Contains(plist, "<key>Label</key>\n    <string>com.seed</string>") ||
+		!strings.Contains(plist, "<key>SuccessfulExit</key>\n        <false/>") {
+		t.Error("com.seed.plist changed: serveStatus relies on its label and on SuccessfulExit")
+	}
+	for _, tc := range []struct {
+		code int
+		job  string
+		want int
+	}{
+		{exitNeedsOperator, "com.seed", 0},
+		{exitNeedsOperator, "", exitNeedsOperator},
+		{exitNeedsOperator, "application.com.apple.Terminal.1", exitNeedsOperator},
+		{exitFailure, "com.seed", exitFailure},
+	} {
+		if got := serveStatus(tc.code, tc.job); got != tc.want {
+			t.Errorf("serveStatus(%d, %q) = %d, want %d", tc.code, tc.job, got, tc.want)
+		}
+	}
+}
+
 func TestResetDatabaseMovesItAside(t *testing.T) {
 	in := newOpsInstall(t, nil)
 	in.writeFile(in.dbPath, damagedDatabase)
