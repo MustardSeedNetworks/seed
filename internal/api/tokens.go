@@ -350,7 +350,7 @@ func (s *Server) tokenAudit(ctx context.Context, owner, id string) any {
 }
 
 // tokensInForce is owner's active tokens as the token list serves them, read
-// before a write that revokes them, for the audit log.
+// before a password write revokes them, for the audit log.
 func (s *Server) tokensInForce(ctx context.Context, owner string) []TokenListItem {
 	rows, err := s.identityTokens.List(ctx, owner)
 	if err != nil {
@@ -367,8 +367,8 @@ func (s *Server) tokensInForce(ctx context.Context, owner string) []TokenListIte
 	return items
 }
 
-// recordTokensRevoked audits the tokens such a write revoked, one record each,
-// as revoking them one by one does.
+// recordTokensRevoked audits the tokens a password write revoked, one record
+// each, as revoking them one by one does.
 func (s *Server) recordTokensRevoked(r *http.Request, revoked []TokenListItem) {
 	for _, token := range revoked {
 		s.recordAudit(r, AuditPATRevoked, AuditResourceToken, token.ID, token, nil)

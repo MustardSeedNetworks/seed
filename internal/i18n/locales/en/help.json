@@ -360,7 +360,7 @@
           "4": "Keep the recovery page open; Seed writes a one-time recovery token and the page shows the next step",
           "5": "Read the token from 'recovery-token' in the same folder",
           "6": "Enter the token on the login page along with your new password",
-          "7": "The token expires after 15 minutes and works once. Two-factor sign-in and passkeys are removed; enrol them again after signing in"
+          "7": "The token expires after 15 minutes and works once. Two-factor sign-in, passkeys and the account's API tokens are removed; set them up again after signing in"
         },
         "note": "This requires filesystem access to the server, proving you have admin-level access to the machine."
       }
@@ -890,7 +890,7 @@
         "description": "Review association anomalies from captured management frames. Without capture observations there is no basis to declare the environment healthy."
       },
       "AccountSettings": {
-        "description": "In Settings > Account, change your password, add or remove passkeys, or set up an authenticator app. Each change asks for your current password. An account that signs in through single sign-on has none of these in Seed: its identity provider manages them."
+        "description": "In Settings > Account, change your password, add or remove passkeys, or set up an authenticator app. Each change asks for your current password. A new password keeps your API tokens unless you choose to revoke them. An account that signs in through single sign-on has none of these in Seed: its identity provider manages them."
       },
       "GuestNetworkAuditCard": {
         "description": "Check configured guest-network isolation targets. Test only networks you are authorized to assess."

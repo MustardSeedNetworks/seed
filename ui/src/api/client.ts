@@ -121,8 +121,11 @@ let csrfToken: string | null = null;
  */
 let csrfFetchPromise: Promise<string | null> | null = null;
 
-/** CSRF token header name - must match backend auth.CSRFHeaderName */
-const CSRF_HEADER_NAME = 'X-CSRF-Token';
+/**
+ * The header the CSRF token travels in, spelled as the server names it in the
+ * `field` of a refusal (roots csrf.HeaderName; TestStaleCSRFTokenIsNamed).
+ */
+const CSRF_HEADER_NAME = 'X-Csrf-Token';
 
 /**
  * The pre-session endpoints, mirroring `isCSRFExemptPath` in
@@ -361,7 +364,10 @@ async function request<T>(
  * The token is read inside `makeRequest`, not captured before the first
  * attempt: a 401 retry runs after {@link withSession} has dropped the cached
  * token, so the retry mints one keyed to the new bearer. Capturing it once sent
- * the old session's token to the retry and earned a 403 (#2633).
+ * the old session's token to the retry and earned a 403 (#2633). The same goes
+ * for a tab whose session another tab renewed: its cookies are the new
+ * session's, so a refused token is dropped and the request sent once more. The
+ * server checks the token before anything else about the request.
  */
 async function mutate<T>(
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -374,15 +380,16 @@ async function mutate<T>(
   const issuedGeneration = sessionGeneration;
 
   let stepUpToken: string | null = null;
-  const makeRequest = async (): Promise<Response> => {
+  let sentToken: string | null = null;
+  const attempt = async (): Promise<Response> => {
     const headers: Headers = new Headers(
       method === 'DELETE'
         ? undefined
         : { 'Content-Type': upload ? 'application/octet-stream' : 'application/json' },
     );
-    const token: string | null = isAuthEndpoint ? null : await getCsrfToken();
-    if (token) {
-      headers.set(CSRF_HEADER_NAME, token);
+    sentToken = isAuthEndpoint ? null : await getCsrfToken();
+    if (sentToken) {
+      headers.set(CSRF_HEADER_NAME, sentToken);
     }
     for (const [key, value] of new Headers(init?.headers).entries()) {
       headers.set(key, value);
@@ -401,6 +408,20 @@ async function mutate<T>(
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  };
+  const makeRequest = async (): Promise<Response> => {
+    const response = await attempt();
+    if (
+      sentToken === null ||
+      response.status !== 403 ||
+      (await requestError(response)).field !== CSRF_HEADER_NAME
+    ) {
+      return response;
+    }
+    if (csrfToken === sentToken) {
+      csrfToken = null;
+    }
+    return attempt();
   };
 
   try {

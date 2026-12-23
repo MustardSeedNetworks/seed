@@ -152,9 +152,11 @@ func (s *Server) handlePasskeyRecoveryComplete(w http.ResponseWriter, r *http.Re
 
 	var username string
 	var before *users.User
+	var revoked []TokenListItem
 	err := s.passkeyGrants.Redeem(r.Context(), req.Grant, browser, func(ctx context.Context, account string) error {
 		username = account
 		before, _ = s.identityUsers.Get(ctx, account)
+		revoked = s.tokensInForce(ctx, account)
 		return s.applyPasskeyRecovery(ctx, clientIP, account, req.Password)
 	})
 	var rej *passwordpolicy.Rejection
@@ -182,6 +184,7 @@ func (s *Server) handlePasskeyRecoveryComplete(w http.ResponseWriter, r *http.Re
 	s.loginRateLimiter().Reset(clientIP)
 	authlog.Succeeded(r.Context(), logger.With("factor", "webauthn"), r, authlog.EventRecovery, clientIP, username)
 	s.recordAccountAudit(r, auditPasswordRecovered, username, before, true)
+	s.recordTokensRevoked(r, revoked)
 	w.WriteHeader(http.StatusNoContent)
 }
 

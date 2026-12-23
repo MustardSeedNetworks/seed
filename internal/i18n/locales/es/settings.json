@@ -523,10 +523,15 @@
     "linkHint": "Esta cuenta también iniciará sesión por el proveedor y conservará su propio rol. El sujeto es el ID que el proveedor da a la persona (el claim \"sub\").",
     "linkProvider": "Proveedor",
     "linkSubject": "Sujeto",
-    "resetFactors": "Restablecer factores de inicio de sesión",
-    "confirmResetFactors": "¿Restablecer los factores de inicio de sesión de {{username}}?",
-    "confirmResetFactorsPrompt": "Esto elimina la aplicación de autenticación y todas las llaves de acceso de {{username}}, revoca sus tokens de API y cierra sus sesiones. Iniciará sesión solo con su contraseña hasta que vuelva a configurar un factor. Asegúrese antes de quién lo solicita.",
-    "factorsReset": "Se restablecieron los factores de inicio de sesión de {{username}}."
+    "resetSignIn": {
+      "action": "Restablecer inicio de sesión",
+      "title": "¿Restablecer el inicio de sesión de {{username}}?",
+      "effect": "Esto revoca los tokens de API de esta persona y cierra sus sesiones. Asegúrese antes de quién lo solicita.",
+      "password": "Establecer una contraseña nueva",
+      "factors": "Eliminar su aplicación de autenticación y sus llaves de acceso",
+      "factorsEffect": "Para un teléfono o una llave de seguridad perdidos. Basta su contraseña para iniciar sesión hasta que vuelva a configurar una.",
+      "done": "Se restableció el inicio de sesión de {{username}}."
+    }
   },
   "apiTokens": {
     "created": "Token creado — cópielo ahora. No se mostrará de nuevo.",

@@ -1,7 +1,7 @@
 {
   "file": {
     "title": "Reset your password",
-    "intro": "Seed resets a forgotten password from the computer it runs on, in two steps. Recovery signs out every session and removes two-factor sign-in and passkeys, which must be enrolled again.",
+    "intro": "Seed resets a forgotten password from the computer it runs on, in two steps. Recovery signs out every session and removes two-factor sign-in, passkeys and this account's API tokens, which must be set up again.",
     "triggerStep": {
       "posix": "Run this in a terminal on the Seed host to ask for a recovery token. This page shows the next step by itself.",
       "powershellAdmin": "Run this in PowerShell as administrator on the Seed host to ask for a recovery token. This page shows the next step by itself."
@@ -27,7 +27,7 @@
   },
   "passkey": {
     "title": "Reset your password",
-    "intro": "Sign in with a passkey you added to this account, then choose a new password. Your two-factor sign-in and passkeys stay as they are.",
+    "intro": "Sign in with a passkey you added to this account, then choose a new password. Your two-factor sign-in and passkeys stay as they are; your API tokens are revoked.",
     "start": "Use passkey",
     "cancel": "Back to sign in",
     "password": "New password",

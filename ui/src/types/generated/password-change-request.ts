@@ -8,4 +8,5 @@
 export interface PasswordChangeRequest {
   currentPassword: string;
   newPassword: string;
+  revokeApiTokens?: boolean;
 }

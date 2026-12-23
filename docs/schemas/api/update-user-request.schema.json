@@ -8,6 +8,9 @@
         "password": {
           "type": "string"
         },
+        "resetFactors": {
+          "type": "boolean"
+        },
         "role": {
           "type": "string"
         },

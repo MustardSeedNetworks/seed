@@ -11,6 +11,8 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/recovery"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 )
 
 const recoveredPassword = "violet-harbor-lantern-cascade-41"
@@ -52,17 +54,23 @@ func loginStatus(t *testing.T, f *mfaTestFixture, password string) int {
 func TestPasskeyRecoveryResetsPasswordAndEndsSessions(t *testing.T) {
 	f := newPasskeyFixture(t)
 	authenticator := enrolPasskey(t, f)
+	repo := database.NewAPITokenRepository(f.db)
+	token, _, err := tokens.New("admin", "ci", "")
+	require.NoError(t, err)
+	require.NoError(t, repo.Insert(t.Context(), token))
 	grant, cookie := proveRecoveryPasskey(t, f, authenticator)
 
 	resp := completeRecovery(t, f, grant, recoveredPassword, cookie)
 	require.Equal(t, http.StatusNoContent, resp.StatusCode)
+	_, err = repo.FindActiveByHash(t.Context(), token.TokenHash)
+	require.Error(t, err, "the account's API tokens are revoked")
 	for _, c := range resp.Cookies() {
 		if c.Name == "seed_recovery_grant" {
 			assert.Negative(t, c.MaxAge, "the grant cookie is cleared")
 		}
 	}
 
-	_, err := f.server.AuthenticateSession(f.token)
+	_, err = f.server.AuthenticateSession(f.token)
 	require.Error(t, err, "the session from before the reset is over")
 	assert.Equal(t, http.StatusUnauthorized, loginStatus(t, f, testUserPassword))
 	assert.Equal(t, http.StatusOK, loginStatus(t, f, recoveredPassword))

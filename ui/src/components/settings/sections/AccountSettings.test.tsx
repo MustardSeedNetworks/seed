@@ -12,6 +12,9 @@ import { AccountSettings } from './AccountSettings';
 
 const recheck = vi.fn();
 vi.mock('@mustardseednetworks/auth-ui/signin', () => ({ useAuthGate: () => ({ recheck }) }));
+const role = vi.hoisted(() => ({ canWrite: true }));
+vi.mock('../../../contexts/RoleContext', () => ({ useRole: () => role }));
+const onTokensRevoked = vi.fn();
 
 const STEP_UP = 'X-Seed-Step-Up';
 const PASSKEY = { id: 'pk/1', name: 'Laptop', createdAt: '2026-01-01T00:00:00Z' };
@@ -29,12 +32,15 @@ beforeEach(() => {
   calls.length = 0;
   browser = stubPasskeyBrowser();
   recheck.mockReset();
+  onTokensRevoked.mockReset();
+  role.canWrite = true;
   useAuthStore.setState({ isAuthenticated: true, notice: null });
   let totpEnabled = false;
   daemon = {
     'GET auth/step-up/method': () => json({ method: 'password' }),
     'GET auth/csrf': () => json({ token: 'csrf' }),
     'GET auth/mfa/status': () => json({ totpEnabled }),
+    'GET tokens': () => json([]),
     'GET auth/webauthn/credentials': () => json([PASSKEY]),
     'POST auth/step-up': (body) =>
       (body as { password: string }).password === 'right'
@@ -80,7 +86,7 @@ async function open(testId: string, password?: string) {
 
 describe('a local account', () => {
   it('sets up and removes an authenticator app, each behind a step-up', async () => {
-    render(<AccountSettings />);
+    render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
     const user = await open('mfa-setup-totp', 'right');
     await user.click(screen.getByTestId('account-confirm'));
     expect(await screen.findByTestId('mfa-totp-secret')).toHaveTextContent('JBSWY3DP');
@@ -102,12 +108,12 @@ describe('a local account', () => {
 
   it('offers setup again when the stored secret no longer works', async () => {
     daemon['GET auth/mfa/status'] = () => json({ totpEnabled: true, totpNeedsSetup: true });
-    render(<AccountSettings />);
+    render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
     expect(await screen.findByTestId('mfa-setup-totp')).toBeInTheDocument();
   });
 
   it('keeps a wrong password on its field and changes nothing', async () => {
-    render(<AccountSettings />);
+    render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
     const user = await open('mfa-setup-totp', 'wrong');
     await user.click(screen.getByTestId('account-confirm'));
     expect(await screen.findByText(/current password is wrong/)).toBeVisible();
@@ -118,7 +124,7 @@ describe('a local account', () => {
   it('adds a named passkey, renames and removes one', async () => {
     const credential = { id: 'new', response: { attestationObject: 'a' } };
     browser.create.mockResolvedValue(browser.credential(credential));
-    render(<AccountSettings />);
+    render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
     const user = await open('mfa-add-passkey', 'right');
     await user.click(screen.getByTestId('account-confirm'));
     expect(await screen.findByTestId('account-success')).toHaveTextContent('Passkey added');
@@ -148,7 +154,7 @@ describe('a local account', () => {
     browser.create.mockRejectedValue(
       new DOMException('This is an invalid domain.', 'SecurityError'),
     );
-    render(<AccountSettings />);
+    render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
     const user = await open('mfa-add-passkey', 'right');
     await user.click(screen.getByTestId('account-confirm'));
     expect(await screen.findByTestId('mfa-action-error')).toHaveTextContent(
@@ -163,7 +169,7 @@ describe('a local account', () => {
     'changes the password; signedIn %s keeps this browser signed in: %s',
     async (signedIn, kept, notice) => {
       daemon['POST auth/password'] = () => json({ signedIn });
-      render(<AccountSettings />);
+      render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
       const user = await open('account-password-change', 'old');
       await user.type(screen.getByTestId('account-new-password'), 'a-long-passphrase');
       await user.click(screen.getByTestId('account-confirm'));
@@ -171,16 +177,40 @@ describe('a local account', () => {
       expect(sent('POST auth/password')[0]?.body).toEqual({
         currentPassword: 'old',
         newPassword: 'a-long-passphrase',
+        revokeApiTokens: false,
       });
+      expect(onTokensRevoked).not.toHaveBeenCalled();
       await waitFor(() =>
         expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: kept, notice }),
       );
     },
   );
 
+  it('keeps the API tokens unless asked to revoke them with the password', async () => {
+    daemon['GET tokens'] = () =>
+      json([{ id: 'a' }, { id: 'b' }, { id: 'c', revokedAt: '2026-01-01T00:00:00Z' }]);
+    daemon['POST auth/password'] = () => json({ signedIn: true });
+    render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
+    const user = await open('account-password-change', 'old');
+    expect(await screen.findByText('2 API tokens stay active after the change.')).toBeVisible();
+    await user.type(screen.getByTestId('account-new-password'), 'a-long-passphrase');
+    await user.click(screen.getByRole('checkbox', { name: 'Also revoke all API tokens' }));
+    await user.click(screen.getByTestId('account-confirm'));
+    await waitFor(() => expect(onTokensRevoked).toHaveBeenCalledOnce());
+    expect(sent('POST auth/password')[0]?.body).toMatchObject({ revokeApiTokens: true });
+  });
+
+  it('does not ask for the tokens of a viewer, who may not list them', async () => {
+    role.canWrite = false;
+    render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
+    await open('account-password-change');
+    expect(sent('GET tokens')).toHaveLength(0);
+    expect(screen.queryByTestId('mfa-action-error')).toBeNull();
+  });
+
   it('signs out, or says it could not', async () => {
     daemon['POST auth/logout'] = () => json({ code: 'internal', message: 'x' }, 500);
-    render(<AccountSettings />);
+    render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
     const user = await open('account-sign-out');
     expect(await screen.findByTestId('mfa-action-error')).toHaveTextContent('could not confirm');
     expect(recheck).not.toHaveBeenCalled();
@@ -195,7 +225,7 @@ it.each([
   ['', 'You sign in through single sign-on, which manages'],
 ])('offers an account that %j manages nothing to change here', async (provider, text) => {
   daemon['GET auth/step-up/method'] = () => json({ method: 'sso', provider });
-  render(<AccountSettings />);
+  render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
   expect(await screen.findByTestId('account-managed')).toHaveTextContent(text);
   expect(screen.queryByTestId('account-security')).toBeNull();
   expect(sent('GET auth/webauthn/credentials')).toHaveLength(0);
@@ -204,6 +234,6 @@ it.each([
 it('says why the account could not be loaded', async () => {
   daemon['GET auth/step-up/method'] = () =>
     json({ code: 'unavailable', message: 'The user store is unavailable.' }, 503);
-  render(<AccountSettings />);
+  render(<AccountSettings onTokensRevoked={onTokensRevoked} />);
   expect(await screen.findByTestId('account-unavailable')).toHaveTextContent('unavailable');
 });

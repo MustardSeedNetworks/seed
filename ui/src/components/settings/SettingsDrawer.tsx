@@ -30,7 +30,7 @@ import { RightDrawer } from '@mustardseednetworks/ui-shared/RightDrawer';
 import { SettingsTabs } from '@mustardseednetworks/ui-shared/SettingsTabs';
 import { Bell, Gauge, Info, KeyRound, Network, SlidersHorizontal } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { useRole } from '../../contexts/RoleContext';
@@ -116,6 +116,8 @@ export function SettingsDrawer({
   const { canWrite } = useRole();
   const { theme, setTheme, isDark } = useTheme();
   const [activeTab, setActiveTab] = useState<SettingsTabId>(section ? 'account' : 'general');
+  const [tokensRevoked, setTokensRevoked] = useState(0);
+  const listTokensAgain = useCallback(() => setTokensRevoked((n) => n + 1), []);
   const [shownSection, setShownSection] = useState(section);
   if (section !== shownSection) {
     setShownSection(section);
@@ -581,14 +583,14 @@ export function SettingsDrawer({
       case 'account':
         return (
           <>
-            <AccountSettings />
+            <AccountSettings onTokensRevoked={listTokensAgain} />
 
             <LicenseSettings />
 
             {/* The key remounts it: defaultOpen is read once, and the tab may
-                already be showing. */}
+                already be showing. So may tokens a password change revoked. */}
             <ApiTokensSettings
-              key={section === 'apiTokens' ? 'open' : 'folded'}
+              key={`${section === 'apiTokens' ? 'open' : 'folded'}-${tokensRevoked}`}
               defaultOpen={section === 'apiTokens'}
             />
 

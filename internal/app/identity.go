@@ -108,8 +108,8 @@ func (a dbUsersAdapter) Get(ctx context.Context, username string) (*users.User, 
 	return a.db().GetUser(ctx, username)
 }
 
-func (a dbUsersAdapter) UpdatePassword(ctx context.Context, username, hash string) error {
-	return a.db().UpdateUserPassword(ctx, username, hash)
+func (a dbUsersAdapter) UpdatePassword(ctx context.Context, username, hash string, revokeTokens bool) error {
+	return a.db().UpdateUserPassword(ctx, username, hash, revokeTokens)
 }
 
 func (a dbUsersAdapter) RecoverPassword(ctx context.Context, username, hash string) error {
@@ -245,8 +245,10 @@ func (a dbMFAAdapter) ClaimAdmin(ctx context.Context, username, hash string) err
 	return a.db().ClaimAdmin(ctx, username, hash)
 }
 
-func (a dbMFAAdapter) ResetFactors(ctx context.Context, username string, revokeTokens bool) (mfa.Factors, error) {
-	return a.db().ResetFactors(ctx, username, revokeTokens)
+func (a dbMFAAdapter) ResetSignIn(
+	ctx context.Context, username string, reset mfa.SignInReset,
+) (mfa.Factors, error) {
+	return a.db().ResetSignIn(ctx, username, reset)
 }
 
 // EnrolTOTP also replaces a stored secret that cannot be opened: nobody can sign

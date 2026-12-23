@@ -1,5 +1,5 @@
 import { AUTH_STORAGE_STATE, disableAnimations } from '@mustardseednetworks/ui-shared/e2e/auth';
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { loginAndAwaitDashboard, TEST_CREDENTIALS } from './helpers/auth';
 
@@ -33,6 +33,18 @@ test.use({
   // blank whatever it showed.
   trace: 'retain-on-failure',
 });
+
+/** Saves the default dashboard layout in tab, which needs a live session and its CSRF token. */
+async function saveDashboard(tab: Page): Promise<void> {
+  await tab.getByTestId('dashboard-customize').click();
+  await tab.getByTestId('dashboard-reset').click();
+  const saved = tab.waitForResponse(
+    (r) => r.url().endsWith('/users/me/dashboard') && r.request().method() === 'PUT' && r.ok(),
+  );
+  await tab.getByTestId('dashboard-save').click();
+  await saved;
+  await expect(tab.getByTestId('dashboard-editor')).toBeHidden();
+}
 
 test.describe('Complete Authentication Lifecycle', () => {
   // No outer-level beforeEach: each test already starts in a fresh
@@ -424,6 +436,24 @@ test.describe('Complete Authentication Lifecycle', () => {
       for (const tab of [page, second]) {
         await expect(tab.getByTestId('page-header-title')).toBeVisible();
         await expect(tab.getByTestId('login-title')).toHaveCount(0);
+      }
+    });
+
+    test('a tab goes on after another tab renewed the session', async ({ page, context }) => {
+      await page.goto('/');
+      await loginAndAwaitDashboard(page);
+      const second = await context.newPage();
+      // Each tab saves once, so each holds the CSRF token of the session.
+      for (const tab of [page, second]) {
+        await tab.goto('/dashboard');
+        await saveDashboard(tab);
+      }
+
+      // One tab renews the session for both, and the other still holds the old
+      // session's token. Either may be first, as both pages poll.
+      await context.clearCookies({ name: 'seed_access' });
+      for (const tab of [second, page]) {
+        await saveDashboard(tab);
       }
     });
 

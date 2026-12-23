@@ -130,7 +130,9 @@ func TestPasswordChangeLockout(t *testing.T) {
 		set        func(*database.DB, context.Context, string, string) error
 		wantLocked bool
 	}{
-		{"update keeps the lock", (*database.DB).UpdateUserPassword, true},
+		{"update keeps the lock", func(db *database.DB, ctx context.Context, name, hash string) error {
+			return db.UpdateUserPassword(ctx, name, hash, false)
+		}, true},
 		{"passkey recovery clears it", (*database.DB).RecoverUserPassword, false},
 	}
 	for _, tt := range tests {
@@ -182,7 +184,7 @@ func TestUserCRUD(t *testing.T) {
 
 	t.Run("UpdateUserPassword", func(t *testing.T) {
 		newHash := "$2a$10$newhash"
-		err := uct.db.UpdateUserPassword(uct.ctx, "admin", newHash)
+		err := uct.db.UpdateUserPassword(uct.ctx, "admin", newHash, false)
 		if err != nil {
 			t.Fatalf("Failed to update password: %v", err)
 		}
@@ -193,7 +195,7 @@ func TestUserCRUD(t *testing.T) {
 	})
 
 	t.Run("UpdateNonexistentUserPassword", func(t *testing.T) {
-		err := uct.db.UpdateUserPassword(uct.ctx, "nonexistent", "$2a$10$hash")
+		err := uct.db.UpdateUserPassword(uct.ctx, "nonexistent", "$2a$10$hash", false)
 		assertExpectedError(t, err, users.ErrUserNotFound)
 	})
 
@@ -481,7 +483,7 @@ func TestUserDatabaseClosed(t *testing.T) {
 	_, err = cdt.db.CreateUser(cdt.ctx, "admin", "hash", "admin")
 	assertOperationFails(t, err, "CreateUser")
 
-	err = cdt.db.UpdateUserPassword(cdt.ctx, "admin", "hash")
+	err = cdt.db.UpdateUserPassword(cdt.ctx, "admin", "hash", false)
 	assertOperationFails(t, err, "UpdateUserPassword")
 
 	_, err = cdt.db.GetUserCount(cdt.ctx)

@@ -360,7 +360,7 @@
           "4": "Deje abierta la página de recuperación; Seed escribe un token de recuperación de un solo uso y la página muestra el paso siguiente",
           "5": "Lea el token de 'recovery-token' en la misma carpeta",
           "6": "Introduzca el token en la página de inicio de sesión junto con su nueva contraseña",
-          "7": "El token caduca a los 15 minutos y sirve una sola vez. Se eliminan el inicio de sesión en dos pasos y las llaves de acceso; vuelva a registrarlos después de iniciar sesión"
+          "7": "El token caduca a los 15 minutos y sirve una sola vez. Se eliminan el inicio de sesión en dos pasos, las llaves de acceso y los tokens de API de la cuenta; vuelva a configurarlos después de iniciar sesión"
         },
         "note": "Esto requiere acceso al sistema de archivos del servidor, demostrando que tiene acceso de nivel administrador a la máquina."
       }
@@ -890,7 +890,7 @@
         "description": "Revise las anomalías de asociación a partir de tramas de gestión capturadas. Sin observaciones de captura no se puede declarar que el entorno funciona correctamente."
       },
       "AccountSettings": {
-        "description": "En Configuración > Cuenta, cambie su contraseña, añada o quite llaves de acceso, o configure una aplicación de autenticación. Cada cambio pide su contraseña actual. Una cuenta que inicia sesión mediante inicio de sesión único no tiene nada de esto en Seed: lo gestiona su proveedor de identidad."
+        "description": "En Configuración > Cuenta, cambie su contraseña, añada o quite llaves de acceso, o configure una aplicación de autenticación. Cada cambio pide su contraseña actual. Una contraseña nueva conserva sus tokens de API, salvo que elija revocarlos. Una cuenta que inicia sesión mediante inicio de sesión único no tiene nada de esto en Seed: lo gestiona su proveedor de identidad."
       },
       "GuestNetworkAuditCard": {
         "description": "Compruebe los destinos configurados para el aislamiento de la red de invitados. Pruebe únicamente redes que esté autorizado a evaluar."

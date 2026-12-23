@@ -20,6 +20,7 @@ import type {
   SSOProviderEntry,
   SSOProvidersResponse,
 } from '../../types/generated/sso-providers-response';
+import type { TokenListItem } from '../../types/generated/token-list-item';
 import type { TOTPSetupResponse } from '../../types/generated/totp-setup-response';
 import type { WebAuthnCreationOptionsResponse } from '../../types/generated/webauthn-creation-options-response';
 import type { WebAuthnRequestOptionsResponse } from '../../types/generated/webauthn-request-options-response';
@@ -153,14 +154,21 @@ async function guarded(password: string, signal: AbortSignal): Promise<RequestIn
 export async function changePassword(
   currentPassword: string,
   newPassword: string,
+  revokeApiTokens: boolean,
   signal: AbortSignal,
 ): Promise<boolean> {
   const body = await api.post<PasswordChangeResponse>(
     '/api/v1/auth/password',
-    { currentPassword, newPassword },
+    { currentPassword, newPassword, revokeApiTokens },
     { signal },
   );
   return body.signedIn;
+}
+
+/** How many API tokens the signed-in user has in force; the list keeps the revoked ones. */
+export async function apiTokenCount(signal: AbortSignal): Promise<number> {
+  const tokens = await api.get<TokenListItem[]>('/api/v1/tokens', { signal });
+  return tokens.filter((token) => !token.revokedAt).length;
 }
 
 /** Whether an authenticator app works. One that needs setting up again is offered setup. */

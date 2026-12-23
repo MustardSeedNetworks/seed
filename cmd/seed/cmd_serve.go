@@ -235,12 +235,12 @@ func retireStoredLegacyDefaults(ctx context.Context, persist *app.Persistence) e
 }
 
 // clearUnsealedTOTPSecrets makes sure no TOTP secret that was stored in
-// plaintext works or stays readable. Whoever copied the database has it.
+// plaintext signs anyone in here. Whoever copied the database still has it.
 func clearUnsealedTOTPSecrets(ctx context.Context, persist *app.Persistence) error {
 	cleared, err := app.ClearUnsealedTOTPSecrets(ctx, persist)
 	for _, username := range cleared {
 		logging.GetLogger().WarnContext(ctx, "The stored two-factor secret was not encrypted and is erased. "+
-			"Signing in needs a passkey, a factor reset by an administrator, or recovery on this machine",
+			"Signing in needs a passkey, a sign-in reset by an administrator, or recovery on this machine",
 			"username", username, "event", "auth.totp.secret_cleared")
 	}
 	return err

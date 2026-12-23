@@ -41,7 +41,10 @@
       "hint": "Al menos 12 caracteres. Una frase de contraseña larga funciona mejor.",
       "change": "Cambiar contraseña",
       "save": "Guardar contraseña",
-      "saved": "Contraseña cambiada. Se cerraron todas las demás sesiones."
+      "saved": "Contraseña cambiada. Se cerraron todas las demás sesiones.",
+      "tokensStay_one": "{{count}} token de API sigue activo tras el cambio.",
+      "tokensStay_other": "{{count}} tokens de API siguen activos tras el cambio.",
+      "revokeTokens": "Revocar también todos los tokens de API"
     },
     "passkeys": {
       "heading": "Llaves de acceso",

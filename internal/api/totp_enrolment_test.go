@@ -117,7 +117,7 @@ func TestTOTPEnrolmentEndsWithTheSession(t *testing.T) {
 		}},
 		{"password change", func(t *testing.T, f *mfaTestFixture) {
 			t.Helper()
-			require.NoError(t, f.db.UpdateUserPassword(t.Context(), "admin", "$argon2id$new"))
+			require.NoError(t, f.db.UpdateUserPassword(t.Context(), "admin", "$argon2id$new", false))
 		}},
 		{"file recovery", func(t *testing.T, f *mfaTestFixture) {
 			t.Helper()
