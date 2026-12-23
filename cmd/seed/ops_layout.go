@@ -136,14 +136,53 @@ func (l layout) probe() (instance.Info, bool, error) {
 	return info, held, nil
 }
 
-// refuseMixedState is [checkState] for the install.
-func (l layout) refuseMixedState() error { return checkState(l.DBPath) }
+// hold takes the install's instance lock, so that seed serve cannot start on
+// files a command is reading or replacing. The caller releases it. A machine
+// without the config's directory has no install to hold.
+func (l layout) hold(instead string) (func(), error) {
+	// First, because it names a running daemon even where the lock file may not
+	// be written.
+	if err := l.refuseWhileRunning(instead); err != nil {
+		return nil, err
+	}
+	if exists, err := fileExists(l.lockDir()); err != nil || !exists {
+		return func() {}, err
+	}
+	lock, err := instance.Acquire(l.lockDir())
+	if held, ok := errors.AsType[*instance.HeldError](err); ok {
+		return nil, &daemonRunningError{
+			dir: l.lockDir(), info: instance.Info{PID: held.PID, Port: held.Port}, instead: instead,
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("take the single-instance lock: %w", err)
+	}
+	return func() { _ = lock.Release() }, nil
+}
 
 // checkState refuses a data directory that an update was replacing when it was
 // cut off. Everything that opens or creates data there asks first: entries may
 // be missing, and the directory then looks like a new install.
 func checkState(dbPath string) error {
 	return update.CheckState(api.UpdateProduct(), filepath.Dir(dbPath))
+}
+
+// errUpdateUnfinished refuses a change that finishing an update would undo.
+var errUpdateUnfinished = errors.New(
+	"an update was cut off before it was finished: run `sudo seed update` to finish it, then run this command again")
+
+// checkSettled is for a command that changes the data. It also refuses while an
+// update or rollback still has to be finished: that may put another copy of the
+// data in place, and the change would be gone. The service does not ask this,
+// because the update starts it to see whether it comes up.
+func checkSettled(dbPath string) error {
+	if err := checkState(dbPath); err != nil {
+		return err
+	}
+	if update.Unfinished(api.UpdateProduct(), filepath.Dir(dbPath), paths.ServiceTrust()) {
+		return errUpdateUnfinished
+	}
+	return nil
 }
 
 // refuseWhileRunning returns a *daemonRunningError when seed serve holds the

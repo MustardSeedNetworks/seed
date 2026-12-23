@@ -118,6 +118,10 @@ func (p *seedProgram) prepare() (func(context.Context) error, error) {
 		return nil, err
 	}
 	anchorServicePaths(cfg, sp)
+	if err = refuseMixedStart(cfg); err != nil {
+		_ = lock.Release()
+		return nil, err
+	}
 	p.lock = lock
 	p.dirs = sp
 	p.config = cfg
@@ -152,6 +156,10 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 	configPath := p.configPath
 	cfg := p.config
 	logPath := setupLoggingForService(cfg)
+	// Again for a restart inside the service, which does not prepare anew.
+	if err := refuseMixedStart(cfg); err != nil {
+		return false, err
+	}
 	if err := openCredentialKeyring(cfg, configPath); err != nil {
 		return false, err
 	}

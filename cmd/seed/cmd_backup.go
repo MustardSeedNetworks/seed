@@ -77,10 +77,12 @@ func runBackup(cmd *cobra.Command, state *cliState) error {
 	if err != nil {
 		return err
 	}
-	if refuseErr := l.refuseWhileRunning(insteadOfBackup); refuseErr != nil {
-		return refuseErr
+	release, err := l.hold(insteadOfBackup)
+	if err != nil {
+		return err
 	}
-	if err = l.refuseMixedState(); err != nil {
+	defer release()
+	if err = checkState(l.DBPath); err != nil {
 		return err
 	}
 	now := time.Now().UTC()
@@ -148,7 +150,8 @@ func initRestoreCmd(state *cliState) {
 		Long: `Restore the config, credential keyring, database and certificates from an
 archive written by 'seed backup'.
 
-restore refuses to run while seed serve is running, and refuses an archive
+restore refuses to run while seed serve is running or an update still has to be
+finished, and refuses an archive
 that is not a seed backup. The whole archive is read and checked before any
 file is touched: an entry that is not one of the backup's known files, a link,
 a name that climbs out of the install, a duplicate or a truncated archive is
@@ -215,11 +218,12 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
 	if err != nil {
 		return err
 	}
-	if refuseErr := l.refuseWhileRunning(insteadOfRestore); refuseErr != nil {
-		return refuseErr
+	release, err := l.hold(insteadOfRestore)
+	if err != nil {
+		return err
 	}
-	// Finishing the update would discard what the restore put there.
-	if err = l.refuseMixedState(); err != nil {
+	defer release()
+	if err = checkSettled(l.DBPath); err != nil {
 		return err
 	}
 
@@ -240,6 +244,10 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
 	}
 	defer plan.close()
 	if err = plan.approve(cmd.InOrStdin(), cmd.OutOrStdout(), assumeYes); err != nil {
+		return err
+	}
+	// An update may have started while the question waited.
+	if err = checkSettled(l.DBPath); err != nil {
 		return err
 	}
 	return plan.install(archive, file, cmd.OutOrStdout())
