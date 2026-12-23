@@ -37,6 +37,16 @@ sooner and the full suite still runs once, on the exact commit that lands.
 - `gh workflow run ci.yml --ref <branch>` compares against the parent commit
   only, so it is not a full run.
 
+## The nightly full suite
+
+`ci.yml` runs every job on main at 08:13 UTC, whatever changed. A failure opens
+the issue "Nightly full suite failed on main", and no release goes out on its own
+while it is open. The next pass closes it.
+
+- Every fully tested commit carries a `Full Suite` status, from the nightly run or
+  from the merge queue. `release.yml` refuses a tag whose commit has no passing one.
+- To run it by hand: `gh workflow run ci.yml --ref <branch> -f full=true`.
+
 ## GitHub Actions Workflows
 
 ### ci.yml - Main CI Pipeline

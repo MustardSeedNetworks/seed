@@ -71,6 +71,10 @@ case "${args}" in
     fi
     printf '%s\n' "${GH_RELEASE_AGE:-90000}"
     ;;
+  *'issue list'*'Nightly full suite failed on main'*)
+    [ "${GH_TOKEN:-}" = issues-token ] || { echo 'issue list needs the job token' >&2; exit 98; }
+    printf '%s' "${GH_NIGHTLY_ISSUE:-}"
+    ;;
   *'pr list'*)
     printf '%s\n' '42'
     ;;
@@ -146,6 +150,7 @@ run_case() {
     GITHUB_EVENT_NAME="workflow_run" \
     ENQUEUE='mutation { enqueuePullRequest(input: {pullRequestId: $id, jump: $jump}) { mergeQueueEntry { position } } }' \
     QUEUE_DEPTH='query { repository { mergeQueue(branch: "main") { entries { totalCount } } } }' \
+    ISSUES_TOKEN=issues-token \
     CI_COMPLETE_INITIAL_DELAY=0 \
     CI_COMPLETE_MAX_DELAY=0 \
     "$@" \
@@ -195,6 +200,17 @@ for age in 72000 none; do
     ok "release age ${age} enqueued the release PR"
   fi
 done
+
+run_case "failing nightly suite holds the release PR" 0 \
+  GH_NIGHTLY_ISSUE=77 \
+  GH_CHECKS_JSON='[{"name":"CI Complete","bucket":"pass"}]'
+if [ "$(count_jumps jump=true "${CASE_LOG}")" -ne 0 ]; then
+  fail "a failing nightly suite still enqueued the release PR"
+elif ! grep -q 'nightly full suite is failing (#77)' "${CASE_OUT}"; then
+  fail "a release held by the nightly suite did not say why"
+else
+  ok "a failing nightly suite holds the release PR"
+fi
 
 # Required checks that have reported are green, but CI Complete does not
 # exist yet. The run must stay green and must not call the enqueue API.

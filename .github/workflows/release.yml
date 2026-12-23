@@ -91,6 +91,7 @@ jobs:
     permissions:
       checks: read
       contents: read
+      statuses: read
     steps:
       # The condition is on the step, not the job. A job-level `if:` that
       # evaluated false would leave this SKIPPED, and a skipped `needs:` entry
@@ -126,6 +127,22 @@ jobs:
             exit 1
           fi
           echo "CI Complete succeeded for ${GITHUB_SHA}"
+
+      # CI Complete also passes when path filters skipped jobs. A release needs
+      # every job to have run on its own commit (msn-plans DELIVERY.md).
+      - name: Assert the full suite passed on this commit
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          state=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/status" \
+            --jq '[.statuses[] | select(.context == "Full Suite") | .state] | first // "missing"')
+          if [ "$state" != success ]; then
+            echo "::error::The 'Full Suite' status on ${GITHUB_SHA} is ${state}. Refusing to release a commit the full suite has not passed on."
+            exit 1
+          fi
+          echo "The full suite passed on ${GITHUB_SHA}"
 
   # =========================================================================
   # iperf3 binaries — same matrix as release.yml's build-iperf3 job.
@@ -175,7 +192,7 @@ jobs:
       # apt-get it started (#1950).
       - name: Install missing build dependencies
         if: steps.probe-build-deps.outputs.needed == 'true'
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
         timeout-minutes: 10
         with:
           packages: build-essential autoconf automake libtool
@@ -223,7 +240,7 @@ jobs:
       - name: Set up Node.js
         # The Node/npm pin lives in the composite action, same as ci.yml, so
         # the release path cannot drift from what CI tested against.
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
         with:
           # No npm cache on the release path. This job's output is published
           # and attested, so a poisoned cache entry restored from a branch
@@ -309,7 +326,7 @@ jobs:
       # on (#1950). `update` stays on and strict, so an arch-mismatch drift
       # still fails loud rather than silently shipping a broken cross-build.
       - name: Install libpcap headers for amd64 + arm64
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
         timeout-minutes: 10
         with:
           packages: libpcap-dev libpcap-dev:arm64 flex bison
@@ -379,10 +396,10 @@ jobs:
           install -m 0755 "$cosign_dir/cosign-linux-amd64" /usr/local/bin/cosign
 
       - name: Retry signing when Sigstore answers slowly
-        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
 
       - name: Assert release toolchain matches go.mod
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
         with:
           checks: release-go
 
@@ -406,7 +423,7 @@ jobs:
         run: goreleaser release --clean
 
       - name: Assert release binaries were built with the go.mod toolchain
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
         with:
           checks: release-go
           args: dist
@@ -495,7 +512,7 @@ jobs:
           "msi=seed-$version-windows-amd64.msi" >> $env:GITHUB_OUTPUT
 
       - name: Build the MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
         with:
           product-name: Seed
           version: ${{ steps.unpack.outputs.version }}
@@ -752,7 +769,7 @@ jobs:
 
       - name: Retry signing when Sigstore answers slowly
         if: ${{ github.event_name == 'push' && !inputs.dry_run }}
-        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
 
       - name: SBOM, sign, and publish the .pkg
         if: ${{ github.event_name == 'push' && !inputs.dry_run }}
@@ -846,7 +863,7 @@ jobs:
 
       - name: Generate SLSA build-provenance attestation
         id: attest
-        uses: MustardSeedNetworks/.github/.github/actions/attest-provenance@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/attest-provenance@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
         with:
           subject-checksums: subjects.txt
 
@@ -873,7 +890,7 @@ jobs:
       # Fails when a breaking change is not on the page, which leaves the
       # release a draft.
       - name: Write the release page
-        uses: MustardSeedNetworks/.github/.github/actions/release-page@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/release-page@64d418f55568e6af18b1fba97e86c5bedd88eb9a # v1.37.0
         with:
           tag: ${{ github.ref_name }}
 
