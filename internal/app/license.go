@@ -13,6 +13,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/license"
+	"github.com/MustardSeedNetworks/seed/internal/version"
 )
 
 const (
@@ -41,6 +42,9 @@ type HistoryHold struct {
 type licenseDrop struct {
 	To license.Tier `json:"to"`
 	At time.Time    `json:"at"`
+	// ClockBehind is set while At is not the clock's own date, because the clock
+	// was behind what Seed already held. The hold starts once it has caught up.
+	ClockBehind bool `json:"clockBehind,omitempty"`
 	// OverSince is when the hold was first seen to be over.
 	OverSince time.Time `json:"overSince,omitzero"`
 	// Reported is set once a start has told the operator.
@@ -50,10 +54,12 @@ type licenseDrop struct {
 // LicenseHistory decides by which edition's limits history is purged. A purge
 // cannot be undone and a license can be put back, so a lower edition's limits
 // wait for [HistoryHoldPeriod], and a license that could not be read never
-// shortens them (seed#4497).
+// shortens them (seed#4497). With no edition stored, as after an update from a
+// release that stored none or the restore of an old backup, the history may be
+// Pro's, whatever the license says.
 type LicenseHistory struct {
-	settings func() *database.SettingsRepository
-	now      func() time.Time
+	db  func() *database.DB
+	now func() time.Time
 
 	mu      sync.Mutex
 	current HistoryHold
@@ -61,10 +67,7 @@ type LicenseHistory struct {
 
 // NewLicenseHistory returns the hold stored in p, on the clock now.
 func NewLicenseHistory(p *Persistence, now func() time.Time) *LicenseHistory {
-	return &LicenseHistory{
-		settings: func() *database.SettingsRepository { return p.handle().Settings() },
-		now:      now,
-	}
+	return &LicenseHistory{db: p.handle, now: now}
 }
 
 // Current is the hold as of the last check. A server without a database has no
@@ -115,12 +118,13 @@ func (h *LicenseHistory) resolve(
 	if err != nil {
 		return HistoryHold{}, false, err
 	}
-	switch {
-	case !known && !stored:
-		return HistoryHold{Edition: license.TierPro}, false, nil
-	case !known:
-		return HistoryHold{Edition: kept}, kept > granted, nil
-	case !stored || granted >= kept:
+	if !stored {
+		kept = license.TierPro
+	}
+	if !known {
+		return HistoryHold{Edition: kept}, stored && kept > granted, nil
+	}
+	if granted >= kept {
 		return HistoryHold{Edition: granted}, false, h.settle(ctx, granted)
 	}
 
@@ -128,7 +132,16 @@ func (h *LicenseHistory) resolve(
 	if err != nil {
 		return HistoryHold{}, false, err
 	}
-	drop, until := before.next(granted, h.now().UTC())
+	var newest time.Time
+	if before.opens(granted) {
+		if newest, err = h.newestDate(ctx, before.At); err != nil {
+			return HistoryHold{}, false, err
+		}
+	}
+	drop, until := before.next(granted, h.now().UTC(), newest)
+	if !stored && before.At.IsZero() {
+		drop.Reported = true // no earlier run is known to have been higher
+	}
 	if until.IsZero() {
 		return HistoryHold{Edition: granted}, false, h.settle(ctx, granted)
 	}
@@ -142,12 +155,22 @@ func (h *LicenseHistory) resolve(
 	return HistoryHold{Edition: kept, Until: until}, report, nil
 }
 
+// opens reports whether a drop to granted starts a hold of its own.
+func (d licenseDrop) opens(granted license.Tier) bool { return d.At.IsZero() || granted < d.To }
+
 // next is the drop as of now, and when its hold ends: the zero time once it has.
-func (d licenseDrop) next(granted license.Tier, now time.Time) (licenseDrop, time.Time) {
-	// A further drop starts a hold of its own. A date ahead of the clock was
-	// stored while the clock was wrong.
-	if d.At.IsZero() || granted < d.To || d.At.After(now) {
+// newest is the latest date Seed holds, for a drop that opens a hold. A computer
+// without a battery starts with an old clock, and a hold dated by it would be
+// over as soon as the clock was set.
+func (d licenseDrop) next(granted license.Tier, now, newest time.Time) (licenseDrop, time.Time) {
+	if d.opens(granted) {
 		d = licenseDrop{At: now}
+		if newest.After(now) {
+			d.At, d.ClockBehind = newest, true
+		}
+	}
+	if d.ClockBehind && now.After(d.At) {
+		d.At, d.ClockBehind = now, false
 	}
 	d.To = granted
 
@@ -164,6 +187,27 @@ func (d licenseDrop) next(granted license.Tier, now time.Time) (licenseDrop, tim
 	return d, d.OverSince.Add(holdConfirmation)
 }
 
+// newestDate is the latest date the clock is known to have reached: that of an
+// earlier drop, of the newest record, or of this build.
+func (h *LicenseHistory) newestDate(ctx context.Context, earlier time.Time) (time.Time, error) {
+	newest, err := h.db().NewestRecord(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	built, err := time.Parse(time.RFC3339, version.GetBuildTime())
+	if err != nil {
+		built = time.Time{} // a development build has no date
+	}
+	for _, date := range []time.Time{earlier, built} {
+		if date.After(newest) {
+			newest = date
+		}
+	}
+	return newest.UTC(), nil
+}
+
+func (h *LicenseHistory) settings() *database.SettingsRepository { return h.db().Settings() }
+
 func (h *LicenseHistory) keptEdition(ctx context.Context) (license.Tier, bool, error) {
 	stored, err := h.settings().GetValue(ctx, settingKeyLicenseLastTier)
 	if err != nil {
@@ -176,7 +220,11 @@ func (h *LicenseHistory) keptEdition(ctx context.Context) (license.Tier, bool, e
 	if err != nil {
 		return 0, false, fmt.Errorf("read the last edition: %w", err)
 	}
-	return license.Tier(value), true, nil
+	tier := license.Tier(value)
+	if tier < license.TierFree || tier > license.TierPro {
+		return 0, false, fmt.Errorf("read the last edition: %d is none", value)
+	}
+	return tier, true, nil
 }
 
 func (h *LicenseHistory) drop(ctx context.Context) (licenseDrop, error) {

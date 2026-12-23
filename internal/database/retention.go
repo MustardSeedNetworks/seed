@@ -392,6 +392,29 @@ func recordAuditLog(
 	return nil
 }
 
+// NewestRecord is the date of the newest metric sample or audit entry, whichever
+// is later: the zero time when there is neither.
+func (db *DB) NewestRecord(ctx context.Context) (time.Time, error) {
+	var sample sql.NullInt64
+	var entry sql.NullString
+	if err := db.QueryRow(ctx, `
+		SELECT (SELECT MAX((SELECT MAX(ts) FROM metric_samples WHERE series_id = s.id)) FROM metric_series s),
+		       (SELECT MAX(timestamp) FROM audit_log)`).Scan(&sample, &entry); err != nil {
+		return time.Time{}, fmt.Errorf("read the newest record: %w", err)
+	}
+	var newest time.Time
+	if entry.Valid {
+		var err error
+		if newest, err = time.Parse(time.RFC3339, entry.String); err != nil {
+			return time.Time{}, fmt.Errorf("read the newest audit entry: %w", err)
+		}
+	}
+	if at := time.Unix(sample.Int64, 0); sample.Valid && at.After(newest) {
+		newest = at
+	}
+	return newest, nil
+}
+
 // GetAuditLogs retrieves audit log entries matching opts, newest first. The
 // order is by ID, since entries written in the same second share a timestamp.
 func (db *DB) GetAuditLogs(ctx context.Context, opts AuditLogOptions) ([]*AuditLogEntry, error) {
