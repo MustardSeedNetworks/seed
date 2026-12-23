@@ -225,7 +225,7 @@ func copyAccessTables(ctx context.Context, from, to, workDir string) error {
 	if err = source.recheck(); err != nil {
 		return err
 	}
-	objects, err := schemaObjects(ctx, tx)
+	objects, err := schemaObjects(ctx, tx, srcObjects)
 	if err != nil {
 		return err
 	}

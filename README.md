@@ -347,8 +347,8 @@ and logs the name. The copy holds the install's credentials and is readable by
 Seed's account alone. It has everything except the raw measurements (interface
 and probe samples, SNMP observations, flow records and received syslog, trap
 and similar events); their hourly and daily summaries are in it. If the disk
-has no room for the copy, Seed does not start or change the database, and says
-how much space to free.
+has no room for the copy and for the change itself, Seed does not start or change
+the database, and says how much space to free.
 
 To go back:
 

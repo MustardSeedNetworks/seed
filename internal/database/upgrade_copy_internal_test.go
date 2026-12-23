@@ -48,7 +48,7 @@ func previousDatabase(t *testing.T) string {
 
 func openRaw(t *testing.T, path string) *sql.DB {
 	t.Helper()
-	conn, err := openHandle("file:"+sqliteURIPath(path)+"?_pragma=foreign_keys(0)", 1, 1, 0)
+	conn, err := openHandle("file:" + sqliteURIPath(path) + "?_pragma=foreign_keys(0)")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 	return conn
@@ -154,7 +154,8 @@ func TestUpgradeRefusesWithoutRoomForTheCopy(t *testing.T) {
 	var noRoom *copySpaceError
 	require.ErrorAs(t, err, &noRoom)
 	require.Greater(t, noRoom.need, uint64(diskReserve))
-	require.ErrorContains(t, &OpenError{Path: path, err: err}, "Free that much space on its disk")
+	require.ErrorContains(t, &OpenError{Path: path, err: err},
+		"Your data is untouched, and the previous version still opens it")
 	require.Empty(t, copies(t, path))
 	require.Equal(t, previousSchema, scalar[int](t, openRaw(t, path), "SELECT MAX(version_id) FROM goose_db_version"))
 

@@ -71,8 +71,13 @@ func compactWith(ctx context.Context, path string, free func(dir string) (uint64
 func writeCompacted(
 	ctx context.Context, path, part string, original os.FileInfo, free func(dir string) (uint64, error),
 ) error {
-	conn, err := openHandle("file:"+sqliteURIPath(path)+"?mode=rw", 1, 1, 0)
+	conn, err := openHandle("file:" + sqliteURIPath(path) + "?mode=rw")
 	if err != nil {
+		return err
+	}
+	if err = roomForLog(ctx, conn, path, free); err != nil {
+		// Closing it would write the log back, so it is left to the end of the
+		// process.
 		return err
 	}
 	defer func() { _ = conn.Close() }()

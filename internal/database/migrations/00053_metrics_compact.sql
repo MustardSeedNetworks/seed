@@ -18,6 +18,8 @@
 --   UPDATE_SCHEMA_GOLDEN=1 go test ./internal/database/ -run TestSchemaSnapshot
 
 -- +goose Up
+-- reads: metrics
+-- writes: metrics_hourly
 INSERT OR IGNORE INTO metrics_hourly
   (metric_type, interface_name, hour_bucket, sample_count,
    avg_value, min_value, max_value, client_id, target_kind, target_id)

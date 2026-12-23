@@ -9,6 +9,7 @@
 -- in batches once Seed runs.
 
 -- +goose Up
+-- reads: logs, audit_log
 UPDATE alert_deliveries SET error = 'Details removed by an upgrade.'
 WHERE channel = 'webhook' AND error LIKE '%://%';
 INSERT INTO settings (key, value, updated_at)

@@ -37,6 +37,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // SQLite driver
+
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // Connection pool configuration defaults.
@@ -73,6 +75,8 @@ type DB struct {
 	path       string
 	mu         sync.RWMutex
 	pause      atomic.Bool // measurements are not stored; see LimitGrowth
+	rule       *logRule
+	writeBack  *logWriteBack // nil when the log was small
 	closed     bool
 
 	// sessionsEnded is told every account whose token version a write moved
@@ -178,17 +182,17 @@ func restrictDBFileMode(path string) error {
 	return nil
 }
 
-// openHandle opens one *[sql.DB] over dsn and sizes its pool. The pragmas are
+// openHandle opens one *[sql.DB] of one connection over dsn. The pragmas are
 // in the DSN, so the driver applies them to every connection it opens.
-func openHandle(
-	dsn string,
-	maxOpen, maxIdle int,
-	maxLifetime time.Duration,
-) (*sql.DB, error) {
+func openHandle(dsn string) (*sql.DB, error) {
 	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
+	return sizeHandle(conn, 1, 1, 0)
+}
+
+func sizeHandle(conn *sql.DB, maxOpen, maxIdle int, maxLifetime time.Duration) (*sql.DB, error) {
 	conn.SetMaxOpenConns(maxOpen)
 	conn.SetMaxIdleConns(maxIdle)
 	conn.SetConnMaxLifetime(maxLifetime)
@@ -203,8 +207,16 @@ func openHandle(
 	return conn, nil
 }
 
-// closeHandles closes both handles, returning the first error.
+// closeHandles closes the handles, returning the first error. With a large log
+// it leaves them to the end of the process: the last connection to close writes
+// the whole log back, which can take longer than a stop may. Nothing committed is
+// lost, but the next start has to read the whole log. So whoever replaces the
+// database file does that in a process that never opened it with [Open].
 func (db *DB) closeHandles() error {
+	if size, err := fileSize(db.path + walSuffix); err == nil && size >= largeLog {
+		logging.GetLogger().Info("The next start writes the database's log back", "megabytes", size/megabyte)
+		return nil
+	}
 	writeErr := db.writeConn.Close()
 	return cmp.Or(writeErr, db.readConn.Close(), db.reportConn.Close())
 }
@@ -237,7 +249,12 @@ func open(cfg Config) (*DB, error) {
 
 	uriPath := sqliteURIPath(cfg.Path)
 
-	if err := refuseCorrupt(cfg.Path, uriPath); err != nil {
+	logRead, err := readLargeLog(cfg.Path, uriPath, readLogStall)
+	if err != nil {
+		return nil, err
+	}
+	defer logRead()
+	if err = refuseCorrupt(cfg.Path, uriPath); err != nil {
 		return nil, err
 	}
 
@@ -269,11 +286,13 @@ func open(cfg Config) (*DB, error) {
 	// writer waits in Go's connection queue (bounded by its own context) instead
 	// of racing at the SQLite level. Reads keep the multi-connection pool: WAL
 	// readers never block the writer.
-	readConn, err := openHandle(dsn, cfg.MaxOpenConns, cfg.MaxIdleConns, cfg.ConnMaxLifetime)
+	rule := &logRule{}
+	rule.keep.Store(true) // until writeBackLog has seen the log
+	readConn, err := rule.openHandle(dsn, cfg.MaxOpenConns, cfg.MaxIdleConns, cfg.ConnMaxLifetime)
 	if err != nil {
 		return nil, err
 	}
-	writeConn, err := openHandle(dsn, 1, 1, cfg.ConnMaxLifetime)
+	writeConn, err := rule.openHandle(dsn, 1, 1, cfg.ConnMaxLifetime)
 	if err != nil {
 		_ = readConn.Close()
 		return nil, err
@@ -289,7 +308,7 @@ func open(cfg Config) (*DB, error) {
 		return nil, fmt.Errorf("failed to secure database file: %w", chmodErr)
 	}
 
-	reportConn, err := openHandle(dsn+"&_pragma=query_only(1)", 1, 1, cfg.ConnMaxLifetime)
+	reportConn, err := rule.openHandle(dsn+"&_pragma=query_only(1)", 1, 1, cfg.ConnMaxLifetime)
 	if err != nil {
 		_ = writeConn.Close()
 		_ = readConn.Close()
@@ -300,29 +319,33 @@ func open(cfg Config) (*DB, error) {
 		readConn:   readConn,
 		writeConn:  writeConn,
 		reportConn: reportConn,
+		rule:       rule,
 		path:       cfg.Path,
 		unsaved:    make(map[string]unsavedFailures),
 	}
 
 	// Run migrations
-	// secure_delete: a value a migration removes must not survive in the
-	// file's freed space.
-	migrateDSN := base + "&_pragma=foreign_keys(0)&_pragma=secure_delete(1)"
-	if migrateErr := migrate(migrateDSN, newUpgradeCopier(cfg.Path)); migrateErr != nil {
+	if migrateErr := migrate(migrateDSN(base), newUpgradeCopier(cfg.Path)); migrateErr != nil {
 		_ = db.closeHandles()
 		return nil, fmt.Errorf("failed to run migrations: %w", migrateErr)
 	}
 
+	if logErr := db.writeBackLog(base, writeBackRetry); logErr != nil {
+		_ = db.closeHandles()
+		return nil, logErr
+	}
+
 	// Seed default profile if database is empty
 	if seedErr := db.seedDefaultProfile(); seedErr != nil {
-		_ = db.closeHandles()
+		_ = db.Close()
 		return nil, fmt.Errorf("failed to seed default profile: %w", seedErr)
 	}
 
 	return db, nil
 }
 
-// Close closes the database connection.
+// Close empties the write-ahead log and closes the database, unless the log is
+// still large: see closeHandles.
 func (db *DB) Close() error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -332,11 +355,14 @@ func (db *DB) Close() error {
 	}
 
 	db.closed = true
+	if db.stopWriteBack() {
+		return db.closeHandles()
+	}
 
 	// Checkpoint WAL before closing for clean shutdown
 	ctx, cancel := context.WithTimeout(context.Background(), dbPingTimeoutSeconds*time.Second)
 	defer cancel()
-	if _, err := db.writeConn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	if err := db.checkpoint(ctx, db.writeConn, "TRUNCATE"); err != nil {
 		// Log but don't fail - this is a cleanup operation
 		fmt.Fprintf(os.Stderr, "warning: failed to checkpoint WAL: %v\n", err)
 	}

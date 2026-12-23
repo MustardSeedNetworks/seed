@@ -44,13 +44,16 @@ func tablesWithoutRowsInUpgradeCopy() []string {
 // copySpaceError is a disk with no room for the copy a migration needs first.
 type copySpaceError struct {
 	need, free uint64
+	// copied is the copy from before an update that was cut off part way.
+	copied string
 }
 
 func (e *copySpaceError) Error() string {
 	return fmt.Sprintf(
-		"this version changes the database and Seed copies it first, which needs %d MB free; %d MB is free",
+		"updating the database needs %d MB free and %d MB is free: free at least %d MB more",
 		megabytesNeeded(e.need),
 		e.free/megabyte,
+		megabytesNeeded(e.need)-e.free/megabyte,
 	)
 }
 
@@ -65,6 +68,7 @@ type upgradeCopier struct {
 	uriPath string // path, encoded for a SQLite URI
 	free    func(dir string) (uint64, error)
 	now     time.Time
+	room    uint64 // what the migrations need after the copy
 }
 
 func newUpgradeCopier(path string) upgradeCopier {
@@ -101,7 +105,7 @@ func (c upgradeCopier) copyBefore(ctx context.Context, from, to int64) (string, 
 		if ok && start < from && from < end {
 			logging.GetLogger().
 				InfoContext(ctx, "Finishing an interrupted database upgrade; the copy from before it is kept", "copy", name)
-			return name, nil
+			return name, c.requireSpaceToFinish(name)
 		}
 	}
 
@@ -184,8 +188,8 @@ func (c upgradeCopier) copyRows(ctx context.Context) error {
 		return fmt.Errorf("create the database copy: %w", err)
 	}
 	// The file is thrown away unless it is finished, so it needs no journal.
-	conn, err := openHandle("file:"+sqliteURIPath(part)+
-		"?_pragma=journal_mode(OFF)&_pragma=synchronous(OFF)&_pragma=foreign_keys(0)", 1, 1, 0)
+	conn, err := openHandle("file:" + sqliteURIPath(part) +
+		"?_pragma=journal_mode(OFF)&_pragma=synchronous(OFF)&_pragma=foreign_keys(0)")
 	if err != nil {
 		return err
 	}
@@ -199,11 +203,19 @@ func (c upgradeCopier) copyRows(ctx context.Context) error {
 		return fmt.Errorf("copy the database: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	objects, err := schemaObjects(ctx, tx)
+	objects, err := schemaObjects(ctx, tx, srcObjects)
 	if err != nil {
 		return err
 	}
-	if err = c.requireSpace(ctx, tx, objects); err != nil {
+	size, err := storedSize(ctx, tx, "src", slices.DeleteFunc(slices.Clone(objects), func(o schemaObject) bool {
+		return !o.hasRows()
+	}))
+	if err != nil {
+		return err
+	}
+	// For a moment there are two copies: the rows, and the archive made of them,
+	// which is no larger.
+	if err = c.requireSpace(size + size); err != nil {
 		return err
 	}
 	if err = copyObjects(ctx, tx, objects); err != nil {
@@ -225,9 +237,16 @@ func (o schemaObject) hasRows() bool {
 	return !slices.Contains(tablesWithoutRowsInUpgradeCopy(), o.table)
 }
 
-func schemaObjects(ctx context.Context, tx *sql.Tx) ([]schemaObject, error) {
-	rows, err := tx.QueryContext(ctx,
-		"SELECT type, name, tbl_name, COALESCE(sql, '') FROM src.sqlite_schema ORDER BY type = 'table' DESC, rowid")
+// The objects of the database itself and of an attached one, tables first.
+const (
+	ownObjects = `SELECT type, name, tbl_name, COALESCE(sql, '') FROM main.sqlite_schema
+		ORDER BY type = 'table' DESC, rowid`
+	srcObjects = `SELECT type, name, tbl_name, COALESCE(sql, '') FROM src.sqlite_schema
+		ORDER BY type = 'table' DESC, rowid`
+)
+
+func schemaObjects(ctx context.Context, tx *sql.Tx, query string) ([]schemaObject, error) {
+	rows, err := tx.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("read the schema: %w", err)
 	}
@@ -243,32 +262,34 @@ func schemaObjects(ctx context.Context, tx *sql.Tx) ([]schemaObject, error) {
 	return objects, rows.Err()
 }
 
-// requireSpace refuses unless the copy fits with diskReserve to spare. For a
-// moment there are two: the rows, and the archive made of them, which is no
-// larger.
-func (c upgradeCopier) requireSpace(ctx context.Context, tx *sql.Tx, objects []schemaObject) error {
+// requireSpace refuses unless the copies and what the migrations need fit, with
+// diskReserve to spare.
+func (c upgradeCopier) requireSpace(copies uint64) error {
 	free, err := c.free(filepath.Dir(c.path))
 	if err != nil {
 		return err
 	}
-	var size int64
-	for _, o := range objects {
-		if !o.hasRows() || (o.kind != "table" && o.kind != "index") {
-			continue
-		}
-		var bytes sql.NullInt64
-		if err = tx.QueryRowContext(ctx,
-			"SELECT SUM(pgsize) FROM dbstat('src') WHERE aggregate = 1 AND name = ?", o.name).Scan(&bytes); err != nil {
-			return fmt.Errorf("measure %s: %w", o.name, err)
-		}
-		size += bytes.Int64
-	}
-	copied := uint64(max(size, 0))
-	need := copied + copied + diskReserve
-	if free < need {
+	if need := copies + c.room + diskReserve; free < need {
 		return &copySpaceError{need: need, free: free}
 	}
 	return nil
+}
+
+// requireSpaceToFinish is requireSpace for an upgrade that was cut off. What it
+// left in the write-ahead log takes some of the space already.
+func (c upgradeCopier) requireSpaceToFinish(archive string) error {
+	logged, err := fileSize(c.path + walSuffix)
+	if err != nil {
+		return err
+	}
+	if logged > 0 {
+		c.room -= min(c.room, uint64(logged))
+	}
+	err = c.requireSpace(0)
+	if noRoom, ok := errors.AsType[*copySpaceError](err); ok {
+		noRoom.copied = archive
+	}
+	return err
 }
 
 // insertStatement has SQLite write the statement that copies one table, so the

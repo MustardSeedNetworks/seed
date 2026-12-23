@@ -5,6 +5,7 @@
 -- are cleared and entered again, and Seed stores the new ones sealed.
 
 -- +goose Up
+-- writes: probe_results
 -- Settings that cannot be read may hold credentials too. The check keeps its
 -- name and address.
 UPDATE probes SET params_json = '{}'

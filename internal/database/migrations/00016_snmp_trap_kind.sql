@@ -6,6 +6,7 @@
 -- events and the rules that match on the kind move to the new name with it.
 
 -- +goose Up
+-- writes: listener_events
 UPDATE listener_events SET kind = 'snmp-trap' WHERE kind = 'snmp-trap-v2c';
 UPDATE alert_rules SET match_kind = 'snmp-trap' WHERE match_kind = 'snmp-trap-v2c';
 

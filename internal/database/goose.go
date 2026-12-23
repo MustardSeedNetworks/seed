@@ -36,6 +36,15 @@ func gooseProvider(conn *sql.DB) (*goose.Provider, error) {
 	return provider, nil
 }
 
+// migrateDSN opens the connection migrations run on.
+//
+// secure_delete: a value a migration removes must not survive in the file's
+// freed space. wal_autocheckpoint: writing a large log back takes minutes
+// without a sign of life, so that is left to writeBackLog.
+func migrateDSN(base string) string {
+	return base + "&_pragma=foreign_keys(0)&_pragma=secure_delete(1)&_pragma=wal_autocheckpoint(0)"
+}
+
 // migrate brings the schema up to date by applying all embedded migrations over
 // a handle of its own. dsn must turn foreign_keys off: SQLite alters a
 // constraint by rebuilding the table, and dropping the old one with enforcement
@@ -47,7 +56,7 @@ func gooseProvider(conn *sql.DB) (*goose.Provider, error) {
 //
 // An existing database is copied before the first pending migration.
 func migrate(dsn string, copier upgradeCopier) error {
-	conn, err := openHandle(dsn, 1, 1, 0)
+	conn, err := openHandle(dsn)
 	if err != nil {
 		return err
 	}
@@ -117,6 +126,9 @@ func copyExisting(
 	from, to, err := provider.GetVersions(ctx)
 	if err != nil {
 		return "", fmt.Errorf("read the schema version: %w", err)
+	}
+	if copier.room, err = roomForMigrations(ctx, conn, provider, from); err != nil {
+		return "", err
 	}
 	return copier.copyBefore(ctx, from, to)
 }
