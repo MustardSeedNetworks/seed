@@ -177,10 +177,12 @@ install that is already set up.
 
 ### First-time TLS trust setup (optional)
 
-Seed serves its UI over HTTPS with a self-signed certificate. Its name
-constraints limit it to Seed's own names (`localhost`, `seed.local` and the
-loopback addresses), so trusting it lets your browser open Seed without a
-security warning and vouches for nothing else.
+Seed generates two certificates: the one it serves its UI with, and the
+authority that signed it. The authority is what you trust. Its name constraints
+limit it to Seed's own names (`localhost`, `seed.local` and the loopback
+addresses) and its private key was discarded once it had signed, so trusting it
+lets your browser open Seed without a security warning and vouches for nothing
+else.
 
 From any browser, local or remote, with no sudo: open "Browser warns this
 connection is not private? Trust Seed's certificate" under the sign-in form
@@ -221,12 +223,12 @@ a certificate from the directory you run it in; pass `--cert` to trust another
 file. A `seed serve` run by hand on a host where the service is installed
 uses that same directory.
 
-This adds seed's root certificate to the macOS Keychain, the Linux system
+This adds that authority to the macOS Keychain, the Linux system
 CA bundle (Debian/Ubuntu via `update-ca-certificates`, RHEL/Fedora via
 `update-ca-trust`), or the Windows Certificate Store. After the install
 command finishes it prints the certificate's SHA-256 fingerprint. Compare
-it against what your browser shows ("View certificate → Details →
-Fingerprints") and against the value served at `/__version`:
+it against what your browser shows for the issuing certificate ("View
+certificate → Details → Fingerprints") and against the value served at `/__version`:
 
 ```bash
 sudo seed install-ca --print-fingerprint
@@ -240,6 +242,18 @@ To remove the certificate from the trust store:
 ```bash
 sudo seed install-ca --uninstall
 ```
+
+To replace both certificates, delete them, restart Seed, and trust the new
+authority on this host, which also ends its trust in the old one:
+
+```bash
+sudo seed install-ca --new-certificate
+sudo systemctl restart seed
+sudo seed install-ca
+```
+
+Seed keeps its private key. Every other computer goes on trusting the old
+authority until you remove it there, and has to trust the new one.
 
 ### Terminal steps that remain
 
@@ -256,6 +270,7 @@ steps stay on the command line, each for a reason:
 | The recovery trigger file                        | The same proof, for a lost admin password. The sign-in page shows the exact command.                                                                                         |
 | `seed install-ca --print-fingerprint`            | Checking the certificate needs a channel the browser connection cannot fake, so it runs on the host.                                                                         |
 | `sudo seed install-ca` and `--uninstall`         | Adds or removes trust in the host's own store for curl and other command-line clients. Browsers use the download in the UI.                                                  |
+| `sudo seed install-ca --new-certificate`         | It cuts off every computer that trusted the old certificate, so it runs on the host, on purpose.                                                                             |
 | `sudo seed interface approve NAME`               | Only where the approval helper is off (`sudo systemctl enable --now seed-interface-approve.socket` turns it on); otherwise an administrator approves an interface in the UI. |
 | `seed setup --generate-password`                 | For headless installs with no browser: creates the admin, as the wizard does, and prints a random password once.                                                             |
 | `make test-e2e-niac-*`                           | Developer test targets.                                                                                                                                                      |

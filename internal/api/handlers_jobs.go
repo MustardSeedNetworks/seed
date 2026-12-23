@@ -331,6 +331,8 @@ func (s *Server) handleJobsEvents(w http.ResponseWriter, r *http.Request) {
 // subscribeJobEvents fans every state change of a job callerClient may see
 // into ch and returns a single unsubscribe func. The push never blocks the
 // bus: a full backlog is dropped (the client re-syncs with GET /jobs/{id}).
+// One subscription takes every state: a client keeps the last frame it got, so
+// an older state must never follow a newer one.
 func (s *Server) subscribeJobEvents(ch chan<- []byte, callerClient string) func() {
 	push := func(_ context.Context, ev events.Event) {
 		je, isJob := ev.(jobs.JobEvent)
@@ -347,16 +349,12 @@ func (s *Server) subscribeJobEvents(ch chan<- []byte, callerClient string) func(
 		}
 	}
 
-	bus := s.eventBus()
-	cancels := make([]func(), 0, len(jobs.States()))
-	for _, st := range jobs.States() {
-		cancels = append(cancels, bus.Subscribe(jobs.Topic(st), push))
+	states := jobs.States()
+	topics := make([]string, 0, len(states))
+	for _, st := range states {
+		topics = append(topics, jobs.Topic(st))
 	}
-	return func() {
-		for _, cancel := range cancels {
-			cancel()
-		}
-	}
+	return s.eventBus().SubscribeAll(topics, push)
 }
 
 // pumpSSE writes queued frames and periodic heartbeats until the client

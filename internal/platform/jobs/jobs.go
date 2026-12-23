@@ -521,18 +521,17 @@ func (r *Runner) progress(e *entry, mutate func(*Job)) {
 
 // publishProgress sends a job's scheduled progress event, unless the job has
 // ended in the meantime: its terminal event already carries the final state.
+// It publishes under the lock, since it runs on a timer: the job could end in
+// between, and its terminal event has to be the last one.
 func (r *Runner) publishProgress(e *entry) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	e.trailing = false
 	if e.job.State != StateRunning {
-		r.mu.Unlock()
 		return
 	}
 	e.published = time.Now()
-	snap := e.job
-	r.mu.Unlock()
-
-	r.bus.Publish(JobEvent{Job: snap})
+	r.bus.Publish(JobEvent{Job: e.job})
 }
 
 // finish records a job's terminal state, frees its slot, and publishes the fact.

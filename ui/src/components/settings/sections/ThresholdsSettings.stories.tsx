@@ -72,7 +72,7 @@ const meta: Meta<typeof ThresholdsSettings> = {
   },
   decorators: [
     (Story: Parameters<Decorator>[0]) => (
-      <div className="w-[500px] max-h-[600px] overflow-y-auto">
+      <div className="w-[500px] max-w-[calc(100vw-4rem)] max-h-[600px] overflow-y-auto">
         <Story />
       </div>
     ),

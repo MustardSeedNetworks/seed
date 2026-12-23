@@ -1,6 +1,6 @@
 {
   "name": "seed-ui",
-  "version": "0.306.0",
+  "version": "0.307.0",
   "private": true,
   "type": "module",
   "description": "The Seed WebUI - Network Diagnostics - Mustard Seed Networks",
@@ -28,7 +28,8 @@
     "test:storybook": "npm run build-storybook && npm run test:storybook:gated",
     "test:storybook:run": "node --disable-warning=DEP0205 ./node_modules/vitest/vitest.mjs run --config vitest.storybook.config.ts --project=storybook",
     "test:storybook:contract": "../scripts/test-storybook-contract.sh",
-    "test:storybook:gated": "../scripts/run-storybook-gated.sh"
+    "test:storybook:gated": "../scripts/run-storybook-gated.sh",
+    "test:ui-visual": "NO_COLOR= node --disable-warning=DEP0205 ./node_modules/playwright/cli.js test --config=playwright.visual.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",

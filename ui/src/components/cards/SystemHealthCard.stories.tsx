@@ -63,7 +63,7 @@ const meta: Meta<typeof SystemHealthCard> = {
   tags: ['autodocs'],
   decorators: [
     (StoryComponent: React.ComponentType): JSX.Element => (
-      <div style={{ width: '400px' }}>
+      <div style={{ width: '400px', maxWidth: 'calc(100vw - 4rem)' }}>
         <StoryComponent />
       </div>
     ),

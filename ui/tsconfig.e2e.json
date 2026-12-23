@@ -20,5 +20,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["node"]
   },
-  "include": ["e2e/**/*", "playwright.config.ts"]
+  "include": ["e2e/**/*", "e2e-visual/**/*", "playwright.config.ts", "playwright.visual.config.ts"]
 }

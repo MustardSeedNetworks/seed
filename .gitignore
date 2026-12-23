@@ -38,6 +38,7 @@ CLAUDE.md
 !ui/public/apple-touch-icon.png
 !ui/public/android-chrome-192x192.png
 !ui/public/android-chrome-512x512.png
+!ui/e2e-visual/__screenshots__/*.png
 *.rpm
 *.so
 *.sqlite

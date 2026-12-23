@@ -487,6 +487,12 @@
     "rescan": "Rescan",
     "noVulnerabilities": "No vulnerabilities detected",
     "cvss": "CVSS: {{score}}",
+    "severity": {
+      "critical": "Critical",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
     "published": "Published: {{date}}",
     "viewDetails": "View Details",
     "triage": {

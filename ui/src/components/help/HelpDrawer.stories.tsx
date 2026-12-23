@@ -61,6 +61,8 @@ export const KeepsTabInsideAndHandsFocusBackOnEscape: Story = {
 
 const spanishOnAPhone = (section: 'network' | 'security' | 'performance'): Story => ({
   args: { section },
+  // Tells the ui-visual gate which language to wait for.
+  parameters: { lang: 'es' },
   beforeEach: async () => {
     await i18n.changeLanguage('es');
     return () => i18n.changeLanguage('en');

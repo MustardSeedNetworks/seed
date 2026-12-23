@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
@@ -363,6 +364,54 @@ func (r *syncRecorder) snapshot() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.buf.String()
+}
+
+// heldDetail is a job detail whose encoding waits for release.
+type heldDetail struct{ release <-chan struct{} }
+
+func (d heldDetail) MarshalJSON() ([]byte, error) {
+	<-d.release
+	return []byte("null"), nil
+}
+
+// A job's states are published on a topic each. However slowly one is handled,
+// the stream must not let a later one overtake it: a card keeps the last frame
+// it got, so "queued" after "running" left a multicast listen joining for good.
+func TestJobEventsKeepTheirOrderAcrossStates(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		bus := events.New(slog.New(slog.DiscardHandler))
+		srv := &Server{}
+		srv.bus = bus
+		ch := make(chan []byte, 8)
+		unsubscribe := srv.subscribeJobEvents(ch, "")
+
+		release := make(chan struct{})
+		want := []jobs.State{jobs.StateQueued, jobs.StateRunning, jobs.StateSucceeded}
+		bus.Publish(jobs.JobEvent{Job: jobs.Job{ID: "j", State: want[0], Detail: heldDetail{release}}})
+		bus.Publish(jobs.JobEvent{Job: jobs.Job{ID: "j", State: want[1]}})
+		bus.Publish(jobs.JobEvent{Job: jobs.Job{ID: "j", State: want[2]}})
+		synctest.Wait()
+		close(release)
+		synctest.Wait()
+
+		for _, state := range want {
+			select {
+			case frame := <-ch:
+				if !strings.Contains(string(frame), `"state":"`+string(state)+`"`) {
+					t.Errorf("got %s, want the %s event", frame, state)
+				}
+			default:
+				t.Errorf("the %s event never reached the stream", state)
+			}
+		}
+
+		unsubscribe()
+		bus.Publish(jobs.JobEvent{Job: jobs.Job{ID: "j", State: want[1]}})
+		synctest.Wait()
+		if len(ch) != 0 {
+			t.Error("an event reached the stream after it was unsubscribed")
+		}
+	})
 }
 
 func TestHandleJobsEventsStreamsStateChanges(t *testing.T) {

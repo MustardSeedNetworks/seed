@@ -1,0 +1,12 @@
+[Unit]
+Description=Seed - finish a cut-off update after a boot
+Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/DISTRIBUTION.md#5-updating
+
+# A timer of its own: seed-update.timer spreads its run over an hour, and that
+# delay would apply here too.
+[Timer]
+OnBootSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

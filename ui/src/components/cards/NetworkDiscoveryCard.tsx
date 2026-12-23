@@ -225,7 +225,7 @@ export function NetworkDiscoveryCard({
       liveRegion
       aria-label={t('discovery.ariaDevicesFound', { count: deviceCount })}
       headerAction={
-        <div className="flex items-center gap-compact">
+        <div className="flex flex-wrap items-center gap-compact">
           {/* A labelled button, not a bare icon: the result of a scan must be
               findable (D-SEED-142). The table also holds the scan actions, so
               it opens before anything is found too. */}

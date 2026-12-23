@@ -101,6 +101,8 @@ untouched.
 
 To remove Seed, run `sudo /usr/local/seed/uninstall.sh`, which the package puts
 there. It keeps your configuration and data; add `--purge` to delete them.
+An update that was cut off is finished first; if that fails, nothing is removed
+and the script says what to do.
 
 The package is signed and notarized, so double-clicking it in Finder works; the
 command line install is equivalent:
@@ -237,6 +239,11 @@ The root-owned job that installs:
 | `.deb`, `.rpm` | `seed-update.service`, started by `seed-update.path` and `seed-update.timer` (`journalctl -u seed-update`) | Starts within seconds |
 | macOS | `com.seed.update` (`/usr/local/seed/logs/update.log`) | Starts within seconds |
 | Windows | Scheduled task `Seed Update` | Starts within seconds |
+
+A power failure can cut an update off. Two minutes after the next boot a second
+job (`seed-update-boot.timer`, on macOS `com.seed.update-boot`) finishes or
+undoes it. `sudo seed update` does the same by hand. Until then Seed may refuse to
+start, and its log names that command.
 
 On Windows an update installs the release's `.msi`, so the service, the
 scheduled task and folder permissions move to the new version. It keeps your

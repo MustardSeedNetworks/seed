@@ -39,6 +39,10 @@ help:workflow.
 glossary:terms.
 glossary:categories.
 
+# cards.vulnerability.severity.* — VulnerabilityDetailsModal names a CVE's
+# severity via t(`vulnerability.severity.${level}`).
+cards:vulnerability.severity.
+
 # cards.* subtrees — most card components render fields via lookups
 # of the form t(`cards:${cardName}.${field}`).
 cards:discovery.

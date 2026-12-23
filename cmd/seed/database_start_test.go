@@ -81,6 +81,20 @@ func TestServeRefusesACredentialKeyItCannotRead(t *testing.T) {
 	}
 }
 
+func TestServeRefusesAConfigItCannotRead(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a real daemon; -short skips it")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("the built binary is seed.exe there")
+	}
+	runDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(runDir, "seed.json"), []byte(`{"server":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	requireRefusedStart(t, buildSeedBinary(t), runDir, "Failed to load configuration")
+}
+
 // requireRefusedStart runs the daemon in runDir and fails unless it ends with
 // the status the units do not restart on and prints every one of wants.
 func requireRefusedStart(t *testing.T, bin, runDir string, wants ...string) {
@@ -134,6 +148,28 @@ func TestServiceUnitsStopOnNeedsOperator(t *testing.T) {
 		contents := readRepositoryFile(t, "deploy", "launchd", path)
 		if !strings.Contains(contents, "<key>ThrottleInterval</key>\n    <integer>30</integer>") {
 			t.Errorf("%s does not hold starts 30 seconds apart", path)
+		}
+	}
+}
+
+func TestServeStatusLeavesALaunchdJobStopped(t *testing.T) {
+	plist := readRepositoryFile(t, "deploy", "launchd", "com.seed.plist")
+	if !strings.Contains(plist, "<key>Label</key>\n    <string>com.seed</string>") ||
+		!strings.Contains(plist, "<key>SuccessfulExit</key>\n        <false/>") {
+		t.Error("com.seed.plist changed: serveStatus relies on its label and on SuccessfulExit")
+	}
+	for _, tc := range []struct {
+		code int
+		job  string
+		want int
+	}{
+		{exitNeedsOperator, "com.seed", 0},
+		{exitNeedsOperator, "", exitNeedsOperator},
+		{exitNeedsOperator, "application.com.apple.Terminal.1", exitNeedsOperator},
+		{exitFailure, "com.seed", exitFailure},
+	} {
+		if got := serveStatus(tc.code, tc.job); got != tc.want {
+			t.Errorf("serveStatus(%d, %q) = %d, want %d", tc.code, tc.job, got, tc.want)
 		}
 	}
 }
