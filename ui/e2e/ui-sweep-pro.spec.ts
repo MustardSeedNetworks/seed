@@ -82,14 +82,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const railId of RAIL_PAGES) {
-  test(`every action on a Pro /${railId} works and shows it`, async ({
-    page,
-    trial,
-    browserName,
-  }) => {
+  test(`every action on a Pro /${railId} works and shows it`, async ({ page, trial }) => {
     test.setTimeout(5 * 60_000);
-    // Headless Chromium refuses the clipboard a person's click is granted.
-    if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-write']);
     const problems = guard(page);
     const silent: string[] = [];
     let downloads = 0;

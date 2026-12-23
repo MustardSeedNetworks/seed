@@ -7,7 +7,7 @@
  */
 
 import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
-import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Button, ButtonLink } from '@mustardseednetworks/ui-shared/Button';
 import { Card, CardDivider, CardRow } from '@mustardseednetworks/ui-shared/Card';
 import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
@@ -118,13 +118,13 @@ export function ReportsCard({
           <div className={cn('flex gap-compact', spacing.margin.top.inline)}>
             {/* A report that has not finished has no file to fetch yet. */}
             {report.status === 'complete' ? (
-              <a
-                className="caption underline"
+              <ButtonLink
+                size="sm"
                 href={`/api/v1/reports/${report.id}/download`}
                 data-testid={`report-download-${report.id}`}
               >
                 {t('reports.download')}
-              </a>
+              </ButtonLink>
             ) : null}
             {onDelete && isReportFinished(report) ? (
               <Button

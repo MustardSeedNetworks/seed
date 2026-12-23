@@ -112,7 +112,10 @@ function sectionHeaders(): string[] {
   for (const tab of screen.getAllByRole('tab')) {
     fireEvent.click(tab);
     for (const el of screen.queryAllByRole('button')) {
-      headers.push((el.querySelector('h3, h4, span')?.textContent ?? '').trim());
+      // A read-only section's header holds its title and its note, each in a span.
+      for (const part of el.querySelectorAll('h3, h4, span')) {
+        headers.push((part.textContent ?? '').trim());
+      }
     }
   }
 
