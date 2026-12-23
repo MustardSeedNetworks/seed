@@ -73,6 +73,15 @@ describe('TopologyGraph', () => {
     expect(screen.getByTestId('topology-graph-link-l2')).toBeTruthy();
   });
 
+  it('draws every node it is given, not a first page of them', () => {
+    const many = Array.from({ length: 250 }, (_, i) => node({ id: `n${i}`, displayName: `n${i}` }));
+    render(
+      <TopologyGraph nodes={many} links={[]} linksError={null} selectedId="" onSelect={vi.fn()} />,
+    );
+
+    expect(screen.getAllByTestId(/^topology-graph-node-/)).toHaveLength(250);
+  });
+
   it('dashes an FDB edge and leaves a neighbour edge solid — a guess must not look like a fact', () => {
     render(
       <TopologyGraph

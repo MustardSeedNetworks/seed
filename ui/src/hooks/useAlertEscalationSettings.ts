@@ -25,6 +25,7 @@ import type {
   SettingsResponse,
 } from '../types/generated/settings-response';
 import type { SaveStatus } from '../types/settings';
+import { useSaveStatus } from './useExpiringState';
 
 export const ESCALATION_CHANNELS = ['webhook', 'email', 'syslog', 'trap'] as const;
 
@@ -91,7 +92,7 @@ interface UseAlertEscalationSettingsResult {
 export function useAlertEscalationSettings(): UseAlertEscalationSettingsResult {
   const [ladders, setLadders] = useState<EscalationLadderDraft[]>([]);
   const [ruleOptions, setRuleOptions] = useState<string[]>([]);
-  const [status, setStatus] = useState<SaveStatus>('idle');
+  const [status, setStatus] = useSaveStatus();
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<ActionErrorValue | null>(null);
   const action = useApiActionError([ladders]);
@@ -138,7 +139,6 @@ export function useAlertEscalationSettings(): UseAlertEscalationSettingsResult {
       return;
     }
     setStatus('saved');
-    setTimeout(() => setStatus('idle'), 2000);
   };
 
   useEffect((): void => {

@@ -2,7 +2,9 @@ import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { Activity, BookOpen, Home, Sparkles } from 'lucide-react';
 import { useState } from 'react';
+import { expect, waitFor, within } from 'storybook/test';
 import { StoryRouter } from '../../test/StoryRouter';
+import { expectTabStaysWithin, press } from '../../test/storybook/keyboard';
 import type { SidebarNavGroup } from '../../ui/Sidebar';
 import { CommandPalette } from './CommandPalette';
 
@@ -104,5 +106,38 @@ export const Interactive: Story = {
         />
       </div>
     );
+  },
+};
+
+/** Tab never leaves the open palette; Escape closes it. */
+export const KeepsTabInsideAndClosesOnEscape: Story = {
+  render: () => {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <Button onClick={() => setOpen(true)}>Open command palette</Button>
+        <CommandPalette
+          groups={navGroups}
+          open={open}
+          onOpenChange={setOpen}
+          onOpenSettings={() => undefined}
+          onOpenHelp={() => undefined}
+          onOpenApiTokens={() => undefined}
+          onToggleTheme={() => undefined}
+          isDark={true}
+        />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    within(canvasElement).getByRole('button', { name: 'Open command palette' }).focus();
+    await press('{Enter}');
+    const palette = within(document.body).getByRole('dialog');
+    await within(palette).findByRole('combobox');
+
+    await expectTabStaysWithin(palette);
+
+    await press('{Escape}');
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull());
   },
 };

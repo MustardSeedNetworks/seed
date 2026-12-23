@@ -93,6 +93,25 @@ describe('BluetoothCard', () => {
     expect(table.getByText('Device 16')).toBeInTheDocument();
   });
 
+  it('counts what a scan found and shows the decoded company in the table', async () => {
+    scan = scanned([
+      { ...macDevice(1), name: 'AirPods Pro', rssi: -47, companyName: 'Apple' },
+      { ...macDevice(2), name: 'Fitbit Charge', rssi: -71, vendor: 'Fitbit' },
+    ]);
+    const user = userEvent.setup();
+    render(<BluetoothCard />);
+
+    expect(screen.getByTestId('bluetooth-device-count')).toHaveTextContent('2');
+    expect(screen.getByTestId('bluetooth-top-devices')).toHaveTextContent('AirPods Pro');
+
+    await user.click(screen.getByTestId('bluetooth-view-all'));
+
+    const table = within(screen.getByTestId('bluetooth-device-table'));
+    expect(table.getByText('AirPods Pro')).toBeInTheDocument();
+    expect(table.getByText('Apple')).toBeInTheDocument();
+    expect(table.getByText('Fitbit Charge')).toBeInTheDocument();
+  });
+
   it('offers no list before a scan has found anything', () => {
     scan = scanned([]);
     render(<BluetoothCard />);

@@ -29,11 +29,13 @@ sooner and the full suite still runs once, on the exact commit that lands.
 - On a PR those jobs show as skipped, and `CI Complete` treats a skip as success.
 - In the merge queue `CI Complete` requires them to have succeeded. A skip there
   fails it, so a broken `if:` cannot let code land untested.
-- To run the full suite on a PR, add the `full-ci` label before pushing (the
-  label is read from the event, so an already-running workflow does not pick it
-  up), or dispatch the workflow on the branch:
-  `gh workflow run ci.yml --ref <branch>`. A dispatch checks the parent commit,
-  so it is the thing to use for a change that touches CI itself.
+- A PR that changes the CI definition or the E2E setup (`full_ci` in `ci.yml`)
+  runs the full suite, because nothing else tests those before the queue.
+- For any other PR, run the browser and race tests your change touches yourself.
+  Add the `full-ci` label only after the queue has ejected the PR once. The label
+  is read from the event, so close and reopen the PR after adding it.
+- `gh workflow run ci.yml --ref <branch>` compares against the parent commit
+  only, so it is not a full run.
 
 ## GitHub Actions Workflows
 

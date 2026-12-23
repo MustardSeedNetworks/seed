@@ -19,6 +19,7 @@ import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
 import type { SettingsResponse } from '../types/generated/settings-response';
 import type { SaveStatus } from '../types/settings';
+import { useSaveStatus } from './useExpiringState';
 
 /**
  * The outbound alert receiver (#2605).
@@ -62,7 +63,7 @@ export const EMPTY_ALERT_WEBHOOK: AlertWebhookSettings = {
 
 export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
   const [webhook, setWebhook] = useState<AlertWebhookSettings>(EMPTY_ALERT_WEBHOOK);
-  const [status, setStatus] = useState<SaveStatus>('idle');
+  const [status, setStatus] = useSaveStatus();
   const action = useApiActionError([webhook]);
 
   const fetchWebhook = async (): Promise<void> => {
@@ -108,7 +109,6 @@ export function useAlertWebhookSettings(): UseAlertWebhookSettingsResult {
       secretNeedsReentry: current.url !== '' && current.secret === '' && current.secretNeedsReentry,
       secretUrl: current.url,
     }));
-    setTimeout(() => setStatus('idle'), 2000);
   };
 
   // The section loads its own state on mount rather than joining the drawer's

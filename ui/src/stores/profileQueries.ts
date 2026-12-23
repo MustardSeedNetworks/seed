@@ -382,6 +382,9 @@ export function useImportProfilesMutation(): UseMutationResult<
   });
 }
 
+/** Returns the shared settings status to idle; the next save cancels it. */
+let settle: ReturnType<typeof setTimeout> | undefined;
+
 /**
  * Save settings to profile with debouncing handled by caller.
  */
@@ -402,6 +405,7 @@ export function useSaveSettingsMutation(): UseMutationResult<
       profileId: string;
       settings: Record<string, unknown>;
     }) => {
+      clearTimeout(settle);
       setSettingsStatus('saving');
       const updated = await api.patch<Profile>(`/api/v1/profiles/${profileId}/settings`, settings);
       return updated;
@@ -412,8 +416,7 @@ export function useSaveSettingsMutation(): UseMutationResult<
       }
       setSettingsStatus('saved');
 
-      // Reset status after delay
-      setTimeout(() => setSettingsStatus('idle'), 2000);
+      settle = setTimeout(() => setSettingsStatus('idle'), 2000);
 
       // Invalidate to ensure consistency
       return queryClient.invalidateQueries({ queryKey: profileKeys.active() });
@@ -422,8 +425,7 @@ export function useSaveSettingsMutation(): UseMutationResult<
       setSettingsStatus('error');
       logger.error(LogComponents.PROFILES, 'Failed to save settings', err);
 
-      // Reset status after delay
-      setTimeout(() => setSettingsStatus('idle'), 3000);
+      settle = setTimeout(() => setSettingsStatus('idle'), 3000);
     },
   });
 }

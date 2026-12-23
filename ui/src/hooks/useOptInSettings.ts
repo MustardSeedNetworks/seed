@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useApiActionError } from '../components/ui/ApiActionError';
 import type { SaveStatus } from '../types/settings';
+import { useSaveStatus } from './useExpiringState';
 
 export interface OptInSettings<Stored, Draft> {
   /** What the server holds, or null until it has loaded. */
@@ -34,7 +35,7 @@ export function useOptInSettings<Stored, Draft, Update>(
 ): OptInSettings<Stored, Draft> {
   const [stored, setStored] = useState<Stored | null>(null);
   const [draft, setDraft] = useState<Draft>(() => draftOf(null));
-  const [status, setStatus] = useState<SaveStatus>('idle');
+  const [status, setStatus] = useSaveStatus();
   const [error, setError] = useState('');
   const action = useApiActionError([draft]);
 
@@ -60,7 +61,6 @@ export function useOptInSettings<Stored, Draft, Update>(
     setStored(result.value);
     setDraft(draftOf(result.value));
     setStatus('saved');
-    setTimeout(() => setStatus('idle'), 2000);
     return true;
   };
 

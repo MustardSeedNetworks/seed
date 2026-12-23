@@ -10,6 +10,7 @@
  */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTestRunStore } from '../../stores/testRunStore';
 import { Fab } from './Fab';
@@ -30,6 +31,21 @@ describe('Fab', () => {
     const button = screen.getByRole('button');
     expect(button).toBeInTheDocument();
     expect(button).toHaveAttribute('aria-label', 'Run All Tests');
+    expect(button.querySelector('svg')).toBeInTheDocument();
+    expect(button.querySelector('.animate-spin')).not.toBeInTheDocument();
+  });
+
+  it('starts a run from the keyboard', async () => {
+    vi.useRealTimers();
+    const before = useTestRunStore.getState().startSignal;
+    render(<Fab />);
+    const button = screen.getByRole('button');
+
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(button).toHaveFocus();
+    expect(useTestRunStore.getState().startSignal).toBe(before + 1);
   });
 
   it('starts a run when clicked', () => {
@@ -50,6 +66,7 @@ describe('Fab', () => {
 
     fireEvent.click(button);
 
+    expect(button).toHaveAttribute('data-running', 'true');
     expect(button).toHaveAttribute('aria-disabled', 'true');
     const { startSignal } = useTestRunStore.getState();
     fireEvent.click(button);

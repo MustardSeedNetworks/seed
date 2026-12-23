@@ -83,7 +83,6 @@ export function useSettingsDrawerSavers({
     const result = await thresholdsAction.run(() => api.put('/api/v1/settings', { thresholds }));
     if (result.ok) {
       setThresholdsStatus('saved');
-      setTimeout(() => setThresholdsStatus('idle'), 2000);
     } else {
       setThresholdsStatus('idle');
     }
@@ -96,7 +95,6 @@ export function useSettingsDrawerSavers({
     );
     if (result.ok) {
       setTestsStatus('saved');
-      setTimeout(() => setTestsStatus('idle'), 2000);
       testsSettingsChangedRef.current = true;
     } else {
       setTestsStatus('idle');
@@ -110,7 +108,6 @@ export function useSettingsDrawerSavers({
     );
     if (result.ok) {
       setWifiStatus('saved');
-      setTimeout(() => setWifiStatus('idle'), 2000);
     } else {
       setWifiStatus('idle');
     }
@@ -123,7 +120,6 @@ export function useSettingsDrawerSavers({
     );
     if (result.ok) {
       setCableTestStatus('saved');
-      setTimeout(() => setCableTestStatus('idle'), 2000);
     } else {
       setCableTestStatus('idle');
     }
@@ -136,7 +132,6 @@ export function useSettingsDrawerSavers({
     );
     if (result.ok) {
       setNetworkDiscoveryStatus('saved');
-      setTimeout(() => setNetworkDiscoveryStatus('idle'), 2000);
     } else {
       setNetworkDiscoveryStatus('idle');
     }
@@ -149,7 +144,6 @@ export function useSettingsDrawerSavers({
     );
     if (result.ok) {
       setSnmpStatus('saved');
-      setTimeout(() => setSnmpStatus('idle'), 2000);
     } else {
       setSnmpStatus('idle');
     }

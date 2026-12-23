@@ -41,6 +41,16 @@ describe('MibBrowser', () => {
     expect(screen.queryByTestId('mib-truncated')).toBeNull();
   });
 
+  it('walks on Enter in the field, as it does on the button', async () => {
+    const walk = vi.fn<(oid: string) => Promise<SNMPWalkResponse>>().mockResolvedValue(IF_DESCR);
+    render(<MibBrowser walk={walk} />);
+
+    await userEvent.type(screen.getByTestId('mib-oid'), 'ifDescr{Enter}');
+
+    expect(walk).toHaveBeenCalledExactlyOnceWith('ifDescr');
+    expect(await screen.findByTestId('mib-summary')).toBeInTheDocument();
+  });
+
   it('says when the walk stopped at its limit', async () => {
     const walk = vi
       .fn<(oid: string) => Promise<SNMPWalkResponse>>()

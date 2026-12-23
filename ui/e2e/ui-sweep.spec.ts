@@ -20,8 +20,8 @@ import { crawlPage, guard, RAIL_PAGES } from './helpers/crawl';
  * The suite shares one daemon and one signed-in session across workers, so
  * the crawl never presses a control that starts work on the host, changes
  * stored state or ends the session: those have their own specs. The rail
- * footer (help, settings, theme, collapse) is driven by theme-and-help.spec.ts,
- * settings.spec.ts and navigation-layout.spec.ts.
+ * footer (help, settings, theme, collapse) is driven by app.shell.test.tsx,
+ * Sidebar.stories.tsx and settings.spec.ts.
  */
 
 test.use({ storageState: AUTH_STORAGE_STATE });

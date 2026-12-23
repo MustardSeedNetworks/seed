@@ -1,0 +1,40 @@
+# Saves the Go build that ci.yml's race and backend jobs restore (go-cache).
+# They run in the fleet's CI image, whose toolchain and paths differ from the
+# runner's, so ci-cache-warm.yml's caches do not fit them.
+#
+# Daily, and when go.sum changes: a cache from code 25 hours older still cut
+# those jobs from 1,765 s to 1,335 s (.github#552).
+name: CI Go Cache
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/go.sum'
+      - '.github/workflows/ci-go-cache.yml'
+  schedule:
+    - cron: '17 11 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  go-cache:
+    permissions:
+      contents: read
+      checks: read # main's CI Complete
+      actions: write # delete the caches this one replaces
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-go-cache.yml@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+    with:
+      # The same flags ci.yml's jobs build with, or the cache would not match.
+      race-command: go test -race -run '^$' -exec /bin/true ./...
+      backend-command: |
+        go vet ./...
+        GOOS=windows CGO_ENABLED=0 go vet ./internal/api/...
+        go build -trimpath -buildvcs=false ./...
+        CGO_ENABLED=0 go build ./...
+        go test -cover -run '^$' -exec /bin/true ./...
