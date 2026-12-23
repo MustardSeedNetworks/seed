@@ -142,6 +142,7 @@ func (s *Server) initLicense() {
 	if lmErr != nil {
 		logging.GetLogger().Warn("license manager init failed; licensing is unenforced (Pro)",
 			"error", lmErr)
+		s.historyTier(context.Background()) // every start checks before anything is recorded
 		return
 	}
 	s.licenseMgr = lm

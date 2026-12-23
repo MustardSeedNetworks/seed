@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"time"
 
 	"github.com/pressly/goose/v3"
@@ -60,7 +61,8 @@ func migrate(dsn string, copier upgradeCopier) error {
 	if err != nil {
 		return err
 	}
-	if _, upErr := provider.Up(ctx); upErr != nil {
+	applied, upErr := provider.Up(ctx)
+	if upErr != nil {
 		if archive != "" {
 			return fmt.Errorf(
 				"failed to apply migrations: %w (%s holds the database from before this upgrade)",
@@ -70,7 +72,25 @@ func migrate(dsn string, copier upgradeCopier) error {
 		}
 		return fmt.Errorf("failed to apply migrations: %w", upErr)
 	}
+	if slices.ContainsFunc(applied, func(m *goose.MigrationResult) bool { return m.Source.Version == 1 }) {
+		if err = markNew(ctx, conn); err != nil {
+			return err
+		}
+	}
 	return dropOldMetricsIfEmpty(ctx, conn)
+}
+
+// SettingKeyNewDatabase is set when a database's schema is created, and removed
+// at the first license check: until then it holds no history of any edition. A
+// database without it may, and one whose creation was cut short goes without.
+const SettingKeyNewDatabase = "database.new"
+
+func markNew(ctx context.Context, conn *sql.DB) error {
+	if _, err := conn.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at) VALUES (?, 'true', ?)`,
+		SettingKeyNewDatabase, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		return fmt.Errorf("mark the database as new: %w", err)
+	}
+	return nil
 }
 
 // copyExisting returns the copy made, or "" for a new database or one with

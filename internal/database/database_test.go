@@ -771,6 +771,7 @@ func TestSettingsRepository(t *testing.T) {
 
 	ctx := context.Background()
 	repo := db.Settings()
+	require.NoError(t, repo.Delete(ctx, database.SettingKeyNewDatabase))
 
 	// Set
 	err := repo.Set(ctx, "test_key", "test_value")
@@ -1198,6 +1199,7 @@ func TestSettingsRepositoryExtended(t *testing.T) {
 
 	ctx := context.Background()
 	repo := db.Settings()
+	require.NoError(t, repo.Delete(ctx, database.SettingKeyNewDatabase))
 
 	// Set some test settings
 	setupErr := repo.Set(ctx, "prefix.key1", "value1")
