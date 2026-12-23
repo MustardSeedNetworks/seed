@@ -87,24 +87,30 @@ func (db *DB) ClearTOTPSecrets(ctx context.Context, keep func(stored string) boo
 	if db.closed {
 		return nil, errors.New("database is closed")
 	}
-	if _, err := db.writeConn.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
+	// One connection throughout: the setting belongs to it, not to the pool.
+	conn, err := db.writeConn.Conn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("clear totp secrets: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err = conn.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
 		return nil, fmt.Errorf("clear totp secrets: %w", err)
 	}
 	// Back to what open set, even when ctx has ended.
-	defer func() { _, _ = db.writeConn.ExecContext(context.WithoutCancel(ctx), "PRAGMA secure_delete = FAST") }()
+	defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), "PRAGMA secure_delete = FAST") }()
 
-	names, cleared, err := db.clearTOTPSecretsTx(ctx, keep)
+	names, cleared, err := clearTOTPSecretsTx(ctx, conn, keep)
 	if err != nil || !cleared {
 		return nil, err
 	}
-	if _, err = db.writeConn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	if _, err = conn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
 		return nil, fmt.Errorf("clear totp secrets: checkpoint: %w", err)
 	}
 	return names, nil
 }
 
-func (db *DB) clearTOTPSecretsTx(ctx context.Context, keep func(string) bool) ([]string, bool, error) {
-	tx, err := db.writeConn.BeginTx(ctx, nil)
+func clearTOTPSecretsTx(ctx context.Context, conn *sql.Conn, keep func(string) bool) ([]string, bool, error) {
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, fmt.Errorf("clear totp secrets: begin: %w", err)
 	}
