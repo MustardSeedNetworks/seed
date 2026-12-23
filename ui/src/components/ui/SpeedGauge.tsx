@@ -107,15 +107,14 @@ function gaugeSizeConfig(size: 'sm' | 'md' | 'lg'): {
   width: number;
   height: number;
   strokeWidth: number;
-  fontSize: number;
 } {
   switch (size) {
     case 'sm':
-      return { width: 100, height: 60, strokeWidth: 8, fontSize: 14 };
+      return { width: 100, height: 60, strokeWidth: 8 };
     case 'lg':
-      return { width: 180, height: 110, strokeWidth: 14, fontSize: 24 };
+      return { width: 180, height: 110, strokeWidth: 14 };
     default:
-      return { width: 140, height: 85, strokeWidth: 12, fontSize: 18 };
+      return { width: 140, height: 85, strokeWidth: 12 };
   }
 }
 

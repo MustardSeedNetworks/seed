@@ -1,11 +1,6 @@
 [
   "app-capabilitywarnings--healthy: button \"Capacidades de Red Limitadas (\" is 52px",
   "app-capabilitywarnings--missing-icmp: button \"Capacidades de Red Limitadas (\" is 52px",
-  "cards-basecard--with-click: button is 192.5px",
-  "cards-logviewermodal--open: button \"En vivo\" is 42px",
-  "cards-wifichannelgraph--multi-band: button \"2.4GHz\" is 36px",
-  "cards-wifichannelgraph--multi-band: button \"5GHz\" is 36px",
-  "cards-wifichannelgraph--multi-band: button \"6GHz\" is 36px",
   "setup-setuppage--account: h1 \"Bienvenido a Seed\" is 20px/600",
   "setup-setuppage--updates: h1 \"Bienvenido a Seed\" is 20px/600",
   "ui-fab--custom-position: [data-testid=\"fab-run-all-tests\"] is 56px",

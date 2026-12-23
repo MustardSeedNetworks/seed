@@ -17,7 +17,6 @@ interface BaseCardProps<T> {
   loadingContent?: ReactNode;
   emptyMessage?: string;
   className?: string;
-  onClick?: () => void;
 }
 
 /**
@@ -56,7 +55,6 @@ export function BaseCard<T>({
   loadingContent,
   emptyMessage,
   className,
-  onClick,
 }: BaseCardProps<T>): JSX.Element {
   const { t } = useTranslation('common');
   const labelFor = useCardStatusLabel();
@@ -128,7 +126,6 @@ export function BaseCard<T>({
       status={status}
       statusLabel={labelFor(status)}
       className={className}
-      onClick={onClick}
       liveRegion
       data-testid="card"
     >
@@ -177,7 +174,6 @@ interface SimpleBaseCardProps {
   children: ReactNode;
   loadingContent?: ReactNode;
   className?: string;
-  onClick?: () => void;
 }
 
 /**
@@ -193,7 +189,6 @@ export function SimpleBaseCard({
   children,
   loadingContent,
   className,
-  onClick,
 }: SimpleBaseCardProps): JSX.Element {
   const { t } = useTranslation('common');
   const labelFor = useCardStatusLabel();
@@ -243,7 +238,6 @@ export function SimpleBaseCard({
       status={status}
       statusLabel={labelFor(status)}
       className={className}
-      onClick={onClick}
       liveRegion
       data-testid="card"
     >

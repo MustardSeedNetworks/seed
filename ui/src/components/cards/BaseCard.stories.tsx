@@ -110,20 +110,6 @@ export const ErrorStatus: Story = {
   },
 };
 
-export const WithClick: Story = {
-  args: {
-    ...Default.args,
-    onClick: () => alert('Card clicked!'),
-  },
-  parameters: {
-    docs: {
-      description: {
-        story: 'Cards can be made clickable for drill-down views.',
-      },
-    },
-  },
-};
-
 // SimpleBaseCard stories
 export const SimpleCard: StoryObj<typeof SimpleBaseCard> = {
   render: () => (

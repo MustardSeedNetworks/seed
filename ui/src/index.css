@@ -114,6 +114,15 @@
    * categories" (discovery methods, timing phases, device types, progress
    * series). NOT for status/meaning (use status-* for that). Values flip
    * light↔dark in :root/.dark for AA on each surface. */
+  --color-wire-orange: var(--color-wire-orange);
+  --color-wire-orange-stripe: var(--color-wire-orange-stripe);
+  --color-wire-green: var(--color-wire-green);
+  --color-wire-green-stripe: var(--color-wire-green-stripe);
+  --color-wire-blue: var(--color-wire-blue);
+  --color-wire-blue-stripe: var(--color-wire-blue-stripe);
+  --color-wire-brown: var(--color-wire-brown);
+  --color-wire-brown-stripe: var(--color-wire-brown-stripe);
+
   --color-cat-1: var(--color-cat-1);
   --color-cat-2: var(--color-cat-2);
   --color-cat-3: var(--color-cat-3);

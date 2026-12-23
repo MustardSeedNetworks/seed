@@ -1,10 +1,6 @@
 [
   "app-capabilitywarnings--healthy: button \"Limited Network Capabilities (\" is 26px",
   "app-capabilitywarnings--missing-icmp: button \"Limited Network Capabilities (\" is 26px",
-  "cards-basecard--with-click: button is 200.5px",
-  "cards-wifichannelgraph--multi-band: button \"2.4GHz\" is 36px",
-  "cards-wifichannelgraph--multi-band: button \"5GHz\" is 36px",
-  "cards-wifichannelgraph--multi-band: button \"6GHz\" is 36px",
   "setup-setuppage--account: h1 \"Welcome to Seed\" is 24px/600",
   "setup-setuppage--updates: h1 \"Welcome to Seed\" is 24px/600",
   "ui-fab--custom-position: [data-testid=\"fab-run-all-tests\"] is 56px",

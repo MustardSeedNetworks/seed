@@ -482,7 +482,7 @@ export function LogViewerModal({ isOpen, onClose }: LogViewerModalProps): React.
       size="full"
       data-testid="log-viewer-modal"
       header={
-        <div className={cn('flex items-center', spacing.gap.comfortable)}>
+        <div className={cn('flex flex-wrap items-center', spacing.gap.comfortable)}>
           {/* Streaming toggle */}
           <Tooltip
             text={getStreamingToggleHint(

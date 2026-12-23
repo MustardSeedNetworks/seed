@@ -24,9 +24,9 @@
  * Dependencies: vitest, @testing-library/react
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { JSX } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { BaseCard, SimpleBaseCard } from './BaseCard';
 
 // Test data type
@@ -152,33 +152,6 @@ describe('BaseCard', () => {
     });
   });
 
-  describe('click handling', () => {
-    it('calls onClick handler when clicked', () => {
-      const onClick = vi.fn();
-
-      render(<BaseCard {...defaultProps} onClick={onClick} />);
-
-      // Find the card container by role button (since onClick makes it interactive)
-      const card = screen.getByRole('button');
-      fireEvent.click(card);
-
-      expect(onClick).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not call onClick during loading state', () => {
-      const onClick = vi.fn();
-
-      render(<BaseCard {...defaultProps} loading={true} onClick={onClick} />);
-
-      // In loading state, onClick is not passed so it's not a button
-      const heading = screen.getByText('Test Card');
-      fireEvent.click(heading);
-
-      // onClick is not passed in loading state
-      expect(onClick).not.toHaveBeenCalled();
-    });
-  });
-
   describe('className prop', () => {
     it('applies custom className', () => {
       render(<BaseCard {...defaultProps} className="custom-class" />);
@@ -259,20 +232,6 @@ describe('SimpleBaseCard', () => {
 
       expect(screen.getByText('Simple Card')).toBeInTheDocument();
       expect(screen.getByText('Subtitle text')).toBeInTheDocument();
-    });
-  });
-
-  describe('click handling', () => {
-    it('calls onClick handler when clicked', () => {
-      const onClick = vi.fn();
-
-      render(<SimpleBaseCard {...defaultProps} onClick={onClick} />);
-
-      // Find the card by role button
-      const card = screen.getByRole('button');
-      fireEvent.click(card);
-
-      expect(onClick).toHaveBeenCalledTimes(1);
     });
   });
 
