@@ -224,6 +224,8 @@
     "nextPage": "Next page",
     "pageStatus": "Page {{page}} of {{pageCount}} ({{total}} rows)",
     "filterRows": "Filter rows",
+    "filterPlaceholder_one": "Filter {{count}} row",
+    "filterPlaceholder_other": "Filter {{count}} rows",
     "clearFilter": "Clear filter",
     "noMatches": "No rows match the filter",
     "loading": "Loading"

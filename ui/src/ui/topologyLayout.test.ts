@@ -6,7 +6,12 @@
  * and the same input always produces the same coordinates.
  */
 import { describe, expect, it } from 'vitest';
-import { type GraphLinkInput, type GraphNodeInput, layoutTopology } from './topologyLayout';
+import {
+  columnsFor,
+  type GraphLinkInput,
+  type GraphNodeInput,
+  layoutTopology,
+} from './topologyLayout';
 
 function n(id: string, deviceType: string): GraphNodeInput {
   return { id, label: id, deviceType };
@@ -75,6 +80,15 @@ describe('layoutTopology', () => {
     // 160 endpoints on one row would be several thousand units wide.
     expect(laid.width).toBeLessThan(1200);
     expect(new Set(laid.nodes.map((p) => p.y)).size).toBeGreaterThan(1);
+  });
+
+  it('fits the drawing to the width it is given, so a phone never shrinks the labels', () => {
+    const many = Array.from({ length: 160 }, (_, i) => n(`h${i}`, 'unknown'));
+
+    for (const width of [320, 390, 768, 1100]) {
+      expect(layoutTopology(many, [], columnsFor(width)).width).toBeLessThanOrEqual(width);
+    }
+    expect(columnsFor(0)).toBe(1);
   });
 
   it('drops a link whose far end is not a known node, and keeps the ones that are', () => {

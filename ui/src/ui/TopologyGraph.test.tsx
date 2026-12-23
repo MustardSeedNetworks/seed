@@ -142,6 +142,38 @@ describe('TopologyGraph', () => {
     expect(screen.getByRole('button', { name: /ws-7/ })).toBeTruthy();
   });
 
+  it('shortens a long name in the middle, so two that differ at the end stay apart', () => {
+    const long = [
+      node({ id: 'a', displayName: 'hospital-east-access-01' }),
+      node({ id: 'b', displayName: 'hospital-east-access-02' }),
+    ];
+    render(
+      <TopologyGraph nodes={long} links={[]} linksError={null} selectedId="" onSelect={vi.fn()} />,
+    );
+
+    expect(screen.getByText('hospita…ccess-01')).toBeTruthy();
+    expect(screen.getByText('hospita…ccess-02')).toBeTruthy();
+    // A screen reader still hears the whole name.
+    expect(screen.getByRole('button', { name: /hospital-east-access-01/ })).toBeTruthy();
+    expect(screen.queryByTestId('topology-graph-selected')).toBeNull();
+  });
+
+  it('spells out the selected name in full', () => {
+    render(
+      <TopologyGraph
+        nodes={[node({ id: 'a', displayName: 'hospital-east-access-01' })]}
+        links={[]}
+        linksError={null}
+        selectedId="a"
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('topology-graph-selected').textContent).toBe(
+      'hospital-east-access-01',
+    );
+  });
+
   it('says the map is empty rather than drawing a blank frame', () => {
     render(
       <TopologyGraph nodes={[]} links={[]} linksError={null} selectedId="" onSelect={vi.fn()} />,

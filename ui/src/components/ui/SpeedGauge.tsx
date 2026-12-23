@@ -37,6 +37,7 @@
  * State: Memoized calculations for display values and size configurations
  */
 
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type React from 'react';
 import {
   cn,
@@ -89,11 +90,17 @@ function getFontSizeClass(size: 'sm' | 'md' | 'lg'): string {
 }
 
 /** The value shown in the gauge, auto-converted to Gbps above 1000 Mbps. */
-function gaugeDisplayValue(value: number, unit: string): { value: string; unit: string } {
+function gaugeDisplayValue(
+  value: number,
+  unit: string,
+  locale: string,
+): { value: string; unit: string } {
+  const fixed = (amount: number, digits: number): string =>
+    amount.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   if (value >= 1000) {
-    return { value: (value / 1000).toFixed(2), unit: 'Gbps' };
+    return { value: fixed(value / 1000, 2), unit: 'Gbps' };
   }
-  return { value: value.toFixed(1), unit };
+  return { value: fixed(value, 1), unit };
 }
 
 function gaugeSizeConfig(size: 'sm' | 'md' | 'lg'): {
@@ -120,7 +127,8 @@ export function SpeedGauge({
   isRunning = false,
   size = 'md',
 }: SpeedGaugeProps): React.JSX.Element {
-  const displayValue = gaugeDisplayValue(value, unit);
+  const displayValue = gaugeDisplayValue(value, unit, useLocale());
+  const reading = `${displayValue.value} ${displayValue.unit}`;
   const sizeConfig = gaugeSizeConfig(size);
 
   // Gauge calculations
@@ -178,7 +186,7 @@ export function SpeedGauge({
           viewBox={`0 0 ${sizeConfig.width} ${sizeConfig.height}`}
           className={isRunning ? 'animate-pulse' : ''}
           role="img"
-          aria-label={`Speed gauge showing ${value} ${unit}`}
+          aria-label={label ? `${label}: ${reading}` : reading}
         >
           {/* Background arc */}
           <path
