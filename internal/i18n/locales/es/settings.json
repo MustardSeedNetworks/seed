@@ -518,7 +518,11 @@
     "linkTitle": "Vincular una identidad de inicio de sesión a {{username}}",
     "linkHint": "Esta cuenta también iniciará sesión por el proveedor y conservará su propio rol. El sujeto es el ID que el proveedor da a la persona (el claim \"sub\").",
     "linkProvider": "Proveedor",
-    "linkSubject": "Sujeto"
+    "linkSubject": "Sujeto",
+    "resetFactors": "Restablecer factores de inicio de sesión",
+    "confirmResetFactors": "¿Restablecer los factores de inicio de sesión de {{username}}?",
+    "confirmResetFactorsPrompt": "Esto elimina la aplicación de autenticación y todas las claves de acceso de {{username}} y cierra sus sesiones. Iniciará sesión solo con su contraseña hasta que vuelva a configurar un factor. Asegúrese antes de quién lo solicita.",
+    "factorsReset": "Se restablecieron los factores de inicio de sesión de {{username}}."
   },
   "apiTokens": {
     "created": "Token creado — cópielo ahora. No se mostrará de nuevo.",

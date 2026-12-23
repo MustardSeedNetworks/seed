@@ -227,8 +227,13 @@ func (k *accessKeeper) deactivate(ctx context.Context, a accessAccount) error {
 }
 
 // currentSecret is the current TOTP secret in the form the older copy needs,
-// or empty when the account has none.
+// or empty when the account has none. A start erased it when TOTP is on without
+// one: the older copy then keeps its own, so that undoing an update that failed
+// does not lock the account out.
 func (k *accessKeeper) currentSecret(now, older accessAccount) (string, error) {
+	if now.totpEnabled && now.totpSecret == "" {
+		return older.totpSecret, nil
+	}
 	if !now.totpEnabled || k.opts.TOTPSecret == nil {
 		return now.totpSecret, nil
 	}

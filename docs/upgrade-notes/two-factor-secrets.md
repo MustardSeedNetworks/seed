@@ -1,0 +1,3 @@
+- **Accounts with an authenticator app have to set it up again.** Seed now encrypts the app's secret, and erases the ones it stored before. The log names each account.
+- **Turn the app off before you upgrade,** and on again afterwards. An account that still has it on can't sign in with a password after the upgrade. It needs a passkey, or an administrator who resets its sign-in factors under Settings > Users.
+- **The only administrator** can use "Forgot password?" on the sign-in page, which needs access to the machine Seed runs on.

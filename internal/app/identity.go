@@ -17,6 +17,7 @@ import (
 	"fmt"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
@@ -54,10 +55,11 @@ func NewIdentitySSO(persist func() *Persistence) *sso.Service {
 }
 
 // NewMFAStore builds the second-factor store the MFA handlers enrol and verify
-// through, over a lazy accessor for the database. It reports unavailable while
+// through, over lazy accessors for the database and the config, whose
+// credential keyring seals TOTP secrets at rest. It reports unavailable while
 // no database is wired.
-func NewMFAStore(persist func() *Persistence) mfa.Store {
-	return dbMFAAdapter{db: lazyHandle(persist)}
+func NewMFAStore(persist func() *Persistence, cfg func() *config.Config) mfa.Store {
+	return dbMFAAdapter{db: lazyHandle(persist), cfg: cfg}
 }
 
 // ResolveClientID answers which client owns a user, for the PAT seam. It fails
@@ -231,8 +233,10 @@ func (a dbSSOAdapter) EndIssuerSessions(ctx context.Context, issuer string) (int
 // ── MFA adapter ──────────────────────────────────────────────────────────────
 
 // dbMFAAdapter implements mfa.Store over *database.DB, resolving it lazily.
+// The database only ever holds a TOTP secret as keyring ciphertext (ADR-0015).
 type dbMFAAdapter struct {
-	db func() *database.DB
+	db  func() *database.DB
+	cfg func() *config.Config
 }
 
 func (a dbMFAAdapter) Available() bool { return a.db() != nil }
@@ -246,15 +250,37 @@ func (a dbMFAAdapter) ResetFactors(ctx context.Context, username string) (mfa.Fa
 }
 
 func (a dbMFAAdapter) EnrolTOTP(ctx context.Context, username, secret string) error {
-	return a.db().EnrolTOTP(ctx, username, secret)
+	keyring, err := a.cfg().CredentialKeyring()
+	if err != nil {
+		return fmt.Errorf("seal totp secret: %w", err)
+	}
+	sealed, err := keyring.EncryptValue(secret)
+	if err != nil {
+		return fmt.Errorf("seal totp secret: %w", err)
+	}
+	return a.db().EnrolTOTP(ctx, username, sealed)
 }
 
 func (a dbMFAAdapter) DisableTOTP(ctx context.Context, username string) error {
 	return a.db().DisableTOTP(ctx, username)
 }
 
+// GetTOTP reports TOTP as on, with an error, when it is on but the secret cannot
+// be opened.
 func (a dbMFAAdapter) GetTOTP(ctx context.Context, username string) (string, bool, error) {
-	return a.db().GetTOTP(ctx, username)
+	sealed, enabled, err := a.db().GetTOTP(ctx, username)
+	if err != nil || !enabled {
+		return "", false, err
+	}
+	keyring, err := a.cfg().CredentialKeyring()
+	if err != nil {
+		return "", true, fmt.Errorf("open totp secret: %w", err)
+	}
+	secret, err := keyring.DecryptValue(sealed)
+	if err != nil {
+		return "", true, fmt.Errorf("open totp secret: %w", err)
+	}
+	return secret, true, nil
 }
 
 func (a dbMFAAdapter) AddWebAuthnCredential(
@@ -283,6 +309,17 @@ func (a dbMFAAdapter) RenameWebAuthnCredential(
 
 func (a dbMFAAdapter) DeleteWebAuthnCredential(ctx context.Context, userID int64, credentialID []byte) error {
 	return a.db().DeleteWebAuthnCredential(ctx, userID, credentialID)
+}
+
+// ClearUnsealedTOTPSecrets erases the TOTP secrets that are not keyring
+// ciphertext and returns the accounts that used one. It runs once at startup,
+// before any sign-in.
+func ClearUnsealedTOTPSecrets(ctx context.Context, persist *Persistence) ([]string, error) {
+	db := persist.handle()
+	if db == nil {
+		return nil, nil
+	}
+	return db.ClearTOTPSecrets(ctx, config.IsEncrypted)
 }
 
 // RetireLegacyDefaultPasswords finds users whose stored hash still verifies

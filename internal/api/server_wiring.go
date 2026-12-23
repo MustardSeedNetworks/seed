@@ -323,7 +323,7 @@ func (s *Server) initIdentityUseCases() {
 	s.identityUsers = app.NewIdentityUsers(s.persistence)
 	s.identityTokens = app.NewIdentityTokens(s.persistence, s.licenseManager)
 	s.identitySSO = app.NewIdentitySSO(s.persistence)
-	s.identityMFA = app.NewMFAStore(s.persistence)
+	s.identityMFA = app.NewMFAStore(s.persistence, func() *config.Config { return s.config })
 }
 
 // initUseCases wires the ADR-0020 application use-cases that depend on the

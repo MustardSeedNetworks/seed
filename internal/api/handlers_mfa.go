@@ -364,7 +364,11 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	}
 
 	secret, enabled, getErr := s.identityMFA.GetTOTP(r.Context(), username)
-	if getErr != nil || !enabled || secret == "" {
+	if getErr != nil {
+		writeErr(w, r, internalErr(r, getErr, "errors.mfa.readFailed"))
+		return
+	}
+	if !enabled {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "not_enrolled")
 		writeErr(w, r, localErr(r, apierr.Precondition, "errors.mfa.notEnrolled", "errors.mfa.notEnrolledHint"))
 		return
@@ -454,7 +458,11 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	secret, enabled, getErr := s.identityMFA.GetTOTP(r.Context(), username)
-	if getErr != nil || !enabled || secret == "" {
+	if getErr != nil {
+		s.refuseUnreadableFactor(w, r, getErr, enabled, s.proxies.ClientIP(r), username)
+		return
+	}
+	if !enabled {
 		recordMFAAuditEvent(r, username, mfaFactorTOTP, "not_enrolled")
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.mfa.notEnrolled", "errors.mfa.signInAgainHint"))
 		return

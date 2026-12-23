@@ -70,9 +70,10 @@ func (s *Server) removeFactors(r *http.Request, account *users.User) error {
 		return nil
 	}
 	_, totpEnabled, err := s.identityMFA.GetTOTP(ctx, account.Username)
-	if err != nil {
+	if err != nil && !totpEnabled {
 		return err
 	}
+	// A secret that cannot be opened is removed like any other.
 	passkeys, err := s.identityMFA.ListWebAuthnCredentials(ctx, account.ID)
 	if err != nil {
 		return err
@@ -86,29 +87,6 @@ func (s *Server) removeFactors(r *http.Request, account *users.User) error {
 	}
 	// A recovery grant one of the removed passkeys earned must not outlive it.
 	s.passkeyGrants.Clear()
-	logger := logging.FromContext(ctx).With("source", "sso_managed")
-	clientIP := s.proxies.ClientIP(r)
-	if removed.TOTP {
-		authlog.FactorChanged(
-			ctx,
-			logger,
-			r,
-			authlog.EventFactorRemoved,
-			authlog.FactorTOTP,
-			clientIP,
-			account.Username,
-		)
-	}
-	if removed.Passkeys > 0 {
-		authlog.FactorChanged(
-			ctx,
-			logger,
-			r,
-			authlog.EventFactorRemoved,
-			authlog.FactorPasskey,
-			clientIP,
-			account.Username,
-		)
-	}
+	s.logFactorsRemoved(r, logging.FromContext(ctx).With("source", "sso_managed"), removed, account.Username)
 	return nil
 }

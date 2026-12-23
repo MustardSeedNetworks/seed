@@ -52,6 +52,69 @@ func (db *DB) EnrolTOTP(ctx context.Context, username, secret string) error {
 	}
 }
 
+// ClearTOTPSecrets erases every stored TOTP secret that keep does not accept,
+// in one transaction, and returns the accounts that had TOTP on. It stays on for
+// them, so their password alone still opens nothing. The old values are
+// overwritten in the file, not only unlinked.
+func (db *DB) ClearTOTPSecrets(ctx context.Context, keep func(stored string) bool) ([]string, error) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.closed {
+		return nil, errors.New("database is closed")
+	}
+	if _, err := db.writeConn.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
+		return nil, fmt.Errorf("clear totp secrets: %w", err)
+	}
+	defer func() { _, _ = db.writeConn.ExecContext(ctx, "PRAGMA secure_delete = OFF") }()
+
+	names, cleared, err := db.clearTOTPSecretsTx(ctx, keep)
+	if err != nil || !cleared {
+		return nil, err
+	}
+	if _, err = db.writeConn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		return nil, fmt.Errorf("clear totp secrets: checkpoint: %w", err)
+	}
+	return names, nil
+}
+
+func (db *DB) clearTOTPSecretsTx(ctx context.Context, keep func(string) bool) ([]string, bool, error) {
+	tx, err := db.writeConn.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, false, fmt.Errorf("clear totp secrets: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var ids []int64
+	var names []string
+	if err = eachRow(ctx, tx, func(rows *sql.Rows) error {
+		var id int64
+		var name, secret string
+		var enabled bool
+		if scanErr := rows.Scan(&id, &name, &secret, &enabled); scanErr != nil {
+			return scanErr
+		}
+		if keep(secret) {
+			return nil
+		}
+		ids = append(ids, id)
+		if enabled {
+			names = append(names, name)
+		}
+		return nil
+	}, `SELECT id, username, totp_secret, totp_enabled FROM users WHERE totp_secret IS NOT NULL ORDER BY username`); err != nil {
+		return nil, false, fmt.Errorf("clear totp secrets: read: %w", err)
+	}
+	for _, id := range ids {
+		if _, err = tx.ExecContext(ctx, `UPDATE users SET totp_secret = NULL WHERE id = ?`, id); err != nil {
+			return nil, false, fmt.Errorf("clear totp secrets: %w", err)
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, false, fmt.Errorf("clear totp secrets: commit: %w", err)
+	}
+	return names, len(ids) > 0, nil
+}
+
 // DisableTOTP clears both the secret and the enabled flag.
 func (db *DB) DisableTOTP(ctx context.Context, username string) error {
 	db.mu.Lock()
@@ -76,8 +139,8 @@ func (db *DB) DisableTOTP(ctx context.Context, username string) error {
 	return nil
 }
 
-// GetTOTP returns the stored secret and whether TOTP is enabled for
-// the user.
+// GetTOTP returns the secret as stored, sealed by the caller, and whether TOTP
+// is enabled for the user.
 func (db *DB) GetTOTP(ctx context.Context, username string) (string, bool, error) {
 	db.mu.RLock()
 	defer db.mu.RUnlock()

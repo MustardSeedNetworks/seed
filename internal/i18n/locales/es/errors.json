@@ -56,7 +56,10 @@
     "managedByProvider": "Su proveedor de identidad gestiona cómo inicia sesión esta cuenta.",
     "managedByProviderHint": "Configure las llaves de acceso o el inicio de sesión en dos pasos en su proveedor de identidad. Solo una cuenta con su propia contraseña de Seed puede añadirlos aquí.",
     "useSignOn": "Esta cuenta inicia sesión mediante inicio de sesión único, así que Seed ya no acepta su llave de acceso.",
-    "useSignOnHint": "Use el botón de inicio de sesión único en la página de inicio de sesión."
+    "useSignOnHint": "Use el botón de inicio de sesión único en la página de inicio de sesión.",
+    "readFailed": "No se pudo leer la configuración de verificación en dos pasos.",
+    "setUpAgain": "Hay que volver a configurar el inicio de sesión en dos pasos de esta cuenta. Inicie sesión con una llave de acceso o pida a un administrador que restablezca sus factores de inicio de sesión. Si es el único administrador, use \"¿Olvidó la contraseña?\".",
+    "setUpAgainHint": "Después, vuelva a configurar la aplicación de autenticación en la página Seguridad de la cuenta."
   },
   "network": {
     "connectionFailed": "Conexión fallida",
@@ -278,7 +281,8 @@
     "updateRoleFailed": "Error al actualizar el rol",
     "deleteFailed": "Error al eliminar el usuario",
     "updateActiveFailed": "Error al cambiar si la cuenta está activa",
-    "linkFailed": "Error al actualizar la identidad de inicio de sesión"
+    "linkFailed": "Error al actualizar la identidad de inicio de sesión",
+    "resetFactorsFailed": "No se pudieron restablecer los factores de inicio de sesión del usuario"
   },
   "settings": {
     "conflict": "Otro usuario cambió esta configuración después de que usted la cargara.",
