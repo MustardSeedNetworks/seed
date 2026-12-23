@@ -99,6 +99,19 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 	}
 }
 
+func TestSupportBundleSaysThatSeedIsStarting(t *testing.T) {
+	in := newOpsInstall(t, nil)
+	in.holdLockStarting("updating the database, step 2 of 3")
+	out := filepath.Join(t.TempDir(), "bundle.tar.gz")
+	if code, _, stderr := in.run("support-bundle", "-o", out); code != 0 {
+		t.Fatalf("exit = %d, stderr %q", code, stderr)
+	}
+	daemon := readTarGz(t, out)["daemon.json"]
+	if !strings.Contains(daemon, `"starting": "updating the database, step 2 of 3"`) {
+		t.Errorf("daemon.json does not say so:\n%s", daemon)
+	}
+}
+
 func TestSupportBundleOnAHostWhereSeedNeverRan(t *testing.T) {
 	in := newOpsInstall(t, nil)
 	if err := os.Remove(in.configPath); err != nil {

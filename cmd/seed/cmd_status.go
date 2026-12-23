@@ -25,7 +25,7 @@ that lock for the process and port, then asks the daemon's unauthenticated
 Exit status (the same as niac status):
   0  running and answering
   1  not running
-  2  could not tell: an error, or running but not answering`,
+  2  could not tell: an error, still starting, or running but not answering`,
 		Example: `  # Is it up?
   seed status
 
@@ -78,6 +78,8 @@ func runStatus(cmd *cobra.Command, state *cliState) error {
 	switch {
 	case !status.Running:
 		return reportedExit(exitStatusDown)
+	case status.Starting != "":
+		return reportedExit(exitStatusUnknown)
 	case status.Error != "":
 		return withExitCode(exitStatusUnknown, errors.New(status.Error))
 	default:
@@ -97,7 +99,10 @@ func printStatus(w io.Writer, status daemonStatus, l layout) error {
 		return err
 	}
 	state := "RUNNING"
-	if status.Error != "" {
+	switch {
+	case status.Starting != "":
+		state = "starting: " + status.Starting
+	case status.Error != "":
 		state = "NOT ANSWERING"
 	}
 	if _, err := fmt.Fprintf(w, "Status: %s\n", state); err != nil {

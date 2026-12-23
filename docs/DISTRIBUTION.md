@@ -239,8 +239,27 @@ or upgrade keeps what was set in Settings.
 Every install verifies the release's signature and build provenance before
 anything is stopped. Seed waits while a measurement, capture, scan or device
 change is running, and rolls back if the new version does not answer on
-`/__version` with the expected version and a non-empty `uiBuildHash`. The
+`/__version` with the expected version and a non-empty `uiBuildHash`. A
+new version that is still changing its database is waited for, up to 30 minutes,
+as long as it writes rows; one that writes none for a minute is undone. The
 outcome of the last attempt shows on the notice.
+
+A very large database on a slow disk can need more than those 30 minutes. The
+update is then undone although nothing was wrong, and the old version runs on
+its old data. Install that release by hand instead, where nothing limits the
+time:
+
+1. Turn automatic updates off in Settings.
+2. Stop the service, for example `sudo systemctl stop seed`, and make a backup
+   with `seed backup`.
+3. Install the package, for example `sudo apt install ./seed_<version>_amd64.deb`.
+4. Start the service if the package has not, for example
+   `sudo systemctl start seed`, and leave it running. `seed status` names the
+   step until Seed answers.
+
+If Seed does not start and says that the update can need up to so many MB, free
+that much and start it again. Seed measures the database for at most ten minutes,
+also after an installation by hand, and then names the most it can need.
 
 The root-owned job that installs:
 

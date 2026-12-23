@@ -173,7 +173,7 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 	}
 
 	// Initialize database
-	persist, err := initializeDatabase(cfg)
+	persist, err := initializeDatabase(cfg, p.lock)
 	if err != nil {
 		return false, err
 	}

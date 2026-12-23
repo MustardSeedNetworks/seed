@@ -307,12 +307,17 @@ type daemonStatus struct {
 	UIBuildHash    string `json:"uiBuildHash,omitempty"`
 	TLSFingerprint string `json:"tlsFingerprint,omitempty"`
 	Error          string `json:"error,omitempty"`
+	// Starting is what the daemon is doing before it listens.
+	Starting string `json:"starting,omitempty"`
+
+	starting instance.Starting
 }
 
 // queryDaemon asks the install's daemon what it is. The instance lock is the
 // authority on whether one is running; /__version is how the daemon proves it
 // is serving. A held lock whose daemon does not answer is reported as running
-// with the error, because the process exists and is not healthy.
+// with the error, because the process exists and is not healthy. One that says
+// it is still starting is not asked: it does not listen yet.
 func (l layout) queryDaemon(ctx context.Context) (daemonStatus, error) {
 	info, held, err := l.probe()
 	if err != nil {
@@ -322,6 +327,11 @@ func (l layout) queryDaemon(ctx context.Context) (daemonStatus, error) {
 		return daemonStatus{}, nil
 	}
 	status := daemonStatus{Running: true, PID: info.PID, Port: info.Port}
+	if info.Port == 0 && info.Starting.Step != "" {
+		status.starting = info.Starting
+		status.Starting = info.Starting.String()
+		return status, nil
+	}
 	if status.Port == 0 {
 		status.Port = l.Port
 	}

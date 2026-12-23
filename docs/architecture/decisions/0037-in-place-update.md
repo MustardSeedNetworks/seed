@@ -167,6 +167,11 @@ appliance from measuring.
 An update is healthy when `/__version` on the daemon's own port reports the
 target version and a non-empty `uiBuildHash`. Anything else rolls back.
 
+A new version that is still changing its database has no port yet. It names its
+step on the instance lock, and the update waits for up to 30 minutes, as long as
+the step gets on. After 60 seconds without progress it rolls back (roots
+`update.StartLimit`, and ADR-0006 for what counts as progress).
+
 ### 6. API
 
 The shape is shared with NIAC:

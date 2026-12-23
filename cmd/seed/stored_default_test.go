@@ -54,7 +54,7 @@ func TestStartRetiresAStoredLegacyDefault(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Database.Path = databaseWithLegacyDefault(t)
 
-	persist, err := initializeDatabase(cfg)
+	persist, err := initializeDatabase(cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestStartRefusesWhenALegacyDefaultCannotBeRetired(t *testing.T) {
 	cfg.Database.Path = databaseWithLegacyDefault(t)
 	refuseUserWrites(t, cfg.Database.Path)
 
-	persist, err := initializeDatabase(cfg)
+	persist, err := initializeDatabase(cfg, nil)
 	if err == nil {
 		_ = persist.Close()
 		t.Fatal("Seed would start with the old default password still stored")

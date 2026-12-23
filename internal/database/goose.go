@@ -57,7 +57,7 @@ func migrateDSN(base string) string {
 // DELETE rule fires in a migration: delete dependent rows by name.
 //
 // An existing database is copied before the first pending migration.
-func migrate(dsn string, copier upgradeCopier) error {
+func migrate(dsn string, copier upgradeCopier, progress Progress) error {
 	conn, err := openHandle(dsn)
 	if err != nil {
 		return err
@@ -68,26 +68,93 @@ func migrate(dsn string, copier upgradeCopier) error {
 		return err
 	}
 	ctx := context.Background()
+	copier.progress = progress
 	archive, err := copyExisting(ctx, conn, provider, copier)
 	if err != nil {
 		return err
 	}
-	applied, upErr := provider.Up(ctx)
+	if archive == "" {
+		progress = nil // a new database is made at once
+	}
+	created, upErr := applyPending(ctx, conn, provider, progress)
 	if upErr != nil {
-		if archive != "" {
-			return fmt.Errorf("failed to apply migrations: %w (%s)", upErr, copier.describe(ctx, archive))
+		made, known := copier.parse(archive)
+		version, versionErr := provider.GetDBVersion(ctx)
+		failed := &migrationError{
+			copied: archive, unchanged: known && versionErr == nil && version == made.from, err: upErr,
 		}
-		return fmt.Errorf("failed to apply migrations: %w", upErr)
+		if known {
+			failed.holds = copier.describe(ctx, archive)
+		}
+		return failed
 	}
 	if archive != "" {
 		copier.keepOnly(ctx, archive)
 	}
-	if slices.ContainsFunc(applied, func(m *goose.MigrationResult) bool { return m.Source.Version == 1 }) {
+	if created {
 		if err = markNew(ctx, conn); err != nil {
 			return err
 		}
 	}
 	return dropOldMetricsIfEmpty(ctx, conn)
+}
+
+// migrationError is a migration that failed. copied is the copy from before the
+// first one, or "" for a new database.
+type migrationError struct {
+	copied string
+	// holds says what is in that copy, and in an earlier one that is kept too.
+	holds string
+	// unchanged: none was applied since that copy, and the one that failed was
+	// rolled back.
+	unchanged bool
+	err       error
+}
+
+func (e *migrationError) Error() string {
+	said := "failed to apply migrations: " + e.err.Error()
+	if e.holds != "" {
+		said += " (" + e.holds + ")"
+	}
+	return said
+}
+
+func (e *migrationError) Unwrap() error { return e.err }
+
+// applyPending applies the pending migrations one by one, so that progress hears
+// of each, and reports whether the first of them created the schema.
+func applyPending(
+	ctx context.Context, conn *sql.DB, provider *goose.Provider, progress Progress,
+) (bool, error) {
+	status, err := provider.Status(ctx)
+	if err != nil {
+		return false, err
+	}
+	status = slices.DeleteFunc(status, func(m *goose.MigrationStatus) bool { return m.State != goose.StatePending })
+	created := false
+	for i, m := range status {
+		text, readErr := migrationText(m.Source)
+		if readErr != nil {
+			return created, readErr
+		}
+		number := fmt.Sprintf("step %d of %d", i+1, len(status))
+		beginStep(ctx, progress, "updating the database, "+number)
+		stop := func() {}
+		if !unreported.MatchString(upHalf(text)) {
+			if stop, err = reportRows(ctx, conn, progress, func() {
+				beginStep(ctx, progress, "saving the database, "+number)
+			}); err != nil {
+				return created, err
+			}
+		}
+		_, upErr := provider.UpByOne(ctx)
+		stop()
+		if upErr != nil {
+			return created, upErr
+		}
+		created = created || m.Source.Version == 1
+	}
+	return created, nil
 }
 
 // SettingKeyNewDatabase is set when a database's schema is created, and removed
@@ -128,10 +195,10 @@ func copyExisting(
 	if err != nil {
 		return "", fmt.Errorf("read the schema version: %w", err)
 	}
-	if copier.room, err = roomForMigrations(ctx, conn, provider, from); err != nil {
+	if copier.ran, err = ranSinceMigration(ctx, conn, copier.now); err != nil {
 		return "", err
 	}
-	if copier.ran, err = ranSinceMigration(ctx, conn, copier.now); err != nil {
+	if copier, err = copier.withRoom(ctx, conn, provider, from); err != nil {
 		return "", err
 	}
 	return copier.copyBefore(ctx, from, to)

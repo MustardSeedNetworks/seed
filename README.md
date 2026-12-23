@@ -286,7 +286,7 @@ directory, the data directory under the installed service; pass `--workdir`
 if the daemon runs somewhere else.
 
 ```bash
-seed status [--json]            # exit 0 running, 1 not running, 2 error
+seed status [--json]            # exit 0 running, 1 not running, 2 starting, not answering or error
 seed logs [-f] [--lines N]      # end of the daemon log, or follow it
 seed support-bundle [-o FILE]   # redacted diagnostics to send to support
 seed backup [-o FILE]           # config, keyring, database, certificate and key
@@ -350,7 +350,8 @@ Seed's account alone. It has everything except the raw measurements (interface
 and probe samples, SNMP observations, flow records and received syslog, trap
 and similar events); their hourly and daily summaries are in it. If the disk
 has no room for the copy and for the change itself, Seed does not start or change
-the database, and says how much space to free.
+the database, and says how much space to free. While it copies and changes the
+database, `seed status` says `starting:` and the step.
 
 If the change fails part of the way and the previous version runs again before
 the next try, Seed makes a second copy with what was written in between. It keeps

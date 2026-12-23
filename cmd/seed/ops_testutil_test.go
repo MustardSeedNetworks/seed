@@ -151,6 +151,20 @@ func (in *opsInstall) holdLock(port int) {
 	in.t.Cleanup(func() { _ = lock.Release() })
 }
 
+// holdLockStarting stands in for a seed serve that is still changing its
+// database.
+func (in *opsInstall) holdLockStarting(step string) {
+	in.t.Helper()
+	lock, err := instance.Acquire(filepath.Dir(in.configPath))
+	if err != nil {
+		in.t.Fatalf("take instance lock: %v", err)
+	}
+	in.t.Cleanup(func() { _ = lock.Release() })
+	if err = lock.SetStarting(step); err != nil {
+		in.t.Fatal(err)
+	}
+}
+
 // serveVersion runs a TLS server that answers /__version the way the daemon
 // does, writes its certificate where the daemon would, and returns its port.
 func (in *opsInstall) serveVersion() int {

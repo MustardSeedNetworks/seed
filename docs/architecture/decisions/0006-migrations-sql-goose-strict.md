@@ -113,3 +113,51 @@ copied first.
   took 23 to 44 seconds, and Seed gave up opening the database after 30. The first
   read now takes as long as it gets on, which the growing index of the log shows,
   and Seed gives up after 15 minutes without progress (`readLargeLog`).
+
+## Amendment: a migration shows that it gets on (2026-12-23, D-SEED-241)
+
+Seed changes its database before it listens. An update undoes a release that
+neither answers nor shows progress for 60 seconds, so a long migration has to
+show some.
+
+- **Progress is the rows a migration writes.** SQLite's pre-update hook reports
+  each to the instance lock (`reportRows`). The hook is on the migrating
+  connection only and is cleared afterwards, because it costs about a quarter
+  more processor time. There is no timer: a migration that hangs is undone. Each
+  commit, and writing the copy out to the disk, is a step of its own.
+- **Emptying a large table is a migration of its own.** While rows are reported,
+  SQLite removes them one by one instead of all at once: a million rows with two
+  indexes took 25 s instead of 0.2 s. A migration with the line
+  `-- unreported: <time on a large install>` runs without the hook, and has to
+  stay far under 60 seconds. The line is for one `DELETE` without `WHERE` and
+  nothing else (`TestOnlyAMigrationThatEmptiesATableGoesUnreported`).
+- **Some statements report nothing**, however long they take: `CREATE INDEX`,
+  `DROP INDEX`, `DROP TABLE`, `ALTER TABLE ... ADD` and `DROP COLUMN`, `VACUUM`,
+  `CREATE TABLE ... AS`, and a statement with `GROUP BY`, `ORDER BY`,
+  `DISTINCT`, `UNION`, a window or `NOT IN (SELECT ...)` until its first row. On
+  a table that is already there each needs a line `-- silent: <reason>` right
+  above it that says why it is short, with a measurement if the table can grow
+  large. Otherwise split it, or do the work after the start in portions. `TestMigrationsGiveAReasonForSilentStatements`
+  fails without the line. It knows forms, not meaning: an `UPDATE` that looks
+  through a large table for a few rows is just as silent, so the review of a
+  migration is the real check. Migrations up to 00054 were released before the
+  rule.
+- **The copy before an update has its indexes before its rows.** Building an index
+  afterwards is one silent statement. With 25 million hourly rows on a busy
+  server each took 377 to 535 s, so a healthy update would have been undone.
+  Row by row it was never silent for more than 3 s. With SQLite's 2 MB of memory
+  that made the copy of 5 million rows take 278 s, with 256 MB 50 s; building
+  the indexes afterwards took 37 to 158 s. One run each, on a busy Mac. The
+  copy takes an eighth of the free memory, 256 MB at most. Before its commit
+  the rows of each table are counted and compared, and the packed copy goes to
+  the disk 64 MB at a time.
+- **Measuring must not take longer than an update waits.** Reading every page of
+  17 GB took 24 minutes. Whether the disk has room is therefore decided from the
+  size of the whole database, or by counting pages: the pages that lead to the
+  rows name the others, and are about one in a hundred (7 s for a 15 GB file).
+  Only the parts of long rows that do not fit into a page stay unknown. Every
+  page is read only if they decide it, and after 10 minutes Seed refuses and
+  names the most it can need (`withRoom`).
+- **Reading a large log after a crash** reports progress too: SQLite extends the
+  log's index file for every 4096 pages it has read, and only that growth counts
+  (`followLogRead`).

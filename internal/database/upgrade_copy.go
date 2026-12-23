@@ -1,11 +1,12 @@
 package database
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -15,7 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pressly/goose/v3"
 	"github.com/shirou/gopsutil/v4/disk"
+	"github.com/shirou/gopsutil/v4/mem"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/support"
@@ -45,20 +48,31 @@ func tablesWithoutRowsInUpgradeCopy() []string {
 // copySpaceError is a disk with no room for the copy a migration needs first.
 type copySpaceError struct {
 	need, free uint64
+	// most: need is an upper bound, because the exact amount is not known.
+	most bool
 	// copied is the copy from before an update that was cut off part way.
 	copied string
 }
 
 func (e *copySpaceError) Error() string {
+	needs, bound := "needs", "at least"
+	if e.most {
+		needs, bound = "can need", "up to"
+	}
 	return fmt.Sprintf(
-		"updating the database needs %d MB free and %d MB is free: free at least %d MB more",
+		"updating the database %s %d MB free and %d MB is free: free %s %d MB more",
+		needs,
 		megabytesNeeded(e.need),
 		e.free/megabyte,
+		bound,
 		megabytesNeeded(e.need)-e.free/megabyte,
 	)
 }
 
-const megabyte = 1 << 20
+const (
+	kilobyte = 1 << 10
+	megabyte = 1 << 20
+)
 
 // megabytesNeeded rounds up, so freeing the amount named is enough.
 func megabytesNeeded(n uint64) uint64 { return (n + megabyte - 1) / megabyte }
@@ -69,14 +83,22 @@ type upgradeCopier struct {
 	uriPath string // path, encoded for a SQLite URI
 	free    func(dir string) (uint64, error)
 	now     time.Time
-	room    uint64 // what the migrations need after the copy
 	// ran is when a Seed last started on the database, zero unless that was
 	// after its last migration.
 	ran time.Time
+
+	copies   uint64   // what the copy needs
+	room     uint64   // what the migrations need after it
+	most     bool     // copies and room are upper bounds
+	progress Progress // may be nil
+
+	measureLimit time.Duration
 }
 
 func newUpgradeCopier(path string) upgradeCopier {
-	return upgradeCopier{path: path, uriPath: sqliteURIPath(path), free: freeSpace, now: time.Now()}
+	return upgradeCopier{
+		path: path, uriPath: sqliteURIPath(path), free: freeSpace, now: time.Now(), measureLimit: measureLimit,
+	}
 }
 
 func freeSpace(dir string) (uint64, error) {
@@ -94,6 +116,103 @@ func sqliteURIPath(path string) string {
 	return (&url.URL{Path: filepath.ToSlash(filepath.Clean(path))}).EscapedPath()
 }
 
+// copiesAtOnce: for a moment there are the rows, and the archive made of them,
+// which is no larger.
+const copiesAtOnce = 2
+
+// withRoom learns what the copy and the migrations after version from need, and
+// refuses if that does not fit. The size of the whole database often answers it.
+// If not, counting pages does, unless long rows make the count uncertain. Only
+// then is every page read, which can take longer than an update waits.
+func (c upgradeCopier) withRoom(
+	ctx context.Context, conn *sql.DB, provider *goose.Provider, from int64,
+) (upgradeCopier, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.measureLimit)
+	defer cancel()
+	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return c, fmt.Errorf("read the schema: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	objects, err := schemaObjects(ctx, tx, ownObjects)
+	if err != nil {
+		return c, err
+	}
+	needing := func(sizes storedSizes) (upgradeCopier, error) {
+		needs := c
+		needs.copies = copiesAtOnce * sizes.of(objects, schemaObject.hasRows)
+		var roomErr error
+		if needs.room, roomErr = roomForMigrations(provider, from, objects, sizes); roomErr != nil {
+			return needs, roomErr
+		}
+		needs.most = sizes.loose > 0
+		return needs, needs.requireSpaceFor(from)
+	}
+
+	beginStep(ctx, c.progress, "measuring the database before updating it")
+	stored, err := storedBytes(ctx, tx)
+	if err != nil {
+		return c, err
+	}
+	most, refused := needing(storedSizes{loose: stored})
+	if !isNoRoom(refused) {
+		return most, refused
+	}
+	counted, err := countPages(ctx, tx, stored, c.progress)
+	switch {
+	case err == nil:
+		most, refused = needing(counted)
+		if !isNoRoom(refused) {
+			return most, refused
+		}
+		if _, atLeast := needing(storedSizes{byName: counted.byName}); atLeast != nil {
+			return most, refused
+		}
+	case ctx.Err() != nil:
+		return most, cmp.Or(ifTimeLeft(ctx, err), refused)
+	default:
+		logging.GetLogger().
+			WarnContext(ctx, "Could not count the pages of the database, so every page is read", "error", err)
+	}
+	read, err := readPages(ctx, tx, objects, c.progress)
+	if err != nil {
+		return most, cmp.Or(ifTimeLeft(ctx, err), refused)
+	}
+	return needing(read)
+}
+
+func isNoRoom(err error) bool {
+	_, ok := errors.AsType[*copySpaceError](err)
+	return ok
+}
+
+// ifTimeLeft is err, or nil when the time for it was up.
+func ifTimeLeft(ctx context.Context, err error) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil
+	}
+	return err
+}
+
+// requireSpaceFor is requireSpace for an upgrade from version from, which may be
+// one that was cut off.
+func (c upgradeCopier) requireSpaceFor(from int64) error {
+	earlier, err := c.existing()
+	if err != nil {
+		return err
+	}
+	if first, newest := interrupted(earlier, from); c.finishes(first, newest) {
+		return c.requireSpaceToFinish(newest.name)
+	}
+	return c.requireSpace(c.copies)
+}
+
+// finishes reports whether an interrupted upgrade goes on with the newest of its
+// copies: nothing was written since, because no Seed has run.
+func (c upgradeCopier) finishes(first string, newest upgradeCopy) bool {
+	return first != "" && !c.ran.After(newest.at)
+}
+
 // copyBefore keeps the database as it is at schema version from, in an
 // archive 'seed restore' of the version that wrote it accepts, and returns the
 // archive's path. It keeps one copy: the newest, except that an upgrade that
@@ -107,7 +226,7 @@ func (c upgradeCopier) copyBefore(ctx context.Context, from, to int64) (string, 
 		return "", err
 	}
 	first, newest := interrupted(earlier, from)
-	if first != "" && !c.ran.After(newest.at) {
+	if c.finishes(first, newest) {
 		logging.GetLogger().
 			InfoContext(ctx, "Finishing an interrupted database upgrade; the copy from before it is kept", "copy", newest.name)
 		return newest.name, c.requireSpaceToFinish(newest.name)
@@ -117,12 +236,14 @@ func (c upgradeCopier) copyBefore(ctx context.Context, from, to int64) (string, 
 		return "", err
 	}
 	defer func() { _ = c.removeParts() }()
+	beginStep(ctx, c.progress, "copying the database before updating it")
 	if err = c.copyRows(ctx); err != nil {
 		return "", err
 	}
 	archive := fmt.Sprintf("%s%s%d-to-%d-%s%s",
 		c.path, upgradeCopyMark, from, to, c.now.UTC().Format(upgradeCopyTime), upgradeCopySuffix)
-	if err = c.writeArchive(archive); err != nil {
+	beginStep(ctx, c.progress, "packing the copy of the database")
+	if err = c.writeArchive(ctx, archive); err != nil {
 		return "", err
 	}
 	logging.GetLogger().InfoContext(ctx, "Copied the database before upgrading it",
@@ -241,6 +362,31 @@ func (c upgradeCopier) removeParts() error {
 	return nil
 }
 
+// Every row goes into several indexes at once, for which SQLite's own 2 MB made
+// the copy five times slower. It gets a share of the free memory, because a system
+// that runs out ends Seed, and the update would be undone each time.
+const (
+	leastCopyMemory = 2 * megabyte
+	mostCopyMemory  = 256 * megabyte
+	copyMemoryShare = 8
+)
+
+func copyMemory(available uint64) uint64 {
+	return min(max(available/copyMemoryShare, leastCopyMemory), mostCopyMemory)
+}
+
+// availableMemory is what the system can give out without swapping, or 0 when it
+// does not say.
+func availableMemory(ctx context.Context) uint64 {
+	memory, err := mem.VirtualMemoryWithContext(ctx)
+	if err != nil {
+		logging.GetLogger().
+			WarnContext(ctx, "Could not read the free memory; copying the database with little", "error", err)
+		return 0
+	}
+	return memory.Available
+}
+
 // copyRows writes the copy as a database file: the whole schema, and the rows
 // of every table except the raw measurements, read in one transaction.
 func (c upgradeCopier) copyRows(ctx context.Context) error {
@@ -255,11 +401,19 @@ func (c upgradeCopier) copyRows(ctx context.Context) error {
 	}
 	// The file is thrown away unless it is finished, so it needs no journal.
 	conn, err := openHandle("file:" + sqliteURIPath(part) +
-		"?_pragma=journal_mode(OFF)&_pragma=synchronous(OFF)&_pragma=foreign_keys(0)")
+		"?_pragma=journal_mode(OFF)&_pragma=synchronous(OFF)&_pragma=foreign_keys(0)" +
+		fmt.Sprintf("&_pragma=cache_size(-%d)", copyMemory(availableMemory(ctx))/kilobyte))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
+	stop, err := reportRows(ctx, conn, c.progress, func() {
+		beginStep(ctx, c.progress, "saving the copy of the database")
+	})
+	if err != nil {
+		return err
+	}
+	defer stop()
 	if _, err = conn.ExecContext(ctx, "ATTACH DATABASE ? AS src", "file:"+c.uriPath+"?mode=ro"); err != nil {
 		return fmt.Errorf("read the database to copy it: %w", err)
 	}
@@ -273,19 +427,15 @@ func (c upgradeCopier) copyRows(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	size, err := storedSize(ctx, tx, "src", slices.DeleteFunc(slices.Clone(objects), func(o schemaObject) bool {
-		return !o.hasRows()
-	}))
-	if err != nil {
-		return err
-	}
-	// For a moment there are two copies: the rows, and the archive made of them,
-	// which is no larger.
-	if err = c.requireSpace(size + size); err != nil {
+	if err = c.requireSpace(c.copies); err != nil {
 		return err
 	}
 	if err = copyObjects(ctx, tx, objects); err != nil {
 		return fmt.Errorf("copy the database: %w", err)
+	}
+	beginStep(ctx, c.progress, "checking the copy of the database")
+	if err = checkCopy(ctx, tx, objects, c.progress); err != nil {
+		return fmt.Errorf("check the copy of the database: %w", err)
 	}
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("copy the database: %w", err)
@@ -336,7 +486,7 @@ func (c upgradeCopier) requireSpace(copies uint64) error {
 		return err
 	}
 	if need := copies + c.room + diskReserve; free < need {
-		return &copySpaceError{need: need, free: free}
+		return &copySpaceError{need: need, free: free, most: c.most}
 	}
 	return nil
 }
@@ -364,19 +514,37 @@ const insertStatement = `
 	SELECT printf('INSERT INTO main."%w" (%s) SELECT %s FROM src."%w"', ?1, columns, columns, ?1)
 	FROM (SELECT group_concat(printf('"%w"', name), ', ') AS columns FROM pragma_table_info(?1, 'src'))`
 
-// copyObjects expects tables first, so each index is built over the rows.
-func copyObjects(ctx context.Context, tx *sql.Tx, objects []schemaObject) error {
-	numbered := false
+func createObjects(ctx context.Context, tx *sql.Tx, objects []schemaObject) error {
 	for _, o := range objects {
-		// SQLite creates its own tables: sqlite_sequence with the first
-		// AUTOINCREMENT table.
-		if strings.HasPrefix(o.name, "sqlite_") {
-			numbered = numbered || o.name == "sqlite_sequence"
-			continue
-		}
 		if _, err := tx.ExecContext(ctx, o.sql); err != nil {
 			return fmt.Errorf("create %s: %w", o.name, err)
 		}
+	}
+	return nil
+}
+
+// copyObjects expects tables first. The indexes are there before the rows, which
+// takes longer than building each at the end: that is one statement for a whole
+// table, and an update hears nothing from it. The triggers come last, or the
+// rows would set them off.
+func copyObjects(ctx context.Context, tx *sql.Tx, objects []schemaObject) error {
+	// SQLite creates its own tables: sqlite_sequence with the first
+	// AUTOINCREMENT table.
+	numbered := slices.ContainsFunc(objects, func(o schemaObject) bool { return o.name == "sqlite_sequence" })
+	var before, triggers []schemaObject
+	for _, o := range objects {
+		switch {
+		case strings.HasPrefix(o.name, "sqlite_"):
+		case o.kind == "trigger":
+			triggers = append(triggers, o)
+		default:
+			before = append(before, o)
+		}
+	}
+	if err := createObjects(ctx, tx, before); err != nil {
+		return err
+	}
+	for _, o := range before {
 		if o.kind != "table" || !o.hasRows() {
 			continue
 		}
@@ -388,6 +556,9 @@ func copyObjects(ctx context.Context, tx *sql.Tx, objects []schemaObject) error 
 			return fmt.Errorf("copy %s: %w", o.name, err)
 		}
 	}
+	if err := createObjects(ctx, tx, triggers); err != nil {
+		return err
+	}
 	if !numbered {
 		return nil
 	}
@@ -397,9 +568,65 @@ func copyObjects(ctx context.Context, tx *sql.Tx, objects []schemaObject) error 
 	return err
 }
 
+// checkCopy compares the number of rows of each table that is copied.
+func checkCopy(ctx context.Context, tx *sql.Tx, objects []schemaObject, p Progress) error {
+	for _, o := range objects {
+		if o.kind != "table" || !o.hasRows() || strings.HasPrefix(o.name, "sqlite_") {
+			continue
+		}
+		want, err := countRows(ctx, tx, "src", o.name, p)
+		if err != nil {
+			return fmt.Errorf("count %s: %w", o.name, err)
+		}
+		got, err := countRows(ctx, tx, "main", o.name, p)
+		if err != nil {
+			return fmt.Errorf("count %s: %w", o.name, err)
+		}
+		if got != want {
+			return fmt.Errorf("%s has %d rows and its copy has %d", o.name, want, got)
+		}
+	}
+	return nil
+}
+
+// countStatement has SQLite write the statement that counts the next rows of a
+// table, or all of one that has no row numbers.
+const countStatement = `
+	SELECT printf(CASE wr WHEN 1
+		THEN 'SELECT count(*), NULL FROM %s."%w" WHERE ?1 IS NOT NULL'
+		ELSE 'SELECT count(*), max(at) FROM
+			(SELECT rowid AS at FROM %s."%w" WHERE rowid > ?1 ORDER BY rowid LIMIT 20000)'
+		END, schema, name)
+	FROM pragma_table_list WHERE schema = ?1 AND name = ?2`
+
+// countRows counts in portions, because one count of a large table is silent.
+// Reading the copy also pushes its unsaved pages out to the disk.
+func countRows(ctx context.Context, tx *sql.Tx, schema, table string, p Progress) (int64, error) {
+	var query string
+	if err := tx.QueryRowContext(ctx, countStatement, schema, table).Scan(&query); err != nil {
+		return 0, err
+	}
+	next, err := tx.PrepareContext(ctx, query)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = next.Close() }()
+	var count int64
+	last := sql.NullInt64{Int64: math.MinInt64, Valid: true}
+	for last.Valid {
+		var portion int64
+		if err = next.QueryRowContext(ctx, last.Int64).Scan(&portion, &last); err != nil {
+			return 0, err
+		}
+		count += portion
+		advance(p)
+	}
+	return count, nil
+}
+
 // writeArchive packs the copied rows as a seed backup under its final name,
 // which appears only once the archive is complete and on disk.
-func (c upgradeCopier) writeArchive(archive string) error {
+func (c upgradeCopier) writeArchive(ctx context.Context, archive string) error {
 	part := c.path + copyArchiveMark
 	file, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, dbFileMode)
 	if err != nil {
@@ -407,7 +634,8 @@ func (c upgradeCopier) writeArchive(archive string) error {
 	}
 	member := support.Member{Entry: support.EntryDatabase, Path: c.path + copyRowsMark}
 	origin := support.Origin{SeedVersion: version.GetVersion(), BeforeUpgrade: true}
-	writeErr := support.Backup(io.Writer(file), []support.Member{member}, origin, c.now)
+	writeErr := support.Backup(&reportWrites{file: file, p: c.progress}, []support.Member{member}, origin, c.now)
+	beginStep(ctx, c.progress, "saving the packed copy of the database")
 	if err = errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
 		return fmt.Errorf("write the database copy: %w", err)
 	}
