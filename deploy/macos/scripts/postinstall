@@ -25,15 +25,6 @@ log() {
     echo "$1"
 }
 
-# Put a launchd file in place whole. A power cut finds the old file or the new
-# one: with half a com.seed.update-boot.plist, nothing would finish an update that
-# was cut off. launchd ignores the .new name.
-install_plist() { # install_plist <source> <destination>
-    install -m 644 -o root -g wheel "$1" "$2.new"
-    sync
-    mv -f "$2.new" "$2"
-}
-
 log "Starting post-install for Seed..."
 
 # The payload holds only the binary, the launchd plists and an empty logs/.
@@ -64,8 +55,10 @@ fi
 # Stop existing service if running
 launchctl bootout system/com.seed 2>/dev/null || true
 
-# Install launchd plist
-install_plist "$PLIST_SOURCE" "$PLIST_DEST"
+# -S flushes each file before it takes the old one's place, so a power cut finds
+# the old one or the new one: without a whole com.seed.update-boot.plist, nothing
+# would finish an update that was cut off.
+install -S -m 644 -o root -g wheel "$PLIST_SOURCE" "$PLIST_DEST"
 log "Installed launchd plist from package"
 
 # Clear the setup-code directory so the service creates it afresh, owned and
@@ -83,7 +76,7 @@ fi
 # script runs inside that job, and booting it out would kill the update.
 UPDATE_PLIST_NAME="com.seed.update.plist"
 UPDATE_PLIST_DEST="/Library/LaunchDaemons/$UPDATE_PLIST_NAME"
-install_plist "$INSTALL_DIR/launchd/$UPDATE_PLIST_NAME" "$UPDATE_PLIST_DEST"
+install -S -m 644 -o root -g wheel "$INSTALL_DIR/launchd/$UPDATE_PLIST_NAME" "$UPDATE_PLIST_DEST"
 if ! launchctl print system/com.seed.update >/dev/null 2>&1; then
     launchctl bootstrap system "$UPDATE_PLIST_DEST" ||
         log "Warning: could not load the update job; check $UPDATE_PLIST_DEST"
@@ -93,7 +86,7 @@ fi
 # next start. Never load or unload it here: loaded now it would run in the
 # middle of this installation, and when it installs this package it is the job
 # this script runs inside.
-install_plist "$INSTALL_DIR/launchd/com.seed.update-boot.plist" /Library/LaunchDaemons/com.seed.update-boot.plist
+install -S -m 644 -o root -g wheel "$INSTALL_DIR/launchd/com.seed.update-boot.plist" /Library/LaunchDaemons/com.seed.update-boot.plist
 
 # Wait for startup
 sleep 3
@@ -130,7 +123,7 @@ else
     chown -R root:wheel "$WIFI_HELPER_APP"
 
     mkdir -p /Library/LaunchAgents
-    install_plist "$HELPER_PLIST_SOURCE" "$WIFI_HELPER_PLIST"
+    install -S -m 644 -o root -g wheel "$HELPER_PLIST_SOURCE" "$WIFI_HELPER_PLIST"
 
     # The daemon owns this directory and creates the socket inside it. Creating
     # it here root-owned means an unprivileged process cannot get there first
