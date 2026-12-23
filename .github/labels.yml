@@ -133,3 +133,9 @@
 - name: "release: hold"
   color: EDEDED
   description: "Hold this release PR: release-please.yml skips arming auto-merge on it."
+- name: "security"
+  color: B60205
+  description: "Security fix; exempt from the open-PR limit"
+- name: "data-loss"
+  color: B60205
+  description: "Deletes or could delete user data; exempt from the open-PR limit"

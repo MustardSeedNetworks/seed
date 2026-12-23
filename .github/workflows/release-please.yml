@@ -93,6 +93,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      issues: read # the open issue of a failed nightly run
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
@@ -208,6 +209,7 @@ jobs:
         if: steps.queue.outputs.queued != 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUES_TOKEN: ${{ github.token }} # the App has no Issues permission
           ENQUEUE: >-
             mutation($id: ID!, $jump: Boolean!) {
               enqueuePullRequest(input: {pullRequestId: $id, jump: $jump}) { mergeQueueEntry { position } }
@@ -234,6 +236,16 @@ jobs:
                       --jq '(now - (.published_at | fromdateiso8601)) | floor' 2>/dev/null)" \
              && [ "${age}" -lt "${min_age}" ]; then
             echo "Holding: the latest release is ${age}s old (minimum ${min_age}s); not arming."
+            exit 0
+          fi
+          # A failed nightly full suite leaves an issue open until one passes, and
+          # no release goes out on its own while it is (msn-plans DELIVERY.md). Only
+          # the workflow's own issue counts: anyone can open one with that title.
+          failing="$(GH_TOKEN="${ISSUES_TOKEN:-}" gh issue list --repo "${GITHUB_REPOSITORY}" --state open \
+                       --author 'app/github-actions' --search '"Nightly full suite failed on main" in:title' \
+                       --json number,title --jq 'map(select(.title == "Nightly full suite failed on main"))[0].number // empty')"
+          if [ -n "${failing}" ]; then
+            echo "::notice::Holding: the nightly full suite is failing (#${failing})."
             exit 0
           fi
           # `.[0] | select(...)` looked right and failed on the common case:
@@ -423,7 +435,7 @@ jobs:
           persist-credentials: false
 
       - name: Compare the changelog against the commits the tag contains
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@5a78e8ab6d190c69b36c21db69655f0599387616 # v1.36.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
         with:
           checks: release-notes
           args: ${{ needs.release-please.outputs.tag_name }}
