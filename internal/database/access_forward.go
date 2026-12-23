@@ -4,9 +4,9 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -55,29 +55,13 @@ func ForwardAccess(ctx context.Context, path string, opts ForwardAccessOptions) 
 	if err != nil {
 		return fail(err)
 	}
-	conn, err := openFile(fileDSN(path, "mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate"))
-	if err != nil {
-		return fail(err)
-	}
-	defer func() { _ = conn.Close() }()
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return fail(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	k := accessKeeper{tx: tx, opts: opts.Keep, now: time.Now().UTC().Format(time.RFC3339)}
-	changes, err := k.forward(ctx, before, older, newer)
-	if err != nil {
-		return fail(err)
-	}
-	if err = tx.Commit(); err != nil {
-		return fail(err)
-	}
-	// The change must be in the main file, since a caller may move that alone.
-	if _, err = conn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
-		return fail(fmt.Errorf("checkpoint: %w", err))
-	}
-	if err = conn.Close(); err != nil {
+	var changes ForwardChanges
+	if err = changeHeld(ctx, path, func(tx *sql.Tx) error {
+		k := accessKeeper{tx: tx, opts: opts.Keep, now: time.Now().UTC().Format(time.RFC3339)}
+		var forwardErr error
+		changes, forwardErr = k.forward(ctx, before, older, newer)
+		return forwardErr
+	}); err != nil {
 		return fail(err)
 	}
 	return changes, nil
@@ -204,33 +188,33 @@ func (k *accessKeeper) forwardPasskeys(ctx context.Context, was, now, target acc
 func accessAfterRollback(
 	ctx context.Context, newer *AccessState, opts ForwardAccessOptions,
 ) (*AccessState, error) {
-	private, err := os.MkdirTemp(opts.WorkDir, workingCopyPrefix)
+	work, err := newWorkingDir(opts.WorkDir)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = os.RemoveAll(private) }()
-	path := filepath.Join(private, "access.db")
-	if err = copyAccessTables(ctx, opts.Restored, path, private); err != nil {
+	defer work.remove()
+	path := filepath.Join(work.path, "access.db")
+	if err = copyAccessTables(ctx, opts.Restored, path, work.path); err != nil {
 		return nil, fmt.Errorf("copy the restored accounts: %w", err)
 	}
 	if _, err = KeepAccess(ctx, path, newer, opts.Keep); err != nil {
 		return nil, err
 	}
-	return ReadAccessState(ctx, path, private)
+	return ReadAccessState(ctx, path, work.path)
 }
 
 func copyAccessTables(ctx context.Context, from, to, workDir string) error {
-	source, cleanup, err := readableDatabase(from, workDir)
+	source, err := readableDatabase(from, workDir)
 	if err != nil {
 		return err
 	}
-	defer cleanup()
+	defer source.close()
 	conn, err := openFile(fileDSN(to, "mode=rwc&_pragma=foreign_keys(0)"))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
-	if _, err = conn.ExecContext(ctx, `ATTACH DATABASE ? AS src`, source); err != nil {
+	if _, err = conn.ExecContext(ctx, `ATTACH DATABASE ? AS src`, source.dsn); err != nil {
 		return err
 	}
 	tx, err := conn.BeginTx(ctx, nil)
@@ -238,6 +222,9 @@ func copyAccessTables(ctx context.Context, from, to, workDir string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err = source.recheck(); err != nil {
+		return err
+	}
 	objects, err := schemaObjects(ctx, tx)
 	if err != nil {
 		return err

@@ -478,3 +478,20 @@ func TestAccessFollowsNoLink(t *testing.T) {
 		})
 	}
 }
+
+// TestRestoreSignsEveryoneOut: also an account in which nothing changes. A
+// rollback leaves that one signed in.
+func TestRestoreSignsEveryoneOut(t *testing.T) {
+	t.Parallel()
+	const versions = `SELECT group_concat(username || ':' || token_version, ' ') FROM (SELECT username, token_version FROM users ORDER BY id)`
+	for _, restore := range []bool{true, false} {
+		pair := newAccessPair(t)
+		run(t, pair.current, `UPDATE users SET password_hash = 'hash-new' WHERE username = 'bob'`)
+		pair.keep(t, database.KeepAccessOptions{DropTokens: restore})
+		want := "root:1 alice:1 bob:2"
+		if restore {
+			want = "root:2 alice:2 bob:3"
+		}
+		assert.Equal(t, want, one(t, pair.older, versions))
+	}
+}

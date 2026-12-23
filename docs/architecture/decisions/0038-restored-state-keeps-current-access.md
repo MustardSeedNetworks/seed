@@ -26,7 +26,8 @@ stands.** Before Seed starts on the copy, in one transaction:
 | API token, `seed restore` | none are restored |
 | API token, rollback or undone update | valid only if it is valid in both, so scripts keep working |
 
-Sessions end as well, because each start makes a new signing key.
+A restore signs everyone out. A rollback signs out the accounts whose settings it
+changed, and everyone when the current database cannot be read.
 
 Further rules:
 

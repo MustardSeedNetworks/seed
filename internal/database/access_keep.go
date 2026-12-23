@@ -27,7 +27,9 @@ import (
 type KeepAccessOptions struct {
 	// Actor is who the audit entry names: the command, not a person.
 	Actor string
-	// DropTokens removes every API token instead of carrying revocations over.
+	// DropTokens is for a restore: it removes every API token instead of carrying
+	// revocations over, and signs everyone out. Otherwise only the accounts whose
+	// settings change are signed out.
 	DropTokens bool
 	// NoCurrent says a nil current means there is no current database, as on a
 	// new machine, rather than one that cannot be read.
@@ -107,36 +109,12 @@ func (c AccessChanges) any() bool {
 func KeepAccess(
 	ctx context.Context, path string, current *AccessState, opts KeepAccessOptions,
 ) (AccessChanges, error) {
-	fail := func(err error) (AccessChanges, error) {
+	k := accessKeeper{opts: opts, now: time.Now().UTC().Format(time.RFC3339)}
+	if err := changeHeld(ctx, path, func(tx *sql.Tx) error {
+		k.tx = tx
+		return k.run(ctx, current)
+	}); err != nil {
 		return AccessChanges{}, fmt.Errorf("keep the current access decisions in %s: %w", path, err)
-	}
-	if err := refuseLinks(path); err != nil {
-		return fail(err)
-	}
-	conn, err := openFile(fileDSN(path, "mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate"))
-	if err != nil {
-		return fail(err)
-	}
-	defer func() { _ = conn.Close() }()
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return fail(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	k := accessKeeper{tx: tx, opts: opts, now: time.Now().UTC().Format(time.RFC3339)}
-	if err = k.run(ctx, current); err != nil {
-		return fail(err)
-	}
-	if err = tx.Commit(); err != nil {
-		return fail(err)
-	}
-	// The change must be in the main file, since a caller may move that alone.
-	if _, err = conn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
-		return fail(fmt.Errorf("checkpoint: %w", err))
-	}
-	if err = conn.Close(); err != nil {
-		return fail(err)
 	}
 	return k.changes, nil
 }
@@ -161,7 +139,7 @@ func (k *accessKeeper) run(ctx context.Context, current *AccessState) error {
 			}
 		}
 	}
-	if current == nil {
+	if current == nil || k.opts.DropTokens {
 		if err := k.exec(ctx, `UPDATE users SET token_version = token_version + 1, updated_at = ?
 			WHERE is_active = 1`, k.now); err != nil {
 			return fmt.Errorf("end the sessions: %w", err)
