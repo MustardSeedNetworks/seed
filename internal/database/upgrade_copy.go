@@ -44,13 +44,16 @@ func tablesWithoutRowsInUpgradeCopy() []string {
 // copySpaceError is a disk with no room for the copy a migration needs first.
 type copySpaceError struct {
 	need, free uint64
+	// copied is the copy from before an update that was cut off part way.
+	copied string
 }
 
 func (e *copySpaceError) Error() string {
 	return fmt.Sprintf(
-		"this version copies the database and then changes it, which needs %d MB free; %d MB is free",
+		"updating the database needs %d MB free and %d MB is free: free at least %d MB more",
 		megabytesNeeded(e.need),
 		e.free/megabyte,
+		megabytesNeeded(e.need)-e.free/megabyte,
 	)
 }
 
@@ -102,7 +105,7 @@ func (c upgradeCopier) copyBefore(ctx context.Context, from, to int64) (string, 
 		if ok && start < from && from < end {
 			logging.GetLogger().
 				InfoContext(ctx, "Finishing an interrupted database upgrade; the copy from before it is kept", "copy", name)
-			return name, c.requireSpace(0)
+			return name, c.requireSpaceToFinish(name)
 		}
 	}
 
@@ -270,6 +273,23 @@ func (c upgradeCopier) requireSpace(copies uint64) error {
 		return &copySpaceError{need: need, free: free}
 	}
 	return nil
+}
+
+// requireSpaceToFinish is requireSpace for an upgrade that was cut off. What it
+// left in the write-ahead log takes some of the space already.
+func (c upgradeCopier) requireSpaceToFinish(archive string) error {
+	logged, err := fileSize(c.path + walSuffix)
+	if err != nil {
+		return err
+	}
+	if logged > 0 {
+		c.room -= min(c.room, uint64(logged))
+	}
+	err = c.requireSpace(0)
+	if noRoom, ok := errors.AsType[*copySpaceError](err); ok {
+		noRoom.copied = archive
+	}
+	return err
 }
 
 // insertStatement has SQLite write the statement that copies one table, so the

@@ -99,12 +99,15 @@ copied first.
   commit, which took up to 10 seconds per 235 MB on a busy host, with Seed down.
   The migrating connection leaves the log, and a log above 64 MB is written back
   in the background once the database is open, then emptied (`writeBackLog`).
-  Ordinary writes keep it small again after that.
-- **So the log needs room.** Besides the copy, Seed asks for three times the size
-  of the tables and indexes that the pending migrations name
+  Ordinary writes keep it small again once everything is written back, or after
+  five failed attempts. A stop does not wait for the rest: the next start goes on.
+- **So the log needs room.** Besides the copy, Seed asks, for every pending
+  migration, for three times the size of the tables and indexes that it names
   (`roomForMigrations`): the new rows and the overwritten old ones in the log, and
-  the new rows in the database. A large table that a migration only reads is
-  listed in `onlyReadBy`.
+  the new rows in the database. A migration that names a table which
+  can grow to gigabytes says below `-- +goose Up` what it does with it:
+  `-- writes: <table>`, or `-- reads: <table>`, which needs no room.
 - **A crash leaves the log to be read again** by the next start. One of 5.4 GB
   took 23 to 44 seconds, and Seed gave up opening the database after 30. The first
-  read now gets time in proportion to the log (`readLargeLog`).
+  read now gets time in proportion to the log, 15 minutes at most
+  (`readLargeLog`).

@@ -154,7 +154,8 @@ func TestUpgradeRefusesWithoutRoomForTheCopy(t *testing.T) {
 	var noRoom *copySpaceError
 	require.ErrorAs(t, err, &noRoom)
 	require.Greater(t, noRoom.need, uint64(diskReserve))
-	require.ErrorContains(t, &OpenError{Path: path, err: err}, "Free that much space on its disk")
+	require.ErrorContains(t, &OpenError{Path: path, err: err},
+		"Your data is untouched, and the previous version still opens it")
 	require.Empty(t, copies(t, path))
 	require.Equal(t, previousSchema, scalar[int](t, openRaw(t, path), "SELECT MAX(version_id) FROM goose_db_version"))
 

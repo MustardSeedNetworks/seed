@@ -7,6 +7,7 @@
 -- change a STRICT column's type in place, so the table is rebuilt.
 
 -- +goose Up
+-- writes: flow_records
 CREATE TABLE flow_records_new (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	client_id TEXT NOT NULL DEFAULT 'default' REFERENCES clients(id),

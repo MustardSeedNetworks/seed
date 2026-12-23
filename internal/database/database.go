@@ -37,6 +37,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // SQLite driver
+
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // Connection pool configuration defaults.
@@ -72,10 +74,9 @@ type DB struct {
 	reportConn *sql.DB
 	path       string
 	mu         sync.RWMutex
-	// stopWriteBack ends writeBackLog's work, nil when there was none.
-	stopWriteBack func()
-	pause         atomic.Bool // measurements are not stored; see LimitGrowth
-	closed        bool
+	pause      atomic.Bool   // measurements are not stored; see LimitGrowth
+	writeBack  *logWriteBack // nil when the log was small
+	closed     bool
 
 	// sessionsEnded is told every account whose token version a write moved
 	// or that a write removed; see OnSessionsEnded.
@@ -205,8 +206,15 @@ func openHandle(
 	return conn, nil
 }
 
-// closeHandles closes both handles, returning the first error.
+// closeHandles closes the handles, returning the first error. With a large log
+// it leaves them to the end of the process: the last connection to close writes
+// the whole log back, which can take longer than a stop may. Nothing committed is
+// lost, and the next start carries on.
 func (db *DB) closeHandles() error {
+	if size, err := fileSize(db.path + walSuffix); err == nil && size >= largeLog {
+		logging.GetLogger().Info("The next start writes the database's log back", "megabytes", size/megabyte)
+		return nil
+	}
 	writeErr := db.writeConn.Close()
 	return cmp.Or(writeErr, db.readConn.Close(), db.reportConn.Close())
 }
@@ -239,9 +247,12 @@ func open(cfg Config) (*DB, error) {
 
 	uriPath := sqliteURIPath(cfg.Path)
 
-	logRead := readLargeLog(cfg.Path, uriPath)
+	logRead, err := readLargeLog(cfg.Path, uriPath, readLogLimit)
+	if err != nil {
+		return nil, err
+	}
 	defer logRead()
-	if err := refuseCorrupt(cfg.Path, uriPath); err != nil {
+	if err = refuseCorrupt(cfg.Path, uriPath); err != nil {
 		return nil, err
 	}
 
@@ -338,8 +349,8 @@ func (db *DB) Close() error {
 	}
 
 	db.closed = true
-	if db.stopWriteBack != nil {
-		db.stopWriteBack()
+	if db.stopWriteBack() {
+		return db.closeHandles()
 	}
 
 	// Checkpoint WAL before closing for clean shutdown

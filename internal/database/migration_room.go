@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/pressly/goose/v3"
@@ -22,46 +21,30 @@ const migrationWrites = 3
 var (
 	sqlComment = regexp.MustCompile(`--[^\n]*`)
 	sqlWord    = regexp.MustCompile(`\w+`)
+	// onlyReads is the line in which a migration states the tables that it names
+	// and does not write to, so that they need no room.
+	onlyReads = regexp.MustCompile(`(?m)^-- reads: (.+)$`)
 )
 
-// onlyReadBy are tables that a migration names and does not write to.
-func onlyReadBy(migration string) []string {
-	if migration == "00053_metrics_compact.sql" {
-		return []string{"metrics"}
+// namesWritten are the words of a migration's Up half, the tables and indexes
+// that it writes to among them.
+func namesWritten(migration string) map[string]bool {
+	up, _, _ := strings.Cut(migration, "-- +goose Down")
+	names := map[string]bool{}
+	for _, word := range sqlWord.FindAllString(sqlComment.ReplaceAllString(up, ""), -1) {
+		names[word] = true
 	}
-	return nil
-}
-
-// namesInMigration are the words of a migration's Up half, the tables and
-// indexes it changes among them.
-func namesInMigration(source string) ([]string, error) {
-	data, err := fs.ReadFile(migrationsFS, path.Join("migrations", source))
-	if err != nil {
-		return nil, fmt.Errorf("read migration %s: %w", source, err)
+	for _, line := range onlyReads.FindAllStringSubmatch(up, -1) {
+		for _, table := range sqlWord.FindAllString(line[1], -1) {
+			delete(names, table)
+		}
 	}
-	up, _, _ := strings.Cut(string(data), "-- +goose Down")
-	words := sqlWord.FindAllString(sqlComment.ReplaceAllString(up, ""), -1)
-	return slices.DeleteFunc(words, func(word string) bool {
-		return slices.Contains(onlyReadBy(source), word)
-	}), nil
+	return names
 }
 
 // roomForMigrations is the disk space the migrations after version from can
-// take: what they name, as often as they may write it.
+// take: what each of them names, as often as it may write it.
 func roomForMigrations(ctx context.Context, conn *sql.DB, provider *goose.Provider, from int64) (uint64, error) {
-	named := map[string]bool{}
-	for _, source := range provider.ListSources() {
-		if source.Version <= from {
-			continue
-		}
-		names, err := namesInMigration(path.Base(source.Path))
-		if err != nil {
-			return 0, err
-		}
-		for _, name := range names {
-			named[name] = true
-		}
-	}
 	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return 0, fmt.Errorf("read the schema: %w", err)
@@ -71,10 +54,30 @@ func roomForMigrations(ctx context.Context, conn *sql.DB, provider *goose.Provid
 	if err != nil {
 		return 0, err
 	}
-	size, err := storedSize(ctx, tx, "main", slices.DeleteFunc(objects, func(o schemaObject) bool {
-		return !named[o.name] && !named[o.table]
-	}))
-	return size * migrationWrites, err
+	var room uint64
+	measured := map[string]uint64{}
+	for _, source := range provider.ListSources() {
+		if source.Version <= from {
+			continue
+		}
+		data, readErr := fs.ReadFile(migrationsFS, path.Join("migrations", path.Base(source.Path)))
+		if readErr != nil {
+			return 0, fmt.Errorf("read a migration: %w", readErr)
+		}
+		written := namesWritten(string(data))
+		for _, o := range objects {
+			if !written[o.name] && !written[o.table] {
+				continue
+			}
+			if _, known := measured[o.name]; !known {
+				if measured[o.name], err = storedSize(ctx, tx, "main", []schemaObject{o}); err != nil {
+					return 0, err
+				}
+			}
+			room += measured[o.name] * migrationWrites
+		}
+	}
+	return room, nil
 }
 
 // storedSize is the size of the tables and indexes among objects. It reads

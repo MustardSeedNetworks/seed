@@ -11,6 +11,7 @@
 --   UPDATE_SCHEMA_GOLDEN=1 go test ./internal/database/ -run TestSchemaSnapshot
 
 -- +goose Up
+-- writes: snmp_observations
 DROP INDEX idx_snmp_observations_target;
 CREATE INDEX idx_snmp_observations_latest
 	ON snmp_observations(client_id, target_id, kind, observed_at);

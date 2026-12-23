@@ -59,8 +59,16 @@ func (e *OpenError) nextStep() string {
 	if e.Locked() {
 		return "Another process is using it: close that process, then start Seed again."
 	}
-	if _, ok := errors.AsType[*copySpaceError](e.err); ok {
-		return "Free that much space on its disk, then start Seed again. The previous version still opens this database."
+	if noRoom, ok := errors.AsType[*copySpaceError](e.err); ok {
+		if noRoom.copied != "" {
+			return "Free that much space on its disk, then start Seed again to finish the update. No data is lost, and " +
+				noRoom.copied + " holds the database from before it."
+		}
+		return "Free that much space on its disk, then start Seed again. Your data is untouched, " +
+			"and the previous version still opens it."
+	}
+	if errors.Is(e.err, errSlowLog) {
+		return "Your data is untouched. Check that its disk is healthy, then start Seed again."
 	}
 	switch resultCode(e.err) {
 	case sqlite3.SQLITE_FULL:

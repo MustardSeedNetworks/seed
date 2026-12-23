@@ -10,6 +10,7 @@
 -- tier horizons as the conversation rollups beside them.
 
 -- +goose Up
+-- writes: flow_records
 ALTER TABLE flow_records ADD COLUMN application TEXT NOT NULL DEFAULT 'unknown';
 
 CREATE TABLE flow_applications_hourly (
