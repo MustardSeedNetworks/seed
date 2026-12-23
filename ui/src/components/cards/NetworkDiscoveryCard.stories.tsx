@@ -54,7 +54,7 @@ const meta: Meta<typeof NetworkDiscoveryCard> = {
   tags: ['autodocs'],
   decorators: [
     (StoryComponent: React.ComponentType): JSX.Element => (
-      <div style={{ width: '480px', maxWidth: 'calc(100vw - 2rem)', maxHeight: '600px' }}>
+      <div style={{ width: '480px', maxWidth: 'calc(100vw - 4rem)', maxHeight: '600px' }}>
         <StoryComponent />
       </div>
     ),

@@ -1,5 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { HttpResponse, http } from 'msw';
 import type { JSX } from 'react';
+import type { LatestJobResponse } from '../../types/generated/latest-job-response';
+import type { SpeedtestResponse } from '../../types/generated/speedtest-response';
 import { PerformanceCard } from './PerformanceCard';
 
 /**
@@ -25,7 +28,7 @@ const meta: Meta<typeof PerformanceCard> = {
   tags: ['autodocs'],
   decorators: [
     (StoryComponent: React.ComponentType): JSX.Element => (
-      <div style={{ width: '400px', maxWidth: 'calc(100vw - 2rem)' }}>
+      <div style={{ width: '400px', maxWidth: 'calc(100vw - 4rem)' }}>
         <StoryComponent />
       </div>
     ),
@@ -68,6 +71,29 @@ export const SpeedtestSuccess: Story = {
     loading: false,
     runSpeedtestEnabled: true,
     runIperfEnabled: true,
+  },
+  parameters: {
+    msw: [
+      http.get('*/api/v1/jobs/latest', ({ request }) => {
+        if (new URL(request.url).searchParams.get('kind') !== 'speedtest') {
+          return HttpResponse.json({ job: null });
+        }
+        const result: SpeedtestResponse = {
+          download: 942.3,
+          upload: 887.6,
+          latency: 8,
+          server: 'Example ISP',
+          location: 'Denver, CO',
+          host: 'speedtest.example.net:8080',
+          distance: 12.4,
+          timestamp: '2026-09-07T10:00:00Z',
+          testDuration: 21,
+        };
+        return HttpResponse.json<LatestJobResponse>({
+          job: { id: 'job-1', kind: 'speedtest', state: 'succeeded', progress: 100, result },
+        });
+      }),
+    ],
   },
 };
 
