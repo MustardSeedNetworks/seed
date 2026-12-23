@@ -325,6 +325,7 @@ func TestKeepAccessWithoutACurrentState(t *testing.T) {
 	assert.Equal(t, 3, changes.TokensRevoked)
 	assert.Equal(t, "0", one(t, pair.older, `SELECT COUNT(*) FROM api_tokens WHERE revoked_at IS NULL`))
 	assert.Equal(t, "3", one(t, pair.older, `SELECT SUM(is_active) FROM users`))
+	assert.Equal(t, "2", one(t, pair.older, `SELECT MIN(token_version) FROM users`), "a session outlives it")
 }
 
 func TestKeepAccessCanDropEveryToken(t *testing.T) {
