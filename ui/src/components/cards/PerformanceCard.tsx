@@ -9,24 +9,22 @@
  */
 
 import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { Alert } from '@mustardseednetworks/ui-shared/Alert';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Card, CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
 import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type { TFunction } from 'i18next';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { useRole } from '../../contexts/RoleContext';
 import { useSettings } from '../../contexts/useSettings';
-import { useBoundedJob } from '../../hooks/useBoundedJob';
+import { type BoundedJobState, useBoundedJob } from '../../hooks/useBoundedJob';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useIperfServerSync } from '../../hooks/useIperfServerSync';
 import { LogComponents, logger } from '../../lib/logger';
-import {
-  reportSkippedWhenAwaited,
-  useTestRunSignal,
-  useTestRunStore,
-} from '../../stores/testRunStore';
+import { useCardTestRun, useTestRunStore } from '../../stores/testRunStore';
 import {
   cn,
   icon as iconTokens,
@@ -89,14 +87,53 @@ function isBusy(phase: JobPhase): boolean {
 
 /**
  * reportOnSettle tells the run orchestrator a card-managed test is over once
- * its job finishes or fails, so a run-all never waits on it to its backstop.
+ * its job finishes, fails or is stopped, so a run-all never waits on it to its
+ * backstop.
  */
 function useReportOnSettle(test: string, phase: JobPhase): void {
+  const busy = isBusy(phase);
+  const wasBusy = useRef(false);
   useEffect(() => {
-    if (phase === 'finished' || phase === 'failed') {
+    if (wasBusy.current && !busy) {
       useTestRunStore.getState().reportComplete(test);
     }
-  }, [test, phase]);
+    wasBusy.current = busy;
+  }, [test, busy]);
+}
+
+/** Stops a running test. The hook's `stop` answers when the job has ended. */
+function StopTest<Result>({
+  state,
+  onStop,
+  label,
+  'data-testid': testId,
+}: {
+  state: BoundedJobState<Result>;
+  onStop: () => Promise<void>;
+  label: string;
+  'data-testid': string;
+}): React.ReactElement {
+  const { t } = useTranslation('cards');
+  const text = state.phase === 'stopping' ? t('performance.stopping') : label;
+  return (
+    <div className={cn(layout.inline.default, spacing.margin.bottom.heading)}>
+      <Button
+        type="button"
+        variant="destructive"
+        size="sm"
+        onClick={() => void onStop()}
+        disabled={state.phase !== 'running'}
+        data-testid={testId}
+      >
+        {text}
+      </Button>
+      {state.phase === 'running' && state.stopFailed ? (
+        <Alert tone="error" size="sm">
+          {t('performance.stopFailed')}
+        </Alert>
+      ) : null}
+    </div>
+  );
 }
 
 function formatSpeed(mbps: number, locale: string): string {
@@ -276,9 +313,8 @@ function IperfLive({ detail }: { detail: unknown }): React.ReactElement {
 }
 
 // The speed test and the iperf3 client test run as jobs (ADR-0005): POST /jobs
-// starts one, the job event stream reports its end. The job carries a progress
-// fraction, not the tester's phase or live Mbps, so the card shows that a test
-// is running and then its result. Running a test is an operator action.
+// starts one, the job event stream reports its phase, live rate and end, and
+// DELETE /jobs/{id} stops it. Running a test is an operator action.
 export function PerformanceCard({
   loading,
   runSpeedtestEnabled = true,
@@ -286,7 +322,7 @@ export function PerformanceCard({
 }: PerformanceCardProps): React.ReactElement {
   const { t } = useTranslation('cards');
   const statusLabel = useCardStatusLabel();
-  const { canWrite } = useRole();
+  const { canWrite, loading: roleLoading } = useRole();
   const { iperfSettings } = useSettings();
   const { server, port, protocol, direction, duration } = iperfSettings;
 
@@ -311,6 +347,7 @@ export function PerformanceCard({
     iperf.state.phase === 'failed' ? iperf.state.error : null;
 
   const [iperfInfo, setIperfInfo] = useState<IperfInfoResponse | null>(null);
+  const [iperfInfoRead, setIperfInfoRead] = useState(false);
   const [iperfServerStatus, setIperfServerStatus] = useState<ServerStatus | null>(null);
 
   useEffect(() => {
@@ -329,7 +366,8 @@ export function PerformanceCard({
       .then(setIperfInfo)
       .catch((err: unknown) => {
         logger.error(LogComponents.IPERF, 'Failed to read iperf3 info', err);
-      });
+      })
+      .finally(() => setIperfInfoRead(true));
     api
       .get<ServerStatus>('/api/v1/iperf/server/status')
       .then(setIperfServerStatus)
@@ -364,20 +402,18 @@ export function PerformanceCard({
   // A run-all starts each test this card can run. One it cannot (jobs are an
   // operator action, and iperf3 needs the binary and a server) is reported over
   // so the run settles instead of waiting out its backstop.
-  useTestRunSignal((runId: number): void => {
-    const skipped: string[] = [];
+  useCardTestRun('speedtest', !roleLoading, (): void => {
     if (canWrite && runSpeedtestEnabled && !speedtestRunning) {
       runSpeedtest();
     } else if (!speedtestRunning) {
-      skipped.push('speedtest');
+      useTestRunStore.getState().reportComplete('speedtest');
     }
+  });
+  useCardTestRun('iperf', !roleLoading && iperfInfoRead, (): void => {
     if (canWrite && runIperfEnabled && !iperfClientRunning && server && iperfInfo?.installed) {
       runIperfClient();
     } else if (!iperfClientRunning) {
-      skipped.push('iperf');
-    }
-    if (skipped.length > 0) {
-      reportSkippedWhenAwaited(runId, skipped);
+      useTestRunStore.getState().reportComplete('iperf');
     }
   });
 
@@ -419,7 +455,17 @@ export function PerformanceCard({
           {t('performance.internetSpeed')}
         </p>
 
-        {speedtestRunning ? <SpeedtestLive detail={speedtestDetail} /> : null}
+        {speedtestRunning ? (
+          <>
+            <SpeedtestLive detail={speedtestDetail} />
+            <StopTest
+              state={speedtest.state}
+              onStop={speedtest.stop}
+              label={t('performance.stopSpeedtest')}
+              data-testid="speedtest-stop"
+            />
+          </>
+        ) : null}
 
         {!speedtestRunning && speedtestResult ? (
           <SpeedtestResultView result={speedtestResult} />
@@ -497,7 +543,17 @@ export function PerformanceCard({
             )}
 
             {/* Client Status/Results */}
-            {iperfClientRunning ? <IperfLive detail={iperfDetail} /> : null}
+            {iperfClientRunning ? (
+              <>
+                <IperfLive detail={iperfDetail} />
+                <StopTest
+                  state={iperf.state}
+                  onStop={iperf.stop}
+                  label={t('performance.stopIperf')}
+                  data-testid="iperf-stop"
+                />
+              </>
+            ) : null}
 
             {!iperfClientRunning && iperfResult ? <IperfResultView result={iperfResult} /> : null}
 

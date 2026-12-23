@@ -73,6 +73,7 @@ export function SettingsDrawerNetworkSection({
           {/* raw: DHCP/Static is a segmented two-option choice, not an action button */}
           <button
             type="button"
+            aria-pressed={ipSettings.mode === 'dhcp'}
             onClick={(): void => setIpSettings((prev) => ({ ...prev, mode: 'dhcp' }))}
             className={cn(
               spacing.tab,
@@ -88,6 +89,7 @@ export function SettingsDrawerNetworkSection({
           {/* raw: second half of the DHCP/Static segmented choice */}
           <button
             type="button"
+            aria-pressed={ipSettings.mode === 'static'}
             onClick={(): void => setIpSettings((prev) => ({ ...prev, mode: 'static' }))}
             className={cn(
               spacing.tab,

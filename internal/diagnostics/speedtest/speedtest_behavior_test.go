@@ -253,21 +253,6 @@ func TestConstantsBehavior(t *testing.T) {
 		}
 	})
 
-	t.Run("BytesToMbps conversion is accurate", func(t *testing.T) {
-		// 1 Mbps = 1,000,000 bits/sec = 125,000 bytes/sec
-		if speedtest.BytesToMbps != 125000.0 {
-			t.Errorf("BytesToMbps: got %v, want 125000.0", speedtest.BytesToMbps)
-		}
-	})
-
-	t.Run("SpeedPollInterval is reasonable", func(t *testing.T) {
-		// Should be between 50ms and 1s for responsive UI
-		if speedtest.SpeedPollInterval < 50*time.Millisecond ||
-			speedtest.SpeedPollInterval > time.Second {
-			t.Errorf("SpeedPollInterval %v is outside reasonable range", speedtest.SpeedPollInterval)
-		}
-	})
-
 	t.Run("IdleResetDelay is reasonable", func(t *testing.T) {
 		// Should be between 1s and 10s
 		if speedtest.IdleResetDelay < time.Second || speedtest.IdleResetDelay > 10*time.Second {

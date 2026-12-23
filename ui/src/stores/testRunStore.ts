@@ -14,14 +14,15 @@
  *      (scopes async backstops to a single run).
  *   2. The orchestrator (app shell) declares which card-managed tests the run
  *      must await via `awaitTests(...)`. An empty set completes the run at once.
- *   3. Each card calls `reportComplete(test)` when its poll-driven test settles.
- *      The last expected report flips the run back to `idle`.
+ *   3. Each card calls `reportComplete(test)` when its test settles, or at once
+ *      for one it cannot run. The last expected report flips the run back to
+ *      `idle`. A report can come before step 2, and counts.
  *   4. A backstop timeout calls `settlePartial(runId)`; a run that did not see
  *      every report is surfaced as `partial`, never as a silent `idle` (the C2
  *      correctness invariant).
  *
- * Subscribe to the start signal with {@link useTestRunSignal}; read `status`
- * for UI (e.g. the FAB) via the hook directly.
+ * The app shell subscribes with {@link useTestRunSignal}, a card runs its test
+ * with {@link useCardTestRun}; read `status` for UI (e.g. the FAB) directly.
  *
  * Related: seed#1568 (C2), SEED_UI_ARCH_PLAN.md A2/H2.
  */
@@ -43,8 +44,12 @@ interface TestRunState {
   pending: string[];
   /** Full set of card-managed tests for the active run (for "X of Y" messaging). */
   expected: string[];
-  /** True once `awaitTests` has declared the set — guards early `reportComplete`. */
+  /** True once `awaitTests` has declared the set. */
   awaiting: boolean;
+  /** Tests that reported before `awaitTests` declared the set. */
+  reported: string[];
+  /** Tests a card has taken on in this run, so each starts once. */
+  claimed: string[];
 }
 
 interface TestRunActions {
@@ -52,6 +57,8 @@ interface TestRunActions {
   start: () => number;
   /** Declare the card-managed tests to await; an empty set completes at once. */
   awaitTests: (tests: string[]) => void;
+  /** Take on a test for the active run. False when there is none, or it is taken. */
+  claim: (test: string) => boolean;
   /** Record a card-managed test as finished; the last one settles the run. */
   reportComplete: (test: string) => void;
   /** Backstop: mark the still-running run (matched by id) as partial. */
@@ -67,6 +74,8 @@ const initialState: TestRunState = {
   pending: [],
   expected: [],
   awaiting: false,
+  reported: [],
+  claimed: [],
 };
 
 // NB: the store type is inferred (not annotated) so the `subscribeWithSelector`
@@ -87,6 +96,8 @@ export const useTestRunStore = create<TestRunState & TestRunActions>()(
             pending: [],
             expected: [],
             awaiting: false,
+            reported: [],
+            claimed: [],
           }),
           false,
           'testRun/start',
@@ -100,20 +111,36 @@ export const useTestRunStore = create<TestRunState & TestRunActions>()(
             if (s.status !== 'running') {
               return {};
             }
-            if (tests.length === 0) {
-              // Nothing to wait for — a genuine, complete run.
-              return { status: 'idle', pending: [], expected: [], awaiting: false };
+            const pending = tests.filter((test) => !s.reported.includes(test));
+            if (pending.length === 0) {
+              // Nothing left to wait for — a genuine, complete run.
+              return { status: 'idle', pending, expected: tests, awaiting: false };
             }
-            return { expected: tests, pending: tests, awaiting: true };
+            return { expected: tests, pending, awaiting: true };
           },
           false,
           'testRun/awaitTests',
         ),
 
+      claim: (test: string): boolean => {
+        const { status, claimed } = get();
+        if (status !== 'running' || claimed.includes(test)) {
+          return false;
+        }
+        set({ claimed: [...claimed, test] }, false, 'testRun/claim');
+        return true;
+      },
+
       reportComplete: (test: string) =>
         set(
           (s) => {
-            if (s.status !== 'running' || !s.awaiting || !s.pending.includes(test)) {
+            if (s.status !== 'running') {
+              return {};
+            }
+            if (!s.awaiting) {
+              return { reported: [...s.reported, test] };
+            }
+            if (!s.pending.includes(test)) {
               return {};
             }
             const pending = s.pending.filter((t) => t !== test);
@@ -170,36 +197,18 @@ export function useTestRunSignal(handler: (runId: number) => void): void {
 }
 
 /**
- * Report tests a card will not run in this run, once the orchestrator has
- * declared what it awaits. A card reacts to the start signal before that
- * declaration, and a report before it is dropped (see `reportComplete`), so a
- * test the card skips, such as one a viewer may not start, would otherwise
- * hold the run until its backstop marks it partial. Scoped to `runId`: a run
- * that ends before declaring anything takes the pending report with it.
+ * Run a card's test once in each run. Pages load on demand, so a card can
+ * appear while a run is under way: it joins that run. `ready` holds the test
+ * back until the card knows whether it can run it.
  */
-export function reportSkippedWhenAwaited(runId: number, tests: string[]): void {
-  const report = (): void => {
-    for (const test of tests) {
-      useTestRunStore.getState().reportComplete(test);
+export function useCardTestRun(test: string, ready: boolean, run: () => void): void {
+  const activeRun = useTestRunStore((s) => (s.status === 'running' ? s.runId : null));
+  const runRef = useRef(run);
+  runRef.current = run;
+
+  useEffect(() => {
+    if (activeRun !== null && ready && useTestRunStore.getState().claim(test)) {
+      runRef.current();
     }
-  };
-  const current = useTestRunStore.getState();
-  if (current.runId === runId && current.awaiting) {
-    report();
-    return;
-  }
-  const unsubscribe = useTestRunStore.subscribe(
-    (s) => [s.runId, s.awaiting, s.status] as const,
-    ([id, awaiting, status]) => {
-      if (id !== runId || status !== 'running') {
-        unsubscribe();
-        return;
-      }
-      if (awaiting) {
-        unsubscribe();
-        report();
-      }
-    },
-    { equalityFn: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] },
-  );
+  }, [activeRun, ready, test]);
 }

@@ -82,13 +82,16 @@ async function expectPageAlive(page: Page, where: string) {
  * file, so an address, host name or number does not make a new kind. Null
  * when the control went away while it was being read (a list re-rendered).
  */
-async function controlKind(control: Locator): Promise<string | null> {
+export async function controlKind(control: Locator): Promise<string | null> {
   try {
     const testId = (await control.getAttribute('data-testid', { timeout: 2000 })) ?? '';
     const name =
       (await control.getAttribute('aria-label', { timeout: 2000 })) ??
-      (await control.textContent({ timeout: 2000 })) ??
-      '';
+      // A checkbox or menu is named by its label.
+      (await control.evaluate(
+        (element) =>
+          (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent ?? '',
+      ));
     const generic = (text: string) =>
       text
         .replace(/\b\d{1,3}(\.\d{1,3}){3}(\/\d+)?\b/g, 'ADDR')

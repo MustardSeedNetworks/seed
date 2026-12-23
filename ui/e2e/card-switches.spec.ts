@@ -9,9 +9,9 @@ import { test } from './helpers/own-daemon';
  */
 
 const SHOW = 'Show card';
-const RUN = /^Run on/;
+const RUN = 'Include in Run All Tests';
 
-const SWITCHES: { tab: string; section: string; label: string | RegExp }[] = [
+const SWITCHES: { tab: string; section: string; label: string }[] = [
   { tab: 'Network & Discovery', section: 'Link', label: SHOW },
   { tab: 'Network & Discovery', section: 'Link', label: RUN },
   { tab: 'Network & Discovery', section: 'Discovery', label: SHOW },
@@ -79,7 +79,8 @@ async function reopen(page: Page) {
 }
 
 test('every card switch saves, and is still set after a reload', async ({ page }) => {
-  test.setTimeout(240_000);
+  // Ten switches, twice, and five pages reopened each time: 3.4 min in WebKit on a busy runner.
+  test.setTimeout(400_000);
   await reopen(page);
   const before = await states(page);
   for (const round of ['on', 'back']) {
