@@ -187,6 +187,10 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
 	if refuseErr := l.refuseWhileRunning(insteadOfRestore); refuseErr != nil {
 		return refuseErr
 	}
+	// Finishing the update would discard what the restore put there.
+	if err = l.refuseMixedState(); err != nil {
+		return err
+	}
 
 	root, base, err := fsutil.RootAt(archive)
 	if err != nil {
