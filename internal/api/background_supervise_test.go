@@ -105,7 +105,7 @@ func runBackgroundPanicChild() {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	if err := components.Stop(); err != nil {
+	if err := components.Stop(context.Background()); err != nil {
 		log.Error("child stop failed", "error", err.Error())
 		os.Exit(1)
 	}

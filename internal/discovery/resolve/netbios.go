@@ -42,6 +42,7 @@ type NetBIOSResolver struct {
 	mu      sync.RWMutex
 	names   map[string]string // IP -> NetBIOS name
 	timeout time.Duration
+	port    int
 }
 
 // NetBIOSResult represents a resolved NetBIOS name.
@@ -56,6 +57,7 @@ func NewNetBIOSResolver() *NetBIOSResolver {
 	return &NetBIOSResolver{
 		names:   make(map[string]string),
 		timeout: netbiosTimeout,
+		port:    netbiosPort,
 	}
 }
 
@@ -81,7 +83,7 @@ func (r *NetBIOSResolver) ResolveIP(ctx context.Context, ip string) (string, err
 		}
 	}
 
-	addr := net.JoinHostPort(ip, strconv.Itoa(netbiosPort))
+	addr := net.JoinHostPort(ip, strconv.Itoa(r.port))
 	dialer := &net.Dialer{Timeout: timeout}
 	conn, err := dialer.DialContext(ctx, "udp", addr)
 	if err != nil {
@@ -91,6 +93,7 @@ func (r *NetBIOSResolver) ResolveIP(ctx context.Context, ip string) (string, err
 
 	// Set read/write deadlines
 	_ = conn.SetDeadline(time.Now().Add(timeout))
+	defer endWith(ctx, conn)()
 
 	// Send query
 	if _, writeErr := conn.Write(query); writeErr != nil {

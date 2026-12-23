@@ -290,6 +290,10 @@ func (s *Service) Scan(ctx context.Context) error {
 
 	// Update metrics and compute delta
 	s.mu.Lock()
+	if !s.running { // stopped while the sweep ran
+		s.mu.Unlock()
+		return nil
+	}
 	devices := s.deviceDiscovery.GetDevices()
 	s.metrics.UpdateFromDevices(devices)
 	s.metrics.LastScanStart = scanStart

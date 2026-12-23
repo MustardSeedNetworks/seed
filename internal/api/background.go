@@ -89,18 +89,15 @@ func (b *BackgroundComponents) Start(ctx context.Context) error {
 // Stop cancels the supervised workers in reverse registration order and blocks
 // until each has exited. It runs after the HTTP drain (slice 1 of #2748), so a
 // request in flight still reaches live components. Safe when Start was never
-// called.
-func (b *BackgroundComponents) Stop() error {
+// called. Once ctx ends it returns without the workers that have not exited.
+func (b *BackgroundComponents) Stop(ctx context.Context) error {
 	group := b.group
 	if group == nil {
 		return nil
 	}
 	b.group = nil
-	// The caller's deadline is the shutdown context cmd/seed applies around
-	// this call; a bound of its own would only invent a second one to disagree
-	// with it.
-	if err := group.Stop(context.Background()); err != nil {
-		logging.GetLogger().Warn("background components did not stop cleanly", "error", err.Error())
+	if err := group.Stop(ctx); err != nil {
+		logging.GetLogger().WarnContext(ctx, "background components did not stop cleanly", "error", err.Error())
 	}
 	return nil
 }

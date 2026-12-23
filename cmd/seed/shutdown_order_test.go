@@ -57,9 +57,9 @@ func TestStopServingDrainsBeforeStoppingComponents(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var order []string
 
-			var stopComponents func() error
+			var stopComponents func(context.Context) error
 			if tt.hasComponents {
-				stopComponents = func() error {
+				stopComponents = func(context.Context) error {
 					order = append(order, "components")
 					return tt.componentsErr
 				}

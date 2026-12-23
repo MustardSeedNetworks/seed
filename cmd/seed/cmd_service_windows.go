@@ -36,9 +36,6 @@ const (
 	// windowsDescription is the detailed description shown in service properties.
 	windowsDescription = "Network diagnostics and monitoring service by Mustard Seed Networks"
 
-	// serviceStopTimeout is the maximum time to wait for graceful shutdown.
-	serviceStopTimeout = 30 * time.Second
-
 	// The SCM restarts a service that fails (stops without being asked) twice
 	// within serviceFailureResetPeriod, then leaves it stopped for an
 	// administrator to look at.
@@ -232,11 +229,11 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 		restart = true
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), serviceStopTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeoutSeconds*time.Second)
 	defer cancel()
 	// The service carried its own copy of the shutdown sequence, with the
 	// same wrong order runServerWithShutdown had (#2748). One seam now.
-	var stopComponents func() error
+	var stopComponents func(context.Context) error
 	if p.components != nil {
 		stopComponents = p.components.Stop
 	}

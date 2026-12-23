@@ -31,6 +31,7 @@ func (d *DeviceDiscovery) Scan(ctx context.Context) error {
 		}
 	}
 	d.scanning = true
+	life := d.life
 	d.mu.Unlock()
 
 	defer func() {
@@ -41,29 +42,52 @@ func (d *DeviceDiscovery) Scan(ctx context.Context) error {
 	}()
 
 	// Perform ARP scan
-	if err := d.arpScanner.Scan(ctx); err != nil {
+	sweepCtx, endSweep := untilStopped(ctx, life)
+	defer endSweep()
+	if err := d.arpScanner.Scan(sweepCtx); err != nil {
 		return err
 	}
-	d.probeConflicts(ctx)
+	d.probeConflicts(sweepCtx)
+	if err := life.Err(); err != nil {
+		return err // half a sweep, and nobody is left to read it
+	}
 
 	// Aggregate results
 	d.aggregateResults()
 
 	// Trigger name resolution in background (NetBIOS for Windows, mDNS for Apple/Linux)
-	// Track with WaitGroup so Stop() can wait for completion (fixes #836)
-	if d.nameResolution {
-		d.nameResWg.Add(nameResGoroutineCount)
-		go func() {
-			defer d.nameResWg.Done()
-			d.ResolveNetBIOSNames(ctx)
-		}()
-		go func() {
-			defer d.nameResWg.Done()
-			d.ResolveMDNSNames(ctx)
-		}()
-	}
+	d.startNameLookups(ctx, life)
 
 	return nil
+}
+
+// startNameLookups looks the found devices' names up in the background, until
+// ctx or life ends. Stop waits for the lookups (fixes #836), and ends life
+// under d.mu, so none starts once it waits.
+func (d *DeviceDiscovery) startNameLookups(ctx, life context.Context) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.nameResolution || life.Err() != nil {
+		return
+	}
+	for _, resolveNames := range d.nameLookups {
+		d.nameResWg.Go(func() {
+			lookupCtx, end := untilStopped(ctx, life)
+			defer end()
+			resolveNames(lookupCtx)
+		})
+	}
+}
+
+// untilStopped is ctx, ended early when life ends. The caller calls the
+// returned func when it is done with it.
+func untilStopped(ctx, life context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	detach := context.AfterFunc(life, cancel)
+	return ctx, func() {
+		detach()
+		cancel()
+	}
 }
 
 // aggregateResults combines ARP scan results with protocol discovery.

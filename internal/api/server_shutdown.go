@@ -12,6 +12,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
+	"github.com/MustardSeedNetworks/seed/internal/engine"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/retention"
@@ -135,14 +136,20 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	return drainErr
 }
 
-// drainHTTP waits for the in-flight requests to finish, bounded by ctx, and
-// closes whatever outlives it. Before the listener is bound there is nothing
+// drainTimeout is how long requests in flight get to finish. It leaves the rest
+// of the stop's time to the teardown.
+const drainTimeout = 3 * time.Second
+
+// drainHTTP waits for the in-flight requests to finish, bounded by ctx and
+// [drainTimeout], and closes whatever outlives it. Before the listener is bound there is nothing
 // to drain.
 func (s *Server) drainHTTP(ctx context.Context) error {
 	serving := s.serving.Load()
 	if serving == nil {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, drainTimeout)
+	defer cancel()
 	logging.GetLogger().InfoContext(ctx, "Draining in-flight requests...")
 	if err := serving.Drain(ctx); err != nil {
 		return fmt.Errorf("drain http server: %w", err)
@@ -152,28 +159,26 @@ func (s *Server) drainHTTP(ctx context.Context) error {
 
 // stopServices tears down everything the handlers depend on. It runs after the
 // drain and never returns early: a drain that timed out must not leave the
-// background goroutines and the database handle behind it running.
+// background goroutines and the database handle behind it running. Each part has
+// a bound of its own ([engine.StopWithin]): one that hangs is left behind, and
+// the parts after it still stop.
 func (s *Server) stopServices(ctx context.Context) {
-	if err := s.stopWiFiHelper(); err != nil {
-		logging.GetLogger().WarnContext(ctx, "Failed to close Wi-Fi helper socket", "error", err)
-	}
+	stopPart(ctx, "Wi-Fi helper", s.stopWiFiHelper)
 
 	if s.tftp.sessions != nil {
-		s.tftp.sessions.Close()
+		stopPart(ctx, "TFTP sessions", noError(s.tftp.sessions.Close))
 	}
 
 	if mon := s.linkMonitor(); mon != nil {
-		logging.GetLogger().InfoContext(ctx, "Stopping link monitor...")
-		mon.Stop()
+		stopPart(ctx, "link monitor", noError(mon.Stop))
 	}
 
 	if disc := s.discoveryService(); disc != nil {
-		logging.GetLogger().InfoContext(ctx, "Stopping discovery service...")
-		disc.Stop()
+		stopPart(ctx, "discovery service", noError(disc.Stop))
 	}
 
 	if rogue := s.rogueDetector(); rogue != nil {
-		_ = rogue.Stop()
+		stopPart(ctx, "rogue DHCP detector", rogue.Stop)
 	}
 
 	// Stop every engine registered with the lifecycle registry
@@ -191,26 +196,23 @@ func (s *Server) stopServices(ctx context.Context) {
 	}
 
 	if s.alertDelivery != nil {
+		stopCtx, cancel := context.WithTimeout(ctx, engine.StopTimeout)
 		logging.GetLogger().InfoContext(ctx, "Stopping alert webhook delivery...")
-		s.alertDelivery.Stop(ctx)
+		s.alertDelivery.Stop(stopCtx)
+		cancel()
 	}
 
 	s.drainJobSubstrate(ctx)
 
 	if tester := s.gatewayTester(); tester != nil {
-		logging.GetLogger().InfoContext(ctx, "Closing gateway tester...")
-		tester.Close()
+		stopPart(ctx, "gateway tester", noError(tester.Close))
 	}
 
 	if s.health != nil {
-		logging.GetLogger().InfoContext(ctx, "Stopping host health sampler...")
-		if err := s.health.Close(); err != nil {
-			logging.GetLogger().WarnContext(ctx, "Failed to stop host health sampler", "error", err)
-		}
+		stopPart(ctx, "host health sampler", s.health.Close)
 	}
 
-	logging.GetLogger().InfoContext(ctx, "Stopping CSRF manager...")
-	s.csrfManager().Stop()
+	stopPart(ctx, "CSRF manager", noError(s.csrfManager().Stop))
 
 	// The maintenance loop writes to the database closed below (#848).
 	s.stopMaintenance(ctx)
@@ -224,10 +226,26 @@ func (s *Server) stopServices(ctx context.Context) {
 	}
 }
 
+// stopPart stops one part of the server, for no longer than [engine.StopWithin]
+// allows, and logs what went wrong.
+func stopPart(ctx context.Context, name string, stop func() error) {
+	logging.GetLogger().InfoContext(ctx, "Stopping "+name+"...")
+	if err := engine.StopWithin(ctx, func(context.Context) error { return stop() }); err != nil {
+		logging.GetLogger().WarnContext(ctx, "Failed to stop "+name, "error", err)
+	}
+}
+
+func noError(stop func()) func() error {
+	return func() error {
+		stop()
+		return nil
+	}
+}
+
 // drainJobSubstrate gracefully closes the async job runner and the in-process
 // event bus (ADR-0004 / ADR-0005). The runner publishes lifecycle transitions
 // onto the bus, so it is closed first, then the bus. Each close is bounded by
-// jobsShutdownTimeout so a wedged handler can't stall shutdown indefinitely.
+// engine.StopTimeout so a wedged handler can't stall shutdown indefinitely.
 //
 // This teardown previously lived only in ServiceContainer.Stop(), which had no
 // callers — so the runner goroutines and bus were never actually drained on a
@@ -238,7 +256,7 @@ func (s *Server) stopServices(ctx context.Context) {
 func (s *Server) drainJobSubstrate(ctx context.Context) {
 	if s.jobRunner != nil {
 		logging.GetLogger().InfoContext(ctx, "Stopping job runner...")
-		drainCtx, cancel := context.WithTimeout(ctx, jobsShutdownTimeout)
+		drainCtx, cancel := context.WithTimeout(ctx, engine.StopTimeout)
 		if closeErr := s.jobRunner.Close(drainCtx); closeErr != nil {
 			logging.GetLogger().WarnContext(ctx, "job runner close returned error", "error", closeErr)
 		}
@@ -246,7 +264,7 @@ func (s *Server) drainJobSubstrate(ctx context.Context) {
 	}
 	if s.bus != nil {
 		logging.GetLogger().InfoContext(ctx, "Draining event bus...")
-		drainCtx, cancel := context.WithTimeout(ctx, jobsShutdownTimeout)
+		drainCtx, cancel := context.WithTimeout(ctx, engine.StopTimeout)
 		if closeErr := s.bus.Close(drainCtx); closeErr != nil {
 			logging.GetLogger().WarnContext(ctx, "event bus close returned error", "error", closeErr)
 		}
@@ -282,7 +300,7 @@ func (s *Server) stopMaintenance(ctx context.Context) {
 	s.stopMaintenanceLoop()
 	select {
 	case <-s.maintenanceStopped:
-	case <-time.After(jobsShutdownTimeout):
+	case <-time.After(engine.StopTimeout):
 		logging.GetLogger().WarnContext(ctx, "maintenance loop still running after its stop timeout")
 	}
 }

@@ -44,10 +44,16 @@ type DeviceDiscovery struct {
 	devices         map[string]*DiscoveredDevice // Key by MAC
 	lastScan        time.Time
 	scanning        bool
-	nameResolution  bool           // Enable NetBIOS/mDNS name resolution
-	deviceTTL       time.Duration  // How long to keep stale devices (fixes #829)
-	nameResWg       sync.WaitGroup // Track name resolution goroutines (fixes #836)
-	dbWriter        DBDeviceWriter // Database writer for persistence
+	nameResolution  bool // Enable NetBIOS/mDNS name resolution
+	// nameLookups are the background lookups that follow a sweep.
+	nameLookups []func(context.Context)
+	deviceTTL   time.Duration  // How long to keep stale devices (fixes #829)
+	nameResWg   sync.WaitGroup // Track name resolution goroutines (fixes #836)
+	// life ends, by endLife, when Stop runs: it ends every sweep and name
+	// lookup started before. Stop replaces it, since a reload goes on sweeping.
+	life     context.Context
+	endLife  context.CancelFunc
+	dbWriter DBDeviceWriter // Database writer for persistence
 	// opener sends and captures the ARP that finds duplicate addresses.
 	opener capture.Opener
 	// conflicts is the last sweep's addresses answered by more than one
@@ -91,7 +97,10 @@ func NewDeviceDiscoveryWithOUI(interfaceName, ouiPath string, opts ...Option) *D
 	oui := resolve.NewOUIDatabase()
 	loadOUIFile(oui, ouiPath)
 
-	return &DeviceDiscovery{
+	life, endLife := context.WithCancel(context.Background())
+	d := &DeviceDiscovery{
+		life:            life,
+		endLife:         endLife,
 		interfaceName:   interfaceName,
 		oui:             oui,
 		arpScanner:      NewARPScanner(interfaceName, oui),
@@ -105,6 +114,8 @@ func NewDeviceDiscoveryWithOUI(interfaceName, ouiPath string, opts ...Option) *D
 		deviceTTL:       deviceTTLHours * time.Hour, // Default: expire stale devices after 24h (fixes #829)
 		opener:          resolveCapture(opts...),
 	}
+	d.nameLookups = []func(context.Context){d.ResolveNetBIOSNames, d.ResolveMDNSNames}
+	return d
 }
 
 // RefreshOUI downloads the IEEE registry to ouiPath when the copy there is
@@ -150,8 +161,14 @@ func (d *DeviceDiscovery) Start() error {
 	return nil
 }
 
-// Stop stops all discovery.
+// Stop stops all discovery. It ends a sweep that is under way, which returns
+// [context.Canceled], and its name lookups.
 func (d *DeviceDiscovery) Stop() {
+	d.mu.Lock()
+	d.endLife()
+	d.life, d.endLife = context.WithCancel(context.Background())
+	d.mu.Unlock()
+
 	// Wait for name resolution goroutines to complete (fixes #836)
 	d.nameResWg.Wait()
 
