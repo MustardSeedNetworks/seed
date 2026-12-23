@@ -69,6 +69,29 @@ describe('useBoundedJob failures', () => {
     expect(result.current.state.phase).toBe('failed');
   });
 
+  it('keeps what the stream said while an older reading was on its way', async () => {
+    let answer: (job: JobResponse) => void = () => undefined;
+    vi.mocked(getJob).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { result } = renderHook(() => useBoundedJob('multicast-listen', isResult));
+    let started: Promise<void> = Promise.resolve();
+    await act(async () => {
+      started = result.current.start({});
+      await vi.waitFor(() => expect(getJob).toHaveBeenCalled());
+    });
+    const joined = { joined: true };
+    act(() => must(jobEventCb)({ ...queued, state: 'running', detail: joined }));
+    await act(async () => {
+      answer({ ...queued, state: 'running' });
+      await started;
+    });
+
+    expect(result.current.state).toEqual({ phase: 'running', jobId: 'j-1', detail: joined });
+  });
+
   it('carries the API error when the start is refused', async () => {
     vi.mocked(submitJob).mockRejectedValue(
       new ApiError(
