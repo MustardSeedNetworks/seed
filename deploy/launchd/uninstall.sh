@@ -262,13 +262,36 @@ if pgrep -f "^/usr/local/seed/seed( |\$)" > /dev/null 2>&1; then
     sleep 1
 fi
 
+# still_trusted: succeeds if install-ca could not remove the certificate, after
+# naming it and the command that does. install-ca keeps its record until then.
+still_trusted() {
+    local hash=""
+    if [[ -f "$TRUST_RECORD" ]]; then
+        hash=$(openssl x509 -in "$TRUST_RECORD" -noout -fingerprint -sha256 | sed 's/.*=//; s/://g') || true
+    fi
+    if [[ -n "$hash" ]] && security find-certificate -a -Z "$KEYCHAIN" | grep -F "$hash" >/dev/null; then
+        echo "Seed is removed, but its certificate \"The Seed Self-Signed\" (SHA-256 $hash) is still in this Mac's System keychain, and may still be trusted."
+        echo "To remove it, run this in Terminal on this Mac, not over ssh, and enter an administrator's password in the window macOS opens:"
+        # Trust that is gone already is no reason to stop; any other failure is.
+        cat <<EOF
+  sudo sh -c 'e=\$(security remove-trusted-cert -d "$TRUST_RECORD" 2>&1) || case \$e in *"could not be found in the keychain"*) ;; *) echo "\$e"; exit 1 ;; esac; security delete-certificate -Z $hash $KEYCHAIN && rm "$TRUST_RECORD"'
+EOF
+    elif [[ "$UNTRUSTED" == false ]]; then
+        echo "Seed is removed, but this Mac may still trust its certificate \"The Seed Self-Signed\"."
+        echo "To remove it, open Keychain Access on this Mac, choose System, and delete every \"The Seed Self-Signed\" there."
+    else
+        return 1
+    fi
+}
+
 # The installer offers to trust Seed's certificate; remove that trust while
-# the binary and the certificate are still here. Nothing to do if it was
-# never trusted.
-if [ -x /usr/local/seed/seed ] && [ -f /usr/local/seed/certs/server.crt ]; then
-    log_info "Removing Seed's certificate from the System keychain; if it is the last one this Mac trusts, macOS asks for an administrator's password in a window"
-    /usr/local/seed/seed install-ca --uninstall ||
-        log_warn "Seed's certificate is still trusted; remove it in Keychain Access (System keychain)."
+# the binary is still here. Nothing to do if it was never trusted.
+TRUST_RECORD="/Library/Application Support/seed/trust/trusted-root.crt"
+KEYCHAIN="/Library/Keychains/System.keychain"
+UNTRUSTED=true
+if [ -x /usr/local/seed/seed ] && { [ -f /usr/local/seed/certs/server.crt ] || [ -f "$TRUST_RECORD" ]; }; then
+    log_info "macOS may now ask for an administrator's password, in a window on this Mac's screen, to remove Seed's certificate. If nobody answers within 5 minutes, the rest of Seed is still removed, and the last lines here say how to remove the certificate."
+    /usr/local/seed/seed install-ca --uninstall || UNTRUSTED=false
 fi
 
 # Step 2: Remove launchd plist
@@ -387,11 +410,14 @@ else
     fi
 fi
 
-echo ""
-log_info "Uninstall complete!"
-
 if [[ "$PURGE" != true && -d "$INSTALL_DIR" ]]; then
     echo ""
     echo "Note: Configuration and data were preserved."
     echo "Run 'sudo $SELF --purge' to remove everything."
 fi
+
+echo ""
+if still_trusted >&2; then
+    exit 1
+fi
+log_info "Uninstall complete!"
