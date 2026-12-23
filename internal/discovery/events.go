@@ -287,6 +287,10 @@ type Subscription struct {
 	handler EventHandler
 	active  bool
 	mu      sync.RWMutex
+
+	queueMu  sync.Mutex
+	queue    []*Event
+	draining bool // a goroutine is handing the queue to handler
 }
 
 // ID returns the subscription identifier.
@@ -306,6 +310,49 @@ func (s *Subscription) IsActive() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.active
+}
+
+// enqueue hands event to the subscriber without waiting for it. One goroutine at
+// a time works the queue, so the subscriber gets its events in order.
+func (s *Subscription) enqueue(event *Event) {
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	s.queue = append(s.queue, event)
+	if !s.draining {
+		s.draining = true
+		go s.drain()
+	}
+}
+
+func (s *Subscription) drain() {
+	for {
+		s.queueMu.Lock()
+		if len(s.queue) == 0 {
+			s.draining = false
+			s.queueMu.Unlock()
+			return
+		}
+		event := s.queue[0]
+		s.queue = s.queue[1:]
+		s.queueMu.Unlock()
+		s.handle(event)
+	}
+}
+
+// handle keeps a panicking subscriber from taking the queue down with it. The
+// recover stays local rather than under supervise: drain ends with the queue,
+// so there is nothing to restart.
+func (s *Subscription) handle(event *Event) {
+	defer func() {
+		if r := recover(); r != nil {
+			logging.GetLogger().Error("discovery event subscriber panicked",
+				"subscription", s.ID(),
+				"event_type", string(event.Type),
+				"panic", r,
+				"stack", string(debug.Stack()))
+		}
+	}()
+	s.handler(event)
 }
 
 // EventBus manages event publishing and subscriptions.
@@ -456,7 +503,7 @@ func (eb *EventBus) PublishSync(event *Event) {
 	eb.deliver(event)
 }
 
-// deliver sends the event to all matching subscribers.
+// deliver queues the event for all matching subscribers.
 func (eb *EventBus) deliver(event *Event) {
 	eb.mu.RLock()
 	defer eb.mu.RUnlock()
@@ -467,21 +514,7 @@ func (eb *EventBus) deliver(event *Event) {
 		}
 
 		if sub.filter == nil || sub.filter.Matches(event) {
-			// Deliver in a goroutine to prevent blocking. The recover stays
-			// local rather than under supervise: each delivery is a one-shot
-			// goroutine with nothing to restart.
-			go func(s *Subscription, e *Event) {
-				defer func() {
-					if r := recover(); r != nil {
-						logging.GetLogger().Error("discovery event subscriber panicked",
-							"subscription", s.ID(),
-							"event_type", string(e.Type),
-							"panic", r,
-							"stack", string(debug.Stack()))
-					}
-				}()
-				s.handler(e)
-			}(sub, event)
+			sub.enqueue(event)
 		}
 	}
 }

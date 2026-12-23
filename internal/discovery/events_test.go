@@ -2,9 +2,11 @@ package discovery_test
 
 import (
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
@@ -373,4 +375,61 @@ func TestEventBusLogsSubscriberPanic(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("subscriber panic was not logged")
 	}
+}
+
+// However slow a subscriber is with one event, the next must not overtake it:
+// the discovery card shows the last scan phase it was told. A slow subscriber
+// holds up nobody else, and one that panics still gets what follows.
+func TestSubscriberGetsItsEventsInOrder(t *testing.T) {
+	for name, bufferSize := range map[string]int{"direct": 0, "buffered": 10} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { assertEventOrder(t, bufferSize) })
+		})
+	}
+}
+
+func assertEventOrder(t *testing.T, bufferSize int) {
+	t.Helper()
+	eb := discovery.NewEventBus(&discovery.EventBusConfig{BufferSize: bufferSize})
+	defer eb.Stop()
+	release := make(chan struct{})
+	var slow, other []string
+	eb.SubscribeAll(func(e *discovery.Event) {
+		phase := scanPhase(e)
+		if phase == "discover" {
+			<-release
+		}
+		slow = append(slow, phase)
+		if phase == "enrich" {
+			panic("subscriber bug")
+		}
+	})
+	eb.SubscribeAll(func(e *discovery.Event) { other = append(other, scanPhase(e)) })
+
+	want := []string{"discover", "enrich", "resolve"}
+	for _, phase := range want {
+		eb.Publish(discovery.NewScanProgressEvent(phase, 0))
+	}
+	synctest.Wait()
+	if len(slow) != 0 {
+		t.Errorf("%v overtook the first event", slow)
+	}
+	if !slices.Equal(other, want) {
+		t.Errorf("the other subscriber got %v, want %v", other, want)
+	}
+
+	close(release)
+	synctest.Wait()
+	want = append(want, "vulns")
+	eb.Publish(discovery.NewScanProgressEvent("vulns", 1))
+	synctest.Wait()
+	if !slices.Equal(slow, want) {
+		t.Errorf("the slow subscriber got %v, want %v", slow, want)
+	}
+}
+
+func scanPhase(e *discovery.Event) string {
+	payload, _ := e.Payload.(map[string]any)
+	phase, _ := payload["phase"].(string)
+	return phase
 }

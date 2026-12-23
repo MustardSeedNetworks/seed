@@ -485,9 +485,9 @@ func (s *Server) handleEngineEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The bus calls the subscriber on a fresh goroutine per event, so it only
-	// queues the frame; pumpSSE is the one writer (it never blocks the bus: a
-	// full backlog drops, re-syncable with GET /discovery/engine).
+	// The subscriber only queues the frame, in the order of the events; pumpSSE
+	// is the one writer. A full backlog drops, re-syncable with
+	// GET /discovery/engine.
 	ch := make(chan []byte, sseFrameBuffer)
 	id, err := s.discoveryDevices.Subscribe(func(event *discovery.Event) {
 		data, marshalErr := json.Marshal(event)
