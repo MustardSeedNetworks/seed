@@ -101,6 +101,8 @@ untouched.
 
 To remove Seed, run `sudo /usr/local/seed/uninstall.sh`, which the package puts
 there. It keeps your configuration and data; add `--purge` to delete them.
+An update that was cut off is finished first; if that fails, nothing is removed
+and the script says what to do.
 
 The package is signed and notarized, so double-clicking it in Finder works; the
 command line install is equivalent:

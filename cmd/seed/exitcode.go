@@ -18,7 +18,7 @@ const (
 	// exitNeedsOperator is how `serve` ends when starting again would fail the
 	// same way until someone acts (EX_CONFIG in sysexits.h). The systemd units
 	// name it in RestartPreventExitStatus; TestServiceUnitsStopOnNeedsOperator
-	// keeps them in step.
+	// keeps them in step. Under launchd it becomes 0 (serveStatus).
 	exitNeedsOperator = 78
 )
 
