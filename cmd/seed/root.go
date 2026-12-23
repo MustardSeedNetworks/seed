@@ -197,6 +197,7 @@ func initCommands(state *cliState) {
 	initSetupCmd(state)
 	initStatusCmd(state)
 	initSupportBundleCmd(state)
+	initTokenCmd(state)
 	initUninstallCmd(state)
 	initUpdateCmd(state)
 	initValidateCmd(state)

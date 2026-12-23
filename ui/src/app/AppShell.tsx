@@ -101,11 +101,13 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
     recommendedEthernet,
     profilesOpen,
     settingsOpen,
+    settingsSection,
     helpOpen,
     helpSection,
     openProfiles,
     closeProfiles,
     openSettings,
+    openApiTokens,
     closeSettings,
     openHelp,
     closeHelp,
@@ -282,6 +284,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
         {settingsMounted ? (
           <SettingsDrawer
             isOpen={settingsOpen}
+            section={settingsSection}
             onClose={closeSettings}
             version={appVersion}
             isWifi={isWifi}
@@ -312,9 +315,11 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
           390px, because /link's status band occupies y 544-827 of an 844px
           viewport and a bottom-right FAB covers the figures at any offset
           (#2646). Rendered here only above the sm breakpoint, so exactly one
-          run control is ever in the tree. */}
+          run control is ever in the tree. z-30 is above page content and below
+          the menu's scrim (z-40), drawers and dialogs (z-50 up), so it cannot be
+          pressed through one. */}
       {isPhone ? null : (
-        <div className="fixed bottom-0 right-0 pointer-events-none z-50">
+        <div className="fixed bottom-0 right-0 pointer-events-none z-30">
           <Fab className="pointer-events-auto absolute bottom-20 right-6" />
         </div>
       )}
@@ -325,6 +330,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         onOpenSettings={openSettings}
+        onOpenApiTokens={openApiTokens}
         onOpenHelp={openPageHelp}
         onToggleTheme={toggleTheme}
         isDark={isDark}

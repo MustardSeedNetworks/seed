@@ -388,6 +388,8 @@
     }
   },
   "commandPalette": {
+    "apiTokens": "Tokens de API",
+    "apiTokensHint": "Tokens de acceso personal (PAT), en Configuración",
     "label": "Paleta de comandos",
     "placeholder": "Buscar páginas y acciones…",
     "actions": "Acciones",

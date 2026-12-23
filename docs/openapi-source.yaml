@@ -2992,6 +2992,16 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
+  GET /api/v1/audit:
+    responses:
+      "200":
+        description: >
+          Up to 50 audit records, newest first. Pass `nextBefore` as `before`
+          for the next older page. Admin only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditTrailResponse'
   GET /api/v1/users/me:
     responses:
       "200":

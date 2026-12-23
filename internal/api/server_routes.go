@@ -227,6 +227,9 @@ func (s *Server) setupAPITokenRoutes() {
 		// Users CRUD (#1191): the literal /users/me out-ranks /users/{username}.
 		// POST /users is admin-only AND Pro-gated, enforced inside the handler so the
 		// response carries the right role or licence refusal.
+		// The audit trail is admin-only, enforced inside the handler as the
+		// user list is.
+		{Path: APIVersionPrefix + "/audit", Handler: s.handleAuditTrail, Methods: get, Auth: true},
 		{Path: APIVersionPrefix + "/users/me", Handler: s.handleCurrentUser, Methods: get, Auth: true},
 		{Path: APIVersionPrefix + "/users", Handler: s.handleUsers, Methods: getPost, Auth: true, CSRF: true},
 		{

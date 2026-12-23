@@ -23,6 +23,7 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -295,6 +296,7 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := s.mfaStatus(r.Context(), username)
 	switch enrolErr := s.identityMFA.EnrolTOTP(r.Context(), username, secret); {
 	case errors.Is(enrolErr, mfa.ErrTOTPEnrolled):
 		s.totpEnrolments.spend(username)
@@ -311,6 +313,7 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 		s.proxies.ClientIP(r), username)
 	logger.InfoContext(r.Context(), "TOTP enabled",
 		"event", "mfa_setup", "username", username, "result", mfaStatusEnabled)
+	s.recordAudit(r, auditMFAUpdated, auditResourceUser, username, before, s.mfaStatus(r.Context(), username))
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, MFAToggleResponse{
 		Status:  mfaStatusEnabled,
@@ -373,6 +376,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := s.mfaStatus(r.Context(), username)
 	if disableErr := s.identityMFA.DisableTOTP(r.Context(), username); disableErr != nil {
 		writeErr(w, r, internalErr(r, disableErr, "errors.mfa.disableFailed"))
 		return
@@ -383,6 +387,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		s.proxies.ClientIP(r), username)
 	logger.InfoContext(r.Context(), "TOTP disabled",
 		"event", "mfa_disable", "username", username, "result", mfaStatusDisabled)
+	s.recordAudit(r, auditMFAUpdated, auditResourceUser, username, before, s.mfaStatus(r.Context(), username))
 	apierr.WriteJSON(w, r, logger, http.StatusOK, MFAToggleResponse{
 		Status:  mfaStatusDisabled,
 		Enabled: false,
@@ -512,18 +517,23 @@ func (s *Server) handleMFAStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 		return
 	}
-	_, totpEnabled, _ := s.identityMFA.GetTOTP(r.Context(), username)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.mfaStatus(r.Context(), username))
+}
 
+// auditMFAUpdated is the audit action of a second factor added or removed.
+const auditMFAUpdated = "auth.mfa.updated"
+
+func (s *Server) mfaStatus(ctx context.Context, username string) MFAStatusResponse {
+	_, totpEnabled, _ := s.identityMFA.GetTOTP(ctx, username)
 	var credCount int
-	if user, err := s.identityUsers.Get(r.Context(), username); err == nil {
-		if creds, listErr := s.identityMFA.ListWebAuthnCredentials(r.Context(), user.ID); listErr == nil {
+	if user, err := s.identityUsers.Get(ctx, username); err == nil {
+		if creds, listErr := s.identityMFA.ListWebAuthnCredentials(ctx, user.ID); listErr == nil {
 			credCount = len(creds)
 		}
 	}
-
-	apierr.WriteJSON(w, r, logger, http.StatusOK, MFAStatusResponse{
+	return MFAStatusResponse{
 		TOTPEnabled:       totpEnabled,
 		WebAuthnEnabled:   credCount > 0,
 		WebAuthnCredCount: credCount,
-	})
+	}
 }

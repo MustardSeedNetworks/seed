@@ -32,7 +32,8 @@
         "name",
         "token",
         "prefix",
-        "createdAt"
+        "createdAt",
+        "scope"
       ]
     }
   },

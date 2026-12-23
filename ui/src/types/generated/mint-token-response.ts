@@ -11,5 +11,5 @@ export interface MintTokenResponse {
   token: string;
   prefix: string;
   createdAt: string;
-  scope?: string;
+  scope: string;
 }

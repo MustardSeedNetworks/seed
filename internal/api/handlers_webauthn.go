@@ -250,6 +250,7 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 		)
 		return
 	}
+	before := s.mfaStatus(r.Context(), username)
 	record, err := passkey.MarshalCredential(*credential)
 	if err == nil {
 		_, err = s.identityMFA.AddWebAuthnCredential(r.Context(), dbUser.ID, mfa.WebAuthnCredential{
@@ -262,6 +263,7 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 	}
 	authlog.FactorChanged(r.Context(), logger, r, authlog.EventFactorEnrolled, authlog.FactorPasskey,
 		s.proxies.ClientIP(r), username)
+	s.recordAudit(r, auditMFAUpdated, auditResourceUser, username, before, s.mfaStatus(r.Context(), username))
 	apierr.WriteJSON(w, r, logger, http.StatusOK, MFAToggleResponse{
 		Status:  "registered",
 		Enabled: true,

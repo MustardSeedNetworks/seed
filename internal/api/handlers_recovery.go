@@ -81,6 +81,10 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	s.config.RLock()
+	username := s.config.Auth.DefaultUsername
+	s.config.RUnlock()
+	before, _ := s.identityUsers.Get(r.Context(), username)
 	err := s.recovery.Recover(r.Context(), req.Token, func(ctx context.Context) error {
 		return s.applyRecovery(ctx, clientIP, req.Password)
 	})
@@ -94,12 +98,10 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 	}
 
 	s.loginRateLimiter().Reset(clientIP)
-	s.config.RLock()
-	username := s.config.Auth.DefaultUsername
-	s.config.RUnlock()
 	logger.InfoContext(r.Context(), "Password recovery completed; second factors cleared and sessions ended",
 		"client_ip", clientIP, "username", username,
 		"event", "password_change", "result", "accepted", "source", "recovery")
+	s.recordAccountAudit(r, auditPasswordRecovered, username, before, true)
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, RecoveryCompleteResponse{
 		Success: true,
@@ -107,6 +109,10 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 			"enrol them again after signing in. All existing sessions have been signed out.",
 	})
 }
+
+// auditPasswordRecovered is the audit action of either recovery. The request
+// has no session, so the record's user is empty and its resource is the account.
+const auditPasswordRecovered = "auth.password.recovered"
 
 // respondRecoveryFailure maps a failed Recover to its response.
 func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, err error) {

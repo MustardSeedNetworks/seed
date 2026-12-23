@@ -625,6 +625,45 @@ components:
                 - bytes
                 - packets
             type: object
+        AuditEntryResponse:
+            additionalProperties: false
+            properties:
+                action:
+                    type: string
+                after: true
+                before: true
+                id:
+                    type: integer
+                ipAddress:
+                    type: string
+                resourceId:
+                    type: string
+                resourceType:
+                    type: string
+                timestamp:
+                    format: date-time
+                    type: string
+                user:
+                    type: string
+                userAgent:
+                    type: string
+            required:
+                - id
+                - timestamp
+                - action
+            type: object
+        AuditTrailResponse:
+            additionalProperties: false
+            properties:
+                entries:
+                    items:
+                        $ref: '#/components/schemas/AuditEntryResponse'
+                    type: array
+                nextBefore:
+                    type: integer
+            required:
+                - entries
+            type: object
         AuthConfig:
             additionalProperties: false
             properties:
@@ -6472,6 +6511,7 @@ components:
                 - token
                 - prefix
                 - createdAt
+                - scope
             type: object
         ModbusEndpoint:
             additionalProperties: false
@@ -13467,6 +13507,35 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
+    /api/v1/audit:
+        get:
+            operationId: getApiV1Audit
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AuditTrailResponse'
+                    description: |
+                        Up to 50 audit records, newest first. Pass `nextBefore` as `before` for the next older page. Admin only.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
     /api/v1/auth/csrf:
         get:
             operationId: getApiV1AuthCsrf
