@@ -25,8 +25,10 @@ days. The license notice and Settings > License name the date. With the license
 back before then, nothing is lost. A lower edition still shows only its own
 window. Seed deletes nothing on the first check after the 30 days: the clock
 must say the same a day later, so a clock that jumped ahead can be set right.
-While Seed cannot read or verify the license file, it keeps the rollups by the
-last known edition's limits, however long that lasts.
+If the clock was behind, as on a small computer without a battery clock, the 30
+days start once it is right. While Seed cannot read or verify the license file,
+it keeps the rollups by the last known edition's limits, or by Pro's if it knows
+of none, however long that lasts.
 
 The same 30 days apply when Seed cannot tell which edition it last ran on: on a
 new install, after an update from 0.304.0 or earlier, and after restoring a

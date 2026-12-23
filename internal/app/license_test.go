@@ -10,9 +10,12 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/license"
+	"github.com/MustardSeedNetworks/seed/internal/version"
 )
 
 const day = 24 * time.Hour
+
+func holdStart() time.Time { return time.Date(2026, 12, 22, 8, 44, 11, 0, time.UTC) }
 
 type holdStep struct {
 	name    string
@@ -27,12 +30,11 @@ type holdStep struct {
 
 func runHoldSteps(t *testing.T, persist *app.Persistence, steps []holdStep) {
 	t.Helper()
-	first := time.Date(2026, 12, 22, 8, 44, 11, 0, time.UTC)
-	clock := first
+	clock := holdStart()
 	now := func() time.Time { return clock }
 	history := app.NewLicenseHistory(persist, now)
 	for _, step := range steps {
-		clock = first.Add(step.at)
+		clock = holdStart().Add(step.at)
 		var hold app.HistoryHold
 		var report bool
 		var err error
@@ -47,7 +49,7 @@ func runHoldSteps(t *testing.T, persist *app.Persistence, steps []holdStep) {
 		}
 		var until time.Time
 		if step.until != 0 {
-			until = first.Add(step.until)
+			until = holdStart().Add(step.until)
 		}
 		if hold.Edition != step.want || !hold.Until.Equal(until) || report != step.report {
 			t.Fatalf("%s: keeps %s until %s, report %t; want %s until %s, report %t", step.name,
@@ -112,10 +114,10 @@ func TestLicenseHistoryHold(t *testing.T) {
 			{name: "starter", at: 100 * day, granted: starter, want: pro, until: 130 * day},
 			{name: "jumped back", granted: starter, want: pro, until: 130 * day},
 			{name: "a further drop", granted: free, start: true, want: pro, until: 130 * day, report: true},
-			{name: "set right", at: 101 * day, granted: free, want: pro, until: 130 * day},
-			{name: "over", at: 130 * day, granted: free, want: pro, until: 131 * day},
-			{name: "jumped back again", granted: free, want: pro, until: 130 * day},
-			{name: "right again", at: 131 * day, granted: free, want: pro, until: 132 * day},
+			{name: "set right", at: 101 * day, granted: free, want: pro, until: 131 * day},
+			{name: "over", at: 131 * day, granted: free, want: pro, until: 132 * day},
+			{name: "jumped back again", granted: free, want: pro, until: 131 * day},
+			{name: "right again", at: 132 * day, granted: free, want: pro, until: 133 * day},
 		},
 		"an unknown license ends no hold": {
 			{name: "pro", granted: pro, start: true, want: pro},
@@ -124,9 +126,9 @@ func TestLicenseHistoryHold(t *testing.T) {
 			{name: "known to be gone", at: 366 * day, granted: free, want: pro, until: 396 * day},
 		},
 		"an unknown license and no last edition": {
-			{name: "start", granted: free, unknown: true, start: true, want: pro, until: 30 * day},
-			{name: "over", at: 30 * day, granted: free, unknown: true, want: pro, until: 31 * day},
-			{name: "confirmed", at: 31 * day, granted: free, unknown: true, want: free},
+			{name: "start", granted: free, unknown: true, start: true, want: pro},
+			{name: "a year later", at: 365 * day, granted: free, unknown: true, want: pro},
+			{name: "known to be gone", at: 366 * day, granted: free, want: pro, until: 396 * day},
 		},
 		"a further drop has its own 30 days": {
 			{name: "pro", granted: pro, start: true, want: pro},
@@ -149,6 +151,54 @@ func TestLicenseHistoryHold(t *testing.T) {
 			t.Cleanup(func() { _ = db.Close() })
 
 			runHoldSteps(t, app.NewPersistence(db), steps)
+		})
+	}
+}
+
+// TestLicenseHistoryClockBehind: a computer without a battery clock starts in the
+// past, and sees the drop there. Seed was off for 40 days, so a hold dated by the
+// newest record would be over too.
+func TestLicenseHistoryClockBehind(t *testing.T) {
+	const free, pro = license.TierFree, license.TierPro
+	const boot = -26 * 365 * day
+	newest := holdStart().Add(-40 * day)
+	exec := func(t *testing.T, db *database.DB, sql string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, record := range map[string]func(t *testing.T, db *database.DB){
+		"behind the newest audit entry": func(t *testing.T, db *database.DB) {
+			exec(t, db, `INSERT INTO audit_log (action, timestamp) VALUES ('test', ?)`, newest.Format(time.RFC3339))
+		},
+		"behind the newest sample": func(t *testing.T, db *database.DB) {
+			exec(t, db, `INSERT INTO metric_series (id, client_id, target_kind, target_id, metric_type, unit)
+				VALUES (1, 'default', 'interface', 'a:1', 'if_in_octets', 'B')`)
+			exec(t, db, `INSERT INTO metric_samples (series_id, ts, value) VALUES (1, ?, 1)`, newest.Unix())
+		},
+		"behind the build": func(t *testing.T, _ *database.DB) {
+			v, at := version.Version, version.BuildTime
+			version.Version, version.BuildTime = "v1.0.0", newest.Format(time.RFC3339)
+			t.Cleanup(func() { version.Version, version.BuildTime = v, at })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, err := database.Open(dbtest.Path(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = db.Close() })
+			record(t, db)
+			runHoldSteps(t, app.NewPersistence(db), []holdStep{
+				{name: "boot", at: boot, granted: free, start: true, want: pro, until: -10 * day},
+				{name: "an hour on", at: boot + time.Hour, granted: free, want: pro, until: -10 * day},
+				{name: "clock set", granted: free, want: pro, until: 30 * day},
+				{name: "boot again", at: boot, granted: free, start: true, want: pro, until: 30 * day},
+				{name: "last day", at: 30*day - time.Minute, granted: free, want: pro, until: 30 * day},
+				{name: "over", at: 30 * day, granted: free, want: pro, until: 31 * day},
+				{name: "confirmed", at: 31 * day, granted: free, want: free},
+			})
 		})
 	}
 }
