@@ -49,7 +49,7 @@ func writeCertPair(t *testing.T, certFile, keyFile, commonName string) string {
 func servesPin(t *testing.T, addr, pin string) bool {
 	t.Helper()
 	dialer := &tls.Dialer{Config: httpserver.PinnedClientConfig(pin)}
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {

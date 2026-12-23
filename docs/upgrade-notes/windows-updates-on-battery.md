@@ -1,0 +1,1 @@
+- **Laptops (Windows):** Seed's scheduled update tasks now also run on battery power. Before, Windows skipped them until the computer was plugged in. Automatic updates still install only if you turned them on.
