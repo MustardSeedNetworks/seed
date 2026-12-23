@@ -102,27 +102,53 @@ switch ($Stage) {
         if ($status.version -ne $env:EXPECTED_VERSION) { throw "status sees version $($status.version), expected $env:EXPECTED_VERSION" }
     }
     "backup" {
-        # An elevated console can back up and restore the stopped service, and
-        # the SYSTEM-only TLS key is left out (seed#3871).
+        # An elevated console can back up and restore the stopped service, TLS
+        # pair included, though only the service may read the key (D-SEED-216).
+        # The second restore is the rebuilt host: the pair is gone.
         $archive = Join-Path $env:RUNNER_TEMP "seed-backup.tar.gz"
-        Stop-Service SeedNetworkDiagnostics
-        (Get-Service SeedNetworkDiagnostics).WaitForStatus("Stopped", "00:01:00")
+        $cert = Join-Path $dataDir "certs\server.crt"
+        $key = Join-Path $dataDir "certs\server.key"
+        function Test-KeyReadable {
+            try { $null = [IO.File]::ReadAllBytes($key); $true } catch [UnauthorizedAccessException] { $false }
+        }
+        function Stop-Seed {
+            Stop-Service SeedNetworkDiagnostics
+            (Get-Service SeedNetworkDiagnostics).WaitForStatus("Stopped", "00:01:00")
+        }
+        Stop-Seed
+        $before = (Get-FileHash $cert).Hash
+        if (Test-KeyReadable) { throw "this console can read the TLS key, so the check proves nothing" }
         $null = Invoke-Bounded backup $seed "backup", "-o", "`"$archive`"" 60
         $entries = @(tar -tzf $archive)
         Write-Host "backup holds: $($entries -join ', ')"
-        foreach ($want in "config/seed.json", "data/seed.db") {
+        foreach ($want in "config/seed.json", "data/seed.db", "certs/server.crt", "certs/server.key") {
             if ($want -notin $entries) { throw "the backup has no $want" }
         }
-        if ($entries -match "server\.(key|crt)") { throw "the backup carries the TLS pair" }
-        $null = Invoke-Bounded restore $seed "restore", "--yes", "`"$archive`"" 60
-        Start-Service SeedNetworkDiagnostics
-        $status = $null
-        foreach ($attempt in 1..30) {
-            $status = Invoke-Bounded status-restored $seed "status", "--json" 30 @(0, 1, 2) | ConvertFrom-Json
-            if ($status.running -and -not $status.error) { break }
-            Start-Sleep -Seconds 2
+        $allowed = "S-1-5-18", "S-1-5-32-544", [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $others = (Get-Acl $archive).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]).IdentityReference.Value |
+            Where-Object { $_ -notin $allowed }
+        if ($others) { throw "the backup is open to $others" }
+
+        foreach ($case in "same host", "rebuilt host") {
+            if ($case -eq "rebuilt host") {
+                Stop-Seed
+                # An administrator cannot delete the key itself, so the
+                # directory goes.
+                Move-Item (Join-Path $dataDir "certs") (Join-Path (Split-Path $dataDir) "Seed-old-certs")
+            }
+            $null = Invoke-Bounded restore $seed "restore", "--yes", "`"$archive`"" 60
+            if (Test-KeyReadable) { throw "${case}: the restored TLS key opens for Administrators" }
+            Start-Service SeedNetworkDiagnostics
+            $status = $null
+            foreach ($attempt in 1..30) {
+                $status = Invoke-Bounded status-restored $seed "status", "--json" 30 @(0, 1, 2) | ConvertFrom-Json
+                if ($status.running -and -not $status.error) { break }
+                Start-Sleep -Seconds 2
+            }
+            if (-not $status.running -or $status.error) { throw "${case}: the service does not run on the restored state: $($status.error)" }
+            if ((Get-FileHash $cert).Hash -ne $before) { throw "${case}: the service replaced the restored certificate" }
+            Write-Host "${case}: the certificate survived the restore"
         }
-        if (-not $status.running -or $status.error) { throw "the service does not run on the restored state: $($status.error)" }
     }
     "secret" {
         # Claims the service, saves a secret, restarts the service and has it

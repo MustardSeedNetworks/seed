@@ -272,7 +272,7 @@ if the daemon runs somewhere else.
 seed status [--json]            # exit 0 running, 1 not running, 2 error
 seed logs [-f] [--lines N]      # end of the daemon log, or follow it
 seed support-bundle [-o FILE]   # redacted diagnostics to send to support
-seed backup [-o FILE]           # config, keyring, database, certificate
+seed backup [-o FILE]           # config, keyring, database, certificate and key
 seed restore FILE               # put a backup back; asks first, keeps a pre-restore copy
 seed compact-database           # give unused space inside the database back to the disk
 seed reset-database             # last resort: move a damaged database aside
@@ -282,11 +282,10 @@ seed version --json             # build metadata, same keys as /__version
 `backup` and `restore` refuse while the daemon is running (exit 2): a database
 copied under a writing daemon is not a valid backup. A backup holds the
 install's secrets, so it is created readable by you alone and should be kept
-that way. The license activation is device-bound and is not part of it. On
-Windows the TLS certificate and key are not part of it either, because only the
-service's SYSTEM account can read the key: a rebuilt host makes a new pair, so its
-certificate fingerprint changes. Keep your own copy of a certificate you
-supplied.
+that way: anyone with the TLS private key in it can pose as this Seed. A
+rebuilt host gets its certificate back from it, so browsers that trust it still
+do. The license activation is device-bound and is not part of it. On Windows,
+run both from an administrator's console.
 
 #### When the database will not open
 

@@ -45,10 +45,8 @@ itself; only you and the system's administrators can open it.
 The license activation is not included: it is bound to this device and lives
 in your home directory, so re-activate it on a rebuilt host.
 
-On Windows the TLS certificate and key are not included: only the service's
-SYSTEM account can read the key. A rebuilt host makes a new pair when Seed first
-starts, so its certificate fingerprint changes. Keep your own copy of a
-certificate you supplied yourself.
+On Windows, run it from an administrator's console: only the service itself can
+read its TLS private key otherwise.
 
 backup refuses to run while seed serve is running, because a database file
 copied under a writing daemon is not a valid backup.`,
@@ -142,8 +140,9 @@ owner of the directory they land in, so a restore run with sudo on a system
 install leaves files the daemon can read. A file or directory there that
 belongs to another account is refused.
 
-On Windows the host's own TLS certificate and key stay in place, whatever the
-archive carries.`,
+The TLS certificate and key come from the archive too, so a rebuilt host keeps
+the certificate browsers already trust. On Windows, run restore from an
+administrator's console; the restored key opens for the service alone.`,
 		Example: `  # Restore, with the daemon stopped
   seed restore seed-backup-20261121T120000Z.tar.gz
 

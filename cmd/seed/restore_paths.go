@@ -91,10 +91,8 @@ func (l layout) differences(other layout) []string {
 		}
 	}
 	compare("database", l.DBPath, other.DBPath)
-	if !l.TLSPairStays {
-		compare("certificate", l.CertFile, other.CertFile)
-		compare("certificate key", l.KeyFile, other.KeyFile)
-	}
+	compare("certificate", l.CertFile, other.CertFile)
+	compare("certificate key", l.KeyFile, other.KeyFile)
 	return list
 }
 
@@ -120,10 +118,8 @@ func (p *restorePlan) keepMachinePaths(path string) error {
 		values[key] = value
 	}
 	set("database", "path", p.from.DBPath)
-	if !p.from.TLSPairStays {
-		set("server", "cert_file", p.from.CertFile)
-		set("server", "key_file", p.from.KeyFile)
-	}
+	set("server", "cert_file", p.from.CertFile)
+	set("server", "key_file", p.from.KeyFile)
 	if raw, err = json.MarshalIndent(doc, "", "  "); err != nil {
 		return err
 	}

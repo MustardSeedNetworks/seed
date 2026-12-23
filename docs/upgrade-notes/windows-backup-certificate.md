@@ -1,0 +1,1 @@
+- **Windows: make a new `seed backup` after upgrading.** Earlier backups left out Seed's certificate and its private key, so a rebuilt machine got a new certificate and browsers warned again. New backups hold both. Keep them as private as the machine itself: anyone with that key can pose as your Seed.

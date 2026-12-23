@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 
 	"github.com/MustardSeedNetworks/seed/internal/support"
@@ -128,7 +129,7 @@ func TestRestoreSkipsATargetTheInstallKeeps(t *testing.T) {
 		targets[i].Skip = targets[i].Entry == support.EntryKey
 	}
 
-	restored, err := support.Restore(bytes.NewReader(backupBytes(t, src.members(t))), targets, nil)
+	restored, err := support.Restore(bytes.NewReader(backupBytes(t, src.members(t))), targets, securedir.Options{}, nil)
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
@@ -156,7 +157,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	archive := backupBytes(t, src.members(t))
 
 	dst := newInstall(t)
-	restored, err := support.Restore(bytes.NewReader(archive), dst.targets, nil)
+	restored, err := support.Restore(bytes.NewReader(archive), dst.targets, securedir.Options{}, nil)
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
@@ -197,7 +198,7 @@ func TestRestoreReplacesAndRemovesStaleDatabaseSidecars(t *testing.T) {
 	archive := backupBytes(t, src.members(t))
 
 	hookCalls := 0
-	if _, err := support.Restore(bytes.NewReader(archive), dst.targets, func() error {
+	if _, err := support.Restore(bytes.NewReader(archive), dst.targets, securedir.Options{}, func() error {
 		hookCalls++
 		if got, _ := dst.read(t, support.EntryConfig); got != "old-config" {
 			t.Errorf("config was already replaced when the pre-restore hook ran: %q", got)
@@ -226,7 +227,12 @@ func TestRestoreHookFailureLeavesInstallUntouched(t *testing.T) {
 	src.write(t, support.EntryConfig, "new-config")
 	archive := backupBytes(t, src.members(t))
 
-	_, err := support.Restore(bytes.NewReader(archive), dst.targets, func() error { return errors.New("disk full") })
+	_, err := support.Restore(
+		bytes.NewReader(archive),
+		dst.targets,
+		securedir.Options{},
+		func() error { return errors.New("disk full") },
+	)
 	if err == nil || !strings.Contains(err.Error(), "disk full") {
 		t.Fatalf("Restore error = %v, want the hook's failure", err)
 	}
@@ -352,7 +358,7 @@ func TestRestoreRefusesHostileArchives(t *testing.T) {
 			dst.write(t, support.EntryDatabase, "precious-db")
 
 			hookCalls := 0
-			_, err := support.Restore(bytes.NewReader(tc.archive(t)), dst.targets, func() error {
+			_, err := support.Restore(bytes.NewReader(tc.archive(t)), dst.targets, securedir.Options{}, func() error {
 				hookCalls++
 				return nil
 			})
@@ -518,7 +524,7 @@ func runLinkCase(t *testing.T, plant func(t *testing.T, dst install, outside str
 	var hook func() error
 	plant(t, dst, outside, &hook)
 
-	_, err := support.Restore(bytes.NewReader(goodArchive(t)), dst.targets, hook)
+	_, err := support.Restore(bytes.NewReader(goodArchive(t)), dst.targets, securedir.Options{}, hook)
 	if !errors.Is(err, supportbundle.ErrUnsafeTarget) {
 		t.Fatalf("Restore error = %v, want ErrUnsafeTarget", err)
 	}
@@ -546,7 +552,7 @@ func TestRestoreRefusesFilesOwnedByAnotherUser(t *testing.T) {
 	if err := os.Chown(dst.path(support.EntryConfig), 12345, 12345); err != nil {
 		t.Fatal(err)
 	}
-	_, err := support.Restore(bytes.NewReader(goodArchive(t)), dst.targets, nil)
+	_, err := support.Restore(bytes.NewReader(goodArchive(t)), dst.targets, securedir.Options{}, nil)
 	if !errors.Is(err, supportbundle.ErrUnsafeTarget) || !strings.Contains(err.Error(), "uid 12345") {
 		t.Fatalf("Restore error = %v, want an ownership refusal naming uid 12345", err)
 	}

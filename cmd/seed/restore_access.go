@@ -163,8 +163,12 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
 	if err := p.makeDatabaseDir(); err != nil {
 		return err
 	}
+	keyTrust, err := p.to.keyTrust()
+	if err != nil {
+		return err
+	}
 	saved := ""
-	restored, err := support.Restore(file, p.targets, func() error {
+	restored, err := support.Restore(file, p.targets, keyTrust, func() error {
 		var saveErr error
 		saved, saveErr = saveCurrentState(p.from, archive)
 		return saveErr

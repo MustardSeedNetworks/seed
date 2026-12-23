@@ -12,6 +12,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
@@ -75,9 +76,8 @@ type Member struct {
 // Target is where one archive entry lands on restore. RemoveIfAbsent deletes
 // the destination when the archive has no such entry: a restored database must
 // not keep the old database's write-ahead log, which would replay onto it.
-// Skip accepts the entry and leaves the destination alone, for a file this
-// install keeps to itself but an archive from another platform carries; with
-// RemoveIfAbsent it is removed as if the archive had none. From, when set, is
+// Skip accepts the entry and leaves the destination alone; with RemoveIfAbsent
+// it is removed as if the archive had none. From, when set, is
 // the file to install in place of the archive's entry.
 type Target struct {
 	Entry          string
@@ -158,8 +158,12 @@ func addMember(archive *supportbundle.Backup, member Member) error {
 // so a truncated, corrupt or hostile archive leaves the install exactly as it
 // was. beforeInstall runs after staging and before the first live change,
 // which is where a caller keeps a copy of what is about to be replaced; its
-// error aborts the restore. It returns the entries it restored.
-func Restore(src io.ReadSeeker, targets []Target, beforeInstall func() error) ([]string, error) {
+// error aborts the restore. keyTrust is what the daemon checks its TLS key
+// with: on Windows it replaces the pair when anyone else can read the key. It
+// returns the entries it restored.
+func Restore(
+	src io.ReadSeeker, targets []Target, keyTrust securedir.Options, beforeInstall func() error,
+) ([]string, error) {
 	byEntry := make(map[string]Target, len(targets))
 	for _, target := range targets {
 		byEntry[target.Entry] = target
@@ -176,7 +180,7 @@ func Restore(src io.ReadSeeker, targets []Target, beforeInstall func() error) ([
 	defer dirs.close()
 	var swap supportbundle.Swap
 	defer swap.Abort()
-	if err = stage(src, byEntry, dirs, &swap); err != nil {
+	if err = stage(src, byEntry, dirs, &swap, keyTrust); err != nil {
 		return nil, err
 	}
 	restored := make([]string, 0, len(present))
@@ -310,7 +314,9 @@ func readManifest(r io.Reader, doc *manifest) error {
 // stage writes every entry of the validated archive beside its destination.
 // The certificate is world-readable, as the listener writes it; every other
 // file is owner-only.
-func stage(src io.Reader, targets map[string]Target, dirs targetDirs, swap *supportbundle.Swap) error {
+func stage(
+	src io.Reader, targets map[string]Target, dirs targetDirs, swap *supportbundle.Swap, keyTrust securedir.Options,
+) error {
 	return supportbundle.Read(src, archiveLimits(), func(e supportbundle.Entry) error {
 		if e.Name == ManifestEntry {
 			return nil
@@ -322,6 +328,9 @@ func stage(src io.Reader, targets map[string]Target, dirs targetDirs, swap *supp
 		root, base, err := dirs.open(target.Path)
 		if err != nil {
 			return err
+		}
+		if e.Name == EntryKey {
+			return swap.WriteKey(root, base, e.Body, keyTrust)
 		}
 		mode := fs.FileMode(privateMode)
 		if e.Name == EntryCertificate {
