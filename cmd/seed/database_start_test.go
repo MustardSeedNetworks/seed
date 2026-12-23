@@ -81,6 +81,20 @@ func TestServeRefusesACredentialKeyItCannotRead(t *testing.T) {
 	}
 }
 
+func TestServeRefusesAConfigItCannotRead(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a real daemon; -short skips it")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("the built binary is seed.exe there")
+	}
+	runDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(runDir, "seed.json"), []byte(`{"server":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	requireRefusedStart(t, buildSeedBinary(t), runDir, "Failed to load configuration")
+}
+
 // requireRefusedStart runs the daemon in runDir and fails unless it ends with
 // the status the units do not restart on and prints every one of wants.
 func requireRefusedStart(t *testing.T, bin, runDir string, wants ...string) {
