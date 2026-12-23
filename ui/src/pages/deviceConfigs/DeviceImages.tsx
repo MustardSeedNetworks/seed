@@ -14,6 +14,7 @@ import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -151,6 +152,7 @@ function ImageTable({
   busy?: boolean;
 }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const labels = useTableLabels<DeviceImage>({ loading: t('common:status.loading') });
   const columns: DataTableColumn<DeviceImage>[] = [
     {
@@ -180,7 +182,7 @@ function ImageTable({
       header: t('deviceConfigs.images.columnUploaded'),
       cell: (image) =>
         t('deviceConfigs.images.uploadedBy', {
-          when: new Date(image.uploadedAt).toLocaleString(),
+          when: new Date(image.uploadedAt).toLocaleString(locale),
           user: image.uploadedBy,
         }),
       sortValue: (image) => image.uploadedAt,

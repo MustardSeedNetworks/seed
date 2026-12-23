@@ -51,12 +51,9 @@
     "language": "Idioma",
     "languageEn": "English",
     "languageEs": "Español",
-    "quickToggle": "Cambio rápido",
     "measurementUnits": "Unidades de medida",
     "unitSae": "SAE (pies)",
     "unitMetric": "Métrico (metros)",
-    "switchToDark": "Cambiar al tema oscuro",
-    "switchToLight": "Cambiar al tema claro",
     "languageFailed": "No se pudo cambiar el idioma.",
     "languageFailedHint": "Los archivos de idioma no se cargaron. Compruebe la conexión con el servicio y elija el idioma de nuevo."
   },

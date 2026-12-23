@@ -1,31 +1,5 @@
-/**
- * AppearanceSettings Component
- *
- * Purpose: Settings panel for theme (light/dark/system) selection.
- * Allows users to customize the visual appearance of the application.
- *
- * Key Features:
- * - Theme selector: Light, Dark and System, as a segmented control
- * - Quick toggle: button to quickly switch between light and dark themes
- * - System detection: respects OS dark mode preference when "System" is selected
- * - Icon feedback: shows moon emoji (🌙) for dark, sun emoji (☀️) for light
- * - CollapsibleSection wrapper: integrates with settings page layout
- * - Palette icon: visual indicator in settings menu
- *
- * Usage:
- * ```typescript
- * <AppearanceSettings
- *   theme="dark"
- *   setTheme={(t) => updateTheme(t)}
- *   isDark={true}
- * />
- * ```
- *
- * Dependencies: CollapsibleSection, Icons, theme utilities
- * Props: theme (string), setTheme (callback), isDark (boolean for current state)
- */
+/** Settings section for the theme, the language and the measurement units. */
 
-import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { SegmentedControl } from '@mustardseednetworks/ui-shared/SegmentedControl';
@@ -35,14 +9,13 @@ import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import i18n, { languages } from '../../../i18n';
 import { LogComponents, logger } from '../../../lib/logger';
-import { cn, icon as iconTokens, layout, radius, spacing } from '../../../styles/theme';
+import { icon as iconTokens, layout } from '../../../styles/theme';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { Palette } from '../../ui/Icons';
 
 interface AppearanceSettingsProps {
   theme: 'light' | 'dark' | 'system';
   setTheme: (theme: 'light' | 'dark' | 'system') => void;
-  isDark: boolean;
   unitSystem: 'sae' | 'metric';
   setUnitSystem: (unit: 'sae' | 'metric') => void;
 }
@@ -54,13 +27,9 @@ function toTheme(value: string): 'light' | 'dark' | 'system' {
   return 'system';
 }
 
-/**
- * Settings section for theme selection and language preferences.
- */
 export function AppearanceSettings({
   theme,
   setTheme,
-  isDark,
   unitSystem,
   setUnitSystem,
 }: AppearanceSettingsProps): React.ReactElement {
@@ -110,8 +79,16 @@ export function AppearanceSettings({
             value={theme}
             onChange={(value): void => setTheme(toTheme(value))}
             options={[
-              { value: 'light', label: t('appearance.themeLight') },
-              { value: 'dark', label: t('appearance.themeDark') },
+              {
+                value: 'light',
+                label: t('appearance.themeLight'),
+                'data-testid': 'theme-light',
+              },
+              {
+                value: 'dark',
+                label: t('appearance.themeDark'),
+                'data-testid': 'theme-dark',
+              },
               { value: 'system', label: t('appearance.themeSystem') },
             ]}
           />
@@ -142,28 +119,6 @@ export function AppearanceSettings({
             />
           )}
         </FormField>
-
-        {/* raw: full-width settings row with a label and an emoji state indicator, not a standard action button */}
-        <button
-          type="button"
-          onClick={(): void => setTheme(isDark ? 'light' : 'dark')}
-          data-testid="theme-toggle"
-          aria-label={accessibleNameIncluding(
-            isDark ? t('appearance.switchToLight') : t('appearance.switchToDark'),
-            t('appearance.quickToggle'),
-          )}
-          className={cn(
-            'w-full',
-            layout.flex.between,
-            spacing.pad.sm,
-            'bg-surface-base',
-            radius.default,
-            'border border-surface-border hover:bg-surface-hover transition-colors',
-          )}
-        >
-          <span className="body-small text-text-primary">{t('appearance.quickToggle')}</span>
-          <span className="text-xl">{isDark ? '\u{1F319}' : '\u2600\uFE0F'}</span>
-        </button>
       </div>
     </CollapsibleSection>
   );

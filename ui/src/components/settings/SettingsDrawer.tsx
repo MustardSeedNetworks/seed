@@ -115,7 +115,7 @@ export function SettingsDrawer({
 }: SettingsDrawerProps): React.ReactElement | null {
   const { t } = useTranslation(['settings', 'errors']);
   const { canWrite } = useRole();
-  const { theme, setTheme, isDark } = useTheme();
+  const { theme, setTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<SettingsTabId>(section ? 'account' : 'general');
   const [tokensRevoked, setTokensRevoked] = useState(0);
   const listTokensAgain = useCallback(() => setTokensRevoked((n) => n + 1), []);
@@ -429,7 +429,6 @@ export function SettingsDrawer({
             <AppearanceSettings
               theme={theme}
               setTheme={setTheme}
-              isDark={isDark}
               unitSystem={displayOptions.unitSystem || 'sae'}
               setUnitSystem={(unit: 'sae' | 'metric'): void =>
                 setDisplayOptions((prev) => ({ ...prev, unitSystem: unit }))

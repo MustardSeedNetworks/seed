@@ -144,13 +144,7 @@ export const SECTIONS: SectionFixture[] = [
     name: 'AppearanceSettings',
     header: /appearance/i,
     render: () => (
-      <AppearanceSettings
-        theme="dark"
-        setTheme={noop}
-        isDark={true}
-        unitSystem="sae"
-        setUnitSystem={noop}
-      />
+      <AppearanceSettings theme="dark" setTheme={noop} unitSystem="sae" setUnitSystem={noop} />
     ),
   },
   {

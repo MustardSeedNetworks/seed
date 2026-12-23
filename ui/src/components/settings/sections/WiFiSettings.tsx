@@ -445,14 +445,14 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                           }
                         }}
                       />
-                      {/* raw: show/hide toggle absolutely positioned inside the password input */}
-                      <button
-                        type="button"
+                      <Button
+                        variant="link"
+                        size="xs"
                         onClick={(): void => setShowPassword(!showPassword)}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 caption text-text-muted hover:text-text-primary"
+                        className="absolute right-2 top-1/2 -translate-y-1/2"
                       >
                         {showPassword ? t('wifi.hide') : t('wifi.show')}
-                      </button>
+                      </Button>
                     </div>
                   ) : null}
 
