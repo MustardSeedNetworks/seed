@@ -132,7 +132,7 @@ func (r *ReportMetricsRepository) InterfaceHealth(
 	}
 	byInterface := make(map[ifKey]*rates)
 	var keyErr error
-	err := r.db.eachMetricHour(ctx, metricHours{
+	err := eachMetricHour(ctx, r.db, metricHours{
 		kind: ifrate.TargetKind, metrics: measured, from: window.Start, to: window.End,
 	}, func(h metricHour) {
 		k, parseErr := parseIfKey(h.clientID, h.targetID)

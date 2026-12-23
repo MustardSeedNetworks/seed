@@ -9,6 +9,7 @@ package reporting
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -28,6 +30,10 @@ const DefaultReportsPath = "data/reports"
 
 // DefaultReportTTL is how long reports are kept before expiring.
 const DefaultReportTTL = 7 * 24 * time.Hour
+
+// defaultReportTimeLimit is how long one report may take to generate. It keeps
+// a report that cannot finish from holding up the ones behind it.
+const defaultReportTimeLimit = 5 * time.Minute
 
 // Period constants for report aggregation.
 const (
@@ -105,7 +111,20 @@ type GeneratorService struct {
 	templates   *TemplateService
 	aggregator  *AggregatorService
 	reportsPath string
+	timeLimit   time.Duration
 	mu          sync.RWMutex
+
+	// slot holds the one report being generated. The rest wait as pending: two
+	// heavy reports at once would starve everything else that reads the disk.
+	slot chan struct{}
+}
+
+// GeneratorOption customises a [GeneratorService].
+type GeneratorOption func(*GeneratorService)
+
+// WithReportTimeLimit replaces how long one report may take.
+func WithReportTimeLimit(d time.Duration) GeneratorOption {
+	return func(s *GeneratorService) { s.timeLimit = d }
 }
 
 // NewGeneratorService creates a new generator service.
@@ -115,15 +134,37 @@ func NewGeneratorService(
 	export ExportRepo,
 	templates *TemplateService,
 	aggregator *AggregatorService,
+	opts ...GeneratorOption,
 ) *GeneratorService {
-	return &GeneratorService{
+	s := &GeneratorService{
 		cfg:         cfg,
 		reports:     reports,
 		export:      export,
 		templates:   templates,
 		aggregator:  aggregator,
 		reportsPath: DefaultReportsPath,
+		timeLimit:   defaultReportTimeLimit,
+		slot:        make(chan struct{}, 1),
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// Load fails the reports the last run left waiting or half done. Nothing
+// resumes them, so they would otherwise show as being generated for good.
+func (s *GeneratorService) Load(ctx context.Context) error {
+	n, err := s.reports.FailUnfinished(ctx,
+		"Seed stopped before the report was finished. Generate it again.")
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		logging.FromContext(ctx).WarnContext(ctx, "reports left unfinished by the last run",
+			"event", "report.generate.interrupted", "count", n)
+	}
+	return nil
 }
 
 // Generate creates a report with the given parameters.
@@ -167,8 +208,12 @@ func (s *GeneratorService) Generate(
 	return &snapshot, nil
 }
 
-// generateReport performs the actual report generation.
+// generateReport performs the actual report generation, once the reports asked
+// for before it are done.
 func (s *GeneratorService) generateReport(ctx context.Context, report *Report) {
+	s.slot <- struct{}{}
+	defer func() { <-s.slot }()
+
 	s.mu.Lock()
 	report.Status = StatusGenerating
 	// A summary and a forecast cover an exact window, recorded on the report
@@ -189,13 +234,13 @@ func (s *GeneratorService) generateReport(ctx context.Context, report *Report) {
 	live := s.updateReport(ctx, report)
 	s.mu.Unlock()
 
-	// Deleted between Generate returning and this goroutine starting: stop
+	// Deleted between Generate returning and its turn: stop
 	// rather than do the work and write a row nobody asked to keep.
 	if !live {
 		return
 	}
 
-	content, err := generate(ctx, report)
+	content, err := s.withinTimeLimit(ctx, report, generate)
 	if err != nil {
 		s.failReport(ctx, report, fmt.Errorf("rendering report: %w", err))
 		return
@@ -219,6 +264,30 @@ func (s *GeneratorService) generateReport(ctx context.Context, report *Report) {
 	report.FileSize = int64(len(content))
 
 	s.updateReport(ctx, report)
+}
+
+// withinTimeLimit runs generate for at most the time limit. The limit's own
+// error replaces the one it caused, which names whichever query was cut off.
+func (s *GeneratorService) withinTimeLimit(
+	ctx context.Context, report *Report, generate func(context.Context, *Report) ([]byte, error),
+) ([]byte, error) {
+	limited, cancel := context.WithTimeout(ctx, s.timeLimit)
+	defer cancel()
+	content, err := generate(limited, report)
+	if err != nil && errors.Is(limited.Err(), context.DeadlineExceeded) {
+		return nil, apierr.Wrap(err, apierr.Unavailable,
+			fmt.Sprintf("it took too long and was stopped after %s.", limitText(s.timeLimit)),
+			"Try again when Seed is less busy. Capacity and summary reports can also be limited to one device group.")
+	}
+	return content, err
+}
+
+// limitText is a time limit as an operator reads it.
+func limitText(d time.Duration) string {
+	if d%time.Minute == 0 {
+		return fmt.Sprintf("%d minutes", int(d.Minutes()))
+	}
+	return d.String()
 }
 
 // generateAggregate renders every report type but the summary and the

@@ -25,7 +25,7 @@ func (r *ReportMetricsRepository) InterfaceUtilizationHistory(
 ) ([]reporting.InterfaceUtilization, error) {
 	busiest := make(map[ifKey]map[time.Time]float64)
 	var keyErr error
-	err := r.db.eachMetricHour(ctx, metricHours{
+	err := eachMetricHour(ctx, r.db, metricHours{
 		kind:    ifrate.TargetKind,
 		metrics: []string{ifrate.MetricInUtilization, ifrate.MetricOutUtilization},
 		from:    window.Start, to: window.End,

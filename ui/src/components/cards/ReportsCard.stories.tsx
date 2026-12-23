@@ -70,7 +70,7 @@ export const StillGenerating: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await expect(canvas.getByText('generating')).toBeInTheDocument();
+    await expect(canvas.getByText('Being generated')).toBeInTheDocument();
     await expect(canvas.queryByTestId('report-download-rep-2')).not.toBeInTheDocument();
     // Nor deletable while in flight: that is the resurrection race the backend
     // now refuses, and offering the button would invite it.

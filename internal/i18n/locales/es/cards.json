@@ -642,7 +642,13 @@
     "empty": "Aún no hay informes. Genera uno para empezar.",
     "status": "Estado",
     "download": "Descargar",
-    "delete": "Eliminar"
+    "delete": "Eliminar",
+    "statuses": {
+      "pending": "En espera del informe anterior",
+      "generating": "Generándose",
+      "complete": "Listo",
+      "failed": "Error"
+    }
   },
   "reportSchedules": {
     "title": "Informes programados",
