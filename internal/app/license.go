@@ -50,7 +50,9 @@ type licenseDrop struct {
 // LicenseHistory decides by which edition's limits history is purged. A purge
 // cannot be undone and a license can be put back, so a lower edition's limits
 // wait for [HistoryHoldPeriod], and a license that could not be read never
-// shortens them (seed#4497).
+// shortens them (seed#4497). With no edition stored, as after an update from a
+// release that stored none or the restore of an old backup, the history may be
+// Pro's, whatever the license says.
 type LicenseHistory struct {
 	settings func() *database.SettingsRepository
 	now      func() time.Time
@@ -116,11 +118,12 @@ func (h *LicenseHistory) resolve(
 		return HistoryHold{}, false, err
 	}
 	switch {
-	case !known && !stored:
-		return HistoryHold{Edition: license.TierPro}, false, nil
+	case !stored:
+		kept = license.TierPro
 	case !known:
 		return HistoryHold{Edition: kept}, kept > granted, nil
-	case !stored || granted >= kept:
+	}
+	if granted >= kept {
 		return HistoryHold{Edition: granted}, false, h.settle(ctx, granted)
 	}
 
@@ -129,6 +132,9 @@ func (h *LicenseHistory) resolve(
 		return HistoryHold{}, false, err
 	}
 	drop, until := before.next(granted, h.now().UTC())
+	if !stored && before.At.IsZero() {
+		drop.Reported = true // no earlier run is known to have been higher
+	}
 	if until.IsZero() {
 		return HistoryHold{Edition: granted}, false, h.settle(ctx, granted)
 	}
@@ -144,10 +150,14 @@ func (h *LicenseHistory) resolve(
 
 // next is the drop as of now, and when its hold ends: the zero time once it has.
 func (d licenseDrop) next(granted license.Tier, now time.Time) (licenseDrop, time.Time) {
-	// A further drop starts a hold of its own. A date ahead of the clock was
-	// stored while the clock was wrong.
-	if d.At.IsZero() || granted < d.To || d.At.After(now) {
-		d = licenseDrop{At: now}
+	// A further drop starts a hold of its own. A date ahead of the clock stays:
+	// which of the two is wrong is not known, and keeping too long loses nothing.
+	if d.At.IsZero() || granted < d.To {
+		at := now
+		if d.At.After(now) {
+			at = d.At
+		}
+		d = licenseDrop{At: at}
 	}
 	d.To = granted
 
@@ -176,7 +186,11 @@ func (h *LicenseHistory) keptEdition(ctx context.Context) (license.Tier, bool, e
 	if err != nil {
 		return 0, false, fmt.Errorf("read the last edition: %w", err)
 	}
-	return license.Tier(value), true, nil
+	tier := license.Tier(value)
+	if tier < license.TierFree || tier > license.TierPro {
+		return 0, false, fmt.Errorf("read the last edition: %d is none", value)
+	}
+	return tier, true, nil
 }
 
 func (h *LicenseHistory) drop(ctx context.Context) (licenseDrop, error) {

@@ -28,6 +28,10 @@ must say the same a day later, so a clock that jumped ahead can be set right.
 While Seed cannot read or verify the license file, it keeps the rollups by the
 last known edition's limits, however long that lasts.
 
+The same 30 days apply when Seed cannot tell which edition it last ran on: on a
+new install, after an update from 0.304.0 or earlier, and after restoring a
+backup made by one of those. Until then it keeps the rollups by Pro's limits.
+
 Setting `retention_days` to 0 keeps the data it controls forever.
 
 SNMP observations have a fixed 2-day window because each poll stores a full

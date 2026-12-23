@@ -171,13 +171,19 @@ func TestUnreadableLicenseKeepsTheHistory(t *testing.T) {
 	}
 }
 
-// TestNewFreeInstallKeepsNoRollups: Free keeps raw measurements only.
-func TestNewFreeInstallKeepsNoRollups(t *testing.T) {
-	db := newTestDB(t)
+// TestNoStoredEditionKeepsTheHistory: a database from a release that stored no
+// edition, started without its license, was purged on the first pass. Nothing
+// says the edition was lower than the last run's, so no page warns of it.
+func TestNoStoredEditionKeepsTheHistory(t *testing.T) {
+	db, dir := newTestDB(t), t.TempDir()
 	addRollups(t, db)
-	resp := historyStatus(t, startAndPurge(t, db, t.TempDir()))
-	wantRollups(t, db, "new Free install", 0)
-	if resp.HistoryTier != "" {
-		t.Fatalf("reports %+v", resp)
+	for range 2 {
+		s := startAndPurge(t, db, dir)
+		s.retentionEngine.RunOnce(t.Context())
+		wantRollups(t, db, "no license, no stored edition", 1)
+		resp := historyStatus(t, s)
+		if resp.HistoryTier != "Pro" || resp.HistoryUntil.IsZero() || resp.PreviousTier != "" || resp.Reason != "" {
+			t.Fatalf("reports %+v", resp)
+		}
 	}
 }

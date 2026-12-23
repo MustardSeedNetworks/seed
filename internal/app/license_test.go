@@ -63,9 +63,21 @@ func TestLicenseHistoryHold(t *testing.T) {
 	t.Parallel()
 	const free, starter, pro = license.TierFree, license.TierStarter, license.TierPro
 	for name, steps := range map[string][]holdStep{
-		"a new Free install holds nothing": {
-			{name: "start", granted: free, start: true, want: free},
-			{name: "pass", at: time.Hour, granted: free, want: free},
+		"no last edition, and no license": {
+			{name: "start", granted: free, start: true, want: pro, until: 30 * day},
+			{name: "restart", at: day, granted: free, start: true, want: pro, until: 30 * day},
+			{name: "over", at: 30 * day, granted: free, want: pro, until: 31 * day},
+			{name: "confirmed", at: 31 * day, granted: free, want: free},
+			{name: "after", at: 32 * day, granted: free, start: true, want: free},
+		},
+		"no last edition, and the license comes back": {
+			{name: "start", granted: free, start: true, want: pro, until: 30 * day},
+			{name: "back", at: day, granted: pro, start: true, want: pro},
+			{name: "lost", at: 2 * day, granted: free, start: true, want: pro, until: 32 * day, report: true},
+		},
+		"no last edition, and Starter lost later": {
+			{name: "start", granted: starter, start: true, want: pro, until: 30 * day},
+			{name: "lost", at: 5 * day, granted: free, start: true, want: pro, until: 35 * day, report: true},
 		},
 		"the drop is dated once, over restarts": {
 			{name: "pro", granted: pro, start: true, want: pro},
@@ -93,7 +105,17 @@ func TestLicenseHistoryHold(t *testing.T) {
 		"a drop dated by a wrong clock": {
 			{name: "pro", granted: pro, start: true, want: pro},
 			{name: "a year ahead", at: 365 * day, granted: free, want: pro, until: 395 * day},
-			{name: "set right", at: day, granted: free, want: pro, until: 31 * day},
+			{name: "set right", at: day, granted: free, want: pro, until: 395 * day},
+		},
+		"a clock that jumps back and is set right": {
+			{name: "pro", at: 100 * day, granted: pro, start: true, want: pro},
+			{name: "starter", at: 100 * day, granted: starter, want: pro, until: 130 * day},
+			{name: "jumped back", granted: starter, want: pro, until: 130 * day},
+			{name: "a further drop", granted: free, start: true, want: pro, until: 130 * day, report: true},
+			{name: "set right", at: 101 * day, granted: free, want: pro, until: 130 * day},
+			{name: "over", at: 130 * day, granted: free, want: pro, until: 131 * day},
+			{name: "jumped back again", granted: free, want: pro, until: 130 * day},
+			{name: "right again", at: 131 * day, granted: free, want: pro, until: 132 * day},
 		},
 		"an unknown license ends no hold": {
 			{name: "pro", granted: pro, start: true, want: pro},
@@ -102,7 +124,9 @@ func TestLicenseHistoryHold(t *testing.T) {
 			{name: "known to be gone", at: 366 * day, granted: free, want: pro, until: 396 * day},
 		},
 		"an unknown license and no last edition": {
-			{name: "start", granted: free, unknown: true, start: true, want: pro},
+			{name: "start", granted: free, unknown: true, start: true, want: pro, until: 30 * day},
+			{name: "over", at: 30 * day, granted: free, unknown: true, want: pro, until: 31 * day},
+			{name: "confirmed", at: 31 * day, granted: free, unknown: true, want: free},
 		},
 		"a further drop has its own 30 days": {
 			{name: "pro", granted: pro, start: true, want: pro},
@@ -144,5 +168,25 @@ func TestLicenseHistoryFailsKeeping(t *testing.T) {
 	hold, err := history.Check(t.Context(), license.TierFree, true)
 	if err == nil || hold.Edition != license.TierPro {
 		t.Fatalf("Check on a closed database = %+v, %v; want Pro and an error", hold, err)
+	}
+}
+
+// TestLicenseHistoryRefusesAnUnknownEdition: a stored number that is no edition
+// says nothing about what was held.
+func TestLicenseHistoryRefusesAnUnknownEdition(t *testing.T) {
+	t.Parallel()
+	for _, stored := range []string{"-1", "3", "pro"} {
+		db, err := database.Open(dbtest.Path(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		if err = db.Settings().Set(t.Context(), "license.last_tier", stored); err != nil {
+			t.Fatal(err)
+		}
+		hold, err := app.NewLicenseHistory(app.NewPersistence(db), time.Now).Check(t.Context(), license.TierFree, true)
+		if err == nil || hold.Edition != license.TierPro {
+			t.Fatalf("Check with %q stored = %+v, %v; want Pro and an error", stored, hold, err)
+		}
 	}
 }
