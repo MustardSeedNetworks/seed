@@ -3,15 +3,19 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
+	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 )
 
 const newPassphrase = "tractor-lantern-quarry-9Wd!"
@@ -126,6 +130,93 @@ func runSelfChange(t *testing.T, tc selfChangeCase) {
 	}
 	if got := failedAttempts(t, db, tc.user) - beforeFailures; got != tc.wantFailures {
 		t.Errorf("failed attempts grew by %d, want %d", got, tc.wantFailures)
+	}
+}
+
+// insertToken gives owner an API token.
+func insertToken(t *testing.T, db *database.DB, owner string) {
+	t.Helper()
+	rec, _, err := tokens.New(owner, "ci", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = database.NewAPITokenRepository(db).Insert(t.Context(), rec); err != nil {
+		t.Fatalf("insert %s's token: %v", owner, err)
+	}
+}
+
+// hasToken reports whether owner has an API token in force.
+func hasToken(t *testing.T, db *database.DB, owner string) bool {
+	t.Helper()
+	rows, err := database.NewAPITokenRepository(db).ListByOwner(t.Context(), owner)
+	if err != nil {
+		t.Fatalf("list %s's tokens: %v", owner, err)
+	}
+	return slices.ContainsFunc(rows, func(rec tokens.Record) bool { return rec.RevokedAt.IsZero() })
+}
+
+// TestPasswordChangeRevokesTokensOnlyWhenAsked: a new password leaves the
+// caller's API tokens working unless the change asks to revoke them, a refused
+// change revokes nothing, and nobody else's tokens are touched. Each revoked
+// token is an audit record of its own.
+func TestPasswordChangeRevokesTokensOnlyWhenAsked(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       PasswordChangeRequest
+		wantStatus int
+		wantKept   bool
+	}{
+		{
+			name:       "not asked",
+			body:       PasswordChangeRequest{CurrentPassword: stepUpPassword, NewPassword: newPassphrase},
+			wantStatus: http.StatusOK, wantKept: true,
+		},
+		{
+			name: "asked",
+			body: PasswordChangeRequest{
+				CurrentPassword: stepUpPassword, NewPassword: newPassphrase, RevokeAPITokens: true,
+			},
+			wantStatus: http.StatusOK,
+		},
+		{
+			name: "asked with a wrong password",
+			body: PasswordChangeRequest{
+				CurrentPassword: "not the password", NewPassword: newPassphrase, RevokeAPITokens: true,
+			},
+			wantStatus: http.StatusForbidden, wantKept: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, db := stepUpServer(t)
+			insertToken(t, db, "oper")
+			insertToken(t, db, "admin")
+			var audited []string
+			s.auditLog = func(_ context.Context, rec app.AuditRecord) error {
+				if rec.Action == AuditPATRevoked {
+					audited = append(audited, rec.ResourceID)
+				}
+				return nil
+			}
+			body, err := json.Marshal(tt.body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ss := newBrowsers(s)
+			w := serveRouted(s, ss.request(t, http.MethodPost, "/api/v1/auth/password", "oper", string(body)))
+			if w.Code != tt.wantStatus {
+				t.Fatalf("POST /auth/password = %d, want %d: %s", w.Code, tt.wantStatus, w.Body)
+			}
+			if kept := hasToken(t, db, "oper"); kept != tt.wantKept {
+				t.Errorf("the caller's token in force = %v, want %v", kept, tt.wantKept)
+			}
+			if !hasToken(t, db, "admin") {
+				t.Error("another user's token was revoked")
+			}
+			if wantAudited := !tt.wantKept; (len(audited) == 1) != wantAudited {
+				t.Errorf("audited revocations = %v, want one: %v", audited, wantAudited)
+			}
+		})
 	}
 }
 

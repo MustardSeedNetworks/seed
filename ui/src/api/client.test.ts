@@ -167,6 +167,32 @@ describe('api client retry after refresh', () => {
     expect(onExpired).not.toHaveBeenCalled();
   });
 
+  it('sends once more with a fresh token after another tab renewed the session', async () => {
+    let live = 'csrf-1';
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      if (String(input).includes('/api/v1/auth/csrf')) {
+        csrfMints++;
+        return Promise.resolve(Response.json({ token: live }));
+      }
+      const token = new Headers(init?.headers).get('X-CSRF-Token');
+      attempts.push(token);
+      return Promise.resolve(
+        token === live
+          ? Response.json({ saved: true })
+          : Response.json(
+              { code: 'permission_denied', message: 'Invalid CSRF token', field: 'X-Csrf-Token' },
+              { status: 403 },
+            ),
+      );
+    });
+    await api.post('/api/v1/settings', {});
+
+    live = 'csrf-2';
+    await expect(api.post('/api/v1/settings', {})).resolves.toEqual({ saved: true });
+    expect(attempts).toEqual(['csrf-1', 'csrf-1', 'csrf-2']);
+    expect(csrfMints).toBe(2);
+  });
+
   it('expires the session only when the retry is itself a 401', async () => {
     mockRefreshThen(401, '{}');
 

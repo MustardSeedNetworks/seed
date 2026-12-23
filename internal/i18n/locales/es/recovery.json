@@ -1,7 +1,7 @@
 {
   "file": {
     "title": "Restablezca su contraseña",
-    "intro": "Seed restablece una contraseña olvidada desde el equipo donde se ejecuta, en dos pasos. La recuperación cierra todas las sesiones y elimina el inicio de sesión en dos pasos y las llaves de acceso, que deberá volver a registrar.",
+    "intro": "Seed restablece una contraseña olvidada desde el equipo donde se ejecuta, en dos pasos. La recuperación cierra todas las sesiones y elimina el inicio de sesión en dos pasos, las llaves de acceso y los tokens de API de esta cuenta, que deberá volver a configurar.",
     "triggerStep": {
       "posix": "Ejecute esto en una terminal del equipo de Seed para pedir un token de recuperación. Esta página muestra sola el paso siguiente.",
       "powershellAdmin": "Ejecute esto en PowerShell como administrador en el equipo de Seed para pedir un token de recuperación. Esta página muestra sola el paso siguiente."
@@ -27,7 +27,7 @@
   },
   "passkey": {
     "title": "Restablezca su contraseña",
-    "intro": "Inicie sesión con una llave de acceso que añadió a esta cuenta y elija una contraseña nueva. El inicio de sesión en dos pasos y las llaves de acceso no cambian.",
+    "intro": "Inicie sesión con una llave de acceso que añadió a esta cuenta y elija una contraseña nueva. El inicio de sesión en dos pasos y las llaves de acceso no cambian; sus tokens de API se revocan.",
     "start": "Usar llave de acceso",
     "cancel": "Volver a iniciar sesión",
     "password": "Nueva contraseña",

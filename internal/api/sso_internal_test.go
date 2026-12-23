@@ -21,6 +21,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
+	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 )
 
@@ -165,7 +166,7 @@ func TestLocalSignInWithTheProviderDown(t *testing.T) {
 	s, idp := ssoServer(t)
 	hash, err := fndpw.Hash(stepUpPassword)
 	require.NoError(t, err)
-	require.NoError(t, s.identityUsers.UpdatePassword(t.Context(), "viewer", hash))
+	require.NoError(t, s.identityUsers.UpdatePassword(t.Context(), "viewer", hash, false))
 	idp.srv.Close()
 
 	b := newSSOBrowser(t, s)
@@ -439,7 +440,8 @@ func TestSSOSettingsKeepsNoSecretAcrossIssuers(t *testing.T) {
 
 // TestSSOSignInRemovesTheAccountsFactors: a factor an account single sign-on
 // created still has is removed when it next signs in, and logged; the sign-in
-// itself goes through. A linked local account keeps its own.
+// itself goes through and the account keeps its API tokens: nobody reset it. A
+// linked local account keeps its own.
 func TestSSOSignInRemovesTheAccountsFactors(t *testing.T) {
 	s, idp := ssoServer(t)
 	require.Equal(t, "/", newSSOBrowser(t, s).signIn(t, idp, "gina", []string{"seed-ops"}))
@@ -455,6 +457,9 @@ func TestSSOSignInRemovesTheAccountsFactors(t *testing.T) {
 		})
 		require.NoError(t, err)
 	}
+	token, _, err := tokens.New(gina, "ci", "")
+	require.NoError(t, err)
+	require.NoError(t, s.identityTokens.Mint(t.Context(), token))
 
 	removed := func(subject string) int {
 		t.Helper()
@@ -474,6 +479,8 @@ func TestSSOSignInRemovesTheAccountsFactors(t *testing.T) {
 	require.Equal(t, 2, removed("gina"), "one entry per kind of factor")
 	require.Zero(t, removed("gina"), "nothing left to remove")
 	require.Zero(t, removed("kris"))
+	_, active := s.identityTokens.Resolve(t.Context(), token.TokenHash)
+	require.True(t, active, "the account's API token was revoked")
 
 	_, enabled, err := s.identityMFA.GetTOTP(t.Context(), gina)
 	require.NoError(t, err)

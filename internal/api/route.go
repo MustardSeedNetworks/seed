@@ -10,6 +10,7 @@ package api
 // scripts/check-route-policy.sh keeps every route on the Registrar.
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -31,12 +32,28 @@ const (
 	limitStepUpSSO = "stepUpSSO"
 )
 
+// middlewareError answers a refusal the route middleware made. One for the CSRF
+// token names the header, so the page can tell it from "you may not do this":
+// when another tab renews the session they share, this one still holds the old
+// session's token, and fetching the new one is all it takes.
+func middlewareError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	switch code {
+	case csrf.CodeMissing, csrf.CodeExpired, csrf.CodeInvalid:
+		writeErr(w, r, apierr.Wrap(errors.New("middleware code "+code), apierr.PermissionDenied, message,
+			"Reload the page so it fetches a fresh security token, then retry. "+
+				"A script must fetch a new token for its session and send it in the `"+csrf.HeaderName+"` header.").
+			WithField(csrf.HeaderName))
+	default:
+		apierr.ErrorFunc(logging.GetLogger())(w, r, status, code, message)
+	}
+}
+
 // newRegistrar builds the Registrar over this server's policy. It reads the
 // auth manager, CSRF manager and endpoint limiter when called, so build it
 // after they are set.
 func (s *Server) newRegistrar() *route.Registrar {
 	return route.New(route.Config{
-		Error:        apierr.ErrorFunc(logging.GetLogger()),
+		Error:        middlewareError,
 		MaxBodyBytes: MaxBodySizeJSON,
 		Logger:       logging.GetLogger(),
 		Auth:         s.authenticate,

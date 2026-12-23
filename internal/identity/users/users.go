@@ -96,9 +96,11 @@ func ValidateDashboard(widgets []string) error {
 // PasswordWriter sets a user's password hash; both writes end the user's
 // sessions.
 type PasswordWriter interface {
-	UpdatePassword(ctx context.Context, username, hash string) error
-	// RecoverPassword is UpdatePassword that also clears a failed-login lock,
-	// for a completed passkey recovery only.
+	// UpdatePassword keeps the user's API tokens unless revokeTokens is set.
+	UpdatePassword(ctx context.Context, username, hash string, revokeTokens bool) error
+	// RecoverPassword also clears a failed-login lock and revokes the user's
+	// API tokens, for a completed passkey recovery only: whoever recovers an
+	// account may be taking it back from the person who made them.
 	RecoverPassword(ctx context.Context, username, hash string) error
 }
 
@@ -159,17 +161,18 @@ func (s *Service) Get(ctx context.Context, username string) (*User, error) {
 	return s.repo.Get(ctx, username)
 }
 
-// UpdatePassword persists a new password hash for the given user. Returns
+// UpdatePassword persists a new password hash for the given user, and revokes
+// their API tokens in the same write when revokeTokens is set. Returns
 // ErrUnavailable when the store is not wired; domain errors pass through.
-func (s *Service) UpdatePassword(ctx context.Context, username, hash string) error {
+func (s *Service) UpdatePassword(ctx context.Context, username, hash string, revokeTokens bool) error {
 	if !s.repo.Available() {
 		return ErrUnavailable
 	}
-	return s.repo.UpdatePassword(ctx, username, hash)
+	return s.repo.UpdatePassword(ctx, username, hash, revokeTokens)
 }
 
-// RecoverPassword persists the password a completed passkey recovery set and
-// clears the account's failed-login lock. Returns ErrUnavailable when the
+// RecoverPassword persists the password a completed passkey recovery set,
+// clears the account's failed-login lock and revokes its API tokens. Returns ErrUnavailable when the
 // store is not wired.
 func (s *Service) RecoverPassword(ctx context.Context, username, hash string) error {
 	if !s.repo.Available() {

@@ -7,6 +7,7 @@
  */
 export interface UpdateUserRequest {
   password?: string;
+  resetFactors?: boolean;
   role?: string;
   isActive?: boolean;
 }

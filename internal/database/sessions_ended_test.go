@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 )
@@ -24,10 +25,10 @@ func TestOnSessionsEndedNamesEveryAccountAWriteEnds(t *testing.T) {
 		want    []string
 	}{
 		{"password change", func(ctx context.Context, db *database.DB) error {
-			return db.UpdateUserPassword(ctx, "alice", hash)
+			return db.UpdateUserPassword(ctx, "alice", hash, false)
 		}, false, []string{"alice"}},
 		{"password change of an unknown user", func(ctx context.Context, db *database.DB) error {
-			return db.UpdateUserPassword(ctx, "nobody", hash)
+			return db.UpdateUserPassword(ctx, "nobody", hash, false)
 		}, true, nil},
 		{"delete", func(ctx context.Context, db *database.DB) error {
 			return db.DeleteUser(ctx, "alice")
@@ -54,7 +55,7 @@ func TestOnSessionsEndedNamesEveryAccountAWriteEnds(t *testing.T) {
 			return db.ResetCredentials(ctx, "nobody", hash)
 		}, true, nil},
 		{"factor reset", func(ctx context.Context, db *database.DB) error {
-			_, err := db.ResetFactors(ctx, "alice", false)
+			_, err := db.ResetSignIn(ctx, "alice", mfa.SignInReset{Factors: true})
 			return err
 		}, false, []string{"alice"}},
 		{"token version bump", func(ctx context.Context, db *database.DB) error {
@@ -72,7 +73,7 @@ func TestOnSessionsEndedNamesEveryAccountAWriteEnds(t *testing.T) {
 			if err := db.Close(); err != nil {
 				return err
 			}
-			return db.UpdateUserPassword(ctx, "alice", hash)
+			return db.UpdateUserPassword(ctx, "alice", hash, false)
 		}, true, nil},
 	}
 	for _, tt := range tests {

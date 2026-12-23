@@ -36,6 +36,7 @@ import { useLicense } from '../../../contexts/LicenseContext';
 import type { SSOSettingsResponse } from '../../../types/generated/sso-settings-response';
 import type { UserResponse } from '../../../types/generated/user-response';
 import { Link2, Plus, Trash2, Unlink, Users } from '../../ui/Icons';
+import { ResetSignInDialog } from './ResetSignInDialog';
 
 const ROLES = ['admin', 'operator', 'viewer'] as const;
 type Role = (typeof ROLES)[number];
@@ -291,18 +292,6 @@ export function UsersSettings(): React.ReactElement {
     }
   };
 
-  const handleResetFactors = async (target: UserRow): Promise<void> => {
-    setResetTarget(null);
-    setResetDone(null);
-    setError(null);
-    try {
-      await api.delete(`/api/v1/users/${encodeURIComponent(target.username)}/factors`);
-      setResetDone(target.username);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('errors:users.resetFactorsFailed'));
-    }
-  };
-
   const tierLabel = licenseStatus?.tier ?? 'Free';
 
   return (
@@ -337,9 +326,9 @@ export function UsersSettings(): React.ReactElement {
           <p
             role="status"
             className="text-sm text-text-secondary"
-            data-testid="users-factors-reset"
+            data-testid="users-sign-in-reset"
           >
-            {t('settings:users.factorsReset', { username: resetDone })}
+            {t('settings:users.resetSignIn.done', { username: resetDone })}
           </p>
         ) : null}
 
@@ -458,14 +447,18 @@ export function UsersSettings(): React.ReactElement {
                       : t('settings:users.reactivateUser')}
                   </Button>
                 ) : null}
-                {isAdmin && me?.username !== u.username ? (
+                {/* An account single sign-on created keeps no password or factor here. */}
+                {isAdmin && me?.username !== u.username && u.authProvider === 'local' ? (
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => setResetTarget(u)}
-                    data-testid={`reset-factors-${u.username}`}
+                    onClick={() => {
+                      setResetDone(null);
+                      setResetTarget(u);
+                    }}
+                    data-testid={`reset-sign-in-${u.username}`}
                   >
-                    {t('settings:users.resetFactors')}
+                    {t('settings:users.resetSignIn.action')}
                   </Button>
                 ) : null}
                 {isAdmin && me?.username !== u.username ? (
@@ -549,20 +542,16 @@ export function UsersSettings(): React.ReactElement {
         }}
         onCancel={() => setDeleteTarget(null)}
       />
-      <ConfirmDialog
-        open={resetTarget !== null}
-        title={t('settings:users.confirmResetFactors', { username: resetTarget?.username ?? '' })}
-        message={t('settings:users.confirmResetFactorsPrompt', {
-          username: resetTarget?.username ?? '',
-        })}
-        confirmLabel={t('settings:users.resetFactors')}
-        cancelLabel={t('common:buttons.cancel')}
-        closeLabel={t('common:buttons.close')}
-        onConfirm={() => {
-          if (resetTarget) void handleResetFactors(resetTarget);
-        }}
-        onCancel={() => setResetTarget(null)}
-      />
+      {resetTarget ? (
+        <ResetSignInDialog
+          username={resetTarget.username}
+          onClose={() => setResetTarget(null)}
+          onReset={() => {
+            setResetDone(resetTarget.username);
+            setResetTarget(null);
+          }}
+        />
+      ) : null}
     </CollapsibleSection>
   );
 }

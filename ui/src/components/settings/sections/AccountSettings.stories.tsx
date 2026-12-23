@@ -14,6 +14,7 @@ const signedIn = {
 const meta = {
   title: 'Settings/AccountSettings',
   component: AccountSettings,
+  args: { onTokensRevoked: () => undefined },
   parameters: { layout: 'centered', a11y: { test: 'error' } },
   decorators: [
     (StoryComponent: React.ComponentType): JSX.Element => (

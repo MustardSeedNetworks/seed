@@ -114,19 +114,24 @@ func (db *DB) CreateUser(ctx context.Context, username, passwordHash, role strin
 
 // UpdateUserPassword updates a user's password hash and increments token version.
 // A failed-login lock stays in place: an admin reset or a self change is not
-// proof the locked-out party is back.
-func (db *DB) UpdateUserPassword(ctx context.Context, username, passwordHash string) error {
-	return db.setUserPassword(ctx, username, passwordHash, false)
+// proof the locked-out party is back. The user's API tokens keep working unless
+// revokeTokens is set.
+func (db *DB) UpdateUserPassword(ctx context.Context, username, passwordHash string, revokeTokens bool) error {
+	return db.setUserPassword(ctx, username, passwordHash, false, revokeTokens)
 }
 
 // RecoverUserPassword is UpdateUserPassword for a completed passkey recovery,
 // and also clears the failed-login lock: the user proved the account with a
-// passkey, and someone who forgot a password has likely locked it trying.
+// passkey, and someone who forgot a password has likely locked it trying. The
+// API tokens go too, since whoever recovers an account may be taking it back
+// from the person who made them.
 func (db *DB) RecoverUserPassword(ctx context.Context, username, passwordHash string) error {
-	return db.setUserPassword(ctx, username, passwordHash, true)
+	return db.setUserPassword(ctx, username, passwordHash, true, true)
 }
 
-func (db *DB) setUserPassword(ctx context.Context, username, passwordHash string, unlock bool) error {
+// setUserPassword stores the hash and revokes the tokens in one transaction: a
+// new password beside tokens that still work would only look like control.
+func (db *DB) setUserPassword(ctx context.Context, username, passwordHash string, unlock, revokeTokens bool) error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -134,23 +139,34 @@ func (db *DB) setUserPassword(ctx context.Context, username, passwordHash string
 		return errors.New("database is closed")
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339)
+	tx, err := db.writeConn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("update password: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 
-	result, err := db.writeConn.ExecContext(ctx, `
+	now := time.Now().UTC()
+	result, err := tx.ExecContext(ctx, `
 		UPDATE users
 		SET password_hash = ?, token_version = token_version + 1,
 		    failed_attempts = CASE WHEN ? THEN 0 ELSE failed_attempts END,
 		    locked_until = CASE WHEN ? THEN NULL ELSE locked_until END,
 		    updated_at = ?
 		WHERE username = ?
-	`, passwordHash, unlock, unlock, now, username)
+	`, passwordHash, unlock, unlock, now.Format(time.RFC3339), username)
 	if err != nil {
 		return fmt.Errorf("failed to update password: %w", err)
 	}
-
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
+	if rows, _ := result.RowsAffected(); rows == 0 {
 		return users.ErrUserNotFound
+	}
+	if revokeTokens {
+		if err = revokeAPITokens(ctx, tx, username, now); err != nil {
+			return fmt.Errorf("update password: %w", err)
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("update password: commit: %w", err)
 	}
 	if unlock {
 		delete(db.unsaved, username)

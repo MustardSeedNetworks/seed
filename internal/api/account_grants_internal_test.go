@@ -156,16 +156,12 @@ func grantCases(t *testing.T) []grantCase {
 		patchUserCase(t, "raise a role", UpdateUserRequest{Role: roles.Admin}),
 		patchUserCase(t, "set a role that is no higher", UpdateUserRequest{Role: roles.Viewer}),
 		patchUserCase(t, "reset another user's password", UpdateUserRequest{Password: newPassphrase}),
+		patchUserCase(t, "reset another user's factors", UpdateUserRequest{ResetFactors: true}),
 		patchUserCase(t, "deactivate a user", UpdateUserRequest{IsActive: &no}),
 		deactivated,
 		{
 			name: "delete a user", route: "DELETE /api/v1/users/{username}",
 			path: userTarget, body: fixed(""), wantStatus: http.StatusNoContent,
-		},
-		{
-			name: "reset a user's sign-in factors", route: "DELETE /api/v1/users/{username}/factors",
-			path: func(n string) string { return userTarget(n) + "/factors" }, body: fixed(""),
-			wantStatus: http.StatusNoContent,
 		},
 		{
 			name: "link a single sign-on identity", route: "PUT /api/v1/users/{username}/sso-identity",

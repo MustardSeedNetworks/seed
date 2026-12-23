@@ -41,7 +41,10 @@
       "hint": "At least 12 characters. A long passphrase works best.",
       "change": "Change password",
       "save": "Save password",
-      "saved": "Password changed. Every other session was signed out."
+      "saved": "Password changed. Every other session was signed out.",
+      "tokensStay_one": "{{count}} API token stays active after the change.",
+      "tokensStay_other": "{{count}} API tokens stay active after the change.",
+      "revokeTokens": "Also revoke all API tokens"
     },
     "passkeys": {
       "heading": "Passkeys",

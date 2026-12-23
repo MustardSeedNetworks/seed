@@ -39,6 +39,9 @@ import (
 type PasswordChangeRequest struct {
 	CurrentPassword string `json:"currentPassword"`
 	NewPassword     string `json:"newPassword"`
+	// RevokeAPITokens also revokes the caller's API tokens, which a new
+	// password otherwise leaves working.
+	RevokeAPITokens bool `json:"revokeApiTokens,omitempty"`
 }
 
 // PasswordChangeResponse answers a password change. SignedIn is false when
@@ -87,8 +90,12 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeHashBusy(w, r)
 		return
 	}
+	var revoked []TokenListItem
+	if err == nil && req.RevokeAPITokens {
+		revoked = s.tokensInForce(r.Context(), username)
+	}
 	if err == nil {
-		err = s.identityUsers.UpdatePassword(r.Context(), username, hash)
+		err = s.identityUsers.UpdatePassword(r.Context(), username, hash, req.RevokeAPITokens)
 	}
 	if err != nil {
 		writeErr(w, r, internalErrMsg(r, err, "The new password could not be saved, so it was not changed."))
@@ -99,14 +106,15 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	authlog.Succeeded(r.Context(), logger, r, authlog.EventPasswordChanged, clientIP, username)
 	s.recordAccountAudit(r, "auth.user.updated", username, account, true)
+	s.recordTokensRevoked(r, revoked)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, PasswordChangeResponse{SignedIn: s.reopenSession(w, r, username)})
 }
 
 // authorizeAccountChange checks the step-up a PATCH to an account needs,
-// writing the refusal when it is missing: to set someone else's password,
-// change a role or change whether the account is active.
+// writing the refusal when it is missing: to set someone else's password, reset
+// their factors, change a role or change whether the account is active.
 func (s *Server) authorizeAccountChange(w http.ResponseWriter, r *http.Request, req *UpdateUserRequest) bool {
-	if req.Password != "" || req.Role != "" || req.IsActive != nil {
+	if req.Password != "" || req.ResetFactors || req.Role != "" || req.IsActive != nil {
 		return s.redeemStepUp(w, r)
 	}
 	return true

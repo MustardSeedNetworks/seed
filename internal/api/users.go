@@ -102,9 +102,14 @@ type CreateUserRequest struct {
 type UpdateUserRequest struct {
 	// Password is an administrator's reset of another user's password; your
 	// own changes at POST /api/v1/auth/password.
+	// It ends that user's sessions and revokes their API tokens.
 	Password string `json:"password,omitempty"`
-	Role     string `json:"role,omitempty"`
-	IsActive *bool  `json:"isActive,omitempty"` // admin only: false deactivates, true reactivates
+	// ResetFactors removes another user's authenticator app and passkeys, for
+	// someone who lost them, and does the same to their sessions and tokens.
+	// With Password it is one change: both or neither.
+	ResetFactors bool   `json:"resetFactors,omitempty"`
+	Role         string `json:"role,omitempty"`
+	IsActive     *bool  `json:"isActive,omitempty"` // admin only: false deactivates, true reactivates
 }
 
 // handleUsers routes /api/v1/users (GET = list, POST = create).
@@ -304,8 +309,9 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 		return
 	}
 	applied, passwordChanged := s.applyUserUpdate(w, r, caller, target, &req)
-	// A refused role change can follow a password change that already landed.
-	if applied || passwordChanged {
+	// A refused role change can follow a password change that already landed. A
+	// factor reset has an audit record of its own.
+	if passwordChanged || applied && (req.Role != "" || req.IsActive != nil) {
 		s.recordAccountAudit(r, "auth.user.updated", target, existing, passwordChanged)
 	}
 	if !applied {
@@ -332,13 +338,10 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, target
 func (s *Server) applyUserUpdate(
 	w http.ResponseWriter, r *http.Request, caller, target string, req *UpdateUserRequest,
 ) (bool, bool) {
-	passwordChanged := false
-	if req.Password != "" {
-		if !s.applyPasswordUpdate(w, r, target, req.Password) {
-			return false, false
-		}
-		passwordChanged = true
+	if (req.Password != "" || req.ResetFactors) && !s.resetSignIn(w, r, target, req) {
+		return false, false
 	}
+	passwordChanged := req.Password != ""
 	if req.Role != "" && !s.applyRoleUpdate(w, r, target, req.Role) {
 		return false, passwordChanged
 	}
@@ -362,41 +365,15 @@ func (s *Server) checkUserUpdateAuthorization(
 		writeErr(w, r, errSelfPasswordReset())
 		return false
 	}
+	if caller == target && req.ResetFactors {
+		writeErr(w, r, errSelfFactorsReset())
+		return false
+	}
 	if caller == target && !s.callerIsAdmin(r) && (req.Role != "" || req.IsActive != nil) {
 		writeErr(w, r, errAdminRequired(
 			"Only an administrator can change a role or deactivate or reactivate an account."))
 		return false
 	}
-	return true
-}
-
-// applyPasswordUpdate is an administrator's reset of another user's
-// password: it validates strength, hashes, and persists via the use-case,
-// which ends the user's sessions; authorizeAccountChange has already checked
-// the step-up. Returns false (and writes the error response) on any failure.
-func (s *Server) applyPasswordUpdate(w http.ResponseWriter, r *http.Request, target, password string) bool {
-	if !s.enforcePassword(w, r, "admin_reset", target, password) {
-		return false
-	}
-	hash, err := s.hashPassword(r.Context(), s.proxies.ClientIP(r), password)
-	if isHashBusy(err) {
-		writeHashBusy(w, r)
-		return false
-	}
-	if err != nil {
-		writeErr(w, r, internalErrMsg(r, err, "The password could not be hashed, so the account was not changed."))
-		return false
-	}
-	if updErr := s.identityUsers.UpdatePassword(r.Context(), target, hash); updErr != nil {
-		if errors.Is(updErr, users.ErrUserNotFound) {
-			writeErr(w, r, errUserNotFound(target))
-			return false
-		}
-		writeErr(w, r, internalErrMsg(r, updErr, "The new password could not be saved to the user store."))
-		return false
-	}
-	// A recovery grant earned before this change must not overwrite it.
-	s.passkeyGrants.Clear()
 	return true
 }
 

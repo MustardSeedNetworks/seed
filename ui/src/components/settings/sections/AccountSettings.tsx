@@ -14,17 +14,28 @@ import { UserRound } from 'lucide-react';
 import { type JSX, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchStepUpMethod, type StepUpMethod } from '../../../api/stepUp';
+import { useRole } from '../../../contexts/RoleContext';
 import { createAccountAdapter } from '../../auth/accountAdapter';
 import { SettingsSectionHeader } from '../SettingsSectionHeader';
 
-function LocalAccount(): JSX.Element {
+interface AccountSettingsProps {
+  /** Follows a password change that revoked the user's API tokens. */
+  onTokensRevoked: () => void;
+}
+
+function LocalAccount({ onTokensRevoked }: AccountSettingsProps): JSX.Element {
   const { t } = useTranslation(['security', 'recovery']);
   const { recheck } = useAuthGate();
-  const adapter = useMemo(() => createAccountAdapter(t), [t]);
+  // The daemon lists API tokens to operators and administrators only.
+  const { canWrite } = useRole();
+  const adapter = useMemo(
+    () => createAccountAdapter(t, canWrite ? onTokensRevoked : undefined),
+    [t, canWrite, onTokensRevoked],
+  );
   return <AccountSecurity adapter={adapter} onSignedOut={recheck} embedded />;
 }
 
-export function AccountSettings(): JSX.Element {
+export function AccountSettings({ onTokensRevoked }: AccountSettingsProps): JSX.Element {
   const { t } = useTranslation('security');
   const [method, setMethod] = useState<StepUpMethod>();
   const [failure, setFailure] = useState<string>();
@@ -53,7 +64,7 @@ export function AccountSettings(): JSX.Element {
           {failure}
         </Alert>
       )}
-      {method?.method === 'password' ? <LocalAccount /> : null}
+      {method?.method === 'password' ? <LocalAccount onTokensRevoked={onTokensRevoked} /> : null}
       {method?.method === 'sso' ? (
         <p className="text-sm text-text-secondary" data-testid="account-managed">
           {method.provider === ''

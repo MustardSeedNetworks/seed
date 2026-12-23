@@ -16,6 +16,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -81,7 +82,7 @@ func (s *Server) removeFactors(r *http.Request, account *users.User) error {
 	if !totpEnabled && len(passkeys) == 0 {
 		return nil
 	}
-	removed, err := s.identityMFA.ResetFactors(ctx, account.Username, false)
+	removed, err := s.identityMFA.ResetSignIn(ctx, account.Username, mfa.SignInReset{Factors: true})
 	if err != nil {
 		return err
 	}

@@ -16,6 +16,8 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/testutil"
+
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 )
 
 // csrfEndpointServer builds a routed Server holding one admin, so a mutating
@@ -134,5 +136,27 @@ func TestCSRFTokenEndpointStillMintsForAFreshSession(t *testing.T) {
 	b := fetchCSRFToken(t, s, second)
 	if a == b {
 		t.Errorf("two sessions were handed the same CSRF token %q", a)
+	}
+}
+
+// TestStaleCSRFTokenIsNamed: a write with another session's CSRF token is
+// refused on the header that carried it. The page of a tab whose session
+// another tab renewed goes by that field to fetch the new token and send again.
+func TestStaleCSRFTokenIsNamed(t *testing.T) {
+	s, _ := stepUpServer(t)
+	stale := s.TestCSRFToken(t, s.TestSession(t, "oper").Access)
+	renewed := s.TestSession(t, "oper")
+	for _, token := range []string{"", stale} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/password", strings.NewReader("{}"))
+		req.AddCookie(&http.Cookie{Name: CookieAccess, Value: renewed.Access})
+		req.Header.Set(csrf.HeaderName, token)
+		w := serveRouted(s, req)
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("token %q: status = %d, want 403: %s", token, w.Code, w.Body)
+		}
+		// Spelled out: ui/src/api/client.ts compares it with this literal.
+		if got := decodeErr(t, w).Field; got != "X-Csrf-Token" {
+			t.Errorf("token %q: field = %q, want X-Csrf-Token", token, got)
+		}
 	}
 }

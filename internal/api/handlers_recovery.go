@@ -85,6 +85,7 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 	username := s.config.Auth.DefaultUsername
 	s.config.RUnlock()
 	before, _ := s.identityUsers.Get(r.Context(), username)
+	revoked := s.tokensInForce(r.Context(), username)
 	err := s.recovery.Recover(r.Context(), req.Token, func(ctx context.Context) error {
 		return s.applyRecovery(ctx, clientIP, req.Password)
 	})
@@ -102,11 +103,12 @@ func (s *Server) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) 
 		"client_ip", clientIP, "username", username,
 		"event", "password_change", "result", "accepted", "source", "recovery")
 	s.recordAccountAudit(r, auditPasswordRecovered, username, before, true)
+	s.recordTokensRevoked(r, revoked)
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, RecoveryCompleteResponse{
 		Success: true,
-		Message: "Password has been reset. Two-factor sign-in and passkeys were removed; " +
-			"enrol them again after signing in. All existing sessions have been signed out.",
+		Message: "Password has been reset. Two-factor sign-in, passkeys and API tokens were removed; " +
+			"set them up again after signing in. All existing sessions have been signed out.",
 	})
 }
 
@@ -140,11 +142,11 @@ func (s *Server) respondRecoveryFailure(w http.ResponseWriter, r *http.Request, 
 // applyRecovery is the write Recover runs while it holds the token: policy,
 // hash, then the user store, then the config file and the in-memory
 // credential. The store write is setup's (storeAdmin): the config admin comes
-// out an active admin with the new password, no TOTP, no passkeys, no lockout
-// and a bumped token version, and is created when another admin deleted it,
-// since whoever proved control of the host must end up able to sign in and
-// manage it. Every failure is returned, so the token survives it. With no
-// user store the config hash is the only copy.
+// out an active admin with the new password, no TOTP, no passkeys, no API
+// tokens, no lockout and a bumped token version, and is created when another
+// admin deleted it, since whoever proved control of the host must end up able to
+// sign in and manage it. Every failure is returned, so the token survives it.
+// With no user store the config hash is the only copy.
 func (s *Server) applyRecovery(ctx context.Context, client, password string) error {
 	s.config.RLock()
 	username := s.config.Auth.DefaultUsername

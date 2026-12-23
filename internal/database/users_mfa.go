@@ -321,7 +321,7 @@ func (db *DB) UpdateWebAuthnCredential(ctx context.Context, credentialID, record
 
 // ResetCredentials replaces username's password hash and clears every second
 // factor in one transaction: the TOTP secret (enrolled or staged, both live in
-// the same column), every passkey, and the lockout counters. It bumps
+// the same column), every passkey, every API token and the lockout counters. It bumps
 // token_version, so every access and refresh token issued before it stops
 // validating. Setup on an existing admin and password recovery both use it:
 // whoever proved control of the host gets the password and must enrol their
@@ -360,14 +360,14 @@ func (db *DB) resetCredentials(ctx context.Context, username, passwordHash strin
 		return fmt.Errorf("reset credentials: look up user: %w", scanErr)
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := time.Now().UTC()
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE users
 		SET password_hash = ?, totp_secret = NULL, totp_enabled = 0,
 		    failed_attempts = 0, locked_until = NULL,
 		    token_version = token_version + 1, updated_at = ?
 		WHERE id = ?
-	`, passwordHash, now, userID); err != nil {
+	`, passwordHash, now.Format(time.RFC3339), userID); err != nil {
 		return fmt.Errorf("reset credentials: update user: %w", err)
 	}
 	if claim {
@@ -379,6 +379,9 @@ func (db *DB) resetCredentials(ctx context.Context, username, passwordHash strin
 	if _, err = tx.ExecContext(ctx, `DELETE FROM webauthn_credentials WHERE user_id = ?`, userID); err != nil {
 		return fmt.Errorf("reset credentials: delete passkeys: %w", err)
 	}
+	if err = revokeAPITokens(ctx, tx, username, now); err != nil {
+		return fmt.Errorf("reset credentials: %w", err)
+	}
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("reset credentials: commit: %w", err)
 	}
@@ -387,10 +390,12 @@ func (db *DB) resetCredentials(ctx context.Context, username, passwordHash strin
 	return nil
 }
 
-// ResetFactors removes username's TOTP secret and every passkey and bumps
-// token_version, so their sessions end, in one transaction. The password and
-// the lockout counters stay. It returns what it removed.
-func (db *DB) ResetFactors(ctx context.Context, username string, revokeTokens bool) (mfa.Factors, error) {
+// ResetSignIn makes the parts of reset it is asked for in one transaction and
+// ends username's sessions. A new password leaves the lockout counters, as
+// [DB.UpdateUserPassword] does. It never opens the stored TOTP secret, so it
+// also helps an account whose secret cannot be opened. It returns the factors it
+// removed.
+func (db *DB) ResetSignIn(ctx context.Context, username string, reset mfa.SignInReset) (mfa.Factors, error) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	if db.closed {
@@ -399,44 +404,62 @@ func (db *DB) ResetFactors(ctx context.Context, username string, revokeTokens bo
 
 	tx, err := db.writeConn.BeginTx(ctx, nil)
 	if err != nil {
-		return mfa.Factors{}, fmt.Errorf("reset factors: begin: %w", err)
+		return mfa.Factors{}, fmt.Errorf("reset sign-in: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	now := time.Now().UTC()
 	var userID int64
-	var removed mfa.Factors
-	err = tx.QueryRowContext(ctx, `SELECT id, totp_enabled = 1 FROM users WHERE username = ?`, username).
-		Scan(&userID, &removed.TOTP)
+	var totpEnabled bool
+	err = tx.QueryRowContext(ctx, `
+		UPDATE users SET token_version = token_version + 1, updated_at = ?
+		WHERE username = ?
+		RETURNING id, totp_enabled = 1
+	`, now.Format(time.RFC3339), username).Scan(&userID, &totpEnabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return mfa.Factors{}, users.ErrUserNotFound
 	}
 	if err != nil {
-		return mfa.Factors{}, fmt.Errorf("reset factors: look up user: %w", err)
+		return mfa.Factors{}, fmt.Errorf("reset sign-in: end sessions: %w", err)
 	}
-	res, err := tx.ExecContext(ctx, `DELETE FROM webauthn_credentials WHERE user_id = ?`, userID)
-	if err != nil {
-		return mfa.Factors{}, fmt.Errorf("reset factors: delete passkeys: %w", err)
+	if reset.PasswordHash != "" {
+		if _, err = tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`,
+			reset.PasswordHash, userID); err != nil {
+			return mfa.Factors{}, fmt.Errorf("reset sign-in: update password: %w", err)
+		}
 	}
-	passkeys, _ := res.RowsAffected()
-	removed.Passkeys = int(passkeys)
-	now := time.Now().UTC()
-	if _, err = tx.ExecContext(ctx, `
-		UPDATE users
-		SET totp_secret = NULL, totp_enabled = 0, token_version = token_version + 1, updated_at = ?
-		WHERE id = ?
-	`, now.Format(time.RFC3339), userID); err != nil {
-		return mfa.Factors{}, fmt.Errorf("reset factors: update user: %w", err)
-	}
-	if revokeTokens {
+	if reset.Tokens {
 		if err = revokeAPITokens(ctx, tx, username, now); err != nil {
-			return mfa.Factors{}, fmt.Errorf("reset factors: %w", err)
+			return mfa.Factors{}, fmt.Errorf("reset sign-in: %w", err)
+		}
+	}
+	var removed mfa.Factors
+	if reset.Factors {
+		removed.TOTP = totpEnabled
+		if removed.Passkeys, err = removeFactors(ctx, tx, userID); err != nil {
+			return mfa.Factors{}, fmt.Errorf("reset sign-in: %w", err)
 		}
 	}
 	if err = tx.Commit(); err != nil {
-		return mfa.Factors{}, fmt.Errorf("reset factors: commit: %w", err)
+		return mfa.Factors{}, fmt.Errorf("reset sign-in: commit: %w", err)
 	}
 	db.endSessions(username)
 	return removed, nil
+}
+
+// removeFactors deletes userID's TOTP secret and passkeys, and returns how many
+// passkeys there were.
+func removeFactors(ctx context.Context, tx *sql.Tx, userID int64) (int, error) {
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET totp_secret = NULL, totp_enabled = 0 WHERE id = ?`,
+		userID); err != nil {
+		return 0, fmt.Errorf("remove the authenticator app: %w", err)
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM webauthn_credentials WHERE user_id = ?`, userID)
+	if err != nil {
+		return 0, fmt.Errorf("delete passkeys: %w", err)
+	}
+	passkeys, _ := res.RowsAffected()
+	return int(passkeys), nil
 }
 
 // RenameWebAuthnCredential relabels one of userID's credentials, or returns
