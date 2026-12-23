@@ -174,7 +174,12 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
 		return saveErr
 	})
 	if err != nil {
-		return nothingChanged(err)
+		err = nothingChanged(err)
+		if saved != "" {
+			err = fmt.Errorf("%w\nThe state before the restore was saved in %s. It holds this install's secrets, "+
+				"such as the TLS private key: keep it safe, or delete it", err, saved)
+		}
+		return err
 	}
 	if saved != "" {
 		if _, err = fmt.Fprintf(out, "Kept the previous state in %s\n", saved); err != nil {

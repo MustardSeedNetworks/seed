@@ -269,7 +269,7 @@ func Extract(src io.ReadSeeker, dir string) (Extracted, error) {
 // file, an unsafe or duplicate name, oversized entries and a corrupt archive.
 func validate(src io.Reader, targets map[string]Target) (map[string]bool, manifest, error) {
 	var doc manifest
-	present := make(map[string]bool)
+	present, held := make(map[string]bool), make(map[string]bool)
 	sawManifest := false
 	err := supportbundle.Read(src, archiveLimits(), func(e supportbundle.Entry) error {
 		if e.Name == ManifestEntry {
@@ -283,6 +283,7 @@ func validate(src io.Reader, targets map[string]Target) (map[string]bool, manife
 		if !ok || !knownEntry(e.Name) {
 			return fmt.Errorf("%w: unexpected entry %q", supportbundle.ErrArchive, e.Name)
 		}
+		held[e.Name] = true
 		if !target.Skip {
 			present[e.Name] = true
 		}
@@ -293,6 +294,11 @@ func validate(src io.Reader, targets map[string]Target) (map[string]bool, manife
 	}
 	if !sawManifest {
 		return nil, doc, fmt.Errorf("%w: no %s; this is not a seed backup", supportbundle.ErrArchive, ManifestEntry)
+	}
+	// One half beside the install's own other half is a pair that does not match.
+	if held[EntryCertificate] != held[EntryKey] {
+		return nil, doc, fmt.Errorf("%w: it holds only one of the TLS certificate and its key; "+
+			"a backup holds both or neither", supportbundle.ErrArchive)
 	}
 	if len(present) == 0 {
 		return nil, doc, fmt.Errorf("%w: the archive holds no files", supportbundle.ErrArchive)

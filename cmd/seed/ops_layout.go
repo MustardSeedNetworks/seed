@@ -160,7 +160,25 @@ func (l layout) keyTrust() (securedir.Options, error) {
 	return credstore.ProcessTrust()
 }
 
-// stateMembers lists the install's files that exist, as backup entries.
+// missingHalf names the file that is missing when the install has only one of
+// its TLS certificate and key, and is empty otherwise.
+func (l layout) missingHalf() (string, error) {
+	cert, certErr := fileExists(l.CertFile)
+	key, keyErr := fileExists(l.KeyFile)
+	switch {
+	case certErr != nil || keyErr != nil:
+		return "", errors.Join(certErr, keyErr)
+	case cert && !key:
+		return l.KeyFile, nil
+	case key && !cert:
+		return l.CertFile, nil
+	default:
+		return "", nil
+	}
+}
+
+// stateMembers lists the install's files that exist, as backup entries. Half a
+// TLS pair is left out: a restore refuses it, and the daemon cannot use it.
 func (l layout) stateMembers() ([]support.Member, error) {
 	// On Windows even looking at the service's TLS key takes the backup
 	// privilege.
@@ -173,14 +191,21 @@ func (l layout) stateMembers() ([]support.Member, error) {
 		{Entry: support.EntryDatabase, Path: l.DBPath},
 		{Entry: support.EntryDatabaseWAL, Path: l.DBPath + "-wal"},
 		{Entry: support.EntryDatabaseSHM, Path: l.DBPath + "-shm"},
-		{Entry: support.EntryCertificate, Path: l.CertFile},
-		{Entry: support.EntryKey, Path: l.KeyFile},
+	}
+	missing, err := l.missingHalf()
+	if err != nil {
+		return nil, err
+	}
+	if missing == "" {
+		candidates = append(candidates,
+			support.Member{Entry: support.EntryCertificate, Path: l.CertFile},
+			support.Member{Entry: support.EntryKey, Path: l.KeyFile})
 	}
 	var members []support.Member
 	for _, candidate := range candidates {
-		exists, err := fileExists(candidate.Path)
-		if err != nil {
-			return nil, err
+		exists, existsErr := fileExists(candidate.Path)
+		if existsErr != nil {
+			return nil, existsErr
 		}
 		if exists {
 			members = append(members, candidate)

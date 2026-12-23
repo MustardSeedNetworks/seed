@@ -122,11 +122,12 @@ func backupBytes(t *testing.T, members []support.Member) []byte {
 func TestRestoreSkipsATargetTheInstallKeeps(t *testing.T) {
 	src, dst := newInstall(t), newInstall(t)
 	src.write(t, support.EntryConfig, "{}")
+	src.write(t, support.EntryCertificate, "archived-cert")
 	src.write(t, support.EntryKey, "archived-key")
 	dst.write(t, support.EntryKey, "own-key")
 	targets := slices.Clone(dst.targets)
 	for i := range targets {
-		targets[i].Skip = targets[i].Entry == support.EntryKey
+		targets[i].Skip = targets[i].Entry == support.EntryCertificate || targets[i].Entry == support.EntryKey
 	}
 
 	restored, err := support.Restore(bytes.NewReader(backupBytes(t, src.members(t))), targets, securedir.Options{}, nil)
@@ -559,4 +560,54 @@ func TestRestoreRefusesFilesOwnedByAnotherUser(t *testing.T) {
 	if got, _ := dst.read(t, support.EntryConfig); got != "owned-by-someone-else" {
 		t.Errorf("config changed to %q", got)
 	}
+}
+
+// restoreOver restores an archive of the config and entries over an install
+// that has a config and a TLS pair of its own.
+func restoreOver(t *testing.T, entries ...string) (install, error) {
+	t.Helper()
+	src, dst := newInstall(t), newInstall(t)
+	for _, entry := range append([]string{support.EntryConfig}, entries...) {
+		src.write(t, entry, "archived")
+	}
+	for _, entry := range []string{support.EntryConfig, support.EntryCertificate, support.EntryKey} {
+		dst.write(t, entry, "own")
+	}
+	_, err := support.Restore(bytes.NewReader(backupBytes(t, src.members(t))), dst.targets, securedir.Options{}, nil)
+	return dst, err
+}
+
+func (i install) assert(t *testing.T, want map[string]string) {
+	t.Helper()
+	for entry, content := range want {
+		if got, _ := i.read(t, entry); got != content {
+			t.Errorf("%s = %q, want %q", entry, got, content)
+		}
+	}
+}
+
+// Half a TLS pair would land beside the install's own other half, and the two
+// do not match.
+func TestRestoreRefusesHalfATLSPair(t *testing.T) {
+	for _, half := range []string{support.EntryCertificate, support.EntryKey} {
+		dst, err := restoreOver(t, half)
+		if !errors.Is(err, supportbundle.ErrArchive) || !strings.Contains(err.Error(), "both or neither") {
+			t.Errorf("%s alone: Restore = %v, want a refusal that names the pair", half, err)
+		}
+		dst.assert(t, map[string]string{
+			support.EntryConfig: "own", support.EntryCertificate: "own", support.EntryKey: "own",
+		})
+	}
+}
+
+// Windows backups once left the pair out. They still restore, and the
+// install keeps its own.
+func TestRestoreWithoutATLSPairKeepsTheInstalls(t *testing.T) {
+	dst, err := restoreOver(t)
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	dst.assert(t, map[string]string{
+		support.EntryConfig: "archived", support.EntryCertificate: "own", support.EntryKey: "own",
+	})
 }
