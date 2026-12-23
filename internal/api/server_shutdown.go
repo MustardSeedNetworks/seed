@@ -360,7 +360,7 @@ func (s *Server) runMaintenance(ctx context.Context, retentionDays int) {
 			// Resolve the anomaly daily-rollup horizon per tick so an in-place
 			// license upgrade takes effect on the next pass (ADR-0028 §4 reuses the
 			// probe DailyDays horizon, same as the retention engine).
-			tier := licenseTierAdapter{lm: s.licenseMgr}.GetTier()
+			tier := s.historyTier(ctx)
 			result, err := app.RunDataRetention(ctx, s.persistence(),
 				retentionDays, retention.HorizonsFor(tier).DailyDays)
 			if err != nil {

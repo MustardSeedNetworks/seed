@@ -227,6 +227,8 @@ type Server struct {
 	licenseDir string
 	// licenseStart is what this start found wrong with the license.
 	licenseStart licenseStart
+	// licenseHistory decides by which edition's limits history is purged.
+	licenseHistory *app.LicenseHistory
 
 	// --- Rate limiting ---
 	loginLimiter    *ratelimit.Limiter

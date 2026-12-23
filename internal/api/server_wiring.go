@@ -137,6 +137,7 @@ func (s *Server) initCaptureServices(cfg *config.Config) {
 // GET /api/v1/license) — so the warning has to say "unenforced", not
 // "disabled", which is what it claimed while permitting minting.
 func (s *Server) initLicense() {
+	s.licenseHistory = app.NewLicenseHistory(s.persist, time.Now)
 	lm, lmErr := s.newLicenseManager()
 	if lmErr != nil {
 		logging.GetLogger().Warn("license manager init failed; licensing is unenforced (Pro)",

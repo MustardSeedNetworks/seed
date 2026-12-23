@@ -43,11 +43,12 @@ func (s *Server) reportLicense(ctx context.Context, store license.Store) {
 	tier := license.EffectiveTier(s.licenseMgr)
 	start := licenseStart{store: store, problem: store.Diagnose(s.licenseMgr), lowerThan: tier}
 
-	last, err := app.RecordLicenseTier(ctx, s.persist, tier)
+	hold, lower, err := s.licenseHistory.CheckAtStart(ctx, tier, license.Known(s.licenseMgr))
 	if err != nil {
 		log.WarnContext(ctx, "could not compare this run's edition with the last run's", "error", err)
 	}
-	if last > tier {
+	last := hold.Edition
+	if lower {
 		start.lowerThan = last
 		if start.problem == nil && !s.licenseMgr.IsActivated() {
 			start.problem = store.Missing()
@@ -62,14 +63,17 @@ func (s *Server) reportLicense(ctx context.Context, store license.Store) {
 			attrs = append(attrs, "error", p.Cause)
 		}
 	}
-	if last <= tier {
+	if !lower {
 		if start.problem != nil {
 			log.ErrorContext(ctx, "the stored license is not in use", attrs...)
 		}
 		return
 	}
-	log.ErrorContext(ctx, "Seed started on a lower edition than the last run",
-		append(attrs, "last_edition", last.String())...)
+	attrs = append(attrs, "last_edition", last.String())
+	if !hold.Until.IsZero() {
+		attrs = append(attrs, "history_kept_until", hold.Until)
+	}
+	log.ErrorContext(ctx, "Seed started on a lower edition than the last run", attrs...)
 	after := map[string]string{"edition": tier.String()}
 	if p := start.problem; p != nil {
 		after["reason"], after["file"] = p.Reason, p.File
@@ -84,4 +88,31 @@ func (s *Server) reportLicense(ctx context.Context, store license.Store) {
 	}); auditErr != nil {
 		log.WarnContext(ctx, "audit write failed", "action", "license.downgraded", "error", auditErr)
 	}
+}
+
+// historyTier is the edition by whose limits history is purged now.
+func (s *Server) historyTier(ctx context.Context) license.Tier {
+	before := s.licenseHistory.Current()
+	granted := licenseTierAdapter{lm: s.licenseMgr}.GetTier()
+	hold, err := s.licenseHistory.Check(ctx, granted, license.Known(s.licenseMgr))
+	log := logging.GetLogger()
+	switch {
+	case err != nil:
+		log.WarnContext(ctx, "could not tell which edition's history to keep; keeping all of it", "error", err)
+	case hold.Until.IsZero() && !before.Until.IsZero() && hold.Edition < before.Edition:
+		log.WarnContext(ctx, "the history of the earlier edition is no longer kept",
+			"edition", hold.Edition.String(), "last_edition", before.Edition.String())
+	case !hold.Until.IsZero() && !hold.Until.Equal(before.Until):
+		log.WarnContext(ctx, "history is kept by the earlier edition's limits",
+			"last_edition", hold.Edition.String(), "until", hold.Until)
+	}
+	return hold.Edition
+}
+
+// historyTierProvider is historyTier for the retention engine.
+type historyTierProvider struct{ s *Server }
+
+// HistoryTier implements retention.TierProvider.
+func (p historyTierProvider) HistoryTier(ctx context.Context) license.Tier {
+	return p.s.historyTier(ctx)
 }

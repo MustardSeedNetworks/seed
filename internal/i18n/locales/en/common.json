@@ -419,6 +419,8 @@
   },
   "licenseNotice": {
     "previousTier": "Seed is running on the {{tier}} edition. It ran on {{previous}} before.",
+    "historyUntil": "Seed keeps the history of the {{edition}} edition until {{date}}, then deletes what {{tier}} does not include. With the license back before then, nothing is lost.",
+    "historyHeld": "Seed deletes no history of the {{edition}} edition while it cannot use the license file.",
     "file": "File: {{file}}",
     "run": "Run this command, then restart Seed.",
     "inspect": "This command prints the reason and what to fix. Restart Seed afterwards.",

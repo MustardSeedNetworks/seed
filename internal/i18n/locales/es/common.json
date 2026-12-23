@@ -419,6 +419,8 @@
   },
   "licenseNotice": {
     "previousTier": "Seed funciona con la edición {{tier}}. Antes funcionaba con {{previous}}.",
+    "historyUntil": "Seed conserva el historial de la edición {{edition}} hasta el {{date}} y después elimina lo que {{tier}} no incluye. Si recupera la licencia antes, no se pierde nada.",
+    "historyHeld": "Seed no elimina el historial de la edición {{edition}} mientras no pueda usar el archivo de licencia.",
     "file": "Archivo: {{file}}",
     "run": "Ejecute este comando y después reinicie Seed.",
     "inspect": "Este comando muestra el motivo y qué corregir. Después, reinicie Seed.",

@@ -79,6 +79,25 @@ describe('LicenseNotice', () => {
     expect(screen.getByTestId('license-notice')).toHaveTextContent('Your trial has ended');
   });
 
+  it('says until when the history is kept', () => {
+    status = {
+      ...misplaced,
+      previousTier: 'Pro',
+      historyTier: 'Pro',
+      historyUntil: '2027-01-21T12:00:00Z',
+    };
+    render(<LicenseNotice />);
+    expect(screen.getByTestId('license-history')).toHaveTextContent(
+      'keeps the history of the Pro edition until 1/21/2027, then deletes what Free does not include',
+    );
+  });
+
+  it('says no history is deleted while the license cannot be used', () => {
+    status = { ...free, reason: 'unreadable', historyTier: 'Pro' };
+    render(<LicenseNotice />);
+    expect(screen.getByTestId('license-history')).toHaveTextContent('deletes no history');
+  });
+
   it("speaks the operator's language", async () => {
     await i18n.changeLanguage('es');
     status = misplaced;
@@ -90,6 +109,14 @@ describe('LicenseNotice', () => {
 });
 
 describe('LicenseSettings', () => {
+  it('names the date after the banner is gone', () => {
+    status = { ...free, historyTier: 'Pro', historyUntil: '2027-01-21T12:00:00Z' };
+    render(<LicenseNotice />);
+    expect(screen.queryByTestId('license-notice')).toBeNull();
+    render(<LicenseSettings />);
+    expect(screen.getByTestId('license-history')).toHaveTextContent('1/21/2027');
+  });
+
   it('opens on a problem and shows its fix', () => {
     status = misplaced;
     render(<LicenseSettings />);

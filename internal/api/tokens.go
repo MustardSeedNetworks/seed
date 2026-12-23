@@ -130,6 +130,11 @@ type LicenseStatusResponse struct {
 	Fix *securedir.HostStep `json:"fix,omitempty"`
 	// PreviousTier is the last run's edition when this run started below it.
 	PreviousTier string `json:"previousTier,omitempty"`
+	// HistoryTier is the higher edition whose history is still kept.
+	HistoryTier string `json:"historyTier,omitempty"`
+	// HistoryUntil is when that history is deleted. Absent while the license
+	// cannot be read, which keeps it for as long as that lasts.
+	HistoryUntil time.Time `json:"historyUntil,omitzero"`
 }
 
 // handleLicenseStatus exposes the local license state to the UI. The
@@ -160,6 +165,9 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 
 	if s.licenseStart.lowerThan > license.EffectiveTier(mgr) {
 		resp.PreviousTier = s.licenseStart.lowerThan.String()
+	}
+	if hold := s.licenseHistory.Current(); hold.Edition > license.EffectiveTier(mgr) {
+		resp.HistoryTier, resp.HistoryUntil = hold.Edition.String(), hold.Until
 	}
 
 	// GetState still returns an expired, foreign-device or unverified state.

@@ -17,6 +17,8 @@ export interface LicenseStatusResponse {
   reason?: string;
   fix?: HostStep;
   previousTier?: string;
+  historyTier?: string;
+  historyUntil?: string;
 }
 export interface HostStep {
   file: string;
