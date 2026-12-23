@@ -528,6 +528,8 @@ jobs:
           npcap: 'true'
           update-task-name: Seed Update
           update-task-args: update --scheduled
+          boot-task-name: Seed Update after start
+          boot-task-args: update --settle
           shortcut-args: open
           icon: deploy/windows/seed.ico
           output: ${{ runner.temp }}/${{ steps.unpack.outputs.msi }}

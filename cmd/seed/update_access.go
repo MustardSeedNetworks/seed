@@ -50,15 +50,16 @@ func (a *updateAccess) extend(_ context.Context, u *update.Updater) func() error
 }
 
 // keepAccess carries the access decisions made since an update over to the
-// older state the updater has just put back in dataDir, before Seed starts on
-// it (ADR-0038). current is the state it replaced, empty when none was kept. It
-// may run again when a rollback resumes.
+// older state in prepared, before that goes live (ADR-0038). current is the
+// state it replaces, empty when none was kept, and is only read. After a
+// rollback that was cut short it runs twice on one copy, the second time with
+// the live data directory as current.
 //
 // It fails, which stops the older release from starting, only when the restored
 // database cannot be changed: starting then would let revoked access work again.
-func (a *updateAccess) keepAccess(ctx context.Context, current, dataDir string) error {
+func (a *updateAccess) keepAccess(ctx context.Context, current, prepared string) error {
 	name := filepath.Base(a.layout.DBPath)
-	restored := filepath.Join(dataDir, name)
+	restored := filepath.Join(prepared, name)
 	if exists, err := fileExists(restored); err != nil || !exists {
 		return err // Seed had no database yet, so there is no access to keep
 	}
