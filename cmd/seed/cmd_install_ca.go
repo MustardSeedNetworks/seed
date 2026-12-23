@@ -35,8 +35,12 @@ and other command-line clients on it read.
 On first start seed generates two certificates: the one it serves, and the
 authority that signed it. install-ca trusts the authority, which can only
 vouch for this host's own names, and its private key was discarded once it had
-signed. To replace both, use --new-certificate and restart the service; every
-computer that trusted the old one then has to trust the new one.
+signed.
+
+To replace both, run install-ca --new-certificate, restart the service, and run
+install-ca again, which also ends this host's trust in the old authority. The
+service keeps its private key. Every other computer goes on trusting the old
+authority until you remove it there, and has to trust the new one.
 
 install-ca finds the certificate the installed service uses, whatever
 directory you run it from:

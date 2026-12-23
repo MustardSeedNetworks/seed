@@ -243,12 +243,17 @@ To remove the certificate from the trust store:
 sudo seed install-ca --uninstall
 ```
 
-To replace both certificates, delete them and restart Seed. Every computer that
-trusted the old authority then has to trust the new one:
+To replace both certificates, delete them, restart Seed, and trust the new
+authority on this host, which also ends its trust in the old one:
 
 ```bash
 sudo seed install-ca --new-certificate
+sudo systemctl restart seed
+sudo seed install-ca
 ```
+
+Seed keeps its private key. Every other computer goes on trusting the old
+authority until you remove it there, and has to trust the new one.
 
 ### Terminal steps that remain
 

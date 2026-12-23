@@ -39,6 +39,7 @@ func TestNothingOpensAMixedDataDirectory(t *testing.T) {
 	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
 	for name, args := range map[string][]string{
 		"backup":           {"backup", "-o", archive},
+		"restore":          {"restore", "--yes", archive},
 		"compact-database": {"compact-database"},
 		"reset-database":   {"reset-database", "--force"},
 	} {
