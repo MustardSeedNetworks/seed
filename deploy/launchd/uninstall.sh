@@ -228,7 +228,7 @@ if [[ "$PURGE" == true ]]; then
     done
     # What the updater keeps beside the data, copies of it included.
     for dir in /usr/local /var/db; do
-        rm -rf "$dir/.seed-rollback" "$dir/.seed-moving" "$dir"/.seed-update-* "$dir"/.seed-taken-*
+        rm -rf "$dir/.seed-rollback" "$dir/.seed-moving" "$dir/.seed-updating" "$dir"/.seed-update-* "$dir"/.seed-taken-*
     done
 else
     # Keep configs, logs, data - just remove binary

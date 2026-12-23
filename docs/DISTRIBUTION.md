@@ -88,7 +88,7 @@ sudo apt purge seed
 
 # RHEL / Fedora: rpm has no purge, so after `sudo dnf remove seed`
 sudo rm -rf /etc/seed /etc/seed-policy /var/lib/seed /var/log/seed
-sudo rm -rf /var/lib/.seed-rollback /var/lib/.seed-update-* /var/lib/.seed-taken-* /var/lib/.seed-moving
+sudo rm -rf /var/lib/.seed-rollback /var/lib/.seed-update-* /var/lib/.seed-taken-* /var/lib/.seed-moving /var/lib/.seed-updating
 sudo userdel seed
 ```
 
