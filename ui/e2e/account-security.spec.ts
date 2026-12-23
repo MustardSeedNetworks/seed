@@ -1,4 +1,4 @@
-import type { Browser, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { loginAndAwaitDashboard, openAccountSettings } from './helpers/auth';
 import { confirmedHeaders, test } from './helpers/own-daemon';
@@ -19,10 +19,10 @@ interface Account {
   password: string;
 }
 
-async function createAccount(admin: Page, purpose: string): Promise<Account> {
+async function createAccount(admin: APIRequestContext, purpose: string): Promise<Account> {
   const account = { username: `e2e-${purpose}-${Date.now()}`, password: PASSWORD };
-  const created = await admin.request.post('/api/v1/users', {
-    headers: await confirmedHeaders(admin.request),
+  const created = await admin.post('/api/v1/users', {
+    headers: await confirmedHeaders(admin),
     data: { ...account, role: 'viewer' },
   });
   expect(created.ok(), await created.text()).toBe(true);
@@ -44,21 +44,23 @@ async function submitPassword(page: Page, { username, password }: Account): Prom
   await page.getByTestId('login-submit').click();
 }
 
-// Signing in sets a fresh daemon up, so its accounts exist in every test.
-test.beforeEach(async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByTestId('page-header-title')).toBeVisible();
-});
-
 test('a changed password keeps this browser signed in, ends the others and replaces the old one', async ({
-  page: admin,
+  context,
   browser,
+  playwright,
+  trial,
 }) => {
-  const account = await createAccount(admin, 'password');
+  const account = await createAccount(context.request, 'password');
   const here = await openSignIn(browser);
   await loginAndAwaitDashboard(here, account);
-  const elsewhere = await openSignIn(browser);
-  await loginAndAwaitDashboard(elsewhere, account);
+  const elsewhere = await playwright.request.newContext({
+    baseURL: trial.daemon.url,
+    ignoreHTTPSErrors: true,
+    storageState: { cookies: [], origins: [] },
+    extraHTTPHeaders: { 'X-Forwarded-For': trial.daemon.nextClientAddress() },
+  });
+  expect((await elsewhere.post('/api/v1/auth/login', { data: account })).status()).toBe(200);
+  expect((await elsewhere.get('/api/v1/users/me')).status()).toBe(200);
 
   await openAccountSettings(here);
   await here.getByTestId('account-password-change').click();
@@ -74,19 +76,19 @@ test('a changed password keeps this browser signed in, ends the others and repla
 
   await here.reload();
   await expect(here.getByTestId('page-header-title')).toBeVisible();
-  await elsewhere.reload();
-  await expect(elsewhere.getByTestId('login-title')).toBeVisible();
+  expect((await elsewhere.get('/api/v1/users/me')).status()).toBe(401);
 
-  await submitPassword(elsewhere, account);
-  await expect(elsewhere.getByTestId('login-action-error')).toBeVisible();
-  await loginAndAwaitDashboard(elsewhere, { ...account, password: NEXT_PASSWORD });
+  expect((await elsewhere.post('/api/v1/auth/login', { data: account })).status()).toBe(401);
+  const changed = { ...account, password: NEXT_PASSWORD };
+  expect((await elsewhere.post('/api/v1/auth/login', { data: changed })).status()).toBe(200);
+  await elsewhere.dispose();
 });
 
 test('an authenticator app turned on in Settings is asked for at the next sign-in', async ({
-  page: admin,
+  context,
   browser,
 }) => {
-  const account = await createAccount(admin, 'totp');
+  const account = await createAccount(context.request, 'totp');
   const page = await openSignIn(browser);
   await loginAndAwaitDashboard(page, account);
 
