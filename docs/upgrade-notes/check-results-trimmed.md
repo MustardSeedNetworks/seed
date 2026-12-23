@@ -1,0 +1,3 @@
+- **Health check results lose fields Seed never filled:** the HL7 server version and response time, the DICOM server AE title and echo time, and the RTSP codec and resolution. A script that reads them from the API never got a value.
+- **Modbus checks refuse an unknown register type.** They used to read holding registers without saying so. Use holding, input, coil or discrete. A check you already have with another type fails and says why, and the settings cannot be saved until you remove it and add it again.
+- **A DICOM check without a port uses 104,** the port the settings show, and no longer 11112. If yours relied on 11112, enter that port under Settings > Tests.

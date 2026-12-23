@@ -70,8 +70,7 @@ func mapLDAPResult(p probe.Probe, r probe.Result) LDAPTestResult {
 	}
 }
 
-// mapRTSPResult maps a KindRTSP probe result. URL comes from Params;
-// codec and resolution have no metadata source and stay empty.
+// mapRTSPResult maps a KindRTSP probe result. URL comes from Params.
 func mapRTSPResult(p probe.Probe, r probe.Result) RTSPTestResult {
 	var ep config.RTSPEndpoint
 	if len(p.Params) > 0 {
@@ -87,8 +86,7 @@ func mapRTSPResult(p probe.Probe, r probe.Result) RTSPTestResult {
 }
 
 // mapDICOMResult maps a KindDICOM probe result. Host/port come from
-// Params; AETitle is the CalledAE static field. Dynamic fields
-// (ServerAETitle, EchoTimeMs) have no metadata source and stay zero/empty.
+// Params; AETitle is the CalledAE static field.
 func mapDICOMResult(p probe.Probe, r probe.Result) DICOMTestResult {
 	var ep config.DICOMEndpoint
 	if len(p.Params) > 0 {
@@ -106,8 +104,7 @@ func mapDICOMResult(p probe.Probe, r probe.Result) DICOMTestResult {
 }
 
 // mapHL7Result maps a KindHL7 probe result. Host/port come from Params;
-// ack_code comes from Result.Metadata. ServerVersion has no source and stays
-// empty.
+// ack_code comes from Result.Metadata.
 func mapHL7Result(p probe.Probe, r probe.Result) HL7TestResult {
 	var ep config.HL7Endpoint
 	if len(p.Params) > 0 {

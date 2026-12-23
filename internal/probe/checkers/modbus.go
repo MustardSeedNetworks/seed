@@ -104,6 +104,10 @@ func (c *ModbusChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	if params.TimeoutMs > 0 {
 		timeout = time.Duration(params.TimeoutMs) * time.Millisecond
 	}
+	functionCode, known := ModbusFunctionCode(params.RegisterType)
+	if !known {
+		return modbusFailure(p, 0, "unknown register type: use holding, input, coil or discrete")
+	}
 	dialCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -116,7 +120,6 @@ func (c *ModbusChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(timeout))
 
-	functionCode := modbusFunctionCode(params.RegisterType)
 	request := buildModbusTCPRequest(
 		uint8(params.UnitID),
 		functionCode,
@@ -177,18 +180,20 @@ func modbusFailure(p probe.Probe, elapsed time.Duration, msg string) probe.Resul
 	}
 }
 
-// modbusFunctionCode maps a register-type selector to its read function
-// code, defaulting to holding registers for any unrecognized value.
-func modbusFunctionCode(registerType string) uint8 {
+// ModbusFunctionCode returns the function code that reads a type of register,
+// and false for a type Modbus does not have. No type means holding registers.
+func ModbusFunctionCode(registerType string) (uint8, bool) {
 	switch strings.ToLower(registerType) {
+	case "", modbusRegisterHolding:
+		return modbusFCReadHoldingRegisters, true
 	case modbusRegisterCoil:
-		return modbusFCReadCoils
+		return modbusFCReadCoils, true
 	case modbusRegisterDiscrete:
-		return modbusFCReadDiscreteInputs
+		return modbusFCReadDiscreteInputs, true
 	case modbusRegisterInput:
-		return modbusFCReadInputRegisters
+		return modbusFCReadInputRegisters, true
 	default:
-		return modbusFCReadHoldingRegisters
+		return 0, false
 	}
 }
 

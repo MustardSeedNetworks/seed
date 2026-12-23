@@ -176,7 +176,7 @@ type ModbusEndpointResponse struct {
 	Port         int    `json:"port"`
 	UnitID       int    `json:"unitId"`
 	TestRegister int    `json:"testRegister"`
-	RegisterType string `json:"registerType,omitempty"`
+	RegisterType string `json:"registerType,omitempty" jsonschema:"enum=holding,enum=input,enum=coil,enum=discrete"`
 	Enabled      bool   `json:"enabled"`
 }
 

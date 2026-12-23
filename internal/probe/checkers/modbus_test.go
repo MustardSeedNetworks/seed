@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -152,5 +153,15 @@ func TestModbusChecker_Run_RegisterTypeSelectsFunctionCode(t *testing.T) {
 	_ = c.Run(context.Background(), probe.Probe{Kind: "modbus", Target: "plc", Params: params})
 	if len(conn.written) < 8 || conn.written[7] != 0x01 {
 		t.Errorf("coil register_type should select FC 0x01; got %v", conn.written)
+	}
+}
+
+func TestModbusChecker_Run_UnknownRegisterTypeSendsNothing(t *testing.T) {
+	t.Parallel()
+	conn := &modbusFakeConn{}
+	c := checkers.NewModbusChecker().WithModbusDialer(&modbusDialer{conn: conn})
+	r := c.Run(t.Context(), probe.Probe{Kind: "modbus", Target: "plc", Params: []byte(`{"register_type":"analog"}`)})
+	if r.Success || !strings.Contains(r.Error, "unknown register type") || len(conn.written) > 0 {
+		t.Errorf("Run = %+v, wrote %v; want a refusal and nothing sent", r, conn.written)
 	}
 }

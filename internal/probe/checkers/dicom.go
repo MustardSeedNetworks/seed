@@ -17,7 +17,7 @@ import (
 const defaultDICOMTimeout = 5 * time.Second
 
 // defaultDICOMPort is the default TCP port for DICOM.
-const defaultDICOMPort = 11112
+const defaultDICOMPort = 104
 
 // DICOM PS3.8 §9.1 PDU types.
 const (
@@ -59,7 +59,7 @@ const dicomPCBodyInitialCap = 64
 
 // DICOMParams is the kind-specific params shape.
 type DICOMParams struct {
-	Port      int    `json:"port,omitempty"`       // default 11112
+	Port      int    `json:"port,omitempty"`       // default 104
 	CallingAE string `json:"calling_ae,omitempty"` // default "SEED"
 	CalledAE  string `json:"called_ae,omitempty"`  // default "ANY-SCP"
 	TimeoutMs int    `json:"timeout_ms,omitempty"` // default 5000

@@ -121,8 +121,6 @@ export const HEALTH_CHECK_RESULTS = {
         name: 'Lobby camera',
         url: 'rtsp://cam-lobby.example.org:554/stream1',
         connectTimeMs: 30,
-        codec: 'H.264',
-        resolution: '1920x1080',
         ...ok,
       },
       {
@@ -140,9 +138,7 @@ export const HEALTH_CHECK_RESULTS = {
         host: 'mwl.example.org',
         port: 104,
         aeTitle: 'SEED_SCU',
-        echoTimeMs: 2,
         totalTimeMs: 5,
-        serverAeTitle: 'MWL_SCP',
         ...ok,
       },
       {
@@ -161,7 +157,6 @@ export const HEALTH_CHECK_RESULTS = {
         port: 2575,
         totalTimeMs: 15,
         ackCode: 'AA',
-        serverVersion: '2.5.1',
         ...ok,
       },
       {

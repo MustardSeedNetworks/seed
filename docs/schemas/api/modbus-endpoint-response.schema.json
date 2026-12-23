@@ -21,7 +21,13 @@
           "type": "integer"
         },
         "registerType": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "holding",
+            "input",
+            "coil",
+            "discrete"
+          ]
         },
         "enabled": {
           "type": "boolean"

@@ -81,8 +81,6 @@ export interface RTSPTestResult {
   name: string;
   success: boolean;
   url: string;
-  codec?: string;
-  resolution?: string;
   error?: string;
   connectTimeMs: number;
 }
@@ -97,10 +95,8 @@ export interface DICOMTestResult {
   host: string;
   port: number;
   aeTitle: string;
-  serverAeTitle?: string;
   error?: string;
   totalTimeMs: number;
-  echoTimeMs?: number;
 }
 export interface HL7TestResult {
   name: string;
@@ -108,10 +104,8 @@ export interface HL7TestResult {
   host: string;
   port: number;
   ackCode?: string;
-  serverVersion?: string;
   error?: string;
   totalTimeMs: number;
-  responseTimeMs?: number;
 }
 export interface FHIRTestResult {
   name: string;
