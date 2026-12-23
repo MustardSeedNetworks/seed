@@ -617,6 +617,7 @@
     "topConsumers": "Principales consumidores:"
   },
   "wifiChannel": {
+    "band": "Banda Wi-Fi",
     "signalDbm": "Señal (dBm)"
   },
   "reports": {

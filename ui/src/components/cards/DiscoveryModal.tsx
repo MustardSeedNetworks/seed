@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next';
  * - Keyboard support (Escape to close)
  */
 
-import { cn, icon as iconTokens, radius } from '../../styles/theme';
+import { cn, icon as iconTokens } from '../../styles/theme';
 import { ArrowUpDown, ChevronDown, ChevronUp, Download, RefreshCw } from '../ui/Icons';
 import { column } from './DiscoveryModalCells';
 import { DeviceRow } from './DiscoveryModalDeviceRow';
@@ -402,22 +402,14 @@ export function DiscoveryModal({
 
           {/* Filter toggles */}
           <div className="flex items-center gap-compact">
-            {/* raw: filter toggle whose selected state is carried by its fill */}
-            <button
-              type="button"
+            <Button
+              variant={showLocalOnly ? 'primary' : 'secondary'}
+              size="sm"
               aria-pressed={showLocalOnly}
               onClick={(): void => setShowLocalOnly(!showLocalOnly)}
-              className={cn(
-                'px-3 py-compact-md text-sm pointer-coarse:min-h-11',
-                radius.md,
-                'transition-colors',
-                showLocalOnly
-                  ? 'bg-brand-primary text-on-brand'
-                  : 'bg-surface-hover text-text-secondary hover:text-text-primary',
-              )}
             >
               {t('discovery.localOnly')}
-            </button>
+            </Button>
           </div>
 
           {/* Results count */}

@@ -17,6 +17,7 @@
  */
 
 import { CardValue } from '@mustardseednetworks/ui-shared/Card';
+import { SegmentedControl } from '@mustardseednetworks/ui-shared/SegmentedControl';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -269,7 +270,7 @@ function ChannelGraph({
         </g>
 
         {/* Y-axis labels (signal strength) */}
-        <g className="text-text-muted" style={{ fontSize: '10px' }}>
+        <g className="caption">
           {signalMarkers.map((signal) => {
             const y = padding.top + signalToY(signal, graphHeight);
             return (
@@ -281,7 +282,7 @@ function ChannelGraph({
         </g>
 
         {/* X-axis labels (channels) */}
-        <g className="text-text-muted" style={{ fontSize: '10px' }}>
+        <g className="caption">
           {channelMarkers.map(({ channel, x }) => (
             <text key={channel} x={x} y={height - padding.bottom + 15} textAnchor="middle">
               {channel}
@@ -366,8 +367,8 @@ export function WifiChannelGraph({
   loading,
   visible = true,
 }: WifiChannelGraphProps): React.ReactElement | null {
-  const { t: tr } = useTranslation('cards');
-  const { t: tc } = useTranslation('common');
+  const { t: tCards } = useTranslation('cards');
+  const { t: tCommon } = useTranslation('common');
   const [selectedBand, setSelectedBand] = useState<BandType>('2.4GHz');
 
   const networks = bandNetworks(data, selectedBand);
@@ -386,36 +387,26 @@ export function WifiChannelGraph({
 
   return (
     <SimpleBaseCard
-      title={tr('wifi.channelGraph.title')}
+      title={tCards('wifi.channelGraph.title')}
       icon={<Wifi className={iconTokens.size.md} />}
       status={getCardStatus(loading, data?.available && !data.error)}
       loading={loading}
-      loadingContent={<CardValue value={tc('status.scanning')} size="lg" />}
+      loadingContent={<CardValue value={tCommon('status.scanning')} size="lg" />}
     >
       {data?.available && !data.error ? (
         <>
           {/* Band selection tabs */}
           {availableBands.length > 1 ? (
-            <div className={cn(layout.inline.default, spacing.margin.bottom.inline)}>
-              {availableBands.map((band) => (
-                // raw: band selector, a choice group whose selected state is its fill
-                <button
-                  type="button"
-                  key={band}
-                  onClick={(): void => setSelectedBand(band)}
-                  className={cn(
-                    spacing.chip.md,
-                    'rounded',
-                    'transition-colors',
-                    selectedBand === band
-                      ? 'bg-brand-primary text-on-brand'
-                      : 'bg-surface-hover text-text-primary hover:bg-surface-border',
-                  )}
-                >
-                  {band}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label={tCards('wifiChannel.band')}
+              value={selectedBand}
+              onChange={(value): void => {
+                const band = availableBands.find((b) => b === value);
+                if (band) setSelectedBand(band);
+              }}
+              options={availableBands.map((band) => ({ value: band, label: band }))}
+              className={spacing.margin.bottom.inline}
+            />
           ) : null}
 
           {/* Channel graph */}
@@ -429,12 +420,12 @@ export function WifiChannelGraph({
           <div className={cn(layout.inline.default, spacing.margin.top.inline)}>
             <div className={layout.inline.tight}>
               <div className="w-4 h-4 bg-brand-primary/70 rounded" />
-              <span className="caption text-text-muted">{tc('status.connected')}</span>
+              <span className="caption text-text-muted">{tCommon('status.connected')}</span>
             </div>
             <div className={layout.inline.tight}>
               <div className="w-4 h-4 bg-status-info/40 rounded" />
               <span className="caption text-text-muted">
-                {tr('wifi.channelGraph.otherNetworks')}
+                {tCards('wifi.channelGraph.otherNetworks')}
               </span>
             </div>
           </div>
@@ -442,7 +433,7 @@ export function WifiChannelGraph({
       ) : (
         <ApiActionError
           error={{
-            message: data?.error || tc('status.unavailable'),
+            message: data?.error || tCommon('status.unavailable'),
             ...(data?.remediation ? { hint: data.remediation } : {}),
           }}
           data-testid="wifi-scan-error"

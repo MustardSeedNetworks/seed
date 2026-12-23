@@ -38,6 +38,17 @@
   --color-module-telemetry: #0e6f80;
   --color-module-reporting: #8a6208;
 
+  /* The insulation colours in a network cable, the same in both modes. A
+	 * stripe is the white half of a pair, tinted so it shows on cream. */
+  --color-wire-orange: #f97316;
+  --color-wire-orange-stripe: #ffedd5;
+  --color-wire-green: #22c55e;
+  --color-wire-green-stripe: #dcfce7;
+  --color-wire-blue: #3b82f6;
+  --color-wire-blue-stripe: #dbeafe;
+  --color-wire-brown: #b45309;
+  --color-wire-brown-stripe: #fef3c7;
+
   /* Categorical data-viz palette — LIGHT (≈600 weight, AA on warm cream). */
   --color-cat-1: #2563eb; /* blue */
   --color-cat-2: #0891b2; /* cyan */

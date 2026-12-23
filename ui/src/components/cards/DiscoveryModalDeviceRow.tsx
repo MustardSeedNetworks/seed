@@ -201,9 +201,7 @@ export function DeviceRow({
               {/* Open Ports */}
               {openPorts.length > 0 ? (
                 <div>
-                  <h4 className="text-xs font-semibold text-text-secondary mb-tight">
-                    {t('discovery.openPorts')}
-                  </h4>
+                  <h4 className="section-title mb-tight">{t('discovery.openPorts')}</h4>
                   <div className="flex flex-wrap gap-compact">
                     {openPorts.map((port: OpenPort) => (
                       <span
@@ -227,9 +225,7 @@ export function DeviceRow({
               {/* LLDP Info */}
               {device.lldpInfo ? (
                 <div>
-                  <h4 className="text-xs font-semibold text-text-secondary mb-tight">
-                    LLDP Information
-                  </h4>
+                  <h4 className="section-title mb-tight">LLDP Information</h4>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-compact text-xs">
                     <div>
                       <span className="text-text-muted">{t('discovery.detail.system')}</span>{' '}
@@ -260,9 +256,7 @@ export function DeviceRow({
               {/* CDP Info */}
               {device.cdpInfo ? (
                 <div>
-                  <h4 className="text-xs font-semibold text-text-secondary mb-tight">
-                    CDP Information
-                  </h4>
+                  <h4 className="section-title mb-tight">CDP Information</h4>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-compact text-xs">
                     <div>
                       <span className="text-text-muted">{t('discovery.detail.device')}</span>{' '}
@@ -285,9 +279,7 @@ export function DeviceRow({
               {/* SNMP Data */}
               {device.snmpData ? (
                 <div className="stack-sm">
-                  <h4 className="text-xs font-semibold text-text-secondary">
-                    {t('discovery.snmpInfo')}
-                  </h4>
+                  <h4 className="section-title">{t('discovery.snmpInfo')}</h4>
 
                   {/* System Info */}
                   {device.snmpData.system ? (
