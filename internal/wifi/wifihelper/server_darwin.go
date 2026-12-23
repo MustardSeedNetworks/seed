@@ -12,6 +12,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 // requestTimeout bounds a single exchange. A scan takes a few seconds; well
@@ -36,7 +38,7 @@ type Server struct {
 	log         *slog.Logger
 	rejected    *rejections
 
-	listener *net.UnixListener
+	listener net.Listener
 
 	mu   sync.Mutex // serializes exchanges; the protocol is one reply per request
 	conn *net.UnixConn
@@ -50,19 +52,31 @@ func NewServer(path, requirement string, log *slog.Logger) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	return newServer(l, requirement, log), nil
+}
 
-	s := &Server{requirement: requirement, log: log, rejected: newRejections(time.Now), listener: l}
+func newServer(l net.Listener, requirement string, log *slog.Logger) *Server {
+	s := &Server{
+		requirement: requirement, log: log, rejected: newRejections(time.Now),
+		listener: httpserver.RetryAccept(l, log),
+	}
 	go s.accept()
-	return s, nil
+	return s
 }
 
 // accept admits helpers one at a time, replacing any previous connection: the
 // helper restarts whenever the user logs out and back in.
 func (s *Server) accept() {
 	for {
-		conn, err := s.listener.AcceptUnix()
-		if err != nil {
-			return // listener closed
+		accepted, err := s.listener.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			return
+		}
+		conn, ok := accepted.(*net.UnixConn)
+		if !ok {
+			s.log.ErrorContext(context.Background(), "the wifi helper socket stopped, restart Seed to scan again",
+				slog.String("event", "wifi.helper.socket_failed"), slog.Any("error", err))
+			return
 		}
 
 		if verifyErr := VerifyPeer(conn, s.requirement); verifyErr != nil {
