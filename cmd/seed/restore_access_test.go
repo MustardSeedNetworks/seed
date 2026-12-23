@@ -295,3 +295,13 @@ func TestRestorePathsThatDiffer(t *testing.T) {
 		assert.Contains(t, stderr, `must be "backup" or "machine"`)
 	})
 }
+
+// TestRestoreRemovesWhatAKilledOneLeft: it holds a whole database.
+func TestRestoreRemovesWhatAKilledOneLeft(t *testing.T) {
+	in, archive := backedUp(t, nil)
+	left := filepath.Join(filepath.Dir(archive), restoreDirPrefix+"1")
+	in.writeFile(filepath.Join(left, "seed.db"), "everything")
+	code, _, stderr := in.run("restore", "--yes", archive)
+	require.Zero(t, code, stderr)
+	assert.NoDirExists(t, left)
+}

@@ -51,12 +51,31 @@ const (
 	currentUnreadable
 )
 
+const restoreDirPrefix = ".seed-restore-"
+
+// removeRestoreLeftovers removes the working directory of a restore that was
+// killed. It holds a whole database, so it must not stay.
+func removeRestoreLeftovers(archive string) error {
+	left, err := filepath.Glob(filepath.Join(filepath.Dir(archive), restoreDirPrefix+"*"))
+	if err != nil {
+		return err
+	}
+	var problems []error
+	for _, dir := range left {
+		problems = append(problems, os.RemoveAll(dir))
+	}
+	return errors.Join(problems...)
+}
+
 // planRestore extracts archive into a private directory beside it and prepares
 // its database there. Nothing of the install changes.
 func planRestore(
 	ctx context.Context, l layout, archive string, file io.ReadSeeker, choice restorePaths,
 ) (*restorePlan, error) {
-	dir, err := os.MkdirTemp(filepath.Dir(archive), ".seed-restore-")
+	if err := removeRestoreLeftovers(archive); err != nil {
+		return nil, fmt.Errorf("remove what an interrupted restore left: %w", err)
+	}
+	dir, err := os.MkdirTemp(filepath.Dir(archive), restoreDirPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +119,7 @@ func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice re
 		return err
 	}
 	if state != nil {
-		_, p.auditErr = database.CarryAuditLog(ctx, dbPath, p.from.DBPath)
+		_, p.auditErr = database.CarryAuditLog(ctx, dbPath, p.from.DBPath, p.dir)
 	}
 	p.changes, err = database.KeepAccess(ctx, dbPath, state, database.KeepAccessOptions{
 		Actor:      "seed restore",
@@ -131,7 +150,7 @@ func (p *restorePlan) readCurrent(ctx context.Context, path string) (*database.A
 		return nil, err
 	}
 	var state *database.AccessState
-	if state, p.currentErr = database.ReadAccessState(ctx, path); p.currentErr != nil {
+	if state, p.currentErr = database.ReadAccessState(ctx, path, p.dir); p.currentErr != nil {
 		p.current = currentUnreadable
 	} else {
 		p.current = currentRead
@@ -160,8 +179,10 @@ func (p *restorePlan) approve(in io.Reader, out io.Writer, assumeYes bool) error
 
 // install saves the current state beside archive and puts the backup in place.
 func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer) error {
-	if err := p.makeDatabaseDir(); err != nil {
-		return err
+	if p.hasDatabase {
+		if err := ensureOwnedDir(filepath.Dir(p.to.DBPath)); err != nil {
+			return fmt.Errorf("create the database's directory: %w", err)
+		}
 	}
 	saved := ""
 	restored, err := support.Restore(file, p.targets, func() error {

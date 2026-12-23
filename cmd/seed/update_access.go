@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -60,20 +62,21 @@ func (a *updateAccess) extend(_ context.Context, u *update.Updater) func() error
 func (a *updateAccess) keepAccess(ctx context.Context, current, prepared string) error {
 	name := filepath.Base(a.layout.DBPath)
 	restored := filepath.Join(prepared, name)
-	if exists, err := fileExists(restored); err != nil || !exists {
-		return err // Seed had no database yet, so there is no access to keep
+	if replaced, err := a.holdsDatabase(ctx, prepared); err != nil || !replaced {
+		return err
 	}
+	workDir := a.workDir(ctx, prepared)
 	var state *database.AccessState
 	if current != "" {
 		var err error
-		if state, err = database.ReadAccessState(ctx, filepath.Join(current, name)); err != nil {
+		if state, err = database.ReadAccessState(ctx, filepath.Join(current, name), workDir); err != nil {
 			a.log.WarnContext(ctx, "the accounts before the rollback could not be read",
 				"event", "update.access_unreadable", "error", err)
 		}
 	}
 	if state != nil {
 		// Losing entries is no reason to refuse a rollback.
-		if added, err := database.CarryAuditLog(ctx, restored, filepath.Join(current, name)); err != nil {
+		if added, err := database.CarryAuditLog(ctx, restored, filepath.Join(current, name), workDir); err != nil {
 			a.log.WarnContext(ctx, "the audit log since the update could not be kept",
 				"event", "update.audit_log_lost", "error", err)
 		} else {
@@ -110,6 +113,38 @@ func (a *updateAccess) keepAccess(ctx context.Context, current, prepared string)
 	return nil
 }
 
+// workDir is the updater's own directory, which holds prepared, cleared of what
+// an attempt that was cut off left there.
+func (a *updateAccess) workDir(ctx context.Context, prepared string) string {
+	dir := filepath.Dir(prepared)
+	if err := database.RemoveWorkingCopies(dir); err != nil {
+		a.log.WarnContext(ctx, "a working copy of the database could not be removed",
+			"event", "update.copy_left", "error", err)
+	}
+	return dir
+}
+
+// holdsDatabase reports whether dir has a database of its own. It has none before
+// Seed's first start, and only a link when the database lies elsewhere: an update
+// neither copies nor replaces that one, so its access settings are the current
+// ones, and root must not work on another file through a link.
+func (a *updateAccess) holdsDatabase(ctx context.Context, dir string) (bool, error) {
+	path := filepath.Join(dir, filepath.Base(a.layout.DBPath))
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		a.log.WarnContext(ctx, "the database is a link, so the update did not replace it",
+			"event", "update.database_linked", "path", path)
+		return false, nil
+	}
+	return true, nil
+}
+
 func keepOptions() database.KeepAccessOptions {
 	return database.KeepAccessOptions{Actor: "seed update"}
 }
@@ -121,16 +156,25 @@ func keepOptions() database.KeepAccessOptions {
 func (a *updateAccess) forwardAccess(ctx context.Context, older, restored, prepared string) error {
 	name := filepath.Base(a.layout.DBPath)
 	for _, dir := range []string{older, restored, prepared} {
-		if exists, err := fileExists(filepath.Join(dir, name)); err != nil || !exists {
-			return err // one of the releases had no database, so there is nothing to compare
+		if holds, err := a.holdsDatabase(ctx, dir); err != nil || !holds {
+			return err
 		}
 	}
-	if _, err := database.CarryAuditLog(ctx, filepath.Join(prepared, name), filepath.Join(older, name)); err != nil {
+	workDir := a.workDir(ctx, prepared)
+	if _, err := database.CarryAuditLog(
+		ctx, filepath.Join(prepared, name), filepath.Join(older, name), workDir,
+	); err != nil {
 		a.log.WarnContext(ctx, "the audit log of the older version could not be kept",
 			"event", "update.audit_log_lost", "error", err)
 	}
 	changes, err := database.ForwardAccess(ctx, filepath.Join(prepared, name), database.ForwardAccessOptions{
-		Older: filepath.Join(older, name), Restored: filepath.Join(restored, name), Keep: keepOptions(),
+		Older: filepath.Join(
+			older,
+			name,
+		),
+		Restored: filepath.Join(restored, name),
+		Keep:     keepOptions(),
+		WorkDir:  workDir,
 	})
 	if err != nil {
 		return err

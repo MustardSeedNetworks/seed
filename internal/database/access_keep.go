@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"time"
 
@@ -111,7 +110,7 @@ func KeepAccess(
 	fail := func(err error) (AccessChanges, error) {
 		return AccessChanges{}, fmt.Errorf("keep the current access decisions in %s: %w", path, err)
 	}
-	if _, err := os.Stat(path); err != nil {
+	if err := refuseLinks(path); err != nil {
 		return fail(err)
 	}
 	conn, err := openFile(fileDSN(path, "mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate"))

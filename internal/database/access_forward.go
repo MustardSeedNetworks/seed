@@ -20,6 +20,8 @@ type ForwardAccessOptions struct {
 	Restored string
 	// Keep is what KeepAccess was given for that copy.
 	Keep KeepAccessOptions
+	// WorkDir takes the working copies. Only the caller can write it.
+	WorkDir string
 }
 
 // ForwardChanges is what [ForwardAccess] took over. The JSON form is the audit
@@ -41,15 +43,15 @@ func ForwardAccess(ctx context.Context, path string, opts ForwardAccessOptions) 
 	fail := func(err error) (ForwardChanges, error) {
 		return ForwardChanges{}, fmt.Errorf("take access changes over to %s: %w", path, err)
 	}
-	newer, err := ReadAccessState(ctx, path)
+	newer, err := ReadAccessState(ctx, path, opts.WorkDir)
 	if err != nil {
 		return fail(err)
 	}
-	older, err := ReadAccessState(ctx, opts.Older)
+	older, err := ReadAccessState(ctx, opts.Older, opts.WorkDir)
 	if err != nil {
 		return fail(err)
 	}
-	before, err := accessAfterRollback(ctx, filepath.Dir(filepath.Dir(path)), newer, opts)
+	before, err := accessAfterRollback(ctx, newer, opts)
 	if err != nil {
 		return fail(err)
 	}
@@ -197,28 +199,28 @@ func (k *accessKeeper) forwardPasskeys(ctx context.Context, was, now, target acc
 
 // accessAfterRollback is who the older release let in when it came up: the
 // restored copy after KeepAccess. It works on a copy of the tables that decide
-// access, in a private directory under dir, since restored itself must not
+// access, in a private directory under WorkDir, since restored itself must not
 // change and may be large.
 func accessAfterRollback(
-	ctx context.Context, dir string, newer *AccessState, opts ForwardAccessOptions,
+	ctx context.Context, newer *AccessState, opts ForwardAccessOptions,
 ) (*AccessState, error) {
-	private, err := os.MkdirTemp(dir, ".seed-read-")
+	private, err := os.MkdirTemp(opts.WorkDir, workingCopyPrefix)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(private) }()
 	path := filepath.Join(private, "access.db")
-	if err = copyAccessTables(ctx, opts.Restored, path); err != nil {
+	if err = copyAccessTables(ctx, opts.Restored, path, private); err != nil {
 		return nil, fmt.Errorf("copy the restored accounts: %w", err)
 	}
 	if _, err = KeepAccess(ctx, path, newer, opts.Keep); err != nil {
 		return nil, err
 	}
-	return ReadAccessState(ctx, path)
+	return ReadAccessState(ctx, path, private)
 }
 
-func copyAccessTables(ctx context.Context, from, to string) error {
-	source, cleanup, err := readableDatabase(from)
+func copyAccessTables(ctx context.Context, from, to, workDir string) error {
+	source, cleanup, err := readableDatabase(from, workDir)
 	if err != nil {
 		return err
 	}

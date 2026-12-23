@@ -52,9 +52,10 @@ type accessPasskey struct {
 }
 
 // ReadAccessState reads the state from the database at path, which no process
-// may have open. It writes nothing beside the file.
-func ReadAccessState(ctx context.Context, path string) (*AccessState, error) {
-	dsn, cleanup, err := readableDatabase(path)
+// may have open. It writes nothing beside the file; a working copy it may need
+// goes into workDir, which only the caller can write.
+func ReadAccessState(ctx context.Context, path, workDir string) (*AccessState, error) {
+	dsn, cleanup, err := readableDatabase(path, workDir)
 	if err != nil {
 		return nil, fmt.Errorf("read access state: %w", err)
 	}
