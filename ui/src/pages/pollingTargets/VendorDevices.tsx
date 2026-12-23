@@ -7,6 +7,7 @@
 import { Card } from '@mustardseednetworks/ui-shared/Card';
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import { useQuery } from '@tanstack/react-query';
 import type { JSX } from 'react';
@@ -84,6 +85,7 @@ function VendorTable({
   devices: VendorDevice[];
 }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const labels = useTableLabels<VendorDevice>({ loading: t('common:status.loading') });
   const title = t(`vendorDevices.${vendor}.title`);
   const columns: DataTableColumn<VendorDevice>[] = [
@@ -126,7 +128,7 @@ function VendorTable({
     <Card title={title}>
       <div data-testid={`vendor-devices-${vendor}`} className="space-y-2">
         <p className="text-sm text-text-secondary">
-          {t('vendorDevices.readAt', { time: new Date(readAt).toLocaleString() })}
+          {t('vendorDevices.readAt', { time: new Date(readAt).toLocaleString(locale) })}
         </p>
         <DataTable
           rows={devices}

@@ -8,6 +8,7 @@ import { Alert } from '@mustardseednetworks/ui-shared/Alert';
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
 import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WindowsInventoryPreview } from '../components/previews/WindowsInventoryPreview';
@@ -231,6 +232,7 @@ function HostDetail({
   onChanged: () => void;
 }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const locale = useLocale();
   const { canWrite } = useRole();
   const { data, error } = useHostInventory(host.id);
   // An unconfirmed certificate has its own prompt below, with the fingerprint.
@@ -267,7 +269,7 @@ function HostDetail({
         <div data-testid="windows-last-error">
           <Alert tone="error">
             {t('windowsInventory.lastFailed', {
-              time: host.lastAttemptAt ? new Date(host.lastAttemptAt).toLocaleString() : '',
+              time: host.lastAttemptAt ? new Date(host.lastAttemptAt).toLocaleString(locale) : '',
               status: t(`windowsInventory.status.${failure}`),
               reason: host.lastError ?? '',
             })}

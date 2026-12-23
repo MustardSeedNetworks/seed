@@ -7,6 +7,7 @@
 
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVendorIntegration, type Vendor } from '../../../hooks/useVendorIntegration';
@@ -40,6 +41,7 @@ export function VendorIntegrationSettings(): JSX.Element {
 
 function VendorForm({ vendor }: { vendor: Vendor }): JSX.Element {
   const { t } = useTranslation('settings');
+  const locale = useLocale();
   const integration = useVendorIntegration(vendor);
   const { stored, status, error, failure, save } = integration;
   const id = `integration-${vendor}`;
@@ -63,13 +65,15 @@ function VendorForm({ vendor }: { vendor: Vendor }): JSX.Element {
       <VendorIntegrationFields vendor={vendor} integration={integration} />
       {stored?.lastSuccess ? (
         <p data-testid={`${id}-last-success`} className="caption text-text-muted">
-          {t('integrations.lastSuccess', { time: new Date(stored.lastSuccess).toLocaleString() })}
+          {t('integrations.lastSuccess', {
+            time: new Date(stored.lastSuccess).toLocaleString(locale),
+          })}
         </p>
       ) : null}
       {stored?.lastError && stored.lastAttempt ? (
         <p data-testid={`${id}-last-error`} className="caption text-status-error">
           {t('integrations.lastError', {
-            time: new Date(stored.lastAttempt).toLocaleString(),
+            time: new Date(stored.lastAttempt).toLocaleString(locale),
             reason: stored.lastError,
           })}
         </p>

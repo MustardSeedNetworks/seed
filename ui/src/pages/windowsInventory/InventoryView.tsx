@@ -2,6 +2,7 @@
 
 import { DataTable, type DataTableColumn } from '@mustardseednetworks/ui-shared/DataTable';
 import { EmptyState } from '@mustardseednetworks/ui-shared/EmptyState';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,8 +17,8 @@ import { DetailFacts } from '../../ui/ListDetail';
 
 const NONE = '—';
 
-function when(value: string | undefined): string {
-  return value ? new Date(value).toLocaleString() : NONE;
+function when(value: string | undefined, locale: string): string {
+  return value ? new Date(value).toLocaleString(locale) : NONE;
 }
 
 export function InventoryView({
@@ -25,6 +26,7 @@ export function InventoryView({
   inventory,
 }: Pick<WMIInventoryResponse, 'collectedAt' | 'inventory'>): JSX.Element {
   const { t } = useTranslation('pages');
+  const locale = useLocale();
   const { os, system, firmware, processors, disks, adapters, software } = inventory;
 
   const diskColumns: DataTableColumn<Disk>[] = [
@@ -92,8 +94,8 @@ export function InventoryView({
             label: t('windowsInventory.build'),
             value: [os.version, os.buildNumber].filter(Boolean).join(' / '),
           },
-          { label: t('windowsInventory.lastBoot'), value: when(os.lastBootUpTime) },
-          { label: t('windowsInventory.installed'), value: when(os.installDate) },
+          { label: t('windowsInventory.lastBoot'), value: when(os.lastBootUpTime, locale) },
+          { label: t('windowsInventory.installed'), value: when(os.installDate, locale) },
           {
             label: t('windowsInventory.hardware'),
             prose: true,
@@ -120,7 +122,7 @@ export function InventoryView({
           {
             label: t('windowsInventory.collected'),
             testId: 'windows-inventory-collected',
-            value: when(collectedAt),
+            value: when(collectedAt, locale),
           },
         ]}
       />
