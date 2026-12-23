@@ -80,6 +80,9 @@ func runBackup(cmd *cobra.Command, state *cliState) error {
 	if refuseErr := l.refuseWhileRunning(insteadOfBackup); refuseErr != nil {
 		return refuseErr
 	}
+	if err = l.refuseMixedState(); err != nil {
+		return err
+	}
 	now := time.Now().UTC()
 	if output == "" {
 		output = "seed-backup-" + now.Format("20060102T150405Z") + archiveSuffix
