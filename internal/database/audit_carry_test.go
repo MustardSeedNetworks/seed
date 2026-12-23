@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -111,5 +112,40 @@ func TestCarryLargeAuditLog(t *testing.T) {
 		added, err := database.CarryAuditLog(t.Context(), path, pair.current, t.TempDir())
 		require.NoError(t, err)
 		assert.Equal(t, want, added)
+	}
+}
+
+// A release before schema 55 wrote a webhook's whole address. The same entry is
+// not added again for that, and neither log keeps the address, whichever of the
+// two it was in.
+func TestCarryAuditLogShortensWebhookAddresses(t *testing.T) {
+	t.Parallel()
+	entry := func(url, at string) string {
+		return fmt.Sprintf(`INSERT INTO audit_log (action, new_value_json, timestamp) VALUES
+			('config.settings.updated', '{"alerts":{"webhook":{"url":"%s"}},"pad":"%s"}', '%s');`,
+			url, strings.Repeat("x", 6000), at)
+	}
+	const whole, host = "https://u:p@hooks.example/SENTINEL", "https://hooks.example"
+	for name, tt := range map[string]struct{ older, current string }{
+		"an undone update":     {entry(whole, "t1"), entry(host, "t1") + entry(host, "t2")},
+		"an update made again": {entry(host, "t1"), entry(whole, "t1") + entry(whole, "t2")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			pair := newAccessPair(t)
+			run(t, pair.older, `DELETE FROM audit_log;`+tt.older)
+			run(t, pair.current, `DELETE FROM audit_log;`+tt.current)
+			added, err := database.CarryAuditLog(t.Context(), pair.older, pair.current, t.TempDir())
+			require.NoError(t, err)
+			assert.EqualValues(t, 1, added)
+			assert.Equal(t, "t1 "+host+" t2 "+host, one(t, pair.older, `SELECT group_concat(timestamp || ' ' ||
+				(new_value_json ->> '$.alerts.webhook.url'), ' ') FROM (SELECT timestamp, new_value_json FROM audit_log ORDER BY id)`))
+			file, err := os.ReadFile(pair.older)
+			require.NoError(t, err)
+			assert.NotContains(t, string(file), "SENTINEL")
+			again, err := database.CarryAuditLog(t.Context(), pair.older, pair.current, t.TempDir())
+			require.NoError(t, err)
+			assert.Zero(t, again)
+		})
 	}
 }

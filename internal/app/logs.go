@@ -105,6 +105,18 @@ func (w logWriter) WriteBatch(ctx context.Context, entries []*logging.LogEntry) 
 	return w.db.Logs().BatchCreate(ctx, rows)
 }
 
+// CleanStoredAddresses removes the webhook addresses that older releases wrote
+// to the stored log lines and the audit log.
+func CleanStoredAddresses(ctx context.Context, persist *Persistence) error {
+	return persist.handle().CleanStoredAddresses(ctx)
+}
+
+// MarkAddressesClean notes, once CleanStoredAddresses has succeeded, that the
+// next start need not look at the rows there are now.
+func MarkAddressesClean(ctx context.Context, persist *Persistence) error {
+	return persist.handle().MarkAddressesClean(ctx)
+}
+
 func toDBLogEntry(e *logging.LogEntry) *database.LogEntry {
 	return &database.LogEntry{
 		Timestamp:  e.Timestamp,

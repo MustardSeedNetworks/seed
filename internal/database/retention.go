@@ -425,9 +425,12 @@ func (db *DB) NewestRecord(ctx context.Context) (time.Time, error) {
 
 // maskAuditValue hides the credentials in a recorded value, which stays JSON.
 // The row itself is kept as it was written.
-func maskAuditValue(value string) string {
+func maskAuditValue(action, value string) string {
 	if value == "" {
 		return ""
+	}
+	if action == actionSettingsUpdated {
+		value = shortAuditValue(value)
 	}
 	decoder := json.NewDecoder(strings.NewReader(value))
 	decoder.UseNumber()
@@ -521,8 +524,8 @@ func (db *DB) GetAuditLogs(ctx context.Context, opts AuditLogOptions) ([]*AuditL
 		e.User = user
 		e.ResourceType = resType
 		e.ResourceID = resID
-		e.OldValueJSON = maskAuditValue(oldVal)
-		e.NewValueJSON = maskAuditValue(newVal)
+		e.OldValueJSON = maskAuditValue(e.Action, oldVal)
+		e.NewValueJSON = maskAuditValue(e.Action, newVal)
 		e.IPAddress = ip
 		e.UserAgent = ua
 		if t, parseErr := time.Parse(time.RFC3339, timestamp); parseErr == nil {

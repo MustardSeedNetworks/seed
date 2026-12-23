@@ -30,7 +30,7 @@ func auditCases() []auditCase {
 		{
 			name: "general settings", method: http.MethodPut, path: "/api/v1/settings",
 			body: `{"identity":{"name":"lab-seed","location":"rack 4"},` +
-				`"alerts":{"webhook":{"url":"https://hooks.example.test/seed","secret":"` + auditSecret + `"}}}`,
+				`"alerts":{"webhook":{"url":"https://hooks.example.test/` + auditSecret + `","secret":"` + auditSecret + `"}}}`,
 			action: "config.settings.updated", resourceID: "general",
 		},
 		{
@@ -162,6 +162,28 @@ func TestSettingsChangesAreAudited(t *testing.T) {
 			sendAuditCase(t, s, tc)
 			checkAuditRows(t, db, tc)
 		})
+	}
+}
+
+// The host is all an entry shows of the webhook's address, so the entry also says
+// when the rest changed.
+func TestWebhookAddressChangeIsAudited(t *testing.T) {
+	s, db := ssoGateServerWithDB(t)
+	for _, path := range []string{"first", "second", "second"} {
+		sendAuditCase(t, s, auditCase{
+			method: http.MethodPut,
+			path:   "/api/v1/settings",
+			body:   `{"alerts":{"webhook":{"url":"https://hooks.example.test/` + path + `","secret":"` + auditSecret + `"}}}`,
+		})
+	}
+	var changed string
+	if err := db.QueryRow(t.Context(), `SELECT group_concat(coalesce(new_value_json ->> '$.webhookAddressChanged', 0), ' ')
+		FROM (SELECT new_value_json FROM audit_log WHERE action = 'config.settings.updated' ORDER BY id)`).
+		Scan(&changed); err != nil {
+		t.Fatal(err)
+	}
+	if changed != "1 1 0" {
+		t.Errorf("address changed = %s, want 1 1 0", changed)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
 	"github.com/MustardSeedNetworks/seed/internal/alerts/narrative"
+	"github.com/MustardSeedNetworks/seed/internal/outbound"
 )
 
 // The webhook channel (#368): a signed JSON POST to an operator-configured
@@ -98,7 +99,8 @@ func ValidateURL(raw string) error {
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("%w: url is unparseable: %w", ErrInvalidConfig, err)
+		// The error quotes the address, whose path can be its credential.
+		return fmt.Errorf("%w: url is not a valid address", ErrInvalidConfig)
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return fmt.Errorf("%w: url scheme %q is not http or https", ErrInvalidConfig, u.Scheme)
@@ -134,7 +136,7 @@ func (w *webhook) send(ctx context.Context, alert *alerts.Alert, story *narrativ
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.url, bytes.NewReader(body))
 	if err != nil {
-		return true, fmt.Errorf("build request: %w", err)
+		return true, fmt.Errorf("%w: url is not a valid address", ErrInvalidConfig)
 	}
 	timestamp := strconv.FormatInt(w.now().Unix(), 10)
 	req.Header.Set("Content-Type", "application/json")
@@ -144,7 +146,8 @@ func (w *webhook) send(ctx context.Context, alert *alerts.Alert, story *narrativ
 
 	resp, err := w.client.Do(req)
 	if err != nil {
-		return false, fmt.Errorf("post alert %d: %w", alert.ID, err)
+		return false, fmt.Errorf("could not send alert %d to %s: %s",
+			alert.ID, redactURL(w.url), outbound.RequestError(err))
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, responseDrainLimit))
