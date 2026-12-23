@@ -90,7 +90,8 @@ func (db *DB) ClearTOTPSecrets(ctx context.Context, keep func(stored string) boo
 	if _, err := db.writeConn.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
 		return nil, fmt.Errorf("clear totp secrets: %w", err)
 	}
-	defer func() { _, _ = db.writeConn.ExecContext(ctx, "PRAGMA secure_delete = OFF") }()
+	// Back to what open set, even when ctx has ended.
+	defer func() { _, _ = db.writeConn.ExecContext(context.WithoutCancel(ctx), "PRAGMA secure_delete = FAST") }()
 
 	names, cleared, err := db.clearTOTPSecretsTx(ctx, keep)
 	if err != nil || !cleared {
