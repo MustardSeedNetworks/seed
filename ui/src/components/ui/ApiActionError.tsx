@@ -29,6 +29,7 @@ export function ApiActionError({
     requestIdLabel: t('actionError.requestId'),
     copyLabel: t('actionError.copy'),
     copiedLabel: t('actionError.copied'),
+    copyFailedLabel: t('copyButton.failed'),
     ...(className === undefined ? {} : { className }),
     ...(testId === undefined ? {} : { 'data-testid': testId }),
   };

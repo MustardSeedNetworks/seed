@@ -14,7 +14,7 @@ import { Textarea } from '@mustardseednetworks/ui-shared/Textarea';
 import type React from 'react';
 import { type SubmitHandler, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { ProfileEditorSchema } from '../../schemas/auth';
+import { ProfileEditorSchema } from '../../schemas/forms';
 import type { Profile, ProfileRequest } from '../../types/profile';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 

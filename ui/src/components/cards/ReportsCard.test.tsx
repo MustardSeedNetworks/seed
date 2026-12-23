@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ReportInfo } from '../../types/generated/reports-response';
 import { ReportsCard } from './ReportsCard';
 
@@ -10,6 +10,16 @@ const failed: ReportInfo = {
   status: 'failed',
   error: 'aggregation failed: no metrics in range. Widen the time range.',
 } as ReportInfo;
+
+describe('ReportsCard waiting report', () => {
+  it('says in words that it waits, and offers no delete yet', () => {
+    render(
+      <ReportsCard reports={[{ ...failed, status: 'pending', error: '' }]} onDelete={vi.fn()} />,
+    );
+    expect(screen.getByTestId('report-row')).toHaveTextContent('Waiting for the report before it');
+    expect(screen.queryByTestId('report-delete-rep-9')).toBeNull();
+  });
+});
 
 describe('ReportsCard failures', () => {
   it('keeps a failed report error in the list', () => {

@@ -31,6 +31,7 @@ import type {
   ProfileListResponse,
   ProfileRequest,
 } from '../types/profile';
+import { useAuthStore } from './authStore';
 import { useProfileStore } from './profileStore';
 
 // ============================================================================
@@ -49,6 +50,9 @@ export const profileKeys = {
 
 // ============================================================================
 // Query Hooks
+//
+// The provider that runs these wraps the sign-in page too, so each waits for a
+// session: asked without one, they retry, and each refusal tries a refresh.
 // ============================================================================
 
 /**
@@ -60,7 +64,10 @@ export function useProfilesQuery(): UseQueryResult<Profile[], Error> {
   const setError = useProfileStore((s) => s.setError);
   const setIsLoading = useProfileStore((s) => s.setIsLoading);
 
+  const enabled = useAuthStore((s) => s.isAuthenticated);
+
   const query = useQuery({
+    enabled,
     queryKey: profileKeys.list(),
     queryFn: async () => {
       const data = await api.get<ProfileListResponse>('/api/v1/profiles');
@@ -105,7 +112,10 @@ export function useActiveProfileQuery(): UseQueryResult<Profile, Error> {
   const setIsSettingsLoaded = useProfileStore((s) => s.setIsSettingsLoaded);
   const setError = useProfileStore((s) => s.setError);
 
+  const enabled = useAuthStore((s) => s.isAuthenticated);
+
   const query = useQuery({
+    enabled,
     queryKey: profileKeys.active(),
     queryFn: async () => {
       const profile = await api.get<Profile>('/api/v1/profiles/active');
@@ -155,7 +165,10 @@ export function useActiveProfileQuery(): UseQueryResult<Profile, Error> {
 export function useBackendDefaultsQuery(): UseQueryResult<DefaultSettings, Error> {
   const setBackendDefaults = useProfileStore((s) => s.setBackendDefaults);
 
+  const enabled = useAuthStore((s) => s.isAuthenticated);
+
   const query = useQuery({
+    enabled,
     queryKey: profileKeys.defaults(),
     queryFn: async () => {
       const defaults = await api.get<DefaultSettings>('/api/v1/settings/defaults');

@@ -100,10 +100,12 @@ paths = [
 ]
 # auth-ui's SetupTestIds requires a `readinessPassword` key, so the setup
 # wizard's test-id map holds `readinessPassword: 'setup-readiness-password'`.
-# Only a kebab-case setup test id passes; scripts/test-gitleaks-config.sh
-# proves a real password literal still fails.
+# SignInTestIds has a `forgotPassword` key the same way. Only a kebab-case
+# setup test id and that one value pass; scripts/test-gitleaks-config.sh proves
+# a real password literal still fails.
 regexes = [
     '''^setup-[a-z-]+$''',
+    '''^forgot-password$''',
 ]
 
 [[rules]]

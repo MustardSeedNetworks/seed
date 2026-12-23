@@ -17,29 +17,33 @@
  * role="button": the browser then gives it focus, Enter and Space for free,
  * and its hit area scales with the drawing instead of being a bare 18px dot.
  *
- * The map scales to its container through the viewBox, so there is no
- * horizontal scroll at 390px and no fixed pixel width to breach the fleet
- * phone-width gate.
+ * The map lays out as many columns as its container holds, so it draws at full
+ * size and its labels stay readable at 390px with no horizontal scroll.
  */
 
 import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
-import type { JSX } from 'react';
+import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TopologyLink, TopologyNode } from '../types/generated/topology-node-detail-response';
-import { type GraphLinkInput, type GraphNodeInput, layoutTopology } from './topologyLayout';
+import {
+  columnsFor,
+  type GraphLinkInput,
+  type GraphNodeInput,
+  layoutTopology,
+} from './topologyLayout';
 
 /** The FDB reconciler's kind (internal/topology/edge_reconciler_fdb.go). Every
  * other kind — lldp, cdp, fdp — is a neighbour protocol and draws solid. */
 const LEARNED_KIND = 'fdb';
 
 /** The node's box in SVG user units: a dot with its label under it. Width sits
- * just inside the layout's 48-unit column so two neighbours never steal each
- * other's clicks, and the whole box is the target. The label is 9 units, off
- * the type scale, because nine characters have to fit that width. */
-const BOX_W = 44;
-const BOX_H = 32;
+ * inside the layout's 64-unit column so two neighbours' names never touch, and
+ * the whole box is the target. The label breaks over two lines, at a hyphen
+ * where it can, or three when its letters are wide. */
+const BOX_W = 58;
+const BOX_H = 58;
 const DOT = 18;
-const LABEL_MAX = 9;
+const LABEL_MAX = 16;
 
 interface TopologyGraphProps {
   nodes: TopologyNode[];
@@ -58,8 +62,26 @@ function labelOf(node: TopologyNode): string {
   return node.displayName || node.sysName || node.primaryIp || node.id;
 }
 
-function truncate(label: string): string {
-  return label.length > LABEL_MAX ? `${label.slice(0, LABEL_MAX - 1)}…` : label;
+/** shorten cuts the middle out: names on one network share how they start, and
+ * the number that tells two of them apart is at the end. */
+function shorten(label: string): string {
+  if (label.length <= LABEL_MAX) return label;
+  const kept = LABEL_MAX - 1;
+  const head = Math.floor(kept / 2);
+  return `${label.slice(0, head)}…${label.slice(head - kept)}`;
+}
+
+/** measureWidth is a ref that reports an element's inner width, now and after
+ * every resize. */
+function measureWidth(onWidth: (width: number) => void) {
+  return (element: HTMLElement | null): (() => void) | undefined => {
+    if (!element) return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) onWidth(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  };
 }
 
 export function TopologyGraph({
@@ -70,6 +92,8 @@ export function TopologyGraph({
   onSelect,
 }: TopologyGraphProps): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
+  const [columns, setColumns] = useState<number>();
+  const [measure] = useState(() => measureWidth((width) => setColumns(columnsFor(width))));
 
   const graphNodes: GraphNodeInput[] = nodes.map((n) => ({
     id: n.id,
@@ -82,7 +106,8 @@ export function TopologyGraph({
     target: l.targetNodeId,
     learned: l.linkType === LEARNED_KIND,
   }));
-  const laid = layoutTopology(graphNodes, graphLinks);
+  const laid = layoutTopology(graphNodes, graphLinks, columns);
+  const selectedNode = laid.nodes.find((n) => n.id === selectedId);
 
   if (laid.nodes.length === 0) {
     return (
@@ -97,7 +122,7 @@ export function TopologyGraph({
 
   return (
     <div className="rounded-2xl border border-surface-border bg-surface-raised">
-      <div className="flex-between pad-sm border-b border-surface-border">
+      <div className="flex-between flex-wrap gap-tight pad-sm border-b border-surface-border">
         <span className="kicker">{t('topology.graphTitle')}</span>
         {linksError ? (
           <span className="body-small text-status-error" data-testid="topology-graph-links-error">
@@ -105,16 +130,21 @@ export function TopologyGraph({
           </span>
         ) : null}
         <span
-          className="flex items-center gap-tight body-small text-text-muted"
+          className="flex flex-wrap items-center gap-x-4 body-small text-text-muted"
           data-testid="topology-graph-legend"
         >
-          <Swatch dashed={false} />
-          {t('topology.graphLegendNeighbor')}
-          <Swatch dashed={true} />
-          {t('topology.graphLegendLearned')}
+          <span className="flex items-center gap-tight">
+            <Swatch dashed={false} />
+            {t('topology.graphLegendNeighbor')}
+          </span>
+          <span className="flex items-center gap-tight">
+            <Swatch dashed={true} />
+            {t('topology.graphLegendLearned')}
+          </span>
         </span>
       </div>
       <div className="max-h-[32rem] overflow-y-auto pad-sm">
+        <div ref={measure} />
         <svg
           data-testid="topology-graph"
           viewBox={`0 0 ${laid.width} ${laid.height}`}
@@ -162,10 +192,11 @@ export function TopologyGraph({
                       name: node.label,
                       type: node.deviceType || t('common:status.notApplicable'),
                     }),
-                    truncate(node.label),
+                    shorten(node.label),
                   )}
+                  title={node.label}
                   onClick={(): void => onSelect(node.id)}
-                  className="flex w-full flex-col items-center gap-0.5"
+                  className="flex min-h-11 w-full flex-col items-center gap-0.5"
                 >
                   <span
                     aria-hidden="true"
@@ -178,11 +209,11 @@ export function TopologyGraph({
                   />
                   <span
                     aria-hidden="true"
-                    className={`whitespace-nowrap text-[9px] leading-none ${
+                    className={`max-w-full wrap-anywhere bg-surface-raised text-center text-xs leading-none ${
                       selected ? 'text-text-primary' : 'text-text-muted'
                     }`}
                   >
-                    {truncate(node.label)}
+                    {shorten(node.label)}
                   </span>
                 </button>
               </foreignObject>
@@ -190,6 +221,16 @@ export function TopologyGraph({
           })}
         </svg>
       </div>
+      {selectedNode ? (
+        // On a phone the detail pane is a long scroll away, so the map itself
+        // says which device was tapped.
+        <p
+          className="break-all border-t border-surface-border pad-sm body-small text-text-primary"
+          data-testid="topology-graph-selected"
+        >
+          {selectedNode.label}
+        </p>
+      ) : null}
     </div>
   );
 }

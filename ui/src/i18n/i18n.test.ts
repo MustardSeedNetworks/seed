@@ -30,6 +30,8 @@ describe('i18n configuration', () => {
       'help',
       'setup',
       'pages',
+      'security',
+      'recovery',
     ]);
   });
 

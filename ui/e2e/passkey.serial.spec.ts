@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { confirmStepUp, loginAndAwaitDashboard } from './helpers/auth';
+import {
+  addPasskey,
+  loginAndAwaitDashboard,
+  openAccountSettings,
+  TEST_CREDENTIALS,
+} from './helpers/auth';
 
 /**
  * Passkey enrolment and username-free sign-in against the real daemon
@@ -16,7 +21,7 @@ import { confirmStepUp, loginAndAwaitDashboard } from './helpers/auth';
  */
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test('enrols a passkey on the security page and signs in with it, naming no account', async ({
+test('enrols a passkey in Settings and signs in with it, naming no account', async ({
   page,
   baseURL,
 }) => {
@@ -44,38 +49,33 @@ test('enrols a passkey on the security page and signs in with it, naming no acco
       candidate.url().includes('/api/v1/auth/webauthn/register/finish') &&
       candidate.request().method() === 'POST',
   );
-  await page.goto(`${origin.origin}/security`);
-  await page.getByTestId('mfa-add-passkey').click();
-  await confirmStepUp(page);
+  await addPasskey(page);
   expect((await finish).status(), 'register/finish refused the new passkey').toBe(200);
-  await expect(page.getByTestId('mfa-action-error')).toHaveCount(0);
 
   // Sign out by dropping the session, then sign in with the passkey alone.
   await page.context().clearCookies();
-  const outcome = await page.evaluate(async () => {
-    const post = (path: string, body: unknown): Promise<Response> =>
-      fetch(path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-    const begin = await post('/api/v1/auth/webauthn/login/begin', {});
-    const { publicKey } = (await begin.json()) as {
-      publicKey: PublicKeyCredentialRequestOptionsJSON;
-    };
-    const credential = (await navigator.credentials.get({
-      publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(publicKey),
-    })) as PublicKeyCredential;
-    const assertion = credential.toJSON();
-    const signedIn = await post('/api/v1/auth/webauthn/login/finish', assertion);
-    const { token } = (await signedIn.json()) as { token?: string };
-    // The ceremony cookie was spent: the same assertion cannot sign in twice.
-    const replay = await post('/api/v1/auth/webauthn/login/finish', assertion);
-    return { begin: begin.status, finish: signedIn.status, token, replay: replay.status };
-  });
+  await page.goto(`${origin.origin}/`);
+  const signedIn = page.waitForRequest('**/api/v1/auth/webauthn/login/finish');
+  await page.getByTestId('login-passkey').click();
+  await expect(page.getByTestId('page-header-title')).toBeVisible();
 
-  expect(outcome.begin).toBe(200);
-  expect(outcome.finish, 'login/finish refused the enrolled passkey').toBe(200);
-  expect(outcome.token).toBeTruthy();
-  expect(outcome.replay).toBe(400);
+  // The ceremony cookie was spent: the same assertion cannot sign in twice.
+  const assertion: unknown = (await signedIn).postDataJSON();
+  const replay = await page.request.post(`${origin.origin}/api/v1/auth/webauthn/login/finish`, {
+    data: assertion,
+  });
+  expect(replay.status()).toBe(400);
+});
+
+test('says a passkey needs a host name when Seed is opened by IP address', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('login-passkey').click();
+  await expect(page.getByTestId('login-action-error')).toContainText('Passkeys need a host name');
+
+  await loginAndAwaitDashboard(page);
+  await openAccountSettings(page);
+  await page.getByTestId('mfa-add-passkey').click();
+  await page.getByTestId('account-current-password').fill(TEST_CREDENTIALS.password);
+  await page.getByTestId('account-confirm').click();
+  await expect(page.getByTestId('mfa-action-error')).toContainText('server.public_origin');
 });

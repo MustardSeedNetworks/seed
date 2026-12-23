@@ -983,6 +983,8 @@
     "linksCaption": "Enlaces vecinos del nodo seleccionado",
     "colSeen": "Visto",
     "searchNodes": "Buscar dispositivos",
+    "searchPlaceholder_one": "Buscar {{count}} dispositivo",
+    "searchPlaceholder_other": "Buscar {{count}} dispositivos",
     "clearSearch": "Borrar búsqueda",
     "noMatchTitle": "Ningún dispositivo coincide"
   },

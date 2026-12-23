@@ -11,7 +11,6 @@ import type { SetupCompleteRequest } from '@mustardseednetworks/auth-ui/firstrun
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LoginOutcome } from '../../hooks/useAuth';
 import i18n from '../../i18n';
 
 interface Posted {
@@ -23,9 +22,11 @@ interface Posted {
 let approved = false;
 let stepUpRefusal: unknown = null;
 const posted: Posted[] = [];
+const signIns: unknown[] = [];
 const completes: SetupCompleteRequest[] = [];
 let completeAnswer: Response;
 let statusAnswer: () => Response;
+let signInRefusal: unknown = null;
 
 vi.mock('../../api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/client')>();
@@ -46,6 +47,13 @@ vi.mock('../../api/client', async (importOriginal) => {
         throw new Error(`unexpected GET ${path}`);
       },
       post: async (path: string, body: unknown, init?: RequestInit): Promise<unknown> => {
+        if (path === '/api/v1/auth/login') {
+          signIns.push(body);
+          if (signInRefusal) {
+            throw signInRefusal;
+          }
+          return { token: 'token-1' };
+        }
         posted.push({ path, body, headers: init?.headers });
         if (path === '/api/v1/auth/step-up') {
           if (stepUpRefusal) {
@@ -70,6 +78,7 @@ vi.mock('../../api/client', async (importOriginal) => {
 });
 
 const { SetupPage } = await import('./SetupPage');
+const { useAuthStore } = await import('../../stores/authStore');
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
@@ -82,11 +91,10 @@ const PENDING = {
   defaultUpdates: 'on',
 };
 
-function renderPage(login: LoginOutcome = { status: 'ok' }) {
-  const onLogin = vi.fn(async () => login);
+function renderPage() {
   const onDone = vi.fn();
-  render(<SetupPage onLogin={onLogin} onDone={onDone} />);
-  return { onLogin, onDone };
+  render(<SetupPage onDone={onDone} />);
+  return { onDone };
 }
 
 async function claim(user: ReturnType<typeof userEvent.setup>, updates: 'on' | 'off') {
@@ -101,7 +109,9 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   approved = false;
   stepUpRefusal = null;
+  signInRefusal = null;
   posted.length = 0;
+  signIns.length = 0;
   completes.length = 0;
   completeAnswer = json({ status: 'success' });
   statusAnswer = () => json(PENDING);
@@ -126,7 +136,7 @@ afterEach(async () => {
 describe('SetupPage', () => {
   it('claims with the update choice, signs in, and walks the steps to the end', async () => {
     const user = userEvent.setup();
-    const { onLogin, onDone } = renderPage();
+    const { onDone } = renderPage();
 
     expect(await screen.findByTestId('setup-username')).toHaveValue('admin');
     await claim(user, 'off');
@@ -141,7 +151,8 @@ describe('SetupPage', () => {
         },
       ]),
     );
-    expect(onLogin).toHaveBeenCalledWith('admin', 'Correct-Horse-Battery-9');
+    expect(signIns).toEqual([{ username: 'admin', password: 'Correct-Horse-Battery-9' }]);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
 
     await user.click(await screen.findByTestId('setup-secure-skip'));
     expect(await screen.findByTestId('setup-readiness-item')).toHaveAttribute(
@@ -164,22 +175,19 @@ describe('SetupPage', () => {
       400,
     );
     const user = userEvent.setup();
-    const { onLogin } = renderPage();
+    renderPage();
 
     await claim(user, 'on');
 
     expect(await screen.findByText('This password is too easy to guess.')).toBeInTheDocument();
     expect(screen.getByTestId('setup-password')).toBeInTheDocument();
-    expect(onLogin).not.toHaveBeenCalled();
+    expect(signIns).toEqual([]);
   });
 
   it('ends setup for the sign-in form when the claim leaves no session', async () => {
     const user = userEvent.setup();
-    const { onDone } = renderPage({
-      status: 'error',
-      error: { message: 'locked' },
-      reason: 'invalid-credentials',
-    });
+    signInRefusal = new Error('refused');
+    const { onDone } = renderPage();
 
     await claim(user, 'on');
 

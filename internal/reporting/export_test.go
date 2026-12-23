@@ -73,22 +73,8 @@ func (s *AggregatorService) ExportAggregateVulnerabilities(
 	ctx context.Context,
 	data *AggregatedData,
 	since time.Time,
-) {
-	s.aggregateVulnerabilities(ctx, data, since)
-}
-
-// ExportAggregatePerformance exposes the aggregatePerformance method for testing.
-func (s *AggregatorService) ExportAggregatePerformance(
-	ctx context.Context,
-	data *AggregatedData,
-	since time.Time,
-) {
-	s.aggregatePerformance(ctx, data, since)
-}
-
-// ExportAggregateTopIssues exposes the aggregateTopIssues method for testing.
-func (s *AggregatorService) ExportAggregateTopIssues(ctx context.Context, data *AggregatedData) {
-	s.aggregateTopIssues(ctx, data)
+) error {
+	return s.aggregateVulnerabilities(ctx, data, since)
 }
 
 // ExportLoadSchedules exposes the loadSchedules method for testing.

@@ -84,8 +84,7 @@ def _py_pair(gate: str) -> tuple[Step, ...]:
 
 
 # The gates ci.yml runs on every PR, as ci.yml runs them. Gates that need a
-# built UI (initial-bundle), the network (release-changelog
-# --pending) or a daemon are left to CI.
+# built UI (initial-bundle), the network (release-notes) or a daemon are left to CI.
 GATES: tuple[Gate, ...] = (
     Gate("banned-vocabulary", (_shared("banned-vocabulary"),), ("*",)),
     Gate("product-name", _py_pair("product-name"), ("*",)),

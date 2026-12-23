@@ -65,11 +65,36 @@ func TestRefreshRotatesBothCookies(t *testing.T) {
 		t.Error("the rotated access token does not admit a request")
 	}
 
-	if w = postRefresh(s, before.Refresh); w.Code != http.StatusUnauthorized {
-		t.Errorf("redeeming the old refresh token again = %d, want 401", w.Code)
+	// What a second tab sends when both refresh at once: refused, but not a
+	// sign-out, and the cookies the two tabs share stay as they are.
+	w = postRefresh(s, before.Refresh)
+	if w.Code != http.StatusConflict {
+		t.Errorf("redeeming the old refresh token again = %d, want 409", w.Code)
+	}
+	if set = cookiesOf(w); len(set) != 0 {
+		t.Errorf("the refusal touched the shared cookies: %v", set)
 	}
 	if w = postRefresh(s, refresh.Value); w.Code != http.StatusOK {
 		t.Errorf("the rotated refresh token = %d, want 200: %s", w.Code, w.Body)
+	}
+}
+
+// TestRefreshClearsDeadCookies: a refresh token of a session that is over is
+// refused as signed out, and the browser stops holding its cookies.
+func TestRefreshClearsDeadCookies(t *testing.T) {
+	s, _ := stepUpServer(t)
+	tokens := s.TestSession(t, "oper")
+	s.sessions.RevokeAll()
+
+	w := postRefresh(s, tokens.Refresh)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("refresh of an ended session = %d, want 401: %s", w.Code, w.Body)
+	}
+	set := cookiesOf(w)
+	for _, name := range []string{CookieAccess, CookieRefresh} {
+		if c := set[name]; c == nil || c.MaxAge >= 0 {
+			t.Errorf("cookie %s was not cleared: %+v", name, c)
+		}
 	}
 }
 

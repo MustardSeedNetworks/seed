@@ -7,7 +7,7 @@
  */
 
 import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
-import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Button, ButtonLink } from '@mustardseednetworks/ui-shared/Button';
 import { Card, CardDivider, CardRow } from '@mustardseednetworks/ui-shared/Card';
 import { useTranslation } from 'react-i18next';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
@@ -28,6 +28,23 @@ export interface ReportsCardProps {
   onGenerate?: () => void;
   onDelete?: (id: string) => void;
   generating?: boolean;
+}
+
+type CardsT = ReturnType<typeof useTranslation<'cards'>>['t'];
+
+function reportStatus(t: CardsT, status: string): string {
+  switch (status) {
+    case 'pending':
+      return t('reports.statuses.pending');
+    case 'generating':
+      return t('reports.statuses.generating');
+    case 'complete':
+      return t('reports.statuses.complete');
+    case 'failed':
+      return t('reports.statuses.failed');
+    default:
+      return status;
+  }
 }
 
 function cardStatus(
@@ -91,7 +108,7 @@ export function ReportsCard({
         <div key={report.id} data-testid="report-row">
           {index > 0 ? <CardDivider /> : null}
           <CardRow label={report.name} value={report.format.toUpperCase()} />
-          <CardRow label={t('reports.status')} value={report.status} />
+          <CardRow label={t('reports.status')} value={reportStatus(t, report.status)} />
           {report.error ? (
             <ApiActionError
               error={{ message: report.error }}
@@ -101,13 +118,13 @@ export function ReportsCard({
           <div className={cn('flex gap-compact', spacing.margin.top.inline)}>
             {/* A report that has not finished has no file to fetch yet. */}
             {report.status === 'complete' ? (
-              <a
-                className="caption underline"
+              <ButtonLink
+                size="sm"
                 href={`/api/v1/reports/${report.id}/download`}
                 data-testid={`report-download-${report.id}`}
               >
                 {t('reports.download')}
-              </a>
+              </ButtonLink>
             ) : null}
             {onDelete && isReportFinished(report) ? (
               <Button

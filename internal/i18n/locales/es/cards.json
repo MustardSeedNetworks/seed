@@ -539,26 +539,6 @@
     "ping": "ping",
     "openPorts": "puertos abiertos"
   },
-  "mfa": {
-    "title": "Autenticación de múltiples factores",
-    "loading": "Cargando…",
-    "bothEnabled": "TOTP + llave de acceso activadas",
-    "totpEnabled": "TOTP activado",
-    "passkeyEnabled": "Llave de acceso activada",
-    "none": "Sin segundo factor registrado",
-    "setupTotp": "Configurar TOTP",
-    "qrAlt": "Código QR de TOTP",
-    "scanAndEnter": "Escanee con una aplicación de autenticación y luego ingrese un código",
-    "verifyAndEnable": "Verificar y activar",
-    "addPasskey": "Añadir llave de acceso",
-    "passkeyUnsupported": "Este navegador no admite claves de acceso.",
-    "disableTotp": "Desactivar TOTP",
-    "disablePrompt": "Introduzca un código actual para desactivar TOTP. También se le pedirá su contraseña.",
-    "currentCode": "Código actual",
-    "wrongCode": "Código incorrecto o expirado. Pruebe con el siguiente.",
-    "tooManyAttempts": "Demasiados intentos. Espere un minuto y vuelva a intentarlo.",
-    "passkeyDefaultName": "Llave de acceso"
-  },
   "pathDiscovery": {
     "destination": "Destino",
     "dns": "DNS",
@@ -642,7 +622,13 @@
     "empty": "Aún no hay informes. Genera uno para empezar.",
     "status": "Estado",
     "download": "Descargar",
-    "delete": "Eliminar"
+    "delete": "Eliminar",
+    "statuses": {
+      "pending": "En espera del informe anterior",
+      "generating": "Generándose",
+      "complete": "Listo",
+      "failed": "Error"
+    }
   },
   "reportSchedules": {
     "title": "Informes programados",

@@ -22,7 +22,7 @@
  * <SettingsDrawer isOpen={showSettings} onClose={handleClose} />
  * ```
  *
- * Dependencies: useTheme, useAuth, useSettings context, all settings section components
+ * Dependencies: useTheme, useSettings context, all settings section components
  * State: All settings state, save status, validation errors, iperf3 suggestions
  */
 
@@ -57,6 +57,7 @@ import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { RequireAdmin } from '../ui/RequireRole';
 import { SettingsDrawerFooter } from './SettingsDrawerFooter';
 import { SettingsDrawerNetworkSection } from './SettingsDrawerNetworkSection';
+import { AccountSettings } from './sections/AccountSettings';
 import { AlertDeliverySettings } from './sections/AlertDeliverySettings';
 import { AlertEmailSettings } from './sections/AlertEmailSettings';
 import { AlertEscalationSettings } from './sections/AlertEscalationSettings';
@@ -581,6 +582,8 @@ export function SettingsDrawer({
       case 'account':
         return (
           <>
+            <AccountSettings />
+
             <LicenseSettings />
 
             {/* The key remounts it: defaultOpen is read once, and the tab may

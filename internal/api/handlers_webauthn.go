@@ -366,6 +366,9 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if s.refusePasskeyOfSSOAccount(w, r, username) {
+		return
+	}
 	s.completeWebAuthnLogin(w, r, username, credential)
 }
 

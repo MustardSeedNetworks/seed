@@ -15,7 +15,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAlerts } from './useAlerts';
 import { useAlertWebhookSettings } from './useAlertWebhookSettings';
 import { useAppDrawers } from './useAppDrawers';
-import { useAuth } from './useAuth';
 import { useBluetoothScan } from './useBluetoothScan';
 import { useBonjourBrowse } from './useBonjourBrowse';
 import { useCapabilities } from './useCapabilities';
@@ -114,7 +113,6 @@ const cases: [string, () => object][] = [
   ['useAlerts', () => useAlerts()],
   ['useAlertWebhookSettings', () => useAlertWebhookSettings()],
   ['useAppDrawers', () => useAppDrawers()],
-  ['useAuth', () => useAuth()],
   ['useBluetoothScan', () => useBluetoothScan()],
   ['useBonjourBrowse', () => useBonjourBrowse()],
   ['useCapabilities', () => useCapabilities(true)],

@@ -35,13 +35,6 @@ test.use({
 });
 
 test.describe('Complete Authentication Lifecycle', () => {
-  // This is the heaviest auth file and Playwright assigns it to a
-  // single shard; under workers=4 the post-login dashboard mount can
-  // run long (see loginAndAwaitDashboard's 20s settle). Give the file
-  // 45s per test so the multi-login tests (re-login after expiry) keep
-  // headroom above the default 30s budget.
-  test.describe.configure({ timeout: 45_000 });
-
   // No outer-level beforeEach: each test already starts in a fresh
   // browser context with cookies/origins cleared by the file-wide
   // `test.use` above, so the legacy `localStorage.clear()` +
@@ -65,6 +58,27 @@ test.describe('Complete Authentication Lifecycle', () => {
       // there are no default credentials (first-run setup forces them).
       await expect(page.getByTestId('login-action-error')).toHaveCount(0);
       await expect(page.getByText(/admin \/ seed/i)).toHaveCount(0);
+    });
+
+    test('the sign-in page asks for nothing that needs a session', async ({ page }) => {
+      const asked: string[] = [];
+      page.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+        if (path.startsWith('/api/')) {
+          asked.push(path);
+        }
+      });
+      await page.goto('/');
+      await expect(page.getByTestId('login-title')).toBeVisible();
+      const forgot = await page.getByTestId('forgot-password').boundingBox();
+      const username = await page.getByTestId('login-username').boundingBox();
+      expect(forgot?.x).toBe(username?.x);
+
+      // A failed profile request used to retry after 1, 2 and 4 seconds, each
+      // retry with a refresh of its own.
+      await page.waitForTimeout(8_000);
+      expect(asked.filter((path) => path.endsWith('/auth/refresh'))).toHaveLength(1);
+      expect(asked.filter((path) => /profiles|settings/.test(path))).toEqual([]);
     });
 
     test('should show error with invalid credentials', async ({ page }) => {
@@ -94,16 +108,7 @@ test.describe('Complete Authentication Lifecycle', () => {
       expect(page.url()).not.toBe('http://localhost:5173/');
     });
 
-    // Was 'should clear password field on failed login', asserting
-    // `expect(passwordValue.length >= 0).toBe(true)` — a string's length is
-    // never negative, so it passed unconditionally. It masked the fact that
-    // LoginForm's onSubmit awaits onLogin and never resets the form, i.e. the
-    // password is NOT cleared and the title asserted a contract that does not
-    // exist. Whether it should clear is a product decision (clearing costs a
-    // retype on a typo, and the value is in the DOM either way), so this now
-    // asserts the behaviour the app actually has and that matters: a rejected
-    // login leaves the user unauthenticated with their username intact to
-    // retry.
+    // The form clears a refused password and keeps the username to retry.
     test('failed login keeps the user on the login surface', async ({ page }) => {
       await page.goto('/');
 
@@ -117,6 +122,7 @@ test.describe('Complete Authentication Lifecycle', () => {
       await expect(page.getByTestId('login-title')).toBeVisible();
       // Username survives so the user can correct just the password.
       await expect(page.getByLabel(/username/i)).toHaveValue(TEST_CREDENTIALS.username);
+      await expect(page.getByLabel(/password/i)).toHaveValue('');
     });
   });
 
@@ -144,8 +150,13 @@ test.describe('Complete Authentication Lifecycle', () => {
       // visible for a moment — then the SPA navigated and the button
       // was DOM-detached. Mocking lets every Logout test keep the same
       // valid token while still exercising the client-side flow.
-      await page.route(/\/api(\/v1)?\/auth\/logout$/, (route) => {
-        route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      // The cookies stay good for the same reason, so once signed out the
+      // page's session check and refresh are answered as a dead session's.
+      await page.route(/\/api(\/v1)?\/auth\/logout$/, async (route) => {
+        await page.route(/\/api\/v1\/(users\/me|auth\/refresh)$/, (check) =>
+          check.fulfill({ status: 401, contentType: 'application/json', body: '{}' }),
+        );
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
       });
 
       await disableAnimations(page);
@@ -250,8 +261,9 @@ test.describe('Complete Authentication Lifecycle', () => {
       // Mock expired session by intercepting API calls to return 401
       await page.route('**/api/**', (route) => {
         const url = route.request().url();
-        // Don't intercept login/logout endpoints (match v1 + legacy).
-        if (/\/api(\/v1)?\/auth\/(login|logout)/.test(url)) {
+        // Don't intercept login/logout endpoints (match v1 + legacy), nor the
+        // public setup status, which no session guards.
+        if (/\/api(\/v1)?\/(auth\/(login|logout)|setup\/status)/.test(url)) {
           route.continue();
         } else {
           route.fulfill({
@@ -265,7 +277,7 @@ test.describe('Complete Authentication Lifecycle', () => {
       // Trigger an API call (reload page or wait for WebSocket/polling)
       await page.reload();
 
-      // Should redirect to login (SPA observes 401 from /api/v1/status
+      // Should redirect to login (SPA observes 401 from /api/v1/users/me
       // and dumps the session). The login surface used to render BOTH
       // login-title AND a "Session expired" role=alert — using .or()
       // resolved to two elements and tripped strict mode, so this asserts
@@ -275,9 +287,7 @@ test.describe('Complete Authentication Lifecycle', () => {
       // #2643: the reload restarts the page, the probe is itself 401ed, so
       // no session is established and the client correctly declines to call
       // this an expiry. What this case proves is the redirect. That a real
-      // expiry still banners is proved by
-      // src/hooks/useAuth.cookie-session.test.ts, which establishes a live
-      // cookie session and then goes stale.
+      // expiry still says so is proved by src/stores/authStore.test.ts.
       await expect(page.getByTestId('login-title')).toBeVisible({
         timeout: 10000,
       });
@@ -379,30 +389,56 @@ test.describe('Complete Authentication Lifecycle', () => {
   });
 
   test.describe('Token Refresh', () => {
-    test('should handle token refresh transparently', async ({ page }) => {
-      // Track refresh requests (match v1 + legacy paths).
-      const refreshRequests: { method: string; url: string }[] = [];
-      page.on('request', (request) => {
-        if (/\/api(\/v1)?\/auth\/refresh/.test(request.url())) {
-          refreshRequests.push({
-            method: request.method(),
-            url: request.url(),
-          });
-        }
-      });
-
-      // Login and land on the dashboard.
+    // The browser drops the access cookie when it expires after 15 minutes;
+    // the refresh cookie carries the session for its 24 hours (#4407).
+    test('a reload after the access cookie expired stays signed in', async ({ page, context }) => {
       await page.goto('/');
       await loginAndAwaitDashboard(page);
 
-      // Wait to see if any automatic refresh happens
-      // (In a real scenario, we'd mock a near-expiry token)
+      await context.clearCookies({ name: 'seed_access' });
+      await page.reload();
 
-      // Verify user session continues uninterrupted
+      // Either page may renew it: a poll on the old one can be first, and its
+      // answer must survive the reload.
       await expect(page.getByTestId('page-header-title')).toBeVisible();
+      await expect(page.getByTestId('login-title')).toHaveCount(0);
+      const cookies = await context.cookies();
+      expect(cookies.map((cookie) => cookie.name)).toContain('seed_access');
+    });
 
-      // Note: Actual refresh might not occur in short test duration
-      // This test documents expected behavior
+    // A browser restoring its tabs: both find the access cookie gone, and the
+    // refresh token works for only one of them.
+    test('two tabs reloaded together after the access cookie expired stay signed in', async ({
+      page,
+      context,
+    }) => {
+      await page.goto('/');
+      await loginAndAwaitDashboard(page);
+      const second = await context.newPage();
+      await second.goto('/');
+      await expect(second.getByTestId('page-header-title')).toBeVisible();
+
+      await context.clearCookies({ name: 'seed_access' });
+      await Promise.all([page.reload(), second.reload()]);
+
+      for (const tab of [page, second]) {
+        await expect(tab.getByTestId('page-header-title')).toBeVisible();
+        await expect(tab.getByTestId('login-title')).toHaveCount(0);
+      }
+    });
+
+    test('a reload with neither cookie asks for a sign-in, without calling it an expiry', async ({
+      page,
+      context,
+    }) => {
+      await page.goto('/');
+      await loginAndAwaitDashboard(page);
+
+      await context.clearCookies();
+      await page.reload();
+
+      await expect(page.getByTestId('login-title')).toBeVisible();
+      await expect(page.getByTestId('login-notice')).toHaveCount(0);
     });
   });
 });

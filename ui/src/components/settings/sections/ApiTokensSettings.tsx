@@ -11,8 +11,10 @@
  * the UI until the user dismisses it.
  */
 
+import { CopyButton } from '@mustardseednetworks/ui-shared/CopyButton';
 import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type React from 'react';
+import { useCopyButton } from '../../../hooks/useCopyButton';
 
 import type { MintTokenResponse } from '../../../types/generated/mint-token-response';
 
@@ -35,7 +37,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import { api } from '../../../api/client';
 import { useLicense } from '../../../contexts/LicenseContext';
 import { useRole } from '../../../contexts/RoleContext';
-import { CopyButton } from '../../ui/CopyButton';
 import { Key, Plus, Trash2 } from '../../ui/Icons';
 
 interface ApiToken {
@@ -81,6 +82,7 @@ export function ApiTokensSettings({
   defaultOpen?: boolean;
 }): React.ReactElement {
   const { t } = useTranslation(['settings', 'common']);
+  const copyButton = useCopyButton();
   const locale = useLocale();
   // License state is sourced from the shared LicenseProvider so every
   // tier-aware UI surface stays in sync; this panel used to fetch it
@@ -229,7 +231,7 @@ export function ApiTokensSettings({
               {mintedToken.token}
             </code>
             <div className="flex gap-compact">
-              <CopyButton text={mintedToken.token} testId="api-token-copy" />
+              <CopyButton {...copyButton} text={mintedToken.token} data-testid="api-token-copy" />
               <Button
                 variant="ghost"
                 size="sm"

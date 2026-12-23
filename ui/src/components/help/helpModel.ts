@@ -11,7 +11,7 @@
 import type { ParseKeys, TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 import type { HelpTranslations } from '../../i18n/types';
-export type HelpTextKey = ParseKeys<['help', 'cards', 'pages', 'common']>;
+export type HelpTextKey = ParseKeys<['help', 'cards', 'pages', 'common', 'security']>;
 
 /** A labelled term + its explanation (definition lists, metric glossaries). */
 export interface HelpTerm {
@@ -58,7 +58,7 @@ export interface HelpSection {
  */
 export function sectionSearchText(
   section: HelpSection,
-  t: TFunction<['help', 'cards', 'pages', 'common']>,
+  t: TFunction<['help', 'cards', 'pages', 'common', 'security']>,
 ): string {
   const parts: string[] = [...section.keywords];
   for (const block of section.blocks) {

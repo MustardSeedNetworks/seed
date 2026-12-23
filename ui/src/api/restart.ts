@@ -1,3 +1,4 @@
+import { SessionUndecidedError } from '@mustardseednetworks/auth-ui/refresh';
 import { startedAtFrom, waitForRestart } from '@mustardseednetworks/auth-ui/restart';
 import { probeVersion } from './buildVersion';
 import { ApiError, api, SessionExpiredError } from './client';
@@ -29,7 +30,12 @@ export async function restartSeed(): Promise<void> {
   } catch (err) {
     // A refusal is an answer; anything else is the connection closing under
     // an accepted request, which the wait tells apart from a lost one.
-    if (err instanceof ApiError || err instanceof SessionExpiredError || since === null) {
+    if (
+      err instanceof ApiError ||
+      err instanceof SessionExpiredError ||
+      err instanceof SessionUndecidedError ||
+      since === null
+    ) {
       throw err;
     }
   }

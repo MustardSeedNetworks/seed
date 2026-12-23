@@ -1,5 +1,7 @@
 import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { CopyButton } from '@mustardseednetworks/ui-shared/CopyButton';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
+import { useCopyButton } from '../../hooks/useCopyButton';
 /**
  * PathDiscoveryCard Component
  *
@@ -36,7 +38,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { LogComponents, logger } from '../../lib/logger';
-import { PathDiscoverySchema } from '../../schemas/auth';
+import { PathDiscoverySchema } from '../../schemas/forms';
 import {
   cn,
   icon as iconTokens,
@@ -47,7 +49,6 @@ import {
 } from '../../styles/theme';
 import type { PathResponse, TracerouteHop } from '../../types';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
-import { CopyButton } from '../ui/CopyButton';
 import { Route } from '../ui/Icons';
 import { PathTimeline } from './PathDiscoveryTimeline';
 import { formatRtt, getMaxRtt } from './pathDiscoveryHelpers';
@@ -104,6 +105,7 @@ export function PathDiscoveryCard({
   onRegisterTraceHandler,
 }: PathDiscoveryCardProps): React.ReactElement {
   const { t } = useTranslation('cards');
+  const copyButton = useCopyButton();
 
   const {
     register,
@@ -492,9 +494,10 @@ export function PathDiscoveryCard({
               {t('pathDiscovery.exportCSV')}
             </Button>
             <CopyButton
+              {...copyButton}
               text={JSON.stringify(result, null, 2)}
               variant="ghost"
-              testId="path-discovery-copy"
+              data-testid="path-discovery-copy"
             />
             <Button
               variant="ghost"

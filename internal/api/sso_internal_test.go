@@ -18,6 +18,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 	"github.com/MustardSeedNetworks/seed/internal/license"
@@ -434,4 +435,50 @@ func TestSSOSettingsKeepsNoSecretAcrossIssuers(t *testing.T) {
 		ServeHTTP(w, withStepUp(t, s, authedRequest(t, s, http.MethodPut, "/api/v1/sso/settings", "admin", body)))
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Contains(t, w.Body.String(), "clientSecret")
+}
+
+// TestSSOSignInRemovesTheAccountsFactors: a factor an account single sign-on
+// created still has is removed when it next signs in, and logged; the sign-in
+// itself goes through. A linked local account keeps its own.
+func TestSSOSignInRemovesTheAccountsFactors(t *testing.T) {
+	s, idp := ssoServer(t)
+	require.Equal(t, "/", newSSOBrowser(t, s).signIn(t, idp, "gina", []string{"seed-ops"}))
+	require.NoError(t, s.identitySSO.Link(t.Context(), "admin", idp.issuer(), "kris"))
+
+	gina := sso.Username(idp.issuer(), "gina")
+	for _, name := range []string{gina, "admin"} {
+		user, err := s.identityUsers.Get(t.Context(), name)
+		require.NoError(t, err)
+		require.NoError(t, s.identityMFA.EnrolTOTP(t.Context(), name, "JBSWY3DPEHPK3PXP"))
+		_, err = s.identityMFA.AddWebAuthnCredential(t.Context(), user.ID, mfa.WebAuthnCredential{
+			CredentialID: []byte("key-" + name), Name: "Laptop", Record: []byte("{}"),
+		})
+		require.NoError(t, err)
+	}
+
+	removed := func(subject string) int {
+		t.Helper()
+		b := newSSOBrowser(t, s)
+		n := 0
+		for _, r := range captureLogs(t, func() {
+			require.Equal(t, "/", b.signIn(t, idp, subject, []string{"seed-ops"}))
+		}) {
+			if r["event"] == "auth.factor.removed" {
+				n++
+			}
+		}
+		require.True(t, b.signedIn(t))
+		require.Equal(t, http.StatusOK, b.get(t, "/api/v1/users/me").StatusCode, "the new session works")
+		return n
+	}
+	require.Equal(t, 2, removed("gina"), "one entry per kind of factor")
+	require.Zero(t, removed("gina"), "nothing left to remove")
+	require.Zero(t, removed("kris"))
+
+	_, enabled, err := s.identityMFA.GetTOTP(t.Context(), gina)
+	require.NoError(t, err)
+	require.False(t, enabled)
+	_, enabled, err = s.identityMFA.GetTOTP(t.Context(), "admin")
+	require.NoError(t, err)
+	require.True(t, enabled, "a linked local account keeps its factors")
 }

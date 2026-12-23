@@ -64,6 +64,8 @@ func (f *fakeReportRepo) SaveReport(_ context.Context, r *reporting.Report) erro
 	return nil
 }
 
+func (f *fakeReportRepo) FailUnfinished(context.Context, string) (int64, error) { return 0, nil }
+
 func (f *fakeReportRepo) DeleteReport(_ context.Context, id string) error {
 	delete(f.reports, id)
 	return nil

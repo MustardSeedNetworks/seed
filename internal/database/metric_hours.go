@@ -29,9 +29,9 @@ type metricHours struct {
 // hour comes from metrics_hourly when the retention engine has rolled it up:
 // that is a fraction of the rows, and it outlives the raw samples. The rest,
 // the partial hours at both ends included, are aggregated from the samples.
-func (db *DB) eachMetricHour(ctx context.Context, q metricHours, visit func(metricHour)) error {
+func eachMetricHour(ctx context.Context, db querier, q metricHours, visit func(metricHour)) error {
 	from, to := q.from.UTC(), q.to.UTC()
-	rolledUp, err := db.eachRolledUpHour(ctx, q, visit)
+	rolledUp, err := eachRolledUpHour(ctx, db, q, visit)
 	if err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func (db *DB) eachMetricHour(ctx context.Context, q metricHours, visit func(metr
 		if rolledUp[hour] {
 			continue
 		}
-		if err = db.eachSampledHour(ctx, q, hour, from, to, visit); err != nil {
+		if err = eachSampledHour(ctx, db, q, hour, from, to, visit); err != nil {
 			return err
 		}
 	}
@@ -48,8 +48,8 @@ func (db *DB) eachMetricHour(ctx context.Context, q metricHours, visit func(metr
 
 // eachRolledUpHour visits the rolled-up hours wholly inside the window and
 // returns which they were.
-func (db *DB) eachRolledUpHour(
-	ctx context.Context, q metricHours, visit func(metricHour),
+func eachRolledUpHour(
+	ctx context.Context, db querier, q metricHours, visit func(metricHour),
 ) (map[time.Time]bool, error) {
 	first := q.from.UTC().Truncate(time.Hour)
 	if first.Before(q.from) {
@@ -96,8 +96,8 @@ func (db *DB) eachRolledUpHour(
 // eachSampledHour aggregates the raw samples of one hour that lie in
 // [from, to). It takes one hour at a time because SQLite then groups by series
 // as it reads: grouping by hour as well would sort every sample first.
-func (db *DB) eachSampledHour(
-	ctx context.Context, q metricHours, start, from, to time.Time, visit func(metricHour),
+func eachSampledHour(
+	ctx context.Context, db querier, q metricHours, start, from, to time.Time, visit func(metricHour),
 ) error {
 	where, args := `s.target_kind = ?`, []any{q.kind}
 	if q.target != "" {
@@ -137,7 +137,7 @@ func (db *DB) hoursBeforeSamples(
 		q.to = firstSample
 	}
 	var hours []metricHour
-	_, err := db.eachRolledUpHour(ctx, q, func(h metricHour) {
+	_, err := eachRolledUpHour(ctx, db, q, func(h metricHour) {
 		if h.clientID == clientID {
 			hours = append(hours, h)
 		}
