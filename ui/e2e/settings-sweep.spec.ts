@@ -17,6 +17,7 @@ const TABS = ['General', 'Network & Discovery', 'Tests', 'Alert delivery', 'Acco
 const PRESSED_ELSEWHERE = [
   /^update-/, // update-settings.spec.ts
   /^eox-feed-save/, // lifecycle.spec.ts
+  /^integration-(meraki|paloalto)-save/, // vendor-integrations.spec.ts
   /^account-sign-out/, // ends the session; auth-complete.spec.ts signs out
   /^\|Help: /, // opens a tooltip, which the recorder leaves out
 ];

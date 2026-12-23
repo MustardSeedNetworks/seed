@@ -97,5 +97,11 @@
       "saving": "Saving...",
       "skip": "Skip for now"
     }
+  },
+  "integrations": {
+    "title": "Vendor management APIs",
+    "save": "Save and continue",
+    "skip": "Skip for now",
+    "later": "You can change this later in Settings."
   }
 }

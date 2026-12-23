@@ -34,6 +34,7 @@
  */
 import {
   Activity,
+  AppWindow,
   ArrowLeftRight,
   BarChart3,
   Bell,
@@ -124,6 +125,7 @@ export function useNavGroups(): SeedNavGroup[] {
       items: [
         { path: '/polling-targets', label: t('pollingTargets.label'), icon: Target },
         { path: '/device-configs', label: t('deviceConfigs.label'), icon: FileDiff },
+        { path: '/windows-inventory', label: t('windowsInventory.label'), icon: AppWindow },
         { path: '/lifecycle', label: t('lifecycle.label'), icon: CalendarClock },
       ],
     },

@@ -1,6 +1,7 @@
 /**
- * SshLogin: choose the SSH login a backup or a push signs in with. A device
- * may be the first to need one, so a new login can be stored in place.
+ * VaultLogin: choose the login Seed signs in to a device with, from the
+ * credential vault. A device may be the first to need one, so a new login can
+ * be stored in place.
  */
 
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
@@ -13,7 +14,10 @@ import { useDeviceCredentials } from '../../hooks/useDeviceCredentials';
 import type { Credentials } from '../../types/generated/device-credential-list-response';
 import type { DeviceCredentialRequest } from '../../types/generated/device-credential-request';
 
-/** The select's value for "store a new SSH login". */
+/** A login over SSH, or to Windows over WinRM. */
+export type LoginKind = 'ssh' | 'winrm';
+
+/** The select's value for "store a new login". */
 const NEW_LOGIN = 'new';
 
 interface LoginDraft {
@@ -22,7 +26,10 @@ interface LoginDraft {
   password: string;
 }
 
-export interface SshLogin {
+const EMPTY_DRAFT: LoginDraft = { name: '', user: '', password: '' };
+
+export interface VaultLogin {
+  kind: LoginKind;
   /** The chosen credential's id, NEW_LOGIN, or empty while none is chosen. */
   credential: string;
   pick: (credential: string) => void;
@@ -35,45 +42,50 @@ export interface SshLogin {
   resolve: () => Promise<string>;
 }
 
-export function useSshLogin({
+export function useVaultLogin({
+  kind,
   current = '',
   exclude,
 }: {
+  kind: LoginKind;
   current?: string;
   /** A credential that may not be chosen. */
   exclude?: string;
-}): SshLogin {
+}): VaultLogin {
   const vault = useDeviceCredentials();
   const [picked, setPicked] = useState(current);
-  const [draft, setDraft] = useState<LoginDraft>({ name: '', user: '', password: '' });
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   // A login stored by this form, which the vault list read on open lacks.
   const [added, setAdded] = useState<Credentials | null>(null);
 
-  // The service refuses any other kind (checkSSHCredential).
+  // The services refuse a login of another kind.
   const stored = [
-    ...vault.credentials.filter((c) => c.kind === 'ssh' && c.id !== exclude),
+    ...vault.credentials.filter((c) => c.kind === kind && c.id !== exclude),
     ...(added ? [added] : []),
   ];
-  // With no SSH login stored, storing one is the only way forward.
+  // With no such login stored, storing one is the only way forward.
   const credential = picked || (!vault.loading && stored.length === 0 ? NEW_LOGIN : '');
 
   async function resolve(): Promise<string> {
     if (credential !== NEW_LOGIN) {
       return credential;
     }
-    const body: DeviceCredentialRequest = {
-      name: draft.name.trim(),
-      sshUser: draft.user.trim(),
-      sshPassword: draft.password,
-    };
+    const name = draft.name.trim();
+    const user = draft.user.trim();
+    const body: DeviceCredentialRequest =
+      kind === 'ssh'
+        ? { name, sshUser: user, sshPassword: draft.password }
+        : { name, winrmUser: user, winrmPassword: draft.password };
     const saved = await api.post<Credentials>('/api/v1/device-credentials', body);
     // A retry after the device is refused must not store the login twice.
     setAdded(saved);
     setPicked(saved.id);
+    setDraft(EMPTY_DRAFT);
     return saved.id;
   }
 
   return {
+    kind,
     credential,
     pick: setPicked,
     stored,
@@ -85,22 +97,31 @@ export function useSshLogin({
   };
 }
 
-export function SshLoginFields({
+function loginLabel(c: Credentials): string {
+  const user = c.sshUser ?? c.winrmUser;
+  return user ? `${c.name} (${user})` : c.name;
+}
+
+export function VaultLoginFields({
   login,
   testId,
 }: {
-  login: SshLogin;
+  login: VaultLogin;
   testId: string;
 }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
   return (
     <>
       <FormField
-        label={t('deviceConfigs.form.credential')}
+        label={t(`vaultLogin.label.${login.kind}`)}
         {...(login.error
-          ? { error: t('deviceConfigs.form.credentialsLoadFailed', { reason: login.error }) }
+          ? { error: t('vaultLogin.loadFailed', { reason: login.error }) }
           : login.stored.find((c) => c.id === login.credential)?.needsReentry
-            ? { error: t('deviceConfigs.form.loginNeedsReentry') }
+            ? {
+                error: t('vaultLogin.needsReentry', {
+                  newLogin: t(`vaultLogin.new.${login.kind}`),
+                }),
+              }
             : {})}
       >
         {(control) => (
@@ -109,15 +130,13 @@ export function SshLoginFields({
             value={login.credential}
             onValueChange={login.pick}
             disabled={login.loading}
-            placeholder={
-              login.loading ? t('common:status.loading') : t('deviceConfigs.form.credentialPick')
-            }
+            placeholder={login.loading ? t('common:status.loading') : t('vaultLogin.pick')}
             options={[
               ...login.stored.map((c) => ({
                 value: c.id,
-                label: c.sshUser ? `${c.name} (${c.sshUser})` : c.name,
+                label: loginLabel(c),
               })),
-              { value: NEW_LOGIN, label: t('deviceConfigs.form.credentialNew') },
+              { value: NEW_LOGIN, label: t(`vaultLogin.new.${login.kind}`) },
             ]}
             data-testid={`${testId}-credential`}
           />
@@ -125,10 +144,8 @@ export function SshLoginFields({
       </FormField>
       {login.credential === NEW_LOGIN ? (
         <fieldset data-testid={`${testId}-new-login`} className="space-y-3">
-          <legend className="mb-1.5 text-xs text-text-muted">
-            {t('deviceConfigs.form.newLoginHint')}
-          </legend>
-          <FormField label={t('deviceConfigs.form.loginName')} required>
+          <legend className="mb-1.5 text-xs text-text-muted">{t('vaultLogin.newHint')}</legend>
+          <FormField label={t('vaultLogin.name')} required>
             {(control) => (
               <Input
                 {...control}
@@ -139,7 +156,11 @@ export function SshLoginFields({
               />
             )}
           </FormField>
-          <FormField label={t('deviceConfigs.form.loginUser')} required>
+          <FormField
+            label={t('vaultLogin.user')}
+            {...(login.kind === 'winrm' ? { hint: t('vaultLogin.userHint') } : {})}
+            required
+          >
             {(control) => (
               <Input
                 {...control}
@@ -151,7 +172,7 @@ export function SshLoginFields({
               />
             )}
           </FormField>
-          <FormField label={t('deviceConfigs.form.loginPassword')} required>
+          <FormField label={t('vaultLogin.password')} required>
             {(control) => (
               <Input
                 {...control}

@@ -206,7 +206,10 @@ validation:fields.
 # t(`deviceConfigs.platform.${platform}`) and .status.${status}. IpamPage
 # reads t(`ipam.source.${source}`) and t(`ipam.exhaustion.${exhaustion}`).
 # LifecyclePage reads t(`lifecycle.status.${status}`). IpSlaPage reads
-# t(`ipSla.type.t${rttType}`).
+# t(`ipSla.type.t${rttType}`). WindowsInventoryPage reads
+# t(`windowsInventory.status.${lastStatus}`), VendorDevices
+# t(`vendorDevices.${vendor}.title`) and .owner, and the login picker
+# t(`vaultLogin.label.${kind}`) and .new.${kind}.
 pages:alerts.
 pages:dashboard.
 pages:deviceConfigs.
@@ -258,6 +261,14 @@ pages:autotest.reason.
 pages:autotest.reading.
 pages:autotest.outcome.
 pages:autotest.headline.
+pages:vaultLogin.
+pages:vendorDevices.
+pages:windowsInventory.
+
+# VendorIntegrationFields and VendorIntegrationSettings read
+# t(`integrations.${vendor}.choice`), .endpoint, .endpointHint and .name.
+settings:integrations.meraki.
+settings:integrations.paloalto.
 
 # LicenseNotice.tsx looks up the reason GET /api/v1/license sends.
 common:licenseNotice.reason.

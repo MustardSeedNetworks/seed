@@ -31,7 +31,9 @@ ROUTES = "internal/api"
 POLICY = "internal/license/policy.go"
 CATALOG = "ui/src/constants/featureCatalog.ts"
 
-ROUTE_FEATURE = re.compile(r'\bFeature:\s*"([a-z][a-z0-9_]*)"')
+ROUTE_FEATURE = re.compile(r'\bFeature:\s*(?:"([a-z][a-z0-9_]*)"|(\w+)\s*,)')
+# A route table often names its feature through a package constant.
+STRING_CONST = re.compile(r'^\s*(?:const\s+)?(\w+)\s*=\s*"([a-z][a-z0-9_]*)"', re.M)
 CATALOG_BODY = re.compile(r"export const FEATURE_CATALOG = \{(.*?)\n\} as const", re.S)
 CATALOG_ENTRY = re.compile(r"(\w+):\s*\{\s*tier:\s*'(\w+)'")
 POLICY_FUNC = re.compile(r"func (starterFeatures|proFeatures)\(\) \[\]string \{(.*?)\n\}", re.S)
@@ -58,12 +60,23 @@ def policy_tiers(root: Path) -> dict[str, str]:
     return tiers
 
 
+def enforced_features(root: Path) -> set[str]:
+    sources = [
+        file.read_text(encoding="utf-8")
+        for file in sorted((root / ROUTES).glob("*.go"))
+        if not file.name.endswith("_test.go")
+    ]
+    constants = {name: value for text in sources for name, value in STRING_CONST.findall(text)}
+    return {
+        literal or constants.get(name, "")
+        for text in sources
+        for literal, name in ROUTE_FEATURE.findall(text)
+    }
+
+
 def run(root: Path, out=sys.stdout) -> int:
     catalog = ui_catalog(root)
-    enforced: set[str] = set()
-    for file in sorted((root / ROUTES).glob("*.go")):
-        if not file.name.endswith("_test.go"):
-            enforced.update(ROUTE_FEATURE.findall(file.read_text(encoding="utf-8")))
+    enforced = enforced_features(root)
     tiers = policy_tiers(root)
 
     failures: list[str] = []

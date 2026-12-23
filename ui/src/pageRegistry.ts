@@ -13,6 +13,7 @@ import { lazyPage } from '@mustardseednetworks/ui-shared/lazyPage';
 import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
+  AppWindow,
   ArrowLeftRight,
   BarChart3,
   Bell,
@@ -54,6 +55,9 @@ const IpSlaPage = lazyPage(() => import('./pages/IpSlaPage').then((m) => m.IpSla
 const TopologyPage = lazyPage(() => import('./pages/TopologyPage').then((m) => m.TopologyPage));
 const InterfacesPage = lazyPage(() =>
   import('./pages/InterfacesPage').then((m) => m.InterfacesPage),
+);
+const WindowsInventoryPage = lazyPage(() =>
+  import('./pages/WindowsInventoryPage').then((m) => m.WindowsInventoryPage),
 );
 const DeviceConfigsPage = lazyPage(() =>
   import('./pages/DeviceConfigsPage').then((m) => m.DeviceConfigsPage),
@@ -114,6 +118,7 @@ type PageI18nKey =
   | 'topology'
   | 'interfaces'
   | 'deviceConfigs'
+  | 'windowsInventory'
   | 'flows'
   | 'alerts';
 
@@ -302,6 +307,15 @@ const staticPages: PageDef[] = [
     iconColorClass: 'text-module-security',
     component: DeviceConfigsPage,
     help: 'deviceConfigs',
+  },
+  {
+    path: '/windows-inventory',
+    group: 'devices',
+    i18nKey: 'windowsInventory',
+    icon: AppWindow,
+    iconColorClass: 'text-module-security',
+    component: WindowsInventoryPage,
+    help: 'windowsInventory',
   },
   {
     path: '/flows',

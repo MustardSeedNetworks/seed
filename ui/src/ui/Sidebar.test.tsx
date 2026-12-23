@@ -100,6 +100,7 @@ describe('SidebarLayout with the approved rail', () => {
       'Security',
       'Devices',
       'Device configs',
+      'Windows inventory',
       'Hardware lifecycle',
       'Topology',
       'Interfaces',

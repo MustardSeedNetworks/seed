@@ -20,7 +20,8 @@
     "identity": "Identidad del equipo",
     "license": "Licencia",
     "eoxFeed": "Fuente EoX",
-    "update": "Actualizaciones"
+    "update": "Actualizaciones",
+    "integrations": "API de gestión de fabricantes"
   },
   "common": {
     "add": "+ Agregar",
@@ -745,6 +746,33 @@
       "confirmTitle": "¿Volver a {{version}}?",
       "confirmMessage": "Seed se reinicia en {{version}} con sus datos tal como estaban antes de la actualización del {{time}}. Todo lo guardado desde entonces se descarta y no se puede deshacer.",
       "confirm": "Volver a la versión anterior"
+    }
+  },
+  "integrations": {
+    "description": "Lee el estado de los dispositivos desde la API de gestión de su fabricante. Mientras ambas estén desactivadas, Seed no llama a ninguna. La clave de API se queda en este equipo, cifrada.",
+    "unanswered": "Aún sin decidir. Sigue desactivada hasta que la actives.",
+    "no": "No",
+    "yes": "Sí",
+    "apiKey": "Clave de API",
+    "apiKeyHint": "Se guarda cifrada y no se vuelve a mostrar.",
+    "apiKeyStoredHint": "Se guarda cifrada y no se vuelve a mostrar. Déjala vacía para conservar la guardada.",
+    "keyStored": "Hay una clave de API guardada; escribe para sustituirla",
+    "clearKey": "Eliminar la clave guardada",
+    "save": "Guardar",
+    "lastSuccess": "Última lectura {{time}}.",
+    "lastError": "El último intento {{time}} falló: {{reason}}",
+    "loadFailed": "No se pudo cargar este ajuste: {{reason}}",
+    "meraki": {
+      "name": "Cisco Meraki",
+      "choice": "¿Leer dispositivos del Meraki Dashboard?",
+      "endpoint": "Dirección de la API de Dashboard",
+      "endpointHint": "Déjala vacía para la dirección global. Algunas regiones usan la suya."
+    },
+    "paloalto": {
+      "name": "Palo Alto Networks",
+      "choice": "¿Leer firewalls de PAN-OS o Panorama?",
+      "endpoint": "Dirección del firewall o de Panorama",
+      "endpointHint": "Obligatoria, y debe empezar por https."
     }
   }
 }

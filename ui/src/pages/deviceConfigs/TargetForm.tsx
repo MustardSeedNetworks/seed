@@ -12,12 +12,12 @@ import { Modal } from '@mustardseednetworks/ui-shared/Modal';
 import { Select } from '@mustardseednetworks/ui-shared/Select';
 import { type FormEvent, type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useVaultLogin, VaultLoginFields } from '../../components/ui/VaultLogin';
 import type {
   DeviceConfigPlatform,
   DeviceConfigTarget,
   DeviceConfigTargetInput,
 } from '../../types/deviceConfigs';
-import { SshLoginFields, useSshLogin } from './SshLogin';
 
 const PLATFORMS: readonly DeviceConfigPlatform[] = [
   'cisco-ios',
@@ -40,7 +40,7 @@ export function TargetForm({ target, onSubmit, onCancel }: TargetFormProps): JSX
   const [host, setHost] = useState(target?.host ?? '');
   const [port, setPort] = useState(target ? String(target.port) : '');
   const [platform, setPlatform] = useState<DeviceConfigPlatform>(target?.platform ?? 'cisco-ios');
-  const login = useSshLogin({ current: target?.credentialsId ?? '' });
+  const login = useVaultLogin({ kind: 'ssh', current: target?.credentialsId ?? '' });
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -160,7 +160,7 @@ export function TargetForm({ target, onSubmit, onCancel }: TargetFormProps): JSX
               />
             )}
           </FormField>
-          <SshLoginFields login={login} testId="config-target" />
+          <VaultLoginFields login={login} testId="config-target" />
         </div>
       </form>
     </Modal>

@@ -1,7 +1,7 @@
 /**
  * Devices keeps its groups in a tab the URL remembers (2026-11-30): the tab is
  * `?tab=groups`, so a reload or a shared link lands on it, and Devices needs no
- * query at all. The two bodies are stubbed; they have their own tests.
+ * query at all. The bodies are stubbed; they have their own tests.
  */
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -11,6 +11,7 @@ import { DevicesPage } from './DevicesPage';
 vi.mock('./PollingTargetsPage', () => ({
   PollingTargetsPage: () => <div data-testid="devices-body" />,
 }));
+vi.mock('./pollingTargets/VendorDevices', () => ({ VendorDevices: () => null }));
 vi.mock('./DeviceGroupsPage', () => ({
   DeviceGroupsPage: () => <div data-testid="groups-body" />,
 }));

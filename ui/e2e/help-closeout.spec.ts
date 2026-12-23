@@ -66,6 +66,7 @@ for (const route of [
   '/topology',
   '/interfaces',
   '/device-configs',
+  '/windows-inventory',
   '/flows',
   '/alerts',
   '/dashboard',

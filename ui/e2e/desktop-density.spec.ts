@@ -53,6 +53,7 @@ const ROUTES = [
   '/topology',
   '/interfaces',
   '/device-configs',
+  '/windows-inventory',
   '/flows',
   '/alerts',
   '/dashboard',

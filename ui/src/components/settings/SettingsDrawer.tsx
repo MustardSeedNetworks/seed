@@ -84,6 +84,7 @@ import { ThresholdsSettings } from './sections/ThresholdsSettings';
 import { TrustCertificateSection } from './sections/TrustCertificateSection';
 import { UpdateSettings } from './sections/UpdateSettings';
 import { UsersSettings } from './sections/UsersSettings';
+import { VendorIntegrationSettings } from './sections/VendorIntegrationSettings';
 import { VulnerabilitySettings } from './sections/VulnerabilitySettings';
 import { WiFiSettings } from './sections/WiFiSettings';
 import { INLINE_DEFAULT_CABLE_TEST_SETTINGS } from './settingsDrawerNormalizer';
@@ -615,6 +616,11 @@ export function SettingsDrawer({
             {/* Admin-only, as GET /audit is (D-SEED-166). */}
             <RequireAdmin>
               <AuditLogSettings />
+            </RequireAdmin>
+
+            {/* Opt-in vendor management APIs (P-D12) — admin-only, as their settings are. */}
+            <RequireAdmin>
+              <VendorIntegrationSettings />
             </RequireAdmin>
           </>
         );

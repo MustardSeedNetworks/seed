@@ -97,5 +97,11 @@
       "saving": "Guardando...",
       "skip": "Omitir por ahora"
     }
+  },
+  "integrations": {
+    "title": "API de gestión de fabricantes",
+    "save": "Guardar y continuar",
+    "skip": "Omitir por ahora",
+    "later": "Puedes cambiarlo más tarde en Configuración."
   }
 }

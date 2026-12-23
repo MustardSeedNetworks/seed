@@ -52,6 +52,7 @@ const PAGES = [
   { name: 'topology', path: '/topology' },
   { name: 'interfaces', path: '/interfaces' },
   { name: 'device-configs', path: '/device-configs' },
+  { name: 'windows-inventory', path: '/windows-inventory' },
   { name: 'flows', path: '/flows' },
   { name: 'alerts', path: '/alerts' },
   { name: 'dashboard', path: '/dashboard' },
