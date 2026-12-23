@@ -21,6 +21,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
@@ -137,6 +138,16 @@ func (l layout) probe() (instance.Info, bool, error) {
 		return instance.Info{}, false, fmt.Errorf("check whether seed serve is running on %s: %w", l.lockDir(), err)
 	}
 	return info, held, nil
+}
+
+// refuseMixedState is [checkState] for the install.
+func (l layout) refuseMixedState() error { return checkState(l.DBPath) }
+
+// checkState refuses a data directory that an update was replacing when it was
+// cut off. Everything that opens or creates data there asks first: entries may
+// be missing, and the directory then looks like a new install.
+func checkState(dbPath string) error {
+	return update.CheckState(api.UpdateProduct(), filepath.Dir(dbPath))
 }
 
 // refuseWhileRunning returns a *daemonRunningError when seed serve holds the

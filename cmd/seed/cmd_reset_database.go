@@ -64,6 +64,9 @@ func runResetDatabase(cmd *cobra.Command, state *cliState) error {
 	if err = l.refuseWhileRunning(insteadOfResetDatabase); err != nil {
 		return err
 	}
+	if err = l.refuseMixedState(); err != nil {
+		return err
+	}
 	out := cmd.OutOrStdout()
 	if !force {
 		confirmed, confirmErr := confirmResetDatabase(cmd.InOrStdin(), out, l.DBPath)
