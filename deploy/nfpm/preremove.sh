@@ -17,6 +17,20 @@ case "${1:-}" in
     *) exit 0 ;;
 esac
 
+# Only the installed program can finish an update that was cut off, and without
+# that the data may be no use to a later install. So this comes first, while
+# everything still runs. The program says how to finish it, and how to remove
+# Seed all the same. It exits 3 only for that: one that cannot answer could not
+# finish the update either, so the removal goes ahead.
+if [ -x /usr/bin/seed ]; then
+    unfinished=0
+    /usr/bin/seed update --unfinished --workdir /var/lib/seed || unfinished=$?
+    if [ "$unfinished" -eq 3 ]; then
+        echo "Seed was not removed." >&2
+        exit 1
+    fi
+fi
+
 # Remove the trust `sudo seed install-ca` may have added, while the binary and
 # its certificate are still installed. Not trusted is not an error.
 if [ -x /usr/bin/seed ] && [ -f /var/lib/seed/certs/server.crt ]; then

@@ -30,6 +30,8 @@ if [ "$is_purge" -eq 1 ]; then
     fi
 
     rm -rf /etc/seed /etc/seed-policy /var/lib/seed /var/log/seed
+    # What the updater keeps beside the data, copies of it included.
+    rm -rf /var/lib/.seed-rollback /var/lib/.seed-update-* /var/lib/.seed-taken-* /var/lib/.seed-moving
 elif [ "$is_final_remove" -eq 1 ]; then
     echo "Seed removed. Its data is kept in /var/lib/seed, its settings in /etc/seed and its logs in /var/log/seed."
 fi
