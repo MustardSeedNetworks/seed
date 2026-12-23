@@ -232,7 +232,7 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		s.syncRogueDetector()
 		after := rogueViewToResponse(s.securitySettings.RogueDHCP())
-		s.recordSettingsAudit(r, "config.rogue_dhcp.updated", "rogue-dhcp", before, after)
+		recordSettingsAudit(s, r, auditRogueDHCPUpdated, "rogue-dhcp", before, after)
 		apierr.WriteJSON(w, r, logger, http.StatusOK, after)
 
 	default:
@@ -407,9 +407,10 @@ func (s *Server) updateSNMPSettings(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 	default:
-		s.recordSettingsAudit(
+		recordSettingsAudit(
+			s,
 			r,
-			"config.snmp.updated",
+			auditSNMPUpdated,
 			"snmp",
 			before,
 			snmpViewToResponse(s.securitySettings.SNMP()),

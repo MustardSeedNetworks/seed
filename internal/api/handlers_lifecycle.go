@@ -203,7 +203,7 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 		enabled := in.Choice == outbound.ChoiceOn
 		logger.InfoContext(r.Context(), "EoX feed settings changed",
 			"event", "lifecycle.feed.updated", "enabled", enabled, "user", usernameFromContext(r))
-		s.recordSettingsAudit(r, "lifecycle.feed.updated", "lifecycle-feed",
+		recordSettingsAudit(s, r, auditLifecycleFeedUpdated, "lifecycle-feed",
 			before, lifecycleFeedResponse(s.lifecycleFeed.Settings()))
 		if enabled && s.lifecycleRefresher != nil {
 			s.lifecycleRefresher.Wake()

@@ -177,7 +177,7 @@ func (s *Server) updateWiFiSettings(
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
-	s.recordSettingsAudit(r, "config.wifi.updated", "wifi", before, s.wifiSettingsResponse())
+	recordSettingsAudit(s, r, auditWiFiUpdated, "wifi", before, s.wifiSettingsResponse())
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,

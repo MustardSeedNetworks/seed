@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
 
@@ -22,10 +21,6 @@ const (
 	cleanPause = 20 * time.Millisecond
 
 	removedByUpgrade = "Details removed by an upgrade."
-
-	// actionSettingsUpdated is the one audited action whose values held a
-	// webhook's whole address.
-	actionSettingsUpdated = "config.settings.updated"
 
 	// actionAddressesShortened records that audit entries were changed.
 	actionAddressesShortened = "audit.addresses_shortened"
@@ -112,8 +107,13 @@ func (db *DB) CleanStoredAddresses(ctx context.Context) error {
 	if err := db.waitForLogWriteBack(ctx); err != nil {
 		return err
 	}
-	_, err := db.Exec(ctx, `UPDATE alert_deliveries SET error = ? WHERE channel = 'webhook' AND `+
-		holdsWebhookAddress("error"), removedByUpgrade)
+	const query = `UPDATE alert_deliveries SET error = ? WHERE channel = 'webhook' AND `
+	err := db.withCleaningTx(ctx, func(tx *sql.Tx) error {
+		return cleanWithoutTraces(ctx, tx, func() error {
+			_, err := tx.ExecContext(ctx, query+holdsWebhookAddress("error"), removedByUpgrade)
+			return err
+		})
+	})
 	if err != nil {
 		err = fmt.Errorf("remove stored addresses from alert_deliveries: %w", err)
 	}
@@ -175,7 +175,7 @@ func (db *DB) noteNewRows(ctx context.Context, table addressTable) error {
 
 func (db *DB) cleanAddressesBatch(ctx context.Context, table addressTable) (bool, error) {
 	var done bool
-	err := db.WithTx(ctx, func(tx *sql.Tx) error {
+	err := db.withCleaningTx(ctx, func(tx *sql.Tx) error {
 		progress, err := loadProgress(ctx, tx, table)
 		if err != nil {
 			return err
@@ -184,8 +184,12 @@ func (db *DB) cleanAddressesBatch(ctx context.Context, table addressTable) (bool
 			return nil
 		}
 		after, newest, progress := progress.next(table.batch)
-		changed, err := cleanWithoutTraces(ctx, tx, table, after, newest)
-		if err != nil {
+		var changed int64
+		if err = cleanWithoutTraces(ctx, tx, func() error {
+			var cleanErr error
+			changed, cleanErr = table.clean(ctx, tx, after, newest)
+			return cleanErr
+		}); err != nil {
 			return fmt.Errorf("remove stored addresses from %s, rows %d to %d: %w", table.name, after+1, newest, err)
 		}
 		progress.Changed += changed
@@ -218,7 +222,12 @@ func loadProgress(ctx context.Context, tx *sql.Tx, table addressTable) (addressP
 	if err != nil {
 		return progress, err
 	}
-	return progress, json.Unmarshal([]byte(stored), &progress)
+	if json.Unmarshal([]byte(stored), &progress) == nil {
+		return progress, nil
+	}
+	// It no longer says what is left, so every row is.
+	newest, err := newestRow(ctx, tx, table.name)
+	return addressProgress{Left: newest, Checked: newest, Noted: newest}, err
 }
 
 func storeProgress(ctx context.Context, tx *sql.Tx, table addressTable, progress addressProgress) error {
@@ -232,21 +241,41 @@ func storeProgress(ctx context.Context, tx *sql.Tx, table addressTable, progress
 	return err
 }
 
-// cleanWithoutTraces overwrites the pages that the rows' old text leaves unused,
-// which the setting [Open] makes does not. A failure leaves the stricter setting,
-// which only costs time.
-func cleanWithoutTraces(
-	ctx context.Context, tx *sql.Tx, table addressTable, after, newest int64,
-) (int64, error) {
-	if _, err := tx.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
-		return 0, err
-	}
-	changed, err := table.clean(ctx, tx, after, newest)
+// withCleaningTx is WithTx for [cleanWithoutTraces]. The wait for the writer ends
+// with ctx, but the transaction does not, since the setting could then no longer
+// be put back.
+func (db *DB) withCleaningTx(ctx context.Context, clean func(*sql.Tx) error) error {
+	conn, err := db.writer(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	_, err = tx.ExecContext(ctx, "PRAGMA secure_delete = FAST")
-	return changed, err
+	defer func() { _ = conn.Close() }()
+	tx, err := conn.BeginTx(context.WithoutCancel(ctx), nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	return finishTx(tx, clean)
+}
+
+func (db *DB) writer(ctx context.Context) (*sql.Conn, error) {
+	db.mu.RLock()
+	defer db.mu.RUnlock()
+	if db.closed {
+		return nil, errors.New("database is closed")
+	}
+	return db.writeConn.Conn(ctx)
+}
+
+// cleanWithoutTraces overwrites the pages that the old text leaves unused, which
+// the setting [Open] makes does not. That one is back afterwards, also when the
+// cleaning fails or ctx ends.
+func cleanWithoutTraces(ctx context.Context, tx *sql.Tx, clean func() error) error {
+	if _, err := tx.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
+		return err
+	}
+	err := clean()
+	_, resetErr := tx.ExecContext(context.WithoutCancel(ctx), "PRAGMA secure_delete = FAST")
+	return errors.Join(err, resetErr)
 }
 
 // cleanLogLines leaves a line that holds an address its time, level and
@@ -287,8 +316,7 @@ func recordShortened(ctx context.Context, tx *sql.Tx, entries int64) error {
 	})
 }
 
-// auditValues are the values of an audit entry, with the webhook's host in place
-// of its address.
+// auditValues are the values of an audit entry.
 type auditValues struct {
 	id       int64
 	old, new sql.NullString
@@ -299,11 +327,11 @@ type sqlConn interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-// longAuditEntries returns the entries of table in the range that hold a
-// webhook's whole address, with what they should hold.
+// longAuditEntries returns the entries of table in the range that hold more than
+// [cleanAuditValue] keeps, with what they should hold.
 func longAuditEntries(ctx context.Context, conn sqlConn, table string, after, newest int64) ([]auditValues, error) {
 	rows, err := conn.QueryContext(ctx, `SELECT id, old_value_json, new_value_json FROM `+table+`
-		WHERE id > ? AND id <= ? AND action = ?`, after, newest, actionSettingsUpdated)
+		WHERE id > ? AND id <= ?`, after, newest)
 	if err != nil {
 		return nil, err
 	}
@@ -315,7 +343,8 @@ func longAuditEntries(ctx context.Context, conn sqlConn, table string, after, ne
 			return nil, err
 		}
 		short := stored
-		short.old.String, short.new.String = shortAuditValue(stored.old.String), shortAuditValue(stored.new.String)
+		short.old.String = cleanAuditValue(stored.old.String)
+		short.new.String = cleanAuditValue(stored.new.String)
 		if short != stored {
 			long = append(long, short)
 		}
@@ -331,56 +360,4 @@ func shortenAuditEntries(ctx context.Context, conn sqlConn, entries []auditValue
 		}
 	}
 	return nil
-}
-
-// shortAuditValue returns the general settings in an audit entry as new entries
-// hold them: with the webhook's host in place of its address. Of a value that is
-// no JSON object, nothing is kept if it may hold an address.
-func shortAuditValue(value string) string {
-	if !json.Valid([]byte(value)) || !strings.HasPrefix(strings.TrimSpace(value), "{") {
-		if strings.Contains(value, "://") {
-			return `"` + removedByUpgrade + `"`
-		}
-		return value
-	}
-	start, end := jsonField(value, "alerts", "webhook", "url")
-	var address string
-	if start == end || json.Unmarshal([]byte(value[start:end]), &address) != nil {
-		return value
-	}
-	host, err := json.Marshal(config.WebhookHost(address))
-	if err != nil || address == config.WebhookHost(address) {
-		return value
-	}
-	return value[:start] + string(host) + value[end:]
-}
-
-// jsonField returns where in object, which is valid JSON, the value called name
-// is written, or the one inside it at the path below, or an empty range.
-func jsonField(object, name string, below ...string) (int, int) {
-	decoder := json.NewDecoder(strings.NewReader(object))
-	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return 0, 0
-	}
-	for decoder.More() {
-		found, err := decoder.Token()
-		if err != nil {
-			return 0, 0
-		}
-		var value json.RawMessage
-		if err = decoder.Decode(&value); err != nil {
-			return 0, 0
-		}
-		if found != name {
-			continue
-		}
-		end := int(decoder.InputOffset())
-		start := end - len(value)
-		if len(below) > 0 {
-			from, to := jsonField(string(value), below[0], below[1:]...)
-			start, end = start+from, start+to
-		}
-		return start, end
-	}
-	return 0, 0
 }

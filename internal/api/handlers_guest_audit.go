@@ -74,9 +74,10 @@ func (s *Server) handleGuestAuditSettings(w http.ResponseWriter, r *http.Request
 			s.writeGuestAuditError(w, r, err)
 			return
 		}
-		s.recordSettingsAudit(
+		recordSettingsAudit(
+			s,
 			r,
-			"config.guest_audit.updated",
+			auditGuestAuditUpdated,
 			"guest-audit",
 			before,
 			s.securitySettings.GuestAudit(),

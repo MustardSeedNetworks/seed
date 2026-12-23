@@ -490,7 +490,11 @@ func (db *DB) WithTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err != nil {
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
+	return finishTx(tx, fn)
+}
 
+// finishTx runs fn in tx, and ends tx as [DB.WithTx] says.
+func finishTx(tx *sql.Tx, fn func(*sql.Tx) error) error {
 	if fnErr := fn(tx); fnErr != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {
 			return fmt.Errorf(

@@ -314,7 +314,7 @@ func (s *Server) updateDevicesSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
-	s.recordSettingsAudit(r, "config.devices.updated", "devices", before,
+	recordSettingsAudit(s, r, auditDevicesUpdated, "devices", before,
 		discoveryConfigToResponse(s.discoverySettings.Settings()))
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{

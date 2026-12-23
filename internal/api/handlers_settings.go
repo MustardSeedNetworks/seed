@@ -40,12 +40,14 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 // named for the API.
 type SettingsResponse management.Settings
 
-// settingsAudit is the general settings after a change in the audit log. The
-// webhook's host alone does not show that the rest of its address changed.
+// settingsAudit is the general settings after a change in the audit log. Of the
+// webhook's address it keeps the host, and of the mail server's user name only
+// whether there is one, so it says when either changed.
 type settingsAudit struct {
 	management.Settings
 
 	WebhookAddressChanged bool `json:"webhookAddressChanged,omitempty"`
+	EmailUsernameChanged  bool `json:"emailUsernameChanged,omitempty"`
 }
 
 // getSettings serves the mutable application settings. Thin transport (ADR-0020):
@@ -101,12 +103,11 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	after, etag := s.settingsManagement.Get()
-	// The rest of the webhook's address is a secret, as for a viewer.
-	recorded := settingsAudit{WebhookAddressChanged: before.Alerts.Webhook.URL != after.Alerts.Webhook.URL}
-	before.Alerts.Webhook.URL = config.WebhookHost(before.Alerts.Webhook.URL)
-	after.Alerts.Webhook.URL = config.WebhookHost(after.Alerts.Webhook.URL)
-	recorded.Settings = after
-	s.recordSettingsAudit(r, "config.settings.updated", "general", before, recorded)
+	recordSettingsAudit(s, r, auditSettingsUpdated, "general", settingsAudit{Settings: before}, settingsAudit{
+		Settings:              after,
+		WebhookAddressChanged: before.Alerts.Webhook.URL != after.Alerts.Webhook.URL,
+		EmailUsernameChanged:  before.Alerts.Email.Username != after.Alerts.Email.Username,
+	})
 
 	// Emit the fresh token so the client can chain a subsequent conditional write.
 	w.Header().Set("ETag", etag)
@@ -149,7 +150,7 @@ func (s *Server) updateCableTestSettings(w http.ResponseWriter, r *http.Request)
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 		return
 	}
-	s.recordSettingsAudit(r, "config.cable.updated", "cable", before, s.settingsManagement.CableTest())
+	recordSettingsAudit(s, r, auditCableUpdated, "cable", before, s.settingsManagement.CableTest())
 
 	// Persist to the active profile (ADR-0016 phase 3; no-op without a db).
 	if err := s.settingsStore.SaveToActiveProfile(ctx); err != nil {

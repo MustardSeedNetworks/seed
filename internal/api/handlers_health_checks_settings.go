@@ -443,9 +443,10 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	after, _ := s.healthSettings.Get(r.Context())
-	s.recordSettingsAudit(
+	recordSettingsAudit(
+		s,
 		r,
-		"config.probes.updated",
+		auditProbesUpdated,
 		"probes",
 		testsSettingsResponse(before),
 		testsSettingsResponse(after),

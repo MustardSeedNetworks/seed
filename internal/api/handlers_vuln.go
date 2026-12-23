@@ -308,9 +308,10 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 			writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
 			return
 		}
-		s.recordSettingsAudit(
+		recordSettingsAudit(
+			s,
 			r,
-			"config.vulnerabilities.updated",
+			auditVulnerabilitiesUpdated,
 			"vulnerabilities",
 			before,
 			s.vulnerabilitySettings(),

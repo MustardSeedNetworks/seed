@@ -273,7 +273,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		"event", "update.settings_changed",
 		"mode", string(settings.Mode), "previous_mode", string(previous),
 		"source", logsafe.String(settings.SourceSpec()), "user", logsafe.String(usernameFromContext(r)))
-	s.recordSettingsAudit(r, "update.settings_changed", "update",
+	recordSettingsAudit(s, r, auditUpdateSettingsChanged, "update",
 		before, UpdateSettings{Mode: string(settings.Mode), Source: settings.SourceSpec()})
 	s.writeUpdateState(w, r, http.StatusOK)
 }

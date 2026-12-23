@@ -273,8 +273,9 @@ func TestAddressesFromAnOlderReleaseAreCleanedAgain(t *testing.T) {
 			t,
 			seed.Logs().Create(t.Context(), &database.LogEntry{Level: "ERROR", Layer: "backend", Message: line}),
 		)
-		require.NoError(t, seed.RecordAuditLog(t.Context(),
-			&database.AuditLogEntry{Action: "config.settings.updated", NewValueJSON: value}))
+		_, execErr := seed.Exec(t.Context(), `INSERT INTO audit_log (action, new_value_json, timestamp)
+			VALUES ('config.settings.updated', ?, 't')`, value)
+		require.NoError(t, execErr)
 	}
 	column := func(query string) []string {
 		t.Helper()
@@ -351,4 +352,75 @@ func TestAddressCleaningNamesTheRowsItFailedOn(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = seed.Close() })
 	require.ErrorContains(t, seed.CleanStoredAddresses(t.Context()), "from logs, rows 1 to 1: ")
+}
+
+// Only the cleaning overwrites pages: other writes keep the setting that Open
+// makes, whether the cleaning succeeds or fails.
+func TestAddressCleaningLeavesTheSettingOfOtherWrites(t *testing.T) {
+	t.Parallel()
+	const fast = 2
+	seed, err := database.Open(filepath.Join(t.TempDir(), "seed.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = seed.Close() })
+	setting := func() int {
+		t.Helper()
+		var value int
+		require.NoError(t, seed.WithTx(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRowContext(t.Context(), "PRAGMA secure_delete").Scan(&value)
+		}))
+		return value
+	}
+	require.Equal(t, fast, setting())
+	const line = `INSERT INTO logs (timestamp, level, layer, message)
+		VALUES ('t', 'ERROR', 'backend', 'post alert 7: Post "https://h/SENTINEL": EOF')`
+	_, err = seed.Exec(t.Context(), line)
+	require.NoError(t, err)
+	require.NoError(t, seed.CleanStoredAddresses(t.Context()))
+	require.Equal(t, fast, setting())
+
+	_, err = seed.Exec(t.Context(), line)
+	require.NoError(t, err)
+	_, err = seed.Exec(
+		t.Context(),
+		`CREATE TRIGGER refuse BEFORE UPDATE ON logs BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+	)
+	require.NoError(t, err)
+	require.Error(t, seed.CleanStoredAddresses(t.Context()))
+	require.Equal(t, fast, setting())
+}
+
+// An older release that runs after the first clean-up stores its errors as before.
+func TestAlertErrorsFromAnOlderReleaseAreCleanedAgain(t *testing.T) {
+	t.Parallel()
+	db := migrateTo(t, 54)
+	path := queryStrings(t, db, `SELECT file FROM pragma_database_list WHERE name = 'main'`)[0]
+	require.NoError(t, db.Close())
+	start := func() []string {
+		t.Helper()
+		seed, err := database.Open(path)
+		require.NoError(t, err)
+		require.NoError(t, seed.CleanStoredAddresses(t.Context()))
+		require.NoError(t, seed.MarkAddressesClean(t.Context()))
+		require.NoError(t, seed.Close())
+		raw, err := sql.Open("sqlite", path)
+		require.NoError(t, err)
+		defer func() { _ = raw.Close() }()
+		return queryStrings(t, raw, `SELECT error FROM alert_deliveries ORDER BY alert_id`)
+	}
+	require.Empty(t, start())
+
+	raw, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	for i, text := range []string{
+		`post alert 7: Post "https://h/SENTINEL": EOF`, "could not send alert 8 to https://h: EOF",
+	} {
+		_, err = raw.Exec(`INSERT INTO alerts (id, type, severity, title, message, created_at)
+			VALUES (?, 'health', 'warning', 't', 'm', 't')`, i+7)
+		require.NoError(t, err)
+		_, err = raw.Exec(`INSERT INTO alert_deliveries (alert_id, channel, status, error)
+			VALUES (?, 'webhook', 'failed', ?)`, i+7, text)
+		require.NoError(t, err)
+	}
+	require.NoError(t, raw.Close())
+	require.Equal(t, []string{"Details removed by an upgrade.", "could not send alert 8 to https://h: EOF"}, start())
 }

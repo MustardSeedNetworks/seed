@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io/fs"
 	"strings"
 	"time"
@@ -84,3 +85,31 @@ func (db *DB) DeleteSpeedTestsOlderThan(ctx context.Context, cutoff time.Time) (
 // third real connection, and the write handle is a single connection by
 // construction (ADR-0031).
 func (db *DB) ReadPoolForTest() *sql.DB { return db.readConn }
+
+// WriterForTest exposes the write handle, for tests of a setting of its
+// connection.
+func (db *DB) WriterForTest() *sql.DB { return db.writeConn }
+
+// CleanWithoutTraces exports cleanWithoutTraces for testing.
+func CleanWithoutTraces(ctx context.Context, tx *sql.Tx, clean func() error) error {
+	return cleanWithoutTraces(ctx, tx, clean)
+}
+
+// WithCleaningTx exports withCleaningTx for testing.
+func (db *DB) WithCleaningTx(ctx context.Context, clean func(*sql.Tx) error) error {
+	return db.withCleaningTx(ctx, clean)
+}
+
+// CleanAuditBatchSize is how many audit entries one batch cleans.
+const CleanAuditBatchSize = cleanAuditBatch
+
+// CleanOneAuditBatch cleans one batch of the audit log, as if Seed stopped then.
+func (db *DB) CleanOneAuditBatch(ctx context.Context) error {
+	for _, table := range addressTables() {
+		if table.name == "audit_log" {
+			_, err := db.cleanAddressesBatch(ctx, table)
+			return err
+		}
+	}
+	return errors.New("the audit log is not cleaned")
+}

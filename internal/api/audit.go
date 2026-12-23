@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
+	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -29,9 +31,50 @@ const (
 	AuditPATRevoked    = "auth.token.revoked"
 )
 
+// settingsAction is the action of a settings change. T is what the audit log
+// stores of the settings, which TestAuditedFieldsHoldNoSecret goes through.
+type settingsAction[T any] string
+
+const (
+	auditCableUpdated           settingsAction[config.CableTestConfig]           = "config.cable.updated"
+	auditConfigRestored         settingsAction[RestoreAudit]                     = "config.restored"
+	auditDevicesUpdated         settingsAction[NetworkDiscoverySettingsResponse] = "config.devices.updated"
+	auditDiscoveryUpdated       settingsAction[DiscoveryOptionsResponse]         = "config.discovery.updated"
+	auditGuestAuditUpdated      settingsAction[config.GuestNetworkAuditConfig]   = "config.guest_audit.updated"
+	auditInterfaceApproved      settingsAction[interfaceApprovalAudit]           = "interface.approved"
+	auditInterfaceUpdated       settingsAction[InterfaceSelectionResponse]       = "config.interface.updated"
+	auditIPUpdated              settingsAction[IPSettingsResponse]               = "config.ip.updated"
+	auditLifecycleFeedUpdated   settingsAction[LifecycleFeedResponse]            = "lifecycle.feed.updated"
+	auditMerakiUpdated          settingsAction[IntegrationSettingsResponse]      = "integrations.meraki.updated"
+	auditMTUUpdated             settingsAction[mtuAudit]                         = "config.mtu.updated"
+	auditPaloAltoUpdated        settingsAction[IntegrationSettingsResponse]      = "integrations.paloalto.updated"
+	auditProbesUpdated          settingsAction[TestsSettingsResponse]            = "config.probes.updated"
+	auditProblemsUpdated        settingsAction[discovery.ProblemThresholds]      = "config.problems.updated"
+	auditRogueDHCPUpdated       settingsAction[RogueDHCPConfigResponse]          = "config.rogue_dhcp.updated"
+	auditSettingsUpdated        settingsAction[settingsAudit]                    = "config.settings.updated"
+	auditSNMPUpdated            settingsAction[SNMPSettingsResponse]             = "config.snmp.updated"
+	auditSSOUpdated             settingsAction[SSOSettingsResponse]              = "config.sso.updated"
+	auditUpdateSettingsChanged  settingsAction[UpdateSettings]                   = "update.settings_changed"
+	auditVulnerabilitiesUpdated settingsAction[VulnerabilitySettings]            = "config.vulnerabilities.updated"
+	auditWiFiUpdated            settingsAction[WiFiSettingsResponse]             = "config.wifi.updated"
+)
+
+// interfaceApprovalAudit is whether an interface is approved in the audit log.
+type interfaceApprovalAudit struct {
+	Approved []string `json:"approved"`
+}
+
+// mtuAudit is an interface's MTU in the audit log.
+type mtuAudit struct {
+	Interface string `json:"interface"`
+	MTU       int    `json:"mtu"`
+}
+
 // recordSettingsAudit is recordAudit for a settings change.
-func (s *Server) recordSettingsAudit(r *http.Request, action, resourceID string, before, after any) {
-	s.recordAudit(r, action, auditResourceSettings, resourceID, before, after)
+func recordSettingsAudit[T any](
+	s *Server, r *http.Request, action settingsAction[T], resourceID string, before, after T,
+) {
+	s.recordAudit(r, string(action), auditResourceSettings, resourceID, before, after)
 }
 
 // accountAudit is an account in the audit log: what the API serves, and
