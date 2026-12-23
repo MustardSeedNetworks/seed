@@ -78,8 +78,19 @@ plain-HTTP listener, so clients must use the https:// scheme.`,
 func serve(cmd *cobra.Command, args []string, state *cliState) {
 	if err := reexec.Run(os.Args[1:], func() error { return runServe(cmd, args, state) }); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(exitCodeFor(err))
+		os.Exit(serveStatus(exitCodeFor(err), os.Getenv("XPC_SERVICE_NAME")))
 	}
+}
+
+// serveStatus is the status `serve` ends with. launchd cannot be told to leave
+// a service down after exitNeedsOperator: it starts it again after every status
+// but 0. So the job in com.seed.plist, whose label launchd puts in
+// XPC_SERVICE_NAME, ends with 0. The error is in its log either way.
+func serveStatus(code int, launchdJob string) int {
+	if code == exitNeedsOperator && launchdJob == "com.seed" {
+		return 0
+	}
+	return code
 }
 
 // runServe runs Seed until it stops. It returns reexec.ErrRestart, with the
