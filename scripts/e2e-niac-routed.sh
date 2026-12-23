@@ -5,7 +5,7 @@
 #   scripts/e2e-niac-routed.sh [PACK]
 #
 # Default pack: `hospital`, NIAC's routed site behind an edge router on a
-# transit network. Linux only; needs `niac` on PATH, python3 with PyYAML,
+# transit network. Linux only; needs `niac` on PATH, python3 with PyYAML, jq,
 # sudo for the network namespace, the veth pair and the two daemons, and the
 # UI's node_modules for Playwright.
 #
@@ -146,7 +146,7 @@ json.dump(matches[0]["request"], open(request_path, "w", encoding="utf-8"))
 EOF
 csrf=$(curl -skf -H "@$run_dir/generator.auth" -c "$run_dir/cookies" -b "$run_dir/cookies" \
   "$generator_url/api/v1/csrf-token" |
-  python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+  jq -er .token)
 curl -skf -H "@$run_dir/generator.auth" -b "$run_dir/cookies" -X POST -H "X-CSRF-Token: $csrf" \
   -H 'Content-Type: application/json' --data "@$run_dir/request.json" \
   "$generator_url/api/v1/scenario/generate" >"$run_dir/generated.json"
@@ -350,7 +350,7 @@ done
 # which the unprivileged browser run cannot read. Hand it over the way an
 # operator would: read it as root.
 setup_token_file=$(curl -skf "$base_url/api/v1/setup/status" |
-  python3 -c 'import json, sys; print(json.load(sys.stdin)["setupCodeStep"]["file"])')
+  jq -er .setupCodeStep.file)
 sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" "$setup_token_file" "$run_dir/setup-token"
 
 cd "$repo_dir/ui"

@@ -5,7 +5,7 @@
 #   scripts/e2e-niac-link.sh [TEMPLATE [SEED_ADDRESS/PREFIX]]
 #
 # Defaults: the `basic-network` template (NIAC's starter, on 192.168.1.0/24) and
-# 192.168.1.250/24 for seed. Linux only; needs `niac` on PATH, sudo for the
+# 192.168.1.250/24 for seed. Linux only; needs `niac` and `jq` on PATH, sudo for the
 # network namespace, the veth pair and the two daemons, and the UI's
 # node_modules for Playwright.
 #
@@ -221,7 +221,7 @@ done
 # which the unprivileged browser run cannot read. Hand it over the way an
 # operator would: read it as root.
 setup_token_file=$(curl -skf "$base_url/api/v1/setup/status" |
-  python3 -c 'import json, sys; print(json.load(sys.stdin)["setupCodeStep"]["file"])')
+  jq -er .setupCodeStep.file)
 sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" "$setup_token_file" "$run_dir/setup-token"
 
 cd "$repo_dir/ui"

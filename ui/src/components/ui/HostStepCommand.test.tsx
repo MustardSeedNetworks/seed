@@ -48,7 +48,7 @@ describe('HostStepCommand', () => {
 
     fireEvent.click(screen.getByTestId('step-copy'));
 
-    expect(writeText).toHaveBeenCalledWith(POSIX.command);
     await waitFor(() => expect(screen.getByTestId('step-copy')).toHaveTextContent('Copied'));
+    expect(writeText).toHaveBeenCalledWith(POSIX.command);
   });
 });
