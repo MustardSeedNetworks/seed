@@ -84,6 +84,7 @@ func TestABackupKeepsADevicesErrorWithoutItsCredentials(t *testing.T) {
 		"% Invalid input: radius-server host r1 key planted":    "% Invalid input: radius-server host r1 key [REDACTED]",
 		"% Invalid input: key-string planted":                   "% Invalid input: key-string [REDACTED]",
 		"% Invalid input: username ops password planted":        "% Invalid input: username ops password [REDACTED]",
+		"% Invalid input: api-key planted":                      "% Invalid input: api-key [REDACTED]",
 		"% password required":                                   "% password required",
 		"% host key mismatch":                                   "% host key mismatch",
 		"% invalid key length":                                  "% invalid key length",

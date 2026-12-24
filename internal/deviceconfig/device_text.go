@@ -18,7 +18,7 @@ var (
 	serverKey = regexp.MustCompile(`(?i)\b((?:tacacs|radius)-server\b[^\n;]*?\skey|key-string)\s+[^\s,;]+`)
 	// spokenSecret is a name with one word after it, which ordinary messages have
 	// too: "password required".
-	spokenSecret = regexp.MustCompile(`(?i)\b(community|password|passphrase|secret|token)(\s+)([^\s,;:]+)`)
+	spokenSecret = regexp.MustCompile(`(?i)\b(community|password|passphrase|secret|token|api[_-]?key)(\s+)([^\s,;:]+)`)
 )
 
 // ordinaryWords follow the name of a credential in a message. Any other word is
