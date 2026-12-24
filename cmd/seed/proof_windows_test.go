@@ -480,7 +480,7 @@ func TestProofOrdinaryUser(t *testing.T) {
 	if got := l.dataTrust().ExtraTrustedSIDs; len(got) != 1 {
 		t.Errorf("a user's own folder trusts %q", got)
 	}
-	service := layout{ConfigPath: system.ConfigFile, DBPath: filepath.Join(own, "seed.db")}
+	service := layout{ConfigPath: winservice.Setting(env, "SEED_CONFIG_PATH"), DBPath: filepath.Join(own, "seed.db")}
 	if got := service.dataTrust().ExtraTrustedSIDs; len(got) != 0 {
 		t.Errorf("the service's data trusts %q", got)
 	}
