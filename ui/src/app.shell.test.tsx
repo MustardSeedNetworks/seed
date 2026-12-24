@@ -70,8 +70,6 @@ async function renderAt(path: string): Promise<void> {
   await screen.findByTestId('page-header-title', undefined, SLOW);
 }
 
-vi.setConfig({ testTimeout: 30_000 });
-
 beforeEach(() => {
   vi.stubGlobal('fetch', mockFetch);
   vi.stubGlobal('EventSource', StubEventSource);
