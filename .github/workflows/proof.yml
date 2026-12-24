@@ -10,7 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        way: [admin settle, admin again, system again, admin newer]
+        at: [running, stopped]
+        way: [admin settle, admin again, system again]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -83,6 +84,7 @@ jobs:
         env:
           CGO_ENABLED: '0'
           WAY: ${{ matrix.way }}
+          PROOF_AT: ${{ matrix.at }}
         run: |
           go test -c -o dist/proof.test.exe ./cmd/seed
           if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -91,7 +93,7 @@ jobs:
             Write-Output "######## $step, as $who"
             Remove-Item dist/proof.log, dist/proof.exit -ErrorAction SilentlyContinue
             Set-Content -Path dist/proof.cmd -Encoding ascii -Value @(
-              "cd /d $dir", "set PROOF_STEP=$step",
+              "cd /d $dir", "set PROOF_STEP=$step", "set PROOF_AT=$env:PROOF_AT",
               '..\..\dist\proof.test.exe -test.v -test.timeout 20m -test.run TestProofCut > ..\..\dist\proof.log 2>&1',
               'echo %errorlevel% > ..\..\dist\proof.exit')
             if ($who -eq 'system') {
@@ -105,6 +107,8 @@ jobs:
           }
           $failed = $false
           Step admin cut
+          Start-Sleep -Seconds 30
+          Step admin boot
           Step system settle
           $who, $step = $env:WAY.Split(' ')
           Step $who $step

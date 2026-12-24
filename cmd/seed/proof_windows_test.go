@@ -20,6 +20,8 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 )
@@ -144,12 +146,29 @@ func (p proofed) update(t *testing.T, tag, running string, args update.Args) err
 			t.Fatal(err)
 		}
 		u.Method = method
+		if os.Getenv(proofStep) == "cut" && os.Getenv("PROOF_AT") == "running" {
+			health := u.Health
+			u.Health = func(ctx context.Context, want string) error {
+				if healthErr := health(ctx, want); healthErr != nil {
+					return healthErr
+				}
+				proofCutNow("the new release runs, and the update has yet to say so")
+				return nil
+			}
+		}
 		u.Source, u.Verifier = proofRelease{tag, p.older, p.newer}, proofRelease{tag, p.older, p.newer}
 		return extend(ctx, u)
 	}
 	err := cli.Run(t.Context(), args)
 	t.Logf("update %+v to %s: %v\n%s", args, tag, err, out.String())
 	return err
+}
+
+// version is what the installed program says it is, which runs the command.
+func (p proofed) version(t *testing.T) string {
+	t.Helper()
+	out := strings.Fields(proofRun(t, p.exe, "version"))
+	return out[len(out)-1]
 }
 
 func (p proofed) cutOff(t *testing.T) {
@@ -200,15 +219,34 @@ func (p proofed) cutOff(t *testing.T) {
 		t.Fatal("the service does not run on its moved data")
 	}
 	// The package says 99.0.0, so the update waits for 99.0.1 until it is cut off.
-	go func() { t.Errorf("the update ended: %v", p.update(t, "v99.0.1", "98.0.0", update.Args{})) }()
-	moved := proofLayout(t)
-	for end := time.Now().Add(5 * time.Minute); time.Now().Before(end) && !t.Failed(); time.Sleep(200 * time.Millisecond) {
-		if status, queryErr := moved.queryDaemon(t.Context()); queryErr == nil && status.Version == "99.0.0" {
-			_, _ = os.Stdout.WriteString("cut\n")
-			os.Exit(0)
+	if os.Getenv("PROOF_AT") == "stopped" {
+		go p.cutWhenStopped(t)
+	}
+	t.Fatalf("the update ended: %v", p.update(t, "v99.0.0", "98.0.0", update.Args{}))
+}
+
+func proofCutNow(where string) {
+	_, _ = os.Stdout.WriteString("cut: " + where + "\n")
+	os.Exit(0)
+}
+
+func (p proofed) cutWhenStopped(t *testing.T) {
+	manager, err := mgr.Connect()
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	for ; ; time.Sleep(5 * time.Millisecond) {
+		service, openErr := manager.OpenService(api.UpdateProduct().WindowsService)
+		if openErr != nil {
+			continue
+		}
+		status, queryErr := service.Query()
+		_ = service.Close()
+		if queryErr == nil && status.State == svc.Stopped {
+			proofCutNow("the service has just stopped")
 		}
 	}
-	t.Fatal("the new release never ran")
 }
 
 func proofService(t *testing.T, verb string) {
@@ -239,13 +277,11 @@ func TestProofCut(t *testing.T) {
 	case "cut":
 		p.cutOff(t)
 	case "settle":
-		_ = p.update(t, "v99.0.1", "99.0.0", update.Args{Settle: true})
+		_ = p.update(t, "v99.0.0", p.version(t), update.Args{Settle: true})
 	case "again":
-		_ = p.update(t, "v99.0.0", "99.0.0", update.Args{})
-	case "older":
-		proofRun(t, "msiexec.exe", "/i", p.older, "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0")
-	case "newer":
-		proofRun(t, "msiexec.exe", "/i", p.newer, "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0", "REINSTALL=ALL", "REINSTALLMODE=vomus")
+		_ = p.update(t, "v99.0.0", p.version(t), update.Args{})
+	case "boot": // the service starts with Windows
+		_ = exec.CommandContext(t.Context(), "sc.exe", "start", api.UpdateProduct().WindowsService).Run()
 	}
 	p.state(t, "after "+step)
 }
