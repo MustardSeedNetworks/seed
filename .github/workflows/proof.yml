@@ -7,6 +7,10 @@ permissions:
 jobs:
   windows-service:
     name: Windows update with settings of the service
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [update, cut]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -76,6 +80,7 @@ jobs:
 
       # As SYSTEM, from a task, like the package's update task.
       - name: Update the installed service
+        if: matrix.case == 'update'
         shell: pwsh
         env:
           CGO_ENABLED: '0'
@@ -85,6 +90,41 @@ jobs:
           Set-Content -Path dist/proof.cmd -Encoding ascii -Value @(
             "cd /d $dir",
             '..\..\dist\proof.test.exe -test.v -test.timeout 30m -test.run TestProofServiceSettings > ..\..\dist\proof.log 2>&1',
+            'echo %errorlevel% > ..\..\dist\proof.exit')
+          schtasks.exe /Create /F /TN Proof /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /TR (Resolve-Path dist/proof.cmd).Path
+          schtasks.exe /Run /TN Proof
+          $code = ''
+          for ($i = 0; $i -lt 180 -and $code -eq ''; $i++) {
+            Start-Sleep -Seconds 10
+            if (Test-Path dist/proof.exit) { $code = "$(Get-Content dist/proof.exit)".Trim() }
+          }
+          Get-Content dist/proof.log
+          if ($code -eq '') { throw 'the task did not finish' }
+          exit [int]$code
+
+      # The runner's account is an administrator with a name of its own.
+      - name: Cut off an update by hand
+        if: matrix.case == 'cut'
+        shell: pwsh
+        env:
+          CGO_ENABLED: '0'
+          PROOF_CUT: byhand
+        run: |
+          go test -c -o dist/proof.test.exe ./cmd/seed
+          cd cmd/seed
+          ..\..\dist\proof.test.exe '-test.v' '-test.timeout' 20m '-test.run' TestProofCutByHand
+
+      # As SYSTEM, from a task, like the package's update task.
+      - name: Finish it as SYSTEM
+        if: matrix.case == 'cut'
+        shell: pwsh
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          $dir = (Resolve-Path cmd/seed).Path
+          Set-Content -Path dist/proof.cmd -Encoding ascii -Value @(
+            "cd /d $dir", 'set PROOF_CUT=settle',
+            '..\..\dist\proof.test.exe -test.v -test.timeout 30m -test.run TestProofSettleAsSystem > ..\..\dist\proof.log 2>&1',
             'echo %errorlevel% > ..\..\dist\proof.exit')
           schtasks.exe /Create /F /TN Proof /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /TR (Resolve-Path dist/proof.cmd).Path
           schtasks.exe /Run /TN Proof

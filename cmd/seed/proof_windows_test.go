@@ -190,6 +190,69 @@ func TestProofServiceSettings(t *testing.T) {
 	t.Logf("the package's own directory:\nbefore %q\nafter  %q", packaged, proofTree(t, p.packaged))
 }
 
+// proofCut is set by the steps of the job that cuts an update off.
+const proofCut = "PROOF_CUT"
+
+func proofReady(t *testing.T, step string) *proofed {
+	t.Helper()
+	if os.Getenv(proofCut) != step {
+		t.Skip("another step of the proof")
+	}
+	if err := securedir.OwnFilesAsAdministrators(); err != nil {
+		t.Fatal(err)
+	}
+	older, olderErr := filepath.Abs("../../dist/older.msi")
+	newer, newerErr := filepath.Abs("../../dist/newer.msi")
+	if olderErr != nil || newerErr != nil {
+		t.Fatal(olderErr, newerErr)
+	}
+	p := proofProduct(t)
+	p.older, p.newer = older, newer
+	p.exe = filepath.Join(
+		proofFolder(t, windows.FOLDERID_ProgramFiles), p.product.WindowsPackage.InstallDir, p.product.Name+".exe",
+	)
+	return p
+}
+
+// An administrator updates by hand and the run ends while it waits for the new
+// release, as in a power cut.
+func TestProofCutByHand(t *testing.T) {
+	p := proofReady(t, "byhand")
+	account, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("as %s", account.User.Sid)
+	proofRun(t, "msiexec.exe", "/i", p.older, "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0")
+	p.waitForFirstStart(t)
+	p.control(t, "Stop-Service")
+	p.giveItsOwnPlace(t)
+	p.control(t, "Start-Service")
+	p.runs(t, "before", "98.0.0")
+	go func() { t.Errorf("the update ended: %v", p.install(t, "v99.0.1")) }()
+	health := update.ServiceHealth(p.lockDir(p.moved), func() (string, error) { return "", errors.New("none") })
+	for end := time.Now().Add(5 * time.Minute); time.Now().Before(end) && !t.Failed(); time.Sleep(200 * time.Millisecond) {
+		if health(t.Context(), "99.0.0") == nil {
+			_, _ = os.Stdout.WriteString("cut\n")
+			os.Exit(0)
+		}
+	}
+	t.Fatal("the new release never ran")
+}
+
+// The task after the restart runs as SYSTEM.
+func TestProofSettleAsSystem(t *testing.T) {
+	p := proofReady(t, "settle")
+	p.moved = p.data(filepath.Join(proofFolder(t, windows.FOLDERID_ProgramData), "OwnPlace"))
+	attempts, _ := filepath.Glob(filepath.Join(filepath.Dir(p.moved), ".seed-update-*"))
+	for _, attempt := range attempts {
+		t.Log(proofRun(t, "icacls.exe", attempt))
+	}
+	err := p.update(t, "v99.0.1", "99.0.0", update.Args{Settle: true})
+	t.Logf("settled: %v", err)
+	p.runs(t, "after the restart", "98.0.0")
+}
+
 func (p *proofed) control(t *testing.T, verb string) {
 	t.Helper()
 	proofRun(t, "powershell.exe", "-NoProfile", "-Command", verb+" "+p.product.WindowsService)
@@ -252,8 +315,13 @@ func (p *proofed) runs(t *testing.T, when, version string) {
 // told is the release tag.
 func (p *proofed) install(t *testing.T, tag string) error {
 	t.Helper()
+	return p.update(t, tag, "98.0.0", update.Args{})
+}
+
+func (p *proofed) update(t *testing.T, tag, running string, args update.Args) error {
+	t.Helper()
 	var out bytes.Buffer
-	cli, err := p.cli(&out, "98.0.0")
+	cli, err := p.cli(&out, running)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +342,7 @@ func (p *proofed) install(t *testing.T, tag string) error {
 		}
 		return func() error { return nil }
 	}
-	err = cli.Run(t.Context(), update.Args{})
+	err = cli.Run(t.Context(), args)
 	status, _ := os.ReadFile(filepath.Join(p.moved, "update-status.json"))
 	t.Logf("update to %s with method msi: %v\n%s\n%s", tag, err, out.String(), status)
 	return err
