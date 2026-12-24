@@ -23,6 +23,13 @@ const STEP_UP = [
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1440, height: 900 });
+  // The Internet preset traces for a hop limit's worth of seconds where nothing
+  // answers, and a test has no business there: the daemon traces its own host.
+  await page.route('**/api/v1/path/path', (route) =>
+    route.continue({
+      postData: { ...route.request().postDataJSON(), destination: '127.0.0.1' },
+    }),
+  );
 });
 
 for (const railId of RAIL_PAGES) {
