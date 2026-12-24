@@ -227,14 +227,10 @@ func (p *proofed) registered() (env []string, whole bool) {
 	return env, err == nil
 }
 
-// The run ends as in a power cut, just after a package has registered the service
-// without its settings: the new package, or the old one that goes back.
+// The run ends as in a power cut, just after the old package, on its way back, has
+// registered the service without its settings. The new one leaves them.
 func TestProofCutWithoutSettings(t *testing.T) {
 	p := proofReady(t, "cut")
-	want := map[string]int{"new": 1, "old": 2}[os.Getenv("PROOF_PACKAGE")]
-	if want == 0 {
-		t.Fatal("which package?")
-	}
 	proofRun(t, "msiexec.exe", "/i", p.older, "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0")
 	p.waitForFirstStart(t)
 	p.control(t, "Stop-Service")
@@ -242,17 +238,8 @@ func TestProofCutWithoutSettings(t *testing.T) {
 	p.control(t, "Start-Service")
 	p.runs(t, "before", "98.0.0")
 	go func() { t.Errorf("the update ended: %v", p.install(t, "v99.0.1")) }()
-	gone, had := 0, true
 	for end := time.Now().Add(8 * time.Minute); time.Now().Before(end) && !t.Failed(); time.Sleep(time.Millisecond) {
-		env, whole := p.registered()
-		has := len(env) > 0
-		if had && !has && whole {
-			gone++
-			had = false
-		} else if has {
-			had = true
-		}
-		if gone == want {
+		if env, whole := p.registered(); whole && len(env) == 0 {
 			_, _ = os.Stdout.WriteString("cut: the service is registered without its settings\n")
 			os.Exit(0)
 		}
@@ -270,7 +257,10 @@ func TestProofSettleAsSystem(t *testing.T) {
 	if len(env) > 0 {
 		t.Error("the service has its settings, so this is another cut")
 	}
-	cli, err := p.cli(new(bytes.Buffer), "99.0.0")
+	version := strings.Fields(proofRun(t, p.exe, "version"))
+	installed := version[len(version)-1]
+	t.Logf("installed: %s", installed)
+	cli, err := p.cli(new(bytes.Buffer), installed)
 	if os.Getenv("PROOF_ROOTS") == "without" {
 		t.Logf("without F-169 the update works on %s (%v, %v)", cli.DataDir, err, cli.Blocked)
 		if strings.EqualFold(cli.DataDir, p.moved) {
@@ -278,7 +268,7 @@ func TestProofSettleAsSystem(t *testing.T) {
 		}
 		return
 	}
-	t.Logf("settled: %v", p.update(t, "v99.0.1", "99.0.0", update.Args{Settle: true}))
+	t.Logf("settled: %v", p.update(t, "v99.0.1", installed, update.Args{Settle: true}))
 	p.runs(t, "after the restart", "98.0.0")
 	env, _ = p.registered()
 	t.Logf("settings again: %q", env)

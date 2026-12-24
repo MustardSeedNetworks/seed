@@ -10,10 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {package: old, roots: with}
-          - {package: new, roots: with}
-          - {package: old, roots: without}
+        roots: [with, without]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -90,7 +87,6 @@ jobs:
         shell: pwsh
         env:
           CGO_ENABLED: '0'
-          PROOF_PACKAGE: ${{ matrix.package }}
           PROOF_ROOTS: ${{ matrix.roots }}
         run: |
           go test -c -o dist/proof.test.exe ./cmd/seed
@@ -100,7 +96,7 @@ jobs:
             Write-Output "######## $step, as $who"
             Remove-Item dist/proof.log, dist/proof.exit -ErrorAction SilentlyContinue
             Set-Content -Path dist/proof.cmd -Encoding ascii -Value @(
-              "cd /d $dir", "set PROOF_CUT=$step", "set PROOF_PACKAGE=$env:PROOF_PACKAGE", "set PROOF_ROOTS=$env:PROOF_ROOTS",
+              "cd /d $dir", "set PROOF_CUT=$step", "set PROOF_ROOTS=$env:PROOF_ROOTS",
               '..\..\dist\proof.test.exe -test.v -test.timeout 20m -test.run "TestProof(CutWithoutSettings|SettleAsSystem)" > ..\..\dist\proof.log 2>&1',
               'echo %errorlevel% > ..\..\dist\proof.exit')
             if ($who -eq 'system') {
