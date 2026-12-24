@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 )
 
 // fakeTracer returns a canned trace and counts how many rounds ran, which is
@@ -241,16 +242,17 @@ func TestPathMonitorKindRequiresPathAnalysis(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name, key string
-		gated     bool
+		name  string
+		tier  license.Tier
+		gated bool
 	}{
-		{"free", "", true},
-		{"starter", prodSeedStarterVector, true},
-		{"pro", prodSeedProVector, false},
+		{"free", license.TierFree, true},
+		{"starter", license.TierStarter, true},
+		{"pro", license.TierPro, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			srv := newLicensedJobsServer(t, tc.key)
+			srv := newLicensedJobsServer(t, tc.tier)
 			srv.registerPathMonitorKind(func(int) pathTracer { return &fakeTracer{} })
 			body, _ := json.Marshal(CreateJobRequest{
 				Kind:   pathMonitorJobKind,

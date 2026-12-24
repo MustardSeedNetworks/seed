@@ -176,44 +176,21 @@ func TestWiFiVisibilityTiers(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		activate    func(t *testing.T, mgr *license.Manager)
+		tier        license.Tier
 		wantStatus  int
 		wantClients bool
 	}{
-		{
-			name:       "free is refused the analysis",
-			activate:   func(*testing.T, *license.Manager) {},
-			wantStatus: http.StatusUnprocessableEntity,
-		},
-		{
-			name: "starter sees the airspace without its clients",
-			activate: func(t *testing.T, mgr *license.Manager) {
-				t.Helper()
-				if res := mgr.Activate(prodSeedStarterVector); !res.Success {
-					t.Fatalf("Starter vector did not activate: %s", res.Message)
-				}
-			},
-			wantStatus: http.StatusOK,
-		},
-		{
-			name: "pro sees the clients",
-			activate: func(t *testing.T, mgr *license.Manager) {
-				t.Helper()
-				if res := mgr.StartTrial(); !res.Success {
-					t.Fatalf("StartTrial: %s", res.Message)
-				}
-			},
-			wantStatus:  http.StatusOK,
-			wantClients: true,
-		},
+		{"free is refused the analysis", license.TierFree, http.StatusUnprocessableEntity, false},
+		{"starter sees the airspace without its clients", license.TierStarter, http.StatusOK, false},
+		{"pro sees the clients", license.TierPro, http.StatusOK, true},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s, mgr, _ := apiTokenTestSetup(t)
+			s, _, _ := apiTokenTestSetup(t)
+			s.licenseMgr = managerFor(t, tc.tier)
 			s.setupRoutes()
-			tc.activate(t, mgr)
 			s.wifiQueries = troubleshooting.NewQueries(airspaceWithOneClient(t), stubAnomalyStore{available: true})
 
 			get := func(path string) *httptest.ResponseRecorder {
