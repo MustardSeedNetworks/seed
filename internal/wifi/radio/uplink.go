@@ -1,5 +1,3 @@
-// Package radio tells how this host and the people who use it depend on a Wi-Fi
-// card, so that a capture does not cut them off.
 package radio
 
 import (
@@ -102,6 +100,23 @@ func leavesWithout(all []defaultRoute, card string) bool {
 	return slices.ContainsFunc(all, func(r defaultRoute) bool {
 		return r.iface.up && (r.iface.real || r.iface.bridge) && r.iface.name != card
 	})
+}
+
+// onlyWayOut reports whether the host has a default route over card and none
+// without it, in IPv4 or in IPv6: a way out in one does not serve the other.
+func onlyWayOut(host defaults, card string) (bool, error) {
+	all, err := host.Defaults()
+	if err != nil {
+		return false, err
+	}
+	for _, ipv6 := range []bool{false, true} {
+		same := slices.DeleteFunc(slices.Clone(all), func(r defaultRoute) bool { return r.ipv6 != ipv6 })
+		over := slices.ContainsFunc(same, func(r defaultRoute) bool { return r.iface.name == card })
+		if over && !leavesWithout(same, card) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func requestPath(host routes, card string, local, peer netip.Addr) Path {
