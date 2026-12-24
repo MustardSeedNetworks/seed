@@ -78,7 +78,7 @@ func NewManagerWithDir(configDir string) (*Manager, error) {
 
 // NewManagerWith is NewManagerWithDir with the verifier passed in.
 func NewManagerWith(verifier *Verifier, configDir string) (*Manager, error) {
-	return fnd.NewManagerWithDir(verifier, Policy(), configDir, paths.ServiceTrust())
+	return fnd.NewManagerWithDir(verifier, Policy(), configDir, paths.ServiceTrust(configDir))
 }
 
 // NewVerifier checks license keys against the embedded production key.

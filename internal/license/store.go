@@ -227,16 +227,16 @@ func checkGrants(dir string) error {
 // copyState copies the license file between directories, resolved as the
 // manager resolves its own: securedir refuses a link such as macOS's /etc.
 func copyState(fromDir, toDir string) error {
-	trust := paths.ServiceTrust()
-	fromDir, err := securedir.Canonical(fromDir, trust)
+	fromTrust, toTrust := paths.ServiceTrust(fromDir), paths.ServiceTrust(toDir)
+	fromDir, err := securedir.Canonical(fromDir, fromTrust)
 	if err != nil {
 		return fmt.Errorf("open the license directory: %w", err)
 	}
-	toDir, err = securedir.Canonical(toDir, trust)
+	toDir, err = securedir.Canonical(toDir, toTrust)
 	if err != nil {
 		return fmt.Errorf("open the license directory: %w", err)
 	}
-	f, err := securedir.OpenFile(stateFile(fromDir), os.O_RDONLY, trust)
+	f, err := securedir.OpenFile(stateFile(fromDir), os.O_RDONLY, fromTrust)
 	if err != nil {
 		return fmt.Errorf("open the license file: %w", err)
 	}
@@ -245,7 +245,7 @@ func copyState(fromDir, toDir string) error {
 	if err != nil {
 		return fmt.Errorf("read the license file: %w", err)
 	}
-	if writeErr := securedir.WriteFile(stateFile(toDir), data, trust); writeErr != nil {
+	if writeErr := securedir.WriteFile(stateFile(toDir), data, toTrust); writeErr != nil {
 		return fmt.Errorf("write the license file: %w", writeErr)
 	}
 	return nil
