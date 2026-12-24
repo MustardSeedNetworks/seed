@@ -30,4 +30,4 @@ jobs:
         run: |
           set -euo pipefail
           gh release download v0.307.0 -p '*-darwin-arm64.pkg' -D old
-          bash .github/proof-mac.sh seed "$(ls old/*.pkg)" "$(ls dist/*99.0.0*.pkg | head -1)"
+          bash .github/proof-mac.sh seed old/*.pkg dist/seed-99.0.0-darwin-arm64.pkg

@@ -19,7 +19,7 @@ sudo installer -pkg "$OLD" -target / | tail -1; up; stop
 (cd $R && sudo $P setup --updates off --generate-password >/dev/null 2>s.log) || { sudo cat $R/s.log s.log 2>/dev/null; }
 sudo mkdir -p $Y; sudo chown root:wheel $Y; sudo chmod 700 $Y
 case $P in
- stem|seed) for x in $(sudo ls $R); do case $x in $P|launchd|logs|*.app) ;; *) sudo cp -Rp $R/$x $Y/; esac; done
+ stem|seed) for x in $(sudo ls $R); do case $x in "$P"|launchd|logs|*.app) ;; *) sudo cp -Rp $R/$x $Y/; esac; done
   [ $P = seed ] && sudo mkdir -p $Y/logs
   for x in auth data certs; do sudo rm -rf $R/$x; done;;
  niac) sudo cp -Rp $D/. $Y/; sudo mkdir -p $Y/library/networks; echo mine | sudo tee $Y/library/networks/mine.yaml >/dev/null; sudo rm -rf $D;; esac
