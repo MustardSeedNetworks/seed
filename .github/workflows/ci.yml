@@ -349,7 +349,7 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           go test -count=1 ./internal/paths ./internal/license
-          go test -count=1 -run 'TestCheckServiceExecutable|TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete|TestRestoreBringsTheCertificateBack|TestUpdateVerifiesWhatTheServiceDoes' ./cmd/seed
+          go test -count=1 -v -run 'TestCheckServiceExecutable|TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete|TestRestoreBringsTheCertificateBack|TestUpdateVerifiesWhatTheServiceDoes' ./cmd/seed
 
       # The Makefile's GO_LDFLAGS, with a version that names this run so the
       # assertion below cannot be satisfied by a stale binary. The MSI drops
