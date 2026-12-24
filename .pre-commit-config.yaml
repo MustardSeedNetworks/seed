@@ -81,6 +81,7 @@ repos:
         language: system
         types: [go]
         require_serial: true
+        verbose: true # shows the folders go-packages.sh skips
 
       - id: biome
         name: Biome (staged files)
@@ -128,6 +129,7 @@ repos:
         language: system
         types: [go]
         stages: [pre-push]
+        verbose: true # shows the folders go-packages.sh skips
 
       - id: go-mod-tidy
         name: go mod tidy -diff

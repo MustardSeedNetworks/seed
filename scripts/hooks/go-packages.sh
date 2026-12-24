@@ -11,8 +11,15 @@ while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
 done
 [ "$#" -gt 0 ] && shift
 
+# Go tools fail on a folder whose files are all for another system.
+only_excluded='{{if and .IgnoredGoFiles (not (or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles .InvalidGoFiles))}}yes{{end}}'
+
 pkgs=()
 while IFS= read -r dir; do
+  if [ "$(go list -e -f "$only_excluded" "./$dir")" = yes ]; then
+    echo "$dir: no Go files for $(go env GOOS); CI's lint for their own system checks them"
+    continue
+  fi
   pkgs+=("./$dir")
 done < <(for f in "$@"; do dirname "$f"; done | sort -u)
 
