@@ -84,8 +84,8 @@ func WithSnapLen(n int32) Option {
 	}
 }
 
-// WithEnabler installs an Enabler that switches the interface into monitor mode
-// before capture and restores it afterwards. Without one, capture is
+// WithEnabler installs an Enabler that takes the interface's radio for monitor
+// mode before capture and gives it back afterwards. Without one, capture is
 // bring-your-own monitor (the interface must already be in monitor mode).
 func WithEnabler(e Enabler) Option {
 	return func(c *Capture) {
@@ -131,30 +131,26 @@ func (c *Capture) Run(ctx context.Context) error {
 		return nil
 	}
 
-	// Optionally switch the interface into monitor mode. A failure is not fatal —
-	// the interface may already be in monitor mode (bring-your-own), and the
-	// link-type guard below catches the case where it is not.
-	var restore func() error
+	var monitor Monitor = ownMonitor(c.iface)
 	if c.enabler != nil {
-		r, enErr := c.enabler.Enable(ctx, c.iface)
-		if enErr != nil {
-			c.log.WarnContext(ctx, "monitor-mode enable failed; trying interface as-is",
-				"iface", c.iface, "error", enErr)
-		} else {
-			restore = r
+		var err error
+		if monitor, err = c.enabler.Enable(ctx, c.iface); err != nil {
+			c.log.WarnContext(ctx, "wifi capture unavailable: cannot take the radio",
+				"iface", c.iface, "error", err)
+			return nil
 		}
 	}
 
-	handle, err := c.opener.OpenLive(c.iface, c.snapLen, true, readTimeout)
+	handle, err := c.opener.OpenLive(monitor.Name(), c.snapLen, true, readTimeout)
 	if err != nil {
-		runRestore(restore)
+		c.giveBack(monitor)
 		c.log.WarnContext(ctx, "wifi capture unavailable: cannot open interface",
 			"iface", c.iface, "error", err)
 		return nil
 	}
 	if lt := handle.LinkType(); lt != layers.LinkTypeIEEE80211Radio {
 		handle.Close()
-		runRestore(restore)
+		c.giveBack(monitor)
 		c.log.WarnContext(ctx, "wifi capture unavailable: interface is not in monitor mode (radiotap required)",
 			"iface", c.iface, "linkType", lt.String())
 		return nil
@@ -186,18 +182,18 @@ func (c *Capture) Run(ctx context.Context) error {
 		close(stopped)
 		<-closed
 		c.sink.ClearSource()
-		runRestore(restore) // revert the interface to its prior mode
+		c.giveBack(monitor)
 	}()
 
 	c.loop(ctx, handle)
 	return nil
 }
 
-// runRestore invokes a restore function if present, ignoring its error (best
-// effort during a degraded/abort path).
-func runRestore(restore func() error) {
-	if restore != nil {
-		_ = restore()
+// giveBack returns the radio. Until that succeeds the card is off its network;
+// the error says how to do it by hand.
+func (c *Capture) giveBack(monitor Monitor) {
+	if err := monitor.GiveBack(); err != nil {
+		c.log.Error("the Wi-Fi card is still off its network", "iface", c.iface, "error", err)
 	}
 }
 

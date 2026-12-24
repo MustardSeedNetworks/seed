@@ -13,6 +13,11 @@ User=seed
 Group=seed
 WorkingDirectory=/var/lib/seed
 ExecStart=/usr/bin/seed serve
+# However Seed ended, a kill included, a Wi-Fi card its capture held goes back on
+# its network. "-": a failure here must not keep the service from starting again.
+ExecStopPost=-/usr/bin/seed interface restore-wifi --abandoned
+# Longer than that takes at most, whatever the distribution's default is.
+TimeoutStopSec=90
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5

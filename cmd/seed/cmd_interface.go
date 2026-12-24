@@ -16,6 +16,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/ifpolicy"
 
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
+	"github.com/MustardSeedNetworks/seed/internal/wifi/radio"
 )
 
 // recordApprovalAction is the root helper's entry point, which
@@ -88,6 +89,7 @@ are kept; the next gated action on INTERFACE needs a new approval.`,
 				return removeInterface(state.interfaceStore(), args[0], cmd.OutOrStdout())
 			},
 		},
+		newRestoreWiFiCmd(),
 		&cobra.Command{
 			Use:   recordApprovalAction,
 			Short: "Record one approval for the Linux package's approval helper",
@@ -210,4 +212,28 @@ func removeInterface(store ifapproval.Store, name string, out io.Writer) error {
 	}
 	_, _ = fmt.Fprintf(out, "Withdrew %s: using it again needs a new approval.\n", name)
 	return nil
+}
+
+func newRestoreWiFiCmd() *cobra.Command {
+	var abandoned bool
+	cmd := &cobra.Command{
+		Use:   "restore-wifi",
+		Short: "Give back a Wi-Fi card that Seed's capture still holds (run as root)",
+		Long: `Put a Wi-Fi card back on its network after a capture that did not end
+cleanly: remove Seed's monitor interface, resume Wi-Fi Direct and bring the
+card's link up. Only what Seed changed is undone, and nothing happens when there
+is nothing to undo. It ends a capture that is still running, unless --abandoned
+is given. The Linux service runs it like that whenever it stops.`,
+		Example: "  " + radio.RestoreCommand,
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceUsage = true
+			if abandoned {
+				return radio.New().RestoreAbandoned(cmd.Context())
+			}
+			return radio.New().Restore(cmd.Context())
+		},
+	}
+	cmd.Flags().BoolVar(&abandoned, "abandoned", false, "leave the capture of a Seed that still runs alone")
+	return cmd
 }

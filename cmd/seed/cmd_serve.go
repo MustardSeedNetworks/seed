@@ -32,6 +32,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/version"
+	"github.com/MustardSeedNetworks/seed/internal/wifi/radio"
 )
 
 const (
@@ -387,15 +388,26 @@ func initializeBackgroundComponents(cfg *config.Config, persist *app.Persistence
 	components.WiFiVisibility = wifiVis
 	logging.GetLogger().Info("Wi-Fi visibility module initialized")
 
+	// A Seed that was killed while it captured leaves the card off its network.
+	// The Linux package's service gives it back itself; this covers a daemon
+	// started any other way. The single-instance lock is held by now, and a Seed
+	// with another configuration keeps the capture it is running.
+	switch err := radio.New().RestoreAbandoned(context.Background()); {
+	case errors.Is(err, radio.ErrInUse):
+		logging.GetLogger().Info("Another Seed on this host is capturing Wi-Fi frames; its card is left alone")
+	case err != nil:
+		logging.GetLogger().Error("Giving back the Wi-Fi card of an earlier capture failed", "error", err)
+	}
+
 	// Monitor-mode capture is opt-in via a bring-your-own monitor interface
 	// (third-party adapter): set SEED_WIFI_MONITOR_IFACE to the iface name. Unset
 	// (the default) leaves the visibility endpoints serving an empty airspace;
 	// capture also degrades gracefully if the iface is not in monitor mode or
 	// libpcap is unavailable.
 	if iface := os.Getenv("SEED_WIFI_MONITOR_IFACE"); iface != "" {
-		// SEED_WIFI_MONITOR_AUTO=1 also switches the interface into monitor mode
-		// on start (Linux iw/nl80211); otherwise it must already be in monitor
-		// mode (bring-your-own).
+		// SEED_WIFI_MONITOR_AUTO=1 takes the interface's radio on start and gives
+		// it back on stop (Linux); otherwise it must already be in monitor mode
+		// (bring-your-own).
 		autoEnable := os.Getenv("SEED_WIFI_MONITOR_AUTO") == "1"
 		components.WiFiCapture = app.NewWiFiCapture(wifiVis, iface, autoEnable)
 		logging.GetLogger().Info("Wi-Fi monitor capture configured",
