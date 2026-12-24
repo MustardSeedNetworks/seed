@@ -20,11 +20,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/outbound"
 )
 
 const (
@@ -183,21 +184,14 @@ func (nvd *NVDProvider) makeRequest(
 	// Make request
 	resp, err := nvd.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to make request: %w", err)
+		return nil, fmt.Errorf("failed to make request: %s", outbound.RequestError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	// Check status code
 	if resp.StatusCode != http.StatusOK {
-		body, readErr := io.ReadAll(resp.Body)
-		if readErr != nil {
-			return nil, fmt.Errorf(
-				"NVD API returned status %d (failed to read body: %w)",
-				resp.StatusCode,
-				readErr,
-			)
-		}
-		return nil, fmt.Errorf("NVD API returned status %d: %s", resp.StatusCode, string(body))
+		// The answer's text is left out: a proxy's page can quote the request.
+		return nil, fmt.Errorf("NVD API returned status %d", resp.StatusCode)
 	}
 
 	// Parse response
@@ -289,6 +283,10 @@ func (nvd *NVDProvider) parseResponse(resp *nvdCVEResponse) ([]Vulnerability, er
 // ValidateNVDAPIKey validates an NVD API key by making a test request.
 // Returns true if the key is valid, false otherwise.
 func ValidateNVDAPIKey(ctx context.Context, apiKey string) (bool, error) {
+	return validateNVDAPIKey(ctx, &http.Client{Timeout: nvdAPIKeyCheckTimeS * time.Second}, apiKey)
+}
+
+func validateNVDAPIKey(ctx context.Context, client *http.Client, apiKey string) (bool, error) {
 	if apiKey == "" {
 		return false, nil
 	}
@@ -305,10 +303,9 @@ func ValidateNVDAPIKey(ctx context.Context, apiKey string) (bool, error) {
 	// Add API key header
 	req.Header.Set("Apikey", apiKey)
 
-	client := &http.Client{Timeout: nvdAPIKeyCheckTimeS * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return false, fmt.Errorf("failed to make request: %w", err)
+		return false, fmt.Errorf("failed to make request: %s", outbound.RequestError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -325,14 +322,6 @@ func ValidateNVDAPIKey(ctx context.Context, apiKey string) (bool, error) {
 		return false, errors.New("rate limited - try again later")
 	default:
 		// Unexpected status
-		body, readErr := io.ReadAll(resp.Body)
-		if readErr != nil {
-			return false, fmt.Errorf(
-				"unexpected status %d (failed to read body: %w)",
-				resp.StatusCode,
-				readErr,
-			)
-		}
-		return false, fmt.Errorf("unexpected status %d: %s", resp.StatusCode, string(body))
+		return false, fmt.Errorf("unexpected status %d", resp.StatusCode)
 	}
 }

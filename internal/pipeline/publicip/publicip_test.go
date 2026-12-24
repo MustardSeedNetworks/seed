@@ -3,6 +3,7 @@ package publicip_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -752,5 +753,21 @@ func TestLastResultNeverLooksUp(t *testing.T) {
 	c.CheckerSetCache(&publicip.Result{IPv4: "203.0.113.7"}, time.Now().Add(-24*time.Hour))
 	if got := c.LastResult(); got == nil || got.IPv4 != "203.0.113.7" {
 		t.Fatalf("LastResult = %+v, want the cached address", got)
+	}
+}
+
+type brokenProxy struct{}
+
+func (brokenProxy) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New(`invalid proxy address "http://user:SENTINEL@proxy"`)
+}
+
+// The client's error quotes a proxy's address with its password.
+func TestResultOmitsAddresses(t *testing.T) {
+	c := publicip.NewChecker()
+	c.CheckerHTTPClient().Transport = brokenProxy{}
+	result := c.Refresh(t.Context())
+	if !strings.Contains(result.Error, "could not be read") || strings.Contains(result.Error, "SENTINEL") {
+		t.Errorf("error = %q", result.Error)
 	}
 }

@@ -2,6 +2,7 @@ package paloalto_test
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -224,4 +225,19 @@ func TestReaderOffMakesNoRequest(t *testing.T) {
 	reader.Wake()
 	require.Eventually(t, func() bool { return source.asked.Load() > asked && reader.Items() == nil },
 		5*time.Second, 10*time.Millisecond, "turning it off drops the device state")
+}
+
+type brokenProxy struct{}
+
+func (brokenProxy) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New(`invalid proxy address "http://user:SENTINEL@proxy"`)
+}
+
+// The client's error quotes a proxy's address with its password.
+func TestClientErrorOmitsAddresses(t *testing.T) {
+	t.Parallel()
+	_, err := paloalto.NewClient(&http.Client{Transport: brokenProxy{}}).Devices(t.Context(),
+		outbound.Credentials{Endpoint: "https://fw.example.com", APIKey: testKey})
+	require.ErrorContains(t, err, "could not be read")
+	assert.NotContains(t, err.Error(), "SENTINEL")
 }

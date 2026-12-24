@@ -49,6 +49,8 @@ import (
 	"time"
 
 	"github.com/showwin/speedtest-go/speedtest"
+
+	"github.com/MustardSeedNetworks/seed/internal/outbound"
 )
 
 // Test phase progress percentage constants.
@@ -184,7 +186,11 @@ func (m *measureTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	resp, err := m.next.RoundTrip(req)
 	if err != nil {
 		time.Sleep(retryPause)
-		return nil, err
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		// The client adds the test server's address, which is public.
+		return nil, errors.New(outbound.RequestError(err))
 	}
 	// Any answer to the latency probe times the round trip.
 	if resp.StatusCode < http.StatusBadRequest || path.Base(req.URL.Path) == "latency.txt" {

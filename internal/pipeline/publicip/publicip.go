@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/outbound"
 )
 
 const (
@@ -415,7 +417,7 @@ func (c *Checker) fetchFromService(
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return "", err
+		return "", errors.New(outbound.RequestError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 

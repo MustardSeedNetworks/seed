@@ -172,3 +172,16 @@ func TestRunTestStopsMidMeasurement(t *testing.T) {
 		t.Errorf("status after a cancel = %+v, want nothing running", st)
 	}
 }
+
+type brokenProxy struct{}
+
+func (brokenProxy) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New(`invalid proxy address "http://user:SENTINEL@proxy"`)
+}
+
+func TestRunTestErrorOmitsTheProxy(t *testing.T) {
+	_, err := speedtest.NewTesterVia("42", brokenProxy{}, standInCapture).RunTest(t.Context())
+	if err == nil || strings.Contains(err.Error(), "SENTINEL") || !strings.Contains(err.Error(), "could not be read") {
+		t.Errorf("err = %v, want the failure without the proxy's address", err)
+	}
+}

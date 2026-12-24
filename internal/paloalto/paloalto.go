@@ -103,7 +103,7 @@ type managedDevice struct {
 func (c *Client) Devices(ctx context.Context, creds outbound.Credentials) ([]Device, error) {
 	base, err := url.Parse(strings.TrimRight(creds.Endpoint, "/"))
 	if err != nil {
-		return nil, fmt.Errorf("endpoint: %w", err)
+		return nil, errors.New("endpoint: not a valid address")
 	}
 	target := base.JoinPath("api") // PAN-OS serves the XML API at /api/.
 	target.Path += "/"
@@ -161,12 +161,12 @@ func op[T any](ctx context.Context, c *Client, key string, target *url.URL, cmd 
 	u.RawQuery = url.Values{"type": {"op"}, "cmd": {cmd}}.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return zero, fmt.Errorf("build request: %w", err)
+		return zero, errors.New("build request: not a valid address")
 	}
 	req.Header.Set("X-Pan-Key", key)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return zero, err
+		return zero, errors.New(outbound.RequestError(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
