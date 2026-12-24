@@ -3,6 +3,8 @@
 package paths
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,24 +31,56 @@ func ServiceTrust(dir string) securedir.Options {
 	return own
 }
 
+// ProcessTrust is the trust for what the process running over dir keeps there,
+// which on Windows is ServiceTrust: seed serve may be started by hand over the
+// service's tree.
+func ProcessTrust(dir string) securedir.Options { return ServiceTrust(dir) }
+
 // inside reports whether dir is root or below it, whatever way it is written: a
 // short name, a \\?\ prefix or a junction names the same tree. A dir that is not
 // there yet is judged by its nearest parent that is.
+//
+// When it cannot tell, dir counts as inside. A user whose own directory that is
+// gets refused at once; the other mistake would keep the service from starting.
 func inside(root, dir string, own securedir.Options) bool {
-	tree, err := os.Stat(root)
+	dir, err := filepath.Abs(dir)
 	if err != nil {
+		return true
+	}
+	tree, err := os.Stat(root)
+	if errors.Is(err, fs.ErrNotExist) {
 		return isUnder(root, dir)
 	}
-	if resolved, resolveErr := securedir.Canonical(dir, own); resolveErr == nil {
-		dir = resolved
+	if err != nil {
+		return true
 	}
-	for at := filepath.Clean(dir); ; at = filepath.Dir(at) {
-		if info, statErr := os.Stat(at); statErr == nil && os.SameFile(tree, info) {
+	for {
+		_, err = os.Stat(dir)
+		if err == nil {
+			break
+		}
+		parent := filepath.Dir(dir)
+		if !errors.Is(err, fs.ErrNotExist) {
 			return true
 		}
-		if at == filepath.Dir(at) {
+		if parent == dir {
+			return false // its volume is not there
+		}
+		dir = parent
+	}
+	if dir, err = securedir.Canonical(dir, own); err != nil {
+		return true
+	}
+	for {
+		info, statErr := os.Stat(dir)
+		if statErr != nil || os.SameFile(tree, info) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
 			return false
 		}
+		dir = parent
 	}
 }
 

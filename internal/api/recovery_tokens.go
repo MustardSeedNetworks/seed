@@ -8,26 +8,22 @@ package api
 import (
 	"path/filepath"
 
-	"github.com/MustardSeedNetworks/roots/pkg/credstore"
 	"github.com/MustardSeedNetworks/roots/pkg/recovery"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 // recoveryDirName is the recovery directory under the data directory. It is
 // dedicated: recovery judges everything under it.
 const recoveryDirName = "recovery"
 
-// newRecovery prepares the recovery directory under dataDir, with trust read
-// from the process token like the setup code's.
+// newRecovery prepares the recovery directory under dataDir, with the
+// setup code's trust.
 func newRecovery(dataDir string) (*recovery.Manager, error) {
-	trust, err := credstore.ProcessTrust()
-	if err != nil {
-		return nil, err
-	}
 	return recovery.New(filepath.Join(dataDir, recoveryDirName), recovery.DefaultTTL,
-		recovery.Options{Trust: trust})
+		recovery.Options{Trust: paths.ProcessTrust(dataDir)})
 }
 
 // pollRecovery turns a trigger file into a token and reports the token still

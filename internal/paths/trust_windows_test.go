@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +20,10 @@ import (
 func TestServiceTrustAddsNoAccountInTheServiceTree(t *testing.T) {
 	t.Parallel()
 
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
 	system := paths.Resolve(paths.ModeSystem)
 	for _, tc := range []struct {
 		name, dir string
@@ -34,8 +39,12 @@ func TestServiceTrustAddsNoAccountInTheServiceTree(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := len(paths.ServiceTrust(tc.dir).ExtraTrustedSIDs) == 1; got != tc.wantOwn {
-				t.Errorf("ServiceTrust(%q) adds the running account: %v, want %v", tc.dir, got, tc.wantOwn)
+			var want []string
+			if tc.wantOwn {
+				want = []string{user.User.Sid.String()}
+			}
+			if got := paths.ServiceTrust(tc.dir).ExtraTrustedSIDs; !slices.Equal(got, want) {
+				t.Errorf("ServiceTrust(%q) adds %q, want %q", tc.dir, got, want)
 			}
 		})
 	}
@@ -73,7 +82,10 @@ func TestInsideSeesThroughOtherNames(t *testing.T) {
 		{name: "a junction to the tree", dir: filepath.Join(junction("whole", root), "data"), want: true},
 		{name: "a junction into the tree", dir: junction("part", data), want: true},
 		{name: "a directory that is not there yet", dir: filepath.Join(data, "new", "deeper"), want: true},
+		{name: "not there yet, by a junction into the tree", dir: filepath.Join(junction("later", data), "new"), want: true},
+		{name: "a directory that cannot be opened", dir: unreadable(t, base), want: true},
 		{name: "beside the tree", dir: outside},
+		{name: "not there yet, beside the tree", dir: filepath.Join(outside, "new")},
 		{name: "a junction elsewhere", dir: junction("away", outside)},
 	}
 	if short := shortName(t, data); !strings.EqualFold(short, data) {
@@ -81,6 +93,8 @@ func TestInsideSeesThroughOtherNames(t *testing.T) {
 			name, dir string
 			want      bool
 		}{name: "a short name", dir: short, want: true})
+	} else if os.Getenv("CI") != "" {
+		t.Error("this volume keeps no short names, so nothing tests them")
 	} else {
 		t.Log("this volume keeps no short names")
 	}
@@ -89,6 +103,46 @@ func TestInsideSeesThroughOtherNames(t *testing.T) {
 			t.Errorf("%s: inside(%q) = %v, want %v", tc.name, tc.dir, got, tc.want)
 		}
 	}
+}
+
+func TestInsideWithoutATree(t *testing.T) {
+	t.Parallel()
+
+	base := t.TempDir()
+	own := paths.ServiceTrust(base)
+	gone := filepath.Join(base, "gone")
+	if !paths.ExportInside(gone, filepath.Join(gone, "data"), own) {
+		t.Error("a directory below a tree that is not there counts as outside")
+	}
+	if paths.ExportInside(gone, base, own) {
+		t.Error("the parent of a tree that is not there counts as inside")
+	}
+	if !paths.ExportInside(unreadable(t, base), base, own) {
+		t.Error("a tree that cannot be opened has a directory outside it")
+	}
+}
+
+// unreadable is a directory whose attributes this process may not read.
+func unreadable(t *testing.T, base string) string {
+	t.Helper()
+	parent := filepath.Join(base, "closed")
+	child := filepath.Join(parent, "child")
+	if err := os.MkdirAll(child, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{child, parent} {
+		icacls := func(args ...string) {
+			if out, err := exec.Command("icacls", append([]string{dir}, args...)...).CombinedOutput(); err != nil {
+				t.Errorf("icacls %q: %v: %s", args, err, out)
+			}
+		}
+		icacls("/inheritance:r")
+		t.Cleanup(func() { icacls("/reset") })
+	}
+	if _, err := os.Stat(child); err == nil {
+		t.Fatal("the directory can still be read")
+	}
+	return child
 }
 
 func shortName(t *testing.T, path string) string {

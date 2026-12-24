@@ -33,6 +33,10 @@ func ServiceTrust(string) securedir.Options {
 	return securedir.Options{ExtraTrustedUIDs: []int{uid}}
 }
 
+// ProcessTrust is the trust for what the process running over dir keeps there:
+// securedir trusts its account and root implicitly on unix, and nobody else is.
+func ProcessTrust(string) securedir.Options { return securedir.Options{} }
+
 // ServiceAccountHome is the service account's home directory, or empty on a
 // host without the account.
 func ServiceAccountHome() string {
