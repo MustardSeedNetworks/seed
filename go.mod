@@ -156,3 +156,5 @@ tool (
 )
 
 ignore ./ui/node_modules
+
+replace github.com/MustardSeedNetworks/roots => github.com/MustardSeedNetworks/roots v0.77.1-0.20261224172453-6c70d7931bf6

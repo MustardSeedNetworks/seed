@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        roots: [with, without]
+        then: [settle, uninstall]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -21,11 +21,6 @@ jobs:
 
       - name: Set up Go
         uses: MustardSeedNetworks/.github/.github/actions/setup-go@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
-
-      - name: Take the shared code without F-169
-        if: matrix.roots == 'without'
-        shell: bash
-        run: go mod edit -replace github.com/MustardSeedNetworks/roots=github.com/MustardSeedNetworks/roots@v0.77.1-0.20261224045805-eec346b7c53a && GOFLAGS=-mod=mod go build ./cmd/seed
 
       - name: Build both versions
         shell: bash
@@ -38,7 +33,7 @@ jobs:
           done
 
       - name: Build the package 98.0.0
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@d31e9f8f2eda4cbdd979e1f3f86c220bf9e34309
         with:
           product-name: Seed
           version: 98.0.0
@@ -61,7 +56,7 @@ jobs:
           output: dist/older.msi
 
       - name: Build the package 99.0.0
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@d31e9f8f2eda4cbdd979e1f3f86c220bf9e34309
         with:
           product-name: Seed
           version: 99.0.0
@@ -87,7 +82,7 @@ jobs:
         shell: pwsh
         env:
           CGO_ENABLED: '0'
-          PROOF_ROOTS: ${{ matrix.roots }}
+          PROOF_THEN: ${{ matrix.then }}
         run: |
           go test -c -o dist/proof.test.exe ./cmd/seed
           if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -96,8 +91,8 @@ jobs:
             Write-Output "######## $step, as $who"
             Remove-Item dist/proof.log, dist/proof.exit -ErrorAction SilentlyContinue
             Set-Content -Path dist/proof.cmd -Encoding ascii -Value @(
-              "cd /d $dir", "set PROOF_CUT=$step", "set PROOF_ROOTS=$env:PROOF_ROOTS",
-              '..\..\dist\proof.test.exe -test.v -test.timeout 20m -test.run "TestProof(CutWithoutSettings|SettleAsSystem)" > ..\..\dist\proof.log 2>&1',
+              "cd /d $dir", "set PROOF_CUT=$step",
+              '..\..\dist\proof.test.exe -test.v -test.timeout 20m -test.run "TestProof(CutWithoutSettings|SettleAsSystem|UninstallForgets)" > ..\..\dist\proof.log 2>&1',
               'echo %errorlevel% > ..\..\dist\proof.exit')
             if ($who -eq 'system') {
               schtasks.exe /Create /F /TN Proof /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /TR (Resolve-Path dist/proof.cmd).Path | Out-Null
@@ -111,5 +106,5 @@ jobs:
           $failed = $false
           Step system cut
           Start-Sleep -Seconds 60 # the package goes on without the update and ends
-          Step system settle
+          Step system $env:PROOF_THEN
           if ($failed) { exit 1 }

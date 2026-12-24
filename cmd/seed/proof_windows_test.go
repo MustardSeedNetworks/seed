@@ -261,12 +261,8 @@ func TestProofSettleAsSystem(t *testing.T) {
 	installed := version[len(version)-1]
 	t.Logf("installed: %s", installed)
 	cli, err := p.cli(new(bytes.Buffer), installed)
-	if os.Getenv("PROOF_ROOTS") == "without" {
-		t.Logf("without F-169 the update works on %s (%v, %v)", cli.DataDir, err, cli.Blocked)
-		if strings.EqualFold(cli.DataDir, p.moved) {
-			t.Error("the update finds the data even so")
-		}
-		return
+	if !strings.EqualFold(cli.DataDir, p.moved) || err != nil {
+		t.Errorf("the update works on %s (%v)", cli.DataDir, err)
 	}
 	t.Logf("settled: %v", p.update(t, "v99.0.1", installed, update.Args{Settle: true}))
 	p.runs(t, "after the restart", "98.0.0")
@@ -282,6 +278,40 @@ func TestProofSettleAsSystem(t *testing.T) {
 	t.Logf("settled again: %v", p.update(t, "v99.0.1", "98.0.0", update.Args{Settle: true}))
 	p.runs(t, "at the end", "98.0.0")
 }
+
+
+// The cut-off update is not finished. The product is removed with its data, and
+// installed again, so its service is on the package's directory.
+func TestProofUninstallForgets(t *testing.T) {
+	p := proofReady(t, "uninstall")
+	record := `HKLM\SOFTWARE\MustardSeedNetworks\` + p.product.WindowsService
+	t.Logf("before: %s", proofRun(t, "reg.exe", "query", record, "/reg:64"))
+	proofUninstalled = true
+	proofRun(t, "msiexec.exe", "/x", p.older, "/qn", "/norestart", "PURGE=1")
+	if out, err := exec.CommandContext(t.Context(), "reg.exe", "query", record, "/reg:64").CombinedOutput(); err == nil {
+		t.Errorf("the record is still there: %s", out)
+	}
+	left, _ := filepath.Glob(filepath.Join(proofFolder(t, windows.FOLDERID_ProgramData), "OwnPlace", ".*"))
+	t.Logf("the moved data and the update's folder are still there: %q", left)
+	proofRun(t, "msiexec.exe", "/i", p.older, "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0")
+	p.waitForFirstStart(t)
+	cli, err := p.cli(new(bytes.Buffer), "98.0.0")
+	if err != nil || !strings.HasPrefix(strings.ToLower(cli.DataDir), strings.ToLower(p.packaged)) {
+		t.Fatalf("the update works on %s (%v), want the package's %s", cli.DataDir, err, p.packaged)
+	}
+	p.moved = cli.DataDir
+	if err = os.WriteFile(p.marker(), []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.runs(t, "installed again", "98.0.0")
+	if err = p.install(t, "v99.0.0"); err != nil {
+		t.Errorf("the next update: %v", err)
+	}
+	p.runs(t, "updated", "99.0.0")
+}
+
+// proofUninstalled says that the service has no settings of its own any more.
+var proofUninstalled bool
 
 func (p *proofed) control(t *testing.T, verb string) {
 	t.Helper()
