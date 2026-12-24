@@ -27,7 +27,16 @@ export interface UpdateAvailability {
 }
 export interface UpdateAttempt {
   at: string;
-  outcome: 'installed' | 'up_to_date' | 'rolled_back' | 'failed' | 'run_active' | 'reverted' | 'held' | 'unsettled';
+  outcome:
+    | 'installed'
+    | 'up_to_date'
+    | 'rolled_back'
+    | 'failed'
+    | 'run_active'
+    | 'reverted'
+    | 'rollback_refused'
+    | 'held'
+    | 'unsettled';
   from: string;
   to?: string;
   error?: string;

@@ -25,4 +25,23 @@ describe('UpdateLastAttempt', () => {
       expect(screen.getByTestId('attempt')).toHaveClass(color);
     },
   );
+
+  it('says that a refused roll back did not run, and why', () => {
+    render(
+      <UpdateLastAttempt
+        attempt={{
+          at: '2026-12-22T03:10:00Z',
+          outcome: 'rollback_refused',
+          from: '0.300.0',
+          error: 'a run started first; ask again',
+          cutShort: false,
+        }}
+        data-testid="attempt"
+      />,
+    );
+    expect(screen.getByTestId('attempt')).toHaveTextContent(
+      /the roll back did not run.*a run started first; ask again/,
+    );
+    expect(screen.getByTestId('attempt')).toHaveClass('text-status-error');
+  });
 });

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,8 +61,8 @@ func TestDaemonOwnedCommandsRefuseWhileServeHoldsTheLock(t *testing.T) {
 				t.Fatalf("acquire lock: %v", err)
 			}
 			t.Cleanup(func() { _ = lock.Release() })
-			if setErr := lock.SetPort(18443); setErr != nil {
-				t.Fatalf("set port: %v", setErr)
+			if setErr := lock.SetAddr(netip.MustParseAddrPort("[::]:18443")); setErr != nil {
+				t.Fatalf("set address: %v", setErr)
 			}
 
 			state := newCLIState()
@@ -161,7 +162,7 @@ func TestCommandsRunWithNoDaemon(t *testing.T) {
 // process and reads its PID and port back through the lock.
 //
 // It cannot be done in one process. A test that takes the lock itself and
-// calls SetPort is asserting the number it just wrote: deleting SetPort from
+// calls SetAddr is asserting the number it just wrote: deleting SetAddr from
 // runServe leaves such a test green, and the PID it reports is its own. Only a
 // second process can show that the daemon published them.
 func TestServeHoldsTheLockAndPublishesItsPort(t *testing.T) {
@@ -184,7 +185,7 @@ func TestServeHoldsTheLockAndPublishesItsPort(t *testing.T) {
 
 	// Occupy the configured port so the daemon walks the +1..+9 fallback (#69).
 	// Publishing config.Server.Port instead of the bound one then shows up:
-	// that is the whole reason SetPort exists after Acquire.
+	// that is the whole reason SetAddr exists after Acquire.
 	blocker, listenErr := net.Listen("tcp", ":19443")
 	if listenErr != nil {
 		t.Skipf("port 19443 is in use by something else: %v", listenErr)

@@ -10,7 +10,11 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '../../../styles/theme';
 import type { UpdateAttempt } from '../../../types/generated/update-response';
 
-const FAILED: ReadonlySet<UpdateAttempt['outcome']> = new Set(['failed', 'rolled_back']);
+const FAILED: ReadonlySet<UpdateAttempt['outcome']> = new Set([
+  'failed',
+  'rolled_back',
+  'rollback_refused',
+]);
 
 // One literal t() call per outcome, so the i18n checks see every key and a new
 // outcome fails the type check until it has copy.
@@ -29,6 +33,8 @@ function outcomeText(t: TFunction<'settings'>, attempt: UpdateAttempt): string {
       return t('update.outcome.run_active', { to });
     case 'reverted':
       return t('update.outcome.reverted', { to });
+    case 'rollback_refused':
+      return t('update.outcome.rollback_refused');
     case 'held':
       return t('update.outcome.held', { to });
     case 'unsettled':

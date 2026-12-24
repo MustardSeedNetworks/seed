@@ -105,12 +105,15 @@ refuse, because finishing may put another copy of the data in place and undo
 them. The service refuses only while the data directory is being replaced: the
 update itself starts it to see whether it comes up.
 
-`PathChanged=` rather than `PathExists=`: roots' `Updater.Run` takes
-the request only once it holds the run lock, so a request made while a run
-holds it stays in place. When the last run ends the daemon writes the request
-again, changing only its time, so it installs then; a daemon that is stopping
-does not. With `PathExists=` the waiting file would retrigger the unit in a
-loop.
+`PathChanged=` rather than `PathExists=`: roots' `Updater.Run` takes the request
+only once it holds the run lock, so a request made while a run holds it stays in
+place. When the last run ends the daemon writes the request again, changing only
+its time, so it installs then; a daemon that is stopping does not. A rollback
+never waits: it would run unattended later and discard what was saved in
+between. It names the version the administrator was shown, and is refused during
+a run, or when the updater keeps another version by then. While one request
+waits, Install and Roll back answer 409 rather than replace it. With
+`PathExists=` the waiting file would retrigger the unit in a loop.
 
 Package scripts never start, stop or boot out the update job. When an update
 installs the package, those scripts run inside that job. For the same reason

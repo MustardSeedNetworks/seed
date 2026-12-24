@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"sync/atomic"
 	"time"
 
@@ -168,8 +169,8 @@ type Server struct {
 	// (newTransport): hardening headers, non-API body cap, CORS.
 	transport route.Middleware
 
-	// boundPort receives the port startHTTPS bound (the +1..+9 fallback, #69).
-	boundPort func(int)
+	// boundAddr receives the address startHTTPS bound (the +1..+9 fallback, #69).
+	boundAddr func(netip.AddrPort)
 
 	// --- Auth & security services ---
 	authMgr  *auth.Manager

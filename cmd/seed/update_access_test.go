@@ -203,6 +203,7 @@ func requestRollback(t *testing.T, in *opsInstall) {
 	t.Helper()
 	require.NoError(t, update.SaveRequest(filepath.Dir(in.dbPath), update.Request{
 		Action: update.ActionRollback, Trigger: update.TriggerRequest, RequestedAt: time.Now(), By: "ann",
+		Version: "1.0.0",
 	}))
 }
 

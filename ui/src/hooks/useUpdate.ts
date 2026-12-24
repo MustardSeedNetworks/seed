@@ -52,7 +52,7 @@ interface UpdateActions {
   setMode: (mode: UpdateMode) => Promise<UpdateResponse>;
   checkNow: () => Promise<UpdateResponse>;
   install: () => Promise<UpdateResponse>;
-  rollback: () => Promise<UpdateResponse>;
+  rollback: (version: string) => Promise<UpdateResponse>;
 }
 
 /** The admin's changes. Each resolves with the new state, already cached. */
@@ -67,6 +67,7 @@ export function useUpdateActions(): UpdateActions {
       accept(await api.put<UpdateResponse>(`${UPDATE_PATH}/settings`, { mode })),
     checkNow: async () => accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/check`)),
     install: async () => accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/install`)),
-    rollback: async () => accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/rollback`)),
+    rollback: async (version) =>
+      accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/rollback`, { version })),
   };
 }

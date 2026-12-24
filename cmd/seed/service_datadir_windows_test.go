@@ -4,12 +4,17 @@ package main
 
 import (
 	"errors"
+	"io"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 const (
@@ -26,6 +31,16 @@ func dirSDDL(t *testing.T, dir string) string {
 		t.Fatalf("read permissions of %s: %v", dir, err)
 	}
 	return sd.String()
+}
+
+// An update is refused where the service would not start afterwards, so both have
+// to look at the same tree.
+func TestUpdateVerifiesWhatTheServiceDoes(t *testing.T) {
+	system := paths.Resolve(paths.ModeSystem)
+	cli := updateCLI(layout{DBPath: filepath.Join(system.DataDir, "seed.db")}, io.Discard, io.Discard)
+	if !slices.Equal(cli.ServiceDirs, []string{system.Root}) {
+		t.Fatalf("the update looks at %v, the service at %s", cli.ServiceDirs, system.Root)
+	}
 }
 
 func TestVerifyDataDirOnWindows(t *testing.T) {

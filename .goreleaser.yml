@@ -21,7 +21,7 @@
 #   - SLSA L3 provenance — actions/attest-build-provenance@v2 reads
 #     goreleaser's outputs.hashes (base64 list of artifact SHA-256s)
 #     and produces a signed in-toto attestation uploaded as
-#     seed-slsa-provenance.intoto.jsonl
+#     seed-provenance.intoto.jsonl
 #
 # Not produced from this config:
 #   - macOS .pkg installer (no native pkgbuild from Linux). release.yml's

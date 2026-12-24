@@ -18,6 +18,7 @@
             "failed",
             "run_active",
             "reverted",
+            "rollback_refused",
             "held",
             "unsettled"
           ]

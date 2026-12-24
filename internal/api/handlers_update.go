@@ -97,7 +97,7 @@ type UpdateAvailability struct {
 // UpdateAttempt is the outcome of the last install the verb attempted.
 type UpdateAttempt struct {
 	At      time.Time `json:"at"`
-	Outcome string    `json:"outcome"         jsonschema:"enum=installed,enum=up_to_date,enum=rolled_back,enum=failed,enum=run_active,enum=reverted,enum=held,enum=unsettled"`
+	Outcome string    `json:"outcome"         jsonschema:"enum=installed,enum=up_to_date,enum=rolled_back,enum=failed,enum=run_active,enum=reverted,enum=rollback_refused,enum=held,enum=unsettled"`
 	From    string    `json:"from"`
 	To      string    `json:"to,omitempty"`
 	Error   string    `json:"error,omitempty"`
@@ -133,6 +133,11 @@ type UpdateRollback struct {
 // UpdateSettingsRequest is the PUT body.
 type UpdateSettingsRequest struct {
 	Mode string `json:"mode" validate:"required,oneof=off check automatic"`
+}
+
+// UpdateRollbackRequest names the version the administrator was shown.
+type UpdateRollbackRequest struct {
+	Version string `json:"version" validate:"required"`
 }
 
 // UpdateChangelogResponse is GET /api/v1/update/changelog: the notes of every
@@ -306,38 +311,50 @@ func (s *Server) handleUpdateInstall(w http.ResponseWriter, r *http.Request) {
 			"Check for updates first; Install is offered once a newer release is found."))
 		return
 	}
-	s.saveUpdateRequest(w, r, update.ActionInstall)
+	s.saveUpdateRequest(w, r, update.Request{Action: update.ActionInstall})
 }
 
 // handleUpdateRollback writes the rollback request the trigger takes. It makes
 // no network request, so it does not need the update mode to call out: an
-// install that turned updates off can still undo its last update.
+// install that turned updates off can still undo its last update. It never waits
+// for a run, which would discard what the run saved.
 func (s *Server) handleUpdateRollback(w http.ResponseWriter, r *http.Request) {
-	if _, found, err := update.LoadRollbackPoint(s.updates.dir); err != nil {
-		writeErr(w, r, updateFileError(err, "read"))
+	var req UpdateRollbackRequest
+	if !decodeJSONStrict(w, r, &req, MaxBodySizeConfig) || !validateStruct(w, r, &req, i18n.FromRequest(r)) {
 		return
-	} else if !found {
+	}
+	point, found, err := update.LoadRollbackPoint(s.updates.dir)
+	switch {
+	case err != nil:
+		writeErr(w, r, updateFileError(err, "read"))
+	case !found:
 		writeErr(w, r, apierr.New(apierr.Conflict,
 			"There is no update to roll back.",
 			"Seed keeps the release it replaced only after an in-place update."))
-		return
+	case point.Version != req.Version:
+		writeErr(w, r, apierr.New(apierr.Conflict,
+			"Another update has run since this page was loaded.",
+			"Reload the page to see which version Seed can return to now."))
+	case s.updates.runs.Active():
+		writeErr(w, r, apierr.New(apierr.Conflict,
+			"A test, capture or scan is running.",
+			"Wait until it ends, or cancel it, then roll back."))
+	default:
+		s.saveUpdateRequest(w, r, update.Request{Action: update.ActionRollback, Version: point.Version})
 	}
-	s.saveUpdateRequest(w, r, update.ActionRollback)
 }
 
-func (s *Server) saveUpdateRequest(w http.ResponseWriter, r *http.Request, action update.Action) {
-	user := usernameFromContext(r)
-	req := update.Request{Action: action, Trigger: update.TriggerRequest, RequestedAt: time.Now().UTC(), By: user}
-	s.updates.requestMu.Lock()
-	err := update.SaveRequest(s.updates.dir, req)
-	s.updates.requestMu.Unlock()
-	if err != nil {
-		writeErr(w, r, updateFileError(err, "save"))
+// saveUpdateRequest leaves req for the updater, unless one waits already, which
+// it would replace.
+func (s *Server) saveUpdateRequest(w http.ResponseWriter, r *http.Request, req update.Request) {
+	req.Trigger, req.RequestedAt, req.By = update.TriggerRequest, time.Now().UTC(), usernameFromContext(r)
+	if err := s.updates.saveRequest(req); err != nil {
+		writeErr(w, r, err)
 		return
 	}
-	logging.FromContext(r.Context()).InfoContext(r.Context(), "update requested",
-		"event", "update.requested", "action", string(action), "user", logsafe.String(user))
-	if err = s.updates.startTask(r.Context(), WindowsUpdateTask); err != nil {
+	logging.FromContext(r.Context()).InfoContext(r.Context(), "update requested", "event", "update.requested",
+		"action", string(req.Action), "version", req.Version, "user", logsafe.String(req.By))
+	if err := s.updates.startTask(r.Context(), WindowsUpdateTask); err != nil {
 		logging.FromContext(r.Context()).WarnContext(r.Context(),
 			"the update task did not start; its daily run takes the request",
 			"event", "update.trigger_failed", "error", err)
@@ -345,29 +362,43 @@ func (s *Server) saveUpdateRequest(w http.ResponseWriter, r *http.Request, actio
 	s.writeUpdateState(w, r, http.StatusAccepted)
 }
 
+func (u *updater) saveRequest(req update.Request) error {
+	u.requestMu.Lock()
+	defer u.requestMu.Unlock()
+	switch _, waiting, err := update.PendingRequest(u.dir); {
+	case err != nil:
+		return updateFileError(err, "read")
+	case waiting:
+		return apierr.New(apierr.Conflict,
+			"An update or roll back is already waiting.",
+			"Settings shows how it went once it has run. Then ask again.")
+	}
+	if err := update.SaveRequest(u.dir, req); err != nil {
+		return updateFileError(err, "save")
+	}
+	return nil
+}
+
 // reraisedBy names the daemon in the log of a request it raises again once the
 // run that held the update back has ended.
 const reraisedBy = "seed (after the run ended)"
 
-// reraiseRequest writes a request that waited for a run once more, so the
-// trigger that watches the file takes it now rather than at its daily run.
-// Only the time changes: what the request asks for, and who for, are not the
-// daemon's to decide.
+// reraiseRequest raises an install that waited for a run once more, so the
+// trigger that watches the file takes it now rather than at its daily run. A
+// rollback that a run overtook is dropped, and Settings says so.
 func (u *updater) reraiseRequest() {
 	log := logging.GetLogger()
 	u.requestMu.Lock()
 	defer u.requestMu.Unlock()
-	waiting, pending, err := update.PendingRequest(u.dir)
-	if err != nil {
-		log.Warn("read the waiting update request", "event", "update.reraise_failed", "error", err)
+	waiting, raised, err := update.RaiseRequest(u.dir, version.GetVersion())
+	switch {
+	case errors.Is(err, update.ErrRollbackRefused):
+		log.Warn("a roll back was refused and does not wait", "event", "update.rollback_refused", "reason", err)
 		return
-	}
-	if !pending {
-		return
-	}
-	waiting.RequestedAt = time.Now().UTC()
-	if err = update.SaveRequest(u.dir, waiting); err != nil {
+	case err != nil:
 		log.Warn("raise the waiting update request again", "event", "update.reraise_failed", "error", err)
+		return
+	case !raised:
 		return
 	}
 	log.Info("the run ended; the waiting update request runs now",

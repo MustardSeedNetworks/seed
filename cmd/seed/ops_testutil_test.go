@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -143,7 +144,7 @@ func (in *opsInstall) holdLock(port int) {
 		in.t.Fatalf("take instance lock: %v", err)
 	}
 	if port != 0 {
-		if err = lock.SetPort(port); err != nil {
+		if err = lock.SetAddr(netip.AddrPortFrom(netip.IPv6Unspecified(), uint16(port))); err != nil {
 			in.t.Fatal(err)
 		}
 	}

@@ -30,7 +30,7 @@ Alongside each artifact:
 - a **cosign bundle** (`.cosign.bundle`) — keyless OIDC signature;
 - an **SBOM** (`.sbom.json`, itself signed);
 - `checksums.txt` and its bundle;
-- one `seed-slsa-provenance.intoto.jsonl` for the release.
+- one `seed-provenance.intoto.jsonl` for the release.
 
 There is **no macOS x86-64 build** and **no container image**. There is also
 **no Homebrew tap, and there will not be one** — the `brews:` block was removed

@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -394,8 +395,8 @@ func TestUpdateInstallStartsTheWindowsTask(t *testing.T) {
 	}
 }
 
-// raiseFixture is an updater with a rollback request waiting, asked for at
-// asked, and two runs holding the lock.
+// raiseFixture is an updater with an install waiting and two runs holding the
+// lock.
 type raiseFixture struct {
 	*updater
 
@@ -407,7 +408,7 @@ type raiseFixture struct {
 func newRaiseFixture(t *testing.T) *raiseFixture {
 	t.Helper()
 	f := &raiseFixture{waiting: update.Request{
-		Action: update.ActionRollback, Trigger: update.TriggerRequest,
+		Action: update.ActionInstall, Trigger: update.TriggerRequest,
 		RequestedAt: time.Date(2026, time.December, 1, 3, 0, 0, 0, time.UTC), By: "admin",
 	}}
 	f.updater = &updater{dir: t.TempDir(), startTask: func(context.Context, string) error {
@@ -455,6 +456,29 @@ func TestLastRunEndRaisesTheWaitingRequest(t *testing.T) {
 	}
 	if raised.RequestedAt = f.waiting.RequestedAt; raised != f.waiting {
 		t.Fatalf("request raised as %+v, want %+v", raised, f.waiting)
+	}
+}
+
+// A run that starts first refuses a rollback for good: raised later it would
+// discard what the run saved. Settings shows that it did not run.
+func TestLastRunEndDropsAWaitingRollback(t *testing.T) {
+	t.Parallel()
+
+	f := newRaiseFixture(t)
+	if err := update.SaveRequest(f.dir, update.Request{
+		Action: update.ActionRollback, Trigger: update.TriggerRequest,
+		RequestedAt: time.Now(), By: "admin", Version: "0.299.0",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.ends[0]()
+	f.ends[1]()
+	if _, pending, err := update.PendingRequest(f.dir); f.started != 0 || pending || err != nil {
+		t.Fatalf("task started %d times, request pending %v, %v", f.started, pending, err)
+	}
+	st, found, err := update.LoadStatus(f.dir)
+	if err != nil || !found || st.Outcome != update.OutcomeRollbackRefused || st.Error == "" {
+		t.Fatalf("last attempt = %+v found=%v (%v), want the refusal and its reason", st, found, err)
 	}
 }
 
@@ -690,97 +714,6 @@ func TestUpdateInstallNeedsAStepUp(t *testing.T) {
 	}
 }
 
-// keepRollbackPoint writes the daemon's copy of a rollback point the way the
-// update verb does, so the routes see what an in-place update leaves.
-func keepRollbackPoint(t *testing.T, dir string) {
-	t.Helper()
-	point, err := json.Marshal(update.RollbackPoint{Version: "0.299.0", ReplacedBy: "0.300.0", At: time.Now().UTC()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(filepath.Join(dir, update.RollbackName), point, 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func allUpdateModes() []update.Mode {
-	return []update.Mode{update.ModeOff, update.ModeCheck, update.ModeAutomatic}
-}
-
-// With no rollback point kept there is nothing to offer or to request, in any
-// update mode.
-func TestUpdateRollbackWithoutAPoint(t *testing.T) {
-	t.Parallel()
-
-	for _, mode := range allUpdateModes() {
-		t.Run(string(mode), func(t *testing.T) {
-			t.Parallel()
-
-			s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: mode})
-			if _, resp := updateCall(t, s, http.MethodGet, "", "viewer1", ""); resp.Rollback != nil {
-				t.Fatalf("rollback offered with no point: %+v", resp.Rollback)
-			}
-			if rec, _ := updateCall(t, s, http.MethodPost, "/rollback", "admin", ""); rec.Code != http.StatusConflict {
-				t.Fatalf("rollback: %d, want 409 (%s)", rec.Code, rec.Body.String())
-			}
-			if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
-				t.Fatalf("a refused rollback left a request (%v)", err)
-			}
-		})
-	}
-}
-
-// A rollback makes no network request, so it is accepted whatever the update
-// mode once a rollback point is kept.
-func TestUpdateRollbackRequest(t *testing.T) {
-	t.Parallel()
-
-	for _, mode := range allUpdateModes() {
-		t.Run(string(mode), func(t *testing.T) {
-			t.Parallel()
-
-			mirror := newReleaseMirror(t, "v0.301.0", false)
-			s := newUpdateTestServer(t, mirror, update.Settings{Mode: mode})
-			keepRollbackPoint(t, s.updates.dir)
-			if _, before := updateCall(t, s, http.MethodGet, "", "viewer1", ""); before.Rollback == nil ||
-				before.Rollback.Version != "0.299.0" || before.Rollback.ReplacedBy != "0.300.0" {
-				t.Fatalf("rollback before the request = %+v", before.Rollback)
-			}
-			rec, resp := updateCall(t, s, http.MethodPost, "/rollback", "admin", "")
-			if rec.Code != http.StatusAccepted || !resp.RequestPending || resp.Rollback == nil {
-				t.Fatalf("rollback: %d %+v (%s), want 202 pending with the point", rec.Code, resp, rec.Body.String())
-			}
-			req, pending, err := update.PendingRequest(s.updates.dir)
-			if err != nil || !pending || req.Action != update.ActionRollback || req.By != "admin" {
-				t.Fatalf("request = %+v found=%v (%v), want a rollback by admin", req, pending, err)
-			}
-			if n := mirror.requests.Load(); n != 0 {
-				t.Fatalf("a rollback request made %d release request(s)", n)
-			}
-		})
-	}
-}
-
-// Rolling back replaces Seed's binary and discards state: like an install, it
-// needs a fresh password step-up.
-func TestUpdateRollbackNeedsAStepUp(t *testing.T) {
-	t.Parallel()
-
-	mirror := newReleaseMirror(t, "v0.301.0", false)
-	s := newUpdateTestServer(t, mirror, update.Settings{Mode: update.ModeCheck})
-	keepRollbackPoint(t, s.updates.dir)
-
-	rec := httptest.NewRecorder()
-	s.routes.Handler().ServeHTTP(rec,
-		fromNewPeer(authedRequest(t, s, http.MethodPost, updatePath+"/rollback", "admin", "")))
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("rollback without a step-up: %d, want 403 (%s)", rec.Code, rec.Body.String())
-	}
-	if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || pending {
-		t.Fatalf("a refused rollback left a request (%v)", err)
-	}
-}
-
 func changelogCall(t *testing.T, s *Server, user string) (*httptest.ResponseRecorder, UpdateChangelogResponse) {
 	t.Helper()
 	rec := httptest.NewRecorder()
@@ -917,5 +850,25 @@ func TestUpdateChangelogIsCachedPerTarget(t *testing.T) {
 	_, third := changelogCall(t, s, "admin")
 	if third.Target != first.Target || third.NotesURL == "https://example.test/stale" {
 		t.Fatalf("changelog after a new target = %+v, want target %q", third, first.Target)
+	}
+}
+
+// The updater refuses a release without the provenance under the name roots
+// gives, so the release workflow must upload it under that one.
+func TestReleaseWorkflowNamesTheProvenance(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := UpdateProduct().Policy().ProvenanceAsset
+	names := regexp.MustCompile(`[\w-]+\.intoto\.jsonl`).FindAllString(string(raw), -1)
+	if len(names) == 0 {
+		t.Error("release.yml uploads no provenance")
+	}
+	for _, name := range names {
+		if name != want {
+			t.Errorf("release.yml has the provenance as %s, and the updater looks for %s", name, want)
+		}
 	}
 }

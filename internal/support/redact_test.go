@@ -75,8 +75,8 @@ func TestRedactJSON(t *testing.T) {
 		{
 			name:        "userinfo password in an ordinary url",
 			in:          `{"integrations":{"base":"https://admin:hunter2000@meraki.example.com/api/v1"}}`,
-			wantKept:    []string{"admin", "meraki.example.com/api/v1"},
-			wantGone:    []string{"hunter2000"},
+			wantKept:    []string{"meraki.example.com/api/v1"},
+			wantGone:    []string{"admin", "hunter2000"},
 			wantSecrets: []string{"hunter2000"},
 		},
 		{
@@ -369,8 +369,8 @@ func TestWriteBundleScrubsEveryFile(t *testing.T) {
 		{
 			name: "url userinfo password in a log line",
 			in:   "fetch https://admin:hunter2000@meraki.example.com/api failed",
-			gone: []string{"hunter2000"},
-			kept: []string{"admin", "meraki.example.com/api"},
+			gone: []string{"admin", "hunter2000"},
+			kept: []string{"meraki.example.com/api"},
 		},
 		{
 			name:    "short known values are left to the patterns",

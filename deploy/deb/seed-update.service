@@ -14,5 +14,7 @@ Type=oneshot
 ExecStart=/usr/bin/seed update --scheduled
 # dpkg must not stop to ask about a changed conffile under a timer.
 Environment=DEBIAN_FRONTEND=noninteractive
-# Two release downloads, their verification and a 60-second health check.
-TimeoutStartSec=30min
+# Two release downloads, their verification, copies of a large database, and up
+# to a minute for a release to start. At the limit systemd ends the updater,
+# perhaps with Seed stopped, so keep it well above what an update takes.
+TimeoutStartSec=65min
