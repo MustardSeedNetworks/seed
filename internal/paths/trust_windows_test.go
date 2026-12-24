@@ -50,6 +50,9 @@ func TestServiceTrustAddsNoAccountInTheServiceTree(t *testing.T) {
 	}
 }
 
+// invalidName makes Windows refuse a path without saying that it does not exist.
+const invalidName = "what?"
+
 // Another name for the service's tree is still the service's tree, and what only
 // looks like it is not.
 func TestInsideSeesThroughOtherNames(t *testing.T) {
@@ -73,6 +76,7 @@ func TestInsideSeesThroughOtherNames(t *testing.T) {
 		return link
 	}
 	own := paths.ServiceTrust(base)
+	gone := filepath.Join(data, "gone")
 	cases := []struct {
 		name, dir string
 		want      bool
@@ -82,8 +86,10 @@ func TestInsideSeesThroughOtherNames(t *testing.T) {
 		{name: "a junction to the tree", dir: filepath.Join(junction("whole", root), "data"), want: true},
 		{name: "a junction into the tree", dir: junction("part", data), want: true},
 		{name: "a directory that is not there yet", dir: filepath.Join(data, "new", "deeper"), want: true},
-		{name: "not there yet, by a junction into the tree", dir: filepath.Join(junction("later", data), "new"), want: true},
-		{name: "a directory that cannot be opened", dir: unreadable(t, base), want: true},
+		{name: "not there yet, by a junction", dir: filepath.Join(junction("later", data), "new"), want: true},
+		{name: "a junction to a missing folder", dir: junction("missing", gone), want: true},
+		{name: "below such a junction", dir: filepath.Join(junction("below", gone), "new"), want: true},
+		{name: "a name that cannot be looked up", dir: filepath.Join(base, invalidName), want: true},
 		{name: "beside the tree", dir: outside},
 		{name: "not there yet, beside the tree", dir: filepath.Join(outside, "new")},
 		{name: "a junction elsewhere", dir: junction("away", outside)},
@@ -117,32 +123,9 @@ func TestInsideWithoutATree(t *testing.T) {
 	if paths.ExportInside(gone, base, own) {
 		t.Error("the parent of a tree that is not there counts as inside")
 	}
-	if !paths.ExportInside(unreadable(t, base), base, own) {
-		t.Error("a tree that cannot be opened has a directory outside it")
+	if !paths.ExportInside(filepath.Join(base, invalidName), base, own) {
+		t.Error("a tree that cannot be looked up has a directory outside it")
 	}
-}
-
-// unreadable is a directory whose attributes this process may not read.
-func unreadable(t *testing.T, base string) string {
-	t.Helper()
-	parent := filepath.Join(base, "closed")
-	child := filepath.Join(parent, "child")
-	if err := os.MkdirAll(child, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for _, dir := range []string{child, parent} {
-		icacls := func(args ...string) {
-			if out, err := exec.Command("icacls", append([]string{dir}, args...)...).CombinedOutput(); err != nil {
-				t.Errorf("icacls %q: %v: %s", args, err, out)
-			}
-		}
-		icacls("/inheritance:r")
-		t.Cleanup(func() { icacls("/reset") })
-	}
-	if _, err := os.Stat(child); err == nil {
-		t.Fatal("the directory can still be read")
-	}
-	return child
 }
 
 func shortName(t *testing.T, path string) string {

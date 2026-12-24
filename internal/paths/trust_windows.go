@@ -54,26 +54,17 @@ func inside(root, dir string, own securedir.Options) bool {
 	if err != nil {
 		return true
 	}
-	for {
-		_, err = os.Stat(dir)
-		if err == nil {
-			break
-		}
-		parent := filepath.Dir(dir)
-		if !errors.Is(err, fs.ErrNotExist) {
-			return true
-		}
-		if parent == dir {
-			return false // its volume is not there
-		}
-		dir = parent
-	}
+	// Resolved first: a junction to a folder that is not there yet looks missing
+	// itself, and what is created through it lands in its target.
 	if dir, err = securedir.Canonical(dir, own); err != nil {
 		return true
 	}
 	for {
 		info, statErr := os.Stat(dir)
-		if statErr != nil || os.SameFile(tree, info) {
+		if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+			return true
+		}
+		if statErr == nil && os.SameFile(tree, info) {
 			return true
 		}
 		parent := filepath.Dir(dir)
@@ -84,7 +75,8 @@ func inside(root, dir string, own securedir.Options) bool {
 	}
 }
 
-// isUnder is inside for a root that is not there, as Windows compares names.
+// isUnder is inside for a root that is not there, as Windows compares names. It
+// does not see through a short name or a junction: there is no tree to compare with.
 func isUnder(root, dir string) bool {
 	root, dir = strings.ToLower(filepath.Clean(root)), strings.ToLower(filepath.Clean(dir))
 	return dir == root || strings.HasPrefix(dir, root+string(filepath.Separator))
