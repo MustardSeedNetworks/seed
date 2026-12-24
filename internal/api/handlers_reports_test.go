@@ -163,6 +163,7 @@ func TestReports_UnavailableWithoutReportingService(t *testing.T) {
 		Config:     cfg,
 		ConfigPath: configPath,
 	})
+	s.UseProLicenseForTest(t)
 
 	rec := reportsDo(t, s, http.MethodGet, "/api/v1/reports", "")
 

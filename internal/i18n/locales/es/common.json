@@ -370,7 +370,7 @@
   "licenseNotice": {
     "previousTier": "Seed funciona con la edición {{tier}}. Antes funcionaba con {{previous}}.",
     "historyUntil": "Seed conserva el historial de la edición {{edition}} hasta el {{date}} y después elimina lo que {{tier}} no incluye. Si recupera la licencia antes, no se pierde nada.",
-    "historyHeld": "Seed no elimina el historial de la edición {{edition}} mientras no pueda usar el archivo de licencia.",
+    "historyHeld": "Seed no elimina el historial mientras no pueda usar la licencia.",
     "ending_one": "Su licencia termina el {{date}}, en menos de un día. Después Seed funciona con la edición Free.",
     "ending_other": "Su licencia termina el {{date}}, en {{count}} días. Después Seed funciona con la edición Free.",
     "close": "Cerrar hasta que vuelva a abrir Seed",
@@ -386,6 +386,7 @@
       "expired": "Su licencia caducó el {{date}}, así que sus funciones están desactivadas. Las funciones de la edición Free siguen disponibles.",
       "expiredNoDate": "Su licencia ha caducado, así que sus funciones están desactivadas. Las funciones de la edición Free siguen disponibles.",
       "trialExpired": "Su período de prueba ha terminado, así que sus funciones están desactivadas.",
+      "unavailable": "Seed no pudo iniciar la gestión de licencias en este equipo, así que funciona con la edición Free.",
       "missing": "Seed no encontró ninguna licencia, así que las funciones de la ejecución anterior están desactivadas."
     }
   },

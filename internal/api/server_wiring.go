@@ -130,29 +130,22 @@ func (s *Server) initCaptureServices(cfg *config.Config) {
 	}, dhcp.WithCapture(captureOpener))
 }
 
-// initLicense wires the Phase D-2 license manager onto the server. It is
-// best-effort: failure to load isn't fatal. It leaves s.licenseMgr nil,
-// which every gate reads as the pre-license dev state and treats as Pro
-// (effectiveTier, the mint flag, and the feature catalogue on
-// GET /api/v1/license) — so the warning has to say "unenforced", not
-// "disabled", which is what it claimed while permitting minting.
+// initLicense builds the license manager. Failing is not fatal: Seed then runs
+// as Free, and the page, the log and `seed license status` say why.
 func (s *Server) initLicense() {
 	s.licenseHistory = app.NewLicenseHistory(s.persist, time.Now)
-	lm, lmErr := s.newLicenseManager()
-	if lmErr != nil {
-		logging.GetLogger().Warn("license manager init failed; licensing is unenforced (Pro)",
-			"error", lmErr)
-		s.historyTier(context.Background()) // every start checks before anything is recorded
-		return
-	}
-	s.licenseMgr = lm
-
 	store, storeErr := s.licenseStore()
 	if storeErr != nil {
 		logging.GetLogger().Warn("license location unknown; a misplaced license will not be reported",
 			"error", storeErr)
 	}
-	s.reportLicense(context.Background(), store)
+	mgr, err := s.newLicenseManager()
+	if err != nil {
+		s.reportLicense(context.Background(), store, store.Unavailable(err))
+		return
+	}
+	s.licenseMgr = mgr
+	s.reportLicense(context.Background(), store, store.Diagnose(mgr))
 }
 
 // newLicenseManager builds the manager against s.licenseDir, falling back to

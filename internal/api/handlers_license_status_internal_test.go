@@ -38,14 +38,12 @@ func TestLicenseStatusCarriesFeatures(t *testing.T) {
 		wantNot []string
 	}{
 		{
-			name: "no manager grants the Pro catalogue",
+			name: "no manager grants nothing",
 			setup: func(t *testing.T) *Server {
 				t.Helper()
-				// Dev / pre-install build. registerEngineIfLicensed already
-				// treats a nil manager as Pro; the UI signal must agree.
 				return &Server{}
 			},
-			want: uiGated,
+			wantNot: uiGated,
 		},
 		{
 			name: "free grants nothing",

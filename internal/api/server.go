@@ -214,7 +214,7 @@ type Server struct {
 	// totpEnrolments are TOTP secrets staged by setup, waiting for a code
 	// from the session that began them; in memory only.
 	totpEnrolments *totpEnrolments
-	licenseMgr     *license.Manager // offline license manager (Phase D-2); nil in tests
+	licenseMgr     *license.Manager // offline license manager (Phase D-2); nil when none could be built
 	// licenseSaved is what Settings saved since this start, which runs on the
 	// license it found (handlers_license.go).
 	licenseSaved savedLicense

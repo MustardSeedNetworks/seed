@@ -505,6 +505,12 @@ func (s *Server) SetLicenseManagerForTest(m *license.Manager) {
 	s.licenseMgr = m
 }
 
+// UseProLicenseForTest runs the server on a Pro license of the test's own.
+func (s *Server) UseProLicenseForTest(t *testing.T) {
+	t.Helper()
+	s.licenseMgr = licenseManagerAt(t, license.TierPro)
+}
+
 // ExportGetSystemDNS exposes getSystemDNS for testing.
 func ExportGetSystemDNS() []string {
 	return getSystemDNS()

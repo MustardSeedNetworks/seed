@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -287,6 +288,17 @@ func TestLicenseStatusNamesAMisplacedFile(t *testing.T) {
 	for _, want := range []string{"Tier:        Free", file, "`sudo -u seed seed license move", "restart Seed"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestStatusSaysWhyLicensingCouldNotStart(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	writeNoLicensing(&out, errors.New("this host has no identity"))
+	for _, want := range []string{"Tier:        Free", "this host has no identity", "restart Seed"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the status lacks %q:\n%s", want, out.String())
 		}
 	}
 }

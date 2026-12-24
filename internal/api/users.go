@@ -600,14 +600,9 @@ func (s *Server) writeGated(minRole string, next http.HandlerFunc) http.HandlerF
 
 // licenseAllowsMultiUser reports whether the active license tier may
 // add users beyond the bootstrap admin. Pro grants it; trial Pro
-// grants it; Free + Starter do not. A nil license manager is treated
-// as "license disabled" (dev / test) and permits.
+// grants it; Free + Starter do not.
 func (s *Server) licenseAllowsMultiUser() bool {
-	mgr := s.licenseManager()
-	if mgr == nil {
-		return true
-	}
-	return mgr.HasFeature("multi_user")
+	return s.hasFeature("multi_user")
 }
 
 func toUserResponse(u *users.User) UserResponse {

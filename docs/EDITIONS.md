@@ -81,6 +81,9 @@ Consequences worth knowing:
 - No grace window, because there is nothing to be unreachable.
 - Rebinding a key to new hardware is an operator action through the portal, not
   something the daemon negotiates.
+- A host whose device fingerprint cannot be read, such as a Linux host or
+  container without a valid `/etc/machine-id`, runs as Free. `seed license
+  status` and Settings > License say why.
 - `/__version` reports build metadata only. It does not report the tier, and a
   client must not infer entitlement from anything it can read without
   authenticating.

@@ -35,8 +35,8 @@ func NewIdentityUsers(persist func() *Persistence) *users.Service {
 
 // NewIdentityTokens builds the PAT use-case (ADR-0020) over lazy accessors
 // for the database (its api_tokens table) and the license manager. A nil
-// database degrades every method to tokens.ErrUnavailable; a nil license manager permits minting
-// (the pre-strangle dev/test behavior: builds without a license manager).
+// database degrades every method to tokens.ErrUnavailable; without a license
+// manager minting is refused.
 func NewIdentityTokens(
 	persist func() *Persistence,
 	mgr func() *license.Manager,
@@ -163,18 +163,13 @@ func (a dbTokensAdapter) TouchLastUsed(ctx context.Context, id string) error {
 }
 
 // licenseTokenGate implements tokens.LicenseGate over *license.Manager,
-// resolving it lazily. A nil manager permits minting — the pre-strangle dev/test
-// behavior (builds without a license manager allow the feature so it stays usable).
+// resolving it lazily.
 type licenseTokenGate struct {
 	mgr func() *license.Manager
 }
 
 func (g licenseTokenGate) AllowsMinting() bool {
-	mgr := g.mgr()
-	if mgr == nil {
-		return true
-	}
-	return mgr.HasFeature("rest_api")
+	return license.HasFeature(g.mgr(), "rest_api")
 }
 
 // ── SSO adapter ──────────────────────────────────────────────────────────────

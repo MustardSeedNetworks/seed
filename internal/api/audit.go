@@ -128,16 +128,16 @@ func (s *Server) recordAudit(r *http.Request, action, resourceType, resourceID s
 // auditLicense records the licence this start loaded if it is not the one the
 // last start did.
 func (s *Server) auditLicense(ctx context.Context) {
-	if s.licenseMgr == nil {
-		return
-	}
 	free := app.LicenseAudit{Tier: license.TierFree.String()}
 	current := app.LicenseAudit{
 		Tier:     license.EffectiveTier(s.licenseMgr).String(),
-		Inactive: license.InactiveReason(s.licenseMgr),
+		Inactive: license.ReasonUnavailable,
 	}
-	if st := s.licenseMgr.GetState(); st != nil {
-		current.Trial, current.ExpiresAt = st.IsTrialMode, st.ExpiresAt
+	if s.licenseMgr != nil {
+		current.Inactive = license.InactiveReason(s.licenseMgr)
+		if st := s.licenseMgr.GetState(); st != nil {
+			current.Trial, current.ExpiresAt = st.IsTrialMode, st.ExpiresAt
+		}
 	}
 	if err := app.RecordLicenseChange(ctx, s.persistence, free, current); err != nil {
 		logging.GetLogger().WarnContext(ctx, "audit write failed", "action", "license.changed", "error", err)

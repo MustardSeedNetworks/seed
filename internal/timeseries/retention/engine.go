@@ -62,12 +62,6 @@ type TierProvider interface {
 	HistoryTier(ctx context.Context) license.Tier
 }
 
-// constTierProvider returns a fixed tier — used in fallback cases
-// where no license manager was wired.
-type constTierProvider struct{ tier license.Tier }
-
-func (c constTierProvider) HistoryTier(context.Context) license.Tier { return c.tier }
-
 // Engine periodically rolls up and purges every registered
 // RollupSource. Tier-aware horizons are re-read on each pass.
 type Engine struct {
@@ -84,12 +78,11 @@ type Engine struct {
 	now func() time.Time
 }
 
-// New returns an unstarted Engine. Pass a nil tier provider to
-// default to Pro, whose limits delete the least. Pass nil logger to use the
-// default slog logger.
-func New(tier TierProvider, logger *slog.Logger) *Engine {
+// New returns an unstarted Engine. The tier provider is required: without one
+// there are no limits to purge by. Pass nil logger to use the default slog logger.
+func New(tier TierProvider, logger *slog.Logger) (*Engine, error) {
 	if tier == nil {
-		tier = constTierProvider{tier: license.TierPro}
+		return nil, errors.New("retention engine: no tier provider")
 	}
 	if logger == nil {
 		logger = slog.Default()
@@ -98,7 +91,7 @@ func New(tier TierProvider, logger *slog.Logger) *Engine {
 		logger: logger,
 		tier:   tier,
 		now:    func() time.Time { return time.Now().UTC() },
-	}
+	}, nil
 }
 
 // Register adds a RollupSource. Must be called before Start.

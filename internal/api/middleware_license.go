@@ -20,9 +20,8 @@ import (
 // requireFeature wraps `next` so it only runs when the active license
 // includes `feature`; otherwise it answers with sendFeatureGate.
 //
-// A nil license manager is treated as "license disabled" (developer
-// builds, tests with no manager wired) and permits all features — so
-// the gating layer never breaks local development workflows.
+// Without a license manager it refuses every feature: a host on which none can
+// be built runs as Free.
 func (s *Server) requireFeature(feature string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.hasFeature(feature) {
@@ -36,13 +35,8 @@ func (s *Server) requireFeature(feature string, next http.HandlerFunc) http.Hand
 }
 
 // hasFeature reports whether the active license includes `feature`.
-//
-// A nil license manager is treated as "license disabled" (developer builds,
-// tests with no manager wired) and permits everything, matching requireFeature.
 func (s *Server) hasFeature(feature string) bool {
-	mgr := s.licenseManager()
-
-	return mgr == nil || mgr.HasFeature(feature)
+	return license.HasFeature(s.licenseManager(), feature)
 }
 
 // sendFeatureGate writes the refusal a gated surface answers with:
@@ -54,10 +48,7 @@ func (s *Server) hasFeature(feature string) bool {
 // path it was posted to, so the handler has to be able to answer the same way
 // the middleware would.
 func (s *Server) sendFeatureGate(w http.ResponseWriter, r *http.Request, feature string) {
-	tierName := license.TierFree.String()
-	if mgr := s.licenseManager(); mgr != nil {
-		tierName = license.EffectiveTier(mgr).String()
-	}
+	tierName := s.effectiveTier().String()
 	localizer := i18n.FromRequest(r)
 	writeErr(w, r, apierr.New(apierr.Precondition,
 		localizer.TWithData("errors.license.featureNotLicensed", map[string]any{"feature": feature, "tier": tierName}),

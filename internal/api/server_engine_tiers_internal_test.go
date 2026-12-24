@@ -56,22 +56,6 @@ func TestRegisterEngineIfLicensed_NilServerIsNoOp(t *testing.T) {
 	}
 }
 
-func TestRegisterEngineIfLicensed_NoManagerAllowsAllEngines(t *testing.T) {
-	// Pre-license state (nil Manager) treats every engine as
-	// allowed — matches dev / fresh install / test experience.
-	s := &Server{engines: engine.NewRegistry(nil)}
-	for _, name := range []string{
-		"probe", "snmp-poller", "alert-listener-pipeline",
-	} {
-		if err := s.registerEngineIfLicensed(&gatingTestEngine{name: name}); err != nil {
-			t.Fatalf("nil-manager pre-license should allow %s, got %v", name, err)
-		}
-	}
-	if got := len(s.engines.Engines()); got != 3 {
-		t.Errorf("expected 3 registered engines, got %d", got)
-	}
-}
-
 // TestRegisterEngineIfLicensed_GatesOnTheLiveGrant drives the gate through a
 // real manager. The persisted tier is what was once granted: an expired trial
 // still records Pro, and a state no signature backs records TierInvalid, which

@@ -11,6 +11,7 @@ import (
 	alertpipeline "github.com/MustardSeedNetworks/seed/internal/alerts/pipeline"
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/engine"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
 )
 
@@ -35,7 +36,11 @@ func (heldReplay) List(context.Context, observation.ListOptions) ([]*observation
 // (D-SEED-164). On seed-probe the replay held start-up for ten minutes.
 func TestHealthReady_PendingUntilAlertReplayFinishes(t *testing.T) {
 	db := newTestDB(t)
-	s := &Server{engines: engine.NewRegistry(nil), persist: app.NewPersistence(db)}
+	s := &Server{
+		engines:    engine.NewRegistry(nil),
+		persist:    app.NewPersistence(db),
+		licenseMgr: licenseManagerAt(t, license.TierPro),
+	}
 	held := heldReplay{release: make(chan struct{})}
 	cfg := app.NewEnginePersistence(app.NewPersistence(db)).ObservationAlerts
 	cfg.Observations, cfg.Interval = held, time.Hour

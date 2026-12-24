@@ -24,6 +24,9 @@ type licenseStart struct {
 // currentProblem is the start's problem, or one that came up since, such as a
 // license that expired while Seed ran.
 func (l *licenseStart) currentProblem(mgr *license.Manager) *license.Problem {
+	if mgr == nil {
+		return l.problem
+	}
 	return cmp.Or(l.problem, l.store.Diagnose(mgr))
 }
 
@@ -38,10 +41,10 @@ func (s *Server) licenseStore() (license.Store, error) {
 // reportLicense makes a license that grants nothing, or a start on a lower
 // edition than the last run, loud: Seed otherwise runs as Free with nothing but
 // skipped engines to show for it.
-func (s *Server) reportLicense(ctx context.Context, store license.Store) {
+func (s *Server) reportLicense(ctx context.Context, store license.Store, problem *license.Problem) {
 	log := logging.GetLogger()
 	tier := license.EffectiveTier(s.licenseMgr)
-	start := licenseStart{store: store, problem: store.Diagnose(s.licenseMgr), lowerThan: tier}
+	start := licenseStart{store: store, problem: problem, lowerThan: tier}
 
 	hold, lower, err := s.licenseHistory.CheckAtStart(ctx, tier, license.Known(s.licenseMgr))
 	if err != nil {
@@ -50,7 +53,7 @@ func (s *Server) reportLicense(ctx context.Context, store license.Store) {
 	last := hold.Edition
 	if lower {
 		start.lowerThan = last
-		if start.problem == nil && !s.licenseMgr.IsActivated() {
+		if start.problem == nil && s.licenseMgr != nil && !s.licenseMgr.IsActivated() {
 			start.problem = store.Missing()
 		}
 	}
@@ -93,7 +96,7 @@ func (s *Server) reportLicense(ctx context.Context, store license.Store) {
 // historyTier is the edition by whose limits history is purged now.
 func (s *Server) historyTier(ctx context.Context) license.Tier {
 	before := s.licenseHistory.Current()
-	granted := licenseTierAdapter{lm: s.licenseMgr}.GetTier()
+	granted := s.effectiveTier()
 	hold, err := s.licenseHistory.Check(ctx, granted, license.Known(s.licenseMgr))
 	log := logging.GetLogger()
 	switch {

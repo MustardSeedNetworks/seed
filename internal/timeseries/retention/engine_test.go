@@ -18,6 +18,22 @@ type fakeTierProvider struct{ tier license.Tier }
 
 func (f fakeTierProvider) HistoryTier(context.Context) license.Tier { return f.tier }
 
+func newEngine(t *testing.T, tier retention.TierProvider) *retention.Engine {
+	t.Helper()
+	e, err := retention.New(tier, silentLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func TestNewNeedsATierProvider(t *testing.T) {
+	t.Parallel()
+	if e, err := retention.New(nil, silentLogger()); err == nil || e != nil {
+		t.Errorf("New without a tier provider = %v, %v", e, err)
+	}
+}
+
 type fakeSource struct {
 	mu sync.Mutex
 
@@ -85,7 +101,7 @@ func (f *fakeSource) PurgeDaily(_ context.Context, cutoff time.Time) (int64, err
 func TestEngine_RunOnce_FreeTier_PurgesHourlyAndDaily(t *testing.T) {
 	t.Parallel()
 	src := &fakeSource{name: "test"}
-	e := retention.New(fakeTierProvider{tier: license.TierFree}, silentLogger())
+	e := newEngine(t, fakeTierProvider{tier: license.TierFree})
 	e.Register(src)
 
 	e.RunOnce(context.Background())
@@ -107,7 +123,7 @@ func TestEngine_RunOnce_FreeTier_PurgesHourlyAndDaily(t *testing.T) {
 func TestEngine_RunOnce_ProTier_RunsDailyRollup(t *testing.T) {
 	t.Parallel()
 	src := &fakeSource{name: "test"}
-	e := retention.New(fakeTierProvider{tier: license.TierPro}, silentLogger())
+	e := newEngine(t, fakeTierProvider{tier: license.TierPro})
 	e.Register(src)
 
 	e.RunOnce(context.Background())
@@ -132,7 +148,7 @@ func TestEngine_RunOnce_TierHorizonsApplied(t *testing.T) {
 		t.Run(tc.tier.String(), func(t *testing.T) {
 			t.Parallel()
 			src := &fakeSource{name: "test"}
-			e := retention.New(fakeTierProvider{tier: tc.tier}, silentLogger())
+			e := newEngine(t, fakeTierProvider{tier: tc.tier})
 			e.Register(src)
 
 			before := time.Now().UTC()
@@ -157,7 +173,7 @@ func TestEngine_Register_DuplicateNameReplaces(t *testing.T) {
 	t.Parallel()
 	a := &fakeSource{name: "x", hourlyBuckets: 1}
 	b := &fakeSource{name: "x", hourlyBuckets: 99}
-	e := retention.New(fakeTierProvider{tier: license.TierPro}, silentLogger())
+	e := newEngine(t, fakeTierProvider{tier: license.TierPro})
 	e.Register(a)
 	e.Register(b) // replaces a
 
@@ -176,7 +192,7 @@ func TestEngine_RunOnce_ErrorsAreLoggedNotPropagated(t *testing.T) {
 		name:          "broken",
 		rollupHourErr: errors.New("simulated DB error"),
 	}
-	e := retention.New(fakeTierProvider{tier: license.TierPro}, silentLogger())
+	e := newEngine(t, fakeTierProvider{tier: license.TierPro})
 	e.Register(src)
 
 	// Should not panic; remaining steps (daily, purges) should still run.
@@ -192,7 +208,7 @@ func TestEngine_RunOnce_ErrorsAreLoggedNotPropagated(t *testing.T) {
 
 func TestEngine_Start_NoSources_ReturnsError(t *testing.T) {
 	t.Parallel()
-	e := retention.New(fakeTierProvider{tier: license.TierFree}, silentLogger())
+	e := newEngine(t, fakeTierProvider{tier: license.TierFree})
 	err := e.Start(context.Background())
 	if err == nil {
 		t.Error("Start with no sources should return error")
@@ -202,7 +218,7 @@ func TestEngine_Start_NoSources_ReturnsError(t *testing.T) {
 func TestEngine_Stop_Idempotent(t *testing.T) {
 	t.Parallel()
 	src := &fakeSource{name: "test"}
-	e := retention.New(fakeTierProvider{tier: license.TierFree}, silentLogger())
+	e := newEngine(t, fakeTierProvider{tier: license.TierFree})
 	e.Register(src)
 	// Stop before Start should be a no-op (no error).
 	if err := e.Stop(context.Background()); err != nil {

@@ -108,7 +108,8 @@ type LicenseStatusResponse struct {
 	// Reason says why a licence that is present grants nothing: "expired",
 	// "trialExpired", "otherDevice", or the load status of a file that could
 	// not be used. "misplaced" is a file where Seed used to keep it, and
-	// "missing" none on a host whose last run had one. Absent when the licence
+	// "missing" none on a host whose last run had one. "unavailable" is a host
+	// on which licensing could not start. Absent when the licence
 	// is live or there never was one.
 	Reason string `json:"reason,omitempty"`
 	// Fix is the file Reason is about and the command to run on the host.
@@ -141,17 +142,6 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mgr := s.licenseManager()
-	if mgr == nil {
-		// License disabled (dev / test build) — allow minting so the
-		// feature stays usable. Matches the tokens use-case LicenseGate
-		// (a nil manager permits minting) and effectiveTier(), which
-		// already reads a nil manager as Pro.
-		resp.CanMintTokens = true
-		resp.Features = license.FeaturesForTier(license.TierPro)
-		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
-		return
-	}
-
 	if s.licenseStart.lowerThan > license.EffectiveTier(mgr) {
 		resp.PreviousTier = s.licenseStart.lowerThan.String()
 	}
@@ -161,10 +151,10 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 
 	resp.TrialAvailable = s.trialAvailable()
 	// A paid license is in force by the same reading of the clock as its term.
-	term := mgr.Term()
-	inForce := term.State != fnd.TermExpired
-	if term.State == fnd.TermNone {
-		inForce = mgr.IsActivated()
+	term, inForce := fnd.Term{State: fnd.TermNone}, false
+	if mgr != nil {
+		term = mgr.Term()
+		inForce = term.State != fnd.TermExpired && (term.State != fnd.TermNone || mgr.IsActivated())
 	}
 	switch term.State {
 	case fnd.TermEnding, fnd.TermLastDays:
