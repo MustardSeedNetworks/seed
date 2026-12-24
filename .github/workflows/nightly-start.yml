@@ -1,0 +1,34 @@
+# Starts the nightly full suite on main: ci.yml with every job, once a night, at
+# the first merge after 08:00 UTC. GitHub starts scheduled runs hours late, so
+# the schedule is only the backup for a night without a merge. A night without a
+# run opens the same issue a failed one does (msn-plans DELIVERY.md).
+name: Nightly Start
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '13 8 * * *'
+    - cron: '13 14 * * *'
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  start:
+    permissions:
+      actions: write # dispatch ci.yml
+    uses: MustardSeedNetworks/.github/.github/workflows/nightly-start.yml@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+
+  missing:
+    needs: start
+    if: ${{ needs.start.outputs.missing == 'true' }}
+    permissions:
+      contents: read
+      issues: write
+    uses: MustardSeedNetworks/.github/.github/workflows/nightly-issue.yml@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+    with:
+      result: missing
