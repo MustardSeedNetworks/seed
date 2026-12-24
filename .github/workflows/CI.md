@@ -77,7 +77,7 @@ while it is open. The next pass closes it.
 | `merge-queue-ejection.yml` | Stop a PR the merge queue keeps ejecting           |
 | `pr-hygiene.yml`           | Title lint, PR body template, auto-labels          |
 | `release-please.yml`       | Automated version management and release PRs       |
-| `release.yml`              | goreleaser release builds, signing, provenance     |
+| `release.yml`              | goreleaser builds, signing, acceptance, publishing |
 | `scorecard.yml`            | OpenSSF Scorecard                                  |
 | `update-oui.yml`           | Refresh the OUI vendor database                    |
 

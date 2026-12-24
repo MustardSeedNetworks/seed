@@ -46,7 +46,7 @@
 #   identities), APPLE_NOTARY_KEY_P8_BASE64, APPLE_NOTARY_KEY_ID,
 #   APPLE_NOTARY_ISSUER_ID. A dispatch with sign_macos signs and
 #   notarizes too, which is how the whole chain is proven without cutting a tag.
-#   The release stays a draft until provenance, which needs macos-pkg, finishes.
+#   The release stays a draft until the acceptance run on its files passes.
 # =============================================================================
 
 name: Release
@@ -192,7 +192,7 @@ jobs:
       # apt-get it started (#1950).
       - name: Install missing build dependencies
         if: steps.probe-build-deps.outputs.needed == 'true'
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
         timeout-minutes: 10
         with:
           packages: build-essential autoconf automake libtool
@@ -240,7 +240,7 @@ jobs:
       - name: Set up Node.js
         # The Node/npm pin lives in the composite action, same as ci.yml, so
         # the release path cannot drift from what CI tested against.
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
         with:
           # No npm cache on the release path. This job's output is published
           # and attested, so a poisoned cache entry restored from a branch
@@ -326,7 +326,7 @@ jobs:
       # on (#1950). `update` stays on and strict, so an arch-mismatch drift
       # still fails loud rather than silently shipping a broken cross-build.
       - name: Install libpcap headers for amd64 + arm64
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
         timeout-minutes: 10
         with:
           packages: libpcap-dev libpcap-dev:arm64 flex bison
@@ -396,10 +396,10 @@ jobs:
           install -m 0755 "$cosign_dir/cosign-linux-amd64" /usr/local/bin/cosign
 
       - name: Retry signing when Sigstore answers slowly
-        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
 
       - name: Assert release toolchain matches go.mod
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
         with:
           checks: release-go
 
@@ -423,7 +423,7 @@ jobs:
         run: goreleaser release --clean
 
       - name: Assert release binaries were built with the go.mod toolchain
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
         with:
           checks: release-go
           args: dist
@@ -512,7 +512,7 @@ jobs:
           "msi=seed-$version-windows-amd64.msi" >> $env:GITHUB_OUTPUT
 
       - name: Build the MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
         with:
           product-name: Seed
           version: ${{ steps.unpack.outputs.version }}
@@ -549,7 +549,7 @@ jobs:
   # cosign-signed like every other artifact (after stapling, which changes the
   # bytes), appended to checksums.txt (which is re-signed), and added to the
   # provenance subjects. The release is still a draft here; publish-release
-  # flips it after provenance.
+  # flips it after the acceptance run.
   # =========================================================================
   macos-pkg:
     name: macOS .pkg
@@ -771,7 +771,7 @@ jobs:
 
       - name: Retry signing when Sigstore answers slowly
         if: ${{ github.event_name == 'push' && !inputs.dry_run }}
-        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
 
       - name: SBOM, sign, and publish the .pkg
         if: ${{ github.event_name == 'push' && !inputs.dry_run }}
@@ -865,7 +865,7 @@ jobs:
 
       - name: Generate SLSA build-provenance attestation
         id: attest
-        uses: MustardSeedNetworks/.github/.github/actions/attest-provenance@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+        uses: MustardSeedNetworks/.github/.github/actions/attest-provenance@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
         with:
           subject-checksums: subjects.txt
 
@@ -881,23 +881,68 @@ jobs:
           gh release upload "$TARGET_TAG" \
              seed-provenance.intoto.jsonl --clobber --repo "${GITHUB_REPOSITORY}"
 
-  publish-release:
-    name: Publish verified release
-    if: ${{ github.event_name == 'push' && !inputs.dry_run }}
-    needs: [goreleaser, provenance]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
       # Fails when a breaking change is not on the page, which leaves the
       # release a draft.
       - name: Write the release page
-        uses: MustardSeedNetworks/.github/.github/actions/release-page@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+        uses: MustardSeedNetworks/.github/.github/actions/release-page@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
         with:
           tag: ${{ github.ref_name }}
 
-      - name: Publish verified draft
+  # =========================================================================
+  # The acceptance run on the draft's own files: install, first sign-in, an
+  # update from the last release, one that fails and is undone, and uninstall,
+  # on Linux, macOS and Windows. If it fails the release stays a draft. After a
+  # fault of the run itself, "Re-run failed jobs" tries again on the same files.
+  # =========================================================================
+  acceptance:
+    name: Acceptance
+    if: ${{ !cancelled() && github.event_name == 'push' && !inputs.dry_run && needs.provenance.result == 'success' }}
+    needs: [provenance]
+    permissions:
+      contents: write       # GitHub shows a draft only to a token that can write
+      id-token: write       # names the commit of the called workflow
+    uses: MustardSeedNetworks/.github/.github/workflows/release-gate.yml@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+    with:
+      product: seed
+      tag: ${{ github.ref_name }}
+
+  # A release that stays a draft looks like no release at all, so say so.
+  not-published:
+    name: Report a release left as a draft
+    if: ${{ !cancelled() && github.event_name == 'push' && !inputs.dry_run && needs.acceptance.result != 'success' }}
+    needs: [acceptance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write         # opening the issue
+    steps:
+      - name: Open an issue
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TARGET_TAG: ${{ github.ref_name }}
-        run: gh release edit "$TARGET_TAG" --draft=false --repo "${GITHUB_REPOSITORY}"
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "ci(release): ${{ github.ref_name }} is not published"
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --limit 200 --json title --jq '.[].title')
+          if grep -Fxq -- "$TITLE" <<<"$open"; then exit 0; fi
+          gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body "The release run did not pass, so $GITHUB_REF_NAME stays a draft: $RUN
+
+          After a fault of the run itself, re-run its failed jobs. After a fault of the product, fix it and release the next version."
+
+  publish-release:
+    name: Publish the release
+    if: ${{ !cancelled() && github.event_name == 'push' && !inputs.dry_run && needs.acceptance.result == 'success' }}
+    needs: [acceptance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write       # taking the release out of draft
+    steps:
+      # Last step on purpose: publishing makes the release immutable. Only the
+      # files that the acceptance run tested are published.
+      - name: Publish the tested release
+        uses: MustardSeedNetworks/.github/.github/actions/publish-tested-release@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        with:
+          tag: ${{ github.ref_name }}
+          assets: ${{ needs.acceptance.outputs.assets }}

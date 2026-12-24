@@ -173,8 +173,41 @@ assert_rejected \
   $'      - name: Run goreleaser (publish)\n        if: ${{ !inputs.dry_run }}'
 assert_rejected \
   "publish-release-job-without-push-event" \
-  $'  publish-release:\n    name: Publish verified release\n    if: ${{ github.event_name == \'push\' && !inputs.dry_run }}' \
-  $'  publish-release:\n    name: Publish verified release\n    if: ${{ !inputs.dry_run }}'
+  $'  publish-release:\n    name: Publish the release\n    if: ${{ !cancelled() && github.event_name == \'push\' && ' \
+  $'  publish-release:\n    name: Publish the release\n    if: ${{ !cancelled() && '
+# A step added after publishing would upload into an immutable release.
+assert_rejected "upload-after-publish" \
+  "          assets: \${{ needs.acceptance.outputs.assets }}" \
+  "          assets: \${{ needs.acceptance.outputs.assets }}
+
+      - name: Attach release notes
+        run: gh release upload \"\$TARGET_TAG\" NOTES.md"
+
+# The draft is never published.
+assert_rejected "draft-never-published" \
+  "uses: MustardSeedNetworks/.github/.github/actions/publish-tested-release@" \
+  "uses: MustardSeedNetworks/.github/.github/actions/repo-checks@"
+
+# The files are published without comparing them with the tested ones.
+assert_rejected "publish-without-the-tested-list" \
+  "          assets: \${{ needs.acceptance.outputs.assets }}" \
+  "          assets: any"
+
+# The release goes out without waiting for the acceptance run, or after it failed.
+assert_rejected "publish-skips-acceptance" \
+  "needs.acceptance.result == 'success' }}
+    needs: [acceptance]" \
+  "needs.acceptance.result == 'success' }}
+    needs: [provenance]"
+assert_rejected "publish-after-failed-acceptance" \
+  " && needs.acceptance.result == 'success'" \
+  ""
+
+# A release that failed its acceptance run stays a draft and nobody hears of it.
+assert_rejected "draft-not-reported" \
+  "needs.acceptance.result != 'success'" \
+  "needs.acceptance.result == 'skipped'"
+
 assert_rejected \
   "provenance-without-push-event" \
   "if: \${{ !cancelled() && github.event_name == 'push' && !inputs.dry_run && needs.goreleaser.result == 'success' && needs.macos-pkg.result == 'success' }}" \
@@ -312,19 +345,17 @@ assert_rejected \
 
 # Immutable releases (#3157): the release must stay a draft until every asset
 # is on it. Each case drops one hand-off that reproduced the empty release.
-assert_rejected \
-  "draft-never-published" \
-  "run: gh release edit \"\$TARGET_TAG\" --draft=false --repo \"\${GITHUB_REPOSITORY}\"" \
-  'run: echo "release left as a draft"'
 # The release goes out without its page: no upgrade notes, no breaking changes.
 assert_rejected \
   "release-page-not-written" \
   "uses: MustardSeedNetworks/.github/.github/actions/release-page@" \
   "uses: MustardSeedNetworks/.github/.github/actions/repo-checks@"
 assert_rejected \
-  "publish-before-provenance" \
-  "needs: [goreleaser, provenance]" \
-  "needs: [goreleaser]"
+  "acceptance-before-provenance" \
+  "needs.provenance.result == 'success' }}
+    needs: [provenance]" \
+  "needs.provenance.result == 'success' }}
+    needs: [goreleaser]"
 assert_config_rejected \
   "release-please-publishes" RELEASE_PLEASE_CONFIG_PATH \
   .github/release-please-config.json \
