@@ -9,9 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	"github.com/MustardSeedNetworks/seed/internal/polling"
 )
 
 // testEncrypter stands in for the keyring. Deliberately not a no-op: a no-op
@@ -101,6 +104,40 @@ func TestCredentialIsScopedToTheCallersClient(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("no claim: status %d, want 401", rec.Code)
 	}
+}
+
+// TestCredentialUpdateKeepsToTheCallersClient: an ID of another client is answered
+// as one that does not exist, and that credential stays as it is.
+func TestCredentialUpdateKeepsToTheCallersClient(t *testing.T) {
+	s, db := newDeviceCredentialsTestServer(t)
+	ctx := t.Context()
+	require.NoError(t, db.Clients().Create(ctx, &database.Client{ID: "other", Name: "Other", Slug: "other"}))
+	const theirID, unknownID = "cred-0123456789ab", "cred-ba9876543210"
+	require.NoError(t, db.DeviceCredentials().Upsert(ctx, &polling.Credentials{
+		ID: theirID, ClientID: "other", Name: "theirs", SNMPCommunityCT: "enc:v1:theirs",
+	}))
+	before, err := db.DeviceCredentials().Get(ctx, theirID, "other")
+	require.NoError(t, err)
+
+	var mine polling.Credentials
+	require.NoError(t, json.Unmarshal(postCredential(t, s, `{"name":"mine","community":"c"}`).Body.Bytes(), &mine))
+	for id, want := range map[string]int{
+		theirID: http.StatusNotFound, unknownID: http.StatusNotFound, mine.ID: http.StatusOK,
+	} {
+		w := httptest.NewRecorder()
+		routed(deviceCredentialPath, s.handleDeviceCredentialByID)(w, withClaim(httptest.NewRequest(http.MethodPut,
+			deviceCredentialsPath+"/"+id, strings.NewReader(`{"name":"new","community":"c"}`))))
+		require.Equal(t, want, w.Code, "%s: %s", id, w.Body)
+	}
+
+	after, err := db.DeviceCredentials().Get(ctx, theirID, "other")
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	saved, err := db.DeviceCredentials().Get(ctx, mine.ID, mine.ClientID)
+	require.NoError(t, err)
+	require.Equal(t, "new", saved.Name)
+	_, err = db.DeviceCredentials().Get(ctx, unknownID, mine.ClientID)
+	require.ErrorIs(t, err, polling.ErrCredentialsNotFound)
 }
 
 func TestCredentialValidationIsA400WithAReason(t *testing.T) {

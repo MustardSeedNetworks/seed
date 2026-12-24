@@ -152,6 +152,12 @@ func (s *Service) Save(ctx context.Context, in Input) (*polling.Credentials, err
 		return nil, ValidationError{Msg: "a WinRM credential needs both winrmUser and winrmPassword"}
 	}
 
+	if in.ID != "" {
+		if _, err := s.repo.Get(ctx, in.ID, in.ClientID); err != nil {
+			return nil, mapErr(err)
+		}
+	}
+
 	c := &polling.Credentials{
 		ID:              in.ID,
 		ClientID:        in.ClientID,

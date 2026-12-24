@@ -77,7 +77,7 @@ func TestSaveEncryptsBeforeStorage(t *testing.T) {
 	svc := newService(t, repo)
 
 	_, err := svc.Save(context.Background(), credentials.Input{
-		ID: "c1", ClientID: "client-1", Name: "core switches", Community: "s3cret-community",
+		ClientID: "client-1", Name: "core switches", Community: "s3cret-community",
 	})
 	require.NoError(t, err)
 
@@ -96,7 +96,7 @@ func TestSavedCredentialSerialisesWithoutSecrets(t *testing.T) {
 	svc := newService(t, repo)
 
 	got, err := svc.Save(context.Background(), credentials.Input{
-		ID: "c1", ClientID: "client-1", Name: "v3 admin",
+		ClientID: "client-1", Name: "v3 admin",
 		V3User: "netops", V3AuthSecret: "auth-plain", V3PrivSecret: "priv-plain",
 	})
 	require.NoError(t, err)
@@ -122,7 +122,7 @@ func TestSaveEncryptsTheSSHPassword(t *testing.T) {
 	svc := newService(t, repo)
 
 	got, err := svc.Save(context.Background(), credentials.Input{
-		ID: "c1", ClientID: "client-1", Name: "backup login",
+		ClientID: "client-1", Name: "backup login",
 		SSHUser: " backup ", SSHPassword: "ssh-plain",
 	})
 	require.NoError(t, err)
@@ -142,7 +142,7 @@ func TestSaveEncryptsTheWinRMPassword(t *testing.T) {
 	svc := newService(t, repo)
 
 	got, err := svc.Save(context.Background(), credentials.Input{
-		ID: "c1", ClientID: "client-1", Name: "inventory login",
+		ClientID: "client-1", Name: "inventory login",
 		WinRMUser: ` LAB\inventory `, WinRMPassword: "winrm-plain",
 	})
 	require.NoError(t, err)
@@ -192,7 +192,7 @@ func TestSaveFailsClosedWhenTheKeyringIsUnavailable(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = svc.Save(context.Background(), credentials.Input{
-		ID: "c1", ClientID: "client-1", Name: "n", Community: "plaintext",
+		ClientID: "client-1", Name: "n", Community: "plaintext",
 	})
 	require.Error(t, err)
 	require.Nil(t, repo.saved, "a failed encryption still wrote to storage")

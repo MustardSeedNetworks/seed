@@ -163,6 +163,9 @@ func (r *DeviceCredentialRepository) List(
 // credential whose contents have no canonical name is refused here, with a
 // message saying which combination, rather than left for the schema to reject
 // with a constraint number.
+//
+// A row keeps its client: an ID that another client owns is
+// polling.ErrCredentialsNotFound, as it is for Get.
 func (r *DeviceCredentialRepository) Upsert(ctx context.Context, c *polling.Credentials) error {
 	kind, level, err := canonicalizeCredentials(c)
 	if err != nil {
@@ -187,7 +190,6 @@ func (r *DeviceCredentialRepository) Upsert(ctx context.Context, c *polling.Cred
 			created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
-			client_id = excluded.client_id,
 			name = excluded.name,
 			kind = excluded.kind,
 			security_level = excluded.security_level,
@@ -202,6 +204,7 @@ func (r *DeviceCredentialRepository) Upsert(ctx context.Context, c *polling.Cred
 			winrm_user = excluded.winrm_user,
 			winrm_password_enc = excluded.winrm_password_enc,
 			updated_at = excluded.updated_at
+		WHERE client_id = excluded.client_id
 	`
 
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -210,7 +213,7 @@ func (r *DeviceCredentialRepository) Upsert(ctx context.Context, c *polling.Cred
 		created = c.CreatedAt.UTC().Format(time.RFC3339)
 	}
 
-	if _, execErr := r.db.Exec(ctx, query,
+	res, execErr := r.db.Exec(ctx, query,
 		c.ID, c.ClientID, c.Name, kind, nullIfEmpty(level),
 		blobOrNull(c.SNMPCommunityCT), nullIfEmpty(c.SNMPv3User),
 		blobOrNull(c.SNMPv3AuthCT), blobOrNull(c.SNMPv3PrivCT),
@@ -219,8 +222,16 @@ func (r *DeviceCredentialRepository) Upsert(ctx context.Context, c *polling.Cred
 		nullIfEmpty(strings.TrimSpace(c.SSHUser)), blobOrNull(c.SSHPasswordCT),
 		nullIfEmpty(strings.TrimSpace(c.WinRMUser)), blobOrNull(c.WinRMPasswordCT),
 		created, now,
-	); execErr != nil {
+	)
+	if execErr != nil {
 		return fmt.Errorf("upsert device_credentials: %w", execErr)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("upsert device_credentials: %w", err)
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: %s", polling.ErrCredentialsNotFound, c.ID)
 	}
 	return nil
 }
