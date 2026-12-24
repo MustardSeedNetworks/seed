@@ -73,6 +73,19 @@ if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     # with the wrong owner.
     "$BINARY" setup reset >/dev/null || true
     systemctl start seed.service || true
+
+    # `systemctl start` returns before the service can refuse to run, so watch it for a
+    # moment before saying that it is there.
+    running=yes
+    i=0
+    while [ "$i" -lt 5 ]; do
+        if ! systemctl is-active --quiet seed.service 2>/dev/null; then
+            running=no
+            break
+        fi
+        i=$((i + 1))
+        sleep 1
+    done
 fi
 
 cat <<'EOF'
@@ -87,7 +100,10 @@ EOF
 # The link carries the one-time setup code, which only root and the seed
 # account can read, so the operator never has to. Once the admin exists there
 # is nothing to set up: point at the sign-in page instead.
-if [ "$start_service" = yes ]; then
+if [ "$start_service" = yes ] && [ "${running:-}" = no ]; then
+    echo "Seed is installed, but its service is not running. The end of its log:"
+    journalctl --unit=seed.service --lines=4 --output=cat --no-pager 2>/dev/null || true
+elif [ "$start_service" = yes ]; then
     status=0
     link=$("$BINARY" setup link --wait 30s 2>/dev/null) || status=$?
     case "$status" in

@@ -170,7 +170,7 @@ type Server struct {
 	transport route.Middleware
 
 	// boundAddr receives the address startHTTPS bound (the +1..+9 fallback, #69).
-	boundAddr func(netip.AddrPort)
+	boundAddr func(addr netip.AddrPort, certificate string)
 
 	// --- Auth & security services ---
 	authMgr  *auth.Manager

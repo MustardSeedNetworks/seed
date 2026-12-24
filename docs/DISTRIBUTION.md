@@ -78,6 +78,15 @@ no plaintext listener. A plaintext request to that port, such as a browser
 given `<host>:8443` without a scheme, gets a `308` redirect to the same URL
 over `https://` and nothing else.
 
+The service keeps its data in `/var/lib/seed`, reads `/etc/seed/seed.json`, and
+starts with no other directory or file, because its updates copy and restore
+those. To keep the data on another disk, mount the disk at `/var/lib/seed`, or
+bind a directory of it there. A `seed` run by hand takes any `--config` and
+`--data-dir`. One in a container that does not show the service's control group,
+or under a copy of the unit with another name, counts as run by hand. On macOS a
+change to `/Library/LaunchDaemons/com.seed.plist` lasts until the next update,
+which installs the file again.
+
 `sudo apt remove seed` and `sudo dnf remove seed` keep the data in
 `/var/lib/seed`, the settings in `/etc/seed` and the logs in `/var/log/seed`,
 and a later install picks them up again. To delete them too:

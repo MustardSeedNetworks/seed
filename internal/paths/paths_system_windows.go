@@ -17,10 +17,6 @@ import (
 // and data-dir-name (release.yml).
 const systemDirName = "Seed"
 
-// WindowsServiceName is the Service Control Manager name the MSI and
-// `seed service install` register.
-const WindowsServiceName = "SeedNetworkDiagnostics"
-
 // resolveSystemPaths lays the service out under %ProgramData%\Seed, with the
 // binary in %ProgramFiles%\Seed. The folders come from the Known Folder API,
 // not the environment: an environment variable is whatever the launching

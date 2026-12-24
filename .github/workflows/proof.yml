@@ -1,0 +1,105 @@
+name: Proof
+on:
+  push:
+    branches: ['proof/**']
+permissions:
+  contents: read
+jobs:
+  windows-service:
+    name: Windows update with settings of the service
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@4455a88c9abdde5c4b221544c84f1176bfc5c420 # v1.38.0
+
+      - name: Build both versions
+        shell: bash
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          for v in 98.0.0 99.0.0; do
+            go build -trimpath -buildvcs=false -ldflags "-s -w -X github.com/MustardSeedNetworks/seed/internal/version.Version=$v -X github.com/MustardSeedNetworks/seed/internal/version.UIBuildHash=f162test" -o dist/$v/seed.exe ./cmd/seed
+          done
+
+      - name: Build the package 98.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        with:
+          product-name: Seed
+          version: 98.0.0
+          upgrade-code: 30FD0766-C044-453A-8E22-0E96F336FEDE
+          binary: dist/98.0.0/seed.exe
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          service-display-name: Seed Network Diagnostic Service
+          service-description: Network diagnostics and monitoring service by Mustard Seed Networks
+          port: '8443'
+          npcap: 'true'
+          update-task-name: Seed Update
+          update-task-args: update --scheduled
+          boot-task-name: Seed Update after start
+          boot-task-args: update --settle
+          shortcut-args: open
+          icon: deploy/windows/seed.ico
+          output: dist/older.msi
+
+      - name: Build the package 99.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        with:
+          product-name: Seed
+          version: 99.0.0
+          upgrade-code: 30FD0766-C044-453A-8E22-0E96F336FEDE
+          binary: dist/99.0.0/seed.exe
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          service-display-name: Seed Network Diagnostic Service
+          service-description: Network diagnostics and monitoring service by Mustard Seed Networks
+          port: '8443'
+          npcap: 'true'
+          update-task-name: Seed Update
+          update-task-args: update --scheduled
+          boot-task-name: Seed Update after start
+          boot-task-args: update --settle
+          shortcut-args: open
+          icon: deploy/windows/seed.ico
+          output: dist/newer.msi
+
+      # As SYSTEM, from a task, like the package's update task.
+      - name: Update the installed service
+        shell: pwsh
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go test -c -o dist/proof.test.exe ./cmd/seed
+          $dir = (Resolve-Path cmd/seed).Path
+          Set-Content -Path dist/proof.cmd -Encoding ascii -Value @(
+            "cd /d $dir",
+            '..\..\dist\proof.test.exe -test.v -test.timeout 30m -test.run TestProofServiceSettings > ..\..\dist\proof.log 2>&1',
+            'echo %errorlevel% > ..\..\dist\proof.exit')
+          schtasks.exe /Create /F /TN Proof /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /TR (Resolve-Path dist/proof.cmd).Path
+          schtasks.exe /Run /TN Proof
+          $code = ''
+          for ($i = 0; $i -lt 180 -and $code -eq ''; $i++) {
+            Start-Sleep -Seconds 10
+            if (Test-Path dist/proof.exit) { $code = "$(Get-Content dist/proof.exit)".Trim() }
+          }
+          Get-Content dist/proof.log
+          if ($code -eq '') { throw 'the task did not finish' }
+          exit [int]$code
+
+      - name: Show the service log on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:ProgramData "Seed\logs\seed.log"
+          if (Test-Path $log) { Get-Content $log -Tail 100 }
