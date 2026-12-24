@@ -11,19 +11,19 @@ move(){ case $P in
  stem) sudo $PB -c "Add :EnvironmentVariables:STEM_DATA_DIR string $Y" $PL;;
  seed) sudo $PB -c "Set :WorkingDirectory $Y" $PL;;
  niac) sudo $PB -c "Add :EnvironmentVariables:NIAC_LIBRARY_ROOT string $Y/library" $PL;; esac; }
-sums(){ (cd "$1" && sudo find . -type f ! -name '*.log' ! -name '*.lock' -exec shasum {} + | sort -k2); }
+sums(){ sudo sh -c "cd '$1' && find . -type f ! -name '*.log' ! -name '*.lock' -exec shasum {} +" | sort -k2; }
 isset(){ sudo $P setup link --wait 20s >/dev/null 2>&1; echo "  setup link exit $? (3 = already set up)"; }
 
 echo "## the released version, with a directory of its own"
 sudo installer -pkg "$OLD" -target / | tail -1; up; stop
-(cd $R && sudo $P setup --updates off --generate-password >/dev/null 2>s.log) || { sudo cat $R/s.log s.log 2>/dev/null; }
+sudo sh -c "cd $R && $P setup --updates off --generate-password >/dev/null" || bad=1
 sudo mkdir -p $Y; sudo chown root:wheel $Y; sudo chmod 700 $Y
 case $P in
  stem|seed) for x in $(sudo ls $R); do case $x in "$P"|launchd|logs|*.app) ;; *) sudo cp -Rp $R/$x $Y/; esac; done
   [ $P = seed ] && sudo mkdir -p $Y/logs
   for x in auth data certs; do sudo rm -rf $R/$x; done;;
  niac) sudo cp -Rp $D/. $Y/; sudo mkdir -p $Y/library/networks; echo mine | sudo tee $Y/library/networks/mine.yaml >/dev/null; sudo rm -rf $D;; esac
-move; start; up; isset; stop; sudo ls -A $Y; sums $Y > before; start; up; stop; sums $Y > before
+move; start; up; isset; stop; sudo ls -A $Y; start; up; stop; sums $Y > before; wc -l < before
 echo "## this version's package"
 sudo installer -pkg "$NEW" -target / | tail -1; up
 want "the package wrote its own launchd file" "! sudo grep -q $Y $PL"

@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           go build -trimpath -buildvcs=false -ldflags "-s -w -X github.com/MustardSeedNetworks/seed/internal/version.Version=99.0.0 -X github.com/MustardSeedNetworks/seed/internal/version.UIBuildHash=f162test" -o seed-darwin-arm64 ./cmd/seed
-          deploy/macos/build-pkg.sh ./seed-darwin-arm64 99.0.0
+          SEED_SKIP_WIFI_HELPER=1 deploy/macos/build-pkg.sh ./seed-darwin-arm64 99.0.0
 
       - name: Released version, then this one, then the steps
         env:
