@@ -27,11 +27,13 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/release"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
+	"github.com/MustardSeedNetworks/roots/pkg/winservice"
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 // proofRelease offers newer as the release tag, and older as v98.0.0 to go back to.
@@ -229,15 +231,7 @@ func TestProofCutByHand(t *testing.T) {
 	p.giveItsOwnPlace(t)
 	p.control(t, "Start-Service")
 	p.runs(t, "before", "98.0.0")
-	go func() { t.Errorf("the update ended: %v", p.install(t, "v99.0.1")) }()
-	health := update.ServiceHealth(p.lockDir(p.moved), func() (string, error) { return "", errors.New("none") })
-	for end := time.Now().Add(5 * time.Minute); time.Now().Before(end) && !t.Failed(); time.Sleep(200 * time.Millisecond) {
-		if health(t.Context(), "99.0.0") == nil {
-			_, _ = os.Stdout.WriteString("cut\n")
-			os.Exit(0)
-		}
-	}
-	t.Fatal("the new release never ran")
+	t.Fatalf("the update ended: %v", p.install(t, "v99.0.0"))
 }
 
 // The task after the restart runs as SYSTEM.
@@ -248,9 +242,14 @@ func TestProofSettleAsSystem(t *testing.T) {
 	for _, attempt := range attempts {
 		t.Log(proofRun(t, "icacls.exe", attempt))
 	}
-	err := p.update(t, "v99.0.1", "99.0.0", update.Args{Settle: true})
-	t.Logf("settled: %v", err)
-	p.runs(t, "after the restart", "98.0.0")
+	if err := p.update(t, "v99.0.0", "99.0.0", update.Args{Settle: true}); err != nil {
+		t.Errorf("settle: %v", err)
+	}
+	p.runs(t, "after the restart", "99.0.0")
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(p.moved), ".seed-update-*"))
+	if len(attempts) != 1 || len(left) != 0 {
+		t.Errorf("cut off %q, left %q", attempts, left)
+	}
 }
 
 func (p *proofed) control(t *testing.T, verb string) {
@@ -336,6 +335,16 @@ func (p *proofed) update(t *testing.T, tag, running string, args update.Args) er
 			t.Fatal(detectErr)
 		}
 		u.Method, u.Health = method, cli.DaemonHealth
+		if os.Getenv(proofCut) == "byhand" {
+			u.Health = func(ctx context.Context, want string) error {
+				if healthErr := cli.DaemonHealth(ctx, want); healthErr != nil {
+					return healthErr
+				}
+				_, _ = os.Stdout.WriteString("cut: the new release runs, and the update has yet to say so\n")
+				os.Exit(0)
+				return nil
+			}
+		}
 		u.Source, u.Verifier = proofRelease{tag, p.older, p.newer}, proofRelease{tag, p.older, p.newer}
 		if extend != nil {
 			return extend(ctx, u)
@@ -397,9 +406,8 @@ func proofProduct(t *testing.T) *proofed {
 		cli: func(out io.Writer, running string) (update.CLI, error) {
 			state, cmd := new(cliState), new(cobra.Command)
 			addWorkDirFlag(cmd)
-			ofService, blocked := readServiceSettings(state)
+			blocked := readServiceSettings(state)
 			l, err := resolveLayout(state, cmd)
-			l.OfService = ofService
 			cli := updateCLI(l, out, out)
 			cli.Running, cli.Blocked = running, blocked
 			cli.Extend = (&updateAccess{layout: l, log: cli.Log}).extend
@@ -443,5 +451,31 @@ func proofConfig(packaged string) func(t *testing.T, data string) {
 		if err = os.WriteFile(filepath.Join(data, "seed.json"), raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A user who is no administrator runs Seed over a folder of their own, next to a
+// service whose files they cannot look at.
+func TestProofOrdinaryUser(t *testing.T) {
+	if os.Getenv(proofCut) != "user" {
+		t.Skip("another step of the proof")
+	}
+	if windows.GetCurrentProcessToken().IsElevated() {
+		t.Fatal("this account is an administrator's")
+	}
+	system := paths.Resolve(paths.ModeSystem)
+	_, packaged := os.Stat(system.ConfigFile)
+	_, moved := os.Stat(filepath.Join(proofFolder(t, windows.FOLDERID_ProgramData), "OwnPlace", "data", "seed.json"))
+	env, envErr := winservice.InstalledEnvironment(paths.WindowsServiceName)
+	t.Logf("sees the packaged configuration: %v, the moved one: %v", packaged, moved)
+	t.Logf("sees the service settings: %q %v", env, envErr)
+	own := t.TempDir()
+	l := layout{ConfigPath: filepath.Join(own, "seed.json"), DBPath: filepath.Join(own, "seed.db")}
+	if got := l.dataTrust().ExtraTrustedSIDs; len(got) != 1 {
+		t.Errorf("a user's own folder trusts %q", got)
+	}
+	service := layout{ConfigPath: system.ConfigFile, DBPath: filepath.Join(own, "seed.db")}
+	if got := service.dataTrust().ExtraTrustedSIDs; len(got) != 0 {
+		t.Errorf("the service's data trusts %q", got)
 	}
 }

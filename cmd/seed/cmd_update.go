@@ -12,7 +12,6 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 	"github.com/MustardSeedNetworks/roots/pkg/runas"
-	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/MustardSeedNetworks/roots/pkg/winservice"
 	"github.com/spf13/cobra"
@@ -126,12 +125,10 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 		blocked error
 	)
 	if update.Privileged() {
-		var ofService bool
-		ofService, blocked = readServiceSettings(state)
+		blocked = readServiceSettings(state)
 		if l, err = resolveLayout(state, cmd); err != nil {
 			return errors.Join(blocked, err)
 		}
-		l.OfService = ofService
 	}
 	cli := updateCLI(l, cmd.OutOrStdout(), cmd.ErrOrStderr())
 	cli.Blocked = blocked
@@ -153,7 +150,7 @@ func updateCLI(l layout, out, logTo io.Writer) update.CLI {
 		// The directory that holds the database, the update files and the run
 		// lock.
 		DataDir:      filepath.Dir(l.DBPath),
-		DataDirTrust: l.updateTrust(),
+		DataDirTrust: l.dataTrust(),
 		// The whole tree that prepareServiceDirs verifies, not only the data in it.
 		// Set on Windows alone, where the service has one.
 		ServiceDirs:   []string{paths.Resolve(paths.ModeSystem).Root},
@@ -172,20 +169,6 @@ func updateCLI(l layout, out, logTo io.Writer) update.CLI {
 	}
 }
 
-// updateTrust is whom the update trusts with its own files. The service that uses
-// this configuration may keep its data anywhere, and its scheduled task runs as
-// SYSTEM: what an administrator's console leaves there for it must not carry that
-// administrator's account.
-func (l layout) updateTrust() securedir.Options {
-	if l.OfService {
-		return securedir.Options{}
-	}
-	if trust := paths.ServiceTrust(filepath.Dir(l.ConfigPath)); len(trust.ExtraTrustedSIDs) == 0 {
-		return trust
-	}
-	return paths.ServiceTrust(filepath.Dir(l.DBPath))
-}
-
 // maxCertBytes bounds the certificate file servedPin reads as root.
 const maxCertBytes = 1 << 20
 
@@ -202,12 +185,12 @@ func (l layout) servedPin() (string, error) {
 
 // readServiceSettings makes this command read the configuration file that a
 // Windows service was given for itself, in its SEED_CONFIG_PATH. Windows passes
-// that to the service's process alone. It reports whether there is one.
-func readServiceSettings(state *cliState) (bool, error) {
+// that to the service's process alone.
+func readServiceSettings(state *cliState) error {
 	if state.cfgFile != "" || os.Getenv("SEED_CONFIG_PATH") != "" {
-		return false, nil
+		return nil
 	}
 	env, err := winservice.InstalledEnvironment(paths.WindowsServiceName)
 	state.cfgFile = winservice.Setting(env, "SEED_CONFIG_PATH")
-	return state.cfgFile != "", err
+	return err
 }

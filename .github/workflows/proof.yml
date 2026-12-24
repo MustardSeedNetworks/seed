@@ -86,7 +86,7 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           go test -c -o dist/proof.test.exe ./cmd/seed
-          go test -v -run 'TestAnUpdateOfTheService|TestUpdateVerifies' ./cmd/seed
+          go test -v -run 'TestAnUpdateOfTheService|TestUpdateVerifies|TestSameFile|TestInside|TestServiceTrust' ./cmd/seed ./internal/paths
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $dir = (Resolve-Path cmd/seed).Path
           Set-Content -Path dist/proof.cmd -Encoding ascii -Value @(
@@ -103,6 +103,24 @@ jobs:
           Get-Content dist/proof.log
           if ($code -eq '') { throw 'the task did not finish' }
           exit [int]$code
+
+      - name: Beside it, as a user who is no administrator
+        if: matrix.case == 'update'
+        shell: pwsh
+        run: |
+          $dir = 'C:\proof-user'
+          New-Item -ItemType Directory $dir | Out-Null
+          icacls.exe $dir /grant '*S-1-5-19:(OI)(CI)F' | Out-Null
+          Copy-Item dist/proof.test.exe $dir
+          Set-Content -Path $dir\proof.cmd -Encoding ascii -Value @(
+            "cd /d $dir", 'set PROOF_CUT=user', "set TMP=$dir", "set TEMP=$dir",
+            'proof.test.exe -test.v -test.run TestProofOrdinaryUser > proof.log 2>&1',
+            'echo %errorlevel% > proof.exit')
+          schtasks.exe /Create /F /TN ProofUser /SC ONCE /ST 00:00 /RU 'NT AUTHORITY\LOCALSERVICE' /TR $dir\proof.cmd
+          schtasks.exe /Run /TN ProofUser
+          for ($i = 0; $i -lt 30 -and -not (Test-Path $dir\proof.exit); $i++) { Start-Sleep -Seconds 2 }
+          Get-Content $dir\proof.log
+          exit [int]"$(Get-Content $dir\proof.exit)".Trim()
 
       # The runner's account is an administrator with a name of its own.
       - name: Cut off an update by hand
