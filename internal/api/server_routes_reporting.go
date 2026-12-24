@@ -11,10 +11,9 @@ import (
 
 // setupReportingRoutes registers reporting routes.
 // /reporting/export is gated behind the `export_csv_json` feature
-// (Starter or higher) per LICENSE_STRATEGY §2. Log endpoints stay
-// ungated because operational visibility is a basic capability for
-// every tier; only data extraction (the customer-facing reporting
-// surface) is paid.
+// (Starter or higher) per LICENSE_STRATEGY §2. The log endpoints are
+// in every tier, and their handlers admit only an administrator; any
+// signed-in browser may add its own entries through /logs/client.
 func (s *Server) setupReportingRoutes() {
 	get := []string{http.MethodGet}
 	post := []string{http.MethodPost}

@@ -11,7 +11,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/capabilities"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/export"
-
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/system"
 	"github.com/MustardSeedNetworks/seed/internal/version"
@@ -94,12 +94,13 @@ type LogFileResponse struct {
 }
 
 // handleLogs returns the tail of the application log file for troubleshooting (fixes #544 - split from handlers.go).
-// Requires JWT authentication (enforced by middleware).
-// Security fix #301: Removed insecure LOG_ACCESS_TOKEN - JWT authentication is sufficient.
+// The log names accounts, client addresses and hosts, so reading it takes an
+// administrator, here and in the other log handlers.
 func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
+	if !s.requireRole(w, r, roles.Admin) {
+		return
+	}
 	logger := logging.FromContext(r.Context())
-	// JWT authentication is enforced by the global auth middleware, which
-	// stamps the validated identity on the request context.
 
 	if s.logPath == "" {
 		writeErr(

@@ -921,7 +921,7 @@
         "description": "Inspeccione el proceso Seed y las mediciones de recursos del host al investigar pruebas lentas o fallidas."
       },
       "LogViewerCard": {
-        "description": "Busque, pause y exporte entradas de registro estructuradas para investigar la actividad del servicio."
+        "description": "Busque, pause y exporte entradas de registro estructuradas para investigar la actividad del servicio. Leer el registro requiere el rol de administrador."
       },
       "PacketCaptureCard": {
         "description": "Graba el tráfico de una interfaz en un archivo PCAP, limitado por una duración y un tamaño máximo de archivo de 64 MB. El resumen cuenta las tramas por protocolo y muestra los equipos y las conversaciones con más tráfico; abra el archivo en Wireshark para ver los paquetes. Iniciar y descargar una captura requiere el rol de operador."

@@ -6,6 +6,7 @@ import {
   expect,
   type Page,
 } from '@playwright/test';
+import { revealSidebar, sidebarSettingsButton } from './helpers/auth';
 import { confirmedHeaders, csrfHeader, test } from './helpers/own-daemon';
 
 /**
@@ -126,6 +127,28 @@ test.describe('role enforcement', () => {
 
     const removed = await send(page.request, 'DELETE', `/api/v1/polling-targets/${id}`);
     expect(removed.ok(), await removed.text()).toBe(true);
+  });
+
+  test('a viewer is told who may read the service log', async ({ page }) => {
+    await page.goto('/');
+    const viewer = await signInAs(page, 'viewer');
+    const sentence = 'Only an administrator can read the service log.';
+
+    for (const path of ['logs', 'logs/query', 'logs/recent', 'logs/stats']) {
+      await expectRefused(await viewer.request.get(`/api/v1/reporting/${path}`), 'admin');
+    }
+    for (const width of [390, 1280]) {
+      await viewer.setViewportSize({ width, height: 844 });
+      await viewer.goto('/logs');
+      await expect(viewer.getByTestId('logs-admin-only')).toHaveText(sentence);
+
+      await revealSidebar(viewer);
+      await sidebarSettingsButton(viewer).click();
+      const drawer = viewer.getByTestId('settings-drawer');
+      await drawer.getByRole('tab', { name: 'About' }).click();
+      await expect(drawer.getByTestId('settings-logs-admin-only')).toHaveText(sentence);
+      await expect(drawer.getByTestId('settings-logs-view')).toHaveCount(0);
+    }
   });
 
   test('an operator can write configuration but not administer', async ({ page }) => {

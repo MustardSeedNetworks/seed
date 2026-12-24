@@ -19314,6 +19314,7 @@ paths:
                     description: Internal error.
     /api/v1/reporting/logs:
         get:
+            description: Requires an administrator, or an admin-scoped token.
             operationId: getApiV1ReportingLogs
             responses:
                 "200":
@@ -19382,6 +19383,7 @@ paths:
                     description: Internal error.
     /api/v1/reporting/logs/query:
         get:
+            description: Requires an administrator, or an admin-scoped token.
             operationId: getApiV1ReportingLogsQuery
             responses:
                 "200":
@@ -19410,6 +19412,7 @@ paths:
                     description: Internal error.
     /api/v1/reporting/logs/recent:
         get:
+            description: Requires an administrator, or an admin-scoped token.
             operationId: getApiV1ReportingLogsRecent
             responses:
                 "200":
@@ -19438,6 +19441,7 @@ paths:
                     description: Internal error.
     /api/v1/reporting/logs/stats:
         get:
+            description: Requires an administrator, or an admin-scoped token.
             operationId: getApiV1ReportingLogsStats
             responses:
                 "200":

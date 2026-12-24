@@ -1631,6 +1631,7 @@ operations:
             schema:
               $ref: '#/components/schemas/ExportResponse'
   GET /api/v1/reporting/logs:
+    description: Requires an administrator, or an admin-scoped token.
     responses:
       "200":
         description: The last lines of the daemon log file, 200 by default; ?lines= asks for more, up to the server cap.
@@ -1653,6 +1654,7 @@ operations:
             schema:
               $ref: '#/components/schemas/ClientLogResponse'
   GET /api/v1/reporting/logs/query:
+    description: Requires an administrator, or an admin-scoped token.
     responses:
       "200":
         description: The matching log entries.
@@ -1661,6 +1663,7 @@ operations:
             schema:
               $ref: '#/components/schemas/LogQueryResponse'
   GET /api/v1/reporting/logs/recent:
+    description: Requires an administrator, or an admin-scoped token.
     responses:
       "200":
         description: The most recent log entries, 100 by default; ?limit= asks for 1 to 1000.
@@ -1669,6 +1672,7 @@ operations:
             schema:
               $ref: '#/components/schemas/LogsRecentResponse'
   GET /api/v1/reporting/logs/stats:
+    description: Requires an administrator, or an admin-scoped token.
     responses:
       "200":
         description: Log volume by level.

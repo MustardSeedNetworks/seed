@@ -189,6 +189,26 @@ describe('SettingsDrawer — viewer gating', () => {
     expect(sectionHeaders()).not.toContain('User Management');
   });
 
+  it.each(['viewer', 'operator'] as const)('tells an %s who may read the log', async (role) => {
+    asUser(role);
+    renderDrawer();
+    fireEvent.click(await screen.findByRole('tab', { name: 'About' }));
+
+    expect(await screen.findByTestId('settings-logs-admin-only')).toHaveTextContent(
+      'Only an administrator can read the service log.',
+    );
+    expect(screen.queryByTestId('settings-logs-view')).not.toBeInTheDocument();
+  });
+
+  it('offers an administrator the log', async () => {
+    asUser('admin');
+    renderDrawer();
+    fireEvent.click(await screen.findByRole('tab', { name: 'About' }));
+
+    expect(await screen.findByTestId('settings-logs-view')).toBeEnabled();
+    expect(screen.queryByTestId('settings-logs-admin-only')).not.toBeInTheDocument();
+  });
+
   it('gives an operator the same sections with no read-only marking', async () => {
     asUser('operator');
     renderDrawer();

@@ -1,0 +1,1 @@
+- **The service log is for administrators.** The Logs page, the log in Settings > About and the API routes under `/api/v1/reporting/logs` now answer only an administrator or an admin-scoped token; `POST /api/v1/reporting/logs/client` is unchanged. If a script reads the log with a viewer or operator token, create one with the admin scope for it.

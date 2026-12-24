@@ -7,6 +7,7 @@ import { Button, ButtonLink } from '@mustardseednetworks/ui-shared/Button';
 import { Download } from 'lucide-react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRole } from '../../contexts/RoleContext';
 import { cn, icon as iconTokens, radius, spacing } from '../../styles/theme';
 
 const API_BASE: string = import.meta.env.VITE_API_BASE || '';
@@ -26,7 +27,8 @@ export function SettingsDrawerFooter({
   logError,
   logPreview,
 }: SettingsDrawerFooterProps): JSX.Element {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'common']);
+  const { isAdmin, loading: roleLoading, error: roleError } = useRole();
 
   return (
     <>
@@ -36,15 +38,27 @@ export function SettingsDrawerFooter({
           <div>
             <h3 className="body-small font-medium text-text-muted">{t('logs.title')}</h3>
             <p className="caption text-text-muted">{t('logs.description')}</p>
+            {isAdmin || roleLoading ? null : (
+              <p data-testid="settings-logs-admin-only" className="caption text-text-muted">
+                {roleError ?? t('common:logs.adminOnly')}
+              </p>
+            )}
           </div>
-          <Button variant="secondary" size="sm" onClick={fetchLogPreview}>
-            {logLoading ? t('logs.loading') : t('logs.view')}
-          </Button>
+          {isAdmin ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={fetchLogPreview}
+              data-testid="settings-logs-view"
+            >
+              {logLoading ? t('logs.loading') : t('logs.view')}
+            </Button>
+          ) : null}
         </div>
-        {logError ? (
+        {isAdmin && logError ? (
           <p className={cn('caption text-status-error', spacing.margin.top.inline)}>{logError}</p>
         ) : null}
-        {!logError && logPreview.length > 0 ? (
+        {isAdmin && !logError && logPreview.length > 0 ? (
           <pre
             className={cn(
               spacing.margin.top.inline,

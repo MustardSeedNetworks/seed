@@ -142,6 +142,7 @@
     "system": "System"
   },
   "logs": {
+    "adminOnly": "Only an administrator can read the service log.",
     "title": "System Logs",
     "subtitle": "Real-time application logs with filtering",
     "searchPlaceholder": "Search logs...",
