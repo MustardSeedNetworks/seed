@@ -554,10 +554,12 @@ func applyActiveInterface(
 	}
 }
 
-// gracefulServer is the drain half of api.Server, taken as an interface so the
-// shutdown order below is testable without standing up a real server.
+// gracefulServer is the part of api.Server that a stop uses, taken as an
+// interface so the shutdown order below is testable without standing up a real
+// server.
 type gracefulServer interface {
 	Shutdown(ctx context.Context) error
+	CloseDatabase(ctx context.Context)
 }
 
 // stopServing drains the HTTP server and only then stops the background
@@ -565,19 +567,20 @@ type gracefulServer interface {
 // drain was moved ahead of it — takes the report scheduler, the Wi-Fi loops and
 // the outbox relay away from requests that are still in flight when SIGTERM
 // arrives. A failed drain is reported and the components are stopped anyway:
-// leaving them running would leak the goroutines the drain was protecting.
+// leaving them running would leak the goroutines the drain was protecting. The
+// database closes last, because the components write to it as they stop.
 func stopServing(ctx context.Context, server gracefulServer, stopComponents func(context.Context) error) {
 	if err := server.Shutdown(ctx); err != nil {
 		logging.GetLogger().ErrorContext(ctx, "Error during shutdown", "error", err)
 	}
 
-	if stopComponents == nil {
-		return
+	if stopComponents != nil {
+		logging.GetLogger().InfoContext(ctx, "Stopping components...")
+		if err := stopComponents(ctx); err != nil {
+			logging.GetLogger().ErrorContext(ctx, "Error stopping components", "error", err)
+		}
 	}
-	logging.GetLogger().InfoContext(ctx, "Stopping components...")
-	if err := stopComponents(ctx); err != nil {
-		logging.GetLogger().ErrorContext(ctx, "Error stopping components", "error", err)
-	}
+	server.CloseDatabase(ctx)
 }
 
 // runServerWithShutdown starts the server and shuts it down gracefully on a
