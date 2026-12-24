@@ -65,6 +65,35 @@ func TestDeviceCredentialsGetRefusesAnotherClientsRow(t *testing.T) {
 	require.ErrorIs(t, err, polling.ErrCredentialsNotFound)
 }
 
+func TestDeviceCredentialsUpsertKeepsToTheClient(t *testing.T) {
+	db, cleanup := testDB(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	require.NoError(t, db.Clients().Create(ctx, &database.Client{
+		ID: "tenant-b", Name: "Tenant B", Slug: "tenant-b",
+	}))
+	insertCredential(t, db, "cred-b", "tenant-b")
+	before, err := db.DeviceCredentials().Get(ctx, "cred-b", "tenant-b")
+	require.NoError(t, err)
+
+	change := func(clientID string) error {
+		return db.DeviceCredentials().Upsert(ctx, &polling.Credentials{
+			ID: "cred-b", ClientID: clientID, Name: "changed", SNMPCommunityCT: "enc:v1:changed",
+		})
+	}
+	require.ErrorIs(t, change(database.DefaultClientID), polling.ErrCredentialsNotFound)
+	after, err := db.DeviceCredentials().Get(ctx, "cred-b", "tenant-b")
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+
+	require.NoError(t, change("tenant-b"))
+	after, err = db.DeviceCredentials().Get(ctx, "cred-b", "tenant-b")
+	require.NoError(t, err)
+	require.Equal(t, "changed", after.Name)
+	require.Equal(t, "enc:v1:changed", after.SNMPCommunityCT)
+}
+
 // TestDeviceCredentialsListIsScopedToTheClient is the same tenancy invariant
 // Get carries, on the path discovery will use. Discovery sweeps hosts it has
 // never seen and tries each stored credential in turn, so a List that leaked
