@@ -44,8 +44,9 @@ The first merge after 08:00 UTC starts `ci.yml` on main with every job, whatever
 changed (`nightly-start.yml`). GitHub starts scheduled runs hours late, so the
 schedule there is only the backup for a night without a merge. A failure opens
 the issue "Nightly full suite failed on main", and no release goes out on its own
-while it is open. A night without a run by 14:00 UTC opens it too. The next pass
-closes it.
+while it is open. The first merge or scheduled start after 14:00 UTC opens it for
+a night without a run. The next nightly run that passes closes it; a run started
+by hand does not.
 
 - Every fully tested commit carries a `Full Suite` status, from the nightly run or
   from the merge queue. `release.yml` refuses a tag whose commit has no passing one.

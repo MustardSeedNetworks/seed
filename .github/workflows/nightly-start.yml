@@ -25,7 +25,8 @@ jobs:
 
   missing:
     needs: start
-    if: ${{ needs.start.outputs.missing == 'true' }}
+    # Also when `start` failed: a run it could not start is a missing one.
+    if: ${{ !cancelled() && needs.start.outputs.missing == 'true' }}
     permissions:
       contents: read
       issues: write
