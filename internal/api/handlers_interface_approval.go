@@ -262,8 +262,8 @@ func (s *Server) handleInterfaceApproval(w http.ResponseWriter, r *http.Request)
 	}
 	if outcome == ifpolicy.Added {
 		after, _ := s.interfaces.Load()
-		s.recordSettingsAudit(r, "interface.approved", "interface-approvals",
-			map[string]any{"approved": before}, map[string]any{"approved": after})
+		recordSettingsAudit(s, r, auditInterfaceApproved, "interface-approvals",
+			interfaceApprovalAudit{Approved: before}, interfaceApprovalAudit{Approved: after})
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "Interface approved",
 		"event", "interface.approved", "user", user,

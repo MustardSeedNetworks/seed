@@ -225,7 +225,7 @@ func (s *Server) handleIPSettingsPut(
 		s.writeIPApplyError(w, r, localizer, err)
 		return
 	}
-	s.recordSettingsAudit(r, "config.ip.updated", "ip", before, s.ipSettingsResponse())
+	recordSettingsAudit(s, r, auditIPUpdated, "ip", before, s.ipSettingsResponse())
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,

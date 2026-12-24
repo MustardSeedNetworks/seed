@@ -147,7 +147,7 @@ func (s *Server) setDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, osErr(r, err, "errors.discovery.failedToApplyOptions"))
 		return
 	}
-	s.recordSettingsAudit(r, "config.discovery.updated", "discovery", before,
+	recordSettingsAudit(s, r, auditDiscoveryUpdated, "discovery", before,
 		DiscoveryOptionsResponse{Options: s.discoveryService().GetOptions()})
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{

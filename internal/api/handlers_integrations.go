@@ -139,11 +139,11 @@ func (s *Server) initIntegrations() {
 }
 
 func (s *Server) handleMerakiSettings(w http.ResponseWriter, r *http.Request) {
-	s.serveIntegrationSettings(w, r, "meraki", s.meraki, s.merakiReader)
+	s.serveIntegrationSettings(w, r, "meraki", auditMerakiUpdated, s.meraki, s.merakiReader)
 }
 
 func (s *Server) handlePaloAltoSettings(w http.ResponseWriter, r *http.Request) {
-	s.serveIntegrationSettings(w, r, "paloalto", s.paloAlto, s.paloAltoReader)
+	s.serveIntegrationSettings(w, r, "paloalto", auditPaloAltoUpdated, s.paloAlto, s.paloAltoReader)
 }
 
 // serveIntegrationSettings serves /api/v1/integrations/{vendor}: GET reads
@@ -152,7 +152,8 @@ func (s *Server) handlePaloAltoSettings(w http.ResponseWriter, r *http.Request) 
 // the answer is off. Admin only: turning it on makes Seed call out, with a
 // key it holds.
 func (s *Server) serveIntegrationSettings(
-	w http.ResponseWriter, r *http.Request, vendor string, settings vendorAPISettings, reader vendorAPIReader,
+	w http.ResponseWriter, r *http.Request, vendor string, action settingsAction[IntegrationSettingsResponse],
+	settings vendorAPISettings, reader vendorAPIReader,
 ) {
 	logger := logging.FromContext(r.Context())
 	if r.Method == http.MethodPut {
@@ -182,9 +183,9 @@ func (s *Server) serveIntegrationSettings(
 		// Update accepted only "on" or "off", so a bool records the whole answer
 		// without echoing request text into the log.
 		logger.InfoContext(r.Context(), "Vendor API settings changed",
-			"event", "integrations."+vendor+".updated", "enabled", in.Choice == outbound.ChoiceOn,
+			"event", string(action), "enabled", in.Choice == outbound.ChoiceOn,
 			"user", usernameFromContext(r))
-		s.recordSettingsAudit(r, "integrations."+vendor+".updated", vendor,
+		recordSettingsAudit(s, r, action, vendor,
 			before, integrationSettingsResponse(settings.Settings()))
 		reader.Wake()
 	}

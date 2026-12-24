@@ -165,25 +165,30 @@ func TestSettingsChangesAreAudited(t *testing.T) {
 	}
 }
 
-// The host is all an entry shows of the webhook's address, so the entry also says
-// when the rest changed.
-func TestWebhookAddressChangeIsAudited(t *testing.T) {
+// An entry shows the host of the webhook's address, and of the mail server's user
+// name only that there is one. So it also says when they changed.
+func TestHiddenSettingsChangeIsAudited(t *testing.T) {
 	s, db := ssoGateServerWithDB(t)
-	for _, path := range []string{"first", "second", "second"} {
+	for _, value := range []string{"first", "second", "second"} {
 		sendAuditCase(t, s, auditCase{
 			method: http.MethodPut,
 			path:   "/api/v1/settings",
-			body:   `{"alerts":{"webhook":{"url":"https://hooks.example.test/` + path + `","secret":"` + auditSecret + `"}}}`,
+			body: `{"alerts":{"webhook":{"url":"https://hooks.example.test/` + value + `","secret":"` + auditSecret + `"},` +
+				`"email":{"host":"mail.example.test","username":"` + auditSecret + value + `","password":"` + auditSecret +
+				`","from":"seed@example.test","to":["ops@example.test"]}}}`,
 		})
 	}
-	var changed string
-	if err := db.QueryRow(t.Context(), `SELECT group_concat(coalesce(new_value_json ->> '$.webhookAddressChanged', 0), ' ')
-		FROM (SELECT new_value_json FROM audit_log WHERE action = 'config.settings.updated' ORDER BY id)`).
-		Scan(&changed); err != nil {
-		t.Fatal(err)
-	}
-	if changed != "1 1 0" {
-		t.Errorf("address changed = %s, want 1 1 0", changed)
+	for _, field := range []string{"webhookAddressChanged", "emailUsernameChanged"} {
+		var changed, name string
+		if err := db.QueryRow(t.Context(), `SELECT group_concat(coalesce(new_value_json ->> ?, 0), ' '),
+			max(new_value_json ->> '$.alerts.email.username')
+			FROM (SELECT new_value_json FROM audit_log WHERE action = 'config.settings.updated' ORDER BY id)`, "$."+field).
+			Scan(&changed, &name); err != nil {
+			t.Fatal(err)
+		}
+		if changed != "1 1 0" || name != "set" {
+			t.Errorf("%s = %s with user name %q, want 1 1 0 with set", field, changed, name)
+		}
 	}
 }
 

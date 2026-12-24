@@ -46,6 +46,7 @@ See the [Re-Architecture Blueprint](../RE_ARCHITECTURE_BLUEPRINT.md) for the ful
 | [0036](0036-password-step-up-for-host-actions.md) | Password step-up for actions that change the host | Accepted |
 | [0037](0037-in-place-update.md) | In-place update — opt-in, a root-owned trigger, and a run lock | Accepted |
 | [0038](0038-restored-state-keeps-current-access.md) | A restored database keeps the current access settings | Accepted |
+| [0039](0039-audit-log-keeps-no-secret.md) | The audit log keeps what changed, without what can be a secret | Accepted |
 
 Fleet decisions recorded outside this repository: the API style. Seed, stem and
 niac serve REST/JSON over roots' shared route registrar, and trellis

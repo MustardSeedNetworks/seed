@@ -131,7 +131,7 @@ func (s *Server) handleProblemThresholds(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		after, _ := s.networkProblems.Thresholds()
-		s.recordSettingsAudit(r, "config.problems.updated", "problem-thresholds", before, after)
+		recordSettingsAudit(s, r, auditProblemsUpdated, "problem-thresholds", before, after)
 		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 			Status:  statusSuccess,
 			Message: "Thresholds updated",

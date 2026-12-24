@@ -144,7 +144,7 @@ func (s *Server) recordRestore(r *http.Request, backup string, before *config.Co
 		s.initSSOProviders()
 		s.endChangedAdmissions(r, was, now)
 	}
-	s.recordSettingsAudit(r, "config.restored", backup,
+	recordSettingsAudit(s, r, auditConfigRestored, backup,
 		RestoreAudit{SSO: ssoSettingsResponse(was), Applied: false},
 		RestoreAudit{SSO: ssoSettingsResponse(now), Applied: applied, ChangedSections: before.ChangedSections(after)})
 }

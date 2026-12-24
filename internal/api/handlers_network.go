@@ -439,7 +439,7 @@ func (s *Server) handlePutInterface(
 		isWireless = s.wifiManager().IsWireless()
 	}
 
-	s.recordSettingsAudit(r, "config.interface.updated", "interface", before, s.interfaceSelection(r))
+	recordSettingsAudit(s, r, auditInterfaceUpdated, "interface", before, s.interfaceSelection(r))
 
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, SetInterfaceResponse{
 		Status:      "ok",
@@ -518,8 +518,8 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, osErr(r, err, "errors.mtu.setFailed"))
 		return
 	}
-	s.recordSettingsAudit(r, "config.mtu.updated", "mtu",
-		map[string]any{"interface": iface, "mtu": beforeMTU}, map[string]any{"interface": iface, "mtu": req.MTU})
+	recordSettingsAudit(s, r, auditMTUUpdated, "mtu",
+		mtuAudit{Interface: iface, MTU: beforeMTU}, mtuAudit{Interface: iface, MTU: req.MTU})
 
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, SetMTUResponse{
 		Status:    statusSuccess,

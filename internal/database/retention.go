@@ -369,7 +369,7 @@ func (db *DB) RecordAuditLog(ctx context.Context, entry *AuditLogEntry) error {
 	return recordAuditLog(ctx, db.Exec, entry)
 }
 
-// recordAuditLog writes entry through exec, so a caller can record it inside
+// recordAuditLog writes entry, without what [cleanAuditValue] takes out, through exec, so a caller can record it inside
 // the transaction of the change it audits.
 func recordAuditLog(
 	ctx context.Context,
@@ -386,7 +386,8 @@ func recordAuditLog(
 		 ip_address, user_agent, timestamp)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, entry.Action, entry.User, entry.ResourceType, entry.ResourceID,
-		entry.OldValueJSON, entry.NewValueJSON, entry.IPAddress, entry.UserAgent,
+		cleanAuditValue(entry.OldValueJSON), cleanAuditValue(entry.NewValueJSON),
+		entry.IPAddress, entry.UserAgent,
 		entry.Timestamp.Format(time.RFC3339))
 	if err != nil {
 		return fmt.Errorf("failed to record audit log: %w", err)
@@ -425,13 +426,11 @@ func (db *DB) NewestRecord(ctx context.Context) (time.Time, error) {
 
 // maskAuditValue hides the credentials in a recorded value, which stays JSON.
 // The row itself is kept as it was written.
-func maskAuditValue(action, value string) string {
+func maskAuditValue(value string) string {
 	if value == "" {
 		return ""
 	}
-	if action == actionSettingsUpdated {
-		value = shortAuditValue(value)
-	}
+	value = cleanAuditValue(value)
 	decoder := json.NewDecoder(strings.NewReader(value))
 	decoder.UseNumber()
 	var recorded any
@@ -524,8 +523,8 @@ func (db *DB) GetAuditLogs(ctx context.Context, opts AuditLogOptions) ([]*AuditL
 		e.User = user
 		e.ResourceType = resType
 		e.ResourceID = resID
-		e.OldValueJSON = maskAuditValue(e.Action, oldVal)
-		e.NewValueJSON = maskAuditValue(e.Action, newVal)
+		e.OldValueJSON = maskAuditValue(oldVal)
+		e.NewValueJSON = maskAuditValue(newVal)
 		e.IPAddress = ip
 		e.UserAgent = ua
 		if t, parseErr := time.Parse(time.RFC3339, timestamp); parseErr == nil {
