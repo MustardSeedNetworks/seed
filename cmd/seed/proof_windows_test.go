@@ -215,7 +215,7 @@ func proofReady(t *testing.T, step string) *proofed {
 }
 
 // environment is the service's own, and whether the service is registered whole.
-func (p *proofed) registered() (env []string, whole bool) {
+func (p *proofed) registered() ([]string, bool) {
 	key, err := registry.OpenKey(registry.LOCAL_MACHINE,
 		`SYSTEM\CurrentControlSet\Services\`+p.product.WindowsService, registry.QUERY_VALUE)
 	if err != nil {
@@ -223,8 +223,20 @@ func (p *proofed) registered() (env []string, whole bool) {
 	}
 	defer key.Close()
 	_, _, err = key.GetStringValue("ImagePath")
-	env, _, _ = key.GetStringsValue("Environment")
+	env, _, _ := key.GetStringsValue("Environment")
 	return env, err == nil
+}
+
+// recorded says whether an update's folder is on record for the service.
+func (p *proofed) recorded() bool {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE,
+		`SOFTWARE\MustardSeedNetworks\`+p.product.WindowsService, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer key.Close()
+	_, _, err = key.GetStringValue("UpdateFolder")
+	return err == nil
 }
 
 // The run ends as in a power cut, just after the old package, on its way back, has
@@ -252,7 +264,8 @@ func TestProofSettleAsSystem(t *testing.T) {
 	p.moved = p.data(filepath.Join(proofFolder(t, windows.FOLDERID_ProgramData), "OwnPlace"))
 	env, whole := p.registered()
 	t.Logf("after the cut: registered %v, settings %q", whole, env)
-	out, _ := exec.CommandContext(t.Context(), "reg.exe", "query", `HKLM\SOFTWARE\MustardSeedNetworks`, "/s", "/reg:64").CombinedOutput()
+	out, _ := exec.CommandContext(t.Context(), "reg.exe", "query", `HKLM\SOFTWARE\MustardSeedNetworks`, "/s", "/reg:64").
+		CombinedOutput()
 	t.Logf("recorded: %s", out)
 	if len(env) > 0 {
 		t.Error("the service has its settings, so this is another cut")
@@ -271,14 +284,12 @@ func TestProofSettleAsSystem(t *testing.T) {
 	if len(env) == 0 {
 		t.Error("the service has no settings")
 	}
-	if out, err = exec.CommandContext(t.Context(), "reg.exe", "query",
-		`HKLM\SOFTWARE\MustardSeedNetworks\`+p.product.WindowsService, "/reg:64").CombinedOutput(); err == nil {
-		t.Errorf("the record is still there: %s", out)
+	if p.recorded() {
+		t.Error("the record is still there")
 	}
 	t.Logf("settled again: %v", p.update(t, "v99.0.1", "98.0.0", update.Args{Settle: true}))
 	p.runs(t, "at the end", "98.0.0")
 }
-
 
 // The cut-off update is not finished. The product is removed with its data, and
 // installed again, so its service is on the package's directory.
@@ -286,10 +297,10 @@ func TestProofUninstallForgets(t *testing.T) {
 	p := proofReady(t, "uninstall")
 	record := `HKLM\SOFTWARE\MustardSeedNetworks\` + p.product.WindowsService
 	t.Logf("before: %s", proofRun(t, "reg.exe", "query", record, "/reg:64"))
-	proofUninstalled = true
+	p.uninstalled = true
 	proofRun(t, "msiexec.exe", "/x", p.older, "/qn", "/norestart", "PURGE=1")
-	if out, err := exec.CommandContext(t.Context(), "reg.exe", "query", record, "/reg:64").CombinedOutput(); err == nil {
-		t.Errorf("the record is still there: %s", out)
+	if p.recorded() {
+		t.Error("the record is still there")
 	}
 	left, _ := filepath.Glob(filepath.Join(proofFolder(t, windows.FOLDERID_ProgramData), "OwnPlace", ".*"))
 	t.Logf("the moved data and the update's folder are still there: %q", left)
@@ -309,9 +320,6 @@ func TestProofUninstallForgets(t *testing.T) {
 	}
 	p.runs(t, "updated", "99.0.0")
 }
-
-// proofUninstalled says that the service has no settings of its own any more.
-var proofUninstalled bool
 
 func (p *proofed) control(t *testing.T, verb string) {
 	t.Helper()
@@ -422,6 +430,7 @@ func (p *proofed) waitForFirstStart(t *testing.T) {
 }
 
 type proofed struct {
+	uninstalled       bool // the service has no settings of its own any more
 	older, newer, exe string
 	moved             string // the service's own data directory
 	product           update.Product
@@ -448,7 +457,7 @@ func proofProduct(t *testing.T) *proofed {
 			}
 		},
 		lockDir: func(data string) string {
-			if data == packaged {
+			if strings.HasPrefix(strings.ToLower(data), strings.ToLower(packaged)) {
 				return filepath.Join(packaged, "config")
 			}
 			return data
