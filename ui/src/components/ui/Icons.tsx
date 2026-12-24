@@ -26,7 +26,7 @@
  * This makes future icon library changes centralized and easier to manage.
  *
  * Dependencies: lucide-react library
- * Note: Some icons are aliased (e.g., Loader2 as Loader) for consistency
+ * Note: Some icons are aliased (e.g., Eye as EyeOpen) for consistency
  */
 
 // Re-export commonly used Lucide icons for consistency across the app
@@ -83,7 +83,6 @@ import {
   Lightbulb,
   Link2,
   List,
-  Loader2,
   Lock,
   LogOut,
   Mail,
@@ -202,7 +201,6 @@ export {
   Lightbulb,
   Link2,
   List,
-  Loader2 as Loader,
   Lock,
   LogOut,
   Mail,

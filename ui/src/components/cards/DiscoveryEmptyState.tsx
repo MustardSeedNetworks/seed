@@ -1,4 +1,5 @@
 import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Spinner } from '@mustardseednetworks/ui-shared/Spinner';
 /**
  * DiscoveryEmptyState — why the discovered-device list is empty (seed#2674).
  *
@@ -16,7 +17,6 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { cn, spacing } from '../../styles/theme';
-import { RefreshCw } from '../ui/Icons';
 import type { DiscoveryStatus } from './networkDiscoveryCardTypes';
 
 export type DiscoveryPhase = 'off' | 'discovering' | 'empty';
@@ -83,9 +83,7 @@ export function DiscoveryEmptyState({
   return (
     <div className={cn('text-center stack-sm', spacing.pad.default)} data-testid={testId}>
       <p className="body-small text-text-secondary flex-center gap-compact">
-        {phase === 'discovering' ? (
-          <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" />
-        ) : null}
+        {phase === 'discovering' ? <Spinner /> : null}
         {message}
       </p>
       {offerOptions ? (

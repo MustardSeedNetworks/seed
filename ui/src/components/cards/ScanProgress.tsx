@@ -1,4 +1,5 @@
 import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Spinner } from '@mustardseednetworks/ui-shared/Spinner';
 /**
  * ScanProgress — compact discovery scan progress.
  *
@@ -10,7 +11,7 @@ import { Button } from '@mustardseednetworks/ui-shared/Button';
  * progress UX.
  */
 
-import { Loader2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn, icon as iconTokens, radius } from '../../styles/theme';
@@ -52,7 +53,7 @@ export function ScanProgress({
     <div className="stack-xs" data-testid="scan-progress">
       <div className="flex-between">
         <div className="flex items-center gap-compact">
-          <Loader2 className={cn(iconTokens.size.sm, 'text-brand-primary animate-spin')} />
+          <Spinner className="text-brand-primary" />
           <span className="body-small font-medium text-text-primary">
             {phaseLabel
               ? t('discovery.scanningPhase', { phase: phaseLabel })

@@ -139,7 +139,7 @@ export function VulnBadge({
     return none;
   }
   return (
-    // raw: severity-coloured count badge; the colour is the data, not a button variant
+    // raw-control: severity-coloured count badge; the colour is the data, not a button variant
     <button
       type="button"
       onClick={(e): void => {

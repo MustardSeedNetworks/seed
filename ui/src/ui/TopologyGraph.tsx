@@ -182,7 +182,7 @@ export function TopologyGraph({
                 width={BOX_W}
                 height={BOX_H}
               >
-                {/* raw: a graph node, a dot with its label under it */}
+                {/* raw-control: a graph node, a dot with its label under it */}
                 <button
                   type="button"
                   data-testid={`topology-graph-node-${node.id}`}

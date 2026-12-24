@@ -157,7 +157,7 @@ export function RecordRow({
   'data-testid': testId,
 }: RecordRowProps) {
   return (
-    // raw: whole-row click target with multi-column content
+    // raw-control: whole-row click target with multi-column content
     <button
       type="button"
       onClick={onSelect}

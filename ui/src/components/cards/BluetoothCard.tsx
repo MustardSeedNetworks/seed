@@ -14,15 +14,16 @@
 
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Card, type CardStatus } from '@mustardseednetworks/ui-shared/Card';
+import { Spinner } from '@mustardseednetworks/ui-shared/Spinner';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBluetoothScan } from '../../hooks/useBluetoothScan';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { LogComponents, logger } from '../../lib/logger';
-import { cn, icon as iconTokens } from '../../styles/theme';
+import { icon as iconTokens } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
-import { Bluetooth, Loader, X } from '../ui/Icons';
+import { Bluetooth, X } from '../ui/Icons';
 import { BluetoothDeviceModal } from './BluetoothDeviceModal';
 import { deviceKey, displayName, rssiLabel, strongest } from './bluetoothDevice';
 
@@ -106,7 +107,7 @@ export function BluetoothCard(): React.ReactElement {
 
         {running ? (
           <div className="flex items-center gap-compact" data-testid="bluetooth-scanning">
-            <Loader className={cn(iconTokens.size.sm, 'text-brand-primary animate-spin')} />
+            <Spinner className="text-brand-primary" />
             <span className="body-small text-text-secondary">{t('bluetooth.scanning')}</span>
             <Button
               variant="secondary"

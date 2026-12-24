@@ -119,7 +119,7 @@ export function HealthCheckTimingBar({ result }: { result: TestResult }): React.
       >
         {segments.map((seg) => (
           <Tooltip key={seg.label} text={t(seg.helpKey)} side="bottom">
-            {/* raw: timing-bar legend segment with a colour dot, a Tooltip target and no action */}
+            {/* raw-control: timing-bar legend segment with a colour dot, a Tooltip target and no action */}
             <button
               type="button"
               data-testid="http-timing-segment"

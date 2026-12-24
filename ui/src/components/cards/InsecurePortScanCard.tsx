@@ -167,7 +167,7 @@ export function InsecurePortScanCard(): JSX.Element {
                     placeholder={t('insecurePorts.targetPlaceholder')}
                   />
                   {(!canWrite || scanning) && readOnlyReason ? (
-                    // raw: shares the Tooltip's description props with the Input beside it; the text is a read-only reason, not help copy
+                    // raw-control: shares the Tooltip's description props with the Input beside it; the text is a read-only reason, not help copy
                     <button
                       type="button"
                       {...description}

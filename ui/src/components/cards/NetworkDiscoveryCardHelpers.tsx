@@ -1,4 +1,5 @@
 import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Spinner } from '@mustardseednetworks/ui-shared/Spinner';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 /**
  * Pre-render helpers shared between NetworkDiscoveryCard and its summary.
@@ -28,7 +29,6 @@ import {
   Clock,
   Monitor,
   Printer,
-  RefreshCw,
   Router,
   Server,
   Smartphone,
@@ -339,7 +339,7 @@ export function DiscoverySummary({
               finished scan it had never run. */}
           {status.scanning || !hasSwept(status.lastScan) ? (
             <>
-              <RefreshCw className={cn(iconTokens.size.sm, 'text-status-info animate-spin')} />
+              <Spinner className="text-status-info" />
               <span className="text-status-info font-medium">{t('discovery.scanning')}</span>
             </>
           ) : (

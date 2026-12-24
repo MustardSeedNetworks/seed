@@ -9,7 +9,7 @@
  * Test Framework: Vitest with React Testing Library and fake timers.
  */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTestRunStore } from '../../stores/testRunStore';
@@ -32,7 +32,7 @@ describe('Fab', () => {
     expect(button).toBeInTheDocument();
     expect(button).toHaveAttribute('aria-label', 'Run All Tests');
     expect(button.querySelector('svg')).toBeInTheDocument();
-    expect(button.querySelector('.animate-spin')).not.toBeInTheDocument();
+    expect(within(button).queryByTestId('spinner')).not.toBeInTheDocument();
   });
 
   it('starts a run from the keyboard', async () => {
@@ -72,7 +72,7 @@ describe('Fab', () => {
     fireEvent.click(button);
     expect(useTestRunStore.getState().startSignal).toBe(startSignal);
     expect(button).toHaveAttribute('data-run-status', 'running');
-    expect(button.querySelector('.animate-spin')).toBeInTheDocument();
+    expect(within(button).getByTestId('spinner')).toBeInTheDocument();
   });
 
   it('marks the run partial when the backstop timeout fires (no completion)', () => {

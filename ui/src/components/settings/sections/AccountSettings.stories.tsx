@@ -6,7 +6,12 @@ import { AccountSettings } from './AccountSettings';
 
 const signedIn = {
   probe: async () => 'signed-in' as const,
-  copy: { checking: 'Loading', unreachable: 'Unreachable', retry: 'Retry' },
+  copy: {
+    checking: 'Loading',
+    unreachable: 'Unreachable',
+    rateLimited: () => 'Wait',
+    retry: 'Retry',
+  },
   testIds: { checking: 'checking', unreachable: 'unreachable', retry: 'retry' },
 };
 

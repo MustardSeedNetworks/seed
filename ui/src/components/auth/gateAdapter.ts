@@ -6,6 +6,7 @@ import type { TFunction } from 'i18next';
 import { api, SessionExpiredError } from '../../api';
 import { useAuthStore } from '../../stores/authStore';
 import { fetchSetupStatus } from '../setup/setupStatus';
+import { rateLimited } from './authCopy';
 
 /** Where an installer's first-run link (roots setupcode.Link) lands. */
 const SETUP_PATH = '/setup';
@@ -50,6 +51,7 @@ export function createAuthGateAdapter(t: TFunction<readonly ['security']>): Auth
     copy: {
       checking: t('security:gate.checking'),
       unreachable: t('security:gate.unreachable'),
+      rateLimited: (seconds) => rateLimited(t, seconds),
       retry: t('security:gate.retry'),
     },
     testIds: { checking: 'auth-checking', unreachable: 'auth-unreachable', retry: 'auth-retry' },

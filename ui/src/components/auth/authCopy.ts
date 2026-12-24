@@ -13,7 +13,10 @@ import i18n from '../../i18n';
 export type AuthCopyT = TFunction<readonly ['security', 'recovery']>;
 
 /** A lockout runs to 15 minutes, which reads better than 900 seconds. */
-function rateLimited(t: AuthCopyT, seconds: number | undefined): string {
+export function rateLimited(
+  t: TFunction<readonly ['security']>,
+  seconds: number | undefined,
+): string {
   if (seconds === undefined) {
     return t('security:rateLimited.noWait');
   }
