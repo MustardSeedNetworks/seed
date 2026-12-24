@@ -263,7 +263,7 @@ func parseReply(msg []byte, op string) (rpcReply, error) {
 		if detail == "" {
 			detail = strings.TrimSpace(e.Tag)
 		}
-		return rpcReply{}, fmt.Errorf("%w: %s: %s", ErrCommand, op, detail)
+		return rpcReply{}, fmt.Errorf("%w: %s: %s", ErrCommand, op, deviceText(detail))
 	}
 	return reply, nil
 }

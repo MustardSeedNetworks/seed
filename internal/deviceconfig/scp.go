@@ -72,7 +72,7 @@ func scpAck(r *bufio.Reader) error {
 // scpRefusal reads the reason that follows a device's error byte.
 func scpRefusal(r *bufio.Reader) error {
 	msg, _ := r.ReadString('\n')
-	return fmt.Errorf("%w: scp: the device refused the copy: %s", ErrCommand, strings.TrimSpace(msg))
+	return fmt.Errorf("%w: scp: the device refused the copy: %s", ErrCommand, deviceText(strings.TrimSpace(msg)))
 }
 
 // scpWriteFailed reports a failed write to the device. A device that refuses
