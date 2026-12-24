@@ -62,7 +62,7 @@ while it is open. The next pass closes it.
 | `security` | Security scans | Shared `ci-security`: govulncheck, npm audit and Trivy all gate; gosec reports to code scanning (the gosec that gates runs inside golangci-lint) |
 | `short-checks` | The short Linux gates | One job, and every step runs even if an earlier one failed. The shared `short-checks` action (secret scan, opaque errors, actionlint, zizmor blocking on High, CI conformance), the shared repo checks listed on the job, sensitive files, unsafe logging, release notes, Darwin bridge format, markdown lint of changed files, this repo's script self-tests, and i18n. Steps keep their own path filters |
 | `build` | Build verification | Multi-arch binaries with full ldflags, UIBuildHash verified |
-| `e2e` | Browser tests | Shared `ci-e2e`: daemon, chromium + webkit, 4 shards, and the `@smoke` job. A pull request that changes the UI runs `@smoke` alone unless it runs the full suite |
+| `e2e` | Browser tests | Shared `ci-e2e`: daemon, chromium + webkit, 4 shards, and the `@smoke` job. `ui/e2e/even-shards.ts` deals the tests out evenly, and `scripts/check-e2e-shards.sh` proves each runs in exactly one shard. A pull request that changes the UI runs `@smoke` alone unless it runs the full suite |
 | `ci-complete` | Aggregate gate | The required status check, named exactly `CI Complete` |
 
 ### Other Workflows

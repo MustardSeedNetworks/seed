@@ -266,6 +266,7 @@ jobs:
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts
+        ./scripts/check-e2e-shards.sh
         ./scripts/check-hardware-matrix.sh
         ./scripts/check-tailwind-classes.sh
         ./scripts/shared-check.sh schema-drift openapi-drift types-drift

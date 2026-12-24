@@ -68,6 +68,7 @@ export default defineConfig({
   // each worker signs in once and carries from test to test.
   globalSetup: './e2e/global-setup.ts',
   reporter: [
+    ['./e2e/even-shards.ts'],
     ['html', { outputFolder: 'playwright-report' }],
     ['list'],
     ['json', { outputFile: 'playwright-report/results.json' }],
