@@ -4,16 +4,17 @@
  * report is scoped to explains why it cannot be deleted, and a member's state
  * comes from its own last poll.
  */
+import { renderSettled } from '@mustardseednetworks/ui-shared/test/renderSettled';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type CurrentUser, RoleProvider } from '../contexts/RoleContext';
 import { compareUtf16 } from '../lib/compareUtf16';
-import { renderSettled } from '../test/renderSettled';
 import type { DeviceGroupRequest } from '../types/generated/device-group-request';
 import type { DeviceGroupResponse } from '../types/generated/device-group-response';
 import type { DeviceGroupSummaryResponse } from '../types/generated/device-group-summary-response';
 import type { PollingTargetResponse } from '../types/generated/polling-target-response';
+import '../test/queriesSettleInAct';
 
 function target(id: string, name: string, overrides: Partial<PollingTargetResponse> = {}) {
   return {

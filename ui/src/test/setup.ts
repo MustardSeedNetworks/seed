@@ -31,9 +31,10 @@ import '@testing-library/jest-dom/vitest';
 
 import { installBrowserStubs } from '@mustardseednetworks/ui-shared/test/browserStubs';
 import { installMissingKeyGate } from '@mustardseednetworks/ui-shared/test/i18nMissingKeyGate';
+import { installProcessGuard } from '@mustardseednetworks/ui-shared/test/processGuard';
 import { configure } from '@testing-library/react';
 import i18next from 'i18next';
-import { afterAll, afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { i18nReady } from '../i18n';
 
 // ============================================================
@@ -232,36 +233,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Test files share a worker. Each has a window, globals and modules of its own,
-// but Node's process is the worker's, so what one file leaves there the next
-// one gets.
-const shared = (
-  [
-    ['process', process],
-    ['process.env', process.env],
-  ] as const
-).map(([name, object]) => ({
-  name,
-  object,
-  before: new Map(Object.entries(Object.getOwnPropertyDescriptors(object))),
-}));
-
-afterAll(() => {
-  const left: string[] = [];
-  for (const { name, object, before } of shared) {
-    const now = new Map(Object.entries(Object.getOwnPropertyDescriptors(object)));
-    for (const key of new Set([...before.keys(), ...now.keys()])) {
-      const was = before.get(key);
-      if (Object.is(was?.value, now.get(key)?.value)) continue;
-      left.push(`${name}.${key}`);
-      if (was) Object.defineProperty(object, key, was);
-      else Reflect.deleteProperty(object, key);
-    }
-  }
-  if (left.length > 0) {
-    throw new Error(`This file changed ${left.join(', ')} and did not put it back`);
-  }
-});
+// Test files share a worker, and with it Node's process: a file that leaves
+// process or process.env changed fails, by name.
+installProcessGuard();
 
 // ============================================================
 // Common test data factories
