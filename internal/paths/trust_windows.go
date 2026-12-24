@@ -126,8 +126,9 @@ func inside(root, dir string, own securedir.Options) bool {
 	}
 }
 
-// isUnder is inside for a root that is not there or out of sight, as Windows compares names. It
-// does not see through a short name or a junction: there is no tree to compare with.
+// isUnder is inside for a root that is not there or out of sight, as Windows
+// compares names. It does not see through a short name or a junction: there is no
+// tree to compare with.
 func isUnder(root, dir string) bool {
 	root, dir = strings.ToLower(filepath.Clean(root)), strings.ToLower(filepath.Clean(dir))
 	return dir == root || strings.HasPrefix(dir, root+string(filepath.Separator))

@@ -470,6 +470,12 @@ func TestProofOrdinaryUser(t *testing.T) {
 	t.Logf("sees the packaged configuration: %v, the moved one: %v", packaged, moved)
 	t.Logf("sees the service settings: %q %v", env, envErr)
 	own := t.TempDir()
+	account, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, resolved := securedir.Canonical(own, securedir.Options{ExtraTrustedSIDs: []string{account.User.Sid.String()}})
+	t.Logf("%s resolves: %v", own, resolved)
 	l := layout{ConfigPath: filepath.Join(own, "seed.json"), DBPath: filepath.Join(own, "seed.db")}
 	if got := l.dataTrust().ExtraTrustedSIDs; len(got) != 1 {
 		t.Errorf("a user's own folder trusts %q", got)
