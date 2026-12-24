@@ -8,7 +8,7 @@ import type { TFunction } from 'i18next';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../../styles/theme';
-import type { UpdateAttempt } from '../../../types/generated/update-response';
+import type { UndoneUpdate, UpdateAttempt } from '../../../types/generated/update-response';
 
 const FAILED: ReadonlySet<UpdateAttempt['outcome']> = new Set([
   'failed',
@@ -18,7 +18,11 @@ const FAILED: ReadonlySet<UpdateAttempt['outcome']> = new Set([
 
 // One literal t() call per outcome, so the i18n checks see every key and a new
 // outcome fails the type check until it has copy.
-function outcomeText(t: TFunction<'settings'>, attempt: UpdateAttempt): string {
+function outcomeText(
+  t: TFunction<'settings'>,
+  attempt: UpdateAttempt,
+  undone: UndoneUpdate | null,
+): string {
   const to = attempt.to ?? '';
   switch (attempt.outcome) {
     case 'installed':
@@ -26,7 +30,9 @@ function outcomeText(t: TFunction<'settings'>, attempt: UpdateAttempt): string {
     case 'up_to_date':
       return t('update.outcome.up_to_date', { to });
     case 'rolled_back':
-      return t('update.outcome.rolled_back', { to });
+      return attempt.cause === undefined || attempt.cause === 'failed'
+        ? t('update.outcome.rolled_back', { to })
+        : t('update.outcome.undone', { to });
     case 'failed':
       return t('update.outcome.failed', { to });
     case 'run_active':
@@ -36,7 +42,9 @@ function outcomeText(t: TFunction<'settings'>, attempt: UpdateAttempt): string {
     case 'rollback_refused':
       return t('update.outcome.rollback_refused');
     case 'held':
-      return t('update.outcome.held', { to });
+      return undone?.version === attempt.to
+        ? t('update.outcome.heldUndone', { to })
+        : t('update.outcome.held', { to });
     case 'unsettled':
       return attempt.cutShort
         ? t('update.outcome.cutShort', { to })
@@ -46,11 +54,13 @@ function outcomeText(t: TFunction<'settings'>, attempt: UpdateAttempt): string {
 
 interface UpdateLastAttemptProps {
   attempt: UpdateAttempt | null;
+  undone: UndoneUpdate | null;
   'data-testid': string;
 }
 
 export function UpdateLastAttempt({
   attempt,
+  undone,
   'data-testid': testId,
 }: UpdateLastAttemptProps): JSX.Element | null {
   const { t } = useTranslation('settings');
@@ -59,7 +69,7 @@ export function UpdateLastAttempt({
     return null;
   }
   const time = new Date(attempt.at).toLocaleString(locale);
-  const outcome = outcomeText(t, attempt);
+  const outcome = outcomeText(t, attempt, undone);
   return (
     <p
       data-testid={testId}

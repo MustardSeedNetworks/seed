@@ -764,7 +764,24 @@
       "rollback_refused": "la vuelta a la versión anterior no se realizó",
       "held": "se omitió la versión que un administrador revirtió",
       "unsettled": "el cambio a {{to}} sigue en curso",
-      "cutShort": "el cambio a {{to}} se interrumpió antes de terminar. Para completarlo, ejecute sudo seed update en el equipo de Seed, o seed update como administrador en Windows"
+      "cutShort": "el cambio a {{to}} se interrumpió antes de terminar. Para completarlo, ejecute sudo seed update en el equipo de Seed, o seed update como administrador en Windows",
+      "undone": "la actualización a {{to}} se deshizo",
+      "heldUndone": "se omitió {{to}}, cuya actualización ya falló aquí"
+    },
+    "undone": {
+      "title": "La actualización a {{version}} se deshizo el {{time}}",
+      "cause": {
+        "start_limit": "{{version}} seguía actualizando su base de datos después de 30 minutos, así que Seed volvió a la versión de antes, con sus datos. {{version}} no tenía ningún fallo: la base de datos es grande. Instálela a mano, donde nada limita el tiempo: detenga el servicio, instale el paquete, inicie Seed y espere a que termine.",
+        "start_silent": "{{version}} dejó de avanzar mientras actualizaba su base de datos, así que Seed volvió a la versión de antes, con sus datos.",
+        "cut_short": "La actualización se interrumpió antes de que {{version}} estuviera en marcha, por un corte de luz por ejemplo, así que Seed volvió a la versión de antes, con sus datos.",
+        "failed": "{{version}} no se inició como debía, así que Seed volvió a la versión de antes, con sus datos."
+      },
+      "waitsForNewer": "Las actualizaciones automáticas omiten {{version}} hasta que salga una versión más reciente, aunque corrija un problema de seguridad. Instalar la prueba de inmediato.",
+      "waitsUntil": "Las actualizaciones automáticas omiten {{version}} hasta el {{until}}, aunque corrija un problema de seguridad. Instalar la prueba de inmediato.",
+      "triedAgain": "La próxima actualización automática prueba {{version}} de nuevo. Instalar la prueba de inmediato.",
+      "onRequestOnly": "Seed no vuelve a probar {{version}} por sí solo. Instalar sí lo hace.",
+      "log": "Las últimas líneas que {{version}} escribió en su registro",
+      "logFailed": "No se pudieron cargar esas líneas del registro: {{reason}}"
     },
     "available": "Seed {{latest}} está disponible; este Seed ejecuta {{running}}.",
     "releaseNotes": "Notas de la versión",

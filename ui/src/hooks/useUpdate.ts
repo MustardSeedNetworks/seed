@@ -11,6 +11,7 @@ import { type UseQueryResult, useQuery, useQueryClient } from '@tanstack/react-q
 import { api } from '../api';
 import type { UpdateChangelogResponse } from '../types/generated/update-changelog-response';
 import type { UpdateResponse, UpdateSettings } from '../types/generated/update-response';
+import type { UpdateUndoneLogResponse } from '../types/generated/update-undone-log-response';
 
 const UPDATE_PATH = '/api/v1/update';
 
@@ -46,6 +47,11 @@ export function useUpdateChangelog(
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
+}
+
+/** The last lines an undone release logged. The server answers only an admin. */
+export async function loadUndoneLog(): Promise<readonly string[]> {
+  return (await api.get<UpdateUndoneLogResponse>(`${UPDATE_PATH}/undone/log`)).lines;
 }
 
 interface UpdateActions {

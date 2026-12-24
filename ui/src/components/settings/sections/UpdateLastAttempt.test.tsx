@@ -18,6 +18,7 @@ describe('UpdateLastAttempt', () => {
             to: '0.301.0',
             cutShort,
           }}
+          undone={null}
           data-testid="attempt"
         />,
       );
@@ -36,6 +37,7 @@ describe('UpdateLastAttempt', () => {
           error: 'a run started first; ask again',
           cutShort: false,
         }}
+        undone={null}
         data-testid="attempt"
       />,
     );
