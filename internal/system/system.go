@@ -189,6 +189,27 @@ type Health struct {
 	TopMemoryProcesses []ProcessInfo `json:"topMemoryProcesses,omitempty"`
 }
 
+// describe reads one process, and reports false when it ended meanwhile or its
+// memory use may not be read.
+func describe(p *process.Process) (ProcessInfo, bool) {
+	cpuPercent, cpuErr := p.CPUPercent()
+	if cpuErr != nil {
+		cpuPercent = 0
+	}
+
+	memInfo, memErr := p.MemoryInfo()
+	if memErr != nil {
+		return ProcessInfo{}, false
+	}
+
+	return ProcessInfo{
+		Name:       programName(p),
+		PID:        int(p.Pid),
+		CPUPercent: cpuPercent,
+		MemoryMB:   float64(memInfo.RSS) / bytesPerMegabyte,
+	}, true
+}
+
 // getTopProcessesInternal collects information about top resource-consuming processes.
 // Returns top 5 processes by CPU and memory usage.
 // This is the internal (slow) version - use getCachedProcesses() for non-blocking access.
@@ -200,31 +221,9 @@ func getTopProcessesInternal() ([]ProcessInfo, []ProcessInfo) {
 
 	var processes []ProcessInfo
 	for _, p := range procs {
-		// Get process name
-		name, nameErr := p.Name()
-		if nameErr != nil {
-			continue
+		if info, ok := describe(p); ok {
+			processes = append(processes, info)
 		}
-
-		// Get CPU percent (over a short interval)
-		cpuPercent, cpuErr := p.CPUPercent()
-		if cpuErr != nil {
-			cpuPercent = 0
-		}
-
-		// Get memory info
-		memInfo, memErr := p.MemoryInfo()
-		if memErr != nil {
-			continue
-		}
-		memoryMB := float64(memInfo.RSS) / bytesPerMegabyte
-
-		processes = append(processes, ProcessInfo{
-			Name:       name,
-			PID:        int(p.Pid),
-			CPUPercent: cpuPercent,
-			MemoryMB:   memoryMB,
-		})
 	}
 
 	// Sort by CPU and get top processes

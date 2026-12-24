@@ -227,7 +227,8 @@ jobs:
   # One caller. The Linux job is the product gate: golangci-lint, vet, the
   # drift and policy scripts, tests, the coverage floor, the deterministic
   # and CGO-free builds, and go mod tidy. macOS builds and vets the tree and
-  # race-tests internal/wifi. Windows builds with CGO_ENABLED=0 and runs the
+  # race-tests internal/system and internal/wifi. Windows builds with
+  # CGO_ENABLED=0 and runs the program-name, network-command and
   # port-fallback tests. Both native jobs stay off pull_request
   # (skip-native-on-pull-request defaults true): macOS runners are 10x the
   # minutes, and the merge queue still runs them because changes forces every
@@ -261,8 +262,8 @@ jobs:
       native-fetch-depth: 0
       timeout-minutes: 20
       windows-vet-command: GOOS=windows CGO_ENABLED=0 go vet ./internal/api/...
-      darwin-test-command: go test -race ./internal/wifi/...
-      windows-test-command: go test ./internal/api/ ./internal/wifi/ -run 'IsAddrInUse|BindWithFallback|Netsh' -v
+      darwin-test-command: go test -race ./internal/system/ ./internal/wifi/...
+      windows-test-command: go test ./internal/api/ ./internal/system/ ./internal/wifi/ -run 'IsAddrInUse|BindWithFallback|ChooseName|NamedByItsFile|Netsh' -v
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts
