@@ -10,8 +10,8 @@ client-tracking + W1–W6 feature surface still pending.
 Today's Wi-Fi is OS-level scanning only (`internal/wifi` shells to `airport`/`nmcli`/`iw`): a
 flat neighbor-AP list of SSID/BSSID/signal/channel/security. There is no frame capture, no
 802.11 decode, and no client tracking (`ClientCount` is hardcoded `0`). The owner wants Wi-Fi to
-be **as good as or better than wired discovery + topology**: channel-hop every channel at ~110ms
-dwell, capture **802.11 management frames**, fully decode them, and present a **cross-referenced
+be **as good as or better than wired discovery + topology**: channel-hop every channel,
+capture **802.11 management frames**, fully decode them, and present a **cross-referenced
 SSID → AP → BSSID → client hierarchy** with capability/IE decode (HT/VHT/HE/EHT, 802.11k RRM
 neighbor reports, 802.11r FT, country/regulatory), client associations down to the BSSID, plus
 co-channel / adjacent-channel interference analysis. This is also the data source for the
@@ -51,7 +51,16 @@ concerns so the OS-specific surface stays tiny:
   its link is up, no bond or bridge holds it, NetworkManager or systemd-networkd manages it
   (they put its addresses and routes back), and it is not the host's only way out in IPv4 or
   IPv6.
-- **Channel hopper** — async loop, ~110ms dwell across the regulatory-permitted 2.4/5/6 GHz
+  Capture stays 250 ms on each channel the card and the regulatory domain allow for
+  listening, so an access point has two chances to be heard per visit; it sends nothing.
+  NetworkManager can take the lost link for a failure and switch the card on during a capture.
+  Seed switches it off again, six times within two minutes, and then leaves it to whoever wants
+  it. NetworkManager alone was measured to do it four times in 67 s, and once more
+  in the twelve minutes after.
+  Asking NetworkManager to leave the card alone was rejected: after a crash the host could stay
+  without Wi-Fi. systemd-networkd documents the same only for `ActivationPolicy=always-up`,
+  where a capture would end within seconds; that is not tested.
+- **Channel hopper** — async loop across the regulatory-permitted 2.4/5/6 GHz
   channels, aggregating decoded frames per channel; feeds the model continuously.
 - **Domain model** — beacons/probe-responses build the SSID→AP→BSSID tree (capabilities/IEs,
   RRM/FT, country); association/data frames populate clients keyed by MAC, cross-referenced down
@@ -85,4 +94,4 @@ concerns so the OS-specific surface stays tiny:
   best-effort and is not the validated reference.
 - The legacy OS-scan path is retained (now the graceful-degrade tier), not deleted.
 - A new Pro capability + scan job kind + schema DTOs are added; the channel hopper introduces
-  timing/coverage considerations (beacons ~100ms vs 110ms dwell) to validate on hardware.
+  timing/coverage considerations (beacons ~100 ms vs a 250 ms stay) to validate on hardware.

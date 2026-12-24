@@ -11,10 +11,14 @@ type Enabler interface {
 	Enable(ctx context.Context, iface string) (Monitor, error)
 }
 
-// ownMonitor is an interface the operator put in monitor mode: its fate
-// is theirs.
+// ownMonitor is an interface the operator put in monitor mode: its channel and
+// its fate are theirs.
 type ownMonitor string
 
 func (m ownMonitor) Name() string { return string(m) }
+
+func (ownMonitor) NextChannel(context.Context) error { return nil }
+
+func (ownMonitor) TakeAgain(context.Context) error { return nil }
 
 func (ownMonitor) GiveBack() error { return nil }

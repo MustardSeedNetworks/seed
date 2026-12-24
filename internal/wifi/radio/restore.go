@@ -252,11 +252,13 @@ func (r Radio) undo(
 			return err
 		})
 	}
-	for _, dev := range devices {
+	for _, id := range owed.p2p { // the first that starts keeps the others from it
 		// A device made anew since has another ID and is running already.
-		if !slices.Contains(owed.p2p, dev.ID) {
+		i := slices.IndexFunc(devices, func(dev nl80211.P2PDevice) bool { return dev.ID == id })
+		if i < 0 {
 			continue
 		}
+		dev := devices[i]
 		try(func(ctx context.Context, h host) error {
 			err := h.StartP2PDevice(ctx, dev)
 			if errors.Is(err, syscall.EBUSY) && len(devices) > 1 {

@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/gopacket/gopacket/layers"
@@ -33,6 +34,20 @@ const defaultSnapLen = 65535
 // readTimeout bounds each read so cancellation can close the handle on a quiet
 // channel (see capture.ErrTimeout).
 const readTimeout = 100 * time.Millisecond
+
+// dwell is how long capture listens on one channel. Access points send a beacon
+// about every 100 ms, so each has two chances to be heard per visit, and a
+// round of some forty channels takes ten seconds.
+const dwell = 250 * time.Millisecond
+
+// maxTakenAgain is how often within takenWithin a capture switches off a card
+// that was switched on meanwhile. NetworkManager does that when it takes the
+// lost link for a failure: four times in 67 s as measured, and hardly after
+// that. A person does it when they want their Wi-Fi back.
+const (
+	maxTakenAgain = 6
+	takenWithin   = 2 * time.Minute
+)
 
 // Sink receives decoded frames and capture-source lifecycle signals. The
 // visibility service satisfies it.
@@ -185,7 +200,7 @@ func (c *Capture) Run(ctx context.Context) error {
 		c.giveBack(monitor)
 	}()
 
-	c.loop(ctx, handle)
+	c.loop(ctx, handle, monitor)
 	return nil
 }
 
@@ -197,12 +212,26 @@ func (c *Capture) giveBack(monitor Monitor) {
 	}
 }
 
-// loop reads frames until the handle is closed (by Stop) or a read error occurs.
+// loop reads frames, moving to the next channel every dwell, until the handle
+// is closed (by Stop), a read error occurs or the radio cannot be moved. A read
+// returns within readTimeout, so a silent channel does not hold it.
 // Undecodable frames (non-802.11 / malformed) are skipped, never fatal.
-func (c *Capture) loop(ctx context.Context, handle capture.Handle) {
+func (c *Capture) loop(ctx context.Context, handle capture.Handle, monitor Monitor) {
+	var moved time.Time
+	var taken []time.Time
 	for {
 		if ctx.Err() != nil {
 			return
+		}
+		if time.Since(moved) >= dwell {
+			if err := c.hop(ctx, monitor, &taken); err != nil {
+				if ctx.Err() == nil {
+					c.log.ErrorContext(ctx, "wifi capture stopped: the card does not change channel",
+						"iface", c.iface, "error", err)
+				}
+				return
+			}
+			moved = time.Now()
 		}
 		data, _, err := handle.ReadPacketData()
 		if errors.Is(err, capture.ErrTimeout) {
@@ -218,5 +247,30 @@ func (c *Capture) loop(ctx context.Context, handle capture.Handle) {
 			continue
 		}
 		c.sink.Ingest(frame, c.now())
+	}
+}
+
+// hop moves to the next channel. A card that was switched on again goes off
+// again, unless that happened too often lately; taken is when.
+func (c *Capture) hop(ctx context.Context, monitor Monitor, taken *[]time.Time) error {
+	for {
+		err := monitor.NextChannel(ctx)
+		if !errors.Is(err, ErrCardUp) {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err() // the card is about to go back anyway
+		}
+		now := c.now()
+		*taken = slices.DeleteFunc(*taken, func(at time.Time) bool { return now.Sub(at) >= takenWithin })
+		if len(*taken) == maxTakenAgain {
+			return err
+		}
+		*taken = append(*taken, now)
+		c.log.WarnContext(ctx, "the Wi-Fi card was switched on during the capture; switching it off again",
+			"iface", c.iface, "time", len(*taken), "of", maxTakenAgain, "within", takenWithin)
+		if err = monitor.TakeAgain(ctx); err != nil {
+			return err
+		}
 	}
 }
