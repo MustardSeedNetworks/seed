@@ -20,6 +20,9 @@
         "auth": {
           "type": "boolean"
         },
+        "selfRecheck": {
+          "type": "boolean"
+        },
         "csrf": {
           "type": "boolean"
         },

@@ -75,28 +75,30 @@ func (db *DB) LinkIdentity(ctx context.Context, username, issuer, subject string
 	if db.closed {
 		return errors.New("database is closed")
 	}
-	var provider string
-	err := db.writeConn.QueryRowContext(ctx,
-		`SELECT auth_provider FROM users WHERE username = ?`, username).Scan(&provider)
-	if errors.Is(err, sql.ErrNoRows) {
-		return users.ErrUserNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("failed to read user: %w", err)
-	}
-	if provider != AuthProviderLocal {
-		return sso.ErrNotLocal
-	}
-	now := time.Now().UTC().Format(time.RFC3339)
-	if _, err = db.writeConn.ExecContext(ctx,
-		`UPDATE users SET oidc_issuer = ?, external_id = ?, updated_at = ? WHERE username = ?`,
-		issuer, subject, now, username); err != nil {
-		if isUniqueConstraintError(err) {
-			return sso.ErrIdentityTaken
+	return db.asCaller(ctx, func(tx *sql.Tx) error {
+		var provider string
+		err := tx.QueryRowContext(ctx,
+			`SELECT auth_provider FROM users WHERE username = ?`, username).Scan(&provider)
+		if errors.Is(err, sql.ErrNoRows) {
+			return users.ErrUserNotFound
 		}
-		return fmt.Errorf("failed to link identity: %w", err)
-	}
-	return nil
+		if err != nil {
+			return fmt.Errorf("failed to read user: %w", err)
+		}
+		if provider != AuthProviderLocal {
+			return sso.ErrNotLocal
+		}
+		now := time.Now().UTC().Format(time.RFC3339)
+		if _, err = tx.ExecContext(ctx,
+			`UPDATE users SET oidc_issuer = ?, external_id = ?, updated_at = ? WHERE username = ?`,
+			issuer, subject, now, username); err != nil {
+			if isUniqueConstraintError(err) {
+				return sso.ErrIdentityTaken
+			}
+			return fmt.Errorf("failed to link identity: %w", err)
+		}
+		return nil
+	})
 }
 
 // UnlinkIdentity removes a local account's identity.
@@ -117,14 +119,16 @@ func (db *DB) execUserUpdate(ctx context.Context, username, query string, args .
 		return errors.New("database is closed")
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := db.writeConn.ExecContext(ctx, query, append(args, now, username)...)
-	if err != nil {
-		return fmt.Errorf("failed to update user: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return users.ErrUserNotFound
-	}
-	return nil
+	return db.asCaller(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, query, append(args, now, username)...)
+		if err != nil {
+			return fmt.Errorf("failed to update user: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return users.ErrUserNotFound
+		}
+		return nil
+	})
 }
 
 // EndIssuerSessions ends the sessions of every account single sign-on created

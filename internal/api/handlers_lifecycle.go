@@ -114,6 +114,7 @@ func (s *Server) lifecycleRoutes() []route.Route {
 			Methods:      []string{http.MethodGet, http.MethodPut},
 			Scope:        roles.Operator,
 			MaxBodyBytes: MaxBodySizeEoXImport,
+			SelfRecheck:  true,
 			Auth:         true,
 			CSRF:         true,
 		},
@@ -132,32 +133,8 @@ func (s *Server) lifecycleRoutes() []route.Route {
 func (s *Server) handleLifecycleEoX(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
-	if r.Method == http.MethodPut {
-		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodySizeEoXImport))
-		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-			writeErr(w, r, apierr.New(apierr.InvalidInput, "The EoX response is too large to import",
-				"Download the EoX response for fewer products and import it again."))
-			return
-		}
-		if err != nil {
-			writeErr(w, r, apierr.Wrap(err, apierr.InvalidInput, "The EoX response could not be read from the request",
-				"Send the file as the request body and retry; the upload was probably interrupted."))
-			return
-		}
-		table, err := lifecycle.ParseCiscoEoX(data)
-		if err != nil {
-			writeErr(w, r, apierr.New(
-				apierr.InvalidInput,
-				"Not a usable Cisco EoX response",
-				"The file was rejected: "+err.Error()+". Upload the response exactly as the Cisco EoX API returned it.",
-			))
-			return
-		}
-		if setErr := s.lifecycleEoX.SetEoX(r.Context(), table); setErr != nil {
-			lifecycleFailed(w, r, setErr)
-			return
-		}
-		logger.InfoContext(r.Context(), "EoX data imported", "records", table.Len())
+	if r.Method == http.MethodPut && !s.importEoX(w, r) {
+		return
 	}
 
 	table, err := s.lifecycleEoX.EoX(r.Context())
@@ -166,6 +143,41 @@ func (s *Server) handleLifecycleEoX(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apierr.WriteJSON(w, r, logger, http.StatusOK, LifecycleEoXResponse{Records: table.Records()})
+}
+
+// importEoX replaces the table with the one in the request body. It reports
+// whether that worked, and has answered the request when it did not.
+func (s *Server) importEoX(w http.ResponseWriter, r *http.Request) bool {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodySizeEoXImport))
+	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+		writeErr(w, r, apierr.New(apierr.InvalidInput, "The EoX response is too large to import",
+			"Download the EoX response for fewer products and import it again."))
+		return false
+	}
+	if err != nil {
+		writeErr(w, r, apierr.Wrap(err, apierr.InvalidInput, "The EoX response could not be read from the request",
+			"Send the file as the request body and retry; the upload was probably interrupted."))
+		return false
+	}
+	table, err := lifecycle.ParseCiscoEoX(data)
+	if err != nil {
+		writeErr(w, r, apierr.New(
+			apierr.InvalidInput,
+			"Not a usable Cisco EoX response",
+			"The file was rejected: "+err.Error()+". Upload the response exactly as the Cisco EoX API returned it.",
+		))
+		return false
+	}
+	r, admitted := route.Recheck(w, r)
+	if !admitted {
+		return false
+	}
+	if setErr := s.lifecycleEoX.SetEoX(r.Context(), table); setErr != nil {
+		lifecycleFailed(w, r, setErr)
+		return false
+	}
+	logging.FromContext(r.Context()).InfoContext(r.Context(), "EoX data imported", "records", table.Len())
+	return true
 }
 
 // handleLifecycleFeed serves /api/v1/lifecycle/feed: GET reads the feed

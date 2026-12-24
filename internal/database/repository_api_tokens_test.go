@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -69,60 +67,6 @@ func TestAPITokenInsertAndLookup(t *testing.T) {
 	}
 	if !got.RevokedAt.IsZero() {
 		t.Error("expected IsActive == true on fresh token")
-	}
-}
-
-// TestAPITokenInsertForSession: the row is written only for an active owner
-// whose token_version is the session's.
-func TestAPITokenInsertForSession(t *testing.T) {
-	t.Parallel()
-	const current = 1
-	rec := tokens.Record{
-		ID: "tok", OwnerUsername: "alice", Name: "ci", TokenHash: "hash", Prefix: "sd_pat_hash",
-		CreatedAt: time.Now().UTC(), Scope: roles.Viewer,
-	}
-	tests := []struct {
-		name   string
-		epoch  uint64
-		change string // SQL run on the owner first
-		want   error
-	}{
-		{name: "current epoch", epoch: current},
-		{name: "no epoch", epoch: 0, want: tokens.ErrSessionEnded},
-		{name: "another epoch", epoch: current + 1, want: tokens.ErrSessionEnded},
-		{
-			name: "epoch moved", epoch: current,
-			change: `token_version = token_version + 1`, want: tokens.ErrSessionEnded,
-		},
-		{name: "inactive owner", epoch: current, change: `is_active = 0`, want: tokens.ErrSessionEnded},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			db, err := database.Open(dbtest.Path(t))
-			require.NoError(t, err)
-			t.Cleanup(func() { _ = db.Close() })
-			_, err = db.CreateUser(t.Context(), "alice", "$2a$10$x", roles.Admin)
-			require.NoError(t, err)
-			if tt.change != "" {
-				_, err = db.Exec(t.Context(), `UPDATE users SET `+tt.change+` WHERE username = 'alice'`)
-				require.NoError(t, err)
-			}
-			repo := database.NewAPITokenRepository(db)
-
-			err = repo.InsertForSession(t.Context(), rec, tt.epoch)
-			if !errors.Is(err, tt.want) {
-				t.Fatalf("InsertForSession = %v, want %v", err, tt.want)
-			}
-
-			rows, err := repo.ListByOwner(t.Context(), "alice")
-			require.NoError(t, err)
-			if tt.want != nil {
-				require.Empty(t, rows)
-				return
-			}
-			require.Equal(t, []tokens.Record{rec}, rows)
-		})
 	}
 }
 

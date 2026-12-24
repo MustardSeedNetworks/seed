@@ -146,10 +146,6 @@ func (a dbTokensAdapter) Insert(ctx context.Context, t tokens.Record) error {
 	return a.repo().Insert(ctx, t)
 }
 
-func (a dbTokensAdapter) InsertForSession(ctx context.Context, t tokens.Record, epoch uint64) error {
-	return a.repo().InsertForSession(ctx, t, epoch)
-}
-
 func (a dbTokensAdapter) ListByOwner(ctx context.Context, owner string) ([]tokens.Record, error) {
 	return a.repo().ListByOwner(ctx, owner)
 }

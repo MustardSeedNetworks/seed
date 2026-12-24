@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"time"
@@ -60,6 +61,7 @@ func (s *Server) deviceImageRoutes() []route.Route {
 			Feature:      configPushFeature,
 			Limiter:      limitEndpoint,
 			MaxBodyBytes: deviceconfig.MaxImageBytes,
+			SelfRecheck:  true,
 			Auth:         true,
 			CSRF:         true,
 		},
@@ -121,12 +123,19 @@ func (s *Server) handleDeviceImages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	recheck := func() error {
+		if _, admitted := route.Recheck(w, r); !admitted {
+			return errCallerRefused
+		}
+		return nil
+	}
 	up := deviceconfig.ImageUpload{
 		ClientID:   clientID,
 		Name:       q.Get("name"),
 		Platform:   deviceconfig.Platform(q.Get("platform")),
 		VendorHash: q.Get("hash"),
-		Body:       r.Body,
+		Body:       &recheckedBody{Reader: r.Body, recheck: recheck},
+		Confirm:    recheck,
 		User:       usernameFromContext(r),
 		Remote:     s.proxies.ClientIP(r),
 		UserAgent:  r.UserAgent(),
@@ -142,11 +151,41 @@ func (s *Server) handleDeviceImages(w http.ResponseWriter, r *http.Request) {
 			"image upload keeps the server's read timeout", "error", err)
 	}
 	img, err := s.deviceImages.Upload(r.Context(), up)
+	if errors.Is(err, errCallerRefused) {
+		return // Recheck has answered.
+	}
 	if err != nil {
 		writeDeviceImageError(w, r, err)
 		return
 	}
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusCreated, img)
+}
+
+// errCallerRefused ends an upload whose caller is no longer admitted.
+var errCallerRefused = errors.New("the caller is no longer admitted")
+
+// recheckedBody is an upload's body whose end is reported only once the caller
+// has been checked again, so a refused upload is not hashed and synced for
+// nothing. The check is made once, and later reads repeat its answer.
+type recheckedBody struct {
+	io.Reader
+
+	recheck func() error
+	end     error
+}
+
+func (b *recheckedBody) Read(p []byte) (int, error) {
+	if b.end != nil {
+		return 0, b.end
+	}
+	n, err := b.Reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		if err = b.recheck(); err == nil {
+			err = io.EOF
+		}
+		b.end = err
+	}
+	return n, err
 }
 
 func (s *Server) listDeviceImages(w http.ResponseWriter, r *http.Request) {

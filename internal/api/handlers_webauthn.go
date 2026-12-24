@@ -257,6 +257,9 @@ func (s *Server) handleWebAuthnRegisterFinish(w http.ResponseWriter, r *http.Req
 			CredentialID: credential.ID, Name: req.Name, Record: record,
 		})
 	}
+	if s.refuseEndedSession(w, r, err) {
+		return
+	}
 	if err != nil {
 		writeErr(w, r, internalErr(r, err, "errors.mfa.passkeySaveFailed"))
 		return

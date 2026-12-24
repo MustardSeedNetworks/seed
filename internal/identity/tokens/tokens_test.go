@@ -13,7 +13,6 @@ import (
 // fakeStore is a test double implementing tokens.Store.
 type fakeStore struct {
 	available bool
-	epoch     uint64
 	records   []tokens.Record
 	insertErr error
 	revokeErr error
@@ -29,13 +28,6 @@ func (f *fakeStore) Insert(_ context.Context, t tokens.Record) error {
 	}
 	f.records = append(f.records, t)
 	return nil
-}
-
-func (f *fakeStore) InsertForSession(ctx context.Context, t tokens.Record, epoch uint64) error {
-	if epoch != f.epoch {
-		return tokens.ErrSessionEnded
-	}
-	return f.Insert(ctx, t)
 }
 
 func (f *fakeStore) ListByOwner(_ context.Context, owner string) ([]tokens.Record, error) {
@@ -101,9 +93,6 @@ func TestService_MintingNotAllowed(t *testing.T) {
 	rec := tokens.Record{ID: "x", OwnerUsername: "alice", Name: "test", CreatedAt: time.Now()}
 	if err := svc.Mint(context.Background(), rec); !errors.Is(err, tokens.ErrMintingNotAllowed) {
 		t.Errorf("Mint not allowed: got %v, want ErrMintingNotAllowed", err)
-	}
-	if err := svc.MintForSession(context.Background(), rec, 0); !errors.Is(err, tokens.ErrMintingNotAllowed) {
-		t.Errorf("MintForSession not allowed: got %v, want ErrMintingNotAllowed", err)
 	}
 }
 
@@ -215,6 +204,15 @@ func TestService_Resolve(t *testing.T) {
 			}
 			if len(tc.store.touched) != len(tc.wantTouched) {
 				t.Errorf("touched = %v, want %v", tc.store.touched, tc.wantTouched)
+			}
+			found, foundOK := svc.Find(context.Background(), tc.hash)
+			if found != rec || foundOK != ok || len(tc.store.touched) != len(tc.wantTouched) {
+				t.Errorf(
+					"Find = %+v, %v (touched %v), want Resolve's answer without a stamp",
+					found,
+					foundOK,
+					tc.store.touched,
+				)
 			}
 		})
 	}

@@ -35,7 +35,12 @@ func serveLifecycleEoX(
 ) (*httptest.ResponseRecorder, LifecycleEoXResponse) {
 	t.Helper()
 	w := httptest.NewRecorder()
-	s.handleLifecycleEoX(w, httptest.NewRequest(method, APIVersionPrefix+"/lifecycle/eox", strings.NewReader(body)))
+	admitted(
+		s.handleLifecycleEoX,
+	)(
+		w,
+		httptest.NewRequest(method, APIVersionPrefix+"/lifecycle/eox", strings.NewReader(body)),
+	)
 	var resp LifecycleEoXResponse
 	if w.Code == http.StatusOK {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))

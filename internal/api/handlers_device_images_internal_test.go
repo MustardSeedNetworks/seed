@@ -39,7 +39,14 @@ func newDeviceImageTestServer(t *testing.T) (*Server, *database.DB) {
 func uploadImage(t *testing.T, s *Server, name, hash, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	q := url.Values{"name": {name}, "platform": {"cisco-ios"}, "hash": {hash}}
-	return callDeviceConfigAs(t, s.handleDeviceImages, dcAdmin, http.MethodPost, deviceImagesPath+"?"+q.Encode(), body)
+	return callDeviceConfigAs(
+		t,
+		admitted(s.handleDeviceImages),
+		dcAdmin,
+		http.MethodPost,
+		deviceImagesPath+"?"+q.Encode(),
+		body,
+	)
 }
 
 func callDeleteImage(t *testing.T, s *Server, id string) *httptest.ResponseRecorder {
@@ -329,8 +336,14 @@ func TestDeviceImageReloadJunosNeedsStaging(t *testing.T) {
 	tgt, _ := pushReadyTargetOn(t, s, deviceconfig.PlatformJuniperJunos)
 	const name = "junos-install-ex-x86-64-23.4R2.13.tgz"
 	q := url.Values{"name": {name}, "platform": {"juniper-junos"}, "hash": {imageSHA512(testImage)}}
-	up := callDeviceConfigAs(t, s.handleDeviceImages, dcAdmin, http.MethodPost, deviceImagesPath+"?"+q.Encode(),
-		testImage)
+	up := callDeviceConfigAs(
+		t,
+		admitted(s.handleDeviceImages),
+		dcAdmin,
+		http.MethodPost,
+		deviceImagesPath+"?"+q.Encode(),
+		testImage,
+	)
 	if up.Code != http.StatusCreated {
 		t.Fatalf("upload: %d %s", up.Code, up.Body.String())
 	}

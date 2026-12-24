@@ -61,6 +61,10 @@ var (
 	// ErrUserInactive means the account is deactivated: it has no password to
 	// check and no session epoch, so it signs in by no path.
 	ErrUserInactive = errors.New("user is deactivated")
+	// ErrSessionEnded means the session a change was asked for from is no
+	// longer in force, or its user's role has changed (see [WithCaller]), so
+	// nothing was written.
+	ErrSessionEnded = errors.New("the session that asked for the change has ended")
 	ErrInvalidRole  = errors.New("invalid role")
 	ErrLastAdmin    = errors.New("cannot demote, deactivate or delete the last active admin")
 	// ErrInvalidDashboard wraps the reason a dashboard layout was refused.

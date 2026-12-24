@@ -16,6 +16,8 @@ import (
 	"context"
 
 	"github.com/MustardSeedNetworks/roots/pkg/session"
+
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 )
 
 // usernameKey addresses the authenticated caller's username.
@@ -53,8 +55,11 @@ func TokenScopeFromContext(ctx context.Context) string {
 
 const sessionKey contextKey = "session"
 
-// WithSession records the verified browser session behind a request.
+// WithSession records the verified browser session behind a request, for the
+// handlers and for the user store's own check. The store refuses every change
+// until the caller's role is recorded too ([users.WithCaller]).
 func WithSession(ctx context.Context, claims session.Claims) context.Context {
+	ctx = users.WithCaller(ctx, users.Caller{Username: claims.Username, Epoch: claims.Epoch})
 	return context.WithValue(ctx, sessionKey, claims)
 }
 

@@ -28,34 +28,15 @@ func NewAPITokenRepository(db *DB) *APITokenRepository {
 // as NULL so the column reads back as "" via the COALESCE in scan, which
 // the auth layer interprets as "inherit owner's role" (#1255).
 func (r *APITokenRepository) Insert(ctx context.Context, t tokens.Record) error {
-	_, err := r.db.writeConn.ExecContext(ctx, `
-		INSERT INTO api_tokens (id, owner_username, name, token_hash, prefix, created_at, scope)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, t.ID, t.OwnerUsername, t.Name, t.TokenHash, t.Prefix, t.CreatedAt.UTC().Format(time.RFC3339Nano), tokenScope(t))
+	err := r.db.asCaller(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO api_tokens (id, owner_username, name, token_hash, prefix, created_at, scope)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+		`, t.ID, t.OwnerUsername, t.Name, t.TokenHash, t.Prefix, t.CreatedAt.UTC().Format(time.RFC3339Nano), tokenScope(t))
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("insert api token: %w", err)
-	}
-	return nil
-}
-
-// InsertForSession is Insert while the owner is active and their token_version
-// is epoch, checked in the same statement; otherwise tokens.ErrSessionEnded.
-func (r *APITokenRepository) InsertForSession(ctx context.Context, t tokens.Record, epoch uint64) error {
-	res, err := r.db.writeConn.ExecContext(ctx, `
-		INSERT INTO api_tokens (id, owner_username, name, token_hash, prefix, created_at, scope)
-		SELECT ?, username, ?, ?, ?, ?, ?
-		FROM users WHERE username = ? AND is_active = 1 AND token_version = ?
-	`, t.ID, t.Name, t.TokenHash, t.Prefix, t.CreatedAt.UTC().Format(time.RFC3339Nano), tokenScope(t),
-		t.OwnerUsername, epoch)
-	if err != nil {
-		return fmt.Errorf("insert api token: %w", err)
-	}
-	stored, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("insert api token: %w", err)
-	}
-	if stored == 0 {
-		return tokens.ErrSessionEnded
 	}
 	return nil
 }
@@ -127,19 +108,20 @@ func (r *APITokenRepository) TouchLastUsed(ctx context.Context, id string) error
 // Revoke marks the token as revoked. Returns [sql.ErrNoRows] if no token
 // with that ID exists for the given owner.
 func (r *APITokenRepository) Revoke(ctx context.Context, id, owner string) error {
-	res, err := r.db.writeConn.ExecContext(ctx, `
-		UPDATE api_tokens
-		SET revoked_at = ?
-		WHERE id = ? AND owner_username = ? AND revoked_at IS NULL
-	`, time.Now().UTC().Format(time.RFC3339Nano), id, owner)
-	if err != nil {
-		return fmt.Errorf("revoke api token: %w", err)
-	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
+	return r.db.asCaller(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE api_tokens
+			SET revoked_at = ?
+			WHERE id = ? AND owner_username = ? AND revoked_at IS NULL
+		`, time.Now().UTC().Format(time.RFC3339Nano), id, owner)
+		if err != nil {
+			return fmt.Errorf("revoke api token: %w", err)
+		}
+		if affected, _ := res.RowsAffected(); affected == 0 {
+			return sql.ErrNoRows
+		}
+		return nil
+	})
 }
 
 // rowScanner abstracts *[sql.Row] and *[sql.Rows] for scanAPIToken's reuse.

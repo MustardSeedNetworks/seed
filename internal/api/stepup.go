@@ -26,6 +26,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -130,6 +131,18 @@ func (s *Server) requireStepUp(next http.HandlerFunc) http.HandlerFunc {
 	return s.stepUps.Require(stepUpHeader, stepUpClaims, s.refuseStepUp)(next).ServeHTTP
 }
 
+// requireBrowser guards a handler that changes who can use Seed but takes no
+// step-up: it refuses an API token.
+func (s *Server) requireBrowser(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, err := stepUpClaims(r); err != nil {
+			s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
+			return
+		}
+		next(w, r)
+	}
+}
+
 // redeemStepUp is requireStepUp for a handler that has cheaper refusals to make
 // first, such as a validation error, or that needs a step-up only for some
 // requests. It spends the request's token, or writes the refusal and returns
@@ -139,6 +152,18 @@ func (s *Server) redeemStepUp(w http.ResponseWriter, r *http.Request) bool {
 		writeErr(w, r, err)
 		return false
 	}
+	return true
+}
+
+// refuseEndedSession answers 401 when err is the user store refusing a change
+// because the caller's session has ended, and reports whether it did.
+func (s *Server) refuseEndedSession(w http.ResponseWriter, r *http.Request, err error) bool {
+	if !errors.Is(err, users.ErrSessionEnded) {
+		return false
+	}
+	authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
+		authlog.ReasonCredentials, s.proxies.ClientIP(r), usernameFromContext(r))
+	writeErr(w, r, localErr(r, apierr.Unauthenticated, "errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
 	return true
 }
 

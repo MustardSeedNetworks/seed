@@ -97,6 +97,9 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.identityUsers.UpdatePassword(r.Context(), username, hash, req.RevokeAPITokens)
 	}
+	if s.refuseEndedSession(w, r, err) {
+		return
+	}
 	if err != nil {
 		writeErr(w, r, internalErrMsg(r, err, "The new password could not be saved, so it was not changed."))
 		return
@@ -116,6 +119,10 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 func (s *Server) authorizeAccountChange(w http.ResponseWriter, r *http.Request, req *UpdateUserRequest) bool {
 	if req.Password != "" || req.ResetFactors || req.Role != "" || req.IsActive != nil {
 		return s.redeemStepUp(w, r)
+	}
+	if _, err := stepUpClaims(r); err != nil {
+		s.refuseStepUp(w, r, stepup.ErrBrowserOnly)
+		return false
 	}
 	return true
 }

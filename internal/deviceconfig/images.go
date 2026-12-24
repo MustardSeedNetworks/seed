@@ -20,6 +20,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 const (
@@ -96,9 +98,12 @@ type ImageUpload struct {
 	Platform   Platform
 	VendorHash string
 	Body       io.Reader
-	User       string
-	Remote     string
-	UserAgent  string
+	// Confirm, when set, is asked once the image is complete and synced, just
+	// before it is recorded. An error discards the image and is returned.
+	Confirm   func() error
+	User      string
+	Remote    string
+	UserAgent string
 }
 
 // Images is the image use-case.
@@ -178,7 +183,7 @@ func (s *Images) Upload(ctx context.Context, up ImageUpload) (Image, error) {
 	part := rand.Text() + partSuffix
 	img, err := s.write(root, part, up)
 	if err != nil {
-		_ = root.Remove(part)
+		s.discard(ctx, root, part)
 		if mismatch, ok := errors.AsType[ImageHashMismatchError](err); ok {
 			return Image{}, errors.Join(err, s.audit(ctx, PushAuditEvent{
 				Action:       "device_config.image.rejected",
@@ -196,12 +201,18 @@ func (s *Images) Upload(ctx context.Context, up ImageUpload) (Image, error) {
 		}
 		return Image{}, err
 	}
+	if up.Confirm != nil {
+		if err = up.Confirm(); err != nil {
+			s.discard(ctx, root, part)
+			return Image{}, fmt.Errorf("confirm image: %w", err)
+		}
+	}
 	if err = s.store.InsertImage(ctx, &img); err != nil {
-		_ = root.Remove(part)
+		s.discard(ctx, root, part)
 		return Image{}, err
 	}
 	if err = root.Rename(part, img.ID); err != nil {
-		_ = root.Remove(part)
+		s.discard(ctx, root, part)
 		return Image{}, errors.Join(fmt.Errorf("keep image %s: %w", img.ID, err),
 			s.store.DeleteImage(ctx, img.ClientID, img.ID))
 	}
@@ -213,6 +224,15 @@ func (s *Images) Upload(ctx context.Context, up ImageUpload) (Image, error) {
 		return Image{}, fmt.Errorf("audit image upload: %w", err)
 	}
 	return img, nil
+}
+
+// discard removes an upload that is not kept. One it cannot remove stays until
+// removeStaleUploads.
+func (s *Images) discard(ctx context.Context, root *os.Root, part string) {
+	if err := root.Remove(part); err != nil && !errors.Is(err, os.ErrNotExist) {
+		logging.FromContext(ctx).WarnContext(ctx, "a refused image upload could not be removed",
+			"file", part, "error", err)
+	}
 }
 
 // ImageHashMismatchError is an upload whose bytes are not the image its

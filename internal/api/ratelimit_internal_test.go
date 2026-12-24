@@ -158,7 +158,7 @@ func TestAPITokenRejectionLogsForwardedClient(t *testing.T) {
 	unresolvable := func(context.Context, string) (string, error) {
 		return "", errors.New("client identity unavailable")
 	}
-	mw := apiTokenMiddleware(s.identityTokens, unresolvable, proxies, http.NotFoundHandler())
+	mw := apiTokenMiddleware(s.identityTokens.Resolve, unresolvable, proxies, http.NotFoundHandler())
 
 	records := captureLogs(t, func() {
 		req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/anything", http.NoBody)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 )
 
@@ -291,6 +292,25 @@ func TestPatchRefusesYourOwnPassword(t *testing.T) {
 				t.Error("the password changed")
 			}
 		})
+	}
+}
+
+// TestAdministratorCanLowerTheirOwnRole: the change is answered with the
+// account as it now is, though the caller no longer has the role it was made with.
+func TestAdministratorCanLowerTheirOwnRole(t *testing.T) {
+	s, db := heldServer(t)
+	ss := newBrowsers(s)
+	body := jsonBody(t, UpdateUserRequest{Role: roles.Operator})
+	w := serveRouted(s, withStepUp(t, s, ss.request(t, http.MethodPatch, "/api/v1/users/admin", "admin", body)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", w.Code, w.Body)
+	}
+	u, err := db.GetUser(t.Context(), "admin")
+	if err != nil || u.Role != roles.Operator {
+		t.Errorf("role = %v (%v), want operator", u, err)
+	}
+	if !signedIn(t, s, ss.tokens["admin"]) {
+		t.Error("the change ended the caller's session")
 	}
 }
 

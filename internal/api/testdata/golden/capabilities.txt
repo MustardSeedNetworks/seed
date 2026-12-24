@@ -2259,7 +2259,8 @@ body:
     ],
     "path": "/api/v1/device-images",
     "rateLimited": true,
-    "scope": "admin"
+    "scope": "admin",
+    "selfRecheck": true
   },
   {
     "auth": true,
@@ -2404,7 +2405,8 @@ body:
     ],
     "path": "/api/v1/lifecycle/eox",
     "rateLimited": false,
-    "scope": "operator"
+    "scope": "operator",
+    "selfRecheck": true
   },
   {
     "auth": true,

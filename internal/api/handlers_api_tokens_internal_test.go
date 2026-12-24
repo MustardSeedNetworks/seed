@@ -20,6 +20,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 )
 
@@ -96,7 +97,10 @@ func newSteppedUpRequest(t *testing.T, s *Server, method, path string, body []by
 		t.Fatalf("grant a step-up: %v", err)
 	}
 	req.Header.Set(stepUpHeader, token)
-	return req.WithContext(auth.WithSession(req.Context(), claims))
+	req = req.WithContext(auth.WithSession(req.Context(), claims))
+	role, _ := s.callerRole(req)
+	return req.WithContext(users.WithCaller(req.Context(),
+		users.Caller{Username: username, Epoch: claims.Epoch, Role: role}))
 }
 
 func TestMintRequiresPro_NoLicense(t *testing.T) {
@@ -297,7 +301,7 @@ func TestAPITokenMiddlewareResolvesValidToken(t *testing.T) {
 	next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		capturedUser = auth.UsernameFromContext(r.Context())
 	})
-	mw := apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies, next)
+	mw := apiTokenMiddleware(s.identityTokens.Resolve, s.resolveClientID, s.proxies, next)
 
 	req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/anything", http.NoBody)
 	req.Header.Set("Authorization", "Bearer "+plaintext)
@@ -315,7 +319,7 @@ func TestAPITokenMiddlewareRejectsBadToken(t *testing.T) {
 
 	called := false
 	next := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { called = true })
-	mw := apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies, next)
+	mw := apiTokenMiddleware(s.identityTokens.Resolve, s.resolveClientID, s.proxies, next)
 
 	req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/anything", http.NoBody)
 	req.Header.Set("Authorization", "Bearer "+tokens.Prefix+"deadbeef")
@@ -336,7 +340,7 @@ func TestAPITokenMiddlewareFallsThroughForJWT(t *testing.T) {
 
 	called := false
 	next := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { called = true })
-	mw := apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies, next)
+	mw := apiTokenMiddleware(s.identityTokens.Resolve, s.resolveClientID, s.proxies, next)
 
 	req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/anything", http.NoBody)
 	req.Header.Set("Authorization", "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.fake.fake")
@@ -354,7 +358,7 @@ func TestAPITokenMiddlewareSkipsNonAPI(t *testing.T) {
 
 	called := false
 	next := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { called = true })
-	mw := apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies, next)
+	mw := apiTokenMiddleware(s.identityTokens.Resolve, s.resolveClientID, s.proxies, next)
 
 	req := httptest.NewRequest(http.MethodGet, "/static/app.js", http.NoBody)
 	req.Header.Set("Authorization", "Bearer "+tokens.Prefix+"anything")
