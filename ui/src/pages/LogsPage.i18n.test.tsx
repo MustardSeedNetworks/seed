@@ -12,8 +12,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '../i18n';
 
-vi.mock('../hooks/useLogs', () => ({
-  useLogs: () => ({
+const role = vi.hoisted(() => ({
+  isAdmin: true,
+  loading: false,
+  error: null as string | null,
+}));
+vi.mock('../contexts/RoleContext', () => ({ useRole: () => role }));
+
+const useLogs = vi.hoisted(() => vi.fn());
+vi.mock('../hooks/useLogs', () => ({ useLogs }));
+
+function mockLogs(): void {
+  useLogs.mockReturnValue({
     logs: [],
     allLogs: [],
     filters: {},
@@ -28,8 +38,8 @@ vi.mock('../hooks/useLogs', () => ({
     isStreaming: true,
     isLoading: false,
     error: null,
-  }),
-}));
+  });
+}
 
 const health = {
   hostname: 'seed-lab',
@@ -58,6 +68,10 @@ async function renderIn(language: string): Promise<void> {
 }
 
 beforeEach(() => {
+  role.isAdmin = true;
+  role.loading = false;
+  role.error = null;
+  mockLogs();
   vi.stubGlobal(
     'fetch',
     vi.fn(() =>
@@ -117,6 +131,34 @@ describe('LogsPage — real locale copy', () => {
     expect(screen.getByText('logs')).toBeVisible();
     expect(screen.getByText('errors')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Open full screen view' })).toBeVisible();
+  });
+
+  it.each([
+    ['en', 'Only an administrator can read the service log.'],
+    ['es', 'Solo un administrador puede leer el registro del servicio.'],
+  ])('tells other roles in %s who may read the log, and asks for none', async (language, text) => {
+    role.isAdmin = false;
+    await renderIn(language);
+
+    expect(screen.getByTestId('logs-admin-only')).toHaveTextContent(text);
+    expect(screen.queryByTestId('logs-card-maximize')).toBeNull();
+    expect(useLogs).not.toHaveBeenCalled();
+  });
+
+  it('shows the error, not a rule, when the role could not be read', async () => {
+    role.isAdmin = false;
+    role.error = 'Failed to load current user';
+    await renderIn('en');
+
+    expect(screen.getByTestId('logs-admin-only')).toHaveTextContent('Failed to load current user');
+  });
+
+  it('does not call an administrator another role while the role loads', async () => {
+    role.isAdmin = false;
+    role.loading = true;
+    await renderIn('en');
+
+    expect(screen.queryByText('Only an administrator can read the service log.')).toBeNull();
   });
 
   it('renders Spanish under es, with no English left behind', async () => {

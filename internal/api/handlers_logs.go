@@ -9,6 +9,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	logquery "github.com/MustardSeedNetworks/seed/internal/logs/query"
 )
@@ -189,6 +190,9 @@ func parseLogQueryParams(r *http.Request) logquery.Params {
 // Thin handler (ADR-0020): the log-query use-case owns the "persisted store first,
 // memory buffer fallback" decision and filtering/pagination.
 func (s *Server) handleLogsQuery(w http.ResponseWriter, r *http.Request) {
+	if !s.requireRole(w, r, roles.Admin) {
+		return
+	}
 	logger := logging.FromContext(r.Context())
 
 	params := parseLogQueryParams(r)
@@ -211,6 +215,9 @@ func (s *Server) handleLogsQuery(w http.ResponseWriter, r *http.Request) {
 // handleLogsStats returns aggregated log statistics.
 // GET /api/logs/stats (fixes #703).
 func (s *Server) handleLogsStats(w http.ResponseWriter, r *http.Request) {
+	if !s.requireRole(w, r, roles.Admin) {
+		return
+	}
 	logger := logging.FromContext(r.Context())
 
 	broadcaster := logging.GetBroadcaster()
@@ -258,6 +265,9 @@ func (s *Server) handleLogsStats(w http.ResponseWriter, r *http.Request) {
 // handleLogsRecent returns the most recent log entries.
 // GET /api/logs/recent?limit=100 (fixes #703).
 func (s *Server) handleLogsRecent(w http.ResponseWriter, r *http.Request) {
+	if !s.requireRole(w, r, roles.Admin) {
+		return
+	}
 	logger := logging.FromContext(r.Context())
 
 	broadcaster := logging.GetBroadcaster()

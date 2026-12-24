@@ -21,6 +21,7 @@ import { Card, CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-s
 import type { JSX } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRole } from '../../contexts/RoleContext';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useLogs } from '../../hooks/useLogs';
 import { cn, icon as iconTokens, radius, spacing, status as statusColor } from '../../styles/theme';
@@ -36,10 +37,35 @@ export interface LogViewerCardProps {
 
 /**
  * LogViewerCard - Dashboard card for system logs.
+ * Only an administrator may read the log, so for any other role the card says
+ * so and asks the server for nothing.
+ */
+export function LogViewerCard({ className = '' }: LogViewerCardProps): JSX.Element {
+  const { t } = useTranslation('common');
+  const { isAdmin, loading, error } = useRole();
+
+  if (isAdmin) {
+    return <LogSummaryCard className={className} />;
+  }
+  return (
+    <Card
+      data-testid="card"
+      title={t('logs.title')}
+      icon={<FileText className={iconTokens.size.md} />}
+      className={className}
+    >
+      <p data-testid="logs-admin-only" className="text-sm text-text-secondary">
+        {loading ? t('logs.loading') : (error ?? t('logs.adminOnly'))}
+      </p>
+    </Card>
+  );
+}
+
+/**
  * Shows summary stats (total, errors, warnings) and streaming status.
  * Full log viewing is done in the modal (click expand icon).
  */
-export function LogViewerCard({ className = '' }: LogViewerCardProps): JSX.Element {
+function LogSummaryCard({ className }: LogViewerCardProps): JSX.Element {
   const { t } = useTranslation('common');
   // Always start streaming (live) by default
   const { stats, isStreaming, isLoading, error } = useLogs({

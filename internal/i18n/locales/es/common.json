@@ -142,6 +142,7 @@
     "system": "Sistema"
   },
   "logs": {
+    "adminOnly": "Solo un administrador puede leer el registro del servicio.",
     "title": "Registros del sistema",
     "subtitle": "Registros de la aplicación en tiempo real con filtrado",
     "searchPlaceholder": "Buscar registros...",
