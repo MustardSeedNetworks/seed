@@ -735,12 +735,15 @@ features.
 
 Commits + PRs are gated by automation, all configured in-repo:
 
-- **Commit message format** — enforced by `commitlint.config.js`
-  (conventional commits + per-project scope list). Husky runs it on
-  every commit via `.husky/commit-msg`.
-- **Pre-commit checks** — `.pre-commit-config.yaml` runs on
-  `git commit`: secret detection (gitleaks), formatting (biome),
-  shellcheck on `.sh` scripts, large-file checks, schema validation.
+- **Commit message format** — `commitlint.config.js` (conventional commits)
+  checks every commit, and Lint PR Title checks the title the squash commit
+  takes.
+- **Local hooks** — `.pre-commit-config.yaml` is the only hook system
+  (`make pre-commit-install`). `git commit` checks what is staged: secrets,
+  formatting, golangci-lint on the changed packages, Biome, shellcheck,
+  markdownlint, actionlint and zizmor. `git push` runs go vet, `go mod tidy
+  -diff`, the TypeScript check and the Vitest tests related to the changed
+  files. Full suites run in CI only.
 - **CI required checks** — `CI Complete`, `License Compliance Check`,
   and CodeQL (`Analyze (go)` + `Analyze (javascript-typescript)`)
   must pass before merge.

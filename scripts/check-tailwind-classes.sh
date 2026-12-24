@@ -11,7 +11,7 @@
 # mt-inline.5 -- which is always a bad find-and-replace rather than a real class.
 set -eu
 
-repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_dir"
 
 pattern='\b(gap|pad|stack|mb|mt|ml|mr|pt|pb|pl|pr|px|py)-[a-z]+\.[0-9]'

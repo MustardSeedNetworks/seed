@@ -21,6 +21,8 @@
 # DNS, captive-portal and latency faults as the invoking user; the poller's
 # namespace allows it the unprivileged ICMP socket a host allows by default.
 
+: "${run_dir:?}" "${repo_dir:?}" "${poll_ns:?}" "${poll_link:?}"
+
 printf '\n== probe faults\n'
 leg_started=$(date +%s)
 go test -c -tags niacacceptance -o "$run_dir/probe.test" ./internal/diagnostics/autotest
