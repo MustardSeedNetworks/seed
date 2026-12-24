@@ -57,6 +57,8 @@ repos:
     hooks:
       - id: go-fmt
 
+  # Without require_serial, pre-commit splits a long list of files and starts
+  # the tool once for each part, all at the same time.
   - repo: local
     hooks:
       # No CI job looks for all of these names.
@@ -89,6 +91,7 @@ repos:
         language: system
         # The paths `npm run lint` checks in CI.
         files: ^ui/(src|e2e)/
+        require_serial: true
 
   # Same versions and flags as the short-checks job in ci.yml.
   - repo: https://github.com/rhysd/actionlint
@@ -128,6 +131,7 @@ repos:
         entry: scripts/hooks/go-packages.sh go vet --
         language: system
         types: [go]
+        require_serial: true
         stages: [pre-push]
         verbose: true # shows the folders go-packages.sh skips
 
@@ -152,6 +156,7 @@ repos:
         entry: scripts/hooks/ui.sh vitest-related
         language: system
         files: ^ui/src/.*\.(ts|tsx)$
+        require_serial: true
         stages: [pre-push]
 
       # The same check the short-checks job runs: @playwright/test and the CI
