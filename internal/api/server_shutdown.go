@@ -112,7 +112,7 @@ func (s *Server) rescanAfterLinkUp() {
 // Shutdown gracefully shuts down the server (fixes #515, #524, #2748).
 //
 // The order is the point. Everything stopServices tears down — the engines,
-// the job substrate, the database handle — is something a request still in a
+// the job substrate — is something a request still in a
 // handler may be using, so the HTTP server is drained first and the teardown
 // runs against a server with no live requests left on it.
 func (s *Server) Shutdown(ctx context.Context) error {
@@ -160,7 +160,7 @@ func (s *Server) drainHTTP(ctx context.Context) error {
 
 // stopServices tears down everything the handlers depend on. It runs after the
 // drain and never returns early: a drain that timed out must not leave the
-// background goroutines and the database handle behind it running. Each part has
+// background goroutines behind it running. Each part has
 // a bound of its own ([engine.StopWithin]): one that hangs is left behind, and
 // the parts after it still stop.
 func (s *Server) stopServices(ctx context.Context) {
@@ -215,15 +215,19 @@ func (s *Server) stopServices(ctx context.Context) {
 
 	stopPart(ctx, "CSRF manager", noError(s.csrfManager().Stop))
 
-	// The maintenance loop writes to the database closed below (#848).
 	s.stopMaintenance(ctx)
+}
 
-	// Close database connection (#755)
-	if s.persistence() != nil {
-		logging.GetLogger().InfoContext(ctx, "Closing database connection...")
-		if err := s.persist.Close(); err != nil {
-			logging.GetLogger().ErrorContext(ctx, "Error closing database", "error", err)
-		}
+// CloseDatabase closes the database connection (#755). It comes last in a
+// stop: the maintenance loop (#848) and the background components, which stop
+// after Shutdown, still write to the database as they end.
+func (s *Server) CloseDatabase(ctx context.Context) {
+	if s.persistence() == nil {
+		return
+	}
+	logging.GetLogger().InfoContext(ctx, "Closing database connection...")
+	if err := s.persist.Close(); err != nil {
+		logging.GetLogger().ErrorContext(ctx, "Error closing database", "error", err)
 	}
 }
 

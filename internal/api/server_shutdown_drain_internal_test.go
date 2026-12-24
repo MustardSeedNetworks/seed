@@ -92,7 +92,7 @@ func TestShutdownCompletesInFlightRequestBeforeClosingTheDatabase(t *testing.T) 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownDrainTimeout)
 		defer cancel()
-		shutdownDone <- s.Shutdown(ctx)
+		shutdownDone <- stop(ctx, s)
 	}()
 
 	// Give Shutdown a moment to get past the point where the old ordering had
@@ -201,9 +201,15 @@ func TestUnregisterClientGivesUpAfterTheHubStops(t *testing.T) {
 	}
 }
 
+// stop ends s as the daemon does, with the database last.
+func stop(ctx context.Context, s *Server) error {
+	defer s.CloseDatabase(ctx)
+	return s.Shutdown(ctx)
+}
+
 // newShutdownTestDB opens a throwaway SQLite database for the drain tests. It
-// is deliberately NOT registered for cleanup close: Shutdown closes it, which
-// is the behaviour under test.
+// is deliberately NOT registered for cleanup close: stop closes it, which is
+// part of the behaviour under test.
 func newShutdownTestDB(t *testing.T) *database.DB {
 	t.Helper()
 
@@ -216,13 +222,13 @@ func newShutdownTestDB(t *testing.T) *database.DB {
 
 // TestShutdownTearsDownEvenWhenTheDrainTimesOut is the other half of the
 // ordering: a handler that never returns must not keep the teardown from
-// running, or a wedged request would leak every background goroutine and the
-// database handle. The drain's failure is reported, not swallowed.
+// running, or a wedged request would leak every background goroutine. The drain's failure is reported, not swallowed.
 func TestShutdownTearsDownEvenWhenTheDrainTimesOut(t *testing.T) {
 	s := NewTestServer()
 	t.Cleanup(s.Close)
-	db := newShutdownTestDB(t)
-	SetTestPersistence(s, app.NewPersistence(db))
+	stopped := make(chan struct{})
+	s.maintenanceStopped = stopped
+	s.stopMaintenanceLoop = func() { close(stopped) }
 
 	entered := make(chan struct{})
 	wedged := make(chan struct{})
@@ -253,8 +259,10 @@ func TestShutdownTearsDownEvenWhenTheDrainTimesOut(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Shutdown = %v, want a context.DeadlineExceeded", err)
 	}
-	if pingErr := db.Ping(context.Background()); pingErr == nil {
-		t.Error("database is still open after a timed-out drain: the teardown was skipped")
+	select {
+	case <-stopped:
+	default:
+		t.Error("the maintenance loop still runs after a timed-out drain: the teardown was skipped")
 	}
 }
 
@@ -313,7 +321,7 @@ func TestShutdownWaitsForTheMaintenanceLoopBeforeClosingTheDatabase(t *testing.T
 		}()
 	}
 
-	if err := s.Shutdown(t.Context()); err != nil {
+	if err := stop(t.Context(), s); err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
 	if err := <-pinged; err != nil {
