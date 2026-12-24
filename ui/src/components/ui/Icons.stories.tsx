@@ -1,4 +1,5 @@
 import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Spinner } from '@mustardseednetworks/ui-shared/Spinner';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type React from 'react';
 import { cn, icon as iconTheme, section, spacing, status as statusColor } from '../../styles/theme';
@@ -43,7 +44,6 @@ import {
   // Layout
   LayoutDashboard,
   List,
-  Loader,
   Lock,
   Mail,
   MemoryStick,
@@ -181,7 +181,6 @@ export const AllIcons: Story = {
         <IconItem icon={<Play />} name="Play" />
         <IconItem icon={<Pause />} name="Pause" />
         <IconItem icon={<RotateCcw />} name="RotateCcw" />
-        <IconItem icon={<Loader className="animate-spin" />} name="Loader" />
       </IconCategory>
 
       <IconCategory title="UI Icons">
@@ -367,7 +366,7 @@ export const NetworkStatus: Story = {
               spacing.margin.bottom.inline,
             )}
           >
-            <Loader className={cn(iconTheme.size.lg, 'text-status-info animate-spin')} />
+            <Spinner size="md" className="text-status-info" />
           </div>
           <p className="body-small">Connecting</p>
         </div>

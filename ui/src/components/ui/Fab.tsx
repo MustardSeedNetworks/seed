@@ -1,4 +1,5 @@
 import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Spinner } from '@mustardseednetworks/ui-shared/Spinner';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 /**
  * Floating Action Button (FAB) Component
@@ -92,18 +93,7 @@ export function Fab({ className = '', variant = 'floating' }: FabProps): React.J
 
   const iconSize = variant === 'inline' ? iconTokens.size.sm : iconTokens.size.lg;
   const icon = isRunning ? (
-    <svg
-      className={cn(iconSize, 'animate-spin')}
-      fill="none"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <circle className="stroke-current/25" cx="12" cy="12" r="10" strokeWidth="4" />
-      <path
-        className="fill-current/75"
-        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-      />
-    </svg>
+    <Spinner size={variant === 'inline' ? 'sm' : 'md'} />
   ) : partial ? (
     // Partial run: a warning triangle distinguishes "some checks did not
     // finish" from a clean completion, so partial results are never read as
@@ -128,7 +118,7 @@ export function Fab({ className = '', variant = 'floating' }: FabProps): React.J
     </svg>
   );
   // aria-busy + data-testid let E2E specs synchronise on the "running" → "idle"
-  // transition without racing the animate-spin class on the SVG. See seed#1168 /
+  // transition without racing the spinner. See seed#1168 /
   // E2E_CONVENTIONS. data-run-status additionally exposes the partial outcome
   // (idle | running | partial).
   const runProps = {

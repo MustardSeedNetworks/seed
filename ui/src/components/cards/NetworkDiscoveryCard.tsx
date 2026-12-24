@@ -4,6 +4,7 @@ import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionErro
 import { accessibleNameIncluding } from '@mustardseednetworks/ui-shared/accessibleName';
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Card, CardValue } from '@mustardseednetworks/ui-shared/Card';
+import { Spinner } from '@mustardseednetworks/ui-shared/Spinner';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +15,7 @@ import { useNetworkDiscoveryAutoScan } from '../../hooks/useNetworkDiscoveryAuto
 import { LogComponents, logger } from '../../lib/logger';
 import { cn, icon as iconTokens, spacing } from '../../styles/theme';
 import { ApiActionError } from '../ui/ApiActionError';
-import { RefreshCw, ScanSearch } from '../ui/Icons';
+import { ScanSearch } from '../ui/Icons';
 import { DiscoveryEmptyState, discoveryPhase } from './DiscoveryEmptyState';
 import { DiscoveryModal } from './DiscoveryModal';
 import { LearnedNetworksNotice } from './LearnedNetworksNotice';
@@ -253,11 +254,7 @@ export function NetworkDiscoveryCard({
               onScan?.();
             }}
             disabled={status.scanning || running}
-            icon={
-              status.scanning || running ? (
-                <RefreshCw className={cn(iconTokens.size.xs, 'animate-spin')} aria-hidden="true" />
-              ) : undefined
-            }
+            icon={status.scanning || running ? <Spinner /> : undefined}
             aria-label={accessibleNameIncluding(
               status.scanning || running
                 ? t('discovery.scanningNetwork')
