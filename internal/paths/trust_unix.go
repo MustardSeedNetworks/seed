@@ -21,7 +21,7 @@ const serviceAccount = "seed"
 // the directory's owner would trust whoever owns it. A host without the account
 // (macOS, where launchd runs the service as root, or no service install)
 // trusts the process's account and root alone.
-func ServiceTrust() securedir.Options {
+func ServiceTrust(string) securedir.Options {
 	u, err := user.Lookup(serviceAccount)
 	if err != nil {
 		return securedir.Options{}
@@ -32,6 +32,10 @@ func ServiceTrust() securedir.Options {
 	}
 	return securedir.Options{ExtraTrustedUIDs: []int{uid}}
 }
+
+// ProcessTrust is the trust for what the process running over dir keeps there:
+// securedir trusts its account and root implicitly on unix, and nobody else is.
+func ProcessTrust(string) securedir.Options { return securedir.Options{} }
 
 // ServiceAccountHome is the service account's home directory, or empty on a
 // host without the account.

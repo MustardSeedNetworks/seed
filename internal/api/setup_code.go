@@ -9,10 +9,10 @@ package api
 import (
 	"path/filepath"
 
-	"github.com/MustardSeedNetworks/roots/pkg/credstore"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 // setupCodeDir is the setup code's directory under the data directory.
@@ -20,16 +20,12 @@ import (
 const setupCodeDir = "setup"
 
 // newSetupCodes builds the setup-code manager under dataDir; the directory
-// itself is prepared each time a code is issued. The directory
-// trust comes from the process token, so the service (LocalSystem) and a
-// foreground run as a user are judged the way each actually runs.
+// itself is prepared each time a code is issued. The service (LocalSystem) and
+// a foreground run as a user are each trusted in the directory they run over;
+// see paths.ProcessTrust.
 func newSetupCodes(dataDir string) (*setupcode.Manager, error) {
-	trust, err := credstore.ProcessTrust()
-	if err != nil {
-		return nil, err
-	}
 	return setupcode.New(SetupCodeDir(dataDir), setupcode.DefaultTTL,
-		setupcode.Options{Trust: trust})
+		setupcode.Options{Trust: paths.ProcessTrust(dataDir)})
 }
 
 // SetupCodeDir is where the daemon running over dataDir keeps its setup code,

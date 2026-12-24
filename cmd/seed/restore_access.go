@@ -184,12 +184,8 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
 			return fmt.Errorf("create the database's directory: %w", err)
 		}
 	}
-	keyTrust, err := p.to.keyTrust()
-	if err != nil {
-		return err
-	}
 	saved := ""
-	restored, err := support.Restore(file, p.targets, keyTrust, func() error {
+	restored, err := support.Restore(file, p.targets, p.to.keyTrust(), func() error {
 		var saveErr error
 		saved, saveErr = saveCurrentState(p.from, archive)
 		return saveErr

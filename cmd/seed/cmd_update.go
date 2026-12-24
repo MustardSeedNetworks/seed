@@ -142,7 +142,7 @@ func updateCLI(l layout, out, logTo io.Writer) update.CLI {
 		// The directory that holds the database, the update files and the run
 		// lock.
 		DataDir:      filepath.Dir(l.DBPath),
-		DataDirTrust: paths.ServiceTrust(),
+		DataDirTrust: paths.ServiceTrust(filepath.Dir(l.DBPath)),
 		// The whole tree that prepareServiceDirs verifies, not only the data in it.
 		// Set on Windows alone, where the service has one.
 		ServiceDirs:   []string{paths.Resolve(paths.ModeSystem).Root},

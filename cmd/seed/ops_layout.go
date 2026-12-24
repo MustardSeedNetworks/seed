@@ -18,7 +18,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MustardSeedNetworks/roots/pkg/credstore"
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
@@ -179,7 +178,8 @@ func checkSettled(dbPath string) error {
 	if err := checkState(dbPath); err != nil {
 		return err
 	}
-	if update.Unfinished(api.UpdateProduct(), filepath.Dir(dbPath), paths.ServiceTrust()) {
+	dataDir := filepath.Dir(dbPath)
+	if update.Unfinished(api.UpdateProduct(), dataDir, paths.ServiceTrust(dataDir)) {
 		return errUpdateUnfinished
 	}
 	return nil
@@ -200,14 +200,10 @@ func (l layout) refuseWhileRunning(instead string) error {
 
 // keyTrust is the trust the daemon checks its TLS key with. The Windows service
 // accepts SYSTEM and Administrators alone, so an administrator restoring the
-// installed tree must not add their own account, as [paths.ServiceTrust] does;
+// installed tree must not add their own account;
 // any other install is the account's that runs it.
-func (l layout) keyTrust() (securedir.Options, error) {
-	system := paths.Resolve(paths.ModeSystem)
-	if system.Root != "" && sameConfigPath(l.ConfigPath, system.ConfigFile) {
-		return securedir.Options{}, nil
-	}
-	return credstore.ProcessTrust()
+func (l layout) keyTrust() securedir.Options {
+	return paths.ProcessTrust(filepath.Dir(l.ConfigPath))
 }
 
 // missingHalf names the file that is missing when the install has only one of
