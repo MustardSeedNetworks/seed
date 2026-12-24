@@ -54,6 +54,8 @@ type layout struct {
 	CertFile   string
 	KeyFile    string
 	Port       int
+	// OfService says that ConfigPath comes from the Windows service's own settings.
+	OfService bool
 }
 
 // addWorkDirFlag registers --workdir on an operations command.

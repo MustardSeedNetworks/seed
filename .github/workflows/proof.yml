@@ -86,6 +86,8 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           go test -c -o dist/proof.test.exe ./cmd/seed
+          go test -v -run 'TestAnUpdateOfTheService|TestUpdateVerifies' ./cmd/seed
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           $dir = (Resolve-Path cmd/seed).Path
           Set-Content -Path dist/proof.cmd -Encoding ascii -Value @(
             "cd /d $dir",

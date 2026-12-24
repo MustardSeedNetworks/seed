@@ -43,6 +43,31 @@ func TestUpdateVerifiesWhatTheServiceDoes(t *testing.T) {
 	}
 }
 
+// The task that finishes a cut-off update runs as SYSTEM, so an update of the
+// service's data by an administrator must not give that administrator's account
+// its files, wherever the service keeps them.
+func TestAnUpdateOfTheServiceTrustsNoAccountOfItsOwn(t *testing.T) {
+	system := paths.Resolve(paths.ModeSystem)
+	own := t.TempDir()
+	ownConfig, ownDB := filepath.Join(own, "seed.json"), filepath.Join(own, "data", "seed.db")
+	config, db := filepath.Join(system.Root, "config", "seed.json"), filepath.Join(system.DataDir, "seed.db")
+	for name, tt := range map[string]struct {
+		layout  layout
+		account bool
+	}{
+		"the packaged folders":              {layout{ConfigPath: config, DBPath: db}, false},
+		"the service's own configuration":   {layout{ConfigPath: ownConfig, DBPath: ownDB, OfService: true}, false},
+		"its data elsewhere":                {layout{ConfigPath: config, DBPath: ownDB}, false},
+		"another configuration on its data": {layout{ConfigPath: ownConfig, DBPath: db}, false},
+		"a user's own":                      {layout{ConfigPath: ownConfig, DBPath: ownDB}, true},
+	} {
+		trusted := updateCLI(tt.layout, io.Discard, io.Discard).DataDirTrust.ExtraTrustedSIDs
+		if (len(trusted) > 0) != tt.account {
+			t.Errorf("%s: the update trusts %v", name, trusted)
+		}
+	}
+}
+
 func TestVerifyDataDirOnWindows(t *testing.T) {
 	tests := []struct {
 		name    string

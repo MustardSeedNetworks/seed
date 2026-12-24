@@ -397,8 +397,9 @@ func proofProduct(t *testing.T) *proofed {
 		cli: func(out io.Writer, running string) (update.CLI, error) {
 			state, cmd := new(cliState), new(cobra.Command)
 			addWorkDirFlag(cmd)
-			blocked := readServiceSettings(state)
+			ofService, blocked := readServiceSettings(state)
 			l, err := resolveLayout(state, cmd)
+			l.OfService = ofService
 			cli := updateCLI(l, out, out)
 			cli.Running, cli.Blocked = running, blocked
 			cli.Extend = (&updateAccess{layout: l, log: cli.Log}).extend
