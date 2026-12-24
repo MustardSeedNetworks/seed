@@ -13,6 +13,7 @@ export {
   SessionExpiredError,
   STEP_UP_HEADER,
   type StepUpPrompt,
+  setActionRefusedCallback,
   setSessionExpiredCallback,
   setStepUpPrompt,
   withSession,

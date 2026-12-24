@@ -538,7 +538,7 @@
     "none": "Aún no hay tokens de API.",
     "lastUsed": "Último uso",
     "description": "Tokens de acceso personal para llamadas programáticas a la API (scripts, monitoreo, CI). Disponible en el nivel <strong>Pro</strong>. La interfaz web funciona en todos los niveles sin token.",
-    "tierWarning": "Nivel actual: <tier>{{tier}}</tier>. La creación de tokens de API requiere Pro. Inicie una prueba de 14 días con <code>seed license trial</code>, o active una clave Pro con <code2>seed license activate -k <KEY></code2>.",
+    "tierWarning": "Nivel actual: <tier>{{tier}}</tier>. La creación de tokens de API requiere Pro.",
     "access": "Acceso",
     "accessHint": "Lo que el token puede hacer. Visor puede consultar pero no cambiar nada, y basta para el monitoreo.",
     "accessOwner": "Igual que su propietario",
@@ -670,6 +670,7 @@
     "never": "Nunca",
     "trialDaysLeft_one": "Queda {{count}} día de prueba",
     "trialDaysLeft_other": "Quedan {{count}} días de prueba",
+    "trialLastDay": "Queda menos de un día de prueba",
     "none": "No hay ninguna licencia activa, así que Seed funciona con la edición Free.",
     "adminOnly": "Solo un administrador puede iniciar una prueba o introducir una clave de licencia.",
     "trialWhat": "Pruebe todas las funciones de Pro durante 14 días, sin clave. Una prueba por equipo.",
@@ -677,8 +678,7 @@
     "key": "Clave de licencia",
     "keyHelp": "Pegue la clave completa tal como la recibió. Seed la comprueba en este equipo.",
     "save": "Guardar licencia",
-    "replaceTitle": "¿Guardar esta licencia?",
-    "restartFor": "Guardado: {{edition}}. Reinicie Seed para usarla."
+    "replaceTitle": "¿Guardar esta licencia?"
   },
   "identity": {
     "description": "Asigne un nombre a este Seed e indique dónde está instalado, para distinguirlo de los demás en el encabezado y en la pestaña del navegador.",

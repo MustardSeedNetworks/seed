@@ -7,7 +7,13 @@ import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSe
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type LicenseStatus, useLicense } from '../../../contexts/LicenseContext';
-import { hasLicenseProblem, KeptHistory, LicenseProblem } from '../../app/LicenseNotice';
+import {
+  hasLicenseProblem,
+  KeptHistory,
+  LicenseEnding,
+  LicenseProblem,
+  licenseDate,
+} from '../../app/LicenseNotice';
 import { LicenseChange } from './LicenseChange';
 
 export function LicenseSettings(): JSX.Element | null {
@@ -21,11 +27,12 @@ export function LicenseSettings(): JSX.Element | null {
     <CollapsibleSection
       data-testid="license-settings-section"
       title={t('sections.license')}
-      defaultOpen={problem || Boolean(status.restartFor)}
+      defaultOpen={problem || Boolean(status.daysLeft) || Boolean(status.restartFor)}
     >
       <div className="stack body-small">
         <LicenseTerms status={status} />
         {problem ? <LicenseProblem status={status} /> : null}
+        <LicenseEnding status={status} />
         <KeptHistory status={status} />
         {status.activated || problem ? null : (
           <p className="text-text-muted">{t('license.none')}</p>
@@ -40,11 +47,11 @@ function LicenseTerms({ status }: { status: LicenseStatus }): JSX.Element {
   const { t, i18n } = useTranslation('settings');
   const expires = (): string => {
     if (status.isTrialMode) {
-      return t('license.trialDaysLeft', { count: status.trialDaysLeft ?? 0 });
+      return status.trialDaysLeft
+        ? t('license.trialDaysLeft', { count: status.trialDaysLeft })
+        : t('license.trialLastDay');
     }
-    return status.expiresAt
-      ? new Date(status.expiresAt).toLocaleDateString(i18n.language)
-      : t('license.never');
+    return status.expiresAt ? licenseDate(status.expiresAt, i18n.language) : t('license.never');
   };
   return (
     <dl className="stack-sm">

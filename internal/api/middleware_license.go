@@ -11,6 +11,7 @@ import (
 	"net/http"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/license"
@@ -60,5 +61,44 @@ func (s *Server) sendFeatureGate(w http.ResponseWriter, r *http.Request, feature
 	localizer := i18n.FromRequest(r)
 	writeErr(w, r, apierr.New(apierr.Precondition,
 		localizer.TWithData("errors.license.featureNotLicensed", map[string]any{"feature": feature, "tier": tierName}),
-		localizer.TWithData("errors.license.upgradeHint", map[string]any{"tier": license.TierPro.String()})))
+		s.upgradeHint(r, license.TierFor(feature))))
+}
+
+// trialAvailable reports whether to offer the trial. Beyond an install with
+// a key or trial saved, that rules out one whose last run was licensed: its
+// next step is that license.
+func (s *Server) trialAvailable() bool {
+	mgr := s.licenseManager()
+	return mgr != nil && mgr.TrialAvailable() && s.licenseSaved.edition() == "" &&
+		s.licenseStart.currentProblem(mgr) == nil
+}
+
+// upgradeHint is how this install gets a feature of the tier needs: by a restart
+// once a license that includes it is saved, or by renewing its expired license
+// only when that one included the feature. Only an administrator can do any of
+// these, so everyone else is told to ask one.
+func (s *Server) upgradeHint(r *http.Request, needs license.Tier) string {
+	step := "keyHint"
+	saved := s.licenseSaved.edition()
+	switch mgr := s.licenseManager(); {
+	case saved != "" && (saved != license.TierStarter.String() || needs == license.TierStarter):
+		step = "restartFor"
+	case s.trialAvailable():
+		step = "trialHint"
+	case saved == "" && mgr != nil && expiredTier(mgr) >= needs:
+		step = "renewHint"
+	}
+	prefix := "errors.license."
+	if !s.callerIsAdmin(r) {
+		prefix += "askAdmin."
+	}
+	return i18n.FromRequest(r).TWithData(prefix+step, map[string]any{"tier": needs.String(), "edition": saved})
+}
+
+// expiredTier is the tier of a license that has expired, or else TierFree.
+func expiredTier(mgr *license.Manager) license.Tier {
+	if st := mgr.GetState(); st != nil && mgr.Term().State == fnd.TermExpired {
+		return license.Tier(st.Tier)
+	}
+	return license.TierFree
 }

@@ -58,7 +58,7 @@ func TestDNSServerSettingsCappedByTier(t *testing.T) {
 			}
 			limit := fmt.Sprintf(" %d ", tt.limit)
 			if w.Code != http.StatusUnprocessableEntity || !strings.Contains(refusal.Message, limit) ||
-				!strings.Contains(refusal.Hint, "seed license trial") {
+				!strings.Contains(refusal.Hint, "Settings > Account > License") {
 				t.Errorf("status %d, body %s, want 422 with the limit and how to raise it", w.Code, w.Body.String())
 			}
 			if got := len(s.config.DNS.Servers); got != len(servers) {

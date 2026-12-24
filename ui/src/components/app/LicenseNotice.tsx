@@ -1,15 +1,26 @@
 /**
  * A license that grants nothing, or a run on a lower edition than the last
  * one, on every page (#4408): without it Seed runs as Free and only the
- * missing features show. A trial that ended is news once, on the first run
- * after it; Settings > License keeps saying so.
+ * missing features show. The last 30 days of a license are said there too, and
+ * until the last 7 that can be closed for this browser session. A
+ * trial that ended is news once, on the first run after it; Settings > License
+ * keeps saying so.
  */
 
-import type { JSX } from 'react';
+import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { X } from 'lucide-react';
+import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type LicenseStatus, useLicense } from '../../contexts/LicenseContext';
+import { useLicenseStep } from '../../hooks/useUpgradeHint';
 import { cn, radius, spacing } from '../../styles/theme';
 import { HostStepCommand } from '../ui/HostStepCommand';
+
+/** From here on the notice is an alert. */
+const LAST_DAYS = 7;
+
+/** Holds the end of the license whose notice was closed: another one gets its own. */
+const CLOSED_KEY = 'seed-license-notice-closed';
 
 const REASONS = [
   'misplaced',
@@ -21,6 +32,11 @@ const REASONS = [
   'trialExpired',
   'missing',
 ] as const;
+
+/** Date and time in the browser's zone: a license ends at that moment, not with the day. */
+export function licenseDate(iso: string, language: string): string {
+  return new Date(iso).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
+}
 
 export function hasLicenseProblem(status: LicenseStatus): boolean {
   return Boolean(status.reason ?? status.previousTier);
@@ -38,16 +54,20 @@ export function KeptHistory({ status }: { status: LicenseStatus }): JSX.Element 
         ? t('licenseNotice.historyUntil', {
             edition: status.historyTier,
             tier: status.tier,
-            date: new Date(status.historyUntil).toLocaleDateString(i18n.language),
+            date: licenseDate(status.historyUntil, i18n.language),
           })
         : t('licenseNotice.historyHeld', { edition: status.historyTier })}
     </p>
   );
 }
 
-/** What is wrong with the license, the file, and the command that fixes it. */
+/**
+ * What is wrong with the license, the file, and the command that fixes it. Once
+ * a license is saved in Settings, only a restart is left to do.
+ */
 export function LicenseProblem({ status }: { status: LicenseStatus }): JSX.Element {
-  const { t } = useTranslation('common');
+  const { t, i18n } = useTranslation('common');
+  const step = useLicenseStep();
   const reason = REASONS.find((known) => known === status.reason);
   return (
     <div data-testid="license-problem" className="stack-sm">
@@ -56,8 +76,19 @@ export function LicenseProblem({ status }: { status: LicenseStatus }): JSX.Eleme
           {t('licenseNotice.previousTier', { tier: status.tier, previous: status.previousTier })}
         </p>
       ) : null}
-      {reason ? <p>{t(`licenseNotice.reason.${reason}`)}</p> : null}
-      {status.fix ? (
+      {reason ? (
+        <p>
+          {reason === 'expired' && status.expiresAt
+            ? t('licenseNotice.reason.expired', {
+                date: licenseDate(status.expiresAt, i18n.language),
+              })
+            : t(`licenseNotice.reason.${reason === 'expired' ? 'expiredNoDate' : reason}`)}
+        </p>
+      ) : null}
+      {reason === 'expired' && !status.restartFor ? (
+        <p data-testid="license-renew">{step('renewHint')}</p>
+      ) : null}
+      {status.fix && reason !== 'expired' && !status.restartFor ? (
         <>
           <p className="caption break-all">{t('licenseNotice.file', { file: status.fix.file })}</p>
           <HostStepCommand
@@ -74,27 +105,79 @@ export function LicenseProblem({ status }: { status: LicenseStatus }): JSX.Eleme
   );
 }
 
+/** The end of a license that still works, in its last 30 days. */
+export function LicenseEnding({ status }: { status: LicenseStatus }): JSX.Element | null {
+  const { t, i18n } = useTranslation('common');
+  const step = useLicenseStep();
+  if (!status.daysLeft || !status.expiresAt) {
+    return null;
+  }
+  return (
+    <div data-testid="license-ending" className="stack-sm">
+      <p>
+        {t('licenseNotice.ending', {
+          count: status.daysLeft,
+          date: licenseDate(status.expiresAt, i18n.language),
+        })}
+      </p>
+      {status.restartFor ? null : <p>{step('renewHint')}</p>}
+    </div>
+  );
+}
+
 export function LicenseNotice(): JSX.Element | null {
+  const { t } = useTranslation('common');
   const { status } = useLicense();
-  if (
-    status === null ||
-    !hasLicenseProblem(status) ||
-    (status.reason === 'trialExpired' && !status.previousTier)
-  ) {
+  const step = useLicenseStep();
+  const [closed, setClosed] = useState(() => sessionStorage.getItem(CLOSED_KEY));
+  if (status === null) {
+    return null;
+  }
+  const problem =
+    hasLicenseProblem(status) && (status.reason !== 'trialExpired' || Boolean(status.previousTier));
+  if (!(problem || status.daysLeft)) {
+    return null;
+  }
+  const urgent = problem || Number(status.daysLeft) <= LAST_DAYS;
+  const end = urgent || status.restartFor ? undefined : status.expiresAt;
+  if (end && closed === end) {
     return null;
   }
   return (
     <div
       data-testid="license-notice"
-      role="alert"
+      role={urgent ? 'alert' : 'status'}
       className={cn(
         spacing.pad.sm,
         radius.lg,
-        'mb-default border border-status-error/40 bg-status-error/10 body-small',
+        'mb-default flex items-start gap-default border body-small',
+        urgent
+          ? 'border-status-error/40 bg-status-error/10'
+          : 'border-status-warning/40 bg-status-warning/10',
       )}
     >
-      <LicenseProblem status={status} />
-      <KeptHistory status={status} />
+      <div className="min-w-0 flex-1">
+        {problem ? <LicenseProblem status={status} /> : null}
+        <LicenseEnding status={status} />
+        {status.restartFor ? (
+          <p data-testid="license-saved">{step('restartFor', { edition: status.restartFor })}</p>
+        ) : null}
+        <KeptHistory status={status} />
+      </div>
+      {end ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon={<X className="h-4 w-4" aria-hidden="true" />}
+          onClick={() => {
+            sessionStorage.setItem(CLOSED_KEY, end);
+            setClosed(end);
+          }}
+          aria-label={t('licenseNotice.close')}
+          className="-my-1"
+        />
+      ) : null}
     </div>
   );
 }

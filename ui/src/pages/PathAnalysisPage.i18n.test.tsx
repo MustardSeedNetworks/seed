@@ -1,13 +1,6 @@
 /**
- * PathAnalysisPage.i18n.test.tsx — the path analysis page renders real locale
- * copy, including the `<Trans>` actions in its <GatedPreview> pitch.
- *
- * S1-14b. A `<Trans>` needs its own assertion: when the key is missing in a
- * locale, react-i18next renders the component's own children rather than
- * throwing, so the English sentence survives and a single-locale test cannot
- * see it. Both halves are asserted here — the Spanish sentence is present, and
- * the `seed license` commands inside it stay verbatim because they are typed
- * at a shell.
+ * PathAnalysisPage.i18n.test.tsx — the path analysis page and its
+ * <GatedPreview> pitch render real locale copy in both languages (S1-14b).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -29,7 +22,7 @@ vi.mock('../contexts/LicenseContext', async (importOriginal) => ({
 
 vi.mock('../contexts/RoleContext', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  useRole: () => ({ canWrite: true, role: 'admin', loading: false }),
+  useRole: () => ({ canWrite: true, isAdmin: true, role: 'admin', loading: false }),
 }));
 vi.mock('../hooks/useJobEvents', () => ({ useJobEvents: () => ({ status: 'connecting' }) }));
 
@@ -125,13 +118,12 @@ describe('PathAnalysisPage — discovery and capture', () => {
 });
 
 describe('PathAnalysisPage — real locale copy', () => {
-  it('pitches the feature and both ways out of the gate in English', async () => {
+  it('pitches the feature and the way out of the gate in English', async () => {
     await renderIn('en');
 
     expect(screen.getByText('Pro feature: Path Analysis')).toBeVisible();
     expect(screen.getByText(/Trace a path hop by hop across both layers/)).toBeVisible();
-    expect(screen.getByText('seed license trial')).toBeVisible();
-    expect(screen.getByText('seed license activate -k <KEY>')).toBeVisible();
+    expect(screen.getByText('Enter a Pro key in Settings > Account > License.')).toBeVisible();
   });
 
   it('renders the licensed cards in English', async () => {
@@ -148,15 +140,15 @@ describe('PathAnalysisPage — real locale copy', () => {
     expect(screen.getByText('Path MTU')).toBeVisible();
   });
 
-  it('renders the pitch in Spanish, with the commands still verbatim', async () => {
+  it('renders the pitch in Spanish', async () => {
     await renderIn('es');
 
     expect(screen.queryByText('Pro feature: Path Analysis')).toBeNull();
     expect(screen.getByText('Función del nivel Pro: Análisis de rutas')).toBeVisible();
     expect(screen.getByText(/Rastree una ruta salto a salto/)).toBeVisible();
-    // The two <code> children of the <Trans> are shell commands, not copy.
-    expect(screen.getByText('seed license trial')).toBeVisible();
-    expect(screen.getByText('seed license activate -k <KEY>')).toBeVisible();
+    expect(
+      screen.getByText('Escriba una clave Pro en Configuración > Cuenta > Licencia.'),
+    ).toBeVisible();
   });
 
   it('renders the licensed cards in Spanish, with no English left behind', async () => {

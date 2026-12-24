@@ -24,10 +24,10 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/credstore"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
-	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/sso"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -179,7 +179,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	// Pro gate — Free + Starter are single-admin only.
 	if !s.licenseAllowsMultiUser() {
 		writeErr(w, r, apierr.New(apierr.Precondition, "Adding more than one user requires the Pro tier.",
-			i18n.FromRequest(r).TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"})))
+			s.upgradeHint(r, license.TierPro)))
 		return
 	}
 

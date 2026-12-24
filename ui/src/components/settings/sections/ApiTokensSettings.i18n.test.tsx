@@ -27,6 +27,7 @@ vi.mock('../../../api/client', () => ({
     post: (): Promise<unknown> => Promise.resolve({}),
     delete: (): Promise<unknown> => Promise.resolve({}),
   },
+  setActionRefusedCallback: (): void => undefined,
 }));
 vi.mock('../../../api', () => ({
   api: {
@@ -92,10 +93,7 @@ describe('ApiTokensSettings — real locale copy', () => {
     expect(screen.getByText('Last used')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Revoke' })).toBeVisible();
 
-    // The Free-tier gate's second command is the one a reader retypes, so it
-    // is asserted whole. Pre-escaping the placeholder in the locale file put a
-    // literal `&lt;KEY&gt;` on screen here and on two pages (seed#2642).
-    expect(screen.getByText('seed license activate -k <KEY>')).toBeVisible();
+    expect(screen.getByText(/Enter a Pro key in Settings > Account > License/)).toBeVisible();
   });
 
   it('renders Spanish under es, with no English left behind', async () => {
@@ -118,6 +116,8 @@ describe('ApiTokensSettings — real locale copy', () => {
       expect(screen.queryByText(english)).toBeNull();
     }
     expect(screen.queryByPlaceholderText('e.g. monitoring-prod')).toBeNull();
-    expect(screen.getByText('seed license activate -k <KEY>')).toBeVisible();
+    expect(
+      screen.getByText(/Escriba una clave Pro en Configuración > Cuenta > Licencia/),
+    ).toBeVisible();
   });
 });

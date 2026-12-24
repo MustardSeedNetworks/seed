@@ -96,7 +96,16 @@
   },
   "license": {
     "tierTooLow": "This feature requires the {{tier}} tier",
-    "upgradeHint": "Start a 14-day {{tier}} trial with `seed license trial`, or activate a {{tier}} key with `seed license activate -k <KEY>`.",
+    "trialHint": "Start a 14-day Pro trial, or enter a {{tier}} key, in Settings > Account > License.",
+    "keyHint": "Enter a {{tier}} key in Settings > Account > License.",
+    "renewHint": "To renew, contact Mustard Seed Networks, then enter the new key in Settings > Account > License.",
+    "restartFor": "Saved: {{edition}}. Restart Seed to use it.",
+    "askAdmin": {
+      "trialHint": "Ask an administrator to start a 14-day Pro trial or to enter a {{tier}} key.",
+      "keyHint": "Ask an administrator to enter a {{tier}} key.",
+      "renewHint": "Ask an administrator to renew the license.",
+      "restartFor": "Saved: {{edition}}. Ask an administrator to restart Seed."
+    },
     "tierGateTooltip": "Requires the {{tier}} tier",
     "featureUnavailable": "{{feature}} is not available on your current tier",
     "currentTier": "Current tier: {{tier}}",
@@ -104,7 +113,6 @@
     "gated": {
       "title": "{{tier}} feature: {{feature}}",
       "sampleLabel": "Sample data — this is what the page shows once the feature is licensed.",
-      "actions": "Start a 14-day Pro trial with <code>seed license trial</code>, or activate a {{tier}} key with <code2>seed license activate -k <KEY></code2>.",
       "features": {
         "path_analysis": {
           "name": "Path Analysis",
@@ -129,7 +137,7 @@
       }
     },
     "dnsServerLimit": "This install's license tests {{limit}} added DNS servers at most, and {{enabled}} are listed.",
-    "dnsServerLimitHint": "Remove servers until {{limit}} remain. Starter tests 5 and Pro any number: start a 14-day Pro trial with `seed license trial`, or activate a key with `seed license activate -k <KEY>`.",
+    "dnsServerLimitHint": "Remove servers until {{limit}} remain. Starter tests 5 and Pro any number.",
     "featureNotLicensed": "The `{{feature}}` feature is not included in this install's {{tier}} licence.",
     "replaces": "This replaces your current license. Current edition: {{current}}. New edition: {{next}}.",
     "replacesHint": "Confirm that you want to replace it, then enter your password.",

@@ -20,6 +20,7 @@ vi.mock('../../api/client', () => ({
   api: {
     get: (path: string): Promise<unknown> => mockGet(path),
   },
+  setActionRefusedCallback: (): void => undefined,
 }));
 
 // The Pro/Trial slice of internal/license.proFeatures() the pages gate on.

@@ -34,6 +34,7 @@ const { mockGet, apiMock } = vi.hoisted(() => {
         patch: (): Promise<unknown> => Promise.resolve({}),
         delete: (): Promise<unknown> => Promise.resolve({}),
       },
+      setActionRefusedCallback: (): void => undefined,
     },
   };
 });

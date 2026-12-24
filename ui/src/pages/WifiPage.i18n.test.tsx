@@ -18,6 +18,7 @@ import i18n from '../i18n';
 
 const license = { features: [] as string[] };
 
+vi.mock('../contexts/RoleContext', () => ({ useRole: () => ({ isAdmin: true }) }));
 vi.mock('../contexts/LicenseContext', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useLicense: () => ({
@@ -109,7 +110,7 @@ describe('WifiPage — real locale copy', () => {
     expect(screen.getByText('Association anomalies')).toBeVisible();
     expect(
       screen.getAllByText(
-        'Available on Seed Starter and Pro. Run `seed license trial` for a 14-day trial.',
+        'Available on Seed Starter and Pro. Enter a Starter key in Settings > Account > License.',
       ),
     ).toHaveLength(2);
   });
@@ -162,7 +163,7 @@ describe('WifiPage — real locale copy', () => {
     await renderIn('es');
     expect(
       screen.getAllByText(
-        'Disponible en Seed Starter y Pro. Ejecute `seed license trial` para una prueba de 14 días.',
+        'Disponible en Seed Starter y Pro. Escriba una clave Starter en Configuración > Cuenta > Licencia.',
       ),
     ).toHaveLength(2);
     expect(screen.queryByText(/Available on Seed/)).toBeNull();

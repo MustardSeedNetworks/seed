@@ -159,6 +159,17 @@ func TestLicenseStatusReportsOnlyTheLiveGrant(t *testing.T) {
 			wantMint:      true,
 		},
 		{
+			name: "trial on its last day",
+			mgr: withState(func(t *testing.T) license.ActivationState {
+				st := trialState(t, license.TrialDays)
+				st.TrialStartedAt = st.TrialStartedAt.Add(time.Hour)
+				return st
+			}),
+			wantTier:      "Trial",
+			wantActivated: true,
+			wantMint:      true,
+		},
+		{
 			name: "expired trial",
 			mgr: withState(
 				func(t *testing.T) license.ActivationState { return trialState(t, license.TrialDays+1) },

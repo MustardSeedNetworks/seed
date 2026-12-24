@@ -15,10 +15,12 @@ import type { LicenseStatusResponse } from '../../types/generated/license-status
 import { GatedPreview } from './GatedPreview';
 
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
+vi.mock('../../contexts/RoleContext', () => ({ useRole: () => ({ isAdmin: true }) }));
 vi.mock('../../api/client', () => ({
   api: {
     get: (path: string): Promise<unknown> => mockGet(path),
   },
+  setActionRefusedCallback: (): void => undefined,
 }));
 
 function payload(features: string[]): LicenseStatusResponse {

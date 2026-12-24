@@ -121,8 +121,8 @@ func TestMintRequiresPro_NoLicense(t *testing.T) {
 	if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if got.Code != apierr.Precondition || got.Message == "" || !strings.Contains(got.Hint, "seed license trial") {
-		t.Errorf("body = %+v, want precondition naming the Pro tier with the trial command", got)
+	if got.Code != apierr.Precondition || got.Message == "" || !strings.Contains(got.Hint, "14-day Pro trial") {
+		t.Errorf("body = %+v, want precondition naming the Pro tier offering the trial", got)
 	}
 	// The licence refusal comes before step-up, so the step-up token is
 	// still unspent for a retry once the tier allows minting.

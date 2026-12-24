@@ -14,6 +14,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	healthsettings "github.com/MustardSeedNetworks/seed/internal/health/settings"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -414,10 +415,14 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 
 	dnsServers := requestDNSServers(&req)
 	if limit := s.dnsServerLimit(); limit > 0 && enabledDNSServers(dnsServers) > limit {
+		needs := license.TierPro
+		if limit < starterDNSServers && enabledDNSServers(dnsServers) <= starterDNSServers {
+			needs = license.TierStarter
+		}
 		over := map[string]any{"limit": limit, "enabled": enabledDNSServers(dnsServers)}
 		writeErr(w, r, apierr.New(apierr.Precondition,
 			localizer.TWithData("errors.license.dnsServerLimit", over),
-			localizer.TWithData("errors.license.dnsServerLimitHint", over)))
+			localizer.TWithData("errors.license.dnsServerLimitHint", over)+" "+s.upgradeHint(r, needs)))
 		return
 	}
 
