@@ -38,6 +38,8 @@ github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
 github.com/MustardSeedNetworks/roots v0.77.1-0.20261224045805-eec346b7c53a h1:PXZ99cY2/naAcRtFehdwpxa6WMRJp5BFBVaRv4oxVwA=
 github.com/MustardSeedNetworks/roots v0.77.1-0.20261224045805-eec346b7c53a/go.mod h1:uwzWeUvWPrUM0Dkk0rz82Kxbk+NJs98lM0Aoab68c2Y=
+github.com/MustardSeedNetworks/roots v0.77.1-0.20261224164754-232afca949cb h1:pQpFHVVam5QVuNV8TkpdQCjumA0dF0KnJczYU34j7+8=
+github.com/MustardSeedNetworks/roots v0.77.1-0.20261224164754-232afca949cb/go.mod h1:uwzWeUvWPrUM0Dkk0rz82Kxbk+NJs98lM0Aoab68c2Y=
 github.com/ProtonMail/go-crypto v1.5.2 h1:cucYnvqcY7UOXVD//mSyjeaPY0SSN3v5cDkYPxumINk=
 github.com/ProtonMail/go-crypto v1.5.2/go.mod h1:/RaSu30DaKO4RY+XdV/ACcCcZkGr7AhUIduq5sjzzCo=
 github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 h1:DklsrG3dyBCFEj5IhUbnKptjxatkF07cF2ak3yi77so=

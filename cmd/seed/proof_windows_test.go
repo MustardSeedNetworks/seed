@@ -214,15 +214,27 @@ func proofReady(t *testing.T, step string) *proofed {
 	return p
 }
 
-// An administrator updates by hand and the run ends while it waits for the new
-// release, as in a power cut.
-func TestProofCutByHand(t *testing.T) {
-	p := proofReady(t, "byhand")
-	account, err := windows.GetCurrentProcessToken().GetTokenUser()
+// environment is the service's own, and whether the service is registered whole.
+func (p *proofed) registered() (env []string, whole bool) {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE,
+		`SYSTEM\CurrentControlSet\Services\`+p.product.WindowsService, registry.QUERY_VALUE)
 	if err != nil {
-		t.Fatal(err)
+		return nil, false
 	}
-	t.Logf("as %s", account.User.Sid)
+	defer key.Close()
+	_, _, err = key.GetStringValue("ImagePath")
+	env, _, _ = key.GetStringsValue("Environment")
+	return env, err == nil
+}
+
+// The run ends as in a power cut, just after a package has registered the service
+// without its settings: the new package, or the old one that goes back.
+func TestProofCutWithoutSettings(t *testing.T) {
+	p := proofReady(t, "cut")
+	want := map[string]int{"new": 1, "old": 2}[os.Getenv("PROOF_PACKAGE")]
+	if want == 0 {
+		t.Fatal("which package?")
+	}
 	proofRun(t, "msiexec.exe", "/i", p.older, "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0")
 	p.waitForFirstStart(t)
 	p.control(t, "Stop-Service")
@@ -230,27 +242,55 @@ func TestProofCutByHand(t *testing.T) {
 	p.control(t, "Start-Service")
 	p.runs(t, "before", "98.0.0")
 	go func() { t.Errorf("the update ended: %v", p.install(t, "v99.0.1")) }()
-	health := update.ServiceHealth(p.lockDir(p.moved), func() (string, error) { return "", errors.New("none") })
-	for end := time.Now().Add(5 * time.Minute); time.Now().Before(end) && !t.Failed(); time.Sleep(200 * time.Millisecond) {
-		if health(t.Context(), "99.0.0") == nil {
-			_, _ = os.Stdout.WriteString("cut\n")
+	gone, had := 0, true
+	for end := time.Now().Add(8 * time.Minute); time.Now().Before(end) && !t.Failed(); time.Sleep(time.Millisecond) {
+		env, whole := p.registered()
+		has := len(env) > 0
+		if had && !has && whole {
+			gone++
+			had = false
+		} else if has {
+			had = true
+		}
+		if gone == want {
+			_, _ = os.Stdout.WriteString("cut: the service is registered without its settings\n")
 			os.Exit(0)
 		}
 	}
-	t.Fatal("the new release never ran")
+	t.Fatal("the service never lost its settings")
 }
 
-// The task after the restart runs as SYSTEM.
 func TestProofSettleAsSystem(t *testing.T) {
 	p := proofReady(t, "settle")
 	p.moved = p.data(filepath.Join(proofFolder(t, windows.FOLDERID_ProgramData), "OwnPlace"))
-	attempts, _ := filepath.Glob(filepath.Join(filepath.Dir(p.moved), ".seed-update-*"))
-	for _, attempt := range attempts {
-		t.Log(proofRun(t, "icacls.exe", attempt))
+	env, whole := p.registered()
+	t.Logf("after the cut: registered %v, settings %q", whole, env)
+	out, _ := exec.CommandContext(t.Context(), "reg.exe", "query", `HKLM\SOFTWARE\MustardSeedNetworks`, "/s", "/reg:64").CombinedOutput()
+	t.Logf("recorded: %s", out)
+	if len(env) > 0 {
+		t.Error("the service has its settings, so this is another cut")
 	}
-	err := p.update(t, "v99.0.1", "99.0.0", update.Args{Settle: true})
-	t.Logf("settled: %v", err)
+	cli, err := p.cli(new(bytes.Buffer), "99.0.0")
+	if os.Getenv("PROOF_ROOTS") == "without" {
+		t.Logf("without F-169 the update works on %s (%v, %v)", cli.DataDir, err, cli.Blocked)
+		if strings.EqualFold(cli.DataDir, p.moved) {
+			t.Error("the update finds the data even so")
+		}
+		return
+	}
+	t.Logf("settled: %v", p.update(t, "v99.0.1", "99.0.0", update.Args{Settle: true}))
 	p.runs(t, "after the restart", "98.0.0")
+	env, _ = p.registered()
+	t.Logf("settings again: %q", env)
+	if len(env) == 0 {
+		t.Error("the service has no settings")
+	}
+	if out, err = exec.CommandContext(t.Context(), "reg.exe", "query",
+		`HKLM\SOFTWARE\MustardSeedNetworks\`+p.product.WindowsService, "/reg:64").CombinedOutput(); err == nil {
+		t.Errorf("the record is still there: %s", out)
+	}
+	t.Logf("settled again: %v", p.update(t, "v99.0.1", "98.0.0", update.Args{Settle: true}))
+	p.runs(t, "at the end", "98.0.0")
 }
 
 func (p *proofed) control(t *testing.T, verb string) {
