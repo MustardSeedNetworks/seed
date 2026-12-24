@@ -128,7 +128,7 @@ export async function closeOverlays(page: Page) {
  * mid-request makes WebKit reject the fetch ("Load failed"), which the page
  * logs as an error the crawl caused rather than found.
  */
-function trackRequests(page: Page): () => number {
+function trackRequests(page: Page): () => string[] {
   const inFlight = new Set<Request>();
   const done = (request: Request) => inFlight.delete(request);
   page.on('request', (request) => {
@@ -136,7 +136,29 @@ function trackRequests(page: Page): () => number {
   });
   page.on('requestfinished', done);
   page.on('requestfailed', done);
-  return () => inFlight.size;
+  return () =>
+    [...inFlight].map((request) => `${request.method()} ${new URL(request.url()).pathname}`);
+}
+
+/**
+ * Wait for the end of a press: what it asked is answered and drawn. A write
+ * first fetches its CSRF token, so none in flight counts only once the page
+ * has had two frames to send what follows.
+ */
+async function answered(page: Page, inFlight: () => string[], kind: string) {
+  await expect
+    .poll(
+      async () => {
+        const before = inFlight();
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+        return [...before, ...inFlight()];
+      },
+      { message: `what "${kind}" asked is answered`, timeout: 30_000 },
+    )
+    .toEqual([]);
 }
 
 /**
@@ -230,6 +252,9 @@ export async function crawlPage(
       }
       return true;
     });
+    // The answer can take controls away (Save closes the dashboard's
+    // editor), so the next one is looked for once the page has drawn it.
+    await answered(page, inFlight, kind);
     await expectPageAlive(page, `${path} after "${kind}"`);
     await closeOverlays(page);
     // A link took the page elsewhere: let it finish loading, then come back
@@ -239,7 +264,7 @@ export async function crawlPage(
       await settle(page, page.url());
       await expect
         .poll(inFlight, { message: `requests on ${page.url()} finish`, timeout: 15_000 })
-        .toBe(0);
+        .toEqual([]);
       await openSettled(page, path);
     }
   }
