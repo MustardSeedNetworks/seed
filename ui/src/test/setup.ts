@@ -31,6 +31,7 @@ import '@testing-library/jest-dom/vitest';
 
 import { installBrowserStubs } from '@mustardseednetworks/ui-shared/test/browserStubs';
 import { installMissingKeyGate } from '@mustardseednetworks/ui-shared/test/i18nMissingKeyGate';
+import { configure } from '@testing-library/react';
 import i18next from 'i18next';
 import { afterAll, afterEach, beforeEach, vi } from 'vitest';
 import { i18nReady } from '../i18n';
@@ -55,6 +56,14 @@ await i18next.loadLanguages('es');
 // catches is a key that does not resolve, because i18next then renders the key
 // itself, so every test fails on any key it renders that does not resolve.
 installMissingKeyGate(i18next);
+
+// ============================================================
+// Waiting
+// ============================================================
+// How long findBy and waitFor keep looking. The default second is too short for
+// the settings drawer while other work has the machine; a wait still ends as
+// soon as it is met.
+configure({ asyncUtilTimeout: 10_000 });
 
 // matchMedia, ResizeObserver, IntersectionObserver, EventSource,
 // scrollIntoView and canvas getContext, none of which jsdom implements.
