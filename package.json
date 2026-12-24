@@ -9,7 +9,6 @@
     "npm": "12.2.3"
   },
   "scripts": {
-    "prepare": "husky",
     "dev": "cd ui && npm run dev",
     "build": "cd ui && npm run build",
     "preview": "cd ui && npm run preview",
@@ -24,20 +23,7 @@
     "build-storybook": "cd ui && npm run build-storybook"
   },
   "devDependencies": {
-    "@commitlint/cli": "21.3.0",
-    "@commitlint/config-conventional": "21.3.0",
-    "husky": "9.1.7",
-    "lint-staged": "17.7.0",
     "typescript": "7.0.2"
-  },
-  "lint-staged": {
-    "ui/src/**/*.{ts,tsx}": "cd ui && npx biome check --write",
-    "*.{json,md,yml,yaml}": "cd ui && npx biome format --write"
-  },
-  "commitlint": {
-    "extends": [
-      "@commitlint/config-conventional"
-    ]
   },
   "overrides": {
     "fast-uri": "4.2.4",

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 run_dir=$(mktemp -d "${TMPDIR:-/tmp}/seed-e2e.XXXXXX")
 server_log=${E2E_SERVER_LOG:-$run_dir/server.log}
 server_pid=

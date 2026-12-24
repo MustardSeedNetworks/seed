@@ -8,7 +8,7 @@
 # fail a build. This is that build failure.
 set -eu
 
-repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_dir"
 
 if go run ./cmd/seed-hardware -file HARDWARE.md -check; then

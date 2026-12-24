@@ -5,7 +5,6 @@
 # otherwise refuse to execute on Linux runners).
 *.sh        text eol=lf
 *.bash      text eol=lf
-.husky/*    text eol=lf
 
 # CRLF for files that are run by Windows tooling.
 *.ps1       text eol=crlf

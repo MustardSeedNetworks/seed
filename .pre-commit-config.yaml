@@ -1,15 +1,22 @@
 # =============================================================================
-# Pre-commit Hooks Configuration - The Seed
+# Local git hooks — the pre-commit framework is the only hook system
 # =============================================================================
 #
-# Run before every commit to catch issues early.
-# Install: pip install pre-commit && pre-commit install
+# Install:  make pre-commit-install   (pre-commit, commit-msg and pre-push)
+# Run all:  make pre-commit
 #
-# Manual run: pre-commit run --all-files
-# Skip hooks: git commit --no-verify (NOT RECOMMENDED)
+# Two stages, sized so a hook never costs more than it saves (CI audit G-37):
+#   pre-commit  secrets, formatting, and lint of what is staged: golangci-lint on
+#               the changed packages, Biome, shellcheck, markdownlint, workflows.
+#   pre-push    vet and the related Vitest tests for the packages and files the
+#               push changes, the TypeScript check, go mod tidy.
+# No full test suite runs here; the PR's CI and the merge queue own those.
 #
 # =============================================================================
 
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_stages: [pre-commit]
+minimum_pre_commit_version: "3.2.0"
 # The Node in .nvmrc. Unset, pre-commit installs the newest one published for
 # markdownlint-cli2, prereleases included, and nodeenv cannot install those.
 default_language_version:
@@ -17,15 +24,16 @@ default_language_version:
 
 repos:
   # ===========================================================================
-  # General Checks
+  # pre-commit stage (seconds)
   # ===========================================================================
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
+      # Fixtures and generated data stay byte-exact.
       - id: trailing-whitespace
-        exclude: ^ui/dist/
+        exclude: (^ui/dist/|/testdata/|^internal/discovery/resolve/oui\.txt$)
       - id: end-of-file-fixer
-        exclude: ^ui/dist/
+        exclude: (^ui/dist/|/testdata/|^internal/discovery/resolve/oui\.txt$)
       - id: check-yaml
         args: [--allow-multiple-documents]
       - id: check-json
@@ -33,117 +41,123 @@ repos:
       - id: check-added-large-files
         args: [--maxkb=1000]
       - id: check-merge-conflict
+      # These hold deliberate fake keys to prove redaction; gitleaks still
+      # scans them under .gitleaks.toml.
       - id: detect-private-key
+        exclude: ^(\.gitleaks\.toml|cmd/seed/cmd_support_bundle_test\.go|internal/support/redact_test\.go)$
       - id: check-case-conflict
 
-  # ===========================================================================
-  # Secret Scanning
-  # ===========================================================================
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:
       - id: gitleaks
 
-  # ===========================================================================
-  # Go Checks
-  # ===========================================================================
   - repo: https://github.com/dnephin/pre-commit-golang
     rev: v0.5.1
     hooks:
       - id: go-fmt
-      - id: go-vet
-      - id: go-mod-tidy
 
   - repo: local
     hooks:
+      # No CI job looks for all of these names.
+      - id: sensitive-files
+        name: no key or credential files
+        entry: A key or credential file must not be committed
+        language: fail
+        files: (^|/)(\.env(\.local|\.production)?|credentials\.json|id_rsa|id_ed25519|[^/]+\.(pem|key))$
+
+      # It installs commitlint itself, so a commit needs no npm ci in the root.
+      - id: commitlint
+        name: commitlint
+        entry: commitlint --edit
+        language: node
+        additional_dependencies: ["@commitlint/cli@21.3.0", "@commitlint/config-conventional@21.3.0"]
+        stages: [commit-msg]
+        always_run: true
+
       - id: golangci-lint
-        name: golangci-lint
-        entry: golangci-lint run
+        name: golangci-lint (changed packages)
+        entry: scripts/hooks/go-packages.sh golangci-lint run --
         language: system
         types: [go]
-        pass_filenames: false
+        require_serial: true
 
-      - id: go-test
-        name: go-test
-        entry: bash -c 'go test -race -short ./...'
+      - id: biome
+        name: Biome (staged files)
+        entry: scripts/hooks/ui.sh biome
         language: system
-        types: [go]
-        pass_filenames: false
+        # The paths `npm run lint` checks in CI.
+        files: ^ui/(src|e2e)/
 
-      - id: gosec-check
-        name: gosec security scan
-        entry: bash -c 'command -v gosec > /dev/null && gosec -quiet ./... || echo "gosec not installed, skipping"'
-        language: system
-        types: [go]
-        pass_filenames: false
-
-  # ===========================================================================
-  # Frontend Checks (Biome for linting and formatting)
-  # ===========================================================================
-  - repo: local
+  # Same versions and flags as the short-checks job in ci.yml.
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
     hooks:
-      - id: frontend-biome
-        name: Biome lint and format
-        entry: bash -c 'cd ui && npm run lint'
-        language: system
-        files: ^ui/.*\.(ts|tsx|js|jsx|json)$
-        pass_filenames: false
+      - id: actionlint
+        args: [-ignore, SC2129]
 
-      - id: frontend-typecheck
-        name: TypeScript check
-        entry: bash -c 'cd ui && npx tsc --noEmit'
-        language: system
-        files: ^ui/.*\.(ts|tsx)$
-        pass_filenames: false
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        args: [--min-severity, high, --offline]
 
-      - id: frontend-test
-        name: Frontend unit tests
-        entry: bash -c 'cd ui && npm run test -- --run'
-        language: system
-        files: ^ui/.*\.(ts|tsx|js|jsx)$
-        pass_filenames: false
-
-  # ===========================================================================
-  # Shell Script Checks
-  # ===========================================================================
-  - repo: https://github.com/koalaman/shellcheck-precommit
-    rev: v0.12.0
+  # The shellcheck binary from PyPI: koalaman/shellcheck-precommit runs it in
+  # Docker, which most machines here do not run.
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
     hooks:
       - id: shellcheck
-        # --severity=warning: catches real bugs; info-level style suggestions
-        # (SC2086 word splitting in known-safe contexts, etc.) stay advisory
-        # to avoid blocking commits on intentional patterns.
         args: [--severity=warning]
         files: \.(sh|bash)$
 
-  # ===========================================================================
-  # Markdown Checks
-  # ===========================================================================
-  # Same tool and version as the CI docs gate (markdownlint-cli2-action). The
-  # old markdownlint-cli hook ran a different linter with --fix, so a commit
-  # could pass locally and fail MD060 in CI.
+  # Same tool and version as the CI docs gate (markdownlint-cli2-action).
   - repo: https://github.com/DavidAnson/markdownlint-cli2
     rev: v0.24.2
     hooks:
       - id: markdownlint-cli2
 
   # ===========================================================================
-  # Build Verification
+  # pre-push stage (1-3 minutes), scoped to what the push changes
   # ===========================================================================
   - repo: local
     hooks:
-      - id: build-check
-        name: Build verification
-        entry: bash -c 'make build'
+      - id: go-vet
+        name: go vet (changed packages)
+        entry: scripts/hooks/go-packages.sh go vet --
         language: system
+        types: [go]
+        stages: [pre-push]
+
+      - id: go-mod-tidy
+        name: go mod tidy -diff
+        entry: go mod tidy -diff
+        language: system
+        files: ^(go\.mod|go\.sum|.*\.go)$
         pass_filenames: false
         stages: [pre-push]
 
-# Default stages for all hooks
-default_stages: [pre-commit]
+      - id: tsc
+        name: TypeScript
+        entry: scripts/hooks/ui.sh tsc
+        language: system
+        files: ^ui/.*\.(ts|tsx)$|^ui/tsconfig.*\.json$
+        pass_filenames: false
+        stages: [pre-push]
 
-# Fail fast - stop on first failure
-fail_fast: false
+      - id: vitest-related
+        name: Vitest (tests related to the changed files)
+        entry: scripts/hooks/ui.sh vitest-related
+        language: system
+        files: ^ui/src/.*\.(ts|tsx)$
+        stages: [pre-push]
 
-# Minimum pre-commit version
-minimum_pre_commit_version: "3.0.0"
+      # The same check the short-checks job runs: @playwright/test and the CI
+      # Playwright image must move together.
+      - id: playwright-pin
+        name: Playwright npm/image pin
+        entry: scripts/shared-check.sh playwright-pin
+        language: system
+        files: ^(ui/package(-lock)?\.json|\.github/workflows/ci\.yml)$
+        pass_filenames: false
+        stages: [pre-push]

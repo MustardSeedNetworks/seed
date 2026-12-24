@@ -31,6 +31,8 @@ fi
 
 # A write dressed as a read: UPDATE ... RETURNING through QueryRow lands on the
 # read pool with no Exec in sight. DB.QueryRowWrite is the write-side spelling.
+go_files=()
+while IFS= read -r f; do go_files+=("$f"); done < <(find internal -name '*.go' ! -name '*_test.go')
 DML_ON_READ=$(awk '
   /\.(Query|QueryRow)\(ctx, `/ { pending = 3; file = FILENAME; line = FNR; call = $0; next }
   pending > 0 {
@@ -41,7 +43,7 @@ DML_ON_READ=$(awk '
     }
     pending--
   }
-' $(find internal -name '*.go' ! -name '*_test.go') || true)
+' "${go_files[@]}" || true)
 if [ -n "$DML_ON_READ" ]; then
   echo "============================================================"
   echo "[single-writer] write statement issued through the read path:"

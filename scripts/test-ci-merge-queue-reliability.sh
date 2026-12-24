@@ -158,7 +158,6 @@ run_case() {
   local got=$?
   set -e
   CASE_OUT="${out}"
-  CASE_ERR="${err}"
   CASE_LOG="${log}"
   if [ "${got}" -ne "${want}" ]; then
     fail "${name} exited ${got}, want ${want}"
