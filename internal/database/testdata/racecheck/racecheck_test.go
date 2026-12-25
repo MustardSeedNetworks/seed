@@ -1,7 +1,11 @@
-// Package racecheck holds data races made on purpose, around Seed's own use of
+// Package racecheck_test holds data races made on purpose, around Seed's own use of
 // SQLite. scripts/check-race-detector.sh runs each one and fails unless the
 // race detector reports it. `./...` skips testdata, so nothing else runs them.
-package racecheck
+//
+// A goroutine that races stays until the other side has raced too. The detector
+// keeps little history of goroutines that have ended, and says nothing about a
+// race whose first access it can no longer place.
+package racecheck_test
 
 import (
 	"context"
@@ -56,12 +60,15 @@ func TestControl(t *testing.T) {
 // the two writes, whichever runs first.
 func TestRaceAroundAQuery(t *testing.T) {
 	db := open(t)
-	var wg sync.WaitGroup
+	var wg, written sync.WaitGroup
+	written.Add(2)
 	total := 0
 	for range 2 {
 		wg.Go(func() {
 			query(t, db, "SELECT 1")
 			total++
+			written.Done()
+			written.Wait()
 		})
 	}
 	wg.Wait()
@@ -78,8 +85,13 @@ func TestRaceInAFunctionSQLiteCalls(t *testing.T) {
 		})
 	db := open(t)
 	var wg sync.WaitGroup
-	wg.Go(func() { calls++ })
+	called := make(chan struct{})
+	wg.Go(func() {
+		calls++
+		<-called
+	})
 	query(t, db, "SELECT race_count()")
+	close(called)
 	wg.Wait()
 	t.Log(calls)
 }
@@ -104,11 +116,17 @@ func TestRaceInARowHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
-	wg.Go(func() { rows++ })
-	if _, err = conn.ExecContext(ctx, "INSERT INTO race_rows VALUES (1)"); err != nil {
+	inserted := make(chan struct{})
+	wg.Go(func() {
+		rows++
+		<-inserted
+	})
+	_, err = conn.ExecContext(ctx, "INSERT INTO race_rows VALUES (1)")
+	close(inserted)
+	wg.Wait()
+	if err != nil {
 		t.Fatal(err)
 	}
-	wg.Wait()
 	_ = conn.Close()
 	t.Log(rows)
 }
@@ -122,13 +140,17 @@ func TestRaceOnAnArgument(t *testing.T) {
 	}
 	buf := make([]byte, 64)
 	var wg sync.WaitGroup
+	inserted := make(chan struct{})
 	wg.Go(func() {
 		for i := range buf {
 			buf[i]++
 		}
+		<-inserted
 	})
-	if _, err := db.Exec(ctx, "INSERT INTO race_blobs VALUES (?)", buf); err != nil {
+	_, err := db.Exec(ctx, "INSERT INTO race_blobs VALUES (?)", buf)
+	close(inserted)
+	wg.Wait()
+	if err != nil {
 		t.Fatal(err)
 	}
-	wg.Wait()
 }
