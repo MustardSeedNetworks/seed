@@ -141,7 +141,7 @@ func shortName(t *testing.T, path string) string {
 	return windows.UTF16ToString(buf)
 }
 
-func TestSameFileSeesThroughNames(t *testing.T) {
+func TestMayBeSameFileSeesThroughNames(t *testing.T) {
 	t.Parallel()
 
 	base := t.TempDir()
@@ -167,14 +167,16 @@ func TestSameFileSeesThroughNames(t *testing.T) {
 	}{
 		{"the plain name", config, config, true},
 		{"a prefix", `\\?\` + config, config, true},
+		{"a short name", shortName(t, config), config, true},
 		{"a junction", filepath.Join(link, "seed.json"), config, true},
 		{"not there yet, in another case", strings.ToUpper(gone), gone, true},
+		{"not there yet, through a junction", filepath.Join(link, "gone.json"), gone, true},
 		{"a name that cannot be looked up", filepath.Join(base, invalidName), config, true},
 		{"another file", other, config, false},
 		{"another that is not there yet", other, gone, false},
 	} {
-		if got := paths.ExportSameFile(tc.a, tc.b); got != tc.want {
-			t.Errorf("%s: sameFile(%q, %q) = %v, want %v", tc.name, tc.a, tc.b, got, tc.want)
+		if got := paths.MayBeSameFile(tc.a, tc.b); got != tc.want {
+			t.Errorf("%s: MayBeSameFile(%q, %q) = %v, want %v", tc.name, tc.a, tc.b, got, tc.want)
 		}
 	}
 }

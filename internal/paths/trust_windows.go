@@ -56,40 +56,14 @@ func InstallTrust(configPath, dir string) securedir.Options {
 // path, or would once it is installed. When it cannot tell, it does.
 func isServiceConfig(path string) bool {
 	env, err := winservice.InstalledEnvironment(WindowsServiceName)
-	if err != nil && !outOfSight(err) {
+	if err != nil && !securedir.OutOfSight(err) {
 		return true
 	}
 	service := winservice.Setting(env, "SEED_CONFIG_PATH")
 	if service == "" {
 		service = Resolve(ModeSystem).ConfigFile
 	}
-	return sameFile(path, service)
-}
-
-// sameFile reports whether a and b name one file: a short name, a \\?\ prefix or a
-// junction is another name for it. While either is not there or is out of sight,
-// their names are compared. When it cannot tell otherwise, they count as one.
-func sameFile(a, b string) bool {
-	first, firstErr := os.Stat(a)
-	second, secondErr := os.Stat(b)
-	if firstErr == nil && secondErr == nil {
-		return os.SameFile(first, second)
-	}
-	for _, err := range []error{firstErr, secondErr} {
-		if err != nil && !errors.Is(err, fs.ErrNotExist) && !outOfSight(err) {
-			return true
-		}
-	}
-	a, aErr := filepath.Abs(a)
-	b, bErr := filepath.Abs(b)
-	return aErr != nil || bErr != nil || strings.EqualFold(a, b)
-}
-
-// outOfSight reports that err keeps a user who is no administrator from looking at
-// the service's files. Such a user runs Seed over files of their own, and could not
-// write the service's. The service's token is elevated.
-func outOfSight(err error) bool {
-	return errors.Is(err, fs.ErrPermission) && !windows.GetCurrentProcessToken().IsElevated()
+	return MayBeSameFile(path, service)
 }
 
 // ProcessTrust is the trust for what the process running over dir keeps there,
@@ -107,7 +81,7 @@ func inside(root, dir string, own securedir.Options) (bool, error) {
 		return false, err
 	}
 	tree, err := os.Stat(root)
-	if errors.Is(err, fs.ErrNotExist) || outOfSight(err) {
+	if errors.Is(err, fs.ErrNotExist) || securedir.OutOfSight(err) {
 		return isUnder(root, dir), nil
 	}
 	if err != nil {
