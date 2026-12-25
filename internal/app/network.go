@@ -40,10 +40,33 @@ func (a networkHardware) ConfigureStaticIP(iface string, ip ipconfig.StaticIP) e
 		return fmt.Errorf("%w: %w", ipconfig.ErrInvalidConfig, err)
 	}
 
+	return outcomeOf(err)
+}
+
+func (a networkHardware) ConfigureDHCP(iface string) error {
+	return outcomeOf(a.mgr().ConfigureDHCP(iface))
+}
+
+// outcomeOf translates what the driver says became of the interface.
+func outcomeOf(err error) error {
+	if unread, ok := errors.AsType[*netif.UnreadableError](err); ok {
+		return &ipconfig.UnreadableError{Cause: unread.Cause}
+	}
+	switch {
+	case errors.Is(err, netif.ErrNoLink):
+		return fmt.Errorf("%w: %w", ipconfig.ErrNoLink, err)
+	case errors.Is(err, netif.ErrNotPossible):
+		return fmt.Errorf("%w: %w", ipconfig.ErrNotPossible, err)
+	case errors.Is(err, netif.ErrPutBack):
+		return fmt.Errorf("%w: %w", ipconfig.ErrPutBack, err)
+	case errors.Is(err, netif.ErrAddressPutBack):
+		return fmt.Errorf("%w: %w", ipconfig.ErrAddressPutBack, err)
+	case errors.Is(err, netif.ErrNotPutBack):
+		return fmt.Errorf("%w: %w", ipconfig.ErrNotPutBack, err)
+	}
 	return err
 }
 
-func (a networkHardware) ConfigureDHCP(iface string) error { return a.mgr().ConfigureDHCP(iface) }
 func (a networkHardware) SetMTU(iface string, mtu int) error {
 	return a.mgr().SetMTU(iface, mtu)
 }

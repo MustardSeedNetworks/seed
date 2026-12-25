@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
@@ -120,6 +121,21 @@ func TestIPApplyErrorMapping(t *testing.T) {
 			"bad config",
 			errors.Join(ipconfig.ErrInvalidConfig, errors.New("address is not an IPv4 address")),
 			opsWantErr{http.StatusBadRequest, apierr.InvalidInput, ""},
+		},
+		{
+			"present settings unreadable",
+			&ipconfig.UnreadableError{Cause: errors.New("read the routing table: access denied")},
+			opsWantErr{http.StatusUnprocessableEntity, apierr.Precondition, ""},
+		},
+		{
+			"no link",
+			errors.Join(ipconfig.ErrDHCPConfig, ipconfig.ErrNoLink),
+			opsWantErr{http.StatusUnprocessableEntity, apierr.Precondition, ""},
+		},
+		{
+			"not possible",
+			errors.Join(ipconfig.ErrDHCPConfig, ipconfig.ErrNotPossible),
+			opsWantErr{http.StatusUnprocessableEntity, apierr.Precondition, ""},
 		},
 		{"static fault", ipconfig.ErrStaticConfig, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
 		{"dhcp fault", ipconfig.ErrDHCPConfig, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
@@ -234,6 +250,47 @@ func TestInterfaceNameErrors(t *testing.T) {
 	}
 	if invalid.Code != apierr.InvalidInput || invalid.Field != "name" {
 		t.Errorf("invalid name = %+v", invalid)
+	}
+}
+
+type failingHardware struct {
+	recordingHardware
+
+	err error
+}
+
+func (h *failingHardware) ConfigureStaticIP(string, ipconfig.StaticIP) error { return h.err }
+func (h *failingHardware) ConfigureDHCP(string) error                        { return h.err }
+
+// The answer to a change that failed says whether the earlier settings are back.
+func TestAFailedIPChangeSaysWhatBecameOfTheInterface(t *testing.T) {
+	for _, tc := range []struct {
+		outcome      error
+		language, in string
+	}{
+		{ipconfig.ErrPutBack, "en", "The earlier settings are back."},
+		{ipconfig.ErrPutBack, "es", "Se ha restaurado la configuración anterior."},
+		{ipconfig.ErrAddressPutBack, "en", "If this interface used DHCP, switch it back to DHCP"},
+		{ipconfig.ErrAddressPutBack, "es", "Si esta interfaz usaba DHCP"},
+		{ipconfig.ErrNotPutBack, "en", "may now have other settings than before"},
+		{ipconfig.ErrNotPutBack, "es", "una configuración distinta de la anterior"},
+	} {
+		for _, cause := range []error{errors.New("netsh set address: exit status 1"), os.ErrPermission} {
+			for _, mode := range []string{ipconfig.ModeDHCP, ipconfig.ModeStatic} {
+				s := &Server{
+					netMgr: netif.NewMockManager(netif.DefaultMockConfig()),
+					networkIP: ipconfig.NewService(
+						&failingHardware{err: fmt.Errorf("%w: %w", tc.outcome, cause)}, noSettings{}),
+				}
+				r := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"mode":"`+mode+`"}`))
+				r.Header.Set("Accept-Language", tc.language)
+				w := httptest.NewRecorder()
+				i18n.Middleware()(http.HandlerFunc(s.handleIPSettings)).ServeHTTP(w, r)
+				if w.Code < http.StatusBadRequest || !strings.Contains(w.Body.String(), tc.in) {
+					t.Errorf("%v, %v, %s, %s: %d %s", tc.outcome, cause, mode, tc.language, w.Code, w.Body)
+				}
+			}
+		}
 	}
 }
 

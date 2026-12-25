@@ -17,7 +17,10 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
-const dhcpCommandTimeout = 30 * time.Second
+const (
+	dhcpCommandTimeout = 30 * time.Second
+	resolvConf         = "/etc/resolv.conf"
+)
 
 // netmaskToCIDR converts a dotted decimal netmask to CIDR prefix length.
 func netmaskToCIDR(netmask string) (int, error) {
@@ -26,6 +29,22 @@ func netmaskToCIDR(netmask string) (int, error) {
 		return 0, fmt.Errorf("invalid netmask: %s", netmask)
 	}
 	return prefix, nil
+}
+
+// canSetDNS asks before the address is changed. The packaged service may not
+// write the file (D-SEED-341).
+func canSetDNS(dnsServers []string) error {
+	if len(dnsServers) == 0 {
+		return nil
+	}
+	file, err := os.OpenFile(resolvConf, os.O_WRONLY, 0)
+	if errors.Is(err, os.ErrNotExist) && os.Geteuid() == 0 {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrNotPossible, err)
+	}
+	return file.Close()
 }
 
 // updateResolvConf updates /etc/resolv.conf with DNS servers.
@@ -42,7 +61,7 @@ func updateResolvConf(dnsServers []string) error {
 	}
 
 	//nolint:gosec // G306: /etc/resolv.conf needs to be world-readable
-	return os.WriteFile("/etc/resolv.conf", []byte(sb.String()), 0o644)
+	return os.WriteFile(resolvConf, []byte(sb.String()), 0o644)
 }
 
 // configureStaticIPPlatform applies static IP on Linux using netlink.
@@ -130,13 +149,21 @@ func configureDHCPPlatform(iface string) error {
 		return fmt.Errorf("invalid interface: %w", err)
 	}
 
+	_, noDhclient := exec.LookPath("dhclient")
+	_, noDhcpcd := exec.LookPath("dhcpcd")
+	if noDhclient != nil && noDhcpcd != nil {
+		return fmt.Errorf("%w: %w", ErrNotPossible, errors.Join(noDhclient, noDhcpcd))
+	}
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("%w: dhclient and dhcpcd need root", ErrNotPossible)
+	}
 	if err := runDHCPCommand("dhclient", "-r", iface); err == nil {
 		return runDHCPCommand("dhclient", iface)
 	}
 	if err := runDHCPCommand("dhcpcd", "-k", iface); err == nil {
 		return runDHCPCommand("dhcpcd", iface)
 	}
-	return errors.New("no DHCP client found (tried dhclient, dhcpcd)")
+	return errors.New("neither dhclient nor dhcpcd runs the interface")
 }
 
 func runDHCPCommand(name string, args ...string) error {

@@ -31,7 +31,32 @@ var (
 	ErrSave          = errors.New("failed to save configuration")
 	ErrRefresh       = errors.New("failed to refresh interfaces")
 	ErrSetMTU        = errors.New("failed to set mtu")
+
+	// ErrNoLink is beside ErrStaticConfig or ErrDHCPConfig when the interface
+	// has no link and was left alone for it.
+	ErrNoLink = errors.New("the interface has no link")
+
+	// ErrNotPossible is beside them when Seed cannot make the change on this
+	// system, or not with its rights, and changed nothing.
+	ErrNotPossible = errors.New("not possible on this system")
+
+	// ErrPutBack, ErrAddressPutBack and ErrNotPutBack say what became of the
+	// interface, beside ErrStaticConfig or ErrDHCPConfig.
+	// Without one of them the change never began.
+	ErrPutBack        = errors.New("the previous settings are back")
+	ErrAddressPutBack = errors.New("the previous address is back, as a fixed one")
+	ErrNotPutBack     = errors.New("the interface may have other settings than before")
 )
+
+// UnreadableError is a change that was refused because the interface's present
+// settings could not be read, so that a failure could not be undone.
+type UnreadableError struct{ Cause error }
+
+func (e *UnreadableError) Error() string {
+	return "present network settings could not be read: " + e.Cause.Error()
+}
+
+func (e *UnreadableError) Unwrap() error { return e.Cause }
 
 // StaticIP is the use-case static-IP model.
 type StaticIP struct {
@@ -98,15 +123,21 @@ func (s *Service) Apply(iface, mode string, ip StaticIP) error {
 			if errors.Is(err, ErrInvalidConfig) {
 				return fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 			}
+			if unread, ok := errors.AsType[*UnreadableError](err); ok {
+				return unread
+			}
 
-			return ErrStaticConfig
+			return fmt.Errorf("%w: %w", ErrStaticConfig, err)
 		}
 		if err := s.store.PersistStatic(ip); err != nil {
 			return ErrSave
 		}
 	case ModeDHCP:
 		if err := s.hw.ConfigureDHCP(iface); err != nil {
-			return ErrDHCPConfig
+			if unread, ok := errors.AsType[*UnreadableError](err); ok {
+				return unread
+			}
+			return fmt.Errorf("%w: %w", ErrDHCPConfig, err)
 		}
 		if err := s.store.PersistDHCP(); err != nil {
 			return ErrSave

@@ -3,7 +3,6 @@ package dns
 import (
 	"context"
 	"net"
-	"strings"
 	"sync"
 	"time"
 
@@ -538,15 +537,13 @@ func (t *Tester) Test(ctx context.Context) *TestResult {
 		result.ReverseIPv6 = lookups.ReverseLookup(ctx, result.ForwardIPv6.Resolved[0])
 	}
 
-	// Per-server testing (only for IPv4 servers to avoid duplicate long tests)
-	for _, server := range servers {
-		// Skip IPv6 servers for per-server testing if they'd be duplicates
-		if strings.Contains(server, ":") {
-			continue // Skip IPv6 for now, test only IPv4 DNS servers individually
-		}
-		serverResult := t.TestServer(ctx, server)
-		result.PerServerResults = append(result.PerServerResults, serverResult)
+	// At once, so that one server that does not answer delays nobody.
+	result.PerServerResults = make([]*ServerTestResult, len(servers))
+	var tests sync.WaitGroup
+	for i, server := range servers {
+		tests.Go(func() { result.PerServerResults[i] = t.TestServer(ctx, server) })
 	}
+	tests.Wait()
 
 	return result
 }

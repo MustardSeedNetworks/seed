@@ -90,8 +90,15 @@ func NewMockManager(cfg MockManagerConfig) *Manager {
 		callbackMu:       sync.RWMutex{},
 		callbacks:        nil,
 		applier:          mockApplier{},
+		snapshotter:      mockSnapshotter{},
 	}
 }
+
+// mockSnapshotter has nothing to restore: the interfaces of a mock are not those
+// of the host.
+type mockSnapshotter struct{}
+
+func (mockSnapshotter) Snapshot(string) (*savedConfig, error) { return nil, errNothingToRestore }
 
 // mockApplier accepts every write without touching the host. Without it the
 // api handler tests ran `networksetup -setdhcp` against the developer's Mac
@@ -99,5 +106,6 @@ func NewMockManager(cfg MockManagerConfig) *Manager {
 type mockApplier struct{}
 
 func (mockApplier) Apply(string, *StaticIPConfig) error { return nil }
+func (mockApplier) Restore(string, *savedConfig) error  { return nil }
 func (mockApplier) DHCP(string) error                   { return nil }
 func (mockApplier) SetMTU(string, int) error            { return nil }

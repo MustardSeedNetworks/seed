@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package app
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/MustardSeedNetworks/seed/internal/netif"
+	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
+)
+
+func TestOutcomeOfAFailedChange(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("netsh")
+	for from, want := range map[error]error{
+		netif.ErrNoLink:         ipconfig.ErrNoLink,
+		netif.ErrNotPossible:    ipconfig.ErrNotPossible,
+		netif.ErrPutBack:        ipconfig.ErrPutBack,
+		netif.ErrAddressPutBack: ipconfig.ErrAddressPutBack,
+		netif.ErrNotPutBack:     ipconfig.ErrNotPutBack,
+	} {
+		if err := outcomeOf(fmt.Errorf("%w: %w", from, cause)); !errors.Is(err, want) || !errors.Is(err, cause) {
+			t.Errorf("%v became %v", from, err)
+		}
+	}
+	if _, ok := errors.AsType[*ipconfig.UnreadableError](outcomeOf(&netif.UnreadableError{Cause: cause})); !ok {
+		t.Error("settings that cannot be read are not told apart")
+	}
+	if err := outcomeOf(cause); !errors.Is(err, cause) || errors.Is(err, ipconfig.ErrNotPutBack) {
+		t.Errorf("a change that never began became %v", err)
+	}
+	if err := outcomeOf(nil); err != nil {
+		t.Errorf("no failure became %v", err)
+	}
+}

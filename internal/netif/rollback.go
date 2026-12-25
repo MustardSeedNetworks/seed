@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/netip"
 
-	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/gateway"
 )
 
@@ -21,57 +20,96 @@ import (
 // a timer that survives losing the caller's own connection — but it removes the
 // worst case and is testable without touching a real interface.
 
-// configSnapshotter captures an interface's current configuration.
+// savedConfig is what an interface had before a change.
+type savedConfig struct {
+	StaticIPConfig
+
+	// DHCP reports an address from DHCP, which is restored as such, with the
+	// DNS servers that someone set by hand beside it. Only Windows tells it
+	// (see savedSettings).
+	DHCP bool
+	// MoreAddresses are the fixed ones beside the first, or beside DHCP, and
+	// Gateways all of them, with their metrics: setting an address on Windows
+	// takes them away.
+	MoreAddresses []netip.Prefix
+	Gateways      []savedGateway
+}
+
+type savedGateway struct {
+	netip.Addr
+
+	Metric uint32
+}
+
+// errNothingToRestore is an interface without an IPv4 address that does not wait
+// for one from DHCP either: reverting to "no address" would be a change of its
+// own rather than a revert.
+var errNothingToRestore = errors.New("interface has no IPv4 address")
+
+// ErrNoLink refuses a change of an interface without a link, on Windows. Nothing
+// was changed.
+var ErrNoLink = errors.New("the interface has no link")
+
+// ErrNotPossible refuses a change that Seed cannot make on this system, or not
+// with its rights. Nothing was changed.
+var ErrNotPossible = errors.New("not possible on this system")
+
+// UnreadableError refuses a change because the present settings could not be
+// read, so that a failure could not be undone. Nothing was changed.
+type UnreadableError struct{ Cause error }
+
+func (e *UnreadableError) Error() string {
+	return "present network settings could not be read: " + e.Cause.Error()
+}
+
+func (e *UnreadableError) Unwrap() error { return e.Cause }
+
+// configSnapshotter captures an interface's current configuration, or answers
+// errNothingToRestore.
 //
 // A seam, so the revert path can be exercised against a fake. Reconfiguring a
 // live NIC to test a rollback is how a test takes a machine off the network.
 type configSnapshotter interface {
-	Snapshot(iface string) (*StaticIPConfig, error)
+	Snapshot(iface string) (*savedConfig, error)
 }
 
 // configApplier writes configuration to an interface. The production
 // implementation is platformApplier; NewMockManager's never touches the host.
 type configApplier interface {
 	Apply(iface string, cfg *StaticIPConfig) error
+	Restore(iface string, saved *savedConfig) error
 	DHCP(iface string) error
 	SetMTU(iface string, mtu int) error
 }
 
-// systemSnapshotter reads the live configuration by composing the read paths
-// that already exist: the address from the interface itself, the default route
-// from internal/diagnostics/gateway, and the resolvers from
-// internal/diagnostics/dns. Nothing here is new platform code.
-type systemSnapshotter struct{ manager *Manager }
-
-// Snapshot captures what ConfigureStaticIP is about to overwrite.
-func (s systemSnapshotter) Snapshot(iface string) (*StaticIPConfig, error) {
-	info, err := s.manager.GetInterface(iface)
-	if err != nil {
-		return nil, fmt.Errorf("snapshot %s: %w", iface, err)
-	}
-
-	address, netmask := splitFirstCIDR(info.Addresses)
-	if address == "" {
-		// An interface with no address has nothing to restore, and reverting to
-		// "no address" would be a change of its own rather than a revert.
-		return nil, fmt.Errorf("snapshot %s: interface has no IPv4 address", iface)
-	}
-
-	return &StaticIPConfig{
-		Address: address,
-		Netmask: netmask,
-		Gateway: defaultGatewayFor(iface),
-		DNS:     dns.GetSystemDNS(),
-	}, nil
+// platformApplier is the production configApplier and configSnapshotter, for the
+// one interface it was made for: reading, changing and putting back reach the
+// same one.
+type platformApplier struct {
+	to      target
+	manager *Manager
 }
 
-// platformApplier is the production configApplier, for the one interface it was
-// made for: a change and putting it back reach the same one.
-type platformApplier struct{ to target }
+// Snapshot captures what a change is about to overwrite.
+func (p platformApplier) Snapshot(iface string) (*savedConfig, error) {
+	info, err := p.manager.GetInterface(iface)
+	if err != nil {
+		return nil, err
+	}
+	return savedSettings(p.to, info)
+}
 
 // Apply calls the platform implementation.
 func (p platformApplier) Apply(_ string, cfg *StaticIPConfig) error {
+	if err := canSetDNS(cfg.DNS); err != nil {
+		return err
+	}
 	return configureStaticIPPlatform(p.to, cfg)
+}
+
+// Restore calls the platform implementation.
+func (p platformApplier) Restore(_ string, saved *savedConfig) error {
+	return restorePlatform(p.to, saved)
 }
 
 // DHCP calls the platform implementation.
@@ -84,31 +122,32 @@ func (p platformApplier) SetMTU(_ string, mtu int) error {
 	return setMTUPlatform(p.to, mtu)
 }
 
-// applyWithRollback applies cfg and restores prev if the apply fails.
+// ErrPutBack, ErrAddressPutBack and ErrNotPutBack say what became of an
+// interface after a change that failed. Without one of them the change never
+// began.
 //
-// The apply error is what the caller wants; the rollback outcome is context. A
-// failed rollback is joined onto it rather than replacing it, because "your
-// change failed AND the interface is now in an unknown state" is a materially
-// different situation from "your change failed" and the operator has to be able
-// to tell them apart.
-func applyWithRollback(
-	applier configApplier, iface string, cfg, prev *StaticIPConfig,
-) error {
-	applyErr := applier.Apply(iface, cfg)
-	if applyErr == nil {
-		return nil
+// ErrAddressPutBack is the answer where Seed cannot tell an address from DHCP
+// (see snapshotKnowsDHCP): the address is back, but as a fixed one.
+var (
+	ErrPutBack        = errors.New("the previous settings are back")
+	ErrAddressPutBack = errors.New("the previous address is back, as a fixed one")
+	ErrNotPutBack     = errors.New("the interface may have other settings than before")
+)
+
+// changeOrPutBack makes a change and restores prev, if there is one, when it
+// fails.
+func changeOrPutBack(applier configApplier, iface string, prev *savedConfig, change func() error) error {
+	err := change()
+	if err == nil || errors.Is(err, ErrNotPossible) {
+		return err
 	}
 	if prev == nil {
-		return applyErr
+		return fmt.Errorf("%w: %w", ErrNotPutBack, err)
 	}
-
-	if revertErr := applier.Apply(iface, prev); revertErr != nil {
-		return errors.Join(applyErr, fmt.Errorf(
-			"rollback to the previous configuration also failed, so %s is in an "+
-				"indeterminate state: %w", iface, revertErr))
+	if restoreErr := applier.Restore(iface, prev); restoreErr != nil {
+		return fmt.Errorf("%w: %w; putting back: %w", ErrNotPutBack, err, restoreErr)
 	}
-	return errors.Join(applyErr, fmt.Errorf(
-		"rolled %s back to its previous configuration", iface))
+	return fmt.Errorf("%w: %w", errRestored, err)
 }
 
 // splitFirstCIDR returns the address and dotted netmask of the first IPv4
@@ -127,19 +166,8 @@ func splitFirstCIDR(addresses []string) (string, string) {
 	return "", ""
 }
 
-// defaultGatewayFor returns the default route through iface, or "" if the
-// interface has none. A missing gateway is not an error: an interface can
-// legitimately have an address and no default route.
-func defaultGatewayFor(iface string) string {
-	routes, err := gateway.GetAllRoutes()
-	if err != nil {
-		return ""
-	}
-	return defaultGatewayIn(routes, iface)
-}
-
-// defaultGatewayIn applies the selection rule to a routing table already read,
-// so the rule is testable without one.
+// defaultGatewayIn returns the default route through iface, or "" if it has
+// none: an interface can legitimately have an address and no default route.
 //
 // Prefix 0 is what makes this the DEFAULT gateway rather than the first route
 // out of the interface that happens to name one — the connected subnet is

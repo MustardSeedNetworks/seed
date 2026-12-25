@@ -1,0 +1,2 @@
+- **Network settings (Linux, installed from a package):** Seed cannot set DNS servers or switch an interface to DHCP, and a fixed address it sets is gone after the computer restarts. Use the system's own network settings for these. Seed now refuses the first two before it changes anything; earlier versions could leave the interface half changed.
+- **Network settings (Windows):** Seed changes an interface only while it is connected, so a port without a cable cannot be prepared in Seed. If someone added a gateway by hand to an interface on DHCP, a failed change can lose it.
