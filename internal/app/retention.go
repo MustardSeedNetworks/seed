@@ -10,12 +10,11 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 )
 
-// Alerts, audit logs and inactive device records outlive the operator's
-// retention window by these factors.
+// Alerts, audit logs and Bluetooth devices outlive the operator's retention
+// window by these factors.
 const (
-	retentionAlertsMultiplier         = 2
-	retentionAuditLogMultiplier       = 3
-	retentionInactiveDeviceMultiplier = 4
+	retentionAlertsMultiplier   = 2
+	retentionAuditLogMultiplier = 3
 	// More than a year by default, for a device that comes once a year.
 	retentionBluetoothMultiplier = 5
 )
@@ -33,7 +32,6 @@ func RunDataRetention(
 		AlertsDays:          retentionDays * retentionAlertsMultiplier,
 		SpeedTestDays:       retentionDays,
 		AuditLogDays:        retentionDays * retentionAuditLogMultiplier,
-		InactiveDeviceDays:  retentionDays * retentionInactiveDeviceMultiplier,
 		BluetoothMissedDays: retentionDays * retentionBluetoothMultiplier,
 		// Resolved anomalies age out on their own fixed 90d window (ADR-0021);
 		// active anomalies are never purged, so this is independent of the

@@ -84,8 +84,8 @@ BlueZ D-Bus. `hcitool` and `bluetoothctl` discovery are gone.
 - **Kept across scans.** Every scan upserts the devices it heard into
   `bluetooth_devices`, keyed by address, so a device keeps its id and the time
   it was first heard across scans and restarts. A scan whose devices cannot be
-  stored fails rather than reporting them as new. Devices not heard for the
-  inactive-device retention window age out with wired ones.
+  stored fails rather than reporting them as new. Devices go after
+  enough days with a scan that did not hear them (`docs/DATA_RETENTION.md`).
 
 ## Amendment 2026-10-17: the macOS source runs in the Seed Wi-Fi Helper
 

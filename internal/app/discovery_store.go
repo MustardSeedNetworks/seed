@@ -70,7 +70,6 @@ func (w deviceWriter) persist(ctx context.Context, d *discovery.DiscoveredDevice
 		Vendor:     d.Vendor,
 		DeviceType: d.OSGuess,
 		LastSeen:   d.LastSeen,
-		IsActive:   true,
 	}
 	if err := w.db.Devices().UpsertByMAC(ctx, rec); err != nil {
 		return "", err

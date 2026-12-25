@@ -430,7 +430,7 @@ func (s *Server) runMaintenance(ctx context.Context, retentionDays int) {
 			}
 			totalDeleted := result.MetricsDeleted + result.AlertsDeleted +
 				result.SpeedTestsDeleted + result.AuditLogsDeleted +
-				result.DevicesDeleted + result.AnomaliesResolvedDeleted +
+				result.AnomaliesResolvedDeleted +
 				result.MicroburstsDeleted + result.VoIPStreamsDeleted +
 				result.SNMPObservationsDeleted + result.ListenerEventsDeleted +
 				result.BluetoothDevicesDeleted
@@ -438,7 +438,6 @@ func (s *Server) runMaintenance(ctx context.Context, retentionDays int) {
 				logging.GetLogger().InfoContext(ctx, "Data retention cleanup completed",
 					"metrics_deleted", result.MetricsDeleted,
 					"alerts_deleted", result.AlertsDeleted,
-					"devices_deleted", result.DevicesDeleted,
 					"speedtests_deleted", result.SpeedTestsDeleted,
 					"audit_deleted", result.AuditLogsDeleted,
 					"anomalies_resolved_deleted", result.AnomaliesResolvedDeleted,

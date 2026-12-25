@@ -53,7 +53,6 @@ type Device struct {
 	OSFamily   string    `json:"osFamily,omitempty"`
 	FirstSeen  time.Time `json:"firstSeen"`
 	LastSeen   time.Time `json:"lastSeen"`
-	IsActive   bool      `json:"isActive"`
 	PortsJSON  string    `json:"ports,omitempty"`    // JSON array of open ports
 	Metadata   string    `json:"metadata,omitempty"` // JSON string for extra data
 }

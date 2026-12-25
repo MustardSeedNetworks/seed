@@ -580,30 +580,14 @@ func TestDeviceRepository(t *testing.T) {
 		t.Errorf("expected ID %q, got %q", device.ID, got.ID)
 	}
 
-	// Get by MAC
-	got, err = repo.GetByMAC(ctx, "aa:bb:cc:dd:ee:ff")
-	if err != nil {
-		t.Fatalf("failed to get by MAC: %v", err)
-	}
-
-	if got.ID != device.ID {
-		t.Errorf("expected ID %q, got %q", device.ID, got.ID)
-	}
-
-	// Update
-	device.Hostname = "updated-device"
-	err = repo.Update(ctx, device)
-	if err != nil {
-		t.Fatalf("failed to update device: %v", err)
-	}
-
 	// Upsert
 	upsertDevice := &database.Device{
-		IPAddress: "192.168.1.100",
-		Hostname:  "upserted-device",
+		IPAddress:  "192.168.1.100",
+		MACAddress: "aa:bb:cc:dd:ee:ff",
+		Hostname:   "upserted-device",
 	}
 
-	err = repo.Upsert(ctx, upsertDevice)
+	err = repo.UpsertByMAC(ctx, upsertDevice)
 	if err != nil {
 		t.Fatalf("failed to upsert device: %v", err)
 	}
@@ -1031,34 +1015,9 @@ func TestDeviceRepositoryExtended(t *testing.T) {
 		err := repo.UpsertByMAC(ctx, d)
 		require.NoError(t, err)
 
-		got, err := repo.GetByMAC(ctx, "aa:bb:cc:dd:ee:01")
+		got, err := repo.GetByIP(ctx, "192.168.1.100")
 		require.NoError(t, err)
-		if got.IPAddress != "192.168.1.100" {
-			t.Errorf("expected IP 192.168.1.100, got %s", got.IPAddress)
-		}
-	})
-
-	t.Run("MarkInactive", func(t *testing.T) {
-		// Mark devices older than future time as inactive
-		count, err := repo.MarkInactive(ctx, time.Now().Add(time.Hour))
-		require.NoError(t, err)
-		if count < 1 {
-			t.Error("expected at least 1 device marked inactive")
-		}
-
-		d, err := repo.GetByIP(ctx, "192.168.1.2")
-		require.NoError(t, err)
-		if d.IsActive {
-			t.Error("device should be inactive")
-		}
-	})
-
-	t.Run("DeleteInactive", func(t *testing.T) {
-		count, err := repo.DeleteInactive(ctx, time.Now().Add(time.Hour)) // Delete all inactive
-		require.NoError(t, err)
-		if count < 1 {
-			t.Errorf("expected at least 1 deleted, got %d", count)
-		}
+		require.Equal(t, "AA:BB:CC:DD:EE:01", got.MACAddress)
 	})
 }
 
