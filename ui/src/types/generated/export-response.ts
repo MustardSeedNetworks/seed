@@ -83,6 +83,7 @@ export interface VLANCard {
   nativeVlan?: number;
   taggedVlans: number[];
   voiceVlan?: number;
+  taggedVlansUnknown?: boolean;
   configured: VLANConfigured;
 }
 export interface VLANConfigured {

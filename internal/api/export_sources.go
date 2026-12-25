@@ -211,7 +211,7 @@ func (a serverExportSources) vlanCard() *export.VLANCard {
 	vlanInfo := a.s.vlanManager().GetInfo()
 	return &export.VLANCard{
 		NativeVlan: vlanInfo.NativeVlan, TaggedVlans: emptyIfNil(vlanInfo.TaggedVlans),
-		VoiceVlan: vlanInfo.VoiceVlan,
+		VoiceVlan: vlanInfo.VoiceVlan, TaggedVlansUnknown: vlanInfo.TaggedVlans == nil,
 		Configured: export.VLANConfigured{
 			Enabled: vlanInfo.Configured.Enabled, ID: vlanInfo.Configured.ID,
 		},

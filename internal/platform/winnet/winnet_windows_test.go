@@ -56,3 +56,35 @@ func TestAnUnknownAdapter(t *testing.T) {
 		t.Errorf("error = %v, want ErrNoAdapter", err)
 	}
 }
+
+func TestTheVLANAgreesWithPowerShell(t *testing.T) {
+	out, err := exec.CommandContext(t.Context(), "powershell", "-NoProfile", "-Command",
+		"ConvertTo-Json @(Get-NetAdapterAdvancedProperty -RegistryKeyword VlanID -ErrorAction Ignore | "+
+			"ForEach-Object { @{ Name = $_.Name; VLAN = [int]$_.RegistryValue[0] } })").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings []struct {
+		Name string
+		VLAN int
+	}
+	if err = json.Unmarshal(out, &settings); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	want := map[string]int{}
+	for _, setting := range settings {
+		want[setting.Name] = setting.VLAN
+	}
+	adapters, err := winnet.Adapters()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, adapter := range adapters {
+		got, readErr := adapter.VLAN()
+		vlan, has := want[adapter.Name]
+		if has != (readErr == nil) || !has && !errors.Is(readErr, winnet.ErrNoVLANSetting) || got != vlan {
+			t.Errorf("%s: %d, %v; PowerShell says %d, %t", adapter.Name, got, readErr, vlan, has)
+		}
+		t.Logf("%s: VLAN %d, %v", adapter.Name, got, readErr)
+	}
+}

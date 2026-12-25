@@ -28,7 +28,7 @@ func detectVlanSubinterfacesPlatform(iface string) []int {
 	// Get all interfaces
 	interfaces, err := net.Interfaces()
 	if err != nil {
-		return vlans
+		return nil
 	}
 
 	// Look for vlan interfaces

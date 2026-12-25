@@ -113,10 +113,12 @@ type GatewayCard struct {
 // VLANCard is the VLAN membership seen on the link. A VLAN not detected is
 // left out.
 type VLANCard struct {
-	NativeVlan  *int           `json:"nativeVlan,omitempty"`
-	TaggedVlans []int          `json:"taggedVlans"`
-	VoiceVlan   *int           `json:"voiceVlan,omitempty"`
-	Configured  VLANConfigured `json:"configured"`
+	NativeVlan  *int  `json:"nativeVlan,omitempty"`
+	TaggedVlans []int `json:"taggedVlans"`
+	VoiceVlan   *int  `json:"voiceVlan,omitempty"`
+	// TaggedVlansUnknown is true when the system does not say which they are.
+	TaggedVlansUnknown bool           `json:"taggedVlansUnknown,omitempty"`
+	Configured         VLANConfigured `json:"configured"`
 }
 
 // VLANConfigured is the VLAN tag the operator configured.

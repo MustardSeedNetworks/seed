@@ -458,6 +458,7 @@
     "untagged": "Untagged",
     "voiceVlan": "Voice VLAN",
     "taggedVlans": "Tagged VLANs",
+    "taggedVlansUnknown": "Not reported by the driver",
     "configuredTag": "Configured Tag"
   },
   "vlan": {

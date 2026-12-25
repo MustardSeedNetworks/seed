@@ -20,7 +20,7 @@ func detectVlanSubinterfacesPlatform(iface string) []int {
 	// Get all links
 	links, err := netlink.LinkList()
 	if err != nil {
-		return vlans
+		return nil
 	}
 
 	for _, link := range links {

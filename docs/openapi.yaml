@@ -11776,6 +11776,8 @@ components:
                     items:
                         type: integer
                     type: array
+                taggedVlansUnknown:
+                    type: boolean
                 voiceVlan:
                     type: integer
             required:
@@ -11854,11 +11856,14 @@ components:
                     items:
                         type: integer
                     type: array
+                taggedVlansUnknown:
+                    type: boolean
                 voiceVlan:
                     type: integer
             required:
                 - nativeVlan
                 - taggedVlans
+                - taggedVlansUnknown
                 - voiceVlan
                 - configured
             type: object
