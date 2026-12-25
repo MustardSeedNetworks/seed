@@ -480,7 +480,7 @@ export function PathDiscoveryCard({
       )}
       {/* Results */}
       {result && !loading ? (
-        <div className="stack-md">
+        <div className="stack">
           {/* Unified L2+L3 path: source -> switches -> routers -> destination */}
           <PathTimeline
             result={result}

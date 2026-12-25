@@ -169,7 +169,7 @@ function TimelineRow({
         <div className={cn('w-px flex-1', isLast ? 'bg-transparent' : 'bg-surface-border')} />
       </div>
       {/* Content */}
-      <div className="min-w-0 flex-1 py-tight">{children}</div>
+      <div className="min-w-0 flex-1 py-compact">{children}</div>
     </div>
   );
 }
@@ -182,7 +182,7 @@ interface L3HopProps {
 
 function L3TimelineHop({ hop, maxRtt, t }: L3HopProps): React.ReactElement {
   return (
-    <div data-testid={`l3-hop-${hop.ttl}`} className="stack-2xs">
+    <div data-testid={`l3-hop-${hop.ttl}`} className="stack-xs">
       <L3HopLine hop={hop} maxRtt={maxRtt} t={t} />
       {hop.route ? <HopRouteLine route={hop.route} t={t} /> : null}
     </div>
@@ -294,7 +294,7 @@ function L2TimelineHop({ hop, index, isExpanded, onToggle, t }: L2HopProps): Rea
       <button
         type="button"
         onClick={onToggle}
-        className="w-full flex items-center gap-compact px-tight py-tight text-left hover:bg-surface-hover transition-colors"
+        className="w-full flex items-center gap-compact px-1 py-compact text-left hover:bg-surface-hover transition-colors"
       >
         <span className={cn('px-1 caption font-semibold', radius.sm, LAYER_CHIP.l2)}>L2</span>
         <Network className={cn(iconTokens.size.sm, 'text-text-muted shrink-0')} />
@@ -315,7 +315,7 @@ function L2TimelineHop({ hop, index, isExpanded, onToggle, t }: L2HopProps): Rea
         )}
       </button>
       {isExpanded ? (
-        <div className="px-tight pb-tight bg-surface-base border-t border-surface-border">
+        <div className="px-1 pb-tight bg-surface-base border-t border-surface-border">
           <div className="grid grid-cols-2 gap-comfortable pt-tight">
             <PortDetail label={t('pathDiscovery.ingressPort')} port={hop.ingressPort} t={t} />
             <PortDetail label={t('pathDiscovery.egressPort')} port={hop.egressPort} t={t} />

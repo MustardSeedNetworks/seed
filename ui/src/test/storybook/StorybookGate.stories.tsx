@@ -15,7 +15,7 @@ function SharedControls({ defect, onSave }: SharedControlsProps) {
   const buttonLabel = <span aria-hidden={defect === 'accessibility'}>Save target</span>;
 
   return (
-    <form className="stack-md" onSubmit={(event) => event.preventDefault()}>
+    <form className="stack" onSubmit={(event) => event.preventDefault()}>
       <FormField label="Target address">
         {(control) => <Input {...control} defaultValue="192.0.2.1" />}
       </FormField>
