@@ -318,26 +318,27 @@ export function SettingsDrawer({
   const [ipMessage, setIpMessage] = useExpiringState<string | null>(null, 3000);
 
   // Per-section fetch callbacks + open-time orchestration live in their hook
-  const { fetchIperfSuggestions, fetchLogPreview } = useSettingsDrawerLoaders({
-    isOpen,
-    currentInterface,
-    setThresholds,
-    setIpSettings,
-    setDnsInput,
-    setTestsSettings,
-    setIperfSuggestions,
-    setIperfSuggestionsStatus,
-    setIperfSuggestionsError,
-    setWifiSettings,
-    setNetworkDiscoverySettings,
-    setSnmpSettings,
-    setCableTestSettings,
-    setLogPreview,
-    setLogLoading,
-    setLogError,
-    fetchSubnets,
-    fetchVulnSettings,
-  });
+  const { fetchIperfSuggestions, fetchLogPreview, ipLoadError, reloadIpSettings } =
+    useSettingsDrawerLoaders({
+      isOpen,
+      currentInterface,
+      setThresholds,
+      setIpSettings,
+      setDnsInput,
+      setTestsSettings,
+      setIperfSuggestions,
+      setIperfSuggestionsStatus,
+      setIperfSuggestionsError,
+      setWifiSettings,
+      setNetworkDiscoverySettings,
+      setSnmpSettings,
+      setCableTestSettings,
+      setLogPreview,
+      setLogLoading,
+      setLogError,
+      fetchSubnets,
+      fetchVulnSettings,
+    });
 
   // Per-section save callbacks live in their own hook
   const {
@@ -465,6 +466,9 @@ export function SettingsDrawer({
             <ApiActionError error={saveErrors.cable} data-testid="cable-action-error" />
 
             <SettingsDrawerNetworkSection
+              currentInterface={currentInterface}
+              loadError={ipLoadError}
+              onReload={reloadIpSettings}
               ipSettings={ipSettings}
               setIpSettings={setIpSettings}
               dnsInput={dnsInput}

@@ -19,14 +19,20 @@ const { ApiError } = await vi.importActual<typeof import('../../api/client')>('.
 const ADDRESS_PATH = '/api/v1/telemetry/ipconfig/settings';
 const SETTINGS_PATH = '/api/v1/security/devices/settings';
 
-const { mockApi, mockPut } = vi.hoisted(() => {
+const { addressSettings, mockApi, mockPut } = vi.hoisted(() => {
+  const settings = { load: (): unknown => ({}) };
   const put = vi.fn<(path: string, body: unknown) => Promise<unknown>>(() => Promise.resolve({}));
   return {
+    addressSettings: settings,
     mockPut: put,
     mockApi: {
       get: (path: string): Promise<unknown> =>
         Promise.resolve(
-          path.includes('/users/me') ? { username: 'u', role: 'operator', isActive: true } : {},
+          path.includes('/users/me')
+            ? { username: 'u', role: 'operator', isActive: true }
+            : path.includes('/telemetry/ipconfig/settings')
+              ? settings.load()
+              : {},
         ),
       post: (): Promise<unknown> => Promise.resolve({}),
       put: (path: string, body: unknown): Promise<unknown> => put(path, body),
@@ -41,8 +47,6 @@ vi.mock('../../contexts/LicenseContext', () => ({
   useLicense: (): { status: { features: string[] } } => ({ status: { features: [] } }),
 }));
 
-let addressSettings: () => unknown;
-
 async function tick(ms: number): Promise<void> {
   await act(() => vi.advanceTimersByTimeAsync(ms));
 }
@@ -50,7 +54,7 @@ async function tick(ms: number): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers();
   mockPut.mockReset();
-  addressSettings = (): unknown => ({ interface: 'eth0', mode: 'dhcp' });
+  addressSettings.load = (): unknown => ({ interface: 'eth0', mode: 'dhcp' });
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) =>
@@ -61,9 +65,7 @@ beforeEach(() => {
               ? { timing: { rescanIntervalMs: 120_000 } }
               : url.endsWith('/api/v1/settings')
                 ? SETTINGS_RESPONSE
-                : url.endsWith(ADDRESS_PATH)
-                  ? addressSettings()
-                  : {},
+                : {},
           ),
           { status: 200 },
         ),
@@ -125,9 +127,34 @@ describe('SettingsDrawer save failures', () => {
 });
 
 describe('SettingsDrawer network changes', () => {
+  it('says why the settings could not be loaded, and loads them again', async () => {
+    addressSettings.load = (): unknown =>
+      Promise.reject(
+        new ApiError(500, { code: 'internal', message: 'M', hint: 'H', requestId: 'R' }, null),
+      );
+    render(drawer('eth0'));
+    await tick(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
+    const section = within(screen.getByTestId('network-settings-section'));
+    fireEvent.click(section.getByRole('button', { expanded: false }));
+    await tick(0);
+    const failure = section.getByTestId('ip-load-error');
+    expect(failure).toHaveTextContent('M');
+    expect(failure).toHaveTextContent('H');
+    expect(section.queryByTestId('network-change-target')).toBeNull();
+    expect(section.getByRole('button', { name: 'Apply IP Settings' })).toBeDisabled();
+
+    addressSettings.load = (): unknown => ({ interface: 'eth0', mode: 'dhcp' });
+    fireEvent.click(within(failure).getByRole('button', { name: 'Try again' }));
+    await tick(0);
+    expect(section.queryByTestId('ip-load-error')).toBeNull();
+    expect(section.getByTestId('network-change-target')).toHaveTextContent('eth0');
+    expect(section.getByRole('button', { name: 'Apply IP Settings' })).toBeEnabled();
+  });
+
   it('sends the address to the interface it was loaded for', async () => {
     mockPut.mockResolvedValue({});
-    addressSettings = (): unknown => ({
+    addressSettings.load = (): unknown => ({
       interface: 'eth0',
       mode: 'static',
       address: '192.0.2.10',
@@ -139,19 +166,20 @@ describe('SettingsDrawer network changes', () => {
     const section = within(screen.getByTestId('network-settings-section'));
     fireEvent.click(section.getByRole('button', { expanded: false }));
     await tick(0);
-    const target = section.getByTestId('network-change-target');
+    const target = (): HTMLElement | null => section.queryByTestId('network-change-target');
     const apply = section.getByRole('button', { name: 'Apply IP Settings' });
-    expect(target).toHaveTextContent('eth0');
+    expect(target()).toHaveTextContent('eth0');
 
     // Another selection: nothing can be sent until its own settings are here.
-    addressSettings = (): unknown => ({ interface: 'eth1', mode: 'dhcp' });
+    addressSettings.load = (): unknown => ({ interface: 'eth1', mode: 'dhcp' });
     rerender(drawer('eth1'));
+    expect(target()).toBeNull();
     expect(apply).toBeDisabled();
     fireEvent.click(apply);
     expect(mockPut).not.toHaveBeenCalled();
 
     await tick(0);
-    expect(target).toHaveTextContent('eth1');
+    expect(target()).toHaveTextContent('eth1');
     fireEvent.click(apply);
     await tick(0);
     expect(mockPut).toHaveBeenCalledExactlyOnceWith(ADDRESS_PATH, {

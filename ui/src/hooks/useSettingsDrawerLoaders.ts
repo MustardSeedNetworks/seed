@@ -9,9 +9,12 @@
  * calls and the on-open orchestration.
  */
 
+import type { UseActionError } from '@mustardseednetworks/ui-shared/useActionError';
 import type React from 'react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../api';
 import { withIds } from '../components/settings/settingsDrawerNormalizer';
+import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
 import type { IperfSuggestion } from '../types/generated/iperf-suggestion';
 import type { LogFileResponse } from '../types/generated/log-file-response';
@@ -59,6 +62,9 @@ interface UseSettingsDrawerLoadersArgs {
 interface UseSettingsDrawerLoadersResult {
   fetchIperfSuggestions: () => Promise<void>;
   fetchLogPreview: () => Promise<void>;
+  /** Why the address settings could not be loaded, and the way to load them again. */
+  ipLoadError: UseActionError['error'];
+  reloadIpSettings: () => void;
 }
 
 export function useSettingsDrawerLoaders({
@@ -94,28 +100,27 @@ export function useSettingsDrawerLoaders({
       });
   };
 
+  // Taken apart: the object changes with the error, and would load again.
+  const { error: ipLoadError, run: runIpLoad } = useApiActionError([currentInterface]);
+  const [ipLoads, setIpLoads] = useState(0);
+
   const fetchIpSettings = async (isCurrent: () => boolean): Promise<void> => {
-    await fetch(`${API_BASE}/api/v1/telemetry/ipconfig/settings`, { credentials: 'include' })
-      .then(async (response) => {
-        if (response.ok) {
-          const data = await (response.json() as Promise<Partial<IpSettings>>);
-          if (!isCurrent()) {
-            return;
-          }
-          setIpSettings({
-            interface: data.interface || '',
-            mode: data.mode || 'dhcp',
-            address: data.address || '',
-            netmask: data.netmask || '24',
-            gateway: data.gateway || '',
-            dns: data.dns || [],
-          });
-          setDnsInput((data.dns || []).join(', '));
-        }
-      })
-      .catch((err: unknown) => {
-        logger.error(LogComponents.CONFIG, 'Failed to fetch IP settings', err);
-      });
+    const result = await runIpLoad(() =>
+      api.get<Partial<IpSettings>>('/api/v1/telemetry/ipconfig/settings'),
+    );
+    if (!result.ok || !isCurrent()) {
+      return;
+    }
+    const data = result.value;
+    setIpSettings({
+      interface: data.interface || '',
+      mode: data.mode || 'dhcp',
+      address: data.address || '',
+      netmask: data.netmask || '24',
+      gateway: data.gateway || '',
+      dns: data.dns || [],
+    });
+    setDnsInput((data.dns || []).join(', '));
   };
 
   const fetchTestsSettings = async (): Promise<void> => {
@@ -340,7 +345,12 @@ export function useSettingsDrawerLoaders({
     return (): void => {
       current = false;
     };
-  }, [isOpen, currentInterface, fetchIpSettings, setIpSettings]);
+  }, [isOpen, currentInterface, ipLoads, fetchIpSettings, setIpSettings]);
 
-  return { fetchIperfSuggestions, fetchLogPreview };
+  return {
+    fetchIperfSuggestions,
+    fetchLogPreview,
+    ipLoadError,
+    reloadIpSettings: (): void => setIpLoads((n) => n + 1),
+  };
 }
