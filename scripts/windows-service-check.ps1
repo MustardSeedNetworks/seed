@@ -170,12 +170,18 @@ switch ($Stage) {
             if ($answer -notmatch "already had a license or a trial") { throw "${when}: refused for another reason: $answer" }
             Write-Host "${when}: no second trial"
         }
+        # What the running service says, not only what the command reads.
+        function Assert-ServiceEdition([string]$edition) {
+            $env:SEED_TEST_INSTALLED_SERVICE_EDITION = $edition
+            $result = Invoke-Bounded license-service go "test", "-count=1", "-v", "-run", "^TestInstalledServiceEdition$", "./cmd/seed" 420 @(0, 1)
+            Write-Host $result
+            if ($result -notmatch "--- PASS: TestInstalledServiceEdition") { throw "the service does not run as $edition" }
+        }
         $null = Invoke-Bounded license-trial $seed "license", "trial" 60
         # The administrator wrote the trial and the service opens it, so both
         # accounts read the same machine identity.
         Restart-Service SeedNetworkDiagnostics
-        $status = Invoke-Bounded license-status $seed "license", "status" 60
-        if ($status -notmatch "Tier:\s+Trial") { throw "the trial does not work: $status" }
+        Assert-ServiceEdition "Trial"
         $null = Invoke-Bounded license-deactivate $seed "license", "deactivate" 60
         Assert-TrialUsed "trial removed"
         Invoke-Msiexec license-update "/i", "`"$newer`"", "/qn"
@@ -187,13 +193,13 @@ switch ($Stage) {
         Invoke-Msiexec license-install "/i", "`"$newer`"", "/qn"
         Assert-TrialUsed "removed and installed again"
 
-        $license = Join-Path $dataDir "config\.license"
+        $file = Join-Path $dataDir "config\.license"
         Stop-Service SeedNetworkDiagnostics
-        Remove-Item -LiteralPath $license -Force
-        $null = New-Item -ItemType Directory $license
+        Remove-Item -LiteralPath $file -Force
+        $null = New-Item -ItemType Directory $file
         $null = Invoke-Bounded license-damaged $seed "license", "deactivate" 60 @(1)
         Start-Service SeedNetworkDiagnostics
-        (Get-Service SeedNetworkDiagnostics).WaitForStatus("Running", "00:01:00")
+        Assert-ServiceEdition "Free"
     }
     "uninstall" {
         Invoke-Msiexec uninstall "/x", "`"$newer`"", "/qn", "PURGE=1"

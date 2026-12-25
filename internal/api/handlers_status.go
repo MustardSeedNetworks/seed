@@ -161,7 +161,7 @@ type LivenessResponse struct {
 
 // ReadinessCheck is the outcome of one dependency check in ReadinessResponse.
 type ReadinessCheck struct {
-	Status string `json:"status"` // "ok", "pending", "warning" or "error"
+	Status string `json:"status"` // "ok", "pending" or "error"
 	Error  string `json:"error,omitempty"`
 }
 
@@ -203,7 +203,6 @@ func (s *Server) handleHealthReady(w http.ResponseWriter, r *http.Request) {
 	resp := ReadinessResponse{Status: "ready", Checks: map[string]ReadinessCheck{
 		"database":     database,
 		"alert_replay": replay,
-		"license":      s.licenseReadiness(),
 	}}
 	code := http.StatusOK
 	if database.Status != "ok" || replay.Status != "ok" {
@@ -211,23 +210,6 @@ func (s *Server) handleHealthReady(w http.ResponseWriter, r *http.Request) {
 		code = http.StatusServiceUnavailable
 	}
 	apierr.WriteJSON(w, r, logger, code, resp)
-}
-
-// licenseReadiness is at most a warning: without a usable license Seed runs as
-// Free, so the license never makes it not ready.
-func (s *Server) licenseReadiness() ReadinessCheck {
-	switch {
-	case s.licenseMgr == nil:
-		return ReadinessCheck{
-			Status: "warning", Error: "licensing cannot start on this computer; `seed license status` says why",
-		}
-	case !s.licenseMgr.LoadStatus().Usable():
-		return ReadinessCheck{
-			Status: "warning", Error: "the saved license cannot be used; `seed license status` says why",
-		}
-	default:
-		return ReadinessCheck{Status: "ok"}
-	}
 }
 
 // SystemHealthResponse is GET /telemetry/system/health: the host's resource

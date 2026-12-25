@@ -7,11 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
+	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/license/licensetest"
 )
@@ -66,7 +69,13 @@ func TestStartOnALowerEditionIsReported(t *testing.T) {
 	if rmErr := os.Remove(licensetest.Path(dir)); rmErr != nil {
 		t.Fatal(rmErr)
 	}
-	resp := startOn(t, db, dir)
+	var resp LicenseStatusResponse
+	logs := captureLogs(t, func() { resp = startOn(t, db, dir) })
+	if !slices.ContainsFunc(logs, func(l map[string]any) bool {
+		return l["level"] == "ERROR" && l["msg"] == "Seed started on a lower edition than the last run"
+	}) {
+		t.Errorf("the start does not log an error: %v", logs)
+	}
 	if resp.Reason != license.ReasonMissing || resp.PreviousTier != license.TierPro.String() {
 		t.Fatalf("start without the license reports %+v", resp)
 	}
@@ -94,6 +103,30 @@ func TestUnusableLicenseIsReportedOnEveryStart(t *testing.T) {
 		resp := startOn(t, db, dir)
 		if resp.Reason != "malformed" || resp.Fix == nil || resp.Fix.File != licensetest.Path(dir) {
 			t.Fatalf("reports %+v", resp)
+		}
+	}
+}
+
+// TestOnlyAnAdministratorIsToldWhereTheLicenseIs: everyone signed in sees why the
+// license is not in use, and the administrator also the file and the command.
+func TestOnlyAnAdministratorIsToldWhereTheLicenseIs(t *testing.T) {
+	db, dir := newTestDB(t), t.TempDir()
+	if err := os.WriteFile(licensetest.Path(dir), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := auditedServer(t, db, dir)
+	s.initLicense()
+	s.identityUsers = app.NewIdentityUsers(func() *app.Persistence { return s.persist })
+	for _, role := range []string{roles.Viewer, roles.Operator, roles.Admin} {
+		if _, err := db.CreateUser(t.Context(), role, "$2a$10$x", role); err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/license", http.NoBody)
+		s.handleLicenseStatus(w, r.WithContext(auth.WithUsername(r.Context(), role)))
+		if got := w.Body.String(); !strings.Contains(got, `"reason":"malformed"`) ||
+			strings.Contains(got, dir) != (role == roles.Admin) {
+			t.Errorf("%s: %s", role, got)
 		}
 	}
 }

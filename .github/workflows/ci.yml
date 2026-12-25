@@ -143,18 +143,19 @@ jobs:
         darwin_bridge:
           - 'internal/**/*_darwin.h'
           - '.clang-format'
-        # The Windows installer and the service it registers. Read as
-        # fromJSON(needs.changes.outputs.filters).windows_service: the shared
-        # workflow only declares an output for its fixed filter names.
         linux_package:
           - 'deploy/deb/**'
           - 'deploy/nfpm/**'
           - '.goreleaser.yml'
           - 'cmd/seed/cmd_license*'
           - 'internal/license/**'
+          - 'scripts/build-license-test.sh'
           - 'scripts/build-test-package.sh'
           - 'scripts/test-package-license.sh'
           - 'go.mod'
+        # The Windows installer and the service it registers. Read as
+        # fromJSON(needs.changes.outputs.filters).windows_service: the shared
+        # workflow only declares an output for its fixed filter names.
         windows_service:
           - 'cmd/seed/cmd_service*'
           - 'cmd/seed/cmd_setup*'
@@ -295,6 +296,7 @@ jobs:
         go test -race ./internal/netif/ ./internal/system/ ./internal/wifi/...
         SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatch|ReadARPTablePlatform|SenderIsTold' -v
         ./scripts/test-macos-untrust.sh
+        go test ./internal/api/ -run GoingBackAVersion -v
       windows-test-command: SKIP_NETWORK_TESTS=1 go test ./...
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
@@ -643,7 +645,9 @@ jobs:
 
       - name: A removed trial stays used through an update and an uninstall
         shell: pwsh
-        timeout-minutes: 8
+        timeout-minutes: 12
+        env:
+          CGO_ENABLED: "0"
         run: ./scripts/windows-service-check.ps1 -Stage license
 
       - name: Uninstall with PURGE
@@ -702,10 +706,10 @@ jobs:
           path: internal/api/ui/
 
       - name: Build seed
-        run: go build -trimpath -buildvcs=false -o dist/seed ./cmd/seed
+        run: ./scripts/build-license-test.sh
 
-      - name: Update, remove and purge the package after a trial
-        run: ./scripts/test-package-license.sh dist/seed
+      - name: Update, remove and purge the package with a license and after a trial
+        run: ./scripts/test-package-license.sh
 
   # ===========================================================================
   # Go Race Detector — fleet-shared ci-race.yml

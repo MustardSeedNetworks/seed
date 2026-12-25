@@ -144,7 +144,13 @@ func TestLicenseRefusalsAreTranslated(t *testing.T) {
 		status  int
 		says    string
 	}{
-		"a withdrawn key": {keyRefused(r, fnd.ReasonWithdrawn), http.StatusBadRequest, "ya no es válida"},
+		"a withdrawn key": {
+			keyRefused(r, fnd.ReasonWithdrawn, time.Time{}), http.StatusBadRequest, "ya no es válida",
+		},
+		"a key that ended": {
+			keyRefused(r, fnd.ReasonExpired, time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)),
+			http.StatusBadRequest, "caducó el 2026-12-23 (UTC)",
+		},
 		"a trial over a withdrawn key": {
 			trialRefusal(r, license.ReasonWithdrawn, false, &license.ActivationResult{}),
 			http.StatusConflict, "obtener una clave nueva",
@@ -162,7 +168,8 @@ func TestLicenseRefusalsAreTranslated(t *testing.T) {
 	}
 }
 
-// A damaged license file never keeps Seed from starting or from being ready.
+// A damaged license file never keeps Seed from starting or from being ready, and
+// the readiness answer, which anyone can read, does not mention the license.
 func TestADamagedLicenseFileIsOnlyAWarning(t *testing.T) {
 	db := newTestDB(t)
 	s := auditedServer(t, db, t.TempDir())
@@ -176,7 +183,7 @@ func TestADamagedLicenseFileIsOnlyAWarning(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	s.handleHealthReady(w, httptest.NewRequest(http.MethodGet, "/health/ready", http.NoBody))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"license":{"status":"warning"`) {
+	if w.Code != http.StatusOK || strings.Contains(strings.ToLower(w.Body.String()), "licen") {
 		t.Errorf("readiness: %d %s", w.Code, w.Body)
 	}
 	if len(logs) != 1 || logs[0]["msg"] != "the stored license is not in use" || logs[0]["level"] != "WARN" {

@@ -236,7 +236,7 @@
         "hint": "Contact support and name your order: the key was issued incorrectly and needs replacing. Do not send the key."
       },
       "expired": {
-        "message": "The license has expired.",
+        "message": "The license expired on {{date}} (UTC).",
         "hint": "To renew, contact Mustard Seed Networks, then enter the new key here."
       },
       "withdrawn": {

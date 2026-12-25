@@ -112,7 +112,8 @@ type LicenseStatusResponse struct {
 	// on which licensing could not start. Absent when the licence is live or
 	// there never was one.
 	Reason string `json:"reason,omitempty" jsonschema:"enum=unreadable,enum=malformed,enum=unverified,enum=withdrawn,enum=expired,enum=trialExpired,enum=otherDevice,enum=misplaced,enum=missing,enum=unavailable"`
-	// Fix is the file Reason is about and the command to run on the host.
+	// Fix is the file Reason is about and the command to run on the host. Only
+	// an administrator gets it: it names a path.
 	Fix *securedir.HostStep `json:"fix,omitempty"`
 	// PreviousTier is the last run's edition when this run started below it.
 	PreviousTier string `json:"previousTier,omitempty"`
@@ -169,7 +170,10 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 	// force; only the live grant reaches the fields below.
 	if !inForce {
 		if problem := s.licenseStart.currentProblem(mgr); problem != nil {
-			resp.Reason, resp.Fix = problem.Reason, problem.HostStep()
+			resp.Reason = problem.Reason
+			if s.callerIsAdmin(r) {
+				resp.Fix = problem.HostStep()
+			}
 		}
 		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 		return

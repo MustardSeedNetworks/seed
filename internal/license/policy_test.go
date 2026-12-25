@@ -31,20 +31,36 @@ func TestTierString(t *testing.T) {
 	}
 }
 
-// TestKeysOfEachTier has a key activate at its tier, through Seed's policy. That the
-// key maker's codes and tiers are these is tested where it lives.
-func TestKeysOfEachTier(t *testing.T) {
+// TestTheKeysOnSale pins what a key says for each edition: the product, code and
+// tier are the values the key maker signs, not Seed's own constants, so a changed
+// mapping refuses them here and not a customer's key.
+func TestTheKeysOnSale(t *testing.T) {
 	t.Parallel()
-	for _, tier := range []license.Tier{license.TierStarter, license.TierPro} {
-		t.Run(tier.String(), func(t *testing.T) {
+	for name, tc := range map[string]struct {
+		product, code string
+		tier          int
+		want          license.Tier
+		reason        fnd.Reason
+	}{
+		"Starter":              {"seed", "4001", 1, license.TierStarter, ""},
+		"Pro":                  {"seed", "4002", 2, license.TierPro, ""},
+		"Pro code, tier 1":     {"seed", "4002", 1, license.TierFree, fnd.ReasonCodeMismatch},
+		"Starter code, tier 2": {"seed", "4001", 2, license.TierFree, fnd.ReasonCodeMismatch},
+		"no such tier":         {"seed", "4003", 3, license.TierFree, fnd.ReasonUnknownTier},
+		"Stem Professional":    {"stem", "2001", 2, license.TierFree, fnd.ReasonWrongProduct},
+	} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			issuer := licensetest.NewIssuer(t)
 			mgr, err := license.NewManagerWith(issuer.Verifier, t.TempDir())
 			if err != nil {
 				t.Fatalf("NewManagerWith: %v", err)
 			}
-			res := mgr.Activate(issuer.Key(t, tier, time.Time{}))
-			if !res.Success || res.Tier != int(tier) || license.EffectiveTier(mgr) != tier {
+			res := mgr.Activate(issuer.Sign(t, fnd.Payload{
+				Version: 1, Product: tc.product, Code: tc.code, Serial: "TEST", Tier: tc.tier,
+				IssuedAt: time.Now().Unix(),
+			}))
+			if res.Success != (tc.reason == "") || res.Reason != tc.reason || license.EffectiveTier(mgr) != tc.want {
 				t.Errorf("Activate = %+v, in force %s", res, license.EffectiveTier(mgr))
 			}
 		})

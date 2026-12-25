@@ -239,11 +239,11 @@ func TestLicenseKeyRefusedWhenItIsSaved(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, activatePath, http.NoBody)
 	refused := keyNotSaved(r, &license.ActivationResult{
 		Reason: fnd.ReasonExpired,
-	})
+	}, time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC))
 	w := httptest.NewRecorder()
 	writeErr(w, r, refused.err)
 	if w.Code != http.StatusBadRequest || refused.reason != "expired" ||
-		!strings.Contains(w.Body.String(), "The license has expired.") {
+		!strings.Contains(w.Body.String(), "The license expired on 2026-12-23 (UTC).") {
 		t.Errorf("%d %s, reason %s", w.Code, w.Body, refused.reason)
 	}
 }

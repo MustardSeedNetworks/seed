@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -87,27 +88,50 @@ func NewIssuer(t testing.TB) Issuer {
 // Key issues a licence key for tier; exp zero is perpetual.
 func (i Issuer) Key(t testing.TB, tier license.Tier, exp time.Time) string {
 	t.Helper()
+	key, err := Key(i.key, tier, exp)
+	if err != nil {
+		t.Fatalf("sign the license: %v", err)
+	}
+	return key
+}
+
+// Sign is a key with exactly this payload, whatever Seed's policy says of it.
+func (i Issuer) Sign(t testing.TB, payload fnd.Payload) string {
+	t.Helper()
+	key, err := sign(i.key, payload)
+	if err != nil {
+		t.Fatalf("sign the license: %v", err)
+	}
+	return key
+}
+
+// Key is a licence key for tier signed with priv; exp zero is perpetual.
+func Key(priv ed25519.PrivateKey, tier license.Tier, exp time.Time) (string, error) {
 	_, code, ok := license.Policy().FeaturesForTier(int(tier))
 	if !ok {
-		t.Fatalf("tier %s has no product code", tier)
+		return "", fmt.Errorf("tier %s has no product code", tier)
 	}
 	payload := fnd.Payload{
 		Version:  1,
 		Product:  license.Policy().ProductName,
 		Code:     code,
-		Serial:   "TEST-" + t.Name(),
+		Serial:   "TEST",
 		Tier:     int(tier),
 		IssuedAt: time.Now().Add(-time.Hour).Unix(),
 	}
 	if !exp.IsZero() {
 		payload.ExpiresAt = exp.Unix()
 	}
+	return sign(priv, payload)
+}
+
+func sign(priv ed25519.PrivateKey, payload fnd.Payload) (string, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		t.Fatalf("marshal payload: %v", err)
+		return "", err
 	}
-	return "MSN1." + base64.RawURLEncoding.EncodeToString(raw) + "." +
-		base64.RawURLEncoding.EncodeToString(ed25519.Sign(i.key, raw))
+	encode := base64.RawURLEncoding.EncodeToString
+	return "MSN1." + encode(raw) + "." + encode(ed25519.Sign(priv, raw)), nil
 }
 
 // PaidManager loads a manager over a paid licence for tier, sealed in a fresh
