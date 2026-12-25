@@ -25,13 +25,18 @@ func TestOutcomeOfAFailedChange(t *testing.T) {
 			t.Errorf("%v became %v", from, err)
 		}
 	}
+	unfinished := fmt.Errorf("%w: %w; putting back: %w", netif.ErrNotPutBack, cause, netif.ErrNotPossible)
+	err := outcomeOf(unfinished)
+	if !errors.Is(err, ipconfig.ErrNotPutBack) || errors.Is(err, ipconfig.ErrNotPossible) {
+		t.Errorf("a change that could not be undone became %v", err)
+	}
 	if _, ok := errors.AsType[*ipconfig.UnreadableError](outcomeOf(&netif.UnreadableError{Cause: cause})); !ok {
 		t.Error("settings that cannot be read are not told apart")
 	}
-	if err := outcomeOf(cause); !errors.Is(err, cause) || errors.Is(err, ipconfig.ErrNotPutBack) {
+	if err = outcomeOf(cause); !errors.Is(err, cause) || errors.Is(err, ipconfig.ErrNotPutBack) {
 		t.Errorf("a change that never began became %v", err)
 	}
-	if err := outcomeOf(nil); err != nil {
+	if err = outcomeOf(nil); err != nil {
 		t.Errorf("no failure became %v", err)
 	}
 }

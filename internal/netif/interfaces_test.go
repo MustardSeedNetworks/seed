@@ -5,6 +5,7 @@ package netif_test
 
 import (
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/netif"
@@ -107,9 +108,14 @@ func TestGetInterfaces(t *testing.T) {
 	}
 }
 
-// hasNoMTU is the loopback of Windows, whose MTU is unknown.
+// hasNoMTU is the loopback of Windows, or a USB controller that macOS lists as
+// an interface.
 func hasNoMTU(iface *netif.InterfaceInfo) bool {
-	return runtime.GOOS == "windows" && iface.Type == netif.InterfaceTypeLoopback && iface.MTU == 0
+	if iface.MTU != 0 {
+		return false
+	}
+	return runtime.GOOS == "windows" && iface.Type == netif.InterfaceTypeLoopback ||
+		runtime.GOOS == "darwin" && strings.HasPrefix(iface.Name, "XHC")
 }
 
 // findLoopbackInterface returns the name of the loopback interface from the manager.

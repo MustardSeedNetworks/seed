@@ -259,3 +259,22 @@ func TestHostInterface(t *testing.T) {
 		}
 	}
 }
+
+// A lease of eth10 is not one of eth1.
+func TestALeaseFileIsForExactlyOneInterface(t *testing.T) {
+	const uuid = "0b2c9e8a-1f5d-4c39-9d2e-7a6b5c4d3e2f"
+	for file, iface := range map[string]string{
+		"/var/lib/dhcp/dhclient.eth1.leases":                        "eth1",
+		"/var/lib/dhclient/dhclient--eth1.leases":                   "eth1",
+		"/var/lib/dhclient/dhclient-br-eth1.leases":                 "br-eth1",
+		"/var/lib/dhcp/dhclient.eth1.100.leases":                    "eth1.100",
+		"/var/lib/NetworkManager/internal-" + uuid + "-eth10.lease": "eth10",
+		"/var/lib/NetworkManager/dhclient-" + uuid + "-eth1.lease":  "eth1",
+	} {
+		for _, asked := range []string{"eth1", "eth10", "br-eth1", "eth1.100", "dhcp"} {
+			if got := leaseFileIsFor(file, asked); got != (asked == iface) {
+				t.Errorf("%s for %s: %v", file, asked, got)
+			}
+		}
+	}
+}

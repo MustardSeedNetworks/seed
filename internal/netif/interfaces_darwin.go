@@ -88,34 +88,41 @@ func configureDHCPPlatform(iface string) error {
 }
 
 // getNetworkServiceName gets the macOS network service name for an interface.
+// Without one there is nothing to change.
 //
 // Always queries `networksetup -listnetworkserviceorder` rather than relying on
 // hardcoded en0/en1 → service-name mappings: on Mac hardware en0 is sometimes
 // Wi-Fi (laptops without Ethernet) and en1 is sometimes a USB Ethernet adapter,
 // so any static mapping is wrong on some machines (#572).
 func getNetworkServiceName(iface string) (string, error) {
-	// Look up the live service order
 	ctx, cancel := context.WithTimeout(context.Background(), ifconfigTimeoutSeconds*time.Second)
 	defer cancel()
 	output, err := procrun.Output(exec.CommandContext(ctx, "networksetup", "-listnetworkserviceorder"))
 	if err != nil {
-		return "", fmt.Errorf("failed to list network services: %w", err)
+		return "", fmt.Errorf("%w: failed to list network services: %w", ErrNotPossible, err)
 	}
+	service, ok := serviceOf(string(output), iface)
+	if !ok {
+		return "", fmt.Errorf("%w: network service not found for interface %s", ErrNotPossible, iface)
+	}
+	return service, nil
+}
 
-	// Parse output looking for our interface
-	lines := strings.Split(string(output), "\n")
+// serviceOf finds the service of exactly iface. The listing has two lines for
+// each: "(1) Name" and "(Hardware Port: Ethernet, Device: en10)". A VPN has no
+// device.
+func serviceOf(listing, iface string) (string, bool) {
+	if iface == "" {
+		return "", false
+	}
+	lines := strings.Split(listing, "\n")
 	for i, line := range lines {
-		if strings.Contains(line, "Device: "+iface) && i > 0 {
-			// Service name is in the previous line
-			prev := lines[i-1]
-			// Format: "(1) Service Name"
-			if _, after, found := strings.Cut(prev, ") "); found {
-				return strings.TrimSpace(after), nil
-			}
+		if i > 0 && strings.HasSuffix(strings.TrimSpace(line), ", Device: "+iface+")") {
+			_, name, found := strings.Cut(lines[i-1], ") ")
+			return strings.TrimSpace(name), found
 		}
 	}
-
-	return "", fmt.Errorf("network service not found for interface %s", iface)
+	return "", false
 }
 
 // setMTUPlatform sets the MTU on macOS using ifconfig.

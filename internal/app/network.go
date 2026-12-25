@@ -53,6 +53,9 @@ func outcomeOf(err error) error {
 		return &ipconfig.UnreadableError{Cause: unread.Cause}
 	}
 	switch {
+	// First, because it can carry the reason why putting back failed.
+	case errors.Is(err, netif.ErrNotPutBack):
+		return fmt.Errorf("%w: %w", ipconfig.ErrNotPutBack, err)
 	case errors.Is(err, netif.ErrNoLink):
 		return fmt.Errorf("%w: %w", ipconfig.ErrNoLink, err)
 	case errors.Is(err, netif.ErrNotPossible):
@@ -61,8 +64,6 @@ func outcomeOf(err error) error {
 		return fmt.Errorf("%w: %w", ipconfig.ErrPutBack, err)
 	case errors.Is(err, netif.ErrAddressPutBack):
 		return fmt.Errorf("%w: %w", ipconfig.ErrAddressPutBack, err)
-	case errors.Is(err, netif.ErrNotPutBack):
-		return fmt.Errorf("%w: %w", ipconfig.ErrNotPutBack, err)
 	}
 	return err
 }
