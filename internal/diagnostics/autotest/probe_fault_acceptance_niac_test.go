@@ -126,11 +126,11 @@ func TestNIACProbeFaults(t *testing.T) {
 	dnsStage := autotest.DNSStage(func(ctx context.Context) *dns.TestResult {
 		return dns.NewTester(targets.DNSServer, targets.Hostname, dns.DefaultThresholds()).Test(ctx)
 	})
-	gatewayStage := autotest.GatewayStage(func() *gateway.PingStats {
+	gatewayStage := autotest.GatewayStage(func(ctx context.Context) *gateway.PingStats {
 		tester := gateway.NewTester(gateway.DefaultThresholds())
 		defer tester.Close()
 		tester.SetGateway(targets.Gateway)
-		return tester.Test()
+		return tester.Test(ctx)
 	})
 	engine := probe.NewEngine(slog.New(slog.DiscardHandler))
 	engine.RegisterChecker(checkers.NewHTTPChecker(func(stored string) (string, error) { return stored, nil }))

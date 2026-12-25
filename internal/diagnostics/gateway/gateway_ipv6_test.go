@@ -42,7 +42,7 @@ func TestTesterPingsAnIPv6Gateway(t *testing.T) {
 	}
 	tester.SetGateway("::1")
 
-	if result := tester.Ping(); !result.Success {
+	if result := tester.Ping(t.Context()); !result.Success {
 		testutil.SkipIfHostDropsLoopbackICMPv6(t)
 		t.Fatalf("Ping(::1) failed: %s", result.Error)
 	}

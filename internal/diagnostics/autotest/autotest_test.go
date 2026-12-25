@@ -411,6 +411,22 @@ func TestDNSStage(t *testing.T) {
 	}
 }
 
+// A stage that runs out of time says so; one that is cancelled does not blame
+// the gateway.
+func TestGatewayStageCutOff(t *testing.T) {
+	t.Parallel()
+	stage := autotest.GatewayStage(func(ctx context.Context) *gateway.PingStats {
+		<-ctx.Done()
+		return nil
+	})
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got := stage.Run(cancelled, "", autotest.Spec{}); got.Outcome != autotest.OutcomeUnknown ||
+		got.Reason != autotest.ReasonCancelled {
+		t.Errorf("cancelled: %+v", got)
+	}
+}
+
 func TestGatewayStage(t *testing.T) {
 	t.Parallel()
 
@@ -445,7 +461,7 @@ func TestGatewayStage(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			st := autotest.GatewayStage(func() *gateway.PingStats { return tc.stats })
+			st := autotest.GatewayStage(func(context.Context) *gateway.PingStats { return tc.stats })
 			check(t, runOne(t, st, autotest.Spec{}), tc.outcome, tc.reason)
 		})
 	}

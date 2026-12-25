@@ -11,6 +11,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/gateway"
+	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/engine"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/telemetry"
@@ -162,5 +163,35 @@ func TestDNSPoints(t *testing.T) {
 				t.Errorf("dnsPoints = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// Stopping Seed does not wait for a gateway that does not answer.
+func TestTelemetry_StopsDuringASample(t *testing.T) {
+	probe, err := enumerate.NewICMPPinger(time.Second)
+	if err != nil {
+		t.Skip("no ICMP socket here")
+	}
+	_ = probe.Close()
+	gw := gateway.NewTester(gateway.DefaultThresholds())
+	t.Cleanup(gw.Close)
+	gw.SetGateway("192.0.2.1") // reserved for documentation: nothing answers
+	s := &Server{
+		engines:     engine.NewRegistry(nil),
+		netMgr:      netif.NewMockManager(netif.DefaultMockConfig()),
+		gatewayTest: gw,
+		persist:     app.NewPersistence(newTestDB(t)),
+	}
+	s.initDatabaseDependentServices()
+	if err = s.engines.Start(t.Context()); err != nil {
+		t.Fatalf("start engines: %v", err)
+	}
+	time.Sleep(200 * time.Millisecond) // the first sample begins at once
+	begun := time.Now()
+	if err = s.engines.Stop(context.Background()); err != nil {
+		t.Errorf("stop engines: %v", err)
+	}
+	if took := time.Since(begun); took > time.Second {
+		t.Errorf("stopping took %v", took)
 	}
 }
