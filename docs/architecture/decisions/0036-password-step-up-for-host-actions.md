@@ -299,3 +299,88 @@ service, which is not root, asks systemd-networkd or NetworkManager.
   the interface uses DHCP alone until the connection starts again.
 - systemd-networkd takes a fixed address only from its files, which Seed may not
   write. Seed refuses one there.
+
+### Amendment 2026-12-25: a root helper for addresses (D-SEED-344)
+
+On Linux a fixed address lasts only when it is in the network manager's own
+configuration, which only root may write. A small helper does that:
+`seed-interface-address.socket` starts one `seed-interface-address@.service` for
+each request, as for approvals above. The protocol is `internal/ifaddress`, the
+helper `internal/ifaddress/addresshelper`.
+
+**What it writes.** One file for one interface, on top of what the system has:
+
+| Manager | File | On trial | Kept |
+| --- | --- | --- | --- |
+| systemd-networkd | a drop-in, `90-seed.conf`, for the system's file | `/run/systemd/network` | `/etc/systemd/network` |
+| NetworkManager | a copy of the active profile, or of the one that it would start, `seed-NAME.nmconnection`, with another IPv4 part | `/run/NetworkManager/system-connections` | `/etc/NetworkManager/system-connections` |
+
+- **A change is on trial for five minutes.** A systemd timer starts before the
+  change and goes back without Seed and without the network. A restart of the
+  computer goes back too. A trial cannot be extended.
+- **Going back without a DHCP server** ends without an address, as before the
+  change. The helper waits for a lease, says that there is none and does not report
+  success.
+- **`keep` makes the trial permanent.** It writes what the trial file holds. The
+  request names the address only to be compared.
+- **`reset`** takes away what Seed set, and so does
+  `sudo seed interface reset NAME` on the computer itself. The command also works for
+  an interface that is gone, and for one whose approval was withdrawn, where the
+  service can change nothing any more. Removing the package does it for every
+  interface and says so first; an update never does it.
+- **An interface without a permanent hardware address**, such as a VLAN, a bridge
+  or one in a container, can have an address on trial, but not kept: nothing would
+  tell another interface of the same name from it.
+- **A new default route keeps the place** that the interface's had, or comes after
+  those of the other interfaces.
+
+**The system's configuration wins.** The helper takes its address away when
+
+- the system's file for systemd-networkd sets an IPv4 address itself, is gone, or
+  another file applies to the interface,
+- a setting of the system's NetworkManager profile has another value, the profile
+  is gone, or another one runs the interface,
+- the interface name belongs to other hardware now.
+
+It checks this before the managers start, half a minute later, when their files
+change, every five minutes while Seed has an address set, and before each request.
+The address goes only when a second look five seconds later says the same: netplan
+and cloud-init remove their files before they write them again. The hardware counts
+only once a manager runs, because until then a name can still be another card's.
+
+NetworkManager makes a profile by itself for a wired interface that has none. It
+exists only until the next restart, so its absence does not count. A profile for the
+interface that someone stores or changes after Seed set the address does; one that
+was already there, but did not run, does not. Going back, NetworkManager then stores a
+plain DHCP profile for the interface, which stays.
+
+**Refused before any change:** an interface that neither manager runs, or for
+which NetworkManager has no profile that it could start, as without a cable; a
+fixed address where the system's file for systemd-networkd has one already,
+because the interface would have both; systemd-networkd before version 250, as on
+Ubuntu 22.04, which notices a changed drop-in only after a restart; a
+NetworkManager profile that is not for Ethernet, a VLAN or Wi-Fi, such as a
+bridge, bond or team, whose members' profiles point to the original; and one that
+is not stored in a file, that others than root can change, or whose password a
+user's own program keeps, because a copy would not have it.
+
+**What the helper checks.** It serves only the account `seed`. It reads the approval
+itself, parses every value and writes it in its own form, and builds every file name
+from an interface name of letters, digits, `_`, `-` and single dots. The units may write only to the four folders above.
+Every change is in the system's journal with its values, never with the 802.1X
+password that a copied profile can have; that file is readable by root alone, and
+Seed's backups and support bundles do not have it. A failure is there with the
+program and its exit status, never with its output, which could quote a profile. The
+service gets a code only.
+
+**What it does not protect against.** The helper trusts what the service asks for
+on an approved interface. It cannot know whether a person confirmed the approval or
+"keep", because the service alone checks the password. A service that someone has
+taken over could
+
+- keep a DNS server and a default gateway of its choice, which now last beyond a
+  restart,
+- set or remove addresses on the interfaces of this computer.
+
+It cannot write other files or text of its own. The journal shows what was changed,
+and `sudo seed interface reset NAME` undoes it.

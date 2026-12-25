@@ -105,6 +105,7 @@ it is not run by hand.`,
 			},
 		},
 	)
+	interfaceCmd.AddCommand(addressCommands()...)
 	state.rootCmd.AddCommand(interfaceCmd)
 }
 

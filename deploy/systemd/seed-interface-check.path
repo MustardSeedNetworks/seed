@@ -1,0 +1,12 @@
+# Started by the helper while Seed has an address set.
+[Unit]
+Description=Seed - watch the network managers' configuration
+Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/architecture/decisions/0036-password-step-up-for-host-actions.md
+
+[Path]
+PathChanged=/etc/netplan
+PathChanged=/etc/systemd/network
+PathChanged=/run/systemd/network
+PathChanged=/etc/NetworkManager/system-connections
+PathChanged=/run/NetworkManager/system-connections
+TriggerLimitIntervalSec=0

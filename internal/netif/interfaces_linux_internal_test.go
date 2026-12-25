@@ -78,3 +78,31 @@ func TestTheMetricOfAFixedAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestTheRouteKeepsItsPlace(t *testing.T) {
+	t.Parallel()
+	const here, there = 2, 3
+	route := func(link, metric int) netlink.Route { return netlink.Route{LinkIndex: link, Priority: metric} }
+	metric := func(m int) *int { return &m }
+	for name, tc := range map[string]struct {
+		routes []netlink.Route
+		want   *int
+	}{
+		"none":                      {nil, nil},
+		"the only one":              {[]netlink.Route{route(here, 100)}, nil},
+		"a new one":                 {[]netlink.Route{route(there, 600)}, metric(602)},
+		"behind":                    {[]netlink.Route{route(there, 100), route(here, 101)}, metric(102)},
+		"before":                    {[]netlink.Route{route(here, 100), route(there, 101)}, metric(99)},
+		"before, set by Seed":       {[]netlink.Route{route(here, 99), route(there, 101)}, metric(99)},
+		"behind, set by Seed":       {[]netlink.Route{route(there, 100), route(here, 102)}, metric(102)},
+		"before Wi-Fi":              {[]netlink.Route{route(here, 100), route(there, 600)}, metric(100)},
+		"before, without internet":  {[]netlink.Route{route(here, 20100), route(there, 600)}, metric(100)},
+		"behind one without":        {[]netlink.Route{route(there, 20100), route(here, 101)}, metric(102)},
+		"between":                   {[]netlink.Route{route(there, 100), route(here, 101), route(4, 102)}, metric(102)},
+		"the first of all, already": {[]netlink.Route{route(here, 0), route(there, 0)}, metric(0)},
+	} {
+		if got := placeAmong(tc.routes, here); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}

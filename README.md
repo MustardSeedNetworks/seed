@@ -526,6 +526,14 @@ systemd-networkd and NetworkManager to change an interface that an administrator
 approved in Seed. NetworkManager has no permission for a single interface, so
 there the rule also covers Wi-Fi connections and the computer's other interfaces.
 
+They also install a small helper that runs as root when Seed's service sets the
+address of an approved interface in systemd-networkd's or NetworkManager's own
+configuration. An address nobody confirms goes away after five minutes. To take back
+what Seed set, run `sudo seed interface reset NAME`;
+[ADR-0036](docs/architecture/decisions/0036-password-step-up-for-host-actions.md)
+has the details. Interfaces of `/etc/network/interfaces` (ifupdown), as on a Debian
+server or Proxmox VE, are not supported: change them there.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).

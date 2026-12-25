@@ -59,6 +59,14 @@ if [ -x /usr/bin/seed ]; then
     trap - EXIT HUP INT TERM
 fi
 
+# Addresses that Seed set go with it: nothing would take them away later. The
+# program says what comes back, before it does it. Nothing may set a new one now.
+if [ -x /usr/bin/seed ]; then
+    systemctl stop seed-interface-address.socket seed.service 'seed-interface-address@*.service' >/dev/null 2>&1 || true
+    /usr/bin/seed interface reset --all ||
+        echo "warning: not every interface that Seed changed is as it was before; see above" >&2
+fi
+
 # Remove the trust `sudo seed install-ca` may have added, while the binary and
 # its certificate are still installed. Not trusted is not an error.
 if [ -x /usr/bin/seed ] && [ -f /var/lib/seed/certs/server.crt ]; then
@@ -68,6 +76,8 @@ fi
 if command -v systemctl >/dev/null 2>&1; then
     systemctl disable --now seed-update.path seed-update.timer seed-update-boot.timer >/dev/null 2>&1 || true
     systemctl disable --now seed-interface-approve.socket >/dev/null 2>&1 || true
+    systemctl disable --now seed-interface-address.socket seed-interface-check.service >/dev/null 2>&1 || true
+    systemctl stop seed-interface-check.path seed-interface-check.timer 'seed-interface-revert@*.timer' >/dev/null 2>&1 || true
     if systemctl is-active --quiet seed.service 2>/dev/null; then
         systemctl stop seed.service || true
     fi

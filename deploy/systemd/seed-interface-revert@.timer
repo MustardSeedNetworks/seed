@@ -1,0 +1,10 @@
+# Ends the trial of an address that nobody keeps. The helper starts it before each
+# change. The time is ifaddress.Trial.
+[Unit]
+Description=Seed - time to keep the address of %i
+Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/architecture/decisions/0036-password-step-up-for-host-actions.md
+
+[Timer]
+OnActiveSec=5min
+AccuracySec=1s
+RemainAfterElapse=no
