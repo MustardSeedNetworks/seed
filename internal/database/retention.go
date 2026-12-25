@@ -26,9 +26,6 @@ const (
 	// defaultAlertsDays is the default retention period for alerts (1 year).
 	defaultAlertsDays = 365
 
-	// defaultInactiveDeviceDays is the default period before removing inactive devices (1 month).
-	defaultInactiveDeviceDays = 30
-
 	// defaultAuditLogDays is the default retention period for audit logs (1 year).
 	defaultAuditLogDays = 365
 
@@ -79,9 +76,6 @@ type RetentionPolicy struct {
 	// AlertsDays is how many days to keep alerts (0 = forever)
 	AlertsDays int
 
-	// InactiveDeviceDays is how many days before removing inactive devices (0 = forever)
-	InactiveDeviceDays int
-
 	// BluetoothMissedDays is after how many days with a scan that did not hear a
 	// Bluetooth device it is removed (0 = never). Days without a scan do not
 	// count, so a Seed that was off deletes nothing.
@@ -125,7 +119,6 @@ func DefaultRetentionPolicy() RetentionPolicy {
 	return RetentionPolicy{
 		MetricsDays:         defaultMetricsDays,
 		AlertsDays:          defaultAlertsDays,
-		InactiveDeviceDays:  defaultInactiveDeviceDays,
 		AuditLogDays:        defaultAuditLogDays,
 		SpeedTestDays:       defaultSpeedTestDays,
 		AnomalyResolvedDays: defaultAnomalyResolvedDays,
@@ -140,7 +133,6 @@ func DefaultRetentionPolicy() RetentionPolicy {
 type CleanupResult struct {
 	MetricsDeleted           int64
 	AlertsDeleted            int64
-	DevicesDeleted           int64
 	AuditLogsDeleted         int64
 	SpeedTestsDeleted        int64
 	AnomaliesResolvedDeleted int64
@@ -206,7 +198,6 @@ func (db *DB) RunCleanup(ctx context.Context, policy RetentionPolicy) (*CleanupR
 	tasks := []cleanupTask{
 		{policy.MetricsDays, db.cleanupMetrics, "metrics"},
 		{policy.AlertsDays, db.cleanupAlerts, "alerts"},
-		{policy.InactiveDeviceDays, db.cleanupDevices, "devices"},
 		{policy.AuditLogDays, db.deleteAuditLogsOlderThan, "audit logs"},
 		{policy.SpeedTestDays, db.deleteSpeedTestsOlderThan, "speed tests"},
 		{resolvedDays, db.cleanupResolvedAnomalies, "resolved anomalies"},
@@ -227,14 +218,13 @@ func (db *DB) RunCleanup(ctx context.Context, policy RetentionPolicy) (*CleanupR
 
 	result.MetricsDeleted = results[0]
 	result.AlertsDeleted = results[1]
-	result.DevicesDeleted = results[2]
-	result.AuditLogsDeleted = results[3]
-	result.SpeedTestsDeleted = results[4]
-	result.AnomaliesResolvedDeleted = results[5]
-	result.MicroburstsDeleted = results[6]
-	result.VoIPStreamsDeleted = results[7]
-	result.SNMPObservationsDeleted = results[8]
-	result.ListenerEventsDeleted = results[9]
+	result.AuditLogsDeleted = results[2]
+	result.SpeedTestsDeleted = results[3]
+	result.AnomaliesResolvedDeleted = results[4]
+	result.MicroburstsDeleted = results[5]
+	result.VoIPStreamsDeleted = results[6]
+	result.SNMPObservationsDeleted = results[7]
+	result.ListenerEventsDeleted = results[8]
 	if policy.BluetoothMissedDays > 0 {
 		deleted, err := db.BluetoothDevices().DeleteMissed(ctx, policy.BluetoothMissedDays)
 		if err != nil {
@@ -287,11 +277,6 @@ func (db *DB) cleanupMetrics(ctx context.Context, cutoff time.Time) (int64, erro
 // cleanupAlerts wraps the Alerts().DeleteOlderThan call to match cleanupFunc signature.
 func (db *DB) cleanupAlerts(ctx context.Context, cutoff time.Time) (int64, error) {
 	return db.Alerts().DeleteOlderThan(ctx, cutoff)
-}
-
-// cleanupDevices wraps the Devices().DeleteInactive call to match cleanupFunc signature.
-func (db *DB) cleanupDevices(ctx context.Context, cutoff time.Time) (int64, error) {
-	return db.Devices().DeleteInactive(ctx, cutoff)
 }
 
 // Vacuum optimizes the database file by reclaiming unused space.

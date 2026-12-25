@@ -269,7 +269,7 @@ jobs:
       timeout-minutes: 20
       windows-vet-command: GOOS=windows CGO_ENABLED=0 go vet ./internal/api/...
       darwin-test-command: go test -race ./internal/system/ ./internal/wifi/...
-      windows-test-command: go test ./internal/api/ ./internal/system/ ./internal/wifi/ -run 'IsAddrInUse|BindWithFallback|ChooseName|NamedByItsFile|Netsh' -v
+      windows-test-command: go test ./internal/api/ ./internal/discovery/enumerate/ ./internal/system/ ./internal/wifi/ -run 'IsAddrInUse|BindWithFallback|ChooseName|NamedByItsFile|Netsh|WindowsWritesMAC' -v
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts

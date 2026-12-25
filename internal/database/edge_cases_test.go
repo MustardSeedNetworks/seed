@@ -249,31 +249,18 @@ func TestDeviceRepositoryEdgeCases(t *testing.T) {
 		}
 	})
 
-	t.Run("GetByMAC non-existent", func(t *testing.T) {
-		_, err := repo.GetByMAC(ctx, "ff:ff:ff:ff:ff:ff")
-		if !errors.Is(err, database.ErrDeviceNotFound) {
-			t.Errorf("expected ErrDeviceNotFound, got %v", err)
-		}
-	})
-
-	t.Run("Update non-existent device", func(t *testing.T) {
-		device := &database.Device{
-			ID:        "non-existent-id",
-			IPAddress: "192.168.1.1",
-		}
-		err := repo.Update(ctx, device)
-		if !errors.Is(err, database.ErrDeviceNotFound) {
-			t.Errorf("expected ErrDeviceNotFound, got %v", err)
-		}
-	})
-
 	t.Run("UpsertByMAC with empty MAC", func(t *testing.T) {
 		device := &database.Device{
 			IPAddress: "10.0.0.99",
 			Hostname:  "no-mac-device",
 		}
 		err := repo.UpsertByMAC(ctx, device)
-		require.NoError(t, err) // Should fall back to Upsert
+		require.NoError(t, err)
+		require.NoError(t, repo.UpsertByMAC(ctx, &database.Device{IPAddress: "10.0.0.99", Hostname: "renamed"}))
+		got, err := repo.GetByIP(ctx, "10.0.0.99")
+		require.NoError(t, err)
+		require.Equal(t, "renamed", got.Hostname)
+		require.Equal(t, 1, countRows(t, db, "SELECT COUNT(*) FROM devices"))
 	})
 }
 
@@ -340,11 +327,10 @@ func TestRetentionEdgeCases(t *testing.T) {
 
 	t.Run("RunCleanup with zero retention days skips cleanup", func(t *testing.T) {
 		policy := database.RetentionPolicy{
-			MetricsDays:        0, // Should skip
-			AlertsDays:         0,
-			InactiveDeviceDays: 0,
-			AuditLogDays:       0,
-			SpeedTestDays:      0,
+			MetricsDays:   0, // Should skip
+			AlertsDays:    0,
+			AuditLogDays:  0,
+			SpeedTestDays: 0,
 		}
 
 		result, err := db.RunCleanup(ctx, policy)

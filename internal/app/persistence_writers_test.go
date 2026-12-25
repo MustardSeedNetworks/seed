@@ -73,7 +73,7 @@ func TestDeviceWriterKeysOnMAC(t *testing.T) {
 		IP: "10.0.0.5", MAC: mac, Hostname: "printer",
 		Vendor: "HP", OSGuess: "embedded", LastSeen: seen,
 	}}))
-	first, err := db.Devices().GetByMAC(ctx, mac)
+	first, err := db.Devices().GetByIP(ctx, "10.0.0.5")
 	require.NoError(t, err)
 
 	require.NoError(t, w.PersistDevices(ctx, []*discovery.DiscoveredDevice{{
@@ -87,20 +87,47 @@ func TestDeviceWriterKeysOnMAC(t *testing.T) {
 	require.Equal(t, "printer-2", got.Hostname)
 	require.Equal(t, "HP", got.Vendor)
 	require.Equal(t, "embedded", got.DeviceType)
-	require.True(t, got.IsActive)
+	require.True(t, got.LastSeen.Equal(seen.Add(time.Minute)))
 
 	require.NoError(t, w.PersistDevices(ctx, []*discovery.DiscoveredDevice{{
 		IP: "10.0.0.6", MAC: mac, Hostname: "printer-2",
 		Vendor: "HP", OSGuess: "embedded", LastSeen: seen.Add(2 * time.Minute),
 	}}))
-	moved, err := db.Devices().GetByMAC(ctx, mac)
+	moved, err := db.Devices().GetByIP(ctx, "10.0.0.6")
 	require.NoError(t, err)
 	require.Equal(t, mac, moved.ID)
-	require.Equal(t, "10.0.0.6", moved.IPAddress)
 	require.True(t, moved.FirstSeen.Equal(first.FirstSeen))
 	var n int
 	require.NoError(t, db.QueryRow(ctx, "SELECT COUNT(*) FROM devices").Scan(&n))
 	require.Equal(t, 1, n)
+
+	// A later sweep still has the device in memory, but did not hear it.
+	require.NoError(t, w.PersistDevices(ctx, []*discovery.DiscoveredDevice{{
+		IP: "10.0.0.6", MAC: mac, LastSeen: seen.Add(2 * time.Minute),
+	}}))
+	gone, err := db.Devices().GetByIP(ctx, "10.0.0.6")
+	require.NoError(t, err)
+	require.True(t, gone.LastSeen.Equal(seen.Add(2*time.Minute)))
+}
+
+// A vulnerability scan saves the device it checked. That is not hearing it.
+func TestAVulnerabilityScanDoesNotHearTheDevice(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	persistence := app.NewPersistence(db)
+	device := &discovery.DiscoveredDevice{IP: "10.0.0.5", MAC: "02:00:00:00:00:05"}
+	heard := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for name, at := range map[string]time.Time{"no time": {}, "older copy": heard.Add(-time.Hour)} {
+		device.LastSeen = heard
+		require.NoError(t, app.NewDeviceWriter(persistence).PersistDevices(
+			t.Context(), []*discovery.DiscoveredDevice{device}))
+		device.LastSeen = at
+		require.NoError(t, app.NewVulnStore(persistence).SaveScan(
+			t.Context(), device, &discovery.DeviceVulnerabilities{ScanTime: time.Now()}))
+		got, err := db.Devices().GetByIP(t.Context(), device.IP)
+		require.NoError(t, err)
+		require.True(t, got.LastSeen.Equal(heard), name)
+	}
 }
 
 // TestDeviceWriterFlushSurvivesOneFailure: a device the store rejects is
@@ -111,18 +138,16 @@ func TestDeviceWriterFlushSurvivesOneFailure(t *testing.T) {
 	db := dbtest.Open(t)
 	w := app.NewDeviceWriter(app.NewPersistence(db))
 
-	// A row whose id is one MAC but whose address column holds another, as
-	// the IP-keyed writer left behind. Persisting the first MAC collides on id.
-	require.NoError(t, db.Devices().Create(ctx, &database.Device{
-		ID: "02:00:00:00:00:07", IPAddress: "10.0.0.7", MACAddress: "02:00:00:00:00:99",
-	}))
+	_, err := db.Exec(ctx, `CREATE TRIGGER refuse BEFORE INSERT ON devices
+		WHEN NEW.ip_address = '10.0.0.8' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	require.NoError(t, err)
 
-	err := w.PersistDevices(ctx, []*discovery.DiscoveredDevice{
+	err = w.PersistDevices(ctx, []*discovery.DiscoveredDevice{
 		{IP: "10.0.0.8", MAC: "02:00:00:00:00:07"},
 		{IP: "10.0.0.9", MAC: "02:00:00:00:00:09"},
 	})
 	require.ErrorContains(t, err, "persisting device 10.0.0.8")
-	got, getErr := db.Devices().GetByMAC(ctx, "02:00:00:00:00:09")
+	got, getErr := db.Devices().GetByIP(ctx, "10.0.0.9")
 	require.NoError(t, getErr)
-	require.Equal(t, "10.0.0.9", got.IPAddress)
+	require.Equal(t, "02:00:00:00:00:09", got.MACAddress)
 }

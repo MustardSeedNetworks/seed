@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -170,7 +171,7 @@ func (d *DeviceDiscovery) mergeARPResults() {
 		device.Vendor = arp.Vendor
 		device.TTL = arp.TTL
 		device.OSGuess = arp.OSGuess
-		device.LastSeen = arp.LastSeen
+		device.LastSeen = discovery.LastHeard(device.LastSeen, arp.LastSeen, time.Now())
 		device.IsLocal = arp.IsLocal
 		if arp.Hostname != "" {
 			device.Hostname = arp.Hostname
@@ -206,17 +207,7 @@ func (d *DeviceDiscovery) mergeLLDPResults() {
 			ManagementAddress: lldp.ManagementAddress,
 		}
 
-		if device.Hostname == "" && lldp.SystemName != "" {
-			device.Hostname = lldp.SystemName
-		}
-		if device.IP == "" && lldp.ManagementAddress != "" {
-			device.IP = lldp.ManagementAddress
-		}
-
-		device.LastSeen = lldp.LastSeen
-		if !containsMethod(device.DiscoveryMethod, MethodLLDP) {
-			device.DiscoveryMethod = append(device.DiscoveryMethod, MethodLLDP)
-		}
+		mergeNeighbor(device, MethodLLDP, lldp.SystemName, lldp.ManagementAddress, lldp.LastSeen)
 	}
 }
 
@@ -236,17 +227,7 @@ func (d *DeviceDiscovery) mergeCDPResults() {
 			NativeVLAN:        cdp.NativeVLAN,
 		}
 
-		if device.Hostname == "" && cdp.DeviceID != "" {
-			device.Hostname = cdp.DeviceID
-		}
-		if device.IP == "" && cdp.ManagementAddress != "" {
-			device.IP = cdp.ManagementAddress
-		}
-
-		device.LastSeen = cdp.LastSeen
-		if !containsMethod(device.DiscoveryMethod, MethodCDP) {
-			device.DiscoveryMethod = append(device.DiscoveryMethod, MethodCDP)
-		}
+		mergeNeighbor(device, MethodCDP, cdp.DeviceID, cdp.ManagementAddress, cdp.LastSeen)
 	}
 }
 
@@ -269,17 +250,22 @@ func (d *DeviceDiscovery) mergeEDPResults() {
 		if hostname == "" {
 			hostname = edp.DeviceID
 		}
-		if device.Hostname == "" && hostname != "" {
-			device.Hostname = hostname
-		}
-		if device.IP == "" && edp.ManagementAddress != "" {
-			device.IP = edp.ManagementAddress
-		}
+		mergeNeighbor(device, MethodEDP, hostname, edp.ManagementAddress, edp.LastSeen)
+	}
+}
 
-		device.LastSeen = edp.LastSeen
-		if !containsMethod(device.DiscoveryMethod, MethodEDP) {
-			device.DiscoveryMethod = append(device.DiscoveryMethod, MethodEDP)
-		}
+// mergeNeighbor records that a neighbor's frame was heard at heard, and takes the
+// name and address from it that the device does not have yet.
+func mergeNeighbor(device *DiscoveredDevice, method Method, hostname, address string, heard time.Time) {
+	if device.Hostname == "" {
+		device.Hostname = hostname
+	}
+	if device.IP == "" {
+		device.IP = address
+	}
+	device.LastSeen = discovery.LastHeard(device.LastSeen, heard, time.Now())
+	if !containsMethod(device.DiscoveryMethod, method) {
+		device.DiscoveryMethod = append(device.DiscoveryMethod, method)
 	}
 }
 
@@ -318,9 +304,7 @@ func (d *DeviceDiscovery) mergeNDPNeighborIntoDevice(device *DiscoveredDevice, n
 
 	updateDeviceNDPInfo(device, ndp)
 
-	if ndp.LastSeen.After(device.LastSeen) {
-		device.LastSeen = ndp.LastSeen
-	}
+	device.LastSeen = discovery.LastHeard(device.LastSeen, ndp.LastSeen, time.Now())
 
 	if !containsMethod(device.DiscoveryMethod, MethodNDP) {
 		device.DiscoveryMethod = append(device.DiscoveryMethod, MethodNDP)

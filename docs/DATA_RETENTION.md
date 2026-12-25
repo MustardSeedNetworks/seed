@@ -16,7 +16,7 @@ fails does not stop the others.
 | Speed tests, microbursts, VoIP windows, syslog and trap events | `database.retention_days` (default 90) |
 | Alerts | twice `retention_days` |
 | Audit log | three times `retention_days` |
-| Inactive devices | four times `retention_days` |
+| Discovered devices | not deleted yet |
 | Bluetooth devices | five times `retention_days`, counted in days with a scan |
 | Resolved anomalies | 90 days, fixed |
 
