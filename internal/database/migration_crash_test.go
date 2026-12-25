@@ -30,13 +30,15 @@ const (
 func TestMigrationsLeaveTheTransactionToGoose(t *testing.T) {
 	t.Parallel()
 	own := regexp.MustCompile(`(?mi)^(-- \+goose NO TRANSACTION|PRAGMA\b.*|(BEGIN|COMMIT|END)\b[^;\n]*;)$`)
+	// SQLite writes the mark in the transaction it is set in.
+	mark := regexp.MustCompile(`(?m)^PRAGMA user_version = \d+;$`)
 	files, err := filepath.Glob("migrations/*.sql")
 	require.NoError(t, err)
 	require.NotEmpty(t, files)
 	for _, file := range files {
 		data, readErr := os.ReadFile(file)
 		require.NoError(t, readErr)
-		require.Empty(t, own.FindString(string(data)), "%s: see migrate in goose.go", file)
+		require.Empty(t, own.Find(mark.ReplaceAll(data, nil)), "%s: see migrate in goose.go", file)
 	}
 }
 

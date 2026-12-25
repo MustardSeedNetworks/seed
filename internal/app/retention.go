@@ -16,6 +16,8 @@ const (
 	retentionAlertsMultiplier         = 2
 	retentionAuditLogMultiplier       = 3
 	retentionInactiveDeviceMultiplier = 4
+	// More than a year by default, for a device that comes once a year.
+	retentionBluetoothMultiplier = 5
 )
 
 // RunDataRetention applies one pass of the retention policy derived from
@@ -27,11 +29,12 @@ func RunDataRetention(
 	ctx context.Context, persist *Persistence, retentionDays, rollupDailyDays int,
 ) (*database.CleanupResult, error) {
 	return persist.handle().RunCleanup(ctx, database.RetentionPolicy{
-		MetricsDays:        retentionDays,
-		AlertsDays:         retentionDays * retentionAlertsMultiplier,
-		SpeedTestDays:      retentionDays,
-		AuditLogDays:       retentionDays * retentionAuditLogMultiplier,
-		InactiveDeviceDays: retentionDays * retentionInactiveDeviceMultiplier,
+		MetricsDays:         retentionDays,
+		AlertsDays:          retentionDays * retentionAlertsMultiplier,
+		SpeedTestDays:       retentionDays,
+		AuditLogDays:        retentionDays * retentionAuditLogMultiplier,
+		InactiveDeviceDays:  retentionDays * retentionInactiveDeviceMultiplier,
+		BluetoothMissedDays: retentionDays * retentionBluetoothMultiplier,
 		// Resolved anomalies age out on their own fixed 90d window (ADR-0021);
 		// active anomalies are never purged, so this is independent of the
 		// operator's general retention window.

@@ -105,8 +105,8 @@ func DefaultBluetoothScanConfig() *BluetoothScanConfig {
 // identity and the time it was first heard across scans and restarts.
 type BluetoothStore interface {
 	// RememberBluetoothDevices stores each device by address and sets its ID
-	// and FirstSeen to the ones its first scan recorded.
-	RememberBluetoothDevices(ctx context.Context, devices []BluetoothDevice) error
+	// and FirstSeen to the ones its first scan recorded. The scan began at at.
+	RememberBluetoothDevices(ctx context.Context, devices []BluetoothDevice, at time.Time) error
 }
 
 // BLEHelper runs Bluetooth LE scans in the macOS user session, where the
@@ -200,7 +200,7 @@ func (s *BluetoothScanner) Scan(ctx context.Context) (*BluetoothScanResult, erro
 		return nil, fmt.Errorf("bluetooth scan failed: %w", err)
 	}
 
-	filteredDevices, err := s.keep(ctx, store, config.MinRSSI, rawDevices)
+	filteredDevices, err := s.keep(ctx, store, config.MinRSSI, rawDevices, start)
 	if err != nil {
 		return nil, err
 	}
@@ -228,9 +228,9 @@ func (s *BluetoothScanner) Scan(ctx context.Context) (*BluetoothScanResult, erro
 }
 
 // keep drops the devices heard below minRSSI, enriches the rest and, with a
-// store, remembers them.
+// store, remembers them as heard by the scan that began at at.
 func (s *BluetoothScanner) keep(
-	ctx context.Context, store BluetoothStore, minRSSI int, raw []BluetoothDevice,
+	ctx context.Context, store BluetoothStore, minRSSI int, raw []BluetoothDevice, at time.Time,
 ) ([]BluetoothDevice, error) {
 	kept := make([]BluetoothDevice, 0, len(raw))
 	for _, dev := range raw {
@@ -240,7 +240,7 @@ func (s *BluetoothScanner) keep(
 	}
 	s.enrichDevices(kept)
 	if store != nil {
-		if err := store.RememberBluetoothDevices(ctx, kept); err != nil {
+		if err := store.RememberBluetoothDevices(ctx, kept, at); err != nil {
 			return nil, fmt.Errorf("recording bluetooth devices: %w", err)
 		}
 	}
