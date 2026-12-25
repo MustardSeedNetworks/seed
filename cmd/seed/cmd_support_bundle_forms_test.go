@@ -57,8 +57,12 @@ func TestSupportBundleCarriesNoSecretInAnyForm(t *testing.T) {
 		}
 	}
 	harmless := []string{
-		"token " + record.Prefix + " created", "id " + record.ID, "commit aaebd8f2c1d3e4f5061728394a5b6c7d8e9f0a1b",
-		"bssid aa:bb:cc:dd:ee:ff", "8f6f8712-bdd4-4ad7-a5b7-91f4d543dcd1", "target=10.1.1.1",
+		"token " + record.Prefix + " created",
+		"id 52c8556935c63d16f9621237892083cb",
+		"commit aaebd8f2c1d3e4f5061728394a5b6c7d8e9f0a1b",
+		"bssid aa:bb:cc:dd:ee:ff",
+		"8f6f8712-bdd4-4ad7-a5b7-91f4d543dcd1",
+		"target=10.1.1.1",
 	}
 	var log strings.Builder
 	for _, form := range forms {
