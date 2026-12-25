@@ -195,7 +195,7 @@ fi
 log_step "4/6 Preparing installation scripts..."
 cp "$SCRIPT_DIR/scripts/preinstall" "$BUILD_DIR/scripts/"
 cp "$SCRIPT_DIR/scripts/postinstall" "$BUILD_DIR/scripts/"
-cp "$SCRIPT_DIR/scripts/wifi-helper-agent.sh" "$BUILD_DIR/scripts/"
+cp "$SCRIPT_DIR/scripts/wifi-helper-agent.sh" "$REPO_ROOT/deploy/launchd/launchd-jobs.sh" "$BUILD_DIR/scripts/"
 chmod 755 "$BUILD_DIR/scripts/preinstall"
 chmod 755 "$BUILD_DIR/scripts/postinstall"
 
@@ -225,7 +225,7 @@ pkgbuild \
 # The optional trust choice is a payload-free package whose postinstall runs
 # install-ca once the service has written its certificate.
 mkdir -p "$BUILD_DIR/trust-scripts"
-cp "$SCRIPT_DIR/trust-scripts/postinstall" "$BUILD_DIR/trust-scripts/"
+cp "$SCRIPT_DIR/trust-scripts/postinstall" "$REPO_ROOT/deploy/launchd/launchd-jobs.sh" "$BUILD_DIR/trust-scripts/"
 chmod 755 "$BUILD_DIR/trust-scripts/postinstall"
 pkgbuild \
     --nopayload \
@@ -249,7 +249,7 @@ pkgbuild \
 # The last choice, hidden and always installed, opens the first-run page in
 # the console user's browser once the service and the trust choice are done.
 mkdir -p "$BUILD_DIR/open-scripts"
-cp "$SCRIPT_DIR/open-scripts/postinstall" "$BUILD_DIR/open-scripts/"
+cp "$SCRIPT_DIR/open-scripts/postinstall" "$REPO_ROOT/deploy/launchd/launchd-jobs.sh" "$BUILD_DIR/open-scripts/"
 chmod 755 "$BUILD_DIR/open-scripts/postinstall"
 pkgbuild \
     --nopayload \

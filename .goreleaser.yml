@@ -148,6 +148,8 @@ archives:
       # install.sh copies com.seed.plist from its own directory.
       - src: deploy/launchd/com.seed.plist
         dst: com.seed.plist
+      - src: deploy/launchd/launchd-jobs.sh
+        dst: launchd-jobs.sh
       - src: deploy/launchd/install.sh
         dst: install.sh
         info:

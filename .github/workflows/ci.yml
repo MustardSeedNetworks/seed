@@ -992,6 +992,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./scripts/test-retry-install.sh
 
+      - name: The macOS package keeps the service as the operator had it
+        if: ${{ !cancelled() }}
+        run: ./scripts/test-macos-package-service.sh
+
       - name: Check for sensitive files
         if: ${{ !cancelled() }}
         run: |

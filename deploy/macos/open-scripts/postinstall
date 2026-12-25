@@ -4,9 +4,12 @@
 # which carries the setup code, in the browser of the user at the console. It
 # runs after the trust choice, so the page opens without a certificate
 # warning. A command-line install (installer -pkg, MDM) opens nothing, and
-# neither does a host that is already set up. It never fails the install.
+# neither does a host that is already set up or whose service is stopped. It never fails the install.
 
-if [ -z "${COMMAND_LINE_INSTALL:-}" ]; then
+PRODUCT=seed
+# shellcheck source=deploy/launchd/launchd-jobs.sh
+. "$(dirname "$0")/launchd-jobs.sh"
+if [ -z "${COMMAND_LINE_INSTALL:-}" ] && service_on; then
     /usr/local/seed/seed setup link --open --wait 60s || true
 fi
 exit 0

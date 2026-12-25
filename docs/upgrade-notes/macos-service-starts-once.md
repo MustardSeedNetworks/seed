@@ -1,0 +1,1 @@
+- **macOS:** On a Mac, updating from an earlier version starts the service once, even if you had stopped it. If you had disabled it, it stays disabled after the next restart. Later updates leave it as you set it.
