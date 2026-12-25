@@ -9,6 +9,8 @@ import (
 	"net"
 	"strings"
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
 )
 
 // Traceroute timing constants.
@@ -375,7 +377,7 @@ func (t *Tracer) TraceTCP(ctx context.Context, target string, port int) *Tracero
 		if opErr, ok := errors.AsType[*net.OpError](dialErr); ok {
 			if opErr.Timeout() {
 				hop.State = hopStateTimeout
-			} else if strings.Contains(dialErr.Error(), "refused") {
+			} else if neterr.Refused(dialErr) {
 				hop.State = hopStateReply
 				hop.IP = result.TargetIP
 				result.Completed = true
