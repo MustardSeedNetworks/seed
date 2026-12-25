@@ -66,6 +66,20 @@ test('a refused key leaves Seed on Free, and the trial unlocks Pro', async ({
     await expect(page.getByTestId('reports-generate')).toBeVisible();
     await expect(page.getByTestId('gated-preview')).toHaveCount(0);
     expect(await mintStatus(page), 'minting a token on the trial').toBeLessThan(300);
+
+    const removed = await daemon.license('deactivate');
+    expect(removed.code, removed.output).toBe(0);
+    await daemon.stop();
+    await daemon.start(playwright.request);
+    await signIn(context);
+    expect(await licence(page), 'after the removal').toEqual({ tier: 'Free', activated: false });
+    const again = await daemon.license('trial');
+    expect(again.code, again.output).toBe(1);
+    expect(again.output).toContain('already had a license or a trial');
+    await page.goto('/');
+    const section = await openLicense(page);
+    await expect(section.getByTestId('license-key')).toBeVisible();
+    await expect(section.getByTestId('license-trial')).toHaveCount(0);
   } finally {
     await context?.close();
     await daemon.remove();
