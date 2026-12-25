@@ -12,6 +12,7 @@ import (
 
 // fakeHardware is a configurable troubleshooting.Hardware for the management tests.
 type fakeHardware struct {
+	connectIface string
 	managerAvail bool
 	scannerAvail bool
 	wireless     bool
@@ -42,11 +43,12 @@ func (f *fakeHardware) Scan(iface string) ([]*wifi.ScannedNetwork, error) {
 	return f.scanNets, f.scanErr
 }
 
-func (f *fakeHardware) Connect(_, _ string) (*wifi.ConnectionResult, error) {
+func (f *fakeHardware) Connect(iface, _, _ string) (*wifi.ConnectionResult, error) {
+	f.connectIface = iface
 	return f.connectRes, f.connectErr
 }
 
-func (f *fakeHardware) Disconnect() (*wifi.ConnectionResult, error) {
+func (f *fakeHardware) Disconnect(string) (*wifi.ConnectionResult, error) {
 	return f.disconnRes, f.disconnErr
 }
 
@@ -299,26 +301,24 @@ func TestStatus(t *testing.T) {
 
 func TestConnect(t *testing.T) {
 	res := &wifi.ConnectionResult{Success: true}
-	m := troubleshooting.NewManagement(
-		&fakeHardware{managerAvail: true, connectRes: res},
-		fakeLister{}, &fakeStore{},
-	)
-	got, err := m.Connect("ssid", "pw")
-	if err != nil || got != res {
-		t.Fatalf("Connect = %v, %v; want result, nil", got, err)
+	hw := &fakeHardware{managerAvail: true, connectRes: res}
+	m := troubleshooting.NewManagement(hw, fakeLister{}, &fakeStore{resolved: "wlan0"})
+	got, err := m.Connect("wlan1", "ssid", "pw")
+	if err != nil || got != res || hw.connectIface != "wlan1" {
+		t.Fatalf("Connect = %v, %v on %q; want result, nil on wlan1", got, err, hw.connectIface)
 	}
 }
 
 func TestConnectNoRadio(t *testing.T) {
 	m := troubleshooting.NewManagement(&fakeHardware{managerAvail: false}, fakeLister{}, &fakeStore{})
-	if _, err := m.Connect("ssid", ""); !errors.Is(err, troubleshooting.ErrRadioUnavailable) {
+	if _, err := m.Connect("wlan1", "ssid", ""); !errors.Is(err, troubleshooting.ErrRadioUnavailable) {
 		t.Fatalf("err = %v, want ErrRadioUnavailable", err)
 	}
 }
 
 func TestDisconnectNoRadio(t *testing.T) {
 	m := troubleshooting.NewManagement(&fakeHardware{managerAvail: false}, fakeLister{}, &fakeStore{})
-	if _, err := m.Disconnect(); !errors.Is(err, troubleshooting.ErrRadioUnavailable) {
+	if _, err := m.Disconnect("wlan1"); !errors.Is(err, troubleshooting.ErrRadioUnavailable) {
 		t.Fatalf("err = %v, want ErrRadioUnavailable", err)
 	}
 }

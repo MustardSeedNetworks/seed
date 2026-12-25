@@ -81,16 +81,15 @@ type Hardware interface {
 	ConfigureStaticIP(iface string, ip StaticIP) error
 	ConfigureDHCP(iface string) error
 	SetMTU(iface string, mtu int) error
-	CurrentInterface() string
 	RefreshInterfaces() error
 }
 
 // ConfigStore reads and persists the IP block. The adapter owns the config
 // locking and on-disk save.
 type ConfigStore interface {
-	IPSettings() Settings
-	PersistStatic(ip StaticIP) error
-	PersistDHCP() error
+	IPSettings(iface string) Settings
+	PersistStatic(iface string, ip StaticIP) error
+	PersistDHCP(iface string) error
 }
 
 // Service is the IP-configuration + MTU use-case.
@@ -104,9 +103,9 @@ func NewService(hw Hardware, store ConfigStore) *Service {
 	return &Service{hw: hw, store: store}
 }
 
-// Settings returns the current IP configuration.
-func (s *Service) Settings() Settings {
-	return s.store.IPSettings()
+// Settings returns what was last set on iface.
+func (s *Service) Settings(iface string) Settings {
+	return s.store.IPSettings(iface)
 }
 
 // Apply configures the interface for the requested mode, persists the resulting
@@ -129,7 +128,7 @@ func (s *Service) Apply(iface, mode string, ip StaticIP) error {
 
 			return fmt.Errorf("%w: %w", ErrStaticConfig, err)
 		}
-		if err := s.store.PersistStatic(ip); err != nil {
+		if err := s.store.PersistStatic(iface, ip); err != nil {
 			return ErrSave
 		}
 	case ModeDHCP:
@@ -139,7 +138,7 @@ func (s *Service) Apply(iface, mode string, ip StaticIP) error {
 			}
 			return fmt.Errorf("%w: %w", ErrDHCPConfig, err)
 		}
-		if err := s.store.PersistDHCP(); err != nil {
+		if err := s.store.PersistDHCP(iface); err != nil {
 			return ErrSave
 		}
 	default:
@@ -152,17 +151,12 @@ func (s *Service) Apply(iface, mode string, ip StaticIP) error {
 	return nil
 }
 
-// SetMTU sets the interface MTU, defaulting to the current interface when iface
-// is empty, and refreshes interfaces best-effort. It returns the resolved
-// interface name so the handler can echo it.
-func (s *Service) SetMTU(iface string, mtu int) (string, error) {
-	if iface == "" {
-		iface = s.hw.CurrentInterface()
-	}
+// SetMTU sets the interface MTU and refreshes interfaces best-effort.
+func (s *Service) SetMTU(iface string, mtu int) error {
 	if err := s.hw.SetMTU(iface, mtu); err != nil {
-		return iface, ErrSetMTU
+		return ErrSetMTU
 	}
 	// Refresh is best-effort: the MTU change already succeeded.
 	_ = s.hw.RefreshInterfaces()
-	return iface, nil
+	return nil
 }

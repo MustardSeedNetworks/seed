@@ -63,7 +63,7 @@ func plainAuditFields() map[string][]string {
 			".activeInterfaces", ".friendlyName", ".interface", ".type", ".warning", ".warningHint",
 		},
 		"config.ip.updated": {
-			".address", ".dns", ".gateway", ".mode", ".netmask",
+			".address", ".dns", ".gateway", ".interface", ".mode", ".netmask",
 		},
 		"config.probes.updated": {
 			".dicomEndpoints.calledAe",

@@ -86,6 +86,7 @@ func Targets() []Target {
 		{&api.InterfaceApprovalResponse{}, "interface-approval-response.schema.json"},
 		{&api.PathRequest{}, "path.schema.json"},
 		{&api.WiFiConnectRequest{}, "wifi-connect.schema.json"},
+		{&api.WiFiDisconnectRequest{}, "wifi-disconnect.schema.json"},
 		{&api.TracerouteRequest{}, "traceroute-request.schema.json"},
 
 		// Auth / status / recovery / config responses.

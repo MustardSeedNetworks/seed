@@ -190,6 +190,8 @@ export interface SubnetConfig {
 // ============================================================================
 
 export interface IpSettings {
+  /** The interface the settings were loaded for, and go to. Empty until they are loaded. */
+  interface: string;
   mode: 'dhcp' | 'static';
   address: string;
   netmask: string;
@@ -203,6 +205,8 @@ export interface IpSettings {
 
 export interface WiFiSettings {
   interface: string;
+  /** The saved choice: joining and leaving a network wait until it is `interface`. */
+  savedInterface: string;
   availableWifi: string[];
   isWireless: boolean;
 }

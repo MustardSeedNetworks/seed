@@ -1035,7 +1035,7 @@ operations:
             $ref: '#/components/schemas/SetMTURequest'
     responses:
       "200":
-        description: The MTU is set on the named interface, or on the current one when the request names none.
+        description: The MTU is set on the named interface, which must be approved and selected.
         content:
           application/json:
             schema:
@@ -2615,7 +2615,7 @@ operations:
             $ref: '#/components/schemas/IPSettingsRequest'
     responses:
       "200":
-        description: The IP configuration was applied.
+        description: The IP configuration was applied to the named interface, which must be approved and selected.
         content:
           application/json:
             schema:
@@ -2789,7 +2789,7 @@ operations:
             $ref: '#/components/schemas/VLANInterfaceRequest'
     responses:
       "200":
-        description: The 802.1Q sub-interface was removed. An empty interface means the current one.
+        description: The 802.1Q sub-interface was removed. The interface must be named, approved and selected.
         content:
           application/json:
             schema:
@@ -2803,7 +2803,7 @@ operations:
             $ref: '#/components/schemas/VLANInterfaceRequest'
     responses:
       "200":
-        description: The 802.1Q sub-interface was created. An empty interface means the current one.
+        description: The 802.1Q sub-interface was created. The interface must be named, approved and selected.
         content:
           application/json:
             schema:
@@ -3129,6 +3129,12 @@ operations:
             schema:
               $ref: '#/components/schemas/ConnectionResult'
   POST /api/v1/wifi/wifi/disconnect:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WiFiDisconnectRequest'
     responses:
       "200":
         description: Whether the radio left its network.

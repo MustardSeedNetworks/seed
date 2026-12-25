@@ -12,7 +12,7 @@
  *
  * Usage:
  * ```typescript
- * <VlanControl />
+ * <VlanControl currentInterface="eth0" />
  * ```
  */
 
@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api';
 import { useExpiringState } from '../../../hooks/useExpiringState';
 import { cn, layout, status as statusColor } from '../../../styles/theme';
+import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 
 interface Notice {
   text: string;
@@ -31,11 +32,12 @@ interface Notice {
 
 const isSuccess = (notice: Notice | null): boolean => notice?.isError === false;
 
-export function VlanControl() {
+export function VlanControl({ currentInterface }: { currentInterface: string }) {
   const { t } = useTranslation('settings');
   const [vlanId, setVlanId] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useExpiringState<Notice | null>(null, 3000, isSuccess);
+  const action = useApiActionError([vlanId]);
 
   const handleCreate = async (): Promise<void> => {
     const id = Number.parseInt(vlanId, 10);
@@ -45,14 +47,14 @@ export function VlanControl() {
     }
     setLoading(true);
     setMessage(null);
-    try {
-      await api.post('/api/v1/telemetry/vlan/interface', { vlanId: id });
+    const result = await action.run(() =>
+      api.post('/api/v1/telemetry/vlan/interface', { interface: currentInterface, vlanId: id }),
+    );
+    setLoading(false);
+    if (result.ok) {
       setMessage({ text: t('network.vlan.created', { id }), isError: false });
       setVlanId('');
-    } catch {
-      setMessage({ text: t('network.vlan.createFailed'), isError: true });
     }
-    setLoading(false);
   };
 
   const handleDelete = async (): Promise<void> => {
@@ -63,17 +65,17 @@ export function VlanControl() {
     }
     setLoading(true);
     setMessage(null);
-    try {
-      await api.delete('/api/v1/telemetry/vlan/interface', {
-        body: JSON.stringify({ vlanId: id }),
+    const result = await action.run(() =>
+      api.delete('/api/v1/telemetry/vlan/interface', {
+        body: JSON.stringify({ interface: currentInterface, vlanId: id }),
         headers: { 'Content-Type': 'application/json' },
-      });
+      }),
+    );
+    setLoading(false);
+    if (result.ok) {
       setMessage({ text: t('network.vlan.deleted', { id }), isError: false });
       setVlanId('');
-    } catch {
-      setMessage({ text: t('network.vlan.deleteFailed'), isError: true });
     }
-    setLoading(false);
   };
 
   return (
@@ -90,14 +92,19 @@ export function VlanControl() {
           className="flex-1"
           disabled={loading}
         />
-        <Button variant="primary" size="sm" onClick={handleCreate} disabled={loading || !vlanId}>
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={handleCreate}
+          disabled={loading || !vlanId || !currentInterface}
+        >
           {t('network.vlan.add')}
         </Button>
         <Button
           variant="destructive"
           size="sm"
           onClick={handleDelete}
-          disabled={loading || !vlanId}
+          disabled={loading || !vlanId || !currentInterface}
         >
           {t('network.vlan.remove')}
         </Button>
@@ -112,6 +119,7 @@ export function VlanControl() {
           {message.text}
         </p>
       ) : null}
+      <ApiActionError error={action.error} data-testid="vlan-action-error" />
       <p className="caption">{t('network.vlan.description')}</p>
     </div>
   );

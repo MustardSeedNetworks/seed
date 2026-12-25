@@ -27,8 +27,8 @@ type Hardware interface {
 	IsWirelessInterface(name string) bool
 	SetInterface(name string)
 	Scan(iface string) ([]*wifi.ScannedNetwork, error)
-	Connect(ssid, password string) (*wifi.ConnectionResult, error)
-	Disconnect() (*wifi.ConnectionResult, error)
+	Connect(iface, ssid, password string) (*wifi.ConnectionResult, error)
+	Disconnect(iface string) (*wifi.ConnectionResult, error)
 }
 
 // InterfaceLister enumerates the host's wireless interface names. Satisfied by
@@ -201,22 +201,22 @@ func (m *Management) Status(requestedIface string) StatusResult {
 	}
 }
 
-// Connect attempts to join an SSID. It returns ErrRadioUnavailable when the
+// Connect attempts to join an SSID with iface. It returns ErrRadioUnavailable when the
 // radio is absent; any other error is the underlying connect failure.
-func (m *Management) Connect(ssid, password string) (*wifi.ConnectionResult, error) {
+func (m *Management) Connect(iface, ssid, password string) (*wifi.ConnectionResult, error) {
 	if !m.hw.ManagerAvailable() {
 		return nil, ErrRadioUnavailable
 	}
-	return m.hw.Connect(ssid, password)
+	return m.hw.Connect(iface, ssid, password)
 }
 
-// Disconnect drops the current association, returning ErrRadioUnavailable when
+// Disconnect drops the current association of iface, returning ErrRadioUnavailable when
 // the radio is absent.
-func (m *Management) Disconnect() (*wifi.ConnectionResult, error) {
+func (m *Management) Disconnect(iface string) (*wifi.ConnectionResult, error) {
 	if !m.hw.ManagerAvailable() {
 		return nil, ErrRadioUnavailable
 	}
-	return m.hw.Disconnect()
+	return m.hw.Disconnect(iface)
 }
 
 // scanFailure reports a scan the radio refused or could not run: what

@@ -288,6 +288,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
             onClose={closeSettings}
             version={appVersion}
             isWifi={isWifi}
+            currentInterface={currentInterface}
             onManageProfiles={openProfiles}
           />
         ) : null}

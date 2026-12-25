@@ -74,6 +74,7 @@ async function openDiscovery(): Promise<HTMLInputElement> {
       <ProfileProvider>
         <RoleProvider isAuthenticated={true}>
           <SettingsDrawer
+            currentInterface="eth0"
             onManageProfiles={() => undefined}
             isOpen={true}
             onClose={(): void => undefined}

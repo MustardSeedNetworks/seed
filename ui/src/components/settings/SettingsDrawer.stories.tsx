@@ -63,6 +63,7 @@ type Story = StoryObj<typeof meta>;
  */
 export const Open: Story = {
   args: {
+    currentInterface: 'eth0',
     isOpen: true,
     onClose: () => {
       // intentionally empty - story placeholder callback
@@ -80,6 +81,7 @@ export const KeepsTabInsideAndHandsFocusBackOnEscape: Story = {
       <div className={cn('h-screen bg-surface-base', spacing.pad.default)}>
         <Button onClick={() => setIsOpen(true)}>Open Settings</Button>
         <SettingsDrawer
+          currentInterface="eth0"
           onManageProfiles={() => undefined}
           isOpen={isOpen}
           onClose={() => setIsOpen(false)}
@@ -143,6 +145,7 @@ export const WithContent: Story = {
           </Button>
         </div>
         <SettingsDrawer
+          currentInterface="eth0"
           onManageProfiles={() => undefined}
           isOpen={isOpen}
           onClose={() => setIsOpen(false)}

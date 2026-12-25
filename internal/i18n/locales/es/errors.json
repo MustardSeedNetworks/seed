@@ -67,6 +67,8 @@
     "timeout": "Tiempo de espera agotado",
     "serverUnavailable": "Servidor no disponible",
     "disconnected": "Desconectado del servidor",
+    "interfaceChanged": "{{interface}} ya no es la interfaz seleccionada en Seed, así que Seed no cambió nada.",
+    "interfaceChangedHint": "Recargue la página, compruebe qué interfaz indica y vuelva a intentarlo.",
     "interfaceNotFound": "Esa interfaz no existe en este equipo.",
     "refreshFailed": "Seed no pudo leer las interfaces de red de este equipo.",
     "invalidInterface": "Esa interfaz no se puede usar.",
@@ -574,7 +576,9 @@
       "dscp": "ejecutar la comprobación de DSCP",
       "rogueDHCP": "vigilar servidores DHCP no autorizados",
       "mdns": "explorar servicios mDNS",
-      "wifiCapture": "capturar tramas Wi-Fi"
+      "wifiCapture": "capturar tramas Wi-Fi",
+      "networkSettings": "cambiar la configuración de red",
+      "wifiConnection": "conectarse a una red Wi-Fi o desconectarse de ella"
     }
   }
 }
