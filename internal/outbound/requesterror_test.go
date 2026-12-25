@@ -75,6 +75,7 @@ func TestRequestErrorWithholdsHTTP2DebugText(t *testing.T) {
 			client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
 				ForceAttemptHTTP2: true, TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
 			}}
+			defer client.CloseIdleConnections()
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
 				"https://"+address+"/services/SENTINEL", strings.NewReader("{}"))
 			if err != nil {
@@ -95,7 +96,10 @@ func TestRequestErrorWithholdsHTTP2DebugText(t *testing.T) {
 	}
 }
 
-// endHTTP2 serves one HTTP/2 connection, which end ends once a request came.
+// endHTTP2 serves one HTTP/2 connection, which end ends once a whole request
+// came. It then only stops sending, and reads until the client hangs up: closing
+// with something unread resets the connection, and the client may never read why
+// it ended.
 func endHTTP2(t *testing.T, cert tls.Certificate, end func(*http2.Framer) error) string {
 	t.Helper()
 	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
@@ -123,10 +127,14 @@ func endHTTP2(t *testing.T, cert tls.Certificate, end func(*http2.Framer) error)
 			if readErr != nil {
 				return
 			}
-			if _, isRequest := frame.(*http2.HeadersFrame); isRequest {
-				_ = end(framer)
-				return
+			body, isBody := frame.(*http2.DataFrame)
+			if !isBody || !body.StreamEnded() {
+				continue
 			}
+			if secured, isTLS := conn.(*tls.Conn); end(framer) == nil && isTLS && secured.CloseWrite() == nil {
+				_, _ = io.Copy(io.Discard, conn)
+			}
+			return
 		}
 	}()
 	return listener.Addr().String()

@@ -1,6 +1,8 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import babel from '@rolldown/plugin-babel';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
+import { reactCompilerPreset } from '@vitejs/plugin-react';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 import type { Reporter } from 'vitest/node';
@@ -23,6 +25,9 @@ const announceTestStart: Reporter = {
 const stallMs = 60_000;
 
 export default defineConfig({
+  // The hooks keep their callbacks stable through the React Compiler alone, so
+  // without it an effect that depends on one refetches for ever.
+  plugins: [babel({ presets: [reactCompilerPreset()] })],
   /* Vite's first dependency scan misses the entry points the sign-in, setup,
      account, card table and sidebar stories reach. It found one mid-run, re-optimized and
      reloaded the browser, and every story file still queued failed with "iframe
