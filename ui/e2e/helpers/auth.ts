@@ -123,7 +123,7 @@ export async function revealSidebar(page: Page): Promise<void> {
 /** Opens Settings > Account, where the signed-in user's own security is. */
 export async function openAccountSettings(page: Page): Promise<void> {
   await sidebarSettingsButton(page).click();
-  await page.getByRole('tab', { name: 'Account' }).click();
+  await page.getByRole('tab', { name: /^(Account|Cuenta)$/ }).click();
   await expect(page.getByTestId('account-security')).toBeVisible();
 }
 
