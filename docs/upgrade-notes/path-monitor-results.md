@@ -1,0 +1,2 @@
+- **Path monitor (all systems):** results in which nobody but the destination answered are removed at the first start of this version, and cannot be brought back. On Windows, earlier versions stored such results for every destination, and one does not show which system it came from. Results in which two or more addresses answered stay.
+- **Traceroute (Windows):** traces use ICMP only. A script that asks the API for a TCP or UDP trace on Windows now gets an error.

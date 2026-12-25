@@ -545,6 +545,7 @@
   },
   "pathDiscovery": {
     "destination": "Destination",
+    "destinationNotReached": "Destination, not reached",
     "dns": "DNS",
     "egressPort": "Egress Port",
     "emptyHint": "Enter an IP or hostname to trace the network path.",
@@ -552,6 +553,8 @@
     "exportCSV": "Export CSV",
     "exportJSON": "Export JSON",
     "gateway": "Gateway",
+    "hopUnreachable": "has no way to the destination",
+    "icmpOnly": "Traces use ICMP. With TCP or UDP, Windows doesn't tell Seed which router answered.",
     "ingressPort": "Ingress Port",
     "internet": "Internet",
     "l3Unavailable": "No L3 router hops — {{reason}}",

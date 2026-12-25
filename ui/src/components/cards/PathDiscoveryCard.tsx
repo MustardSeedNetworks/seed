@@ -37,6 +37,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
+import { usePlatformCapabilities } from '../../hooks/usePlatformCapabilities';
 import { LogComponents, logger } from '../../lib/logger';
 import { PathDiscoverySchema } from '../../schemas/forms';
 import {
@@ -124,6 +125,11 @@ export function PathDiscoveryCard({
   const setTarget = (next: string): void => {
     setValue('target', next, { shouldValidate: true, shouldDirty: true });
   };
+  // Not offered where the system cannot name the routers (D-SEED-339).
+  const icmpOnly = usePlatformCapabilities().all.some(
+    (entry) => entry.capability === 'traceroute_tcp_udp' && entry.level === 'none',
+  );
+  const usedProtocol = icmpOnly ? 'icmp' : protocol;
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PathResponse | null>(null);
   // The failure stays until the target, protocol or port changes.
@@ -187,8 +193,8 @@ export function PathDiscoveryCard({
           source: 'self',
           destination: traceTarget.trim(),
           method: 'both', // Always do both L2+L3
-          protocol,
-          port: protocol !== 'icmp' ? port : undefined,
+          protocol: usedProtocol,
+          port: usedProtocol !== 'icmp' ? port : undefined,
         }),
       )
       .then((outcome) => {
@@ -328,29 +334,31 @@ export function PathDiscoveryCard({
           {/* Protocol and Trace button group - inline always */}
           <div className="flex items-center gap-compact shrink-0">
             {/* Protocol selector - styled to match design system */}
-            <Tooltip text={t('pathDiscovery.protocol')}>
-              <div className="w-24 shrink-0">
-                {/* title alone does not name a form control (axe
+            {icmpOnly ? null : (
+              <Tooltip text={t('pathDiscovery.protocol')}>
+                <div className="w-24 shrink-0">
+                  {/* title alone does not name a form control (axe
                     label-title-only); the inline layout has no room for a
                     visible label beside a select this narrow. */}
-                <Select
-                  aria-label={t('pathDiscovery.protocol')}
-                  value={protocol}
-                  disabled={loading}
-                  onValueChange={(value): void =>
-                    setValue('protocol', value as Protocol, { shouldDirty: true })
-                  }
-                  options={[
-                    { value: 'icmp', label: 'ICMP' },
-                    { value: 'udp', label: 'UDP' },
-                    { value: 'tcp', label: 'TCP' },
-                  ]}
-                />
-              </div>
-            </Tooltip>
+                  <Select
+                    aria-label={t('pathDiscovery.protocol')}
+                    value={protocol}
+                    disabled={loading}
+                    onValueChange={(value): void =>
+                      setValue('protocol', value as Protocol, { shouldDirty: true })
+                    }
+                    options={[
+                      { value: 'icmp', label: 'ICMP' },
+                      { value: 'udp', label: 'UDP' },
+                      { value: 'tcp', label: 'TCP' },
+                    ]}
+                  />
+                </div>
+              </Tooltip>
+            )}
 
             {/* Port input (only for TCP/UDP) */}
-            {protocol !== 'icmp' && (
+            {usedProtocol !== 'icmp' && (
               <div className="w-20 shrink-0">
                 <Input
                   type="number"
@@ -375,6 +383,7 @@ export function PathDiscoveryCard({
             </Button>
           </div>
         </div>
+        {icmpOnly ? <p className="caption text-text-muted">{t('pathDiscovery.icmpOnly')}</p> : null}
         {errors.target ? (
           <p className={cn('caption', statusColor.text.error)}>{errors.target.message}</p>
         ) : null}
@@ -483,7 +492,12 @@ export function PathDiscoveryCard({
 
           {/* Export Actions */}
           <div
-            className={cn(layout.inline.default, spacing.gap.compact, spacing.margin.top.inline)}
+            className={cn(
+              layout.inline.default,
+              'flex-wrap',
+              spacing.gap.compact,
+              spacing.margin.top.inline,
+            )}
           >
             <Button variant="ghost" size="sm" onClick={exportJson}>
               {' '}

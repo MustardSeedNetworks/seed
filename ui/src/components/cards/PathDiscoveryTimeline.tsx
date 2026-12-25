@@ -51,6 +51,8 @@ export function PathTimeline({
   // operator sees an empty path with no reason for it.
   const l3Limitation = l3Hops.length === 0 ? (result.l3Path?.error ?? '') : '';
   const destination = result.l3Path?.target ?? '';
+  // Only a trace that ran can have missed it: without hops the row above says why.
+  const notReached = l3Hops.length > 0 && !result.l3Path?.completed;
 
   const toggleHop = (index: number): void => {
     onToggleL2Hop(expandedL2Hop === index ? null : index);
@@ -60,7 +62,7 @@ export function PathTimeline({
   const lastIsEndpoint = destination !== '';
 
   return (
-    <div data-testid="path-timeline" className="stack-xs">
+    <div data-testid="path-timeline" className="@container stack-xs">
       {/* Source endpoint */}
       <TimelineRow isFirst dotKind="endpoint">
         <div className="flex items-center gap-compact">
@@ -117,7 +119,13 @@ export function PathTimeline({
             <span className="body-small font-medium text-text-primary font-mono truncate">
               {destination}
             </span>
-            <span className="caption text-text-muted">{t('pathDiscovery.destination')}</span>
+            {notReached ? (
+              <span className="caption text-status-warning-strong">
+                {t('pathDiscovery.destinationNotReached')}
+              </span>
+            ) : (
+              <span className="caption text-text-muted">{t('pathDiscovery.destination')}</span>
+            )}
           </div>
         </TimelineRow>
       ) : null}
@@ -218,31 +226,42 @@ function L3HopLine({ hop, maxRtt, t }: L3HopProps): React.ReactElement {
       <span className={cn('px-1 caption font-semibold', radius.sm, LAYER_CHIP.l3)}>L3</span>
       <Router className={cn(iconTokens.size.sm, 'text-text-muted shrink-0')} />
       <span className="w-6 caption font-mono text-text-muted">{hop.ttl}</span>
-      {/* A flex row, not inline spans: `truncate` is inert on an inline
-          element, so the address and hostname used to paint straight out of
-          this column (225px of content in 105px, UI-SEED-20). */}
-      <div className="flex min-w-0 flex-1 items-baseline gap-compact">
+      {/* The address is what a trace is for: it is never cut, and the rest
+          wraps below it. A flex row, because `truncate` is inert on an inline
+          element (UI-SEED-20). */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-compact">
         {isTimeout ? (
           <span className="caption text-text-muted">* * *</span>
         ) : (
           <>
-            <span className="body-small font-mono text-text-primary truncate">{hop.ip || '?'}</span>
+            <span className="body-small font-mono text-text-primary break-all">
+              {hop.ip || '?'}
+            </span>
             {hop.hostname && hop.hostname !== hop.ip ? (
-              <span className="caption text-text-muted truncate">{hop.hostname}</span>
+              <span className="max-w-full caption text-text-muted truncate">{hop.hostname}</span>
+            ) : null}
+            {hop.state === 'unreachable' ? (
+              <span className="caption text-status-warning-strong">
+                {t('pathDiscovery.hopUnreachable')}
+              </span>
             ) : null}
           </>
         )}
       </div>
       <span
         className={cn(
-          'w-16 text-right caption font-mono',
+          'shrink-0 text-right caption font-mono whitespace-nowrap @sm:w-16',
           isTimeout ? 'text-text-muted' : 'text-text-primary',
         )}
       >
         {formatRtt(hop.rtt)}
       </span>
       <div
-        className={cn('w-16 h-2 hidden sm:block', radius.full, 'bg-surface-border overflow-hidden')}
+        className={cn(
+          'w-16 h-2 hidden @sm:block',
+          radius.full,
+          'bg-surface-border overflow-hidden',
+        )}
       >
         {hop.rtt > 0 ? (
           <div

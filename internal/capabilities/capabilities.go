@@ -62,6 +62,7 @@ const (
 	PHYInfo           Capability = "phy_info"
 	OpticalMonitoring Capability = "optical_monitoring"
 	DriverStatistics  Capability = "driver_statistics"
+	TracerouteTCPUDP  Capability = "traceroute_tcp_udp"
 )
 
 // titles are the human-readable names, shared by the API response and the
@@ -88,6 +89,7 @@ func titles() map[Capability]string {
 		PHYInfo:           "PHY layer info",
 		OpticalMonitoring: "Digital Optical Monitoring",
 		DriverStatistics:  "Driver error counters",
+		TracerouteTCPUDP:  "Traceroute over TCP and UDP",
 	}
 }
 
@@ -99,7 +101,7 @@ func order() []Capability {
 		SpeedDuplex, WiFiScanning, WiFiConnection, ARPTable, NDPDiscovery,
 		BluetoothScanning, GatewayDetection, DNSDetection, DHCPLeaseInfo,
 		VLANDetection, VLANManagement, CableDiagnostics, PHYInfo,
-		OpticalMonitoring, DriverStatistics,
+		OpticalMonitoring, DriverStatistics, TracerouteTCPUDP,
 	}
 }
 

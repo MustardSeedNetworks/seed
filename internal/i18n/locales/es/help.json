@@ -870,7 +870,7 @@
         "description": "Trace la ruta hasta un destino e inspeccione los saltos que responden y su latencia (latency)."
       },
       "PathMonitorCard": {
-        "description": "Traza un destino cada segundo hasta que lo detenga. La pérdida en un salto que continúa en todos los saltos siguientes es la falla; la pérdida en un solo salto es un enrutador que responde despacio a las trazas. Dos direcciones en un salto indican que la ruta tiene balanceo de carga."
+        "description": "Traza un destino cada segundo hasta que lo detenga. La pérdida en un salto que continúa en todos los saltos siguientes es la falla; la pérdida en un solo salto es un router que responde despacio a las trazas. Dos direcciones en un salto indican que la ruta tiene balanceo de carga."
       },
       "MultiPathCard": {
         "description": "Traza un destino ocho veces, cada una como un flujo distinto. Más de una ruta significa que un router intermedio balancea la carga (ECMP o SD-WAN), así que una traza puede verse bien mientras las conexiones por otra ruta van lentas. Fíjese en el salto donde se separan las rutas."

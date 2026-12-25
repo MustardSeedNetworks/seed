@@ -224,4 +224,55 @@ describe('<PathTimeline>', () => {
     expect(row.className).not.toMatch(/\bopacity-/);
     expect(within(row).getByText('* * *').className).toContain('text-text-muted');
   });
+
+  it('says that the destination was not reached, and which router had no way to it', () => {
+    const key = ((k: string): string => k) as unknown as ComponentProps<typeof PathTimeline>['t'];
+    const l3Path = {
+      target: '10.201.9.9',
+      targetIp: '10.201.9.9',
+      protocol: 'icmp',
+      completed: false,
+      hops: [
+        { ttl: 1, ip: '172.22.133.161', rtt: 1_000_000, state: 'reply' },
+        { ttl: 2, ip: '10.201.1.2', rtt: 1_000_000, state: 'unreachable' },
+      ],
+    } as PathResponse['l3Path'];
+    const { getByTestId } = render(
+      <PathTimeline
+        result={makeResult({ l3Path })}
+        maxRtt={1_000_000}
+        expandedL2Hop={null}
+        onToggleL2Hop={vi.fn()}
+        t={key}
+      />,
+    );
+    expect(getByTestId('timeline-dest')).toHaveTextContent('destinationNotReached');
+    expect(getByTestId('l3-hop-1')).not.toHaveTextContent('hopUnreachable');
+    expect(getByTestId('l3-hop-2')).toHaveTextContent('hopUnreachable');
+  });
+
+  it('does not say "not reached" when there was no trace', () => {
+    const key = ((k: string): string => k) as unknown as ComponentProps<typeof PathTimeline>['t'];
+    const noHops = {
+      target: '10.0.0.9',
+      targetIp: '10.0.0.9',
+      protocol: 'icmp',
+      completed: false,
+      hops: [],
+      error: 'no route to host',
+    } as PathResponse['l3Path'];
+    for (const l3Path of [undefined, noHops]) {
+      const { container, unmount } = render(
+        <PathTimeline
+          result={makeResult({ l3Path })}
+          maxRtt={1}
+          expandedL2Hop={null}
+          onToggleL2Hop={vi.fn()}
+          t={key}
+        />,
+      );
+      expect(container).not.toHaveTextContent('destinationNotReached');
+      unmount();
+    }
+  });
 });
