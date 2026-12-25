@@ -119,28 +119,22 @@ func CarryAuditLog(ctx context.Context, path, current, workDir string) (int64, e
 	}
 	defer held.close()
 	// secure_delete: an address that is shortened must not stay in an unused page.
-	conn, err := openFile(
-		fileDSN(path, "mode=rw&_pragma=busy_timeout(5000)&_pragma=secure_delete(1)&_txlock=immediate"),
-	)
+	conn, err := held.openToChange(ctx, "&_pragma=secure_delete(1)")
 	if err != nil {
 		return fail(err)
 	}
-	defer func() { _ = conn.Close() }()
+	defer func() { _ = conn.close() }()
 	if _, err = conn.ExecContext(ctx, `ATTACH DATABASE ? AS cur`, source.dsn); err != nil {
 		return fail(err)
 	}
 	if err = errors.Join(source.recheck(), held.recheck()); err != nil {
 		return fail(err)
 	}
-	added, err := carryEntries(ctx, conn)
+	added, err := carryEntries(ctx, conn.DB)
 	if err != nil {
 		return fail(err)
 	}
-	// The change must be in the main file, since a caller may move that alone.
-	if _, err = conn.ExecContext(ctx, "PRAGMA main.wal_checkpoint(TRUNCATE)"); err != nil {
-		return fail(fmt.Errorf("checkpoint: %w", err))
-	}
-	if err = conn.Close(); err != nil {
+	if err = conn.finish(ctx); err != nil {
 		return fail(err)
 	}
 	return added, nil

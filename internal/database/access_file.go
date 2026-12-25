@@ -131,11 +131,11 @@ func changeHeld(ctx context.Context, path string, change func(tx *sql.Tx) error)
 		return err
 	}
 	defer held.close()
-	conn, err := openFile(fileDSN(path, "mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate"))
+	conn, err := held.openToChange(ctx, "")
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close() }()
+	defer func() { _ = conn.close() }()
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -150,11 +150,83 @@ func changeHeld(ctx context.Context, path string, change func(tx *sql.Tx) error)
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	// The change must be in the main file, since a caller may move that alone.
-	if _, err = conn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
-		return fmt.Errorf("checkpoint: %w", err)
+	return conn.finish(ctx)
+}
+
+// changing is a connection that changes a held database. A write-ahead log that
+// was there already, as a crash or a migration leaves it, stays there: writing it
+// back can take as much room again, and whoever moves the database then moves
+// its log too. Without one, the change ends up in the main file alone.
+type changing struct {
+	*sql.DB
+
+	// reader is open while the log is to stay. The last connection to close
+	// writes the log back, unless it can only read.
+	reader *sql.DB
+	path   string
+}
+
+// openToChange opens the database with pragmas on top of the usual ones.
+func (h *heldDatabase) openToChange(ctx context.Context, pragmas string) (*changing, error) {
+	logged, err := h.size("-wal")
+	if err != nil {
+		return nil, err
 	}
-	return conn.Close()
+	c := &changing{path: h.path}
+	query := "mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate" + pragmas
+	if logged > 0 {
+		query += "&_pragma=wal_autocheckpoint(0)"
+		if c.reader, err = openFile(fileDSN(h.path, "mode=ro")); err != nil {
+			return nil, err
+		}
+		if err = c.reader.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema").Scan(new(int)); err != nil {
+			return nil, errors.Join(err, c.reader.Close())
+		}
+	}
+	if c.DB, err = openFile(fileDSN(h.path, query)); err != nil {
+		if c.reader != nil {
+			_ = c.reader.Close()
+		}
+		return nil, err
+	}
+	return c, nil
+}
+
+// finish closes the database after its last change.
+func (c *changing) finish(ctx context.Context) error {
+	if c.reader == nil {
+		if _, err := c.ExecContext(ctx, "PRAGMA main.wal_checkpoint(TRUNCATE)"); err != nil {
+			return fmt.Errorf("checkpoint: %w", err)
+		}
+	}
+	return c.close()
+}
+
+func (c *changing) close() error {
+	err := c.Close()
+	if c.reader == nil {
+		return err
+	}
+	err = errors.Join(err, c.reader.Close())
+	// The log's index, which a last connection that writes would remove.
+	if removeErr := os.Remove(c.path + "-shm"); !errors.Is(removeErr, fs.ErrNotExist) {
+		err = errors.Join(err, removeErr)
+	}
+	return err
+}
+
+// size is that of the database, or of the file beside it with suffix, 0 when
+// there is none.
+func (h *heldDatabase) size(suffix string) (int64, error) {
+	file, ok := h.files[suffix]
+	if !ok {
+		return 0, nil
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
 }
 
 // readable is a database that can be read without writing anything beside it.
@@ -171,10 +243,24 @@ func (r *readable) close() {
 	r.cleanup()
 }
 
+// NoRoomError is a disk without room for the working copy of a database.
+type NoRoomError struct {
+	Dir        string
+	need, free uint64
+}
+
+func (e *NoRoomError) Error() string {
+	return fmt.Sprintf(
+		"a copy of the database to read needs %d MB free in %s, and %d MB is free: free at least %d MB more",
+		megabytesNeeded(e.need), e.Dir, e.free/megabyte, megabytesNeeded(e.need)-e.free/megabyte,
+	)
+}
+
 // readableDatabase opens the database at path, which no process may have open,
 // for reading. Where SQLite would have to write, because a journal is left to
 // replay, it reads a private copy instead, made in workDir: a directory only the
-// caller can write, on a disk with room for it.
+// caller can write. A database that is in workDir already needs no copy for a
+// write-ahead log: SQLite adds only an index beside it, which goes again.
 func readableDatabase(path, workDir string) (*readable, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
@@ -184,21 +270,26 @@ func readableDatabase(path, workDir string) (*readable, error) {
 	if err != nil {
 		return nil, err
 	}
-	unfinished := false
-	for _, suffix := range journalSuffixes() {
-		if file, ok := held.files[suffix]; ok {
-			info, statErr := file.Stat()
-			if statErr != nil {
-				held.close()
-				return nil, statErr
-			}
-			unfinished = unfinished || info.Size() > 0
-		}
+	logged, logErr := held.size("-wal")
+	unfinished, journalErr := held.size("-journal")
+	if err = errors.Join(logErr, journalErr); err != nil {
+		held.close()
+		return nil, err
 	}
-	if !unfinished {
+	if logged == 0 && unfinished == 0 {
 		return &readable{heldDatabase: held, dsn: fileDSN(path, "mode=ro&immutable=1"), cleanup: func() {}}, nil
 	}
+	if unfinished == 0 && isPrivate(path, workDir) {
+		cleanup := func() {}
+		if _, indexed := held.files["-shm"]; !indexed {
+			cleanup = func() { _ = os.Remove(path + "-shm") }
+		}
+		return &readable{heldDatabase: held, dsn: fileDSN(path, "mode=ro"), cleanup: cleanup}, nil
+	}
 	defer held.close()
+	if err = held.requireRoom(workDir, logged+unfinished); err != nil {
+		return nil, err
+	}
 
 	work, err := newWorkingDir(workDir)
 	if err != nil {
@@ -210,6 +301,41 @@ func readableDatabase(path, workDir string) (*readable, error) {
 		return nil, err
 	}
 	return &readable{heldDatabase: copied, dsn: fileDSN(copied.path, "mode=rw"), cleanup: work.remove}, nil
+}
+
+// isPrivate reports whether path is inside workDir, and only the caller can
+// write that.
+func isPrivate(path, workDir string) bool {
+	workDir, err := filepath.Abs(workDir)
+	if err != nil {
+		return false
+	}
+	inside, err := filepath.Rel(workDir, path)
+	if err != nil || !filepath.IsLocal(inside) {
+		return false
+	}
+	root, err := openWorkDir(workDir)
+	if err != nil {
+		return false
+	}
+	return root.Close() == nil
+}
+
+// requireRoom refuses to copy the database, with journals of that size, where
+// that would fill the disk.
+func (h *heldDatabase) requireRoom(dir string, journals int64) error {
+	size, err := h.size("")
+	if err != nil {
+		return err
+	}
+	free, err := freeSpace(dir)
+	if err != nil {
+		return err
+	}
+	if need := uint64(max(size+journals, 0)) + largeLog; free < need {
+		return &NoRoomError{Dir: dir, need: need, free: free}
+	}
+	return nil
 }
 
 // copyTo copies the database and its journals into work, from the open files.

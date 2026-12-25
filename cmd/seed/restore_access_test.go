@@ -93,6 +93,57 @@ func TestRestoreAsksFirst(t *testing.T) {
 	assert.Len(t, left, 1, "only the archive may be there")
 }
 
+// crash leaves the install's database as a killed Seed does: what statements
+// changed is only in the log beside it.
+func (in *opsInstall) crash(statements string) {
+	in.t.Helper()
+	db, err := database.Open(in.dbPath)
+	require.NoError(in.t, err)
+	_, err = db.Exec(in.t.Context(), statements)
+	require.NoError(in.t, err)
+	left := map[string]string{}
+	for _, suffix := range []string{"", "-wal"} {
+		left[suffix], _ = in.read(in.dbPath + suffix)
+	}
+	require.NoError(in.t, db.Close())
+	require.NotEmpty(in.t, left["-wal"])
+	for suffix, content := range left {
+		in.writeFile(in.dbPath+suffix, content)
+	}
+}
+
+// TestRestoreWithALogBeside: SQLite would apply a log to whatever database has
+// its name, so the replaced one's never stays beside the restored database, and
+// the backup's own comes with it.
+func TestRestoreWithALogBeside(t *testing.T) {
+	const later = `INSERT INTO users (username, password_hash, role, is_active, created_at, updated_at)
+		VALUES ('eve', 'hash-eve', 'viewer', 1, 't1', 't1');`
+	for name, inBackup := range map[string]bool{"only the replaced database": false, "the backup too": true} {
+		t.Run(name, func(t *testing.T) {
+			in, archive := backedUp(t, nil)
+			want := "ann:hash-ann:true bob:hash-bob:false"
+			if inBackup {
+				in.crash(`INSERT INTO users (username, password_hash, role, created_at, updated_at)
+					VALUES ('cat', 'hash-cat', 'viewer', 't0', 't0')`)
+				archive = filepath.Join(t.TempDir(), "with-log.tar.gz")
+				code, _, stderr := in.run("backup", "-o", archive)
+				require.Zero(t, code, stderr)
+				require.Contains(t, readTarGz(t, archive), support.EntryDatabaseWAL)
+				want += " cat:hash-cat:true"
+			}
+			in.crash(later + `UPDATE users SET is_active = 0 WHERE username = 'bob'`)
+
+			code, _, stderr := in.run("restore", "--yes", archive)
+			require.Zero(t, code, stderr)
+			_, logged := in.read(in.dbPath + "-wal")
+			assert.Equal(t, inBackup, logged)
+			_, indexed := in.read(in.dbPath + "-shm")
+			assert.False(t, indexed)
+			assert.Equal(t, want, in.accounts())
+		})
+	}
+}
+
 // TestRestoreOverAnUnreadableDatabase is what a restore is often for: it goes
 // ahead with the backup's accounts and says they need checking.
 func TestRestoreOverAnUnreadableDatabase(t *testing.T) {
