@@ -93,3 +93,51 @@ func TestTrendsLatencyHourlyBuckets(t *testing.T) {
 		assert.Zero(t, p.Timestamp.Minute())
 	}
 }
+
+// A report counts the devices heard in its period, each once, and what is still
+// open on them, however long ago it was found.
+func TestReportsCountTheDevicesHeardInThePeriod(t *testing.T) {
+	t.Parallel()
+	db, err := database.Open(dbtest.Path(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	// Behind UTC the same time written locally sorts before the stored one.
+	now := time.Now().In(time.FixedZone("", -8*3600))
+	const old, both, single = "CVE-2099-0001", "CVE-2099-0002", "CVE-2099-0003"
+	add := func(mac, ip string, heard time.Time, cves ...string) {
+		t.Helper()
+		device := &database.Device{ID: mac, IPAddress: ip, MACAddress: mac, LastSeen: heard}
+		require.NoError(t, db.Devices().UpsertByMAC(t.Context(), device))
+		var findings []database.VulnerabilityFinding
+		for _, cve := range cves {
+			findings = append(findings, database.VulnerabilityFinding{CVEID: cve, Severity: "critical"})
+		}
+		require.NoError(t, db.Vulnerabilities().RecordScan(t.Context(), device.ID, findings, now.AddDate(-1, 0, 0)))
+	}
+	recent, before := now.AddDate(0, 0, -1), now.AddDate(0, 0, -7).Add(-time.Hour)
+	add("02:00:00:00:00:01", "192.0.2.1", recent, both)
+	add("", "192.0.2.1", recent, both, single)
+	add("02:00:00:00:00:02", "192.0.2.2", recent)
+	add("02:00:00:00:00:03", "192.0.2.3", before, old)
+	add("", "192.0.2.3", recent, single)
+	add("", "192.0.2.4", before, old)
+
+	repo, since := database.NewReportMetricsRepository(db), now.AddDate(0, 0, -7)
+	devices, err := repo.CountDevices(t.Context(), since)
+	require.NoError(t, err)
+	assert.Equal(t, 3, devices)
+	counts, err := repo.VulnerabilitySeverityCounts(t.Context(), since)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"critical": 3}, counts)
+	issues, err := repo.TopIssues(t.Context(), since)
+	require.NoError(t, err)
+	onDevices := map[string]int{}
+	for _, issue := range issues {
+		onDevices[issue.Description] = issue.Count
+	}
+	assert.Equal(t, map[string]int{both: 1, single: 2}, onDevices)
+
+	all, err := repo.CountDevices(t.Context(), now.AddDate(-1, 0, 0))
+	require.NoError(t, err)
+	assert.Equal(t, 4, all)
+}

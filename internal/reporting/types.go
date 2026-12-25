@@ -164,6 +164,12 @@ type Recipient struct {
 	Name  string `json:"name,omitempty"`
 }
 
+// What the two totals of a report count. Every format says it the same way.
+const (
+	labelDevices  = "Devices Heard in Period"
+	labelFindings = "Their Open Vulnerabilities"
+)
+
 // AggregatedData contains pre-aggregated data for reports.
 type AggregatedData struct {
 	Period      string                 `json:"period"` // daily, weekly, monthly

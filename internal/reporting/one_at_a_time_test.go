@@ -27,7 +27,7 @@ func newBlockingMetrics() *blockingMetrics {
 	return &blockingMetrics{started: make(chan struct{}, 2), release: make(chan struct{})}
 }
 
-func (m *blockingMetrics) CountDevices(ctx context.Context) (int, error) {
+func (m *blockingMetrics) CountDevices(ctx context.Context, _ time.Time) (int, error) {
 	m.started <- struct{}{}
 	select {
 	case <-m.release:

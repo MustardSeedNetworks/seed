@@ -96,8 +96,8 @@ func (s *GeneratorService) addPDFExecutiveSummary(pdf *fpdf.Fpdf, data *Aggregat
 				data.EndDate.Format("Jan 2, 2006"),
 			),
 		},
-		{"Total Devices", strconv.Itoa(data.DeviceCount)},
-		{"Total Vulnerabilities", strconv.Itoa(data.VulnCount.Total)},
+		{labelDevices, strconv.Itoa(data.DeviceCount)},
+		{labelFindings, strconv.Itoa(data.VulnCount.Total)},
 		{"Critical Issues", strconv.Itoa(data.VulnCount.Critical)},
 		{"Average Latency", fmt.Sprintf("%.1f ms", data.Performance.AvgLatencyMs)},
 		{"Uptime", fmt.Sprintf("%.1f%%", data.Performance.UptimePercent)},
@@ -119,7 +119,7 @@ func (s *GeneratorService) addPDFDeviceSection(pdf *fpdf.Fpdf, data *AggregatedD
 	pdf.CellFormat(
 		0,
 		pdfCellHeightBody,
-		fmt.Sprintf("Total devices discovered: %d", data.DeviceCount),
+		fmt.Sprintf(labelDevices+": %d", data.DeviceCount),
 		"",
 		1,
 		"L",
@@ -170,7 +170,7 @@ func (s *GeneratorService) addPDFVulnerabilitySection(pdf *fpdf.Fpdf, data *Aggr
 			pdf.CellFormat(
 				0,
 				pdfCellHeightSeverity,
-				fmt.Sprintf("%d. %s (%d occurrences)", i+1, issue.Description, issue.Count),
+				fmt.Sprintf("%d. %s (devices: %d)", i+1, issue.Description, issue.Count),
 				"",
 				1,
 				"L",

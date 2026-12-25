@@ -110,7 +110,7 @@ func TestVulnTriageLifecycle(t *testing.T) {
 	w = triage(t, s, id, `{"status":"ignored","reason":"  kernel module not loaded  "}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.Equal(t, 0, openCritical(), "an ignored finding leaves the counts")
-	issues, err := metrics.TopIssues(ctx)
+	issues, err := metrics.TopIssues(ctx, time.Now().Add(-time.Hour))
 	require.NoError(t, err)
 	require.Empty(t, issues)
 	rescan("Linux 5.4")

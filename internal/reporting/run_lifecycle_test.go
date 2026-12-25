@@ -171,7 +171,7 @@ func (nopExportRepo) ExportVulnerabilities(context.Context) ([]map[string]any, e
 
 type nopMetricsRepo struct{}
 
-func (nopMetricsRepo) CountDevices(context.Context) (int, error) { return 0, nil }
+func (nopMetricsRepo) CountDevices(context.Context, time.Time) (int, error) { return 0, nil }
 func (nopMetricsRepo) VulnerabilitySeverityCounts(
 	context.Context, time.Time,
 ) (map[string]int, error) {
@@ -182,7 +182,9 @@ func (nopMetricsRepo) PerformanceMetrics(context.Context, time.Time) (reporting.
 	return reporting.PerformanceMetrics{}, nil
 }
 
-func (nopMetricsRepo) TopIssues(context.Context) ([]reporting.IssueSummary, error) { return nil, nil }
+func (nopMetricsRepo) TopIssues(context.Context, time.Time) ([]reporting.IssueSummary, error) {
+	return nil, nil
+}
 
 func (nopMetricsRepo) Trends(context.Context, string, string) ([]reporting.DataPoint, error) {
 	return nil, nil

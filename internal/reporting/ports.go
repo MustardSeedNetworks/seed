@@ -48,16 +48,17 @@ type ScheduleRepo interface {
 // query results; the domain (AggregatorService) owns the severity-bucket and
 // category semantics so the meaning of "critical" stays in the module.
 type MetricsRepo interface {
-	// CountDevices returns the total device count.
-	CountDevices(ctx context.Context) (int, error)
-	// VulnerabilitySeverityCounts returns severity → count discovered since the
-	// given time. The domain maps these onto VulnCounts.
+	// CountDevices returns how many devices were heard since the given time.
+	CountDevices(ctx context.Context, since time.Time) (int, error)
+	// VulnerabilitySeverityCounts returns severity → count of the open findings on
+	// the devices heard since the given time. The domain maps these onto VulnCounts.
 	VulnerabilitySeverityCounts(ctx context.Context, since time.Time) (map[string]int, error)
 	// PerformanceMetrics returns averaged latency / packet-loss / bandwidth /
 	// uptime since the given time.
 	PerformanceMetrics(ctx context.Context, since time.Time) (PerformanceMetrics, error)
-	// TopIssues returns the highest-impact vulnerability issues.
-	TopIssues(ctx context.Context) ([]IssueSummary, error)
+	// TopIssues returns the highest-impact open vulnerability issues, and on how
+	// many of the devices heard since the given time each is.
+	TopIssues(ctx context.Context, since time.Time) ([]IssueSummary, error)
 	// Trends returns time-series points for a metric over a period.
 	Trends(ctx context.Context, metric, period string) ([]DataPoint, error)
 

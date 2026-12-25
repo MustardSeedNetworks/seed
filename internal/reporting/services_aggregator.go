@@ -55,7 +55,7 @@ func (s *AggregatorService) Aggregate(
 	// A failed read fails the report: a section left at zero would read as a
 	// network with nothing to report.
 	var err error
-	if data.DeviceCount, err = s.metrics.CountDevices(ctx); err != nil {
+	if data.DeviceCount, err = s.metrics.CountDevices(ctx, startDate); err != nil {
 		return nil, err
 	}
 	if err = s.aggregateVulnerabilities(ctx, data, startDate); err != nil {
@@ -64,7 +64,7 @@ func (s *AggregatorService) Aggregate(
 	if data.Performance, err = s.metrics.PerformanceMetrics(ctx, startDate); err != nil {
 		return nil, err
 	}
-	if data.TopIssues, err = s.metrics.TopIssues(ctx); err != nil {
+	if data.TopIssues, err = s.metrics.TopIssues(ctx, startDate); err != nil {
 		return nil, err
 	}
 	return data, nil
