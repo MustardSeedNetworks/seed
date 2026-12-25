@@ -159,7 +159,7 @@ func runDeviceConfigBackup(t *testing.T, s *Server) deviceconfig.RunResult {
 	jobID := decodeJob(t, rec.Body).ID
 	var job jobs.Job
 	waitFor(t, "run finishes", func() bool {
-		job, _ = s.jobsRunner().Get(jobID)
+		job, _ = s.jobsRunner().GetFor(database.DefaultClientID, jobID)
 		return job.State.Terminal()
 	})
 	if job.State != jobs.StateSucceeded {

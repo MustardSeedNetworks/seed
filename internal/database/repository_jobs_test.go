@@ -39,7 +39,7 @@ func TestJobsSaveInsertThenGet(t *testing.T) {
 		t.Fatalf("save: %v", err)
 	}
 
-	got, err := repo.Get(ctx, "job-1")
+	got, err := repo.Get(ctx, "", "job-1")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestJobsSaveKeepsTheOwningClient(t *testing.T) {
 		if err := repo.Save(ctx, rec); err != nil {
 			t.Fatalf("save %s: %v", rec.ID, err)
 		}
-		got, err := repo.Get(ctx, rec.ID)
+		got, err := repo.Get(ctx, rec.ClientID, rec.ID)
 		if err != nil {
 			t.Fatalf("get %s: %v", rec.ID, err)
 		}
@@ -99,7 +99,7 @@ func TestJobsSaveUpsertPreservesCreatedAtAndKind(t *testing.T) {
 		t.Fatalf("update: %v", err)
 	}
 
-	got, err := repo.Get(ctx, "job-1")
+	got, err := repo.Get(ctx, "", "job-1")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestJobsGetNotFound(t *testing.T) {
 	t.Parallel()
 	repo, ctx := setupJobsTest(t)
 
-	_, err := repo.Get(ctx, "missing")
+	_, err := repo.Get(ctx, "", "missing")
 	if !errors.Is(err, database.ErrJobNotFound) {
 		t.Errorf("got %v, want ErrJobNotFound", err)
 	}
@@ -252,7 +252,7 @@ func TestJobsMarkInterrupted(t *testing.T) {
 		t.Errorf("interrupted = %d, want 2 (queued + running)", n)
 	}
 	for _, id := range []string{"q", "r"} {
-		got, gErr := repo.Get(ctx, id)
+		got, gErr := repo.Get(ctx, "", id)
 		if gErr != nil {
 			t.Fatalf("get %s: %v", id, gErr)
 		}
@@ -261,7 +261,7 @@ func TestJobsMarkInterrupted(t *testing.T) {
 				id, got.State, got.Error, got.CompletedAt)
 		}
 	}
-	if got, _ := repo.Get(ctx, "ok"); got.State != "succeeded" {
+	if got, _ := repo.Get(ctx, "", "ok"); got.State != "succeeded" {
 		t.Errorf("terminal job mutated to %q", got.State)
 	}
 }
@@ -368,5 +368,38 @@ func TestJobsLatestSucceeded(t *testing.T) {
 	}
 	if _, err = repo.LatestSucceeded(ctx, "path-mtu", "a"); !errors.Is(err, database.ErrJobNotFound) {
 		t.Fatalf("a kind that never ran: err = %v, want ErrJobNotFound", err)
+	}
+}
+
+// Another client's job is answered as one that does not exist, and stays.
+func TestJobsByIDStayWithTheirClient(t *testing.T) {
+	repo, ctx := setupJobsTest(t)
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	job := func(client, state string) *database.JobRecord {
+		return &database.JobRecord{
+			ID:        "theirs",
+			Kind:      "wmi",
+			ClientID:  client,
+			State:     state,
+			CreatedAt: at,
+			UpdatedAt: at,
+		}
+	}
+	mustSave(ctx, t, repo, job("b", "queued"))
+
+	for _, client := range []string{"a", ""} {
+		if _, err := repo.Get(ctx, client, "theirs"); !errors.Is(err, database.ErrJobNotFound) {
+			t.Errorf("client %q: get = %v, want ErrJobNotFound", client, err)
+		}
+		if err := repo.Save(ctx, job(client, "failed")); !errors.Is(err, database.ErrJobNotFound) {
+			t.Errorf("client %q: save = %v, want ErrJobNotFound", client, err)
+		}
+	}
+	if got, err := repo.Get(ctx, "b", "theirs"); err != nil || got.State != "queued" {
+		t.Fatalf("get for its client = %+v, %v; want it unchanged", got, err)
+	}
+	mustSave(ctx, t, repo, job("b", "running"))
+	if got, err := repo.Get(ctx, "b", "theirs"); err != nil || got.State != "running" {
+		t.Fatalf("get for its client = %+v, %v; want running", got, err)
 	}
 }

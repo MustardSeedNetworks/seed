@@ -296,7 +296,7 @@ func TestProbeRepository_CRUDAndResults(t *testing.T) {
 	}
 
 	// Get round-trips fields.
-	got, err := repo.GetProbe(ctx, p.ID)
+	got, err := repo.GetProbe(ctx, p.ClientID, p.ID)
 	require.NoError(t, err)
 	if got.Kind != "dns" || got.Target != "google.com" {
 		t.Errorf("get returned wrong kind/target: %+v", got)
@@ -314,7 +314,7 @@ func TestProbeRepository_CRUDAndResults(t *testing.T) {
 	if updErr := repo.UpdateProbe(ctx, got); updErr != nil {
 		t.Fatalf("update probe: %v", updErr)
 	}
-	updated, err := repo.GetProbe(ctx, p.ID)
+	updated, err := repo.GetProbe(ctx, p.ClientID, p.ID)
 	require.NoError(t, err)
 	if updated.IntervalSeconds != 30 || updated.DisplayName != "google.com fast" {
 		t.Errorf("update did not persist: %+v", updated)

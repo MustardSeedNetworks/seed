@@ -195,7 +195,7 @@ func planPush(t *testing.T, s *Server, targetID string) deviceconfig.PlanResult 
 	jobID := decodeJob(t, rec.Body).ID
 	var job jobs.Job
 	waitFor(t, "plan finishes", func() bool {
-		job, _ = s.jobsRunner().Get(jobID)
+		job, _ = s.jobsRunner().GetFor(database.DefaultClientID, jobID)
 		return job.State.Terminal()
 	})
 	if job.State != jobs.StateSucceeded {
@@ -421,7 +421,7 @@ func TestDeviceConfigPushApplyThroughTheAPI(t *testing.T) {
 	jobID := decodeJob(t, rec.Body).ID
 	var job jobs.Job
 	waitFor(t, "apply finishes", func() bool {
-		job, _ = s.jobsRunner().Get(jobID)
+		job, _ = s.jobsRunner().GetFor(database.DefaultClientID, jobID)
 		return job.State.Terminal()
 	})
 	res, ok := job.Result.(deviceconfig.ApplyResult)

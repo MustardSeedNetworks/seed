@@ -11,6 +11,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 )
@@ -38,7 +40,7 @@ func TestUpdateLastPollRecordsASuccess(t *testing.T) {
 	db, target := lastPollTarget(t)
 	ctx := context.Background()
 
-	if err := db.PollingTargets().UpdateLastPoll(ctx, target.ID, "ok", ""); err != nil {
+	if err := db.PollingTargets().UpdateLastPoll(ctx, target.ClientID, target.ID, "ok", ""); err != nil {
 		t.Fatalf("UpdateLastPoll: %v", err)
 	}
 
@@ -66,7 +68,8 @@ func TestUpdateLastPollFailureKeepsLastSuccess(t *testing.T) {
 	db, target := lastPollTarget(t)
 	ctx := context.Background()
 
-	if err := db.PollingTargets().UpdateLastPoll(ctx, target.ID, "error", "request timeout"); err != nil {
+	if err := db.PollingTargets().
+		UpdateLastPoll(ctx, target.ClientID, target.ID, "error", "request timeout"); err != nil {
 		t.Fatalf("UpdateLastPoll(error): %v", err)
 	}
 	never, err := db.PollingTargets().Get(ctx, database.DefaultClientID, target.ID)
@@ -77,14 +80,15 @@ func TestUpdateLastPollFailureKeepsLastSuccess(t *testing.T) {
 		t.Errorf("lastSuccessAt = %v before any success, want zero", never.LastSuccessAt)
 	}
 
-	if updErr := db.PollingTargets().UpdateLastPoll(ctx, target.ID, "ok", ""); updErr != nil {
+	if updErr := db.PollingTargets().UpdateLastPoll(ctx, target.ClientID, target.ID, "ok", ""); updErr != nil {
 		t.Fatalf("UpdateLastPoll(ok): %v", updErr)
 	}
 	ok, err := db.PollingTargets().Get(ctx, database.DefaultClientID, target.ID)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if updErr := db.PollingTargets().UpdateLastPoll(ctx, target.ID, "error", "request timeout"); updErr != nil {
+	if updErr := db.PollingTargets().
+		UpdateLastPoll(ctx, target.ClientID, target.ID, "error", "request timeout"); updErr != nil {
 		t.Fatalf("UpdateLastPoll(error): %v", updErr)
 	}
 	failed, err := db.PollingTargets().Get(ctx, database.DefaultClientID, target.ID)
@@ -109,7 +113,7 @@ func TestUpdateLastPollRecordsAFailureAndThenClearsIt(t *testing.T) {
 	ctx := context.Background()
 
 	if err := db.PollingTargets().UpdateLastPoll(
-		ctx, target.ID, "error", "no configured credential succeeded",
+		ctx, target.ClientID, target.ID, "error", "no configured credential succeeded",
 	); err != nil {
 		t.Fatalf("UpdateLastPoll(error): %v", err)
 	}
@@ -123,7 +127,7 @@ func TestUpdateLastPollRecordsAFailureAndThenClearsIt(t *testing.T) {
 			got.LastStatus, got.LastError)
 	}
 
-	if updErr := db.PollingTargets().UpdateLastPoll(ctx, target.ID, "ok", ""); updErr != nil {
+	if updErr := db.PollingTargets().UpdateLastPoll(ctx, target.ClientID, target.ID, "ok", ""); updErr != nil {
 		t.Fatalf("UpdateLastPoll(ok): %v", updErr)
 	}
 
@@ -145,7 +149,8 @@ func TestUpdateLastPollPartialIsASuccess(t *testing.T) {
 	db, target := lastPollTarget(t)
 	ctx := context.Background()
 
-	if err := db.PollingTargets().UpdateLastPoll(ctx, target.ID, polling.StatusPartial, "lldp: timeout"); err != nil {
+	if err := db.PollingTargets().
+		UpdateLastPoll(ctx, target.ClientID, target.ID, polling.StatusPartial, "lldp: timeout"); err != nil {
 		t.Fatalf("UpdateLastPoll(partial): %v", err)
 	}
 	got, err := db.PollingTargets().Get(ctx, database.DefaultClientID, target.ID)
@@ -158,4 +163,22 @@ func TestUpdateLastPollPartialIsASuccess(t *testing.T) {
 	if !got.LastSuccessAt.Equal(got.LastPolledAt) {
 		t.Errorf("lastSuccessAt = %v, want the poll's time %v", got.LastSuccessAt, got.LastPolledAt)
 	}
+}
+
+// A poll outcome is stored only for a target of the client that polled it.
+func TestUpdateLastPollLeavesAnotherClientsTarget(t *testing.T) {
+	t.Parallel()
+	db, theirs := twoTenantDB(t)
+	repo := db.PollingTargets()
+
+	require.NoError(t, repo.UpdateLastPoll(t.Context(), clientA, theirs.ID, "error", "timeout"))
+	got, err := repo.Get(t.Context(), clientB, theirs.ID)
+	require.NoError(t, err)
+	require.Empty(t, got.LastStatus)
+	require.Error(t, repo.UpdateLastPoll(t.Context(), "", theirs.ID, "error", "timeout"))
+
+	require.NoError(t, repo.UpdateLastPoll(t.Context(), clientB, theirs.ID, "ok", ""))
+	got, err = repo.Get(t.Context(), clientB, theirs.ID)
+	require.NoError(t, err)
+	require.Equal(t, "ok", got.LastStatus)
 }

@@ -132,3 +132,40 @@ func TestProbeStatuses(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, other)
 }
+
+// Another client's probe is answered as one that does not exist, and stays.
+func TestProbesByIDStayWithTheirClient(t *testing.T) {
+	db, cleanup := testDB(t)
+	defer cleanup()
+	ctx := t.Context()
+	repo := db.Probes()
+	require.NoError(t, db.Clients().Create(ctx, &database.Client{ID: "other", Name: "Other", Slug: "other"}))
+	theirs := &database.Probe{ClientID: "other", Kind: "ping", DisplayName: "theirs", Target: "t.example"}
+	require.NoError(t, repo.CreateProbe(ctx, theirs))
+	stored, err := repo.GetProbe(ctx, "other", theirs.ID)
+	require.NoError(t, err)
+
+	_, err = repo.GetProbe(ctx, database.DefaultClientID, theirs.ID)
+	require.ErrorIs(t, err, database.ErrProbeNotFound)
+	taken := *stored
+	taken.ClientID, taken.DisplayName = database.DefaultClientID, "taken"
+	require.ErrorIs(t, repo.UpdateProbe(ctx, &taken), database.ErrProbeNotFound)
+
+	mine := &database.Probe{Kind: "ping", DisplayName: "mine", Target: "m.example"}
+	require.NoError(t, repo.CreateProbe(ctx, mine))
+	err = repo.ReplaceProbesByKinds(ctx, database.DefaultClientID, []string{"ping"}, []*database.Probe{&taken})
+	require.ErrorIs(t, err, database.ErrProbeNotFound)
+	_, err = repo.GetProbe(ctx, database.DefaultClientID, mine.ID)
+	require.NoError(t, err, "a save that failed removed the stored probes")
+	after, err := repo.GetProbe(ctx, "other", theirs.ID)
+	require.NoError(t, err)
+	require.Equal(t, stored, after)
+
+	after.DisplayName = "renamed"
+	require.NoError(t, repo.UpdateProbe(ctx, after))
+	after.DisplayName = "saved"
+	require.NoError(t, repo.ReplaceProbesByKinds(ctx, "other", []string{"ping"}, []*database.Probe{after}))
+	after, err = repo.GetProbe(ctx, "other", theirs.ID)
+	require.NoError(t, err)
+	require.Equal(t, "saved", after.DisplayName)
+}

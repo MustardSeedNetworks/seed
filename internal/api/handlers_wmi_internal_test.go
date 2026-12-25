@@ -13,6 +13,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 	"github.com/MustardSeedNetworks/seed/internal/wmi"
@@ -105,7 +106,7 @@ func runWMI(t *testing.T, s *Server) map[string]wmi.HostResult {
 	jobID := decodeJob(t, rec.Body).ID
 	var job jobs.Job
 	waitFor(t, "run finishes", func() bool {
-		job, _ = s.jobsRunner().Get(jobID)
+		job, _ = s.jobsRunner().GetFor(database.DefaultClientID, jobID)
 		return job.State.Terminal()
 	})
 	require.Equal(t, jobs.StateSucceeded, job.State, job.Err)

@@ -33,14 +33,17 @@ func (s *fakeStore) Save(_ context.Context, j jobs.Job) error {
 	return nil
 }
 
-func (s *fakeStore) Load(_ context.Context, id string) (jobs.Job, bool, error) {
+func (s *fakeStore) Load(_ context.Context, clientID, id string) (jobs.Job, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.loadErr != nil {
 		return jobs.Job{}, false, s.loadErr
 	}
 	j, ok := s.jobs[id]
-	return j, ok, nil
+	if !ok || !j.VisibleTo(clientID) {
+		return jobs.Job{}, false, nil
+	}
+	return j, true, nil
 }
 
 func (s *fakeStore) MarkInterrupted(_ context.Context) (int, error) {
@@ -142,6 +145,36 @@ func TestRunnerGetFallsBackToStore(t *testing.T) {
 	}
 	if got.State != jobs.StateSucceeded || got.Result != "from-store" {
 		t.Errorf("got %+v, want succeeded/from-store", got)
+	}
+}
+
+// A client's job is found only for that client, in memory and in the store.
+func TestGetForAnswersAnotherClientsJobAsMissing(t *testing.T) {
+	t.Parallel()
+
+	fs := newFakeStore()
+	fs.jobs["stored"] = jobs.Job{ID: "stored", ClientID: "b", State: jobs.StateSucceeded}
+	f := newFixture(t, jobs.Config{Store: fs})
+	release := make(chan struct{})
+	defer close(release)
+	_ = f.runner.Register("wait", func(context.Context, any, func(float64)) (any, error) {
+		<-release
+		return nil, errors.New("released")
+	})
+	running, err := f.runner.SubmitFor("b", "wait", nil)
+	if err != nil {
+		t.Fatalf("submit: %v", err)
+	}
+	for _, id := range []string{"stored", running} {
+		if _, ok := f.runner.GetFor("a", id); ok {
+			t.Errorf("client a sees %q of client b", id)
+		}
+		if _, ok := f.runner.Get(id); ok {
+			t.Errorf("a caller without a client sees %q of client b", id)
+		}
+		if j, ok := f.runner.GetFor("b", id); !ok || j.ID != id {
+			t.Errorf("client b does not see its own job %q", id)
+		}
 	}
 }
 

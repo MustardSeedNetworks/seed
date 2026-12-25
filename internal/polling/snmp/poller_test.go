@@ -28,10 +28,11 @@ type fakeStorage struct {
 }
 
 type updateRecord struct {
-	id     string
-	status string
-	errMsg string
-	ctxErr error
+	clientID string
+	id       string
+	status   string
+	errMsg   string
+	ctxErr   error
 }
 
 func (f *fakeStorage) ListEnabled(_ context.Context) ([]*polling.Target, error) {
@@ -41,10 +42,13 @@ func (f *fakeStorage) ListEnabled(_ context.Context) ([]*polling.Target, error) 
 	return f.targets, nil
 }
 
-func (f *fakeStorage) UpdateLastPoll(ctx context.Context, id, status, errMsg string) error {
+func (f *fakeStorage) UpdateLastPoll(ctx context.Context, clientID, id, status, errMsg string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.updates = append(f.updates, updateRecord{id: id, status: status, errMsg: errMsg, ctxErr: ctx.Err()})
+	f.updates = append(
+		f.updates,
+		updateRecord{clientID: clientID, id: id, status: status, errMsg: errMsg, ctxErr: ctx.Err()},
+	)
 	return f.updErr
 }
 
@@ -238,7 +242,7 @@ func TestPoller_Stop_NotStartedReturnsNil(t *testing.T) {
 func TestPoller_RunChain_InvokesEveryCollectorInOrder(t *testing.T) {
 	t.Parallel()
 	target := &polling.Target{
-		ID: "t-1", Name: "router-1", IPAddress: "10.0.0.1",
+		ID: "t-1", ClientID: "client-1", Name: "router-1", IPAddress: "10.0.0.1",
 		Enabled: true, PollIntervalSec: 60, CredentialsID: "cred-1",
 		CollectorChain: []string{"sys_info", "if_table"},
 	}
@@ -270,6 +274,9 @@ func TestPoller_RunChain_InvokesEveryCollectorInOrder(t *testing.T) {
 	}
 	if len(storage.updates) != 1 {
 		t.Fatalf("UpdateLastPoll called %d times, want 1", len(storage.updates))
+	}
+	if got := storage.updates[0]; got.clientID != "client-1" || got.id != "t-1" {
+		t.Errorf("last poll recorded for %q of client %q", got.id, got.clientID)
 	}
 	if storage.updates[0].status != "ok" {
 		t.Errorf("status = %q, want ok", storage.updates[0].status)

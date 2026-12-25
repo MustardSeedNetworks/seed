@@ -54,13 +54,14 @@ func (db *DB) Jobs() *JobRepository {
 
 // Save upserts a job snapshot. The first write (queued) inserts and fixes
 // created_at + kind; later writes update the mutable lifecycle columns and
-// updated_at only — created_at and kind are immutable after insert. Write the
+// updated_at only — created_at, kind and the client are immutable after insert,
+// and an ID that another client owns is ErrJobNotFound. Write the
 // full current snapshot on every transition; this is the Runner's write-through.
 func (r *JobRepository) Save(ctx context.Context, rec *JobRecord) error {
 	if rec.ID == "" {
 		return errors.New("jobs: ID required for Save")
 	}
-	_, err := r.db.Exec(ctx, `
+	res, err := r.db.Exec(ctx, `
 		INSERT INTO jobs
 		  (id, kind, client_id, state, progress, result_json, error, error_code, error_hint,
 		   created_at, updated_at, completed_at)
@@ -74,6 +75,7 @@ func (r *JobRepository) Save(ctx context.Context, rec *JobRecord) error {
 			error_hint   = excluded.error_hint,
 			updated_at   = excluded.updated_at,
 			completed_at = excluded.completed_at
+		WHERE client_id IS excluded.client_id
 	`,
 		rec.ID, rec.Kind, toNullString(rec.ClientID), rec.State, rec.Progress,
 		toNullString(rec.ResultJSON), toNullString(rec.Error),
@@ -85,16 +87,21 @@ func (r *JobRepository) Save(ctx context.Context, rec *JobRecord) error {
 	if err != nil {
 		return fmt.Errorf("save job: %w", err)
 	}
+	if affected, _ := res.RowsAffected(); affected == 0 {
+		return fmt.Errorf("save job %q: %w", rec.ID, ErrJobNotFound)
+	}
 	return nil
 }
 
-// Get returns the job by id, or ErrJobNotFound when absent.
-func (r *JobRepository) Get(ctx context.Context, id string) (*JobRecord, error) {
+// Get returns the job by id if clientID may see it (its own, or one no client
+// owns), or ErrJobNotFound.
+func (r *JobRepository) Get(ctx context.Context, clientID, id string) (*JobRecord, error) {
 	row := r.db.QueryRow(ctx, `
 		SELECT id, kind, client_id, state, progress, result_json, error, error_code, error_hint,
 			created_at, updated_at, completed_at
-		FROM jobs WHERE id = ?
-	`, id)
+		FROM jobs
+		WHERE id = ? AND (client_id IS NULL OR client_id = '' OR client_id = ?)
+	`, id, clientID)
 	return scanJob(row.Scan)
 }
 

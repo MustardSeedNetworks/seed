@@ -223,11 +223,14 @@ func randomID() string {
 	return hex.EncodeToString(b[:])
 }
 
-// UpdateLastPoll records the outcome of the most recent poll attempt.
+// UpdateLastPoll records the outcome of clientID's most recent poll attempt.
 // errMsg may be empty on success. A poll the device answered, wholly or in
 // part, also stamps last_success_at; a failure leaves it, so a failing target
-// still says when it last answered.
-func (r *PollingTargetRepository) UpdateLastPoll(ctx context.Context, id, status, errMsg string) error {
+// still says when it last answered. A target removed during the poll is no error.
+func (r *PollingTargetRepository) UpdateLastPoll(ctx context.Context, clientID, id, status, errMsg string) error {
+	if clientID == "" {
+		return errors.New("polling_targets: client id required for UpdateLastPoll")
+	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var answeredAt sql.NullString
 	if polling.Answered(status) {
@@ -237,7 +240,7 @@ func (r *PollingTargetRepository) UpdateLastPoll(ctx context.Context, id, status
 		UPDATE polling_targets
 		SET last_polled_at = ?, last_status = ?, last_error = ?, updated_at = ?,
 			last_success_at = COALESCE(?, last_success_at)
-		WHERE id = ?
+		WHERE id = ? AND client_id = ?
 	`,
 		now,
 		status,
@@ -245,6 +248,7 @@ func (r *PollingTargetRepository) UpdateLastPoll(ctx context.Context, id, status
 		now,
 		answeredAt,
 		id,
+		clientID,
 	)
 	if err != nil {
 		return fmt.Errorf("update polling_target last poll: %w", err)

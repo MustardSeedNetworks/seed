@@ -20,7 +20,7 @@ var ErrStorageNotConfigured = errors.New("probe.Engine has no storage configured
 // itself stays persistence-free. Narrowed so tests can inject fakes without
 // constructing a real DB.
 type probeStorage interface {
-	GetProbe(ctx context.Context, id string) (Probe, error)
+	GetProbe(ctx context.Context, clientID, id string) (Probe, error)
 	ListProbes(ctx context.Context, clientID, kind string) ([]Probe, error)
 	RecordResult(ctx context.Context, r Result) error
 }
@@ -153,26 +153,28 @@ func (e *Engine) loadAndRegisterProbes(ctx context.Context, storage probeStorage
 		if !p.Enabled {
 			continue
 		}
-		job := &probeJob{engine: e, probeID: p.ID, interval: time.Duration(p.IntervalSeconds) * time.Second}
+		job := &probeJob{
+			engine: e, clientID: p.ClientID, probeID: p.ID, interval: time.Duration(p.IntervalSeconds) * time.Second,
+		}
 		sched.Register(job)
 		e.jobIDs = append(e.jobIDs, job.ID())
 	}
 	return nil
 }
 
-// RunNow loads the named probe from storage, dispatches it through
+// RunNow loads clientID's named probe from storage, dispatches it through
 // RunDefinition, and persists the Result to probe_results. A run whose
 // context was cancelled is abandoned and not persisted: its Result
 // describes the cancellation, not the target. Used by
 // AutoTest sequences, manual UI triggers, and webhook callbacks.
 // Returns ErrStorageNotConfigured if WithStorage was not called.
-func (e *Engine) RunNow(ctx context.Context, probeID string) (Result, error) {
+func (e *Engine) RunNow(ctx context.Context, clientID, probeID string) (Result, error) {
 	storage, _, err := e.requireStorage()
 	if err != nil {
 		return Result{}, err
 	}
 
-	p, err := storage.GetProbe(ctx, probeID)
+	p, err := storage.GetProbe(ctx, clientID, probeID)
 	if err != nil {
 		return Result{}, fmt.Errorf("get probe %q: %w", probeID, err)
 	}
@@ -203,6 +205,7 @@ func (e *Engine) requireStorage() (probeStorage, probeScheduler, error) {
 // engine to fetch the latest probe config + dispatch.
 type probeJob struct {
 	engine   *Engine
+	clientID string
 	probeID  string
 	interval time.Duration
 	lastRun  time.Time
@@ -228,7 +231,7 @@ func (j *probeJob) NextRun(now time.Time) time.Time {
 // and dispatches via Engine.RunNow which persists the result.
 func (j *probeJob) Run(ctx context.Context) error {
 	j.lastRun = time.Now().UTC()
-	_, err := j.engine.RunNow(ctx, j.probeID)
+	_, err := j.engine.RunNow(ctx, j.clientID, j.probeID)
 	if errors.Is(ctx.Err(), context.Canceled) {
 		// scheduler.Stop cancelled the run: it was abandoned, not failed
 		// (seed#3586). A deadline still is the run's outcome.

@@ -37,7 +37,7 @@ func TestJobStoreSaveLoadRoundTrip(t *testing.T) {
 		t.Fatalf("save: %v", err)
 	}
 
-	got, ok, err := store.Load(ctx, "j1")
+	got, ok, err := store.Load(ctx, "", "j1")
 	if err != nil || !ok {
 		t.Fatalf("load: ok=%v err=%v", ok, err)
 	}
@@ -62,7 +62,7 @@ func TestJobStoreLoadMiss(t *testing.T) {
 	t.Parallel()
 	store := NewJobStore(NewPersistence(newJobStoreTestDB(t)))
 
-	_, ok, err := store.Load(context.Background(), "absent")
+	_, ok, err := store.Load(context.Background(), "", "absent")
 	if err != nil {
 		t.Fatalf("load miss returned error: %v", err)
 	}
@@ -95,12 +95,12 @@ func TestJobStoreMarkInterrupted(t *testing.T) {
 		t.Errorf("interrupted = %d, want 2", n)
 	}
 	for _, id := range []string{"run", "queue"} {
-		j, _, _ := store.Load(ctx, id)
+		j, _, _ := store.Load(ctx, "", id)
 		if j.State != jobs.StateFailed {
 			t.Errorf("%s state = %q, want failed", id, j.State)
 		}
 	}
-	done, _, _ := store.Load(ctx, "done")
+	done, _, _ := store.Load(ctx, "", "done")
 	if done.State != jobs.StateSucceeded {
 		t.Errorf("terminal job mutated to %q", done.State)
 	}
