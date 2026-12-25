@@ -67,7 +67,6 @@ export function CapabilityWarnings({
         'bg-status-warning/10 border border-status-warning/30',
         radius.lg,
         spacing.pad.default,
-        spacing.margin.bottom.section,
       )}
     >
       <div className="flex items-start gap-default">

@@ -42,7 +42,7 @@ export function UpdateNotice(): JSX.Element | null {
       className={cn(
         spacing.pad.sm,
         radius.lg,
-        'mb-default border border-status-info/40 bg-status-info/10 body-small stack',
+        'border border-status-info/40 bg-status-info/10 body-small stack',
       )}
     >
       <div className={cn(layout.inline.default, 'flex-wrap justify-between')}>

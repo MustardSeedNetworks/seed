@@ -163,7 +163,7 @@ export function LicenseNotice(): JSX.Element | null {
       className={cn(
         spacing.pad.sm,
         radius.lg,
-        'mb-default flex items-start gap-default border body-small',
+        'flex items-start gap-default border body-small',
         urgent
           ? 'border-status-error/40 bg-status-error/10'
           : 'border-status-warning/40 bg-status-warning/10',

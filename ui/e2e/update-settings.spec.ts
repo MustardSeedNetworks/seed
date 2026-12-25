@@ -141,6 +141,39 @@ test.describe('In-place update', () => {
     expect(installs).toBe(1);
   });
 
+  for (const width of [390, 1280])
+    test(`notices above the page keep apart at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.route('**/api/v1/update', (route) => route.fulfill({ json: AVAILABLE }));
+      await page.route('**/api/v1/license', (route) =>
+        route.fulfill({
+          json: {
+            tier: 'Free',
+            tierValue: 0,
+            isTrialMode: false,
+            canMintTokens: false,
+            activated: false,
+            features: [],
+            reason: 'misplaced',
+            fix: { file: '/tmp/.license', command: 'seed license move', shell: 'posix' },
+          },
+        }),
+      );
+      await page.goto('/');
+      await expect(page.getByTestId('license-notice')).toBeVisible();
+      const update = page.getByTestId('update-notice');
+      await expect(update).toBeVisible();
+
+      const header = await page.getByTestId('page-header-title').boundingBox();
+      const box = await update.boundingBox();
+      expect((header?.y ?? 0) - (box ? box.y + box.height : 0)).toBeGreaterThanOrEqual(16);
+      const below = await page.getByTestId('license-notice').evaluate((notice) => {
+        const next = notice.nextElementSibling;
+        return next ? next.getBoundingClientRect().top - notice.getBoundingClientRect().bottom : 0;
+      });
+      expect(below).toBe(16);
+    });
+
   test('the notice offers a viewer no Install', async ({ page }) => {
     await page.route('**/api/v1/users/me', (route) =>
       route.fulfill({
