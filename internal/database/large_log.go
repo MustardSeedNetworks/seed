@@ -54,7 +54,7 @@ func readLargeLog(path, uriPath string, stall time.Duration, p Progress) (func()
 	if err != nil || size < largeLog {
 		return nothing, err
 	}
-	// SQLite deletes the log of an empty database, see refuseCorrupt.
+	// SQLite deletes the log of an empty database, see refuseUnusable.
 	if stored, storedErr := fileSize(path); storedErr != nil || stored == 0 {
 		return nothing, storedErr
 	}

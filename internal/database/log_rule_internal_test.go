@@ -136,6 +136,7 @@ func TestOnlyKnownPlacesOpenOrWriteBack(t *testing.T) {
 		"log_rule.go: sql.OpenDB(":       "logRule.openHandle itself",
 		"log_rule.go: wal_checkpoint":    "DB.checkpoint itself",
 		"open_error.go: sql.Open(":       "read-only",
+		"schema_mark.go: openFile(":      "read-only",
 		"upgrade_copy.go: openHandle(":   "a new file",
 	}
 	found := map[string]bool{}

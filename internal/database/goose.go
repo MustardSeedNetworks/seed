@@ -63,13 +63,16 @@ func migrate(dsn string, copier upgradeCopier, progress Progress) error {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
+	ctx := context.Background()
+	if err = refuseNewer(ctx, conn); err != nil {
+		return err
+	}
 	provider, err := gooseProvider(conn)
 	if err != nil {
 		return err
 	}
-	ctx := context.Background()
 	copier.progress = progress
-	archive, err := copyExisting(ctx, conn, provider, copier)
+	archive, err := copyExisting(ctx, conn, provider, &copier)
 	if err != nil {
 		return err
 	}
@@ -173,7 +176,7 @@ func markNew(ctx context.Context, conn *sql.DB) error {
 // copyExisting returns the copy made, or "" for a new database or one with
 // nothing pending.
 func copyExisting(
-	ctx context.Context, conn *sql.DB, provider *goose.Provider, copier upgradeCopier,
+	ctx context.Context, conn *sql.DB, provider *goose.Provider, copier *upgradeCopier,
 ) (string, error) {
 	var tables int
 	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_schema
@@ -195,13 +198,35 @@ func copyExisting(
 	if err != nil {
 		return "", fmt.Errorf("read the schema version: %w", err)
 	}
+	if copier.reached, err = lastMigration(ctx, conn); err != nil {
+		return "", err
+	}
 	if copier.ran, err = ranSinceMigration(ctx, conn, copier.now); err != nil {
 		return "", err
 	}
-	if copier, err = copier.withRoom(ctx, conn, provider, from); err != nil {
+	if *copier, err = copier.withRoom(ctx, conn, provider, from); err != nil {
 		return "", err
 	}
 	return copier.copyBefore(ctx, from, to)
+}
+
+// lastMigration is when the database got to its schema, or zero if that cannot be
+// read: no copy then counts as one from before it.
+func lastMigration(ctx context.Context, conn *sql.DB) (time.Time, error) {
+	var applied string
+	if err := conn.QueryRowContext(ctx,
+		"SELECT COALESCE(strftime('%Y-%m-%d %H:%M:%S', MAX(tstamp)), '') FROM goose_db_version",
+	).Scan(&applied); err != nil {
+		return time.Time{}, fmt.Errorf("read when the database was last changed: %w", err)
+	}
+	at, err := time.Parse(time.DateTime, applied)
+	if err != nil {
+		logging.GetLogger().
+			WarnContext(ctx, "The time of the last migration cannot be read, so the database is copied again",
+				"time", applied, "error", err)
+		return time.Time{}, nil
+	}
+	return at, nil
 }
 
 // ranSinceMigration is when a Seed last started on the database, or zero if

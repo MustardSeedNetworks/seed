@@ -67,6 +67,9 @@ func (e *OpenError) nextStep() string {
 		return "Free that much space on its disk, then start Seed again. Your data is untouched, " +
 			"and the previous version still opens it."
 	}
+	if newer, ok := errors.AsType[*NewerSchemaError](e.err); ok {
+		return newer.wayBack(e.Path)
+	}
 	if errors.Is(e.err, errStalledLog) {
 		return "Check that its disk is healthy, then start Seed again. Your data is untouched. " +
 			"Do not delete or move the -wal file: it holds data that is not in the database yet."
@@ -108,12 +111,13 @@ func isCorrupt(err error) bool {
 	return code == sqlite3.SQLITE_CORRUPT || code == sqlite3.SQLITE_NOTADB
 }
 
-// refuseCorrupt reports damage it can see without writing. Opening the file
-// for writing is not harmless when it is damaged: closing the last connection
-// checkpoints the write-ahead log into it and deletes the log. Every other
-// failure is left for the real open to report, which can also repair what a
-// read-only connection cannot, such as a journal left by a crash.
-func refuseCorrupt(path, uriPath string) error {
+// refuseUnusable reports damage, and a schema this version cannot use, without
+// writing. Opening the file for writing is not harmless when it is damaged:
+// closing the last connection checkpoints the write-ahead log into it and
+// deletes the log. Every other failure is left for the real open to report,
+// which can also repair what a read-only connection cannot, such as a journal
+// left by a crash.
+func refuseUnusable(path, uriPath string) error {
 	size, err := fileSize(path)
 	if err != nil {
 		return err
@@ -146,6 +150,9 @@ func refuseCorrupt(path, uriPath string) error {
 		if isCorrupt(err) {
 			return fmt.Errorf("check database: %w", err)
 		}
+	}
+	if newer, ok := errors.AsType[*NewerSchemaError](refuseNewer(ctx, conn)); ok {
+		return newer
 	}
 	return nil
 }

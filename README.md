@@ -317,6 +317,9 @@ seconds, and Windows retries twice.
   start Seed again. Nothing is lost.
 - **After an update:** go back to the previous version, as described below,
   and send a support bundle.
+- **A later version changed the database:** the older one refuses it if it
+  cannot use it. Install the later version again, which keeps everything, or go
+  back with the copy that the message names.
 - **Damaged file:** restore a backup with `seed restore FILE`. With no backup,
   `seed reset-database` renames the database and its log to
   `seed.db.set-aside-<timestamp>`, and the next start creates an empty one. Users,
@@ -368,6 +371,12 @@ Keep this order: the newer version compares the copy with the updated database
 and keeps access as strict as it is now. An account deactivated since the update
 stays deactivated and a changed password stays changed. API tokens are not
 restored; create new ones.
+
+A failed Windows package, or a previous version installed by hand, leaves the
+previous version on the updated database. If it can use that database, it starts
+and nothing is lost. If it cannot, it leaves the database alone, does not start,
+and names the copy: install the newer version again, or run `seed restore` with
+that copy.
 
 Before it changes anything, `seed restore` saves the updated database, raw
 measurements included, beside the copy as

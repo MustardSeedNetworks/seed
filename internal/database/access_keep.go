@@ -111,6 +111,9 @@ func KeepAccess(
 ) (AccessChanges, error) {
 	k := accessKeeper{opts: opts, now: time.Now().UTC().Format(time.RFC3339)}
 	if err := changeHeld(ctx, path, func(tx *sql.Tx) error {
+		if err := refuseNewer(ctx, tx); err != nil {
+			return err
+		}
 		k.tx = tx
 		return k.run(ctx, current)
 	}); err != nil {

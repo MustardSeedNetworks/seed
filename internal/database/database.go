@@ -257,7 +257,7 @@ func open(cfg Config) (*DB, error) {
 		return nil, err
 	}
 	defer logRead()
-	if err = refuseCorrupt(cfg.Path, uriPath); err != nil {
+	if err = refuseUnusable(cfg.Path, uriPath); err != nil {
 		return nil, err
 	}
 
