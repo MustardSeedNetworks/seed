@@ -38,7 +38,8 @@ type InterfaceApprovalResponse struct {
 	Outcome string `json:"outcome" jsonschema:"enum=added,enum=present"`
 }
 
-// hostAction is an operation that sends or captures on a host interface,
+// hostAction is an operation that sends, captures or changes settings on a host
+// interface,
 // named by its i18n key so a refusal says which action needs the approval.
 type hostAction string
 
@@ -55,6 +56,8 @@ const (
 	actionRogueDHCP hostAction = "errors.interfaceApproval.action.rogueDHCP"
 	actionMDNS      hostAction = "errors.interfaceApproval.action.mdns"
 	actionWiFi      hostAction = "errors.interfaceApproval.action.wifiCapture"
+	actionSettings  hostAction = "errors.interfaceApproval.action.networkSettings"
+	actionJoinWiFi  hostAction = "errors.interfaceApproval.action.wifiConnection"
 )
 
 // interfaceRefusal is nil when name is approved now, and otherwise the
@@ -106,6 +109,31 @@ func (s *Server) requireApprovedInterface(
 ) bool {
 	if refusal := s.interfaceRefusal(i18n.FromRequest(r), name, action); refusal != nil {
 		writeErr(w, r, refusal)
+		return false
+	}
+	return true
+}
+
+// requireChangeTarget answers a request to change the settings of an interface
+// with a refusal unless the request names it, it is approved, and it is still
+// selected: the one the person saw when they confirmed. Nothing stands in for a
+// missing name. Only the request is checked, so putting the earlier settings
+// back after a failed change never waits for an approval.
+func (s *Server) requireChangeTarget(
+	w http.ResponseWriter, r *http.Request, name, selected string, action hostAction,
+) bool {
+	if err := validation.ValidateInterface(name); err != nil {
+		writeErr(w, r, interfaceNameErr(r, err, "interface"))
+		return false
+	}
+	if !s.requireApprovedInterface(w, r, name, action) {
+		return false
+	}
+	if name != selected {
+		loc := i18n.FromRequest(r)
+		writeErr(w, r, apierr.New(apierr.Precondition,
+			loc.TWithData("errors.network.interfaceChanged", map[string]any{"interface": name}),
+			loc.T("errors.network.interfaceChangedHint")).WithField("interface"))
 		return false
 	}
 	return true

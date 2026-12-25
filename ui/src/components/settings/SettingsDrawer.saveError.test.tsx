@@ -69,26 +69,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function renderDrawer(): void {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ProfileProvider>
+        <RoleProvider isAuthenticated={true}>
+          <SettingsDrawer
+            currentInterface="eth0"
+            onManageProfiles={() => undefined}
+            isOpen={true}
+            onClose={(): void => undefined}
+            version="1.0.0"
+          />
+        </RoleProvider>
+      </ProfileProvider>
+    </QueryClientProvider>,
+  );
+}
+
 describe('SettingsDrawer save failures', () => {
   it('shows the refused discovery save until the section is edited', async () => {
     mockPut.mockRejectedValue(
       new ApiError(422, { code: 'precondition', message: 'M', hint: 'H', requestId: 'R' }, null),
     );
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <ProfileProvider>
-          <RoleProvider isAuthenticated={true}>
-            <SettingsDrawer
-              onManageProfiles={() => undefined}
-              isOpen={true}
-              onClose={(): void => undefined}
-              version="1.0.0"
-            />
-          </RoleProvider>
-        </ProfileProvider>
-      </QueryClientProvider>,
-    );
+    renderDrawer();
     await tick(0);
     fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
     const section = within(screen.getByTestId('discovery-settings-section'));
@@ -108,5 +113,25 @@ describe('SettingsDrawer save failures', () => {
 
     fireEvent.change(rescan, { target: { value: '8' } });
     expect(screen.queryByTestId('discovery-action-error')).toBeNull();
+  });
+});
+
+describe('SettingsDrawer network changes', () => {
+  it('names the interface and sends the same one with the change', async () => {
+    mockPut.mockResolvedValue({});
+    renderDrawer();
+    await tick(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
+    const section = within(screen.getByTestId('network-settings-section'));
+    fireEvent.click(section.getByRole('button', { expanded: false }));
+    await tick(0);
+
+    expect(section.getByTestId('network-change-target')).toHaveTextContent('eth0');
+    fireEvent.click(section.getByRole('button', { name: 'Apply IP Settings' }));
+    await tick(0);
+    expect(mockPut).toHaveBeenCalledWith(
+      '/api/v1/telemetry/ipconfig/settings',
+      expect.objectContaining({ interface: 'eth0', mode: 'dhcp' }),
+    );
   });
 });

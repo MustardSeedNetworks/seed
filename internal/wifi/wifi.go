@@ -145,22 +145,14 @@ type SavedNetwork struct {
 	Security string `json:"security,omitempty"` // e.g., "WPA2"
 }
 
-// Connect attempts to connect to a WiFi network.
+// Connect attempts to connect iface to a WiFi network.
 // If password is empty, it tries to use a saved connection.
-func (m *Manager) Connect(ssid, password string) (*ConnectionResult, error) {
-	m.mu.RLock()
-	iface := m.interfaceName
-	m.mu.RUnlock()
-
+func (*Manager) Connect(iface, ssid, password string) (*ConnectionResult, error) {
 	return connectPlatform(iface, ssid, password)
 }
 
-// Disconnect disconnects from the current WiFi network.
-func (m *Manager) Disconnect() (*ConnectionResult, error) {
-	m.mu.RLock()
-	iface := m.interfaceName
-	m.mu.RUnlock()
-
+// Disconnect disconnects iface from its WiFi network.
+func (*Manager) Disconnect(iface string) (*ConnectionResult, error) {
 	return disconnectPlatform(iface)
 }
 

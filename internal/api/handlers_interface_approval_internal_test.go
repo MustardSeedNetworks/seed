@@ -154,7 +154,8 @@ func TestGatedOperationsRefuseAnUnapprovedInterface(t *testing.T) {
 		{
 			name: "VLAN sub-interface",
 			handler: func(s *Server) http.HandlerFunc {
-				s.vlanSeam = serverWithStubbedVLAN(true, nil, nil).vlanSeam
+				stub := serverWithStubbedVLAN(true, nil, nil)
+				s.vlanSeam, s.netMgr = stub.vlanSeam, stub.netMgr
 				return s.handleVLANInterface
 			},
 			method: http.MethodPost,

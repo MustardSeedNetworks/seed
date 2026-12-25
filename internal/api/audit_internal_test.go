@@ -84,7 +84,7 @@ func auditCases() []auditCase {
 			name:       "ip configuration",
 			method:     http.MethodPut,
 			path:       "/api/v1/telemetry/ipconfig/settings",
-			body:       `{"mode":"static","address":"192.0.2.10","netmask":"255.255.255.0","gateway":"192.0.2.1","dns":["192.0.2.53"]}`,
+			body:       `{"interface":"eth0","mode":"static","address":"192.0.2.10","netmask":"255.255.255.0","gateway":"192.0.2.1","dns":["192.0.2.53"]}`,
 			action:     "config.ip.updated",
 			resourceID: "ip",
 			stepUp:     true,
@@ -159,6 +159,7 @@ func TestSettingsChangesAreAudited(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, db := ssoGateServerWithDB(t)
 			s.updates.dir = t.TempDir()
+			ApproveInterfacesForTest(t, s, "eth0")
 			sendAuditCase(t, s, tc)
 			checkAuditRows(t, db, tc)
 		})

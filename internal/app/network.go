@@ -71,7 +71,6 @@ func outcomeOf(err error) error {
 func (a networkHardware) SetMTU(iface string, mtu int) error {
 	return a.mgr().SetMTU(iface, mtu)
 }
-func (a networkHardware) CurrentInterface() string { return a.mgr().GetCurrentInterface() }
 func (a networkHardware) RefreshInterfaces() error { return a.mgr().RefreshInterfaces() }
 
 // networkConfigStore implements ipconfig.ConfigStore over the live config,

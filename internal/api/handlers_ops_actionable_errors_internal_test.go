@@ -3,14 +3,13 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,6 +23,8 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
 	"github.com/MustardSeedNetworks/seed/internal/profiles/catalog"
 	"github.com/MustardSeedNetworks/seed/internal/validation"
+	"github.com/MustardSeedNetworks/seed/internal/wifi"
+	"github.com/MustardSeedNetworks/seed/internal/wifi/troubleshooting"
 )
 
 type opsWantErr struct {
@@ -282,7 +283,12 @@ func TestAFailedIPChangeSaysWhatBecameOfTheInterface(t *testing.T) {
 					networkIP: ipconfig.NewService(
 						&failingHardware{err: fmt.Errorf("%w: %w", tc.outcome, cause)}, noSettings{}),
 				}
-				r := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"mode":"`+mode+`"}`))
+				ApproveInterfacesForTest(t, s, "eth0")
+				r := httptest.NewRequest(
+					http.MethodPut,
+					"/",
+					strings.NewReader(`{"interface":"eth0","mode":"`+mode+`"}`),
+				)
 				r.Header.Set("Accept-Language", tc.language)
 				w := httptest.NewRecorder()
 				i18n.Middleware()(http.HandlerFunc(s.handleIPSettings)).ServeHTTP(w, r)
@@ -310,7 +316,6 @@ func (h *recordingHardware) SetMTU(iface string, _ int) error {
 	h.writes = append(h.writes, iface)
 	return nil
 }
-func (*recordingHardware) CurrentInterface() string { return "eth0" }
 func (*recordingHardware) RefreshInterfaces() error { return nil }
 
 type noSettings struct{}
@@ -319,50 +324,106 @@ func (noSettings) IPSettings() ipconfig.Settings         { return ipconfig.Setti
 func (noSettings) PersistStatic(ipconfig.StaticIP) error { return nil }
 func (noSettings) PersistDHCP() error                    { return nil }
 
-// A change for a name that is wrong is refused, not made to the current interface.
-func TestAChangeNeverGoesToAnotherInterface(t *testing.T) {
-	const bad = "not a\"name"
-	hardware := &recordingHardware{}
-	s := &Server{
-		netMgr:    netif.NewMockManager(netif.DefaultMockConfig()),
+// changingRadio records the interfaces it is told to connect and disconnect.
+type changingRadio struct {
+	scanRadio
+
+	hardware *recordingHardware
+}
+
+func (r changingRadio) Connect(iface, _, _ string) (*wifi.ConnectionResult, error) {
+	r.hardware.writes = append(r.hardware.writes, iface)
+	return &wifi.ConnectionResult{Success: true}, nil
+}
+
+func (r changingRadio) Disconnect(iface string) (*wifi.ConnectionResult, error) {
+	r.hardware.writes = append(r.hardware.writes, iface)
+	return &wifi.ConnectionResult{Success: true}, nil
+}
+
+// changeServer records in hardware every change to an interface, with selected
+// as the interface selected for the network and for Wi-Fi.
+func changeServer(hardware *recordingHardware, selected string) *Server {
+	interfaces := netif.DefaultMockConfig()
+	interfaces.CurrentInterface = selected
+	record := func(iface string, _ int) error { return hardware.SetMTU(iface, 0) }
+	return &Server{
+		netMgr:    netif.NewMockManager(interfaces),
 		networkIP: ipconfig.NewService(hardware, noSettings{}),
+		vlanSeam:  vlanSeam{func() bool { return true }, record, record},
+		wifiManagement: troubleshooting.NewManagement(
+			changingRadio{hardware: hardware}, wirelessNames{}, fixedWiFiInterface(selected)),
 	}
-	renew := func(_ context.Context, iface string) error {
-		hardware.writes = append(hardware.writes, iface)
-		return nil
+}
+
+// requireChange checks that eth0 was changed, or that nothing was and the answer
+// is refusal.
+func requireChange(t *testing.T, w *httptest.ResponseRecorder, writes []string, refusal apierr.Code) {
+	t.Helper()
+	if refusal == "" {
+		if w.Code != http.StatusOK || !slices.Equal(writes, []string{"eth0"}) {
+			t.Errorf("%d, changed %q, want 200 and eth0: %s", w.Code, writes, w.Body)
+		}
+		return
 	}
-	s.renewSupportedFn, s.renewLeaseFn = func() bool { return true }, renew
-	inBody, err := json.Marshal(map[string]any{"interface": bad, "mtu": 1400})
-	if err != nil {
-		t.Fatal(err)
+	if got := decodeErr(t, w); got.Code != string(refusal) || got.Field != "interface" {
+		t.Errorf("refused with %+v, want %s on interface", got, refusal)
 	}
-	vlan, err := json.Marshal(map[string]any{"interface": bad, "vlanId": 10})
-	if err != nil {
-		t.Fatal(err)
+	if len(writes) != 0 {
+		t.Errorf("changed %q", writes)
 	}
-	onlyInterface, err := json.Marshal(map[string]string{"interface": bad})
-	if err != nil {
-		t.Fatal(err)
-	}
+}
+
+// A change goes to the interface the request names, and only when it is
+// approved and still the selected one.
+func TestAChangeGoesOnlyToTheNamedApprovedInterface(t *testing.T) {
+	host := loopbackName(t)
 	changes := []struct {
-		name, method, query, body string
-		handler                   http.HandlerFunc
+		name, method, rest string
+		handler            func(*Server) http.HandlerFunc
 	}{
-		{"address", http.MethodPut, "?interface=" + url.QueryEscape(bad), `{"mode":"dhcp"}`, s.handleIPSettings},
-		{"MTU", http.MethodPost, "", string(inBody), s.handleSetMTU},
-		{"DHCP renewal", http.MethodPost, "", string(onlyInterface), s.handleRenewDHCPLease},
-		{"new VLAN", http.MethodPost, "", string(vlan), s.handleVLANInterface},
-		{"removed VLAN", http.MethodDelete, "", string(vlan), s.handleVLANInterface},
+		{"DHCP", http.MethodPut, `"mode":"dhcp"`, func(s *Server) http.HandlerFunc { return s.handleIPSettings }},
+		{
+			"address", http.MethodPut, `"mode":"static","address":"192.0.2.10","netmask":"255.255.255.0"`,
+			func(s *Server) http.HandlerFunc { return s.handleIPSettings },
+		},
+		{"MTU", http.MethodPost, `"mtu":1400`, func(s *Server) http.HandlerFunc { return s.handleSetMTU }},
+		{"new VLAN", http.MethodPost, `"vlanId":10`, func(s *Server) http.HandlerFunc { return s.handleVLANInterface }},
+		{
+			"removed VLAN", http.MethodDelete, `"vlanId":10`,
+			func(s *Server) http.HandlerFunc { return s.handleVLANInterface },
+		},
+		{
+			"join Wi-Fi",
+			http.MethodPost,
+			`"ssid":"lab"`,
+			func(s *Server) http.HandlerFunc { return s.handleWiFiConnect },
+		},
+		{"leave Wi-Fi", http.MethodPost, "", func(s *Server) http.HandlerFunc { return s.handleWiFiDisconnect }},
+	}
+	requests := []struct {
+		name, iface, selected string
+		approved              []string
+		want                  apierr.Code
+	}{
+		{"none named", "", "eth0", []string{"eth0"}, apierr.InvalidInput},
+		{"not a name", `not a\"name`, "eth0", []string{"eth0"}, apierr.InvalidInput},
+		{"not on this computer", "seed-nosuch0", "eth0", []string{"eth0"}, apierr.InterfaceNotFound},
+		{"not approved", host, host, []string{"eth0"}, apierr.InterfaceNotApproved},
+		{"approved, no longer selected", "eth0", host, []string{"eth0"}, apierr.Precondition},
+		{"approved and selected", "eth0", "eth0", []string{"eth0"}, ""},
 	}
 	for _, change := range changes {
-		r := httptest.NewRequest(change.method, "/"+change.query, strings.NewReader(change.body))
-		w := httptest.NewRecorder()
-		change.handler(w, r)
-		if w.Code != http.StatusBadRequest {
-			t.Errorf("%s: status %d, want 400: %s", change.name, w.Code, w.Body.String())
+		for _, request := range requests {
+			t.Run(change.name+"/"+request.name, func(t *testing.T) {
+				hardware := &recordingHardware{}
+				s := changeServer(hardware, request.selected)
+				ApproveInterfacesForTest(t, s, request.approved...)
+				body := strings.TrimSuffix(`{"interface":"`+request.iface+`",`+change.rest, ",") + "}"
+				w := httptest.NewRecorder()
+				change.handler(s)(w, httptest.NewRequest(change.method, "/", strings.NewReader(body)))
+				requireChange(t, w, hardware.writes, request.want)
+			})
 		}
-	}
-	if len(hardware.writes) != 0 {
-		t.Errorf("changed %q", hardware.writes)
 	}
 }

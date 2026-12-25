@@ -185,7 +185,11 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
     setConnectionMessage(null);
     const { ssid } = selectedNetwork;
     const result = await connectionAction.run(() =>
-      api.post<ConnectionResult>('/api/v1/wifi/wifi/connect', { ssid, password }),
+      api.post<ConnectionResult>('/api/v1/wifi/wifi/connect', {
+        interface: wifiSettings.interface,
+        ssid,
+        password,
+      }),
     );
     if (result.ok && !result.value?.success) {
       connectionAction.setError({
@@ -205,7 +209,9 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
     setConnecting(true);
     setConnectionMessage(null);
     const result = await connectionAction.run(() =>
-      api.post<ConnectionResult>('/api/v1/wifi/wifi/disconnect', {}),
+      api.post<ConnectionResult>('/api/v1/wifi/wifi/disconnect', {
+        interface: wifiSettings.interface,
+      }),
     );
     if (result.ok && !result.value?.success) {
       connectionAction.setError({

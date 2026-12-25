@@ -4872,11 +4872,14 @@ components:
                     type: array
                 gateway:
                     type: string
+                interface:
+                    type: string
                 mode:
                     type: string
                 netmask:
                     type: string
             required:
+                - interface
                 - mode
                 - address
                 - netmask
@@ -9889,6 +9892,7 @@ components:
                 mtu:
                     type: integer
             required:
+                - interface
                 - mtu
             type: object
         SetMTUResponse:
@@ -12637,12 +12641,23 @@ components:
         WiFiConnectRequest:
             additionalProperties: false
             properties:
+                interface:
+                    type: string
                 password:
                     type: string
                 ssid:
                     type: string
             required:
+                - interface
                 - ssid
+            type: object
+        WiFiDisconnectRequest:
+            additionalProperties: false
+            properties:
+                interface:
+                    type: string
+            required:
+                - interface
             type: object
         WiFiDiscoveryAPsResponse:
             additionalProperties: false
@@ -17992,7 +18007,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/SetMTUResponse'
-                    description: The MTU is set on the named interface, or on the current one when the request names none.
+                    description: The MTU is set on the named interface, which must be approved and selected.
                 "401":
                     content:
                         application/json:
@@ -22276,7 +22291,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/StatusMessageResponse'
-                    description: The IP configuration was applied.
+                    description: The IP configuration was applied to the named interface, which must be approved and selected.
                 "401":
                     content:
                         application/json:
@@ -22725,7 +22740,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/VLANInterfaceResponse'
-                    description: The 802.1Q sub-interface was removed. An empty interface means the current one.
+                    description: The 802.1Q sub-interface was removed. The interface must be named, approved and selected.
                 "401":
                     content:
                         application/json:
@@ -22774,7 +22789,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/VLANInterfaceResponse'
-                    description: The 802.1Q sub-interface was created. An empty interface means the current one.
+                    description: The 802.1Q sub-interface was created. The interface must be named, approved and selected.
                 "401":
                     content:
                         application/json:
@@ -24085,6 +24100,12 @@ paths:
         post:
             description: Requires an operator-scoped token.
             operationId: postApiV1WifiWifiDisconnect
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/WiFiDisconnectRequest'
+                required: true
             responses:
                 "200":
                     content:

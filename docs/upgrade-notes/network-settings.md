@@ -2,3 +2,4 @@
 - **Network settings (Windows):** Seed changes an interface only while it is connected, so a port without a cable cannot be prepared in Seed. If someone added a gateway by hand to an interface on DHCP, a failed change can lose it.
 - **Network settings (macOS):** Seed could change the wrong interface if one's name begins with the other's, such as `en1` and `en10`. It now changes only the one you chose.
 - **Network settings (macOS):** switching to DHCP now also removes DNS servers that were set by hand. Setting an address without a gateway interrupts the connection briefly. A network service with several fixed addresses is refused; change it in System Settings.
+- **Network settings:** Changing an interface's network settings now needs the interface to be approved, as for the other actions on it. This covers its address, DHCP, MTU and joining or leaving a Wi-Fi network. A program that calls the API must name the interface in the request.

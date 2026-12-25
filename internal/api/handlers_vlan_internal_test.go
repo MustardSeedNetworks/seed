@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/vlan"
+	"github.com/MustardSeedNetworks/seed/internal/netif"
 )
 
 var errVLANGenericFailure = errors.New("netlink: exit status 1")
@@ -20,6 +21,7 @@ var errVLANGenericFailure = errors.New("netlink: exit status 1")
 // tests.
 func serverWithStubbedVLAN(supported bool, createErr, deleteErr error) *Server {
 	return &Server{
+		netMgr: netif.NewMockManager(netif.DefaultMockConfig()),
 		vlanSeam: vlanSeam{
 			createSupported: func() bool { return supported },
 			create: func(_ string, _ int) error {

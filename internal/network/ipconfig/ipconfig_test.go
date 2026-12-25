@@ -11,7 +11,6 @@ type fakeHW struct {
 	staticErr, dhcpErr, mtuErr, refreshErr error
 	staticIface, dhcpIface, mtuIface       string
 	mtu                                    int
-	current                                string
 	refreshed                              int
 }
 
@@ -26,7 +25,6 @@ func (h *fakeHW) SetMTU(iface string, mtu int) error {
 	h.mtuIface, h.mtu = iface, mtu
 	return h.mtuErr
 }
-func (h *fakeHW) CurrentInterface() string { return h.current }
 func (h *fakeHW) RefreshInterfaces() error { h.refreshed++; return h.refreshErr }
 
 type fakeStore struct {
@@ -130,20 +128,19 @@ func TestApplyDoesNotPersistWhenHardwareFails(t *testing.T) {
 	}
 }
 
-func TestSetMTUResolvesCurrentInterface(t *testing.T) {
-	hw := &fakeHW{current: "wlan0"}
-	got, err := ipconfig.NewService(hw, &fakeStore{}).SetMTU("", 9000)
-	if err != nil {
+func TestSetMTU(t *testing.T) {
+	hw := &fakeHW{}
+	if err := ipconfig.NewService(hw, &fakeStore{}).SetMTU("wlan0", 9000); err != nil {
 		t.Fatalf("set mtu: %v", err)
 	}
-	if got != "wlan0" || hw.mtuIface != "wlan0" || hw.mtu != 9000 {
-		t.Fatalf("mtu resolution mismatch: got=%q iface=%q mtu=%d", got, hw.mtuIface, hw.mtu)
+	if hw.mtuIface != "wlan0" || hw.mtu != 9000 {
+		t.Fatalf("set %d on %q, want 9000 on wlan0", hw.mtu, hw.mtuIface)
 	}
 }
 
 func TestSetMTUError(t *testing.T) {
 	hw := &fakeHW{mtuErr: errors.New("eio")}
-	if _, err := ipconfig.NewService(hw, &fakeStore{}).SetMTU("eth0", 1500); !errors.Is(err, ipconfig.ErrSetMTU) {
+	if err := ipconfig.NewService(hw, &fakeStore{}).SetMTU("eth0", 1500); !errors.Is(err, ipconfig.ErrSetMTU) {
 		t.Fatalf("want ErrSetMTU, got %v", err)
 	}
 }

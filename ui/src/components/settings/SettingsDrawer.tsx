@@ -101,6 +101,8 @@ interface SettingsDrawerProps {
   version?: string;
   /** Whether currently viewing WiFi mode (shows WiFi settings instead of Link/Cable). */
   isWifi?: boolean;
+  /** The selected interface: the one that changes of its settings go to. */
+  currentInterface: string;
   /** Opens the profile manager from the Profiles section on General. */
   onManageProfiles: () => void;
 }
@@ -111,6 +113,7 @@ export function SettingsDrawer({
   section,
   version = 'dev',
   isWifi = false,
+  currentInterface,
   onManageProfiles,
 }: SettingsDrawerProps): React.ReactElement | null {
   const { t } = useTranslation(['settings', 'errors']);
@@ -371,6 +374,7 @@ export function SettingsDrawer({
 
     const result = await ipAction.run(() =>
       api.put('/api/v1/telemetry/ipconfig/settings', {
+        interface: currentInterface,
         mode: ipSettings.mode,
         address: ipSettings.address,
         netmask: ipSettings.netmask,
@@ -457,6 +461,7 @@ export function SettingsDrawer({
             <ApiActionError error={saveErrors.cable} data-testid="cable-action-error" />
 
             <SettingsDrawerNetworkSection
+              currentInterface={currentInterface}
               ipSettings={ipSettings}
               setIpSettings={setIpSettings}
               dnsInput={dnsInput}

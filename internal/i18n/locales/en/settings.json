@@ -59,6 +59,8 @@
   },
   "network": {
     "title": "Network Configuration",
+    "changes": "These settings apply to {{interface}}.",
+    "noInterface": "No interface is selected, so nothing can be changed here.",
     "defaultInterface": "Default Interface",
     "ipMode": "IP Mode",
     "dhcp": "DHCP",

@@ -12,7 +12,7 @@
  *
  * Usage:
  * ```typescript
- * <VlanControl />
+ * <VlanControl currentInterface="eth0" />
  * ```
  */
 
@@ -31,7 +31,7 @@ interface Notice {
 
 const isSuccess = (notice: Notice | null): boolean => notice?.isError === false;
 
-export function VlanControl() {
+export function VlanControl({ currentInterface }: { currentInterface: string }) {
   const { t } = useTranslation('settings');
   const [vlanId, setVlanId] = useState('');
   const [loading, setLoading] = useState(false);
@@ -46,7 +46,10 @@ export function VlanControl() {
     setLoading(true);
     setMessage(null);
     try {
-      await api.post('/api/v1/telemetry/vlan/interface', { vlanId: id });
+      await api.post('/api/v1/telemetry/vlan/interface', {
+        interface: currentInterface,
+        vlanId: id,
+      });
       setMessage({ text: t('network.vlan.created', { id }), isError: false });
       setVlanId('');
     } catch {
@@ -65,7 +68,7 @@ export function VlanControl() {
     setMessage(null);
     try {
       await api.delete('/api/v1/telemetry/vlan/interface', {
-        body: JSON.stringify({ vlanId: id }),
+        body: JSON.stringify({ interface: currentInterface, vlanId: id }),
         headers: { 'Content-Type': 'application/json' },
       });
       setMessage({ text: t('network.vlan.deleted', { id }), isError: false });
@@ -90,14 +93,19 @@ export function VlanControl() {
           className="flex-1"
           disabled={loading}
         />
-        <Button variant="primary" size="sm" onClick={handleCreate} disabled={loading || !vlanId}>
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={handleCreate}
+          disabled={loading || !vlanId || !currentInterface}
+        >
           {t('network.vlan.add')}
         </Button>
         <Button
           variant="destructive"
           size="sm"
           onClick={handleDelete}
-          disabled={loading || !vlanId}
+          disabled={loading || !vlanId || !currentInterface}
         >
           {t('network.vlan.remove')}
         </Button>

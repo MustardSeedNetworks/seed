@@ -59,6 +59,8 @@
   },
   "network": {
     "title": "Configuración de red",
+    "changes": "Estos ajustes se aplican a {{interface}}.",
+    "noInterface": "No hay ninguna interfaz seleccionada, así que aquí no se puede cambiar nada.",
     "defaultInterface": "Interfaz predeterminada",
     "ipMode": "Modo IP",
     "dhcp": "DHCP",

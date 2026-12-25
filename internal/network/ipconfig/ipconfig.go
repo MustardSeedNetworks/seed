@@ -81,7 +81,6 @@ type Hardware interface {
 	ConfigureStaticIP(iface string, ip StaticIP) error
 	ConfigureDHCP(iface string) error
 	SetMTU(iface string, mtu int) error
-	CurrentInterface() string
 	RefreshInterfaces() error
 }
 
@@ -152,17 +151,12 @@ func (s *Service) Apply(iface, mode string, ip StaticIP) error {
 	return nil
 }
 
-// SetMTU sets the interface MTU, defaulting to the current interface when iface
-// is empty, and refreshes interfaces best-effort. It returns the resolved
-// interface name so the handler can echo it.
-func (s *Service) SetMTU(iface string, mtu int) (string, error) {
-	if iface == "" {
-		iface = s.hw.CurrentInterface()
-	}
+// SetMTU sets the interface MTU and refreshes interfaces best-effort.
+func (s *Service) SetMTU(iface string, mtu int) error {
 	if err := s.hw.SetMTU(iface, mtu); err != nil {
-		return iface, ErrSetMTU
+		return ErrSetMTU
 	}
 	// Refresh is best-effort: the MTU change already succeeded.
 	_ = s.hw.RefreshInterfaces()
-	return iface, nil
+	return nil
 }

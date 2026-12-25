@@ -86,6 +86,7 @@ export const SECTIONS: SectionFixture[] = [
     header: /network/i,
     render: () => (
       <SettingsDrawerNetworkSection
+        currentInterface="eth0"
         ipSettings={ipSettings}
         setIpSettings={noop}
         dnsInput=""

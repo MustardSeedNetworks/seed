@@ -105,14 +105,16 @@ func TestHandleIPSettingsPUT(t *testing.T) {
 		{
 			name: "dhcp mode",
 			request: api.IPSettingsRequest{
-				Mode: "dhcp",
+				Interface: "eth0",
+				Mode:      "dhcp",
 			},
 			expectedStatus: http.StatusOK,
 		},
 		{
 			name: "invalid mode",
 			request: api.IPSettingsRequest{
-				Mode: "invalid",
+				Interface: "eth0",
+				Mode:      "invalid",
 			},
 			expectedStatus: http.StatusBadRequest,
 		},
@@ -123,6 +125,7 @@ func TestHandleIPSettingsPUT(t *testing.T) {
 			server := api.NewTestServer()
 			defer server.Close()
 			server.SetConfigPath("/tmp/test-config.json")
+			api.ApproveInterfacesForTest(t, server, "eth0")
 
 			body, _ := json.Marshal(tt.request)
 			req := httptest.NewRequest(http.MethodPut, "/api/v1/telemetry/ipconfig/settings", bytes.NewReader(body))
@@ -174,7 +177,7 @@ func TestHandleSetMTU(t *testing.T) {
 		{
 			name: "valid MTU",
 			request: api.SetMTURequest{
-				Interface: "lo",
+				Interface: "eth0",
 				MTU:       1500,
 			},
 			expectedStatus: http.StatusOK,
@@ -182,7 +185,7 @@ func TestHandleSetMTU(t *testing.T) {
 		{
 			name: "MTU too small",
 			request: api.SetMTURequest{
-				Interface: "lo",
+				Interface: "eth0",
 				MTU:       50,
 			},
 			expectedStatus: http.StatusBadRequest,
@@ -190,7 +193,7 @@ func TestHandleSetMTU(t *testing.T) {
 		{
 			name: "MTU too large",
 			request: api.SetMTURequest{
-				Interface: "lo",
+				Interface: "eth0",
 				MTU:       100000,
 			},
 			expectedStatus: http.StatusBadRequest,
@@ -201,6 +204,7 @@ func TestHandleSetMTU(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			server := api.NewTestServer()
 			defer server.Close()
+			api.ApproveInterfacesForTest(t, server, "eth0")
 
 			body, _ := json.Marshal(tt.request)
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/network/mtu", bytes.NewReader(body))
@@ -223,8 +227,9 @@ func TestHandleSetMTUResponseShape(t *testing.T) {
 	}
 	server := api.NewTestServer()
 	defer server.Close()
+	api.ApproveInterfacesForTest(t, server, "eth0")
 
-	body, _ := json.Marshal(api.SetMTURequest{Interface: "lo", MTU: 1500})
+	body, _ := json.Marshal(api.SetMTURequest{Interface: "eth0", MTU: 1500})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/network/mtu", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -240,7 +245,7 @@ func TestHandleSetMTUResponseShape(t *testing.T) {
 	if err := dec.Decode(&got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	want := api.SetMTUResponse{Status: "success", Message: "MTU updated", Interface: "lo", MTU: 1500}
+	want := api.SetMTUResponse{Status: "success", Message: "MTU updated", Interface: "eth0", MTU: 1500}
 	if got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}

@@ -16,7 +16,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
-	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
 // IP configuration mode constants.
@@ -92,11 +91,12 @@ type ipAddrInfo struct {
 
 // IPSettingsRequest represents a request to change IP configuration.
 type IPSettingsRequest struct {
-	Mode    string   `json:"mode"`    // "dhcp" or "static"
-	Address string   `json:"address"` // IP address (static mode)
-	Netmask string   `json:"netmask"` // Subnet mask (static mode)
-	Gateway string   `json:"gateway"` // Gateway (static mode, optional)
-	DNS     []string `json:"dns"`     // DNS servers (static mode, optional)
+	Interface string   `json:"interface"` // the interface to change
+	Mode      string   `json:"mode"`      // "dhcp" or "static"
+	Address   string   `json:"address"`   // IP address (static mode)
+	Netmask   string   `json:"netmask"`   // Subnet mask (static mode)
+	Gateway   string   `json:"gateway"`   // Gateway (static mode, optional)
+	DNS       []string `json:"dns"`       // DNS servers (static mode, optional)
 }
 
 // IPSettingsResponse represents the current IP configuration settings.
@@ -206,7 +206,6 @@ func (s *Server) ipSettingsResponse() IPSettingsResponse {
 }
 
 // handleIPSettingsPut updates the IP configuration settings.
-// Accepts optional query parameter: ?interface=eth0.
 func (s *Server) handleIPSettingsPut(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -218,18 +217,11 @@ func (s *Server) handleIPSettingsPut(
 		return
 	}
 
-	// A name that is given and wrong is refused: the change must not go to
-	// another interface than the one that was asked for.
-	iface := r.URL.Query().Get("interface")
-	if iface == "" {
-		iface = s.netManager().GetCurrentInterface()
-	}
-	if err := validation.ValidateInterface(iface); err != nil {
-		writeErr(w, r, interfaceNameErr(r, err, "interface"))
+	if !s.requireChangeTarget(w, r, req.Interface, s.netManager().GetCurrentInterface(), actionSettings) {
 		return
 	}
 	before := s.ipSettingsResponse()
-	err := s.networkIP.Apply(iface, req.Mode, ipconfig.StaticIP{
+	err := s.networkIP.Apply(req.Interface, req.Mode, ipconfig.StaticIP{
 		Address: req.Address, Netmask: req.Netmask, Gateway: req.Gateway, DNS: req.DNS,
 	})
 	if err != nil {

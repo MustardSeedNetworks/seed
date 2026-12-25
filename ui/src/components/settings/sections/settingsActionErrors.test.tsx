@@ -105,12 +105,18 @@ describe('ConfigBackupsSection', () => {
 });
 
 describe('MtuControl', () => {
+  it('changes nothing while no interface is selected', () => {
+    render(<MtuControl currentInterface="" />);
+    expect(screen.getByTestId('mtu-apply')).toBeDisabled();
+  });
+
   it('shows a refused MTU change and drops it when the value is edited', async () => {
     mockPost.mockRejectedValue(refusal());
-    render(<MtuControl />);
+    render(<MtuControl currentInterface="eth0" />);
     await userEvent.click(screen.getByRole('button', { name: /apply/i }));
 
     await waitFor(() => expectFailure('mtu-action-error'));
+    expect(mockPost).toHaveBeenCalledWith('/api/v1/network/mtu', { interface: 'eth0', mtu: 1500 });
 
     await userEvent.type(screen.getByRole('spinbutton'), '0');
     expect(screen.queryByTestId('mtu-action-error')).toBeNull();

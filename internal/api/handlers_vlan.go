@@ -38,7 +38,7 @@ type VLANInterfaceRequest struct {
 }
 
 // VLANInterfaceResponse confirms a VLAN sub-interface was created or removed,
-// naming the parent interface the request resolved to.
+// naming its parent interface.
 type VLANInterfaceResponse struct {
 	Status    string `json:"status"    jsonschema:"enum=success"`
 	Message   string `json:"message"`
@@ -124,7 +124,7 @@ func (s *Server) handleVLANInterface(w http.ResponseWriter, r *http.Request) {
 }
 
 // parseVLANRequest parses and validates a VLAN interface request.
-// Returns the validated interface name, VLAN ID, and success boolean.
+// The interface it returns is not checked yet.
 func (s *Server) parseVLANRequest(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -147,20 +147,7 @@ func (s *Server) parseVLANRequest(
 		return "", 0, false
 	}
 
-	// Use current interface if not specified
-	iface := req.Interface
-	if iface == "" {
-		iface = s.netManager().GetCurrentInterface()
-	}
-
-	// Validate interface name
-	if err := validation.ValidateInterface(iface); err != nil {
-		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
-		writeErr(w, r, interfaceNameErr(r, err, "interface"))
-		return "", 0, false
-	}
-
-	return iface, req.VlanID, true
+	return req.Interface, req.VlanID, true
 }
 
 // createVLANInterface creates an 802.1Q VLAN subinterface.
@@ -225,7 +212,7 @@ func (s *Server) applyVLANOp(
 		return
 	}
 
-	if !s.requireApprovedInterface(w, r, iface, actionVLAN) {
+	if !s.requireChangeTarget(w, r, iface, s.netManager().GetCurrentInterface(), actionVLAN) {
 		return
 	}
 
