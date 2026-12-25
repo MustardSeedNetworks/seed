@@ -77,12 +77,15 @@ func (in *opsInstall) auditActions() []string {
 		in.t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	var list string
-	if err = db.QueryRow(in.t.Context(), `SELECT COALESCE(group_concat(action), '')
-		FROM (SELECT action FROM audit_log ORDER BY id)`).Scan(&list); err != nil {
+	entries, err := db.GetAuditLogs(in.t.Context(), database.AuditLogOptions{})
+	if err != nil {
 		in.t.Fatal(err)
 	}
-	return strings.Split(list, ",")
+	actions := make([]string, len(entries))
+	for i, entry := range entries { // newest first
+		actions[len(entries)-1-i] = entry.Action
+	}
+	return actions
 }
 
 func (in *opsInstall) plant(f fixture) {

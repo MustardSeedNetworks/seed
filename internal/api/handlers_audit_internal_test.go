@@ -64,3 +64,31 @@ func TestAuditTrailPagesBackThroughEveryEntry(t *testing.T) {
 		}
 	}
 }
+
+// Releases 0.306 and 0.307 left columns NULL in what a restore and an undone
+// rollback wrote. One such entry kept the whole log from being read.
+func TestAuditTrailShowsWhatARestoreWrote(t *testing.T) {
+	s, db := ssoGateServerWithDB(t)
+	if _, err := db.Exec(t.Context(), `INSERT INTO audit_log
+		(action, user, resource_type, resource_id, new_value_json, timestamp) VALUES
+		('access.current_kept', 'seed restore', 'user', 'all', '{"deactivated":["bob"]}', '2026-12-24T00:00:00Z'),
+		('access.changes_kept', 'seed update', 'user', 'all', '{"accounts":["bob"]}', '2026-12-24T00:00:01Z')`,
+	); err != nil {
+		t.Fatal(err)
+	}
+	w := serveAs(s, authedRequest(t, s, http.MethodGet, APIVersionPrefix+"/audit", "admin", ""))
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /audit: %d %s", w.Code, w.Body.String())
+	}
+	var page AuditTrailResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Entries) != 2 {
+		t.Fatalf("%d entries, want 2", len(page.Entries))
+	}
+	if e := page.Entries[1]; e.Action != "access.current_kept" || e.User != "seed restore" ||
+		string(e.After) != `{"deactivated":["bob"]}` || e.Before != nil {
+		t.Errorf("the restore's entry = %+v", e)
+	}
+}

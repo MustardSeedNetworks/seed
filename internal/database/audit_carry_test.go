@@ -48,7 +48,7 @@ func TestCarryAuditLog(t *testing.T) {
 		},
 		{
 			"no user recorded", `INSERT INTO audit_log (action, timestamp) VALUES ('n', 't1')`,
-			`INSERT INTO audit_log (action, timestamp) VALUES ('n', 't1'), ('n', 't2')`, "n:-:t1 n:-:t2", 1,
+			`INSERT INTO audit_log (action, timestamp) VALUES ('n', 't1'), ('n', 't2')`, "n:-:t1 n::t2", 1,
 		},
 	}
 	for _, tt := range tests {
@@ -71,6 +71,35 @@ func TestCarryAuditLog(t *testing.T) {
 			after, err := os.ReadFile(pair.current)
 			require.NoError(t, err)
 			assert.Equal(t, before, after, "the current database was written")
+		})
+	}
+}
+
+// TestCarryAuditLogTakesNullForEmpty: an entry is the same one whether a release
+// stored nothing as NULL or as empty text.
+func TestCarryAuditLogTakesNullForEmpty(t *testing.T) {
+	t.Parallel()
+	const (
+		null  = `INSERT INTO audit_log (action, timestamp) VALUES ('n', 't1');`
+		empty = `INSERT INTO audit_log (action, user, resource_type, resource_id, old_value_json, new_value_json,
+			ip_address, user_agent, timestamp) VALUES ('n', '', '', '', '', '', '', '', 't1');`
+	)
+	for name, tt := range map[string]struct {
+		older, current string
+		added          int64
+	}{
+		"NULL in the older log":   {null, empty, 0},
+		"NULL in the current log": {empty, null, 0},
+		"one of each":             {null + empty, empty + null + null, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			pair := newAccessPair(t)
+			run(t, pair.older, `DELETE FROM audit_log;`+tt.older)
+			run(t, pair.current, `DELETE FROM audit_log;`+tt.current)
+			added, err := database.CarryAuditLog(t.Context(), pair.older, pair.current, t.TempDir())
+			require.NoError(t, err)
+			assert.Equal(t, tt.added, added)
 		})
 	}
 }

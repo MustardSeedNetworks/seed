@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -363,6 +364,52 @@ func TestKeepAccessAudit(t *testing.T) {
 	pair.keep(t, database.KeepAccessOptions{})
 	entry := one(t, pair.older, `SELECT action || ' ' || user || ' ' || new_value_json FROM audit_log`)
 	assert.Equal(t, `access.current_kept test {"currentPasswordKept":["bob"],"currentTwoFactorKept":["bob"]}`, entry)
+	assert.Equal(t, []string{"access.current_kept"}, auditActions(t, pair.older))
+}
+
+// auditActions reads the whole log as Seed does, and checks that a release from
+// before 0.308 can read it too: none of its columns may be NULL.
+func auditActions(t *testing.T, path string) []string {
+	t.Helper()
+	assert.Equal(t, "0", one(t, path, auditNulls))
+	db, err := database.Open(path)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	entries, err := db.GetAuditLogs(t.Context(), database.AuditLogOptions{})
+	require.NoError(t, err)
+	actions := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		actions = append(actions, entry.Action)
+	}
+	return actions
+}
+
+const auditNulls = `SELECT COUNT(*) FROM audit_log WHERE user IS NULL OR resource_type IS NULL OR resource_id IS NULL
+	OR old_value_json IS NULL OR new_value_json IS NULL OR ip_address IS NULL OR user_agent IS NULL`
+
+// TestGetAuditLogsReadsNull: releases 0.306 and 0.307 left columns NULL.
+func TestGetAuditLogsReadsNull(t *testing.T) {
+	t.Parallel()
+	db, err := database.Open(dbtest.Path(t))
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	_, err = db.Exec(t.Context(), `INSERT INTO audit_log (action, timestamp) VALUES ('n', '2026-12-24T00:00:00Z')`)
+	require.NoError(t, err)
+	entries, err := db.GetAuditLogs(t.Context(), database.AuditLogOptions{})
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	at := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	assert.Equal(t, database.AuditLogEntry{ID: entries[0].ID, Action: "n", Timestamp: at}, *entries[0])
+}
+
+// TestKeepAccessFillsTheAuditLog: what 0.306 and 0.307 left NULL is repaired in
+// the copy, even when nothing else changes in it.
+func TestKeepAccessFillsTheAuditLog(t *testing.T) {
+	t.Parallel()
+	pair := newAccessPair(t)
+	run(t, pair.older, `DELETE FROM audit_log; INSERT INTO audit_log (action, timestamp) VALUES ('n', 't1')`)
+	pair.keep(t, database.KeepAccessOptions{})
+	assert.Equal(t, []string{"n"}, auditActions(t, pair.older))
 }
 
 // TestReadAccessStateWritesNothing: the current database is only read, a
