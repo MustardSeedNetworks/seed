@@ -8,6 +8,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/engine"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/listener/microburst"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 )
@@ -54,7 +55,7 @@ func TestInitListeners_SyslogEnvVarRegistersListener(t *testing.T) {
 	t.Setenv("SEED_SYSLOG_BIND", freeAddr(t))
 	t.Setenv("SEED_SNMP_TRAP_BIND", "")
 
-	s := &Server{engines: engine.NewRegistry(nil)}
+	s := &Server{engines: engine.NewRegistry(nil), licenseMgr: licenseManagerAt(t, license.TierPro)}
 	s.initListeners(app.NewListenerPersistence(app.NewPersistence(newTestDB(t))))
 
 	names := make(map[string]bool)
@@ -73,7 +74,7 @@ func TestInitListeners_SnmpTrapEnvVarRegistersListener(t *testing.T) {
 	t.Setenv("SEED_SYSLOG_BIND", "")
 	t.Setenv("SEED_SNMP_TRAP_BIND", freeAddr(t))
 
-	s := &Server{engines: engine.NewRegistry(nil)}
+	s := &Server{engines: engine.NewRegistry(nil), licenseMgr: licenseManagerAt(t, license.TierPro)}
 	s.initListeners(app.NewListenerPersistence(app.NewPersistence(newTestDB(t))))
 
 	names := make(map[string]bool)
@@ -89,7 +90,7 @@ func TestInitListeners_BothEnvVarsRegistersBoth(t *testing.T) {
 	t.Setenv("SEED_SYSLOG_BIND", freeAddr(t))
 	t.Setenv("SEED_SNMP_TRAP_BIND", freeAddr(t))
 
-	s := &Server{engines: engine.NewRegistry(nil)}
+	s := &Server{engines: engine.NewRegistry(nil), licenseMgr: licenseManagerAt(t, license.TierPro)}
 	s.initListeners(app.NewListenerPersistence(app.NewPersistence(newTestDB(t))))
 
 	names := make(map[string]bool)

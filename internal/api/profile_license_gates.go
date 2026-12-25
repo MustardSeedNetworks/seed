@@ -44,12 +44,7 @@ func (s *Server) enforceMultiClientGate(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// 2nd+ profile. Check the license.
-	mgr := s.licenseManager()
-	if mgr == nil {
-		// License disabled (dev / test builds) — permit.
-		return true
-	}
-	if mgr.HasFeature("multi_client") {
+	if s.hasFeature("multi_client") {
 		return true
 	}
 
@@ -97,11 +92,7 @@ func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Reques
 		return true
 	}
 
-	mgr := s.licenseManager()
-	if mgr == nil {
-		return true
-	}
-	if mgr.HasFeature("multi_interface") {
+	if s.hasFeature("multi_interface") {
 		return true
 	}
 

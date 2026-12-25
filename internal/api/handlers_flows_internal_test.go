@@ -70,6 +70,7 @@ func TestFlowTopServesTheRankedLists(t *testing.T) {
 	t.Parallel()
 
 	s, db := newHistoryServer(t)
+	s.licenseMgr = licenseManagerAt(t, license.TierPro)
 	end := time.Now().UTC().Add(-10 * time.Minute)
 	rec := func(src, dst string, proto uint8, bytes, pkts uint64) flow.Record {
 		return flow.Record{

@@ -14,6 +14,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/profiles/catalog"
 )
 
@@ -27,7 +28,7 @@ func newProfilesTestServer(t *testing.T) (*Server, *database.DB) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	s := &Server{}
+	s := &Server{licenseMgr: licenseManagerAt(t, license.TierPro)}
 	s.persist = app.NewPersistence(db)
 	// A real config + path so activating a profile (which applies its saved config
 	// to the running config and persists) has somewhere to write.

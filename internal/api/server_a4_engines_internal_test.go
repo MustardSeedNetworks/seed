@@ -27,9 +27,7 @@ import (
 // wire a Pro license.
 
 func TestInitTopologyReconcilers_RegistersOnPro(t *testing.T) {
-	// No license manager wired -> effectiveTier returns Pro,
-	// so all four topology reconcilers land.
-	s := &Server{engines: engine.NewRegistry(nil)}
+	s := &Server{engines: engine.NewRegistry(nil), licenseMgr: licenseManagerAt(t, license.TierPro)}
 	s.initTopologyReconcilers(app.NewEnginePersistence(app.NewPersistence(newTestDB(t))).Topology)
 
 	names := make(map[string]bool)
@@ -51,7 +49,11 @@ func TestInitTopologyReconcilers_RegistersOnPro(t *testing.T) {
 
 func TestInitAlertPipelines_RegistersOnPro(t *testing.T) {
 	db := newTestDB(t)
-	s := &Server{engines: engine.NewRegistry(nil), persist: app.NewPersistence(db)}
+	s := &Server{
+		engines:    engine.NewRegistry(nil),
+		persist:    app.NewPersistence(db),
+		licenseMgr: licenseManagerAt(t, license.TierPro),
+	}
 	persistence := app.NewEnginePersistence(app.NewPersistence(db))
 	s.initAlertPipelines(persistence.ListenerAlerts, persistence.ObservationAlerts)
 

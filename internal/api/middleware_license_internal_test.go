@@ -29,25 +29,6 @@ func nopHandler(seen *bool) http.HandlerFunc {
 	}
 }
 
-func TestRequireFeature_AllowsWhenLicenseDisabled(t *testing.T) {
-	t.Parallel()
-	s, _, _ := apiTokenTestSetup(t)
-	s.licenseMgr = nil // simulate dev build
-
-	called := false
-	h := s.requireFeature("any_feature", nopHandler(&called))
-	req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/anything", http.NoBody)
-	w := httptest.NewRecorder()
-	h(w, req)
-
-	if !called {
-		t.Error("expected handler to run when license manager is nil")
-	}
-	if w.Code != http.StatusOK {
-		t.Errorf("status = %d, want 200", w.Code)
-	}
-}
-
 func TestRequireFeature_AllowsWhenFeaturePresent(t *testing.T) {
 	t.Parallel()
 	s, mgr, _ := apiTokenTestSetup(t)

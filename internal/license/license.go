@@ -86,14 +86,23 @@ func NewVerifier() *Verifier { return fnd.NewProductionVerifier(Policy()) }
 
 // EffectiveTier is the tier m grants now. Anything short of a live grant is
 // Free: no state, an expired licence or trial, another device's state, or state
-// that did not load. The persisted tier records what was once granted, and an
+// that did not load, or no manager at all. The persisted tier records what was once granted, and an
 // unverified state carries TierInvalid, which would gate out even Free.
 func EffectiveTier(m *Manager) Tier {
+	if m == nil {
+		return TierFree
+	}
 	st := m.GetState()
 	if st == nil || !m.IsActivated() {
 		return TierFree
 	}
 	return Tier(st.Tier)
+}
+
+// HasFeature reports whether m grants feature now. Like [EffectiveTier], it
+// grants nothing without a manager.
+func HasFeature(m *Manager, feature string) bool {
+	return m != nil && m.HasFeature(feature)
 }
 
 // Known reports whether m read what this host holds, a license or none, so that
@@ -115,6 +124,9 @@ const (
 	ReasonMisplaced = "misplaced"
 	// ReasonMissing is no license at all on a host whose last run had one.
 	ReasonMissing = "missing"
+	// ReasonUnavailable is a host on which no manager could be built, such as
+	// one without a machine ID.
+	ReasonUnavailable = "unavailable"
 )
 
 // InactiveReason says why m holds a licence state that EffectiveTier does not

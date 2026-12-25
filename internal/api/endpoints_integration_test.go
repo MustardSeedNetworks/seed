@@ -50,6 +50,7 @@ func newTestEndpointServer(t *testing.T) *testEndpointServer {
 		ConfigPath: configPath,
 		NetManager: netMgr,
 	})
+	server.UseProLicenseForTest(t)
 	// Force IPv4 listener to avoid environments where IPv6 binds are disallowed
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

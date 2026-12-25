@@ -25,7 +25,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/discovery/fingerprint"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/resolve"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/vuln"
-	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
@@ -460,10 +459,11 @@ func (s *Server) newDiscoverySNMPCredentials(cfg *config.Config) discovery.SNMPC
 //
 // V1.0 NMS expansion — Stage A2.
 func (s *Server) initRetentionEngine(sources []retention.RollupSource) {
-	retentionEngine := retention.New(
-		historyTierProvider{s: s},
-		logging.GetLogger(),
-	)
+	retentionEngine, err := retention.New(historyTierProvider{s: s}, logging.GetLogger())
+	if err != nil {
+		logging.GetLogger().Error("retention engine not started", "error", err)
+		return
+	}
 	for _, src := range sources {
 		retentionEngine.Register(src)
 	}
@@ -471,21 +471,6 @@ func (s *Server) initRetentionEngine(sources []retention.RollupSource) {
 	if regErr := s.registerEngineIfLicensed(retentionEngine); regErr != nil {
 		logging.GetLogger().Warn("retention engine registry registration failed", "error", regErr)
 	}
-}
-
-// licenseTierAdapter reads the tier the license manager grants now. nil-safe — falls back to TierFree when no
-// license manager is wired.
-type licenseTierAdapter struct {
-	lm *license.Manager
-}
-
-// GetTier returns the granted tier, Free when there is no manager or no live
-// grant.
-func (a licenseTierAdapter) GetTier() license.Tier {
-	if a.lm == nil {
-		return license.TierFree
-	}
-	return license.EffectiveTier(a.lm)
 }
 
 // initHealthUseCases wires the health-monitoring use-case (ADR-0020) from the

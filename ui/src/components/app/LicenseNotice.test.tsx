@@ -38,6 +38,12 @@ const misplaced: LicenseStatus = {
   },
 };
 
+const noLicensing: LicenseStatus = {
+  ...free,
+  reason: 'unavailable',
+  fix: { file: '', command: 'sudo -u seed seed license status', shell: 'posix' },
+};
+
 describe('LicenseNotice', () => {
   beforeEach(() => {
     status = null;
@@ -64,6 +70,7 @@ describe('LicenseNotice', () => {
     ['Free with no license', free],
     ['a live license', pro],
     ['a trial that ended before the last run', { ...free, reason: 'trialExpired' }],
+    ['no licensing on a host that ran as Free', noLicensing],
   ])('is absent for %s', (_name, value) => {
     status = value;
     render(<LicenseNotice />);
@@ -93,6 +100,15 @@ describe('LicenseNotice', () => {
     status = { ...free, reason: 'trialExpired', previousTier: 'Pro' };
     render(<LicenseNotice />);
     expect(screen.getByTestId('license-notice')).toHaveTextContent('Your trial has ended');
+  });
+
+  it('says that licensing could not start, without naming a file', () => {
+    status = { ...noLicensing, previousTier: 'Pro' };
+    render(<LicenseNotice />);
+    const notice = screen.getByTestId('license-notice');
+    expect(notice).toHaveTextContent('could not start licensing on this computer');
+    expect(notice).toHaveTextContent('prints the reason and what to fix');
+    expect(notice).not.toHaveTextContent('File:');
   });
 
   it('says until when the history is kept', () => {

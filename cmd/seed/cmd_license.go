@@ -149,8 +149,8 @@ func licenseWriteGuard(command string) func(*cobra.Command, []string) error {
 func runLicenseStatus(showToken bool) {
 	mgr, err := license.NewManager()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+		writeNoLicensing(os.Stdout, err)
+		return
 	}
 	store, err := license.DefaultStore()
 	if err != nil {
@@ -162,6 +162,14 @@ func runLicenseStatus(showToken bool) {
 		return
 	}
 	writeLicenseStatus(os.Stdout, os.Stderr, mgr, showToken)
+}
+
+// writeNoLicensing reports a host on which licensing cannot start, such as one
+// without a machine ID.
+func writeNoLicensing(w io.Writer, cause error) {
+	_, _ = fmt.Fprintln(w, "Tier:        Free (licensing could not start on this computer)")
+	_, _ = fmt.Fprintf(w, "Reason:      %v\n", cause)
+	_, _ = fmt.Fprintln(w, "Next step:   fix the error above, then restart Seed")
 }
 
 // writeMisplacedLicense reports a license Seed no longer reads (seed#4408).

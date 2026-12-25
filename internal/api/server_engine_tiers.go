@@ -56,16 +56,8 @@ func minTierForEngine(name string) license.Tier {
 // API is identical to a plain Register call so swapping in the
 // gate is a one-line change at each init site.
 //
-// Semantics when no license.Manager is configured:
-//
-//   - Pre-license state (s.licenseMgr == nil) is treated as Pro
-//     tier. This matches the dev / fresh-install / test experience
-//     where everything should be available; production deployments
-//     always configure a Manager (the install flow creates a Free
-//     license file even when no paid key is entered), so the gate
-//     kicks in there.
-//   - A configured Manager that reports TierFree gates Starter +
-//     Pro engines out, as intended for the Free SKU.
+// Without a license manager the tier is Free, so the Starter and Pro engines
+// stay out.
 func (s *Server) registerEngineIfLicensed(eng engine.Engine) error {
 	if s == nil || s.engines == nil {
 		return nil
@@ -83,12 +75,7 @@ func (s *Server) registerEngineIfLicensed(eng engine.Engine) error {
 	return s.engines.Register(eng)
 }
 
-// effectiveTier picks the tier to gate against. nil Manager (dev,
-// tests, pre-install) -> Pro; otherwise delegate to the existing
-// licenseTierAdapter which already nil-guards GetState() etc.
+// effectiveTier is the tier every gate goes by.
 func (s *Server) effectiveTier() license.Tier {
-	if s.licenseMgr == nil {
-		return license.TierPro
-	}
-	return licenseTierAdapter{lm: s.licenseMgr}.GetTier()
+	return license.EffectiveTier(s.licenseMgr)
 }

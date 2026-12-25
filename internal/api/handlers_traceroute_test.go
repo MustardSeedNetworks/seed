@@ -95,6 +95,7 @@ func TestHandleTraceroute(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			server := api.NewTestServer()
+			server.UseProLicenseForTest(t)
 			defer server.Close()
 
 			body, _ := json.Marshal(tt.request)
@@ -127,6 +128,7 @@ func TestHandleTracerouteResponseShape(t *testing.T) {
 		t.Skip("skipping integration test in short mode")
 	}
 	server := api.NewTestServer()
+	server.UseProLicenseForTest(t)
 	defer server.Close()
 
 	body, _ := json.Marshal(api.TracerouteRequest{
@@ -162,6 +164,7 @@ func TestHandleTracerouteMethodNotAllowed(t *testing.T) {
 		t.Skip("skipping integration test in short mode")
 	}
 	server := api.NewTestServer()
+	server.UseProLicenseForTest(t)
 	defer server.Close()
 
 	methods := []string{http.MethodGet, http.MethodPut, http.MethodDelete}
@@ -190,6 +193,7 @@ func TestHandleTracerouteInvalidJSON(t *testing.T) {
 		t.Skip("skipping integration test in short mode")
 	}
 	server := api.NewTestServer()
+	server.UseProLicenseForTest(t)
 	defer server.Close()
 
 	req := httptest.NewRequest(

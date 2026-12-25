@@ -72,9 +72,10 @@ func stateFile(dir string) string {
 
 // Problem is a stored license that grants nothing, with its fix.
 type Problem struct {
-	// Reason is an [InactiveReason], [ReasonMisplaced] or [ReasonMissing].
+	// Reason is an [InactiveReason], [ReasonMisplaced], [ReasonMissing] or
+	// [ReasonUnavailable].
 	Reason string
-	// File is the license file the problem is about.
+	// File is the license file the problem is about, if it is about one.
 	File string
 	// Cause is why the file could not be used, when it could not.
 	Cause error
@@ -85,8 +86,11 @@ type Problem struct {
 
 // NextStep is the fix as one line for a log or a terminal.
 func (p *Problem) NextStep() string {
-	if p.Reason == fnd.StatusUnreadable.String() {
+	switch p.Reason {
+	case fnd.StatusUnreadable.String():
 		return UnreadableStep(p.Cause)
+	case ReasonUnavailable:
+		return "fix the error, then restart Seed"
 	}
 	return "run `" + p.Command + "`, then restart Seed"
 }
@@ -122,6 +126,11 @@ func (s Store) Diagnose(m *Manager) *Problem {
 		verb = verbStatus
 	}
 	return &Problem{Reason: reason, File: stateFile(s.dir), Cause: m.LoadError(), Command: s.command(verb)}
+}
+
+// Unavailable is the problem of a host on which no manager could be built.
+func (s Store) Unavailable(cause error) *Problem {
+	return &Problem{Reason: ReasonUnavailable, Cause: cause, Command: s.command(verbStatus)}
 }
 
 // Missing is the problem of a host that ran licensed and now has no license.

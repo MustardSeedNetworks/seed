@@ -2,9 +2,9 @@
  * A license that grants nothing, or a run on a lower edition than the last
  * one, on every page (#4408): without it Seed runs as Free and only the
  * missing features show. The last 30 days of a license are said there too, and
- * until the last 7 that can be closed for this browser session. A
- * trial that ended is news once, on the first run after it; Settings > License
- * keeps saying so.
+ * until the last 7 that can be closed for this browser session. A trial that
+ * ended is news once, on the first run after it, and a host without licensing
+ * only if it ran on a higher edition; Settings > License keeps saying so.
  */
 
 import { Button } from '@mustardseednetworks/ui-shared/Button';
@@ -30,6 +30,7 @@ const REASONS = [
   'otherDevice',
   'expired',
   'trialExpired',
+  'unavailable',
   'missing',
 ] as const;
 
@@ -37,6 +38,9 @@ const REASONS = [
 export function licenseDate(iso: string, language: string): string {
   return new Date(iso).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
 }
+
+/** Reasons that are on every page only after a run on a higher edition. */
+const NEWS_ONCE: ReadonlySet<string> = new Set(['trialExpired', 'unavailable']);
 
 export function hasLicenseProblem(status: LicenseStatus): boolean {
   return Boolean(status.reason ?? status.previousTier);
@@ -56,7 +60,7 @@ export function KeptHistory({ status }: { status: LicenseStatus }): JSX.Element 
             tier: status.tier,
             date: licenseDate(status.historyUntil, i18n.language),
           })
-        : t('licenseNotice.historyHeld', { edition: status.historyTier })}
+        : t('licenseNotice.historyHeld')}
     </p>
   );
 }
@@ -90,13 +94,21 @@ export function LicenseProblem({ status }: { status: LicenseStatus }): JSX.Eleme
       ) : null}
       {status.fix && reason !== 'expired' && !status.restartFor ? (
         <>
-          <p className="caption break-all">{t('licenseNotice.file', { file: status.fix.file })}</p>
+          {status.fix.file ? (
+            <p className="caption break-all">
+              {t('licenseNotice.file', { file: status.fix.file })}
+            </p>
+          ) : null}
           <HostStepCommand
             step={{
               ...status.fix,
               shell: status.fix.shell === 'powershell-admin' ? 'powershell-admin' : 'posix',
             }}
-            reason={reason === 'unreadable' ? t('licenseNotice.inspect') : t('licenseNotice.run')}
+            reason={
+              reason === 'unreadable' || reason === 'unavailable'
+                ? t('licenseNotice.inspect')
+                : t('licenseNotice.run')
+            }
             testId="license-fix"
           />
         </>
@@ -134,7 +146,8 @@ export function LicenseNotice(): JSX.Element | null {
     return null;
   }
   const problem =
-    hasLicenseProblem(status) && (status.reason !== 'trialExpired' || Boolean(status.previousTier));
+    hasLicenseProblem(status) &&
+    (!NEWS_ONCE.has(status.reason ?? '') || Boolean(status.previousTier));
   if (!(problem || status.daysLeft)) {
     return null;
   }

@@ -12,6 +12,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	discoverysettings "github.com/MustardSeedNetworks/seed/internal/discovery/settings"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
@@ -24,7 +25,7 @@ import (
 func newPromotionTestServer(t *testing.T) (*Server, *database.DB) {
 	t.Helper()
 	db := newTestDB(t)
-	s := &Server{}
+	s := &Server{licenseMgr: licenseManagerAt(t, license.TierPro)}
 	s.persist = app.NewPersistence(db)
 	s.pollingTargets = app.NewPollingTargets(s.persistence, s.pollingTargetLimit)
 	return s, db

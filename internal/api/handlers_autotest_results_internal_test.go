@@ -25,7 +25,7 @@ const (
 
 func newAutotestResultsTestServer(t *testing.T) *Server {
 	t.Helper()
-	s := &Server{}
+	s := &Server{licenseMgr: licenseManagerAt(t, license.TierPro)}
 	s.persist = app.NewPersistence(newTestDB(t))
 	s.autotestResults = app.NewAutotestResults(s.persistence)
 	return s

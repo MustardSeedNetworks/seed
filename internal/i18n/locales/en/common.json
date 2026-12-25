@@ -370,7 +370,7 @@
   "licenseNotice": {
     "previousTier": "Seed is running on the {{tier}} edition. It ran on {{previous}} before.",
     "historyUntil": "Seed keeps the history of the {{edition}} edition until {{date}}, then deletes what {{tier}} does not include. With the license back before then, nothing is lost.",
-    "historyHeld": "Seed deletes no history of the {{edition}} edition while it cannot use the license file.",
+    "historyHeld": "Seed deletes no history while it cannot use the license.",
     "ending_one": "Your license ends on {{date}}, in less than a day. Seed then runs on the Free edition.",
     "ending_other": "Your license ends on {{date}}, in {{count}} days. Seed then runs on the Free edition.",
     "close": "Close until you open Seed again",
@@ -386,6 +386,7 @@
       "expired": "Your license expired on {{date}}, so its features are off. The features of the Free edition still work.",
       "expiredNoDate": "Your license has expired, so its features are off. The features of the Free edition still work.",
       "trialExpired": "Your trial has ended, so its features are off.",
+      "unavailable": "Seed could not start licensing on this computer, so it runs on the Free edition.",
       "missing": "Seed found no license, so the features of the last run are off."
     }
   },
