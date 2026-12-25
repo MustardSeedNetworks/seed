@@ -143,6 +143,9 @@ uninstalling fails: run `seed update` as administrator first, or uninstall with
 `msiexec /i seed-<version>-windows-amd64.msi /qn`. The MSI is not code-signed
 yet, so SmartScreen warns before it runs.
 
+On Windows, a link (symbolic link or junction) inside the data folder isn't
+supported: the service doesn't start with one, and an update is refused.
+
 After install, Seed is in the app menu (deb/rpm), in `/Applications` on macOS
 and in the Start Menu on Windows. The entry runs `seed open`, which finds the
 port the service bound and opens it in your browser, or says how to start the

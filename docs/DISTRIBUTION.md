@@ -81,9 +81,26 @@ over `https://` and nothing else.
 The service keeps its data in `/var/lib/seed`, reads `/etc/seed/seed.json`, and
 starts with no other directory or file, because its updates copy and restore
 those. To keep the data on another disk, mount the disk at `/var/lib/seed`, or
-bind a directory of it there. A `seed` run by hand takes any `--config` and
-`--data-dir`, on Windows any but the installed service's. One in a container that does not show the service's control group,
-or under a copy of the unit with another name, counts as run by hand. On macOS a
+bind a directory of it there with `sudo mount --bind /your/directory /var/lib/seed`
+and this line in `/etc/fstab`:
+
+```text
+/your/directory /var/lib/seed none bind,nofail,x-systemd.requires-mounts-for=/your/directory 0 0
+```
+
+The disk needs a line of its own in `/etc/fstab`.
+The last option lets the bind wait for the disk: without the disk Seed does not start,
+instead of starting on an empty directory. `nofail`, here and in the disk's own line,
+lets the rest of the system start without it. Once the disk is back, run
+`sudo systemctl start seed`. A symbolic link in
+place of the directory is not supported.
+
+The settings in `/etc/seed` can move in the same way.
+
+A `seed` run by hand takes any `--config` and
+`--data-dir`, on Windows any but the installed service's. One in a container that
+does not show the service's control group, or under a copy of the unit with another
+name, counts as run by hand. On macOS a
 change to `/Library/LaunchDaemons/com.seed.plist` lasts until the next update,
 which installs the file again.
 
@@ -156,6 +173,10 @@ Windows arm64 artifact.
 ```powershell
 msiexec /i seed-<version>-windows-amd64.msi
 ```
+
+If the service refuses to start, the reason is in Event Viewer under Windows
+Logs > Application, source `SeedNetworkDiagnostics`. Seed's own log file is not
+open yet at that point.
 
 Verify what you installed before trusting it:
 
