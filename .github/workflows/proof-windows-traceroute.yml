@@ -1,0 +1,60 @@
+name: Proof, Windows traceroute
+
+on:
+  push:
+    branches: [proof/windows-traceroute]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Windows traceroute
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CGO_ENABLED: "0"
+      WSL_UTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: MustardSeedNetworks/.github/.github/actions/setup-go@c9e753a35c3b23facbd437c4254d2376d61ab961 # v1.40.0
+      - name: Routers
+        run: |
+          Get-CimInstance Win32_ComputerSystem | Format-List Model, HypervisorPresent, TotalPhysicalMemory
+          Get-CimInstance Win32_Processor | Format-List Name, VirtualizationFirmwareEnabled, VMMonitorModeExtensions
+          wsl --version
+          for ($i = 0; $i -lt 4; $i++) {
+            wsl --install -d Ubuntu-24.04 --no-launch
+            wsl -d Ubuntu-24.04 -u root -- true
+            if ($LASTEXITCODE -eq 0) { break }
+            wsl --shutdown
+          }
+          wsl -d Ubuntu-24.04 -u root -- uname -a
+          wsl -d Ubuntu-24.04 -u root -- bash -c 'apt-get update -q && apt-get install -yq iproute2 iptables python3 tcpdump'
+          (Get-Content -Raw .github/net.sh) -replace "`r","" | Set-Content -NoNewline C:\net.sh
+          Start-Process wsl -ArgumentList '-d','Ubuntu-24.04','-u','root','--','bash','/mnt/c/net.sh' -RedirectStandardOutput C:\net.out -RedirectStandardError C:\net.err -NoNewWindow
+          for ($i = 0; $i -lt 30 -and -not (Select-String -Quiet '^ready' C:\net.out); $i++) { Start-Sleep 1 }
+          Get-Content C:\net.out, C:\net.err
+          $ip = (Select-String 'inet (\d+\.\d+\.\d+\.\d+)' C:\net.out | Select-Object -Last 1).Matches[0].Groups[1].Value
+          route add 10.201.0.0 mask 255.255.0.0 $ip
+          Get-NetFirewallProfile | Format-Table Name, Enabled, DefaultInboundAction
+          tracert -d -h 6 -w 1000 10.201.3.2
+          $env:FIRST_HOP = $ip
+          Start-Process wsl -ArgumentList '-d','Ubuntu-24.04','-u','root','--','timeout','60','tcpdump','-ttlni','eth0','tcp','port','81' -RedirectStandardOutput C:\dump.out -RedirectStandardError C:\dump.err -NoNewWindow
+          Start-Sleep 3
+          go test -count=1 -v ./internal/platform/tcpprobe ./internal/platform/neterr ./internal/discovery/fingerprint ./internal/security/guestaudit
+          $refused = $LASTEXITCODE
+          go test -count=1 -v -run 'ProofProduct' ./internal/discovery
+          $product = $LASTEXITCODE
+          Get-Content C:\dump.err, C:\dump.out | Select-Object -First 40
+          go test -count=1 -v -run 'TestTrace|TestNoRoute|TestTCPAndUDPTraces' ./internal/discovery ./internal/api
+          exit ($LASTEXITCODE + $refused + $product)
