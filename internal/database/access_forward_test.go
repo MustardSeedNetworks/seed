@@ -125,12 +125,11 @@ func TestForwardAccess(t *testing.T) {
 				pair.current,
 				`SELECT group_concat(id) FROM (SELECT id FROM api_tokens WHERE revoked_at IS NULL AND id IN ('t1','t2','t3') ORDER BY id)`,
 			))
-			entries := "1"
+			entries := []string{"access.changes_kept"}
 			if tt.whileOlder == "" {
-				entries = "0"
+				entries = []string{}
 			}
-			assert.Equal(t, entries, one(t, pair.current,
-				`SELECT COUNT(*) FROM audit_log WHERE action = 'access.changes_kept'`))
+			assert.Equal(t, entries, auditActions(t, pair.current))
 			after, err := os.ReadFile(restored)
 			require.NoError(t, err)
 			assert.Equal(t, raw, after, "the restored copy was changed")

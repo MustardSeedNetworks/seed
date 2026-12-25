@@ -98,9 +98,7 @@ func (k *accessKeeper) forward(ctx context.Context, before, older, newer *Access
 	if err != nil {
 		return changes, err
 	}
-	return changes, k.exec(ctx, `INSERT INTO audit_log
-		(action, user, resource_type, resource_id, new_value_json, timestamp)
-		VALUES ('access.changes_kept', ?, 'user', 'all', ?, ?)`, k.opts.Actor, string(entry), k.now)
+	return changes, k.record(ctx, "access.changes_kept", entry)
 }
 
 // forwardAccount gives target what differs between was and the account in

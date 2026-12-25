@@ -17,28 +17,36 @@ import (
 //
 // shortened holds the entries of the current log whose values are not compared
 // and added as they are.
+//
+// A column that is NULL, as releases 0.306 and 0.307 left some, counts as empty
+// and is added as that: an older release cannot read NULL.
 const carryAuditLog = `
 WITH current AS (
-	SELECT log.id, action, user, resource_type, resource_id, ip_address, user_agent, timestamp,
-		iif(shortened.id IS NULL, log.old_value_json, shortened.old_value_json) AS old_value_json,
-		iif(shortened.id IS NULL, log.new_value_json, shortened.new_value_json) AS new_value_json
+	SELECT log.id, action, COALESCE(user, '') AS user, COALESCE(resource_type, '') AS resource_type,
+		COALESCE(resource_id, '') AS resource_id,
+		COALESCE(iif(shortened.id IS NULL, log.old_value_json, shortened.old_value_json), '') AS old_value_json,
+		COALESCE(iif(shortened.id IS NULL, log.new_value_json, shortened.new_value_json), '') AS new_value_json,
+		COALESCE(ip_address, '') AS ip_address, COALESCE(user_agent, '') AS user_agent, timestamp
 	FROM cur.audit_log AS log LEFT JOIN temp.shortened ON shortened.id = log.id
+), older AS (
+	SELECT id, action, COALESCE(user, '') AS user, COALESCE(resource_type, '') AS resource_type,
+		COALESCE(resource_id, '') AS resource_id, COALESCE(old_value_json, '') AS old_value_json,
+		COALESCE(new_value_json, '') AS new_value_json, COALESCE(ip_address, '') AS ip_address,
+		COALESCE(user_agent, '') AS user_agent, timestamp
+	FROM main.audit_log
 ), theirs AS (
 	SELECT id, action, user, resource_type, resource_id, old_value_json, new_value_json, ip_address, user_agent,
 		timestamp, row_number() OVER (PARTITION BY action, user, resource_type, resource_id, old_value_json,
 			new_value_json, ip_address, user_agent, timestamp ORDER BY id) AS nth
 	FROM current
 ), ours AS (
-	SELECT action, user, resource_type, resource_id, old_value_json, new_value_json, ip_address, user_agent,
+	SELECT id, action, user, resource_type, resource_id, old_value_json, new_value_json, ip_address, user_agent,
 		timestamp, row_number() OVER (PARTITION BY action, user, resource_type, resource_id, old_value_json,
 			new_value_json, ip_address, user_agent, timestamp ORDER BY id) AS nth
-	FROM main.audit_log
+	FROM older
 ), known AS (
-	SELECT theirs.id FROM theirs JOIN ours ON ours.timestamp = theirs.timestamp AND ours.action = theirs.action
-		AND ours.nth = theirs.nth AND ours.user IS theirs.user
-		AND ours.resource_type IS theirs.resource_type AND ours.resource_id IS theirs.resource_id
-		AND ours.old_value_json IS theirs.old_value_json AND ours.new_value_json IS theirs.new_value_json
-		AND ours.ip_address IS theirs.ip_address AND ours.user_agent IS theirs.user_agent
+	SELECT theirs.id FROM theirs JOIN ours USING (action, user, resource_type, resource_id, old_value_json,
+		new_value_json, ip_address, user_agent, timestamp, nth)
 )
 INSERT INTO main.audit_log (action, user, resource_type, resource_id, old_value_json, new_value_json, ip_address,
 	user_agent, timestamp)

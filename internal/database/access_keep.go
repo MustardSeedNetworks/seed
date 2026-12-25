@@ -423,22 +423,37 @@ func (k *accessKeeper) listActive(ctx context.Context) error {
 
 // audit records what was kept stricter in the older copy's own audit log.
 func (k *accessKeeper) audit(ctx context.Context) error {
-	if !k.changes.any() {
-		return nil
-	}
 	found, err := exists(ctx, k.tx, `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_log'`)
 	if err != nil || !found {
 		return err
+	}
+	if err = k.exec(ctx, fillAuditLog); err != nil {
+		return fmt.Errorf("fill the empty columns of the audit log: %w", err)
+	}
+	if !k.changes.any() {
+		return nil
 	}
 	entry, err := json.Marshal(k.changes)
 	if err != nil {
 		return err
 	}
-	if err = k.exec(ctx, `INSERT INTO audit_log (action, user, resource_type, resource_id, new_value_json, timestamp)
-		VALUES ('access.current_kept', ?, 'user', 'all', ?, ?)`, k.opts.Actor, string(entry), k.now); err != nil {
-		return fmt.Errorf("write the audit entry: %w", err)
-	}
-	return nil
+	return k.record(ctx, "access.current_kept", entry)
+}
+
+// fillAuditLog stores empty text where releases 0.306 and 0.307 left NULL: an
+// older release cannot read its audit log with a NULL in it.
+const fillAuditLog = `UPDATE audit_log SET user = COALESCE(user, ''), resource_type = COALESCE(resource_type, ''),
+	resource_id = COALESCE(resource_id, ''), old_value_json = COALESCE(old_value_json, ''),
+	new_value_json = COALESCE(new_value_json, ''), ip_address = COALESCE(ip_address, ''),
+	user_agent = COALESCE(user_agent, '')
+	WHERE user IS NULL OR resource_type IS NULL OR resource_id IS NULL OR old_value_json IS NULL
+		OR new_value_json IS NULL OR ip_address IS NULL OR user_agent IS NULL`
+
+func (k *accessKeeper) record(ctx context.Context, action string, changes []byte) error {
+	return recordAuditLog(ctx, k.tx.ExecContext, &AuditLogEntry{
+		Action: action, User: k.opts.Actor, ResourceType: "user", ResourceID: "all",
+		NewValueJSON: string(changes),
+	})
 }
 
 func (k *accessKeeper) exec(ctx context.Context, query string, args ...any) error {

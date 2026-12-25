@@ -456,10 +456,12 @@ func maskAuditValue(value string) string {
 
 // GetAuditLogs retrieves audit log entries matching opts, newest first. The
 // order is by ID, since entries written in the same second share a timestamp.
+// Releases 0.306 and 0.307 left columns of some entries NULL.
 func (db *DB) GetAuditLogs(ctx context.Context, opts AuditLogOptions) ([]*AuditLogEntry, error) {
 	query := `
-		SELECT id, action, user, resource_type, resource_id, old_value_json,
-		       new_value_json, ip_address, user_agent, timestamp
+		SELECT id, action, COALESCE(user, ''), COALESCE(resource_type, ''), COALESCE(resource_id, ''),
+		       COALESCE(old_value_json, ''), COALESCE(new_value_json, ''),
+		       COALESCE(ip_address, ''), COALESCE(user_agent, ''), timestamp
 		FROM audit_log
 		WHERE 1=1
 	`
