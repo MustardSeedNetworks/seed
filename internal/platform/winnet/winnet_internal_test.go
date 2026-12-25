@@ -11,6 +11,7 @@ import (
 	"slices"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -241,5 +242,23 @@ func TestRoutesAgreeWithPowerShell(t *testing.T) {
 	}
 	if got := routes[at]; got.Gateway.String() != want[0].NextHop || got.Interface != want[0].InterfaceAlias {
 		t.Errorf("default route = %+v, PowerShell says %+v", got, want[0])
+	}
+}
+
+func TestLeaseIsThatOfTheAdapter(t *testing.T) {
+	t.Parallel()
+	const obtained, expires = 1_800_000_000, 1_800_003_600
+	mine := &syscall.IpAdapterInfo{Index: 7, DhcpEnabled: 1, LeaseObtained: obtained, LeaseExpires: expires}
+	first := &syscall.IpAdapterInfo{Index: 5, DhcpEnabled: 1, LeaseObtained: 1, LeaseExpires: 2, Next: mine}
+	if from, to := leaseOf(first, mine.Index); from.Unix() != obtained || to.Unix() != expires {
+		t.Errorf("lease = %v to %v", from, to)
+	}
+	mine.LeaseExpires = obtained - 1
+	if from, to := leaseOf(first, mine.Index); to.Sub(from) != (1<<32-1)*time.Second {
+		t.Errorf("a lease without an end = %v to %v", from, to)
+	}
+	mine.DhcpEnabled = 0
+	if from, to := leaseOf(first, mine.Index); !from.IsZero() || !to.IsZero() {
+		t.Errorf("a lease without DHCP: %v to %v", from, to)
 	}
 }

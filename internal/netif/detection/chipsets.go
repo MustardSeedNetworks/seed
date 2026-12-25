@@ -11,6 +11,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -234,13 +236,33 @@ func (db *ChipsetDatabase) IdentifyByMAC(mac string) *ChipsetInfo {
 	return db.ouiMap[oui]
 }
 
+// hasWord reports whether text has word as a word of its own: "ice" is not in
+// "device". A model number may go on with letters, as in RTL8125B.
+func hasWord(text, word string) bool {
+	last, _ := utf8.DecodeLastRuneInString(word)
+	for from := 0; ; {
+		i := strings.Index(text[from:], word)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(word)
+		before, _ := utf8.DecodeLastRuneInString(text[:start])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		goesOn := unicode.IsDigit(after) || unicode.IsLetter(after) && !unicode.IsDigit(last)
+		if !unicode.IsLetter(before) && !unicode.IsDigit(before) && !goesOn {
+			return true
+		}
+		from = end
+	}
+}
+
 // IdentifyByKeyword attempts to identify chipset by driver/device keywords.
 func (db *ChipsetDatabase) IdentifyByKeyword(text string) *ChipsetInfo {
 	text = strings.ToLower(text)
 
 	for i := range db.chipsets {
 		for _, keyword := range db.chipsets[i].Keywords {
-			if strings.Contains(text, strings.ToLower(keyword)) {
+			if hasWord(text, strings.ToLower(keyword)) {
 				return &db.chipsets[i]
 			}
 		}

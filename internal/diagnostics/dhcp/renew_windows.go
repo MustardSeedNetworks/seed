@@ -2,17 +2,20 @@
 
 package dhcp
 
-import "context"
+import (
+	"context"
 
-// renewSupportedPlatform reports Windows support. `ipconfig /renew` is
-// available on every supported Windows version.
+	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
+)
+
+// renewSupportedPlatform reports Windows support.
 func renewSupportedPlatform() bool { return true }
 
-// renewLeasePlatform forces a renewal via ipconfig.
-//
-// RenewDHCP already existed here and had no callers at all (#2275); this is
-// the caller it was missing. It applies its own timeout, so ctx bounds the
-// call only insofar as the caller cancels.
-func renewLeasePlatform(_ context.Context, interfaceName string) error {
-	return RenewDHCP(interfaceName)
+// renewLeasePlatform asks the DHCP server again through Windows' DHCP client.
+func renewLeasePlatform(ctx context.Context, interfaceName string) error {
+	adapter, err := winnet.AdapterByName(interfaceName)
+	if err != nil {
+		return err
+	}
+	return adapter.Renew(ctx)
 }

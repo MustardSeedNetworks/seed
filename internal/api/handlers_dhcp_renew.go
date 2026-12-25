@@ -93,11 +93,6 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 				"errors.dhcp.renewNotSupported", "errors.dhcp.renewNotSupportedHint").WithCause(err))
 			return
 		}
-		if errors.Is(err, dhcp.ErrRenewAmbiguous) {
-			writeErr(w, r, localErr(r, apierr.Precondition, "errors.dhcp.renewAmbiguous",
-				"errors.dhcp.renewAmbiguousHint").WithField("interface").WithCause(err))
-			return
-		}
 		writeErr(w, r, osErr(r, err, "errors.dhcp.renewFailed"))
 
 		return

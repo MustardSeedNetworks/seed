@@ -382,8 +382,6 @@
   },
   "dhcp": {
     "renewNotSupported": "La renovación forzada de la concesión DHCP no es compatible con este sistema operativo",
-    "renewAmbiguous": "Seed no puede renovar la concesión de un adaptador cuyo nombre contiene * o ?, porque Windows renovaría también otros adaptadores.",
-    "renewAmbiguousHint": "Cambie el nombre del adaptador en las conexiones de red de Windows e inténtelo de nuevo.",
     "renewFailed": "No se pudo renovar la concesión DHCP",
     "interfaceRequired": "Se requiere un nombre de interfaz para renovar una concesión DHCP",
     "renewNotSupportedHint": "Renueve la concesión con las herramientas de red del sistema operativo, o ejecute Seed en Linux, donde puede forzar la renovación."

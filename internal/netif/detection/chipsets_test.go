@@ -527,3 +527,44 @@ func TestIdentifyByInterfaceWithMAC(t *testing.T) {
 	// May or may not find via keyword, but should not panic.
 	t.Logf("IdentifyByInterface with unknown MAC: %+v", info)
 }
+
+// Names as Windows and Linux really give them.
+func TestIdentifyByKeywordTakesWholeWords(t *testing.T) {
+	db := detection.NewChipsetDatabase()
+	names := map[string]string{
+		// Windows, the description of the adapter
+		"Intel(R) Ethernet Network Adapter E810-C-Q2":               "E810",
+		"Intel(R) Ethernet Controller X710 for 10GBASE-T":           "X710",
+		"Intel(R) Ethernet Network Adapter XXV710-DA2":              "XXV710",
+		"Intel(R) Ethernet Converged Network Adapter XL710-Q2":      "XL710",
+		"Intel(R) Ethernet Converged Network Adapter X540-T2":       "X540",
+		"Intel(R) I210 Gigabit Network Connection":                  "I210",
+		"Intel(R) Ethernet Controller (3) I225-V":                   "I225-V",
+		"Intel(R) Wi-Fi 6 AX200 160MHz":                             "AX200",
+		"Killer(R) Wi-Fi 6 AX1650s 160MHz Wireless Network Adapter": "",
+		"Marvell AQtion 10Gbit Network Adapter":                     "AQC107",
+		"Marvell FastLinQ Edge 10Gbit Network Adapter":              "",
+		"Mellanox ConnectX-5 Ex Virtual Adapter":                    "ConnectX-5",
+		"Remote NDIS based Internet Sharing Device":                 "",
+		"Bluetooth Device (Personal Area Network)":                  "",
+		"Microsoft Hyper-V Network Adapter #3":                      "",
+		"Hyper-V Virtual Ethernet Adapter":                          "",
+		"Realtek PCIe GbE Family Controller":                        "",
+		"Realtek RTL8125BG 2.5GbE Controller":                       "RTL8125",
+		"MediaTek MT7921K Wi-Fi 6E 80MHz PCIe Adapter":              "MT7921",
+		// Linux, the driver
+		"ice": "E810", "igb": "I210", "igc": "I225-V", "ixgbe": "X540", "i40e": "X710", "tg3": "BCM5720",
+		"bnx2x": "BCM57810", "r8169": "RTL8111", "r8125": "RTL8125", "atlantic": "AQC107",
+		"mlx4_core": "ConnectX-3", "mlx5_core": "ConnectX-4", "iwlwifi": "AX200", "ath10k_pci": "Atheros QCA6174",
+		"mt7921e": "MT7921", "e1000e": "", "virtio_net": "", "veth": "", "slice": "",
+	}
+	for name, want := range names {
+		got := ""
+		if info := db.IdentifyByKeyword(name); info != nil {
+			got = info.Model
+		}
+		if got != want {
+			t.Errorf("IdentifyByKeyword(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

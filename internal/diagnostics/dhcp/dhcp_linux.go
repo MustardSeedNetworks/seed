@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -269,13 +270,23 @@ func findLeaseFileIn(networkdDir string, templates []string, requestedName strin
 			continue
 		}
 		for _, match := range matches {
-			if strings.Contains(match, interfaceName) {
+			if leaseFileIsFor(match, interfaceName) {
 				return parseLeaseFile(match, interfaceName)
 			}
 		}
 	}
 
 	return nil, &InterfaceError{Message: "no lease file found"}
+}
+
+// leaseFilePrefix is what stands before the interface in the name of a lease
+// file: "dhclient-eth0.leases", "internal-<connection's UUID>-eth0.lease".
+var leaseFilePrefix = regexp.MustCompile(
+	`^(?:(?:dhclient|internal|secondary)[-.]*)?(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-)?`)
+
+func leaseFileIsFor(path, interfaceName string) bool {
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	return leaseFilePrefix.ReplaceAllString(name, "") == interfaceName
 }
 
 // parseNetworkdLeaseFile parses a systemd-networkd DHCPv4 lease: KEY=VALUE
