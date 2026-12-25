@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/identity/tokenshape"
 )
 
 // Prefix is the visible prefix that distinguishes a Seed personal-access
 // token from a JWT or other Bearer value.
-const Prefix = "sd_pat_"
+const Prefix = tokenshape.Prefix
 
 // NameMaxLen caps the user-supplied label, which keeps rows compact and
 // prevents UI overflow.

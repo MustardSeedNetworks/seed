@@ -9,13 +9,16 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 	"github.com/spf13/cobra"
 
+	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
@@ -40,9 +43,9 @@ of the log, OS information and the platform report.
 Credentials are removed before anything is written: every config value under a
 key that names a credential (password, token, secret, community, API key,
 license, hash) is replaced, and the log tail is scrubbed of those same values
-plus anything shaped like a bearer token, JWT, key=value credential or PEM
-private key. TLS private keys, the credential keyring and the database are
-never read.
+and of any setup code or recovery token still valid, plus anything shaped like
+an API token, bearer token, JWT, key=value credential or PEM private key. TLS
+private keys, the credential keyring and the database are never read.
 
 Read the bundle before sending it. It is redacted, not anonymised: addresses,
 interface names and device names are still in it.`,
@@ -106,6 +109,9 @@ type bundleManifest struct {
 	LogFile     string            `json:"logFile"`
 	ConfigFound bool              `json:"configFound"`
 	LogFound    bool              `json:"logFound"`
+	// Unreadable says which secrets could not be read, so that the bundle was
+	// not searched for them.
+	Unreadable string `json:"unreadable,omitempty"`
 }
 
 // webhookError starts an error in which an older release quoted a webhook's
@@ -128,6 +134,12 @@ func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File,
 		LogFile:     l.LogFile,
 	}
 	secrets := ambientSecrets()
+	codes, err := supportbundle.SecretFiles(api.OneTimeCodeFiles(filepath.Dir(l.DBPath))...)
+	if err != nil {
+		manifest.Unreadable = err.Error()
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "The bundle was not searched for every code: %v\n", err)
+	}
+	secrets = append(secrets, codes...)
 
 	var files []support.File
 	configDoc, found, err := redactedConfig(l.ConfigPath)

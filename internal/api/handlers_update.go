@@ -268,7 +268,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	previous := settings.Mode
-	before := UpdateSettings{Mode: string(previous), Source: settings.SourceSpec()}
+	before := UpdateSettings{Mode: string(previous), Source: settings.ShownSource()}
 	settings.Mode = update.Mode(req.Mode)
 	if err = update.SaveSettings(u.dir, settings); err != nil {
 		writeErr(w, r, updateFileError(err, "save"))
@@ -277,9 +277,9 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "update settings changed",
 		"event", "update.settings_changed",
 		"mode", string(settings.Mode), "previous_mode", string(previous),
-		"source", logsafe.String(settings.SourceSpec()), "user", logsafe.String(usernameFromContext(r)))
+		"source", logsafe.String(settings.ShownSource()), "user", logsafe.String(usernameFromContext(r)))
 	recordSettingsAudit(s, r, auditUpdateSettingsChanged, "update",
-		before, UpdateSettings{Mode: string(settings.Mode), Source: settings.SourceSpec()})
+		before, UpdateSettings{Mode: string(settings.Mode), Source: settings.ShownSource()})
 	s.writeUpdateState(w, r, http.StatusOK)
 }
 
@@ -484,7 +484,7 @@ func (s *Server) updateState() (UpdateResponse, error) {
 		return UpdateResponse{}, updateFileError(err, "read")
 	}
 	resp := UpdateResponse{
-		Settings:  UpdateSettings{Mode: string(settings.Mode), Source: settings.SourceSpec()},
+		Settings:  UpdateSettings{Mode: string(settings.Mode), Source: settings.ShownSource()},
 		RunActive: u.runs.Active(),
 	}
 	// A check from before checking was turned off is not shown: the notice
