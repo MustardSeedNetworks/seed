@@ -141,9 +141,8 @@ type Tester struct {
 	pingTimeout time.Duration
 	stats       *PingStats
 	mu          sync.RWMutex
-	stopCh      chan struct{}
 	running     bool
-	stopOnce    sync.Once // Prevents double-close panic on stopCh (fixes #854)
+	stop        context.CancelFunc // ends the background test, set while running
 	// wg tracks the background StartContinuous goroutine so StopContinuous can
 	// block until it has actually returned, instead of merely signaling it to
 	// stop. Without this, StopContinuous could return while the goroutine was
@@ -168,7 +167,6 @@ func NewTester(thresholds Thresholds) *Tester {
 		pingCount:   defaultPingCount,
 		pingTimeout: defaultPingTimeoutSec * time.Second,
 		stats:       &PingStats{Status: StatusUnknown},
-		stopCh:      make(chan struct{}),
 		routing:     systemRouting(),
 	}
 
@@ -416,7 +414,7 @@ func DetectGatewayIPv6() (string, error) {
 }
 
 // Ping performs a single ping to the gateway using raw ICMP sockets.
-func (t *Tester) Ping() *PingResult {
+func (t *Tester) Ping(ctx context.Context) *PingResult {
 	t.mu.RLock()
 	gateway := t.gateway
 	timeout := t.pingTimeout
@@ -452,7 +450,7 @@ func (t *Tester) Ping() *PingResult {
 	}
 
 	// Use raw ICMP pinger
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	pingResult := pinger.Ping(ctx, gateway)
@@ -476,8 +474,9 @@ func pingErrorMessage(err error) string {
 	return "ping timeout"
 }
 
-// Test performs a complete ping test with multiple packets.
-func (t *Tester) Test() *PingStats {
+// Test performs a complete ping test with multiple packets. It returns nil as
+// soon as ctx ends: a test that was cut off says nothing about the gateway.
+func (t *Tester) Test(ctx context.Context) *PingStats {
 	t.mu.RLock()
 	gateway := t.gateway
 	source := t.source
@@ -492,7 +491,6 @@ func (t *Tester) Test() *PingStats {
 		Sent:        0,
 		Received:    0,
 		Lost:        0,
-		Results:     make([]PingResult, 0, count),
 		LastUpdated: time.Now(),
 	}
 
@@ -517,32 +515,24 @@ func (t *Tester) Test() *PingStats {
 	var totalTime float64
 	var minTime, maxTime float64 = -1, 0
 
-	for i := range count {
-		result := t.Ping()
-		result.Sequence = i + 1
+	results, whole := t.pingTimes(ctx, count)
+	if !whole {
+		return nil
+	}
+	stats.Results = results
+	for _, result := range results {
 		stats.Sent++
-
-		if result.Success {
-			stats.Received++
-			totalTime += result.TimeMs
-
-			if minTime < 0 || result.TimeMs < minTime {
-				minTime = result.TimeMs
-			}
-			if result.TimeMs > maxTime {
-				maxTime = result.TimeMs
-			}
-			stats.LastTime = result.TimeMs
-		} else {
+		if !result.Success {
 			stats.Lost++
+			continue
 		}
-
-		stats.Results = append(stats.Results, *result)
-
-		// Small delay between pings
-		if i < count-1 {
-			time.Sleep(pingIntervalDelay)
+		stats.Received++
+		totalTime += result.TimeMs
+		if minTime < 0 || result.TimeMs < minTime {
+			minTime = result.TimeMs
 		}
+		maxTime = max(maxTime, result.TimeMs)
+		stats.LastTime = result.TimeMs
 	}
 
 	// Calculate statistics
@@ -566,6 +556,27 @@ func (t *Tester) Test() *PingStats {
 	t.mu.Unlock()
 
 	return stats
+}
+
+// pingTimes pings the gateway count times, with a pause between two pings, and
+// reports whether ctx let it finish.
+func (t *Tester) pingTimes(ctx context.Context, count int) ([]PingResult, bool) {
+	results := make([]PingResult, 0, count)
+	for i := range count {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(pingIntervalDelay):
+			}
+		}
+		result := t.Ping(ctx)
+		if ctx.Err() != nil {
+			return nil, false
+		}
+		result.Sequence = i + 1
+		results = append(results, *result)
+	}
+	return results, true
 }
 
 // determineStatus calculates the overall status based on thresholds.
@@ -602,33 +613,24 @@ func (t *Tester) StartContinuous(interval time.Duration, callback func(*PingStat
 		return
 	}
 	t.running = true
-	t.stopCh = make(chan struct{})
-	t.stopOnce = sync.Once{} // Reset Once for new channel (fixes #854)
-	stopCh := t.stopCh
+	ctx, stop := context.WithCancel(context.Background())
+	t.stop = stop
 	t.wg.Add(1)
 	t.mu.Unlock()
 
-	// Capture stopCh into a local so the goroutine doesn't race with a
-	// future StartContinuous reassigning t.stopCh.
 	go func() {
 		defer t.wg.Done()
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 
-		// Run initial test
-		stats := t.Test()
-		if callback != nil {
-			callback(stats)
-		}
-
 		for {
+			stats := t.Test(ctx)
+			if stats != nil && callback != nil {
+				callback(stats)
+			}
 			select {
 			case <-ticker.C:
-				tickStats := t.Test()
-				if callback != nil {
-					callback(tickStats)
-				}
-			case <-stopCh:
+			case <-ctx.Done():
 				return
 			}
 		}
@@ -638,16 +640,13 @@ func (t *Tester) StartContinuous(interval time.Duration, callback func(*PingStat
 // StopContinuous stops continuous ping testing and blocks until the
 // background goroutine has fully returned, so any state its callback wrote is
 // safely visible to the caller once StopContinuous returns.
-// Uses [sync.Once] to prevent double-close panic (fixes #854).
 func (t *Tester) StopContinuous() {
 	t.mu.Lock()
 	if !t.running {
 		t.mu.Unlock()
 		return
 	}
-	t.stopOnce.Do(func() {
-		close(t.stopCh)
-	})
+	t.stop()
 	t.running = false
 	t.mu.Unlock()
 

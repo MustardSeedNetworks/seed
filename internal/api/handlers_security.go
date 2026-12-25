@@ -315,7 +315,10 @@ func (s *Server) handleGateway(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Perform IPv4 gateway ping test
-	stats := s.gatewayTester().Test()
+	stats := s.gatewayTester().Test(r.Context())
+	if stats == nil {
+		return // nobody waits for the answer any more
+	}
 
 	resp := GatewayResponse{
 		Gateway:       stats.Gateway,
@@ -342,7 +345,10 @@ func (s *Server) handleGateway(w http.ResponseWriter, r *http.Request) {
 		ipv6Tester := gateway.NewTester(gateway.DefaultThresholds())
 		defer ipv6Tester.Close()
 		ipv6Tester.SetGateway(ipv6Gateway)
-		ipv6Stats := ipv6Tester.Test()
+		ipv6Stats := ipv6Tester.Test(r.Context())
+		if ipv6Stats == nil {
+			return
+		}
 
 		resp.IPv6 = &GatewayPingResult{
 			Gateway:       ipv6Stats.Gateway,

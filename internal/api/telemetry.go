@@ -48,7 +48,7 @@ func (ss serverSampler) Sample(ctx context.Context) telemetry.Sample {
 		sample.Points = append(sample.Points, linkPoints(status)...)
 	}
 	if s.gatewayTester() != nil {
-		sample.Points = append(sample.Points, gatewayPoints(s.gatewayTester().Test())...)
+		sample.Points = append(sample.Points, gatewayPoints(s.gatewayTester().Test(ctx))...)
 	}
 	if s.dnsTester() != nil {
 		dnsCtx, cancel := context.WithTimeout(ctx, telemetryDNSTimeout)

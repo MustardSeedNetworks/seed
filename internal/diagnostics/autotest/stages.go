@@ -162,9 +162,12 @@ func bestLookup(a, b *dns.LookupResult) *dns.LookupResult {
 // GatewayStage pings the interface's gateway and grades loss and latency
 // against the gateway tester's thresholds. Loss is named before latency, the
 // order the tester checks them in.
-func GatewayStage(test func() *gateway.PingStats) Stage {
-	return Stage{Name: StageGateway, Run: func(_ context.Context, _ string, _ Spec) StageReport {
-		st := test()
+func GatewayStage(test func(context.Context) *gateway.PingStats) Stage {
+	return Stage{Name: StageGateway, Run: func(ctx context.Context, _ string, _ Spec) StageReport {
+		st := test(ctx)
+		if st == nil {
+			return StageReport{Outcome: OutcomeUnknown, Reason: ReasonCancelled}
+		}
 		if st.Gateway == "" {
 			return StageReport{Outcome: OutcomeFail, Reason: ReasonNoGateway}
 		}

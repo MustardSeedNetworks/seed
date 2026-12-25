@@ -95,7 +95,7 @@ func (s *Server) autotestStages() []autotest.Stage {
 		autotest.CableStage(readLink, func() *cable.TestResult { return s.cableTester().Test() }),
 		autotest.DHCPStage(readLink, dhcp.CurrentLease),
 		autotest.DNSStage(func(ctx context.Context) *dns.TestResult { return s.dnsTester().Test(ctx) }),
-		autotest.GatewayStage(func() *gateway.PingStats { return s.gatewayTester().Test() }),
+		autotest.GatewayStage(func(ctx context.Context) *gateway.PingStats { return s.gatewayTester().Test(ctx) }),
 		autotest.VLANStage(s.getVLANsFromDiscovery),
 		autotest.InternetStage(s.autotestInternetTargets, autotest.PingHost),
 	}

@@ -280,7 +280,7 @@ func TestTestScopesDetectionToTheSelectedInterface(t *testing.T) {
 	tester.SetInterface("feth0")
 	tester.TesterSetPingCount(1)
 
-	stats := tester.Test()
+	stats := tester.Test(t.Context())
 	if stats.Gateway != "" {
 		t.Errorf("got gateway %q, want none: the tester must not ping another interface's gateway", stats.Gateway)
 	}
@@ -297,7 +297,7 @@ func TestTestPingsTheGatewayOfTheSelectedInterface(t *testing.T) {
 	tester.SetInterface("en0")
 	tester.TesterSetPingCount(1)
 
-	stats := tester.Test()
+	stats := tester.Test(t.Context())
 	if stats.Gateway != testGateway || stats.Source != gateway.SourceRoute {
 		t.Errorf("got gateway %q from %q, want 192.168.20.1 from the route: en0 carries the default route",
 			stats.Gateway, stats.Source)
@@ -317,7 +317,7 @@ func TestTestLabelsALeaseGateway(t *testing.T) {
 	tester.TesterSetPingTimeout(time.Millisecond)
 
 	for run := range 2 {
-		stats := tester.Test()
+		stats := tester.Test(t.Context())
 		if stats.Gateway != leaseGateway || stats.Source != gateway.SourceLease {
 			t.Errorf("run %d: got gateway %q from %q, want %s from the lease",
 				run, stats.Gateway, stats.Source, leaseGateway)

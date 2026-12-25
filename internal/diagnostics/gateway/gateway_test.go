@@ -94,7 +94,7 @@ func TestTesterPingNoGateway(t *testing.T) {
 	tester := gateway.NewTester(gateway.DefaultThresholds())
 	// Don't set a gateway.
 
-	result := tester.Ping()
+	result := tester.Ping(t.Context())
 	if result.Success {
 		t.Error("expected failure when no gateway configured")
 	}
@@ -333,7 +333,7 @@ func TestTesterPingWithGateway(t *testing.T) {
 	// Use localhost which should always be reachable.
 	tester.SetGateway("127.0.0.1")
 
-	result := tester.Ping()
+	result := tester.Ping(t.Context())
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -351,7 +351,7 @@ func TestTesterTest(t *testing.T) {
 	tester := gateway.NewTester(gateway.DefaultThresholds())
 	tester.SetGateway("127.0.0.1")
 
-	stats := tester.Test()
+	stats := tester.Test(t.Context())
 	if stats == nil {
 		t.Fatal("expected non-nil stats")
 	}
@@ -371,7 +371,7 @@ func TestTesterTestWithAutoDetect(t *testing.T) {
 	tester := gateway.NewTester(gateway.DefaultThresholds())
 	// Don't set gateway - let it auto-detect.
 
-	stats := tester.Test()
+	stats := tester.Test(t.Context())
 	if stats == nil {
 		t.Fatal("expected non-nil stats")
 	}
@@ -761,7 +761,7 @@ func TestTesterPingToInvalidHost(t *testing.T) {
 	// Use an invalid/unreachable IP that will fail quickly.
 	tester.SetGateway("192.0.2.1") // TEST-NET-1, not routable
 
-	result := tester.Ping()
+	result := tester.Ping(t.Context())
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -788,7 +788,7 @@ func TestTesterTestWithFailedPings(t *testing.T) {
 	tester.TesterSetPingCount(2)
 	tester.TesterSetPingTimeout(1 * time.Second)
 
-	stats := tester.Test()
+	stats := tester.Test(t.Context())
 	if stats == nil {
 		t.Fatal("expected non-nil stats")
 	}
@@ -992,7 +992,7 @@ func TestTesterPingInvalidGatewayAddress(t *testing.T) {
 	// Set an invalid IP address format.
 	tester.SetGateway("not-an-ip-address")
 
-	result := tester.Ping()
+	result := tester.Ping(t.Context())
 	if result.Success {
 		t.Error("expected failure for invalid gateway address")
 	}
@@ -1008,7 +1008,7 @@ func TestTesterPingNoPinger(t *testing.T) {
 	// Set pinger to nil to simulate no CAP_NET_RAW.
 	tester.TesterSetPinger(nil)
 
-	result := tester.Ping()
+	result := tester.Ping(t.Context())
 	if result.Success {
 		t.Error("expected failure when pinger is nil")
 	}
@@ -1022,7 +1022,7 @@ func TestTesterTestAutoDetectFails(t *testing.T) {
 	tester := gateway.NewTester(gateway.DefaultThresholds())
 
 	// Run the test - it will try to auto-detect.
-	stats := tester.Test()
+	stats := tester.Test(t.Context())
 	if stats == nil {
 		t.Fatal("expected non-nil stats")
 	}
@@ -1042,7 +1042,7 @@ func TestTesterTestStatisticsCalculation(t *testing.T) {
 	tester.SetGateway("127.0.0.1")
 	tester.TesterSetPingCount(2) // Reduce for faster test.
 
-	stats := tester.Test()
+	stats := tester.Test(t.Context())
 	if stats == nil {
 		t.Fatal("expected non-nil stats")
 	}
@@ -1325,7 +1325,7 @@ func TestTesterGetStatsAfterTest(t *testing.T) {
 	tester.TesterSetPingCount(1)
 
 	// Run test.
-	testStats := tester.Test()
+	testStats := tester.Test(t.Context())
 
 	// GetStats should return the same values.
 	getStats := tester.GetStats()
@@ -1450,7 +1450,7 @@ func TestTesterPingIPv6Localhost(t *testing.T) {
 	tester := gateway.NewTester(gateway.DefaultThresholds())
 	tester.SetGateway("::1")
 
-	result := tester.Ping()
+	result := tester.Ping(t.Context())
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
