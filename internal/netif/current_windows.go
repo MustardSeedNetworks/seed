@@ -17,6 +17,10 @@ const snapshotKnowsDHCP = true
 
 var errRestored = ErrPutBack
 
+// errChanging is an adapter whose routes, read after it, no longer fit it, as
+// when its link was lost in between.
+var errChanging = errors.New("the adapter is changing")
+
 // savedSettings reads the IPv4 settings of an interface from Windows, or answers
 // ErrNoLink. Without a link Windows shows DHCP as on whatever was set, and a
 // fixed address set then cannot be taken back: it comes into force with the link.
@@ -62,6 +66,11 @@ func settingsOf(adapter winnet.Adapter, routes []winnet.Route, dnsByHand []strin
 			saved.Gateways = append(saved.Gateways, savedGateway{Addr: route.Gateway, Metric: route.Metric})
 		}
 	}
+	for _, gw := range adapter.Gateways {
+		if gw.Is4() && !slices.ContainsFunc(saved.Gateways, func(s savedGateway) bool { return s.Addr == gw }) {
+			return nil, errChanging
+		}
+	}
 	return saved, nil
 }
 
@@ -80,9 +89,10 @@ func restoreSteps(to target, saved *savedConfig) []error {
 	name := "name=" + to.index
 	var errs []error
 	if saved.DHCP {
-		errs = append(errs, addressFromDHCP(to))
+		// Also when Windows shows DHCP: it may not show the change that failed
+		// yet. An error because DHCP is on already changes nothing.
+		errs = append(errs, netsh("set", "address", name, "dhcp"))
 	} else {
-		// Without "none" it would keep the gateway of the change that failed.
 		errs = append(errs, netsh("set", "address", name, "static", saved.Address, saved.Netmask, "none"))
 		for _, address := range saved.MoreAddresses {
 			errs = append(errs, netsh(
@@ -112,7 +122,7 @@ func hasSettings(saved *savedConfig) func(winnet.Adapter) (bool, error) {
 			return false, nil
 		}
 		now, err := readSettings(adapter)
-		if errors.Is(err, errNothingToRestore) {
+		if errors.Is(err, errNothingToRestore) || errors.Is(err, errChanging) {
 			return false, nil
 		}
 		return err == nil && sameSettings(saved, now), err

@@ -47,6 +47,52 @@ func TestAFixedAddressBesideDHCPCounts(t *testing.T) {
 	}
 }
 
+// The routes are read after the adapter and leave out one without a link.
+func TestAMissingGatewayIsNotSaved(t *testing.T) {
+	t.Parallel()
+	gateway := netip.MustParseAddr("10.1.0.1")
+	adapter := winnet.Adapter{
+		Name: "Ethernet", Up: true, FixedIPv4: []netip.Prefix{netip.MustParsePrefix("10.1.0.5/24")},
+		Gateways: []netip.Addr{netip.MustParseAddr("fe80::1%Ethernet"), gateway},
+	}
+	if saved, err := settingsOf(adapter, nil, nil); !errors.Is(err, errChanging) {
+		t.Errorf("saved %+v, %v", saved, err)
+	}
+	routes := []winnet.Route{{Destination: netip.MustParsePrefix("0.0.0.0/0"), Gateway: gateway, Interface: "Ethernet"}}
+	if saved, err := settingsOf(adapter, routes, nil); err != nil || len(saved.Gateways) != 1 {
+		t.Errorf("saved %+v, %v", saved, err)
+	}
+}
+
+func TestAnAddressIsConfirmedAsAWhole(t *testing.T) {
+	t.Parallel()
+	address, gateway := netip.MustParsePrefix("10.1.0.5/24"), netip.MustParseAddr("10.1.0.1")
+	set := winnet.Adapter{Up: true, FixedIPv4: []netip.Prefix{address}, Gateways: []netip.Addr{gateway}}
+	alter := func(change func(*winnet.Adapter)) winnet.Adapter {
+		other := set
+		change(&other)
+		return other
+	}
+	for name, test := range map[string]struct {
+		adapter winnet.Adapter
+		gateway string
+		want    bool
+	}{
+		"as asked for":   {set, "10.1.0.1", true},
+		"no gateway":     {alter(func(a *winnet.Adapter) { a.Gateways = nil }), "", true},
+		"old gateway":    {set, "", false},
+		"other gateway":  {set, "10.1.0.2", false},
+		"no link":        {alter(func(a *winnet.Adapter) { a.Up = false }), "10.1.0.1", false},
+		"DHCP still on":  {alter(func(a *winnet.Adapter) { a.DHCP = true }), "10.1.0.1", false},
+		"other mask":     {alter(func(a *winnet.Adapter) { a.FixedIPv4 = []netip.Prefix{netip.MustParsePrefix("10.1.0.5/16")} }), "10.1.0.1", false},
+		"another beside": {alter(func(a *winnet.Adapter) { a.FixedIPv4 = append(a.FixedIPv4, address) }), "10.1.0.1", false},
+	} {
+		if done, err := hasAddress(address, test.gateway)(test.adapter); done != test.want || err != nil {
+			t.Errorf("%s: %v, %v", name, done, err)
+		}
+	}
+}
+
 func TestNothingIsConfirmedWithoutALink(t *testing.T) {
 	t.Parallel()
 	if done, err := hasSettings(

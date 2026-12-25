@@ -7,10 +7,12 @@ package netif
 // and DNS setup on Windows systems.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -55,8 +57,8 @@ func resolveTarget(iface string) (target, error) {
 
 // configureStaticIPPlatform applies static IP on Windows using netsh.
 func configureStaticIPPlatform(to target, cfg *StaticIPConfig) error {
-	// Validate IP address
-	if !validation.IsValidIPv4(cfg.Address) {
+	address, ok := parseIPv4(cfg.Address)
+	if !ok {
 		return fmt.Errorf("invalid IP address: %s", cfg.Address)
 	}
 
@@ -70,12 +72,12 @@ func configureStaticIPPlatform(to target, cfg *StaticIPConfig) error {
 	if !ok {
 		return fmt.Errorf("invalid netmask: %s", cfg.Netmask)
 	}
-	args := []string{"set", "address", "name=" + to.index, "static", cfg.Address, cidrToNetmask(prefix)}
-	if cfg.Gateway != "" {
-		args = append(args, cfg.Gateway)
-	}
-	if err := netsh(args...); err != nil {
+	if err := netsh("set", "address", "name="+to.index, "static",
+		cfg.Address, cidrToNetmask(prefix), cmp.Or(cfg.Gateway, "none")); err != nil {
 		return fmt.Errorf("failed to set static IP: %w", err)
+	}
+	if err := confirm(to, "the address", hasAddress(netip.PrefixFrom(address, prefix), cfg.Gateway)); err != nil {
+		return err
 	}
 	if len(cfg.DNS) > 0 {
 		if err := configureWindowsDNS(to, cfg.DNS); err != nil {
@@ -178,6 +180,25 @@ func confirm(to target, what string, isSet func(winnet.Adapter) (bool, error)) e
 			return fmt.Errorf("windows did not take over %s for %s", what, to.name)
 		case <-time.After(confirmIntervalMs * time.Millisecond):
 		}
+	}
+}
+
+// hasAddress is the check that this is the only fixed address, with this
+// gateway or without one, on an adapter with a link: see savedSettings.
+func hasAddress(address netip.Prefix, gateway string) func(winnet.Adapter) (bool, error) {
+	var gateways []string
+	if gateway != "" {
+		gateways = []string{gateway}
+	}
+	return func(adapter winnet.Adapter) (bool, error) {
+		var now []string
+		for _, gw := range adapter.Gateways {
+			if gw.Is4() {
+				now = append(now, gw.String())
+			}
+		}
+		return adapter.Up && !adapter.DHCP && slices.Equal(adapter.FixedIPv4, []netip.Prefix{address}) &&
+			slices.Equal(now, gateways), nil
 	}
 }
 
