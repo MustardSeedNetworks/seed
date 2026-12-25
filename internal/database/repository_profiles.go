@@ -206,33 +206,6 @@ func (r *ProfileRepository) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// SetDefault sets a profile as the default, clearing the default flag from all other profiles.
-func (r *ProfileRepository) SetDefault(ctx context.Context, id string) error {
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
-		// Clear existing default
-		if _, err := tx.ExecContext(ctx, `UPDATE profiles SET is_default = 0`); err != nil {
-			return fmt.Errorf("failed to clear existing default: %w", err)
-		}
-
-		// Set new default
-		result, err := tx.ExecContext(ctx, `UPDATE profiles SET is_default = 1 WHERE id = ?`, id)
-		if err != nil {
-			return fmt.Errorf("failed to set default: %w", err)
-		}
-
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			return fmt.Errorf("failed to get rows affected: %w", err)
-		}
-
-		if rowsAffected == 0 {
-			return ErrProfileNotFound
-		}
-
-		return nil
-	})
-}
-
 // Count returns the total number of profiles.
 func (r *ProfileRepository) Count(ctx context.Context) (int64, error) {
 	var count int64

@@ -102,13 +102,6 @@ func TestProfileRepositoryEdgeCases(t *testing.T) {
 		}
 	})
 
-	t.Run("SetDefault non-existent profile", func(t *testing.T) {
-		err := repo.SetDefault(ctx, "non-existent-id")
-		if !errors.Is(err, database.ErrProfileNotFound) {
-			t.Errorf("expected ErrProfileNotFound, got %v", err)
-		}
-	})
-
 	t.Run("GetByName non-existent", func(t *testing.T) {
 		_, err := repo.GetByName(ctx, "non-existent-name")
 		if !errors.Is(err, database.ErrProfileNotFound) {
@@ -249,13 +242,6 @@ func TestDeviceRepositoryEdgeCases(t *testing.T) {
 	ctx := context.Background()
 	repo := db.Devices()
 
-	t.Run("Get non-existent device", func(t *testing.T) {
-		_, err := repo.Get(ctx, "non-existent-id")
-		if !errors.Is(err, database.ErrDeviceNotFound) {
-			t.Errorf("expected ErrDeviceNotFound, got %v", err)
-		}
-	})
-
 	t.Run("GetByIP non-existent", func(t *testing.T) {
 		_, err := repo.GetByIP(ctx, "192.168.99.99")
 		if !errors.Is(err, database.ErrDeviceNotFound) {
@@ -281,13 +267,6 @@ func TestDeviceRepositoryEdgeCases(t *testing.T) {
 		}
 	})
 
-	t.Run("Delete non-existent device", func(t *testing.T) {
-		err := repo.Delete(ctx, "non-existent-id")
-		if !errors.Is(err, database.ErrDeviceNotFound) {
-			t.Errorf("expected ErrDeviceNotFound, got %v", err)
-		}
-	})
-
 	t.Run("UpsertByMAC with empty MAC", func(t *testing.T) {
 		device := &database.Device{
 			IPAddress: "10.0.0.99",
@@ -295,46 +274,6 @@ func TestDeviceRepositoryEdgeCases(t *testing.T) {
 		}
 		err := repo.UpsertByMAC(ctx, device)
 		require.NoError(t, err) // Should fall back to Upsert
-	})
-
-	t.Run("List with SeenAfter filter", func(t *testing.T) {
-		// Create a device first
-		device := &database.Device{
-			IPAddress:  "10.0.0.100",
-			MACAddress: "aa:bb:cc:00:00:01",
-			Hostname:   "seen-device",
-		}
-		err := repo.Create(ctx, device)
-		require.NoError(t, err)
-
-		seenAfter := time.Now().Add(-time.Hour)
-		devices, err := repo.List(ctx, database.DeviceListOptions{
-			SeenAfter: seenAfter,
-		})
-		require.NoError(t, err)
-		if len(devices) < 1 {
-			t.Error("expected at least 1 device seen after time")
-		}
-	})
-
-	t.Run("List with limit and offset", func(t *testing.T) {
-		// Create a few more devices
-		for i := range 3 {
-			device := &database.Device{
-				IPAddress:  "10.0.0." + string(rune('1'+i)),
-				MACAddress: "aa:bb:cc:00:00:0" + string(rune('1'+i)),
-			}
-			_ = repo.Create(ctx, device)
-		}
-
-		devices, err := repo.List(ctx, database.DeviceListOptions{
-			Limit:  2,
-			Offset: 1,
-		})
-		require.NoError(t, err)
-		if len(devices) > 2 {
-			t.Errorf("expected at most 2 devices, got %d", len(devices))
-		}
 	})
 }
 

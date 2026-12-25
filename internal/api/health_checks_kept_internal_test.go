@@ -68,9 +68,12 @@ func TestSavingTestsKeepsWhatTheyDoNotShow(t *testing.T) {
 	require.Equal(t, http.StatusOK, saved.Code, saved.Body.String())
 
 	for _, p := range before {
-		results, queryErr := db.Probes().QueryResults(ctx, database.ProbeQueryOptions{ProbeID: p.ID})
-		require.NoError(t, queryErr)
-		require.Len(t, results, 1, "%s results after a save", p.Kind)
+		var results int
+		require.NoError(
+			t,
+			db.QueryRow(ctx, "SELECT COUNT(*) FROM probe_results WHERE probe_id = ?", p.ID).Scan(&results),
+		)
+		require.Equal(t, 1, results, "%s results after a save", p.Kind)
 	}
 	st, err := s.healthSettings.Get(ctx)
 	require.NoError(t, err)
