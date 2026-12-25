@@ -37,14 +37,14 @@ func newFakeStorage() *fakeStorage {
 	return &fakeStorage{probes: make(map[string]probe.Probe)}
 }
 
-func (f *fakeStorage) GetProbe(_ context.Context, id string) (probe.Probe, error) {
+func (f *fakeStorage) GetProbe(_ context.Context, clientID, id string) (probe.Probe, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.getErr != nil {
 		return probe.Probe{}, f.getErr
 	}
 	p, ok := f.probes[id]
-	if !ok {
+	if !ok || p.ClientID != clientID {
 		return probe.Probe{}, errProbeNotFound
 	}
 	return p, nil
@@ -154,7 +154,7 @@ func TestEngine_Start_WithoutStorage_ReturnsError(t *testing.T) {
 func TestEngine_RunNow_WithoutStorage_ReturnsError(t *testing.T) {
 	t.Parallel()
 	e := probe.NewEngine(silentLogger())
-	_, err := e.RunNow(context.Background(), "p-1")
+	_, err := e.RunNow(context.Background(), "client-1", "p-1")
 	if !errors.Is(err, probe.ErrStorageNotConfigured) {
 		t.Errorf("RunNow without storage = %v, want ErrStorageNotConfigured", err)
 	}
@@ -254,7 +254,7 @@ func TestEngine_RunNow_DispatchesAndPersists(t *testing.T) {
 		},
 	})
 
-	r, err := e.RunNow(context.Background(), "p-1")
+	r, err := e.RunNow(context.Background(), "default", "p-1")
 	if err != nil {
 		t.Fatalf("RunNow: %v", err)
 	}
@@ -283,7 +283,7 @@ func TestEngine_RunNow_PropagatesProbeNotFound(t *testing.T) {
 	sched := newFakeScheduler()
 	e := probe.NewEngine(silentLogger()).WithStorage(storage, sched)
 
-	_, err := e.RunNow(context.Background(), "missing")
+	_, err := e.RunNow(context.Background(), "client-1", "missing")
 	if err == nil {
 		t.Error("RunNow on missing probe should error")
 	}
@@ -292,13 +292,13 @@ func TestEngine_RunNow_PropagatesProbeNotFound(t *testing.T) {
 func TestEngine_RunNow_PropagatesPersistError(t *testing.T) {
 	t.Parallel()
 	storage := newFakeStorage()
-	storage.addProbe(probe.Probe{ID: "p-1", Kind: "dns", Enabled: true})
+	storage.addProbe(probe.Probe{ID: "p-1", ClientID: "client-1", Kind: "dns", Enabled: true})
 	storage.recordErr = errors.New("disk full")
 	sched := newFakeScheduler()
 	e := probe.NewEngine(silentLogger()).WithStorage(storage, sched)
 	e.RegisterChecker(&fakeChecker{kind: "dns", result: probe.Result{Success: true}})
 
-	_, err := e.RunNow(context.Background(), "p-1")
+	_, err := e.RunNow(context.Background(), "client-1", "p-1")
 	if err == nil {
 		t.Error("RunNow with persist error should fail")
 	}
@@ -325,7 +325,7 @@ func TestEngine_RunNow_ProbeFieldsRoundTripToResult(t *testing.T) {
 	e := probe.NewEngine(silentLogger()).WithStorage(storage, sched)
 	e.RegisterChecker(echoer)
 
-	_, err := e.RunNow(context.Background(), "p-1")
+	_, err := e.RunNow(context.Background(), "tenant-x", "p-1")
 	if err != nil {
 		t.Fatalf("RunNow: %v", err)
 	}
@@ -386,7 +386,9 @@ func TestProbeJob_Run_CancelledRunIsNotAFailure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			storage := newFakeStorage()
-			storage.addProbe(probe.Probe{ID: "p-1", Kind: "dns", IntervalSeconds: 60, Enabled: true})
+			storage.addProbe(
+				probe.Probe{ID: "p-1", ClientID: "client-1", Kind: "dns", IntervalSeconds: 60, Enabled: true},
+			)
 			storage.recordErr = tc.recordErr
 			sched := newFakeScheduler()
 			var logs bytes.Buffer

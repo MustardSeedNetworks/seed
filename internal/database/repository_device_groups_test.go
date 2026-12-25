@@ -141,7 +141,7 @@ func TestDeviceGroupMemberTargetsCarryTheirLastPoll(t *testing.T) {
 	b := newGroupTarget(t, db, database.DefaultClientID, "10.0.0.2")
 	a := newGroupTarget(t, db, database.DefaultClientID, "10.0.0.1")
 	newGroupTarget(t, db, database.DefaultClientID, "10.0.0.3") // not a member
-	require.NoError(t, db.PollingTargets().UpdateLastPoll(ctx, a, "error", "timeout"))
+	require.NoError(t, db.PollingTargets().UpdateLastPoll(ctx, database.DefaultClientID, a, "error", "timeout"))
 	g := &devicegroups.Group{ClientID: database.DefaultClientID, Name: "core", Members: []string{b, a}}
 	require.NoError(t, db.DeviceGroups().Save(ctx, g))
 

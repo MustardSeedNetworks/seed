@@ -155,7 +155,9 @@ func (f fixedPollerTargets) ListEnabled(context.Context) ([]*polling.Target, err
 	return f.targets, nil
 }
 
-func (fixedPollerTargets) UpdateLastPoll(context.Context, string, string, string) error { return nil }
+func (fixedPollerTargets) UpdateLastPoll(context.Context, string, string, string, string) error {
+	return nil
+}
 
 // A licence that shrinks under existing targets (a Pro trial with promoted
 // devices, then a Starter key) stops polling the ones past the limit.

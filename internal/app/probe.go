@@ -31,9 +31,9 @@ func NewProbeStorage(persist *Persistence) *ProbeStorage {
 	return &ProbeStorage{repo: persist.handle().Probes()}
 }
 
-// GetProbe loads one probe by ID and translates it to the domain type.
-func (s *ProbeStorage) GetProbe(ctx context.Context, id string) (probe.Probe, error) {
-	p, err := s.repo.GetProbe(ctx, id)
+// GetProbe loads clientID's probe by ID and translates it to the domain type.
+func (s *ProbeStorage) GetProbe(ctx context.Context, clientID, id string) (probe.Probe, error) {
+	p, err := s.repo.GetProbe(ctx, clientID, id)
 	if err != nil {
 		return probe.Probe{}, err
 	}

@@ -35,7 +35,7 @@ type PollerStorage interface {
 	// system, not of a caller, and that difference is now in the method name
 	// rather than in an empty-string argument.
 	ListEnabled(ctx context.Context) ([]*polling.Target, error)
-	UpdateLastPoll(ctx context.Context, id, status, errMsg string) error
+	UpdateLastPoll(ctx context.Context, clientID, id, status, errMsg string) error
 }
 
 // pollerScheduler is the narrowed scheduler surface for tests.
@@ -391,7 +391,7 @@ func (p *Poller) recordPollOutcome(ctx context.Context, target *polling.Target, 
 	}
 	// A poll cut short by its deadline still has an outcome to record.
 	ctx = context.WithoutCancel(ctx)
-	if updErr := p.storage.UpdateLastPoll(ctx, target.ID, status, errMsg); updErr != nil {
+	if updErr := p.storage.UpdateLastPoll(ctx, target.ClientID, target.ID, status, errMsg); updErr != nil {
 		p.logger.WarnContext(ctx, "snmp poller: update last_poll failed",
 			"target_id", target.ID, "error", updErr)
 	}

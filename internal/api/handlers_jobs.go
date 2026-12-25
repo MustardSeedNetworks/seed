@@ -238,13 +238,6 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 	apierr.WriteJSON(w, r, logger, http.StatusCreated, toJobResponse(j))
 }
 
-// jobVisibleTo reports whether a job is the caller's to see or cancel: a job
-// no client owns is everyone's, an owned one only its client's. A caller with
-// no client claim (callerClient "") sees only unowned jobs.
-func jobVisibleTo(j jobs.Job, callerClient string) bool {
-	return j.ClientID == "" || j.ClientID == callerClient
-}
-
 // jobCallerClient is the client on the request's claim, or "" for none.
 func jobCallerClient(r *http.Request) string {
 	clientID, err := auth.ClientIDFromContext(r.Context())
@@ -265,8 +258,8 @@ func (s *Server) handleJobByID(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	j, ok := s.jobsRunner().Get(id)
-	if !ok || !jobVisibleTo(j, jobCallerClient(r)) {
+	j, ok := s.jobsRunner().GetFor(jobCallerClient(r), id)
+	if !ok {
 		writeErr(w, r, errJobNotFound())
 		return
 	}
@@ -279,12 +272,12 @@ func (s *Server) handleJobByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Cancellation is asynchronous; return the current snapshot with 202.
-	j, _ = s.jobsRunner().Get(id)
+	j, _ = s.jobsRunner().GetFor(jobCallerClient(r), id)
 	apierr.WriteJSON(w, r, logger, http.StatusAccepted, toJobResponse(j))
 }
 
 // handleJobsEvents streams every job state change the caller may see (see
-// jobVisibleTo) as SSE, bridged from the events bus. One stream covers all
+// jobs.Job.VisibleTo) as SSE, bridged from the events bus. One stream covers all
 // jobs (clients filter by id), replacing the per-operation status-poll
 // endpoints.
 func (s *Server) handleJobsEvents(w http.ResponseWriter, r *http.Request) {
@@ -332,7 +325,7 @@ func (s *Server) handleJobsEvents(w http.ResponseWriter, r *http.Request) {
 func (s *Server) subscribeJobEvents(ch chan<- []byte, callerClient string) func() {
 	push := func(_ context.Context, ev events.Event) {
 		je, isJob := ev.(jobs.JobEvent)
-		if !isJob || !jobVisibleTo(je.Job, callerClient) {
+		if !isJob || !je.Job.VisibleTo(callerClient) {
 			return
 		}
 		data, err := json.Marshal(toJobResponse(je.Job))
@@ -409,7 +402,7 @@ func (s *Server) submitClientJob(
 		return
 	}
 	audit(id)
-	j, _ := s.jobsRunner().Get(id)
+	j, _ := s.jobsRunner().GetFor(clientID, id)
 	w.Header().Set("Location", jobsPath+"/"+id)
 	apierr.WriteJSON(w, r, logger, http.StatusCreated, toJobResponse(j))
 }

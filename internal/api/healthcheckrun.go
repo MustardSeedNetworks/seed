@@ -275,7 +275,7 @@ func (s *Server) dispatchProbes(ctx context.Context, probes []probe.Probe) []run
 		go func(idx int, pr probe.Probe) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			res, err := s.probeEngine.RunNow(ctx, pr.ID)
+			res, err := s.probeEngine.RunNow(ctx, pr.ClientID, pr.ID)
 			if err != nil {
 				res = probe.Result{Kind: pr.Kind, Success: false, Error: err.Error()}
 			}

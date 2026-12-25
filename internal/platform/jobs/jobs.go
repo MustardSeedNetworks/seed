@@ -111,8 +111,7 @@ type Job struct {
 	ID   string
 	Kind string
 	// ClientID is the client that owns the job, or empty for a job no client
-	// owns. The runner only records it; the HTTP layer decides who may see
-	// the job.
+	// owns; see VisibleTo.
 	ClientID string
 	State    State
 	Progress float64 // fraction in [0,1]
@@ -128,6 +127,13 @@ type Job struct {
 	// the kind reports none, and cleared when the job ends: the result is
 	// what remains. Not persisted.
 	Detail any
+}
+
+// VisibleTo reports whether a job is clientID's to see or cancel: a job no
+// client owns is everyone's, an owned one only its client's. A caller with no
+// client ("") sees only unowned jobs.
+func (j Job) VisibleTo(clientID string) bool {
+	return j.ClientID == "" || j.ClientID == clientID
 }
 
 // JobEvent is the domain fact published on every state change. It carries a
@@ -149,8 +155,9 @@ type Store interface {
 	// Save persists the current snapshot of j (upsert by ID). Best-effort from
 	// the Runner's perspective: a Save error is logged, never fails the job.
 	Save(ctx context.Context, j Job) error
-	// Load returns the persisted job and whether it exists.
-	Load(ctx context.Context, id string) (Job, bool, error)
+	// Load returns the persisted job and whether it exists for clientID, see
+	// Job.VisibleTo.
+	Load(ctx context.Context, clientID, id string) (Job, bool, error)
 	// MarkInterrupted transitions every persisted non-terminal job (queued or
 	// running) to failed — called once at startup via Recover, since a restart's
 	// lost handler goroutines can't resume them. Returns the count transitioned.
@@ -340,16 +347,25 @@ func (r *Runner) SubmitFor(clientID, kind string, params any) (string, error) {
 	return id, nil
 }
 
-// Get returns a snapshot of the job and whether it exists. Active and recently
+// Get returns a snapshot of a job that no client owns; see GetFor.
+func (r *Runner) Get(id string) (Job, bool) {
+	return r.GetFor("", id)
+}
+
+// GetFor returns a snapshot of the job and whether it exists. Another client's
+// job is answered as one that does not, see Job.VisibleTo. Active and recently
 // terminal jobs are served from memory; on a miss it falls back to the durable
 // store (if configured), so a job that completed before the last restart, or
 // was evicted by Cleanup but not yet by retention, is still retrievable.
-func (r *Runner) Get(id string) (Job, bool) {
+func (r *Runner) GetFor(clientID, id string) (Job, bool) {
 	r.mu.Lock()
 	e, ok := r.jobs[id]
 	if ok {
 		snap := e.job
 		r.mu.Unlock()
+		if !snap.VisibleTo(clientID) {
+			return Job{}, false
+		}
 		return snap, true
 	}
 	r.mu.Unlock()
@@ -357,7 +373,7 @@ func (r *Runner) Get(id string) (Job, bool) {
 	if r.store == nil {
 		return Job{}, false
 	}
-	j, found, err := r.store.Load(context.Background(), id)
+	j, found, err := r.store.Load(context.Background(), clientID, id)
 	if err != nil {
 		r.logger.ErrorContext(context.Background(), "load job from store", "job", id, "err", err)
 		return Job{}, false
@@ -386,8 +402,7 @@ func (r *Runner) LatestSucceeded(kind, clientID string) (Job, bool) {
 		found  bool
 	)
 	for _, e := range r.jobs {
-		if e.job.Kind != kind || e.job.State != StateSucceeded ||
-			(e.job.ClientID != "" && e.job.ClientID != clientID) {
+		if e.job.Kind != kind || e.job.State != StateSucceeded || !e.job.VisibleTo(clientID) {
 			continue
 		}
 		if !found || e.completedAt.After(latest.completedAt) {

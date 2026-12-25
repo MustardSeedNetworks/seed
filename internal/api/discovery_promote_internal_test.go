@@ -288,7 +288,7 @@ func (c *countingPollerStorage) ListEnabled(ctx context.Context) ([]*polling.Tar
 	return c.db.PollingTargets().ListEnabled(ctx)
 }
 
-func (c *countingPollerStorage) UpdateLastPoll(context.Context, string, string, string) error {
+func (c *countingPollerStorage) UpdateLastPoll(context.Context, string, string, string, string) error {
 	return nil
 }
 

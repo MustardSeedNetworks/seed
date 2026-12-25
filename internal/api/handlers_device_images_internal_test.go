@@ -202,7 +202,7 @@ func TestDeviceImageStageThroughTheAPI(t *testing.T) {
 	jobID := decodeJob(t, rec.Body).ID
 	var job jobs.Job
 	waitFor(t, "staging finishes", func() bool {
-		job, _ = s.jobsRunner().Get(jobID)
+		job, _ = s.jobsRunner().GetFor(database.DefaultClientID, jobID)
 		return job.State.Terminal()
 	})
 	res, ok := job.Result.(deviceconfig.StageResult)
@@ -280,7 +280,7 @@ func TestDeviceImageReloadThroughTheAPI(t *testing.T) {
 	img := decodeInto[deviceconfig.Image](t, up)
 	stageID := decodeJob(t, callStageImage(t, s, img.ID, `{"targetId":"`+tgt.ID+`"}`).Body).ID
 	waitFor(t, "staging finishes", func() bool {
-		job, _ := s.jobsRunner().Get(stageID)
+		job, _ := s.jobsRunner().GetFor(database.DefaultClientID, stageID)
 		return job.State.Terminal()
 	})
 
@@ -312,7 +312,7 @@ func TestDeviceImageReloadThroughTheAPI(t *testing.T) {
 		t.Fatalf("cancel the reload job: %v", err)
 	}
 	waitFor(t, "the reload job ends", func() bool {
-		job, _ := s.jobsRunner().Get(jobID)
+		job, _ := s.jobsRunner().GetFor(database.DefaultClientID, jobID)
 		return job.State.Terminal()
 	})
 

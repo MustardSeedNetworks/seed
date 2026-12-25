@@ -60,7 +60,8 @@ func (r *ProbeRepository) CreateProbe(ctx context.Context, p *Probe) error {
 // kinds for clientID, in a single transaction. A supplied probe with the ID of
 // a stored one updates it, so its results stay: deleting a probe deletes them.
 // Probes of other kinds are left untouched, and passing no probes clears the
-// named kinds.
+// named kinds. An ID that belongs to another client saves nothing and returns
+// ErrProbeNotFound.
 func (r *ProbeRepository) ReplaceProbesByKinds(
 	ctx context.Context, clientID string, kinds []string, probes []*Probe,
 ) error {
@@ -93,7 +94,7 @@ func (r *ProbeRepository) ReplaceProbesByKinds(
 			}
 		}
 		for _, p := range probes {
-			_, execErr := tx.ExecContext(ctx, `
+			res, execErr := tx.ExecContext(ctx, `
 				INSERT INTO probes (id, client_id, kind, display_name, target, params_json,
 					interval_seconds, enabled, warning_json, critical_json, created_at, updated_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -102,6 +103,7 @@ func (r *ProbeRepository) ReplaceProbesByKinds(
 					params_json = excluded.params_json, interval_seconds = excluded.interval_seconds,
 					enabled = excluded.enabled, warning_json = excluded.warning_json,
 					critical_json = excluded.critical_json, updated_at = excluded.updated_at
+				WHERE client_id = excluded.client_id
 			`,
 				p.ID, p.ClientID, p.Kind, p.DisplayName, p.Target,
 				toNullString(p.ParamsJSON),
@@ -112,22 +114,26 @@ func (r *ProbeRepository) ReplaceProbesByKinds(
 			if execErr != nil {
 				return fmt.Errorf("save probe: %w", execErr)
 			}
+			if affected, _ := res.RowsAffected(); affected == 0 {
+				return fmt.Errorf("save probe %q: %w", p.ID, ErrProbeNotFound)
+			}
 		}
 		return nil
 	})
 }
 
-// GetProbe returns a probe by id.
-func (r *ProbeRepository) GetProbe(ctx context.Context, id string) (*Probe, error) {
+// GetProbe returns clientID's probe by id.
+func (r *ProbeRepository) GetProbe(ctx context.Context, clientID, id string) (*Probe, error) {
 	row := r.db.QueryRow(ctx, `
 		SELECT id, client_id, kind, display_name, target, params_json,
 			interval_seconds, enabled, warning_json, critical_json, created_at, updated_at
-		FROM probes WHERE id = ?
-	`, id)
+		FROM probes WHERE id = ? AND client_id = ?
+	`, id, clientID)
 	return scanProbe(row.Scan)
 }
 
-// UpdateProbe replaces all mutable fields. UpdatedAt is set to now.
+// UpdateProbe replaces all mutable fields of p.ClientID's probe. UpdatedAt is
+// set to now.
 func (r *ProbeRepository) UpdateProbe(ctx context.Context, p *Probe) error {
 	p.UpdatedAt = time.Now().UTC()
 	res, err := r.db.Exec(ctx, `
@@ -135,13 +141,13 @@ func (r *ProbeRepository) UpdateProbe(ctx context.Context, p *Probe) error {
 		SET kind = ?, display_name = ?, target = ?, params_json = ?,
 			interval_seconds = ?, enabled = ?, warning_json = ?, critical_json = ?,
 			updated_at = ?
-		WHERE id = ?
+		WHERE id = ? AND client_id = ?
 	`,
 		p.Kind, p.DisplayName, p.Target,
 		toNullString(p.ParamsJSON),
 		p.IntervalSeconds, boolToInt(p.Enabled),
 		toNullString(p.WarningJSON), toNullString(p.CriticalJSON),
-		p.UpdatedAt.Format(time.RFC3339Nano), p.ID,
+		p.UpdatedAt.Format(time.RFC3339Nano), p.ID, p.ClientID,
 	)
 	if err != nil {
 		return fmt.Errorf("update probe: %w", err)

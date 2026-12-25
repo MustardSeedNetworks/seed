@@ -150,7 +150,7 @@ func TestDeviceGroupSummaryShowsOnlyMembers(t *testing.T) {
 	for _, target := range []*polling.Target{member, outsider} {
 		require.NoError(t, db.PollingTargets().Create(t.Context(), target))
 	}
-	require.NoError(t, db.PollingTargets().UpdateLastPoll(t.Context(), member.ID, "ok", ""))
+	require.NoError(t, db.PollingTargets().UpdateLastPoll(t.Context(), database.DefaultClientID, member.ID, "ok", ""))
 	raise := func(source, severity string) {
 		require.NoError(t, db.Alerts().Create(t.Context(), &alerts.Alert{
 			Type: "connectivity", Severity: severity, Title: "t", Message: "m", Source: source,

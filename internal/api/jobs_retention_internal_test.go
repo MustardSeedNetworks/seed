@@ -38,10 +38,10 @@ func TestSweepJobsDurable(t *testing.T) {
 
 	sweepJobs(ctx, nil, app.NewJobStore(app.NewPersistence(db)), now.Add(-time.Hour), slog.New(slog.DiscardHandler))
 
-	if _, err := repo.Get(ctx, "old"); !errors.Is(err, database.ErrJobNotFound) {
+	if _, err := repo.Get(ctx, "", "old"); !errors.Is(err, database.ErrJobNotFound) {
 		t.Errorf("old terminal job not evicted (err=%v)", err)
 	}
-	if _, err := repo.Get(ctx, "recent"); err != nil {
+	if _, err := repo.Get(ctx, "", "recent"); err != nil {
 		t.Errorf("recent terminal job wrongly evicted: %v", err)
 	}
 }

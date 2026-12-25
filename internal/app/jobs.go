@@ -58,12 +58,12 @@ func (s *JobStore) Save(ctx context.Context, j jobs.Job) error {
 	return s.repo.Save(ctx, rec)
 }
 
-// Load returns the persisted job. A missing row is (zero, false, nil), not an
+// Load returns the persisted job if clientID may see it. A missing row is (zero, false, nil), not an
 // error, so the runner's Get fallback treats it as a plain miss. The stored
 // result comes back as [json.RawMessage] — the HTTP layer re-marshals it
 // transparently, so a store-served job is wire-identical to a memory-served one.
-func (s *JobStore) Load(ctx context.Context, id string) (jobs.Job, bool, error) {
-	rec, err := s.repo.Get(ctx, id)
+func (s *JobStore) Load(ctx context.Context, clientID, id string) (jobs.Job, bool, error) {
+	rec, err := s.repo.Get(ctx, clientID, id)
 	if errors.Is(err, database.ErrJobNotFound) {
 		return jobs.Job{}, false, nil
 	}
