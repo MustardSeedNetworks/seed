@@ -171,6 +171,18 @@ func TestUnreadableSettingsRefuseTheChange(t *testing.T) {
 	}
 }
 
+func TestAnInterfaceThatCannotBeSetIsLeftAlone(t *testing.T) {
+	applier := &fakeApplier{}
+	m := &Manager{snapshotter: fakeSnapshotter{err: ErrNotPossible}, applier: applier}
+	err := m.ConfigureStaticIP("eth0", wantedConfig())
+	if _, unread := errors.AsType[*UnreadableError](err); unread || !errors.Is(err, ErrNotPossible) {
+		t.Errorf("error %v, want ErrNotPossible alone", err)
+	}
+	if applier.calls != 0 {
+		t.Errorf("%d writes, want none", applier.calls)
+	}
+}
+
 func TestAChangeThatIsNotPossibleChangesNothing(t *testing.T) {
 	applier := &fakeApplier{failOn: 1, failWith: ErrNotPossible}
 	m := &Manager{snapshotter: fakeSnapshotter{cfg: previousConfig()}, applier: applier}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 
-//go:build !windows
+//go:build linux
 
 package netif
 
@@ -36,3 +36,6 @@ func savedSettings(to target, info *InterfaceInfo) (*savedConfig, error) {
 func restorePlatform(to target, saved *savedConfig) error {
 	return configureStaticIPPlatform(to, &saved.StaticIPConfig)
 }
+
+// macSettings is empty here: see current_darwin.go.
+type macSettings struct{}

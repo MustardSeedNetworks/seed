@@ -139,3 +139,6 @@ func sameSettings(a, b *savedConfig) bool {
 func sameElements[T comparable](a, b []T) bool {
 	return len(a) == len(b) && !slices.ContainsFunc(a, func(e T) bool { return !slices.Contains(b, e) })
 }
+
+// macSettings is empty here: see current_darwin.go.
+type macSettings struct{}

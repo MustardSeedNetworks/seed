@@ -50,41 +50,55 @@ func configureStaticIPPlatform(iface string, cfg *StaticIPConfig) error {
 		netmask = cidrToNetmask(prefix)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), networksetupTimeoutSeconds*time.Second)
-	defer cancel()
-
-	// Set manual IP
-	args := []string{"-setmanual", service, cfg.Address, netmask}
-	if cfg.Gateway != "" {
-		args = append(args, cfg.Gateway)
+	before, err := readSettings(iface, service)
+	if err != nil {
+		return err
 	}
-
-	if runErr := procrun.Run(exec.CommandContext(ctx, "networksetup", args...)); runErr != nil {
-		return fmt.Errorf("failed to set static IP: %w", runErr)
-	}
-
-	// Configure DNS if provided
-	if len(cfg.DNS) > 0 {
-		dnsArgs := append([]string{"-setdnsservers", service}, cfg.DNS...)
-
-		if dnsErr := procrun.Run(exec.CommandContext(ctx, "networksetup", dnsArgs...)); dnsErr != nil {
-			return fmt.Errorf("failed to configure DNS: %w", dnsErr)
+	for _, args := range manualArgs(service, cfg.Address, netmask, cfg.Gateway) {
+		if err = networksetup(args...); err != nil {
+			return fmt.Errorf("failed to set static IP: %w", err)
 		}
 	}
-
-	return nil
+	want := macSettings{
+		Method: methodManual, ClientID: before.ClientID,
+		Addresses: []string{cfg.Address}, Masks: []string{netmask},
+		Router: cfg.Gateway, DNS: before.DNS,
+	}
+	if len(cfg.DNS) > 0 {
+		if err = networksetup(dnsArgs(service, cfg.DNS)...); err != nil {
+			return fmt.Errorf("failed to configure DNS: %w", err)
+		}
+		want.DNS = cfg.DNS
+	}
+	return confirmSettings(iface, service, want)
 }
 
-// configureDHCPPlatform switches to DHCP on macOS.
+// configureDHCPPlatform switches to DHCP on macOS, the DNS servers with it.
 func configureDHCPPlatform(iface string) error {
 	service, err := getNetworkServiceName(iface)
 	if err != nil {
 		return err
 	}
+	before, err := readSettings(iface, service)
+	if err != nil {
+		return err
+	}
+	if err = networksetup("-setdhcp", service); err != nil {
+		return err
+	}
+	if err = networksetup(dnsArgs(service, nil)...); err != nil {
+		return fmt.Errorf("failed to take the DNS servers from DHCP: %w", err)
+	}
+	return confirmSettings(iface, service, macSettings{Method: methodDHCP, ClientID: before.ClientID})
+}
 
+func networksetup(args ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), networksetupTimeoutSeconds*time.Second)
 	defer cancel()
-	return procrun.Run(exec.CommandContext(ctx, "networksetup", "-setdhcp", service))
+	if err := procrun.Run(exec.CommandContext(ctx, "networksetup", args...)); err != nil {
+		return fmt.Errorf("networksetup %s: %w", args[0], err)
+	}
+	return nil
 }
 
 // getNetworkServiceName gets the macOS network service name for an interface.

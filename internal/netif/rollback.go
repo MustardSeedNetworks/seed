@@ -25,14 +25,16 @@ type savedConfig struct {
 	StaticIPConfig
 
 	// DHCP reports an address from DHCP, which is restored as such, with the
-	// DNS servers that someone set by hand beside it. Only Windows tells it
-	// (see savedSettings).
+	// DNS servers that someone set by hand beside it. Only Windows fills
+	// this and the next two; Mac is what macOS had.
 	DHCP bool
 	// MoreAddresses are the fixed ones beside the first, or beside DHCP, and
 	// Gateways all of them, with their metrics: setting an address on Windows
 	// takes them away.
 	MoreAddresses []netip.Prefix
 	Gateways      []savedGateway
+
+	Mac macSettings
 }
 
 type savedGateway struct {
