@@ -108,7 +108,7 @@ operations:
             schema:
               $ref: '#/components/schemas/ReadinessResponse'
       "503":
-        description: A dependency check failed, or the alert pipeline is still restoring its state after start-up (`alert_replay` is `pending`). The body names the check with a fixed reason, never the underlying error.
+        description: A dependency check failed, or the alert pipeline is still restoring its state after start-up (`alert_replay` is `pending`). The body names the check with a fixed reason, never the underlying error. A license that cannot be used is a `warning` and leaves the answer at 200.
         content:
           application/json:
             schema:

@@ -108,6 +108,8 @@ fi
 sudo journalctl -u seed --no-pager -o cat --since "$since" |
   grep 'the stored license is not in use' | grep -qi warn || fail 'the start does not warn'
 sudo seed support-bundle -o "$run_dir/bundle.tar.gz" >/dev/null || fail 'no support bundle'
+sudo tar -xzOf "$run_dir/bundle.tar.gz" | grep -q 'the stored license is not in use' ||
+  fail 'the support bundle does not have the warning'
 printf '%s\n' 'ok: damaged license: the service is ready and warns'
 
 package remove seed

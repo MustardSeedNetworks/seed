@@ -176,8 +176,8 @@ func TestADamagedLicenseFileIsOnlyAWarning(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	s.handleHealthReady(w, httptest.NewRequest(http.MethodGet, "/health/ready", http.NoBody))
-	if w.Code != http.StatusOK {
-		t.Errorf("not ready: %d %s", w.Code, w.Body)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"license":{"status":"warning"`) {
+		t.Errorf("readiness: %d %s", w.Code, w.Body)
 	}
 	if len(logs) != 1 || logs[0]["msg"] != "the stored license is not in use" || logs[0]["level"] != "WARN" {
 		t.Errorf("logs: %v", logs)
