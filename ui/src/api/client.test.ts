@@ -16,6 +16,7 @@ import {
   beginSession,
   clearCSRFToken,
   SessionExpiredError,
+  setActionRefusedCallback,
   setSessionExpiredCallback,
 } from './client';
 
@@ -258,6 +259,26 @@ describe('api client ApiError', () => {
       requestId: 'req-42',
     });
     expect(err.body).toEqual(body);
+  });
+
+  it('reports a refused action, but not a refused read or another failure', async () => {
+    const refused = vi.fn();
+    setActionRefusedCallback(refused);
+    try {
+      const body = { code: 'precondition', message: 'This feature is not in your license.' };
+      respondWith(422, JSON.stringify(body));
+      await rejection(() => api.get('/api/v1/reports/schedules'));
+      expect(refused).not.toHaveBeenCalled();
+      await rejection(() => api.post('/api/v1/reports', {}));
+      expect(refused).toHaveBeenCalledTimes(1);
+
+      vi.restoreAllMocks();
+      respondWith(500, '');
+      await rejection(() => api.post('/api/v1/reports', {}));
+      expect(refused).toHaveBeenCalledTimes(1);
+    } finally {
+      setActionRefusedCallback(null);
+    }
   });
 
   it('turns a plain-text reply into a message naming the status, never a bare code', async () => {

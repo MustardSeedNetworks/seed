@@ -10,6 +10,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -54,7 +55,7 @@ func (s *Server) enforceMultiClientGate(w http.ResponseWriter, r *http.Request) 
 
 	localizer := i18n.FromRequest(r)
 	writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.multiClientRequired"),
-		localizer.TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"})))
+		s.upgradeHint(r, license.TierPro)))
 	return false
 }
 
@@ -106,7 +107,7 @@ func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Reques
 
 	localizer := i18n.FromRequest(r)
 	writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.multiInterfaceRequired"),
-		localizer.TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"})))
+		s.upgradeHint(r, license.TierPro)))
 	return false
 }
 

@@ -37,6 +37,7 @@ import {
   isSingleHostResult,
   useDscpCheck,
 } from '../../hooks/useDscpCheck';
+import { useUpgradeHint } from '../../hooks/useUpgradeHint';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Gauge } from '../ui/Icons';
 import { DscpCheckResult, verdictOf } from './DscpCheckResult';
@@ -126,6 +127,7 @@ export function DscpCheckCard({
   const labelFor = useCardStatusLabel();
   const { t: tErrors } = useTranslation('errors');
   const { hasFeature, loading } = useLicense();
+  const upgradeHint = useUpgradeHint('Pro');
   const { canWrite } = useRole();
 
   const [mode, setMode] = useState<DscpMode>('listen');
@@ -159,9 +161,7 @@ export function DscpCheckCard({
             <p className="body-small text-text-secondary">
               {tErrors('license.tierTooLow', { tier: 'Pro' })}
             </p>
-            <p className="caption text-text-muted">
-              {tErrors('license.upgradeHint', { tier: 'Pro' })}
-            </p>
+            <p className="caption text-text-muted">{upgradeHint}</p>
           </div>
         ) : !canWrite ? (
           <p className="body-small text-text-secondary" data-testid="dscp-check-read-only">

@@ -34,12 +34,26 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 		exp        time.Time
 		deviceHash string
 		want       []string
+		lacks      string
 	}{
 		{
 			name:       "live Pro licence",
 			exp:        time.Now().Add(24 * time.Hour),
 			deviceHash: fp.Hash(),
+			want: []string{
+				"Tier:        Pro\n",
+				"Features:",
+				"Warning:     The license ends on ",
+				" UTC, in less than a day.\n",
+				"<KEY>` and restart Seed.\n",
+			},
+		},
+		{
+			name:       "Pro licence with more than 30 days left",
+			exp:        time.Now().Add(31 * 24 * time.Hour),
+			deviceHash: fp.Hash(),
 			want:       []string{"Tier:        Pro\n", "Features:"},
+			lacks:      "Warning:",
 		},
 		{
 			name:       "perpetual Pro licence",
@@ -50,7 +64,12 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 			name:       "expired Pro licence",
 			exp:        time.Now().Add(-time.Hour),
 			deviceHash: fp.Hash(),
-			want:       []string{"Tier:        Free (the Pro license is not in force)\n", "Reason:      expired "},
+			want: []string{
+				"Tier:        Free (the Pro license is not in force)\n", "Reason:      expired on ",
+				"features of the Free edition still work", " UTC\n",
+				"To renew, contact ", "`seed license activate -k <KEY>` and restart Seed.",
+			},
+			lacks: "trial",
 		},
 		{
 			name:       "Pro licence for another device",
@@ -73,6 +92,46 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 				if !strings.Contains(out.String(), w) {
 					t.Errorf("output lacks %q:\n%s", w, out.String())
 				}
+			}
+			if tc.lacks != "" && strings.Contains(out.String(), tc.lacks) {
+				t.Errorf("output has %q:\n%s", tc.lacks, out.String())
+			}
+		})
+	}
+}
+
+// TestLicenseStatusOfATrial: Pro works to the trial's last hour, when no whole
+// day is left.
+func TestLicenseStatusOfATrial(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		left time.Duration
+		want string
+	}{
+		"two days left": {49 * time.Hour, "Tier:        Trial (Pro features)\nDays left:   2 of 14\n"},
+		"last day":      {time.Hour, "Tier:        Trial (Pro features)\nDays left:   less than a day\n"},
+		"ended":         {-time.Hour, "Tier:        Free (the trial has ended)\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fp, err := fnd.GenerateFingerprint()
+			if err != nil {
+				t.Fatalf("fingerprint: %v", err)
+			}
+			dir := t.TempDir()
+			licensetest.WriteState(t, dir, license.ActivationState{
+				DeviceHash:     fp.Hash(),
+				TrialStartedAt: time.Now().AddDate(0, 0, -license.TrialDays).Add(tc.left),
+				IsTrialMode:    true,
+			})
+			mgr, err := license.NewManagerWithDir(dir)
+			if err != nil {
+				t.Fatalf("license manager: %v", err)
+			}
+			var out bytes.Buffer
+			writeLicenseStatus(&out, io.Discard, mgr, false)
+			if !strings.HasPrefix(out.String(), tc.want) {
+				t.Errorf("got:\n%swant:\n%s", out.String(), tc.want)
 			}
 		})
 	}

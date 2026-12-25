@@ -1,12 +1,6 @@
 /**
- * ReportsPage.i18n.test.tsx — the reports page renders real locale copy,
- * including the `<Trans>` actions in its <GatedPreview> pitch.
- *
- * S1-14b. Same reason the path analysis suite asserts its gate: a `<Trans>`
- * whose key is missing in a locale falls back to the component's children and
- * keeps rendering English, so only a both-locales assertion sees it. The
- * `seed license` commands inside the sentence stay verbatim — they are typed
- * at a shell, not read as prose.
+ * ReportsPage.i18n.test.tsx — the reports page and its <GatedPreview> pitch
+ * render real locale copy in both languages (S1-14b).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -26,7 +20,7 @@ vi.mock('../contexts/LicenseContext', async (importOriginal) => ({
 
 vi.mock('../contexts/RoleContext', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  useRole: () => ({ canWrite: true, role: 'admin', loading: false }),
+  useRole: () => ({ canWrite: true, isAdmin: true, role: 'admin', loading: false }),
 }));
 
 vi.mock('../hooks/useReports', () => ({
@@ -63,13 +57,12 @@ afterEach(async () => {
 });
 
 describe('ReportsPage — real locale copy', () => {
-  it('pitches the feature and both ways out of the gate in English', async () => {
+  it('pitches the feature and the way out of the gate in English', async () => {
     await renderIn('en');
 
     expect(screen.getByText('Starter feature: Reports')).toBeVisible();
     expect(screen.getByText(/Generate executive summaries and device inventories/)).toBeVisible();
-    expect(screen.getByText('seed license trial')).toBeVisible();
-    expect(screen.getByText('seed license activate -k <KEY>')).toBeVisible();
+    expect(screen.getByText('Enter a Starter key in Settings > Account > License.')).toBeVisible();
   });
 
   it('renders the licensed card and its empty state in English', async () => {
@@ -81,7 +74,7 @@ describe('ReportsPage — real locale copy', () => {
     expect(screen.getByText('Generate')).toBeVisible();
   });
 
-  it('renders the pitch in Spanish, with the commands still verbatim', async () => {
+  it('renders the pitch in Spanish', async () => {
     await renderIn('es');
 
     expect(screen.queryByText('Starter feature: Reports')).toBeNull();
@@ -89,8 +82,9 @@ describe('ReportsPage — real locale copy', () => {
     expect(
       screen.getByText(/Genere resúmenes ejecutivos e inventarios de dispositivos/),
     ).toBeVisible();
-    expect(screen.getByText('seed license trial')).toBeVisible();
-    expect(screen.getByText('seed license activate -k <KEY>')).toBeVisible();
+    expect(
+      screen.getByText('Escriba una clave Starter en Configuración > Cuenta > Licencia.'),
+    ).toBeVisible();
   });
 
   it('renders the licensed card in Spanish, with no English left behind', async () => {

@@ -14,9 +14,9 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api/client';
 import { type LicenseStatus, useLicense } from '../../../contexts/LicenseContext';
 import { useRole } from '../../../contexts/RoleContext';
+import { useLicenseStep } from '../../../hooks/useUpgradeHint';
 import type { LicenseActivateRequest } from '../../../types/generated/license-activate-request';
 import type { LicenseSavedResponse } from '../../../types/generated/license-saved-response';
-import { hasLicenseProblem } from '../../app/LicenseNotice';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { RestartSeedButton } from './RestartSeedButton';
 
@@ -29,6 +29,7 @@ function replaceQuestion(err: unknown): string | null {
 export function LicenseChange({ status }: { status: LicenseStatus }): JSX.Element {
   const { t } = useTranslation('settings');
   const { t: tc } = useTranslation('common');
+  const step = useLicenseStep();
   const { isAdmin } = useRole();
   const { refresh } = useLicense();
   const [key, setKey] = useState('');
@@ -69,11 +70,11 @@ export function LicenseChange({ status }: { status: LicenseStatus }): JSX.Elemen
     <div className="stack">
       {status.restartFor ? (
         <div className="stack-sm" role="status" data-testid="license-restart">
-          <p>{t('license.restartFor', { edition: status.restartFor })}</p>
+          <p>{step('restartFor', { edition: status.restartFor })}</p>
           <RestartSeedButton />
         </div>
       ) : null}
-      {status.activated || status.restartFor || hasLicenseProblem(status) ? null : (
+      {status.trialAvailable && !status.restartFor ? (
         <div className="stack-sm">
           <p className="text-text-muted">{t('license.trialWhat')}</p>
           <Button
@@ -86,7 +87,7 @@ export function LicenseChange({ status }: { status: LicenseStatus }): JSX.Elemen
             {t('license.startTrial')}
           </Button>
         </div>
-      )}
+      ) : null}
       <form
         className="stack-sm"
         onSubmit={(event) => {

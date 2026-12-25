@@ -5924,6 +5924,10 @@ components:
                     type: boolean
                 canMintTokens:
                     type: boolean
+                daysLeft:
+                    type: integer
+                expiredTier:
+                    type: string
                 expiresAt:
                     format: date-time
                     type: string
@@ -5950,6 +5954,8 @@ components:
                     type: string
                 tierValue:
                     type: integer
+                trialAvailable:
+                    type: boolean
                 trialDaysLeft:
                     type: integer
             required:

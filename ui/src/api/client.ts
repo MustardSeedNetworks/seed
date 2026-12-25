@@ -165,6 +165,16 @@ export function setSessionExpiredCallback(callback: SessionExpiredCallback | nul
   onSessionExpired = callback;
 }
 
+let onActionRefused: (() => void) | null = null;
+
+/**
+ * Registers what runs when the server refuses an action for the state Seed is
+ * in: it can be the first sign that the license ended. Null unregisters it.
+ */
+export function setActionRefusedCallback(callback: (() => void) | null): void {
+  onActionRefused = callback;
+}
+
 /**
  * Sends a request under the session: a 401 refreshes the session once and
  * sends it again (roots auth-ui). A 401 it returns means the session is over.
@@ -407,6 +417,9 @@ async function mutate<T>(
   };
   const makeRequest = async (): Promise<Response> => {
     const response = await attempt();
+    if (response.status === 422) {
+      onActionRefused?.();
+    }
     if (
       sentToken === null ||
       response.status !== 403 ||

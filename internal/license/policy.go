@@ -8,7 +8,11 @@
 // and re-exports the manager surface its callers use. See ADR-0019.
 package license
 
-import fnd "github.com/MustardSeedNetworks/roots/pkg/license"
+import (
+	"slices"
+
+	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
+)
 
 // Seed licenses are Ed25519-signed tokens verified offline against an embedded
 // public key (the matching private key lives only in the keygen tool). Product
@@ -185,6 +189,14 @@ func FeaturesForTier(t Tier) []string {
 		return nil
 	}
 	return features
+}
+
+// TierFor is the lowest paid tier whose license includes feature.
+func TierFor(feature string) Tier {
+	if slices.Contains(starterFeatures(), feature) {
+		return TierStarter
+	}
+	return TierPro
 }
 
 // Policy is Seed's product configuration for the roots license core.

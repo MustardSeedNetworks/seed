@@ -1,6 +1,7 @@
 import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { openAccountSettings } from './helpers/auth';
 
 /**
  * Licence feature gate (/path, /reports, /device-configs, /windows-inventory) E2E — seed#2688, seed#2669.
@@ -117,7 +118,7 @@ test.describe('licence feature gate', () => {
       await expect(main.getByTestId('gated-pitch')).toContainText(pitch, { timeout: 5000 });
       // The sample is the feature's own rendering, not an empty body.
       await expect(main.getByTestId('gated-preview')).toContainText(sample);
-      await expect(main.getByText('seed license trial')).toBeVisible();
+      await expect(main.getByTestId('gated-pitch')).toContainText('Settings > Account > License');
     });
 
     test(`leaves the sample unfocusable at ${path}`, async ({ page }) => {
@@ -139,4 +140,89 @@ test.describe('licence feature gate', () => {
       expect(focusable).toBe(0);
     });
   }
+});
+
+test.describe('the end of a license', () => {
+  // West of UTC: the page names the moment in the browser's zone.
+  test.use({ timezoneId: 'America/Denver' });
+
+  test.beforeEach(async ({ page }) => {
+    await skipSetupWizard(page);
+  });
+
+  const inDays = (days: number): string =>
+    new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+
+  for (const [daysLeft, role] of [
+    [30, 'status'],
+    [7, 'alert'],
+  ] as const) {
+    test(`warns on every page ${daysLeft} days before`, async ({ page }) => {
+      await stubLicence(page, { ...proPayload, expiresAt: inDays(daysLeft), daysLeft });
+      for (const path of ['/', '/reports']) {
+        await page.goto(path);
+        const notice = page.getByTestId('license-notice');
+        await expect(notice).toBeVisible({ timeout: 10000 });
+        await expect(notice).toHaveAttribute('role', role);
+        await expect(notice).toContainText(`in ${daysLeft} days`);
+        await expect(notice).toContainText('To renew, contact Mustard Seed Networks');
+      }
+    });
+  }
+
+  test('the early warning can be closed for the session', async ({ page }) => {
+    await stubLicence(page, { ...proPayload, expiresAt: inDays(20), daysLeft: 20 });
+    await page.goto('/');
+    const notice = page.getByTestId('license-notice');
+    await expect(notice).toContainText('in 20 days', { timeout: 10000 });
+    await notice.getByRole('button', { name: 'Close until you open Seed again' }).click();
+    await expect(notice).toHaveCount(0);
+
+    const read = page.waitForResponse('**/api/v1/license');
+    await page.goto('/reports');
+    await read;
+    await expect(page.getByTestId('page-header-title')).toBeVisible({ timeout: 10000 });
+    await expect(notice).toHaveCount(0);
+  });
+
+  const expired = {
+    tier: 'Free',
+    tierValue: 0,
+    isTrialMode: false,
+    canMintTokens: false,
+    activated: false,
+    features: [],
+    reason: 'expired',
+    expiredTier: 'Pro',
+    previousTier: 'Pro',
+    expiresAt: '2026-01-21T02:00:00Z',
+  };
+
+  test('an expired license is renewed, not replaced by a trial', async ({ page }) => {
+    await stubLicence(page, expired);
+    await page.goto('/reports');
+    const notice = page.getByTestId('license-notice');
+    await expect(notice).toContainText(/Your license expired on Jan 20, 2026, 7:00\sPM,/, {
+      timeout: 10000,
+    });
+    await expect(notice).toContainText('The features of the Free edition still work.');
+    const pitch = page.getByTestId('gated-pitch');
+    await expect(pitch).toContainText('To renew, contact Mustard Seed Networks');
+    await expect(pitch).not.toContainText('trial');
+
+    await openAccountSettings(page);
+    const section = page.getByTestId('license-settings-section');
+    await expect(section.getByTestId('license-renew')).toBeVisible();
+    await expect(section.getByTestId('license-key')).toBeVisible();
+    await expect(section.getByTestId('license-trial')).toHaveCount(0);
+  });
+
+  test('a saved renewal asks for the restart on every page', async ({ page }) => {
+    await stubLicence(page, { ...expired, restartFor: 'Pro' });
+    await page.goto('/reports');
+    const notice = page.getByTestId('license-notice');
+    await expect(notice).toContainText('Saved: Pro. Restart Seed to use it.', { timeout: 10000 });
+    await expect(notice).not.toContainText('To renew');
+    await expect(page.getByTestId('gated-pitch')).toContainText('Saved: Pro. Restart Seed');
+  });
 });

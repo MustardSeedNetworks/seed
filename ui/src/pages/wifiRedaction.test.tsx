@@ -15,6 +15,7 @@ const REMEDIATION =
 const useAppContext = vi.fn();
 vi.mock('../contexts/AppContext', () => ({ useAppContext: () => useAppContext() }));
 vi.mock('../contexts/useSettings', () => ({ useSettings: () => ({ thresholds: {} }) }));
+vi.mock('../contexts/RoleContext', () => ({ useRole: () => ({ isAdmin: true }) }));
 vi.mock('../contexts/LicenseContext', () => ({
   useLicense: () => ({ loading: false, hasFeature: () => false }),
 }));

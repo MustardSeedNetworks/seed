@@ -20,7 +20,7 @@ import { DscpCheckCard } from './DscpCheckCard';
 
 const role = vi.hoisted(() => ({ canWrite: true }));
 vi.mock('../../contexts/RoleContext', () => ({
-  useRole: () => ({ canWrite: role.canWrite }),
+  useRole: () => ({ canWrite: role.canWrite, isAdmin: role.canWrite }),
 }));
 
 const licence = vi.hoisted(() => ({ features: ['dscp_verification'], loading: false }));

@@ -5,6 +5,7 @@ import { RequireFeature } from '../components/ui/RequireFeature';
 import { WiFiAirspaceCard } from '../components/wifi/WiFiAirspaceCard';
 import { WiFiAnomaliesCard } from '../components/wifi/WiFiAnomaliesCard';
 import { useAppContext } from '../contexts/AppContext';
+import { useUpgradeHint } from '../hooks/useUpgradeHint';
 import { CardAbsent, CardGrid } from '../ui/CardGrid';
 
 /**
@@ -21,6 +22,8 @@ import { CardAbsent, CardGrid } from '../ui/CardGrid';
  */
 export function WifiPage() {
   const { t } = useTranslation('pages');
+  const upgradeHint = useUpgradeHint('Starter');
+  const tierHint = `${t('wifi.tierHint')} ${upgradeHint}`;
   const { cards, loading, isWifi, channelGraphData, channelGraphLoading } = useAppContext();
 
   /* Not one absent card among others — the whole page is inapplicable, so
@@ -42,9 +45,7 @@ export function WifiPage() {
           cards are Starter-gated; the clients in the tree are Pro. */}
       <RequireFeature
         feature="wifi_analysis"
-        fallback={
-          <CardAbsent id="airspace" label={t('wifi.airspaceLabel')} reason={t('wifi.tierHint')} />
-        }
+        fallback={<CardAbsent id="airspace" label={t('wifi.airspaceLabel')} reason={tierHint} />}
       >
         <WiFiAirspaceCard />
       </RequireFeature>
@@ -55,7 +56,7 @@ export function WifiPage() {
           <CardAbsent
             id="association-anomalies"
             label={t('wifi.anomaliesLabel')}
-            reason={t('wifi.tierHint')}
+            reason={tierHint}
           />
         }
       >

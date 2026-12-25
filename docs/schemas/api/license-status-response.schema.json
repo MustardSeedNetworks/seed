@@ -47,6 +47,15 @@
           "type": "string",
           "format": "date-time"
         },
+        "expiredTier": {
+          "type": "string"
+        },
+        "daysLeft": {
+          "type": "integer"
+        },
+        "trialAvailable": {
+          "type": "boolean"
+        },
         "features": {
           "items": {
             "type": "string"

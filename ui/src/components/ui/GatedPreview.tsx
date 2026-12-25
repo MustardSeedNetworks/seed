@@ -22,9 +22,10 @@
  */
 
 import type { ReactElement, ReactNode } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { FEATURE_CATALOG, type GatedFeature } from '../../constants/featureCatalog';
 import { useLicense } from '../../contexts/LicenseContext';
+import { useUpgradeHint } from '../../hooks/useUpgradeHint';
 import { cn, radius, spacing } from '../../styles/theme';
 
 interface GatedPreviewProps {
@@ -42,6 +43,8 @@ export function GatedPreview({
 }: GatedPreviewProps): ReactElement | null {
   const { hasFeature, loading } = useLicense();
   const { t } = useTranslation('errors');
+  const { tier } = FEATURE_CATALOG[feature];
+  const upgradeHint = useUpgradeHint(tier);
 
   if (loading) {
     return null;
@@ -50,7 +53,6 @@ export function GatedPreview({
     return <>{children}</>;
   }
 
-  const { tier } = FEATURE_CATALOG[feature];
   const name = t(`license.gated.features.${feature}.name`);
 
   return (
@@ -72,17 +74,7 @@ export function GatedPreview({
         <p className="body-small text-text-secondary">
           {t(`license.gated.features.${feature}.pitch`)}
         </p>
-        <p className="caption text-text-secondary">
-          <Trans
-            i18nKey="license.gated.actions"
-            ns="errors"
-            values={{ tier }}
-            components={{
-              code: <code className="mx-1 px-1 rounded bg-surface-raised" />,
-              code2: <code className="ml-tight px-1 rounded bg-surface-raised" />,
-            }}
-          />
-        </p>
+        <p className="caption text-text-secondary">{upgradeHint}</p>
       </section>
 
       <p className="caption text-text-secondary">{t('license.gated.sampleLabel')}</p>

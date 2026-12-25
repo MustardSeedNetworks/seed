@@ -371,6 +371,9 @@
     "previousTier": "Seed is running on the {{tier}} edition. It ran on {{previous}} before.",
     "historyUntil": "Seed keeps the history of the {{edition}} edition until {{date}}, then deletes what {{tier}} does not include. With the license back before then, nothing is lost.",
     "historyHeld": "Seed deletes no history of the {{edition}} edition while it cannot use the license file.",
+    "ending_one": "Your license ends on {{date}}, in less than a day. Seed then runs on the Free edition.",
+    "ending_other": "Your license ends on {{date}}, in {{count}} days. Seed then runs on the Free edition.",
+    "close": "Close until you open Seed again",
     "file": "File: {{file}}",
     "run": "Run this command, then restart Seed.",
     "inspect": "This command prints the reason and what to fix. Restart Seed afterwards.",
@@ -380,7 +383,8 @@
       "malformed": "Your license file is damaged or was activated on another device, so its features are off.",
       "unverified": "Seed could not verify your license, so its features are off.",
       "otherDevice": "Your license was activated on another device, so its features are off here.",
-      "expired": "Your license has expired, so its features are off.",
+      "expired": "Your license expired on {{date}}, so its features are off. The features of the Free edition still work.",
+      "expiredNoDate": "Your license has expired, so its features are off. The features of the Free edition still work.",
       "trialExpired": "Your trial has ended, so its features are off.",
       "missing": "Seed found no license, so the features of the last run are off."
     }

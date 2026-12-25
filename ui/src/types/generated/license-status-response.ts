@@ -13,6 +13,9 @@ export interface LicenseStatusResponse {
   canMintTokens: boolean;
   activated: boolean;
   expiresAt?: string;
+  expiredTier?: string;
+  daysLeft?: number;
+  trialAvailable?: boolean;
   features: string[];
   reason?: string;
   fix?: HostStep;

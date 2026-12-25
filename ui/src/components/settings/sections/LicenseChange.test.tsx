@@ -27,6 +27,7 @@ const free: LicenseStatus = {
   canMintTokens: false,
   activated: false,
   features: [],
+  trialAvailable: true,
 };
 
 describe('LicenseChange', () => {
@@ -88,8 +89,8 @@ describe('LicenseChange', () => {
 
   it.each([
     ['on Free', free, true],
-    ['on a license', { ...free, tier: 'Pro', activated: true }, false],
-    ['after a license ended', { ...free, reason: 'expired' }, false],
+    ['on a license', { ...free, tier: 'Pro', activated: true, trialAvailable: false }, false],
+    ['after a license ended', { ...free, reason: 'expired', trialAvailable: false }, false],
     ['with a saved trial', { ...free, restartFor: 'Trial' }, false],
   ])('offers the trial %s: %#', (_name, status, offered) => {
     render(<LicenseChange status={status} />);

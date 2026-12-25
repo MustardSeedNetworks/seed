@@ -23,6 +23,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
+	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
@@ -82,13 +83,22 @@ type TokenListItem struct {
 // the UI which tier is active, whether features should be exposed,
 // and how much trial time (if any) remains.
 type LicenseStatusResponse struct {
-	Tier          string    `json:"tier"`      // "Free" | "Starter" | "Pro" | "Trial"
-	TierValue     int       `json:"tierValue"` // numeric (0=Free, 1=Starter, 2=Pro)
-	IsTrialMode   bool      `json:"isTrialMode"`
-	TrialDaysLeft int       `json:"trialDaysLeft,omitempty"`
-	CanMintTokens bool      `json:"canMintTokens"` // true iff Tier >= Pro or active trial
-	Activated     bool      `json:"activated"`
-	ExpiresAt     time.Time `json:"expiresAt,omitzero"`
+	Tier        string `json:"tier"`      // "Free" | "Starter" | "Pro" | "Trial"
+	TierValue   int    `json:"tierValue"` // numeric (0=Free, 1=Starter, 2=Pro)
+	IsTrialMode bool   `json:"isTrialMode"`
+	// TrialDaysLeft is absent on the trial's last day, when Pro still works.
+	TrialDaysLeft int  `json:"trialDaysLeft,omitempty"`
+	CanMintTokens bool `json:"canMintTokens"` // true iff Tier >= Pro or active trial
+	Activated     bool `json:"activated"`
+	// ExpiresAt is the end of the license, also of one that has expired.
+	ExpiresAt time.Time `json:"expiresAt,omitzero"`
+	// ExpiredTier is the edition of a license that has expired.
+	ExpiredTier string `json:"expiredTier,omitempty"`
+	// DaysLeft is set for the last 30 days of a paid license, 1 on its last.
+	DaysLeft int `json:"daysLeft,omitempty"`
+	// TrialAvailable is whether to offer the trial: only to an install that
+	// has no license key or trial saved.
+	TrialAvailable bool `json:"trialAvailable,omitempty"`
 	// Features is the effective feature catalogue for the active tier.
 	// The UI's <RequireFeature> / <TierGate> read nothing else, so this
 	// is the whole licence signal for every gated surface (#2688). Always
@@ -149,10 +159,25 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 		resp.HistoryTier, resp.HistoryUntil = hold.Edition.String(), hold.Until
 	}
 
+	resp.TrialAvailable = s.trialAvailable()
+	// A paid license is in force by the same reading of the clock as its term.
+	term := mgr.Term()
+	inForce := term.State != fnd.TermExpired
+	if term.State == fnd.TermNone {
+		inForce = mgr.IsActivated()
+	}
+	switch term.State {
+	case fnd.TermEnding, fnd.TermLastDays:
+		resp.DaysLeft = term.DaysRemaining
+	case fnd.TermExpired:
+		resp.ExpiresAt, resp.ExpiredTier = term.ExpiresAt, expiredTier(mgr).String()
+	case fnd.TermNone, fnd.TermActive:
+	}
+
 	// GetState still returns an expired, foreign-device or unverified state.
 	// It grants nothing, so it reports as Free with the reason it is not in
 	// force; only the live grant reaches the fields below.
-	if !mgr.IsActivated() {
+	if !inForce {
 		if problem := s.licenseStart.currentProblem(mgr); problem != nil {
 			resp.Reason, resp.Fix = problem.Reason, problem.HostStep()
 		}
@@ -196,9 +221,9 @@ func (s *Server) handleAPITokens(w http.ResponseWriter, r *http.Request) {
 // not have. #1255: the optional per-token scope must be a legal role and must
 // not exceed the minter's own role, or a PAT would defeat the role gate.
 // Scope validation stays in the handler (authorization edge concern, ADR-0024).
-func errMintingNeedsPro(r *http.Request) *apierr.Error {
+func (s *Server) errMintingNeedsPro(r *http.Request) *apierr.Error {
 	return apierr.New(apierr.Precondition, "API token minting requires the Pro tier.",
-		i18n.FromRequest(r).TWithData("errors.license.upgradeHint", map[string]any{"tier": "Pro"}))
+		s.upgradeHint(r, license.TierPro))
 }
 
 func (s *Server) mintRequestRefusal(r *http.Request, req *MintTokenRequest) *apierr.Error {
@@ -252,7 +277,7 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 	}
 	// Refuse an unlicensed mint before redeeming the single-use step-up token.
 	if !s.identityTokens.MintingAllowed() {
-		writeErr(w, r, errMintingNeedsPro(r))
+		writeErr(w, r, s.errMintingNeedsPro(r))
 		return
 	}
 	// A token is access that outlives the session, at any scope (D-SEED-167).
@@ -270,7 +295,7 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case s.refuseEndedSession(w, r, insertErr):
 		case errors.Is(insertErr, tokens.ErrMintingNotAllowed):
-			writeErr(w, r, errMintingNeedsPro(r))
+			writeErr(w, r, s.errMintingNeedsPro(r))
 		case errors.Is(insertErr, tokens.ErrUnavailable):
 			writeErr(
 				w,

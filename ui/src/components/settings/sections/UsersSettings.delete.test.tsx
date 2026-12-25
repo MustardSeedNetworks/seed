@@ -27,6 +27,7 @@ vi.mock('../../../api/client', () => ({
     delete: (path: string): Promise<unknown> => mockDelete(path),
     patch: (path: string, body: unknown): Promise<unknown> => mockPatch(path, body),
   },
+  setActionRefusedCallback: (): void => undefined,
 }));
 vi.mock('../../../api', () => ({
   api: {

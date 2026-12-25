@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 	"github.com/spf13/cobra"
@@ -196,6 +197,31 @@ func keyID(key string) string {
 	return hex.EncodeToString(sum[:])[:12]
 }
 
+const renewLicense = "To renew, contact Mustard Seed Networks, " +
+	"then run `seed license activate -k <KEY>` and restart Seed.\n"
+
+// licenseTime is a license date as the command prints it. The pages use the
+// browser's zone, so it says that this one is UTC.
+func licenseTime(t time.Time) string {
+	return t.UTC().Format("2006-01-02 15:04 MST")
+}
+
+// writeTrialStatus prints a trial, which lasts to its end: on its last day no
+// whole day is left and Pro still works.
+func writeTrialStatus(w io.Writer, mgr *license.Manager) {
+	if !mgr.IsActivated() {
+		_, _ = fmt.Fprintln(w, "Tier:        Free (the trial has ended)")
+		_, _ = fmt.Fprintln(w, "Run `seed license activate -k <KEY>` to continue with a key.")
+		return
+	}
+	_, _ = fmt.Fprintln(w, "Tier:        Trial (Pro features)")
+	if remaining := mgr.TrialDaysRemaining(); remaining > 0 {
+		_, _ = fmt.Fprintf(w, "Days left:   %d of %d\n", remaining, license.TrialDays)
+	} else {
+		_, _ = fmt.Fprintln(w, "Days left:   less than a day")
+	}
+}
+
 // writeLicenseStatus prints the status to w. The key is printed only when
 // showToken is set, with a warning to warn, because it is a credential.
 func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool) {
@@ -215,18 +241,17 @@ func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool)
 	state := mgr.GetState()
 	if state == nil {
 		_, _ = fmt.Fprintln(w, "Tier:        Free (no license activated)")
-		_, _ = fmt.Fprintln(w, "Run `seed license trial` to start a 14-day Pro trial,")
-		_, _ = fmt.Fprintln(w, "or `seed license activate -k <KEY>` to enter a key.")
+		if mgr.TrialAvailable() {
+			_, _ = fmt.Fprintln(w, "Run `seed license trial` to start a 14-day Pro trial,")
+			_, _ = fmt.Fprintln(w, "or `seed license activate -k <KEY>` to enter a key.")
+		} else {
+			_, _ = fmt.Fprintln(w, "Run `seed license activate -k <KEY>` to enter a key.")
+		}
 		return
 	}
 
 	if state.IsTrialMode {
-		remaining := mgr.TrialDaysRemaining()
-		_, _ = fmt.Fprintln(w, "Tier:        Trial (Pro features)")
-		_, _ = fmt.Fprintf(w, "Days left:   %d of %d\n", remaining, license.TrialDays)
-		if remaining <= 0 {
-			_, _ = fmt.Fprintln(w, "Trial expired. Run `seed license activate -k <KEY>` to continue.")
-		}
+		writeTrialStatus(w, mgr)
 		return
 	}
 
@@ -234,7 +259,9 @@ func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool)
 		_, _ = fmt.Fprintf(w, "Tier:        Free (the %s license is not in force)\n", license.Tier(state.Tier))
 		switch license.InactiveReason(mgr) {
 		case license.ReasonExpired:
-			_, _ = fmt.Fprintf(w, "Reason:      expired %s\n", state.ExpiresAt.Format("2006-01-02"))
+			_, _ = fmt.Fprintf(w, "Reason:      expired on %s\n", licenseTime(state.ExpiresAt))
+			_, _ = fmt.Fprint(w, "The features of the Free edition still work.\n", renewLicense)
+			return
 		default:
 			_, _ = fmt.Fprintln(w, "Reason:      it was activated on another device")
 		}
@@ -252,12 +279,20 @@ func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool)
 		)
 		_, _ = fmt.Fprintf(w, "Key:         %s\n", license.FormatKey(state.LicenseKey))
 	}
-	_, _ = fmt.Fprintf(w, "Activated:   %s\n", state.ActivatedAt.Format("2006-01-02"))
+	_, _ = fmt.Fprintf(w, "Activated:   %s\n", licenseTime(state.ActivatedAt))
 	expires := "never"
 	if !state.ExpiresAt.IsZero() {
-		expires = state.ExpiresAt.Format("2006-01-02")
+		expires = licenseTime(state.ExpiresAt)
 	}
 	_, _ = fmt.Fprintf(w, "Expires:     %s\n", expires)
+	if term := mgr.Term(); term.State == fnd.TermEnding || term.State == fnd.TermLastDays {
+		left := "less than a day"
+		if term.DaysRemaining > 1 {
+			left = fmt.Sprintf("%d days", term.DaysRemaining)
+		}
+		_, _ = fmt.Fprintf(w, "Warning:     The license ends on %s, in %s.\n%s",
+			licenseTime(term.ExpiresAt), left, renewLicense)
+	}
 	_, _ = fmt.Fprintf(w, "Device:      this device (%s)\n", state.DeviceHash)
 	if len(state.Features) > 0 {
 		_, _ = fmt.Fprintf(w, "Features:    %d unlocked\n", len(state.Features))

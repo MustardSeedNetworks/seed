@@ -96,7 +96,16 @@
   },
   "license": {
     "tierTooLow": "Esta función requiere el nivel {{tier}}",
-    "upgradeHint": "Inicia una prueba gratuita de {{tier}} de 14 días con `seed license trial`, o activa una clave {{tier}} con `seed license activate -k <CLAVE>`.",
+    "trialHint": "Inicie una prueba de Pro de 14 días o escriba una clave {{tier}} en Configuración > Cuenta > Licencia.",
+    "keyHint": "Escriba una clave {{tier}} en Configuración > Cuenta > Licencia.",
+    "renewHint": "Para renovar la licencia, contacte con Mustard Seed Networks y escriba la clave nueva en Configuración > Cuenta > Licencia.",
+    "restartFor": "Guardado: {{edition}}. Reinicie Seed para usarla.",
+    "askAdmin": {
+      "trialHint": "Pida a un administrador que inicie una prueba de Pro de 14 días o que escriba una clave {{tier}}.",
+      "keyHint": "Pida a un administrador que escriba una clave {{tier}}.",
+      "renewHint": "Pida a un administrador que renueve la licencia.",
+      "restartFor": "Guardado: {{edition}}. Pida a un administrador que reinicie Seed."
+    },
     "tierGateTooltip": "Requiere el nivel {{tier}}",
     "featureUnavailable": "{{feature}} no está disponible en tu nivel actual",
     "currentTier": "Nivel actual: {{tier}}",
@@ -104,7 +113,6 @@
     "gated": {
       "title": "Función del nivel {{tier}}: {{feature}}",
       "sampleLabel": "Datos de ejemplo: esto es lo que muestra la página cuando la función está licenciada.",
-      "actions": "Inicie una prueba Pro de 14 días con <code>seed license trial</code> o active una clave {{tier}} con <code2>seed license activate -k <KEY></code2>.",
       "features": {
         "path_analysis": {
           "name": "Análisis de rutas",
@@ -129,7 +137,7 @@
       }
     },
     "dnsServerLimit": "La licencia de esta instalación prueba como máximo {{limit}} servidores DNS añadidos, y hay {{enabled}} en la lista.",
-    "dnsServerLimitHint": "Quita servidores hasta dejar {{limit}}. Starter prueba 5 y Pro los que quieras: inicia una prueba de Pro de 14 días con `seed license trial`, o activa una clave con `seed license activate -k <KEY>`.",
+    "dnsServerLimitHint": "Quite servidores hasta dejar {{limit}}. Starter prueba 5 y Pro los que quiera.",
     "featureNotLicensed": "La función `{{feature}}` no está incluida en la licencia {{tier}} de esta instalación.",
     "replaces": "Esto reemplaza su licencia actual. Edición actual: {{current}}. Edición nueva: {{next}}.",
     "replacesHint": "Confirme que quiere reemplazarla y escriba su contraseña.",

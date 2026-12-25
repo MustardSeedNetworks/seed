@@ -1007,7 +1007,7 @@
     "needsCapture": "Estas comprobaciones necesitan captura en modo monitor y no se ejecutaron:",
     "anomaliesTitle": "Anomalías de Wi-Fi",
     "anomaliesSubtitle": "Anomalías de seguridad, RF, itinerancia y estándares detectadas en el espacio radioeléctrico.",
-    "tierHint": "Disponible en Seed Starter y Pro. Ejecute `seed license trial` para una prueba de 14 días.",
+    "tierHint": "Disponible en Seed Starter y Pro.",
     "wiredLabel": "Datos inalámbricos",
     "wiredReason": "Esta interfaz es cableada. Cambie a una interfaz Wi-Fi desde la cabecera para ver señal, canales y espacio radioeléctrico.",
     "airspaceLabel": "Espacio radioeléctrico",

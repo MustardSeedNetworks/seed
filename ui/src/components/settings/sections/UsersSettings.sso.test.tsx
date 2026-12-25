@@ -33,7 +33,10 @@ const { mockGet, mockPut, mockDelete, client } = vi.hoisted(() => {
     },
   };
 });
-vi.mock('../../../api/client', () => ({ api: client }));
+vi.mock('../../../api/client', () => ({
+  api: client,
+  setActionRefusedCallback: (): void => undefined,
+}));
 vi.mock('../../../api', () => ({ api: client }));
 
 const ISSUER = 'https://idp.example.test/';

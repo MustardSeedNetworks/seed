@@ -21,6 +21,7 @@ vi.mock('../../../api/client', () => ({
     get: (path: string): Promise<unknown> => mockGet(path),
     post: (path: string, body: unknown): Promise<unknown> => mockPost(path, body),
   },
+  setActionRefusedCallback: (): void => undefined,
 }));
 vi.mock('../../../api', () => ({
   api: {
